@@ -6468,7 +6468,7 @@ function filmCardPriceLabel(item) {
   const price = Number(item?.retailPerSqft);
   return item?.retailPerSqft != null && item.retailPerSqft !== '' && Number.isFinite(price) && price > 0 ? `$${price.toFixed(2)} / sq ft` : '';
 }
-/** The button in a model row: a thumbnail and the price once they are filled, a call to fill them otherwise. */
+/** The button in a list row: a thumbnail and the price once they are filled, a call to fill them otherwise. */
 function filmCardButtonHtml(item) {
   if (!item) return '';
   const media = filmCardMedia(item);
@@ -6476,9 +6476,10 @@ function filmCardButtonHtml(item) {
   const price = filmCardPriceLabel(item);
   const empty = !media.length && !price;
   if (empty && !filmCardCanEdit()) return '';
-  const thumb = picture ? `<img src="${academyEsc(picture.dataUrl || picture.url)}" alt="" style="width:36px;height:36px;object-fit:cover;border:1px solid #e5e7eb">` : '<span aria-hidden="true">📷</span>';
+  const stack = typeof RPB_STACK_SVG === 'string' ? RPB_STACK_SVG : '';
+  const thumb = `<span class="rpb-chip-thumb">${picture ? `<img src="${academyEsc(picture.dataUrl || picture.url)}" alt="">` : stack}</span>`;
   const text = empty ? 'Фото и цена' : [price || 'цена не указана', media.length ? `фото ${media.length}` : 'без фото'].join(' · ');
-  return `<button type="button" class="btn-ghost text-sm" data-film-card="${academyEsc(item.id)}" style="min-height:44px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;${empty ? 'border:1px dashed #94a3b8' : ''}" onclick="event.stopPropagation();openFilmCardModal('${jsQuote(item.id)}')">${thumb}<span>${academyEsc(text)}</span></button>`;
+  return `<button type="button" class="rpb-chip" data-film-card="${academyEsc(item.id)}" onclick="event.stopPropagation();openFilmCardModal('${jsQuote(item.id)}')">${thumb}<span>${academyEsc(text)}</span></button>`;
 }
 function openFilmCardModal(id) {
   const item = getCatalogItem(id);
@@ -6486,31 +6487,29 @@ function openFilmCardModal(id) {
   const editable = filmCardCanEdit();
   const priceEditable = filmCardCanEditPrice();
   const media = filmCardMedia(item);
-  const group = (kind, title, hint) => {
-    const list = media.filter(entry => (entry.kind || 'photo') === kind);
-    return `<div class="mt-4" data-film-card-group="${kind}">
-      <div class="flex items-center justify-between gap-2 flex-wrap"><div><b>${title}</b><div class="text-xs text-gray-500">${hint}</div></div>${editable ? `<button type="button" class="btn-primary text-sm" style="min-height:44px" onclick="filmCardAddMedia('${jsQuote(item.id)}','${kind}')">+ Добавить</button>` : ''}</div>
-      ${list.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:8px">${list.map(entry => `<div style="border:1px solid #e5e7eb;padding:6px;min-width:0">
-        ${filmCardIsPicture(entry)
-          ? `<a href="${academyEsc(entry.url || entry.dataUrl)}" target="_blank" rel="noopener"><img src="${academyEsc(entry.dataUrl || entry.url)}" alt="${academyEsc(entry.name || '')}" style="width:100%;height:110px;object-fit:cover;display:block"></a>`
-          : `<a href="${academyEsc(entry.url || entry.dataUrl)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;height:110px;background:#f8fafc;font-weight:800;color:#1d4ed8">📄 Открыть</a>`}
-        <div class="text-xs text-gray-500" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px">${academyEsc(entry.name || '')}</div>
-        ${editable ? `<button type="button" class="btn-ghost text-xs" style="min-height:36px;width:100%;margin-top:4px" onclick="filmCardRemoveMedia('${jsQuote(item.id)}','${jsQuote(entry.id)}')">Убрать</button>` : ''}
-      </div>`).join('')}</div>` : `<div class="text-sm text-gray-400 mt-2">Пока ничего не добавлено.</div>`}
+  const group = (kind, title, hint, addLabel) => {
+    const list = media.filter(entry => (entry.kind === 'card' ? 'card' : 'photo') === kind);
+    return `<div class="rpb-section" data-film-card-group="${kind}">
+      <div class="rpb-section-head"><div><b>${title}</b><small>${hint}</small></div>${editable && list.length ? `<button type="button" class="rpb-btn ghost" onclick="filmCardAddMedia('${jsQuote(item.id)}','${kind}')">+ Добавить</button>` : ''}</div>
+      ${list.length ? `<div class="rpb-media">${list.map(entry => `<figure>
+        <a href="${academyEsc(entry.url || entry.dataUrl)}" target="_blank" rel="noopener">${filmCardIsPicture(entry) ? `<img src="${academyEsc(entry.dataUrl || entry.url)}" alt="${academyEsc(entry.name || '')}">` : 'PDF · открыть'}</a>
+        <figcaption><span>${academyEsc(entry.name || '')}</span>${editable ? `<button type="button" aria-label="Убрать файл" onclick="filmCardRemoveMedia('${jsQuote(item.id)}','${jsQuote(entry.id)}')">×</button>` : ''}</figcaption>
+      </figure>`).join('')}</div>` : editable ? `<button type="button" class="rpb-drop" onclick="filmCardAddMedia('${jsQuote(item.id)}','${kind}')">${addLabel}</button>` : `<div class="rpb-note" style="margin-top:10px">Пока ничего не добавлено.</div>`}
     </div>`;
   };
+  const line = [catLabel(canonicalCatalogCategory(item.category)), item.productName || catalogFilmCategory(item)].filter(Boolean).join(' · ');
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal p-6" style="max-width:40rem;" data-film-card-modal="${academyEsc(item.id)}">
-      <div class="text-xs text-gray-500">${academyEsc([catLabel(canonicalCatalogCategory(item.category)), catalogFilmCategory(item)].filter(Boolean).join(' · '))}</div>
-      <h3 class="font-semibold text-lg mb-1">${academyEsc(catalogShortLabel(item))}</h3>
-      <div class="mt-3"><label class="text-xs">Цена клиенту, $ / sq ft</label>
-        <div class="flex gap-2"><input id="film-card-price" type="number" inputmode="decimal" min="0" step="0.01" value="${item.retailPerSqft ?? ''}" placeholder="например, 12.50" ${priceEditable ? '' : 'disabled'} style="min-height:44px;flex:1">${priceEditable ? `<button type="button" class="btn-primary" style="min-height:44px" onclick="saveFilmCardPrice('${jsQuote(item.id)}')">Сохранить цену</button>` : ''}</div>
-        <div class="text-xs text-gray-500 mt-1">${priceEditable ? 'Закупка сюда не вносится — она считается из прихода на склад.' : 'Цену меняет владелец.'}</div>
+    <div class="rpb rpb-modal" data-film-card-modal="${academyEsc(item.id)}">
+      <div class="rpb-hero"><div class="rpb-hero-top"><div><div class="rpb-eyebrow">${academyEsc(line)}</div><h3 class="rpb-title">${academyEsc(item.model || catalogShortLabel(item))}</h3>${item.composition ? `<div class="rpb-sub">${academyEsc(item.composition)}</div>` : ''}</div><button type="button" class="rpb-btn ghost" onclick="closeModal()">Закрыть</button></div></div>
+      <div class="rpb-modal-body">
+        <div class="rpb-section">
+          <div class="rpb-section-head"><div><b>Цена клиенту</b><small>${priceEditable ? 'За квадратный фут. Закупка считается из прихода на склад.' : 'Цену меняет владелец.'}</small></div></div>
+          <div class="rpb-price-row"><label>$<input id="film-card-price" type="number" inputmode="decimal" min="0" step="0.01" value="${item.retailPerSqft ?? ''}" placeholder="0.00" ${priceEditable ? '' : 'disabled'} onkeydown="if(event.key==='Enter')saveFilmCardPrice('${jsQuote(item.id)}')"><span>/ sq ft</span></label>${priceEditable ? `<button type="button" class="rpb-btn" style="min-height:48px" onclick="saveFilmCardPrice('${jsQuote(item.id)}')">Сохранить цену</button>` : ''}</div>
+        </div>
+        ${group('photo', 'Фото плёнки', 'Как плёнка выглядит на стекле: образец или объект.', '+ Добавить фото плёнки')}
+        ${group('card', 'Карточка плёнки', 'Карточка образца или паспорт: фото или PDF.', '+ Добавить карточку плёнки')}
       </div>
-      ${group('photo', 'Фото плёнки', 'Как плёнка выглядит на стекле, образец, объект.')}
-      ${group('card', 'Карточка плёнки', 'Карточка образца или паспорт: фото или PDF.')}
-      <div class="flex gap-2 mt-5"><button class="btn-ghost flex-1" style="min-height:44px" onclick="closeModal()">Готово</button></div>
     </div>
   </div>`;
   render();
@@ -6539,7 +6538,7 @@ function filmCardAddMedia(id, kind = 'photo') {
     const stamp = () => ({ id: uid(), kind, uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId });
     let added = [];
     if (useStorage) {
-      added = await crmAddMediaFiles(input.files, 'film-' + id, (file, uploaded) => ({ ...stamp(), name: file.name, ...uploaded }));
+      added = await crmAddMediaFiles(input.files, 'film-' + id, (file, uploaded) => ({ ...uploaded, ...stamp(), name: file.name, fileKind: uploaded.kind }));
     } else {
       for (const file of Array.from(input.files || [])) {
         // Without file storage the picture is kept inside the CRM data, so it is shrunk first.

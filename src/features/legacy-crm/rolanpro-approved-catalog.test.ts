@@ -141,19 +141,55 @@ test("the list is applied once and the starter films are no longer written back"
   assert.match(legacy, /if \(!db\._rolanProApprovedCatalog20261128\) \{\s+const approvedResult = applyRolanProApprovedCatalog\(db\);[\s\S]{0,200}?\} else \{\s+archiveRetiredRolanProSeeds\(db\.settings\.catalog\);/);
 });
 
-test("every model row carries the photo-and-price button; the price is the owner's", () => {
-  assert.match(legacy, /<th class="text-left p-2">Фото и цена<\/th>/);
-  assert.match(legacy, /<td class="p-2">\$\{typeof filmCardButtonHtml === 'function' \? filmCardButtonHtml\(item\) : ''\}<\/td>/);
+test("every model carries photo and price; the price is the owner's; an upload keeps its group", () => {
+  // The category screen is a grid of cards: the photo and «Фото и цена» open the film card, «Рулоны» the stock.
+  const view = legacy.slice(legacy.indexOf("function renderFilmCategoryModels(category) {"), legacy.indexOf("function renderFilmModelStock(catalogId) {"));
+  assert.match(view, /class="rpb-photo"[\s\S]{0,200}openFilmCardModal\('\$\{jsQuote\(item\.id\)\}'\)/);
+  assert.match(view, />Фото и цена<\/button><button type="button" onclick="openFilmWarehouseModel\('\$\{item\.id\}'\)">Рулоны →<\/button>/);
   assert.match(stages, /\$\{showArchive \? '' : filmCardButtonHtml\(item\)\}/);
   assert.match(stages, /function saveFilmCardPrice\(id\) \{\s+const item = getCatalogItem\(id\);\s+if \(!item \|\| !filmCardCanEditPrice\(\)\) return;/);
   assert.match(stages, /function filmCardCanEditPrice\(\) \{ return currentUser\(\)\?\.role === 'owner'; \}/);
+  // Storage returns its own kind (image/video); the photo/card group set by the button must win.
+  assert.match(stages, /\(file, uploaded\) => \(\{ \.\.\.uploaded, \.\.\.stamp\(\), name: file\.name, fileKind: uploaded\.kind \}\)/);
 
   const from = stages.indexOf("function filmCardCanEdit()");
-  const to = stages.indexOf("function openFilmCardModal(id)");
-  const ctx: any = vm.createContext({ role: "owner", academyEsc: (value: unknown) => String(value), jsQuote: (value: unknown) => String(value) });
-  vm.runInContext(`function currentUser() { return { role }; }\n${stages.slice(from, to)}\nthis.button = filmCardButtonHtml;`, ctx);
+  const to = stages.indexOf("function saveFilmCardPrice(id)");
+  const ctx: any = vm.createContext({
+    role: "owner", state: {}, render: () => undefined,
+    academyEsc: (value: unknown) => String(value), jsQuote: (value: unknown) => String(value),
+    canonicalCatalogCategory: (value: string) => value, catLabel: (value: string) => value,
+    catalogFilmCategory: () => "", catalogShortLabel: (item: any) => item.model,
+  });
+  const film = { id: "a", model: "Prime Silver 15", category: "privacy", retailPerSqft: 12.5, media: [
+    { id: "p", kind: "photo", name: "office.jpg", dataUrl: "data:image/jpeg;base64,xx" },
+    { id: "c", kind: "card", name: "card.pdf", mime: "application/pdf", url: "/api/v1/files/view?key=k" },
+  ] };
+  vm.runInContext(`function currentUser() { return { role }; }\nfunction getCatalogItem() { return film; }\nconst film = ${JSON.stringify(film)};\n${stages.slice(from, to)}\nthis.button = filmCardButtonHtml; this.open = openFilmCardModal;`, ctx);
   assert.match(ctx.button({ id: "a" }), /data-film-card="a"[\s\S]*openFilmCardModal\('a'\)[\s\S]*Фото и цена/);
-  assert.match(ctx.button({ id: "a", retailPerSqft: 12.5, media: [{ id: "m", dataUrl: "data:image/jpeg;base64,xx" }] }), /<img src="data:image\/jpeg;base64,xx"[\s\S]*\$12\.50 \/ sq ft · фото 1/);
+  assert.match(ctx.button(film), /<img src="data:image\/jpeg;base64,xx"[\s\S]*\$12\.50 \/ sq ft · фото 2/);
+  ctx.open("a");
+  assert.match(ctx.state.modal, /data-film-card-group="photo"[\s\S]*office\.jpg[\s\S]*data-film-card-group="card"[\s\S]*PDF · открыть[\s\S]*card\.pdf/);
+  assert.match(ctx.state.modal, /id="film-card-price"[^>]*value="12\.5"/);
+  assert.match(ctx.state.modal, /Сохранить цену/);
+  ctx.role = "manager";
+  ctx.open("a");
+  assert.doesNotMatch(ctx.state.modal, /Сохранить цену/);
+  assert.match(ctx.state.modal, /id="film-card-price"[^>]*disabled/);
   ctx.role = "installer";
   assert.equal(ctx.button({ id: "a" }), "");
+});
+
+test("the catalog screen follows the 2026 brand guideline: palette, fonts, square cells", () => {
+  for (const token of ["--rp-charcoal: #3C3C3B", "--rp-emerald-deep: #002e32", "--rp-emerald: #004d4f", "--rp-mint: #d2e3da", "--rp-offwhite: #F7F8F9"]) assert.equal(legacy.includes(token), true, token);
+  assert.match(legacy, /family=Unbounded:wght@400;500&amp;family=Wix\+Madefor\+Display/);
+  // Unbounded is a headline face only and never below 18 px.
+  const sizes = [...legacy.matchAll(/font-family: var\(--rp-font-head\);[^}]*?font-size: (\d+)px/g)].map((match) => Number(match[1]));
+  assert.equal(sizes.length >= 3 && sizes.every((size) => size >= 18), true);
+});
+
+test("deleted rows are kept inside the migration result, so nothing is lost without a database backup", () => {
+  const api = makeApi();
+  const data: any = { settings: { catalog: [{ id: "old", brand: "Rolan PRO", category: "solar", model: "Lux IR80 20%", retailPerSqft: 9 }], serviceOfferings: [] }, inventory: [], orders: [] };
+  const result = api.applyRolanProApprovedCatalog(data);
+  same(result.removedItems, [{ id: "old", brand: "Rolan PRO", category: "solar", model: "Lux IR80 20%", retailPerSqft: 9 }]);
 });
