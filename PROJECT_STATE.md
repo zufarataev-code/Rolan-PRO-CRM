@@ -2,6 +2,17 @@
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-11-28 — Rolan PRO = только утверждённый каталог + Smart Prime Imperial; кнопка «Фото · карточка · прайс» (Claude)
+
+- Owner, 2026-11-28 18:12 (голосом, файл `RolanPRO_catalog.xlsx`): «я просил в CRM добавить вот эти плёнки и по смарту, остальные все удалить в Rolan PRO»; к каждой модели — кнопка добавить фото или карточку плёнки и внести прайс.
+- Branch `claude/project-thread-g92qcj`, based on `origin/main` (b9a9e0e).
+- `applyRolanProApprovedCatalog` (разовый шаг в `migrateSchema`, флаг `db._rolanProApprovedCatalog20261128`): у Rolan PRO остаются 56 моделей — Solar Prime SP 05/15/35/50/70, Grand Span GS 50/70, Prime Silver 05/15/25/35/50/60, Chalk White, Frosted Cloud, Noir Mirror NM-05/15/25, Safety Saf-4/8/12/14/16 mil, Prime Decoration Dec-1…Dec-30, Smart Prime Imperial 80/85/95. Solar Prime берёт существующие карточки Magnitronic SP (id, замеры, цены, рулоны сохраняются); остальные создаются без цен.
+- Все другие плёнки Rolan PRO (старая линейка из 83 моделей, SP 20, Rolan PRO MS/AR Vision, DEC-SMART, Custom) уходят в архив, не удаляются: «Склад → Плёнка → Все плёнки → Архив → ↩ Вернуть». Те, что стоят в проекте, на складе или в услуге, записаны в `inUse` и показаны в архиве; старые проекты их по-прежнему показывают. Johnson, Madico, другие производители и строки Service не трогаются.
+- `ensureMagnitronicSolarPrimeSeries` и `ensureRolanSmartCatalog` больше не возвращают старые модели после этого шага.
+- `filmCardButtonHtml` / `openFilmCardModal` (только владелец): фото, карточка (PDF или картинка), цена клиенту за sq ft (`retailPerSqft`), примечание. Кнопка в «Настройки → Каталог» (только активные плёнки), в категории склада, в карточке модели и в «Все плёнки».
+- Тесты: `rolanpro-approved-catalog.test.ts`; `film-brand-catalog.test.ts` (заглушка кнопки). Локально `npm ci` не запускался (нет node_modules); тесты, которым нужны только встроенные модули, прогнаны node 22 — новых падений нет. typecheck/build — в CI.
+- Next action: владелец мерджит PR; шаг применяется сам при первом открытии CRM после деплоя, руками ничего запускать не надо.
+
 ## 2026-11-28 — Карточка плёнки без закупки, ставки монтажнику и отхода (Claude)
 
 - Owner, 2026-11-28 06:59 (и уже 2026-11-13): в «Новая модель плёнки» убрать цену закупки (она приходит с рулоном при приходе), ставку монтажнику (она из направления) и отход (система считает после размеров); «один источник правды, ты обещал убрать».

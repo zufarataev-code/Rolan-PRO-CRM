@@ -9053,6 +9053,9 @@ function applyMagnitronicSpecs(catalog) {
 
 function ensureMagnitronicSolarPrimeSeries(catalog) {
   if (!Array.isArray(catalog)) return 0;
+  // Owner, 2026-11-28: the approved Rolan PRO catalog names the line «Solar Prime SP 05…70»;
+  // after it is in, this older seed neither renames nor re-adds the SP models.
+  if (rolanProApprovedCatalogApplied(catalog)) return 0;
   let added = 0;
   MAGNITRONIC_SOLAR_PRIME_SERIES.forEach(entry => {
     const stableId = `film_magnitronic_prime_${entry.code.toLowerCase()}`;
@@ -9110,6 +9113,9 @@ const ROLAN_SMART_FILMS = [
 
 function ensureRolanSmartCatalog(catalog) {
   if (!Array.isArray(catalog)) return 0;
+  // Owner, 2026-11-28: smart in Rolan PRO is Smart Prime Imperial 80, 85, 95 now; the
+  // older Vision / DEC-SMART seed stays in the archive instead of coming back on every load.
+  if (rolanProApprovedCatalogApplied(catalog)) return 0;
   let added = 0;
   ROLAN_SMART_FILMS.forEach(entry => {
     let item = catalog.find(candidate => candidate?.id === entry.id || (
@@ -9335,6 +9341,119 @@ function archiveNonCoreFilmBrands(data) {
     item.archived = true;
     item.archiveReason = FILM_BRAND_ARCHIVE_REASON;
     item.archivedAt = new Date().toISOString();
+    result.archived++;
+  });
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// УТВЕРЖДЁННЫЙ КАТАЛОГ ROLAN PRO (Owner, 2026-11-28): «я просил в CRM добавить
+// вот эти плёнки и по смарту, остальные все удалить в Rolan PRO» — файл
+// RolanPRO_catalog.xlsx плюс смарт Smart Prime Imperial 80, 85, 95. Johnson,
+// Madico and every other manufacturer stay as they are. Nothing is deleted: the
+// rest of Rolan PRO goes to the archive («Склад → Все плёнки → Архив»), so a
+// project that already uses such a film still shows it and the owner can bring
+// a film back. A model the owner already has under the same name is reused, so
+// its price, photo and rolls stay; Solar Prime is the Magnitronic line, so the
+// measured SP models keep their ids and specs.
+const ROLAN_PRO_APPROVED_LIST = 'rolanpro-2026-11-28';
+const ROLAN_PRO_APPROVED_ARCHIVE_REASON = 'Не входит в утверждённый каталог Rolan PRO (2026-11-28)';
+// [направление, «также в», категория плёнки, линия, модели, доп. поля]
+const ROLAN_PRO_APPROVED_FILMS = [
+  ['solar', [], 'Solar Prime', 'Solar Prime', ['SP 05', 'SP 15', 'SP 35', 'SP 50', 'SP 70'], { series: 'Magnitronic Solar Prime' }],
+  ['solar', [], 'Керамическая', 'Grand Span', ['GS 50', 'GS 70'], { note: 'Керамическая, ширина рулона 2 м, бесшовная' }],
+  ['privacy', ['solar'], 'Зеркальная', 'Prime Silver', ['05', '15', '25', '35', '50', '60'], {}],
+  ['privacy', ['decorative'], 'Матовая', 'Chalk White', [''], { note: 'Матовая белая' }],
+  ['privacy', ['decorative'], 'Матовая', 'Frosted Cloud', [''], { note: 'Полупрозрачная' }],
+  ['privacy', [], 'Зеркальная · односторонняя', 'Noir Mirror', ['NM-05', 'NM-15', 'NM-25'], { note: 'Односторонняя зеркальная' }],
+  ['protective', [], 'Защитная', 'Safety', ['Saf-4 mil', 'Saf-8 mil', 'Saf-12 mil', 'Saf-14 mil', 'Saf-16 mil'], {}],
+  ['decorative', [], 'Prime Decoration', 'Prime Decoration', Array.from({ length: 30 }, (_, index) => `Dec-${index + 1}`), {}],
+  ['smart', [], 'Smart Prime Imperial', 'Smart Prime Imperial', ['80', '85', '95'], {}],
+];
+const ROLAN_PRO_FILM_DIRECTIONS = ['solar', 'protective', 'smart', 'privacy', 'decorative'];
+function rolanProApprovedKey(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9а-яё]+/g, '');
+}
+/** The approved file unfolded into catalog models, one per model code. */
+function rolanProApprovedCatalogItems() {
+  const items = [];
+  ROLAN_PRO_APPROVED_FILMS.forEach(([category, extraCategories, filmCategory, productName, models, extra]) => {
+    models.forEach(modelCode => {
+      const model = [productName, modelCode].filter(Boolean).join(' ');
+      const mil = String(modelCode).match(/(\d+)\s*mil$/i);
+      items.push({
+        id: `film_rp_${category}_${rolanProApprovedKey(model)}`,
+        brand: 'Rolan PRO', category, extraCategories: [...extraCategories], filmCategory,
+        productName, series: extra.series || productName, modelCode, model,
+        thickness: mil ? Number(mil[1]) : null,
+        note: extra.note || '',
+        approvedList: ROLAN_PRO_APPROVED_LIST,
+      });
+    });
+  });
+  return items;
+}
+/** Solar Prime SP 05 is the Magnitronic SP-5% / MP05 the catalog already has. */
+function rolanProSolarPrimeMatch(candidate, source) {
+  if (source.productName !== 'Solar Prime') return false;
+  const digits = String(source.modelCode).replace(/\D/g, '');
+  if (candidate?.id === `film_magnitronic_prime_sp${digits}`) return true;
+  if (filmBrandKey(candidate) !== 'rolanpro' || canonicalCatalogCategory(candidate?.category) !== 'solar') return false;
+  const compact = String(candidate?.model || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const short = String(Number(digits));
+  return [`SP${digits}`, `SP${short}`, `MP${digits}`, `MP${short}`].some(code => compact.endsWith(code));
+}
+/** True once the approved list is in the catalog: the old Rolan PRO seeds must not come back. */
+function rolanProApprovedCatalogApplied(catalog) {
+  return Array.isArray(catalog) && catalog.some(item => item?.approvedList === ROLAN_PRO_APPROVED_LIST);
+}
+/**
+ * Puts the approved Rolan PRO list into the catalog and archives every other
+ * Rolan PRO film. Runs once. Films of other manufacturers and the non-film rows
+ * (removal, washing, the «Service» silicone) are not touched.
+ */
+function applyRolanProApprovedCatalog(data) {
+  const catalog = Array.isArray(data?.settings?.catalog) ? data.settings.catalog : null;
+  const result = { added: 0, reused: 0, archived: 0, inUse: [] };
+  if (!catalog) return result;
+  const approvedIds = new Set();
+  rolanProApprovedCatalogItems().forEach(source => {
+    const sourceKey = rolanProApprovedKey(source.model);
+    let item = catalog.find(candidate => candidate?.id === source.id)
+      || catalog.find(candidate => candidate && !approvedIds.has(candidate.id) && rolanProSolarPrimeMatch(candidate, source))
+      || catalog.find(candidate => candidate && !approvedIds.has(candidate.id) && filmBrandKey(candidate) === 'rolanpro'
+        && canonicalCatalogCategory(candidate.category) === source.category
+        && [candidate.model, [candidate.productName, candidate.modelCode].filter(Boolean).join(' '), candidate.fullName].some(name => name && rolanProApprovedKey(name) === sourceKey));
+    if (item) {
+      result.reused++;
+    } else {
+      item = { id: source.id, retailPerSqft: null, costPerSqft: null, installerRatePerSqft: null, wastePct: null };
+      catalog.push(item);
+      result.added++;
+    }
+    // The approved names win; what the owner filled (price, photo, card, specs, rolls) stays.
+    Object.assign(item, source, { id: item.id, thickness: source.thickness ?? item.thickness ?? null, note: item.note || source.note, archived: false });
+    delete item.fullName;
+    delete item.shortName;
+    delete item.archiveReason;
+    delete item.archivedAt;
+    approvedIds.add(item.id);
+  });
+  const stocked = new Set((data?.inventory || []).map(roll => roll?.catalogId).filter(Boolean));
+  const sold = new Set((data?.settings?.serviceOfferings || []).flatMap(offering => [...(Array.isArray(offering?.filmIds) ? offering.filmIds : []), offering?.defaultFilmId]).filter(Boolean));
+  const projects = JSON.stringify([data?.orders || [], data?.archivedOrders || []]);
+  const at = new Date().toISOString();
+  catalog.forEach(item => {
+    if (!item || item.archived || approvedIds.has(item.id) || filmBrandKey(item) !== 'rolanpro') return;
+    if (!ROLAN_PRO_FILM_DIRECTIONS.includes(canonicalCatalogCategory(item.category))) return;
+    if (/^service$/i.test(String(item.brand || '').trim())) return;
+    const why = stocked.has(item.id) ? 'есть рулоны на складе'
+      : sold.has(item.id) ? 'была привязана к услуге'
+      : projects.includes(`"${item.id}"`) ? 'стоит в проекте' : '';
+    if (why) result.inUse.push({ id: item.id, why });
+    item.archived = true;
+    item.archiveReason = ROLAN_PRO_APPROVED_ARCHIVE_REASON;
+    item.archivedAt = at;
     result.archived++;
   });
   return result;
@@ -9810,6 +9929,12 @@ function migrateSchema() {
   if (!db._filmBrandCleanup20261113) {
     const cleanup = archiveNonCoreFilmBrands(db);
     db._filmBrandCleanup20261113 = { at: new Date().toISOString(), archived: cleanup.archived, kept: cleanup.kept };
+  }
+  // Owner, 2026-11-28: Rolan PRO = the approved file + Smart Prime Imperial; the rest of
+  // Rolan PRO goes to the archive once. Other manufacturers are not touched.
+  if (!db._rolanProApprovedCatalog20261128) {
+    const approved = applyRolanProApprovedCatalog(db);
+    db._rolanProApprovedCatalog20261128 = { at: new Date().toISOString(), ...approved };
   }
   if (!s.inventoryAlerts) {
     s.inventoryAlerts = { reorderBelowM: 5, criticalBelowM: 2 };
@@ -25520,7 +25645,7 @@ function renderSettings() {
             </tr>
           </thead>
           <tbody>
-            ${(s.catalog||[]).map(c => `
+            ${(s.catalog||[]).filter(c => c && !c.archived).map(c => `
               <tr class="border-t">
                 <td class="px-2 py-1"><input value="${c.brand}" onchange="updateCatalogItem('${c.id}','brand',this.value,this)"></td>
                 <td class="px-2 py-1"><input value="${academyEsc(catalogFilmCategory(c))}" placeholder="Зеркальная" onchange="updateCatalogItem('${c.id}','filmCategory',this.value,this)"></td>
@@ -25539,12 +25664,13 @@ function renderSettings() {
                 </td>
                 <td class="px-2 py-1"><input type="number" step="0.5" value="${c.retailPerSqft}" onchange="updateCatalogItem('${c.id}','retailPerSqft',parseFloat(this.value)||0,this)"></td>
                 <td class="px-2 py-1">${catalogRollWidthsCheckboxesHtml(c)}</td>
-                <td class="px-2 py-1"><button class="btn-ghost text-red-600 text-xs" onclick="deleteCatalogItem('${c.id}')">✕</button></td>
+                <td class="px-2 py-1 whitespace-nowrap">${filmCardButtonHtml(c)}<button class="btn-ghost text-red-600 text-xs" onclick="deleteCatalogItem('${c.id}')">✕</button></td>
               </tr>
             `).join('')}
           </tbody>
         </table>
       </div>
+      ${(s.catalog||[]).some(c => c?.archived) ? `<div class="text-xs text-gray-500 mt-2" data-catalog-archived-note>В архиве ${(s.catalog||[]).filter(c => c?.archived).length} плёнок — они не удалены: Склад → Плёнка → «Все плёнки» → «Архив».</div>` : ''}
       <div class="flex gap-2 mt-3 flex-wrap">
         <button class="btn-primary" onclick="addCatalogItem()">${T('addCatalogItem')}</button>
         <button class="btn-ghost" onclick="loadStandardCatalog()">📚 Загрузить эталонный каталог (Madico/LLumar/Johnson/Solar Gard)</button>
@@ -44474,7 +44600,7 @@ function renderFilmCategoryModels(category) {
       const length = rolls.reduce((sum, roll) => sum + Number(roll.remainingLengthM || 0), 0);
       const widths = [...new Set(rolls.map(roll => Number(roll.widthMm || 0)).filter(Boolean))].sort((a,b)=>a-b).map(width => `${(width/1000).toFixed(2)} м`).join(', ') || (item.rollWidth ? `${item.rollWidth}\"` : '—');
       const low = length <= Number(db.settings.inventoryAlerts?.reorderBelowM || 5);
-      return `<tr class="border-t ${length <= 0 ? 'bg-red-50' : low ? 'bg-amber-50' : ''}" onclick="openFilmWarehouseModel('${item.id}')" style="cursor:pointer"><td class="p-2"><span style="width:8px;height:8px;border-radius:50%;background:${colors.dot};display:inline-block;margin-right:6px"></span><b>${academyEsc(item.brand)} — ${academyEsc(item.model)}</b><div class="text-xs text-gray-400">${catalogSpecLabel(item)}</div></td><td class="p-2">${rolls.length}</td><td class="p-2 font-bold ${length > 0 ? 'text-emerald-700' : 'text-red-700'}">${length.toFixed(1)} м</td><td class="p-2">${widths}</td><td class="p-2">${rpStockBadge(length <= 0 ? 'out' : low ? 'low' : 'ok')}</td><td class="p-2 text-blue-700 font-semibold">Открыть →</td></tr>`;
+      return `<tr class="border-t ${length <= 0 ? 'bg-red-50' : low ? 'bg-amber-50' : ''}" onclick="openFilmWarehouseModel('${item.id}')" style="cursor:pointer"><td class="p-2"><span style="width:8px;height:8px;border-radius:50%;background:${colors.dot};display:inline-block;margin-right:6px"></span><b>${academyEsc(item.brand)} — ${academyEsc(item.model)}</b><div class="text-xs text-gray-400">${catalogSpecLabel(item)}</div></td><td class="p-2">${rolls.length}</td><td class="p-2 font-bold ${length > 0 ? 'text-emerald-700' : 'text-red-700'}">${length.toFixed(1)} м</td><td class="p-2">${widths}</td><td class="p-2">${rpStockBadge(length <= 0 ? 'out' : low ? 'low' : 'ok')}</td><td class="p-2 text-blue-700 font-semibold whitespace-nowrap">${filmCardButtonHtml(item)} Открыть →</td></tr>`;
     }).join('')}</tbody></table></div>` : `<div class="empty-state"><div class="icon">🔎</div><div>В этой категории модели не найдены.</div></div>`}
   </div>`;
 }
@@ -44486,7 +44612,7 @@ function renderFilmModelStock(catalogId) {
   const vendor = item.vendorId ? db.vendors.find(v => v.id === item.vendorId) : null;
   return `<div class="card mb-4">
     <button class="btn-ghost text-sm mb-3" onclick="state.inventoryFilmModel=null;render();">← ${academyEsc(catLabel(item.category))} · все модели</button>
-    <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="text-xs text-gray-500">${academyEsc(catLabel(item.category))}</div><h3 class="font-black text-2xl">${academyEsc(item.brand)} — ${academyEsc(item.model)}</h3><div class="text-sm mt-1">${catalogSpecLabel(item)}</div>${typeof filmCategoryEditorHtml === 'function' ? `<div class="mt-2"><div class="text-xs text-gray-500 mb-1">Категория и где ещё её можно выбрать</div>${filmCategoryEditorHtml(item)}</div>` : ''}</div><div class="flex gap-2 flex-wrap"><button class="btn-ghost text-sm" onclick="openCatalogSpecModal('${item.id}')">Характеристики</button><button class="btn-ghost text-sm" onclick="openPurchaseRequestModal('film','${item.id}')">В закупку</button><button class="btn-primary text-sm" onclick="openAddRollModal('${item.id}')">+ Принять рулон</button></div></div>
+    <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="text-xs text-gray-500">${academyEsc(catLabel(item.category))}</div><h3 class="font-black text-2xl">${academyEsc(item.brand)} — ${academyEsc(item.model)}</h3><div class="text-sm mt-1">${catalogSpecLabel(item)}</div>${typeof filmCategoryEditorHtml === 'function' ? `<div class="mt-2"><div class="text-xs text-gray-500 mb-1">Категория и где ещё её можно выбрать</div>${filmCategoryEditorHtml(item)}</div>` : ''}</div><div class="flex gap-2 flex-wrap">${item.photo ? `<img src="${academyEsc(item.photo.dataUrl || item.photo.url)}" alt="Фото плёнки" data-film-photo style="width:72px;height:72px;object-fit:cover;border:1px solid #e5e7eb">` : ''}${filmCardButtonHtml(item)}<button class="btn-ghost text-sm" onclick="openCatalogSpecModal('${item.id}')">Характеристики</button><button class="btn-ghost text-sm" onclick="openPurchaseRequestModal('film','${item.id}')">В закупку</button><button class="btn-primary text-sm" onclick="openAddRollModal('${item.id}')">+ Принять рулон</button></div></div>
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4"><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Рулонов</div><b class="text-lg">${rolls.length}</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Остаток</div><b class="text-lg">${stats.lengthM.toFixed(2)} м</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Стоимость</div><b class="text-lg text-emerald-700">${fmtMoney(stats.value)}</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Поставщик</div><b>${academyEsc(vendor?.name || 'не назначен')}</b></div></div>
     ${currentUser()?.role === 'owner' && Array.isArray(item.supplierRolls) && item.supplierRolls.length ? `<div class="text-sm text-gray-600 mt-3" data-supplier-list-price>Прайс поставщика (справочно, закупка считается из прихода): ${item.supplierRolls.map(roll => `${roll.widthIn}″ × ${roll.lengthFt} ft — <b>${fmtMoney(roll.priceUsd)}</b>`).join(' · ')}</div>` : ''}
   </div>
@@ -44708,6 +44834,121 @@ function saveCatalogSpec(catalogId) {
   save();
   closeModal();
   render();
+}
+
+// ---------- КАРТОЧКА ПЛЁНКИ: фото, карточка (паспорт) и прайс ----------
+// Owner, 2026-11-28: «напротив каждой модели плёнки — кнопка: добавить фото или
+// карточку плёнки и внести прайс». One button per model in the catalog lists
+// (Настройки → Каталог, Склад → категория, Склад → Все плёнки) opens this card.
+// The price is the client price per sq ft (retailPerSqft); the purchase price still
+// comes with the roll at the warehouse receipt. Only the owner edits the card.
+function filmCardCanEdit() { return currentUser()?.role === 'owner'; }
+function filmCardButtonHtml(item) {
+  if (!item || !filmCardCanEdit()) return '';
+  const filled = !!(item.photo || item.cardFile || Number(item.retailPerSqft) > 0);
+  return `<button type="button" class="btn-ghost text-xs" data-film-card="${academyEsc(item.id)}" title="Фото, карточка плёнки и прайс" style="min-height:36px;white-space:nowrap" onclick="event.stopPropagation();openFilmCardModal('${jsQuote(item.id)}')">${filled ? '🖼 Карточка' : '＋ Фото · карточка · прайс'}</button>`;
+}
+function filmCardFileHref(file) { return file ? (file.url || file.dataUrl || '') : ''; }
+function openFilmCardModal(catalogId) {
+  const c = getCatalogItem(catalogId);
+  if (!c || !filmCardCanEdit()) return;
+  const id = jsQuote(c.id);
+  const photo = c.photo || null;
+  const card = c.cardFile || null;
+  const cardHref = filmCardFileHref(card);
+  const cardIsImage = card && /^image\//.test(card.mime || '') && (card.dataUrl || card.url);
+  const subtitle = [catLabel(canonicalCatalogCategory(c.category)), catalogFilmCategory(c)].filter(Boolean).filter((v, i, list) => list.indexOf(v) === i).join(' · ');
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content workspace-modal p-6" data-film-card-modal style="max-width:34rem;">
+      <div class="text-xs text-gray-500">${academyEsc(c.brand || '')}</div>
+      <h3 class="font-semibold text-lg mb-1">${academyEsc(catalogShortLabel(c))}</h3>
+      <p class="text-xs text-gray-500 mb-4">${academyEsc(subtitle)}</p>
+      <div class="grid gap-4">
+        <div>
+          <div class="text-xs font-bold text-slate-500 mb-1">Фото плёнки</div>
+          ${photo ? `<a href="${academyEsc(filmCardFileHref(photo))}" target="_blank" rel="noopener"><img src="${academyEsc(photo.dataUrl || photo.url)}" alt="Фото плёнки" style="max-width:100%;max-height:220px;object-fit:contain;border:1px solid #e5e7eb;display:block;margin-bottom:.4rem"></a>` : '<div class="text-sm text-gray-400 mb-1">Фото пока нет</div>'}
+          <div class="flex gap-2 flex-wrap"><button type="button" class="btn-ghost text-sm" data-film-card-pick="photo" onclick="pickFilmCardFile('${id}','photo')">${photo ? 'Заменить фото' : '+ Добавить фото'}</button>${photo ? `<button type="button" class="btn-ghost text-sm text-red-600" onclick="removeFilmCardFile('${id}','photo')">Убрать</button>` : ''}</div>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-slate-500 mb-1">Карточка плёнки (паспорт — PDF или фото)</div>
+          ${card ? `<div class="mb-1">${cardIsImage ? `<img src="${academyEsc(card.dataUrl || card.url)}" alt="Карточка плёнки" style="max-width:100%;max-height:160px;object-fit:contain;border:1px solid #e5e7eb;display:block;margin-bottom:.3rem">` : ''}<a href="${academyEsc(cardHref)}" target="_blank" rel="noopener" ${card.url ? '' : `download="${academyEsc(card.name || 'card')}"`} class="text-blue-700 font-semibold text-sm">📄 ${academyEsc(card.name || 'Открыть карточку')}</a></div>` : '<div class="text-sm text-gray-400 mb-1">Карточки пока нет</div>'}
+          <div class="flex gap-2 flex-wrap"><button type="button" class="btn-ghost text-sm" data-film-card-pick="card" onclick="pickFilmCardFile('${id}','card')">${card ? 'Заменить карточку' : '+ Загрузить карточку'}</button>${card ? `<button type="button" class="btn-ghost text-sm text-red-600" onclick="removeFilmCardFile('${id}','card')">Убрать</button>` : ''}</div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="text-xs" for="film-card-price">Прайс: цена клиенту, $ / sq ft</label><input id="film-card-price" type="number" min="0" step="0.01" value="${c.retailPerSqft ?? ''}" onchange="setFilmCardField('${id}','retailPerSqft',this.value)"></div>
+          <div><label class="text-xs" for="film-card-note">Примечание</label><input id="film-card-note" value="${academyEsc(c.note || '')}" placeholder="Керамическая, 2 м" onchange="setFilmCardField('${id}','note',this.value)"></div>
+        </div>
+        <div class="text-xs text-gray-500">Закупка приходит с рулоном на складе, здесь её нет. Сохраняется сразу.</div>
+      </div>
+      <div class="flex gap-2 mt-5 flex-wrap">
+        <button type="button" class="btn-primary flex-1" onclick="closeModal()">Готово</button>
+        <button type="button" class="btn-ghost" onclick="openCatalogSpecModal('${id}')">Характеристики</button>
+      </div>
+    </div>
+  </div>`;
+  render();
+}
+function setFilmCardField(catalogId, field, value) {
+  const c = getCatalogItem(catalogId);
+  if (!c || !filmCardCanEdit() || !['retailPerSqft', 'note'].includes(field)) return;
+  if (field === 'retailPerSqft') {
+    const raw = String(value ?? '').trim();
+    const number = raw === '' ? null : parseFloat(raw);
+    c.retailPerSqft = Number.isFinite(number) && number >= 0 ? Math.round(number * 100) / 100 : null;
+  } else {
+    c.note = String(value || '').trim();
+  }
+  save();
+}
+/** Photo or card file: to file storage when it is on, else a small copy kept in the catalog. */
+async function filmCardFileEntry(file, catalogId) {
+  const meta = { name: file.name, mime: file.type || '', size: file.size, uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId };
+  if (await crmStorageEnabled()) {
+    try {
+      crmUploadStatus(`Загружаю ${file.name}…`);
+      const media = await crmUploadMedia(file, 'catalog-' + catalogId);
+      crmUploadStatus(null);
+      return { ...meta, key: media.key, url: media.url, dataUrl: media.dataUrl && media.dataUrl !== media.url ? media.dataUrl : '' };
+    } catch (e) {
+      crmUploadStatus(null);
+      alert('Не удалось загрузить ' + file.name + ': ' + e.message);
+      return null;
+    }
+  }
+  if ((file.type || '').startsWith('image/')) {
+    const dataUrl = await crmMakeThumb(file, 1200);
+    if (!dataUrl) { alert('Не удалось прочитать фото ' + file.name); return null; }
+    return { ...meta, mime: 'image/jpeg', dataUrl };
+  }
+  if (file.size > 1024 * 1024) { alert('Хранилище файлов не подключено: PDF можно до 1 МБ. Загрузите файл меньше или фото карточки.'); return null; }
+  const dataUrl = await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => resolve(''); reader.readAsDataURL(file); });
+  return dataUrl ? { ...meta, dataUrl } : null;
+}
+function pickFilmCardFile(catalogId, kind) {
+  if (!getCatalogItem(catalogId) || !filmCardCanEdit()) return;
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = kind === 'photo' ? 'image/*' : 'image/*,application/pdf';
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    const entry = await filmCardFileEntry(file, catalogId);
+    const c = getCatalogItem(catalogId);
+    if (!entry || !c) return;
+    c[kind === 'photo' ? 'photo' : 'cardFile'] = entry;
+    save();
+    openFilmCardModal(catalogId);
+  };
+  input.click();
+}
+function removeFilmCardFile(catalogId, kind) {
+  const c = getCatalogItem(catalogId);
+  if (!c || !filmCardCanEdit()) return;
+  if (!confirm(kind === 'photo' ? 'Убрать фото плёнки?' : 'Убрать карточку плёнки?')) return;
+  delete c[kind === 'photo' ? 'photo' : 'cardFile'];
+  save();
+  openFilmCardModal(catalogId);
 }
 
 /**

@@ -164,6 +164,7 @@ test("a warehouse category opens on Rolan PRO and filters its models by manufact
     catalogSpecLabel: () => "",
     rpStockBadge: () => "",
     setInventoryFilmBrand: () => undefined,
+    filmCardButtonHtml: () => "",
   });
   vm.runInContext(`${block}\n${view}\nthis.render = renderFilmCategoryModels;`, ctx);
   const rows = (html: string) => [...html.matchAll(/openFilmWarehouseModel\('([^']+)'\)/g)].map((match) => match[1]);
