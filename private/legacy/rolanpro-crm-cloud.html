@@ -20183,6 +20183,9 @@ function captureRenderPosition() {
     windowTop: window.scrollY || document.documentElement.scrollTop || 0,
     scrollers,
     focusId: active && active.id ? active.id : null,
+    // Owner, 2026-11-28: «в поиск вбиваю имя — после каждой буквы меня выбрасывает».
+    // A typing field without an id is found again by its placeholder after the redraw.
+    focusPlaceholder: active && !active.id && active.tagName === 'INPUT' && active.getAttribute('placeholder') ? active.getAttribute('placeholder') : null,
     selectionStart: active && 'selectionStart' in active ? active.selectionStart : null,
     selectionEnd: active && 'selectionEnd' in active ? active.selectionEnd : null,
   };
@@ -20200,9 +20203,11 @@ function restoreRenderPosition(snapshot) {
     el.scrollLeft = item.left;
   });
 
-  if (!snapshot.focusId) return;
+  if (!snapshot.focusId && !snapshot.focusPlaceholder) return;
 
-  const field = document.getElementById(snapshot.focusId);
+  const field = snapshot.focusId
+    ? document.getElementById(snapshot.focusId)
+    : [...document.querySelectorAll('input[placeholder]')].find(el => el.getAttribute('placeholder') === snapshot.focusPlaceholder && !el.id);
   if (!field || typeof field.focus !== 'function') return;
 
   field.focus({ preventScroll: true });
@@ -22463,7 +22468,14 @@ function ordersPeriodLabel() {
     year: 'Этот год',
     custom: 'Свой период',
   };
-  return map[state.ordersPeriod || 'all'] || 'Свой период';
+  const period = state.ordersPeriod || 'all';
+  const current = ['day', 'week', 'month', 'year'].includes(period) ? orderPeriodRange(period) : null;
+  // After ◀ ▶ the period is no longer «this»: show its dates.
+  if (current && state.dateFrom && (state.dateFrom !== current.from || state.dateTo !== current.to)) {
+    const show = value => { const [y, m, d] = String(value).split('-'); return `${d}.${m}.${y}`; };
+    return period === 'day' ? show(state.dateFrom) : `${show(state.dateFrom)} — ${show(state.dateTo)}`;
+  }
+  return map[period] || 'Свой период';
 }
 function renderOrdersPeriodToggle(compact = false) {
   const active = state.ordersPeriod || 'all';
@@ -22474,9 +22486,39 @@ function renderOrdersPeriodToggle(compact = false) {
     ['year', 'Год'],
     ['all', 'Все'],
   ];
+  const canStep = ['day', 'week', 'month', 'year', 'custom'].includes(active) && state.dateFrom && state.dateTo;
   return `<div class="orders-period-toggle ${compact ? 'text-xs' : ''}">
+    ${canStep ? `<button type="button" title="Назад" aria-label="Предыдущий период" onclick="shiftOrdersPeriod(-1)">◀</button>` : ''}
     ${items.map(([id, label]) => `<button class="${active===id?'active':''}" onclick="setOrdersPeriod('${id}')">${label}</button>`).join('')}
+    ${canStep ? `<button type="button" title="Вперёд" aria-label="Следующий период" onclick="shiftOrdersPeriod(1)">▶</button>` : ''}
   </div>`;
+}
+// Owner, 2026-11-28: «стоит "День" — нужна стрелка вперёд и назад, чтобы смотреть вчерашний,
+// завтрашний, позавчерашний день»; так же неделя, месяц, год. The arrows move the shown
+// dates by one such period; the chosen mode stays.
+function ordersPeriodShifted(period, from, to, step) {
+  const parse = value => { const [y, m, d] = String(value).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+  const start = parse(from), end = parse(to);
+  if (period === 'month') {
+    const first = new Date(start.getFullYear(), start.getMonth() + step, 1);
+    return { from: dateInputValue(first), to: dateInputValue(new Date(first.getFullYear(), first.getMonth() + 1, 0)) };
+  }
+  if (period === 'year') {
+    const year = start.getFullYear() + step;
+    return { from: dateInputValue(new Date(year, 0, 1)), to: dateInputValue(new Date(year, 11, 31)) };
+  }
+  const days = period === 'day' ? 1 : period === 'week' ? 7 : Math.max(1, Math.round((end - start) / 86400000) + 1);
+  start.setDate(start.getDate() + days * step);
+  end.setDate(end.getDate() + days * step);
+  return { from: dateInputValue(start), to: dateInputValue(end) };
+}
+function shiftOrdersPeriod(step) {
+  const period = state.ordersPeriod || 'all';
+  if (!state.dateFrom || !state.dateTo || period === 'all') return;
+  const next = ordersPeriodShifted(period, state.dateFrom, state.dateTo, step);
+  state.dateFrom = next.from;
+  state.dateTo = next.to;
+  render();
 }
 // Owner, 2026-11-22: «карточки растянуты, не вижу всех проектов — в одном окне
 // должны быть видны все карточки, сверху фильтр день/неделя/месяц и режим на весь
@@ -23108,7 +23150,7 @@ function renderOrders() {
     <div class="orders-control-grid">
       <div class="orders-filter-field">
         <label>${T('search')}</label>
-        <input placeholder="Номер, клиент, телефон…" value="${state.search}" oninput="state.search=this.value; render();">
+        <input id="orders-search" placeholder="Номер, клиент, телефон…" value="${academyEsc(state.search || '')}" oninput="state.search=this.value; render();">
       </div>
       <div class="orders-filter-field compact">
         <label>Режим</label>
