@@ -2410,7 +2410,7 @@ function openProjectDirectionPicker(oid) {
 // now lives in the CRM itself, on the same «Услуги и цены» catalog: the film service of
 // a direction by sq ft, then what that direction always needs (smart — zones and power
 // blocks, required; protective — silicone), then the size-free extras of the direction.
-const QUICK_CALC_COEFS = [[1, '1.00 · обычный'], [1.15, '1.15 · лестница'], [1.25, '1.25 · lift'], [1.35, '1.35 · scaffold'], [1.5, '1.50 · высокая сложность']];
+function quickCalcCoefs() { return [[1, '1.00 · обычный'], [1.15, '1.15 · лестница'], [1.25, '1.25 · lift'], [1.35, '1.35 · scaffold'], [1.5, '1.50 · высокая сложность']]; }
 function quickCalcState() {
   if (!state.quickCalc) state.quickCalc = { lines: [quickCalcNewLine()] };
   return state.quickCalc;
@@ -2503,7 +2503,7 @@ function quickCalcBodyHtml() {
         ${field('Плёнка', `<select onchange="quickCalcSet('${line.id}','offeringId',this.value)">${films.map(o => `<option value="${o.id}" ${o.id === line.offeringId ? 'selected' : ''}>${academyEsc(o.name)}</option>`).join('')}</select>`)}
         ${field('Площадь, sq ft', num('sqft', line.sqft || ''))}
         ${field(`Цена / sq ft${film?.pricePerSqft ? ` (прайс ${fmtMoney(film.pricePerSqft)})` : ''}`, `<input type="number" min="0" step="0.5" value="${line.price}" class="${belowMin ? 'border-red-500' : ''}" onchange="quickCalcSet('${line.id}','price',this.value)">`)}
-        ${field('Сложность', `<select onchange="quickCalcSet('${line.id}','coef',Number(this.value))">${QUICK_CALC_COEFS.map(([v, l]) => `<option value="${v}" ${Number(line.coef) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+        ${field('Сложность', `<select onchange="quickCalcSet('${line.id}','coef',Number(this.value))">${quickCalcCoefs().map(([v, l]) => `<option value="${v}" ${Number(line.coef) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
       </div>
       ${belowMin ? `<div class="text-xs text-red-700 mt-1">Ниже минимума ${fmtMoney(film.minPricePerUnit)} / sq ft.</div>` : ''}
       ${line.direction === 'smart' ? `<div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2" data-quick-smart>

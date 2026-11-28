@@ -6,7 +6,7 @@ import vm from "node:vm";
 // Owner, 2026-11-28: calculator in the CRM template; smart needs zones and power blocks,
 // protective film carries silicone, extras of the direction can be added.
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
-const from = stages.indexOf("const QUICK_CALC_COEFS");
+const from = stages.indexOf("function quickCalcCoefs()");
 const offerings = [
   { id: "s95", name: "Smart 95", direction: "smart", unit: "sqft", pricePerSqft: 65, minPricePerUnit: 50 },
   { id: "zone", name: "Подключение зоны", direction: "smart", unit: "zone", pricePerSqft: 50 },
