@@ -2404,6 +2404,144 @@ function openProjectDirectionPicker(oid) {
   render();
 }
 
+// ---------- БЫСТРЫЙ КАЛЬКУЛЯТОР (Owner, 2026-11-28) ----------
+// «Калькулятор переделать в единый шаблон с CRM; по смарту нет зон и блока — это
+// обязательно в расчёте; силикон в защитных плёнках; и доп. услуги». The calculator
+// now lives in the CRM itself, on the same «Услуги и цены» catalog: the film service of
+// a direction by sq ft, then what that direction always needs (smart — zones and power
+// blocks, required; protective — silicone), then the size-free extras of the direction.
+function quickCalcCoefs() { return [[1, '1.00 · обычный'], [1.15, '1.15 · лестница'], [1.25, '1.25 · lift'], [1.35, '1.35 · scaffold'], [1.5, '1.50 · высокая сложность']]; }
+function quickCalcState() {
+  if (!state.quickCalc) state.quickCalc = { lines: [quickCalcNewLine()] };
+  return state.quickCalc;
+}
+function quickCalcDirections() {
+  return SERVICE_OFFERING_DIRECTIONS.filter(dir => dir !== 'general' && serviceOfferingsFor(dir).some(o => serviceOfferingNeedsSizes(o) && !serviceOfferingNoFilm(o)));
+}
+function quickCalcNewLine(direction) {
+  const dir = direction || quickCalcDirections()[0] || 'solar';
+  const film = serviceOfferingsFor(dir).find(o => serviceOfferingNeedsSizes(o) && !serviceOfferingNoFilm(o));
+  return { id: `qc${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, direction: dir, offeringId: film?.id || '', sqft: 0, price: Number(film?.pricePerSqft) || 0, coef: 1, zones: 0, blocks: 1, multizone: false, silicone: null, extras: {} };
+}
+/** The direction's own pieces: zone connection, power block, multizone, silicone. */
+function quickCalcParts(direction) {
+  const all = serviceOfferingsFor(direction);
+  const named = re => all.find(o => re.test(String(o.name || '')));
+  return {
+    zone: all.find(o => serviceOfferingUnit(o) === 'zone') || named(/зон/i),
+    block: named(/блок/i),
+    multizone: named(/мульти/i),
+    silicone: named(/силикон|silicone/i) || serviceOfferingsAll().find(o => /силикон|silicone/i.test(String(o.name || '')) && o.active !== false),
+  };
+}
+function quickCalcExtras(direction) {
+  const parts = quickCalcParts(direction);
+  const skip = new Set(Object.values(parts).filter(Boolean).map(o => o.id));
+  return serviceOfferingsFor(direction).filter(o => !serviceOfferingNeedsSizes(o) && !skip.has(o.id) && !serviceOfferingIsDraft(o));
+}
+function quickCalcLineTotals(line) {
+  const film = serviceOffering(line.offeringId);
+  const parts = quickCalcParts(line.direction);
+  const sqft = Math.max(0, Number(line.sqft) || 0);
+  const coef = Math.max(0.1, Number(line.coef) || 1);
+  const rows = [];
+  if (film) rows.push({ label: `${film.name} · ${sqft} sq ft${coef !== 1 ? ` × ${coef}` : ''}`, sum: sqft * (Number(line.price) || 0) * coef, min: Number(film.minPricePerUnit) || 0, price: Number(line.price) || 0 });
+  const errors = [];
+  if (line.direction === 'smart') {
+    const zones = Math.max(0, Math.round(Number(line.zones) || 0));
+    const blocks = Math.max(0, Math.round(Number(line.blocks) || 0));
+    if (!zones) errors.push('Укажите количество зон (одна зона = одно стекло).');
+    if (!blocks) errors.push('Укажите количество блоков питания.');
+    if (parts.zone && zones) rows.push({ label: `${parts.zone.name} · ${zones} шт`, sum: zones * (Number(parts.zone.pricePerSqft) || 0) });
+    if (parts.block && blocks) rows.push({ label: `${parts.block.name} · ${blocks} шт`, sum: blocks * (Number(parts.block.pricePerSqft) || 0) });
+    if (line.multizone && parts.multizone) rows.push({ label: parts.multizone.name, sum: Number(parts.multizone.pricePerSqft) || 0 });
+  }
+  if (line.direction === 'protective' && parts.silicone) {
+    const siliconeSqft = line.silicone == null ? sqft : Math.max(0, Number(line.silicone) || 0);
+    if (siliconeSqft) rows.push({ label: `${parts.silicone.name} · ${siliconeSqft} sq ft`, sum: siliconeSqft * (Number(parts.silicone.pricePerSqft) || 0) });
+  }
+  quickCalcExtras(line.direction).forEach(o => {
+    const qty = Math.max(0, Number(line.extras?.[o.id]) || 0);
+    if (qty) rows.push({ label: `${o.name}${qty !== 1 ? ` · ${qty}` : ''}`, sum: qty * (Number(o.pricePerSqft) || 0) });
+  });
+  return { rows, errors, total: rows.reduce((s, r) => s + r.sum, 0) };
+}
+function quickCalcSet(lineId, field, value) {
+  const calc = quickCalcState();
+  const line = calc.lines.find(l => l.id === lineId);
+  if (!line) return;
+  if (field === 'direction') Object.assign(line, quickCalcNewLine(value), { id: line.id });
+  else if (field === 'offeringId') { line.offeringId = value; line.price = Number(serviceOffering(value)?.pricePerSqft) || 0; }
+  else if (field.startsWith('extra:')) line.extras = { ...(line.extras || {}), [field.slice(6)]: value };
+  else line[field] = field === 'multizone' ? !!value : value;
+  quickCalcRender();
+}
+function quickCalcRender() {
+  const box = document.getElementById('quick-calc-body');
+  if (box) box.innerHTML = quickCalcBodyHtml(); else render();
+}
+function quickCalcBodyHtml() {
+  const calc = quickCalcState();
+  const dirs = quickCalcDirections();
+  let total = 0;
+  const allErrors = [];
+  const lines = calc.lines.map((line, index) => {
+    const t = quickCalcLineTotals(line);
+    total += t.total;
+    allErrors.push(...t.errors);
+    const films = serviceOfferingsFor(line.direction).filter(o => serviceOfferingNeedsSizes(o) && !serviceOfferingNoFilm(o));
+    const parts = quickCalcParts(line.direction);
+    const film = serviceOffering(line.offeringId);
+    const belowMin = film && Number(film.minPricePerUnit) > 0 && Number(line.price) < Number(film.minPricePerUnit);
+    const field = (label, html) => `<label class="block text-sm"><span class="text-xs text-gray-500">${label}</span>${html}</label>`;
+    const num = (fieldName, value, step = '1') => `<input type="number" min="0" step="${step}" value="${value ?? ''}" onchange="quickCalcSet('${line.id}','${fieldName}',this.value)">`;
+    const extras = quickCalcExtras(line.direction);
+    return `<div class="card mb-3" data-quick-line="${line.id}">
+      <div class="flex items-center justify-between mb-2"><b>Услуга ${index + 1}</b>${calc.lines.length > 1 ? `<button type="button" class="btn-ghost text-xs" onclick="state.quickCalc.lines=state.quickCalc.lines.filter(l=>l.id!=='${line.id}');quickCalcRender()">Удалить</button>` : ''}</div>
+      <div class="grid grid-cols-1 md:grid-cols-5 gap-2">
+        ${field('Направление', `<select onchange="quickCalcSet('${line.id}','direction',this.value)">${dirs.map(d => `<option value="${d}" ${d === line.direction ? 'selected' : ''}>${academyEsc(serviceOfferingDirectionTitle(d))}</option>`).join('')}</select>`)}
+        ${field('Плёнка', `<select onchange="quickCalcSet('${line.id}','offeringId',this.value)">${films.map(o => `<option value="${o.id}" ${o.id === line.offeringId ? 'selected' : ''}>${academyEsc(o.name)}</option>`).join('')}</select>`)}
+        ${field('Площадь, sq ft', num('sqft', line.sqft || ''))}
+        ${field(`Цена / sq ft${film?.pricePerSqft ? ` (прайс ${fmtMoney(film.pricePerSqft)})` : ''}`, `<input type="number" min="0" step="0.5" value="${line.price}" class="${belowMin ? 'border-red-500' : ''}" onchange="quickCalcSet('${line.id}','price',this.value)">`)}
+        ${field('Сложность', `<select onchange="quickCalcSet('${line.id}','coef',Number(this.value))">${quickCalcCoefs().map(([v, l]) => `<option value="${v}" ${Number(line.coef) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+      </div>
+      ${belowMin ? `<div class="text-xs text-red-700 mt-1">Ниже минимума ${fmtMoney(film.minPricePerUnit)} / sq ft.</div>` : ''}
+      ${line.direction === 'smart' ? `<div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2" data-quick-smart>
+        ${field(`Зон (стёкол) *${parts.zone ? ` · ${fmtMoney(parts.zone.pricePerSqft)} за зону` : ''}`, num('zones', line.zones || ''))}
+        ${field(`Блоков питания *${parts.block ? ` · ${fmtMoney(parts.block.pricePerSqft)}` : ''}`, num('blocks', line.blocks || ''))}
+        ${parts.multizone ? `<label class="flex items-center gap-2 text-sm mt-4"><input type="checkbox" ${line.multizone ? 'checked' : ''} onchange="quickCalcSet('${line.id}','multizone',this.checked)"> ${academyEsc(parts.multizone.name)} · ${fmtMoney(parts.multizone.pricePerSqft)}</label>` : ''}
+      </div>` : ''}
+      ${line.direction === 'protective' && parts.silicone ? `<div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2" data-quick-silicone>${field(`${academyEsc(parts.silicone.name)}, sq ft · ${fmtMoney(parts.silicone.pricePerSqft)} / sq ft`, num('silicone', line.silicone == null ? (line.sqft || '') : line.silicone))}</div>` : ''}
+      ${extras.length ? `<details class="mt-2" ${Object.values(line.extras || {}).some(v => Number(v) > 0) ? 'open' : ''}><summary class="text-sm cursor-pointer">Доп. услуги (${extras.length})</summary><div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">${extras.map(o => field(`${academyEsc(o.name)} · ${fmtMoney(o.pricePerSqft)}${serviceOfferingUnitShort(o) ? ` / ${serviceOfferingUnitShort(o)}` : ''}`, num(`extra:${o.id}`, line.extras?.[o.id] || ''))).join('')}</div></details>` : ''}
+      <div class="text-sm mt-2">${t.rows.map(r => `<div class="flex justify-between"><span>${academyEsc(r.label)}</span><span>${fmtMoney(r.sum)}</span></div>`).join('')}</div>
+      ${t.errors.length ? `<div class="text-xs text-red-700 mt-1">${t.errors.join(' ')}</div>` : ''}
+    </div>`;
+  }).join('');
+  return `${lines}
+    <button type="button" class="btn-ghost text-sm mb-3" onclick="state.quickCalc.lines.push(quickCalcNewLine());quickCalcRender()">+ Добавить услугу</button>
+    <div class="card flex items-center justify-between gap-3 flex-wrap" data-quick-total>
+      <div><div class="text-xs text-gray-500">Итого клиенту</div><div class="text-2xl font-bold">${fmtMoney(total)}</div>${allErrors.length ? '<div class="text-xs text-red-700">Заполните обязательные поля смарт-плёнки.</div>' : ''}</div>
+      <button type="button" class="btn-primary" ${allErrors.length || !total ? 'disabled' : ''} onclick="quickCalcCopy()">Скопировать расчёт</button>
+    </div>`;
+}
+function quickCalcCopy() {
+  const calc = quickCalcState();
+  let total = 0;
+  const text = calc.lines.map(line => { const t = quickCalcLineTotals(line); total += t.total; return t.rows.map(r => `${r.label}: ${fmtMoney(r.sum)}`).join('\n'); }).join('\n') + `\nИтого: ${fmtMoney(total)}`;
+  try { navigator.clipboard.writeText(text); } catch (_) {}
+  const button = document.querySelector('[data-quick-total] .btn-primary');
+  if (button) button.textContent = 'Скопировано';
+}
+function openQuickCalculator() {
+  if (!['owner', 'manager'].includes(currentUser()?.role)) return;
+  quickCalcState();
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:62rem;width:100%">
+    <div class="flex items-center justify-between mb-3"><div><div class="text-xs text-gray-500">Быстрый расчёт по прайсу «Услуги и цены»</div><h3 class="font-semibold text-lg">Калькулятор</h3></div><button class="btn-ghost" onclick="closeModal()" aria-label="Закрыть">×</button></div>
+    <div id="quick-calc-body">${quickCalcBodyHtml()}</div>
+  </div></div>`;
+  render();
+}
+
 // ---------- GOOGLE ADS → CRM: КЛЮЧ И СКРИПТ (Owner, 2026-10-25) ----------
 // «Сделай API ключ нашей CRM, чтобы подключить Google Ads для аналитики». The
 // owner creates a CRM key here and pastes a ready script into Google Ads
@@ -6315,3 +6453,4 @@ function setInventoryFilmBrand(key) {
   state.inventoryFilmBrand = String(key || '');
   render();
 }
+
