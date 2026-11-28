@@ -5,12 +5,21 @@
 
 type Row = Record<string, any>;
 export type VisitType = "consultation" | "measure" | "install";
-export type VisitCrewMember = { name: string; role: string; photo: string | null };
+export type VisitCrewMember = { name: string; role: string; photo: string | null; phone: string | null };
+/**
+ * Owner, 2026-11-28: «пока бригада не выехала, клиент сам переносит или отменяет;
+ * когда ребята уже едут — только через менеджера». locked: «en_route» once the
+ * crew / measurer pressed «Выехал», «started» once the visit time has come.
+ */
+export type VisitLock = "en_route" | "started" | null;
 export type PublicVisit = {
   type: VisitType;
   at: string;
   address: string;
   crew?: VisitCrewMember[];
+  locked: VisitLock;
+  /** Who to call when the client can no longer change the visit himself. */
+  contact: { name: string; phone: string | null } | null;
   pending: { type: "reschedule" | "cancel"; requested_at: string | null; created_at: string } | null;
 };
 
@@ -40,6 +49,31 @@ function pendingRequest(order: Row, type: VisitType) {
   return last ? { type: last.type === "cancel" ? "cancel" as const : "reschedule" as const, requested_at: last.requestedAt || null, created_at: String(last.createdAt || "") } : null;
 }
 
+const INSTALL_DEPARTED = ["installation_en_route", "installation_in_progress"];
+
+/** The crew (install) or measurer (measure) is on the way or the visit time has come. */
+export function visitLock(order: Row, visit: { type: VisitType; at: string }, now = new Date()): VisitLock {
+  if (visit.type === "install" && INSTALL_DEPARTED.includes(order.status)) return "en_route";
+  const trip = order.measureVisit && typeof order.measureVisit === "object" ? order.measureVisit : {};
+  if (visit.type === "measure" && (trip.enRouteAt || trip.startedAt)) return "en_route";
+  return Date.parse(visit.at) <= now.getTime() ? "started" : null;
+}
+
+function cleanPhone(value: unknown) {
+  const phone = String(value || "").trim();
+  return /\d{7}/.test(phone.replace(/\D/g, "")) ? phone : null;
+}
+
+/** The project's manager, or the owner when the manager has no phone. */
+export function visitContact(payload: Row, order: Row): PublicVisit["contact"] {
+  const users = (Array.isArray(payload?.users) ? payload.users : []).filter((user: Row) => user && user.active !== false);
+  const manager = users.find((user: Row) => String(user.id) === String(order.managerId || ""));
+  const owner = users.find((user: Row) => user.role === "owner" && cleanPhone(user.phone));
+  const person = manager && cleanPhone(manager.phone) ? manager : owner || manager;
+  if (!person) return null;
+  return { name: String(person.name || "").split(" ")[0] || "RolanPRO", phone: cleanPhone(person.phone) };
+}
+
 function orderAddress(order: Row, client: Row | undefined) {
   const own = order.address || [order.addressStreet, order.addressCity, order.addressState, order.addressZip].filter(Boolean).join(", ");
   return String(own || client?.address || "");
@@ -50,11 +84,11 @@ export function publicVisitFromPayload(payload: Row, orderId: string, now = new 
   const visit = nextVisit(order, now);
   if (!order || !visit) return null;
   const client = (Array.isArray(payload.clients) ? payload.clients : []).find((item: Row) => item?.id === order.clientId);
-  return { ...visit, address: orderAddress(order, client), pending: pendingRequest(order, visit.type) };
+  return { ...visit, address: orderAddress(order, client), locked: visitLock(order, visit, now), contact: visitContact(payload, order), pending: pendingRequest(order, visit.type) };
 }
 
 export type VisitChangeInput = { action: "reschedule" | "cancel"; requestedAt?: string | null; reason: string };
-export type VisitChangeError = "not_found" | "no_visit" | "already_requested" | "invalid_time" | "invalid_reason";
+export type VisitChangeError = "not_found" | "no_visit" | "already_requested" | "invalid_time" | "invalid_reason" | "en_route";
 
 /** Adds the client's request to the project; the manager confirms or calls back. */
 export function applyVisitChange(payload: Row, orderId: string, input: VisitChangeInput, now = new Date()): VisitChangeError | PublicVisit {
@@ -64,6 +98,8 @@ export function applyVisitChange(payload: Row, orderId: string, input: VisitChan
   if (!order) return "not_found";
   const visit = nextVisit(order, now);
   if (!visit) return "no_visit";
+  // Once the crew left (or the time came), only the manager can change the visit.
+  if (visitLock(order, visit, now)) return "en_route";
   if (pendingRequest(order, visit.type)) return "already_requested";
   let requestedAt: string | null = null;
   if (input.action === "reschedule") {
@@ -89,7 +125,7 @@ export function applyVisitChange(payload: Row, orderId: string, input: VisitChan
       link: `#/order/${order.id}`, readAt: null, createdAt,
     });
   }
-  return { ...visit, address: orderAddress(order, client), pending: pendingRequest(order, visit.type) };
+  return { ...visit, address: orderAddress(order, client), locked: null, contact: visitContact(payload, order), pending: pendingRequest(order, visit.type) };
 }
 
 
@@ -111,5 +147,7 @@ export function visitCrewFromPayload(payload: Row, orderId: string, type: VisitT
       role: ROLE_TITLE[String(user.role)] || "RolanPRO",
       // Only a picture the browser can show without a staff sign-in.
       photo: typeof user.photo === "string" && /^(data:image\/|https:\/\/)/.test(user.photo) ? user.photo : null,
+      // Owner, 2026-11-28: «фотография монтажника, имя и телефон».
+      phone: cleanPhone(user.phone),
     }));
 }

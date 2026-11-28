@@ -17,14 +17,14 @@ test("a visit link opens only its own project", () => {
 test("the client sees the surveyor for a measurement and the crew for an installation, first names only", () => {
   const payload = {
     users: [
-      { id: "m", name: "Zufar Ataev", role: "measurer", photo: "data:image/png;base64,AAA" },
+      { id: "m", name: "Zufar Ataev", role: "measurer", photo: "data:image/png;base64,AAA", phone: "+1 (805) 555-0101" },
       { id: "i1", name: "Ринат", role: "installer", photo: "/api/v1/files/view?key=x" },
       { id: "i2", name: "Нурик", role: "installer", active: false },
     ],
     orders: [{ id: "o", measurerId: "m", installerIds: ["i1", "i2", "i1"] }],
   };
-  assert.deepEqual(visitCrewFromPayload(payload, "o", "measure"), [{ name: "Zufar", role: "Замерщик", photo: "data:image/png;base64,AAA" }]);
-  assert.deepEqual(visitCrewFromPayload(payload, "o", "install"), [{ name: "Ринат", role: "Специалист по установке", photo: null }]);
+  assert.deepEqual(visitCrewFromPayload(payload, "o", "measure"), [{ name: "Zufar", role: "Замерщик", photo: "data:image/png;base64,AAA", phone: "+1 (805) 555-0101" }]);
+  assert.deepEqual(visitCrewFromPayload(payload, "o", "install"), [{ name: "Ринат", role: "Специалист по установке", photo: null, phone: null }]);
 });
 
 test("the notice carries the link; the page and its API need no staff sign-in", () => {

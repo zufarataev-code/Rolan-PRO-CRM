@@ -53,3 +53,47 @@ test("client links open the proposal page, not the staff CRM", () => {
   const pkg = readFileSync("src/components/public-proposal-package.tsx", "utf8");
   assert.match(pkg, /<PublicVisitCard accessToken=\{accessToken\} language=\{language\} \/>/);
 });
+
+// Owner, 2026-11-28: «пока бригада не выехала — клиент сам переносит или отменяет;
+// когда ребята уже едут — только через менеджера». Same for the measurement visit.
+test("once the crew or the measurer left, the client cannot change the visit and gets the manager's phone", () => {
+  const data: any = payload();
+  data.users = [{ id: "u_owner", role: "owner", name: "Zufar Ataev", phone: "+1 805 000 0000" }, { id: "u_m", role: "manager", name: "Misha K", phone: "+1 818 111 2233" }];
+  const order = data.orders[0];
+  assert.equal(publicVisitFromPayload(data, "o1", now)?.locked, null);
+  order.status = "installation_en_route";
+  const shown = publicVisitFromPayload(data, "o1", now);
+  assert.equal(shown?.locked, "en_route");
+  assert.deepEqual(shown?.contact, { name: "Misha", phone: "+1 818 111 2233" });
+  assert.equal(applyVisitChange(data, "o1", { action: "cancel", reason: "передумали" }, now), "en_route");
+  assert.equal(order.clientRequests, undefined, "nothing lands in the project");
+
+  const measure: any = { ...payload(), users: data.users };
+  measure.orders[0] = { id: "o1", number: "R-2", clientId: "c1", managerId: "u_m", status: "measurement_scheduled", measurementAt: "2026-11-03T16:00:00Z", timeline: [] };
+  assert.equal(publicVisitFromPayload(measure, "o1", now)?.locked, null);
+  measure.orders[0].measureVisit = { enRouteAt: "2026-11-01T11:50:00Z" };
+  assert.equal(publicVisitFromPayload(measure, "o1", now)?.locked, "en_route");
+  assert.equal(applyVisitChange(measure, "o1", { action: "reschedule", requestedAt: "2026-11-04T16:00:00Z", reason: "не успеваем" }, now), "en_route");
+});
+
+test("the visit time has come: no self-service change either; no manager phone falls back to the owner", () => {
+  const data: any = payload();
+  data.users = [{ id: "u_owner", role: "owner", name: "Zufar Ataev", phone: "+1 805 000 0000" }, { id: "u_m", role: "manager", name: "Misha" }];
+  const late = new Date("2026-11-05T16:30:00Z");
+  assert.equal(publicVisitFromPayload(data, "o1", late)?.locked, "started");
+  assert.deepEqual(publicVisitFromPayload(data, "o1", late)?.contact, { name: "Zufar", phone: "+1 805 000 0000" });
+  assert.equal(applyVisitChange(data, "o1", { action: "cancel", reason: "ok ok" }, late), "en_route");
+});
+
+test("«Выехал» for the measurer and the crew send the client the visit link", () => {
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  const auto = html.slice(html.indexOf("async function autoNotifyClient("), html.indexOf("// ---------- NOTIFICATIONS ----------"));
+  assert.match(auto, /statusKey === 'installation_en_route' \? await clientVisitLink\(o\.id\)/);
+  assert.match(html, /title: 'Выехал на замер'.*measureVisitDepart/);
+  const stages = readFileSync("private/legacy/production-stages.js", "utf8");
+  const depart = stages.slice(stages.indexOf("function measureVisitDepart("), stages.indexOf("/** Stamped when the measurement is handed in"));
+  assert.match(depart, /enRouteAt: at/);
+  assert.match(depart, /await clientVisitLink\(o\.id\)/);
+  assert.match(depart, /sendClientOperationalMessage\(o, subject, body, 'measure_en_route_client_notice'/);
+  assert.match(stages, /o\.measureVisit = \{ \.\.\.measureVisit\(o\), startedAt: at/, "«Начал» keeps the departure time");
+});
