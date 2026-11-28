@@ -6445,6 +6445,7 @@ function renderAllFilmsList() {
   </div>
   <div class="card">${items.length ? items.map(item => `<div class="border-t" data-all-films-row style="padding:10px 0;display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap">
       <button type="button" class="text-left" style="flex:1 1 220px" onclick="state.inventoryFilmCategory='${canonicalCatalogCategory(item.category)}';openFilmWarehouseModel('${jsQuote(item.id)}')"><b>${academyEsc(catalogShortLabel(item))}</b><div class="text-xs text-gray-500">${academyEsc([catLabel(canonicalCatalogCategory(item.category)), catalogFilmCategory(item)].filter(Boolean).join(' · '))}</div></button>
+      ${showArchive ? '' : filmCardButtonHtml(item)}
       ${showArchive ? '' : filmCategoryEditorHtml(item)}
       ${owner ? `<button type="button" class="btn-ghost text-sm" data-film-archive="${academyEsc(item.id)}" style="min-height:40px" onclick="event.stopPropagation();setFilmArchived('${jsQuote(item.id)}',${showArchive ? 'false' : 'true'})">${showArchive ? '↩ Вернуть' : 'В архив'}</button>` : ''}
     </div>`).join('') : `<div class="empty-state"><div class="icon">🔎</div><div>${showArchive ? 'В архиве пусто.' : 'Плёнки не найдены.'}</div></div>`}</div>`;
@@ -6452,5 +6453,114 @@ function renderAllFilmsList() {
 function setInventoryFilmBrand(key) {
   state.inventoryFilmBrand = String(key || '');
   render();
+}
+
+// ---------------------------------------------------------------------------
+// КАРТОЧКА ПЛЁНКИ: ФОТО И ЦЕНА (Owner, 2026-11-28): «напротив каждой модели нужна
+// кнопка с возможностью добавить фото или карточку плёнки; нажав на неё, внести
+// прайс и фото плёнки». Photos live on the catalog model (`media`), the price is
+// the model's own `retailPerSqft` — no second catalog and no second price field.
+function filmCardCanEdit() { return ['owner', 'manager'].includes(currentUser()?.role); }
+function filmCardCanEditPrice() { return currentUser()?.role === 'owner'; }
+function filmCardMedia(item) { return Array.isArray(item?.media) ? item.media.filter(Boolean) : []; }
+function filmCardIsPicture(entry) { return /^data:image\//.test(String(entry?.dataUrl || '')) || String(entry?.mime || '').startsWith('image/'); }
+function filmCardPriceLabel(item) {
+  const price = Number(item?.retailPerSqft);
+  return item?.retailPerSqft != null && item.retailPerSqft !== '' && Number.isFinite(price) && price > 0 ? `$${price.toFixed(2)} / sq ft` : '';
+}
+/** The button in a model row: a thumbnail and the price once they are filled, a call to fill them otherwise. */
+function filmCardButtonHtml(item) {
+  if (!item) return '';
+  const media = filmCardMedia(item);
+  const picture = media.find(filmCardIsPicture);
+  const price = filmCardPriceLabel(item);
+  const empty = !media.length && !price;
+  if (empty && !filmCardCanEdit()) return '';
+  const thumb = picture ? `<img src="${academyEsc(picture.dataUrl || picture.url)}" alt="" style="width:36px;height:36px;object-fit:cover;border:1px solid #e5e7eb">` : '<span aria-hidden="true">📷</span>';
+  const text = empty ? 'Фото и цена' : [price || 'цена не указана', media.length ? `фото ${media.length}` : 'без фото'].join(' · ');
+  return `<button type="button" class="btn-ghost text-sm" data-film-card="${academyEsc(item.id)}" style="min-height:44px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;${empty ? 'border:1px dashed #94a3b8' : ''}" onclick="event.stopPropagation();openFilmCardModal('${jsQuote(item.id)}')">${thumb}<span>${academyEsc(text)}</span></button>`;
+}
+function openFilmCardModal(id) {
+  const item = getCatalogItem(id);
+  if (!item) return;
+  const editable = filmCardCanEdit();
+  const priceEditable = filmCardCanEditPrice();
+  const media = filmCardMedia(item);
+  const group = (kind, title, hint) => {
+    const list = media.filter(entry => (entry.kind || 'photo') === kind);
+    return `<div class="mt-4" data-film-card-group="${kind}">
+      <div class="flex items-center justify-between gap-2 flex-wrap"><div><b>${title}</b><div class="text-xs text-gray-500">${hint}</div></div>${editable ? `<button type="button" class="btn-primary text-sm" style="min-height:44px" onclick="filmCardAddMedia('${jsQuote(item.id)}','${kind}')">+ Добавить</button>` : ''}</div>
+      ${list.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:8px">${list.map(entry => `<div style="border:1px solid #e5e7eb;padding:6px;min-width:0">
+        ${filmCardIsPicture(entry)
+          ? `<a href="${academyEsc(entry.url || entry.dataUrl)}" target="_blank" rel="noopener"><img src="${academyEsc(entry.dataUrl || entry.url)}" alt="${academyEsc(entry.name || '')}" style="width:100%;height:110px;object-fit:cover;display:block"></a>`
+          : `<a href="${academyEsc(entry.url || entry.dataUrl)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;height:110px;background:#f8fafc;font-weight:800;color:#1d4ed8">📄 Открыть</a>`}
+        <div class="text-xs text-gray-500" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px">${academyEsc(entry.name || '')}</div>
+        ${editable ? `<button type="button" class="btn-ghost text-xs" style="min-height:36px;width:100%;margin-top:4px" onclick="filmCardRemoveMedia('${jsQuote(item.id)}','${jsQuote(entry.id)}')">Убрать</button>` : ''}
+      </div>`).join('')}</div>` : `<div class="text-sm text-gray-400 mt-2">Пока ничего не добавлено.</div>`}
+    </div>`;
+  };
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content workspace-modal p-6" style="max-width:40rem;" data-film-card-modal="${academyEsc(item.id)}">
+      <div class="text-xs text-gray-500">${academyEsc([catLabel(canonicalCatalogCategory(item.category)), catalogFilmCategory(item)].filter(Boolean).join(' · '))}</div>
+      <h3 class="font-semibold text-lg mb-1">${academyEsc(catalogShortLabel(item))}</h3>
+      <div class="mt-3"><label class="text-xs">Цена клиенту, $ / sq ft</label>
+        <div class="flex gap-2"><input id="film-card-price" type="number" inputmode="decimal" min="0" step="0.01" value="${item.retailPerSqft ?? ''}" placeholder="например, 12.50" ${priceEditable ? '' : 'disabled'} style="min-height:44px;flex:1">${priceEditable ? `<button type="button" class="btn-primary" style="min-height:44px" onclick="saveFilmCardPrice('${jsQuote(item.id)}')">Сохранить цену</button>` : ''}</div>
+        <div class="text-xs text-gray-500 mt-1">${priceEditable ? 'Закупка сюда не вносится — она считается из прихода на склад.' : 'Цену меняет владелец.'}</div>
+      </div>
+      ${group('photo', 'Фото плёнки', 'Как плёнка выглядит на стекле, образец, объект.')}
+      ${group('card', 'Карточка плёнки', 'Карточка образца или паспорт: фото или PDF.')}
+      <div class="flex gap-2 mt-5"><button class="btn-ghost flex-1" style="min-height:44px" onclick="closeModal()">Готово</button></div>
+    </div>
+  </div>`;
+  render();
+}
+function saveFilmCardPrice(id) {
+  const item = getCatalogItem(id);
+  if (!item || !filmCardCanEditPrice()) return;
+  const raw = String(document.getElementById('film-card-price')?.value || '').trim().replace(',', '.');
+  const value = raw === '' ? null : Number(raw);
+  if (value !== null && (!Number.isFinite(value) || value < 0)) { alert('Цена — число, например 12.50'); return; }
+  item.retailPerSqft = value;
+  save();
+  openFilmCardModal(id);
+}
+function filmCardAddMedia(id, kind = 'photo') {
+  const item = getCatalogItem(id);
+  if (!item || !filmCardCanEdit()) return;
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.multiple = true;
+  const useStorage = typeof __crmStorageEnabled !== 'undefined' && __crmStorageEnabled === true;
+  input.accept = kind === 'card' && useStorage ? 'image/*,application/pdf' : 'image/*';
+  input.onchange = async () => {
+    const target = getCatalogItem(id);
+    if (!target) return;
+    const stamp = () => ({ id: uid(), kind, uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId });
+    let added = [];
+    if (useStorage) {
+      added = await crmAddMediaFiles(input.files, 'film-' + id, (file, uploaded) => ({ ...stamp(), name: file.name, ...uploaded }));
+    } else {
+      for (const file of Array.from(input.files || [])) {
+        // Without file storage the picture is kept inside the CRM data, so it is shrunk first.
+        const dataUrl = await crmMakeThumb(file, 1280);
+        if (!dataUrl) { alert('Не удалось прочитать ' + file.name); continue; }
+        added.push({ ...stamp(), name: file.name, mime: 'image/jpeg', dataUrl });
+      }
+    }
+    if (!added.length) return;
+    target.media = [...filmCardMedia(target), ...added];
+    save();
+    openFilmCardModal(id);
+  };
+  input.click();
+}
+function filmCardRemoveMedia(id, mediaId) {
+  const item = getCatalogItem(id);
+  if (!item || !filmCardCanEdit()) return;
+  if (!confirm('Убрать этот файл из карточки плёнки?')) return;
+  item.media = filmCardMedia(item).filter(entry => entry.id !== mediaId);
+  save();
+  openFilmCardModal(id);
 }
 

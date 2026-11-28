@@ -9340,6 +9340,105 @@ function archiveNonCoreFilmBrands(data) {
   return result;
 }
 
+// ---------------------------------------------------------------------------
+// УТВЕРЖДЁННЫЙ КАТАЛОГ ROLAN PRO (Owner, 2026-11-28, файл RolanPRO_catalog.xlsx):
+// «это утверждённый каталог; всё остальное, чего нет в списке, удали, чтобы не
+// путаться; смарт — Smart Prime Imperial 80, 85, 95; у других поставщиков не
+// меняй ничего; декоративная — 30 моделей».
+// [id, основная категория, «также в», категория плёнки, линия, модель, доп. поля]
+const ROLAN_PRO_APPROVED_LIST = 'rolanpro-approved-2026-11-28';
+const ROLAN_PRO_APPROVED_FILMS = [
+  ...['05', '15', '35', '50', '70'].map(shade => [`film_magnitronic_prime_sp${shade}`, 'solar', [], 'Solar Prime Magnitronic', 'Solar Prime Magnitronic', `SP ${shade}`, {}]),
+  ...['50', '70'].map(shade => [`film_rp_grand_span_gs_${shade}`, 'solar', [], 'Grand Span', 'Grand Span', `GS ${shade}`, { composition: 'Керамическая · ширина 2 м · бесшовная' }]),
+  ...['05', '15', '25', '35', '50', '60'].map(shade => [['05', '15', '35', '50', '60'].includes(shade) ? `film_rolanpro_silver_${Number(shade)}` : `film_rp_prime_silver_${shade}`, 'privacy', ['solar'], 'Зеркальная', 'Prime Silver', shade, {}]),
+  ['film_rp_chalk_white', 'privacy', ['decorative'], 'Приватная', 'Chalk White', '', { composition: 'Матовая белая' }],
+  ['film_rp_frosted_cloud', 'privacy', ['decorative'], 'Приватная', 'Frosted Cloud', '', { composition: 'Полупрозрачная' }],
+  ...['05', '15', '25'].map(shade => [`film_rp_noir_mirror_nm_${shade}`, 'privacy', [], 'Приватная', 'Noir Mirror', `NM-${shade}`, { composition: 'Односторонняя зеркальная' }]),
+  ...[4, 8, 12, 14, 16].map(mil => [[4, 8, 12].includes(mil) ? `film_rolanpro_safety_${mil}_mil` : `film_rp_safety_${mil}_mil`, 'protective', [], 'Safety', 'Safety', `Saf-${mil} mil`, { thickness: mil }]),
+  ...Array.from({ length: 30 }, (_, index) => [`film_rp_prime_decoration_dec_${index + 1}`, 'decorative', [], 'Prime Decoration', 'Prime Decoration', `Dec-${index + 1}`, {}]),
+  ...['80', '85', '95'].map(grade => [`film_rp_smart_prime_imperial_${grade}`, 'smart', [], 'Smart Prime Imperial', 'Smart Prime Imperial', grade, {}]),
+];
+function rolanProApprovedCatalogItems() {
+  return ROLAN_PRO_APPROVED_FILMS.map(([id, category, extraCategories, filmCategory, productName, modelCode, extra], index) => ({
+    id, brand: 'Rolan PRO', category, extraCategories: [...extraCategories], filmCategory,
+    productName, series: productName, fullName: productName, modelCode, shortName: modelCode,
+    model: [productName, modelCode].filter(Boolean).join(' '),
+    ...extra, approvedList: ROLAN_PRO_APPROVED_LIST, approvedOrder: index + 1,
+  }));
+}
+/** A catalog row that is a Rolan PRO film (not silicone, removal or another manufacturer). */
+function rolanProFilmRow(item) {
+  return !!item && filmBrandKey(item) === 'rolanpro'
+    && ['solar', 'protective', 'smart', 'privacy', 'decorative'].includes(canonicalCatalogCategory(item.category))
+    && !/^service$/i.test(String(item.brand || '').trim());
+}
+const ROLAN_PRO_NOT_APPROVED_REASON = 'Нет в утверждённом каталоге Rolan PRO от 28.11.2026';
+/**
+ * Leaves in the Rolan PRO catalog only the approved list. An approved model
+ * that already exists keeps its id, price, stock and photos — only the names
+ * are brought to the list. Every other Rolan PRO film is deleted; one that has
+ * rolls on the warehouse or stands in a project is hidden in the archive
+ * instead, so the stock and the old projects stay readable. Services that sold
+ * a removed film get the approved films of the same shelf. Other manufacturers
+ * are not touched.
+ */
+function applyRolanProApprovedCatalog(data) {
+  const result = { added: 0, updated: 0, deleted: 0, archived: [] };
+  if (!data?.settings || !Array.isArray(data.settings.catalog)) return result;
+  const catalog = data.settings.catalog;
+  const approved = rolanProApprovedCatalogItems();
+  const approvedIds = new Set(approved.map(item => item.id));
+  approved.forEach(source => {
+    let item = catalog.find(candidate => candidate?.id === source.id);
+    if (!item) {
+      item = { id: source.id, retailPerSqft: null, costPerSqft: null, installerRatePerSqft: null, wastePct: null };
+      catalog.push(item); result.added++;
+    } else result.updated++;
+    Object.entries(source).forEach(([key, value]) => { item[key] = Array.isArray(value) ? [...value] : value; });
+    item.archived = false;
+    ['archiveReason', 'archivedAt', 'addedManuallyAt', 'addedManuallyBy', 'sku', 'code'].forEach(key => { delete item[key]; });
+  });
+  const stocked = new Set((data.inventory || []).map(roll => roll?.catalogId).filter(Boolean));
+  const projects = JSON.stringify([data.orders || [], data.archivedOrders || [], data.proposals || [], data.purchaseRequests || []]);
+  const removed = new Map();
+  data.settings.catalog = catalog.filter(item => {
+    if (!rolanProFilmRow(item) || approvedIds.has(item.id)) return true;
+    const why = stocked.has(item.id) ? 'есть рулоны на складе' : projects.includes(`"${item.id}"`) ? 'стоит в проекте' : '';
+    removed.set(item.id, canonicalCatalogCategory(item.category));
+    if (!why) { result.deleted++; return false; }
+    if (!item.archived) { item.archived = true; item.archivedAt = new Date().toISOString(); }
+    item.archiveReason = `${ROLAN_PRO_NOT_APPROVED_REASON} · ${why}`;
+    result.archived.push({ id: item.id, name: [item.brand, item.model].filter(Boolean).join(' — '), why });
+    return true;
+  });
+  (Array.isArray(data.settings.serviceOfferings) ? data.settings.serviceOfferings : []).forEach(offering => {
+    if (!offering) return;
+    const linked = Array.isArray(offering.filmIds) ? offering.filmIds : [];
+    const shelves = new Set(linked.filter(id => removed.has(id)).map(id => removed.get(id)));
+    if (removed.has(offering.defaultFilmId)) { shelves.add(removed.get(offering.defaultFilmId)); offering.defaultFilmId = null; }
+    if (!shelves.size) return;
+    const next = linked.filter(id => !removed.has(id));
+    approved.filter(item => shelves.has(item.category) || item.extraCategories.some(key => shelves.has(key))).forEach(item => { if (!next.includes(item.id)) next.push(item.id); });
+    offering.filmIds = next;
+  });
+  return result;
+}
+/**
+ * A browser tab opened before the update may write the old starter films back
+ * (SP-20, Vision, the November price list). They are hidden again on every load.
+ */
+function archiveRetiredRolanProSeeds(catalog) {
+  if (!Array.isArray(catalog)) return 0;
+  const approvedIds = new Set(ROLAN_PRO_APPROVED_FILMS.map(row => row[0]));
+  const retired = new Set([...ROLAN_SMART_FILMS.map(item => item.id), ...MAGNITRONIC_SOLAR_PRIME_SERIES.map(entry => `film_magnitronic_prime_${entry.code.toLowerCase()}`), ...rolanProHouseCatalogItems().map(item => item.id)].filter(id => !approvedIds.has(id)));
+  let hidden = 0;
+  catalog.forEach(item => {
+    if (!item || item.archived || !retired.has(item.id)) return;
+    item.archived = true; item.archiveReason = ROLAN_PRO_NOT_APPROVED_REASON; item.archivedAt = new Date().toISOString(); hidden++;
+  });
+  return hidden;
+}
+
 // Official manufacturer catalogs used by Warehouse and Procurement.
 // Only manufacturer-published architectural products are listed. Purchase
 // prices, dealer SKUs, lead times and warranty terms intentionally stay empty
@@ -9734,8 +9833,12 @@ function migrateSchema() {
   }
   // Добавляем только модели каталога. Рулоны, цены и остатки не создаём:
   // они появятся только после реального прихода на склад.
-  ensureMagnitronicSolarPrimeSeries(s.catalog);
-  ensureRolanSmartCatalog(s.catalog);
+  // Owner, 2026-11-28: after the approved Rolan PRO list is applied the old
+  // starter films (SP-20, Vision…) are no longer written back.
+  if (!db._rolanProApprovedCatalog20261128) {
+    ensureMagnitronicSolarPrimeSeries(s.catalog);
+    ensureRolanSmartCatalog(s.catalog);
+  }
   applyMagnitronicSpecs(s.catalog);
   (s.catalog || []).forEach(item => {
     if (!item || typeof item !== 'object') return;
@@ -9810,6 +9913,13 @@ function migrateSchema() {
   if (!db._filmBrandCleanup20261113) {
     const cleanup = archiveNonCoreFilmBrands(db);
     db._filmBrandCleanup20261113 = { at: new Date().toISOString(), archived: cleanup.archived, kept: cleanup.kept };
+  }
+  // Owner, 2026-11-28: the Rolan PRO catalog is the approved list and nothing else.
+  if (!db._rolanProApprovedCatalog20261128) {
+    const approvedResult = applyRolanProApprovedCatalog(db);
+    db._rolanProApprovedCatalog20261128 = { at: new Date().toISOString(), ...approvedResult };
+  } else {
+    archiveRetiredRolanProSeeds(db.settings.catalog);
   }
   if (!s.inventoryAlerts) {
     s.inventoryAlerts = { reorderBelowM: 5, criticalBelowM: 2 };
@@ -28109,7 +28219,8 @@ function renderServiceCashier() {
 }
 /** A bare shade or thickness («20%», «4 mil») is not a name on its own — the card says «Lux IR80 20%». */
 function catalogModelIsBare(model) {
-  return /^[\d.]+\s*(%|mil)$/i.test(String(model || '').trim());
+  // «05», «35%», «8 mil» mean nothing without the line name (Prime Silver 05, Smart Prime Imperial 80).
+  return /^[\d.]+\s*(%|mil)?$/i.test(String(model || '').trim());
 }
 function serviceCashierFilmTitle(item) {
   const model = catalogFilmModel(item);
@@ -44458,7 +44569,9 @@ function renderFilmCategoryModels(category) {
   // one manufacturer (Rolan PRO by default); a search looks through every manufacturer.
   const hasBrands = typeof filmBrandActive === 'function' && typeof setInventoryFilmBrand === 'function';
   const brand = hasBrands ? filmBrandActive(all, state.inventoryFilmBrand) : '__all';
-  const items = all.filter(item => query ? `${item.brand} ${item.model}`.toLowerCase().includes(query) : (brand === '__all' || filmBrandKey(item) === brand));
+  // Owner, 2026-11-28: the approved Rolan PRO list keeps the order of the owner's file.
+  const items = all.filter(item => query ? `${item.brand} ${item.model}`.toLowerCase().includes(query) : (brand === '__all' || filmBrandKey(item) === brand))
+    .map((item, index) => ({ item, index })).sort((a, b) => (a.item.approvedOrder || 9999) - (b.item.approvedOrder || 9999) || a.index - b.index).map(entry => entry.item);
   const colors = catColor(category);
   return `<div class="card mb-4">
     <div class="flex items-center justify-between gap-3 flex-wrap">
@@ -44469,12 +44582,12 @@ function renderFilmCategoryModels(category) {
     ${hasBrands && !query ? `<div class="mt-3" data-film-category-brands>${filmBrandChipsHtml(all, brand, 'setInventoryFilmBrand')}</div>` : ''}
   </div>
   <div class="card">
-    ${items.length ? `<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Модель</th><th class="text-left p-2">Рулонов</th><th class="text-left p-2">Остаток</th><th class="text-left p-2">Ширины</th><th class="text-left p-2">Статус</th><th></th></tr></thead><tbody>${items.map(item => {
+    ${items.length ? `<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Модель</th><th class="text-left p-2">Рулонов</th><th class="text-left p-2">Остаток</th><th class="text-left p-2">Ширины</th><th class="text-left p-2">Статус</th><th class="text-left p-2">Фото и цена</th><th></th></tr></thead><tbody>${items.map(item => {
       const rolls = filmWarehouseRolls(item.id);
       const length = rolls.reduce((sum, roll) => sum + Number(roll.remainingLengthM || 0), 0);
       const widths = [...new Set(rolls.map(roll => Number(roll.widthMm || 0)).filter(Boolean))].sort((a,b)=>a-b).map(width => `${(width/1000).toFixed(2)} м`).join(', ') || (item.rollWidth ? `${item.rollWidth}\"` : '—');
       const low = length <= Number(db.settings.inventoryAlerts?.reorderBelowM || 5);
-      return `<tr class="border-t ${length <= 0 ? 'bg-red-50' : low ? 'bg-amber-50' : ''}" onclick="openFilmWarehouseModel('${item.id}')" style="cursor:pointer"><td class="p-2"><span style="width:8px;height:8px;border-radius:50%;background:${colors.dot};display:inline-block;margin-right:6px"></span><b>${academyEsc(item.brand)} — ${academyEsc(item.model)}</b><div class="text-xs text-gray-400">${catalogSpecLabel(item)}</div></td><td class="p-2">${rolls.length}</td><td class="p-2 font-bold ${length > 0 ? 'text-emerald-700' : 'text-red-700'}">${length.toFixed(1)} м</td><td class="p-2">${widths}</td><td class="p-2">${rpStockBadge(length <= 0 ? 'out' : low ? 'low' : 'ok')}</td><td class="p-2 text-blue-700 font-semibold">Открыть →</td></tr>`;
+      return `<tr class="border-t ${length <= 0 ? 'bg-red-50' : low ? 'bg-amber-50' : ''}" onclick="openFilmWarehouseModel('${item.id}')" style="cursor:pointer"><td class="p-2"><span style="width:8px;height:8px;border-radius:50%;background:${colors.dot};display:inline-block;margin-right:6px"></span><b>${academyEsc(item.brand)} — ${academyEsc(item.model)}</b><div class="text-xs text-gray-400">${catalogSpecLabel(item)}</div></td><td class="p-2">${rolls.length}</td><td class="p-2 font-bold ${length > 0 ? 'text-emerald-700' : 'text-red-700'}">${length.toFixed(1)} м</td><td class="p-2">${widths}</td><td class="p-2">${rpStockBadge(length <= 0 ? 'out' : low ? 'low' : 'ok')}</td><td class="p-2">${typeof filmCardButtonHtml === 'function' ? filmCardButtonHtml(item) : ''}</td><td class="p-2 text-blue-700 font-semibold">Открыть →</td></tr>`;
     }).join('')}</tbody></table></div>` : `<div class="empty-state"><div class="icon">🔎</div><div>В этой категории модели не найдены.</div></div>`}
   </div>`;
 }
@@ -44486,7 +44599,7 @@ function renderFilmModelStock(catalogId) {
   const vendor = item.vendorId ? db.vendors.find(v => v.id === item.vendorId) : null;
   return `<div class="card mb-4">
     <button class="btn-ghost text-sm mb-3" onclick="state.inventoryFilmModel=null;render();">← ${academyEsc(catLabel(item.category))} · все модели</button>
-    <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="text-xs text-gray-500">${academyEsc(catLabel(item.category))}</div><h3 class="font-black text-2xl">${academyEsc(item.brand)} — ${academyEsc(item.model)}</h3><div class="text-sm mt-1">${catalogSpecLabel(item)}</div>${typeof filmCategoryEditorHtml === 'function' ? `<div class="mt-2"><div class="text-xs text-gray-500 mb-1">Категория и где ещё её можно выбрать</div>${filmCategoryEditorHtml(item)}</div>` : ''}</div><div class="flex gap-2 flex-wrap"><button class="btn-ghost text-sm" onclick="openCatalogSpecModal('${item.id}')">Характеристики</button><button class="btn-ghost text-sm" onclick="openPurchaseRequestModal('film','${item.id}')">В закупку</button><button class="btn-primary text-sm" onclick="openAddRollModal('${item.id}')">+ Принять рулон</button></div></div>
+    <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="text-xs text-gray-500">${academyEsc(catLabel(item.category))}</div><h3 class="font-black text-2xl">${academyEsc(item.brand)} — ${academyEsc(item.model)}</h3><div class="text-sm mt-1">${catalogSpecLabel(item)}</div>${typeof filmCategoryEditorHtml === 'function' ? `<div class="mt-2"><div class="text-xs text-gray-500 mb-1">Категория и где ещё её можно выбрать</div>${filmCategoryEditorHtml(item)}</div>` : ''}</div><div class="flex gap-2 flex-wrap">${typeof filmCardButtonHtml === 'function' ? filmCardButtonHtml(item) : ''}<button class="btn-ghost text-sm" onclick="openCatalogSpecModal('${item.id}')">Характеристики</button><button class="btn-ghost text-sm" onclick="openPurchaseRequestModal('film','${item.id}')">В закупку</button><button class="btn-primary text-sm" onclick="openAddRollModal('${item.id}')">+ Принять рулон</button></div></div>
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4"><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Рулонов</div><b class="text-lg">${rolls.length}</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Остаток</div><b class="text-lg">${stats.lengthM.toFixed(2)} м</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Стоимость</div><b class="text-lg text-emerald-700">${fmtMoney(stats.value)}</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Поставщик</div><b>${academyEsc(vendor?.name || 'не назначен')}</b></div></div>
     ${currentUser()?.role === 'owner' && Array.isArray(item.supplierRolls) && item.supplierRolls.length ? `<div class="text-sm text-gray-600 mt-3" data-supplier-list-price>Прайс поставщика (справочно, закупка считается из прихода): ${item.supplierRolls.map(roll => `${roll.widthIn}″ × ${roll.lengthFt} ft — <b>${fmtMoney(roll.priceUsd)}</b>`).join(' · ')}</div>` : ''}
   </div>
