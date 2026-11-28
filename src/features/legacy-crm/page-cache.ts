@@ -33,8 +33,20 @@ export type LegacyPage = {
   hash: string;
 };
 
-let cached: { key: string; page: LegacyPage } | null = null;
-let pending: { key: string; promise: Promise<LegacyPage> } | null = null;
+type PageStore = {
+  cached: { key: string; page: LegacyPage } | null;
+  pending: { key: string; promise: Promise<LegacyPage> } | null;
+};
+
+// Next.js bundles this module separately into the route and into
+// instrumentation.ts, so module-level variables would give each its own copy:
+// the warm-up would stitch a page the route never sees. One store on
+// globalThis is shared by every copy in the process.
+const STORE_KEY = Symbol.for("rolanpro.legacyPageCache");
+const store: PageStore = ((globalThis as Record<symbol, PageStore | undefined>)[STORE_KEY] ??= {
+  cached: null,
+  pending: null,
+});
 
 export function stitchLegacyPage(files: Record<(typeof LEGACY_PAGE_FILES)[number], string>): LegacyPage {
   const cloudHtml = replaceLegacyBootstrapLogin(
@@ -60,9 +72,9 @@ export function stitchLegacyPage(files: Record<(typeof LEGACY_PAGE_FILES)[number
 export async function loadLegacyPage(dir = path.join(process.cwd(), "private", "legacy")): Promise<LegacyPage> {
   const stats = await Promise.all(LEGACY_PAGE_FILES.map((file) => stat(path.join(dir, file))));
   const key = `${dir}|${stats.map((info) => `${info.size}:${info.mtimeMs}`).join("|")}`;
-  if (cached?.key === key) return cached.page;
+  if (store.cached?.key === key) return store.cached.page;
   // Several people opening the CRM right after a restart share one stitching.
-  if (pending?.key === key) return pending.promise;
+  if (store.pending?.key === key) return store.pending.promise;
 
   const promise = (async () => {
     const contents = await Promise.all(LEGACY_PAGE_FILES.map((file) => readFile(path.join(dir, file), "utf8")));
@@ -72,13 +84,13 @@ export async function loadLegacyPage(dir = path.join(process.cwd(), "private", "
     >;
     return stitchLegacyPage(files);
   })();
-  pending = { key, promise };
+  store.pending = { key, promise };
   try {
     const page = await promise;
-    cached = { key, page };
+    store.cached = { key, page };
     return page;
   } finally {
-    if (pending?.promise === promise) pending = null;
+    if (store.pending?.promise === promise) store.pending = null;
   }
 }
 

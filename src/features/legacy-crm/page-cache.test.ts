@@ -56,6 +56,14 @@ function shown() {
   assert.notEqual(legacyPageForSession(second, "<i>owner</i>").etag, a.etag);
 });
 
+test("every bundled copy of the module shares one cache, so the warm-up warms the route", async () => {
+  const page = await loadLegacyPage(legacyDir);
+  const store = (globalThis as Record<symbol, { cached: { page: unknown } | null }>)[Symbol.for("rolanpro.legacyPageCache")];
+  assert.equal(store?.cached?.page, page);
+  const source = readFileSync("src/features/legacy-crm/page-cache.ts", "utf8");
+  assert.doesNotMatch(source, /^let (cached|pending)\b/m);
+});
+
 test("If-None-Match: only the same ETag means the browser already has the page", () => {
   assert.equal(browserHasPage(null, '"abc"'), false);
   assert.equal(browserHasPage('"abc"', '"abc"'), true);
