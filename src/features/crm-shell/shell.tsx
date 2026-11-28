@@ -42,6 +42,12 @@ function LogoutButton({ className }: { className?: string }) {
       setBusy(false);
       return;
     }
+    // The working CRM keeps a copy of the workspace on this device to open at
+    // once; after a sign-out it does not stay on a shared phone or computer.
+    try {
+      window.localStorage.removeItem("rolanpro_crm_view");
+      window.localStorage.removeItem("rolanpro_crm");
+    } catch {}
     window.location.assign("/login");
   };
   return (

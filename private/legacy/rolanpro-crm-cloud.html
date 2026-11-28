@@ -30177,7 +30177,7 @@ async function projectPersistFollowUps() {
 }
 /** The saved orders on the server now (for checking a claim before it runs). */
 async function projectFetchSavedOrders() {
-  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-store' });
+  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' });
   const result = await response.json();
   if (!response.ok) throw new Error(result?.errors?.[0]?.message || 'workspace refresh failed');
   return result.data.payload?.orders || [];
@@ -45854,10 +45854,13 @@ function cloudSelectRole(userId) {
   if (!user) return;
   try { localStorage.setItem('rolanpro_cloud_card', userId); } catch (_) {}
   loginAsUser(user);
+  cloudRememberDeviceView();
   render();
 }
 
 async function cloudServerLogout() {
+  // After a sign-out the workspace copy does not stay on a shared device.
+  cloudForgetDeviceView();
   await fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => null);
   location.assign('/login');
 }
@@ -46065,7 +46068,7 @@ async function cloudPersist(options = {}) {
       }
       if (response.status === 409) {
         cloudStatus('Объединяем изменения…');
-        const latestResponse = await fetch('/api/v1/legacy-crm/state', { cache: 'no-store' });
+        const latestResponse = await fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' });
         if (latestResponse.status === 401) {
           location.assign('/login');
           return false;
@@ -46129,12 +46132,72 @@ async function cloudPersistConfirmed() {
   catch (error) { return false; }
 }
 
+// ---------- МГНОВЕННОЕ ОТКРЫТИЕ (Owner, 2026-11-28) ----------
+// «Сделай так, чтобы CRM мгновенно открывалась». Открытие ждало, пока с сервера
+// придёт вся база одним файлом. Теперь последняя копия, что уже лежит на этом
+// устройстве (её и раньше записывали в localStorage), показывается сразу, пока
+// свежие данные идут с сервера. Копия только для просмотра: экран не реагирует
+// на нажатия, пока не пришли данные сервера, поэтому ни одна правка не
+// делается по старой копии. Копия показывается только тому же входу (сотрудник
+// + роли + режим «глазами сотрудника»): ключ этого входа сервер кладёт в страницу.
+const CLOUD_DEVICE_VIEW_STORE = 'rolanpro_crm_view';
+const CLOUD_DEVICE_VIEW_MAX_AGE = 14 * 24 * 60 * 60 * 1000;
+function cloudRememberDeviceView() {
+  try {
+    const key = window.__ROLANPRO_DEVICE_VIEW__;
+    if (!key || !state.currentUserId) return;
+    localStorage.setItem(CLOUD_DEVICE_VIEW_STORE, JSON.stringify({ key, currentUserId: state.currentUserId, savedAt: Date.now() }));
+  } catch (_) {}
+}
+function cloudForgetDeviceView() {
+  try { localStorage.removeItem(CLOUD_DEVICE_VIEW_STORE); localStorage.removeItem('rolanpro_crm'); } catch (_) {}
+}
+function cloudShowDeviceView() {
+  const root = document.getElementById('app');
+  try {
+    const key = window.__ROLANPRO_DEVICE_VIEW__;
+    if (!key || !root) return false;
+    const meta = JSON.parse(localStorage.getItem(CLOUD_DEVICE_VIEW_STORE) || 'null');
+    if (!meta || meta.key !== key || !meta.currentUserId || !(Date.now() - Number(meta.savedAt || 0) < CLOUD_DEVICE_VIEW_MAX_AGE)) return false;
+    const copy = JSON.parse(localStorage.getItem('rolanpro_crm') || 'null');
+    if (!copy || typeof copy !== 'object' || !Array.isArray(copy.users) || !copy.users.some(user => user?.id === meta.currentUserId)) return false;
+    db = copy;
+    state.currentUserId = meta.currentUserId;
+    state.lang = getUser(meta.currentUserId)?.lang || state.lang;
+    root.inert = true;
+    root.dataset.deviceCopy = '1';
+    parseHash();
+    renderNow();
+    cloudStatus('Обновляем данные…');
+    return true;
+  } catch (error) {
+    console.warn('[Cloud CRM] device copy not shown', error);
+    if (root) { root.inert = false; delete root.dataset.deviceCopy; root.innerHTML = ''; }
+    db = null;
+    state.currentUserId = null;
+    return false;
+  }
+}
+
+// Browsers without `inert` still must not take a tap on the copy.
+['click', 'input', 'change', 'submit', 'keydown'].forEach(type => document.addEventListener(type, event => {
+  const root = document.getElementById('app');
+  if (root?.dataset.deviceCopy && root.contains(event.target)) { event.preventDefault(); event.stopPropagation(); }
+}, true));
+function cloudLeaveDeviceView() {
+  const root = document.getElementById('app');
+  if (!root) return;
+  root.inert = false;
+  delete root.dataset.deviceCopy;
+}
+
 async function cloudBoot() {
   cloudStatus('Загрузка…');
+  cloudShowDeviceView();
   try {
     const [meResponse, stateResponse, consultationsResponse, leadsResponse] = await Promise.all([
       fetch('/api/v1/auth/me', { cache: 'no-store' }),
-      fetch('/api/v1/legacy-crm/state', { cache: 'no-store' }),
+      fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' }),
       fetch('/api/v1/consultations', { cache: 'no-store' }).catch(() => null),
       fetch('/api/v1/leads', { cache: 'no-store' }).catch(() => null),
     ]);
@@ -46198,9 +46261,11 @@ async function cloudBoot() {
     state.currentUserId = firstAllowed?.id || null;
     state.lang = firstAllowed?.lang || state.lang;
     cloudReady = true;
+    cloudLeaveDeviceView();
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
     localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+    cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.
     const claimedFollowUps = projectClaimServiceFollowUps();
@@ -46217,6 +46282,7 @@ async function cloudBoot() {
   } catch (error) {
     console.error('[Cloud CRM] boot failed', error);
     cloudStatus('CRM временно недоступна', 'red');
+    cloudLeaveDeviceView();
     document.getElementById('app').innerHTML = '<div class="min-h-screen flex items-center justify-center p-6"><div class="max-w-lg text-center"><h1 class="text-2xl font-black">CRM временно недоступна</h1><p class="mt-3 text-gray-500">Обновите страницу через минуту.</p></div></div>';
   }
 }
@@ -46265,7 +46331,7 @@ function cloudUserIsBusy() {
   return !!state.modal || typing || cloudHasPendingChanges() || !!document.getElementById('rp-cashier-layer') || userIsEnteringData();
 }
 async function cloudPullRemoteChanges() {
-  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-store' });
+  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' });
   if (response.status === 401) { location.assign('/login'); return false; }
   const result = await response.json();
   if (!response.ok) throw new Error(result?.errors?.[0]?.message || 'workspace refresh failed');

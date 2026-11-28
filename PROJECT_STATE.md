@@ -2,6 +2,18 @@
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-11-28 — CRM открывается мгновенно: последние данные с устройства сразу, свежие догружаются (Claude)
+
+- Owner, 2026-11-28 14:54: «сделай так, чтобы у нас CRM мгновенно открывалось… ты знаешь, как это сделать, я тебе доверяю».
+- Branch `claude/crm-instant-open`, on top of `claude/project-thread-gpmu7s` (PR 648); PR not opened yet, waits for the owner's yes.
+- Device copy: the CRM already wrote `db` to `localStorage['rolanpro_crm']` but never read it in cloud mode. Now `cloudBoot()` first shows that copy (`cloudShowDeviceView`) and only then asks the server. While the copy is on screen `#app` is `inert` and a capture listener swallows taps/typing, so nothing is edited on stale data; status line says «Обновляем данные…». When `state` arrives, the CRM redraws on the server data and unlocks (`cloudLeaveDeviceView`). No copy → same as before.
+- Whose copy: `rolanpro_crm_view` keeps the sign-in key (`window.__ROLANPRO_DEVICE_VIEW__`, sha256 of user id + roles + legacy user ids + preview/own, set by `/legacy-crm` in `<head>` so it exists before `cloudBoot`), the CRM user and the time. Another sign-in, a copy older than 14 days or a user missing from the copy → not shown. «Выйти» in the old CRM and in `/crm` removes both keys (before this the whole workspace stayed in the browser after logout).
+- `/api/v1/legacy-crm/state` GET: `ETag` + `Cache-Control: private, no-cache` (`json-etag.ts`); unchanged workspace → 304 without body. Only for the browser's own request (pathname check); crm-shell / field-measure call the handler server-side and still get the body. The 4 state fetches in the HTML use `cache: 'no-cache'` (revalidate) instead of `no-store`; `/version` stays `no-store`.
+- `page-cache.ts`: `legacyPageForSession(page, injectedUi, headUi)` — `headUi` goes right after `<head>`, before the CRM script; included in the ETag.
+- Found, not fixed: `window.__ROLANPRO_RELEASE__` is injected before `</body>`, after `cloudBoot()` has read it, so `cloudLiveUpdate.release` is `''` and «reload on new release» never fires. Could move to `headUi` in a later change.
+- Still not done: `/api/v1/crm-ui/*` re-reads the workspace and re-runs the CRM script in a VM on every call; saving still PUTs the whole workspace.
+- Tests: `instant-open.test.ts` 5/5. Full suite 1467/1467, `tsc` and `next build` pass.
+
 ## 2026-11-28 — Рабочая CRM открывается быстрее: страница собирается один раз, браузер её запоминает (Claude)
 
 - Owner, 2026-11-28 12:18: «почему наша CRM очень долго грузится? как сделать, чтобы она моментально грузилась?»

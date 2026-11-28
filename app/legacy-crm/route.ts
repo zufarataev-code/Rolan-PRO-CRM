@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getRequestSession } from "@/lib/auth/server";
@@ -13,6 +14,22 @@ import { BACK_FORWARD_RELOAD_HTML, browserHasPage, legacyPageForSession, loadLeg
 import { currentReleaseId } from "@/features/legacy-crm/release";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Owner, 2026-11-28: «чтобы CRM мгновенно открывалась». The copy of the workspace
+ * kept on this device is shown at once only to the same sign-in: the same
+ * employee, the same roles and the same mode («глазами сотрудника» or not).
+ * Another employee on the same phone gets no copy and waits for the server.
+ */
+function deviceViewKey(session: NonNullable<Awaited<ReturnType<typeof getRequestSession>>>) {
+  const identity = [
+    session.user.user_id,
+    [...session.roles].sort().join(","),
+    [...(session.user.legacy_user_ids ?? [])].sort().join(","),
+    session.preview ? "preview" : "own",
+  ].join("|");
+  return createHash("sha256").update(identity).digest("base64url").slice(0, 32);
+}
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -539,7 +556,10 @@ ${BEFORE_PAINT_SCRIPT}
   const privilegedUi = privilegedWorkspace ? `${teamAccessPatch}${calculatorPatch}` : "";
   // The owner's design canvas as one visual layer for every role (2026-10-04).
   const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}`;
-  const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi);
+  // Read by the CRM as it starts (the additions above run after it started):
+  // which sign-in may see the workspace copy kept on this device.
+  const deviceViewUi = `<script>window.__ROLANPRO_DEVICE_VIEW__ = ${JSON.stringify(deviceViewKey(session))};</script>`;
+  const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi, deviceViewUi);
 
   // The page holds code, not CRM data (that comes from /api/v1/legacy-crm/state).
   // The browser keeps its copy and asks every time; while the release and this

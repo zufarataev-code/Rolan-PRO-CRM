@@ -29,6 +29,8 @@ export type LegacyPage = {
   html: string;
   /** Where the per-session additions go: just before the last </body>. */
   bodyEnd: number;
+  /** Where per-session values needed before the CRM starts go: right after the entity tokens in <head>. */
+  headAt: number;
   /** A fingerprint of the stitched page, the base of the page's ETag. */
   hash: string;
 };
@@ -65,6 +67,7 @@ export function stitchLegacyPage(files: Record<(typeof LEGACY_PAGE_FILES)[number
   return {
     html,
     bodyEnd: closingBodyIndex >= 0 ? closingBodyIndex : html.length,
+    headAt: (headIndex >= 0 ? headIndex + 6 : 0) + ENTITY_TOKENS_HTML.length,
     hash: createHash("sha1").update(html).digest("hex"),
   };
 }
@@ -94,11 +97,15 @@ export async function loadLegacyPage(dir = path.join(process.cwd(), "private", "
   }
 }
 
-/** The page with this session's additions before </body>, and its ETag. */
-export function legacyPageForSession(page: LegacyPage, injectedUi: string) {
+/**
+ * The page with this session's additions before </body> (and, when given,
+ * values the CRM reads as it starts at the top of <head>), and its ETag.
+ * The additions before </body> run after the CRM has already started.
+ */
+export function legacyPageForSession(page: LegacyPage, injectedUi: string, headUi = "") {
   return {
-    html: `${page.html.slice(0, page.bodyEnd)}${injectedUi}${page.html.slice(page.bodyEnd)}`,
-    etag: `"${createHash("sha1").update(page.hash).update("\0").update(injectedUi).digest("hex")}"`,
+    html: `${page.html.slice(0, page.headAt)}${headUi}${page.html.slice(page.headAt, page.bodyEnd)}${injectedUi}${page.html.slice(page.bodyEnd)}`,
+    etag: `"${createHash("sha1").update(page.hash).update("\0").update(headUi).update("\0").update(injectedUi).digest("hex")}"`,
   };
 }
 
