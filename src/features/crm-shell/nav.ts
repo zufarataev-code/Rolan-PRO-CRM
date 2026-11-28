@@ -13,6 +13,7 @@ import {
   InboxIcon,
   KanbanSquareIcon,
   LayoutDashboardIcon,
+  MailIcon,
   MapPinIcon,
   PhoneCallIcon,
   ReceiptTextIcon,
@@ -57,6 +58,8 @@ export const CRM_NAV: CrmNavGroup[] = [
       section("Холодные звонки", "coldcalls", PhoneCallIcon),
       section("КП", "proposals", FileTextIcon),
       { title: "Клиенты", href: "/crm/clients", icon: UsersIcon },
+      // Рабочая почта info@rolan-pro.com (Gmail), подключённая к CRM: свой полноэкранный экран /mail.
+      { title: "Почта", href: "/mail", icon: MailIcon },
       section("Выполненные проекты", "quickEntry", ZapIcon),
     ],
   },

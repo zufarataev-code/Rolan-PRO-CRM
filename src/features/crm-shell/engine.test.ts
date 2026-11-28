@@ -79,6 +79,26 @@ test("the calendar is the working calendar's events, with consultations booked f
   assert.deepEqual([wide.from, wide.to], ["2026-01-01", "2026-01-07"], "a range longer than two months is cut to a week");
 });
 
+test("calendar events carry the coordinates the working map already found, and the map starts at the CRM's own center", () => {
+  const consultation = {
+    consultation_id: "c-78", status: "scheduled", scheduled_start_at: "2026-04-26T20:00:00Z", scheduled_end_at: "2026-04-26T21:00:00Z",
+    location_address: "Glendale, CA, 5 Lead St", lead: { lead_id: "l-10", name: "Lead Ten", lead_code: "L-10" }, client: null,
+    assigned_manager: null, assigned_consultant: null, manager_notes: "",
+  };
+  const settings = (payload.settings ?? {}) as Record<string, unknown>;
+  const withGeo = {
+    ...payload,
+    geocache: { "glendale, ca, 5 lead st": { lat: 34.1425, lon: -118.255 }, "nowhere": { notFound: true } },
+    settings: { ...settings, defaultMapCenter: { lat: 34.15, lon: -118.8, zoom: 12 }, officeAddress: "Westlake Village, CA" },
+  };
+  const result = runCrmEngine<CrmCalendar>(withGeo, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script, { consultations: [consultation] });
+  const booked = result.events.find((event) => event.client === "Lead Ten");
+  assert.deepEqual([booked?.lat, booked?.lon], [34.1425, -118.255]);
+  const other = result.events.find((event) => event.client !== "Lead Ten" && event.address !== "Glendale, CA, 5 Lead St");
+  if (other) assert.deepEqual([other.lat, other.lon], [null, null], "an address the map never found has no point yet");
+  assert.deepEqual(result.map, { lat: 34.15, lon: -118.8, zoom: 12, office: "Westlake Village, CA" });
+});
+
 test("clients are the working «Клиенты» list: own projects, money and addresses; a manager sees only clients of their projects", () => {
   const all = runCrmEngine<CrmClients>(payload, owner, { model: "clients" }, script);
   assert.deepEqual(all.counts, { all: 4, b2c: 2, b2b: 2, regular: 0 });
