@@ -2409,16 +2409,25 @@ function openProjectDirectionPicker(oid) {
 // менять, чтобы понимать, на какой стадии клиент». The tags are the team's own words
 // about the client (горячий, думает, не отвечает…), kept apart from the service tags in
 // o.tags; one shared list in settings, any employee who sees the project can set them.
+// Owner, 2026-11-28 (voice): «напротив каждого проекта тег… то есть не дозвонился» —
+// the defaults are the client states the follow-up touches start from (15 touches).
 function projectTagDefaults() {
   return [
     { id: 'hot', label: 'Горячий', color: '#dc2626' },
-    { id: 'thinking', label: 'Думает', color: '#d97706' },
-    { id: 'waiting', label: 'Ждём ответа', color: '#2563eb' },
-    { id: 'no_answer', label: 'Не отвечает', color: '#64748b' },
+    { id: 'no_answer', label: 'Не дозвонился', color: '#64748b' },
     { id: 'call_back', label: 'Перезвонить', color: '#7c3aed' },
+    { id: 'waiting', label: 'Ждём ответа', color: '#2563eb' },
+    { id: 'thinking', label: 'Думает', color: '#d97706' },
     { id: 'price', label: 'Дорого', color: '#b45309' },
+    { id: 'postponed', label: 'Отложил', color: '#0891b2' },
+    { id: 'lost', label: 'Отказ', color: '#334155' },
     { id: 'vip', label: 'VIP', color: '#059669' },
   ];
+}
+/** Owner and manager set a client's tags; the field workspace of a measurer or an installer only shows them. */
+function projectTagsEditable() {
+  if (typeof currentUser !== 'function') return true;
+  return ['owner', 'manager'].includes(currentUser()?.role);
 }
 function projectTagDictionary() {
   const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
@@ -2433,12 +2442,12 @@ function projectStatusTags(o) {
 function projectTagsHtml(o, opts = {}) {
   const tags = projectStatusTags(o).map(projectTagInfo);
   const chips = tags.map(tag => `<span class="project-tag" style="--tag:${tag.color}">${academyEsc(tag.label)}</span>`).join('');
-  const edit = opts.readOnly ? '' : `<button type="button" class="project-tag-edit" title="Теги клиента" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); event.preventDefault(); openProjectTags('${o.id}')">${tags.length ? '✎' : '🏷 тег'}</button>`;
+  const edit = opts.readOnly || !projectTagsEditable() ? '' : `<button type="button" class="project-tag-edit" title="Теги клиента" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); event.preventDefault(); openProjectTags('${o.id}')">${tags.length ? '✎' : '🏷 тег'}</button>`;
   return `<span class="project-tags" data-project-tags="${o.id}">${chips}${edit}</span>`;
 }
 function openProjectTags(oid) {
   const o = getOrder(oid);
-  if (!o) return;
+  if (!o || !projectTagsEditable()) return;
   const active = new Set(projectStatusTags(o));
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content p-5" style="max-width:26rem;width:100%">
     <h3 class="font-semibold text-lg mb-1">Теги клиента</h3>
@@ -2451,7 +2460,7 @@ function openProjectTags(oid) {
 }
 function toggleProjectTag(oid, id) {
   const o = getOrder(oid);
-  if (!o) return;
+  if (!o || !projectTagsEditable()) return;
   const tags = new Set(projectStatusTags(o));
   if (tags.has(id)) tags.delete(id); else tags.add(id);
   o.statusTags = [...tags];
@@ -2460,6 +2469,7 @@ function toggleProjectTag(oid, id) {
   openProjectTags(oid);
 }
 function addProjectTag(oid, label) {
+  if (!projectTagsEditable()) return;
   const text = String(label || '').trim().slice(0, 40);
   if (!text) return;
   const dictionary = projectTagDictionary();

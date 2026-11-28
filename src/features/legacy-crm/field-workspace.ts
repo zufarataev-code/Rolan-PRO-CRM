@@ -275,6 +275,9 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     "defaultMapCenter",
     "officeAddress",
     "logoDataUrl",
+    // Client tags on projects (Owner, 2026-11-28): the shared names and colours, so a
+    // measurer or an installer sees «Не дозвонился», not an id. They only read them.
+    "projectTags",
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.

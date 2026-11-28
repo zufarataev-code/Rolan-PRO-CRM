@@ -615,16 +615,16 @@
   .text-safe,
   .card,
   .table-row td,
+  .kanban-card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .project-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
   .project-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: var(--tag); background: color-mix(in srgb, var(--tag) 12%, white); border: 1px solid color-mix(in srgb, var(--tag) 35%, white); }
   button.project-tag { cursor: pointer; font-size: 13px; padding: 4px 10px; }
   button.project-tag.is-on { color: white; background: var(--tag); border-color: var(--tag); }
   .project-tag-edit { font-size: 11px; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; padding: 0 7px; background: white; cursor: pointer; }
   .project-tag-edit:hover { color: #047857; border-color: #047857; }
-  .kanban-card {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
   .kanban-title {
     display: -webkit-box;
     -webkit-line-clamp: 2;

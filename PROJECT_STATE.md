@@ -2,6 +2,16 @@
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-11-28 — Теги клиента: доводка PR 647 и тег в списке нового /crm (Claude)
+
+- Owner, 2026-11-28 14:57 (voice): «в самих проектах нужны теги… в списке проектов напротив каждого тег… не дозвонился», под них — 15 касаний.
+- Branch `claude/project-thread-bzc4du`, stacked on `claude/project-tags` (PR 647); not merged, no PR yet.
+- Fixed both Codex P1 findings on PR 647: the tag CSS had cut the `.text-safe, .card, .table-row td, .kanban-card` wrapping rule (every legacy card would turn `inline-flex`); measurers and installers now only see tags (`projectTagsEditable`), and `settings.projectTags` reaches the field workspace so they see names, not ids.
+- Defaults: Горячий, Не дозвонился, Перезвонить, Ждём ответа, Думает, Дорого, Отложил, Отказ, VIP.
+- `/crm/projects` «Список»: column «Тег» with chips and «тег / изменить», which opens the working CRM's own «Теги клиента» window in a side panel (same pattern as «Удалить в архив»).
+- Verified: `project-tags.test.ts` 9/9 (node --experimental-strip-types). Not run: full test suite, typecheck, build (no node_modules here) — CI on the PR will run them.
+- Overlaps: PR 618 edits the same `ProjectList` in `app/crm/projects/page.tsx` (phone cards); whoever merges second rebases.
+
 ## 2026-11-28 — Теги клиента у проектов: в списке, на карточках, в фильтре (Claude)
 
 - Owner, 2026-11-27 21:33: «у проектов должны быть теги… в списке проектов напротив каждого — тег, и возможность менять, чтобы понимать, на какой стадии клиент»; 2026-11-28 09:40 «давай».
