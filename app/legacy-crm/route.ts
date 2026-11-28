@@ -1,20 +1,15 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-
 import { NextRequest, NextResponse } from "next/server";
 
 import { getRequestSession } from "@/lib/auth/server";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { getEnv } from "@/lib/env";
-import { replaceLegacyBootstrapLogin } from "@/features/legacy-crm/html-shell";
 import { BEFORE_PAINT_SCRIPT } from "@/features/legacy-crm/before-paint";
 import { ROLE_TESTING_HTML } from "@/features/legacy-crm/role-testing";
 import { PULSE_THEME_HTML } from "@/features/legacy-crm/pulse-theme";
 import { DESIGN_THEME_HTML } from "@/features/legacy-crm/design-theme";
 import { INTERFACE_LAYER_HTML } from "@/features/legacy-crm/interface-layer";
 import { EMBED_FRAME_HTML } from "@/features/legacy-crm/embed-frame";
-import { ENTITY_TOKENS_HTML } from "@/features/legacy-crm/entity-tokens";
-import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
+import { BACK_FORWARD_RELOAD_HTML, browserHasPage, legacyPageForSession, loadLegacyPage } from "@/features/legacy-crm/page-cache";
 import { currentReleaseId } from "@/features/legacy-crm/release";
 
 export const dynamic = "force-dynamic";
@@ -49,17 +44,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/change-password", publicAppUrl));
   }
 
-  const html = await readFile(
-    path.join(process.cwd(), "private", "legacy", "rolanpro-crm-cloud.html"),
-    "utf8",
-  );
-
-  const productionUi = await readFile(path.join(process.cwd(), "private", "legacy", "production-stages.js"), "utf8");
-  // «Кабинет проекта»: a separate module so the trial view never grows the legacy file.
-  const cabinetUi = await readFile(path.join(process.cwd(), "private", "legacy", "project-cabinet.js"), "utf8");
-  // «Пульт владельца»: the trial main screen, same rule — its own module.
-  const boardUi = await readFile(path.join(process.cwd(), "private", "legacy", "owner-board.js"), "utf8");
-  const cloudHtml = replaceLegacyBootstrapLogin(composeProductionHtml(composeProductionHtml(composeProductionHtml(html, productionUi), cabinetUi), boardUi));
+  // The legacy file + production-stages.js + «Кабинет проекта» (project-cabinet.js) +
+  // «Пульт владельца» (owner-board.js), stitched once per release and kept in memory
+  // (src/features/legacy-crm/page-cache.ts) instead of ~2 s of CPU on every open.
+  const page = await loadLegacyPage();
   const employeeLoginUrl = new URL("/login", publicAppUrl).toString();
   const googleMapsBootstrapPatch = `
     <script>
@@ -550,21 +538,21 @@ ${BEFORE_PAINT_SCRIPT}
   const privilegedWorkspace = session.roles.includes(ROLE_CODES.OWNER) || session.roles.includes(ROLE_CODES.MANAGER);
   const privilegedUi = privilegedWorkspace ? `${teamAccessPatch}${calculatorPatch}` : "";
   // The owner's design canvas as one visual layer for every role (2026-10-04).
-  const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${INTERFACE_LAYER_HTML}`;
-  // Entity colour tokens go first in <head>: the legacy palettes read
-  // window.RP_ENTITY at parse time (src/features/legacy-crm/entity-tokens.ts).
-  const headIndex = cloudHtml.toLowerCase().indexOf("<head>");
-  const cloudHtmlWithTokens = headIndex >= 0
-    ? `${cloudHtml.slice(0, headIndex + 6)}${ENTITY_TOKENS_HTML}${cloudHtml.slice(headIndex + 6)}`
-    : `${ENTITY_TOKENS_HTML}${cloudHtml}`;
-  const closingBodyIndex = cloudHtmlWithTokens.toLowerCase().lastIndexOf("</body>");
-  const htmlWithCloudUi = closingBodyIndex >= 0
-    ? `${cloudHtmlWithTokens.slice(0, closingBodyIndex)}${injectedUi}${cloudHtmlWithTokens.slice(closingBodyIndex)}`
-    : `${cloudHtmlWithTokens}${injectedUi}`;
+  const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}`;
+  const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi);
+
+  // The page holds code, not CRM data (that comes from /api/v1/legacy-crm/state).
+  // The browser keeps its copy and asks every time; while the release and this
+  // person's additions are the same, the answer is a short «not modified»
+  // instead of 3.4 MB again. The sign-in and role checks above run first.
+  const cacheHeaders = { "Cache-Control": "private, no-cache", ETag: etag };
+  if (browserHasPage(request.headers.get("if-none-match"), etag)) {
+    return new NextResponse(null, { status: 304, headers: cacheHeaders });
+  }
 
   return new NextResponse(htmlWithCloudUi, {
     headers: {
-      "Cache-Control": "no-store",
+      ...cacheHeaders,
       "Content-Type": "text/html; charset=utf-8",
       "Content-Disposition": "inline",
       "X-Content-Type-Options": "nosniff",
