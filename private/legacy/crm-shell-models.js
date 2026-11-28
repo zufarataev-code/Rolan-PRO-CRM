@@ -221,13 +221,37 @@ function crmShellCalendar(user, from, to) {
       client: client.name || 'Без клиента',
       people: calendarEventPeople(ev),
       address: crmShellAddress(o, client),
+      ...crmShellGeo(crmShellAddress(o, client)),
       note: ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || ''),
       number: o.number || '',
       // A consultation booked from a lead has no project yet.
       projectId: o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id,
     };
   });
-  return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events };
+  return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
+}
+
+/** Coordinates the working calendar's map already found for this address (db.geocache), if any. */
+function crmShellGeo(address) {
+  const cache = (db && db.geocache) || {};
+  const hit = address ? cache[String(address).trim().toLowerCase()] : null;
+  const lat = Number(hit && hit.lat);
+  const lon = Number(hit && hit.lon);
+  return hit && !hit.notFound && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : { lat: null, lon: null };
+}
+
+/** The map's start point and the office, as set in the working CRM settings. */
+function crmShellMapCenter() {
+  const settings = (db && db.settings) || {};
+  const center = settings.defaultMapCenter || {};
+  const lat = Number(center.lat);
+  const lon = Number(center.lon);
+  return {
+    lat: Number.isFinite(lat) && lat ? lat : 34.0522,
+    lon: Number.isFinite(lon) && lon ? lon : -118.2437,
+    zoom: Number(center.zoom) || 10,
+    office: String(settings.officeAddress || ''),
+  };
 }
 
 /** Clients: the working «Клиенты» section's own list, read as data (renderClients). */

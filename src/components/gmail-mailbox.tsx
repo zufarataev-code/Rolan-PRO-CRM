@@ -107,7 +107,7 @@ function isUpdateMessage(message: GmailMessage) {
   return /(call|звон|record|запис|delivery|payment|оплат|order|заказ|appointment|встреч|schedule)/i.test(`${message.subject} ${message.snippet}`);
 }
 
-export function GmailMailbox({ canConnect, homeHref }: { canConnect: boolean; homeHref: "/owner" | "/manager" }) {
+export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnect: boolean; homeHref: string; settingsHref: string }) {
   const [status, setStatus] = useState<GmailStatus | null>(null);
   const [messages, setMessages] = useState<GmailMessage[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -267,7 +267,8 @@ export function GmailMailbox({ canConnect, homeHref }: { canConnect: boolean; ho
           <h1>Рабочая почта не подключена</h1>
           <p>Подключение выполняется через Google. Пароль Gmail в CRM не сохраняется.</p>
           {error ? <p className={styles.connectError}>{error}</p> : null}
-          {canConnect ? <a href="/api/v1/integrations/gmail/connect" className={styles.connectButton}>Подключить Google Mail</a> : null}
+          {canConnect ? <a href="/api/v1/integrations/gmail/connect" className={styles.connectButton}>Подключить Google Mail</a> : <p>Подключить почту может владелец CRM.</p>}
+          <Link href={homeHref}>← Вернуться в CRM</Link>
         </section>
       </main>
     );
@@ -294,7 +295,7 @@ export function GmailMailbox({ canConnect, homeHref }: { canConnect: boolean; ho
         </label>
         <div className={styles.topActions}>
           <button type="button" className={styles.roundButton} title="Помощь"><CircleHelp /></button>
-          <Link href={canConnect ? "/owner/settings" : "/manager"} className={styles.roundButton} title="Настройки"><Settings /></Link>
+          <Link href={settingsHref} className={styles.roundButton} title="Настройки"><Settings /></Link>
           <button type="button" className={`${styles.roundButton} ${styles.geminiButton}`} title="AI-помощник"><Sparkles /></button>
           <Link href={homeHref} className={styles.roundButton} title="Приложения ROLANPRO"><Grid3X3 /></Link>
           <div className={styles.avatar} title={status.email_address || "Google Mail"}>{(status.email_address || "R").charAt(0).toUpperCase()}</div>

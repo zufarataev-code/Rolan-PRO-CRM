@@ -90,12 +90,17 @@ export type CrmCalendarEvent = {
   client: string;
   people: string;
   address: string;
+  /** Where the working calendar's map already placed this address; null until it is found. */
+  lat: number | null;
+  lon: number | null;
   note: string;
   number: string;
   projectId: string;
 };
 
-export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[] };
+export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string };
+
+export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[]; map?: CrmCalendarMap };
 
 export type CrmClientRow = {
   id: string;
