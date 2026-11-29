@@ -38,6 +38,36 @@ test('old film removal is a general service priced per sq ft, and a typed rate s
   assert.match(fn(html, 'projectLines'), /unitPriced: kind === 'work' && line\.unit === 'sqft' && Number\(line\.unitPrice\) > 0 && qty > 0/);
 });
 
+test('Owner, 2026-11-29: the removal tick brings the directory «Film Removal» with its price and the windows\' sq ft', () => {
+  const windows: Row[] = [{ area: 16.92, removalRequired: true, measureScope: 'privacy_film' }];
+  const forgotten: string[] = [];
+  const ctx: Row = {
+    db: { settings: {} },
+    measureAllWindows: () => windows.map(win => ({ win })),
+    windowRemovalRequired: (win: Row) => win.removalRequired,
+    windowActualAreaSqft: (win: Row) => win.area,
+    orderMeasureScope: () => 'privacy_film',
+    serviceOfferingsAll: () => [
+      { id: 'frost', name: 'Frost Film', unit: 'sqft', pricePerSqft: 15, direction: 'privacy_film' },
+      { id: 'removal_solar', name: 'Film Removal', unit: 'sqft', pricePerSqft: 4, direction: 'solar_film' },
+      { id: 'removal_privacy', name: 'Film Removal', unit: 'sqft', pricePerSqft: 5, direction: 'privacy_film' },
+    ],
+    offeringServiceType: (offering: Row) => offering.direction,
+    projectForgetOffering: (o: Row, id: string) => { forgotten.push(id); o.offeringIds = o.offeringIds.filter((x: string) => x !== id); },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['orderRemovalAreaSqft', 'removalPricePerSqft', 'projectRemovalOffering', 'syncOrderWindowRemovalService'].map(name => fn(html, name)).join(''), ctx);
+  const order: Row = { extraServices: [], offeringIds: ['black_silver', 'removal_privacy'] };
+  ctx.order = order;
+  vm.runInContext('syncOrderWindowRemovalService(order)', ctx);
+  const line = order.extraServices[0];
+  assert.deepEqual([line.label, line.serviceType, line.qty, line.unitPrice, line.price, line.removalOfferingId], ['Film Removal', 'privacy_film', 16.92, 5, 84.6, 'removal_privacy']);
+  assert.deepEqual(forgotten, ['removal_privacy'], 'the same service picked by hand no longer waits for windows of its own');
+  windows[0].removalRequired = false;
+  vm.runInContext('syncOrderWindowRemovalService(order)', ctx);
+  assert.equal(order.extraServices.length, 0, 'untick — the line leaves');
+});
+
 function loadTotal(role = 'owner') {
   const removal: Row = { id: 'auto_window_removal', autoWindowRemoval: true, qty: 50, unit: 'sqft', unitPrice: 2.5, price: 125 };
   const silicone: Row = { id: 's1', offeringId: 'svc', qty: 10, unitPrice: 5, price: 50 };
