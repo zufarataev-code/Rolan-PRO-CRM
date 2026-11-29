@@ -23,6 +23,15 @@ export function ProjectCard({ card }: { card: CrmProjectCard }) {
         {card.number}
         {card.address ? ` · ${card.address}` : ""}
       </div>
+      {card.tags?.length ? (
+        <div className="mt-1.5 flex flex-wrap gap-1" data-project-tags>
+          {card.tags.map((tag, index) => (
+            <span key={index} className="rounded-full border px-2 text-[11px] font-bold" style={{ color: tag.color, borderColor: tag.color }}>
+              {tag.label}
+            </span>
+          ))}
+        </div>
+      ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Pill>{card.status}</Pill>
         <UrgencyPill label={card.urgency} />
