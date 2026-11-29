@@ -225,7 +225,9 @@ test('the server accepts a Privacy service with materials of any catalog categor
   assert.equal(prepareServiceSolutions(base, otherCategory, true), null, 'Owner, 2026-11-05: a film of another category may be linked');
   const unknownFilm: Row = structuredClone(base);
   unknownFilm.settings.serviceOfferings[0].filmIds = ['no-such-film'];
-  assert.match(prepareServiceSolutions(base, unknownFilm, true)!, /Материалы/);
+  // Owner, 2026-11-28: a film gone from the catalog drops out of the service instead of refusing the save.
+  assert.equal(prepareServiceSolutions(base, unknownFilm, true), null);
+  assert.deepEqual(unknownFilm.settings.serviceOfferings[0].filmIds, []);
   const badCost: Row = structuredClone(base);
   badCost.settings.serviceOfferings[1].materialCostPerUnit = -1;
   assert.match(prepareServiceSolutions(base, badCost, true)!, /материала/);
@@ -292,7 +294,16 @@ test('the server persists only a default material that is linked to the same ser
 
   const unlinked: Row = structuredClone(base);
   unlinked.settings.serviceOfferings[0].defaultFilmId = 'frost';
-  assert.match(prepareServiceSolutions(base, unlinked, true)!, /Основной материал должен быть закреплён/);
+  // Owner, 2026-11-28: an unlinked main film no longer blocks the save — it joins the service's list.
+  assert.equal(prepareServiceSolutions(base, unlinked, true), null);
+  assert.ok(unlinked.settings.serviceOfferings[0].filmIds.includes('frost'));
+
+  const ghost: Row = structuredClone(base);
+  ghost.settings.serviceOfferings[0].defaultFilmId = 'no-such-film';
+  ghost.settings.serviceOfferings[0].filmIds.push('no-such-film');
+  assert.equal(prepareServiceSolutions(base, ghost, true), null, 'a film gone from the catalog drops out instead of refusing the save');
+  assert.equal(ghost.settings.serviceOfferings[0].defaultFilmId, '');
+  assert.ok(!ghost.settings.serviceOfferings[0].filmIds.includes('no-such-film'));
 
   const otherCategoryDefault: Row = structuredClone(base);
   otherCategoryDefault.settings.serviceOfferings[0].filmIds.push('solar');
