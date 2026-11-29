@@ -3671,9 +3671,10 @@ function projectScaleLinePrice(o, line, factor) {
   else projectApplyLineUnitPrice(line, projectLineUnitPrice(o, line) * factor);
 }
 /** Sets the project total by moving every priced line proportionally. Returns true when saved. */
-function projectSetTotal(oid, value) {
+function projectSetTotal(oid, value, opts = {}) {
   const o = getOrder(oid);
-  if (!o || currentUser()?.role !== 'owner' || !orderUserCanSeeMoney(o, currentUser()) || CLOSED_PROJECT_STATUSES.includes(o.status)) return false;
+  // opts.force: the CRM itself keeps an imported project's price (wizImportCleanup), whatever its stage.
+  if (!o || (!opts.force && (currentUser()?.role !== 'owner' || !orderUserCanSeeMoney(o, currentUser()) || CLOSED_PROJECT_STATUSES.includes(o.status)))) return false;
   const target = Math.round(Math.max(0, parseFloat(value) || 0) * 100) / 100;
   const current = orderRevenue(o);
   if (Math.abs(target - current) < 0.005) return false;
@@ -3681,12 +3682,13 @@ function projectSetTotal(oid, value) {
   const movable = adjustable.reduce((sum, line) => sum + Number(line.price), 0);
   const fixed = current - movable;
   if (!(target > 0) || !(movable > 0) || target <= fixed) {
+    if (opts.force) return false;
     alert(movable > 0 ? `Итог не может быть меньше ${fmtMoney(Math.max(fixed, 0))}.` : 'Сначала добавьте услуги с ценой — менять пока нечего.');
     return false;
   }
   const factor = (target - fixed) / movable;
   // The owner's price corridor from «Услуги и цены» still binds everyone but the owner.
-  if (currentUser()?.role !== 'owner') {
+  if (!opts.force && currentUser()?.role !== 'owner') {
     // The corridor is per unit: every window's own rate, and a quick row's sum divided by its quantity.
     const ratesAfter = line => line.kind === 'windows' ? line.windows.map(win => projectWindowRate(o, win) * factor)
       : line.kind === 'quick' ? (Number(line.qty) > 0 ? [Number(line.price) * factor / Number(line.qty)] : [])
@@ -3940,6 +3942,44 @@ function measureHiddenClasses() {
 function measureFieldsBarHtml(oid) {
   const on = measureFieldPrefs();
   return `<div class="qm-chips mm-fields-bar"><span>Поля:</span><button type="button" class="on" disabled>✓ Размеры и количество</button>${measureFieldGroups().map(([key, label]) => `<button type="button" class="${on.has(key) ? 'on' : ''}" aria-pressed="${on.has(key)}" onclick="measureToggleField('${oid}','${key}')">${on.has(key) ? '✓ ' : '+ '}${label}</button>`).join('')}</div>`;
+}
+
+// ---------- ИМПОРТ TINTWIZ: заглушка уходит, когда проект собран (Owner, 2026-11-29) ----------
+// «Зачем тут третья услуга „импорт Wiz“ — я добавил направление, размеры, услуги. Я эти заказы
+// редактирую и по итогу вывожу точные данные с TintWiz; на их основе идут учёт плёнки, зарплата».
+// The Wiz line only held the project's price until real services arrived. As soon as the project
+// has a real service (a window with a service and a size, or a service row), the placeholder line and
+// the placeholder «Импорт» window leave, and the real lines take the TintWiz price.
+function wizImportHasRealServices(o) {
+  const windows = (o?.measurements?.rooms || []).flatMap(room => room.windows || []);
+  return windows.some(win => !win.importPlaceholder && win.offeringId && windowActualAreaSqft(win) > 0)
+    || (o?.extraServices || []).some(line => line.offeringId && !line.includedBy);
+}
+function wizImportPlaceholderLine(line) {
+  return line && line.type === 'custom' && !line.offeringId && /импорт Wiz/i.test(String(line.label || ''));
+}
+function wizImportCleanup(o) {
+  if (!o || o._importSource !== 'wiz' || o._wizPlaceholderCleared) return false;
+  if (!(o.extraServices || []).some(wizImportPlaceholderLine) || !wizImportHasRealServices(o)) return false;
+  const target = Number(o._wizPrice) > 0 ? Number(o._wizPrice) : Number(o.manualProjectTotal) || 0;
+  o.extraServices = (o.extraServices || []).filter(line => !wizImportPlaceholderLine(line));
+  if (o.measurements?.rooms) {
+    o.measurements.rooms.forEach(room => { room.windows = (room.windows || []).filter(win => !win.importPlaceholder); });
+    o.measurements.rooms = o.measurements.rooms.filter(room => (room.windows || []).length || room.name !== 'Импорт');
+  }
+  o._wizPlaceholderCleared = new Date().toISOString();
+  delete o.manualProjectTotal;
+  delete o.manualProjectTotalBase;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: o._wizPlaceholderCleared, key: 'wiz_placeholder_cleared', by: state.currentUserId || null, note: 'Строка «Услуга по проекту (импорт Wiz)» убрана — проект собран из услуг' });
+  if (target > 0 && Math.abs(orderRevenue(o) - target) >= 0.005) projectSetTotal(o.id, target, { force: true });
+  return true;
+}
+function wizImportCleanupAll() {
+  if (!['owner', 'manager'].includes(currentUser()?.role)) return false;
+  let changed = false;
+  (db?.orders || []).forEach(o => { if (wizImportCleanup(o)) changed = true; });
+  return changed;
 }
 
 // ---------- РЕЖИМ ВНЕДРЕНИЯ (Owner, 2026-10-27) ----------
