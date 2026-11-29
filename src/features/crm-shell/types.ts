@@ -17,6 +17,7 @@ export type CrmProjectCard = {
   installationAt: string;
   services: number;
   servicesDone: number;
+  tags?: Array<{ label: string; color: string }>;
 };
 
 export type CrmOverview = {
