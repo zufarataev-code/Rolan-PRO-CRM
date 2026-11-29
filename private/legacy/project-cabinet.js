@@ -296,6 +296,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
     <header class="rpc-card rpc-top">
       <button type="button" class="rpc-btn small ghost" onclick="state.view='orders'; location.hash=''; render();">← Проекты</button>
       <h1>Проект ${academyEsc(o.number || '')}<small>${academyEsc(c?.name || 'Клиент')}${address ? ' · ' + academyEsc(address) : ''}</small></h1>
+      ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
       <span class="rpc-chip">${academyEsc(statusLabel(o.status))}</span>
       <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать проект</button>
     </header>
