@@ -57,7 +57,7 @@ test('film warehouse opens categories before models and rolls', () => {
   assert.match(html, /Плёнка по категориям/);
   assert.match(html, /function openFilmWarehouseCategory\(category\)/);
   assert.match(html, /function renderFilmCategoryModels\(category\)/);
-  assert.match(html, /Выберите модель, чтобы увидеть её рулоны/);
+  assert.match(html, /«Рулоны» — остатки, приход и списание/);
   assert.match(html, /function renderFilmModelStock\(catalogId\)/);
   assert.match(html, /if \(!category\) return renderFilmCategoryDirectory\(\);/);
   assert.match(html, /if \(model\) return renderFilmModelStock\(model\);/);
