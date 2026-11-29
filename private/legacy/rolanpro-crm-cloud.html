@@ -46261,7 +46261,6 @@ async function cloudBoot() {
     state.currentUserId = firstAllowed?.id || null;
     state.lang = firstAllowed?.lang || state.lang;
     cloudReady = true;
-    cloudLeaveDeviceView();
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
     localStorage.setItem('rolanpro_crm', JSON.stringify(db));
@@ -46272,7 +46271,11 @@ async function cloudBoot() {
     projectSettleChangedServices(false);
     if (persistClientNotificationMigration || persistOfficialSupplierMigration || roleWasSynchronized || claimedFollowUps) cloudScheduleSave();
     parseHash();
-    render();
+    // The device copy stays locked until the server's data is on screen, so a
+    // tap never lands on a button of the old copy.
+    if (document.getElementById('app')?.dataset.deviceCopy) renderNow();
+    else render();
+    cloudLeaveDeviceView();
     cloudStatus('Сохранено', 'green');
     syncTwilioMessages();
     refreshTwilioStatus();

@@ -12,16 +12,24 @@ import { INTERFACE_LAYER_HTML } from "@/features/legacy-crm/interface-layer";
 import { EMBED_FRAME_HTML } from "@/features/legacy-crm/embed-frame";
 import { BACK_FORWARD_RELOAD_HTML, browserHasPage, legacyPageForSession, loadLegacyPage } from "@/features/legacy-crm/page-cache";
 import { currentReleaseId } from "@/features/legacy-crm/release";
+import { isPrivilegedLegacyWorkspaceRole } from "@/features/legacy-crm/field-workspace";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Owner, 2026-11-28: «чтобы CRM мгновенно открывалась». The copy of the workspace
- * kept on this device is shown at once only to the same sign-in: the same
+ * kept on this device is shown at once only to an office sign-in (owner or
+ * manager, whose workspace does not depend on project assignments) and only to the same sign-in: the same
  * employee, the same roles and the same mode («глазами сотрудника» or not).
  * Another employee on the same phone gets no copy and waits for the server.
  */
 function deviceViewKey(session: NonNullable<Awaited<ReturnType<typeof getRequestSession>>>) {
+  // A field employee's workspace (and an installer's services) depends on the
+  // projects assigned to them right now, which a copy from an earlier visit
+  // cannot know: they get no copy and wait for the server, as before.
+  // The owner sees the whole workspace whatever other roles they have.
+  const owner = session.roles.includes(ROLE_CODES.OWNER);
+  if (!owner && (!isPrivilegedLegacyWorkspaceRole(session.roles) || session.roles.includes(ROLE_CODES.INSTALLER))) return "";
   const identity = [
     session.user.user_id,
     [...session.roles].sort().join(","),

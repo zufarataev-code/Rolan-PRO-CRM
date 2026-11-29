@@ -52,6 +52,8 @@ test("the sign-in key reaches the page before the CRM starts", async () => {
   assert.ok(served.indexOf("<!--late-->") > served.indexOf("else if (ROLANPRO_CLOUD) cloudBoot();"));
   assert.notEqual(legacyPageForSession(page, "<!--late-->", "<script>window.__ROLANPRO_DEVICE_VIEW__ = \"k2\";</script>").etag, etag, "another sign-in, another page tag");
   assert.match(pageRoute, /legacyPageForSession\(page, injectedUi, deviceViewUi\)/);
+  // A field employee's workspace depends on today's assignments: no copy for them.
+  assert.match(pageRoute, /const owner = session\.roles\.includes\(ROLE_CODES\.OWNER\);\n\s*if \(!owner && \(!isPrivilegedLegacyWorkspaceRole\(session\.roles\) \|\| session\.roles\.includes\(ROLE_CODES\.INSTALLER\)\)\) return "";\n\s*const identity/);
   assert.match(pageRoute, /session\.user\.user_id,\n\s*\[\.\.\.session\.roles\]\.sort\(\)\.join\(","\),[\s\S]*session\.preview \? "preview" : "own"/);
 });
 
@@ -116,7 +118,8 @@ test("the copy on the device is shown at once to the same sign-in only, and only
 test("the CRM shows the copy before asking the server, and works on the server's data only", () => {
   const boot = fn("cloudBoot");
   assert.ok(boot.indexOf("cloudShowDeviceView();") < boot.indexOf("fetch('/api/v1/auth/me'"));
-  assert.match(boot, /db = stateResult\.data\.payload;[\s\S]*cloudReady = true;\n\s*cloudLeaveDeviceView\(\);/, "taps work again only once the server's data is in");
+  assert.match(boot, /db = stateResult\.data\.payload;[\s\S]*cloudReady = true;[\s\S]*parseHash\(\);[\s\S]*if \(document\.getElementById\('app'\)\?\.dataset\.deviceCopy\) renderNow\(\);\n\s*else render\(\);\n\s*cloudLeaveDeviceView\(\);/, "taps work again only once the server's data is drawn");
+  assert.equal(boot.split("cloudLeaveDeviceView();").length - 1, 2, "unlocked only after the fresh render, or on the error screen");
   assert.match(boot, /localStorage\.setItem\('rolanpro_crm', JSON\.stringify\(db\)\);\n\s*cloudRememberDeviceView\(\);/);
   assert.match(boot, /cloudStatus\('CRM временно недоступна', 'red'\);\n\s*cloudLeaveDeviceView\(\);/);
   assert.match(html, /\['click', 'input', 'change', 'submit', 'keydown'\]\.forEach\(type => document\.addEventListener\(type, event => \{\n\s*const root = document\.getElementById\('app'\);\n\s*if \(root\?\.dataset\.deviceCopy && root\.contains\(event\.target\)\) \{ event\.preventDefault\(\); event\.stopPropagation\(\); \}/, "browsers without inert ignore taps on the copy too");
