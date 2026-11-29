@@ -34338,6 +34338,8 @@ function confirmScheduleMeasurement(oid) {
   if (!at) return;
   o.measurerId = document.getElementById('msch-measurer').value;
   delete o.measurementAcceptedAt;
+  // A new date is a new trip: the old «Выехал на замер» must not lock it for the client.
+  if (o.measureVisit && o.measurementAt !== at) { delete o.measureVisit.enRouteAt; delete o.measureVisit.enRouteBy; }
   o.measurementAt = at;
   closeModal();
   changeStatus(oid, 'measurement_scheduled', state.currentUserId, { skipClientAuto: true });

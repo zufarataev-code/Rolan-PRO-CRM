@@ -69,11 +69,14 @@ test("once the crew or the measurer left, the client cannot change the visit and
   assert.equal(order.clientRequests, undefined, "nothing lands in the project");
 
   const measure: any = { ...payload(), users: data.users };
-  measure.orders[0] = { id: "o1", number: "R-2", clientId: "c1", managerId: "u_m", status: "measurement_scheduled", measurementAt: "2026-11-03T16:00:00Z", timeline: [] };
+  measure.orders[0] = { id: "o1", number: "R-2", clientId: "c1", managerId: "u_m", status: "measurement_scheduled", measurementAt: "2026-11-01T16:00:00Z", timeline: [] };
   assert.equal(publicVisitFromPayload(measure, "o1", now)?.locked, null);
   measure.orders[0].measureVisit = { enRouteAt: "2026-11-01T11:50:00Z" };
   assert.equal(publicVisitFromPayload(measure, "o1", now)?.locked, "en_route");
   assert.equal(applyVisitChange(measure, "o1", { action: "reschedule", requestedAt: "2026-11-04T16:00:00Z", reason: "не успеваем" }, now), "en_route");
+  // Rebooked to a later day after that trip: the old departure no longer locks it.
+  measure.orders[0].measurementAt = "2026-11-03T16:00:00Z";
+  assert.equal(publicVisitFromPayload(measure, "o1", now)?.locked, null);
 });
 
 test("the visit time has come: no self-service change either; no manager phone falls back to the owner", () => {

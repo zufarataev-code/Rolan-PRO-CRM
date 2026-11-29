@@ -55,7 +55,11 @@ const INSTALL_DEPARTED = ["installation_en_route", "installation_in_progress"];
 export function visitLock(order: Row, visit: { type: VisitType; at: string }, now = new Date()): VisitLock {
   if (visit.type === "install" && INSTALL_DEPARTED.includes(order.status)) return "en_route";
   const trip = order.measureVisit && typeof order.measureVisit === "object" ? order.measureVisit : {};
-  if (visit.type === "measure" && (trip.enRouteAt || trip.startedAt)) return "en_route";
+  // A departure belongs to this appointment only from the day before it: after a
+  // rebooking the old «Выехал»/«Начал» must not lock the new date (Codex, PR 651).
+  const since = Date.parse(visit.at) - 24 * 3600 * 1000;
+  const departed = [trip.enRouteAt, trip.startedAt].some(stamp => Date.parse(String(stamp || "")) >= since);
+  if (visit.type === "measure" && departed) return "en_route";
   return Date.parse(visit.at) <= now.getTime() ? "started" : null;
 }
 
