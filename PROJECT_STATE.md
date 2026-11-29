@@ -10,6 +10,10 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `notifyClientEventScheduled` теперь тоже спрашивает `projectClientAutoNotificationsAllowed` (раньше смотрел только режим внедрения).
 - `orderPrimaryNextAction`: у незакрытого проекта задним числом следующий шаг — «Проект задним числом: дозаполнить и закрыть» (`openQuickProjectEntry`) вместо «Сформировать / Отправить КП».
 - Тесты: `project-client-notifications.test.ts`; legacy-crm + crm-shell 944/945 (film-variants — только локально).
+- Owner, 2026-11-29 07:37, Zakaz #900: «не понимаю логику — нужно пополнить, хотя на складе хватало». `filmPlanUsageByCatalog` пишет `minWidths` — раскрой, положенный на 72″, но шириной ≤ 60″, может взять свободный 60″ рулон; `filmPlanInventoryStatus` считает по ним. В окне «Подготовка производства» видно, какой ширины не хватает («рулон 72″ — нужно 10.6 м, есть 0»): стекло 66″ у SP 70 действительно требует 72″.
+- Owner, 2026-11-29 07:40–07:41: импорт TintWiz — «зачем третья услуга „импорт Wiz“, я добавил направление, размеры, услуги; по итогу вывожу точные данные». `wizImportCleanup` (production-stages.js, из `save()`): как только у Wiz-проекта есть настоящая услуга, строка-заглушка и окно «Импорт» уходят, а настоящие строки получают цену TintWiz (`_wizPrice`) через `projectSetTotal(..., { force: true })` — даже у закрытого проекта. Один раз (`_wizPlaceholderCleared`), только у владельца/менеджера.
+- «Убрать все подтверждения»: режим наладки (`settings.testingMode.on`) включён владельцем 2026-11-29 15:45 UTC.
+- Тесты: `film-stock-by-width.test.ts`, `wiz-import-cleanup.test.ts`; legacy-crm + crm-shell 948/949.
 
 ## 2026-11-29 — Замер: лишняя услуга убирается ✕; снятие плёнки = услуга «Film Removal» с метражом; ровные строки в окне направления (Claude)
 
