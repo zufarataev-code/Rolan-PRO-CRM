@@ -11504,7 +11504,7 @@ function filmPlanUsageByCatalog(o, plan = null) {
   (p.combinations || []).forEach(combo => {
     const catalogId = combo.catalogId || combo.items.find(x => x.catalogId)?.catalogId || '__no_catalog';
     if (!usage[catalogId]) {
-      usage[catalogId] = { catalogId, usefulSqft: 0, cutSqft: 0, actualFilmSqft: 0, consumedSqft: 0, materialConsumptionSqft: 0, allowanceSqft: 0, rollWasteSqft: 0, lengthM: 0, widths: {}, pieces: 0, cuts: [] };
+      usage[catalogId] = { catalogId, usefulSqft: 0, cutSqft: 0, actualFilmSqft: 0, consumedSqft: 0, materialConsumptionSqft: 0, allowanceSqft: 0, rollWasteSqft: 0, lengthM: 0, widths: {}, minWidths: {}, pieces: 0, cuts: [] };
     }
     const u = usage[catalogId];
     const consumedSqft = mm2_to_sqft(combo.cutLengthMm * combo.rollWidth);
@@ -11519,6 +11519,12 @@ function filmPlanUsageByCatalog(o, plan = null) {
     u.rollWasteSqft += Math.max(0, consumedSqft - cutSqft);
     u.lengthM += combo.cutLengthMm / 1000;
     u.widths[combo.rollWidth] = (u.widths[combo.rollWidth] || 0) + combo.cutLengthMm / 1000;
+    // Owner, 2026-11-29, Zakaz #900: «нужно пополнить, хотя нужного количества хватало на складе».
+    // The cut plan lays narrow pieces on a 72" roll when that wastes less; the stock check must know
+    // such a cut also fits a 60" roll, or a free 60" roll is ignored and the film looks short.
+    const used = Number(combo.usedWidthMm) || 0;
+    const minWidth = combo.rollWidth > 1524 && used > 0 && used <= 1524 + 12 ? 1524 : combo.rollWidth;
+    u.minWidths[minWidth] = (u.minWidths[minWidth] || 0) + combo.cutLengthMm / 1000;
     u.pieces += combo.items.length;
     u.cuts.push(combo);
   });
@@ -11538,7 +11544,9 @@ function filmPlanInventoryStatus(catalogId, usage) {
     roll: r,
     remainingM: Number(r.remainingLengthM) || 0,
   }));
-  const requirements = Object.entries(usage?.widths || {})
+  // Each cut asks for the narrowest roll it fits (see filmPlanUsageByCatalog): a cut planned on 72"
+  // that is only 60" wide may take a 60" roll. Hardest cuts are served first, from the narrowest fitting roll.
+  const requirements = Object.entries(usage?.minWidths && Object.keys(usage.minWidths).length ? usage.minWidths : (usage?.widths || {}))
     .map(([width, need]) => ({ width: Number(width), need: Number(need) || 0 }))
     .sort((a, b) => b.width - a.width);
   const shortages = requirements.map(req => {
@@ -16150,6 +16158,9 @@ function clientEmailAllowed(c) {
   return !!c?.email && c?.emailOptOut !== true;
 }
 function projectClientAutoNotificationsMuted(o) {
+  // Owner, 2026-11-29: «если делаем задним числом — уведомления точно не должны отправляться».
+  // A project entered after the fact is silent by default; the owner may still switch it on.
+  if (o?.quickEntry === true || o?.quickProjectImportedCompleted === true) return o.clientNotificationsMuted !== false;
   return o?.clientNotificationsMuted === true;
 }
 function projectClientAutoNotificationsAllowed(o) {
@@ -19002,9 +19013,15 @@ function orderDebt(o) {
   if (o.paid == null) return 0;
   return Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
 }
+let wizCleanupRunning = false;
 function save() {
   if (db?.purchaseRequests && db?.vendors && db?.settings?.catalog) ensureAutoDraftPurchaseRequests();
   projectMonthRevenueCache = null;
+  // Owner, 2026-11-29: an imported TintWiz project drops its placeholder line once it has real services.
+  if (!wizCleanupRunning && typeof wizImportCleanupAll === 'function') {
+    wizCleanupRunning = true;
+    try { if (wizImportCleanupAll()) projectMonthRevenueCache = null; } catch (error) { console.warn('[wiz cleanup]', error); } finally { wizCleanupRunning = false; }
+  }
   // Owner, 2026-10-25: salaries live in the employee; fixed costs mirror them.
   if (typeof syncTeamSalaryPlans === 'function') syncTeamSalaryPlans();
   localStorage.setItem('rolanpro_crm', JSON.stringify(db));
@@ -19939,6 +19956,7 @@ async function clientVisitLink(orderId) {
 async function notifyClientEventScheduled(orderId, type) {
   if (typeof crmImportMode === 'function' && crmImportMode()) return;
   const o = getOrder(orderId);
+  if (!projectClientAutoNotificationsAllowed(o)) return;
   const c = getClient(o?.clientId);
   const info = orderEventInfo(type);
   if (!o || !c || !info.field || !o[info.field]) return;
@@ -20015,6 +20033,10 @@ function projectProposalNextAction(o) {
     : { icon: '📄', title: 'Сформировать КП', sub: 'Расчёт подтверждён — можно подготовить предложение клиенту.', variant: 'primary', onclick: `openProposalWizard('${o.id}')` };
 }
 function orderPrimaryNextAction(o) {
+  // Owner, 2026-11-29: «ввожу задним числом проект — система снова предлагает КП и отправить
+  // клиенту; мы клиенту отправляем повторно, этого не должно быть». A project entered after the
+  // fact skips the sales steps: the next step is to finish entering it and close it.
+  if (o?.quickEntry === true && o.quickProjectImportedCompleted !== true && !CLOSED_PROJECT_STATUSES.includes(o.status)) return { icon: '🗂', title: 'Проект задним числом: дозаполнить и закрыть', sub: 'КП и сообщения клиенту не нужны — клиент уже работал с нами. Внесите услуги, даты, оплату и закройте как выполненный.', variant: 'primary', onclick: `openQuickProjectEntry('${o.id}')` };
   if (currentUser()?.role === 'measurer' && o.measurerId === currentUser()?.id) return measurerOrderPrimaryAction(o);
   if (orderUserCanResolveClientRequests(o) && pendingClientRequests(o).length) {
     return { icon: '⚠️', title: 'Ответить на запрос клиента', sub: 'Клиент просит перенос или отмену. Сначала обработайте это, потом двигайте заказ дальше.', variant: 'warning', onclick: `if (!projectCardOpenWorkspace('request')) document.getElementById('client-requests-${o.id}')?.scrollIntoView({behavior:'smooth',block:'center'})` };
@@ -34614,7 +34636,10 @@ function openProjectProductionWorkspace(oid) {
     const catalog = catalogId === '__no_catalog' ? null : getCatalogItem(catalogId);
     const stock = catalog ? filmPlanInventoryStatus(catalogId, material) : null;
     const request = catalog && !stock?.enough ? activeProjectFilmPurchaseRequest(o.id, catalogId) : null;
-    const state_ = stock?.enough ? 'склад OK' : request ? `под заказ · заявка ${academyEsc(request.number || '')}` : 'нужно пополнить';
+    // Owner, 2026-11-29: «не понимаю логику» — say which roll width is missing, not just «пополнить».
+    const inch = mm => `${Math.round(Number(mm) / 25.4)}″`;
+    const why = !stock?.enough && stock?.shortages?.length ? ` · не хватает: ${stock.shortages.map(x => `рулон ${inch(x.width)} — нужно ${x.need.toFixed(1)} м, есть ${x.available.toFixed(1)} м`).join('; ')}` : '';
+    const state_ = stock?.enough ? 'склад OK' : `${request ? `под заказ · заявка ${academyEsc(request.number || '')}` : 'нужно пополнить'}${why}`;
     const action = catalog && !stock?.enough && !request ? ` <button type="button" class="btn-primary text-xs" onclick="projectOrderShortFilm('${o.id}','${catalogId}')">Заказать плёнку под проект</button>` : '';
     return `<div class="order-clean-list-row"><span>${academyEsc(catalog ? catalogLabel(catalog) : 'Плёнка не выбрана')}</span><b class="${stock?.enough ? 'text-emerald-700' : request ? 'text-amber-700' : 'text-red-600'}">${material.consumedSqft.toFixed(1)} sqft · ${state_}</b>${action}</div>`;
   }).join('');
