@@ -2471,6 +2471,8 @@
   .rp-dirwin-pulse { animation: rpDirwinPulse 1.6s ease; }
   @keyframes rpDirwinPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); } 30% { box-shadow: 0 0 0 8px rgba(37,99,235,.35); } 70% { box-shadow: 0 0 0 8px rgba(37,99,235,.35); } }
   .rp-dirwin-body { display: flex; flex-direction: column; gap: .5rem; }
+  /* Owner, 2026-11-29: «смещение экрана» — rows of a long list were squeezed to a sliver; they keep their height and the body scrolls. */
+  .rp-dirwin-body > * { flex-shrink: 0; }
   .rp-dirwin-hint { margin: 0 0 .25rem; font-size: .85rem; color: #64748b; }
   .rp-dirwin-group { font-size: .7rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--dir-deep); margin-top: .4rem; }
   .rp-dirwin-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .7rem .85rem; border: 1px solid #dbe4ef; border-left: 4px solid var(--dir-color); border-radius: 4px; background: #fff; }
@@ -18205,6 +18207,21 @@ function removalPricePerSqft() {
   const price = Number(db.settings?.removalPricePerSqft);
   return price > 0 ? price : 2.5;
 }
+/**
+ * Owner, 2026-11-29, Zakaz #903: «поставил галочку удалить со всех окон — автоматически должна
+ * добавляться услуга удаление и метраж подтягиваться с размеров». The removal line takes the name
+ * and price of the removal service of the directory («Film Removal» in «Услуги и цены»), preferring
+ * the one of the windows' direction; its sq ft always comes from the ticked windows.
+ */
+function projectRemovalOffering(o) {
+  if (typeof serviceOfferingsAll !== 'function') return null;
+  const removal = /remov|снят|удален|демонтаж/i;
+  const list = serviceOfferingsAll().filter(offering => offering && offering.active !== false && (!offering.unit || offering.unit === 'sqft') && removal.test(`${offering.id || ''} ${offering.name || ''}`));
+  if (!list.length) return null;
+  const scopes = new Set(measureAllWindows(o).filter(({ win }) => windowRemovalRequired(win)).map(({ win }) => win.measureScope || orderMeasureScope(o)));
+  const typeOf = offering => (typeof offeringServiceType === 'function' ? offeringServiceType(offering) : offering.serviceType) || '';
+  return list.find(offering => scopes.has(typeOf(offering))) || list[0];
+}
 function syncOrderWindowRemovalService(o) {
   if (!o) return;
   o.extraServices = o.extraServices || [];
@@ -18214,15 +18231,31 @@ function syncOrderWindowRemovalService(o) {
     o.extraServices = o.extraServices.filter(service => service.autoWindowRemoval !== true);
     return;
   }
-  const unitPrice = Number(existing?.unitPrice) > 0 ? Number(existing.unitPrice) : removalPricePerSqft();
+  const offering = typeof projectRemovalOffering === 'function' ? projectRemovalOffering(o) : null;
+  const offeringPrice = Number(offering?.pricePerSqft) > 0 ? Number(offering.pricePerSqft) : 0;
+  // A price typed on the line stays; a line that only carried the old default follows the directory.
+  const keepTyped = Number(existing?.unitPrice) > 0 && (existing.removalPriceManual === true || (existing.removalOfferingId || '') === (offering?.id || ''));
+  const unitPrice = keepTyped ? Number(existing.unitPrice) : (offeringPrice || removalPricePerSqft());
   const line = existing || { id: 'auto_window_removal', type: 'removal', label: 'Снятие старой плёнки', cost: 0, autoWindowRemoval: true };
   line.qty = Number(area.toFixed(2));
   line.unit = 'sqft';
   line.unitPrice = unitPrice;
   line.price = Number((area * unitPrice).toFixed(2));
-  // Owner, 2026-11-13: «это услуга универсальная — спутник всех направлений»,
-  // not a solar service: it lives in «Общее по объекту».
-  line.serviceType = 'general_works';
+  if (offering) {
+    line.label = offering.name || line.label;
+    line.removalOfferingId = offering.id;
+    const type = typeof offeringServiceType === 'function' ? offeringServiceType(offering) : '';
+    line.serviceType = type || 'general_works';
+    // The same service picked by hand earlier waited for windows of its own and blocked the
+    // measurement («добавь размеры»): the automatic line now stands for it.
+    if ((o.offeringIds || []).includes(offering.id) && !measureAllWindows(o).some(({ win }) => win.offeringId === offering.id) && typeof projectForgetOffering === 'function') {
+      projectForgetOffering(o, offering.id);
+    }
+  } else {
+    // Owner, 2026-11-13: «это услуга универсальная — спутник всех направлений»,
+    // not a solar service: it lives in «Общее по объекту».
+    line.serviceType = 'general_works';
+  }
   if (!existing) o.extraServices.push(line);
 }
 // Legacy m² helpers (kept for compatibility)
@@ -19295,7 +19328,7 @@ function orderMeasurementCompletionIssues(o, { film = true } = {}) {
   )));
   if (missingScopes.length) issues.push('Добавьте размеры для каждой услуги: ' + missingScopes.map(key => measureScopeInfo(key).short).join(', '));
   const missingOfferings = projectSelectedSizedOfferings(o).filter(offering => !windows.some(({ win }) => win.offeringId === offering.id && windowActualAreaSqft(win) > 0));
-  if (missingOfferings.length) issues.push('Добавьте размеры для выбранных услуг: ' + missingOfferings.map(offering => offering.name).join(', '));
+  if (missingOfferings.length) issues.push('Добавьте размеры для выбранных услуг или уберите лишнюю кнопкой ✕ рядом с ней: ' + missingOfferings.map(offering => offering.name).join(', '));
   if (windows.some(({ win }) => windowActualAreaSqft(win) <= 0)) issues.push('заполните размеры и количество для всех окон');
   const typical = windows.filter(({ win }) => !windowSizeEntered(win));
   if (typical.length) issues.push(`внесите ширину и высоту: ${typical.slice(0, 4).map(({ room, win }) => `${room.name || 'Помещение'} · ${win.name || 'Окно'}`).join(', ')}${typical.length > 4 ? ` и ещё ${typical.length - 4}` : ''}`);
@@ -29701,6 +29734,25 @@ function measureScopeRemovable(o, scopeKey) {
   return !projectDirectionsInUse(o).has(key);
 }
 /** «✕» on an empty service tab of the measurement: the direction leaves the project. */
+/** Owner, 2026-11-29: «случайно добавил Frost… окна для неё нет, система блокирует — добавь размеры,
+ *  и нет возможности удалить». A service of the project that no window carries yet is removed with ✕
+ *  right in the measurement — whoever measures can do it; a service with windows stays. */
+function managerOfferingWindowCount(o, offeringId) {
+  return measureAllWindows(o).filter(({ win }) => win.offeringId === offeringId).length;
+}
+function managerRemoveOffering(oid, offeringId) {
+  const o = getOrder(oid);
+  if (!o || !offeringId) return;
+  if (typeof projectEditLocked === 'function' && projectEditLocked(o)) return alert('Проект закрыт для изменений.');
+  const offering = serviceOffering(offeringId);
+  if (managerOfferingWindowCount(o, offeringId)) return alert(`У услуги «${offering?.name || 'услуга'}» есть окна. Сначала смените услугу у этих окон или удалите их.`);
+  projectForgetOffering(o, offeringId);
+  if (state._managerOfferingByOrder?.[oid] === offeringId) delete state._managerOfferingByOrder[oid];
+  if (typeof projectEstimateMarkChanged === 'function') projectEstimateMarkChanged(o, `Убрана услуга «${offering?.name || 'услуга'}»`);
+  save();
+  if (typeof refreshManagerMeasureModal === 'function' && document.querySelector('.manager-measure-services')) refreshManagerMeasureModal(oid);
+  else { preservePositionForNextRender(); render(); }
+}
 function managerRemoveMeasureScope(oid, scopeKey) {
   const o = getOrder(oid);
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
@@ -33579,7 +33631,7 @@ function renderManagerMeasureModal(oid) {
         </div>
         </details>
         <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${item.icon} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
-        ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''}</button>`; }).join('')}</div>` : ''}
+        ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
         ${managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
