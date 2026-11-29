@@ -615,6 +615,12 @@
   .text-safe,
   .card,
   .table-row td,
+  .project-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
+  .project-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: var(--tag); background: color-mix(in srgb, var(--tag) 12%, white); border: 1px solid color-mix(in srgb, var(--tag) 35%, white); }
+  button.project-tag { cursor: pointer; font-size: 13px; padding: 4px 10px; }
+  button.project-tag.is-on { color: white; background: var(--tag); border-color: var(--tag); }
+  .project-tag-edit { font-size: 11px; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; padding: 0 7px; background: white; cursor: pointer; }
+  .project-tag-edit:hover { color: #047857; border-color: #047857; }
   .kanban-card {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -23126,6 +23132,7 @@ function renderOrderKanbanCard(o) {
             <span class="kanban-chip" style="background:${accent.soft};border-color:${accent.soft};color:${accent.color}">${premiumEsc(accent.label)}</span>
           </div>
         </div>
+        ${typeof projectTagsHtml === 'function' ? `<div class="mt-1">${projectTagsHtml(o)}</div>` : ''}
         <div class="kanban-card-chips mt-2 flex flex-wrap gap-1">
           <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}
           ${urgency ? `<span class="kanban-chip ${urgency.cls}">${urgency.label}</span>` : ''}
@@ -23302,6 +23309,7 @@ function renderOrders() {
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
       if (state.statusFilter && o.status !== state.statusFilter) return false;
+      if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
       if (state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
       if (state.dateTo) {
@@ -23320,7 +23328,7 @@ function renderOrders() {
   const ordersView = state.ordersView || (isCompactViewport() ? 'list' : 'kanban');
   const totalArea = filtered.reduce((s,o)=>s+(orderActualAreaSqft(o) || orderPlannedAreaSqft(o)),0);
   const totalSum  = filtered.reduce((s,o)=>s+orderKanbanRevenue(o),0);
-  const hasFilters = state.search || state.statusFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
+  const hasFilters = state.search || state.statusFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
   const periodLabel = ordersPeriodLabel();
   const totalDebt = filtered.reduce((s,o)=>s+orderKanbanDebt(o),0);
 
@@ -23364,6 +23372,13 @@ function renderOrders() {
           ${STATUSES.map(s => `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
         </select>
       </div>
+      ${typeof projectTagDictionary === 'function' ? `<div class="orders-filter-field">
+        <label>Тег клиента</label>
+        <select onchange="state.projectTagFilter=this.value; render();">
+          <option value="">Все теги</option>
+          ${projectTagDictionary().map(tag => `<option value="${tag.id}" ${state.projectTagFilter===tag.id?'selected':''}>${academyEsc(tag.label)}</option>`).join('')}
+        </select>
+      </div>` : ''}
       ${u?.role === 'owner' ? `<div class="orders-filter-field">
         <label>${T('manager')}</label>
         <select onchange="state.managerFilter=this.value; render();">
@@ -23431,6 +23446,7 @@ function renderOrders() {
             <td class="px-4 py-3">
               <div>${c?.name || '—'}</div>
               <div class="text-xs text-gray-500">${c?.phone || ''}</div>
+              ${typeof projectTagsHtml === 'function' ? projectTagsHtml(o) : ''}
             </td>
             <td class="px-4 py-3"><span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}</td>
             <td class="px-4 py-3">${area ? area.toFixed(1) + ' sq ft' : '—'}</td>
@@ -36973,7 +36989,7 @@ function copyPlannedToActual(oid) {
 
 // ---------- FILTERS ----------
 function clearOrderFilters() {
-  state.search = ''; state.statusFilter = ''; state.managerFilter = '';
+  state.search = ''; state.statusFilter = ''; state.managerFilter = ''; state.projectTagFilter = '';
   state.dateFrom = ''; state.dateTo = '';
   state.ordersPeriod = 'all';
   render();
