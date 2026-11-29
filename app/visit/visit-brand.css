@@ -1,0 +1,58 @@
+/* Client visit page in the 2026 brandbook (Owner, 2026-11-29):
+   deep emerald, mint, off-white; Unbounded for headings, Wix Madefor Display
+   for text; one signature stack of three outlines, at the side, never behind text. */
+@font-face { font-family: "Unbounded"; src: url("/fonts/brand/Unbounded-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Wix Madefor Display"; src: url("/fonts/brand/WixMadeforDisplay-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Wix Madefor Display"; src: url("/fonts/brand/WixMadeforDisplay-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Wix Madefor Display"; src: url("/fonts/brand/WixMadeforDisplay-Bold.ttf") format("truetype"); font-weight: 700 900; font-display: swap; }
+
+.visit-brand {
+  --brand-emerald: #002e32;
+  --brand-emerald-mid: #004d4f;
+  --brand-mint: #d2e3da;
+  --brand-mint-soft: #eaf2ee;
+  --brand-paper: #f7f8f9;
+  --brand-ink: #3c3c3b;
+  /* Read by PublicVisitCard; the proposal page keeps its own colours. */
+  --visit-accent: var(--brand-emerald-mid);
+  --visit-primary: var(--brand-emerald);
+  --visit-line: var(--brand-mint);
+  --visit-soft: var(--brand-mint-soft);
+  --visit-ink: var(--brand-emerald);
+  min-height: 100vh;
+  background: var(--brand-paper);
+  color: var(--brand-ink);
+  font-family: "Wix Madefor Display", "Segoe UI", sans-serif;
+}
+.visit-brand-inner { max-width: 640px; margin: 0 auto; padding: 16px 16px 32px; }
+
+.visit-brand-hero {
+  position: relative;
+  overflow: hidden;
+  min-height: 156px;
+  padding: 22px 20px;
+  border-radius: 20px;
+  background: var(--brand-emerald);
+  color: var(--brand-paper);
+}
+.visit-brand-hero-text { position: relative; z-index: 1; max-width: 58%; display: grid; gap: 18px; }
+.visit-brand-logo { display: inline-grid; justify-items: end; width: max-content; font-family: "Unbounded", sans-serif; line-height: 1; letter-spacing: .04em; }
+.visit-brand-logo b { font-weight: 500; font-size: 20px; }
+.visit-brand-logo span { font-weight: 500; font-size: 13px; opacity: .72; letter-spacing: .32em; margin-right: -.32em; }
+.visit-brand-logo img { display: block; height: 34px; width: auto; }
+.visit-brand-tagline { font-size: 14px; line-height: 1.35; color: var(--brand-mint); }
+/* The stack runs off the right edge of the dark field (brandbook p. 35). */
+.visit-brand-element { position: absolute; right: -64px; bottom: -36px; width: 250px; height: auto; pointer-events: none; }
+
+.visit-brand .proposal-section {
+  margin-top: 14px;
+  padding: 22px 18px;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 1px solid var(--brand-mint);
+  color: var(--brand-ink);
+}
+.visit-brand .proposal-section-kicker { font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--brand-emerald-mid); }
+.visit-brand .proposal-section h2 { font-family: "Unbounded", sans-serif; font-weight: 500; font-size: 24px; line-height: 1.15; color: var(--brand-emerald); }
+.visit-brand button, .visit-brand input { font-family: inherit; }
+.visit-brand-footer { margin-top: 18px; text-align: center; font-size: 12px; color: #6b7a78; }

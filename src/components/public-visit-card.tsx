@@ -84,7 +84,9 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
     }
   }
 
-  const button = { borderRadius: 10, padding: "10px 16px", fontWeight: 700, border: "1px solid #cbd5e1", background: "white", color: "#0f172a" } as const;
+  // Colours come from the page: the visit page sets the brandbook emerald, the
+  // proposal page keeps these fallbacks.
+  const button = { borderRadius: 10, padding: "10px 16px", fontWeight: 700, border: "1px solid var(--visit-line, #cbd5e1)", background: "white", color: "var(--visit-ink, #0f172a)" } as const;
   return (
     <section id="proposal-visit" className="proposal-section">
       <div className="proposal-section-kicker">{ru ? "Ваш визит" : "Your visit"}</div>
@@ -95,15 +97,15 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
         <div style={{ display: "grid", gap: 10, marginTop: 14 }} data-visit-crew>
           <div style={{ fontWeight: 700 }}>{visit.locked === "en_route" ? (ru ? "Уже едет к вам" : "On the way to you") : (ru ? "К вам приедет" : "Who is coming")}</div>
           {visit.crew.map((person, index) => (
-            <div key={index} style={{ display: "flex", alignItems: "center", gap: 12, padding: 10, borderRadius: 12, border: "1px solid #e2e8f0", background: "white" }}>
+            <div key={index} style={{ display: "flex", alignItems: "center", gap: 12, padding: 10, borderRadius: 12, border: "1px solid var(--visit-line, #e2e8f0)", background: "white" }}>
               {person.photo
                 // eslint-disable-next-line @next/next/no-img-element
                 ? <img src={person.photo} alt={person.name} style={{ width: 56, height: 56, borderRadius: "50%", objectFit: "cover" }} />
-                : <div style={{ width: 56, height: 56, borderRadius: "50%", background: "#dcfce7", color: "#166534", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 22 }}>{(person.name || "R")[0]}</div>}
+                : <div style={{ width: 56, height: 56, borderRadius: "50%", background: "var(--visit-soft, #dcfce7)", color: "var(--visit-accent, #166534)", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 22 }}>{(person.name || "R")[0]}</div>}
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 800, fontSize: 17 }}>{person.name}</div>
                 <div style={{ opacity: 0.7 }}>{ru ? person.role : ({ "Замерщик": "Measurement specialist", "Специалист по установке": "Installation specialist", "Менеджер": "Manager", "Руководитель": "Owner" } as Record<string, string>)[person.role] || person.role}</div>
-                {person.phone ? <a href={telHref(person.phone)} data-crew-phone style={{ display: "inline-block", marginTop: 4, fontWeight: 700, color: "#166534", textDecoration: "none" }}>📞 {person.phone}</a> : null}
+                {person.phone ? <a href={telHref(person.phone)} data-crew-phone style={{ display: "inline-block", marginTop: 4, fontWeight: 700, color: "var(--visit-accent, #166534)", textDecoration: "none" }}>📞 {person.phone}</a> : null}
               </div>
             </div>
           ))}
@@ -116,7 +118,7 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
             : (ru ? "Вы попросили перенести визит. Менеджер подтвердит новое время." : "You asked to reschedule. Our manager will confirm the new time.")}
         </div>
       ) : visit.locked ? (
-        <div data-visit-locked={visit.locked} style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "#f1f5f9", color: "#0f172a", display: "grid", gap: 10 }}>
+        <div data-visit-locked={visit.locked} style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "var(--visit-soft, #f1f5f9)", color: "var(--visit-ink, #0f172a)", display: "grid", gap: 10 }}>
           <div>
             {visit.locked === "en_route"
               ? (visit.type === "install"
@@ -126,7 +128,7 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
             {" "}{ru ? "Перенести или отменить визит теперь можно только через менеджера." : "To reschedule or cancel now, please contact your manager."}
           </div>
           {visit.contact?.phone ? (
-            <a href={telHref(visit.contact.phone)} data-manager-phone style={{ ...button, display: "inline-block", textAlign: "center", textDecoration: "none", background: "#166534", color: "white", border: "1px solid #166534" }}>
+            <a href={telHref(visit.contact.phone)} data-manager-phone style={{ ...button, display: "inline-block", textAlign: "center", textDecoration: "none", background: "var(--visit-primary, #166534)", color: "white", border: "1px solid var(--visit-primary, #166534)" }}>
               📞 {ru ? "Позвонить" : "Call"} {visit.contact.name} · {visit.contact.phone}
             </a>
           ) : (
@@ -143,15 +145,15 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
         <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
           {mode === "reschedule" ? (
             <label style={{ display: "grid", gap: 4 }}>{ru ? "Новое удобное время" : "New time that suits you"}
-              <input type="datetime-local" value={when} onChange={event => setWhen(event.target.value)} style={{ minHeight: 44, padding: "0 10px", borderRadius: 10, border: "1px solid #cbd5e1" }} />
+              <input type="datetime-local" value={when} onChange={event => setWhen(event.target.value)} style={{ minHeight: 44, padding: "0 10px", borderRadius: 10, border: "1px solid var(--visit-line, #cbd5e1)" }} />
             </label>
           ) : null}
           <label style={{ display: "grid", gap: 4 }}>{ru ? "Причина" : "Reason"}
-            <input value={reason} maxLength={500} onChange={event => setReason(event.target.value)} placeholder={ru ? "Например: не будем дома" : "For example: we won't be home"} style={{ minHeight: 44, padding: "0 10px", borderRadius: 10, border: "1px solid #cbd5e1" }} />
+            <input value={reason} maxLength={500} onChange={event => setReason(event.target.value)} placeholder={ru ? "Например: не будем дома" : "For example: we won't be home"} style={{ minHeight: 44, padding: "0 10px", borderRadius: 10, border: "1px solid var(--visit-line, #cbd5e1)" }} />
           </label>
           {error ? <div style={{ color: "#b91c1c" }}>{error}</div> : null}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" disabled={busy} onClick={send} style={{ ...button, background: "#1d4ed8", color: "white", border: "1px solid #1d4ed8" }}>
+            <button type="button" disabled={busy} onClick={send} style={{ ...button, background: "var(--visit-primary, #1d4ed8)", color: "white", border: "1px solid var(--visit-primary, #1d4ed8)" }}>
               {mode === "cancel" ? (ru ? "Попросить отмену" : "Request cancellation") : (ru ? "Попросить перенос" : "Request new time")}
             </button>
             <button type="button" style={button} onClick={() => { setMode(""); setError(""); }}>{ru ? "Назад" : "Back"}</button>

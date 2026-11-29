@@ -12,6 +12,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Legacy: `autoNotifyClient` при `installation_en_route` дописывает ссылку визита в SMS и письмо; `production-stages.js` — `measureVisitDepart` («🚗 Выехал на замер»: отметка, менеджеру уведомление, клиенту ссылка), кнопка в карточке замерщика и в полосе замера; «Начал» больше не стирает время выезда.
 - Перенос/отмена по-прежнему запрос менеджеру (он подтверждает в CRM, `resolveClientScheduleRequest`) — бригаду и календарь двигает только офис.
 - Тесты: `client-visit.test.ts` +3, `visit-token.test.ts` (телефон), `measure-visit.test.ts` проходит; страница CRM собирается и все её скрипты разбираются. Полный `npm test`, `tsc`, `next build` — в CI PR.
+- Owner, 2026-11-29 (PR #651): страницу визита оформить по брендбуку 2026 и поменять лого. `app/visit/visit-brand.css`: изумрудная шапка с фирменным элементом (три контура, уходят за край, не за текстом), off-white фон, Unbounded в заголовках, Wix Madefor Display в тексте (шрифты OFL в `public/fonts/brand/`). Карточка берёт цвета из `--visit-*` с прежними значениями по умолчанию, поэтому страница КП не меняется. Логотип: положить `public/brand/rolanpro-logo-on-dark.svg`, страница сама покажет его вместо надписи ROLAN PRO; файла от дизайнера пока нет.
 
 ## 2026-11-28 — Карточка плёнки без закупки, ставки монтажнику и отхода (Claude)
 
