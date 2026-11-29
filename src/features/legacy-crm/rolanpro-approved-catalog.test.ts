@@ -145,7 +145,10 @@ test("every model carries photo and price; the price is the owner's; an upload k
   // The category screen is a grid of cards: the photo and «Фото и цена» open the film card, «Рулоны» the stock.
   const view = legacy.slice(legacy.indexOf("function renderFilmCategoryModels(category) {"), legacy.indexOf("function renderFilmModelStock(catalogId) {"));
   assert.match(view, /class="rpb-photo"[\s\S]{0,200}openFilmCardModal\('\$\{jsQuote\(item\.id\)\}'\)/);
-  assert.match(view, />Фото и цена<\/button><button type="button" onclick="openFilmWarehouseModel\('\$\{item\.id\}'\)">Рулоны →<\/button>/);
+  assert.match(view, />Фото и цена<\/button><button type="button" data-film-edit onclick="openCatalogSpecModal\('\$\{jsQuote\(item\.id\)\}'\)">✎ Изменить<\/button><button type="button" onclick="openFilmWarehouseModel\('\$\{item\.id\}'\)">Рулоны →<\/button>/);
+  // Owner, 2026-11-28: a compact list view sits beside the cards and is remembered in the browser.
+  assert.match(view, /setFilmModelsView\('list'\)">☰ Список/);
+  assert.match(view, /view === 'list' \? listRows\(line\.items\)/);
   assert.match(stages, /\$\{showArchive \? '' : filmCardButtonHtml\(item\)\}/);
   assert.match(stages, /function saveFilmCardPrice\(id\) \{\s+const item = getCatalogItem\(id\);\s+if \(!item \|\| !filmCardCanEditPrice\(\)\) return;/);
   assert.match(stages, /function filmCardCanEditPrice\(\) \{ return currentUser\(\)\?\.role === 'owner'; \}/);
@@ -192,4 +195,12 @@ test("deleted rows are kept inside the migration result, so nothing is lost with
   const data: any = { settings: { catalog: [{ id: "old", brand: "Rolan PRO", category: "solar", model: "Lux IR80 20%", retailPerSqft: 9 }], serviceOfferings: [] }, inventory: [], orders: [] };
   const result = api.applyRolanProApprovedCatalog(data);
   same(result.removedItems, [{ id: "old", brand: "Rolan PRO", category: "solar", model: "Lux IR80 20%", retailPerSqft: 9 }]);
+});
+
+test('the film model window edits the whole card, not only the numbers', () => {
+  const html = readFileSync(new URL('../../../private/legacy/rolanpro-crm-cloud.html', import.meta.url), 'utf8');
+  const start = html.indexOf('function openCatalogSpecModal(catalogId) {');
+  const view = html.slice(start, html.indexOf('/**', html.indexOf('function saveCatalogSpec(catalogId) {')));
+  for (const id of ['cs-name', 'cs-brand', 'cs-code', 'cs-line', 'cs-composition', 'cs-vlt', 'cs-shgc', 'cs-description', 'data-cs-roll-width']) assert.ok(view.includes(id), id);
+  assert.doesNotMatch(view, /costPerSqft|installerRatePerSqft|wastePct/, 'purchase price, installer rate and waste stay out of the film card');
 });
