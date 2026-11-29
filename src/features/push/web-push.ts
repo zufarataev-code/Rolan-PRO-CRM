@@ -47,9 +47,12 @@ function hmac(key: Buffer, data: Buffer) {
 export function generateVapidKeys() {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
+  // getPrivateKey() drops leading zero bytes (about 1 key in 128 comes out
+  // 31 bytes long), and such a key fails vapidPrivateKeyObject: pad to 32.
+  const privateKey = ecdh.getPrivateKey();
   return {
     publicKey: base64UrlEncode(ecdh.getPublicKey()),
-    privateKey: base64UrlEncode(ecdh.getPrivateKey()),
+    privateKey: base64UrlEncode(Buffer.concat([Buffer.alloc(32 - privateKey.length), privateKey])),
   };
 }
 
