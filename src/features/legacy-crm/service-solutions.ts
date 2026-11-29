@@ -433,9 +433,18 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       if (offering.noFilm && Array.isArray(offering.filmIds) && offering.filmIds.length) return 'У услуги без плёнки не может быть привязанных плёнок.';
     }
     // Owner, 2026-11-05: a linked material may come from any catalog category; it only has to exist.
-    if (offering.filmIds !== undefined && (!Array.isArray(offering.filmIds) || offering.filmIds.some((id: unknown) => !films.some(film => film.id === id)))) return 'Материалы услуги должны быть из каталога плёнок.';
+    // Owner, 2026-11-28: a roll receipt was refused — «Основной материал должен быть закреплён
+    // за услугой» — because of an old service record. The service's film list is put right here
+    // (a film no longer in the catalog drops out, the main film joins its list) instead of
+    // refusing every save of the CRM.
+    if (offering.filmIds !== undefined) {
+      if (!Array.isArray(offering.filmIds)) return 'Материалы услуги должны быть из каталога плёнок.';
+      offering.filmIds = offering.filmIds.filter((id: unknown) => typeof id === 'string' && films.some(film => film.id === id));
+    }
     if (offering.defaultFilmId !== undefined && offering.defaultFilmId !== '') {
-      if (typeof offering.defaultFilmId !== 'string' || !Array.isArray(offering.filmIds) || !offering.filmIds.includes(offering.defaultFilmId)) return 'Основной материал должен быть закреплён за услугой.';
+      if (typeof offering.defaultFilmId !== 'string' || !films.some(film => film.id === offering.defaultFilmId)) offering.defaultFilmId = '';
+      else if (!Array.isArray(offering.filmIds) || !offering.filmIds.includes(offering.defaultFilmId)) offering.filmIds = [...(Array.isArray(offering.filmIds) ? offering.filmIds : []), offering.defaultFilmId];
+      if (offering.noFilm === true && offering.defaultFilmId) offering.defaultFilmId = '';
     }
   }
   for (const offering of offerings) {
