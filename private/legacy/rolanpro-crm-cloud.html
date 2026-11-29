@@ -16150,6 +16150,9 @@ function clientEmailAllowed(c) {
   return !!c?.email && c?.emailOptOut !== true;
 }
 function projectClientAutoNotificationsMuted(o) {
+  // Owner, 2026-11-29: «если делаем задним числом — уведомления точно не должны отправляться».
+  // A project entered after the fact is silent by default; the owner may still switch it on.
+  if (o?.quickEntry === true || o?.quickProjectImportedCompleted === true) return o.clientNotificationsMuted !== false;
   return o?.clientNotificationsMuted === true;
 }
 function projectClientAutoNotificationsAllowed(o) {
@@ -19939,6 +19942,7 @@ async function clientVisitLink(orderId) {
 async function notifyClientEventScheduled(orderId, type) {
   if (typeof crmImportMode === 'function' && crmImportMode()) return;
   const o = getOrder(orderId);
+  if (!projectClientAutoNotificationsAllowed(o)) return;
   const c = getClient(o?.clientId);
   const info = orderEventInfo(type);
   if (!o || !c || !info.field || !o[info.field]) return;
@@ -20015,6 +20019,10 @@ function projectProposalNextAction(o) {
     : { icon: '📄', title: 'Сформировать КП', sub: 'Расчёт подтверждён — можно подготовить предложение клиенту.', variant: 'primary', onclick: `openProposalWizard('${o.id}')` };
 }
 function orderPrimaryNextAction(o) {
+  // Owner, 2026-11-29: «ввожу задним числом проект — система снова предлагает КП и отправить
+  // клиенту; мы клиенту отправляем повторно, этого не должно быть». A project entered after the
+  // fact skips the sales steps: the next step is to finish entering it and close it.
+  if (o?.quickEntry === true && o.quickProjectImportedCompleted !== true && !CLOSED_PROJECT_STATUSES.includes(o.status)) return { icon: '🗂', title: 'Проект задним числом: дозаполнить и закрыть', sub: 'КП и сообщения клиенту не нужны — клиент уже работал с нами. Внесите услуги, даты, оплату и закройте как выполненный.', variant: 'primary', onclick: `openQuickProjectEntry('${o.id}')` };
   if (currentUser()?.role === 'measurer' && o.measurerId === currentUser()?.id) return measurerOrderPrimaryAction(o);
   if (orderUserCanResolveClientRequests(o) && pendingClientRequests(o).length) {
     return { icon: '⚠️', title: 'Ответить на запрос клиента', sub: 'Клиент просит перенос или отмену. Сначала обработайте это, потом двигайте заказ дальше.', variant: 'warning', onclick: `if (!projectCardOpenWorkspace('request')) document.getElementById('client-requests-${o.id}')?.scrollIntoView({behavior:'smooth',block:'center'})` };
