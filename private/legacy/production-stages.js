@@ -2404,6 +2404,77 @@ function openProjectDirectionPicker(oid) {
   render();
 }
 
+// ---------- ТЕГИ ПРОЕКТОВ (Owner, 2026-11-27/28) ----------
+// «У проектов должны быть теги: в списке проектов напротив каждого — тег, и его можно
+// менять, чтобы понимать, на какой стадии клиент». The tags are the team's own words
+// about the client (горячий, думает, не отвечает…), kept apart from the service tags in
+// o.tags; one shared list in settings, any employee who sees the project can set them.
+function projectTagDefaults() {
+  return [
+    { id: 'hot', label: 'Горячий', color: '#dc2626' },
+    { id: 'thinking', label: 'Думает', color: '#d97706' },
+    { id: 'waiting', label: 'Ждём ответа', color: '#2563eb' },
+    { id: 'no_answer', label: 'Не отвечает', color: '#64748b' },
+    { id: 'call_back', label: 'Перезвонить', color: '#7c3aed' },
+    { id: 'price', label: 'Дорого', color: '#b45309' },
+    { id: 'vip', label: 'VIP', color: '#059669' },
+  ];
+}
+function projectTagDictionary() {
+  const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
+  return (own && own.length ? own : projectTagDefaults()).filter(tag => tag && tag.id && tag.label);
+}
+function projectTagInfo(id) {
+  return projectTagDictionary().find(tag => tag.id === id) || { id, label: id, color: '#64748b' };
+}
+function projectStatusTags(o) {
+  return Array.isArray(o?.statusTags) ? o.statusTags.filter(Boolean) : [];
+}
+function projectTagsHtml(o, opts = {}) {
+  const tags = projectStatusTags(o).map(projectTagInfo);
+  const chips = tags.map(tag => `<span class="project-tag" style="--tag:${tag.color}">${academyEsc(tag.label)}</span>`).join('');
+  const edit = opts.readOnly ? '' : `<button type="button" class="project-tag-edit" title="Теги клиента" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); event.preventDefault(); openProjectTags('${o.id}')">${tags.length ? '✎' : '🏷 тег'}</button>`;
+  return `<span class="project-tags" data-project-tags="${o.id}">${chips}${edit}</span>`;
+}
+function openProjectTags(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  const active = new Set(projectStatusTags(o));
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content p-5" style="max-width:26rem;width:100%">
+    <h3 class="font-semibold text-lg mb-1">Теги клиента</h3>
+    <p class="text-xs text-gray-500 mb-3">${academyEsc(o.number || '')} · ${academyEsc(getClient(o.clientId)?.name || '')}</p>
+    <div class="flex flex-wrap gap-2 mb-3">${projectTagDictionary().map(tag => `<button type="button" class="project-tag ${active.has(tag.id) ? 'is-on' : 'is-off'}" style="--tag:${tag.color}" onclick="toggleProjectTag('${oid}','${tag.id}')">${active.has(tag.id) ? '✓ ' : ''}${academyEsc(tag.label)}</button>`).join('')}</div>
+    <div class="flex gap-2"><input id="project-tag-new" placeholder="Свой тег, например «Ремонт до весны»" onkeydown="if(event.key==='Enter'){addProjectTag('${oid}',this.value)}"><button type="button" class="btn-ghost" onclick="addProjectTag('${oid}',document.getElementById('project-tag-new').value)">Добавить</button></div>
+    <div class="flex justify-end mt-4"><button type="button" class="btn-primary" onclick="closeModal()">Готово</button></div>
+  </div></div>`;
+  render();
+}
+function toggleProjectTag(oid, id) {
+  const o = getOrder(oid);
+  if (!o) return;
+  const tags = new Set(projectStatusTags(o));
+  if (tags.has(id)) tags.delete(id); else tags.add(id);
+  o.statusTags = [...tags];
+  o.statusTagsUpdatedAt = new Date().toISOString();
+  save();
+  openProjectTags(oid);
+}
+function addProjectTag(oid, label) {
+  const text = String(label || '').trim().slice(0, 40);
+  if (!text) return;
+  const dictionary = projectTagDictionary();
+  let tag = dictionary.find(item => item.label.toLowerCase() === text.toLowerCase());
+  if (!tag) {
+    const palette = ['#0891b2', '#be185d', '#4d7c0f', '#9333ea', '#ea580c'];
+    tag = { id: 'tag_' + uid(), label: text, color: palette[dictionary.length % palette.length] };
+    db.settings.projectTags = [...dictionary, tag];
+  }
+  const o = getOrder(oid);
+  if (o && !projectStatusTags(o).includes(tag.id)) { o.statusTags = [...projectStatusTags(o), tag.id]; o.statusTagsUpdatedAt = new Date().toISOString(); }
+  save();
+  openProjectTags(oid);
+}
+
 // ---------- БЫСТРЫЙ КАЛЬКУЛЯТОР (Owner, 2026-11-28) ----------
 // «Калькулятор переделать в единый шаблон с CRM; по смарту нет зон и блока — это
 // обязательно в расчёте; силикон в защитных плёнках; и доп. услуги». The calculator
