@@ -87,6 +87,8 @@ function crmShellCard(o) {
     installationAt: o.installationAt || '',
     services: lines.length,
     servicesDone: lines.filter(line => projectServiceProgress(o, line.key).status === 'done').length,
+    // Owner, 2026-11-28: the client's tags on every project card.
+    tags: (Array.isArray(o.statusTags) ? o.statusTags : []).map(id => { let tag = null; try { tag = projectTagInfo(id); } catch (error) { tag = null; } return tag ? { label: String(tag.label || ''), color: String(tag.color || '') } : null; }).filter(Boolean),
   };
 }
 

@@ -2404,6 +2404,215 @@ function openProjectDirectionPicker(oid) {
   render();
 }
 
+// ---------- ТЕГИ ПРОЕКТОВ (Owner, 2026-11-27/28) ----------
+// «У проектов должны быть теги: в списке проектов напротив каждого — тег, и его можно
+// менять, чтобы понимать, на какой стадии клиент». The tags are the team's own words
+// about the client (горячий, думает, не отвечает…), kept apart from the service tags in
+// o.tags; one shared list in settings, any employee who sees the project can set them.
+function projectTagDefaults() {
+  return [
+    { id: 'hot', label: 'Горячий', color: '#dc2626' },
+    { id: 'thinking', label: 'Думает', color: '#d97706' },
+    { id: 'waiting', label: 'Ждём ответа', color: '#2563eb' },
+    { id: 'no_answer', label: 'Не отвечает', color: '#64748b' },
+    { id: 'call_back', label: 'Перезвонить', color: '#7c3aed' },
+    { id: 'price', label: 'Дорого', color: '#b45309' },
+    { id: 'vip', label: 'VIP', color: '#059669' },
+  ];
+}
+function projectTagDictionary() {
+  const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
+  return (own && own.length ? own : projectTagDefaults()).filter(tag => tag && tag.id && tag.label);
+}
+function projectTagInfo(id) {
+  return projectTagDictionary().find(tag => tag.id === id) || { id, label: id, color: '#64748b' };
+}
+function projectStatusTags(o) {
+  return Array.isArray(o?.statusTags) ? o.statusTags.filter(Boolean) : [];
+}
+function projectTagsHtml(o, opts = {}) {
+  const tags = projectStatusTags(o).map(projectTagInfo);
+  const chips = tags.map(tag => `<span class="project-tag" style="--tag:${tag.color}">${academyEsc(tag.label)}</span>`).join('');
+  const edit = opts.readOnly ? '' : `<button type="button" class="project-tag-edit" title="Теги клиента" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); event.preventDefault(); openProjectTags('${o.id}')">${tags.length ? '✎' : '🏷 тег'}</button>`;
+  return `<span class="project-tags" data-project-tags="${o.id}">${chips}${edit}</span>`;
+}
+function openProjectTags(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  const active = new Set(projectStatusTags(o));
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content p-5" style="max-width:26rem;width:100%">
+    <h3 class="font-semibold text-lg mb-1">Теги клиента</h3>
+    <p class="text-xs text-gray-500 mb-3">${academyEsc(o.number || '')} · ${academyEsc(getClient(o.clientId)?.name || '')}</p>
+    <div class="flex flex-wrap gap-2 mb-3">${projectTagDictionary().map(tag => `<button type="button" class="project-tag ${active.has(tag.id) ? 'is-on' : 'is-off'}" style="--tag:${tag.color}" onclick="toggleProjectTag('${oid}','${tag.id}')">${active.has(tag.id) ? '✓ ' : ''}${academyEsc(tag.label)}</button>`).join('')}</div>
+    <div class="flex gap-2"><input id="project-tag-new" placeholder="Свой тег, например «Ремонт до весны»" onkeydown="if(event.key==='Enter'){addProjectTag('${oid}',this.value)}"><button type="button" class="btn-ghost" onclick="addProjectTag('${oid}',document.getElementById('project-tag-new').value)">Добавить</button></div>
+    <div class="flex justify-end mt-4"><button type="button" class="btn-primary" onclick="closeModal()">Готово</button></div>
+  </div></div>`;
+  render();
+}
+function toggleProjectTag(oid, id) {
+  const o = getOrder(oid);
+  if (!o) return;
+  const tags = new Set(projectStatusTags(o));
+  if (tags.has(id)) tags.delete(id); else tags.add(id);
+  o.statusTags = [...tags];
+  o.statusTagsUpdatedAt = new Date().toISOString();
+  save();
+  openProjectTags(oid);
+}
+function addProjectTag(oid, label) {
+  const text = String(label || '').trim().slice(0, 40);
+  if (!text) return;
+  const dictionary = projectTagDictionary();
+  let tag = dictionary.find(item => item.label.toLowerCase() === text.toLowerCase());
+  if (!tag) {
+    const palette = ['#0891b2', '#be185d', '#4d7c0f', '#9333ea', '#ea580c'];
+    tag = { id: 'tag_' + uid(), label: text, color: palette[dictionary.length % palette.length] };
+    db.settings.projectTags = [...dictionary, tag];
+  }
+  const o = getOrder(oid);
+  if (o && !projectStatusTags(o).includes(tag.id)) { o.statusTags = [...projectStatusTags(o), tag.id]; o.statusTagsUpdatedAt = new Date().toISOString(); }
+  save();
+  openProjectTags(oid);
+}
+
+// ---------- БЫСТРЫЙ КАЛЬКУЛЯТОР (Owner, 2026-11-28) ----------
+// «Калькулятор переделать в единый шаблон с CRM; по смарту нет зон и блока — это
+// обязательно в расчёте; силикон в защитных плёнках; и доп. услуги». The calculator
+// now lives in the CRM itself, on the same «Услуги и цены» catalog: the film service of
+// a direction by sq ft, then what that direction always needs (smart — zones and power
+// blocks, required; protective — silicone), then the size-free extras of the direction.
+function quickCalcCoefs() { return [[1, '1.00 · обычный'], [1.15, '1.15 · лестница'], [1.25, '1.25 · lift'], [1.35, '1.35 · scaffold'], [1.5, '1.50 · высокая сложность']]; }
+function quickCalcState() {
+  if (!state.quickCalc) state.quickCalc = { lines: [quickCalcNewLine()] };
+  return state.quickCalc;
+}
+function quickCalcDirections() {
+  return SERVICE_OFFERING_DIRECTIONS.filter(dir => dir !== 'general' && serviceOfferingsFor(dir).some(o => serviceOfferingNeedsSizes(o) && !serviceOfferingNoFilm(o)));
+}
+function quickCalcNewLine(direction) {
+  const dir = direction || quickCalcDirections()[0] || 'solar';
+  const film = serviceOfferingsFor(dir).find(o => serviceOfferingNeedsSizes(o) && !serviceOfferingNoFilm(o));
+  return { id: `qc${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, direction: dir, offeringId: film?.id || '', sqft: 0, price: Number(film?.pricePerSqft) || 0, coef: 1, zones: 0, blocks: 1, multizone: false, silicone: null, extras: {} };
+}
+/** The direction's own pieces: zone connection, power block, multizone, silicone. */
+function quickCalcParts(direction) {
+  const all = serviceOfferingsFor(direction);
+  const named = re => all.find(o => re.test(String(o.name || '')));
+  return {
+    zone: all.find(o => serviceOfferingUnit(o) === 'zone') || named(/зон/i),
+    block: named(/блок/i),
+    multizone: named(/мульти/i),
+    silicone: named(/силикон|silicone/i) || serviceOfferingsAll().find(o => /силикон|silicone/i.test(String(o.name || '')) && o.active !== false),
+  };
+}
+function quickCalcExtras(direction) {
+  const parts = quickCalcParts(direction);
+  const skip = new Set(Object.values(parts).filter(Boolean).map(o => o.id));
+  return serviceOfferingsFor(direction).filter(o => !serviceOfferingNeedsSizes(o) && !skip.has(o.id) && !serviceOfferingIsDraft(o));
+}
+function quickCalcLineTotals(line) {
+  const film = serviceOffering(line.offeringId);
+  const parts = quickCalcParts(line.direction);
+  const sqft = Math.max(0, Number(line.sqft) || 0);
+  const coef = Math.max(0.1, Number(line.coef) || 1);
+  const rows = [];
+  if (film) rows.push({ label: `${film.name} · ${sqft} sq ft${coef !== 1 ? ` × ${coef}` : ''}`, sum: sqft * (Number(line.price) || 0) * coef, min: Number(film.minPricePerUnit) || 0, price: Number(line.price) || 0 });
+  const errors = [];
+  if (line.direction === 'smart') {
+    const zones = Math.max(0, Math.round(Number(line.zones) || 0));
+    const blocks = Math.max(0, Math.round(Number(line.blocks) || 0));
+    if (!zones) errors.push('Укажите количество зон (одна зона = одно стекло).');
+    if (!blocks) errors.push('Укажите количество блоков питания.');
+    if (parts.zone && zones) rows.push({ label: `${parts.zone.name} · ${zones} шт`, sum: zones * (Number(parts.zone.pricePerSqft) || 0) });
+    if (parts.block && blocks) rows.push({ label: `${parts.block.name} · ${blocks} шт`, sum: blocks * (Number(parts.block.pricePerSqft) || 0) });
+    if (line.multizone && parts.multizone) rows.push({ label: parts.multizone.name, sum: Number(parts.multizone.pricePerSqft) || 0 });
+  }
+  if (line.direction === 'protective' && parts.silicone) {
+    const siliconeSqft = line.silicone == null ? sqft : Math.max(0, Number(line.silicone) || 0);
+    if (siliconeSqft) rows.push({ label: `${parts.silicone.name} · ${siliconeSqft} sq ft`, sum: siliconeSqft * (Number(parts.silicone.pricePerSqft) || 0) });
+  }
+  quickCalcExtras(line.direction).forEach(o => {
+    const qty = Math.max(0, Number(line.extras?.[o.id]) || 0);
+    if (qty) rows.push({ label: `${o.name}${qty !== 1 ? ` · ${qty}` : ''}`, sum: qty * (Number(o.pricePerSqft) || 0) });
+  });
+  return { rows, errors, total: rows.reduce((s, r) => s + r.sum, 0) };
+}
+function quickCalcSet(lineId, field, value) {
+  const calc = quickCalcState();
+  const line = calc.lines.find(l => l.id === lineId);
+  if (!line) return;
+  if (field === 'direction') Object.assign(line, quickCalcNewLine(value), { id: line.id });
+  else if (field === 'offeringId') { line.offeringId = value; line.price = Number(serviceOffering(value)?.pricePerSqft) || 0; }
+  else if (field.startsWith('extra:')) line.extras = { ...(line.extras || {}), [field.slice(6)]: value };
+  else line[field] = field === 'multizone' ? !!value : value;
+  quickCalcRender();
+}
+function quickCalcRender() {
+  const box = document.getElementById('quick-calc-body');
+  if (box) box.innerHTML = quickCalcBodyHtml(); else render();
+}
+function quickCalcBodyHtml() {
+  const calc = quickCalcState();
+  const dirs = quickCalcDirections();
+  let total = 0;
+  const allErrors = [];
+  const lines = calc.lines.map((line, index) => {
+    const t = quickCalcLineTotals(line);
+    total += t.total;
+    allErrors.push(...t.errors);
+    const films = serviceOfferingsFor(line.direction).filter(o => serviceOfferingNeedsSizes(o) && !serviceOfferingNoFilm(o));
+    const parts = quickCalcParts(line.direction);
+    const film = serviceOffering(line.offeringId);
+    const belowMin = film && Number(film.minPricePerUnit) > 0 && Number(line.price) < Number(film.minPricePerUnit);
+    const field = (label, html) => `<label class="block text-sm"><span class="text-xs text-gray-500">${label}</span>${html}</label>`;
+    const num = (fieldName, value, step = '1') => `<input type="number" min="0" step="${step}" value="${value ?? ''}" onchange="quickCalcSet('${line.id}','${fieldName}',this.value)">`;
+    const extras = quickCalcExtras(line.direction);
+    return `<div class="card mb-3" data-quick-line="${line.id}">
+      <div class="flex items-center justify-between mb-2"><b>Услуга ${index + 1}</b>${calc.lines.length > 1 ? `<button type="button" class="btn-ghost text-xs" onclick="state.quickCalc.lines=state.quickCalc.lines.filter(l=>l.id!=='${line.id}');quickCalcRender()">Удалить</button>` : ''}</div>
+      <div class="grid grid-cols-1 md:grid-cols-5 gap-2">
+        ${field('Направление', `<select onchange="quickCalcSet('${line.id}','direction',this.value)">${dirs.map(d => `<option value="${d}" ${d === line.direction ? 'selected' : ''}>${academyEsc(serviceOfferingDirectionTitle(d))}</option>`).join('')}</select>`)}
+        ${field('Плёнка', `<select onchange="quickCalcSet('${line.id}','offeringId',this.value)">${films.map(o => `<option value="${o.id}" ${o.id === line.offeringId ? 'selected' : ''}>${academyEsc(o.name)}</option>`).join('')}</select>`)}
+        ${field('Площадь, sq ft', num('sqft', line.sqft || ''))}
+        ${field(`Цена / sq ft${film?.pricePerSqft ? ` (прайс ${fmtMoney(film.pricePerSqft)})` : ''}`, `<input type="number" min="0" step="0.5" value="${line.price}" class="${belowMin ? 'border-red-500' : ''}" onchange="quickCalcSet('${line.id}','price',this.value)">`)}
+        ${field('Сложность', `<select onchange="quickCalcSet('${line.id}','coef',Number(this.value))">${quickCalcCoefs().map(([v, l]) => `<option value="${v}" ${Number(line.coef) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+      </div>
+      ${belowMin ? `<div class="text-xs text-red-700 mt-1">Ниже минимума ${fmtMoney(film.minPricePerUnit)} / sq ft.</div>` : ''}
+      ${line.direction === 'smart' ? `<div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2" data-quick-smart>
+        ${field(`Зон (стёкол) *${parts.zone ? ` · ${fmtMoney(parts.zone.pricePerSqft)} за зону` : ''}`, num('zones', line.zones || ''))}
+        ${field(`Блоков питания *${parts.block ? ` · ${fmtMoney(parts.block.pricePerSqft)}` : ''}`, num('blocks', line.blocks || ''))}
+        ${parts.multizone ? `<label class="flex items-center gap-2 text-sm mt-4"><input type="checkbox" ${line.multizone ? 'checked' : ''} onchange="quickCalcSet('${line.id}','multizone',this.checked)"> ${academyEsc(parts.multizone.name)} · ${fmtMoney(parts.multizone.pricePerSqft)}</label>` : ''}
+      </div>` : ''}
+      ${line.direction === 'protective' && parts.silicone ? `<div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2" data-quick-silicone>${field(`${academyEsc(parts.silicone.name)}, sq ft · ${fmtMoney(parts.silicone.pricePerSqft)} / sq ft`, num('silicone', line.silicone == null ? (line.sqft || '') : line.silicone))}</div>` : ''}
+      ${extras.length ? `<details class="mt-2" ${Object.values(line.extras || {}).some(v => Number(v) > 0) ? 'open' : ''}><summary class="text-sm cursor-pointer">Доп. услуги (${extras.length})</summary><div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">${extras.map(o => field(`${academyEsc(o.name)} · ${fmtMoney(o.pricePerSqft)}${serviceOfferingUnitShort(o) ? ` / ${serviceOfferingUnitShort(o)}` : ''}`, num(`extra:${o.id}`, line.extras?.[o.id] || ''))).join('')}</div></details>` : ''}
+      <div class="text-sm mt-2">${t.rows.map(r => `<div class="flex justify-between"><span>${academyEsc(r.label)}</span><span>${fmtMoney(r.sum)}</span></div>`).join('')}</div>
+      ${t.errors.length ? `<div class="text-xs text-red-700 mt-1">${t.errors.join(' ')}</div>` : ''}
+    </div>`;
+  }).join('');
+  return `${lines}
+    <button type="button" class="btn-ghost text-sm mb-3" onclick="state.quickCalc.lines.push(quickCalcNewLine());quickCalcRender()">+ Добавить услугу</button>
+    <div class="card flex items-center justify-between gap-3 flex-wrap" data-quick-total>
+      <div><div class="text-xs text-gray-500">Итого клиенту</div><div class="text-2xl font-bold">${fmtMoney(total)}</div>${allErrors.length ? '<div class="text-xs text-red-700">Заполните обязательные поля смарт-плёнки.</div>' : ''}</div>
+      <button type="button" class="btn-primary" ${allErrors.length || !total ? 'disabled' : ''} onclick="quickCalcCopy()">Скопировать расчёт</button>
+    </div>`;
+}
+function quickCalcCopy() {
+  const calc = quickCalcState();
+  let total = 0;
+  const text = calc.lines.map(line => { const t = quickCalcLineTotals(line); total += t.total; return t.rows.map(r => `${r.label}: ${fmtMoney(r.sum)}`).join('\n'); }).join('\n') + `\nИтого: ${fmtMoney(total)}`;
+  try { navigator.clipboard.writeText(text); } catch (_) {}
+  const button = document.querySelector('[data-quick-total] .btn-primary');
+  if (button) button.textContent = 'Скопировано';
+}
+function openQuickCalculator() {
+  if (!['owner', 'manager'].includes(currentUser()?.role)) return;
+  quickCalcState();
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:62rem;width:100%">
+    <div class="flex items-center justify-between mb-3"><div><div class="text-xs text-gray-500">Быстрый расчёт по прайсу «Услуги и цены»</div><h3 class="font-semibold text-lg">Калькулятор</h3></div><button class="btn-ghost" onclick="closeModal()" aria-label="Закрыть">×</button></div>
+    <div id="quick-calc-body">${quickCalcBodyHtml()}</div>
+  </div></div>`;
+  render();
+}
+
 // ---------- GOOGLE ADS → CRM: КЛЮЧ И СКРИПТ (Owner, 2026-10-25) ----------
 // «Сделай API ключ нашей CRM, чтобы подключить Google Ads для аналитики». The
 // owner creates a CRM key here and pastes a ready script into Google Ads
@@ -6307,6 +6516,7 @@ function renderAllFilmsList() {
   </div>
   <div class="card">${items.length ? items.map(item => `<div class="border-t" data-all-films-row style="padding:10px 0;display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap">
       <button type="button" class="text-left" style="flex:1 1 220px" onclick="state.inventoryFilmCategory='${canonicalCatalogCategory(item.category)}';openFilmWarehouseModel('${jsQuote(item.id)}')"><b>${academyEsc(catalogShortLabel(item))}</b><div class="text-xs text-gray-500">${academyEsc([catLabel(canonicalCatalogCategory(item.category)), catalogFilmCategory(item)].filter(Boolean).join(' · '))}</div></button>
+      ${showArchive ? '' : filmCardButtonHtml(item)}
       ${showArchive ? '' : filmCategoryEditorHtml(item)}
       ${owner ? `<button type="button" class="btn-ghost text-sm" data-film-archive="${academyEsc(item.id)}" style="min-height:40px" onclick="event.stopPropagation();setFilmArchived('${jsQuote(item.id)}',${showArchive ? 'false' : 'true'})">${showArchive ? '↩ Вернуть' : 'В архив'}</button>` : ''}
     </div>`).join('') : `<div class="empty-state"><div class="icon">🔎</div><div>${showArchive ? 'В архиве пусто.' : 'Плёнки не найдены.'}</div></div>`}</div>`;
@@ -6315,3 +6525,112 @@ function setInventoryFilmBrand(key) {
   state.inventoryFilmBrand = String(key || '');
   render();
 }
+
+// ---------------------------------------------------------------------------
+// КАРТОЧКА ПЛЁНКИ: ФОТО И ЦЕНА (Owner, 2026-11-28): «напротив каждой модели нужна
+// кнопка с возможностью добавить фото или карточку плёнки; нажав на неё, внести
+// прайс и фото плёнки». Photos live on the catalog model (`media`), the price is
+// the model's own `retailPerSqft` — no second catalog and no second price field.
+function filmCardCanEdit() { return ['owner', 'manager'].includes(currentUser()?.role); }
+function filmCardCanEditPrice() { return currentUser()?.role === 'owner'; }
+function filmCardMedia(item) { return Array.isArray(item?.media) ? item.media.filter(Boolean) : []; }
+function filmCardIsPicture(entry) { return /^data:image\//.test(String(entry?.dataUrl || '')) || String(entry?.mime || '').startsWith('image/'); }
+function filmCardPriceLabel(item) {
+  const price = Number(item?.retailPerSqft);
+  return item?.retailPerSqft != null && item.retailPerSqft !== '' && Number.isFinite(price) && price > 0 ? `$${price.toFixed(2)} / sq ft` : '';
+}
+/** The button in a list row: a thumbnail and the price once they are filled, a call to fill them otherwise. */
+function filmCardButtonHtml(item) {
+  if (!item) return '';
+  const media = filmCardMedia(item);
+  const picture = media.find(filmCardIsPicture);
+  const price = filmCardPriceLabel(item);
+  const empty = !media.length && !price;
+  if (empty && !filmCardCanEdit()) return '';
+  const stack = typeof RPB_STACK_SVG === 'string' ? RPB_STACK_SVG : '';
+  const thumb = `<span class="rpb-chip-thumb">${picture ? `<img src="${academyEsc(picture.dataUrl || picture.url)}" alt="">` : stack}</span>`;
+  const text = empty ? 'Фото и цена' : [price || 'цена не указана', media.length ? `фото ${media.length}` : 'без фото'].join(' · ');
+  return `<button type="button" class="rpb-chip" data-film-card="${academyEsc(item.id)}" onclick="event.stopPropagation();openFilmCardModal('${jsQuote(item.id)}')">${thumb}<span>${academyEsc(text)}</span></button>`;
+}
+function openFilmCardModal(id) {
+  const item = getCatalogItem(id);
+  if (!item) return;
+  const editable = filmCardCanEdit();
+  const priceEditable = filmCardCanEditPrice();
+  const media = filmCardMedia(item);
+  const group = (kind, title, hint, addLabel) => {
+    const list = media.filter(entry => (entry.kind === 'card' ? 'card' : 'photo') === kind);
+    return `<div class="rpb-section" data-film-card-group="${kind}">
+      <div class="rpb-section-head"><div><b>${title}</b><small>${hint}</small></div>${editable && list.length ? `<button type="button" class="rpb-btn ghost" onclick="filmCardAddMedia('${jsQuote(item.id)}','${kind}')">+ Добавить</button>` : ''}</div>
+      ${list.length ? `<div class="rpb-media">${list.map(entry => `<figure>
+        <a href="${academyEsc(entry.url || entry.dataUrl)}" target="_blank" rel="noopener">${filmCardIsPicture(entry) ? `<img src="${academyEsc(entry.dataUrl || entry.url)}" alt="${academyEsc(entry.name || '')}">` : 'PDF · открыть'}</a>
+        <figcaption><span>${academyEsc(entry.name || '')}</span>${editable ? `<button type="button" aria-label="Убрать файл" onclick="filmCardRemoveMedia('${jsQuote(item.id)}','${jsQuote(entry.id)}')">×</button>` : ''}</figcaption>
+      </figure>`).join('')}</div>` : editable ? `<button type="button" class="rpb-drop" onclick="filmCardAddMedia('${jsQuote(item.id)}','${kind}')">${addLabel}</button>` : `<div class="rpb-note" style="margin-top:10px">Пока ничего не добавлено.</div>`}
+    </div>`;
+  };
+  const line = [catLabel(canonicalCatalogCategory(item.category)), item.productName || catalogFilmCategory(item)].filter(Boolean).join(' · ');
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="rpb rpb-modal" data-film-card-modal="${academyEsc(item.id)}">
+      <div class="rpb-hero"><div class="rpb-hero-top"><div><div class="rpb-eyebrow">${academyEsc(line)}</div><h3 class="rpb-title">${academyEsc(item.model || catalogShortLabel(item))}</h3>${item.composition ? `<div class="rpb-sub">${academyEsc(item.composition)}</div>` : ''}</div><button type="button" class="rpb-btn ghost" onclick="closeModal()">Закрыть</button></div></div>
+      <div class="rpb-modal-body">
+        <div class="rpb-section">
+          <div class="rpb-section-head"><div><b>Цена клиенту</b><small>${priceEditable ? 'За квадратный фут. Закупка считается из прихода на склад.' : 'Цену меняет владелец.'}</small></div></div>
+          <div class="rpb-price-row"><label>$<input id="film-card-price" type="number" inputmode="decimal" min="0" step="0.01" value="${item.retailPerSqft ?? ''}" placeholder="0.00" ${priceEditable ? '' : 'disabled'} onkeydown="if(event.key==='Enter')saveFilmCardPrice('${jsQuote(item.id)}')"><span>/ sq ft</span></label>${priceEditable ? `<button type="button" class="rpb-btn" style="min-height:48px" onclick="saveFilmCardPrice('${jsQuote(item.id)}')">Сохранить цену</button>` : ''}</div>
+        </div>
+        ${group('photo', 'Фото плёнки', 'Как плёнка выглядит на стекле: образец или объект.', '+ Добавить фото плёнки')}
+        ${group('card', 'Карточка плёнки', 'Карточка образца или паспорт: фото или PDF.', '+ Добавить карточку плёнки')}
+      </div>
+    </div>
+  </div>`;
+  render();
+}
+function saveFilmCardPrice(id) {
+  const item = getCatalogItem(id);
+  if (!item || !filmCardCanEditPrice()) return;
+  const raw = String(document.getElementById('film-card-price')?.value || '').trim().replace(',', '.');
+  const value = raw === '' ? null : Number(raw);
+  if (value !== null && (!Number.isFinite(value) || value < 0)) { alert('Цена — число, например 12.50'); return; }
+  item.retailPerSqft = value;
+  save();
+  openFilmCardModal(id);
+}
+function filmCardAddMedia(id, kind = 'photo') {
+  const item = getCatalogItem(id);
+  if (!item || !filmCardCanEdit()) return;
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.multiple = true;
+  const useStorage = typeof __crmStorageEnabled !== 'undefined' && __crmStorageEnabled === true;
+  input.accept = kind === 'card' && useStorage ? 'image/*,application/pdf' : 'image/*';
+  input.onchange = async () => {
+    const target = getCatalogItem(id);
+    if (!target) return;
+    const stamp = () => ({ id: uid(), kind, uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId });
+    let added = [];
+    if (useStorage) {
+      added = await crmAddMediaFiles(input.files, 'film-' + id, (file, uploaded) => ({ ...uploaded, ...stamp(), name: file.name, fileKind: uploaded.kind }));
+    } else {
+      for (const file of Array.from(input.files || [])) {
+        // Without file storage the picture is kept inside the CRM data, so it is shrunk first.
+        const dataUrl = await crmMakeThumb(file, 1280);
+        if (!dataUrl) { alert('Не удалось прочитать ' + file.name); continue; }
+        added.push({ ...stamp(), name: file.name, mime: 'image/jpeg', dataUrl });
+      }
+    }
+    if (!added.length) return;
+    target.media = [...filmCardMedia(target), ...added];
+    save();
+    openFilmCardModal(id);
+  };
+  input.click();
+}
+function filmCardRemoveMedia(id, mediaId) {
+  const item = getCatalogItem(id);
+  if (!item || !filmCardCanEdit()) return;
+  if (!confirm('Убрать этот файл из карточки плёнки?')) return;
+  item.media = filmCardMedia(item).filter(entry => entry.id !== mediaId);
+  save();
+  openFilmCardModal(id);
+}
+

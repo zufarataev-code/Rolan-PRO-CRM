@@ -615,6 +615,12 @@
   .text-safe,
   .card,
   .table-row td,
+  .project-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
+  .project-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: var(--tag); background: color-mix(in srgb, var(--tag) 12%, white); border: 1px solid color-mix(in srgb, var(--tag) 35%, white); }
+  button.project-tag { cursor: pointer; font-size: 13px; padding: 4px 10px; }
+  button.project-tag.is-on { color: white; background: var(--tag); border-color: var(--tag); }
+  .project-tag-edit { font-size: 11px; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; padding: 0 7px; background: white; cursor: pointer; }
+  .project-tag-edit:hover { color: #047857; border-color: #047857; }
   .kanban-card {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -6048,7 +6054,8 @@
   .kanban-compact-line { display: none; }
   .kanban-funnel.is-compact {
     grid-auto-flow: row;
-    grid-template-columns: var(--kanban-cols, repeat(7, minmax(158px, 1fr)));
+    grid-template-columns: repeat(7, minmax(168px, 1fr));
+    overflow-x: auto;
     grid-auto-columns: unset;
     gap: 8px;
   }
@@ -6064,10 +6071,12 @@
   .kanban-funnel.is-compact .kanban-card-main .mt-2 { margin-top: 4px; }
   .kanban-funnel.is-compact .kanban-card-main .status-badge,
   .kanban-funnel.is-compact .kanban-card-main .kanban-chip { font-size: .62rem; padding: .1rem .38rem; }
+  /* Owner, 2026-11-28: «архитектуру сделать нормальной, как у всех CRM». Every stage is
+     an equal column; its cards go down one under another and the column scrolls. */
   .kanban-funnel.is-compact .kanban-col-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    align-content: start;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
     gap: 0;
   }
   .kanban-funnel.is-compact .kanban-col-cards > .kanban-empty { grid-column: 1 / -1; }
@@ -7829,6 +7838,94 @@
 
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500&amp;family=Wix+Madefor+Display:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+  /* БРЕНДБУК ROLAN PRO 2026 (Owner, 2026-11-28: «вот гайдлайн… довести нашу CRM»).
+     Палитра и шрифты — из гайдлайна; экраны переводятся на них по одному. */
+  :root {
+    --rp-charcoal: #3C3C3B;      /* только текст */
+    --rp-emerald-deep: #002e32;  /* главный цвет бренда, тёмные поля */
+    --rp-emerald: #004d4f;       /* рабочий изумруд: кнопки, активное состояние */
+    --rp-mint: #d2e3da;          /* вторая светлая поверхность */
+    --rp-offwhite: #F7F8F9;      /* вместо чистого белого */
+    --rp-rule: rgba(0, 46, 50, .18);
+    --rp-font-head: 'Unbounded', 'Wix Madefor Display', 'Inter', sans-serif;
+    --rp-font-body: 'Wix Madefor Display', 'Inter', -apple-system, 'Segoe UI', sans-serif;
+  }
+  .rpb { font-family: var(--rp-font-body); color: var(--rp-charcoal); }
+  .rpb *, .rpb *::before, .rpb *::after { box-sizing: border-box; }
+  .rpb-hero { background: var(--rp-emerald-deep); color: var(--rp-offwhite); padding: 20px; display: grid; gap: 16px; }
+  .rpb-hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .rpb-eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .72; }
+  .rpb-title { font-family: var(--rp-font-head); font-weight: 500; font-size: 26px; line-height: 1.15; margin: 4px 0 0; color: inherit; }
+  .rpb-sub { font-size: 14px; opacity: .8; margin-top: 6px; max-width: 46ch; }
+  .rpb-btn { font: 600 14px var(--rp-font-body); min-height: 44px; padding: 0 16px; border: 1px solid var(--rp-emerald); background: var(--rp-emerald); color: var(--rp-offwhite); border-radius: 2px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+  .rpb-btn:hover { background: var(--rp-emerald-deep); border-color: var(--rp-emerald-deep); }
+  .rpb-btn.ghost { background: transparent; color: var(--rp-emerald); border-color: var(--rp-rule); }
+  .rpb-btn.ghost:hover { background: var(--rp-mint); }
+  .rpb-hero .rpb-btn { background: var(--rp-offwhite); color: var(--rp-emerald-deep); border-color: var(--rp-offwhite); }
+  .rpb-hero .rpb-btn.ghost { background: transparent; color: var(--rp-offwhite); border-color: rgba(247, 248, 249, .35); }
+  .rpb-hero .rpb-btn.ghost:hover { background: rgba(247, 248, 249, .1); }
+  .rpb-search { width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid rgba(247, 248, 249, .3); background: rgba(247, 248, 249, .08); color: var(--rp-offwhite); border-radius: 2px; font: 400 15px var(--rp-font-body); }
+  .rpb-search::placeholder { color: rgba(247, 248, 249, .6); }
+  .rpb-brands { background: var(--rp-offwhite); border: 1px solid var(--rp-rule); border-top: 0; padding: 8px 20px; }
+  .rpb-brands [data-film-brand] { border-radius: 2px !important; font-family: var(--rp-font-body); }
+  .rpb-brands [data-film-brand][aria-pressed="true"] { background: var(--rp-emerald-deep) !important; border-color: var(--rp-emerald-deep) !important; color: var(--rp-offwhite) !important; }
+  .rpb a { text-decoration: none; }
+  .rpb-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rp-emerald-deep); padding: 22px 0 8px; margin: 0 0 12px; }
+  .rpb-line h4 { font-family: var(--rp-font-head); font-weight: 500; font-size: 18px; line-height: 1.2; margin: 0; color: var(--rp-emerald-deep); }
+  .rpb-line span { font-size: 13px; color: var(--rp-charcoal); opacity: .7; white-space: nowrap; }
+  .rpb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .rpb-cell { background: var(--rp-offwhite); border: 1px solid var(--rp-rule); display: flex; flex-direction: column; min-width: 0; }
+  .rpb-photo { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--rp-mint); border: 0; border-bottom: 1px solid var(--rp-rule); padding: 0; cursor: pointer; overflow: hidden; }
+  .rpb-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .rpb-photo-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--rp-emerald); font: 600 13px var(--rp-font-body); }
+  .rpb-photo-empty svg { width: 46px; height: 46px; }
+  .rpb-count { position: absolute; right: 8px; bottom: 8px; background: var(--rp-emerald-deep); color: var(--rp-offwhite); font: 600 12px var(--rp-font-body); padding: 3px 8px; }
+  .rpb-body { padding: 12px 14px 10px; display: grid; gap: 4px; flex: 1; }
+  .rpb-name { font-family: var(--rp-font-head); font-weight: 500; font-size: 18px; line-height: 1.2; color: var(--rp-emerald-deep); overflow-wrap: anywhere; }
+  .rpb-note { font-size: 13px; opacity: .75; }
+  .rpb-price { font: 700 16px var(--rp-font-body); color: var(--rp-charcoal); margin-top: 4px; }
+  .rpb-price.empty { font-weight: 500; color: var(--rp-emerald); }
+  .rpb-stock { font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .rpb-actions { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--rp-rule); }
+  .rpb-actions button { min-height: 44px; border: 0; background: transparent; font: 600 13px var(--rp-font-body); color: var(--rp-emerald); cursor: pointer; padding: 0 8px; }
+  .rpb-actions button + button { border-left: 1px solid var(--rp-rule); }
+  .rpb-actions button:hover { background: var(--rp-mint); }
+  .rpb-empty { border: 1px solid var(--rp-rule); background: var(--rp-offwhite); padding: 32px 20px; text-align: center; font-size: 15px; }
+  /* кнопка «Фото и цена» в строках списков */
+  .rpb-chip { font: 600 13px var(--rp-font-body); min-height: 44px; padding: 4px 12px 4px 4px; display: inline-flex; align-items: center; gap: 10px; border: 1px solid var(--rp-rule); background: var(--rp-offwhite); color: var(--rp-emerald-deep); border-radius: 2px; cursor: pointer; white-space: nowrap; }
+  .rpb-chip:hover { background: var(--rp-mint); }
+  .rpb-chip-thumb { width: 36px; height: 36px; background: var(--rp-mint); display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; color: var(--rp-emerald); }
+  .rpb-chip-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .rpb-chip-thumb svg { width: 20px; height: 20px; }
+  /* окно карточки плёнки */
+  .rpb-modal { background: var(--rp-offwhite); width: min(44rem, 100%); max-height: calc(100svh - 24px); overflow: auto; border-radius: 2px; }
+  .rpb-modal-body { padding: 4px 20px 20px; }
+  .rpb-section { border-top: 1px solid var(--rp-rule); padding: 16px 0 4px; margin-top: 16px; }
+  .rpb-section:first-child { border-top: 0; margin-top: 0; }
+  .rpb-section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .rpb-section-head b { font: 600 16px var(--rp-font-body); color: var(--rp-emerald-deep); display: block; }
+  .rpb-section-head small { font-size: 13px; opacity: .75; }
+  .rpb-price-row { display: flex; gap: 8px; margin-top: 10px; }
+  .rpb-price-row label { flex: 1; display: flex; align-items: center; border: 1px solid var(--rp-rule); background: #fff; padding: 0 12px; min-height: 48px; gap: 6px; font: 600 16px var(--rp-font-body); }
+  .rpb-price-row input { border: 0 !important; outline: 0; background: transparent; flex: 1; min-width: 0; font: 700 18px var(--rp-font-body); color: var(--rp-charcoal); padding: 0 !important; box-shadow: none !important; }
+  .rpb-media { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
+  .rpb-media figure { margin: 0; border: 1px solid var(--rp-rule); background: #fff; min-width: 0; }
+  .rpb-media a { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; background: var(--rp-mint); color: var(--rp-emerald); font: 600 13px var(--rp-font-body); overflow: hidden; }
+  .rpb-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .rpb-media figcaption { display: flex; align-items: center; gap: 6px; padding: 0 0 0 8px; font-size: 12px; }
+  .rpb-media figcaption span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .75; }
+  .rpb-media figcaption button { min-width: 40px; min-height: 40px; border: 0; background: transparent; color: var(--rp-charcoal); cursor: pointer; font-size: 18px; }
+  .rpb-drop { margin-top: 12px; border: 1px dashed var(--rp-emerald); background: transparent; color: var(--rp-emerald); min-height: 88px; width: 100%; font: 600 14px var(--rp-font-body); cursor: pointer; border-radius: 2px; }
+  .rpb-drop:hover { background: var(--rp-mint); }
+  @media (max-width: 640px) {
+    .rpb-hero { padding: 16px; } .rpb-title { font-size: 22px; } .rpb-brands { padding: 8px 12px; }
+    .rpb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .rpb-body { padding: 10px; } .rpb-actions { grid-template-columns: 1fr; } .rpb-actions button + button { border-left: 0; border-top: 1px solid var(--rp-rule); }
+    .rpb-modal-body { padding: 4px 14px 16px; } .rpb-price-row { flex-direction: column; }
+  }
+</style>
 <style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.mb-1{margin-bottom:0.25rem}.mb-2{margin-bottom:0.5rem}.mb-3{margin-bottom:0.75rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.mt-3{margin-top:0.75rem}.mt-4{margin-top:1rem}.flex{display:flex}.grid{display:grid}.min-h-screen{min-height:100vh}.w-auto{width:auto}.w-full{width:100%}.max-w-md{max-width:28rem}.cursor-pointer{cursor:pointer}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.gap-2{gap:0.5rem}.overflow-hidden{overflow:hidden}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded-2xl{border-radius:6px}.rounded-lg{border-radius:4px}.border-t{border-top-width:1px}.bg-gray-50{--tw-bg-opacity:1;background-color:rgb(249 250 251 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.from-amber-400{--tw-gradient-from:#fbbf24 var(--tw-gradient-from-position);--tw-gradient-to:rgb(251 191 36 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-blue-500{--tw-gradient-from:#3b82f6 var(--tw-gradient-from-position);--tw-gradient-to:rgb(59 130 246 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-indigo-500{--tw-gradient-from:#6366f1 var(--tw-gradient-from-position);--tw-gradient-to:rgb(99 102 241 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-purple-500{--tw-gradient-from:#a855f7 var(--tw-gradient-from-position);--tw-gradient-to:rgb(168 85 247 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-amber-600{--tw-gradient-to:#d97706 var(--tw-gradient-to-position)}.to-blue-700{--tw-gradient-to:#1d4ed8 var(--tw-gradient-to-position)}.to-indigo-700{--tw-gradient-to:#4338ca var(--tw-gradient-to-position)}.to-purple-700{--tw-gradient-to:#7e22ce var(--tw-gradient-to-position)}.p-3{padding:0.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-semibold{font-weight:600}.tracking-tight{letter-spacing:-0.025em}.text-gray-500{--tw-text-opacity:1;color:rgb(107 114 128 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.opacity-80{opacity:0.8}.opacity-90{opacity:0.9}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.hover\:scale-105:hover{--tw-scale-x:1.05;--tw-scale-y:1.05;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}</style></head>
 <body class="bg-gray-50">
 
@@ -9337,6 +9434,106 @@ function archiveNonCoreFilmBrands(data) {
   return result;
 }
 
+// ---------------------------------------------------------------------------
+// УТВЕРЖДЁННЫЙ КАТАЛОГ ROLAN PRO (Owner, 2026-11-28, файл RolanPRO_catalog.xlsx):
+// «это утверждённый каталог; всё остальное, чего нет в списке, удали, чтобы не
+// путаться; смарт — Smart Prime Imperial 80, 85, 95; у других поставщиков не
+// меняй ничего; декоративная — 30 моделей».
+// [id, основная категория, «также в», категория плёнки, линия, модель, доп. поля]
+const ROLAN_PRO_APPROVED_LIST = 'rolanpro-approved-2026-11-28';
+const ROLAN_PRO_APPROVED_FILMS = [
+  ...['05', '15', '35', '50', '70'].map(shade => [`film_magnitronic_prime_sp${shade}`, 'solar', [], 'Solar Prime Magnitronic', 'Solar Prime Magnitronic', `SP ${shade}`, {}]),
+  ...['50', '70'].map(shade => [`film_rp_grand_span_gs_${shade}`, 'solar', [], 'Grand Span', 'Grand Span', `GS ${shade}`, { composition: 'Керамическая · ширина 2 м · бесшовная' }]),
+  ...['05', '15', '25', '35', '50', '60'].map(shade => [['05', '15', '35', '50', '60'].includes(shade) ? `film_rolanpro_silver_${Number(shade)}` : `film_rp_prime_silver_${shade}`, 'privacy', ['solar'], 'Зеркальная', 'Prime Silver', shade, {}]),
+  ['film_rp_chalk_white', 'privacy', ['decorative'], 'Приватная', 'Chalk White', '', { composition: 'Матовая белая' }],
+  ['film_rp_frosted_cloud', 'privacy', ['decorative'], 'Приватная', 'Frosted Cloud', '', { composition: 'Полупрозрачная' }],
+  ...['05', '15', '25'].map(shade => [`film_rp_noir_mirror_nm_${shade}`, 'privacy', [], 'Приватная', 'Noir Mirror', `NM-${shade}`, { composition: 'Односторонняя зеркальная' }]),
+  ...[4, 8, 12, 14, 16].map(mil => [[4, 8, 12].includes(mil) ? `film_rolanpro_safety_${mil}_mil` : `film_rp_safety_${mil}_mil`, 'protective', [], 'Safety', 'Safety', `Saf-${mil} mil`, { thickness: mil }]),
+  ...Array.from({ length: 30 }, (_, index) => [`film_rp_prime_decoration_dec_${index + 1}`, 'decorative', [], 'Prime Decoration', 'Prime Decoration', `Dec-${index + 1}`, {}]),
+  ...['80', '85', '95'].map(grade => [`film_rp_smart_prime_imperial_${grade}`, 'smart', [], 'Smart Prime Imperial', 'Smart Prime Imperial', grade, {}]),
+];
+function rolanProApprovedCatalogItems() {
+  return ROLAN_PRO_APPROVED_FILMS.map(([id, category, extraCategories, filmCategory, productName, modelCode, extra], index) => ({
+    id, brand: 'Rolan PRO', category, extraCategories: [...extraCategories], filmCategory,
+    productName, series: productName, fullName: productName, modelCode, shortName: modelCode,
+    model: [productName, modelCode].filter(Boolean).join(' '),
+    ...extra, approvedList: ROLAN_PRO_APPROVED_LIST, approvedOrder: index + 1,
+  }));
+}
+/** A catalog row that is a Rolan PRO film (not silicone, removal or another manufacturer). */
+function rolanProFilmRow(item) {
+  return !!item && filmBrandKey(item) === 'rolanpro'
+    && ['solar', 'protective', 'smart', 'privacy', 'decorative'].includes(canonicalCatalogCategory(item.category))
+    && !/^service$/i.test(String(item.brand || '').trim());
+}
+const ROLAN_PRO_NOT_APPROVED_REASON = 'Нет в утверждённом каталоге Rolan PRO от 28.11.2026';
+/**
+ * Leaves in the Rolan PRO catalog only the approved list. An approved model
+ * that already exists keeps its id, price, stock and photos — only the names
+ * are brought to the list. Every other Rolan PRO film is deleted; one that has
+ * rolls on the warehouse or stands in a project is hidden in the archive
+ * instead, so the stock and the old projects stay readable. Services that sold
+ * a removed film get the approved films of the same shelf. Other manufacturers
+ * are not touched.
+ */
+function applyRolanProApprovedCatalog(data) {
+  const result = { added: 0, updated: 0, deleted: 0, archived: [], removedItems: [] };
+  if (!data?.settings || !Array.isArray(data.settings.catalog)) return result;
+  const catalog = data.settings.catalog;
+  const approved = rolanProApprovedCatalogItems();
+  const approvedIds = new Set(approved.map(item => item.id));
+  approved.forEach(source => {
+    let item = catalog.find(candidate => candidate?.id === source.id);
+    if (!item) {
+      item = { id: source.id, retailPerSqft: null, costPerSqft: null, installerRatePerSqft: null, wastePct: null };
+      catalog.push(item); result.added++;
+    } else result.updated++;
+    Object.entries(source).forEach(([key, value]) => { item[key] = Array.isArray(value) ? [...value] : value; });
+    item.archived = false;
+    ['archiveReason', 'archivedAt', 'addedManuallyAt', 'addedManuallyBy', 'sku', 'code'].forEach(key => { delete item[key]; });
+  });
+  const stocked = new Set((data.inventory || []).map(roll => roll?.catalogId).filter(Boolean));
+  const projects = JSON.stringify([data.orders || [], data.archivedOrders || [], data.proposals || [], data.purchaseRequests || []]);
+  const removed = new Map();
+  data.settings.catalog = catalog.filter(item => {
+    if (!rolanProFilmRow(item) || approvedIds.has(item.id)) return true;
+    const why = stocked.has(item.id) ? 'есть рулоны на складе' : projects.includes(`"${item.id}"`) ? 'стоит в проекте' : '';
+    removed.set(item.id, canonicalCatalogCategory(item.category));
+    // No automatic database backups: the deleted rows stay in the result, so the owner can get any of them back.
+    if (!why) { result.deleted++; result.removedItems.push(JSON.parse(JSON.stringify(item))); return false; }
+    if (!item.archived) { item.archived = true; item.archivedAt = new Date().toISOString(); }
+    item.archiveReason = `${ROLAN_PRO_NOT_APPROVED_REASON} · ${why}`;
+    result.archived.push({ id: item.id, name: [item.brand, item.model].filter(Boolean).join(' — '), why });
+    return true;
+  });
+  (Array.isArray(data.settings.serviceOfferings) ? data.settings.serviceOfferings : []).forEach(offering => {
+    if (!offering) return;
+    const linked = Array.isArray(offering.filmIds) ? offering.filmIds : [];
+    const shelves = new Set(linked.filter(id => removed.has(id)).map(id => removed.get(id)));
+    if (removed.has(offering.defaultFilmId)) { shelves.add(removed.get(offering.defaultFilmId)); offering.defaultFilmId = null; }
+    if (!shelves.size) return;
+    const next = linked.filter(id => !removed.has(id));
+    approved.filter(item => shelves.has(item.category) || item.extraCategories.some(key => shelves.has(key))).forEach(item => { if (!next.includes(item.id)) next.push(item.id); });
+    offering.filmIds = next;
+  });
+  return result;
+}
+/**
+ * A browser tab opened before the update may write the old starter films back
+ * (SP-20, Vision, the November price list). They are hidden again on every load.
+ */
+function archiveRetiredRolanProSeeds(catalog) {
+  if (!Array.isArray(catalog)) return 0;
+  const approvedIds = new Set(ROLAN_PRO_APPROVED_FILMS.map(row => row[0]));
+  const retired = new Set([...ROLAN_SMART_FILMS.map(item => item.id), ...MAGNITRONIC_SOLAR_PRIME_SERIES.map(entry => `film_magnitronic_prime_${entry.code.toLowerCase()}`), ...rolanProHouseCatalogItems().map(item => item.id)].filter(id => !approvedIds.has(id)));
+  let hidden = 0;
+  catalog.forEach(item => {
+    if (!item || item.archived || !retired.has(item.id)) return;
+    item.archived = true; item.archiveReason = ROLAN_PRO_NOT_APPROVED_REASON; item.archivedAt = new Date().toISOString(); hidden++;
+  });
+  return hidden;
+}
+
 // Official manufacturer catalogs used by Warehouse and Procurement.
 // Only manufacturer-published architectural products are listed. Purchase
 // prices, dealer SKUs, lead times and warranty terms intentionally stay empty
@@ -9731,8 +9928,12 @@ function migrateSchema() {
   }
   // Добавляем только модели каталога. Рулоны, цены и остатки не создаём:
   // они появятся только после реального прихода на склад.
-  ensureMagnitronicSolarPrimeSeries(s.catalog);
-  ensureRolanSmartCatalog(s.catalog);
+  // Owner, 2026-11-28: after the approved Rolan PRO list is applied the old
+  // starter films (SP-20, Vision…) are no longer written back.
+  if (!db._rolanProApprovedCatalog20261128) {
+    ensureMagnitronicSolarPrimeSeries(s.catalog);
+    ensureRolanSmartCatalog(s.catalog);
+  }
   applyMagnitronicSpecs(s.catalog);
   (s.catalog || []).forEach(item => {
     if (!item || typeof item !== 'object') return;
@@ -9807,6 +10008,13 @@ function migrateSchema() {
   if (!db._filmBrandCleanup20261113) {
     const cleanup = archiveNonCoreFilmBrands(db);
     db._filmBrandCleanup20261113 = { at: new Date().toISOString(), archived: cleanup.archived, kept: cleanup.kept };
+  }
+  // Owner, 2026-11-28: the Rolan PRO catalog is the approved list and nothing else.
+  if (!db._rolanProApprovedCatalog20261128) {
+    const approvedResult = applyRolanProApprovedCatalog(db);
+    db._rolanProApprovedCatalog20261128 = { at: new Date().toISOString(), ...approvedResult };
+  } else {
+    archiveRetiredRolanProSeeds(db.settings.catalog);
   }
   if (!s.inventoryAlerts) {
     s.inventoryAlerts = { reorderBelowM: 5, criticalBelowM: 2 };
@@ -20183,6 +20391,9 @@ function captureRenderPosition() {
     windowTop: window.scrollY || document.documentElement.scrollTop || 0,
     scrollers,
     focusId: active && active.id ? active.id : null,
+    // Owner, 2026-11-28: «в поиск вбиваю имя — после каждой буквы меня выбрасывает».
+    // A typing field without an id is found again by its placeholder after the redraw.
+    focusPlaceholder: active && !active.id && active.tagName === 'INPUT' && active.getAttribute('placeholder') ? active.getAttribute('placeholder') : null,
     selectionStart: active && 'selectionStart' in active ? active.selectionStart : null,
     selectionEnd: active && 'selectionEnd' in active ? active.selectionEnd : null,
   };
@@ -20200,9 +20411,11 @@ function restoreRenderPosition(snapshot) {
     el.scrollLeft = item.left;
   });
 
-  if (!snapshot.focusId) return;
+  if (!snapshot.focusId && !snapshot.focusPlaceholder) return;
 
-  const field = document.getElementById(snapshot.focusId);
+  const field = snapshot.focusId
+    ? document.getElementById(snapshot.focusId)
+    : [...document.querySelectorAll('input[placeholder]')].find(el => el.getAttribute('placeholder') === snapshot.focusPlaceholder && !el.id);
   if (!field || typeof field.focus !== 'function') return;
 
   field.focus({ preventScroll: true });
@@ -22463,7 +22676,14 @@ function ordersPeriodLabel() {
     year: 'Этот год',
     custom: 'Свой период',
   };
-  return map[state.ordersPeriod || 'all'] || 'Свой период';
+  const period = state.ordersPeriod || 'all';
+  const current = ['day', 'week', 'month', 'year'].includes(period) ? orderPeriodRange(period) : null;
+  // After ◀ ▶ the period is no longer «this»: show its dates.
+  if (current && state.dateFrom && (state.dateFrom !== current.from || state.dateTo !== current.to)) {
+    const show = value => { const [y, m, d] = String(value).split('-'); return `${d}.${m}.${y}`; };
+    return period === 'day' ? show(state.dateFrom) : `${show(state.dateFrom)} — ${show(state.dateTo)}`;
+  }
+  return map[period] || 'Свой период';
 }
 function renderOrdersPeriodToggle(compact = false) {
   const active = state.ordersPeriod || 'all';
@@ -22474,9 +22694,39 @@ function renderOrdersPeriodToggle(compact = false) {
     ['year', 'Год'],
     ['all', 'Все'],
   ];
+  const canStep = ['day', 'week', 'month', 'year', 'custom'].includes(active) && state.dateFrom && state.dateTo;
   return `<div class="orders-period-toggle ${compact ? 'text-xs' : ''}">
+    ${canStep ? `<button type="button" title="Назад" aria-label="Предыдущий период" onclick="shiftOrdersPeriod(-1)">◀</button>` : ''}
     ${items.map(([id, label]) => `<button class="${active===id?'active':''}" onclick="setOrdersPeriod('${id}')">${label}</button>`).join('')}
+    ${canStep ? `<button type="button" title="Вперёд" aria-label="Следующий период" onclick="shiftOrdersPeriod(1)">▶</button>` : ''}
   </div>`;
+}
+// Owner, 2026-11-28: «стоит "День" — нужна стрелка вперёд и назад, чтобы смотреть вчерашний,
+// завтрашний, позавчерашний день»; так же неделя, месяц, год. The arrows move the shown
+// dates by one such period; the chosen mode stays.
+function ordersPeriodShifted(period, from, to, step) {
+  const parse = value => { const [y, m, d] = String(value).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+  const start = parse(from), end = parse(to);
+  if (period === 'month') {
+    const first = new Date(start.getFullYear(), start.getMonth() + step, 1);
+    return { from: dateInputValue(first), to: dateInputValue(new Date(first.getFullYear(), first.getMonth() + 1, 0)) };
+  }
+  if (period === 'year') {
+    const year = start.getFullYear() + step;
+    return { from: dateInputValue(new Date(year, 0, 1)), to: dateInputValue(new Date(year, 11, 31)) };
+  }
+  const days = period === 'day' ? 1 : period === 'week' ? 7 : Math.max(1, Math.round((end - start) / 86400000) + 1);
+  start.setDate(start.getDate() + days * step);
+  end.setDate(end.getDate() + days * step);
+  return { from: dateInputValue(start), to: dateInputValue(end) };
+}
+function shiftOrdersPeriod(step) {
+  const period = state.ordersPeriod || 'all';
+  if (!state.dateFrom || !state.dateTo || period === 'all') return;
+  const next = ordersPeriodShifted(period, state.dateFrom, state.dateTo, step);
+  state.dateFrom = next.from;
+  state.dateTo = next.to;
+  render();
 }
 // Owner, 2026-11-22: «карточки растянуты, не вижу всех проектов — в одном окне
 // должны быть видны все карточки, сверху фильтр день/неделя/месяц и режим на весь
@@ -22790,15 +23040,6 @@ function moveKanbanOrderFromPicker(orderId, targetStatus) {
   state.modal = null;
   kanbanMoveOrder(orderId, targetStatus);
 }
-// Owner, 2026-11-22 09:09: «в рамках недели не вижу все заказы, уходят за горизонт».
-// In compact mode a busy stage takes the width the empty stages do not need, and
-// its cards lay out in several rows-of-columns inside it, so a week fits one screen.
-function ordersKanbanCompactColumns(filtered) {
-  return ORDER_KANBAN_FUNNEL.map(col => {
-    const count = filtered.filter(o => col.statuses.includes(o.status)).length;
-    return count ? `minmax(190px, ${Math.min(count, 8)}fr)` : 'minmax(120px, 0.6fr)';
-  }).join(' ');
-}
 function renderOrdersKanban(filtered, opts = {}) {
   const totalRevenue = filtered.reduce((s,o) => s + orderKanbanRevenue(o), 0);
   const totalDebt = filtered.reduce((s,o) => s + orderKanbanDebt(o), 0);
@@ -22809,7 +23050,7 @@ function renderOrdersKanban(filtered, opts = {}) {
       <div class="p-3 rounded-lg border bg-white"><div class="text-xs text-gray-500">Остаток к оплате</div><div class="text-xl font-black ${totalDebt>0?'text-red-600':'text-slate-800'}">${fmtMoney(totalDebt)}</div></div>
       <div class="p-3 rounded-lg border bg-white"><div class="text-xs text-gray-500">Средний чек</div><div class="text-xl font-black">${fmtMoney(filtered.length ? totalRevenue / filtered.length : 0)}</div></div>
     </div>`}
-    <div class="kanban-funnel ${ordersKanbanDensity() === 'compact' ? 'is-compact' : ''}" data-scroll-key="kanban" ${ordersKanbanDensity() === 'compact' ? `style="--kanban-cols:${ordersKanbanCompactColumns(filtered)}"` : ''}>
+    <div class="kanban-funnel ${ordersKanbanDensity() === 'compact' ? 'is-compact' : ''}" data-scroll-key="kanban">
       ${ORDER_KANBAN_FUNNEL.map(col => {
         const orders = filtered.filter(o => col.statuses.includes(o.status));
         const colRevenue = orders.reduce((s,o) => s + orderKanbanRevenue(o), 0);
@@ -22891,6 +23132,7 @@ function renderOrderKanbanCard(o) {
             <span class="kanban-chip" style="background:${accent.soft};border-color:${accent.soft};color:${accent.color}">${premiumEsc(accent.label)}</span>
           </div>
         </div>
+        ${typeof projectTagsHtml === 'function' ? `<div class="mt-1">${projectTagsHtml(o)}</div>` : ''}
         <div class="kanban-card-chips mt-2 flex flex-wrap gap-1">
           <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}
           ${urgency ? `<span class="kanban-chip ${urgency.cls}">${urgency.label}</span>` : ''}
@@ -23067,6 +23309,7 @@ function renderOrders() {
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
       if (state.statusFilter && o.status !== state.statusFilter) return false;
+      if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
       if (state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
       if (state.dateTo) {
@@ -23085,7 +23328,7 @@ function renderOrders() {
   const ordersView = state.ordersView || (isCompactViewport() ? 'list' : 'kanban');
   const totalArea = filtered.reduce((s,o)=>s+(orderActualAreaSqft(o) || orderPlannedAreaSqft(o)),0);
   const totalSum  = filtered.reduce((s,o)=>s+orderKanbanRevenue(o),0);
-  const hasFilters = state.search || state.statusFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
+  const hasFilters = state.search || state.statusFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
   const periodLabel = ordersPeriodLabel();
   const totalDebt = filtered.reduce((s,o)=>s+orderKanbanDebt(o),0);
 
@@ -23108,7 +23351,7 @@ function renderOrders() {
     <div class="orders-control-grid">
       <div class="orders-filter-field">
         <label>${T('search')}</label>
-        <input placeholder="Номер, клиент, телефон…" value="${state.search}" oninput="state.search=this.value; render();">
+        <input id="orders-search" placeholder="Номер, клиент, телефон…" value="${academyEsc(state.search || '')}" oninput="state.search=this.value; render();">
       </div>
       <div class="orders-filter-field compact">
         <label>Режим</label>
@@ -23129,6 +23372,13 @@ function renderOrders() {
           ${STATUSES.map(s => `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
         </select>
       </div>
+      ${typeof projectTagDictionary === 'function' ? `<div class="orders-filter-field">
+        <label>Тег клиента</label>
+        <select onchange="state.projectTagFilter=this.value; render();">
+          <option value="">Все теги</option>
+          ${projectTagDictionary().map(tag => `<option value="${tag.id}" ${state.projectTagFilter===tag.id?'selected':''}>${academyEsc(tag.label)}</option>`).join('')}
+        </select>
+      </div>` : ''}
       ${u?.role === 'owner' ? `<div class="orders-filter-field">
         <label>${T('manager')}</label>
         <select onchange="state.managerFilter=this.value; render();">
@@ -23196,6 +23446,7 @@ function renderOrders() {
             <td class="px-4 py-3">
               <div>${c?.name || '—'}</div>
               <div class="text-xs text-gray-500">${c?.phone || ''}</div>
+              ${typeof projectTagsHtml === 'function' ? projectTagsHtml(o) : ''}
             </td>
             <td class="px-4 py-3"><span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}</td>
             <td class="px-4 py-3">${area ? area.toFixed(1) + ' sq ft' : '—'}</td>
@@ -25479,8 +25730,6 @@ function renderSettings() {
               <th class="px-2 py-2">Направление</th>
               <th class="px-2 py-2">Поставщик</th>
               <th class="px-2 py-2 w-24">${T('retailPrice')} ($/sqft)</th>
-              <th class="px-2 py-2 w-20">${T('cost')} ($/sqft)</th>
-              <th class="px-2 py-2 w-20">${T('waste')}</th>
               <th class="px-2 py-2" title="В каких ширинах рулона выпускается модель. Раскрой берёт только их. Ничего не отмечено — стандартные 60″ и 72″">Рулон, ″</th>
               <th></th>
             </tr>
@@ -25504,8 +25753,6 @@ function renderSettings() {
                   </select>
                 </td>
                 <td class="px-2 py-1"><input type="number" step="0.5" value="${c.retailPerSqft}" onchange="updateCatalogItem('${c.id}','retailPerSqft',parseFloat(this.value)||0,this)"></td>
-                <td class="px-2 py-1"><input type="number" step="0.1" value="${c.costPerSqft}" onchange="updateCatalogItem('${c.id}','costPerSqft',parseFloat(this.value)||0,this)"></td>
-                <td class="px-2 py-1"><input type="number" step="1" value="${c.wastePct}" onchange="updateCatalogItem('${c.id}','wastePct',parseFloat(this.value)||0,this)"></td>
                 <td class="px-2 py-1">${catalogRollWidthsCheckboxesHtml(c)}</td>
                 <td class="px-2 py-1"><button class="btn-ghost text-red-600 text-xs" onclick="deleteCatalogItem('${c.id}')">✕</button></td>
               </tr>
@@ -28077,7 +28324,8 @@ function renderServiceCashier() {
 }
 /** A bare shade or thickness («20%», «4 mil») is not a name on its own — the card says «Lux IR80 20%». */
 function catalogModelIsBare(model) {
-  return /^[\d.]+\s*(%|mil)$/i.test(String(model || '').trim());
+  // «05», «35%», «8 mil» mean nothing without the line name (Prime Silver 05, Smart Prime Imperial 80).
+  return /^[\d.]+\s*(%|mil)?$/i.test(String(model || '').trim());
 }
 function serviceCashierFilmTitle(item) {
   const model = catalogFilmModel(item);
@@ -28881,14 +29129,18 @@ function projectWindowSolutionHtml(o, room, win, inMeasurement = false) {
   const direction = serviceOfferingDirection(win.measureScope || o.serviceType);
   const selectedOfferings = projectSelectedSizedOfferings(o, win.measureScope || o.serviceType);
   const selectedIds = new Set(selectedOfferings.map(item => item.id));
-  const offerings = serviceOfferingsFor(direction, { includeId: win.offeringId }).filter(item => ((!selectedIds.size || selectedIds.has(item.id)) && serviceOfferingNeedsSizes(item)) || item.id === win.offeringId);
+  // Owner, 2026-11-28: «на одном окне выбрал Black Silver, а на другом уже не могу выбрать
+  // другую плёнку». Each window may take any per-sq-ft service of its direction: the
+  // project's own come first, the rest of «Услуги и цены» below; a new one joins the project.
+  const offerings = serviceOfferingsFor(direction, { includeId: win.offeringId }).filter(item => serviceOfferingNeedsSizes(item) || item.id === win.offeringId)
+    .sort((a, b) => Number(selectedIds.has(b.id)) - Number(selectedIds.has(a.id)));
   const windowOffering = serviceOffering(win.offeringId);
   const films = (db.settings.catalog || []).filter(film => !film.archived && (serviceOfferingAllowedFilmIds(windowOffering).includes(film.id) || projectOfferingAllowsFilm(windowOffering, film, win.catalogId)));
   // A service without linked films used to leave an empty list and a measurement
   // that could not be finished (Owner's user test, 2026-10-23). The owner picks
   // a film of the direction right here; it is linked to the service at once.
   const linkable = currentUser()?.role === 'owner' && win.offeringId ? projectWindowLinkableFilms(o, win, films) : [];
-  return `<div class="grid gap-2" style="min-width:0"><label>Услуга / решение<select aria-label="Услуга окна" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','offeringId',this.value,${inMeasurement})"><option value="">Выберите услугу</option>${offerings.map(item => `<option value="${academyEsc(item.id)}" ${win.offeringId === item.id ? 'selected' : ''}>${academyEsc(item.name)}</option>`).join('')}</select></label>${win.offeringId && serviceOfferingNoFilm(serviceOffering(win.offeringId)) ? '<div class="order-clean-note">Без плёнки · работа по площади</div>' : win.offeringId ? `<label>Материал услуги<select aria-label="Материал услуги" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId',this.value,${inMeasurement})"><option value="">${films.length || linkable.length ? 'Выберите плёнку' : 'К услуге не привязана плёнка'}</option>${(() => { const opt = film => `<option value="${academyEsc(film.id)}" ${win.catalogId === film.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}${warehouseCatalogStockStats(film.id).availableSqft > 0 ? ` · ${warehouseCatalogStockStats(film.id).availableSqft.toFixed(0)} sq ft` : ''}</option>`; const stock = films.filter(film => warehouseCatalogStockStats(film.id).availableSqft > 0); const order = films.filter(film => !(warehouseCatalogStockStats(film.id).availableSqft > 0)); return `${stock.length ? `<optgroup label="На складе">${stock.map(opt).join('')}</optgroup>` : ''}${order.length ? `<optgroup label="Нет на складе — под заказ">${order.map(opt).join('')}</optgroup>` : ''}`; })()}${linkable.length ? `<optgroup label="Другие плёнки направления — привяжутся к услуге">${linkable.map(film => `<option value="${academyEsc(film.id)}">${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>` : ''}${typeof projectWindowExtraFilmOptionsHtml === 'function' ? projectWindowExtraFilmOptionsHtml(o, win) : ''}${orderUserCanManage(currentUser()) ? `<option value="__manual">➕ Нет в списке — добавить плёнку и заказать…</option>` : ''}</select></label>${typeof windowFilmOnSiteNoteHtml === 'function' ? windowFilmOnSiteNoteHtml(o, win) : ''}${win.catalogId && getCatalogItem(win.catalogId)?.pendingPurchase && warehouseCatalogStockStats(win.catalogId).availableSqft <= 0 ? `<div class="text-xs" style="color:#92400e">Плёнки нет на складе — ${activeProjectFilmPurchaseRequest(o.id, win.catalogId) ? `заявка на закупку ${academyEsc(activeProjectFilmPurchaseRequest(o.id, win.catalogId).number || '')}` : 'нужна закупка'}</div>` : ''}` : ''}</div>`;
+  return `<div class="grid gap-2" style="min-width:0"><label>Услуга / решение<select aria-label="Услуга окна" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','offeringId',this.value,${inMeasurement})"><option value="">Выберите услугу</option>${offerings.map(item => `<option value="${academyEsc(item.id)}" ${win.offeringId === item.id ? 'selected' : ''}>${academyEsc(item.name)}${selectedIds.size && !selectedIds.has(item.id) ? ' · добавить в проект' : ''}</option>`).join('')}</select></label>${win.offeringId && serviceOfferingNoFilm(serviceOffering(win.offeringId)) ? '<div class="order-clean-note">Без плёнки · работа по площади</div>' : win.offeringId ? `<label>Материал услуги<select aria-label="Материал услуги" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId',this.value,${inMeasurement})"><option value="">${films.length || linkable.length ? 'Выберите плёнку' : 'К услуге не привязана плёнка'}</option>${(() => { const opt = film => `<option value="${academyEsc(film.id)}" ${win.catalogId === film.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}${warehouseCatalogStockStats(film.id).availableSqft > 0 ? ` · ${warehouseCatalogStockStats(film.id).availableSqft.toFixed(0)} sq ft` : ''}</option>`; const stock = films.filter(film => warehouseCatalogStockStats(film.id).availableSqft > 0); const order = films.filter(film => !(warehouseCatalogStockStats(film.id).availableSqft > 0)); return `${stock.length ? `<optgroup label="На складе">${stock.map(opt).join('')}</optgroup>` : ''}${order.length ? `<optgroup label="Нет на складе — под заказ">${order.map(opt).join('')}</optgroup>` : ''}`; })()}${linkable.length ? `<optgroup label="Другие плёнки направления — привяжутся к услуге">${linkable.map(film => `<option value="${academyEsc(film.id)}">${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>` : ''}${typeof projectWindowExtraFilmOptionsHtml === 'function' ? projectWindowExtraFilmOptionsHtml(o, win) : ''}${orderUserCanManage(currentUser()) ? `<option value="__manual">➕ Нет в списке — добавить плёнку и заказать…</option>` : ''}</select></label>${typeof windowFilmOnSiteNoteHtml === 'function' ? windowFilmOnSiteNoteHtml(o, win) : ''}${win.catalogId && getCatalogItem(win.catalogId)?.pendingPurchase && warehouseCatalogStockStats(win.catalogId).availableSqft <= 0 ? `<div class="text-xs" style="color:#92400e">Плёнки нет на складе — ${activeProjectFilmPurchaseRequest(o.id, win.catalogId) ? `заявка на закупку ${academyEsc(activeProjectFilmPurchaseRequest(o.id, win.catalogId).number || '')}` : 'нужна закупка'}</div>` : ''}` : ''}</div>`;
 }
 function applyWindowOffering(win, offering) {
     const previousOfferingId = win.offeringId || '';
@@ -28924,8 +29176,7 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
   }
   if (field === 'offeringId') {
     const offering = serviceOffering(value);
-    const selectedOfferings = projectSelectedSizedOfferings(o, win.measureScope || o.serviceType);
-    if (value && (!offering || offering.active === false || !serviceOfferingNeedsSizes(offering) || canonicalServiceDirection(offering.direction) !== serviceOfferingDirection(win.measureScope || o.serviceType) || (selectedOfferings.length && !selectedOfferings.some(item => item.id === offering.id)))) return;
+    if (value && (!offering || offering.active === false || !serviceOfferingNeedsSizes(offering) || canonicalServiceDirection(offering.direction) !== serviceOfferingDirection(win.measureScope || o.serviceType))) return;
     applyWindowOffering(win, offering);
     const catalogId = projectOfferingCatalogId(o, offering?.id);
     if (catalogId) { win.catalogId = catalogId; win.filmType = catalogLabel(getCatalogItem(catalogId)); }
@@ -36485,9 +36736,6 @@ function openNewCatalogItemModal(presetVendorId, presetCategory = 'solar') {
         <div><label class="text-xs">Код / короткое имя</label><input id="ncat-code" placeholder="RP-PRV-FRS"></div>
         <div><label class="text-xs">Поставщик</label><select id="ncat-vendor"><option value="">не назначен</option>${vendors.map(v => `<option value="${academyEsc(v.id)}" ${v.id === presetVendorId ? 'selected' : ''}>${academyEsc(v.name)}</option>`).join('')}</select></div>
         <div><label class="text-xs">Цена клиенту, $ / sq ft</label><input id="ncat-retail" type="number" min="0" step="0.01" value="10"></div>
-        <div><label class="text-xs">Закупка, $ / sq ft</label><input id="ncat-cost" type="number" min="0" step="0.01" value="2.5"></div>
-        <div><label class="text-xs">Ставка монтажнику, $ / sq ft</label><input id="ncat-rate" type="number" min="0" step="0.01" value="0.27"></div>
-        <div><label class="text-xs">Отход, %</label><input id="ncat-waste" type="number" min="0" step="1" value="12"></div>
         <div class="col-span-2"><label class="text-xs">Ширины рулона у модели (раскрой берёт только их)</label><div class="catalog-roll-widths mt-1">${FILM_ROLL_WIDTH_CHOICES_IN.map(w => `<label class="${w >= 60 ? 'on' : ''} ${w >= 72 ? 'wide' : ''}"><input type="checkbox" data-ncat-roll-width="${w}" ${w >= 60 ? 'checked' : ''} onchange="this.parentElement.classList.toggle('on', this.checked)">${w}″</label>`).join('')}</div></div>
         <div class="col-span-2"><label class="text-xs">Также показывать в категориях</label><div class="flex flex-wrap gap-2 mt-1">${categories.map(k => `<label class="text-sm" style="display:inline-flex;align-items:center;gap:5px"><input type="checkbox" data-ncat-extra="${k}" style="width:auto" ${k === category ? 'disabled' : ''}> ${academyEsc(catLabel(k))}</label>`).join('')}</div><div class="text-xs text-gray-500 mt-1">Матовая живёт в декоративной, но продаётся и как приватная — отметьте обе.</div></div>
       </div>
@@ -36516,7 +36764,10 @@ function createCatalogItemFromModal() {
   const item = {
     id: uid(), brand, model: name, category, vendorId: v('ncat-vendor') || null,
     filmCategory: '', fullName: name, shortName: code, productName: name, modelCode: code, sku: code,
-    retailPerSqft: num('ncat-retail', 10), costPerSqft: num('ncat-cost', 2.5), installerRatePerSqft: num('ncat-rate', 0.27), wastePct: num('ncat-waste', 12),
+    // Owner, 2026-11-13 and again 2026-11-28: purchase price comes with the roll at the
+    // warehouse receipt, the installer's rate from the direction («Услуги и цены»), waste from
+    // the cut plan after the sizes — none of them is typed into the film card.
+    retailPerSqft: num('ncat-retail', 10), costPerSqft: null, installerRatePerSqft: null, wastePct: 0,
     extraCategories, rollWidthsIn, addedManuallyBy: currentUser()?.id || null, addedManuallyAt: new Date().toISOString(),
   };
   db.settings.catalog.push(item);
@@ -36738,7 +36989,7 @@ function copyPlannedToActual(oid) {
 
 // ---------- FILTERS ----------
 function clearOrderFilters() {
-  state.search = ''; state.statusFilter = ''; state.managerFilter = '';
+  state.search = ''; state.statusFilter = ''; state.managerFilter = ''; state.projectTagFilter = '';
   state.dateFrom = ''; state.dateTo = '';
   state.ordersPeriod = 'all';
   render();
@@ -44423,26 +44674,60 @@ function renderFilmCategoryModels(category) {
   // one manufacturer (Rolan PRO by default); a search looks through every manufacturer.
   const hasBrands = typeof filmBrandActive === 'function' && typeof setInventoryFilmBrand === 'function';
   const brand = hasBrands ? filmBrandActive(all, state.inventoryFilmBrand) : '__all';
-  const items = all.filter(item => query ? `${item.brand} ${item.model}`.toLowerCase().includes(query) : (brand === '__all' || filmBrandKey(item) === brand));
-  const colors = catColor(category);
-  return `<div class="card mb-4">
-    <div class="flex items-center justify-between gap-3 flex-wrap">
-      <div><button class="btn-ghost text-sm mb-3" onclick="state.inventoryFilmCategory=null;state.inventoryFilmModel=null;state.inventoryFilmQuery='';render();">← Категории плёнки</button><h3 class="font-black text-xl">${filmWarehouseCategoryIcon(category)} ${academyEsc(catLabel(category))}</h3><p class="text-sm text-gray-500">Выберите модель, чтобы увидеть её рулоны, партии, приход и списание.</p></div>
-      <div class="flex gap-2 flex-wrap">${blank.length ? `<button class="btn-ghost text-sm" onclick="removeBlankCatalogItems()">Удалить пустые · ${blank.length}</button>` : ''}<button class="btn-primary text-sm" onclick="addCatalogItem(null,'${category}')">+ Добавить модель</button></div>
+  // Owner, 2026-11-28: the approved Rolan PRO list keeps the order of the owner's file.
+  const items = all.filter(item => query ? `${item.brand} ${item.model}`.toLowerCase().includes(query) : (brand === '__all' || filmBrandKey(item) === brand))
+    .map((item, index) => ({ item, index })).sort((a, b) => (a.item.approvedOrder || 9999) - (b.item.approvedOrder || 9999) || a.index - b.index).map(entry => entry.item);
+  // Owner, 2026-11-28 (брендбук Rolan PRO 2026): каталог — сетка карточек по линиям,
+  // у каждой модели фото, цена и остаток; тёмное изумрудное поле сверху, тонкие линии сетки.
+  const reorderBelow = Number(db.settings.inventoryAlerts?.reorderBelowM || 5);
+  const esc = academyEsc;
+  const lines = [];
+  items.forEach(item => {
+    const title = String(item.productName || item.series || item.filmCategory || '').trim() || 'Модели';
+    const key = `${typeof filmBrandKey === 'function' ? filmBrandKey(item) : ''}|${title}`;
+    let line = lines.find(entry => entry.key === key);
+    if (!line) { line = { key, title, items: [] }; lines.push(line); }
+    line.items.push(item);
+  });
+  const cell = item => {
+    const rolls = filmWarehouseRolls(item.id);
+    const length = rolls.reduce((sum, roll) => sum + Number(roll.remainingLengthM || 0), 0);
+    const low = length <= reorderBelow;
+    const media = Array.isArray(item.media) ? item.media.filter(Boolean) : [];
+    const picture = media.find(entry => /^data:image\//.test(String(entry.dataUrl || '')) || String(entry.mime || '').startsWith('image/'));
+    const price = Number(item.retailPerSqft) > 0 ? `$${Number(item.retailPerSqft).toFixed(2)} / sq ft` : '';
+    const card = typeof openFilmCardModal === 'function';
+    const name = [item.brand && !/rolan\s*pro/i.test(item.brand) ? item.brand : '', item.model].filter(Boolean).join(' · ');
+    const spec = catalogSpecLabel(item);
+    return `<div class="rpb-cell" data-film-cell="${esc(item.id)}">
+      <button type="button" class="rpb-photo" aria-label="Фото и цена: ${esc(item.model)}" ${card ? `onclick="openFilmCardModal('${jsQuote(item.id)}')"` : ''}>
+        ${picture ? `<img src="${esc(picture.dataUrl || picture.url)}" alt="">` : `<span class="rpb-photo-empty">${RPB_STACK_SVG}<span>Добавить фото</span></span>`}
+        ${media.length > 1 ? `<span class="rpb-count">${media.length}</span>` : ''}
+      </button>
+      <div class="rpb-body">
+        <div class="rpb-name">${esc(name)}</div>
+        ${item.composition ? `<div class="rpb-note">${esc(item.composition)}</div>` : ''}
+        ${spec && !/нет данных/.test(spec) ? `<div class="rpb-note">${spec}</div>` : ''}
+        <div class="rpb-price ${price ? '' : 'empty'}">${price || 'Цена не указана'}</div>
+        <div class="rpb-stock">${rpStockBadge(length <= 0 ? 'out' : low ? 'low' : 'ok')}<span>${rolls.length ? `${length.toFixed(1)} м · рулонов ${rolls.length}` : 'на складе нет'}</span></div>
+      </div>
+      <div class="rpb-actions"><button type="button" ${card ? `onclick="openFilmCardModal('${jsQuote(item.id)}')"` : 'disabled'}>Фото и цена</button><button type="button" onclick="openFilmWarehouseModel('${item.id}')">Рулоны →</button></div>
+    </div>`;
+  };
+  return `<div class="rpb mb-4">
+    <div class="rpb-hero">
+      <div class="rpb-hero-top">
+        <div><div class="rpb-eyebrow">Склад · плёнка</div><h3 class="rpb-title">${esc(catLabel(category))}</h3><div class="rpb-sub">Нажмите на фото модели, чтобы добавить снимок, карточку и цену. «Рулоны» — остатки, приход и списание.</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="rpb-btn ghost" onclick="state.inventoryFilmCategory=null;state.inventoryFilmModel=null;state.inventoryFilmQuery='';render();">← Категории</button>${blank.length ? `<button type="button" class="rpb-btn ghost" onclick="removeBlankCatalogItems()">Удалить пустые · ${blank.length}</button>` : ''}<button type="button" class="rpb-btn" onclick="addCatalogItem(null,'${category}')">+ Добавить модель</button></div>
+      </div>
+      <input class="rpb-search" id="film-category-search" value="${esc(state.inventoryFilmQuery || '')}" placeholder="Найти бренд или модель" oninput="state.inventoryFilmQuery=this.value;render();">
     </div>
-    <div class="mt-4"><input value="${academyEsc(state.inventoryFilmQuery || '')}" placeholder="🔎 Найти бренд или модель в этой категории" oninput="state.inventoryFilmQuery=this.value;render();"></div>
-    ${hasBrands && !query ? `<div class="mt-3" data-film-category-brands>${filmBrandChipsHtml(all, brand, 'setInventoryFilmBrand')}</div>` : ''}
-  </div>
-  <div class="card">
-    ${items.length ? `<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Модель</th><th class="text-left p-2">Рулонов</th><th class="text-left p-2">Остаток</th><th class="text-left p-2">Ширины</th><th class="text-left p-2">Статус</th><th></th></tr></thead><tbody>${items.map(item => {
-      const rolls = filmWarehouseRolls(item.id);
-      const length = rolls.reduce((sum, roll) => sum + Number(roll.remainingLengthM || 0), 0);
-      const widths = [...new Set(rolls.map(roll => Number(roll.widthMm || 0)).filter(Boolean))].sort((a,b)=>a-b).map(width => `${(width/1000).toFixed(2)} м`).join(', ') || (item.rollWidth ? `${item.rollWidth}\"` : '—');
-      const low = length <= Number(db.settings.inventoryAlerts?.reorderBelowM || 5);
-      return `<tr class="border-t ${length <= 0 ? 'bg-red-50' : low ? 'bg-amber-50' : ''}" onclick="openFilmWarehouseModel('${item.id}')" style="cursor:pointer"><td class="p-2"><span style="width:8px;height:8px;border-radius:50%;background:${colors.dot};display:inline-block;margin-right:6px"></span><b>${academyEsc(item.brand)} — ${academyEsc(item.model)}</b><div class="text-xs text-gray-400">${catalogSpecLabel(item)}</div></td><td class="p-2">${rolls.length}</td><td class="p-2 font-bold ${length > 0 ? 'text-emerald-700' : 'text-red-700'}">${length.toFixed(1)} м</td><td class="p-2">${widths}</td><td class="p-2">${rpStockBadge(length <= 0 ? 'out' : low ? 'low' : 'ok')}</td><td class="p-2 text-blue-700 font-semibold">Открыть →</td></tr>`;
-    }).join('')}</tbody></table></div>` : `<div class="empty-state"><div class="icon">🔎</div><div>В этой категории модели не найдены.</div></div>`}
+    ${hasBrands && !query ? `<div class="rpb-brands" data-film-category-brands>${filmBrandChipsHtml(all, brand, 'setInventoryFilmBrand')}</div>` : ''}
+    ${items.length ? lines.map(line => `<div class="rpb-line"><h4>${esc(line.title)}</h4><span>${line.items.length} ${line.items.length === 1 ? 'модель' : 'мод.'}</span></div><div class="rpb-grid">${line.items.map(cell).join('')}</div>`).join('') : `<div class="rpb-empty" style="margin-top:12px">В этой категории модели не найдены.</div>`}
   </div>`;
 }
+// Знак бренда: три одинаковых контура со сдвигом — стопка прозрачных плоскостей (плёнка слоями).
+const RPB_STACK_SVG = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M6 20 24 10l18 10-18 10z"/><path d="M6 26 24 16l18 10-18 10z"/><path d="M6 32 24 22l18 10-18 10z"/></svg>';
 function renderFilmModelStock(catalogId) {
   const item = getCatalogItem(catalogId);
   if (!item) { state.inventoryFilmModel = null; return renderFilmCategoryModels(state.inventoryFilmCategory); }
@@ -44451,7 +44736,7 @@ function renderFilmModelStock(catalogId) {
   const vendor = item.vendorId ? db.vendors.find(v => v.id === item.vendorId) : null;
   return `<div class="card mb-4">
     <button class="btn-ghost text-sm mb-3" onclick="state.inventoryFilmModel=null;render();">← ${academyEsc(catLabel(item.category))} · все модели</button>
-    <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="text-xs text-gray-500">${academyEsc(catLabel(item.category))}</div><h3 class="font-black text-2xl">${academyEsc(item.brand)} — ${academyEsc(item.model)}</h3><div class="text-sm mt-1">${catalogSpecLabel(item)}</div>${typeof filmCategoryEditorHtml === 'function' ? `<div class="mt-2"><div class="text-xs text-gray-500 mb-1">Категория и где ещё её можно выбрать</div>${filmCategoryEditorHtml(item)}</div>` : ''}</div><div class="flex gap-2 flex-wrap"><button class="btn-ghost text-sm" onclick="openCatalogSpecModal('${item.id}')">Характеристики</button><button class="btn-ghost text-sm" onclick="openPurchaseRequestModal('film','${item.id}')">В закупку</button><button class="btn-primary text-sm" onclick="openAddRollModal('${item.id}')">+ Принять рулон</button></div></div>
+    <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="text-xs text-gray-500">${academyEsc(catLabel(item.category))}</div><h3 class="font-black text-2xl">${academyEsc(item.brand)} — ${academyEsc(item.model)}</h3><div class="text-sm mt-1">${catalogSpecLabel(item)}</div>${typeof filmCategoryEditorHtml === 'function' ? `<div class="mt-2"><div class="text-xs text-gray-500 mb-1">Категория и где ещё её можно выбрать</div>${filmCategoryEditorHtml(item)}</div>` : ''}</div><div class="flex gap-2 flex-wrap">${typeof filmCardButtonHtml === 'function' ? filmCardButtonHtml(item) : ''}<button class="btn-ghost text-sm" onclick="openCatalogSpecModal('${item.id}')">Характеристики</button><button class="btn-ghost text-sm" onclick="openPurchaseRequestModal('film','${item.id}')">В закупку</button><button class="btn-primary text-sm" onclick="openAddRollModal('${item.id}')">+ Принять рулон</button></div></div>
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4"><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Рулонов</div><b class="text-lg">${rolls.length}</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Остаток</div><b class="text-lg">${stats.lengthM.toFixed(2)} м</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Стоимость</div><b class="text-lg text-emerald-700">${fmtMoney(stats.value)}</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Поставщик</div><b>${academyEsc(vendor?.name || 'не назначен')}</b></div></div>
     ${currentUser()?.role === 'owner' && Array.isArray(item.supplierRolls) && item.supplierRolls.length ? `<div class="text-sm text-gray-600 mt-3" data-supplier-list-price>Прайс поставщика (справочно, закупка считается из прихода): ${item.supplierRolls.map(roll => `${roll.widthIn}″ × ${roll.lengthFt} ft — <b>${fmtMoney(roll.priceUsd)}</b>`).join(' · ')}</div>` : ''}
   </div>

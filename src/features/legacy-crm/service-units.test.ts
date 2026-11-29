@@ -199,7 +199,8 @@ test('a project of services without sizes skips measurement; the proposal lists 
   // Windows only take per-sq-ft services.
   assert.match(html, /const selectedOfferings = projectSelectedSizedOfferings\(o, win\.measureScope \|\| o\.serviceType\);/);
   assert.match(html, /const selectedIds = new Set\(selectedOfferings\.map\(item => item\.id\)\);/);
-  assert.match(html, /\(!selectedIds\.size \|\| selectedIds\.has\(item\.id\)\) && serviceOfferingNeedsSizes\(item\)/);
+  // Owner, 2026-11-28: any per-sq-ft service of the direction, the project's first.
+  assert.match(html, /filter\(item => serviceOfferingNeedsSizes\(item\) \|\| item\.id === win\.offeringId\)/);
 });
 
 const base: Row = {

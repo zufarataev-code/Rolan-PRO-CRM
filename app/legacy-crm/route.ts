@@ -491,6 +491,9 @@ export async function GET(request: NextRequest) {
         };
 
         window.openRolanProCalculator = function openRolanProCalculator(dealId) {
+          // Owner, 2026-11-28: the calculator is the CRM's own (production-stages.js), on the
+          // «Услуги и цены» catalog — smart zones and blocks, silicone, extras.
+          if (typeof window.openQuickCalculator === 'function') { window.openQuickCalculator(); return; }
           window.closeRolanProCalculator();
           const overlay = document.createElement('div');
           overlay.id = 'rolanpro-calculator-overlay';
