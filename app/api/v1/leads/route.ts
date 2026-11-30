@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
   const managerId = await crmTestingModeOn() ? undefined : ownScope;
   const leads = await listLeads(managerId);
   const data = ownScope && !managerId
-    ? leads.map(lead => ({ ...lead, other_manager_lead: Boolean(lead.assigned_manager_id && lead.assigned_manager_id !== ownScope) }))
+    ? leads.map(lead => ({ ...lead, other_manager_lead: Boolean(lead.assigned_manager && lead.assigned_manager.user_id !== ownScope) }))
     : leads;
 
   return apiSuccess({

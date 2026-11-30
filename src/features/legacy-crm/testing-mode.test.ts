@@ -60,7 +60,7 @@ test("while it is on, the server takes a repeated contact and any lead", () => {
   const leads = readFileSync("app/api/v1/leads/route.ts", "utf8");
   assert.match(leads, /const managerId = await crmTestingModeOn\(\) \? undefined : ownScope;/);
   // Another manager's lead is shown but never converted automatically by this browser.
-  assert.match(leads, /other_manager_lead: Boolean\(lead\.assigned_manager_id && lead\.assigned_manager_id !== ownScope\)/);
+  assert.match(leads, /other_manager_lead: Boolean\(lead\.assigned_manager && lead\.assigned_manager\.user_id !== ownScope\)/);
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   const auto = html.slice(html.indexOf("async function autoCreateDirectionProjects()"), html.indexOf("let leadAutoProjectTimer"));
   assert.match(auto, /if \(lead\.otherManagerLead\) continue;/);
