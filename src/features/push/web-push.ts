@@ -49,7 +49,8 @@ export function generateVapidKeys() {
   ecdh.generateKeys();
   return {
     publicKey: base64UrlEncode(ecdh.getPublicKey()),
-    privateKey: base64UrlEncode(ecdh.getPrivateKey()),
+    // getPrivateKey() drops leading zero bytes (about 1 key in 256); VAPID needs all 32.
+    privateKey: base64UrlEncode(Buffer.concat([Buffer.alloc(32), ecdh.getPrivateKey()]).subarray(-32)),
   };
 }
 
