@@ -24888,6 +24888,7 @@ function canonicalMessengerLeadRows() {
         stageHistory: lead.stage_history || [],
         delivery: lead.delivery,
         claimedAt: lead.claimed_at || '',
+        otherManagerLead: lead.other_manager_lead === true,
         phone: lead.phone,
         email: lead.email,
         source: lead.source,
@@ -25173,6 +25174,8 @@ async function autoCreateDirectionProjects() {
   if (!cloudReady || !['owner', 'manager'].includes(currentUser()?.role)) return;
   for (const lead of canonicalMessengerLeadRows()) {
     if (autoProjectLeadIds.has(lead.id) || convertingLeadIds.has(lead.id)) continue;
+    // Режим наладки shows other managers' leads too; only a click takes them.
+    if (lead.otherManagerLead) continue;
     if (!AUTO_PROJECT_SOURCES.has(lead.source) || lead.statusCode !== 'NEW_LEAD' || lead.claimedAt || !lead.phone) continue;
     if (!leadServiceDirectionId(lead) || clientsMatchingContact(lead.phone, lead.email).length > 1) continue;
     if (db.orders.some(order => order.canonicalLeadId === lead.id)) continue;
