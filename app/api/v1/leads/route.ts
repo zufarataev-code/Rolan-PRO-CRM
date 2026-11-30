@@ -11,6 +11,7 @@ import { onLeadCreated } from "@/features/core/events";
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
 import type { AttributionCaptureInput, ConsentState } from "@/features/google-ads/types";
 import { LEAD_STAGES } from "@/features/sales/lead-stages";
+import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 
 type ApiAttributionInput = {
   google_ads_customer_id?: string | null;
@@ -79,7 +80,8 @@ export async function GET(request: NextRequest) {
     return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Leads access denied.");
   }
 
-  const managerId = getManagerScope(request, auth.session);
+  // Режим наладки: a manager sees every lead, another manager's included.
+  const managerId = await crmTestingModeOn() ? undefined : getManagerScope(request, auth.session);
   const data = await listLeads(managerId);
 
   return apiSuccess({
