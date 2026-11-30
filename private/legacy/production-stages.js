@@ -3976,7 +3976,10 @@ function wizImportCleanup(o) {
   return true;
 }
 function wizImportCleanupAll() {
-  if (!['owner', 'manager'].includes(currentUser()?.role)) return false;
+  // Owner only: the cleanup rewrites the project total, and the server refuses
+  // a manager's save that changes a manual total, so the manager could not save
+  // anything at all, a new project included (owner, 2026-11-30).
+  if (currentUser()?.role !== 'owner') return false;
   let changed = false;
   (db?.orders || []).forEach(o => { if (wizImportCleanup(o)) changed = true; });
   return changed;
