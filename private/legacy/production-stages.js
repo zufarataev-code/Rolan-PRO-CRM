@@ -3971,24 +3971,125 @@ function historyLineFilmOptions(o, line, serviceType, catalogId, offeringId) {
   const list = films.some(film => film.id === catalogId) || !catalogId ? films : [getCatalogItem(catalogId), ...films].filter(Boolean);
   return `<option value="">— плёнка не указана —</option>${list.map(film => `<option value="${film.id}" ${film.id === catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('')}`;
 }
+function historyGroupFor(o, predicate) {
+  return projectServiceGroups(o).find(predicate) || null;
+}
 function historyRows(o) {
   const quick = projectHistoricalEntryLines(o);
   const quickIds = new Set(quick.map(line => line.id));
+  const groups = projectServiceGroups(o);
   const rows = [];
   projectLines(o).forEach(line => {
     if (line.kind === 'included' || line.excluded) return;
     if ((line.sources || []).some(source => quickIds.has(source.id))) return;
+    const group = groups.find(item => item.id === line.key) || null;
+    const assignment = group ? projectServiceAssignment(o, group) : {};
+    const base = { groupId: group?.id || '', installerIds: assignment.installerIds || [], date: historyDateValue(assignment.installationAt) };
     if (line.kind === 'windows') {
       const first = line.windows?.[0];
       const serviceType = first?.measureScope || line.direction || orderMeasureScope(o);
       const films = [...new Set((line.windows || []).map(win => win.catalogId).filter(Boolean))];
-      rows.push({ type: 'windows', key: line.key, name: line.name, serviceType, catalogId: films.length === 1 ? films[0] : '', mixedFilm: films.length > 1, qty: line.qty, unit: 'sq ft', price: line.price, count: (line.windows || []).length, offeringId: line.offeringId });
+      rows.push({ ...base, type: 'windows', key: line.key, name: line.name, serviceType, catalogId: films.length === 1 ? films[0] : '', mixedFilm: films.length > 1, qty: line.qty, unit: 'sq ft', price: line.price, count: (line.windows || []).length, offeringId: line.offeringId });
     } else {
-      rows.push({ type: 'other', key: line.key, id: line.sources?.[0]?.id || '', name: line.name, qty: line.qty, unit: line.unitShort || '', price: line.price, auto: line.sources?.[0]?.autoWindowRemoval === true });
+      rows.push({ ...base, type: 'other', key: line.key, id: line.sources?.[0]?.id || '', name: line.name, qty: line.qty, unit: line.unitShort || '', price: line.price, auto: line.sources?.[0]?.autoWindowRemoval === true });
     }
   });
-  quick.forEach(line => rows.push({ type: 'quick', key: line.id, id: line.id, name: line.label || serviceOffering(line.offeringId)?.name || 'Услуга', serviceType: line.serviceType, offeringId: line.offeringId, catalogId: line.catalogId || '', qty: Number(line.qty) || 0, unit: serviceOfferingUnitShort(line) || 'sq ft', price: Number(line.price) || 0, usesFilm: projectLineUsesFilm(line) }));
+  quick.forEach(line => {
+    const group = groups.find(item => item.lines.includes(line)) || null;
+    const assignment = group ? projectServiceAssignment(o, group) : { installerIds: line.installerIds || [], installationAt: line.startDate || '' };
+    rows.push({ type: 'quick', key: line.id, id: line.id, groupId: group?.id || '', installerIds: assignment.installerIds || line.installerIds || [], date: historyDateValue(assignment.installationAt || line.startDate), name: line.label || serviceOffering(line.offeringId)?.name || 'Услуга', serviceType: line.serviceType, offeringId: line.offeringId, catalogId: line.catalogId || '', qty: Number(line.qty) || 0, unit: serviceOfferingUnitShort(line) || 'sq ft', price: Number(line.price) || 0, usesFilm: projectLineUsesFilm(line) });
+  });
   return rows;
+}
+/** Each service keeps its own date and crew (o.serviceSchedules). The first edit seeds every service's
+ *  current plan, so the others keep theirs (a project with schedules leaves unlisted services empty). */
+function historySchedule(o, groupId) {
+  if (!groupId) return null;
+  if (!Array.isArray(o.serviceSchedules) || !o.serviceSchedules.length) {
+    o.serviceSchedules = projectServiceGroups(o).map(group => {
+      const plan = projectServiceAssignment(o, group);
+      return { id: group.id, installerIds: [...(plan.installerIds || [])], installationAt: plan.installationAt || '', endsAt: plan.endsAt || '' };
+    });
+  }
+  let plan = o.serviceSchedules.find(item => item.id === groupId);
+  if (!plan) { plan = { id: groupId, installerIds: [], installationAt: '', endsAt: '' }; o.serviceSchedules.push(plan); }
+  return plan;
+}
+function historySetServiceDate(oid, groupId, lineId, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o)) return;
+  const plan = historySchedule(o, groupId);
+  if (plan) { plan.installationAt = value ? `${value}T09:00:00` : ''; plan.endsAt = value ? `${value}T17:00:00` : ''; }
+  const line = lineId ? projectHistoricalEntryLines(o).find(item => item.id === lineId) : null;
+  if (line) { line.startDate = value || ''; line.endDate = value || ''; }
+  projectEstimateMarkChanged(o, 'Дата услуги изменена в карточке ввода');
+  save(); historyRefresh(oid);
+}
+function historyToggleServiceInstaller(oid, groupId, lineId, userId, enabled) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o) || getUser(userId)?.role !== 'installer') return;
+  const plan = historySchedule(o, groupId);
+  const apply = list => { const set = new Set(list || []); if (enabled) set.add(userId); else set.delete(userId); return [...set]; };
+  if (plan) plan.installerIds = apply(plan.installerIds);
+  const line = lineId ? projectHistoricalEntryLines(o).find(item => item.id === lineId) : null;
+  if (line) line.installerIds = apply(line.installerIds);
+  // The project's crew is everyone who worked on any of its services.
+  o.installerIds = [...new Set((o.serviceSchedules || []).flatMap(item => item.installerIds || []))];
+  projectEstimateMarkChanged(o, `${enabled ? 'Добавлен' : 'Убран'} монтажник: ${getUser(userId)?.name || ''}`);
+  save(); historyRefresh(oid);
+}
+function historyFilmUse(o, rows) {
+  // Sizes: what the cut plan takes, shared between services of the same film by area.
+  // No sizes: the typed sq ft plus the margin (quickFilmAllowanceFactor).
+  const use = {};
+  let usage = {};
+  try { usage = filmPlanUsageByCatalog(o, calcFilmPlan(o)); } catch (error) { usage = {}; }
+  const byCatalog = {};
+  rows.filter(row => row.type === 'windows' && row.catalogId).forEach(row => { byCatalog[row.catalogId] = (byCatalog[row.catalogId] || 0) + (Number(row.qty) || 0); });
+  rows.forEach(row => {
+    if (row.type === 'windows' && row.catalogId && usage[row.catalogId] && byCatalog[row.catalogId] > 0) use[row.key] = { sqft: usage[row.catalogId].consumedSqft * (Number(row.qty) || 0) / byCatalog[row.catalogId], how: 'по раскрою' };
+    else if (row.type === 'quick' && row.usesFilm && /sq ?ft/.test(row.unit)) use[row.key] = { sqft: (Number(row.qty) || 0) * quickFilmAllowanceFactor(), how: `${Number(row.qty || 0)} + ${Math.round((quickFilmAllowanceFactor() - 1) * 100)}% запас` };
+  });
+  return use;
+}
+function historySetAddress(oid, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o)) return;
+  const address = String(value || '').trim();
+  o.address = address; o.addressId = null; o.addressStreet = ''; o.addressCity = ''; o.addressState = ''; o.addressZip = ''; o.addressUnit = '';
+  o.distanceSource = '';
+  save(); historyRefresh(oid);
+  historyComputeDistance(oid);
+}
+/** Owner, 2026-11-30: «при вводе адреса чтобы он сам определял расстояние от нашего офиса Westlake».
+ *  Both addresses are geocoded (the CRM's free OpenStreetMap lookup); road distance ≈ straight line × 1.25. */
+async function historyComputeDistance(oid) {
+  const o = getOrder(oid);
+  if (!o || typeof geocodeAddress !== 'function') return;
+  const address = orderAddress(o, getClient(o.clientId));
+  const office = db.settings.officeAddress;
+  if (!address || !office) return;
+  try {
+    const [from, to] = await Promise.all([geocodeAddress(office), geocodeAddress(address)]);
+    if (!from || !to) { o.distanceSource = 'not_found'; save(); historyRefresh(oid); return; }
+    const rad = deg => deg * Math.PI / 180;
+    const dLat = rad(to.lat - from.lat), dLon = rad(to.lon - from.lon);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(dLon / 2) ** 2;
+    const km = 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.25;
+    o.distanceKm = Math.round(km);
+    o.distanceSource = 'auto';
+    o.distanceFor = address;
+    save(); historyRefresh(oid);
+  } catch (error) { console.warn('[distance]', error); }
+}
+function historySetProjectDate(oid, edge, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o)) return;
+  const iso = value ? new Date(`${value}T12:00:00`).toISOString() : null;
+  if (edge === 'start') o.projectStartedAt = iso;
+  else { o.installationDoneAt = iso; o.installationAt = o.installationAt || iso; o.projectEndedAt = iso; }
+  projectEstimateMarkChanged(o, `${edge === 'start' ? 'Начало' : 'Конец'} проекта изменён в карточке ввода`);
+  save(); historyRefresh(oid);
 }
 function historySetWindowsFilm(oid, key, catalogId) {
   const o = getOrder(oid);
@@ -4084,93 +4185,134 @@ function renderHistoryEntryCard(o) {
   const editable = historyCardEditable(o);
   const dis = editable ? '' : 'disabled';
   const rows = historyRows(o);
+  const filmUse = historyFilmUse(o, rows);
   const revenue = orderRevenue(o);
-  const sqft = rows.filter(row => /sq ?ft/.test(row.unit)).reduce((sum, row) => sum + (Number(row.qty) || 0), 0);
   const installers = usersByRole('installer');
   const managers = db.users.filter(user => user.active !== false && ['manager', 'owner'].includes(user.role));
   const measurers = db.users.filter(user => user.active !== false && ['measurer', 'owner'].includes(user.role));
   const expenseTypes = ['gas','delivery','material_purchase','helper','subcontractor','electric','tools','rental','permit','other'];
-  const workDate = historyDateValue(o.installationDoneAt || o.installationAt || projectHistoricalEntryLines(o)[0]?.endDate);
   const closed = CLOSED_PROJECT_STATUSES.includes(o.status) || o.quickProjectImportedCompleted;
-  const directionTitle = type => { const info = primaryServiceInfo(type); return info ? `${info.icon || ''} ${info.title}`.trim() : '—'; };
-  const serviceRow = row => {
-    if (row.type === 'windows') return `<div class="hist-row" data-hist-row="${academyEsc(row.key)}">
-      <div class="hist-cell hist-name"><b>${academyEsc(row.name)}</b><small>${academyEsc(directionTitle(row.serviceType))}</small></div>
-      <div class="hist-cell">${row.mixedFilm ? '<small>разные плёнки по окнам</small>' : `<select ${dis} aria-label="Плёнка" onchange="historySetWindowsFilm('${o.id}','${jsQuote(row.key)}',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>`}</div>
-      <div class="hist-cell"><b>${Number(row.qty || 0).toFixed(2)}</b> sq ft<small>по размерам · ${row.count} ${row.count === 1 ? 'окно' : 'окон'} · <a href="#" onclick="event.preventDefault();openManagerMeasureModal('${o.id}')">размеры</a></small></div>
-      <div class="hist-cell"><input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" aria-label="Цена" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></div>
-      <div class="hist-cell hist-x"></div>
+  const address = orderAddress(o, client);
+  const serviceDates = rows.map(row => row.date).filter(Boolean).sort();
+  const startDate = historyDateValue(o.projectStartedAt) || serviceDates[0] || '';
+  const endDate = historyDateValue(o.installationDoneAt || o.projectEndedAt) || serviceDates[serviceDates.length - 1] || '';
+  const miles = Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0;
+  const distanceLine = o.distanceSource === 'not_found' ? '<span class="hist-warn">Адрес не найден на карте — проверьте написание.</span>'
+    : miles > 0 ? `<span class="hist-ok">от офиса ${academyEsc(db.settings.officeAddress || '')}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
+    : address ? `<button type="button" class="hist-link" onclick="historyComputeDistance('${o.id}')">Посчитать расстояние от офиса</button>` : '';
+  const directionTitle = type => { const info = primaryServiceInfo(type); return info ? info.title : '—'; };
+  const crew = row => `<div class="hist-f">Монтажники этой услуги<div class="hist-chips">${installers.length ? installers.map(user => {
+      const on = (row.installerIds || []).includes(user.id);
+      return `<label class="hist-chip ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceInstaller('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
+    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div></div>`;
+  const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" value="${row.date || ''}" onchange="historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
+  const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>` : '';
+  const serviceBlock = (row, index) => {
+    if (row.type === 'windows') return `<div class="hist-svc" data-hist-row="${academyEsc(row.key)}">
+      <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill ok">по размерам · ${row.count} ${row.count === 1 ? 'окно' : 'окон'}</span></div>
+      <div class="hist-g2">
+        <label class="hist-f">Направление<input disabled value="${academyEsc(directionTitle(row.serviceType))}"></label>
+        <label class="hist-f">Услуга<input disabled value="${academyEsc(row.name)}"></label>
+      </div>
+      <div class="hist-g2">
+        <label class="hist-f">Плёнка${row.mixedFilm ? '<input disabled value="разные по окнам">' : `<select ${dis} onchange="historySetWindowsFilm('${o.id}','${jsQuote(row.key)}',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>`}</label>
+        <label class="hist-f">Метраж, sq ft<input disabled value="${Number(row.qty || 0).toFixed(2)}"></label>
+      </div>
+      <div class="hist-g2">
+        <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
+        ${dateField(row)}
+      </div>
+      ${crew(row)}
+      ${useLine(row)}
+      <button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}')">Изменить размеры</button>
     </div>`;
     if (row.type === 'quick') {
       const offerings = serviceOfferingsFor(serviceOfferingDirection(row.serviceType), { includeId: row.offeringId });
-      return `<div class="hist-row" data-hist-row="${academyEsc(row.id)}">
-      <div class="hist-cell hist-name">
-        <select ${dis} aria-label="Направление" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','serviceType',this.value)">${filmDirections().map(service => `<option value="${service.id}" ${row.serviceType === service.id ? 'selected' : ''}>${academyEsc(`${service.icon || ''} ${service.title}`.trim())}</option>`).join('')}</select>
-        <select ${dis} aria-label="Услуга" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">— услуга —</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select>
+      return `<div class="hist-svc" data-hist-row="${academyEsc(row.id)}">
+      <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill man">без размеров</span></div>
+      <div class="hist-g2">
+        <label class="hist-f">Направление<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','serviceType',this.value)">${filmDirections().map(service => `<option value="${service.id}" ${row.serviceType === service.id ? 'selected' : ''}>${academyEsc(service.title)}</option>`).join('')}</select></label>
+        <label class="hist-f">Услуга<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">— выберите —</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select></label>
       </div>
-      <div class="hist-cell">${row.usesFilm ? `<select ${dis} aria-label="Плёнка" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>` : '<small>без плёнки</small>'}</div>
-      <div class="hist-cell"><input ${dis} type="number" min="0" step="0.01" value="${row.qty}" aria-label="Метраж" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','qty',this.value)"><small>${academyEsc(row.unit)} · без размеров</small></div>
-      <div class="hist-cell"><input ${dis} type="number" min="0" step="1" value="${row.price}" aria-label="Цена" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','price',this.value)"></div>
-      <div class="hist-cell hist-x">${editable ? `<button type="button" class="btn-ghost text-red-600" aria-label="Убрать услугу" onclick="historyRemoveLine('${o.id}','quick','${row.id}')">✕</button>` : ''}</div>
+      <div class="hist-g2">
+        <label class="hist-f">Плёнка${row.usesFilm ? `<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>` : '<input disabled value="без плёнки">'}</label>
+        <label class="hist-f">Метраж вручную, ${academyEsc(row.unit)}<input ${dis} type="number" min="0" step="0.01" value="${row.qty}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','qty',this.value)"></label>
+      </div>
+      <div class="hist-g2">
+        <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${row.price}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','price',this.value)"></label>
+        ${dateField(row)}
+      </div>
+      ${crew(row)}
+      ${useLine(row)}
+      <div class="hist-svc-foot">${row.usesFilm ? `<button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}')">+ Добавить размеры (тогда точно)</button>` : '<span></span>'}${editable ? `<button type="button" class="hist-link hist-danger" onclick="historyRemoveLine('${o.id}','quick','${row.id}')">✕ Убрать услугу</button>` : ''}</div>
     </div>`;
     }
-    return `<div class="hist-row" data-hist-row="${academyEsc(row.key)}">
-      <div class="hist-cell hist-name"><b>${academyEsc(row.name)}</b><small>${row.auto ? 'с отмеченных окон' : 'доп. работа'}</small></div>
-      <div class="hist-cell"><small>—</small></div>
-      <div class="hist-cell"><b>${Number(row.qty || 0).toLocaleString('ru-RU')}</b> ${academyEsc(row.unit)}</div>
-      <div class="hist-cell"><input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" aria-label="Цена" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></div>
-      <div class="hist-cell hist-x">${editable && row.id && !row.auto ? `<button type="button" class="btn-ghost text-red-600" aria-label="Убрать услугу" onclick="historyRemoveLine('${o.id}','other','${row.id}')">✕</button>` : ''}</div>
+    return `<div class="hist-svc" data-hist-row="${academyEsc(row.key)}">
+      <div class="hist-svc-head"><b>${academyEsc(row.name)}</b><span class="hist-pill">${row.auto ? 'с отмеченных окон' : 'доп. работа'}</span></div>
+      <div class="hist-g2">
+        <label class="hist-f">Количество<input disabled value="${Number(row.qty || 0).toLocaleString('ru-RU')} ${academyEsc(row.unit)}"></label>
+        <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
+      </div>
+      ${row.groupId ? `<div class="hist-g2">${dateField(row)}<span></span></div>${crew(row)}` : ''}
+      ${editable && row.id && !row.auto ? `<div class="hist-svc-foot"><span></span><button type="button" class="hist-link hist-danger" onclick="historyRemoveLine('${o.id}','other','${row.id}')">✕ Убрать</button></div>` : ''}
     </div>`;
   };
-  const expenseRows = (o.extraExpenses || []).filter(expense => !expense.stageDerived).map(expense => `<div class="hist-row hist-row--exp">
-      <div class="hist-cell"><select ${dis} onchange="projectQuickUpdateExpense('${o.id}','${expense.id}','type',this.value)">${expenseTypes.map(type => `<option value="${type}" ${expense.type === type ? 'selected' : ''}>${projectEstimateExpenseLabel(type)}</option>`).join('')}</select></div>
-      <div class="hist-cell"><input ${dis} value="${academyEsc(expense.label || '')}" placeholder="Комментарий" onchange="projectQuickUpdateExpense('${o.id}','${expense.id}','label',this.value)"></div>
-      <div class="hist-cell"><input ${dis} type="number" min="0" step="0.01" value="${Number(expense.amount || 0)}" onchange="projectQuickUpdateExpense('${o.id}','${expense.id}','amount',this.value)"></div>
-      <div class="hist-cell hist-x">${editable ? `<button type="button" class="btn-ghost text-red-600" aria-label="Удалить расход" onclick="projectQuickDeleteExpense('${o.id}','${expense.id}')">✕</button>` : ''}</div>
+  const expenseRows = (o.extraExpenses || []).filter(expense => !expense.stageDerived).map(expense => `<div class="hist-exp">
+      <label class="hist-f">Категория<select ${dis} onchange="projectQuickUpdateExpense('${o.id}','${expense.id}','type',this.value)">${expenseTypes.map(type => `<option value="${type}" ${expense.type === type ? 'selected' : ''}>${projectEstimateExpenseLabel(type)}</option>`).join('')}</select></label>
+      <label class="hist-f">Комментарий<input ${dis} value="${academyEsc(expense.label || '')}" onchange="projectQuickUpdateExpense('${o.id}','${expense.id}','label',this.value)"></label>
+      <label class="hist-f">Сумма, $<input ${dis} type="number" min="0" step="0.01" value="${Number(expense.amount || 0)}" onchange="projectQuickUpdateExpense('${o.id}','${expense.id}','amount',this.value)"></label>
+      ${editable ? `<button type="button" class="hist-link hist-danger" aria-label="Удалить расход" onclick="projectQuickDeleteExpense('${o.id}','${expense.id}')">✕</button>` : '<span></span>'}
     </div>`).join('');
   return `<div class="hist-card" data-history-card="${o.id}">
+    <div class="hist-kicker">${academyEsc(o.number || '')} · ${closed ? 'выполнен' : 'ввод задним числом'} · без этапов · клиенту ничего не уходит</div>
     <div class="hist-head">
-      <div><div class="hist-kicker">${academyEsc(o.number || '')} · ${closed ? 'выполнен' : 'ввод задним числом'}</div><h3>${academyEsc(client?.name || 'Без клиента')}</h3><div class="hist-sub">${academyEsc(orderAddress(o, client) || 'Адрес не указан')}</div></div>
-      <div class="hist-total"><span>Итог проекта</span><input ${dis} type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" aria-label="Итог проекта" onchange="historySetTotal('${o.id}',this.value)"><small>${sqft.toFixed(2)} sq ft</small></div>
+      <div><h3>${academyEsc(client?.name || 'Без клиента')}</h3></div>
+      <label class="hist-f hist-total">Итог проекта, $<input ${dis} type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
     </div>
-    <div class="hist-note">Без этапов и без сообщений клиенту: меняете факт — CRM пересчитывает плёнку, зарплату и прибыль.</div>
     ${typeof projectWizDirectionNoticeHtml === 'function' ? projectWizDirectionNoticeHtml(o) : ''}
 
     <section class="hist-sec">
-      <div class="hist-sec-head"><h4>Услуги</h4>${editable ? `<button type="button" class="btn-ghost text-sm" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга без размеров</button>` : ''}</div>
-      <div class="hist-table">
-        <div class="hist-row hist-row--head"><div>Направление · услуга</div><div>Плёнка</div><div>Метраж</div><div>Цена, $</div><div></div></div>
-        ${rows.length ? rows.map(serviceRow).join('') : '<div class="hist-empty">Услуг нет. Нажмите «+ Услуга без размеров» или внесите размеры.</div>'}
+      <h4><span class="hist-num">1</span>Объект и сроки</h4>
+      <label class="hist-f">Адрес объекта<input ${dis} value="${academyEsc(address)}" placeholder="Улица, город, штат, ZIP" onchange="historySetAddress('${o.id}',this.value)"></label>
+      <div class="hist-distance">${distanceLine}</div>
+      <div class="hist-g2">
+        <label class="hist-f">Начало проекта<input ${dis} type="date" value="${startDate}" onchange="historySetProjectDate('${o.id}','start',this.value)"></label>
+        <label class="hist-f">Конец проекта<input ${dis} type="date" value="${endDate}" onchange="historySetProjectDate('${o.id}','end',this.value)"></label>
       </div>
     </section>
 
     <section class="hist-sec">
-      <div class="hist-sec-head"><h4>Кто и когда</h4></div>
-      <div class="hist-grid">
-        <label>Дата работ<input ${dis} type="date" value="${workDate}" onchange="historySetField('${o.id}','workDate',this.value)"></label>
-        <label>Менеджер<select ${dis} onchange="historySetField('${o.id}','managerId',this.value)"><option value="">—</option>${managers.map(user => `<option value="${user.id}" ${o.managerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
-        <label>Замерщик<select ${dis} onchange="historySetField('${o.id}','measurerId',this.value)"><option value="">—</option>${measurers.map(user => `<option value="${user.id}" ${o.measurerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
+      <h4><span class="hist-num">2</span>Услуги</h4>
+      ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
+      ${editable ? `<button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button>` : ''}
+    </section>
+
+    <section class="hist-sec">
+      <h4><span class="hist-num">3</span>Кто вёл</h4>
+      <div class="hist-g2">
+        <label class="hist-f">Менеджер<select ${dis} onchange="historySetField('${o.id}','managerId',this.value)"><option value="">—</option>${managers.map(user => `<option value="${user.id}" ${o.managerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
+        <label class="hist-f">Замерщик<select ${dis} onchange="historySetField('${o.id}','measurerId',this.value)"><option value="">—</option>${measurers.map(user => `<option value="${user.id}" ${o.measurerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
       </div>
-      <div class="hist-chips">${installers.length ? installers.map(user => `<label class="hist-chip ${(o.installerIds || []).includes(user.id) ? 'on' : ''}"><input ${dis} type="checkbox" ${(o.installerIds || []).includes(user.id) ? 'checked' : ''} onchange="historyToggleInstaller('${o.id}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div>
     </section>
 
     ${currentUser()?.role === 'owner' ? `<section class="hist-sec">
-      <div class="hist-sec-head"><h4>Расходы проекта</h4>${editable ? `<button type="button" class="btn-ghost text-sm" onclick="projectQuickAddExpense('${o.id}','delivery')">+ Расход</button>` : ''}</div>
-      <div class="hist-table">${expenseRows || '<div class="hist-empty">Расходов нет.</div>'}</div>
+      <h4><span class="hist-num">4</span>Расходы проекта</h4>
+      ${expenseRows || '<div class="hist-empty">Расходов нет.</div>'}
+      ${editable ? `<button type="button" class="hist-add" onclick="projectQuickAddExpense('${o.id}','gas')">+ Расход</button>` : ''}
     </section>` : ''}
 
     <section class="hist-sec">
-      <div class="hist-sec-head"><h4>Оплата</h4></div>
-      <div class="hist-grid">
-        <label>Оплачено клиентом, $<input ${dis} type="number" min="0" step="0.01" value="${Number(o.paid) || 0}" onchange="historySetField('${o.id}','paid',this.value)"></label>
-        <label>Дата оплаты<input ${dis} type="date" value="${historyDateValue(o.paidAt)}" onchange="historySetField('${o.id}','paidAt',this.value)"></label>
-        <label>Осталось<input disabled value="${fmtMoney(Math.max(0, revenue - (Number(o.paid) || 0)))}"></label>
+      <h4><span class="hist-num">5</span>Оплата</h4>
+      <div class="hist-g2">
+        <label class="hist-f">Оплачено клиентом, $<input ${dis} type="number" min="0" step="0.01" value="${Number(o.paid) || 0}" onchange="historySetField('${o.id}','paid',this.value)"></label>
+        <label class="hist-f">Дата оплаты<input ${dis} type="date" value="${historyDateValue(o.paidAt)}" onchange="historySetField('${o.id}','paidAt',this.value)"></label>
       </div>
+      <div class="hist-left ${revenue - (Number(o.paid) || 0) > 0.005 ? 'due' : ''}">Осталось: ${fmtMoney(Math.max(0, revenue - (Number(o.paid) || 0)))}</div>
     </section>
 
     <div class="hist-foot">
-      <button type="button" class="btn-ghost text-sm" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>
-      <div class="flex gap-2">${!closed && editable ? (o.quickEntry ? `<button type="button" class="btn-ghost" onclick="openQuickProjectEntry('${o.id}', true)">Закрыть с оплатой →</button>` : `<button type="button" class="btn-ghost" onclick="historyMarkDone('${o.id}')">✓ Отметить выполненным</button>`) : ''}<button type="button" class="btn-primary" onclick="historyDone()">Готово</button></div>
+      <button type="button" class="hist-link" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>
+      <div class="hist-foot-actions">${!closed && editable ? (o.quickEntry ? `<button type="button" class="btn-ghost" onclick="openQuickProjectEntry('${o.id}', true)">Закрыть с оплатой →</button>` : `<button type="button" class="btn-ghost" onclick="historyMarkDone('${o.id}')">✓ Отметить выполненным</button>`) : ''}<button type="button" class="btn-primary" onclick="historyDone()">Готово</button></div>
     </div>
   </div>`;
 }
@@ -4775,7 +4917,7 @@ function quickEntryLineCalc(line, complexity = quickEntryState().form.complexity
   installers.forEach(id => { const u = getUser(id); if (u?.payConfig?.type === 'per_sqft') payout += qty * rate * complexityFactor / n * installerSeniorFactor(u); });
   const hired = Number(line.hired ?? line.hiredAmount) || 0;
   const catalog = sized && catalogId ? getCatalogItem(catalogId) : null;
-  const film = catalog ? qty * (1 + (Number(catalog.wastePct) || 0) / 100) * warehouseCatalogCostPerSqft(catalogId, true) : 0;
+  const film = catalog ? qty * quickFilmAllowanceFactor() * warehouseCatalogCostPerSqft(catalogId, true) : 0;
   const supplies = (line.supplyItems || line.supplies || []).reduce((sum, item) => {
     const supply = ensureSupplies().find(candidate => candidate.id === item.supplyId);
     return sum + (Number(item.qty) || 0) * (Number(supply?.costPerUnit) || 0);

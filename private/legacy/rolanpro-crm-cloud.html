@@ -7895,42 +7895,47 @@
   .rpb-actions button + button { border-left: 1px solid var(--rp-rule); }
   .rpb-actions button:hover { background: var(--rp-mint); }
   .rpb-search-row { display: flex; gap: 8px; align-items: stretch; }
-  /* Owner, 2026-11-30: карточка ввода выполненного проекта — одна, без шума. */
-  .hist-page { max-width: 1100px; margin: 0 auto; }
-  .hist-card { display: grid; gap: 14px; }
-  .hist-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
-  .hist-kicker { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #047857; }
-  .hist-head h3 { font-size: 22px; font-weight: 800; margin: 2px 0; }
-  .hist-sub { font-size: 13px; color: #6b7280; }
-  .hist-total { display: grid; gap: 2px; text-align: right; }
-  .hist-total span, .hist-total small { font-size: 12px; color: #6b7280; }
-  .hist-total input { width: 160px; font-size: 20px; font-weight: 800; text-align: right; }
-  .hist-note { font-size: 13px; color: #065f46; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 8px 12px; }
-  .hist-sec { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; background: #fff; }
-  .hist-sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .hist-sec-head h4 { font-size: 15px; font-weight: 800; }
-  .hist-table { display: grid; }
-  .hist-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1.2fr) 110px 36px; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #f1f5f9; }
-  .hist-row--head { border-top: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; color: #6b7280; padding-top: 0; }
-  .hist-row--exp { grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) 120px 36px; }
-  .hist-cell { min-width: 0; display: grid; gap: 2px; }
-  .hist-cell small { font-size: 12px; color: #6b7280; }
-  .hist-cell select, .hist-cell input { width: 100%; min-height: 36px; }
-  .hist-name b { overflow-wrap: anywhere; }
-  .hist-x { justify-items: end; }
-  .hist-empty { font-size: 13px; color: #6b7280; padding: 8px 0; }
-  .hist-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .hist-grid label { display: grid; gap: 4px; font-size: 12px; color: #6b7280; }
-  .hist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 13px; cursor: pointer; }
+  /* Owner, 2026-11-30: карточка ввода выполненного проекта — утверждённый лист (поля у каждой услуги). */
+  .hist-page { max-width: 760px; margin: 0 auto; }
+  .hist-card { display: grid; gap: 12px; }
+  .hist-kicker { font-size: 12px; color: #047857; }
+  .hist-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .hist-head h3 { font-size: 22px; font-weight: 800; margin: 0; }
+  .hist-total { width: 170px; }
+  .hist-total input { font-size: 18px; font-weight: 800; text-align: right; }
+  .hist-sec { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; background: #fff; display: grid; gap: 10px; }
+  .hist-sec h4 { font-size: 15px; font-weight: 800; display: flex; align-items: center; margin: 0; }
+  .hist-num { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: #e0f2fe; color: #0369a1; font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
+  .hist-f { display: grid; gap: 4px; font-size: 12px; color: #6b7280; min-width: 0; }
+  .hist-f input, .hist-f select { width: 100%; min-height: 38px; color: #111827; }
+  .hist-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .hist-svc { border: 1px solid #d1d5db; border-radius: 10px; padding: 10px; display: grid; gap: 10px; }
+  .hist-svc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .hist-svc-head b { font-size: 14px; }
+  .hist-pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #f3f4f6; color: #374151; }
+  .hist-pill.ok { background: #ecfdf5; color: #047857; }
+  .hist-pill.man { background: #fef3c7; color: #92400e; }
+  .hist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 13px; color: #111827; cursor: pointer; }
   .hist-chip.on { background: #ecfdf5; border-color: #10b981; color: #065f46; font-weight: 700; }
-  .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
-  @media (max-width: 760px) {
-    .hist-row, .hist-row--exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .hist-row--head { display: none; }
-    .hist-name { grid-column: 1 / -1; }
-    .hist-grid { grid-template-columns: minmax(0, 1fr); }
-    .hist-total { text-align: left; }
+  .hist-use { font-size: 12px; color: #4b5563; }
+  .hist-use b { color: #111827; }
+  .hist-svc-foot { display: flex; justify-content: space-between; gap: 8px; }
+  .hist-link { background: none; border: 0; padding: 0; color: #0369a1; font-size: 13px; cursor: pointer; text-align: left; }
+  .hist-danger { color: #b91c1c; }
+  .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
+  .hist-distance { font-size: 12px; margin-top: -4px; }
+  .hist-ok { color: #047857; }
+  .hist-warn { color: #b45309; }
+  .hist-exp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 110px 24px; gap: 8px; align-items: end; }
+  .hist-empty { font-size: 13px; color: #6b7280; }
+  .hist-left { font-size: 13px; color: #047857; }
+  .hist-left.due { color: #b45309; font-weight: 700; }
+  .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hist-foot-actions { display: flex; gap: 8px; }
+  @media (max-width: 560px) {
+    .hist-exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .hist-total { width: 100%; }
   }
   .rpb-view { display: flex; flex: none; border: 1px solid rgba(247, 248, 249, .3); border-radius: 2px; overflow: hidden; }
   .rpb-view button { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--rp-offwhite); font: 600 13px var(--rp-font-body); cursor: pointer; white-space: nowrap; }
@@ -25960,6 +25965,7 @@ function renderSettings() {
       <div class="p-3 rounded-lg bg-blue-50 border border-blue-100 mb-3 text-sm">Оклады, комиссия менеджера и рекламный процент находятся в разделе <button class="text-blue-700 font-bold underline" onclick="openSettingsSection('company-costs')">Постоянные расходы и безубыточность</button>.</div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div><label>${T('gasPerKm')}</label><input type="number" step="0.1" value="${s.pricingDefaults.gasPerKm}" onchange="db.settings.pricingDefaults.gasPerKm=parseFloat(this.value)||0; save();"></div>
+        <div><label>Запас плёнки без размеров, %</label><input type="number" step="1" min="0" value="${s.pricingDefaults.quickFilmAllowancePct ?? 25}" onchange="db.settings.pricingDefaults.quickFilmAllowancePct=Math.max(0,parseFloat(this.value)||0); save();" title="Услуга без размеров: метраж вручную, плёнка списывается с этим запасом (300 sq ft + 25% = 375)"></div>
         <div><label>${T('consumablesPerSqft')}</label><input type="number" step="0.05" value="${s.pricingDefaults.consumablesPerSqft}" onchange="db.settings.pricingDefaults.consumablesPerSqft=parseFloat(this.value)||0; save();"></div>
         <div><label>${T('helperPerJob')}</label><input type="number" step="5" value="${s.pricingDefaults.helperPerJob}" onchange="db.settings.pricingDefaults.helperPerJob=parseFloat(this.value)||0; save();"></div>
       </div>
@@ -27590,11 +27596,17 @@ function projectQuickSqft(o) {
   return projectQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
 }
 
+/** Owner, 2026-11-30: a service with no sizes writes off its film with a margin — 300 sq ft → 375
+ *  at the default 25%. Set in «Ставки и расходы»; with sizes the cut plan counts exactly. */
+function quickFilmAllowanceFactor() {
+  const pct = Number(db?.settings?.pricingDefaults?.quickFilmAllowancePct);
+  return 1 + (Number.isFinite(pct) && pct >= 0 ? pct : 25) / 100;
+}
 function projectQuickRequiredSqftByCatalog(o, lines = projectQuickLines(o)) {
   return lines.reduce((demand, line) => {
     if (!line.catalogId) return demand;
     const catalog = getCatalogItem(line.catalogId);
-    const requiredSqft = (Number(line.qty) || 0) * (1 + (Number(catalog?.wastePct) || 0) / 100);
+    const requiredSqft = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
     demand[line.catalogId] = (demand[line.catalogId] || 0) + requiredSqft;
     return demand;
   }, {});
@@ -29401,7 +29413,7 @@ function projectLines(o) {
     let installerPay = 0;
     if (kind === 'quick') {
       const catalog = getCatalogItem(line.catalogId);
-      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * (1 + (Number(catalog?.wastePct) || 0) / 100) * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
+      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * quickFilmAllowanceFactor() * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
       if (line.unit === 'sqft') installerPay = qty * installerRateForQuickLine(null, line) * (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1);
     } else {
       // The same rates as orderAdditionalWorkPayoutForUser: a directory service
@@ -30646,7 +30658,7 @@ function projectQuickLineCatalog(serviceType, selectedCatalogId = '', offeringId
 function orderQuickLineMaterialCost(o) {
   return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
-    const sqftWithWaste = (Number(line.qty) || 0) * (1 + (Number(catalog?.wastePct) || 0) / 100);
+    const sqftWithWaste = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
     return sum + sqftWithWaste * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
   }, 0);
 }
