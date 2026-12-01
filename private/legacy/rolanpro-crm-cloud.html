@@ -2471,6 +2471,8 @@
   .rp-dirwin-pulse { animation: rpDirwinPulse 1.6s ease; }
   @keyframes rpDirwinPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); } 30% { box-shadow: 0 0 0 8px rgba(37,99,235,.35); } 70% { box-shadow: 0 0 0 8px rgba(37,99,235,.35); } }
   .rp-dirwin-body { display: flex; flex-direction: column; gap: .5rem; }
+  /* Owner, 2026-11-29: «смещение экрана» — rows of a long list were squeezed to a sliver; they keep their height and the body scrolls. */
+  .rp-dirwin-body > * { flex-shrink: 0; }
   .rp-dirwin-hint { margin: 0 0 .25rem; font-size: .85rem; color: #64748b; }
   .rp-dirwin-group { font-size: .7rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--dir-deep); margin-top: .4rem; }
   .rp-dirwin-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .7rem .85rem; border: 1px solid #dbe4ef; border-left: 4px solid var(--dir-color); border-radius: 4px; background: #fff; }
@@ -7888,10 +7890,66 @@
   .rpb-price { font: 700 16px var(--rp-font-body); color: var(--rp-charcoal); margin-top: 4px; }
   .rpb-price.empty { font-weight: 500; color: var(--rp-emerald); }
   .rpb-stock { font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .rpb-actions { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--rp-rule); }
+  .rpb-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-top: 1px solid var(--rp-rule); }
   .rpb-actions button { min-height: 44px; border: 0; background: transparent; font: 600 13px var(--rp-font-body); color: var(--rp-emerald); cursor: pointer; padding: 0 8px; }
   .rpb-actions button + button { border-left: 1px solid var(--rp-rule); }
   .rpb-actions button:hover { background: var(--rp-mint); }
+  .rpb-search-row { display: flex; gap: 8px; align-items: stretch; }
+  /* Owner, 2026-11-30: карточка ввода выполненного проекта — утверждённый лист (поля у каждой услуги). */
+  .hist-page { max-width: 760px; margin: 0 auto; }
+  .hist-card { display: grid; gap: 12px; }
+  .hist-kicker { font-size: 12px; color: #047857; }
+  .hist-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .hist-head h3 { font-size: 22px; font-weight: 800; margin: 0; }
+  .hist-total { width: 170px; }
+  .hist-total input { font-size: 18px; font-weight: 800; text-align: right; }
+  .hist-sec { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; background: #fff; display: grid; gap: 10px; }
+  .hist-sec h4 { font-size: 15px; font-weight: 800; display: flex; align-items: center; margin: 0; }
+  .hist-num { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: #e0f2fe; color: #0369a1; font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
+  .hist-f { display: grid; gap: 4px; font-size: 12px; color: #6b7280; min-width: 0; }
+  .hist-f input, .hist-f select { width: 100%; min-height: 38px; color: #111827; }
+  .hist-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .hist-svc { border: 1px solid #d1d5db; border-radius: 10px; padding: 10px; display: grid; gap: 10px; }
+  .hist-svc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .hist-svc-head b { font-size: 14px; }
+  .hist-pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #f3f4f6; color: #374151; }
+  .hist-pill.ok { background: #ecfdf5; color: #047857; }
+  .hist-pill.man { background: #fef3c7; color: #92400e; }
+  .hist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 13px; color: #111827; cursor: pointer; }
+  .hist-chip.on { background: #ecfdf5; border-color: #10b981; color: #065f46; font-weight: 700; }
+  .hist-use { font-size: 12px; color: #4b5563; }
+  .hist-use b { color: #111827; }
+  .hist-svc-foot { display: flex; justify-content: space-between; gap: 8px; }
+  .hist-link { background: none; border: 0; padding: 0; color: #0369a1; font-size: 13px; cursor: pointer; text-align: left; }
+  .hist-danger { color: #b91c1c; }
+  .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
+  .hist-distance { font-size: 12px; margin-top: -4px; }
+  .hist-ok { color: #047857; }
+  .hist-warn { color: #b45309; }
+  .hist-exp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 110px 24px; gap: 8px; align-items: end; }
+  .hist-empty { font-size: 13px; color: #6b7280; }
+  .hist-left { font-size: 13px; color: #047857; }
+  .hist-left.due { color: #b45309; font-weight: 700; }
+  .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hist-foot-actions { display: flex; gap: 8px; }
+  @media (max-width: 560px) {
+    .hist-exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .hist-total { width: 100%; }
+  }
+  .rpb-view { display: flex; flex: none; border: 1px solid rgba(247, 248, 249, .3); border-radius: 2px; overflow: hidden; }
+  .rpb-view button { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--rp-offwhite); font: 600 13px var(--rp-font-body); cursor: pointer; white-space: nowrap; }
+  .rpb-view button.on { background: var(--rp-offwhite); color: var(--rp-emerald-deep); }
+  .rpb-list { border: 1px solid var(--rp-rule); background: var(--rp-offwhite); }
+  .rpb-list-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 130px auto; gap: 10px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--rp-rule); }
+  .rpb-list-row:first-child { border-top: 0; }
+  .rpb-list-name b { font: 600 14px var(--rp-font-body); color: var(--rp-emerald-deep); display: block; overflow-wrap: anywhere; }
+  .rpb-list-name small, .rpb-list-price small { font-size: 12px; opacity: .7; }
+  .rpb-list-price { font: 700 14px var(--rp-font-body); }
+  .rpb-list-stock { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .rpb-list-actions { display: flex; gap: 4px; }
+  .rpb-list-actions button { min-height: 36px; min-width: 36px; padding: 0 10px; border: 1px solid var(--rp-rule); background: #fff; color: var(--rp-emerald); font: 600 13px var(--rp-font-body); border-radius: 2px; cursor: pointer; }
+  .rpb-list-actions button:hover { background: var(--rp-mint); }
   .rpb-empty { border: 1px solid var(--rp-rule); background: var(--rp-offwhite); padding: 32px 20px; text-align: center; font-size: 15px; }
   /* кнопка «Фото и цена» в строках списков */
   .rpb-chip { font: 600 13px var(--rp-font-body); min-height: 44px; padding: 4px 12px 4px 4px; display: inline-flex; align-items: center; gap: 10px; border: 1px solid var(--rp-rule); background: var(--rp-offwhite); color: var(--rp-emerald-deep); border-radius: 2px; cursor: pointer; white-space: nowrap; }
@@ -7922,8 +7980,9 @@
   @media (max-width: 640px) {
     .rpb-hero { padding: 16px; } .rpb-title { font-size: 22px; } .rpb-brands { padding: 8px 12px; }
     .rpb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .rpb-body { padding: 10px; } .rpb-actions { grid-template-columns: 1fr; } .rpb-actions button + button { border-left: 0; border-top: 1px solid var(--rp-rule); }
+    .rpb-body { padding: 10px; } .rpb-actions { grid-auto-flow: row; } .rpb-actions button + button { border-left: 0; border-top: 1px solid var(--rp-rule); }
     .rpb-modal-body { padding: 4px 14px 16px; } .rpb-price-row { flex-direction: column; }
+    .rpb-search-row { flex-direction: column; } .rpb-list-row { grid-template-columns: minmax(0, 1fr) auto; } .rpb-list-stock { grid-column: 1; } .rpb-list-actions { grid-column: 1 / -1; flex-wrap: wrap; }
   }
 </style>
 <style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.mb-1{margin-bottom:0.25rem}.mb-2{margin-bottom:0.5rem}.mb-3{margin-bottom:0.75rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.mt-3{margin-top:0.75rem}.mt-4{margin-top:1rem}.flex{display:flex}.grid{display:grid}.min-h-screen{min-height:100vh}.w-auto{width:auto}.w-full{width:100%}.max-w-md{max-width:28rem}.cursor-pointer{cursor:pointer}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.gap-2{gap:0.5rem}.overflow-hidden{overflow:hidden}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded-2xl{border-radius:6px}.rounded-lg{border-radius:4px}.border-t{border-top-width:1px}.bg-gray-50{--tw-bg-opacity:1;background-color:rgb(249 250 251 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.from-amber-400{--tw-gradient-from:#fbbf24 var(--tw-gradient-from-position);--tw-gradient-to:rgb(251 191 36 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-blue-500{--tw-gradient-from:#3b82f6 var(--tw-gradient-from-position);--tw-gradient-to:rgb(59 130 246 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-indigo-500{--tw-gradient-from:#6366f1 var(--tw-gradient-from-position);--tw-gradient-to:rgb(99 102 241 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-purple-500{--tw-gradient-from:#a855f7 var(--tw-gradient-from-position);--tw-gradient-to:rgb(168 85 247 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-amber-600{--tw-gradient-to:#d97706 var(--tw-gradient-to-position)}.to-blue-700{--tw-gradient-to:#1d4ed8 var(--tw-gradient-to-position)}.to-indigo-700{--tw-gradient-to:#4338ca var(--tw-gradient-to-position)}.to-purple-700{--tw-gradient-to:#7e22ce var(--tw-gradient-to-position)}.p-3{padding:0.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-semibold{font-weight:600}.tracking-tight{letter-spacing:-0.025em}.text-gray-500{--tw-text-opacity:1;color:rgb(107 114 128 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.opacity-80{opacity:0.8}.opacity-90{opacity:0.9}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.hover\:scale-105:hover{--tw-scale-x:1.05;--tw-scale-y:1.05;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}</style></head>
@@ -11487,7 +11546,7 @@ function filmPlanUsageByCatalog(o, plan = null) {
   (p.combinations || []).forEach(combo => {
     const catalogId = combo.catalogId || combo.items.find(x => x.catalogId)?.catalogId || '__no_catalog';
     if (!usage[catalogId]) {
-      usage[catalogId] = { catalogId, usefulSqft: 0, cutSqft: 0, actualFilmSqft: 0, consumedSqft: 0, materialConsumptionSqft: 0, allowanceSqft: 0, rollWasteSqft: 0, lengthM: 0, widths: {}, pieces: 0, cuts: [] };
+      usage[catalogId] = { catalogId, usefulSqft: 0, cutSqft: 0, actualFilmSqft: 0, consumedSqft: 0, materialConsumptionSqft: 0, allowanceSqft: 0, rollWasteSqft: 0, lengthM: 0, widths: {}, minWidths: {}, pieces: 0, cuts: [] };
     }
     const u = usage[catalogId];
     const consumedSqft = mm2_to_sqft(combo.cutLengthMm * combo.rollWidth);
@@ -11502,6 +11561,12 @@ function filmPlanUsageByCatalog(o, plan = null) {
     u.rollWasteSqft += Math.max(0, consumedSqft - cutSqft);
     u.lengthM += combo.cutLengthMm / 1000;
     u.widths[combo.rollWidth] = (u.widths[combo.rollWidth] || 0) + combo.cutLengthMm / 1000;
+    // Owner, 2026-11-29, Zakaz #900: «нужно пополнить, хотя нужного количества хватало на складе».
+    // The cut plan lays narrow pieces on a 72" roll when that wastes less; the stock check must know
+    // such a cut also fits a 60" roll, or a free 60" roll is ignored and the film looks short.
+    const used = Number(combo.usedWidthMm) || 0;
+    const minWidth = combo.rollWidth > 1524 && used > 0 && used <= 1524 + 12 ? 1524 : combo.rollWidth;
+    u.minWidths[minWidth] = (u.minWidths[minWidth] || 0) + combo.cutLengthMm / 1000;
     u.pieces += combo.items.length;
     u.cuts.push(combo);
   });
@@ -11521,7 +11586,9 @@ function filmPlanInventoryStatus(catalogId, usage) {
     roll: r,
     remainingM: Number(r.remainingLengthM) || 0,
   }));
-  const requirements = Object.entries(usage?.widths || {})
+  // Each cut asks for the narrowest roll it fits (see filmPlanUsageByCatalog): a cut planned on 72"
+  // that is only 60" wide may take a 60" roll. Hardest cuts are served first, from the narrowest fitting roll.
+  const requirements = Object.entries(usage?.minWidths && Object.keys(usage.minWidths).length ? usage.minWidths : (usage?.widths || {}))
     .map(([width, need]) => ({ width: Number(width), need: Number(need) || 0 }))
     .sort((a, b) => b.width - a.width);
   const shortages = requirements.map(req => {
@@ -16133,6 +16200,9 @@ function clientEmailAllowed(c) {
   return !!c?.email && c?.emailOptOut !== true;
 }
 function projectClientAutoNotificationsMuted(o) {
+  // Owner, 2026-11-29: «если делаем задним числом — уведомления точно не должны отправляться».
+  // A project entered after the fact is silent by default; the owner may still switch it on.
+  if (o?.quickEntry === true || o?.quickProjectImportedCompleted === true) return o.clientNotificationsMuted !== false;
   return o?.clientNotificationsMuted === true;
 }
 function projectClientAutoNotificationsAllowed(o) {
@@ -18190,6 +18260,21 @@ function removalPricePerSqft() {
   const price = Number(db.settings?.removalPricePerSqft);
   return price > 0 ? price : 2.5;
 }
+/**
+ * Owner, 2026-11-29, Zakaz #903: «поставил галочку удалить со всех окон — автоматически должна
+ * добавляться услуга удаление и метраж подтягиваться с размеров». The removal line takes the name
+ * and price of the removal service of the directory («Film Removal» in «Услуги и цены»), preferring
+ * the one of the windows' direction; its sq ft always comes from the ticked windows.
+ */
+function projectRemovalOffering(o) {
+  if (typeof serviceOfferingsAll !== 'function') return null;
+  const removal = /remov|снят|удален|демонтаж/i;
+  const list = serviceOfferingsAll().filter(offering => offering && offering.active !== false && (!offering.unit || offering.unit === 'sqft') && removal.test(`${offering.id || ''} ${offering.name || ''}`));
+  if (!list.length) return null;
+  const scopes = new Set(measureAllWindows(o).filter(({ win }) => windowRemovalRequired(win)).map(({ win }) => win.measureScope || orderMeasureScope(o)));
+  const typeOf = offering => (typeof offeringServiceType === 'function' ? offeringServiceType(offering) : offering.serviceType) || '';
+  return list.find(offering => scopes.has(typeOf(offering))) || list[0];
+}
 function syncOrderWindowRemovalService(o) {
   if (!o) return;
   o.extraServices = o.extraServices || [];
@@ -18199,15 +18284,31 @@ function syncOrderWindowRemovalService(o) {
     o.extraServices = o.extraServices.filter(service => service.autoWindowRemoval !== true);
     return;
   }
-  const unitPrice = Number(existing?.unitPrice) > 0 ? Number(existing.unitPrice) : removalPricePerSqft();
+  const offering = typeof projectRemovalOffering === 'function' ? projectRemovalOffering(o) : null;
+  const offeringPrice = Number(offering?.pricePerSqft) > 0 ? Number(offering.pricePerSqft) : 0;
+  // A price typed on the line stays; a line that only carried the old default follows the directory.
+  const keepTyped = Number(existing?.unitPrice) > 0 && (existing.removalPriceManual === true || (existing.removalOfferingId || '') === (offering?.id || ''));
+  const unitPrice = keepTyped ? Number(existing.unitPrice) : (offeringPrice || removalPricePerSqft());
   const line = existing || { id: 'auto_window_removal', type: 'removal', label: 'Снятие старой плёнки', cost: 0, autoWindowRemoval: true };
   line.qty = Number(area.toFixed(2));
   line.unit = 'sqft';
   line.unitPrice = unitPrice;
   line.price = Number((area * unitPrice).toFixed(2));
-  // Owner, 2026-11-13: «это услуга универсальная — спутник всех направлений»,
-  // not a solar service: it lives in «Общее по объекту».
-  line.serviceType = 'general_works';
+  if (offering) {
+    line.label = offering.name || line.label;
+    line.removalOfferingId = offering.id;
+    const type = typeof offeringServiceType === 'function' ? offeringServiceType(offering) : '';
+    line.serviceType = type || 'general_works';
+    // The same service picked by hand earlier waited for windows of its own and blocked the
+    // measurement («добавь размеры»): the automatic line now stands for it.
+    if ((o.offeringIds || []).includes(offering.id) && !measureAllWindows(o).some(({ win }) => win.offeringId === offering.id) && typeof projectForgetOffering === 'function') {
+      projectForgetOffering(o, offering.id);
+    }
+  } else {
+    // Owner, 2026-11-13: «это услуга универсальная — спутник всех направлений»,
+    // not a solar service: it lives in «Общее по объекту».
+    line.serviceType = 'general_works';
+  }
   if (!existing) o.extraServices.push(line);
 }
 // Legacy m² helpers (kept for compatibility)
@@ -18607,6 +18708,9 @@ function projectProductionFingerprint(o) {
 }
 function invalidateProjectEstimate(o, reason = '') {
   if (!o) return;
+  // Owner, 2026-11-30: a finished or after-the-fact project has no funnel — editing its facts does
+  // not reopen the calculation, the production check or the KP.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o)) return;
   const priceUnchanged = !!o.projectEstimateApprovedAt && !!o.projectEstimateFingerprint && o.projectEstimateFingerprint === projectEstimatePriceFingerprint(o);
   const cutUnchanged = !!o.productionReadyAt && !!o.productionFingerprint && o.productionFingerprint === projectProductionFingerprint(o);
   if (!cutUnchanged) {
@@ -18954,9 +19058,15 @@ function orderDebt(o) {
   if (o.paid == null) return 0;
   return Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
 }
+let wizCleanupRunning = false;
 function save() {
   if (db?.purchaseRequests && db?.vendors && db?.settings?.catalog) ensureAutoDraftPurchaseRequests();
   projectMonthRevenueCache = null;
+  // Owner, 2026-11-29: an imported TintWiz project drops its placeholder line once it has real services.
+  if (!wizCleanupRunning && typeof wizImportCleanupAll === 'function') {
+    wizCleanupRunning = true;
+    try { if (wizImportCleanupAll()) projectMonthRevenueCache = null; } catch (error) { console.warn('[wiz cleanup]', error); } finally { wizCleanupRunning = false; }
+  }
   // Owner, 2026-10-25: salaries live in the employee; fixed costs mirror them.
   if (typeof syncTeamSalaryPlans === 'function') syncTeamSalaryPlans();
   localStorage.setItem('rolanpro_crm', JSON.stringify(db));
@@ -19280,7 +19390,7 @@ function orderMeasurementCompletionIssues(o, { film = true } = {}) {
   )));
   if (missingScopes.length) issues.push('Добавьте размеры для каждой услуги: ' + missingScopes.map(key => measureScopeInfo(key).short).join(', '));
   const missingOfferings = projectSelectedSizedOfferings(o).filter(offering => !windows.some(({ win }) => win.offeringId === offering.id && windowActualAreaSqft(win) > 0));
-  if (missingOfferings.length) issues.push('Добавьте размеры для выбранных услуг: ' + missingOfferings.map(offering => offering.name).join(', '));
+  if (missingOfferings.length) issues.push('Добавьте размеры для выбранных услуг или уберите лишнюю кнопкой ✕ рядом с ней: ' + missingOfferings.map(offering => offering.name).join(', '));
   if (windows.some(({ win }) => windowActualAreaSqft(win) <= 0)) issues.push('заполните размеры и количество для всех окон');
   const typical = windows.filter(({ win }) => !windowSizeEntered(win));
   if (typical.length) issues.push(`внесите ширину и высоту: ${typical.slice(0, 4).map(({ room, win }) => `${room.name || 'Помещение'} · ${win.name || 'Окно'}`).join(', ')}${typical.length > 4 ? ` и ещё ${typical.length - 4}` : ''}`);
@@ -19891,6 +20001,7 @@ async function clientVisitLink(orderId) {
 async function notifyClientEventScheduled(orderId, type) {
   if (typeof crmImportMode === 'function' && crmImportMode()) return;
   const o = getOrder(orderId);
+  if (!projectClientAutoNotificationsAllowed(o)) return;
   const c = getClient(o?.clientId);
   const info = orderEventInfo(type);
   if (!o || !c || !info.field || !o[info.field]) return;
@@ -19967,6 +20078,10 @@ function projectProposalNextAction(o) {
     : { icon: '📄', title: 'Сформировать КП', sub: 'Расчёт подтверждён — можно подготовить предложение клиенту.', variant: 'primary', onclick: `openProposalWizard('${o.id}')` };
 }
 function orderPrimaryNextAction(o) {
+  // Owner, 2026-11-29: «ввожу задним числом проект — система снова предлагает КП и отправить
+  // клиенту; мы клиенту отправляем повторно, этого не должно быть». A project entered after the
+  // fact skips the sales steps: the next step is to finish entering it and close it.
+  if (o?.quickEntry === true && o.quickProjectImportedCompleted !== true && !CLOSED_PROJECT_STATUSES.includes(o.status)) return { icon: '🗂', title: 'Проект задним числом: дозаполнить и закрыть', sub: 'КП и сообщения клиенту не нужны — клиент уже работал с нами. Внесите услуги, даты, оплату и закройте как выполненный.', variant: 'primary', onclick: `openQuickProjectEntry('${o.id}')` };
   if (currentUser()?.role === 'measurer' && o.measurerId === currentUser()?.id) return measurerOrderPrimaryAction(o);
   if (orderUserCanResolveClientRequests(o) && pendingClientRequests(o).length) {
     return { icon: '⚠️', title: 'Ответить на запрос клиента', sub: 'Клиент просит перенос или отмену. Сначала обработайте это, потом двигайте заказ дальше.', variant: 'warning', onclick: `if (!projectCardOpenWorkspace('request')) document.getElementById('client-requests-${o.id}')?.scrollIntoView({behavior:'smooth',block:'center'})` };
@@ -25850,6 +25965,7 @@ function renderSettings() {
       <div class="p-3 rounded-lg bg-blue-50 border border-blue-100 mb-3 text-sm">Оклады, комиссия менеджера и рекламный процент находятся в разделе <button class="text-blue-700 font-bold underline" onclick="openSettingsSection('company-costs')">Постоянные расходы и безубыточность</button>.</div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div><label>${T('gasPerKm')}</label><input type="number" step="0.1" value="${s.pricingDefaults.gasPerKm}" onchange="db.settings.pricingDefaults.gasPerKm=parseFloat(this.value)||0; save();"></div>
+        <div><label>Запас плёнки без размеров, %</label><input type="number" step="1" min="0" value="${s.pricingDefaults.quickFilmAllowancePct ?? 25}" onchange="db.settings.pricingDefaults.quickFilmAllowancePct=Math.max(0,parseFloat(this.value)||0); save();" title="Услуга без размеров: метраж вручную, плёнка списывается с этим запасом (300 sq ft + 25% = 375)"></div>
         <div><label>${T('consumablesPerSqft')}</label><input type="number" step="0.05" value="${s.pricingDefaults.consumablesPerSqft}" onchange="db.settings.pricingDefaults.consumablesPerSqft=parseFloat(this.value)||0; save();"></div>
         <div><label>${T('helperPerJob')}</label><input type="number" step="5" value="${s.pricingDefaults.helperPerJob}" onchange="db.settings.pricingDefaults.helperPerJob=parseFloat(this.value)||0; save();"></div>
       </div>
@@ -27480,11 +27596,17 @@ function projectQuickSqft(o) {
   return projectQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
 }
 
+/** Owner, 2026-11-30: a service with no sizes writes off its film with a margin — 300 sq ft → 375
+ *  at the default 25%. Set in «Ставки и расходы»; with sizes the cut plan counts exactly. */
+function quickFilmAllowanceFactor() {
+  const pct = Number(db?.settings?.pricingDefaults?.quickFilmAllowancePct);
+  return 1 + (Number.isFinite(pct) && pct >= 0 ? pct : 25) / 100;
+}
 function projectQuickRequiredSqftByCatalog(o, lines = projectQuickLines(o)) {
   return lines.reduce((demand, line) => {
     if (!line.catalogId) return demand;
     const catalog = getCatalogItem(line.catalogId);
-    const requiredSqft = (Number(line.qty) || 0) * (1 + (Number(catalog?.wastePct) || 0) / 100);
+    const requiredSqft = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
     demand[line.catalogId] = (demand[line.catalogId] || 0) + requiredSqft;
     return demand;
   }, {});
@@ -29291,7 +29413,7 @@ function projectLines(o) {
     let installerPay = 0;
     if (kind === 'quick') {
       const catalog = getCatalogItem(line.catalogId);
-      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * (1 + (Number(catalog?.wastePct) || 0) / 100) * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
+      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * quickFilmAllowanceFactor() * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
       if (line.unit === 'sqft') installerPay = qty * installerRateForQuickLine(null, line) * (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1);
     } else {
       // The same rates as orderAdditionalWorkPayoutForUser: a directory service
@@ -29679,6 +29801,25 @@ function measureScopeRemovable(o, scopeKey) {
   return !projectDirectionsInUse(o).has(key);
 }
 /** «✕» on an empty service tab of the measurement: the direction leaves the project. */
+/** Owner, 2026-11-29: «случайно добавил Frost… окна для неё нет, система блокирует — добавь размеры,
+ *  и нет возможности удалить». A service of the project that no window carries yet is removed with ✕
+ *  right in the measurement — whoever measures can do it; a service with windows stays. */
+function managerOfferingWindowCount(o, offeringId) {
+  return measureAllWindows(o).filter(({ win }) => win.offeringId === offeringId).length;
+}
+function managerRemoveOffering(oid, offeringId) {
+  const o = getOrder(oid);
+  if (!o || !offeringId) return;
+  if (typeof projectEditLocked === 'function' && projectEditLocked(o)) return alert('Проект закрыт для изменений.');
+  const offering = serviceOffering(offeringId);
+  if (managerOfferingWindowCount(o, offeringId)) return alert(`У услуги «${offering?.name || 'услуга'}» есть окна. Сначала смените услугу у этих окон или удалите их.`);
+  projectForgetOffering(o, offeringId);
+  if (state._managerOfferingByOrder?.[oid] === offeringId) delete state._managerOfferingByOrder[oid];
+  if (typeof projectEstimateMarkChanged === 'function') projectEstimateMarkChanged(o, `Убрана услуга «${offering?.name || 'услуга'}»`);
+  save();
+  if (typeof refreshManagerMeasureModal === 'function' && document.querySelector('.manager-measure-services')) refreshManagerMeasureModal(oid);
+  else { preservePositionForNextRender(); render(); }
+}
 function managerRemoveMeasureScope(oid, scopeKey) {
   const o = getOrder(oid);
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
@@ -30517,7 +30658,7 @@ function projectQuickLineCatalog(serviceType, selectedCatalogId = '', offeringId
 function orderQuickLineMaterialCost(o) {
   return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
-    const sqftWithWaste = (Number(line.qty) || 0) * (1 + (Number(catalog?.wastePct) || 0) / 100);
+    const sqftWithWaste = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
     return sum + sqftWithWaste * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
   }, 0);
 }
@@ -30577,7 +30718,7 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
 function refreshProjectQuickLineEditor(oid) {
   const o = getOrder(oid);
   if (!o) return;
-  if (o.quickEntry) { refreshQuickProjectEntry(oid); return; }
+  if (o.quickEntry || document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) { refreshQuickProjectEntry(oid); return; }
   if (state._directionWindow?.oid === oid) {
     openProjectDirectionWindow(oid, state._directionWindow.key, state._directionWindow.step || 'services');
     return;
@@ -31452,6 +31593,9 @@ function quickProjectUpdateHeader(oid, field, value) {
 }
 
 function renderQuickProjectEntry(o) {
+  // Owner, 2026-11-30: one simple entry card for finished / after-the-fact projects; the long
+  // transfer form stays only for closing a draft with its payment.
+  if (!state.historyLegacyForm && typeof renderHistoryEntryCard === 'function') return renderHistoryEntryCard(o);
   const quickLines = projectHistoricalEntryLines(o);
   const availableInstallers = usersByRole('installer');
   const availableSupplies = ensureSupplies();
@@ -31575,9 +31719,10 @@ function refreshProjectEstimateWorkspace(oid) {
   refreshProjectWorkspaceBody(oid, 'project-estimate', renderProjectEstimateWorkspace, openProjectEstimateWorkspace);
 }
 
-function openQuickProjectEntry(oid) {
+function openQuickProjectEntry(oid, legacyForm = false) {
   const o = getOrder(oid);
   if (!o) return;
+  state.historyLegacyForm = legacyForm === true;
   if (!orderUserCanSeeMoney(o, currentUser())) { alert('Перенос проекта доступен только владельцу и назначенному менеджеру.'); return; }
   state.modal = `
     <div class="modal-backdrop order-workspace-backdrop" onclick="if(event.target===this) closeModal()">
@@ -32051,6 +32196,15 @@ function renderOrderDetails(id) {
         <button class="btn-ghost" onclick="logout()">Войти другим сотрудником</button>
       </div>
     </div>`;
+  }
+  // Owner, 2026-11-30: a finished, imported or after-the-fact project opens its one entry card —
+  // no funnel stages. «Полная карточка» in its footer opens the old card when really needed.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && historyCardEditable(o) && !state.historyFullCard?.[o.id]) {
+    try {
+      return `<div class="order-workspace-modal-body hist-page" data-workspace="quick-project">${renderQuickProjectEntry(o)}</div>`;
+    } catch (error) {
+      console.error('[history card]', error); // the full card still opens
+    }
   }
   // Owner, 2026-11-22: a closed project is read-only for a manager until the owner approves his request.
   const editLocked = typeof projectEditLocked === 'function' && projectEditLocked(o, u);
@@ -33557,7 +33711,7 @@ function renderManagerMeasureModal(oid) {
         </div>
         </details>
         <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${item.icon} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
-        ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''}</button>`; }).join('')}</div>` : ''}
+        ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
         ${managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
@@ -34547,7 +34701,10 @@ function openProjectProductionWorkspace(oid) {
     const catalog = catalogId === '__no_catalog' ? null : getCatalogItem(catalogId);
     const stock = catalog ? filmPlanInventoryStatus(catalogId, material) : null;
     const request = catalog && !stock?.enough ? activeProjectFilmPurchaseRequest(o.id, catalogId) : null;
-    const state_ = stock?.enough ? 'склад OK' : request ? `под заказ · заявка ${academyEsc(request.number || '')}` : 'нужно пополнить';
+    // Owner, 2026-11-29: «не понимаю логику» — say which roll width is missing, not just «пополнить».
+    const inch = mm => `${Math.round(Number(mm) / 25.4)}″`;
+    const why = !stock?.enough && stock?.shortages?.length ? ` · не хватает: ${stock.shortages.map(x => `рулон ${inch(x.width)} — нужно ${x.need.toFixed(1)} м, есть ${x.available.toFixed(1)} м`).join('; ')}` : '';
+    const state_ = stock?.enough ? 'склад OK' : `${request ? `под заказ · заявка ${academyEsc(request.number || '')}` : 'нужно пополнить'}${why}`;
     const action = catalog && !stock?.enough && !request ? ` <button type="button" class="btn-primary text-xs" onclick="projectOrderShortFilm('${o.id}','${catalogId}')">Заказать плёнку под проект</button>` : '';
     return `<div class="order-clean-list-row"><span>${academyEsc(catalog ? catalogLabel(catalog) : 'Плёнка не выбрана')}</span><b class="${stock?.enough ? 'text-emerald-700' : request ? 'text-amber-700' : 'text-red-600'}">${material.consumedSqft.toFixed(1)} sqft · ${state_}</b>${action}</div>`;
   }).join('');
@@ -44711,20 +44868,46 @@ function renderFilmCategoryModels(category) {
         <div class="rpb-price ${price ? '' : 'empty'}">${price || 'Цена не указана'}</div>
         <div class="rpb-stock">${rpStockBadge(length <= 0 ? 'out' : low ? 'low' : 'ok')}<span>${rolls.length ? `${length.toFixed(1)} м · рулонов ${rolls.length}` : 'на складе нет'}</span></div>
       </div>
-      <div class="rpb-actions"><button type="button" ${card ? `onclick="openFilmCardModal('${jsQuote(item.id)}')"` : 'disabled'}>Фото и цена</button><button type="button" onclick="openFilmWarehouseModel('${item.id}')">Рулоны →</button></div>
+      <div class="rpb-actions"><button type="button" ${card ? `onclick="openFilmCardModal('${jsQuote(item.id)}')"` : 'disabled'}>Фото и цена</button><button type="button" data-film-edit onclick="openCatalogSpecModal('${jsQuote(item.id)}')">✎ Изменить</button><button type="button" onclick="openFilmWarehouseModel('${item.id}')">Рулоны →</button></div>
     </div>`;
   };
+  // Owner, 2026-11-28: «в виде карточки — красиво, но добавь в виде списка режим на всякий
+  // случай для компактности». The choice stays in this browser.
+  const view = filmModelsView();
+  const listRows = list => `<div class="rpb-list" data-film-list>${list.map(item => {
+    const rolls = filmWarehouseRolls(item.id);
+    const length = rolls.reduce((sum, roll) => sum + Number(roll.remainingLengthM || 0), 0);
+    const name = [item.brand && !/rolan\s*pro/i.test(item.brand) ? item.brand : '', item.model].filter(Boolean).join(' · ');
+    const spec = catalogSpecLabel(item);
+    const price = Number(item.retailPerSqft) > 0 ? `$${Number(item.retailPerSqft).toFixed(2)}` : '—';
+    return `<div class="rpb-list-row" data-film-row="${esc(item.id)}">
+      <div class="rpb-list-name"><b>${esc(name)}</b>${spec && !/нет данных/.test(spec) ? `<small>${spec}</small>` : item.composition ? `<small>${esc(item.composition)}</small>` : ''}</div>
+      <div class="rpb-list-price">${price}<small>/ sq ft</small></div>
+      <div class="rpb-list-stock">${rpStockBadge(length <= 0 ? 'out' : length <= reorderBelow ? 'low' : 'ok')}<span>${rolls.length ? `${length.toFixed(1)} м · ${rolls.length}` : 'нет'}</span></div>
+      <div class="rpb-list-actions"><button type="button" onclick="openCatalogSpecModal('${jsQuote(item.id)}')">✎</button>${card ? `<button type="button" onclick="openFilmCardModal('${jsQuote(item.id)}')">Фото</button>` : ''}<button type="button" onclick="openAddRollModal('${jsQuote(item.id)}')">+ Рулон</button><button type="button" onclick="openFilmWarehouseModel('${item.id}')">→</button></div>
+    </div>`;
+  }).join('')}</div>`;
   return `<div class="rpb mb-4">
     <div class="rpb-hero">
       <div class="rpb-hero-top">
         <div><div class="rpb-eyebrow">Склад · плёнка</div><h3 class="rpb-title">${esc(catLabel(category))}</h3><div class="rpb-sub">Нажмите на фото модели, чтобы добавить снимок, карточку и цену. «Рулоны» — остатки, приход и списание.</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="rpb-btn ghost" onclick="state.inventoryFilmCategory=null;state.inventoryFilmModel=null;state.inventoryFilmQuery='';render();">← Категории</button>${blank.length ? `<button type="button" class="rpb-btn ghost" onclick="removeBlankCatalogItems()">Удалить пустые · ${blank.length}</button>` : ''}<button type="button" class="rpb-btn" onclick="addCatalogItem(null,'${category}')">+ Добавить модель</button></div>
       </div>
-      <input class="rpb-search" id="film-category-search" value="${esc(state.inventoryFilmQuery || '')}" placeholder="Найти бренд или модель" oninput="state.inventoryFilmQuery=this.value;render();">
+      <div class="rpb-search-row"><input class="rpb-search" id="film-category-search" value="${esc(state.inventoryFilmQuery || '')}" placeholder="Найти бренд или модель" oninput="state.inventoryFilmQuery=this.value;render();"><div class="rpb-view" data-film-view-toggle><button type="button" class="${view === 'cards' ? 'on' : ''}" aria-pressed="${view === 'cards'}" onclick="setFilmModelsView('cards')">▦ Карточки</button><button type="button" class="${view === 'list' ? 'on' : ''}" aria-pressed="${view === 'list'}" onclick="setFilmModelsView('list')">☰ Список</button></div></div>
     </div>
     ${hasBrands && !query ? `<div class="rpb-brands" data-film-category-brands>${filmBrandChipsHtml(all, brand, 'setInventoryFilmBrand')}</div>` : ''}
-    ${items.length ? lines.map(line => `<div class="rpb-line"><h4>${esc(line.title)}</h4><span>${line.items.length} ${line.items.length === 1 ? 'модель' : 'мод.'}</span></div><div class="rpb-grid">${line.items.map(cell).join('')}</div>`).join('') : `<div class="rpb-empty" style="margin-top:12px">В этой категории модели не найдены.</div>`}
+    ${items.length ? lines.map(line => `<div class="rpb-line"><h4>${esc(line.title)}</h4><span>${line.items.length} ${line.items.length === 1 ? 'модель' : 'мод.'}</span></div>${view === 'list' ? listRows(line.items) : `<div class="rpb-grid">${line.items.map(cell).join('')}</div>`}`).join('') : `<div class="rpb-empty" style="margin-top:12px">В этой категории модели не найдены.</div>`}
   </div>`;
+}
+function filmModelsView() {
+  if (state.filmModelsView) return state.filmModelsView;
+  try { const saved = localStorage.getItem('rp.filmModelsView'); if (saved === 'list' || saved === 'cards') return (state.filmModelsView = saved); } catch (e) {}
+  return 'cards';
+}
+function setFilmModelsView(view) {
+  state.filmModelsView = view === 'list' ? 'list' : 'cards';
+  try { localStorage.setItem('rp.filmModelsView', state.filmModelsView); } catch (e) {}
+  render();
 }
 // Знак бренда: три одинаковых контура со сдвигом — стопка прозрачных плоскостей (плёнка слоями).
 const RPB_STACK_SVG = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M6 20 24 10l18 10-18 10z"/><path d="M6 26 24 16l18 10-18 10z"/><path d="M6 32 24 22l18 10-18 10z"/></svg>';
@@ -44918,18 +45101,34 @@ function catalogSpecLabel(c) {
 function openCatalogSpecModal(catalogId) {
   const c = (db.settings.catalog || []).find(x => x.id === catalogId);
   if (!c) return;
+  // Owner, 2026-11-28: «плёнку нельзя отредактировать — добавить характеристики и так далее».
+  // One window edits the whole model card: name, brand, code, line, composition, roll widths,
+  // the manufacturer's numbers and a free description. Purchase price, installer rate and waste
+  // stay out of it (they come from the receipt, the direction and the cut plan).
+  const esc = academyEsc;
+  const widths = Array.isArray(c.rollWidthsIn) ? c.rollWidthsIn.map(Number) : [];
+  const choices = typeof FILM_ROLL_WIDTH_CHOICES_IN !== 'undefined' ? FILM_ROLL_WIDTH_CHOICES_IN : [];
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal p-6" style="max-width:32rem;">
-      <h3 class="font-semibold text-lg mb-1">${academyEsc(c.brand)} — ${academyEsc(c.model)}</h3>
-      <p class="text-xs text-gray-500 mb-4">Характеристики из паспорта производителя. Пустые поля в предложении клиенту не показываются.</p>
+    <div class="modal-content workspace-modal p-6" style="max-width:40rem;" data-catalog-edit="${esc(c.id)}">
+      <h3 class="font-semibold text-lg mb-1">Изменить модель плёнки</h3>
+      <p class="text-xs text-gray-500 mb-4">Пустые поля в предложении клиенту не показываются. Закупка, ставка монтажнику и отход сюда не вносятся.</p>
       <div class="grid grid-cols-2 gap-3">
+        <div class="col-span-2"><label class="text-xs">Название плёнки *</label><input id="cs-name" value="${esc(c.model || c.fullName || '')}"></div>
+        <div><label class="text-xs">Бренд</label><input id="cs-brand" value="${esc(c.brand || '')}"></div>
+        <div><label class="text-xs">Код / короткое имя</label><input id="cs-code" value="${esc(c.modelCode || c.shortName || c.sku || '')}"></div>
+        <div><label class="text-xs">Линейка (группа в каталоге)</label><input id="cs-line" value="${esc(c.productName && c.productName !== c.model ? c.productName : '')}" placeholder="например, Grand Span"></div>
+        <div><label class="text-xs">Состав / покрытие</label><input id="cs-composition" value="${esc(c.composition || '')}" placeholder="керамика, металл…"></div>
         <div><label class="text-xs">Светопропускание VLT, %</label><input id="cs-vlt" type="number" step="0.1" value="${c.vlt ?? ''}"></div>
         <div><label class="text-xs">Отражение энергии TSER, %</label><input id="cs-tser" type="number" step="0.1" value="${c.tser ?? ''}"></div>
         <div><label class="text-xs">Блокировка UV, %</label><input id="cs-uv" type="number" step="0.1" value="${c.uvBlock ?? ''}"></div>
         <div><label class="text-xs">Блокировка ИК, %</label><input id="cs-ir" type="number" step="0.1" value="${c.irBlock ?? ''}"></div>
+        <div><label class="text-xs">Отражение света снаружи, %</label><input id="cs-vlr" type="number" step="0.1" value="${c.vlrExt ?? ''}"></div>
+        <div><label class="text-xs">Коэффициент SHGC</label><input id="cs-shgc" type="number" step="0.01" value="${c.shgc ?? ''}"></div>
         <div><label class="text-xs">Толщина, mil</label><input id="cs-thick" type="number" step="0.1" value="${c.thickness ?? ''}"></div>
-        <div><label class="text-xs">Гарантия</label><input id="cs-warranty" value="${academyEsc(c.warranty || '')}" placeholder="10 лет"></div>
+        <div><label class="text-xs">Гарантия</label><input id="cs-warranty" value="${esc(c.warranty || '')}" placeholder="10 лет"></div>
+        ${choices.length ? `<div class="col-span-2"><label class="text-xs">Ширины рулона у модели</label><div class="catalog-roll-widths mt-1">${choices.map(w => `<label class="${widths.includes(w) ? 'on' : ''}"><input type="checkbox" data-cs-roll-width="${w}" ${widths.includes(w) ? 'checked' : ''} onchange="this.parentElement.classList.toggle('on',this.checked)"> ${w}″</label>`).join('')}</div></div>` : ''}
+        <div class="col-span-2"><label class="text-xs">Описание для клиента</label><textarea id="cs-description" rows="3" placeholder="Чем хороша, где ставить, особенности">${esc(c.description || '')}</textarea></div>
       </div>
       <div class="flex gap-2 mt-5">
         <button class="btn-primary flex-1" onclick="saveCatalogSpec('${c.id}')">Сохранить</button>
@@ -44943,18 +45142,36 @@ function openCatalogSpecModal(catalogId) {
 function saveCatalogSpec(catalogId) {
   const c = (db.settings.catalog || []).find(x => x.id === catalogId);
   if (!c) return;
+  const text = id => (document.getElementById(id)?.value || '').trim();
   const num = (id) => {
-    const raw = (document.getElementById(id)?.value || '').trim();
+    const raw = text(id).replace(',', '.');
     if (raw === '') return null;
     const value = parseFloat(raw);
     return Number.isFinite(value) ? value : null;
   };
+  if (document.getElementById('cs-name')) {
+    const name = text('cs-name');
+    if (!name) { alert('Укажите название плёнки.'); return; }
+    const renamed = name !== c.model;
+    c.model = name;
+    if (renamed || !c.fullName) c.fullName = name;
+    c.brand = text('cs-brand') || c.brand || 'Rolan PRO';
+    const code = text('cs-code');
+    c.modelCode = code; c.shortName = code; c.sku = code;
+    c.productName = text('cs-line') || name;
+    c.composition = text('cs-composition');
+    c.vlrExt = num('cs-vlr');
+    c.shgc = num('cs-shgc');
+    c.description = text('cs-description');
+    const boxes = [...document.querySelectorAll('input[data-cs-roll-width]')];
+    if (boxes.length) c.rollWidthsIn = boxes.filter(el => el.checked).map(el => Number(el.getAttribute('data-cs-roll-width'))).filter(w => w > 0);
+  }
   c.vlt = num('cs-vlt');
   c.tser = num('cs-tser');
   c.uvBlock = num('cs-uv');
   c.irBlock = num('cs-ir');
   c.thickness = num('cs-thick');
-  c.warranty = (document.getElementById('cs-warranty')?.value || '').trim() || null;
+  c.warranty = text('cs-warranty') || null;
   save();
   closeModal();
   render();
