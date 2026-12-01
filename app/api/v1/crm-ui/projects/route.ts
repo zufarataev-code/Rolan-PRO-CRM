@@ -5,5 +5,6 @@ import { crmShellResponse } from "@/features/crm-shell/server";
 export const dynamic = "force-dynamic";
 
 export function GET(request: NextRequest) {
-  return crmShellResponse(request, { model: "projects" });
+  const month = request.nextUrl.searchParams.get("month") ?? "";
+  return crmShellResponse(request, { model: "projects", month });
 }

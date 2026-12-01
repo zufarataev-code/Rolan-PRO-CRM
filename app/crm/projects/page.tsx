@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils";
 
 type Column = CrmProjectsBoard["columns"][number];
 
+const projectMonthFormat = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
+
 function ColumnHead({ column }: { column: Column }) {
   return (
     <div className="flex items-center gap-2 px-1 pb-2">
@@ -96,7 +98,9 @@ function ProjectList({ columns, canArchive, onArchive }: { columns: Column[]; ca
 }
 
 export default function CrmProjectsPage() {
-  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>("/api/v1/crm-ui/projects");
+  const [month, setMonth] = useState("");
+  const projectsPath = month ? `/api/v1/crm-ui/projects?month=${encodeURIComponent(month)}` : "/api/v1/crm-ui/projects";
+  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>(projectsPath);
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
@@ -195,17 +199,26 @@ export default function CrmProjectsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <label className="bg-card focus-within:ring-ring/40 mb-3 flex h-10 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
-            <SearchIcon className="text-muted-foreground size-4 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Клиент, номер или адрес"
-              aria-label="Поиск проекта"
-              className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <label className="bg-card focus-within:ring-ring/40 flex h-10 min-w-0 grow items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] sm:max-w-sm">
+              <SearchIcon className="text-muted-foreground size-4 shrink-0" />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Клиент, номер или адрес"
+                aria-label="Поиск проекта"
+                className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
+              />
+            </label>
+            <label className="bg-card flex h-10 items-center gap-2 rounded-lg border px-3 text-sm">
+              <span className="text-muted-foreground">Месяц создания</span>
+              <select value={month} disabled={loading} onChange={(event) => setMonth(event.target.value)} className="min-w-0 bg-transparent">
+                <option value="">Все месяцы</option>
+                {data.months.map((value) => <option key={value} value={value}>{projectMonthFormat.format(new Date(`${value}-01T00:00:00Z`))}</option>)}
+              </select>
+            </label>
+          </div>
 
           {view === "list" ? <ProjectList columns={columns} canArchive={canArchive} onArchive={setArchiving} /> : null}
 

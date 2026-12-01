@@ -125,18 +125,22 @@ function crmShellOverview(user) {
 }
 
 /** Projects funnel: the CRM kanban's own columns and statuses. */
-function crmShellProjects(user) {
-  const orders = crmShellOrders(user);
+function crmShellProjects(user, requestedMonth) {
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth || '') ? requestedMonth : '';
+  const dated = crmShellOrders(user).map(order => ({ order, month: ordersCreatedDay(order).slice(0, 7) }));
+  const months = [...new Set(dated.map(item => item.month).filter(Boolean))].sort().reverse();
+  const orders = (month ? dated.filter(item => item.month === month) : dated).map(item => item.order);
   const recent = order => new Date(order.paidAt || order.actSignedAt || order.installationAt || order.createdAt || 0).getTime() || 0;
   const columns = ORDER_KANBAN_FUNNEL.map(stage => {
     const items = orders.filter(order => stage.statuses.includes(order.status));
     const closed = stage.id === 'done';
-    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)).slice(0, 12) : items;
+    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : items;
+    const cards = closed && !month ? shown.slice(0, 12) : shown;
     return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
       sum: items.reduce((sum, order) => sum + (Number(orderKanbanRevenue(order)) || 0), 0),
-      hidden: items.length - shown.length, cards: shown.map(crmShellCard) };
+      hidden: items.length - cards.length, cards: cards.map(crmShellCard) };
   });
-  return { user: crmShellUser(user), columns };
+  return { user: crmShellUser(user), months, columns };
 }
 
 /** One project: the working card's stages, next step, services and the tour data. */
@@ -340,7 +344,7 @@ function crmShellRun(input) {
   // Consultations booked from leads live in the database, not in the workspace.
   if (Array.isArray(consultations)) canonicalConsultations = consultations;
   if (request.model === 'overview') return JSON.stringify(crmShellOverview(user));
-  if (request.model === 'projects') return JSON.stringify(crmShellProjects(user));
+  if (request.model === 'projects') return JSON.stringify(crmShellProjects(user, request.month));
   if (request.model === 'project') return JSON.stringify(crmShellProject(user, String(request.projectId || '')));
   if (request.model === 'leadLinks') return JSON.stringify(crmShellLeadLinks(user));
   if (request.model === 'calendar') return JSON.stringify(crmShellCalendar(user, request.from, request.to));
