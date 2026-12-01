@@ -77,3 +77,72 @@
     transition: none !important;
   }
 }
+
+/* Главная по брендбуку ROLAN PRO 2026 (Owner, 2026-11-30): фото, модульная сетка тонких линий,
+   нумерованные разделы, три плоскости, «оконные» панели; живая анимация цифр и графиков.
+   Оболочка CRM (меню, шапка) остаётся прежней. */
+@font-face { font-family: "Unbounded"; src: url("/brand/fonts/Unbounded-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Wix Madefor Display"; src: url("/brand/fonts/WixMadeforDisplay-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Wix Madefor Display"; src: url("/brand/fonts/WixMadeforDisplay-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+.rp-home { --h-em: #004d4f; --h-emd: #002e32; --h-mint: #7ba590; --h-off: #eff8f8; --h-ink: #3e3e3f; --h-rule: rgba(0, 46, 50, .18);
+  font-family: "Wix Madefor Display", var(--font-sans); color: var(--h-ink); background: #fff; border: 1px solid var(--h-rule); }
+.rp-home .h-u { font-family: "Unbounded", var(--font-sans); font-weight: 500; text-transform: uppercase; letter-spacing: .01em; }
+.rp-home .h-num { font-family: "Unbounded", var(--font-sans); font-weight: 500; color: var(--h-emd); font-variant-numeric: tabular-nums; }
+.rp-home .h-lab { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--h-mint); }
+.rp-home .h-rule { border-color: var(--h-rule); }
+.rp-home .h-hero { position: relative; min-height: 300px; background: #0b3a39 url("/brand/home-cover.jpg") center 35% / cover; overflow: hidden; }
+.rp-home .h-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,46,50,.62) 0%, rgba(0,46,50,.2) 50%, rgba(0,46,50,0) 75%); }
+.rp-home .h-hero > * { position: relative; z-index: 1; }
+.rp-home .h-sec { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); border-top: 1px solid var(--h-rule); }
+.rp-home .h-sec > .h-head { padding: 28px 28px; border-right: 1px solid var(--h-rule); }
+.rp-home .h-sec h2 { margin: 0; font-size: 24px; line-height: 1.05; color: var(--h-ink); display: flex; gap: 12px; }
+.rp-home .h-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rp-home .h-cells > * { padding: 24px 22px; border-right: 1px solid var(--h-rule); min-width: 0; }
+.rp-home .h-cells > *:last-child { border-right: 0; }
+.rp-home .h-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--h-rule); }
+.rp-home .h-row:last-child { border-bottom: 0; }
+.rp-home .h-row:hover { background: #f4faf7; }
+.rp-home .h-tag { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 5px 9px; border: 1px solid var(--h-rule); white-space: nowrap; }
+.rp-home .h-tag.hot { background: var(--h-em); border-color: var(--h-em); color: var(--h-off); }
+.rp-home .h-bottom { display: grid; grid-template-columns: 1.2fr 1fr 1fr; border-top: 1px solid var(--h-rule); }
+.rp-home .h-grad { position: relative; overflow: hidden; min-height: 260px; background: var(--h-emd) url("/brand/home-gradient.jpg") center / cover; color: var(--h-off); padding: 28px; }
+.rp-home .h-room { position: relative; min-height: 260px; background: #3b5c46 url("/brand/home-room.jpg") center / cover; border-left: 1px solid var(--h-rule); }
+.rp-home .h-panes { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rp-home .h-panes > div { background: rgba(0, 46, 50, .58); color: var(--h-off); padding: 20px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+.rp-home .h-acts { border-left: 1px solid var(--h-rule); display: grid; grid-auto-rows: 1fr; }
+.rp-home .h-acts a { display: flex; align-items: center; justify-content: space-between; padding: 0 24px; min-height: 60px; border-bottom: 1px solid var(--h-rule); color: var(--h-ink); transition: background .2s, padding .2s; }
+.rp-home .h-acts a:last-child { border-bottom: 0; }
+.rp-home .h-acts a:hover { background: #f4faf7; padding-left: 30px; }
+.rp-home .h-acts a.p { background: var(--h-em); color: var(--h-off); }
+.rp-home .h-acts a.p:hover { background: var(--h-emd); }
+.rp-home .h-bar { height: 8px; background: #e6efeb; overflow: hidden; }
+.rp-home .h-bar > i { display: block; height: 100%; width: 0; background: var(--h-em); transition: width 1.1s cubic-bezier(.2,.7,.2,1); }
+.rp-home .h-col { display: flex; align-items: flex-end; height: 120px; background: #eef5f2; }
+.rp-home .h-col > i { display: block; width: 100%; height: 0; background: var(--h-em); transition: height 1s cubic-bezier(.2,.7,.2,1); }
+.rp-home .h-col:hover > i { background: var(--h-emd); }
+.rp-home .h-draw { transition: stroke-dasharray 1.3s cubic-bezier(.2,.7,.2,1); }
+.rp-home .h-planes polygon { animation: rpPlane 7s ease-in-out infinite; transform-box: fill-box; }
+.rp-home .h-planes polygon:nth-child(2) { animation-delay: .6s; }
+.rp-home .h-planes polygon:nth-child(3) { animation-delay: 1.2s; }
+@keyframes rpPlane { 0%, 100% { transform: translateY(0); opacity: .9; } 50% { transform: translateY(-8px); opacity: .55; } }
+.rp-home .h-rise { opacity: 0; transform: translateY(10px); animation: rpRise .7s cubic-bezier(.2,.7,.2,1) forwards; }
+@keyframes rpRise { to { opacity: 1; transform: none; } }
+.rp-home .h-live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #8fd0b4; margin-right: 8px; animation: rpPulse 2s ease-in-out infinite; }
+@keyframes rpPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(143,208,180,.7); } 50% { box-shadow: 0 0 0 7px rgba(143,208,180,0); } }
+@media (prefers-reduced-motion: reduce) {
+  .rp-home *, .rp-home *::after { animation: none !important; transition: none !important; }
+  .rp-home .h-rise { opacity: 1; transform: none; }
+}
+@media (max-width: 1100px) {
+  .rp-home .h-sec { grid-template-columns: minmax(0, 1fr); }
+  .rp-home .h-sec > .h-head { border-right: 0; border-bottom: 1px solid var(--h-rule); padding: 20px; }
+  .rp-home .h-cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rp-home .h-cells > *:nth-child(2n) { border-right: 0; }
+  .rp-home .h-cells > *:nth-child(n+3) { border-top: 1px solid var(--h-rule); }
+  .rp-home .h-bottom { grid-template-columns: minmax(0, 1fr); }
+  .rp-home .h-room, .rp-home .h-acts { border-left: 0; border-top: 1px solid var(--h-rule); }
+}
+@media (max-width: 640px) {
+  .rp-home .h-row { grid-template-columns: 70px minmax(0, 1fr); }
+  .rp-home .h-row .h-tag { display: none; }
+}
