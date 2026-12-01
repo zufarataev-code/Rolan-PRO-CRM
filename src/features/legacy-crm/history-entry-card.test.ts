@@ -39,7 +39,7 @@ function sandbox(order: any, role = "owner") {
   vm.runInContext(block, ctx);
   return { ctx, saved };
 }
-const order = () => ({ id: "o900", number: "Zakaz #900", status: "completed", _importSource: "wiz", _imported: true, installerIds: ["i1"], extraServices: [], extraExpenses: [], paid: 5000 });
+const order = (): any => ({ id: "o900", number: "Zakaz #900", status: "completed", _importSource: "wiz", _imported: true, installerIds: ["i1"], extraServices: [], extraExpenses: [], paid: 5000 });
 
 test("finished, imported and after-the-fact projects are history; a live one is not", () => {
   const { ctx } = sandbox(order());
