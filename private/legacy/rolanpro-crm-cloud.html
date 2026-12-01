@@ -7895,6 +7895,43 @@
   .rpb-actions button + button { border-left: 1px solid var(--rp-rule); }
   .rpb-actions button:hover { background: var(--rp-mint); }
   .rpb-search-row { display: flex; gap: 8px; align-items: stretch; }
+  /* Owner, 2026-11-30: карточка ввода выполненного проекта — одна, без шума. */
+  .hist-page { max-width: 1100px; margin: 0 auto; }
+  .hist-card { display: grid; gap: 14px; }
+  .hist-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .hist-kicker { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #047857; }
+  .hist-head h3 { font-size: 22px; font-weight: 800; margin: 2px 0; }
+  .hist-sub { font-size: 13px; color: #6b7280; }
+  .hist-total { display: grid; gap: 2px; text-align: right; }
+  .hist-total span, .hist-total small { font-size: 12px; color: #6b7280; }
+  .hist-total input { width: 160px; font-size: 20px; font-weight: 800; text-align: right; }
+  .hist-note { font-size: 13px; color: #065f46; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 8px 12px; }
+  .hist-sec { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; background: #fff; }
+  .hist-sec-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .hist-sec-head h4 { font-size: 15px; font-weight: 800; }
+  .hist-table { display: grid; }
+  .hist-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, 1.2fr) 110px 36px; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid #f1f5f9; }
+  .hist-row--head { border-top: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; color: #6b7280; padding-top: 0; }
+  .hist-row--exp { grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) 120px 36px; }
+  .hist-cell { min-width: 0; display: grid; gap: 2px; }
+  .hist-cell small { font-size: 12px; color: #6b7280; }
+  .hist-cell select, .hist-cell input { width: 100%; min-height: 36px; }
+  .hist-name b { overflow-wrap: anywhere; }
+  .hist-x { justify-items: end; }
+  .hist-empty { font-size: 13px; color: #6b7280; padding: 8px 0; }
+  .hist-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .hist-grid label { display: grid; gap: 4px; font-size: 12px; color: #6b7280; }
+  .hist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 13px; cursor: pointer; }
+  .hist-chip.on { background: #ecfdf5; border-color: #10b981; color: #065f46; font-weight: 700; }
+  .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+  @media (max-width: 760px) {
+    .hist-row, .hist-row--exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .hist-row--head { display: none; }
+    .hist-name { grid-column: 1 / -1; }
+    .hist-grid { grid-template-columns: minmax(0, 1fr); }
+    .hist-total { text-align: left; }
+  }
   .rpb-view { display: flex; flex: none; border: 1px solid rgba(247, 248, 249, .3); border-radius: 2px; overflow: hidden; }
   .rpb-view button { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--rp-offwhite); font: 600 13px var(--rp-font-body); cursor: pointer; white-space: nowrap; }
   .rpb-view button.on { background: var(--rp-offwhite); color: var(--rp-emerald-deep); }
@@ -18666,6 +18703,9 @@ function projectProductionFingerprint(o) {
 }
 function invalidateProjectEstimate(o, reason = '') {
   if (!o) return;
+  // Owner, 2026-11-30: a finished or after-the-fact project has no funnel — editing its facts does
+  // not reopen the calculation, the production check or the KP.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o)) return;
   const priceUnchanged = !!o.projectEstimateApprovedAt && !!o.projectEstimateFingerprint && o.projectEstimateFingerprint === projectEstimatePriceFingerprint(o);
   const cutUnchanged = !!o.productionReadyAt && !!o.productionFingerprint && o.productionFingerprint === projectProductionFingerprint(o);
   if (!cutUnchanged) {
@@ -30666,7 +30706,7 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
 function refreshProjectQuickLineEditor(oid) {
   const o = getOrder(oid);
   if (!o) return;
-  if (o.quickEntry) { refreshQuickProjectEntry(oid); return; }
+  if (o.quickEntry || document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) { refreshQuickProjectEntry(oid); return; }
   if (state._directionWindow?.oid === oid) {
     openProjectDirectionWindow(oid, state._directionWindow.key, state._directionWindow.step || 'services');
     return;
@@ -31541,6 +31581,9 @@ function quickProjectUpdateHeader(oid, field, value) {
 }
 
 function renderQuickProjectEntry(o) {
+  // Owner, 2026-11-30: one simple entry card for finished / after-the-fact projects; the long
+  // transfer form stays only for closing a draft with its payment.
+  if (!state.historyLegacyForm && typeof renderHistoryEntryCard === 'function') return renderHistoryEntryCard(o);
   const quickLines = projectHistoricalEntryLines(o);
   const availableInstallers = usersByRole('installer');
   const availableSupplies = ensureSupplies();
@@ -31664,9 +31707,10 @@ function refreshProjectEstimateWorkspace(oid) {
   refreshProjectWorkspaceBody(oid, 'project-estimate', renderProjectEstimateWorkspace, openProjectEstimateWorkspace);
 }
 
-function openQuickProjectEntry(oid) {
+function openQuickProjectEntry(oid, legacyForm = false) {
   const o = getOrder(oid);
   if (!o) return;
+  state.historyLegacyForm = legacyForm === true;
   if (!orderUserCanSeeMoney(o, currentUser())) { alert('Перенос проекта доступен только владельцу и назначенному менеджеру.'); return; }
   state.modal = `
     <div class="modal-backdrop order-workspace-backdrop" onclick="if(event.target===this) closeModal()">
@@ -32140,6 +32184,15 @@ function renderOrderDetails(id) {
         <button class="btn-ghost" onclick="logout()">Войти другим сотрудником</button>
       </div>
     </div>`;
+  }
+  // Owner, 2026-11-30: a finished, imported or after-the-fact project opens its one entry card —
+  // no funnel stages. «Полная карточка» in its footer opens the old card when really needed.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && historyCardEditable(o) && !state.historyFullCard?.[o.id]) {
+    try {
+      return `<div class="order-workspace-modal-body hist-page" data-workspace="quick-project">${renderQuickProjectEntry(o)}</div>`;
+    } catch (error) {
+      console.error('[history card]', error); // the full card still opens
+    }
   }
   // Owner, 2026-11-22: a closed project is read-only for a manager until the owner approves his request.
   const editLocked = typeof projectEditLocked === 'function' && projectEditLocked(o, u);
