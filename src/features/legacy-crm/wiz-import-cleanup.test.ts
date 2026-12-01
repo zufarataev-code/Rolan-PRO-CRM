@@ -48,6 +48,15 @@ test("a Wiz project with no real service yet keeps its placeholder; other roles 
   assert.equal(run(wiz(), "installer").changed, false);
 });
 
+test("a manager's browser never runs the cleanup, so the manager's saves are not refused over the project total", () => {
+  const o: any = wiz();
+  const { changed, totals } = run(o, "manager");
+  assert.equal(changed, false);
+  assert.equal(o.extraServices.length, 1);
+  assert.equal(o.manualProjectTotal, 10448.51);
+  assert.deepEqual(totals, []);
+});
+
 test("save() runs the cleanup once, guarded against its own save", () => {
   const save = html.slice(html.indexOf("let wizCleanupRunning = false;"), html.indexOf("function T(key)"));
   assert.match(save, /if \(!wizCleanupRunning && typeof wizImportCleanupAll === 'function'\)/);
