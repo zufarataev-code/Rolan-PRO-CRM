@@ -248,7 +248,8 @@ export async function PUT(request: NextRequest) {
     workspaceClients(currentWorkspace.payload),
     workspaceClients(nextPayload),
   );
-  if (introducedDuplicate) return duplicateClientError(introducedDuplicate);
+  // Owner, 2026-11-30: режим наладки lets a save with a repeated phone or email through too.
+  if (introducedDuplicate && !testingMode) return duplicateClientError(introducedDuplicate);
 
   const updated = await prisma.legacyWorkspace.updateMany({
     where: {

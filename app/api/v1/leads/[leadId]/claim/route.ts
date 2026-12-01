@@ -8,6 +8,7 @@ import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { enqueueLeadStage } from "@/features/meta-capi/events";
+import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 
 type RouteContext = { params: Promise<{ leadId: string }> };
 
@@ -36,12 +37,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const managerId = getRecordManagerScope(auth.session);
   const now = new Date();
   const open: Prisma.LeadWhereInput = { pipeline_status: { status_code: { in: OPEN_LEAD_STATUS_CODES } } };
-  const base = buildLeadAccessWhere(leadId, managerId);
+  // Режим наладки (Owner, 2026-11-30): a manager takes any open lead, another
+  // manager's or one someone else just reserved; the project still gets his name.
+  const testingMode = await crmTestingModeOn();
+  const base = buildLeadAccessWhere(leadId, testingMode ? undefined : managerId);
 
   let where: Prisma.LeadWhereInput;
   let data: Prisma.LeadUncheckedUpdateManyInput;
   if (action === "claim") {
-    where = { AND: [base, open, claimAvailableAt(now)] };
+    where = testingMode ? { AND: [base, open] } : { AND: [base, open, claimAvailableAt(now)] };
     data = { claimed_by_user_id: userId, claimed_at: now };
   } else if (action === "complete") {
     const contacted = await getPipelineStatusId("PROJECT_CREATED");

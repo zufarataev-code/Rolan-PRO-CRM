@@ -66,7 +66,7 @@ test("project and proposal creation reuse identity without creating or overwriti
 
 test("legacy workspace server rejects a newly introduced duplicate identity", () => {
   assert.match(workspaceRoute, /findIntroducedClientIdentityDuplicate/);
-  assert.match(workspaceRoute, /duplicateClientError\(introducedDuplicate\)/);
+  assert.match(workspaceRoute, /return duplicateClientError\(introducedDuplicate\)/);
   assert.match(html, /result\?\.errors\?\.\[0\]\?\.code === 'duplicate_client'/);
   assert.match(html, /Дубль клиента заблокирован/);
 });
