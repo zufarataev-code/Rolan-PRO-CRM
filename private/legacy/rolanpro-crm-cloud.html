@@ -22694,6 +22694,13 @@ function dateInputValue(d) {
   x.setMinutes(x.getMinutes() - x.getTimezoneOffset());
   return x.toISOString().slice(0, 10);
 }
+function ordersCreatedDay(order) {
+  const value = String(order.createdAt || '');
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return date.toISOString().slice(0, 10) === value ? value : '';
+  return dateInputValue(date);
+}
 function orderPeriodRange(period) {
   const now = new Date();
   let start, end;
@@ -23381,10 +23388,9 @@ function renderOrders() {
       if (state.statusFilter && o.status !== state.statusFilter) return false;
       if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
-      if (state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
-      if (state.dateTo) {
-        const to = new Date(state.dateTo); to.setHours(23,59,59,999);
-        if (o.createdAt > to.toISOString()) return false;
+      if (state.dateFrom || state.dateTo) {
+        const day = ordersCreatedDay(o);
+        if (!day || (state.dateFrom && day < state.dateFrom) || (state.dateTo && day > state.dateTo)) return false;
       }
       const q = state.search.toLowerCase();
       if (!q) return true;

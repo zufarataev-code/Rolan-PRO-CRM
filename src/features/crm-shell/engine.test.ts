@@ -32,6 +32,24 @@ test("the funnel has the CRM kanban's columns and each card carries its next ste
   assert.equal(install?.cards[0]?.address, "Los Angeles, CA, 633 W 5th St");
 });
 
+test("project months use the workspace calendar day and show every closed card for the selected month", () => {
+  const changed = structuredClone(payload) as { orders: Record<string, unknown>[] };
+  const project = changed.orders[0];
+  changed.orders = [
+    { ...project, id: "november-last", createdAt: "2026-12-01T07:59:59.999Z" },
+    { ...project, id: "december-first", createdAt: "2026-12-01T08:00:00Z" },
+    ...Array.from({ length: 13 }, (_, index) => ({
+      ...project, id: `closed-${index}`, status: "completed", createdAt: "2026-11-01",
+    })),
+  ];
+  const november = runCrmEngine<CrmProjectsBoard>(changed, owner, { model: "projects", month: "2026-11" }, script);
+  assert.deepEqual(november.months, ["2026-12", "2026-11"]);
+  assert.deepEqual(november.columns.find((column) => column.id === "install")?.cards.map((card) => card.id), ["november-last"]);
+  assert.equal(november.columns.find((column) => column.id === "done")?.cards.length, 13);
+  const all = runCrmEngine<CrmProjectsBoard>(changed, owner, { model: "projects" }, script);
+  assert.equal(all.columns.find((column) => column.id === "done")?.hidden, 1);
+});
+
 test("a project shows the working card's nine stages, services and windows", () => {
   const page = runCrmEngine<CrmProjectPage>(payload, owner, { model: "project", projectId: "o1" }, script);
   const project = page.project;

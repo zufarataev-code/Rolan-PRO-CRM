@@ -2,6 +2,13 @@
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-11-30 — Выбор месяца на новом экране «Проекты» (Codex)
+
+- Branch `codex/projects-month-filter-20261130`, based on `45570d7`. Owner reported that projects could not be filtered by month.
+- `/crm/projects` offers month and year by creation date. The server applies the filter before the board limit for closed cards and returns counts and sums from the same filtered set. The legacy date filter uses the same calendar-day conversion for both bounds.
+- Source and financial calculations are unchanged. The project month follows the CRM's configured viewer timezone, as in the other CRM screens. The boundary regression covers Pacific midnight, date-only imports, and more than twelve closed cards.
+- Next action: cross-review and CI for the branch before deployment. This PR does not import projects or modify bank records.
+
 ## 2026-11-30 — Менеджер снова может сохранять: уборка импорта TintWiz только у владельца (Claude)
 
 - Owner, 2026-11-30 18:31: «Почему менеджер не может создать проект? Какие у него блокады и почему».

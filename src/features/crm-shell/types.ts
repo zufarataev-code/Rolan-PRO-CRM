@@ -42,6 +42,7 @@ export type CrmOverview = {
 
 export type CrmProjectsBoard = {
   user: CrmShellUser;
+  months: string[];
   columns: { id: string; title: string; color: string; count: number; sum: number; hidden: number; cards: CrmProjectCard[] }[];
 };
 
