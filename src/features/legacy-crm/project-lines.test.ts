@@ -49,6 +49,7 @@ function load() {
     windowCatalog: (win: Row) => db.settings.catalog.find((item: Row) => item.id === win.catalogId),
     windowActualAreaSqft: (win: Row) => Number(win.sqft) || 0,
     warehouseCatalogCostPerSqft: () => 2,
+    quickFilmAllowanceFactor: () => 1.25,
     filmRate: () => 2.5,
     filmCategory: () => 'other',
     installerServiceRateByCategory: (category: string) => ({ protective: 3, smart: 5 } as Row)[category] || 2.5,
@@ -161,7 +162,7 @@ test('one project combines a quick Solar service with a detailed Smart service',
     ['quick', 'Solar Prime', 100, 1200],
   ]);
   assert.equal(c.orderRevenue(mixed), 2200, 'both service calculation modes enter one project total');
-  assert.equal(c.projectLines(mixed).reduce((sum: number, line: Row) => sum + line.materialCost, 0), 264, 'detailed and quick material costs are both counted');
+  assert.equal(c.projectLines(mixed).reduce((sum: number, line: Row) => sum + line.materialCost, 0), 294, 'detailed and quick material costs are both counted (no-size film: +25%, Owner 2026-11-30)');
   assert.equal(c.orderInstallerPayoutBreakdown(mixed).total, 350, 'Smart $5/sqft plus Solar $2.50/sqft');
 
   mixed.measurements.rooms[0].windows.push({

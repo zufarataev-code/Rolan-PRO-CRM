@@ -109,7 +109,8 @@ async function main() {
       // 1. The card of a paid imported project asks to check its direction.
       await page.goto(`${base}/legacy-crm#/order/${IDS[0]}`, {waitUntil: 'networkidle'});
       await page.reload({waitUntil: 'networkidle'});
-      await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
+      // Owner, 2026-11-30: an imported project opens its one entry card (no funnel).
+      await page.locator('[data-history-card]').waitFor({state: 'visible', timeout: 15_000});
       const notice = page.locator('[data-wiz-direction-notice]');
       await notice.waitFor({state: 'visible', timeout: 5_000});
       await notice.scrollIntoViewIfNeeded();
