@@ -89,7 +89,7 @@ test('a new historical draft defaults to the current office user instead of the 
 });
 
 test('manager creation UI is locked to the current manager', () => {
-  const renderer = fn(stages, 'renderQuickEntry');
+  const renderer = fn(stages, 'renderQuickEntryLegacy');
   assert.match(renderer, /managerChoices = owner \? managers : managers\.filter\(user => user\.id === currentUser\(\)\?\.id\)/);
   assert.match(renderer, /Менеджер создаёт исторический проект только на себя/);
 });
@@ -278,7 +278,7 @@ test('one-screen entry: many services in the form, committed through the histori
   assert.match(fn(stages, 'quickEntryDefaultForm'), /lines: \[quickEntryNewLine\(keep\)\]/);
   assert.match(fn(stages, 'quickEntryNewLine'), /installers: \[\], hired: '', hiredName: '', supplies: \[\]/);
   assert.match(fn(stages, 'quickEntryAddLine'), /lines\.push\(quickEntryNewLine\(\{ date: last\?\.date, endDate: last\?\.endDate, dir: last\?\.dir \}\)\)/, '«+ услуга» keeps the last date range and direction');
-  assert.match(fn(stages, 'renderQuickEntry'), /onclick="quickEntryAddLine\(\)">\+ Добавить услугу/);
+  assert.match(fn(stages, 'renderQuickEntryLegacy'), /onclick="quickEntryAddLine\(\)">\+ Добавить услугу/);
   const commit = fn(stages, 'quickEntryCommit');
   for (const required of ['имя клиента', 'менеджер', 'дата начала работ', 'дата окончания работ', 'окончание раньше начала', 'услуга`', 'плёнка`', 'объём (sq ft / шт)', 'сумма клиенту', 'хотя бы один исполнитель или наёмный']) assert.ok(commit.includes(required), required);
   assert.match(commit, /quickEntryNewOrder\(f, client, address, \{ managerId, date: firstDate, measurementDate \}\)/, 'same order skeleton as the draft path');
@@ -331,7 +331,7 @@ test('manual project total is allocated into the service rows instead of becomin
 });
 
 test('the one-screen UI exposes automatic/manual totals and a real project date range', () => {
-  const renderer = fn(stages, 'renderQuickEntry');
+  const renderer = fn(stages, 'renderQuickEntryLegacy');
   assert.match(renderer, /Внести выполненный проект/);
   assert.match(renderer, /1\. Проект и клиент/);
   assert.match(renderer, /2\. Как вводим сумму клиенту/);
@@ -354,7 +354,7 @@ test('historical entry selects an existing CRM contact and requires an explicit 
   const search = fn(stages, 'quickEntryClientInput');
   const select = fn(stages, 'quickEntrySelectClient');
   const create = fn(stages, 'quickEntryFindOrCreateClient');
-  const renderer = fn(stages, 'renderQuickEntry');
+  const renderer = fn(stages, 'renderQuickEntryLegacy');
 
   assert.match(defaults, /client: '', clientId: '', clientNewConfirmed: false/);
   assert.match(read, /'clientId'/);
@@ -383,12 +383,12 @@ test('the one-screen form takes direct project expenses — rent, delivery, gas,
   assert.match(fn(stages, 'quickEntryDefaultForm'), /expenses: \[\],/);
   assert.match(stages, /function quickEntryExpenseTypes\(\) \{ return \[\['rent', 'Аренда'\], \['delivery', 'Доставка'\], \['gas', 'Бензин'\], \['equipment', 'Оборудование'\], \['other', 'Другое'\]\]; \}/);
   assert.match(fn(stages, 'quickEntryReadForm'), /quickEntryExpenses\(\)\.forEach\(\(e, j\) => \{\n\s*\['type', 'label', 'amount'\]\.forEach\(k => \{ const val = v\(`qe-x\$\{j\}-\$\{k\}`\)/);
-  const renderer = fn(stages, 'renderQuickEntry');
+  const renderer = fn(stages, 'renderQuickEntryLegacy');
   assert.match(renderer, /const previewOrder = quickEntryPreviewOrder\(f\);/);
   assert.match(renderer, /const previewPss = orderPSS\(previewOrder\);/);
   assert.match(renderer, /const previewProfitability = projectProfitability\(previewOrder\);/);
   assert.match(renderer, /const previewMargin = previewProfitability\.grossProfit;/);
-  assert.match(fn(stages, 'renderQuickEntry'), /<div class="qe-expenses">/);
+  assert.match(fn(stages, 'renderQuickEntryLegacy'), /<div class="qe-expenses">/);
   assert.match(fn(stages, 'quickEntryCommit'), /o\.extraExpenses\.push\(\{ id: uid\(\), type: quickEntryExpenseTypes\(\)\.some\(\(\[value\]\) => value === e\.type\) \? e\.type : 'other', label: String\(e\.label \|\| ''\)\.trim\(\) \|\| typeLabel, amount, projectDirect: true, date: firstDate, createdAt: now \}\)/);
-  assert.match(fn(stages, 'renderQuickEntry'), /⭐ старшему \+/, 'the crew line says when the senior bonus is in the payout');
+  assert.match(fn(stages, 'renderQuickEntryLegacy'), /⭐ старшему \+/, 'the crew line says when the senior bonus is in the payout');
 });
