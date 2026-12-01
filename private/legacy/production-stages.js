@@ -4134,6 +4134,7 @@ function renderHistoryEntryCard(o) {
       <div class="hist-total"><span>Итог проекта</span><input ${dis} type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" aria-label="Итог проекта" onchange="historySetTotal('${o.id}',this.value)"><small>${sqft.toFixed(2)} sq ft</small></div>
     </div>
     <div class="hist-note">Без этапов и без сообщений клиенту: меняете факт — CRM пересчитывает плёнку, зарплату и прибыль.</div>
+    ${typeof projectWizDirectionNoticeHtml === 'function' ? projectWizDirectionNoticeHtml(o) : ''}
 
     <section class="hist-sec">
       <div class="hist-sec-head"><h4>Услуги</h4>${editable ? `<button type="button" class="btn-ghost text-sm" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга без размеров</button>` : ''}</div>
