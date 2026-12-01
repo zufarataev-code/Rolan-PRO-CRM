@@ -19324,9 +19324,16 @@ function currentUser() { return state.currentUserId ? getUser(state.currentUserI
 function orderUserCanManage(user = currentUser()) {
   return !!user && (user.role === 'manager' || user.role === 'owner');
 }
+// Owner, 2026-11-30: «убери все блокировки, пока мы тестируем CRM». While the
+// режим наладки is on, a manager works every project and every client, not only
+// his own, so a contact he just added can be chosen for a new project.
+function crmTestingModeOn() {
+  return typeof crmTestingMode === 'function' && crmTestingMode();
+}
 function orderUserOwns(order, user = currentUser()) {
   if (!order || !user) return false;
   if (user.role === 'owner') return true;
+  if (user.role === 'manager' && crmTestingModeOn()) return true;
   return user.role === 'manager' && order.managerId === user.id;
 }
 function orderUserCanResolveClientRequests(order, user = currentUser()) {
@@ -19357,7 +19364,7 @@ function visibleClientIdsForUser(user = currentUser()) {
   return new Set(visibleOrdersForUser(user).map(order => order.clientId).filter(Boolean));
 }
 function visibleClientsForUser(user = currentUser()) {
-  if (user?.role === 'owner') return db?.clients || [];
+  if (user?.role === 'owner' || (user?.role === 'manager' && crmTestingModeOn())) return db?.clients || [];
   const clientIds = visibleClientIdsForUser(user);
   return (db?.clients || []).filter(client => clientIds.has(client.id));
 }
@@ -24926,6 +24933,7 @@ function canonicalMessengerLeadRows() {
         stageHistory: lead.stage_history || [],
         delivery: lead.delivery,
         claimedAt: lead.claimed_at || '',
+        otherManagerLead: lead.other_manager_lead === true,
         phone: lead.phone,
         email: lead.email,
         source: lead.source,
@@ -25211,6 +25219,8 @@ async function autoCreateDirectionProjects() {
   if (!cloudReady || !['owner', 'manager'].includes(currentUser()?.role)) return;
   for (const lead of canonicalMessengerLeadRows()) {
     if (autoProjectLeadIds.has(lead.id) || convertingLeadIds.has(lead.id)) continue;
+    // Режим наладки shows other managers' leads too; only a click takes them.
+    if (lead.otherManagerLead) continue;
     if (!AUTO_PROJECT_SOURCES.has(lead.source) || lead.statusCode !== 'NEW_LEAD' || lead.claimedAt || !lead.phone) continue;
     if (!leadServiceDirectionId(lead) || clientsMatchingContact(lead.phone, lead.email).length > 1) continue;
     if (db.orders.some(order => order.canonicalLeadId === lead.id)) continue;
