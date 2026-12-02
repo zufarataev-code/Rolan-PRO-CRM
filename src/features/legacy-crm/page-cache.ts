@@ -98,7 +98,8 @@ export async function loadLegacyPage(dir = path.join(process.cwd(), "private", "
 
 /**
  * The page with this session's additions, and its ETag: `headUi` first in
- * <head> (before the entity tokens), `injectedUi` just before </body>.
+ * <head> (before the entity tokens) for what must act or be read as the CRM
+ * starts; `injectedUi` just before </body>, which runs after it has started.
  */
 export function legacyPageForSession(page: LegacyPage, injectedUi: string, headUi = "") {
   return {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { getRequestSession } from "@/lib/auth/server";
@@ -11,10 +12,34 @@ import { INTERFACE_LAYER_HTML } from "@/features/legacy-crm/interface-layer";
 import { EMBED_FRAME_HTML } from "@/features/legacy-crm/embed-frame";
 import { BACK_FORWARD_RELOAD_HTML, browserHasPage, legacyPageForSession, loadLegacyPage } from "@/features/legacy-crm/page-cache";
 import { currentReleaseId } from "@/features/legacy-crm/release";
+import { isPrivilegedLegacyWorkspaceRole } from "@/features/legacy-crm/field-workspace";
 import { singleEntryHtml } from "@/features/legacy-crm/single-entry";
 import { CRM_LEGACY_SECTIONS } from "@/features/crm-shell/nav";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Owner, 2026-11-28: «чтобы CRM мгновенно открывалась». The copy of the workspace
+ * kept on this device is shown at once only to an office sign-in (owner or
+ * manager, whose workspace does not depend on project assignments) and only to the same sign-in: the same
+ * employee, the same roles and the same mode («глазами сотрудника» or not).
+ * Another employee on the same phone gets no copy and waits for the server.
+ */
+function deviceViewKey(session: NonNullable<Awaited<ReturnType<typeof getRequestSession>>>) {
+  // A field employee's workspace (and an installer's services) depends on the
+  // projects assigned to them right now, which a copy from an earlier visit
+  // cannot know: they get no copy and wait for the server, as before.
+  // The owner sees the whole workspace whatever other roles they have.
+  const owner = session.roles.includes(ROLE_CODES.OWNER);
+  if (!owner && (!isPrivilegedLegacyWorkspaceRole(session.roles) || session.roles.includes(ROLE_CODES.INSTALLER))) return "";
+  const identity = [
+    session.user.user_id,
+    [...session.roles].sort().join(","),
+    [...(session.user.legacy_user_ids ?? [])].sort().join(","),
+    session.preview ? "preview" : "own",
+  ].join("|");
+  return createHash("sha256").update(identity).digest("base64url").slice(0, 32);
+}
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -547,7 +572,11 @@ ${BEFORE_PAINT_SCRIPT}
   const singleEntry = privilegedWorkspace && !session.preview
     ? singleEntryHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
     : "";
-  const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi, singleEntry);
+  // Read by the CRM as it starts (the additions above run after it started):
+  // which sign-in may see the workspace copy kept on this device.
+  const deviceViewUi = `<script>window.__ROLANPRO_DEVICE_VIEW__ = ${JSON.stringify(deviceViewKey(session))};</script>`;
+  const headUi = `${singleEntry}${deviceViewUi}`;
+  const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi, headUi);
 
   // The page holds code, not CRM data (that comes from /api/v1/legacy-crm/state).
   // The browser keeps its copy and asks every time; while the release and this

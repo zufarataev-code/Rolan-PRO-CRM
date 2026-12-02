@@ -75,7 +75,7 @@ test("«Прежний интерфейс» still opens the previous look and ke
 
 test("only the owner and managers are moved, first thing in <head>, never while viewing as an employee", () => {
   assert.match(route, /const singleEntry = privilegedWorkspace && !session\.preview\s*\? singleEntryHtml\(/);
-  assert.match(route, /legacyPageForSession\(page, injectedUi, singleEntry\)/);
+  assert.match(route, /const headUi = `\$\{singleEntry\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
   const page = { html: "<html><head><!--tokens--></head><body></body></html>", headStart: 12, bodyEnd: 38, hash: "h" };
   assert.equal(legacyPageForSession(page, "", "<!--entry-->").html.indexOf("<head><!--entry--><!--tokens-->"), 6);
 });
