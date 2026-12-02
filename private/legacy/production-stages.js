@@ -6607,7 +6607,7 @@ function measureVisitStart(oid) {
   const o = getOrder(oid);
   if (!measureVisitCanAct(o) || measureVisit(o).startedAt) return;
   const at = new Date().toISOString();
-  o.measureVisit = { startedAt: at, startedBy: state.currentUserId, finishedAt: null, minutes: null };
+  o.measureVisit = { ...measureVisit(o), startedAt: at, startedBy: state.currentUserId, finishedAt: null, minutes: null };
   if (currentUser()?.role === 'measurer' && o.measurerId === state.currentUserId && !o.measurementAcceptedAt) o.measurementAcceptedAt = at;
   o.timeline = o.timeline || [];
   o.timeline.push({ at, key: 'measure_visit_started', by: state.currentUserId, note: `Замерщик на объекте: ${currentUser()?.name || ''}`.trim() });
@@ -6616,6 +6616,37 @@ function measureVisitStart(oid) {
   }
   save();
   measureVisitRefresh(oid);
+}
+/**
+ * Owner, 2026-11-28: «по замеру — та же логика, что у бригады». «Выехал на замер»:
+ * the client gets the visit link (who is coming: photo, name, phone), and from now
+ * on the client page offers no self-service reschedule / cancel — only the manager.
+ */
+function measureVisitDepart(oid) {
+  const o = getOrder(oid);
+  if (!measureVisitCanAct(o) || measureVisit(o).enRouteAt || measureVisit(o).startedAt) return;
+  const at = new Date().toISOString();
+  o.measureVisit = { ...measureVisit(o), enRouteAt: at, enRouteBy: state.currentUserId };
+  if (currentUser()?.role === 'measurer' && o.measurerId === state.currentUserId && !o.measurementAcceptedAt) o.measurementAcceptedAt = at;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at, key: 'measure_en_route', by: state.currentUserId, note: `Замерщик выехал к клиенту: ${currentUser()?.name || ''}`.trim() });
+  if (o.managerId && o.managerId !== state.currentUserId && typeof pushInAppNotification === 'function') {
+    pushInAppNotification(o.managerId, `${o.number} · замерщик выехал`, `${currentUser()?.name || 'Замерщик'} едет к клиенту`, `#/order/${o.id}`);
+  }
+  save();
+  measureVisitNotifyClientEnRoute(o);
+  measureVisitRefresh(oid);
+}
+async function measureVisitNotifyClientEnRoute(o) {
+  if (typeof crmImportMode === 'function' && crmImportMode()) return;
+  if (typeof sendClientOperationalMessage !== 'function' || typeof getClient !== 'function') return;
+  const c = getClient(o.clientId);
+  if (!c) return;
+  const link = typeof clientVisitLink === 'function' ? await clientVisitLink(o.id) : '';
+  const subject = `Замерщик RolanPRO выехал — ${o.number}`;
+  const body = `Здравствуйте, ${c.name || ''}!\n\nЗамерщик RolanPRO выехал к вам по заказу ${o.number}.${link ? `\nКто к вам едет (фото, имя, телефон): ${link}` : ''}\n\nRolanPRO`;
+  const smsBody = `RolanPRO: your measurement specialist is on the way for ${o.number}.${link ? ` Who is coming: ${link}` : ''}`;
+  sendClientOperationalMessage(o, subject, body, 'measure_en_route_client_notice', { smsBody, emailBody: body });
 }
 /** Stamped when the measurement is handed in («Сдать замер» / «Замер готов»). */
 function measureVisitFinish(o) {
@@ -6630,7 +6661,10 @@ function measureVisitBarHtml(o) {
   const visit = measureVisit(o);
   if (!visit.startedAt) {
     if (!measureVisitCanAct(o)) return '';
-    return `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#16a34a !important;border-color:#16a34a !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
+    const depart = visit.enRouteAt
+      ? `<div class="measure-visit-chip" data-measure-visit="en-route" style="flex:1 1 100%;padding:8px 12px;border:1px solid #bbf7d0;background:#f0fdf4;font-weight:700">🚗 Выехал в ${academyEsc(new Date(visit.enRouteAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))} · клиенту ушла ссылка</div>`
+      : `<button type="button" class="btn-ghost measure-visit-depart" data-measure-visit="depart" style="min-height:48px;flex:1 1 100%;font-size:16px" onclick="measureVisitDepart('${o.id}')">🚗 Выехал на замер — сообщить клиенту</button>`;
+    return depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#16a34a !important;border-color:#16a34a !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
   }
   const started = new Date(visit.startedAt);
   const time = started.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });

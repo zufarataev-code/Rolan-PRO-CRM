@@ -2,6 +2,18 @@
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-11-28 — Страница визита клиента: телефон специалиста, перенос/отмена только до выезда, «Выехал на замер» (Claude)
+
+- Owner, 2026-11-28 14:52 (голосом): по ссылке из уведомления «бригада выехала» клиент видит, кто едет — фото, имя и телефон; до выезда может сам перенести или отменить, когда ребята уже едут — только через менеджера; для замера/консультации та же логика.
+- Branch `claude/project-thread-k40lfw`, based on `origin/main` 82a6255.
+- Было (после #638): ссылка была только в уведомлении «визит назначен»; в «Бригада выехала» ссылки нет; телефона на странице нет; «Перенести/Отменить» висели и когда бригада уже в пути; у замерщика нет шага «Выехал».
+- `client-visit-core.ts`: `visitLock` — `en_route` (монтаж в `installation_en_route`/`in_progress`, у замера `measureVisit.enRouteAt` или `startedAt`), `started` (время визита наступило); `visitContact` — менеджер проекта, без телефона → владелец; у бригады в `crew` есть `phone`. `applyVisitChange` отказывает `en_route`, запрос в проект не попадает.
+- `public-visit-card.tsx`: телефон у каждого специалиста (tel:), после выезда вместо кнопок «Бригада уже выехала… только через менеджера» + кнопка «Позвонить {менеджер}».
+- Legacy: `autoNotifyClient` при `installation_en_route` дописывает ссылку визита в SMS и письмо; `production-stages.js` — `measureVisitDepart` («🚗 Выехал на замер»: отметка, менеджеру уведомление, клиенту ссылка), кнопка в карточке замерщика и в полосе замера; «Начал» больше не стирает время выезда.
+- Перенос/отмена по-прежнему запрос менеджеру (он подтверждает в CRM, `resolveClientScheduleRequest`) — бригаду и календарь двигает только офис.
+- Тесты: `client-visit.test.ts` +3, `visit-token.test.ts` (телефон), `measure-visit.test.ts` проходит; страница CRM собирается и все её скрипты разбираются. Полный `npm test`, `tsc`, `next build` — в CI PR.
+- Owner, 2026-11-29 (PR #651): страницу визита оформить по брендбуку 2026 и поменять лого. `app/visit/visit-brand.css`: изумрудная шапка с фирменным элементом (три контура, уходят за край, не за текстом), off-white фон, Unbounded в заголовках, Wix Madefor Display в тексте (шрифты OFL в `public/fonts/brand/`). Карточка берёт цвета из `--visit-*` с прежними значениями по умолчанию, поэтому страница КП не меняется. Логотип: `public/brand/rolanpro-logo-on-dark.svg` — светлая версия лого брендбука 2026 (тот же файл, что `rolan-pro-logo-dark.svg` из #661, тёмно-изумрудные части перекрашены в белый, мятные оставлены) для изумрудной шапки; если файла нет, страница показывает надпись ROLAN PRO.
+
 ## 2026-12-02 — Карточка клиента: свои проекты открываются из карточки (Claude)
 
 - Owner, 2026-12-02 10:33 (скрин: клиент Josh, «Проекты 306»): «нашёл, хочу отредактировать, вижу карточку, но не могу провалиться в проект».
@@ -2562,7 +2574,6 @@ Code head `ecd973bad1ef023e9dd2247799c7da3e6d38bd29`, CI #824 / run 37177592497:
 - Verification: full unit suite and `tsc` green; `design-theme.test.ts`. Local CRM at 1440 px and 375 px: sidebar, top bar, «Сегодня», «Проекты», dock and «Создать» checked with screenshots; no horizontal scroll on the phone.
 - Next: the canvas screens one by one — «Сегодня» (desktop mosaic + phone), «Воронка», «Карточка заказа», «Календарь», «Склад», «Деньги», phone order/measure/installer screens.
 
-
 ## 2026-10-04 — Mobile variant 2 implementation (Codex)
 
 Task: implement the owner's selected «Пульс бизнеса» mobile design in `/legacy-crm`. Branch: `codex/pulse-business-mobile`, based on main `df112ca10ad6adc5f81c22b36b094092374d6d87`.
@@ -2572,7 +2583,6 @@ Implemented OWNER/MANAGER numbers-first home, month/week/day periods, paid-proje
 Validation: test suite 107 file-level test entries passed; TypeScript passed; production build passed with disposable local DATABASE_URL. Isolated Chromium rendering harness checked dashboard/projects/clients/tasks/reports/settings at 320,390,768,1440 widths; 24 screen/viewport cases, no JS errors or phone horizontal overflow. Week switching and full-menu opening passed. Harness uses disposable local fixture data, blocked external requests, existing mobile adapter/theme and actual renderer; authenticated production end-to-end and real customer data were not exercised. Desktop kanban retains its intentional horizontal scrolling. Screenshots and harness remain in `/tmp/rolanpro-browser`, outside source control. Legacy HTML backup: `/tmp/rolanpro-before-pulse.html`.
 
 Release review complete: #305/#306 are unmerged alternative designs and excluded from this selected variant release; no conflict with main. GitHub CI for PR #307 passed unit/type/build and clean-database/end-to-end gates. The owner instructed continuation; #307 merged as eff1c4f4da5138f04f71290bb9233462f9f56b63. Main CI run 37234977549 completed successfully. Production deployment run 37235156366 completed successfully and confirmed active release eff1c4f4da5138f04f71290bb9233462f9f56b63; the new `/landing/rolanpro-mobile-logo.png` returns HTTP 200. No application/customer-data writes or external messages were performed. Release handoff updates live on `codex/pulse-release-handoff`. Next action: owner reviews the released mobile interface; reconcile alternative design PRs against released main before any later merge. Authenticated customer sessions were not inspected during release verification.
-
 
 ## 2026-10-04 — Project intake hierarchy correction (Codex)
 
@@ -2632,7 +2642,6 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - The server atomically replaces only the `OPENAI_API_KEY` line in `/home/runcloud/.rolanpro-crm.env.production.local` with mode `600`; the normal verified release then copies that environment into the new release before starting Next.js.
 - Next action: pass workflow syntax and repository checks, merge through a PR, wait for the automatic production deployment, then confirm that an authenticated voice-session request no longer returns `voice_not_configured`.
 
-
 ## 2026-10-05 handoff — multi-service price corridor, persistent object card, scheduling after accepted Proposal (ChatGPT)
 
 - Branch: `codex/project-services-object-proposal-flow`, based on current `main`.
@@ -2667,9 +2676,6 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Regression coverage: `src/features/core/runtime-secrets-deploy.test.ts` asserts that the canonical protected environment is loaded before the server process starts.
 - Verification: shell syntax clean; focused regression 1/1; full suite 626/626; TypeScript clean after the production build; production build successful.
 - Branch: `fix/runtime-secret-refresh`. Next action: open PR, merge after green CI, then confirm the production realtime route no longer reports `voice_not_configured`.
-
-
-
 
 ## 2026-10-09 handoff — project card as one working screen (Claude)
 
