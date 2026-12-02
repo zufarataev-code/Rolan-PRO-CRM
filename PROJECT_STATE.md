@@ -7,7 +7,8 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Owner, 2026-12-02 10:33 (скрин: клиент Josh, «Проекты 306»): «нашёл, хочу отредактировать, вижу карточку, но не могу провалиться в проект».
 - Branch `claude/client-card-projects-20261202`, based on `origin/main` `83667ef`.
 - `renderClients()` (`private/legacy/rolanpro-crm-cloud.html`): счётчик «Проекты» показывал число ВСЕХ проектов CRM (`orders.length`) — теперь проекты этого клиента. В карточке список «Проекты клиента» (номер, дата, этап, сумма; первые 5, остальные под «Ещё N»), каждая строка открывает проект через `openOrder`. Кнопка «✏️ Изменить» открывает паспорт клиента (`openClientContactProfile`).
-- Проверка: `client-card-projects.test.ts` (2 теста); `node --import tsx --test src/features/legacy-crm/*.test.ts src/features/crm-shell/*.test.ts*` — 967 pass, 1 fail (film-variants, только локально); `node --check` основного скрипта. На живой CRM не проверено.
+- «Просрочен монтаж» (Owner, 10:38, Zakaz #903 на этапе «Замер выполнен»: «пишет, что монтаж просрочен»): `orderKanbanUrgency()` ставил метку любому незакрытому проекту с прошедшей датой монтажа. Теперь «Просрочен монтаж» и «Ближайший монтаж» — только на этапах монтажа (`installation_scheduled` … `installation_in_progress`). Метка идёт и в канбан, и в `/crm` (через `crm-shell-models.js`).
+- Проверка: `client-card-projects.test.ts` (3 теста); `node --import tsx --test src/features/legacy-crm/*.test.ts src/features/crm-shell/*.test.ts*` — 968 pass, 1 fail (film-variants, только локально); `node --check` основного скрипта. На живой CRM не проверено.
 
 ## 2026-12-02 — Один вход: /legacy-crm для владельца и менеджера открывает /crm (Claude)
 

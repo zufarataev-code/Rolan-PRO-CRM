@@ -22937,8 +22937,12 @@ function orderKanbanAccent(o) {
 }
 function orderKanbanUrgency(o) {
   const now = new Date();
-  const install = o.installationAt ? new Date(o.installationAt) : null;
-  if (install && install < now && !['installation_done','act_signed','payment_received','completed','review_received'].includes(o.status)) {
+  // Owner, 2026-12-02 (Zakaz #903, этап «Замер выполнен»): «пишет, что монтаж просрочен».
+  // A date left in the project is not an installation: only a project that is ON the
+  // installation stage can have its installation overdue or coming up.
+  const onInstallStage = ['installation_scheduled','installation_accepted','installation_en_route','installation_in_progress'].includes(o.status);
+  const install = onInstallStage && o.installationAt ? new Date(o.installationAt) : null;
+  if (install && install < now) {
     return { label: 'Просрочен монтаж', cls: 'bg-red-50 text-red-700 border-red-100' };
   }
   if (install) {

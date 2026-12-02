@@ -20,3 +20,18 @@ test("every project of the client opens from the card, and the client can be edi
   assert.match(page, /openClientContactProfile\('\$\{c\.id\}'\)">✏️ Изменить/);
   assert.match(html, /\.client-project-row \{[^}]*min-height: 40px/);
 });
+
+// Owner, 2026-12-02 (Zakaz #903 на этапе «Замер выполнен»): «пишет, что монтаж просрочен».
+test("an installation is overdue only for a project that is on the installation stage", () => {
+  const a = html.indexOf("function orderKanbanUrgency(o) {");
+  const body = html.slice(a, html.indexOf("\n}\n", a) + 3);
+  const urgency = new Function("getClient", "orderKanbanDebt", `${body}; return orderKanbanUrgency;`)(() => ({}), () => 0) as (o: unknown) => { label: string } | null;
+  const past = new Date(Date.now() - 5 * 864e5).toISOString();
+  for (const status of ["new", "measurement_scheduled", "measurement_done", "proposal_sent", "proposal_accepted"]) {
+    assert.notEqual(urgency({ status, installationAt: past })?.label, "Просрочен монтаж", status);
+  }
+  for (const status of ["installation_scheduled", "installation_accepted", "installation_en_route", "installation_in_progress"]) {
+    assert.equal(urgency({ status, installationAt: past })?.label, "Просрочен монтаж", status);
+  }
+  assert.notEqual(urgency({ status: "completed", installationAt: past })?.label, "Просрочен монтаж");
+});
