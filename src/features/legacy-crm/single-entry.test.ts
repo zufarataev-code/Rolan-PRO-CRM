@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
+import { legacyPageForSession } from "./page-cache";
 import { singleEntryHtml, singleEntryTarget } from "./single-entry";
 
 const route = readFileSync("app/legacy-crm/route.ts", "utf8");
@@ -74,5 +75,7 @@ test("«Прежний интерфейс» still opens the previous look and ke
 
 test("only the owner and managers are moved, first thing in <head>, never while viewing as an employee", () => {
   assert.match(route, /const singleEntry = privilegedWorkspace && !session\.preview\s*\? singleEntryHtml\(/);
-  assert.match(route, /\$\{cloudHtml\.slice\(0, headIndex \+ 6\)\}\$\{singleEntry\}\$\{ENTITY_TOKENS_HTML\}/);
+  assert.match(route, /legacyPageForSession\(page, injectedUi, singleEntry\)/);
+  const page = { html: "<html><head><!--tokens--></head><body></body></html>", headStart: 12, bodyEnd: 38, hash: "h" };
+  assert.equal(legacyPageForSession(page, "", "<!--entry-->").html.indexOf("<head><!--entry--><!--tokens-->"), 6);
 });
