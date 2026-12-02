@@ -33,3 +33,16 @@ test("only an empty draft is deleted outright; anything with services goes throu
   const del = fn(stages, "historyDeleteEmptyDraft");
   assert.match(del, /projectHistoricalEntryLines\(o\)\.length \|\| orderRevenue\(o\) > 0\) \{ quickEntryRemove\(oid\)/);
 });
+
+// Owner, 2026-12-02: «ты снова убрал возможность удалять проект».
+test("the owner deletes any completed project from the list row and from the entry card", () => {
+  const page = fn(stages, "renderQuickEntry");
+  assert.match(page, /currentUser\(\)\?\.role === 'owner' \? `<button[^`]*historyDeleteProject\('\$\{o\.id\}'\)/);
+  assert.doesNotMatch(page, /\$\{empty \? `<button/, "the button is no longer limited to empty drafts");
+  const card = fn(stages, "renderHistoryEntryCard");
+  assert.match(card, /historyDeleteProject\('\$\{o\.id\}'\)">🗑 Удалить проект/);
+  const del = fn(stages, "historyDeleteProject");
+  assert.match(del, /currentUser\(\)\?\.role !== 'owner'\) return/);
+  assert.match(del, /historyDeleteEmptyDraft\(oid\); return;/);
+  assert.match(del, /openArchiveProjectModal\(o\.id\)/, "nothing is erased: the project goes to the archive");
+});
