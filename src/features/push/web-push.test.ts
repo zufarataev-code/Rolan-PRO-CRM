@@ -69,6 +69,15 @@ test("bad browser keys are refused, not sent", () => {
   assert.throws(() => encryptPushPayload({ ...subscription, auth: base64UrlEncode(Buffer.alloc(4)) }, Buffer.from("x")));
 });
 
+test("every generated VAPID key works, also one whose private part starts with zero bytes", () => {
+  // createECDH().getPrivateKey() drops leading zeros (about 1 key in 128): it
+  // used to make this file fail at random in CI.
+  for (let i = 0; i < 2000; i++) {
+    const keys = { ...generateVapidKeys(), subject: "mailto:info@rolanpro.com" };
+    assert.equal(vapidKeysValid(keys), true);
+  }
+});
+
 test("VAPID header is an ES256 JWT for the push service origin, signed by the CRM key", () => {
   const keys = { ...generateVapidKeys(), subject: "mailto:info@rolanpro.com" };
   assert.equal(vapidKeysValid(keys), true);

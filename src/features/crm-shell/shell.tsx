@@ -42,6 +42,12 @@ function LogoutButton({ className }: { className?: string }) {
       setBusy(false);
       return;
     }
+    // The working CRM keeps a copy of the workspace on this device to open at
+    // once; after a sign-out it does not stay on a shared phone or computer.
+    try {
+      window.localStorage.removeItem("rolanpro_crm_view");
+      window.localStorage.removeItem("rolanpro_crm");
+    } catch {}
     window.location.assign("/login");
   };
   return (
@@ -164,7 +170,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <div className="text-muted-foreground text-xs">{role === "owner" ? "Владелец" : "Менеджер"}</div>
           </div>
           <Button asChild variant="outline" size="sm">
-            <a href="/legacy-crm">Прежний интерфейс</a>
+            <a href="/legacy-crm?classic=1">Прежний интерфейс</a>
           </Button>
           <PushToggle />
           <LogoutButton />
@@ -195,7 +201,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           <div className="flex flex-col gap-2 border-t p-3">
             <InstallAppButton onOpen={() => setMenuOpen(false)} />
             <Button asChild variant="outline" className="w-full">
-              <a href="/legacy-crm">Прежний интерфейс</a>
+              <a href="/legacy-crm?classic=1">Прежний интерфейс</a>
             </Button>
             <PushToggle />
             <LogoutButton className="w-full" />

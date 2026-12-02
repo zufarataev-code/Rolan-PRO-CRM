@@ -7897,6 +7897,24 @@
   .rpb-search-row { display: flex; gap: 8px; align-items: stretch; }
   /* Owner, 2026-11-30: карточка ввода выполненного проекта — утверждённый лист (поля у каждой услуги). */
   .hist-page { max-width: 760px; margin: 0 auto; }
+  .hist-section { display: grid; gap: 14px; max-width: 980px; margin: 0 auto; }
+  .hist-section .qe-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .hist-inline { background: #fff; border: 1px solid #d7e6e2; border-radius: 16px; padding: 18px; width: 100%; max-width: 820px; margin: 0 auto; box-shadow: 0 8px 24px rgba(0,46,50,.06); }
+  .hist-client { width: 100%; }
+  .hist-muted { color: #64748b; font-size: .8rem; align-self: center; }
+  .hist-list { display: grid; gap: 2px; padding: 12px; }
+  .hist-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 6px 10px; }
+  .client-project-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px; border: 1px solid #e5eeec; background: #fff; text-align: left; font-size: 13px; cursor: pointer; margin-top: 4px; min-height: 40px; align-items: center; }
+  .client-project-row:hover { background: #eff8f8; border-color: #9fd3cc; }
+  .hist-list-row { display: grid; grid-template-columns: 150px 1fr 120px 90px 28px; gap: 12px; align-items: center; padding: 10px 8px; border-radius: 10px; cursor: pointer; border-top: 1px solid #eef3f2; }
+  .hist-list-row:hover, .hist-list-row.is-open { background: #eff8f8; }
+  .hist-list-when { font-size: .82rem; color: #475569; }
+  .hist-list-who, .hist-list-sum { display: grid; min-width: 0; }
+  .hist-list-who small { color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-list-sum { text-align: right; }
+  .hist-list-tag { font-size: .72rem; text-align: center; padding: 3px 8px; border-radius: 999px; background: #e6f0ee; color: #004d4f; }
+  .hist-list-tag.draft { background: #fff4e0; color: #9a5b00; }
+  @media (max-width: 720px) { .hist-list-row { grid-template-columns: 1fr auto; } .hist-list-when, .hist-list-tag { display: none; } }
   .hist-card { display: grid; gap: 12px; }
   .hist-kicker { font-size: 12px; color: #047857; }
   .hist-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
@@ -19324,9 +19342,16 @@ function currentUser() { return state.currentUserId ? getUser(state.currentUserI
 function orderUserCanManage(user = currentUser()) {
   return !!user && (user.role === 'manager' || user.role === 'owner');
 }
+// Owner, 2026-11-30: «убери все блокировки, пока мы тестируем CRM». While the
+// режим наладки is on, a manager works every project and every client, not only
+// his own, so a contact he just added can be chosen for a new project.
+function crmTestingModeOn() {
+  return typeof crmTestingMode === 'function' && crmTestingMode();
+}
 function orderUserOwns(order, user = currentUser()) {
   if (!order || !user) return false;
   if (user.role === 'owner') return true;
+  if (user.role === 'manager' && crmTestingModeOn()) return true;
   return user.role === 'manager' && order.managerId === user.id;
 }
 function orderUserCanResolveClientRequests(order, user = currentUser()) {
@@ -19357,7 +19382,7 @@ function visibleClientIdsForUser(user = currentUser()) {
   return new Set(visibleOrdersForUser(user).map(order => order.clientId).filter(Boolean));
 }
 function visibleClientsForUser(user = currentUser()) {
-  if (user?.role === 'owner') return db?.clients || [];
+  if (user?.role === 'owner' || (user?.role === 'manager' && crmTestingModeOn())) return db?.clients || [];
   const clientIds = visibleClientIdsForUser(user);
   return (db?.clients || []).filter(client => clientIds.has(client.id));
 }
@@ -22912,8 +22937,12 @@ function orderKanbanAccent(o) {
 }
 function orderKanbanUrgency(o) {
   const now = new Date();
-  const install = o.installationAt ? new Date(o.installationAt) : null;
-  if (install && install < now && !['installation_done','act_signed','payment_received','completed','review_received'].includes(o.status)) {
+  // Owner, 2026-12-02 (Zakaz #903, этап «Замер выполнен»): «пишет, что монтаж просрочен».
+  // A date left in the project is not an installation: only a project that is ON the
+  // installation stage can have its installation overdue or coming up.
+  const onInstallStage = ['installation_scheduled','installation_accepted','installation_en_route','installation_in_progress'].includes(o.status);
+  const install = onInstallStage && o.installationAt ? new Date(o.installationAt) : null;
+  if (install && install < now) {
     return { label: 'Просрочен монтаж', cls: 'bg-red-50 text-red-700 border-red-100' };
   }
   if (install) {
@@ -23621,7 +23650,11 @@ function renderClients() {
 
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
     ${filtered.length === 0 ? `<div class="empty-state col-span-full"><div class="icon">👥</div><div>Не найдено</div></div>` : filtered.map(c => {
-      const clientOrders = financialOrders(orders.filter(o => o.clientId === c.id));
+      // Owner, 2026-12-02: «вижу карточку, но не могу провалиться в проект». The card showed the
+      // count of ALL projects (306) and had no way into the client's own ones or into editing the client.
+      const ownOrders = orders.filter(o => o.clientId === c.id).sort((a, b) => String(b.installationDoneAt || b.installationAt || b.createdAt || '').localeCompare(String(a.installationDoneAt || a.installationAt || a.createdAt || '')));
+      const clientOrders = financialOrders(ownOrders);
+      const projectRow = o => `<button type="button" class="client-project-row" onclick="event.stopPropagation(); openOrder('${o.id}')"><span><b>${academyEsc(o.number || 'Проект')}</b> · ${academyEsc(fmtDate(o.installationDoneAt || o.installationAt || o.createdAt))}</span><span>${academyEsc(statusLabel(o.status))} · ${fmtMoney(orderRevenue(o))} →</span></button>`;
       const refBy = c.referredBy ? getClient(c.referredBy) : null;
       const accountType = clientAccountType(c);
       const relationship = clientRelationshipType(c);
@@ -23651,14 +23684,19 @@ function renderClients() {
         ${refBy ? `<div class="text-xs text-blue-600 mt-1">${T('referredBy')}: ${refBy.name}</div>` : ''}
         <div class="border-t mt-3 pt-3 text-sm">
           <div class="grid grid-cols-2 gap-2">
-            <div><div class="text-xs text-gray-500">${T('orders')}</div><div class="font-semibold">${orders.length}</div></div>
+            <div><div class="text-xs text-gray-500">${T('orders')}</div><div class="font-semibold">${ownOrders.length}</div></div>
             <div><div class="text-xs text-gray-500">Адреса</div><div class="font-semibold">${addresses.length}</div></div>
             <div><div class="text-xs text-gray-500">Оборот</div><div class="font-semibold text-emerald-700">${fmtMoney(revenue)}</div></div>
             <div><div class="text-xs text-gray-500">Долг</div><div class="font-semibold ${debt>0?'text-red-600':'text-gray-400'}">${fmtMoney(debt)}</div></div>
           </div>
           ${isRegularClient(c) ? `<div class="text-xs text-blue-700 mt-2">${clientFlowLabel(c)}</div>` : ''}
+          <div class="client-projects" data-client-projects>
+            <div class="text-xs text-gray-500 mt-3 mb-1">Проекты клиента — нажмите, чтобы открыть</div>
+            ${ownOrders.length ? ownOrders.slice(0, 5).map(projectRow).join('') + (ownOrders.length > 5 ? `<details><summary class="text-xs text-blue-700 cursor-pointer mt-1">Ещё ${ownOrders.length - 5}</summary>${ownOrders.slice(5).map(projectRow).join('')}</details>` : '') : '<div class="text-xs text-gray-400">Проектов пока нет</div>'}
+          </div>
         </div>
         <div class="mt-3 flex gap-2 flex-wrap">
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientContactProfile('${c.id}')">✏️ Изменить</button>
           <a class="btn-ghost text-sm flex-1 text-center" href="${whatsappLink(c.phone, '')}" target="_blank">💬 WhatsApp</a>
           <button class="btn-ghost text-sm" onclick="event.stopPropagation(); smsClientFromCard('${c.id}')">📱 SMS</button>
           <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}')">📞</button>
@@ -24926,6 +24964,7 @@ function canonicalMessengerLeadRows() {
         stageHistory: lead.stage_history || [],
         delivery: lead.delivery,
         claimedAt: lead.claimed_at || '',
+        otherManagerLead: lead.other_manager_lead === true,
         phone: lead.phone,
         email: lead.email,
         source: lead.source,
@@ -25211,6 +25250,8 @@ async function autoCreateDirectionProjects() {
   if (!cloudReady || !['owner', 'manager'].includes(currentUser()?.role)) return;
   for (const lead of canonicalMessengerLeadRows()) {
     if (autoProjectLeadIds.has(lead.id) || convertingLeadIds.has(lead.id)) continue;
+    // Режим наладки shows other managers' leads too; only a click takes them.
+    if (lead.otherManagerLead) continue;
     if (!AUTO_PROJECT_SOURCES.has(lead.source) || lead.statusCode !== 'NEW_LEAD' || lead.claimedAt || !lead.phone) continue;
     if (!leadServiceDirectionId(lead) || clientsMatchingContact(lead.phone, lead.email).length > 1) continue;
     if (db.orders.some(order => order.canonicalLeadId === lead.id)) continue;
@@ -30334,7 +30375,7 @@ async function projectPersistFollowUps() {
 }
 /** The saved orders on the server now (for checking a claim before it runs). */
 async function projectFetchSavedOrders() {
-  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-store' });
+  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' });
   const result = await response.json();
   if (!response.ok) throw new Error(result?.errors?.[0]?.message || 'workspace refresh failed');
   return result.data.payload?.orders || [];
@@ -32114,7 +32155,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
   return `
     <div class="order-clean-topbar">
       <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Мои задачи' : u?.role === 'measurer' ? 'Мои замеры' : T('orders')}</button>
-      ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details>` : ''}
+      ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button>` : ''}
     </div>
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
@@ -46087,10 +46128,13 @@ function cloudSelectRole(userId) {
   if (!user) return;
   try { localStorage.setItem('rolanpro_cloud_card', userId); } catch (_) {}
   loginAsUser(user);
+  cloudRememberDeviceView();
   render();
 }
 
 async function cloudServerLogout() {
+  // After a sign-out the workspace copy does not stay on a shared device.
+  cloudForgetDeviceView();
   await fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => null);
   location.assign('/login');
 }
@@ -46298,7 +46342,7 @@ async function cloudPersist(options = {}) {
       }
       if (response.status === 409) {
         cloudStatus('Объединяем изменения…');
-        const latestResponse = await fetch('/api/v1/legacy-crm/state', { cache: 'no-store' });
+        const latestResponse = await fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' });
         if (latestResponse.status === 401) {
           location.assign('/login');
           return false;
@@ -46362,12 +46406,72 @@ async function cloudPersistConfirmed() {
   catch (error) { return false; }
 }
 
+// ---------- МГНОВЕННОЕ ОТКРЫТИЕ (Owner, 2026-11-28) ----------
+// «Сделай так, чтобы CRM мгновенно открывалась». Открытие ждало, пока с сервера
+// придёт вся база одним файлом. Теперь последняя копия, что уже лежит на этом
+// устройстве (её и раньше записывали в localStorage), показывается сразу, пока
+// свежие данные идут с сервера. Копия только для просмотра: экран не реагирует
+// на нажатия, пока не пришли данные сервера, поэтому ни одна правка не
+// делается по старой копии. Копия показывается только тому же входу (сотрудник
+// + роли + режим «глазами сотрудника»): ключ этого входа сервер кладёт в страницу.
+const CLOUD_DEVICE_VIEW_STORE = 'rolanpro_crm_view';
+const CLOUD_DEVICE_VIEW_MAX_AGE = 14 * 24 * 60 * 60 * 1000;
+function cloudRememberDeviceView() {
+  try {
+    const key = window.__ROLANPRO_DEVICE_VIEW__;
+    if (!key || !state.currentUserId) return;
+    localStorage.setItem(CLOUD_DEVICE_VIEW_STORE, JSON.stringify({ key, currentUserId: state.currentUserId, savedAt: Date.now() }));
+  } catch (_) {}
+}
+function cloudForgetDeviceView() {
+  try { localStorage.removeItem(CLOUD_DEVICE_VIEW_STORE); localStorage.removeItem('rolanpro_crm'); } catch (_) {}
+}
+function cloudShowDeviceView() {
+  const root = document.getElementById('app');
+  try {
+    const key = window.__ROLANPRO_DEVICE_VIEW__;
+    if (!key || !root) return false;
+    const meta = JSON.parse(localStorage.getItem(CLOUD_DEVICE_VIEW_STORE) || 'null');
+    if (!meta || meta.key !== key || !meta.currentUserId || !(Date.now() - Number(meta.savedAt || 0) < CLOUD_DEVICE_VIEW_MAX_AGE)) return false;
+    const copy = JSON.parse(localStorage.getItem('rolanpro_crm') || 'null');
+    if (!copy || typeof copy !== 'object' || !Array.isArray(copy.users) || !copy.users.some(user => user?.id === meta.currentUserId)) return false;
+    db = copy;
+    state.currentUserId = meta.currentUserId;
+    state.lang = getUser(meta.currentUserId)?.lang || state.lang;
+    root.inert = true;
+    root.dataset.deviceCopy = '1';
+    parseHash();
+    renderNow();
+    cloudStatus('Обновляем данные…');
+    return true;
+  } catch (error) {
+    console.warn('[Cloud CRM] device copy not shown', error);
+    if (root) { root.inert = false; delete root.dataset.deviceCopy; root.innerHTML = ''; }
+    db = null;
+    state.currentUserId = null;
+    return false;
+  }
+}
+
+// Browsers without `inert` still must not take a tap on the copy.
+['click', 'input', 'change', 'submit', 'keydown'].forEach(type => document.addEventListener(type, event => {
+  const root = document.getElementById('app');
+  if (root?.dataset.deviceCopy && root.contains(event.target)) { event.preventDefault(); event.stopPropagation(); }
+}, true));
+function cloudLeaveDeviceView() {
+  const root = document.getElementById('app');
+  if (!root) return;
+  root.inert = false;
+  delete root.dataset.deviceCopy;
+}
+
 async function cloudBoot() {
   cloudStatus('Загрузка…');
+  cloudShowDeviceView();
   try {
     const [meResponse, stateResponse, consultationsResponse, leadsResponse] = await Promise.all([
       fetch('/api/v1/auth/me', { cache: 'no-store' }),
-      fetch('/api/v1/legacy-crm/state', { cache: 'no-store' }),
+      fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' }),
       fetch('/api/v1/consultations', { cache: 'no-store' }).catch(() => null),
       fetch('/api/v1/leads', { cache: 'no-store' }).catch(() => null),
     ]);
@@ -46434,13 +46538,18 @@ async function cloudBoot() {
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
     localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+    cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.
     const claimedFollowUps = projectClaimServiceFollowUps();
     projectSettleChangedServices(false);
     if (persistClientNotificationMigration || persistOfficialSupplierMigration || roleWasSynchronized || claimedFollowUps) cloudScheduleSave();
     parseHash();
-    render();
+    // The device copy stays locked until the server's data is on screen, so a
+    // tap never lands on a button of the old copy.
+    if (document.getElementById('app')?.dataset.deviceCopy) renderNow();
+    else render();
+    cloudLeaveDeviceView();
     cloudStatus('Сохранено', 'green');
     syncTwilioMessages();
     refreshTwilioStatus();
@@ -46450,6 +46559,7 @@ async function cloudBoot() {
   } catch (error) {
     console.error('[Cloud CRM] boot failed', error);
     cloudStatus('CRM временно недоступна', 'red');
+    cloudLeaveDeviceView();
     document.getElementById('app').innerHTML = '<div class="min-h-screen flex items-center justify-center p-6"><div class="max-w-lg text-center"><h1 class="text-2xl font-black">CRM временно недоступна</h1><p class="mt-3 text-gray-500">Обновите страницу через минуту.</p></div></div>';
   }
 }
@@ -46498,7 +46608,7 @@ function cloudUserIsBusy() {
   return !!state.modal || typing || cloudHasPendingChanges() || !!document.getElementById('rp-cashier-layer') || userIsEnteringData();
 }
 async function cloudPullRemoteChanges() {
-  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-store' });
+  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' });
   if (response.status === 401) { location.assign('/login'); return false; }
   const result = await response.json();
   if (!response.ok) throw new Error(result?.errors?.[0]?.message || 'workspace refresh failed');

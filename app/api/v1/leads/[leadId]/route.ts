@@ -9,6 +9,7 @@ import { buildLeadAccessWhere, getRecordManagerScope, isCrossManagerAssignment }
 import { contactTagStage, validateLeadContactTag, validateManualLeadStage, LEAD_CONTACT_TAGS, type LeadContactTagCode } from "@/features/sales/lead-stages";
 import { ensureQualifiedLeadConversion } from "@/features/google-ads/conversion-events";
 import { enqueueLeadStage } from "@/features/meta-capi/events";
+import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 
 type RouteContext = {
   params: Promise<{
@@ -64,6 +65,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 
   const managerId = getRecordManagerScope(auth.session);
+  // Режим наладки: a manager also moves another manager's lead (and takes it over).
+  const accessScope = await crmTestingModeOn() ? undefined : managerId;
 
   if (isCrossManagerAssignment(managerId, body.assigned_manager_id)) {
     return apiError(403, "forbidden", "Managers cannot reassign leads to another user.");
@@ -108,7 +111,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
   const lead = await prisma.$transaction(async (tx) => {
     const previous = await tx.lead.findFirst({
-      where: buildLeadAccessWhere(leadId, managerId),
+      where: buildLeadAccessWhere(leadId, accessScope),
       include: { pipeline_status: true },
     });
     if (!previous) return null;
@@ -130,7 +133,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const result = await tx.lead.updateMany({
       where: {
         AND: [
-          buildLeadAccessWhere(leadId, managerId),
+          buildLeadAccessWhere(leadId, accessScope),
           { updated_at: previous.updated_at },
           ...(expectedStatusCodes.length
             ? [
@@ -176,7 +179,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 
   if (!lead) {
-    const stillVisible = await prisma.lead.count({ where: buildLeadAccessWhere(leadId, managerId) });
+    const stillVisible = await prisma.lead.count({ where: buildLeadAccessWhere(leadId, accessScope) });
     if (stillVisible) {
       return apiError(409, "lead_status_changed", "Заявку уже обработали — обновите список.");
     }

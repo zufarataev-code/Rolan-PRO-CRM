@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const route = readFileSync("app/legacy-crm/route.ts", "utf8");
+// The route serves the page that page-cache.ts stitches once per release.
+const route = readFileSync("app/legacy-crm/route.ts", "utf8") + readFileSync("src/features/legacy-crm/page-cache.ts", "utf8");
 const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
 test("phone and desktop use the same complete CRM document", () => {

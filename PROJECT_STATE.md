@@ -2,6 +2,51 @@
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-02 — Карточка клиента: свои проекты открываются из карточки (Claude)
+
+- Owner, 2026-12-02 10:33 (скрин: клиент Josh, «Проекты 306»): «нашёл, хочу отредактировать, вижу карточку, но не могу провалиться в проект».
+- Branch `claude/client-card-projects-20261202`, based on `origin/main` `83667ef`.
+- `renderClients()` (`private/legacy/rolanpro-crm-cloud.html`): счётчик «Проекты» показывал число ВСЕХ проектов CRM (`orders.length`) — теперь проекты этого клиента. В карточке список «Проекты клиента» (номер, дата, этап, сумма; первые 5, остальные под «Ещё N»), каждая строка открывает проект через `openOrder`. Кнопка «✏️ Изменить» открывает паспорт клиента (`openClientContactProfile`).
+- «Просрочен монтаж» (Owner, 10:38, Zakaz #903 на этапе «Замер выполнен»: «пишет, что монтаж просрочен»): `orderKanbanUrgency()` ставил метку любому незакрытому проекту с прошедшей датой монтажа. Теперь «Просрочен монтаж» и «Ближайший монтаж» — только на этапах монтажа (`installation_scheduled` … `installation_in_progress`). Метка идёт и в канбан, и в `/crm` (через `crm-shell-models.js`).
+- Воронка выключается, «Готово» = смонтировано и оплачено (Owner, 10:57: «я же просил — отключи воронку. Если готово, я жму — значит, всё получилось: и монтаж состоялся, и клиент оплатил»):
+  - в карточке проекта у владельца кнопка «⚡ Уже выполнен — без воронки» (`historyTakeOutOfFunnel`, флаг `historyMode`) — проект дальше открывается карточкой ввода;
+  - в карточке ввода главная кнопка «✓ Готово: смонтировано и оплачено» (`historyFinish`): монтаж выполнен, оплата до полной суммы, статус «выполнен», без вопросов и обязательных полей. «Выполнен, но оплачен не весь» — прежние `historyCloseDraft`/`historyMarkDone` ссылкой рядом; прежняя «Готово» названа «Закрыть».
+- Проверка: `client-card-projects.test.ts` (3 теста); `node --import tsx --test src/features/legacy-crm/*.test.ts src/features/crm-shell/*.test.ts*` — 970 pass, 1 fail (film-variants, только локально); `node --check` основного скрипта. На живой CRM не проверено.
+
+## 2026-12-02 — Один вход: /legacy-crm для владельца и менеджера открывает /crm (Claude)
+
+- Owner, 2026-12-02 07:01–07:06: «мы не так давно реализовывали всё, и дизайн в том числе, а сейчас куда делось всё… у нас две сущности или что… сливай». Он открыл рабочую CRM по адресу `/legacy-crm` и увидел прежнее оформление; оформление по брендбуку (#661) есть только в `/crm`. Данные одни, два адреса выглядели как две системы.
+- Branch `claude/single-entry-crm-20261202`, based on `origin/main` `2ede5e6`.
+- `src/features/legacy-crm/single-entry.ts`: владелец или менеджер, открывший `/legacy-crm` отдельной страницей, попадает на тот же экран `/crm` (`#/order/<id>` → `/crm/projects/<id>`, `#/section/<key>` → свой экран или `/crm/section/<key>`, «Услуги и цены», «Монтажники сейчас»). Скрипт стоит первым в `<head>`.
+- Не меняется: рабочая CRM внутри рамки `/crm` (iframe) не трогается; замерщик и монтажник остаются в `/legacy-crm`; при «просмотре как сотрудник» перехода нет; адрес, которого в `/crm` нет, остаётся в рабочей CRM.
+- «Прежний интерфейс» в меню `/crm` теперь ведёт на `/legacy-crm?classic=1` и держит прежний вид до закрытия вкладки.
+- Проверка: `single-entry.test.ts` (4 теста: адреса, iframe, «Прежний интерфейс», роли); `node --import tsx --test src/features/legacy-crm/*.test.ts src/features/crm-shell/*.test.ts*` — 965 pass, 1 fail (film-variants, только локально, как раньше). На живой CRM не проверено.
+- Удаление проекта (Owner, 2026-12-02 07:13: «ты снова убрал возможность удалять проект… я просил повесить кнопку»): новый список «Выполненных проектов» (#662) оставил ✕ только у пустых черновиков, в карточке ввода удаления не было. Теперь `historyDeleteProject()`: 🗑 в каждой строке списка и «🗑 Удалить проект» внизу карточки ввода, только владельцу; пустой черновик удаляется сразу, остальное уходит в архив прежним окном. Тест в `history-section.test.ts`. В карточке проекта (⋯ → «Удалить в архив») и в списке `/crm/projects` удаление было и осталось.
+- Дальше (не начато): импортные проекты TintWiz убрать из канбана в «Выполненные проекты»; журнал изменений суммы/статуса/оплаты в проекте; списание склада для услуг без размеров (+25%) и годовой итог.
+
+## 2026-12-01 — «Выполненные проекты» открывают утверждённую карточку ввода
+
+- Owner: «а где наша карточка ввода выполненных проектов… что-то это не то» — раздел показывал старую длинную форму.
+- `renderQuickEntry()` теперь: кнопка «+ Новый выполненный проект» (черновик + карточка ввода прямо на странице), черновики и проекты месяца списком — клик открывает ту же карточку.
+- В карточке нового проекта — поля «Клиент» и «Телефон»; оплата: способ и счёт; «✓ Сохранить как выполненный» закрывает черновик тем же `closeQuickProjectAsCompletedWith` (проверки `projectQuickCompletionIssues`). Пустой черновик можно удалить.
+- Старая форма сохранена как `renderQuickEntryLegacy()` (тесты переведены), в меню не выводится.
+- Проверка: `node --import tsx --test src/features/legacy-crm/*.test.ts src/features/crm-shell/*.test.ts*` — 960 pass, 1 fail (film-variants, только локально).
+
+## 2026-11-30 — Режим наладки снимает все блокировки менеджера (Claude)
+
+- Owner, 2026-11-30 19:52: «Почему он новые проекты не может заводить? Вот он добавил контакт… он же менеджер. Убери все блокировки, пока мы тестируем CRM-систему».
+- Branch `claude/project-thread-csbmhc`, based on `origin/main` (45570d7, после слияния #656).
+- Найдено: менеджер видел в выборе клиента только клиентов своих проектов (`visibleClientsForUser`). Контакт, который он только что добавил, без проекта не находился при создании проекта.
+- Пока включён режим наладки (`settings.testingMode.on`), теперь:
+  - менеджер видит и открывает все проекты, чужие тоже, и меняет их (`orderUserOwns`), вносит замеры в любой проект;
+  - в выборе клиента — все клиенты, новые контакты без проекта тоже (`visibleClientsForUser`);
+  - сервер не отклоняет сохранение с повторным телефоном или почтой (`duplicate_client`);
+  - менеджер видит все заявки, чужие тоже, и берёт любую, даже зарезервированную другим (`/api/v1/leads`, `/claim`); проект всё равно записывается на него. Этап и «Спам / дубль» у чужой заявки тоже работают; сам по себе браузер чужие заявки в проекты не превращает (автосоздание по Messenger только свои и общие). Переключатель сервер читает из базы (`src/features/legacy-crm/testing-mode.ts`).
+  - Остаются: вход, роли (замерщик и монтажник видят только свои проекты), переключать режим может только владелец, внутренняя экономика владельца скрыта. Архивные плёнки в выборе не появляются — это каталог владельца, не блокировка.
+- Включён ли режим сейчас, из кода не видно (он в базе). По записи выше владелец включил его 2026-11-29 15:45 UTC; если сохранения менеджера отклонялись проверкой итога (#656), режим, скорее всего, был выключен — проверить переключатель в CRM.
+- Тесты: `testing-mode.test.ts` (поведение `orderUserOwns`/`visibleClientsForUser` в обоих режимах + серверные правила), обновлены `client-identity-fields.test.ts`, `client-deduplication.test.ts`. Локально без `node_modules`: legacy-crm набор — те же падения, что и на main (только окружение), новых нет.
+- Дальше: слить PR, включить режим наладки, менеджеру обновить страницу.
+
 ## 2026-11-30 — Оболочка /crm: лёгкий слой брендбука (лес за меню, линии, логотип) без смены дизайна (Claude)
 
 - Owner, 2026-11-30 20:46–20:49: «не меняй дизайн, который есть… за боковой панелью фон, допустим лес, и линии; архитектуру не трогай, она понятная. Не очень тёмные тона, иначе в левом меню теряются названия; иконки должны остаться». PR #660 (новая главная) закрыт без слияния.
@@ -9,6 +54,7 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `.rp-side-brand` (боковое меню на компьютере): туманный лес с обложки брендбука (`public/brand/side-forest.jpg`) под светлым слоем off-white 78–90%, тёмный текст и иконки как были; внизу три контурные плоскости брендбука с прозрачностью 35%.
 - `.rp-main-brand` (рабочая область, ≥1024px): тонкие вертикальные изумрудные линии-переплёты (7% прозрачности) и три плоскости в правом нижнем углу — видны только в просветах между белыми карточками.
 - Логотип в меню — тёмная версия из брендбука 2026 (`public/brand/rolan-pro-logo-dark.svg`) вместо старого PNG.
+
 ## 2026-11-30 — Одна карточка ввода для выполненных / импортных / задним числом проектов (Claude)
 
 - Owner, 2026-11-30 18:22: «когда вносим задним числом или редактируем проект — открывается карточка ввода, в одной карточке меняем или удаляем: направление, плёнку, метраж (размеры — если есть; если нет — ставим, что нет, и считаем как есть), исполнителей, расходы по проекту… Этапы воронки — только при создании нового проекта. Карточка перегружена, много шума».
@@ -29,6 +75,17 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Исправление: `wizImportCleanupAll` работает только у владельца. Его браузер сам уберёт заглушки при следующем сохранении.
 - Тест: `wiz-import-cleanup.test.ts` — у менеджера уборка не запускается, итог не меняется. Локально `npm test` не запускался (нет `node_modules`, установка не согласована); логика проверена прямым запуском блока в `node:vm`, `node --check` проходит.
 - Связано: PR 617 (отказ по одному проекту не держит остальные) снимает этот класс блокировок целиком; ждёт слияния.
+
+## 2026-11-29 — Обновление CRM без паузы: переключатель порта (Claude)
+
+- Owner, 2026-11-29 18:06, на предложение «сначала убрать паузу при смене версии»: «Давай все делай по очереди». Причина: RunCloud 502 (connection refused на 172.17.0.1:3000) 26 нояб 23:02 и 27 нояб 22:51 PT, через минуты после слияний — сторож (#543) гасил старую версию до старта новой, до ~1,5 мин без ответа.
+- Branch `claude/project-thread-xyg6pz`, based on `origin/main`.
+- `deploy/port-switch.mjs` (Node без зависимостей) держит порт 3000 для nginx и пересылает каждое соединение на порт активной версии из `/home/runcloud/.rolanpro-crm-upstream-port` (3001 или 3002). Пока версия перезапускается, соединение ждёт до 15 с вместо мгновенного 502.
+- `deploy/watch-production.sh`: новая версия стартует на свободном порту рядом со старой (`-H 127.0.0.1`), проходит /api/health, файл порта переписывается, через 10 с старая гасится. Не прошла проверку — старая продолжает работать (раньше CRM оставалась без версии до отката). Переключатель под присмотром сторожа, передаётся при перезапуске сторожа. Если переключатель не стартует — прежняя схема (версия сама на 3000).
+- Первый деплой после слияния один раз переводит CRM за переключатель: пауза ~1 с (в тесте ~0,1 с). nginx не менялся.
+- Во время смены две версии Next.js работают одновременно до ~1 мин (память дроплета).
+- Тесты: `watch-production-port-switch.test.ts` (настоящий переключатель + два деплоя под нагрузкой: второй — 0 ошибок), `watch-production-supervision.test.ts`; весь `npm test` 1482/1482, `tsc` чисто.
+- Следующий шаг: сборка в GitHub Actions вместо сервера (#541 п.3), отдельным PR.
 
 ## 2026-11-29 — Проект задним числом: без КП и без сообщений клиенту (Claude)
 
@@ -51,6 +108,28 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `syncOrderWindowRemovalService` + `projectRemovalOffering`: строка снятия берёт название и цену услуги снятия из «Услуг и цен» (Film Removal, предпочтительно своего направления), метраж — из отмеченных окон; та же услуга, добавленная вручную без окон, больше не ждёт размеров. Без такой услуги — как раньше (общее, $2.50 по умолчанию).
 - CSS `.rp-dirwin-body > * { flex-shrink: 0 }` — строки длинного списка не сжимаются, окно прокручивается.
 - Тесты: `remove-empty-service.test.ts` 3/3, `project-total-removal.test.ts` 17/17; legacy-crm + crm-shell 943/944 (film-variants — только локально).
+
+## 2026-11-28 — CRM открывается мгновенно: последние данные с устройства сразу, свежие догружаются (Claude)
+
+- Owner, 2026-11-28 14:54: «сделай так, чтобы у нас CRM мгновенно открывалось… ты знаешь, как это сделать, я тебе доверяю».
+- Branch `claude/crm-instant-open`, on top of `claude/project-thread-gpmu7s` (PR 648); PR not opened yet, waits for the owner's yes.
+- Device copy: the CRM already wrote `db` to `localStorage['rolanpro_crm']` but never read it in cloud mode. Now `cloudBoot()` first shows that copy (`cloudShowDeviceView`) and only then asks the server. While the copy is on screen `#app` is `inert` and a capture listener swallows taps/typing, so nothing is edited on stale data; status line says «Обновляем данные…». When `state` arrives, the CRM redraws on the server data and unlocks (`cloudLeaveDeviceView`). No copy → same as before.
+- Whose copy: `rolanpro_crm_view` keeps the sign-in key (`window.__ROLANPRO_DEVICE_VIEW__`, sha256 of user id + roles + legacy user ids + preview/own, set by `/legacy-crm` in `<head>` so it exists before `cloudBoot`), the CRM user and the time. Another sign-in, a copy older than 14 days or a user missing from the copy → not shown. Only the owner, or a manager without the installer role, gets a key: a field employee's workspace (and an installer's rates) depends on today's assignments, which an old copy can't know (Codex P1 on PR 650). The copy stays locked until the server's data is drawn (`renderNow()` then `cloudLeaveDeviceView()`, Codex P2). «Выйти» in the old CRM and in `/crm` removes both keys (before this the whole workspace stayed in the browser after logout).
+- `/api/v1/legacy-crm/state` GET: `ETag` + `Cache-Control: private, no-cache` (`json-etag.ts`); unchanged workspace → 304 without body. Only for the browser's own request (pathname check); crm-shell / field-measure call the handler server-side and still get the body. The 4 state fetches in the HTML use `cache: 'no-cache'` (revalidate) instead of `no-store`; `/version` stays `no-store`.
+- `page-cache.ts`: `legacyPageForSession(page, injectedUi, headUi)` — `headUi` goes right after `<head>`, before the CRM script; included in the ETag.
+- Found, not fixed: `window.__ROLANPRO_RELEASE__` is injected before `</body>`, after `cloudBoot()` has read it, so `cloudLiveUpdate.release` is `''` and «reload on new release» never fires. Could move to `headUi` in a later change.
+- Still not done: `/api/v1/crm-ui/*` re-reads the workspace and re-runs the CRM script in a VM on every call; saving still PUTs the whole workspace.
+- Tests: `instant-open.test.ts` 5/5. Full suite 1467/1467, `tsc` and `next build` pass.
+
+## 2026-11-28 — Рабочая CRM открывается быстрее: страница собирается один раз, браузер её запоминает (Claude)
+
+- Owner, 2026-11-28 12:18: «почему наша CRM очень долго грузится? как сделать, чтобы она моментально грузилась?»
+- Branch `claude/project-thread-gpmu7s`, based on `origin/main` 82a6255.
+- Причина №1 (замерено): `/legacy-crm` на каждом открытии читал 4 файла (~3.5 МБ) и сшивал их `composeProductionHtml` — ~480 функций, каждая ищется регуляркой по файлу 2.9 МБ: ~1.9 с CPU на быстрой машине, больше на дроплете. Всё это время единственный процесс Node.js никому не отвечает. `/crm` открывает `/legacy-crm` в скрытом окне, так что это платит каждый вход владельца и менеджера.
+- `src/features/legacy-crm/page-cache.ts`: страница сшивается один раз на релиз (ключ — размер и время изменения файлов), держится в памяти; повторное открытие ~0.3 мс. Прогрев через 20 с после старта (`instrumentation.ts`).
+- Ответ `/legacy-crm`: `Cache-Control: private, no-cache` + `ETag` (страница + добавки этой сессии) вместо `no-store`; если браузер уже держит ту же страницу — 304 без тела (вместо ~870 КБ gzip / 3.4 МБ). Проверка входа и ролей идёт до 304. Страница, поднятая кнопкой «Назад» из кэша, сразу перезагружается (`BACK_FORWARD_RELOAD_HTML`).
+- Не тронуто, следующий шаг: данные — весь workspace одним JSON (`/api/v1/legacy-crm/state`) на каждое открытие и после каждой чужой правки; каждый вызов `/api/v1/crm-ui/*` заново читает весь workspace и гоняет скрипт CRM в VM; 3 МБ кода внутри HTML браузер разбирает заново при каждом открытии. Красный деплой 19:03: с GitHub порт 443 сервера не открывается вовсе (tcp=0), а изнутри сервер отвечает за 0.02 с (Server diagnose 28 нояб) — это сеть/фаервол, не скорость CRM.
+- Тесты: `page-cache.test.ts` 4/4; `mobile-parity.test.ts` читает и page-cache.ts. Полный набор 1461/1461, `tsc` и `next build` проходят.
 
 ## 2026-11-28 — Приход рулона больше не блокируется старой услугой; модель плёнки редактируется целиком; склад — карточки или список (Claude)
 
