@@ -32155,7 +32155,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
   return `
     <div class="order-clean-topbar">
       <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Мои задачи' : u?.role === 'measurer' ? 'Мои замеры' : T('orders')}</button>
-      ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details>` : ''}
+      ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button>` : ''}
     </div>
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
