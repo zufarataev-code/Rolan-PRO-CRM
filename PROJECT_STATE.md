@@ -218,6 +218,16 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `app/legacy-crm/route.ts`: пункт меню «Калькулятор» открывает этот калькулятор вместо старого (Prisma-прайс без зон и блоков). Старая страница `/legacy-crm/calculator` остаётся по прямой ссылке.
 - Тест: `quick-calculator.test.ts`.
 
+## 2026-11-26 — #578 шаг 4: экран «Склад» на новом шаблоне (Claude)
+
+- Owner: «Да всю СРМ» (#578), по экрану за PR: Клиенты (#606) → Задачи (#609) → Склад → Сотрудники → Услуги и цены.
+- Branch `claude/project-thread-6klayb`, restarted from `origin/main` `b4ea2fb` after #609 merged.
+- `/crm/inventory`: модель `crmShellInventory` в `private/legacy/crm-shell-models.js` читает склад функциями рабочей CRM (`inventorySummary`, `warehouseNeedItems`, `lowStockItems`, `warehouseCatalogStockStats`, `PURCHASE_STATUS`): стоимость остатков, что закупить, закупки в работе, плёнка по направлениям, расходники, инструмент, 30 последних движений. Только чтение; приход, списание, заявки, QR и поставщики остаются на `/crm/section/inventory`.
+- Видят владелец и менеджер, как и рабочий «Склад» (те же цифры, что менеджер уже видит там).
+- Проверки: `engine.test.ts` +1, `npx tsc --noEmit` чисто, `npm test` 1413/1413; e2e открывает `/crm/inventory`. На живой CRM не проверено.
+- 2026-11-28 (same PR): owner «В СРМ в новый интерфейс нет мобильной версии снова заезжать за экран» — `.rp-crm` grid columns `minmax(0,1fr)` + text wrap, phone card lists for projects «Список» and lead sources, «Прежний экран» buttons wrap; e2e checks every owner section, project page, working card and agent at 390/375 px with long seeded data.
+- Next: «Сотрудники».
+
 ## 2026-11-27 — Агент Rolan PRO снова на всех экранах нового интерфейса /crm (Claude)
 
 - Owner, 2026-11-27 21:37: «из CRM удалили нашего ИИ, который должен быть у всех, ты забыл про это?» — с #601 владелец и менеджеры входят в /crm, а там на перерисованных экранах (Главная, Проекты, Лиды, Календарь, Клиенты, Задачи) кнопки агента не было.
