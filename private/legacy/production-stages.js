@@ -795,6 +795,15 @@ async function cloudPersist(options = {}) {
         localStorage.setItem('rolanpro_crm', JSON.stringify(db));
         continue;
       }
+      // Owner, 2026-11-27: one refused project must not block every other save. The
+      // server names the project it refuses; only that project's change is set aside
+      // (kept on the device and shown once), the rest is saved at once.
+      if (!response.ok && result?.meta?.refused_project_id && typeof projectSetAsideRefused === 'function'
+        && projectSetAsideRefused(String(result.meta.refused_project_id), String(result?.errors?.[0]?.message || ''))) {
+        snapshot = JSON.parse(JSON.stringify(db));
+        if (typeof renderBackground === 'function') renderBackground(); else render();
+        continue;
+      }
       if (!response.ok) {
         const error = new Error(result?.errors?.[0]?.message || 'save failed');
         error.retryable = response.status === 429 || response.status >= 500;
@@ -841,6 +850,101 @@ async function cloudPersist(options = {}) {
       cloudScheduleSave();
     }
   }
+}
+
+// ---------- Отклонённая правка проекта (Owner, 2026-11-27) ----------
+// «Это реально невозможно работать так»: правка по закрытому R-261122-165, которую
+// сервер отклонил вечером, осталась в телефоне и уходила с каждым сохранением, так что
+// утром не сохранялся замер нового проекта R-261127-179. Теперь отклонённая правка
+// одного проекта откладывается: проект возвращается к версии с сервера, правка хранится
+// на устройстве и один раз показывается текстом (скопировать или сбросить).
+function projectSetAsideStorageKey() { return 'rolanpro_crm_set_aside'; }
+function projectFindInWorkspace(payload, id) {
+  for (const list of ['orders', 'archivedOrders']) {
+    const rows = Array.isArray(payload?.[list]) ? payload[list] : [];
+    const index = rows.findIndex(row => String(row?.id ?? '') === id);
+    if (index >= 0) return { list, index, row: rows[index] };
+  }
+  return null;
+}
+function projectSetAsideEntries() {
+  try { const kept = JSON.parse(localStorage.getItem(projectSetAsideStorageKey()) || '[]'); return Array.isArray(kept) ? kept : []; } catch (_) { return []; }
+}
+function projectSetAsideStore(entries) {
+  try { localStorage.setItem(projectSetAsideStorageKey(), JSON.stringify(entries.slice(-20))); } catch (_) {}
+}
+/** Set the refused change of one project aside; false when there is nothing of ours to set aside. */
+function projectSetAsideRefused(id, reason) {
+  const local = projectFindInWorkspace(db, id);
+  if (!local) return false;
+  const saved = projectFindInWorkspace(cloudBaseSnapshot, id);
+  if (saved && saved.list === local.list && JSON.stringify(saved.row) === JSON.stringify(local.row)) return false;
+  const entry = { key: `${id}:${Date.now()}`, id, number: String(local.row?.number || ''), reason, at: new Date().toISOString(),
+    project: JSON.parse(JSON.stringify(local.row)) };
+  projectSetAsideStore([...projectSetAsideEntries(), entry]);
+  db[local.list].splice(local.index, 1);
+  if (saved) {
+    if (!Array.isArray(db[saved.list])) db[saved.list] = [];
+    db[saved.list].splice(Math.min(saved.index, db[saved.list].length), 0, JSON.parse(JSON.stringify(saved.row)));
+  }
+  try { localStorage.setItem('rolanpro_crm', JSON.stringify(db)); } catch (_) {}
+  if (typeof cloudStatus === 'function') cloudStatus(`${entry.number || 'Проект'}: правка не принята и отложена. Остальное сохраняем`, 'red');
+  projectShowSetAside(entry.key);
+  return true;
+}
+/** What was entered, as text a person can keep: rooms, windows and sizes, notes. */
+function projectSetAsideText(entry) {
+  const o = entry?.project || {};
+  const client = typeof getClient === 'function' ? getClient(o.clientId) : null;
+  const lines = [`${entry?.number || 'Проект'} — не сохранено`, String(entry?.reason || '')];
+  if (client?.name) lines.push(`Клиент: ${client.name}`);
+  (o.measurements?.rooms || []).forEach(room => {
+    const windows = Array.isArray(room?.windows) ? room.windows : [];
+    if (!windows.length) return;
+    lines.push('', `${room.name || 'Помещение'}:`);
+    windows.forEach(win => {
+      const qty = Number(win?.qty) > 1 ? ` × ${win.qty} шт.` : '';
+      const note = String(win?.notes || win?.note || '').trim();
+      lines.push(`• ${win?.name || win?.type || 'Окно'} — ${win?.width ?? '?'} × ${win?.height ?? '?'}${qty}${note ? ` (${note})` : ''}`);
+    });
+  });
+  const notes = String(o.notes || o.measurementNotes || '').trim();
+  if (notes) lines.push('', `Заметки: ${notes}`);
+  return lines.filter((line, index) => index < 2 ? line : true).join('\n');
+}
+function projectShowSetAside(key) {
+  if (typeof document === 'undefined') return;
+  const entry = projectSetAsideEntries().find(item => item.key === key);
+  let layer = document.getElementById('rp-set-aside-layer');
+  if (!entry) { if (layer) layer.remove(); return; }
+  if (!layer) { layer = document.createElement('div'); layer.id = 'rp-set-aside-layer'; document.body.appendChild(layer); }
+  const text = projectSetAsideText(entry);
+  layer.innerHTML = `<div class="modal-backdrop" style="z-index:1300" role="dialog" aria-modal="true" aria-label="Правка не сохранена">
+    <div class="modal-content workspace-modal p-6" style="max-width:34rem" onclick="event.stopPropagation()">
+      <div class="text-xs font-black text-red-700">НЕ СОХРАНЕНО</div>
+      <h3 class="font-black text-xl">${academyEsc(entry.number || 'Проект')}</h3>
+      <p class="text-sm text-gray-600 mt-2">${academyEsc(entry.reason || 'Сервер не принял правку.')}</p>
+      <p class="text-sm text-gray-600 mt-2">Остальные проекты сохраняются как обычно. Правки по этому проекту отменены на телефоне, вот они:</p>
+      <textarea class="w-full mt-3 text-sm" rows="8" readonly>${academyEsc(text)}</textarea>
+      <div class="flex gap-2 mt-4">
+        <button type="button" class="btn-primary flex-1" onclick="projectCopySetAside('${academyEsc(key)}')">Скопировать</button>
+        <button type="button" class="btn-ghost flex-1" onclick="projectDropSetAside('${academyEsc(key)}')">Сбросить</button>
+      </div>
+    </div>
+  </div>`;
+}
+function projectCopySetAside(key) {
+  const entry = projectSetAsideEntries().find(item => item.key === key);
+  if (!entry) return projectShowSetAside(key);
+  const text = projectSetAsideText(entry);
+  const done = () => { if (typeof cloudStatus === 'function') cloudStatus('Скопировано', 'green'); projectDropSetAside(key); };
+  if (navigator?.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(() => alert(text));
+  else alert(text);
+}
+function projectDropSetAside(key) {
+  projectSetAsideStore(projectSetAsideEntries().filter(item => item.key !== key));
+  const layer = typeof document !== 'undefined' ? document.getElementById('rp-set-aside-layer') : null;
+  if (layer) layer.remove();
 }
 
 /**
@@ -2022,12 +2126,22 @@ function premiumApplyServerProposalState(oid, server) {
 // Owner, 2026-10-24: «и снова не могу назначить монтаж». R-261025-057 was paid in
 // full by Zelle; the CRM still asked to make and send a KP before installation.
 // Money received is the client's yes: the project goes on to installation.
+// Audit, 2026-11-17: a quick project (one total area, no windows) never reads its
+// measurement as finished, so it stayed «Новый» with the KP published and the
+// deposit paid. Money received is the client's yes before the measurement too.
+function projectPaidShortcutStatuses() { return ['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent']; }
 function projectPaidWithoutProposal(o) {
-  if (!o || !['measurement_done', 'proposal_sent'].includes(o.status) || o.paymentTerms === 'after_completion') return false;
+  if (!o || !projectPaidShortcutStatuses().includes(o.status) || o.paymentTerms === 'after_completion') return false;
   const revenue = orderRevenue(o);
   const paid = orderPaidTotal(o);
   if (!(revenue > 0) || !(paid > 0)) return false;
   return !!o.depositReceived || paid + 0.01 >= Math.min(companyDepositFor(revenue), revenue);
+}
+// The card offers the paid shortcut only when it can go through: a paid project with
+// pending services or missing sizes keeps its measurement step (Codex review on #617).
+function projectPaidShortcutReady(o) {
+  if (!projectPaidWithoutProposal(o)) return false;
+  return !(typeof projectEstimateReadiness === 'function' && projectEstimateReadiness(o).length);
 }
 function projectPaidWithoutProposalAction(o) {
   return { icon: '💵', title: 'Оплачено → к монтажу', sub: `Клиент уже оплатил ${fmtMoney(orderPaidTotal(o))}. КП не нужно: расчёт подтвердится, дальше — точные размеры, производство и монтаж.`, variant: 'primary', onclick: `projectAcceptPaidWithoutProposal('${o.id}')` };
@@ -2053,6 +2167,34 @@ function projectAcceptPaidWithoutProposal(oid) {
   save();
   changeStatus(oid, 'proposal_accepted', state.currentUserId, { skipWorkflowGuard: true, openWorkspace: false, openMeasurement: false, openPayment: false });
   render();
+}
+
+// ---------- «НАЗНАЧИТЬ МОНТАЖ» ВСЕГДА НА КАРТОЧКЕ (Owner, 2026-11-17) ----------
+// Audit: «Назначить монтаж» appeared only on «КП принято», and the offline accept
+// was hidden in step 3 of the KP wizard. Until the crew is booked the card keeps
+// one button: it records the client's yes the way the project allows (payment
+// received, or the published KP agreed directly) and opens the installation window.
+function projectInstallShortcutStatuses() { return [...projectPaidShortcutStatuses(), 'proposal_accepted']; }
+function projectInstallShortcutVisible(o, primary) {
+  if (!o || !projectInstallShortcutStatuses().includes(o.status)) return false;
+  if (!orderUserCanSeeMoney(o, currentUser()) || !projectLines(o).length) return false;
+  const next = String(primary?.onclick || '');
+  return !/scheduleInstallationPrompt|projectAcceptPaidWithoutProposal|projectStartInstallation/.test(next);
+}
+function projectInstallShortcutHtml(o, primary) {
+  if (!projectInstallShortcutVisible(o, primary)) return '';
+  return `<button type="button" class="btn-ghost project-feed-btn project-feed-install" data-project-install-shortcut onclick="projectStartInstallation('${o.id}')">👷 Назначить монтаж</button>`;
+}
+function projectStartInstallation(oid) {
+  const o = getOrder(oid);
+  if (!o || !projectInstallShortcutStatuses().includes(o.status) || !orderUserCanSeeMoney(o, currentUser())) return;
+  if (o.status !== 'proposal_accepted') {
+    if (projectPaidWithoutProposal(o)) projectAcceptPaidWithoutProposal(oid);
+    else if (getPremiumProposalByOrder(oid)?.publishedAt) projectAcceptProposalOffline(oid);
+    else { alert('Монтаж назначают после согласия клиента: сформируйте КП или отметьте оплату.'); return; }
+    if (getOrder(oid)?.status !== 'proposal_accepted') return;
+  }
+  scheduleInstallationPrompt(oid);
 }
 
 /** The estimate the client signed for is approved again — without reopening the KP. */
@@ -2160,7 +2302,7 @@ function projectFeedHtml(o, c, u, ctx) {
 
   return `<div class="project-feed">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
-    ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
+    ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}${projectInstallShortcutHtml(o, primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
     ${lines.length || projectPendingSizedServices(o).length || canManage ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoney(orderRevenue(o))}</b>` : ''}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
     <div class="project-feed-docs">${docs}</div>
@@ -2409,16 +2551,25 @@ function openProjectDirectionPicker(oid) {
 // менять, чтобы понимать, на какой стадии клиент». The tags are the team's own words
 // about the client (горячий, думает, не отвечает…), kept apart from the service tags in
 // o.tags; one shared list in settings, any employee who sees the project can set them.
+// Owner, 2026-11-28 (voice): «напротив каждого проекта тег… то есть не дозвонился» —
+// the defaults are the client states the follow-up touches start from (15 touches).
 function projectTagDefaults() {
   return [
     { id: 'hot', label: 'Горячий', color: '#dc2626' },
-    { id: 'thinking', label: 'Думает', color: '#d97706' },
-    { id: 'waiting', label: 'Ждём ответа', color: '#2563eb' },
-    { id: 'no_answer', label: 'Не отвечает', color: '#64748b' },
+    { id: 'no_answer', label: 'Не дозвонился', color: '#64748b' },
     { id: 'call_back', label: 'Перезвонить', color: '#7c3aed' },
+    { id: 'waiting', label: 'Ждём ответа', color: '#2563eb' },
+    { id: 'thinking', label: 'Думает', color: '#d97706' },
     { id: 'price', label: 'Дорого', color: '#b45309' },
+    { id: 'postponed', label: 'Отложил', color: '#0891b2' },
+    { id: 'lost', label: 'Отказ', color: '#334155' },
     { id: 'vip', label: 'VIP', color: '#059669' },
   ];
+}
+/** Owner and manager set a client's tags; the field workspace of a measurer or an installer only shows them. */
+function projectTagsEditable() {
+  if (typeof currentUser !== 'function') return true;
+  return ['owner', 'manager'].includes(currentUser()?.role);
 }
 function projectTagDictionary() {
   const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
@@ -2433,12 +2584,12 @@ function projectStatusTags(o) {
 function projectTagsHtml(o, opts = {}) {
   const tags = projectStatusTags(o).map(projectTagInfo);
   const chips = tags.map(tag => `<span class="project-tag" style="--tag:${tag.color}">${academyEsc(tag.label)}</span>`).join('');
-  const edit = opts.readOnly ? '' : `<button type="button" class="project-tag-edit" title="Теги клиента" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); event.preventDefault(); openProjectTags('${o.id}')">${tags.length ? '✎' : '🏷 тег'}</button>`;
+  const edit = opts.readOnly || !projectTagsEditable() ? '' : `<button type="button" class="project-tag-edit" title="Теги клиента" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); event.preventDefault(); openProjectTags('${o.id}')">${tags.length ? '✎' : '🏷 тег'}</button>`;
   return `<span class="project-tags" data-project-tags="${o.id}">${chips}${edit}</span>`;
 }
 function openProjectTags(oid) {
   const o = getOrder(oid);
-  if (!o) return;
+  if (!o || !projectTagsEditable()) return;
   const active = new Set(projectStatusTags(o));
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content p-5" style="max-width:26rem;width:100%">
     <h3 class="font-semibold text-lg mb-1">Теги клиента</h3>
@@ -2451,7 +2602,7 @@ function openProjectTags(oid) {
 }
 function toggleProjectTag(oid, id) {
   const o = getOrder(oid);
-  if (!o) return;
+  if (!o || !projectTagsEditable()) return;
   const tags = new Set(projectStatusTags(o));
   if (tags.has(id)) tags.delete(id); else tags.add(id);
   o.statusTags = [...tags];
@@ -2460,6 +2611,7 @@ function toggleProjectTag(oid, id) {
   openProjectTags(oid);
 }
 function addProjectTag(oid, label) {
+  if (!projectTagsEditable()) return;
   const text = String(label || '').trim().slice(0, 40);
   if (!text) return;
   const dictionary = projectTagDictionary();
@@ -6455,7 +6607,7 @@ function measureVisitStart(oid) {
   const o = getOrder(oid);
   if (!measureVisitCanAct(o) || measureVisit(o).startedAt) return;
   const at = new Date().toISOString();
-  o.measureVisit = { startedAt: at, startedBy: state.currentUserId, finishedAt: null, minutes: null };
+  o.measureVisit = { ...measureVisit(o), startedAt: at, startedBy: state.currentUserId, finishedAt: null, minutes: null };
   if (currentUser()?.role === 'measurer' && o.measurerId === state.currentUserId && !o.measurementAcceptedAt) o.measurementAcceptedAt = at;
   o.timeline = o.timeline || [];
   o.timeline.push({ at, key: 'measure_visit_started', by: state.currentUserId, note: `Замерщик на объекте: ${currentUser()?.name || ''}`.trim() });
@@ -6464,6 +6616,37 @@ function measureVisitStart(oid) {
   }
   save();
   measureVisitRefresh(oid);
+}
+/**
+ * Owner, 2026-11-28: «по замеру — та же логика, что у бригады». «Выехал на замер»:
+ * the client gets the visit link (who is coming: photo, name, phone), and from now
+ * on the client page offers no self-service reschedule / cancel — only the manager.
+ */
+function measureVisitDepart(oid) {
+  const o = getOrder(oid);
+  if (!measureVisitCanAct(o) || measureVisit(o).enRouteAt || measureVisit(o).startedAt) return;
+  const at = new Date().toISOString();
+  o.measureVisit = { ...measureVisit(o), enRouteAt: at, enRouteBy: state.currentUserId };
+  if (currentUser()?.role === 'measurer' && o.measurerId === state.currentUserId && !o.measurementAcceptedAt) o.measurementAcceptedAt = at;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at, key: 'measure_en_route', by: state.currentUserId, note: `Замерщик выехал к клиенту: ${currentUser()?.name || ''}`.trim() });
+  if (o.managerId && o.managerId !== state.currentUserId && typeof pushInAppNotification === 'function') {
+    pushInAppNotification(o.managerId, `${o.number} · замерщик выехал`, `${currentUser()?.name || 'Замерщик'} едет к клиенту`, `#/order/${o.id}`);
+  }
+  save();
+  measureVisitNotifyClientEnRoute(o);
+  measureVisitRefresh(oid);
+}
+async function measureVisitNotifyClientEnRoute(o) {
+  if (typeof crmImportMode === 'function' && crmImportMode()) return;
+  if (typeof sendClientOperationalMessage !== 'function' || typeof getClient !== 'function') return;
+  const c = getClient(o.clientId);
+  if (!c) return;
+  const link = typeof clientVisitLink === 'function' ? await clientVisitLink(o.id) : '';
+  const subject = `Замерщик RolanPRO выехал — ${o.number}`;
+  const body = `Здравствуйте, ${c.name || ''}!\n\nЗамерщик RolanPRO выехал к вам по заказу ${o.number}.${link ? `\nКто к вам едет (фото, имя, телефон): ${link}` : ''}\n\nRolanPRO`;
+  const smsBody = `RolanPRO: your measurement specialist is on the way for ${o.number}.${link ? ` Who is coming: ${link}` : ''}`;
+  sendClientOperationalMessage(o, subject, body, 'measure_en_route_client_notice', { smsBody, emailBody: body });
 }
 /** Stamped when the measurement is handed in («Сдать замер» / «Замер готов»). */
 function measureVisitFinish(o) {
@@ -6478,7 +6661,10 @@ function measureVisitBarHtml(o) {
   const visit = measureVisit(o);
   if (!visit.startedAt) {
     if (!measureVisitCanAct(o)) return '';
-    return `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#16a34a !important;border-color:#16a34a !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
+    const depart = visit.enRouteAt
+      ? `<div class="measure-visit-chip" data-measure-visit="en-route" style="flex:1 1 100%;padding:8px 12px;border:1px solid #bbf7d0;background:#f0fdf4;font-weight:700">🚗 Выехал в ${academyEsc(new Date(visit.enRouteAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))} · клиенту ушла ссылка</div>`
+      : `<button type="button" class="btn-ghost measure-visit-depart" data-measure-visit="depart" style="min-height:48px;flex:1 1 100%;font-size:16px" onclick="measureVisitDepart('${o.id}')">🚗 Выехал на замер — сообщить клиенту</button>`;
+    return depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#16a34a !important;border-color:#16a34a !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
   }
   const started = new Date(visit.startedAt);
   const time = started.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
