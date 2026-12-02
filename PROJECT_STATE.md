@@ -109,6 +109,16 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - CSS `.rp-dirwin-body > * { flex-shrink: 0 }` — строки длинного списка не сжимаются, окно прокручивается.
 - Тесты: `remove-empty-service.test.ts` 3/3, `project-total-removal.test.ts` 17/17; legacy-crm + crm-shell 943/944 (film-variants — только локально).
 
+## 2026-11-28 — Теги клиента: доводка PR 647 и тег в списке нового /crm (Claude)
+
+- Owner, 2026-11-28 14:57 (voice): «в самих проектах нужны теги… в списке проектов напротив каждого тег… не дозвонился», под них — 15 касаний.
+- Branch `claude/project-thread-bzc4du`, PR 649 (PR 647 merged into main 2026-11-29; main merged into this branch).
+- Fixed both Codex P1 findings on PR 647: the tag CSS had cut the `.text-safe, .card, .table-row td, .kanban-card` wrapping rule (every legacy card would turn `inline-flex`); measurers and installers now only see tags (`projectTagsEditable`), and `settings.projectTags` reaches the field workspace so they see names, not ids.
+- Defaults: Горячий, Не дозвонился, Перезвонить, Ждём ответа, Думает, Дорого, Отложил, Отказ, VIP.
+- `/crm/projects` «Список»: column «Тег» with chips and «тег / изменить», which opens the working CRM's own «Теги клиента» window in a side panel (same pattern as «Удалить в архив»).
+- Verified: `project-tags.test.ts` 9/9 (node --experimental-strip-types). Not run: full test suite, typecheck, build (no node_modules here) — CI on the PR will run them.
+- Overlaps: PR 618 edits the same `ProjectList` in `app/crm/projects/page.tsx` (phone cards); whoever merges second rebases.
+
 ## 2026-11-28 — CRM открывается мгновенно: последние данные с устройства сразу, свежие догружаются (Claude)
 
 - Owner, 2026-11-28 14:54: «сделай так, чтобы у нас CRM мгновенно открывалось… ты знаешь, как это сделать, я тебе доверяю».
