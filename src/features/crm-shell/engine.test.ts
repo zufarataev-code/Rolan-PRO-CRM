@@ -150,7 +150,7 @@ test("the warehouse is the working «Склад» overview: stock value, what to
 
 test("the team is the working «Команда» card: people by role, work in hand, pay, Telegram — owner only", () => {
   const users = (payload.users as Array<Record<string, unknown>>).map((user) =>
-    user.id === "u_i1" ? { ...user, installerLevel: "senior", payConfig: { type: "per_sqft", ratePerSqft: 0.4 }, photo: "data:image/png;base64,AAAA" }
+    user.id === "u_i1" ? { ...user, installerLevel: "senior", payConfig: { type: "per_sqft", ratePerSqft: 0 }, photo: "data:image/png;base64,AAAA" }
       : user.id === "u_m1" ? { ...user, payConfig: { type: "commission", commissionPct: 10 }, telegramChatId: "123", photo: "javascript:alert(1)" }
         : user.id === "u_m2" ? { ...user, active: false }
           : user);
@@ -161,7 +161,7 @@ test("the team is the working «Команда» card: people by role, work in h
   assert.deepEqual([managers[0]?.pay, managers[0]?.telegram, managers[0]?.photo], ["10% от выручки", true, ""], "a photo that is not an image falls back to the initial");
   const installers = team.groups[3]?.people ?? [];
   assert.deepEqual([installers[0]?.id, installers[0]?.senior, installers[0]?.roleLabel, installers[0]?.pay, installers[0]?.photo],
-    ["u_i1", true, "Старший монтажник", "$0.4/sqft", "data:image/png;base64,AAAA"], "the senior installer leads the installers");
+    ["u_i1", true, "Старший монтажник", "сдельно по услугам, +10%", "data:image/png;base64,AAAA"], "the senior installer leads the installers");
   assert.equal(team.groups[0]?.people[0]?.me, true);
   assert.ok(team.groups[0]?.people[0]?.activeProjects >= 1, "the owner has the whole company in work");
   assert.equal(team.total, team.groups.reduce((sum, group) => sum + group.people.length, 0));

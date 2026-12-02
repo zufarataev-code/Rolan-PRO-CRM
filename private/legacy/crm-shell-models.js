@@ -387,10 +387,13 @@ function crmShellTeam(user) {
     if (role === 'measurer') return o.measurerId === id && ['measurement_scheduled', 'measurement_done'].includes(o.status);
     return (o.installerIds || []).includes(id) && !closed.includes(o.status);
   }).length;
-  const pay = pc => {
+  const seniorBonus = num(db.settings && db.settings.seniorInstallerBonusPct != null ? db.settings.seniorInstallerBonusPct : 10);
+  const pay = (pc, u) => {
     if (!pc || !pc.type) return '';
     if (pc.type === 'commission') return `${num(pc.commissionPct)}% от выручки`;
-    if (pc.type === 'per_sqft') return `${usd(pc.ratePerSqft == null ? 0.30 : pc.ratePerSqft)}/sqft`;
+    // Piecework is paid by each service's own rate (saveUserPayConfig keeps the personal rate at 0),
+    // so the card names that rule instead of a personal $/sqft.
+    if (pc.type === 'per_sqft') return teamIsSeniorInstaller(u) ? `сдельно по услугам, +${seniorBonus}%` : 'сдельно по услугам';
     if (pc.type === 'fixed_per_job') return `${usd(pc.fixedPerJob)}/заказ`;
     if (pc.type === 'salary') return `${usd(Math.round(num(pc.monthlySalary) || num(pc.weeklySalary) * 4.33))}/мес`;
     if (pc.type === 'hourly') return `${usd(pc.hourlyRate)}/час`;
@@ -417,7 +420,7 @@ function crmShellTeam(user) {
       phone: text(u.phone),
       photo: photo(u.photo),
       activeProjects: activeFor(group.role, u.id),
-      pay: pay(u.payConfig),
+      pay: pay(u.payConfig, u),
       telegram: !!u.telegramChatId,
       me: u.id === user.id,
     })).sort((a, b) => (b.senior - a.senior) || a.name.localeCompare(b.name, 'ru')),
