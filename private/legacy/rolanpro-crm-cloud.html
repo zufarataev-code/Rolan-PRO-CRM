@@ -7895,6 +7895,64 @@
   .rpb-actions button + button { border-left: 1px solid var(--rp-rule); }
   .rpb-actions button:hover { background: var(--rp-mint); }
   .rpb-search-row { display: flex; gap: 8px; align-items: stretch; }
+  /* Owner, 2026-11-30: карточка ввода выполненного проекта — утверждённый лист (поля у каждой услуги). */
+  .hist-page { max-width: 760px; margin: 0 auto; }
+  .hist-section { display: grid; gap: 14px; max-width: 980px; margin: 0 auto; }
+  .hist-section .qe-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .hist-inline { background: #fff; border: 1px solid #d7e6e2; border-radius: 16px; padding: 18px; width: 100%; max-width: 820px; margin: 0 auto; box-shadow: 0 8px 24px rgba(0,46,50,.06); }
+  .hist-client { width: 100%; }
+  .hist-muted { color: #64748b; font-size: .8rem; align-self: center; }
+  .hist-list { display: grid; gap: 2px; padding: 12px; }
+  .hist-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 6px 10px; }
+  .hist-list-row { display: grid; grid-template-columns: 150px 1fr 120px 90px 28px; gap: 12px; align-items: center; padding: 10px 8px; border-radius: 10px; cursor: pointer; border-top: 1px solid #eef3f2; }
+  .hist-list-row:hover, .hist-list-row.is-open { background: #eff8f8; }
+  .hist-list-when { font-size: .82rem; color: #475569; }
+  .hist-list-who, .hist-list-sum { display: grid; min-width: 0; }
+  .hist-list-who small { color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-list-sum { text-align: right; }
+  .hist-list-tag { font-size: .72rem; text-align: center; padding: 3px 8px; border-radius: 999px; background: #e6f0ee; color: #004d4f; }
+  .hist-list-tag.draft { background: #fff4e0; color: #9a5b00; }
+  @media (max-width: 720px) { .hist-list-row { grid-template-columns: 1fr auto; } .hist-list-when, .hist-list-tag { display: none; } }
+  .hist-card { display: grid; gap: 12px; }
+  .hist-kicker { font-size: 12px; color: #047857; }
+  .hist-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .hist-head h3 { font-size: 22px; font-weight: 800; margin: 0; }
+  .hist-total { width: 170px; }
+  .hist-total input { font-size: 18px; font-weight: 800; text-align: right; }
+  .hist-sec { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; background: #fff; display: grid; gap: 10px; }
+  .hist-sec h4 { font-size: 15px; font-weight: 800; display: flex; align-items: center; margin: 0; }
+  .hist-num { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: #e0f2fe; color: #0369a1; font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
+  .hist-f { display: grid; gap: 4px; font-size: 12px; color: #6b7280; min-width: 0; }
+  .hist-f input, .hist-f select { width: 100%; min-height: 38px; color: #111827; }
+  .hist-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .hist-svc { border: 1px solid #d1d5db; border-radius: 10px; padding: 10px; display: grid; gap: 10px; }
+  .hist-svc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .hist-svc-head b { font-size: 14px; }
+  .hist-pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #f3f4f6; color: #374151; }
+  .hist-pill.ok { background: #ecfdf5; color: #047857; }
+  .hist-pill.man { background: #fef3c7; color: #92400e; }
+  .hist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 13px; color: #111827; cursor: pointer; }
+  .hist-chip.on { background: #ecfdf5; border-color: #10b981; color: #065f46; font-weight: 700; }
+  .hist-use { font-size: 12px; color: #4b5563; }
+  .hist-use b { color: #111827; }
+  .hist-svc-foot { display: flex; justify-content: space-between; gap: 8px; }
+  .hist-link { background: none; border: 0; padding: 0; color: #0369a1; font-size: 13px; cursor: pointer; text-align: left; }
+  .hist-danger { color: #b91c1c; }
+  .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
+  .hist-distance { font-size: 12px; margin-top: -4px; }
+  .hist-ok { color: #047857; }
+  .hist-warn { color: #b45309; }
+  .hist-exp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 110px 24px; gap: 8px; align-items: end; }
+  .hist-empty { font-size: 13px; color: #6b7280; }
+  .hist-left { font-size: 13px; color: #047857; }
+  .hist-left.due { color: #b45309; font-weight: 700; }
+  .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hist-foot-actions { display: flex; gap: 8px; }
+  @media (max-width: 560px) {
+    .hist-exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .hist-total { width: 100%; }
+  }
   .rpb-view { display: flex; flex: none; border: 1px solid rgba(247, 248, 249, .3); border-radius: 2px; overflow: hidden; }
   .rpb-view button { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--rp-offwhite); font: 600 13px var(--rp-font-body); cursor: pointer; white-space: nowrap; }
   .rpb-view button.on { background: var(--rp-offwhite); color: var(--rp-emerald-deep); }
@@ -11504,7 +11562,7 @@ function filmPlanUsageByCatalog(o, plan = null) {
   (p.combinations || []).forEach(combo => {
     const catalogId = combo.catalogId || combo.items.find(x => x.catalogId)?.catalogId || '__no_catalog';
     if (!usage[catalogId]) {
-      usage[catalogId] = { catalogId, usefulSqft: 0, cutSqft: 0, actualFilmSqft: 0, consumedSqft: 0, materialConsumptionSqft: 0, allowanceSqft: 0, rollWasteSqft: 0, lengthM: 0, widths: {}, pieces: 0, cuts: [] };
+      usage[catalogId] = { catalogId, usefulSqft: 0, cutSqft: 0, actualFilmSqft: 0, consumedSqft: 0, materialConsumptionSqft: 0, allowanceSqft: 0, rollWasteSqft: 0, lengthM: 0, widths: {}, minWidths: {}, pieces: 0, cuts: [] };
     }
     const u = usage[catalogId];
     const consumedSqft = mm2_to_sqft(combo.cutLengthMm * combo.rollWidth);
@@ -11519,6 +11577,12 @@ function filmPlanUsageByCatalog(o, plan = null) {
     u.rollWasteSqft += Math.max(0, consumedSqft - cutSqft);
     u.lengthM += combo.cutLengthMm / 1000;
     u.widths[combo.rollWidth] = (u.widths[combo.rollWidth] || 0) + combo.cutLengthMm / 1000;
+    // Owner, 2026-11-29, Zakaz #900: «нужно пополнить, хотя нужного количества хватало на складе».
+    // The cut plan lays narrow pieces on a 72" roll when that wastes less; the stock check must know
+    // such a cut also fits a 60" roll, or a free 60" roll is ignored and the film looks short.
+    const used = Number(combo.usedWidthMm) || 0;
+    const minWidth = combo.rollWidth > 1524 && used > 0 && used <= 1524 + 12 ? 1524 : combo.rollWidth;
+    u.minWidths[minWidth] = (u.minWidths[minWidth] || 0) + combo.cutLengthMm / 1000;
     u.pieces += combo.items.length;
     u.cuts.push(combo);
   });
@@ -11538,7 +11602,9 @@ function filmPlanInventoryStatus(catalogId, usage) {
     roll: r,
     remainingM: Number(r.remainingLengthM) || 0,
   }));
-  const requirements = Object.entries(usage?.widths || {})
+  // Each cut asks for the narrowest roll it fits (see filmPlanUsageByCatalog): a cut planned on 72"
+  // that is only 60" wide may take a 60" roll. Hardest cuts are served first, from the narrowest fitting roll.
+  const requirements = Object.entries(usage?.minWidths && Object.keys(usage.minWidths).length ? usage.minWidths : (usage?.widths || {}))
     .map(([width, need]) => ({ width: Number(width), need: Number(need) || 0 }))
     .sort((a, b) => b.width - a.width);
   const shortages = requirements.map(req => {
@@ -16150,6 +16216,9 @@ function clientEmailAllowed(c) {
   return !!c?.email && c?.emailOptOut !== true;
 }
 function projectClientAutoNotificationsMuted(o) {
+  // Owner, 2026-11-29: «если делаем задним числом — уведомления точно не должны отправляться».
+  // A project entered after the fact is silent by default; the owner may still switch it on.
+  if (o?.quickEntry === true || o?.quickProjectImportedCompleted === true) return o.clientNotificationsMuted !== false;
   return o?.clientNotificationsMuted === true;
 }
 function projectClientAutoNotificationsAllowed(o) {
@@ -18655,6 +18724,9 @@ function projectProductionFingerprint(o) {
 }
 function invalidateProjectEstimate(o, reason = '') {
   if (!o) return;
+  // Owner, 2026-11-30: a finished or after-the-fact project has no funnel — editing its facts does
+  // not reopen the calculation, the production check or the KP.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o)) return;
   const priceUnchanged = !!o.projectEstimateApprovedAt && !!o.projectEstimateFingerprint && o.projectEstimateFingerprint === projectEstimatePriceFingerprint(o);
   const cutUnchanged = !!o.productionReadyAt && !!o.productionFingerprint && o.productionFingerprint === projectProductionFingerprint(o);
   if (!cutUnchanged) {
@@ -19002,9 +19074,15 @@ function orderDebt(o) {
   if (o.paid == null) return 0;
   return Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
 }
+let wizCleanupRunning = false;
 function save() {
   if (db?.purchaseRequests && db?.vendors && db?.settings?.catalog) ensureAutoDraftPurchaseRequests();
   projectMonthRevenueCache = null;
+  // Owner, 2026-11-29: an imported TintWiz project drops its placeholder line once it has real services.
+  if (!wizCleanupRunning && typeof wizImportCleanupAll === 'function') {
+    wizCleanupRunning = true;
+    try { if (wizImportCleanupAll()) projectMonthRevenueCache = null; } catch (error) { console.warn('[wiz cleanup]', error); } finally { wizCleanupRunning = false; }
+  }
   // Owner, 2026-10-25: salaries live in the employee; fixed costs mirror them.
   if (typeof syncTeamSalaryPlans === 'function') syncTeamSalaryPlans();
   localStorage.setItem('rolanpro_crm', JSON.stringify(db));
@@ -19262,9 +19340,16 @@ function currentUser() { return state.currentUserId ? getUser(state.currentUserI
 function orderUserCanManage(user = currentUser()) {
   return !!user && (user.role === 'manager' || user.role === 'owner');
 }
+// Owner, 2026-11-30: «убери все блокировки, пока мы тестируем CRM». While the
+// режим наладки is on, a manager works every project and every client, not only
+// his own, so a contact he just added can be chosen for a new project.
+function crmTestingModeOn() {
+  return typeof crmTestingMode === 'function' && crmTestingMode();
+}
 function orderUserOwns(order, user = currentUser()) {
   if (!order || !user) return false;
   if (user.role === 'owner') return true;
+  if (user.role === 'manager' && crmTestingModeOn()) return true;
   return user.role === 'manager' && order.managerId === user.id;
 }
 function orderUserCanResolveClientRequests(order, user = currentUser()) {
@@ -19295,7 +19380,7 @@ function visibleClientIdsForUser(user = currentUser()) {
   return new Set(visibleOrdersForUser(user).map(order => order.clientId).filter(Boolean));
 }
 function visibleClientsForUser(user = currentUser()) {
-  if (user?.role === 'owner') return db?.clients || [];
+  if (user?.role === 'owner' || (user?.role === 'manager' && crmTestingModeOn())) return db?.clients || [];
   const clientIds = visibleClientIdsForUser(user);
   return (db?.clients || []).filter(client => clientIds.has(client.id));
 }
@@ -19939,6 +20024,7 @@ async function clientVisitLink(orderId) {
 async function notifyClientEventScheduled(orderId, type) {
   if (typeof crmImportMode === 'function' && crmImportMode()) return;
   const o = getOrder(orderId);
+  if (!projectClientAutoNotificationsAllowed(o)) return;
   const c = getClient(o?.clientId);
   const info = orderEventInfo(type);
   if (!o || !c || !info.field || !o[info.field]) return;
@@ -20015,6 +20101,10 @@ function projectProposalNextAction(o) {
     : { icon: '📄', title: 'Сформировать КП', sub: 'Расчёт подтверждён — можно подготовить предложение клиенту.', variant: 'primary', onclick: `openProposalWizard('${o.id}')` };
 }
 function orderPrimaryNextAction(o) {
+  // Owner, 2026-11-29: «ввожу задним числом проект — система снова предлагает КП и отправить
+  // клиенту; мы клиенту отправляем повторно, этого не должно быть». A project entered after the
+  // fact skips the sales steps: the next step is to finish entering it and close it.
+  if (o?.quickEntry === true && o.quickProjectImportedCompleted !== true && !CLOSED_PROJECT_STATUSES.includes(o.status)) return { icon: '🗂', title: 'Проект задним числом: дозаполнить и закрыть', sub: 'КП и сообщения клиенту не нужны — клиент уже работал с нами. Внесите услуги, даты, оплату и закройте как выполненный.', variant: 'primary', onclick: `openQuickProjectEntry('${o.id}')` };
   if (currentUser()?.role === 'measurer' && o.measurerId === currentUser()?.id) return measurerOrderPrimaryAction(o);
   if (orderUserCanResolveClientRequests(o) && pendingClientRequests(o).length) {
     return { icon: '⚠️', title: 'Ответить на запрос клиента', sub: 'Клиент просит перенос или отмену. Сначала обработайте это, потом двигайте заказ дальше.', variant: 'warning', onclick: `if (!projectCardOpenWorkspace('request')) document.getElementById('client-requests-${o.id}')?.scrollIntoView({behavior:'smooth',block:'center'})` };
@@ -24859,6 +24949,7 @@ function canonicalMessengerLeadRows() {
         stageHistory: lead.stage_history || [],
         delivery: lead.delivery,
         claimedAt: lead.claimed_at || '',
+        otherManagerLead: lead.other_manager_lead === true,
         phone: lead.phone,
         email: lead.email,
         source: lead.source,
@@ -25144,6 +25235,8 @@ async function autoCreateDirectionProjects() {
   if (!cloudReady || !['owner', 'manager'].includes(currentUser()?.role)) return;
   for (const lead of canonicalMessengerLeadRows()) {
     if (autoProjectLeadIds.has(lead.id) || convertingLeadIds.has(lead.id)) continue;
+    // Режим наладки shows other managers' leads too; only a click takes them.
+    if (lead.otherManagerLead) continue;
     if (!AUTO_PROJECT_SOURCES.has(lead.source) || lead.statusCode !== 'NEW_LEAD' || lead.claimedAt || !lead.phone) continue;
     if (!leadServiceDirectionId(lead) || clientsMatchingContact(lead.phone, lead.email).length > 1) continue;
     if (db.orders.some(order => order.canonicalLeadId === lead.id)) continue;
@@ -25898,6 +25991,7 @@ function renderSettings() {
       <div class="p-3 rounded-lg bg-blue-50 border border-blue-100 mb-3 text-sm">Оклады, комиссия менеджера и рекламный процент находятся в разделе <button class="text-blue-700 font-bold underline" onclick="openSettingsSection('company-costs')">Постоянные расходы и безубыточность</button>.</div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div><label>${T('gasPerKm')}</label><input type="number" step="0.1" value="${s.pricingDefaults.gasPerKm}" onchange="db.settings.pricingDefaults.gasPerKm=parseFloat(this.value)||0; save();"></div>
+        <div><label>Запас плёнки без размеров, %</label><input type="number" step="1" min="0" value="${s.pricingDefaults.quickFilmAllowancePct ?? 25}" onchange="db.settings.pricingDefaults.quickFilmAllowancePct=Math.max(0,parseFloat(this.value)||0); save();" title="Услуга без размеров: метраж вручную, плёнка списывается с этим запасом (300 sq ft + 25% = 375)"></div>
         <div><label>${T('consumablesPerSqft')}</label><input type="number" step="0.05" value="${s.pricingDefaults.consumablesPerSqft}" onchange="db.settings.pricingDefaults.consumablesPerSqft=parseFloat(this.value)||0; save();"></div>
         <div><label>${T('helperPerJob')}</label><input type="number" step="5" value="${s.pricingDefaults.helperPerJob}" onchange="db.settings.pricingDefaults.helperPerJob=parseFloat(this.value)||0; save();"></div>
       </div>
@@ -27528,11 +27622,17 @@ function projectQuickSqft(o) {
   return projectQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
 }
 
+/** Owner, 2026-11-30: a service with no sizes writes off its film with a margin — 300 sq ft → 375
+ *  at the default 25%. Set in «Ставки и расходы»; with sizes the cut plan counts exactly. */
+function quickFilmAllowanceFactor() {
+  const pct = Number(db?.settings?.pricingDefaults?.quickFilmAllowancePct);
+  return 1 + (Number.isFinite(pct) && pct >= 0 ? pct : 25) / 100;
+}
 function projectQuickRequiredSqftByCatalog(o, lines = projectQuickLines(o)) {
   return lines.reduce((demand, line) => {
     if (!line.catalogId) return demand;
     const catalog = getCatalogItem(line.catalogId);
-    const requiredSqft = (Number(line.qty) || 0) * (1 + (Number(catalog?.wastePct) || 0) / 100);
+    const requiredSqft = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
     demand[line.catalogId] = (demand[line.catalogId] || 0) + requiredSqft;
     return demand;
   }, {});
@@ -29339,7 +29439,7 @@ function projectLines(o) {
     let installerPay = 0;
     if (kind === 'quick') {
       const catalog = getCatalogItem(line.catalogId);
-      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * (1 + (Number(catalog?.wastePct) || 0) / 100) * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
+      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * quickFilmAllowanceFactor() * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
       if (line.unit === 'sqft') installerPay = qty * installerRateForQuickLine(null, line) * (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1);
     } else {
       // The same rates as orderAdditionalWorkPayoutForUser: a directory service
@@ -30584,7 +30684,7 @@ function projectQuickLineCatalog(serviceType, selectedCatalogId = '', offeringId
 function orderQuickLineMaterialCost(o) {
   return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
-    const sqftWithWaste = (Number(line.qty) || 0) * (1 + (Number(catalog?.wastePct) || 0) / 100);
+    const sqftWithWaste = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
     return sum + sqftWithWaste * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
   }, 0);
 }
@@ -30644,7 +30744,7 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
 function refreshProjectQuickLineEditor(oid) {
   const o = getOrder(oid);
   if (!o) return;
-  if (o.quickEntry) { refreshQuickProjectEntry(oid); return; }
+  if (o.quickEntry || document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) { refreshQuickProjectEntry(oid); return; }
   if (state._directionWindow?.oid === oid) {
     openProjectDirectionWindow(oid, state._directionWindow.key, state._directionWindow.step || 'services');
     return;
@@ -31519,6 +31619,9 @@ function quickProjectUpdateHeader(oid, field, value) {
 }
 
 function renderQuickProjectEntry(o) {
+  // Owner, 2026-11-30: one simple entry card for finished / after-the-fact projects; the long
+  // transfer form stays only for closing a draft with its payment.
+  if (!state.historyLegacyForm && typeof renderHistoryEntryCard === 'function') return renderHistoryEntryCard(o);
   const quickLines = projectHistoricalEntryLines(o);
   const availableInstallers = usersByRole('installer');
   const availableSupplies = ensureSupplies();
@@ -31642,9 +31745,10 @@ function refreshProjectEstimateWorkspace(oid) {
   refreshProjectWorkspaceBody(oid, 'project-estimate', renderProjectEstimateWorkspace, openProjectEstimateWorkspace);
 }
 
-function openQuickProjectEntry(oid) {
+function openQuickProjectEntry(oid, legacyForm = false) {
   const o = getOrder(oid);
   if (!o) return;
+  state.historyLegacyForm = legacyForm === true;
   if (!orderUserCanSeeMoney(o, currentUser())) { alert('Перенос проекта доступен только владельцу и назначенному менеджеру.'); return; }
   state.modal = `
     <div class="modal-backdrop order-workspace-backdrop" onclick="if(event.target===this) closeModal()">
@@ -32118,6 +32222,15 @@ function renderOrderDetails(id) {
         <button class="btn-ghost" onclick="logout()">Войти другим сотрудником</button>
       </div>
     </div>`;
+  }
+  // Owner, 2026-11-30: a finished, imported or after-the-fact project opens its one entry card —
+  // no funnel stages. «Полная карточка» in its footer opens the old card when really needed.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && historyCardEditable(o) && !state.historyFullCard?.[o.id]) {
+    try {
+      return `<div class="order-workspace-modal-body hist-page" data-workspace="quick-project">${renderQuickProjectEntry(o)}</div>`;
+    } catch (error) {
+      console.error('[history card]', error); // the full card still opens
+    }
   }
   // Owner, 2026-11-22: a closed project is read-only for a manager until the owner approves his request.
   const editLocked = typeof projectEditLocked === 'function' && projectEditLocked(o, u);
@@ -34614,7 +34727,10 @@ function openProjectProductionWorkspace(oid) {
     const catalog = catalogId === '__no_catalog' ? null : getCatalogItem(catalogId);
     const stock = catalog ? filmPlanInventoryStatus(catalogId, material) : null;
     const request = catalog && !stock?.enough ? activeProjectFilmPurchaseRequest(o.id, catalogId) : null;
-    const state_ = stock?.enough ? 'склад OK' : request ? `под заказ · заявка ${academyEsc(request.number || '')}` : 'нужно пополнить';
+    // Owner, 2026-11-29: «не понимаю логику» — say which roll width is missing, not just «пополнить».
+    const inch = mm => `${Math.round(Number(mm) / 25.4)}″`;
+    const why = !stock?.enough && stock?.shortages?.length ? ` · не хватает: ${stock.shortages.map(x => `рулон ${inch(x.width)} — нужно ${x.need.toFixed(1)} м, есть ${x.available.toFixed(1)} м`).join('; ')}` : '';
+    const state_ = stock?.enough ? 'склад OK' : `${request ? `под заказ · заявка ${academyEsc(request.number || '')}` : 'нужно пополнить'}${why}`;
     const action = catalog && !stock?.enough && !request ? ` <button type="button" class="btn-primary text-xs" onclick="projectOrderShortFilm('${o.id}','${catalogId}')">Заказать плёнку под проект</button>` : '';
     return `<div class="order-clean-list-row"><span>${academyEsc(catalog ? catalogLabel(catalog) : 'Плёнка не выбрана')}</span><b class="${stock?.enough ? 'text-emerald-700' : request ? 'text-amber-700' : 'text-red-600'}">${material.consumedSqft.toFixed(1)} sqft · ${state_}</b>${action}</div>`;
   }).join('');

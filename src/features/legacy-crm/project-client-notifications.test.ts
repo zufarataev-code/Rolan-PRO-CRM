@@ -88,3 +88,17 @@ test('project card clearly shows notification state without hiding manual channe
   assert.match(fn(html, 'renderOrderCleanDetails'), /renderProjectClientNotificationControl\(o, canManage\)/);
   assert.match(fn(html, 'renderOrderCommandCenter'), /renderProjectClientNotificationControl\(o, true\)/);
 });
+
+test('Owner, 2026-11-29: a project entered after the fact is silent and skips the KP step', () => {
+  const context: any = vm.createContext({ crmImportMode: () => false });
+  vm.runInContext(`${fn(html, 'projectClientAutoNotificationsMuted')}; ${fn(html, 'projectClientAutoNotificationsAllowed')}`, context);
+  assert.equal(context.projectClientAutoNotificationsAllowed({ id: 'h', quickEntry: true }), false);
+  assert.equal(context.projectClientAutoNotificationsAllowed({ id: 'h', quickProjectImportedCompleted: true }), false);
+  assert.equal(context.projectClientAutoNotificationsAllowed({ id: 'h', quickEntry: true, clientNotificationsMuted: false }), true, 'the owner may switch them on for one project');
+
+  const scheduled = fn(html, 'notifyClientEventScheduled');
+  assert.match(scheduled, /if \(!projectClientAutoNotificationsAllowed\(o\)\) return;/);
+  const next = fn(html, 'orderPrimaryNextAction');
+  assert.match(next, /o\?\.quickEntry === true && o\.quickProjectImportedCompleted !== true[^\n]*openQuickProjectEntry/);
+  assert.ok(next.indexOf('o?.quickEntry === true') < next.indexOf('projectServicesNextAction(o)'), 'before the KP / send steps');
+});

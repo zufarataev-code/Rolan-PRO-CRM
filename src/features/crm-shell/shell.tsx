@@ -122,7 +122,8 @@ function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: strin
 
 function Logo() {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src="/landing/rolanpro-logo-dark.png" alt="RolanPRO" className="h-8 w-auto" />;
+  // Owner, 2026-11-30: the logo of the ROLAN PRO brand book 2026 (dark version on a light field).
+  return <img src="/brand/rolan-pro-logo-dark.svg" alt="ROLAN PRO" className="h-9 w-auto" />;
 }
 
 /**
@@ -148,7 +149,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   return (
     <RoleContext.Provider value={role}>
     <div ref={setRoot} className="rp-crm bg-background text-foreground min-h-screen font-sans text-sm antialiased">
-      <aside className="bg-sidebar fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r lg:flex">
+      <aside className="rp-side-brand bg-sidebar fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r lg:flex">
         <div className="flex h-16 shrink-0 items-center border-b px-5">
           <Link href="/crm" aria-label="На главную">
             <Logo />
@@ -163,7 +164,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <div className="text-muted-foreground text-xs">{role === "owner" ? "Владелец" : "Менеджер"}</div>
           </div>
           <Button asChild variant="outline" size="sm">
-            <a href="/legacy-crm">Прежний интерфейс</a>
+            <a href="/legacy-crm?classic=1">Прежний интерфейс</a>
           </Button>
           <PushToggle />
           <LogoutButton />
@@ -194,7 +195,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           <div className="flex flex-col gap-2 border-t p-3">
             <InstallAppButton onOpen={() => setMenuOpen(false)} />
             <Button asChild variant="outline" className="w-full">
-              <a href="/legacy-crm">Прежний интерфейс</a>
+              <a href="/legacy-crm?classic=1">Прежний интерфейс</a>
             </Button>
             <PushToggle />
             <LogoutButton className="w-full" />
@@ -205,7 +206,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       <WorkingSections src={section?.src ?? null} title={section?.title ?? "Раздел CRM"} visible={Boolean(section)} />
       <CrmAiAgent hidden={Boolean(section)} />
 
-      <div className="lg:pl-64">
+      <div className="rp-main-brand lg:pl-64">
         <div className="mx-auto w-full max-w-[1400px] px-3 pt-4 pb-24 sm:px-5 lg:px-8 lg:pt-6 lg:pb-10">{children}</div>
       </div>
 

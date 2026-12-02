@@ -47,6 +47,10 @@ function shown() {
   const b = legacyPageForSession(first, "<i>manager</i>");
   assert.notEqual(a.etag, b.etag);
   assert.equal(legacyPageForSession(first, "<i>owner</i>").etag, a.etag);
+  // The single-entry script (owner and managers) goes first in <head> and is part of the ETag.
+  const moved = legacyPageForSession(first, "<i>owner</i>", "<!--entry-->");
+  assert.notEqual(moved.etag, a.etag);
+  assert.ok(moved.html.includes(`<head><!--entry-->${ENTITY_TOKENS_HTML}`));
 
   writeFileSync(path.join(dir, "rolanpro-crm-cloud.html"), shell("two"));
   const later = new Date(Date.now() + 5000);
