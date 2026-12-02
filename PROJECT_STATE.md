@@ -88,6 +88,17 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Тест: `wiz-import-cleanup.test.ts` — у менеджера уборка не запускается, итог не меняется. Локально `npm test` не запускался (нет `node_modules`, установка не согласована); логика проверена прямым запуском блока в `node:vm`, `node --check` проходит.
 - Связано: PR 617 (отказ по одному проекту не держит остальные) снимает этот класс блокировок целиком; ждёт слияния.
 
+## 2026-11-29 — Обновление CRM без паузы: переключатель порта (Claude)
+
+- Owner, 2026-11-29 18:06, на предложение «сначала убрать паузу при смене версии»: «Давай все делай по очереди». Причина: RunCloud 502 (connection refused на 172.17.0.1:3000) 26 нояб 23:02 и 27 нояб 22:51 PT, через минуты после слияний — сторож (#543) гасил старую версию до старта новой, до ~1,5 мин без ответа.
+- Branch `claude/project-thread-xyg6pz`, based on `origin/main`.
+- `deploy/port-switch.mjs` (Node без зависимостей) держит порт 3000 для nginx и пересылает каждое соединение на порт активной версии из `/home/runcloud/.rolanpro-crm-upstream-port` (3001 или 3002). Пока версия перезапускается, соединение ждёт до 15 с вместо мгновенного 502.
+- `deploy/watch-production.sh`: новая версия стартует на свободном порту рядом со старой (`-H 127.0.0.1`), проходит /api/health, файл порта переписывается, через 10 с старая гасится. Не прошла проверку — старая продолжает работать (раньше CRM оставалась без версии до отката). Переключатель под присмотром сторожа, передаётся при перезапуске сторожа. Если переключатель не стартует — прежняя схема (версия сама на 3000).
+- Первый деплой после слияния один раз переводит CRM за переключатель: пауза ~1 с (в тесте ~0,1 с). nginx не менялся.
+- Во время смены две версии Next.js работают одновременно до ~1 мин (память дроплета).
+- Тесты: `watch-production-port-switch.test.ts` (настоящий переключатель + два деплоя под нагрузкой: второй — 0 ошибок), `watch-production-supervision.test.ts`; весь `npm test` 1482/1482, `tsc` чисто.
+- Следующий шаг: сборка в GitHub Actions вместо сервера (#541 п.3), отдельным PR.
+
 ## 2026-11-29 — Проект задним числом: без КП и без сообщений клиенту (Claude)
 
 - Owner, 2026-11-29 07:27: «если ввожу задним числом проект, система снова предлагает КП и отправить клиенту — мы клиенту отправляем повторно, этого не должно быть; если делаем задним числом — уведомления точно не должны отправляться».
@@ -109,6 +120,28 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `syncOrderWindowRemovalService` + `projectRemovalOffering`: строка снятия берёт название и цену услуги снятия из «Услуг и цен» (Film Removal, предпочтительно своего направления), метраж — из отмеченных окон; та же услуга, добавленная вручную без окон, больше не ждёт размеров. Без такой услуги — как раньше (общее, $2.50 по умолчанию).
 - CSS `.rp-dirwin-body > * { flex-shrink: 0 }` — строки длинного списка не сжимаются, окно прокручивается.
 - Тесты: `remove-empty-service.test.ts` 3/3, `project-total-removal.test.ts` 17/17; legacy-crm + crm-shell 943/944 (film-variants — только локально).
+
+## 2026-11-28 — CRM открывается мгновенно: последние данные с устройства сразу, свежие догружаются (Claude)
+
+- Owner, 2026-11-28 14:54: «сделай так, чтобы у нас CRM мгновенно открывалось… ты знаешь, как это сделать, я тебе доверяю».
+- Branch `claude/crm-instant-open`, on top of `claude/project-thread-gpmu7s` (PR 648); PR not opened yet, waits for the owner's yes.
+- Device copy: the CRM already wrote `db` to `localStorage['rolanpro_crm']` but never read it in cloud mode. Now `cloudBoot()` first shows that copy (`cloudShowDeviceView`) and only then asks the server. While the copy is on screen `#app` is `inert` and a capture listener swallows taps/typing, so nothing is edited on stale data; status line says «Обновляем данные…». When `state` arrives, the CRM redraws on the server data and unlocks (`cloudLeaveDeviceView`). No copy → same as before.
+- Whose copy: `rolanpro_crm_view` keeps the sign-in key (`window.__ROLANPRO_DEVICE_VIEW__`, sha256 of user id + roles + legacy user ids + preview/own, set by `/legacy-crm` in `<head>` so it exists before `cloudBoot`), the CRM user and the time. Another sign-in, a copy older than 14 days or a user missing from the copy → not shown. Only the owner, or a manager without the installer role, gets a key: a field employee's workspace (and an installer's rates) depends on today's assignments, which an old copy can't know (Codex P1 on PR 650). The copy stays locked until the server's data is drawn (`renderNow()` then `cloudLeaveDeviceView()`, Codex P2). «Выйти» in the old CRM and in `/crm` removes both keys (before this the whole workspace stayed in the browser after logout).
+- `/api/v1/legacy-crm/state` GET: `ETag` + `Cache-Control: private, no-cache` (`json-etag.ts`); unchanged workspace → 304 without body. Only for the browser's own request (pathname check); crm-shell / field-measure call the handler server-side and still get the body. The 4 state fetches in the HTML use `cache: 'no-cache'` (revalidate) instead of `no-store`; `/version` stays `no-store`.
+- `page-cache.ts`: `legacyPageForSession(page, injectedUi, headUi)` — `headUi` goes right after `<head>`, before the CRM script; included in the ETag.
+- Found, not fixed: `window.__ROLANPRO_RELEASE__` is injected before `</body>`, after `cloudBoot()` has read it, so `cloudLiveUpdate.release` is `''` and «reload on new release» never fires. Could move to `headUi` in a later change.
+- Still not done: `/api/v1/crm-ui/*` re-reads the workspace and re-runs the CRM script in a VM on every call; saving still PUTs the whole workspace.
+- Tests: `instant-open.test.ts` 5/5. Full suite 1467/1467, `tsc` and `next build` pass.
+
+## 2026-11-28 — Рабочая CRM открывается быстрее: страница собирается один раз, браузер её запоминает (Claude)
+
+- Owner, 2026-11-28 12:18: «почему наша CRM очень долго грузится? как сделать, чтобы она моментально грузилась?»
+- Branch `claude/project-thread-gpmu7s`, based on `origin/main` 82a6255.
+- Причина №1 (замерено): `/legacy-crm` на каждом открытии читал 4 файла (~3.5 МБ) и сшивал их `composeProductionHtml` — ~480 функций, каждая ищется регуляркой по файлу 2.9 МБ: ~1.9 с CPU на быстрой машине, больше на дроплете. Всё это время единственный процесс Node.js никому не отвечает. `/crm` открывает `/legacy-crm` в скрытом окне, так что это платит каждый вход владельца и менеджера.
+- `src/features/legacy-crm/page-cache.ts`: страница сшивается один раз на релиз (ключ — размер и время изменения файлов), держится в памяти; повторное открытие ~0.3 мс. Прогрев через 20 с после старта (`instrumentation.ts`).
+- Ответ `/legacy-crm`: `Cache-Control: private, no-cache` + `ETag` (страница + добавки этой сессии) вместо `no-store`; если браузер уже держит ту же страницу — 304 без тела (вместо ~870 КБ gzip / 3.4 МБ). Проверка входа и ролей идёт до 304. Страница, поднятая кнопкой «Назад» из кэша, сразу перезагружается (`BACK_FORWARD_RELOAD_HTML`).
+- Не тронуто, следующий шаг: данные — весь workspace одним JSON (`/api/v1/legacy-crm/state`) на каждое открытие и после каждой чужой правки; каждый вызов `/api/v1/crm-ui/*` заново читает весь workspace и гоняет скрипт CRM в VM; 3 МБ кода внутри HTML браузер разбирает заново при каждом открытии. Красный деплой 19:03: с GitHub порт 443 сервера не открывается вовсе (tcp=0), а изнутри сервер отвечает за 0.02 с (Server diagnose 28 нояб) — это сеть/фаервол, не скорость CRM.
+- Тесты: `page-cache.test.ts` 4/4; `mobile-parity.test.ts` читает и page-cache.ts. Полный набор 1461/1461, `tsc` и `next build` проходят.
 
 ## 2026-11-28 — Приход рулона больше не блокируется старой услугой; модель плёнки редактируется целиком; склад — карточки или список (Claude)
 

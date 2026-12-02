@@ -12,5 +12,11 @@ export async function register() {
     startMetaCapiSyncScheduler();
     const { startPushScheduler } = await import("./src/features/push/dispatcher");
     startPushScheduler();
+    // The working CRM page is stitched once per release (src/features/legacy-crm/page-cache.ts).
+    // Do it shortly after start, so the first person who opens the CRM does not wait for it.
+    const { loadLegacyPage } = await import("./src/features/legacy-crm/page-cache");
+    setTimeout(() => {
+      loadLegacyPage().catch((error) => console.error("[legacy-crm] page warm-up failed", error));
+    }, 20_000).unref?.();
   }
 }
