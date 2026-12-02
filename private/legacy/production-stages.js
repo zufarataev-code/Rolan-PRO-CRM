@@ -3953,7 +3953,30 @@ function measureFieldsBarHtml(oid) {
 // A finished, imported or after-the-fact project opens this one card instead of the sales funnel.
 function projectIsHistory(o) {
   if (!o) return false;
-  return o.quickEntry === true || o._imported === true || o.quickProjectImportedCompleted === true || CLOSED_PROJECT_STATUSES.includes(o.status);
+  return o.quickEntry === true || o._imported === true || o.quickProjectImportedCompleted === true || o.historyMode === true || CLOSED_PROJECT_STATUSES.includes(o.status);
+}
+// Owner, 2026-12-02: «я же просил — отключи воронку. Если готово, я жму — значит, всё получилось:
+// и монтаж состоялся, и клиент оплатил. Давай так сделаем, иначе будем вечно возиться».
+// 1) Any project is taken out of the funnel by the owner with one button: it then opens as the
+//    entry card (historyMode), with no stages, no «следующий шаг» and nothing sent to the client.
+// 2) «Готово» in the entry card means exactly that: installed AND paid in full. No questions.
+function historyTakeOutOfFunnel(oid) {
+  const o = getOrder(oid);
+  if (!o || currentUser()?.role !== 'owner') return;
+  o.historyMode = true;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: new Date().toISOString(), key: 'history_mode', by: state.currentUserId || null, note: 'Проект выведен из воронки: вносится карточкой ввода' });
+  if (state.historyFullCard) delete state.historyFullCard[oid];
+  save(); render();
+}
+function historyFinish(oid) {
+  const o = getOrder(oid);
+  if (!o || currentUser()?.role !== 'owner') return;
+  const range = projectQuickDateRange(o);
+  const method = document.getElementById('hist-close-method-' + oid)?.value || 'zelle';
+  const accountId = document.getElementById('hist-close-account-' + oid)?.value || null;
+  closeQuickProjectAsCompletedWith(o, { requestedPaid: orderRevenue(o), paidDate: historyDateValue(o.paidAt) || range.endDate, method, accountId, confirmed: true });
+  historyRefresh(oid);
 }
 function historyCardEditable(o) {
   const u = currentUser();
@@ -4440,7 +4463,7 @@ function renderHistoryEntryCard(o) {
 
     <div class="hist-foot">
       <span><button type="button" class="hist-link" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>${currentUser()?.role === 'owner' ? ` · <button type="button" class="hist-link hist-danger" onclick="historyDeleteProject('${o.id}')">🗑 Удалить проект</button>` : ''}</span>
-      <div class="hist-foot-actions">${!closed && editable ? (o.quickEntry ? (currentUser()?.role === 'owner' ? `<button type="button" class="btn-ghost" onclick="historyCloseDraft('${o.id}')">✓ Сохранить как выполненный</button>` : '<span class="hist-muted">Черновик · закроет владелец</span>') : `<button type="button" class="btn-ghost" onclick="historyMarkDone('${o.id}')">✓ Отметить выполненным</button>`) : ''}<button type="button" class="btn-primary" onclick="historyDone()">Готово</button></div>
+      <div class="hist-foot-actions">${!closed && editable ? (o.quickEntry ? (currentUser()?.role === 'owner' ? `<button type="button" class="hist-link" onclick="historyCloseDraft('${o.id}')">Выполнен, но оплачен не весь</button>` : '<span class="hist-muted">Черновик · закроет владелец</span>') : `<button type="button" class="hist-link" onclick="historyMarkDone('${o.id}')">Выполнен, но оплачен не весь</button>`) : ''}<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button>${editable && currentUser()?.role === 'owner' && !(o.status === 'completed' && Number(o.paid) >= orderRevenue(o) - 0.5) ? `<button type="button" class="btn-primary" data-hist-finish onclick="historyFinish('${o.id}')">✓ Готово: смонтировано и оплачено</button>` : ''}</div>
     </div>
   </div>`;
 }

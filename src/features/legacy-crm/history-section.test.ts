@@ -22,7 +22,7 @@ test("a new project is a draft with an editable client, closed by the owner from
   assert.match(create, /s\.openId = o\.id/);
   const card = fn(stages, "renderHistoryEntryCard");
   assert.match(card, /historySetClient\('\$\{o\.id\}','name'/);
-  assert.match(card, /historyCloseDraft\('\$\{o\.id\}'\)">✓ Сохранить как выполненный/);
+  assert.match(card, /historyCloseDraft\('\$\{o\.id\}'\)">Выполнен, но оплачен не весь/);
   assert.doesNotMatch(card, /openQuickProjectEntry\('\$\{o\.id\}', true\)/);
   const close = fn(stages, "historyCloseDraft");
   assert.match(close, /projectQuickCompletionIssues\(o\)/);
@@ -45,4 +45,22 @@ test("the owner deletes any completed project from the list row and from the ent
   assert.match(del, /currentUser\(\)\?\.role !== 'owner'\) return/);
   assert.match(del, /historyDeleteEmptyDraft\(oid\); return;/);
   assert.match(del, /openArchiveProjectModal\(o\.id\)/, "nothing is erased: the project goes to the archive");
+});
+
+// Owner, 2026-12-02: «отключи воронку. Если готово, я жму — значит, всё получилось: и монтаж состоялся, и клиент оплатил».
+test("«Готово» in the entry card means installed and paid in full, with no questions", () => {
+  const card = fn(stages, "renderHistoryEntryCard");
+  assert.match(card, /data-hist-finish onclick="historyFinish\('\$\{o\.id\}'\)">✓ Готово: смонтировано и оплачено/);
+  assert.match(card, /onclick="historyDone\(\)">Закрыть/);
+  const finish = fn(stages, "historyFinish");
+  assert.match(finish, /closeQuickProjectAsCompletedWith\(o, \{ requestedPaid: orderRevenue\(o\),/);
+  assert.doesNotMatch(finish, /confirm\(|alert\(|projectQuickCompletionIssues/, "nothing blocks or asks");
+});
+
+test("the owner takes any project out of the funnel with one button; it then opens as the entry card", () => {
+  assert.match(html, /data-out-of-funnel onclick="historyTakeOutOfFunnel\('\$\{o\.id\}'\)"/);
+  const out = fn(stages, "historyTakeOutOfFunnel");
+  assert.match(out, /currentUser\(\)\?\.role !== 'owner'\) return/);
+  assert.match(out, /o\.historyMode = true/);
+  assert.match(fn(stages, "projectIsHistory"), /o\.historyMode === true/);
 });
