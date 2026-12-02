@@ -16,6 +16,8 @@ import { EMBED_FRAME_HTML } from "@/features/legacy-crm/embed-frame";
 import { ENTITY_TOKENS_HTML } from "@/features/legacy-crm/entity-tokens";
 import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 import { currentReleaseId } from "@/features/legacy-crm/release";
+import { singleEntryHtml } from "@/features/legacy-crm/single-entry";
+import { CRM_LEGACY_SECTIONS } from "@/features/crm-shell/nav";
 
 export const dynamic = "force-dynamic";
 
@@ -553,10 +555,15 @@ ${BEFORE_PAINT_SCRIPT}
   const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${INTERFACE_LAYER_HTML}`;
   // Entity colour tokens go first in <head>: the legacy palettes read
   // window.RP_ENTITY at parse time (src/features/legacy-crm/entity-tokens.ts).
+  // One entrance for the office: /legacy-crm opened as its own page lands in /crm
+  // (src/features/legacy-crm/single-entry.ts). Never while the owner views as an employee.
+  const singleEntry = privilegedWorkspace && !session.preview
+    ? singleEntryHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
+    : "";
   const headIndex = cloudHtml.toLowerCase().indexOf("<head>");
   const cloudHtmlWithTokens = headIndex >= 0
-    ? `${cloudHtml.slice(0, headIndex + 6)}${ENTITY_TOKENS_HTML}${cloudHtml.slice(headIndex + 6)}`
-    : `${ENTITY_TOKENS_HTML}${cloudHtml}`;
+    ? `${cloudHtml.slice(0, headIndex + 6)}${singleEntry}${ENTITY_TOKENS_HTML}${cloudHtml.slice(headIndex + 6)}`
+    : `${singleEntry}${ENTITY_TOKENS_HTML}${cloudHtml}`;
   const closingBodyIndex = cloudHtmlWithTokens.toLowerCase().lastIndexOf("</body>");
   const htmlWithCloudUi = closingBodyIndex >= 0
     ? `${cloudHtmlWithTokens.slice(0, closingBodyIndex)}${injectedUi}${cloudHtmlWithTokens.slice(closingBodyIndex)}`
