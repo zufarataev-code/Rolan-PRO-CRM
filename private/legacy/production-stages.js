@@ -4240,6 +4240,16 @@ function historyCloseDraft(oid) {
   closeQuickProjectAsCompletedWith(o, { requestedPaid, paidDate, method, accountId, confirmed: true });
   historyRefresh(oid);
 }
+/** Owner, 2026-12-02: «ты снова убрал возможность удалять проект… я просил повесить кнопку „удалить проект“».
+ *  The new list (2026-12-01) kept ✕ only on empty drafts and the entry card had no delete at all.
+ *  Every row and the card carry it again, for the owner: an empty draft is removed outright,
+ *  any other project goes to the archive (nothing is erased, «Архив» restores it). */
+function historyDeleteProject(oid) {
+  const o = getOrder(oid);
+  if (!o || currentUser()?.role !== 'owner') return;
+  if (o.quickEntryDraft && !o.quickProjectImportedCompleted && !projectHistoricalEntryLines(o).length && orderRevenue(o) <= 0) { historyDeleteEmptyDraft(oid); return; }
+  openArchiveProjectModal(o.id);
+}
 function historyDeleteEmptyDraft(oid) {
   const o = getOrder(oid);
   if (!o || !o.quickEntryDraft || o.quickProjectImportedCompleted || !quickEntryCanUse()) return;
@@ -4274,7 +4284,7 @@ function renderQuickEntry() {
       <span class="hist-list-who"><b>${academyEsc(c?.name || 'Без клиента')}</b><small>${academyEsc(o.number || '')}${label ? ' · ' + academyEsc(label) : ''}</small></span>
       <span class="hist-list-sum"><b>${fmtMoney(orderRevenue(o))}</b>${debt > 0.5 ? `<small class="hist-warn">долг ${fmtMoney(debt)}</small>` : ''}</span>
       <span class="hist-list-tag ${draft ? 'draft' : ''}">${draft ? 'черновик' : (o._importSource === 'wiz' ? 'TintWiz' : 'выполнен')}</span>
-      ${empty ? `<button type="button" class="hist-link hist-danger" title="Удалить пустой черновик" onclick="event.stopPropagation();historyDeleteEmptyDraft('${o.id}')">✕</button>` : '<span></span>'}
+      ${currentUser()?.role === 'owner' ? `<button type="button" class="hist-link hist-danger" title="${empty ? 'Удалить пустой черновик' : 'Удалить проект в архив'}" aria-label="Удалить проект ${academyEsc(o.number || '')}" onclick="event.stopPropagation();historyDeleteProject('${o.id}')">${empty ? '✕' : '🗑'}</button>` : '<span></span>'}
     </div>`;
   };
   return `<div class="qe hist-section">
@@ -4429,7 +4439,7 @@ function renderHistoryEntryCard(o) {
     </section>
 
     <div class="hist-foot">
-      <button type="button" class="hist-link" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>
+      <span><button type="button" class="hist-link" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>${currentUser()?.role === 'owner' ? ` · <button type="button" class="hist-link hist-danger" onclick="historyDeleteProject('${o.id}')">🗑 Удалить проект</button>` : ''}</span>
       <div class="hist-foot-actions">${!closed && editable ? (o.quickEntry ? (currentUser()?.role === 'owner' ? `<button type="button" class="btn-ghost" onclick="historyCloseDraft('${o.id}')">✓ Сохранить как выполненный</button>` : '<span class="hist-muted">Черновик · закроет владелец</span>') : `<button type="button" class="btn-ghost" onclick="historyMarkDone('${o.id}')">✓ Отметить выполненным</button>`) : ''}<button type="button" class="btn-primary" onclick="historyDone()">Готово</button></div>
     </div>
   </div>`;
