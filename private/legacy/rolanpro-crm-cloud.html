@@ -32181,7 +32181,7 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
   const primary = installerOrderPrimaryAction(o);
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Мои задачи</button>
+      <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>
       <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${fmtMoney(orderInstallerPayoutPerPerson(o, u?.id))}</b></span>
     </div>
     <div class="order-clean-shell">
@@ -32232,7 +32232,7 @@ function renderOrderDetails(id) {
       <div class="text-lg font-bold mb-1">Нет доступа к этому заказу</div>
       <div class="text-sm text-gray-500 mb-4">Вы вошли как ${academyEsc(u?.name || 'сотрудник')}. Замерщик видит только те заказы, где он назначен замерщиком.</div>
       <div class="flex gap-2 flex-wrap">
-        <button class="btn-primary" onclick="state.view='measurements'; if(history.replaceState) history.replaceState(null,'',location.pathname+location.search); render();">📐 Мои задачи</button>
+        <button class="btn-primary" onclick="state.view='measurements'; if(history.replaceState) history.replaceState(null,'',location.pathname+location.search); render();">📐 Замеры</button>
         <button class="btn-ghost" onclick="logout()">Войти другим сотрудником</button>
       </div>
     </div>`;

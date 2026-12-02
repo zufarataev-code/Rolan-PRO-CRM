@@ -50,3 +50,13 @@ test("the back button inside a project names the same section as the menu", () =
   assert.ok(legacy.includes("← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>"));
   assert.ok(!legacy.includes("← ${isInstaller ? 'Мои задачи'"));
 });
+
+test("buttons that open Работы or Замеры use those names, not Мои задачи", () => {
+  const installer = legacy.slice(
+    legacy.indexOf("function renderInstallerTechnicalWorkspace("),
+    legacy.indexOf("function", legacy.indexOf("function renderInstallerTechnicalWorkspace(") + 10),
+  );
+  assert.match(installer, /state\.view='installations'; location\.hash=''; render\(\);">← Работы<\/button>/);
+  assert.doesNotMatch(legacy, /state\.view='installations'[^>]*>← Мои задачи/);
+  assert.doesNotMatch(legacy, /state\.view='measurements'[^"]*"[^>]*>📐 Мои задачи/);
+});
