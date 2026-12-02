@@ -36,5 +36,7 @@ test("payroll shows the manager only his own row", () => {
 test("the team section is the owner's only, in both menus", () => {
   assert.match(html, /\.\.\.\(role === 'owner' \? \[\['team', T\('team'\), '🧑‍🔧'\]\] : \[\]\),/);
   assert.match(html, /\['ratesCosts', 'paymentsdue', 'accounting', 'settings', 'team'\]\.includes\(key\)\) return role === 'owner'/);
-  assert.match(readFileSync("src/features/crm-shell/nav.ts", "utf8"), /section\("Команда", "team", UsersRoundIcon, true\)/);
+  const nav = readFileSync("src/features/crm-shell/nav.ts", "utf8");
+  assert.match(nav, /\{ title: "Сотрудники", href: "\/crm\/team", icon: UsersRoundIcon, ownerOnly: true \}/);
+  assert.match(nav, /KEPT_OWNER_ONLY = new Set\(\["team"\]\)/, "the previous team screen stays the owner's only too");
 });

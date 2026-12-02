@@ -184,3 +184,27 @@ export type CrmInventory = {
   tools: CrmToolRow[];
   movements: CrmMovementRow[];
 };
+
+/** Сотрудники: one person as the working «Команда» card shows them. */
+export type CrmTeamMember = {
+  id: string;
+  name: string;
+  roleLabel: string;
+  senior: boolean;
+  phone: string;
+  /** An image the page can draw as is, or "" for the initial. */
+  photo: string;
+  activeProjects: number;
+  /** The pay rule in words, or "" when none is set. */
+  pay: string;
+  telegram: boolean;
+  me: boolean;
+};
+
+export type CrmTeamGroup = { role: "owner" | "manager" | "measurer" | "installer"; title: string; people: CrmTeamMember[] };
+
+export type CrmTeam = {
+  user: CrmShellUser;
+  total: number;
+  groups: CrmTeamGroup[];
+};
