@@ -7904,6 +7904,8 @@
   .hist-muted { color: #64748b; font-size: .8rem; align-self: center; }
   .hist-list { display: grid; gap: 2px; padding: 12px; }
   .hist-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 6px 10px; }
+  .client-project-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px; border: 1px solid #e5eeec; background: #fff; text-align: left; font-size: 13px; cursor: pointer; margin-top: 4px; min-height: 40px; align-items: center; }
+  .client-project-row:hover { background: #eff8f8; border-color: #9fd3cc; }
   .hist-list-row { display: grid; grid-template-columns: 150px 1fr 120px 90px 28px; gap: 12px; align-items: center; padding: 10px 8px; border-radius: 10px; cursor: pointer; border-top: 1px solid #eef3f2; }
   .hist-list-row:hover, .hist-list-row.is-open { background: #eff8f8; }
   .hist-list-when { font-size: .82rem; color: #475569; }
@@ -23644,7 +23646,11 @@ function renderClients() {
 
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
     ${filtered.length === 0 ? `<div class="empty-state col-span-full"><div class="icon">👥</div><div>Не найдено</div></div>` : filtered.map(c => {
-      const clientOrders = financialOrders(orders.filter(o => o.clientId === c.id));
+      // Owner, 2026-12-02: «вижу карточку, но не могу провалиться в проект». The card showed the
+      // count of ALL projects (306) and had no way into the client's own ones or into editing the client.
+      const ownOrders = orders.filter(o => o.clientId === c.id).sort((a, b) => String(b.installationDoneAt || b.installationAt || b.createdAt || '').localeCompare(String(a.installationDoneAt || a.installationAt || a.createdAt || '')));
+      const clientOrders = financialOrders(ownOrders);
+      const projectRow = o => `<button type="button" class="client-project-row" onclick="event.stopPropagation(); openOrder('${o.id}')"><span><b>${academyEsc(o.number || 'Проект')}</b> · ${academyEsc(fmtDate(o.installationDoneAt || o.installationAt || o.createdAt))}</span><span>${academyEsc(statusLabel(o.status))} · ${fmtMoney(orderRevenue(o))} →</span></button>`;
       const refBy = c.referredBy ? getClient(c.referredBy) : null;
       const accountType = clientAccountType(c);
       const relationship = clientRelationshipType(c);
@@ -23674,14 +23680,19 @@ function renderClients() {
         ${refBy ? `<div class="text-xs text-blue-600 mt-1">${T('referredBy')}: ${refBy.name}</div>` : ''}
         <div class="border-t mt-3 pt-3 text-sm">
           <div class="grid grid-cols-2 gap-2">
-            <div><div class="text-xs text-gray-500">${T('orders')}</div><div class="font-semibold">${orders.length}</div></div>
+            <div><div class="text-xs text-gray-500">${T('orders')}</div><div class="font-semibold">${ownOrders.length}</div></div>
             <div><div class="text-xs text-gray-500">Адреса</div><div class="font-semibold">${addresses.length}</div></div>
             <div><div class="text-xs text-gray-500">Оборот</div><div class="font-semibold text-emerald-700">${fmtMoney(revenue)}</div></div>
             <div><div class="text-xs text-gray-500">Долг</div><div class="font-semibold ${debt>0?'text-red-600':'text-gray-400'}">${fmtMoney(debt)}</div></div>
           </div>
           ${isRegularClient(c) ? `<div class="text-xs text-blue-700 mt-2">${clientFlowLabel(c)}</div>` : ''}
+          <div class="client-projects" data-client-projects>
+            <div class="text-xs text-gray-500 mt-3 mb-1">Проекты клиента — нажмите, чтобы открыть</div>
+            ${ownOrders.length ? ownOrders.slice(0, 5).map(projectRow).join('') + (ownOrders.length > 5 ? `<details><summary class="text-xs text-blue-700 cursor-pointer mt-1">Ещё ${ownOrders.length - 5}</summary>${ownOrders.slice(5).map(projectRow).join('')}</details>` : '') : '<div class="text-xs text-gray-400">Проектов пока нет</div>'}
+          </div>
         </div>
         <div class="mt-3 flex gap-2 flex-wrap">
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientContactProfile('${c.id}')">✏️ Изменить</button>
           <a class="btn-ghost text-sm flex-1 text-center" href="${whatsappLink(c.phone, '')}" target="_blank">💬 WhatsApp</a>
           <button class="btn-ghost text-sm" onclick="event.stopPropagation(); smsClientFromCard('${c.id}')">📱 SMS</button>
           <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}')">📞</button>
