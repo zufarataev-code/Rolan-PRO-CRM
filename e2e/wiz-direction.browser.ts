@@ -107,9 +107,10 @@ async function main() {
       const money = (id: string) => page.evaluate((oid: string) => { const w = window as any; const o = w.getOrder(oid); return {revenue: w.orderRevenue(o), paid: o.paid, status: o.status, serviceType: o.serviceType || '', note: (o.timeline || []).filter((e: any) => e.key === 'direction_moved').map((e: any) => e.note)}; }, id);
 
       // 1. The card of a paid imported project asks to check its direction.
-      await page.goto(`${base}/legacy-crm#/order/${IDS[0]}`, {waitUntil: 'networkidle'});
+      await page.goto(`${base}/legacy-crm?classic=1#/order/${IDS[0]}`, {waitUntil: 'networkidle'});
       await page.reload({waitUntil: 'networkidle'});
-      await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
+      // Owner, 2026-11-30: an imported project opens its one entry card (no funnel).
+      await page.locator('[data-history-card]').waitFor({state: 'visible', timeout: 15_000});
       const notice = page.locator('[data-wiz-direction-notice]');
       await notice.waitFor({state: 'visible', timeout: 5_000});
       await notice.scrollIntoViewIfNeeded();
@@ -142,7 +143,7 @@ async function main() {
       await shot(page, `card-after-${label}`);
 
       // 3. The projects list: the owner fixes the other two imports at once.
-      await page.goto(`${base}/legacy-crm#/section/orders`, {waitUntil: 'networkidle'});
+      await page.goto(`${base}/legacy-crm?classic=1#/section/orders`, {waitUntil: 'networkidle'});
       await page.reload({waitUntil: 'networkidle'});
       const open = page.getByRole('button', {name: /Импорт TintWiz/});
       await open.first().waitFor({state: 'visible', timeout: 10_000});

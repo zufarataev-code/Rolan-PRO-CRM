@@ -29,6 +29,7 @@ import { prepareServiceScopeApprovals } from "@/features/legacy-crm/service-scop
 import { findRefusedProject, refusalNamingProject } from "@/features/legacy-crm/refused-project";
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
+import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
 
 const WORKSPACE_ID = "primary";
 
@@ -91,12 +92,19 @@ export async function GET(request: NextRequest) {
     ? payload
     : createFieldWorkspace(payload, auth.session.roles, legacyUserIds);
 
-  return apiSuccess({
+  const data = {
     payload: serviceSolutionsForViewer(responsePayload, auth.session.roles.includes(ROLE_CODES.OWNER),
       auth.session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : []),
     revision: workspace.revision,
     updated_at: workspace.updated_at,
-  });
+  };
+  // The browser's own request for the workspace may be answered «not modified»
+  // (304). Server-side readers (the new interface, the field screens) call this
+  // handler with their own request and always get the full body.
+  if (request.nextUrl.pathname === "/api/v1/legacy-crm/state") {
+    return jsonWithEtag({ data, meta: {}, errors: [] }, request.headers.get("if-none-match"));
+  }
+  return apiSuccess(data);
 }
 
 export async function PUT(request: NextRequest) {
@@ -260,7 +268,8 @@ export async function PUT(request: NextRequest) {
     workspaceClients(currentWorkspace.payload),
     workspaceClients(nextPayload),
   );
-  if (introducedDuplicate) return duplicateClientError(introducedDuplicate);
+  // Owner, 2026-11-30: режим наладки lets a save with a repeated phone or email through too.
+  if (introducedDuplicate && !testingMode) return duplicateClientError(introducedDuplicate);
 
   const updated = await prisma.legacyWorkspace.updateMany({
     where: {

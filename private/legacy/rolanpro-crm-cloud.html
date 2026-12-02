@@ -615,6 +615,12 @@
   .text-safe,
   .card,
   .table-row td,
+  .project-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
+  .project-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: var(--tag); background: color-mix(in srgb, var(--tag) 12%, white); border: 1px solid color-mix(in srgb, var(--tag) 35%, white); }
+  button.project-tag { cursor: pointer; font-size: 13px; padding: 4px 10px; }
+  button.project-tag.is-on { color: white; background: var(--tag); border-color: var(--tag); }
+  .project-tag-edit { font-size: 11px; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; padding: 0 7px; background: white; cursor: pointer; }
+  .project-tag-edit:hover { color: #047857; border-color: #047857; }
   .kanban-card {
     min-width: 0;
     overflow-wrap: anywhere;
@@ -2466,6 +2472,8 @@
   .rp-dirwin-pulse { animation: rpDirwinPulse 1.6s ease; }
   @keyframes rpDirwinPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(37,99,235,0); } 30% { box-shadow: 0 0 0 8px rgba(37,99,235,.35); } 70% { box-shadow: 0 0 0 8px rgba(37,99,235,.35); } }
   .rp-dirwin-body { display: flex; flex-direction: column; gap: .5rem; }
+  /* Owner, 2026-11-29: «смещение экрана» — rows of a long list were squeezed to a sliver; they keep their height and the body scrolls. */
+  .rp-dirwin-body > * { flex-shrink: 0; }
   .rp-dirwin-hint { margin: 0 0 .25rem; font-size: .85rem; color: #64748b; }
   .rp-dirwin-group { font-size: .7rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--dir-deep); margin-top: .4rem; }
   .rp-dirwin-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .7rem .85rem; border: 1px solid #dbe4ef; border-left: 4px solid var(--dir-color); border-radius: 4px; background: #fff; }
@@ -6049,7 +6057,8 @@
   .kanban-compact-line { display: none; }
   .kanban-funnel.is-compact {
     grid-auto-flow: row;
-    grid-template-columns: var(--kanban-cols, repeat(7, minmax(158px, 1fr)));
+    grid-template-columns: repeat(7, minmax(168px, 1fr));
+    overflow-x: auto;
     grid-auto-columns: unset;
     gap: 8px;
   }
@@ -6065,10 +6074,12 @@
   .kanban-funnel.is-compact .kanban-card-main .mt-2 { margin-top: 4px; }
   .kanban-funnel.is-compact .kanban-card-main .status-badge,
   .kanban-funnel.is-compact .kanban-card-main .kanban-chip { font-size: .62rem; padding: .1rem .38rem; }
+  /* Owner, 2026-11-28: «архитектуру сделать нормальной, как у всех CRM». Every stage is
+     an equal column; its cards go down one under another and the column scrolls. */
   .kanban-funnel.is-compact .kanban-col-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    align-content: start;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
     gap: 0;
   }
   .kanban-funnel.is-compact .kanban-col-cards > .kanban-empty { grid-column: 1 / -1; }
@@ -7830,6 +7841,169 @@
 
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500&amp;family=Wix+Madefor+Display:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+  /* БРЕНДБУК ROLAN PRO 2026 (Owner, 2026-11-28: «вот гайдлайн… довести нашу CRM»).
+     Палитра и шрифты — из гайдлайна; экраны переводятся на них по одному. */
+  :root {
+    --rp-charcoal: #3C3C3B;      /* только текст */
+    --rp-emerald-deep: #002e32;  /* главный цвет бренда, тёмные поля */
+    --rp-emerald: #004d4f;       /* рабочий изумруд: кнопки, активное состояние */
+    --rp-mint: #d2e3da;          /* вторая светлая поверхность */
+    --rp-offwhite: #F7F8F9;      /* вместо чистого белого */
+    --rp-rule: rgba(0, 46, 50, .18);
+    --rp-font-head: 'Unbounded', 'Wix Madefor Display', 'Inter', sans-serif;
+    --rp-font-body: 'Wix Madefor Display', 'Inter', -apple-system, 'Segoe UI', sans-serif;
+  }
+  .rpb { font-family: var(--rp-font-body); color: var(--rp-charcoal); }
+  .rpb *, .rpb *::before, .rpb *::after { box-sizing: border-box; }
+  .rpb-hero { background: var(--rp-emerald-deep); color: var(--rp-offwhite); padding: 20px; display: grid; gap: 16px; }
+  .rpb-hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .rpb-eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; opacity: .72; }
+  .rpb-title { font-family: var(--rp-font-head); font-weight: 500; font-size: 26px; line-height: 1.15; margin: 4px 0 0; color: inherit; }
+  .rpb-sub { font-size: 14px; opacity: .8; margin-top: 6px; max-width: 46ch; }
+  .rpb-btn { font: 600 14px var(--rp-font-body); min-height: 44px; padding: 0 16px; border: 1px solid var(--rp-emerald); background: var(--rp-emerald); color: var(--rp-offwhite); border-radius: 2px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+  .rpb-btn:hover { background: var(--rp-emerald-deep); border-color: var(--rp-emerald-deep); }
+  .rpb-btn.ghost { background: transparent; color: var(--rp-emerald); border-color: var(--rp-rule); }
+  .rpb-btn.ghost:hover { background: var(--rp-mint); }
+  .rpb-hero .rpb-btn { background: var(--rp-offwhite); color: var(--rp-emerald-deep); border-color: var(--rp-offwhite); }
+  .rpb-hero .rpb-btn.ghost { background: transparent; color: var(--rp-offwhite); border-color: rgba(247, 248, 249, .35); }
+  .rpb-hero .rpb-btn.ghost:hover { background: rgba(247, 248, 249, .1); }
+  .rpb-search { width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid rgba(247, 248, 249, .3); background: rgba(247, 248, 249, .08); color: var(--rp-offwhite); border-radius: 2px; font: 400 15px var(--rp-font-body); }
+  .rpb-search::placeholder { color: rgba(247, 248, 249, .6); }
+  .rpb-brands { background: var(--rp-offwhite); border: 1px solid var(--rp-rule); border-top: 0; padding: 8px 20px; }
+  .rpb-brands [data-film-brand] { border-radius: 2px !important; font-family: var(--rp-font-body); }
+  .rpb-brands [data-film-brand][aria-pressed="true"] { background: var(--rp-emerald-deep) !important; border-color: var(--rp-emerald-deep) !important; color: var(--rp-offwhite) !important; }
+  .rpb a { text-decoration: none; }
+  .rpb-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rp-emerald-deep); padding: 22px 0 8px; margin: 0 0 12px; }
+  .rpb-line h4 { font-family: var(--rp-font-head); font-weight: 500; font-size: 18px; line-height: 1.2; margin: 0; color: var(--rp-emerald-deep); }
+  .rpb-line span { font-size: 13px; color: var(--rp-charcoal); opacity: .7; white-space: nowrap; }
+  .rpb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .rpb-cell { background: var(--rp-offwhite); border: 1px solid var(--rp-rule); display: flex; flex-direction: column; min-width: 0; }
+  .rpb-photo { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--rp-mint); border: 0; border-bottom: 1px solid var(--rp-rule); padding: 0; cursor: pointer; overflow: hidden; }
+  .rpb-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .rpb-photo-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--rp-emerald); font: 600 13px var(--rp-font-body); }
+  .rpb-photo-empty svg { width: 46px; height: 46px; }
+  .rpb-count { position: absolute; right: 8px; bottom: 8px; background: var(--rp-emerald-deep); color: var(--rp-offwhite); font: 600 12px var(--rp-font-body); padding: 3px 8px; }
+  .rpb-body { padding: 12px 14px 10px; display: grid; gap: 4px; flex: 1; }
+  .rpb-name { font-family: var(--rp-font-head); font-weight: 500; font-size: 18px; line-height: 1.2; color: var(--rp-emerald-deep); overflow-wrap: anywhere; }
+  .rpb-note { font-size: 13px; opacity: .75; }
+  .rpb-price { font: 700 16px var(--rp-font-body); color: var(--rp-charcoal); margin-top: 4px; }
+  .rpb-price.empty { font-weight: 500; color: var(--rp-emerald); }
+  .rpb-stock { font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .rpb-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-top: 1px solid var(--rp-rule); }
+  .rpb-actions button { min-height: 44px; border: 0; background: transparent; font: 600 13px var(--rp-font-body); color: var(--rp-emerald); cursor: pointer; padding: 0 8px; }
+  .rpb-actions button + button { border-left: 1px solid var(--rp-rule); }
+  .rpb-actions button:hover { background: var(--rp-mint); }
+  .rpb-search-row { display: flex; gap: 8px; align-items: stretch; }
+  /* Owner, 2026-11-30: карточка ввода выполненного проекта — утверждённый лист (поля у каждой услуги). */
+  .hist-page { max-width: 760px; margin: 0 auto; }
+  .hist-section { display: grid; gap: 14px; max-width: 980px; margin: 0 auto; }
+  .hist-section .qe-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .hist-inline { background: #fff; border: 1px solid #d7e6e2; border-radius: 16px; padding: 18px; width: 100%; max-width: 820px; margin: 0 auto; box-shadow: 0 8px 24px rgba(0,46,50,.06); }
+  .hist-client { width: 100%; }
+  .hist-muted { color: #64748b; font-size: .8rem; align-self: center; }
+  .hist-list { display: grid; gap: 2px; padding: 12px; }
+  .hist-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 6px 10px; }
+  .client-project-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px; border: 1px solid #e5eeec; background: #fff; text-align: left; font-size: 13px; cursor: pointer; margin-top: 4px; min-height: 40px; align-items: center; }
+  .client-project-row:hover { background: #eff8f8; border-color: #9fd3cc; }
+  .hist-list-row { display: grid; grid-template-columns: 150px 1fr 120px 90px 28px; gap: 12px; align-items: center; padding: 10px 8px; border-radius: 10px; cursor: pointer; border-top: 1px solid #eef3f2; }
+  .hist-list-row:hover, .hist-list-row.is-open { background: #eff8f8; }
+  .hist-list-when { font-size: .82rem; color: #475569; }
+  .hist-list-who, .hist-list-sum { display: grid; min-width: 0; }
+  .hist-list-who small { color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-list-sum { text-align: right; }
+  .hist-list-tag { font-size: .72rem; text-align: center; padding: 3px 8px; border-radius: 999px; background: #e6f0ee; color: #004d4f; }
+  .hist-list-tag.draft { background: #fff4e0; color: #9a5b00; }
+  @media (max-width: 720px) { .hist-list-row { grid-template-columns: 1fr auto; } .hist-list-when, .hist-list-tag { display: none; } }
+  .hist-card { display: grid; gap: 12px; }
+  .hist-kicker { font-size: 12px; color: #047857; }
+  .hist-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .hist-head h3 { font-size: 22px; font-weight: 800; margin: 0; }
+  .hist-total { width: 170px; }
+  .hist-total input { font-size: 18px; font-weight: 800; text-align: right; }
+  .hist-sec { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; background: #fff; display: grid; gap: 10px; }
+  .hist-sec h4 { font-size: 15px; font-weight: 800; display: flex; align-items: center; margin: 0; }
+  .hist-num { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: #e0f2fe; color: #0369a1; font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
+  .hist-f { display: grid; gap: 4px; font-size: 12px; color: #6b7280; min-width: 0; }
+  .hist-f input, .hist-f select { width: 100%; min-height: 38px; color: #111827; }
+  .hist-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .hist-svc { border: 1px solid #d1d5db; border-radius: 10px; padding: 10px; display: grid; gap: 10px; }
+  .hist-svc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .hist-svc-head b { font-size: 14px; }
+  .hist-pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #f3f4f6; color: #374151; }
+  .hist-pill.ok { background: #ecfdf5; color: #047857; }
+  .hist-pill.man { background: #fef3c7; color: #92400e; }
+  .hist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 13px; color: #111827; cursor: pointer; }
+  .hist-chip.on { background: #ecfdf5; border-color: #10b981; color: #065f46; font-weight: 700; }
+  .hist-use { font-size: 12px; color: #4b5563; }
+  .hist-use b { color: #111827; }
+  .hist-svc-foot { display: flex; justify-content: space-between; gap: 8px; }
+  .hist-link { background: none; border: 0; padding: 0; color: #0369a1; font-size: 13px; cursor: pointer; text-align: left; }
+  .hist-danger { color: #b91c1c; }
+  .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
+  .hist-distance { font-size: 12px; margin-top: -4px; }
+  .hist-ok { color: #047857; }
+  .hist-warn { color: #b45309; }
+  .hist-exp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 110px 24px; gap: 8px; align-items: end; }
+  .hist-empty { font-size: 13px; color: #6b7280; }
+  .hist-left { font-size: 13px; color: #047857; }
+  .hist-left.due { color: #b45309; font-weight: 700; }
+  .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hist-foot-actions { display: flex; gap: 8px; }
+  @media (max-width: 560px) {
+    .hist-exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .hist-total { width: 100%; }
+  }
+  .rpb-view { display: flex; flex: none; border: 1px solid rgba(247, 248, 249, .3); border-radius: 2px; overflow: hidden; }
+  .rpb-view button { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--rp-offwhite); font: 600 13px var(--rp-font-body); cursor: pointer; white-space: nowrap; }
+  .rpb-view button.on { background: var(--rp-offwhite); color: var(--rp-emerald-deep); }
+  .rpb-list { border: 1px solid var(--rp-rule); background: var(--rp-offwhite); }
+  .rpb-list-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 130px auto; gap: 10px; align-items: center; padding: 6px 10px; border-top: 1px solid var(--rp-rule); }
+  .rpb-list-row:first-child { border-top: 0; }
+  .rpb-list-name b { font: 600 14px var(--rp-font-body); color: var(--rp-emerald-deep); display: block; overflow-wrap: anywhere; }
+  .rpb-list-name small, .rpb-list-price small { font-size: 12px; opacity: .7; }
+  .rpb-list-price { font: 700 14px var(--rp-font-body); }
+  .rpb-list-stock { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .rpb-list-actions { display: flex; gap: 4px; }
+  .rpb-list-actions button { min-height: 36px; min-width: 36px; padding: 0 10px; border: 1px solid var(--rp-rule); background: #fff; color: var(--rp-emerald); font: 600 13px var(--rp-font-body); border-radius: 2px; cursor: pointer; }
+  .rpb-list-actions button:hover { background: var(--rp-mint); }
+  .rpb-empty { border: 1px solid var(--rp-rule); background: var(--rp-offwhite); padding: 32px 20px; text-align: center; font-size: 15px; }
+  /* кнопка «Фото и цена» в строках списков */
+  .rpb-chip { font: 600 13px var(--rp-font-body); min-height: 44px; padding: 4px 12px 4px 4px; display: inline-flex; align-items: center; gap: 10px; border: 1px solid var(--rp-rule); background: var(--rp-offwhite); color: var(--rp-emerald-deep); border-radius: 2px; cursor: pointer; white-space: nowrap; }
+  .rpb-chip:hover { background: var(--rp-mint); }
+  .rpb-chip-thumb { width: 36px; height: 36px; background: var(--rp-mint); display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; color: var(--rp-emerald); }
+  .rpb-chip-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .rpb-chip-thumb svg { width: 20px; height: 20px; }
+  /* окно карточки плёнки */
+  .rpb-modal { background: var(--rp-offwhite); width: min(44rem, 100%); max-height: calc(100svh - 24px); overflow: auto; border-radius: 2px; }
+  .rpb-modal-body { padding: 4px 20px 20px; }
+  .rpb-section { border-top: 1px solid var(--rp-rule); padding: 16px 0 4px; margin-top: 16px; }
+  .rpb-section:first-child { border-top: 0; margin-top: 0; }
+  .rpb-section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .rpb-section-head b { font: 600 16px var(--rp-font-body); color: var(--rp-emerald-deep); display: block; }
+  .rpb-section-head small { font-size: 13px; opacity: .75; }
+  .rpb-price-row { display: flex; gap: 8px; margin-top: 10px; }
+  .rpb-price-row label { flex: 1; display: flex; align-items: center; border: 1px solid var(--rp-rule); background: #fff; padding: 0 12px; min-height: 48px; gap: 6px; font: 600 16px var(--rp-font-body); }
+  .rpb-price-row input { border: 0 !important; outline: 0; background: transparent; flex: 1; min-width: 0; font: 700 18px var(--rp-font-body); color: var(--rp-charcoal); padding: 0 !important; box-shadow: none !important; }
+  .rpb-media { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
+  .rpb-media figure { margin: 0; border: 1px solid var(--rp-rule); background: #fff; min-width: 0; }
+  .rpb-media a { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; background: var(--rp-mint); color: var(--rp-emerald); font: 600 13px var(--rp-font-body); overflow: hidden; }
+  .rpb-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .rpb-media figcaption { display: flex; align-items: center; gap: 6px; padding: 0 0 0 8px; font-size: 12px; }
+  .rpb-media figcaption span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .75; }
+  .rpb-media figcaption button { min-width: 40px; min-height: 40px; border: 0; background: transparent; color: var(--rp-charcoal); cursor: pointer; font-size: 18px; }
+  .rpb-drop { margin-top: 12px; border: 1px dashed var(--rp-emerald); background: transparent; color: var(--rp-emerald); min-height: 88px; width: 100%; font: 600 14px var(--rp-font-body); cursor: pointer; border-radius: 2px; }
+  .rpb-drop:hover { background: var(--rp-mint); }
+  @media (max-width: 640px) {
+    .rpb-hero { padding: 16px; } .rpb-title { font-size: 22px; } .rpb-brands { padding: 8px 12px; }
+    .rpb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .rpb-body { padding: 10px; } .rpb-actions { grid-auto-flow: row; } .rpb-actions button + button { border-left: 0; border-top: 1px solid var(--rp-rule); }
+    .rpb-modal-body { padding: 4px 14px 16px; } .rpb-price-row { flex-direction: column; }
+    .rpb-search-row { flex-direction: column; } .rpb-list-row { grid-template-columns: minmax(0, 1fr) auto; } .rpb-list-stock { grid-column: 1; } .rpb-list-actions { grid-column: 1 / -1; flex-wrap: wrap; }
+  }
+</style>
 <style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.mb-1{margin-bottom:0.25rem}.mb-2{margin-bottom:0.5rem}.mb-3{margin-bottom:0.75rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.mt-3{margin-top:0.75rem}.mt-4{margin-top:1rem}.flex{display:flex}.grid{display:grid}.min-h-screen{min-height:100vh}.w-auto{width:auto}.w-full{width:100%}.max-w-md{max-width:28rem}.cursor-pointer{cursor:pointer}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.gap-2{gap:0.5rem}.overflow-hidden{overflow:hidden}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded-2xl{border-radius:6px}.rounded-lg{border-radius:4px}.border-t{border-top-width:1px}.bg-gray-50{--tw-bg-opacity:1;background-color:rgb(249 250 251 / var(--tw-bg-opacity, 1))}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.from-amber-400{--tw-gradient-from:#fbbf24 var(--tw-gradient-from-position);--tw-gradient-to:rgb(251 191 36 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-blue-500{--tw-gradient-from:#3b82f6 var(--tw-gradient-from-position);--tw-gradient-to:rgb(59 130 246 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-indigo-500{--tw-gradient-from:#6366f1 var(--tw-gradient-from-position);--tw-gradient-to:rgb(99 102 241 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-purple-500{--tw-gradient-from:#a855f7 var(--tw-gradient-from-position);--tw-gradient-to:rgb(168 85 247 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.to-amber-600{--tw-gradient-to:#d97706 var(--tw-gradient-to-position)}.to-blue-700{--tw-gradient-to:#1d4ed8 var(--tw-gradient-to-position)}.to-indigo-700{--tw-gradient-to:#4338ca var(--tw-gradient-to-position)}.to-purple-700{--tw-gradient-to:#7e22ce var(--tw-gradient-to-position)}.p-3{padding:0.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.pt-4{padding-top:1rem}.text-left{text-align:left}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-semibold{font-weight:600}.tracking-tight{letter-spacing:-0.025em}.text-gray-500{--tw-text-opacity:1;color:rgb(107 114 128 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.opacity-80{opacity:0.8}.opacity-90{opacity:0.9}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.hover\:scale-105:hover{--tw-scale-x:1.05;--tw-scale-y:1.05;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}</style></head>
 <body class="bg-gray-50">
 
@@ -9338,6 +9512,106 @@ function archiveNonCoreFilmBrands(data) {
   return result;
 }
 
+// ---------------------------------------------------------------------------
+// УТВЕРЖДЁННЫЙ КАТАЛОГ ROLAN PRO (Owner, 2026-11-28, файл RolanPRO_catalog.xlsx):
+// «это утверждённый каталог; всё остальное, чего нет в списке, удали, чтобы не
+// путаться; смарт — Smart Prime Imperial 80, 85, 95; у других поставщиков не
+// меняй ничего; декоративная — 30 моделей».
+// [id, основная категория, «также в», категория плёнки, линия, модель, доп. поля]
+const ROLAN_PRO_APPROVED_LIST = 'rolanpro-approved-2026-11-28';
+const ROLAN_PRO_APPROVED_FILMS = [
+  ...['05', '15', '35', '50', '70'].map(shade => [`film_magnitronic_prime_sp${shade}`, 'solar', [], 'Solar Prime Magnitronic', 'Solar Prime Magnitronic', `SP ${shade}`, {}]),
+  ...['50', '70'].map(shade => [`film_rp_grand_span_gs_${shade}`, 'solar', [], 'Grand Span', 'Grand Span', `GS ${shade}`, { composition: 'Керамическая · ширина 2 м · бесшовная' }]),
+  ...['05', '15', '25', '35', '50', '60'].map(shade => [['05', '15', '35', '50', '60'].includes(shade) ? `film_rolanpro_silver_${Number(shade)}` : `film_rp_prime_silver_${shade}`, 'privacy', ['solar'], 'Зеркальная', 'Prime Silver', shade, {}]),
+  ['film_rp_chalk_white', 'privacy', ['decorative'], 'Приватная', 'Chalk White', '', { composition: 'Матовая белая' }],
+  ['film_rp_frosted_cloud', 'privacy', ['decorative'], 'Приватная', 'Frosted Cloud', '', { composition: 'Полупрозрачная' }],
+  ...['05', '15', '25'].map(shade => [`film_rp_noir_mirror_nm_${shade}`, 'privacy', [], 'Приватная', 'Noir Mirror', `NM-${shade}`, { composition: 'Односторонняя зеркальная' }]),
+  ...[4, 8, 12, 14, 16].map(mil => [[4, 8, 12].includes(mil) ? `film_rolanpro_safety_${mil}_mil` : `film_rp_safety_${mil}_mil`, 'protective', [], 'Safety', 'Safety', `Saf-${mil} mil`, { thickness: mil }]),
+  ...Array.from({ length: 30 }, (_, index) => [`film_rp_prime_decoration_dec_${index + 1}`, 'decorative', [], 'Prime Decoration', 'Prime Decoration', `Dec-${index + 1}`, {}]),
+  ...['80', '85', '95'].map(grade => [`film_rp_smart_prime_imperial_${grade}`, 'smart', [], 'Smart Prime Imperial', 'Smart Prime Imperial', grade, {}]),
+];
+function rolanProApprovedCatalogItems() {
+  return ROLAN_PRO_APPROVED_FILMS.map(([id, category, extraCategories, filmCategory, productName, modelCode, extra], index) => ({
+    id, brand: 'Rolan PRO', category, extraCategories: [...extraCategories], filmCategory,
+    productName, series: productName, fullName: productName, modelCode, shortName: modelCode,
+    model: [productName, modelCode].filter(Boolean).join(' '),
+    ...extra, approvedList: ROLAN_PRO_APPROVED_LIST, approvedOrder: index + 1,
+  }));
+}
+/** A catalog row that is a Rolan PRO film (not silicone, removal or another manufacturer). */
+function rolanProFilmRow(item) {
+  return !!item && filmBrandKey(item) === 'rolanpro'
+    && ['solar', 'protective', 'smart', 'privacy', 'decorative'].includes(canonicalCatalogCategory(item.category))
+    && !/^service$/i.test(String(item.brand || '').trim());
+}
+const ROLAN_PRO_NOT_APPROVED_REASON = 'Нет в утверждённом каталоге Rolan PRO от 28.11.2026';
+/**
+ * Leaves in the Rolan PRO catalog only the approved list. An approved model
+ * that already exists keeps its id, price, stock and photos — only the names
+ * are brought to the list. Every other Rolan PRO film is deleted; one that has
+ * rolls on the warehouse or stands in a project is hidden in the archive
+ * instead, so the stock and the old projects stay readable. Services that sold
+ * a removed film get the approved films of the same shelf. Other manufacturers
+ * are not touched.
+ */
+function applyRolanProApprovedCatalog(data) {
+  const result = { added: 0, updated: 0, deleted: 0, archived: [], removedItems: [] };
+  if (!data?.settings || !Array.isArray(data.settings.catalog)) return result;
+  const catalog = data.settings.catalog;
+  const approved = rolanProApprovedCatalogItems();
+  const approvedIds = new Set(approved.map(item => item.id));
+  approved.forEach(source => {
+    let item = catalog.find(candidate => candidate?.id === source.id);
+    if (!item) {
+      item = { id: source.id, retailPerSqft: null, costPerSqft: null, installerRatePerSqft: null, wastePct: null };
+      catalog.push(item); result.added++;
+    } else result.updated++;
+    Object.entries(source).forEach(([key, value]) => { item[key] = Array.isArray(value) ? [...value] : value; });
+    item.archived = false;
+    ['archiveReason', 'archivedAt', 'addedManuallyAt', 'addedManuallyBy', 'sku', 'code'].forEach(key => { delete item[key]; });
+  });
+  const stocked = new Set((data.inventory || []).map(roll => roll?.catalogId).filter(Boolean));
+  const projects = JSON.stringify([data.orders || [], data.archivedOrders || [], data.proposals || [], data.purchaseRequests || []]);
+  const removed = new Map();
+  data.settings.catalog = catalog.filter(item => {
+    if (!rolanProFilmRow(item) || approvedIds.has(item.id)) return true;
+    const why = stocked.has(item.id) ? 'есть рулоны на складе' : projects.includes(`"${item.id}"`) ? 'стоит в проекте' : '';
+    removed.set(item.id, canonicalCatalogCategory(item.category));
+    // No automatic database backups: the deleted rows stay in the result, so the owner can get any of them back.
+    if (!why) { result.deleted++; result.removedItems.push(JSON.parse(JSON.stringify(item))); return false; }
+    if (!item.archived) { item.archived = true; item.archivedAt = new Date().toISOString(); }
+    item.archiveReason = `${ROLAN_PRO_NOT_APPROVED_REASON} · ${why}`;
+    result.archived.push({ id: item.id, name: [item.brand, item.model].filter(Boolean).join(' — '), why });
+    return true;
+  });
+  (Array.isArray(data.settings.serviceOfferings) ? data.settings.serviceOfferings : []).forEach(offering => {
+    if (!offering) return;
+    const linked = Array.isArray(offering.filmIds) ? offering.filmIds : [];
+    const shelves = new Set(linked.filter(id => removed.has(id)).map(id => removed.get(id)));
+    if (removed.has(offering.defaultFilmId)) { shelves.add(removed.get(offering.defaultFilmId)); offering.defaultFilmId = null; }
+    if (!shelves.size) return;
+    const next = linked.filter(id => !removed.has(id));
+    approved.filter(item => shelves.has(item.category) || item.extraCategories.some(key => shelves.has(key))).forEach(item => { if (!next.includes(item.id)) next.push(item.id); });
+    offering.filmIds = next;
+  });
+  return result;
+}
+/**
+ * A browser tab opened before the update may write the old starter films back
+ * (SP-20, Vision, the November price list). They are hidden again on every load.
+ */
+function archiveRetiredRolanProSeeds(catalog) {
+  if (!Array.isArray(catalog)) return 0;
+  const approvedIds = new Set(ROLAN_PRO_APPROVED_FILMS.map(row => row[0]));
+  const retired = new Set([...ROLAN_SMART_FILMS.map(item => item.id), ...MAGNITRONIC_SOLAR_PRIME_SERIES.map(entry => `film_magnitronic_prime_${entry.code.toLowerCase()}`), ...rolanProHouseCatalogItems().map(item => item.id)].filter(id => !approvedIds.has(id)));
+  let hidden = 0;
+  catalog.forEach(item => {
+    if (!item || item.archived || !retired.has(item.id)) return;
+    item.archived = true; item.archiveReason = ROLAN_PRO_NOT_APPROVED_REASON; item.archivedAt = new Date().toISOString(); hidden++;
+  });
+  return hidden;
+}
+
 // Official manufacturer catalogs used by Warehouse and Procurement.
 // Only manufacturer-published architectural products are listed. Purchase
 // prices, dealer SKUs, lead times and warranty terms intentionally stay empty
@@ -9732,8 +10006,12 @@ function migrateSchema() {
   }
   // Добавляем только модели каталога. Рулоны, цены и остатки не создаём:
   // они появятся только после реального прихода на склад.
-  ensureMagnitronicSolarPrimeSeries(s.catalog);
-  ensureRolanSmartCatalog(s.catalog);
+  // Owner, 2026-11-28: after the approved Rolan PRO list is applied the old
+  // starter films (SP-20, Vision…) are no longer written back.
+  if (!db._rolanProApprovedCatalog20261128) {
+    ensureMagnitronicSolarPrimeSeries(s.catalog);
+    ensureRolanSmartCatalog(s.catalog);
+  }
   applyMagnitronicSpecs(s.catalog);
   (s.catalog || []).forEach(item => {
     if (!item || typeof item !== 'object') return;
@@ -9808,6 +10086,13 @@ function migrateSchema() {
   if (!db._filmBrandCleanup20261113) {
     const cleanup = archiveNonCoreFilmBrands(db);
     db._filmBrandCleanup20261113 = { at: new Date().toISOString(), archived: cleanup.archived, kept: cleanup.kept };
+  }
+  // Owner, 2026-11-28: the Rolan PRO catalog is the approved list and nothing else.
+  if (!db._rolanProApprovedCatalog20261128) {
+    const approvedResult = applyRolanProApprovedCatalog(db);
+    db._rolanProApprovedCatalog20261128 = { at: new Date().toISOString(), ...approvedResult };
+  } else {
+    archiveRetiredRolanProSeeds(db.settings.catalog);
   }
   if (!s.inventoryAlerts) {
     s.inventoryAlerts = { reorderBelowM: 5, criticalBelowM: 2 };
@@ -11280,7 +11565,7 @@ function filmPlanUsageByCatalog(o, plan = null) {
   (p.combinations || []).forEach(combo => {
     const catalogId = combo.catalogId || combo.items.find(x => x.catalogId)?.catalogId || '__no_catalog';
     if (!usage[catalogId]) {
-      usage[catalogId] = { catalogId, usefulSqft: 0, cutSqft: 0, actualFilmSqft: 0, consumedSqft: 0, materialConsumptionSqft: 0, allowanceSqft: 0, rollWasteSqft: 0, lengthM: 0, widths: {}, pieces: 0, cuts: [] };
+      usage[catalogId] = { catalogId, usefulSqft: 0, cutSqft: 0, actualFilmSqft: 0, consumedSqft: 0, materialConsumptionSqft: 0, allowanceSqft: 0, rollWasteSqft: 0, lengthM: 0, widths: {}, minWidths: {}, pieces: 0, cuts: [] };
     }
     const u = usage[catalogId];
     const consumedSqft = mm2_to_sqft(combo.cutLengthMm * combo.rollWidth);
@@ -11295,6 +11580,12 @@ function filmPlanUsageByCatalog(o, plan = null) {
     u.rollWasteSqft += Math.max(0, consumedSqft - cutSqft);
     u.lengthM += combo.cutLengthMm / 1000;
     u.widths[combo.rollWidth] = (u.widths[combo.rollWidth] || 0) + combo.cutLengthMm / 1000;
+    // Owner, 2026-11-29, Zakaz #900: «нужно пополнить, хотя нужного количества хватало на складе».
+    // The cut plan lays narrow pieces on a 72" roll when that wastes less; the stock check must know
+    // such a cut also fits a 60" roll, or a free 60" roll is ignored and the film looks short.
+    const used = Number(combo.usedWidthMm) || 0;
+    const minWidth = combo.rollWidth > 1524 && used > 0 && used <= 1524 + 12 ? 1524 : combo.rollWidth;
+    u.minWidths[minWidth] = (u.minWidths[minWidth] || 0) + combo.cutLengthMm / 1000;
     u.pieces += combo.items.length;
     u.cuts.push(combo);
   });
@@ -11314,7 +11605,9 @@ function filmPlanInventoryStatus(catalogId, usage) {
     roll: r,
     remainingM: Number(r.remainingLengthM) || 0,
   }));
-  const requirements = Object.entries(usage?.widths || {})
+  // Each cut asks for the narrowest roll it fits (see filmPlanUsageByCatalog): a cut planned on 72"
+  // that is only 60" wide may take a 60" roll. Hardest cuts are served first, from the narrowest fitting roll.
+  const requirements = Object.entries(usage?.minWidths && Object.keys(usage.minWidths).length ? usage.minWidths : (usage?.widths || {}))
     .map(([width, need]) => ({ width: Number(width), need: Number(need) || 0 }))
     .sort((a, b) => b.width - a.width);
   const shortages = requirements.map(req => {
@@ -15926,6 +16219,9 @@ function clientEmailAllowed(c) {
   return !!c?.email && c?.emailOptOut !== true;
 }
 function projectClientAutoNotificationsMuted(o) {
+  // Owner, 2026-11-29: «если делаем задним числом — уведомления точно не должны отправляться».
+  // A project entered after the fact is silent by default; the owner may still switch it on.
+  if (o?.quickEntry === true || o?.quickProjectImportedCompleted === true) return o.clientNotificationsMuted !== false;
   return o?.clientNotificationsMuted === true;
 }
 function projectClientAutoNotificationsAllowed(o) {
@@ -17983,6 +18279,21 @@ function removalPricePerSqft() {
   const price = Number(db.settings?.removalPricePerSqft);
   return price > 0 ? price : 2.5;
 }
+/**
+ * Owner, 2026-11-29, Zakaz #903: «поставил галочку удалить со всех окон — автоматически должна
+ * добавляться услуга удаление и метраж подтягиваться с размеров». The removal line takes the name
+ * and price of the removal service of the directory («Film Removal» in «Услуги и цены»), preferring
+ * the one of the windows' direction; its sq ft always comes from the ticked windows.
+ */
+function projectRemovalOffering(o) {
+  if (typeof serviceOfferingsAll !== 'function') return null;
+  const removal = /remov|снят|удален|демонтаж/i;
+  const list = serviceOfferingsAll().filter(offering => offering && offering.active !== false && (!offering.unit || offering.unit === 'sqft') && removal.test(`${offering.id || ''} ${offering.name || ''}`));
+  if (!list.length) return null;
+  const scopes = new Set(measureAllWindows(o).filter(({ win }) => windowRemovalRequired(win)).map(({ win }) => win.measureScope || orderMeasureScope(o)));
+  const typeOf = offering => (typeof offeringServiceType === 'function' ? offeringServiceType(offering) : offering.serviceType) || '';
+  return list.find(offering => scopes.has(typeOf(offering))) || list[0];
+}
 function syncOrderWindowRemovalService(o) {
   if (!o) return;
   o.extraServices = o.extraServices || [];
@@ -17992,15 +18303,31 @@ function syncOrderWindowRemovalService(o) {
     o.extraServices = o.extraServices.filter(service => service.autoWindowRemoval !== true);
     return;
   }
-  const unitPrice = Number(existing?.unitPrice) > 0 ? Number(existing.unitPrice) : removalPricePerSqft();
+  const offering = typeof projectRemovalOffering === 'function' ? projectRemovalOffering(o) : null;
+  const offeringPrice = Number(offering?.pricePerSqft) > 0 ? Number(offering.pricePerSqft) : 0;
+  // A price typed on the line stays; a line that only carried the old default follows the directory.
+  const keepTyped = Number(existing?.unitPrice) > 0 && (existing.removalPriceManual === true || (existing.removalOfferingId || '') === (offering?.id || ''));
+  const unitPrice = keepTyped ? Number(existing.unitPrice) : (offeringPrice || removalPricePerSqft());
   const line = existing || { id: 'auto_window_removal', type: 'removal', label: 'Снятие старой плёнки', cost: 0, autoWindowRemoval: true };
   line.qty = Number(area.toFixed(2));
   line.unit = 'sqft';
   line.unitPrice = unitPrice;
   line.price = Number((area * unitPrice).toFixed(2));
-  // Owner, 2026-11-13: «это услуга универсальная — спутник всех направлений»,
-  // not a solar service: it lives in «Общее по объекту».
-  line.serviceType = 'general_works';
+  if (offering) {
+    line.label = offering.name || line.label;
+    line.removalOfferingId = offering.id;
+    const type = typeof offeringServiceType === 'function' ? offeringServiceType(offering) : '';
+    line.serviceType = type || 'general_works';
+    // The same service picked by hand earlier waited for windows of its own and blocked the
+    // measurement («добавь размеры»): the automatic line now stands for it.
+    if ((o.offeringIds || []).includes(offering.id) && !measureAllWindows(o).some(({ win }) => win.offeringId === offering.id) && typeof projectForgetOffering === 'function') {
+      projectForgetOffering(o, offering.id);
+    }
+  } else {
+    // Owner, 2026-11-13: «это услуга универсальная — спутник всех направлений»,
+    // not a solar service: it lives in «Общее по объекту».
+    line.serviceType = 'general_works';
+  }
   if (!existing) o.extraServices.push(line);
 }
 // Legacy m² helpers (kept for compatibility)
@@ -18400,6 +18727,9 @@ function projectProductionFingerprint(o) {
 }
 function invalidateProjectEstimate(o, reason = '') {
   if (!o) return;
+  // Owner, 2026-11-30: a finished or after-the-fact project has no funnel — editing its facts does
+  // not reopen the calculation, the production check or the KP.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o)) return;
   const priceUnchanged = !!o.projectEstimateApprovedAt && !!o.projectEstimateFingerprint && o.projectEstimateFingerprint === projectEstimatePriceFingerprint(o);
   const cutUnchanged = !!o.productionReadyAt && !!o.productionFingerprint && o.productionFingerprint === projectProductionFingerprint(o);
   if (!cutUnchanged) {
@@ -18747,9 +19077,15 @@ function orderDebt(o) {
   if (o.paid == null) return 0;
   return Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
 }
+let wizCleanupRunning = false;
 function save() {
   if (db?.purchaseRequests && db?.vendors && db?.settings?.catalog) ensureAutoDraftPurchaseRequests();
   projectMonthRevenueCache = null;
+  // Owner, 2026-11-29: an imported TintWiz project drops its placeholder line once it has real services.
+  if (!wizCleanupRunning && typeof wizImportCleanupAll === 'function') {
+    wizCleanupRunning = true;
+    try { if (wizImportCleanupAll()) projectMonthRevenueCache = null; } catch (error) { console.warn('[wiz cleanup]', error); } finally { wizCleanupRunning = false; }
+  }
   // Owner, 2026-10-25: salaries live in the employee; fixed costs mirror them.
   if (typeof syncTeamSalaryPlans === 'function') syncTeamSalaryPlans();
   localStorage.setItem('rolanpro_crm', JSON.stringify(db));
@@ -19007,9 +19343,16 @@ function currentUser() { return state.currentUserId ? getUser(state.currentUserI
 function orderUserCanManage(user = currentUser()) {
   return !!user && (user.role === 'manager' || user.role === 'owner');
 }
+// Owner, 2026-11-30: «убери все блокировки, пока мы тестируем CRM». While the
+// режим наладки is on, a manager works every project and every client, not only
+// his own, so a contact he just added can be chosen for a new project.
+function crmTestingModeOn() {
+  return typeof crmTestingMode === 'function' && crmTestingMode();
+}
 function orderUserOwns(order, user = currentUser()) {
   if (!order || !user) return false;
   if (user.role === 'owner') return true;
+  if (user.role === 'manager' && crmTestingModeOn()) return true;
   return user.role === 'manager' && order.managerId === user.id;
 }
 function orderUserCanResolveClientRequests(order, user = currentUser()) {
@@ -19040,7 +19383,7 @@ function visibleClientIdsForUser(user = currentUser()) {
   return new Set(visibleOrdersForUser(user).map(order => order.clientId).filter(Boolean));
 }
 function visibleClientsForUser(user = currentUser()) {
-  if (user?.role === 'owner') return db?.clients || [];
+  if (user?.role === 'owner' || (user?.role === 'manager' && crmTestingModeOn())) return db?.clients || [];
   const clientIds = visibleClientIdsForUser(user);
   return (db?.clients || []).filter(client => clientIds.has(client.id));
 }
@@ -19073,7 +19416,7 @@ function orderMeasurementCompletionIssues(o, { film = true } = {}) {
   )));
   if (missingScopes.length) issues.push('Добавьте размеры для каждой услуги: ' + missingScopes.map(key => measureScopeInfo(key).short).join(', '));
   const missingOfferings = projectSelectedSizedOfferings(o).filter(offering => !windows.some(({ win }) => win.offeringId === offering.id && windowActualAreaSqft(win) > 0));
-  if (missingOfferings.length) issues.push('Добавьте размеры для выбранных услуг: ' + missingOfferings.map(offering => offering.name).join(', '));
+  if (missingOfferings.length) issues.push('Добавьте размеры для выбранных услуг или уберите лишнюю кнопкой ✕ рядом с ней: ' + missingOfferings.map(offering => offering.name).join(', '));
   if (windows.some(({ win }) => windowActualAreaSqft(win) <= 0)) issues.push('заполните размеры и количество для всех окон');
   const typical = windows.filter(({ win }) => !windowSizeEntered(win));
   if (typical.length) issues.push(`внесите ширину и высоту: ${typical.slice(0, 4).map(({ room, win }) => `${room.name || 'Помещение'} · ${win.name || 'Окно'}`).join(', ')}${typical.length > 4 ? ` и ещё ${typical.length - 4}` : ''}`);
@@ -19672,18 +20015,30 @@ async function sendClientOperationalMessage(o, subject, body, timelineKey, opts 
   }
   await dispatchClientCommunication(o, subject, body, timelineKey, { ...opts, kind: 'operational' });
 }
-function notifyClientEventScheduled(orderId, type) {
+// Owner, 2026-11-27: the link in the notice opens the client's visit page — who is
+// coming (photo, name), when, and «Перенести» — even before there is a proposal.
+async function clientVisitLink(orderId) {
+  try {
+    const response = await fetch(`/api/v1/legacy-crm/visit-link?order=${encodeURIComponent(orderId)}`, { credentials: 'same-origin', cache: 'no-store' });
+    const payload = response.ok ? await response.json() : null;
+    return payload?.data?.url || '';
+  } catch (_) { return ''; }
+}
+async function notifyClientEventScheduled(orderId, type) {
   if (typeof crmImportMode === 'function' && crmImportMode()) return;
   const o = getOrder(orderId);
+  if (!projectClientAutoNotificationsAllowed(o)) return;
   const c = getClient(o?.clientId);
   const info = orderEventInfo(type);
   if (!o || !c || !info.field || !o[info.field]) return;
+  const link = await clientVisitLink(orderId);
   const when = fmtDateTime(o[info.field]);
   const subject = `${info.title} RolanPRO назначен(а) — ${o.number}`;
-  const body = `Здравствуйте, ${c.name || ''}!\n\n${info.title} по заказу ${o.number} назначен(а) на ${when}.\nАдрес: ${orderAddress(o, c) || 'уточняется'}.\n\nВы можете попросить перенос или отмену через кабинет заказа.${clientNoticePortalText(o)}\n\nRolanPRO`;
+  const body = `Здравствуйте, ${c.name || ''}!\n\n${info.title} по заказу ${o.number} назначен(а) на ${when}.\nАдрес: ${orderAddress(o, c) || 'уточняется'}.\n\n${link ? `Кто к вам приедет и перенос времени: ${link}` : `Вы можете попросить перенос или отмену через кабинет заказа.${clientNoticePortalText(o)}`}\n\nRolanPRO`;
   const statusKey = type === 'consultation' ? 'consultation_scheduled' : type === 'measure' ? 'measurement_scheduled' : 'installation_scheduled';
   const smsTemplate = getSmsTemplate(statusKey);
-  const smsBody = smsTemplate ? fillTemplate(smsTemplate, smsVars(o, statusKey)) : `ROLANPRO: ${info.title} for ${o.number} is scheduled for ${when}.`;
+  const smsText = smsTemplate ? fillTemplate(smsTemplate, smsVars(o, statusKey)) : `ROLANPRO: ${info.title} for ${o.number} is scheduled for ${when}.`;
+  const smsBody = link && !smsText.includes(link) ? `${smsText} Details / reschedule: ${link}` : smsText;
   sendClientOperationalMessage(o, subject, body, `${type}_client_notice`, { smsBody, emailBody: body });
 }
 function notifyClientRequestResolved(orderId, requestId, accepted) {
@@ -19750,6 +20105,10 @@ function projectProposalNextAction(o) {
     : { icon: '📄', title: 'Сформировать КП', sub: 'Расчёт подтверждён — можно подготовить предложение клиенту.', variant: 'primary', onclick: `openProposalWizard('${o.id}')` };
 }
 function orderPrimaryNextAction(o) {
+  // Owner, 2026-11-29: «ввожу задним числом проект — система снова предлагает КП и отправить
+  // клиенту; мы клиенту отправляем повторно, этого не должно быть». A project entered after the
+  // fact skips the sales steps: the next step is to finish entering it and close it.
+  if (o?.quickEntry === true && o.quickProjectImportedCompleted !== true && !CLOSED_PROJECT_STATUSES.includes(o.status)) return { icon: '🗂', title: 'Проект задним числом: дозаполнить и закрыть', sub: 'КП и сообщения клиенту не нужны — клиент уже работал с нами. Внесите услуги, даты, оплату и закройте как выполненный.', variant: 'primary', onclick: `openQuickProjectEntry('${o.id}')` };
   if (currentUser()?.role === 'measurer' && o.measurerId === currentUser()?.id) return measurerOrderPrimaryAction(o);
   if (orderUserCanResolveClientRequests(o) && pendingClientRequests(o).length) {
     return { icon: '⚠️', title: 'Ответить на запрос клиента', sub: 'Клиент просит перенос или отмену. Сначала обработайте это, потом двигайте заказ дальше.', variant: 'warning', onclick: `if (!projectCardOpenWorkspace('request')) document.getElementById('client-requests-${o.id}')?.scrollIntoView({behavior:'smooth',block:'center'})` };
@@ -20134,6 +20493,8 @@ function parseHash() {
   if (/^#\/installer-operations\/?$/.test(h)) { state.view = 'installerOps'; }
   // The new interface (/crm) has one menu for every section; a section it has
   // not redrawn yet opens here by its address: #/section/<key>.
+  // The agent panel of the new interface (/crm): the same agent, open, alone on the page.
+  if (/^#\/ai\/?$/.test(h)) { state.aiSidebarOpen = true; if (!state.aiSidebarTab) state.aiSidebarTab = 'pulse'; }
   const section = h.match(/^#\/section\/([A-Za-z]+)\/?$/);
   if (section && crmSectionOpenAllowed(section[1])) { state.view = section[1]; state.openOrderId = null; state.modal = null; }
 }
@@ -20141,7 +20502,7 @@ function parseHash() {
 function crmSectionOpenAllowed(key) {
   const role = currentUser()?.role;
   if (!['owner', 'manager'].includes(role)) return false;
-  if (['ratesCosts', 'paymentsdue', 'accounting', 'settings'].includes(key)) return role === 'owner';
+  if (['ratesCosts', 'paymentsdue', 'accounting', 'settings', 'team'].includes(key)) return role === 'owner';
   return ['leads', 'coldcalls', 'orders', 'quickEntry', 'proposals', 'calendar', 'tasks', 'academy', 'clients', 'inventory', 'payroll', 'reports', 'team', 'referrals', 'reviews'].includes(key);
 }
 window.addEventListener('hashchange', () => { parseHash(); render(); });
@@ -20172,6 +20533,9 @@ function captureRenderPosition() {
     windowTop: window.scrollY || document.documentElement.scrollTop || 0,
     scrollers,
     focusId: active && active.id ? active.id : null,
+    // Owner, 2026-11-28: «в поиск вбиваю имя — после каждой буквы меня выбрасывает».
+    // A typing field without an id is found again by its placeholder after the redraw.
+    focusPlaceholder: active && !active.id && active.tagName === 'INPUT' && active.getAttribute('placeholder') ? active.getAttribute('placeholder') : null,
     selectionStart: active && 'selectionStart' in active ? active.selectionStart : null,
     selectionEnd: active && 'selectionEnd' in active ? active.selectionEnd : null,
   };
@@ -20189,9 +20553,11 @@ function restoreRenderPosition(snapshot) {
     el.scrollLeft = item.left;
   });
 
-  if (!snapshot.focusId) return;
+  if (!snapshot.focusId && !snapshot.focusPlaceholder) return;
 
-  const field = document.getElementById(snapshot.focusId);
+  const field = snapshot.focusId
+    ? document.getElementById(snapshot.focusId)
+    : [...document.querySelectorAll('input[placeholder]')].find(el => el.getAttribute('placeholder') === snapshot.focusPlaceholder && !el.id);
   if (!field || typeof field.focus !== 'function') return;
 
   field.focus({ preventScroll: true });
@@ -20616,7 +20982,8 @@ function renderAppShell() {
     ...(role === 'owner' ? [['paymentsdue', 'Ожидают оплаты', '💵']] : []),
     ...(role === 'owner' ? [['accounting', 'Деньги', '💵']] : []),
     ['reports', T('reports'), '📈'],
-    ['team', T('team'), '🧑‍🔧'],
+    // Owner, 2026-11-27: «доступ к команде менеджеру не нужен».
+    ...(role === 'owner' ? [['team', T('team'), '🧑‍🔧']] : []),
     ['referrals', T('referralProgram'), '🎁'],
     ['reviews', T('reviews'), '⭐'],
     ...(role === 'owner' ? [['roleTesting', 'Проверка ролей', '👁'], ['settings', T('settings'), '⚙️']] : []),
@@ -20850,7 +21217,7 @@ function renderView() {
       case 'accounting': return u.role === 'owner' ? renderAccounting() : `<div class="card">Доступ только владельцу</div>`;
       case 'paymentsdue': return u.role === 'owner' ? renderPaymentsDue() : `<div class="card">Доступ только владельцу</div>`;
       case 'reports': return renderReports();
-      case 'team': return renderTeam();
+      case 'team': return u.role === 'owner' ? renderTeam() : `<div class="card">Доступ только для владельца</div>`;
       case 'referrals': return renderReferrals();
       case 'reviews': return renderReviews();
       case 'settings': return u.role === 'owner' ? renderSettings() : `<div class="card">${T('empty')}</div>`;
@@ -22451,7 +22818,14 @@ function ordersPeriodLabel() {
     year: 'Этот год',
     custom: 'Свой период',
   };
-  return map[state.ordersPeriod || 'all'] || 'Свой период';
+  const period = state.ordersPeriod || 'all';
+  const current = ['day', 'week', 'month', 'year'].includes(period) ? orderPeriodRange(period) : null;
+  // After ◀ ▶ the period is no longer «this»: show its dates.
+  if (current && state.dateFrom && (state.dateFrom !== current.from || state.dateTo !== current.to)) {
+    const show = value => { const [y, m, d] = String(value).split('-'); return `${d}.${m}.${y}`; };
+    return period === 'day' ? show(state.dateFrom) : `${show(state.dateFrom)} — ${show(state.dateTo)}`;
+  }
+  return map[period] || 'Свой период';
 }
 function renderOrdersPeriodToggle(compact = false) {
   const active = state.ordersPeriod || 'all';
@@ -22462,9 +22836,39 @@ function renderOrdersPeriodToggle(compact = false) {
     ['year', 'Год'],
     ['all', 'Все'],
   ];
+  const canStep = ['day', 'week', 'month', 'year', 'custom'].includes(active) && state.dateFrom && state.dateTo;
   return `<div class="orders-period-toggle ${compact ? 'text-xs' : ''}">
+    ${canStep ? `<button type="button" title="Назад" aria-label="Предыдущий период" onclick="shiftOrdersPeriod(-1)">◀</button>` : ''}
     ${items.map(([id, label]) => `<button class="${active===id?'active':''}" onclick="setOrdersPeriod('${id}')">${label}</button>`).join('')}
+    ${canStep ? `<button type="button" title="Вперёд" aria-label="Следующий период" onclick="shiftOrdersPeriod(1)">▶</button>` : ''}
   </div>`;
+}
+// Owner, 2026-11-28: «стоит "День" — нужна стрелка вперёд и назад, чтобы смотреть вчерашний,
+// завтрашний, позавчерашний день»; так же неделя, месяц, год. The arrows move the shown
+// dates by one such period; the chosen mode stays.
+function ordersPeriodShifted(period, from, to, step) {
+  const parse = value => { const [y, m, d] = String(value).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+  const start = parse(from), end = parse(to);
+  if (period === 'month') {
+    const first = new Date(start.getFullYear(), start.getMonth() + step, 1);
+    return { from: dateInputValue(first), to: dateInputValue(new Date(first.getFullYear(), first.getMonth() + 1, 0)) };
+  }
+  if (period === 'year') {
+    const year = start.getFullYear() + step;
+    return { from: dateInputValue(new Date(year, 0, 1)), to: dateInputValue(new Date(year, 11, 31)) };
+  }
+  const days = period === 'day' ? 1 : period === 'week' ? 7 : Math.max(1, Math.round((end - start) / 86400000) + 1);
+  start.setDate(start.getDate() + days * step);
+  end.setDate(end.getDate() + days * step);
+  return { from: dateInputValue(start), to: dateInputValue(end) };
+}
+function shiftOrdersPeriod(step) {
+  const period = state.ordersPeriod || 'all';
+  if (!state.dateFrom || !state.dateTo || period === 'all') return;
+  const next = ordersPeriodShifted(period, state.dateFrom, state.dateTo, step);
+  state.dateFrom = next.from;
+  state.dateTo = next.to;
+  render();
 }
 // Owner, 2026-11-22: «карточки растянуты, не вижу всех проектов — в одном окне
 // должны быть видны все карточки, сверху фильтр день/неделя/месяц и режим на весь
@@ -22535,8 +22939,12 @@ function orderKanbanAccent(o) {
 }
 function orderKanbanUrgency(o) {
   const now = new Date();
-  const install = o.installationAt ? new Date(o.installationAt) : null;
-  if (install && install < now && !['installation_done','act_signed','payment_received','completed','review_received'].includes(o.status)) {
+  // Owner, 2026-12-02 (Zakaz #903, этап «Замер выполнен»): «пишет, что монтаж просрочен».
+  // A date left in the project is not an installation: only a project that is ON the
+  // installation stage can have its installation overdue or coming up.
+  const onInstallStage = ['installation_scheduled','installation_accepted','installation_en_route','installation_in_progress'].includes(o.status);
+  const install = onInstallStage && o.installationAt ? new Date(o.installationAt) : null;
+  if (install && install < now) {
     return { label: 'Просрочен монтаж', cls: 'bg-red-50 text-red-700 border-red-100' };
   }
   if (install) {
@@ -22778,15 +23186,6 @@ function moveKanbanOrderFromPicker(orderId, targetStatus) {
   state.modal = null;
   kanbanMoveOrder(orderId, targetStatus);
 }
-// Owner, 2026-11-22 09:09: «в рамках недели не вижу все заказы, уходят за горизонт».
-// In compact mode a busy stage takes the width the empty stages do not need, and
-// its cards lay out in several rows-of-columns inside it, so a week fits one screen.
-function ordersKanbanCompactColumns(filtered) {
-  return ORDER_KANBAN_FUNNEL.map(col => {
-    const count = filtered.filter(o => col.statuses.includes(o.status)).length;
-    return count ? `minmax(190px, ${Math.min(count, 8)}fr)` : 'minmax(120px, 0.6fr)';
-  }).join(' ');
-}
 function renderOrdersKanban(filtered, opts = {}) {
   const totalRevenue = filtered.reduce((s,o) => s + orderKanbanRevenue(o), 0);
   const totalDebt = filtered.reduce((s,o) => s + orderKanbanDebt(o), 0);
@@ -22797,7 +23196,7 @@ function renderOrdersKanban(filtered, opts = {}) {
       <div class="p-3 rounded-lg border bg-white"><div class="text-xs text-gray-500">Остаток к оплате</div><div class="text-xl font-black ${totalDebt>0?'text-red-600':'text-slate-800'}">${fmtMoney(totalDebt)}</div></div>
       <div class="p-3 rounded-lg border bg-white"><div class="text-xs text-gray-500">Средний чек</div><div class="text-xl font-black">${fmtMoney(filtered.length ? totalRevenue / filtered.length : 0)}</div></div>
     </div>`}
-    <div class="kanban-funnel ${ordersKanbanDensity() === 'compact' ? 'is-compact' : ''}" data-scroll-key="kanban" ${ordersKanbanDensity() === 'compact' ? `style="--kanban-cols:${ordersKanbanCompactColumns(filtered)}"` : ''}>
+    <div class="kanban-funnel ${ordersKanbanDensity() === 'compact' ? 'is-compact' : ''}" data-scroll-key="kanban">
       ${ORDER_KANBAN_FUNNEL.map(col => {
         const orders = filtered.filter(o => col.statuses.includes(o.status));
         const colRevenue = orders.reduce((s,o) => s + orderKanbanRevenue(o), 0);
@@ -22879,6 +23278,7 @@ function renderOrderKanbanCard(o) {
             <span class="kanban-chip" style="background:${accent.soft};border-color:${accent.soft};color:${accent.color}">${premiumEsc(accent.label)}</span>
           </div>
         </div>
+        ${typeof projectTagsHtml === 'function' ? `<div class="mt-1">${projectTagsHtml(o)}</div>` : ''}
         <div class="kanban-card-chips mt-2 flex flex-wrap gap-1">
           <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}
           ${urgency ? `<span class="kanban-chip ${urgency.cls}">${urgency.label}</span>` : ''}
@@ -23055,6 +23455,7 @@ function renderOrders() {
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
       if (state.statusFilter && o.status !== state.statusFilter) return false;
+      if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
       if (state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
       if (state.dateTo) {
@@ -23073,7 +23474,7 @@ function renderOrders() {
   const ordersView = state.ordersView || (isCompactViewport() ? 'list' : 'kanban');
   const totalArea = filtered.reduce((s,o)=>s+(orderActualAreaSqft(o) || orderPlannedAreaSqft(o)),0);
   const totalSum  = filtered.reduce((s,o)=>s+orderKanbanRevenue(o),0);
-  const hasFilters = state.search || state.statusFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
+  const hasFilters = state.search || state.statusFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
   const periodLabel = ordersPeriodLabel();
   const totalDebt = filtered.reduce((s,o)=>s+orderKanbanDebt(o),0);
 
@@ -23096,7 +23497,7 @@ function renderOrders() {
     <div class="orders-control-grid">
       <div class="orders-filter-field">
         <label>${T('search')}</label>
-        <input placeholder="Номер, клиент, телефон…" value="${state.search}" oninput="state.search=this.value; render();">
+        <input id="orders-search" placeholder="Номер, клиент, телефон…" value="${academyEsc(state.search || '')}" oninput="state.search=this.value; render();">
       </div>
       <div class="orders-filter-field compact">
         <label>Режим</label>
@@ -23117,6 +23518,13 @@ function renderOrders() {
           ${STATUSES.map(s => `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
         </select>
       </div>
+      ${typeof projectTagDictionary === 'function' ? `<div class="orders-filter-field">
+        <label>Тег клиента</label>
+        <select onchange="state.projectTagFilter=this.value; render();">
+          <option value="">Все теги</option>
+          ${projectTagDictionary().map(tag => `<option value="${tag.id}" ${state.projectTagFilter===tag.id?'selected':''}>${academyEsc(tag.label)}</option>`).join('')}
+        </select>
+      </div>` : ''}
       ${u?.role === 'owner' ? `<div class="orders-filter-field">
         <label>${T('manager')}</label>
         <select onchange="state.managerFilter=this.value; render();">
@@ -23184,6 +23592,7 @@ function renderOrders() {
             <td class="px-4 py-3">
               <div>${c?.name || '—'}</div>
               <div class="text-xs text-gray-500">${c?.phone || ''}</div>
+              ${typeof projectTagsHtml === 'function' ? projectTagsHtml(o) : ''}
             </td>
             <td class="px-4 py-3"><span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}</td>
             <td class="px-4 py-3">${area ? area.toFixed(1) + ' sq ft' : '—'}</td>
@@ -23243,7 +23652,11 @@ function renderClients() {
 
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
     ${filtered.length === 0 ? `<div class="empty-state col-span-full"><div class="icon">👥</div><div>Не найдено</div></div>` : filtered.map(c => {
-      const clientOrders = financialOrders(orders.filter(o => o.clientId === c.id));
+      // Owner, 2026-12-02: «вижу карточку, но не могу провалиться в проект». The card showed the
+      // count of ALL projects (306) and had no way into the client's own ones or into editing the client.
+      const ownOrders = orders.filter(o => o.clientId === c.id).sort((a, b) => String(b.installationDoneAt || b.installationAt || b.createdAt || '').localeCompare(String(a.installationDoneAt || a.installationAt || a.createdAt || '')));
+      const clientOrders = financialOrders(ownOrders);
+      const projectRow = o => `<button type="button" class="client-project-row" onclick="event.stopPropagation(); openOrder('${o.id}')"><span><b>${academyEsc(o.number || 'Проект')}</b> · ${academyEsc(fmtDate(o.installationDoneAt || o.installationAt || o.createdAt))}</span><span>${academyEsc(statusLabel(o.status))} · ${fmtMoney(orderRevenue(o))} →</span></button>`;
       const refBy = c.referredBy ? getClient(c.referredBy) : null;
       const accountType = clientAccountType(c);
       const relationship = clientRelationshipType(c);
@@ -23273,14 +23686,19 @@ function renderClients() {
         ${refBy ? `<div class="text-xs text-blue-600 mt-1">${T('referredBy')}: ${refBy.name}</div>` : ''}
         <div class="border-t mt-3 pt-3 text-sm">
           <div class="grid grid-cols-2 gap-2">
-            <div><div class="text-xs text-gray-500">${T('orders')}</div><div class="font-semibold">${orders.length}</div></div>
+            <div><div class="text-xs text-gray-500">${T('orders')}</div><div class="font-semibold">${ownOrders.length}</div></div>
             <div><div class="text-xs text-gray-500">Адреса</div><div class="font-semibold">${addresses.length}</div></div>
             <div><div class="text-xs text-gray-500">Оборот</div><div class="font-semibold text-emerald-700">${fmtMoney(revenue)}</div></div>
             <div><div class="text-xs text-gray-500">Долг</div><div class="font-semibold ${debt>0?'text-red-600':'text-gray-400'}">${fmtMoney(debt)}</div></div>
           </div>
           ${isRegularClient(c) ? `<div class="text-xs text-blue-700 mt-2">${clientFlowLabel(c)}</div>` : ''}
+          <div class="client-projects" data-client-projects>
+            <div class="text-xs text-gray-500 mt-3 mb-1">Проекты клиента — нажмите, чтобы открыть</div>
+            ${ownOrders.length ? ownOrders.slice(0, 5).map(projectRow).join('') + (ownOrders.length > 5 ? `<details><summary class="text-xs text-blue-700 cursor-pointer mt-1">Ещё ${ownOrders.length - 5}</summary>${ownOrders.slice(5).map(projectRow).join('')}</details>` : '') : '<div class="text-xs text-gray-400">Проектов пока нет</div>'}
+          </div>
         </div>
         <div class="mt-3 flex gap-2 flex-wrap">
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientContactProfile('${c.id}')">✏️ Изменить</button>
           <a class="btn-ghost text-sm flex-1 text-center" href="${whatsappLink(c.phone, '')}" target="_blank">💬 WhatsApp</a>
           <button class="btn-ghost text-sm" onclick="event.stopPropagation(); smsClientFromCard('${c.id}')">📱 SMS</button>
           <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}')">📞</button>
@@ -24548,6 +24966,7 @@ function canonicalMessengerLeadRows() {
         stageHistory: lead.stage_history || [],
         delivery: lead.delivery,
         claimedAt: lead.claimed_at || '',
+        otherManagerLead: lead.other_manager_lead === true,
         phone: lead.phone,
         email: lead.email,
         source: lead.source,
@@ -24833,6 +25252,8 @@ async function autoCreateDirectionProjects() {
   if (!cloudReady || !['owner', 'manager'].includes(currentUser()?.role)) return;
   for (const lead of canonicalMessengerLeadRows()) {
     if (autoProjectLeadIds.has(lead.id) || convertingLeadIds.has(lead.id)) continue;
+    // Режим наладки shows other managers' leads too; only a click takes them.
+    if (lead.otherManagerLead) continue;
     if (!AUTO_PROJECT_SOURCES.has(lead.source) || lead.statusCode !== 'NEW_LEAD' || lead.claimedAt || !lead.phone) continue;
     if (!leadServiceDirectionId(lead) || clientsMatchingContact(lead.phone, lead.email).length > 1) continue;
     if (db.orders.some(order => order.canonicalLeadId === lead.id)) continue;
@@ -25467,8 +25888,6 @@ function renderSettings() {
               <th class="px-2 py-2">Направление</th>
               <th class="px-2 py-2">Поставщик</th>
               <th class="px-2 py-2 w-24">${T('retailPrice')} ($/sqft)</th>
-              <th class="px-2 py-2 w-20">${T('cost')} ($/sqft)</th>
-              <th class="px-2 py-2 w-20">${T('waste')}</th>
               <th class="px-2 py-2" title="В каких ширинах рулона выпускается модель. Раскрой берёт только их. Ничего не отмечено — стандартные 60″ и 72″">Рулон, ″</th>
               <th></th>
             </tr>
@@ -25492,8 +25911,6 @@ function renderSettings() {
                   </select>
                 </td>
                 <td class="px-2 py-1"><input type="number" step="0.5" value="${c.retailPerSqft}" onchange="updateCatalogItem('${c.id}','retailPerSqft',parseFloat(this.value)||0,this)"></td>
-                <td class="px-2 py-1"><input type="number" step="0.1" value="${c.costPerSqft}" onchange="updateCatalogItem('${c.id}','costPerSqft',parseFloat(this.value)||0,this)"></td>
-                <td class="px-2 py-1"><input type="number" step="1" value="${c.wastePct}" onchange="updateCatalogItem('${c.id}','wastePct',parseFloat(this.value)||0,this)"></td>
                 <td class="px-2 py-1">${catalogRollWidthsCheckboxesHtml(c)}</td>
                 <td class="px-2 py-1"><button class="btn-ghost text-red-600 text-xs" onclick="deleteCatalogItem('${c.id}')">✕</button></td>
               </tr>
@@ -25591,6 +26008,7 @@ function renderSettings() {
       <div class="p-3 rounded-lg bg-blue-50 border border-blue-100 mb-3 text-sm">Оклады, комиссия менеджера и рекламный процент находятся в разделе <button class="text-blue-700 font-bold underline" onclick="openSettingsSection('company-costs')">Постоянные расходы и безубыточность</button>.</div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div><label>${T('gasPerKm')}</label><input type="number" step="0.1" value="${s.pricingDefaults.gasPerKm}" onchange="db.settings.pricingDefaults.gasPerKm=parseFloat(this.value)||0; save();"></div>
+        <div><label>Запас плёнки без размеров, %</label><input type="number" step="1" min="0" value="${s.pricingDefaults.quickFilmAllowancePct ?? 25}" onchange="db.settings.pricingDefaults.quickFilmAllowancePct=Math.max(0,parseFloat(this.value)||0); save();" title="Услуга без размеров: метраж вручную, плёнка списывается с этим запасом (300 sq ft + 25% = 375)"></div>
         <div><label>${T('consumablesPerSqft')}</label><input type="number" step="0.05" value="${s.pricingDefaults.consumablesPerSqft}" onchange="db.settings.pricingDefaults.consumablesPerSqft=parseFloat(this.value)||0; save();"></div>
         <div><label>${T('helperPerJob')}</label><input type="number" step="5" value="${s.pricingDefaults.helperPerJob}" onchange="db.settings.pricingDefaults.helperPerJob=parseFloat(this.value)||0; save();"></div>
       </div>
@@ -27221,11 +27639,17 @@ function projectQuickSqft(o) {
   return projectQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
 }
 
+/** Owner, 2026-11-30: a service with no sizes writes off its film with a margin — 300 sq ft → 375
+ *  at the default 25%. Set in «Ставки и расходы»; with sizes the cut plan counts exactly. */
+function quickFilmAllowanceFactor() {
+  const pct = Number(db?.settings?.pricingDefaults?.quickFilmAllowancePct);
+  return 1 + (Number.isFinite(pct) && pct >= 0 ? pct : 25) / 100;
+}
 function projectQuickRequiredSqftByCatalog(o, lines = projectQuickLines(o)) {
   return lines.reduce((demand, line) => {
     if (!line.catalogId) return demand;
     const catalog = getCatalogItem(line.catalogId);
-    const requiredSqft = (Number(line.qty) || 0) * (1 + (Number(catalog?.wastePct) || 0) / 100);
+    const requiredSqft = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
     demand[line.catalogId] = (demand[line.catalogId] || 0) + requiredSqft;
     return demand;
   }, {});
@@ -28065,7 +28489,8 @@ function renderServiceCashier() {
 }
 /** A bare shade or thickness («20%», «4 mil») is not a name on its own — the card says «Lux IR80 20%». */
 function catalogModelIsBare(model) {
-  return /^[\d.]+\s*(%|mil)$/i.test(String(model || '').trim());
+  // «05», «35%», «8 mil» mean nothing without the line name (Prime Silver 05, Smart Prime Imperial 80).
+  return /^[\d.]+\s*(%|mil)?$/i.test(String(model || '').trim());
 }
 function serviceCashierFilmTitle(item) {
   const model = catalogFilmModel(item);
@@ -28869,14 +29294,18 @@ function projectWindowSolutionHtml(o, room, win, inMeasurement = false) {
   const direction = serviceOfferingDirection(win.measureScope || o.serviceType);
   const selectedOfferings = projectSelectedSizedOfferings(o, win.measureScope || o.serviceType);
   const selectedIds = new Set(selectedOfferings.map(item => item.id));
-  const offerings = serviceOfferingsFor(direction, { includeId: win.offeringId }).filter(item => ((!selectedIds.size || selectedIds.has(item.id)) && serviceOfferingNeedsSizes(item)) || item.id === win.offeringId);
+  // Owner, 2026-11-28: «на одном окне выбрал Black Silver, а на другом уже не могу выбрать
+  // другую плёнку». Each window may take any per-sq-ft service of its direction: the
+  // project's own come first, the rest of «Услуги и цены» below; a new one joins the project.
+  const offerings = serviceOfferingsFor(direction, { includeId: win.offeringId }).filter(item => serviceOfferingNeedsSizes(item) || item.id === win.offeringId)
+    .sort((a, b) => Number(selectedIds.has(b.id)) - Number(selectedIds.has(a.id)));
   const windowOffering = serviceOffering(win.offeringId);
   const films = (db.settings.catalog || []).filter(film => !film.archived && (serviceOfferingAllowedFilmIds(windowOffering).includes(film.id) || projectOfferingAllowsFilm(windowOffering, film, win.catalogId)));
   // A service without linked films used to leave an empty list and a measurement
   // that could not be finished (Owner's user test, 2026-10-23). The owner picks
   // a film of the direction right here; it is linked to the service at once.
   const linkable = currentUser()?.role === 'owner' && win.offeringId ? projectWindowLinkableFilms(o, win, films) : [];
-  return `<div class="grid gap-2" style="min-width:0"><label>Услуга / решение<select aria-label="Услуга окна" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','offeringId',this.value,${inMeasurement})"><option value="">Выберите услугу</option>${offerings.map(item => `<option value="${academyEsc(item.id)}" ${win.offeringId === item.id ? 'selected' : ''}>${academyEsc(item.name)}</option>`).join('')}</select></label>${win.offeringId && serviceOfferingNoFilm(serviceOffering(win.offeringId)) ? '<div class="order-clean-note">Без плёнки · работа по площади</div>' : win.offeringId ? `<label>Материал услуги<select aria-label="Материал услуги" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId',this.value,${inMeasurement})"><option value="">${films.length || linkable.length ? 'Выберите плёнку' : 'К услуге не привязана плёнка'}</option>${(() => { const opt = film => `<option value="${academyEsc(film.id)}" ${win.catalogId === film.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}${warehouseCatalogStockStats(film.id).availableSqft > 0 ? ` · ${warehouseCatalogStockStats(film.id).availableSqft.toFixed(0)} sq ft` : ''}</option>`; const stock = films.filter(film => warehouseCatalogStockStats(film.id).availableSqft > 0); const order = films.filter(film => !(warehouseCatalogStockStats(film.id).availableSqft > 0)); return `${stock.length ? `<optgroup label="На складе">${stock.map(opt).join('')}</optgroup>` : ''}${order.length ? `<optgroup label="Нет на складе — под заказ">${order.map(opt).join('')}</optgroup>` : ''}`; })()}${linkable.length ? `<optgroup label="Другие плёнки направления — привяжутся к услуге">${linkable.map(film => `<option value="${academyEsc(film.id)}">${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>` : ''}${typeof projectWindowExtraFilmOptionsHtml === 'function' ? projectWindowExtraFilmOptionsHtml(o, win) : ''}${orderUserCanManage(currentUser()) ? `<option value="__manual">➕ Нет в списке — добавить плёнку и заказать…</option>` : ''}</select></label>${typeof windowFilmOnSiteNoteHtml === 'function' ? windowFilmOnSiteNoteHtml(o, win) : ''}${win.catalogId && getCatalogItem(win.catalogId)?.pendingPurchase && warehouseCatalogStockStats(win.catalogId).availableSqft <= 0 ? `<div class="text-xs" style="color:#92400e">Плёнки нет на складе — ${activeProjectFilmPurchaseRequest(o.id, win.catalogId) ? `заявка на закупку ${academyEsc(activeProjectFilmPurchaseRequest(o.id, win.catalogId).number || '')}` : 'нужна закупка'}</div>` : ''}` : ''}</div>`;
+  return `<div class="grid gap-2" style="min-width:0"><label>Услуга / решение<select aria-label="Услуга окна" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','offeringId',this.value,${inMeasurement})"><option value="">Выберите услугу</option>${offerings.map(item => `<option value="${academyEsc(item.id)}" ${win.offeringId === item.id ? 'selected' : ''}>${academyEsc(item.name)}${selectedIds.size && !selectedIds.has(item.id) ? ' · добавить в проект' : ''}</option>`).join('')}</select></label>${win.offeringId && serviceOfferingNoFilm(serviceOffering(win.offeringId)) ? '<div class="order-clean-note">Без плёнки · работа по площади</div>' : win.offeringId ? `<label>Материал услуги<select aria-label="Материал услуги" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId',this.value,${inMeasurement})"><option value="">${films.length || linkable.length ? 'Выберите плёнку' : 'К услуге не привязана плёнка'}</option>${(() => { const opt = film => `<option value="${academyEsc(film.id)}" ${win.catalogId === film.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}${warehouseCatalogStockStats(film.id).availableSqft > 0 ? ` · ${warehouseCatalogStockStats(film.id).availableSqft.toFixed(0)} sq ft` : ''}</option>`; const stock = films.filter(film => warehouseCatalogStockStats(film.id).availableSqft > 0); const order = films.filter(film => !(warehouseCatalogStockStats(film.id).availableSqft > 0)); return `${stock.length ? `<optgroup label="На складе">${stock.map(opt).join('')}</optgroup>` : ''}${order.length ? `<optgroup label="Нет на складе — под заказ">${order.map(opt).join('')}</optgroup>` : ''}`; })()}${linkable.length ? `<optgroup label="Другие плёнки направления — привяжутся к услуге">${linkable.map(film => `<option value="${academyEsc(film.id)}">${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>` : ''}${typeof projectWindowExtraFilmOptionsHtml === 'function' ? projectWindowExtraFilmOptionsHtml(o, win) : ''}${orderUserCanManage(currentUser()) ? `<option value="__manual">➕ Нет в списке — добавить плёнку и заказать…</option>` : ''}</select></label>${typeof windowFilmOnSiteNoteHtml === 'function' ? windowFilmOnSiteNoteHtml(o, win) : ''}${win.catalogId && getCatalogItem(win.catalogId)?.pendingPurchase && warehouseCatalogStockStats(win.catalogId).availableSqft <= 0 ? `<div class="text-xs" style="color:#92400e">Плёнки нет на складе — ${activeProjectFilmPurchaseRequest(o.id, win.catalogId) ? `заявка на закупку ${academyEsc(activeProjectFilmPurchaseRequest(o.id, win.catalogId).number || '')}` : 'нужна закупка'}</div>` : ''}` : ''}</div>`;
 }
 function applyWindowOffering(win, offering) {
     const previousOfferingId = win.offeringId || '';
@@ -28912,8 +29341,7 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
   }
   if (field === 'offeringId') {
     const offering = serviceOffering(value);
-    const selectedOfferings = projectSelectedSizedOfferings(o, win.measureScope || o.serviceType);
-    if (value && (!offering || offering.active === false || !serviceOfferingNeedsSizes(offering) || canonicalServiceDirection(offering.direction) !== serviceOfferingDirection(win.measureScope || o.serviceType) || (selectedOfferings.length && !selectedOfferings.some(item => item.id === offering.id)))) return;
+    if (value && (!offering || offering.active === false || !serviceOfferingNeedsSizes(offering) || canonicalServiceDirection(offering.direction) !== serviceOfferingDirection(win.measureScope || o.serviceType))) return;
     applyWindowOffering(win, offering);
     const catalogId = projectOfferingCatalogId(o, offering?.id);
     if (catalogId) { win.catalogId = catalogId; win.filmType = catalogLabel(getCatalogItem(catalogId)); }
@@ -29028,7 +29456,7 @@ function projectLines(o) {
     let installerPay = 0;
     if (kind === 'quick') {
       const catalog = getCatalogItem(line.catalogId);
-      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * (1 + (Number(catalog?.wastePct) || 0) / 100) * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
+      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * quickFilmAllowanceFactor() * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
       if (line.unit === 'sqft') installerPay = qty * installerRateForQuickLine(null, line) * (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1);
     } else {
       // The same rates as orderAdditionalWorkPayoutForUser: a directory service
@@ -29416,6 +29844,25 @@ function measureScopeRemovable(o, scopeKey) {
   return !projectDirectionsInUse(o).has(key);
 }
 /** «✕» on an empty service tab of the measurement: the direction leaves the project. */
+/** Owner, 2026-11-29: «случайно добавил Frost… окна для неё нет, система блокирует — добавь размеры,
+ *  и нет возможности удалить». A service of the project that no window carries yet is removed with ✕
+ *  right in the measurement — whoever measures can do it; a service with windows stays. */
+function managerOfferingWindowCount(o, offeringId) {
+  return measureAllWindows(o).filter(({ win }) => win.offeringId === offeringId).length;
+}
+function managerRemoveOffering(oid, offeringId) {
+  const o = getOrder(oid);
+  if (!o || !offeringId) return;
+  if (typeof projectEditLocked === 'function' && projectEditLocked(o)) return alert('Проект закрыт для изменений.');
+  const offering = serviceOffering(offeringId);
+  if (managerOfferingWindowCount(o, offeringId)) return alert(`У услуги «${offering?.name || 'услуга'}» есть окна. Сначала смените услугу у этих окон или удалите их.`);
+  projectForgetOffering(o, offeringId);
+  if (state._managerOfferingByOrder?.[oid] === offeringId) delete state._managerOfferingByOrder[oid];
+  if (typeof projectEstimateMarkChanged === 'function') projectEstimateMarkChanged(o, `Убрана услуга «${offering?.name || 'услуга'}»`);
+  save();
+  if (typeof refreshManagerMeasureModal === 'function' && document.querySelector('.manager-measure-services')) refreshManagerMeasureModal(oid);
+  else { preservePositionForNextRender(); render(); }
+}
 function managerRemoveMeasureScope(oid, scopeKey) {
   const o = getOrder(oid);
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
@@ -29930,7 +30377,7 @@ async function projectPersistFollowUps() {
 }
 /** The saved orders on the server now (for checking a claim before it runs). */
 async function projectFetchSavedOrders() {
-  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-store' });
+  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' });
   const result = await response.json();
   if (!response.ok) throw new Error(result?.errors?.[0]?.message || 'workspace refresh failed');
   return result.data.payload?.orders || [];
@@ -30254,7 +30701,7 @@ function projectQuickLineCatalog(serviceType, selectedCatalogId = '', offeringId
 function orderQuickLineMaterialCost(o) {
   return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
-    const sqftWithWaste = (Number(line.qty) || 0) * (1 + (Number(catalog?.wastePct) || 0) / 100);
+    const sqftWithWaste = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
     return sum + sqftWithWaste * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
   }, 0);
 }
@@ -30314,7 +30761,7 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
 function refreshProjectQuickLineEditor(oid) {
   const o = getOrder(oid);
   if (!o) return;
-  if (o.quickEntry) { refreshQuickProjectEntry(oid); return; }
+  if (o.quickEntry || document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) { refreshQuickProjectEntry(oid); return; }
   if (state._directionWindow?.oid === oid) {
     openProjectDirectionWindow(oid, state._directionWindow.key, state._directionWindow.step || 'services');
     return;
@@ -31189,6 +31636,9 @@ function quickProjectUpdateHeader(oid, field, value) {
 }
 
 function renderQuickProjectEntry(o) {
+  // Owner, 2026-11-30: one simple entry card for finished / after-the-fact projects; the long
+  // transfer form stays only for closing a draft with its payment.
+  if (!state.historyLegacyForm && typeof renderHistoryEntryCard === 'function') return renderHistoryEntryCard(o);
   const quickLines = projectHistoricalEntryLines(o);
   const availableInstallers = usersByRole('installer');
   const availableSupplies = ensureSupplies();
@@ -31312,9 +31762,10 @@ function refreshProjectEstimateWorkspace(oid) {
   refreshProjectWorkspaceBody(oid, 'project-estimate', renderProjectEstimateWorkspace, openProjectEstimateWorkspace);
 }
 
-function openQuickProjectEntry(oid) {
+function openQuickProjectEntry(oid, legacyForm = false) {
   const o = getOrder(oid);
   if (!o) return;
+  state.historyLegacyForm = legacyForm === true;
   if (!orderUserCanSeeMoney(o, currentUser())) { alert('Перенос проекта доступен только владельцу и назначенному менеджеру.'); return; }
   state.modal = `
     <div class="modal-backdrop order-workspace-backdrop" onclick="if(event.target===this) closeModal()">
@@ -31706,7 +32157,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
   return `
     <div class="order-clean-topbar">
       <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Мои задачи' : u?.role === 'measurer' ? 'Мои замеры' : T('orders')}</button>
-      ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details>` : ''}
+      ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button>` : ''}
     </div>
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
@@ -31788,6 +32239,15 @@ function renderOrderDetails(id) {
         <button class="btn-ghost" onclick="logout()">Войти другим сотрудником</button>
       </div>
     </div>`;
+  }
+  // Owner, 2026-11-30: a finished, imported or after-the-fact project opens its one entry card —
+  // no funnel stages. «Полная карточка» in its footer opens the old card when really needed.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && historyCardEditable(o) && !state.historyFullCard?.[o.id]) {
+    try {
+      return `<div class="order-workspace-modal-body hist-page" data-workspace="quick-project">${renderQuickProjectEntry(o)}</div>`;
+    } catch (error) {
+      console.error('[history card]', error); // the full card still opens
+    }
   }
   // Owner, 2026-11-22: a closed project is read-only for a manager until the owner approves his request.
   const editLocked = typeof projectEditLocked === 'function' && projectEditLocked(o, u);
@@ -33294,7 +33754,7 @@ function renderManagerMeasureModal(oid) {
         </div>
         </details>
         <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${item.icon} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
-        ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''}</button>`; }).join('')}</div>` : ''}
+        ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
         ${managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
@@ -34284,7 +34744,10 @@ function openProjectProductionWorkspace(oid) {
     const catalog = catalogId === '__no_catalog' ? null : getCatalogItem(catalogId);
     const stock = catalog ? filmPlanInventoryStatus(catalogId, material) : null;
     const request = catalog && !stock?.enough ? activeProjectFilmPurchaseRequest(o.id, catalogId) : null;
-    const state_ = stock?.enough ? 'склад OK' : request ? `под заказ · заявка ${academyEsc(request.number || '')}` : 'нужно пополнить';
+    // Owner, 2026-11-29: «не понимаю логику» — say which roll width is missing, not just «пополнить».
+    const inch = mm => `${Math.round(Number(mm) / 25.4)}″`;
+    const why = !stock?.enough && stock?.shortages?.length ? ` · не хватает: ${stock.shortages.map(x => `рулон ${inch(x.width)} — нужно ${x.need.toFixed(1)} м, есть ${x.available.toFixed(1)} м`).join('; ')}` : '';
+    const state_ = stock?.enough ? 'склад OK' : `${request ? `под заказ · заявка ${academyEsc(request.number || '')}` : 'нужно пополнить'}${why}`;
     const action = catalog && !stock?.enough && !request ? ` <button type="button" class="btn-primary text-xs" onclick="projectOrderShortFilm('${o.id}','${catalogId}')">Заказать плёнку под проект</button>` : '';
     return `<div class="order-clean-list-row"><span>${academyEsc(catalog ? catalogLabel(catalog) : 'Плёнка не выбрана')}</span><b class="${stock?.enough ? 'text-emerald-700' : request ? 'text-amber-700' : 'text-red-600'}">${material.consumedSqft.toFixed(1)} sqft · ${state_}</b>${action}</div>`;
   }).join('');
@@ -36473,9 +36936,6 @@ function openNewCatalogItemModal(presetVendorId, presetCategory = 'solar') {
         <div><label class="text-xs">Код / короткое имя</label><input id="ncat-code" placeholder="RP-PRV-FRS"></div>
         <div><label class="text-xs">Поставщик</label><select id="ncat-vendor"><option value="">не назначен</option>${vendors.map(v => `<option value="${academyEsc(v.id)}" ${v.id === presetVendorId ? 'selected' : ''}>${academyEsc(v.name)}</option>`).join('')}</select></div>
         <div><label class="text-xs">Цена клиенту, $ / sq ft</label><input id="ncat-retail" type="number" min="0" step="0.01" value="10"></div>
-        <div><label class="text-xs">Закупка, $ / sq ft</label><input id="ncat-cost" type="number" min="0" step="0.01" value="2.5"></div>
-        <div><label class="text-xs">Ставка монтажнику, $ / sq ft</label><input id="ncat-rate" type="number" min="0" step="0.01" value="0.27"></div>
-        <div><label class="text-xs">Отход, %</label><input id="ncat-waste" type="number" min="0" step="1" value="12"></div>
         <div class="col-span-2"><label class="text-xs">Ширины рулона у модели (раскрой берёт только их)</label><div class="catalog-roll-widths mt-1">${FILM_ROLL_WIDTH_CHOICES_IN.map(w => `<label class="${w >= 60 ? 'on' : ''} ${w >= 72 ? 'wide' : ''}"><input type="checkbox" data-ncat-roll-width="${w}" ${w >= 60 ? 'checked' : ''} onchange="this.parentElement.classList.toggle('on', this.checked)">${w}″</label>`).join('')}</div></div>
         <div class="col-span-2"><label class="text-xs">Также показывать в категориях</label><div class="flex flex-wrap gap-2 mt-1">${categories.map(k => `<label class="text-sm" style="display:inline-flex;align-items:center;gap:5px"><input type="checkbox" data-ncat-extra="${k}" style="width:auto" ${k === category ? 'disabled' : ''}> ${academyEsc(catLabel(k))}</label>`).join('')}</div><div class="text-xs text-gray-500 mt-1">Матовая живёт в декоративной, но продаётся и как приватная — отметьте обе.</div></div>
       </div>
@@ -36504,7 +36964,10 @@ function createCatalogItemFromModal() {
   const item = {
     id: uid(), brand, model: name, category, vendorId: v('ncat-vendor') || null,
     filmCategory: '', fullName: name, shortName: code, productName: name, modelCode: code, sku: code,
-    retailPerSqft: num('ncat-retail', 10), costPerSqft: num('ncat-cost', 2.5), installerRatePerSqft: num('ncat-rate', 0.27), wastePct: num('ncat-waste', 12),
+    // Owner, 2026-11-13 and again 2026-11-28: purchase price comes with the roll at the
+    // warehouse receipt, the installer's rate from the direction («Услуги и цены»), waste from
+    // the cut plan after the sizes — none of them is typed into the film card.
+    retailPerSqft: num('ncat-retail', 10), costPerSqft: null, installerRatePerSqft: null, wastePct: 0,
     extraCategories, rollWidthsIn, addedManuallyBy: currentUser()?.id || null, addedManuallyAt: new Date().toISOString(),
   };
   db.settings.catalog.push(item);
@@ -36726,7 +37189,7 @@ function copyPlannedToActual(oid) {
 
 // ---------- FILTERS ----------
 function clearOrderFilters() {
-  state.search = ''; state.statusFilter = ''; state.managerFilter = '';
+  state.search = ''; state.statusFilter = ''; state.managerFilter = ''; state.projectTagFilter = '';
   state.dateFrom = ''; state.dateTo = '';
   state.ordersPeriod = 'all';
   render();
@@ -43916,7 +44379,9 @@ function renderPayroll() {
   } else { start = new Date(now.getFullYear(), now.getMonth(), 1); end = now; }
   ({ start, end } = payrollShiftedRange(period, start, end, state.payrollShift || 0));
 
-  const users = db.users.filter(u => u.role !== 'owner' && u.active !== false);
+  // Owner, 2026-11-27: «у менеджера не должно быть доступа к зарплате — только к своей».
+  const viewer = currentUser();
+  const users = db.users.filter(u => u.role !== 'owner' && u.active !== false && (viewer?.role === 'owner' || u.id === viewer?.id));
   const payouts = users.map(u => {
     const calc = calcUserPayoutForPeriod(u.id, start, end);
     return { user: u, ...calc, total: Math.max(0, calc.total - payrollPaidForPeriod(u.id, start, end)) };
@@ -44145,7 +44610,33 @@ function openProjectPurchaseRequests() {
   state.inventoryTab = 'purchases';
   render();
 }
+// Owner, 2026-11-27: «у менеджера доступ к складу частичный — плёнка, что в наличии;
+// за закупку отвечаю я, общий доступ давать смысла нет». The manager sees what film
+// is on the shelf (model, rolls, length, sq ft) — no costs, purchases or receipts.
+function renderManagerFilmStock() {
+  const rows = {};
+  (db.inventory || []).forEach(roll => {
+    const remainingM = Math.max(0, Number(roll.remainingLengthM) || 0);
+    if (!remainingM) return;
+    const row = rows[roll.catalogId] || (rows[roll.catalogId] = { rolls: 0, lengthM: 0, sqft: 0, widths: new Set() });
+    row.rolls += 1;
+    row.lengthM += remainingM;
+    const widthMm = Math.max(0, Number(roll.widthMm) || 0);
+    if (widthMm) { row.sqft += mm2_to_sqft(widthMm * remainingM * 1000); row.widths.add(Math.round(widthMm)); }
+  });
+  const list = Object.entries(rows).map(([id, row]) => ({ id, item: getCatalogItem(id), ...row }))
+    .sort((a, b) => String(a.item?.name || '').localeCompare(String(b.item?.name || '')));
+  return `<div class="card mb-4" data-manager-film-stock>
+    <h2 class="font-semibold text-lg">🎞 Плёнка в наличии</h2>
+    <p class="text-sm text-gray-500 mb-3">Что сейчас лежит на складе. Закупку ведёт владелец.</p>
+    ${list.length ? `<div class="overflow-x-auto"><table class="w-full text-sm">
+      <thead><tr class="text-xs text-gray-500"><th class="text-left p-2">Плёнка</th><th class="text-left p-2">Рулонов</th><th class="text-left p-2">Ширина</th><th class="text-left p-2">Остаток</th></tr></thead>
+      <tbody>${list.map(row => `<tr class="border-t"><td class="p-2 font-medium">${academyEsc(row.item?.name || 'Плёнка без карточки')}</td><td class="p-2">${row.rolls}</td><td class="p-2">${[...row.widths].sort((a, b) => a - b).map(w => `${(w / 25.4).toFixed(0)}″`).join(', ') || '—'}</td><td class="p-2">${row.lengthM.toFixed(1)} м${row.sqft ? ` · ${Math.round(row.sqft)} sq ft` : ''}</td></tr>`).join('')}</tbody>
+    </table></div>` : '<div class="text-sm text-gray-500">Плёнки на складе нет.</div>'}
+  </div>`;
+}
 function renderInventory() {
+  if (currentUser()?.role === 'manager') return renderManagerFilmStock();
   const tab = state.inventoryTab || 'overview';
   const needs = warehouseNeedItems();
   const activePurchases = (db.purchaseRequests||[]).filter(x => !['received','cancelled'].includes(x.status)).length;
@@ -44383,26 +44874,86 @@ function renderFilmCategoryModels(category) {
   // one manufacturer (Rolan PRO by default); a search looks through every manufacturer.
   const hasBrands = typeof filmBrandActive === 'function' && typeof setInventoryFilmBrand === 'function';
   const brand = hasBrands ? filmBrandActive(all, state.inventoryFilmBrand) : '__all';
-  const items = all.filter(item => query ? `${item.brand} ${item.model}`.toLowerCase().includes(query) : (brand === '__all' || filmBrandKey(item) === brand));
-  const colors = catColor(category);
-  return `<div class="card mb-4">
-    <div class="flex items-center justify-between gap-3 flex-wrap">
-      <div><button class="btn-ghost text-sm mb-3" onclick="state.inventoryFilmCategory=null;state.inventoryFilmModel=null;state.inventoryFilmQuery='';render();">← Категории плёнки</button><h3 class="font-black text-xl">${filmWarehouseCategoryIcon(category)} ${academyEsc(catLabel(category))}</h3><p class="text-sm text-gray-500">Выберите модель, чтобы увидеть её рулоны, партии, приход и списание.</p></div>
-      <div class="flex gap-2 flex-wrap">${blank.length ? `<button class="btn-ghost text-sm" onclick="removeBlankCatalogItems()">Удалить пустые · ${blank.length}</button>` : ''}<button class="btn-primary text-sm" onclick="addCatalogItem(null,'${category}')">+ Добавить модель</button></div>
+  // Owner, 2026-11-28: the approved Rolan PRO list keeps the order of the owner's file.
+  const items = all.filter(item => query ? `${item.brand} ${item.model}`.toLowerCase().includes(query) : (brand === '__all' || filmBrandKey(item) === brand))
+    .map((item, index) => ({ item, index })).sort((a, b) => (a.item.approvedOrder || 9999) - (b.item.approvedOrder || 9999) || a.index - b.index).map(entry => entry.item);
+  // Owner, 2026-11-28 (брендбук Rolan PRO 2026): каталог — сетка карточек по линиям,
+  // у каждой модели фото, цена и остаток; тёмное изумрудное поле сверху, тонкие линии сетки.
+  const reorderBelow = Number(db.settings.inventoryAlerts?.reorderBelowM || 5);
+  const esc = academyEsc;
+  const lines = [];
+  items.forEach(item => {
+    const title = String(item.productName || item.series || item.filmCategory || '').trim() || 'Модели';
+    const key = `${typeof filmBrandKey === 'function' ? filmBrandKey(item) : ''}|${title}`;
+    let line = lines.find(entry => entry.key === key);
+    if (!line) { line = { key, title, items: [] }; lines.push(line); }
+    line.items.push(item);
+  });
+  const cell = item => {
+    const rolls = filmWarehouseRolls(item.id);
+    const length = rolls.reduce((sum, roll) => sum + Number(roll.remainingLengthM || 0), 0);
+    const low = length <= reorderBelow;
+    const media = Array.isArray(item.media) ? item.media.filter(Boolean) : [];
+    const picture = media.find(entry => /^data:image\//.test(String(entry.dataUrl || '')) || String(entry.mime || '').startsWith('image/'));
+    const price = Number(item.retailPerSqft) > 0 ? `$${Number(item.retailPerSqft).toFixed(2)} / sq ft` : '';
+    const card = typeof openFilmCardModal === 'function';
+    const name = [item.brand && !/rolan\s*pro/i.test(item.brand) ? item.brand : '', item.model].filter(Boolean).join(' · ');
+    const spec = catalogSpecLabel(item);
+    return `<div class="rpb-cell" data-film-cell="${esc(item.id)}">
+      <button type="button" class="rpb-photo" aria-label="Фото и цена: ${esc(item.model)}" ${card ? `onclick="openFilmCardModal('${jsQuote(item.id)}')"` : ''}>
+        ${picture ? `<img src="${esc(picture.dataUrl || picture.url)}" alt="">` : `<span class="rpb-photo-empty">${RPB_STACK_SVG}<span>Добавить фото</span></span>`}
+        ${media.length > 1 ? `<span class="rpb-count">${media.length}</span>` : ''}
+      </button>
+      <div class="rpb-body">
+        <div class="rpb-name">${esc(name)}</div>
+        ${item.composition ? `<div class="rpb-note">${esc(item.composition)}</div>` : ''}
+        ${spec && !/нет данных/.test(spec) ? `<div class="rpb-note">${spec}</div>` : ''}
+        <div class="rpb-price ${price ? '' : 'empty'}">${price || 'Цена не указана'}</div>
+        <div class="rpb-stock">${rpStockBadge(length <= 0 ? 'out' : low ? 'low' : 'ok')}<span>${rolls.length ? `${length.toFixed(1)} м · рулонов ${rolls.length}` : 'на складе нет'}</span></div>
+      </div>
+      <div class="rpb-actions"><button type="button" ${card ? `onclick="openFilmCardModal('${jsQuote(item.id)}')"` : 'disabled'}>Фото и цена</button><button type="button" data-film-edit onclick="openCatalogSpecModal('${jsQuote(item.id)}')">✎ Изменить</button><button type="button" onclick="openFilmWarehouseModel('${item.id}')">Рулоны →</button></div>
+    </div>`;
+  };
+  // Owner, 2026-11-28: «в виде карточки — красиво, но добавь в виде списка режим на всякий
+  // случай для компактности». The choice stays in this browser.
+  const view = filmModelsView();
+  const listRows = list => `<div class="rpb-list" data-film-list>${list.map(item => {
+    const rolls = filmWarehouseRolls(item.id);
+    const length = rolls.reduce((sum, roll) => sum + Number(roll.remainingLengthM || 0), 0);
+    const name = [item.brand && !/rolan\s*pro/i.test(item.brand) ? item.brand : '', item.model].filter(Boolean).join(' · ');
+    const spec = catalogSpecLabel(item);
+    const price = Number(item.retailPerSqft) > 0 ? `$${Number(item.retailPerSqft).toFixed(2)}` : '—';
+    return `<div class="rpb-list-row" data-film-row="${esc(item.id)}">
+      <div class="rpb-list-name"><b>${esc(name)}</b>${spec && !/нет данных/.test(spec) ? `<small>${spec}</small>` : item.composition ? `<small>${esc(item.composition)}</small>` : ''}</div>
+      <div class="rpb-list-price">${price}<small>/ sq ft</small></div>
+      <div class="rpb-list-stock">${rpStockBadge(length <= 0 ? 'out' : length <= reorderBelow ? 'low' : 'ok')}<span>${rolls.length ? `${length.toFixed(1)} м · ${rolls.length}` : 'нет'}</span></div>
+      <div class="rpb-list-actions"><button type="button" onclick="openCatalogSpecModal('${jsQuote(item.id)}')">✎</button>${card ? `<button type="button" onclick="openFilmCardModal('${jsQuote(item.id)}')">Фото</button>` : ''}<button type="button" onclick="openAddRollModal('${jsQuote(item.id)}')">+ Рулон</button><button type="button" onclick="openFilmWarehouseModel('${item.id}')">→</button></div>
+    </div>`;
+  }).join('')}</div>`;
+  return `<div class="rpb mb-4">
+    <div class="rpb-hero">
+      <div class="rpb-hero-top">
+        <div><div class="rpb-eyebrow">Склад · плёнка</div><h3 class="rpb-title">${esc(catLabel(category))}</h3><div class="rpb-sub">Нажмите на фото модели, чтобы добавить снимок, карточку и цену. «Рулоны» — остатки, приход и списание.</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="rpb-btn ghost" onclick="state.inventoryFilmCategory=null;state.inventoryFilmModel=null;state.inventoryFilmQuery='';render();">← Категории</button>${blank.length ? `<button type="button" class="rpb-btn ghost" onclick="removeBlankCatalogItems()">Удалить пустые · ${blank.length}</button>` : ''}<button type="button" class="rpb-btn" onclick="addCatalogItem(null,'${category}')">+ Добавить модель</button></div>
+      </div>
+      <div class="rpb-search-row"><input class="rpb-search" id="film-category-search" value="${esc(state.inventoryFilmQuery || '')}" placeholder="Найти бренд или модель" oninput="state.inventoryFilmQuery=this.value;render();"><div class="rpb-view" data-film-view-toggle><button type="button" class="${view === 'cards' ? 'on' : ''}" aria-pressed="${view === 'cards'}" onclick="setFilmModelsView('cards')">▦ Карточки</button><button type="button" class="${view === 'list' ? 'on' : ''}" aria-pressed="${view === 'list'}" onclick="setFilmModelsView('list')">☰ Список</button></div></div>
     </div>
-    <div class="mt-4"><input value="${academyEsc(state.inventoryFilmQuery || '')}" placeholder="🔎 Найти бренд или модель в этой категории" oninput="state.inventoryFilmQuery=this.value;render();"></div>
-    ${hasBrands && !query ? `<div class="mt-3" data-film-category-brands>${filmBrandChipsHtml(all, brand, 'setInventoryFilmBrand')}</div>` : ''}
-  </div>
-  <div class="card">
-    ${items.length ? `<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Модель</th><th class="text-left p-2">Рулонов</th><th class="text-left p-2">Остаток</th><th class="text-left p-2">Ширины</th><th class="text-left p-2">Статус</th><th></th></tr></thead><tbody>${items.map(item => {
-      const rolls = filmWarehouseRolls(item.id);
-      const length = rolls.reduce((sum, roll) => sum + Number(roll.remainingLengthM || 0), 0);
-      const widths = [...new Set(rolls.map(roll => Number(roll.widthMm || 0)).filter(Boolean))].sort((a,b)=>a-b).map(width => `${(width/1000).toFixed(2)} м`).join(', ') || (item.rollWidth ? `${item.rollWidth}\"` : '—');
-      const low = length <= Number(db.settings.inventoryAlerts?.reorderBelowM || 5);
-      return `<tr class="border-t ${length <= 0 ? 'bg-red-50' : low ? 'bg-amber-50' : ''}" onclick="openFilmWarehouseModel('${item.id}')" style="cursor:pointer"><td class="p-2"><span style="width:8px;height:8px;border-radius:50%;background:${colors.dot};display:inline-block;margin-right:6px"></span><b>${academyEsc(item.brand)} — ${academyEsc(item.model)}</b><div class="text-xs text-gray-400">${catalogSpecLabel(item)}</div></td><td class="p-2">${rolls.length}</td><td class="p-2 font-bold ${length > 0 ? 'text-emerald-700' : 'text-red-700'}">${length.toFixed(1)} м</td><td class="p-2">${widths}</td><td class="p-2">${rpStockBadge(length <= 0 ? 'out' : low ? 'low' : 'ok')}</td><td class="p-2 text-blue-700 font-semibold">Открыть →</td></tr>`;
-    }).join('')}</tbody></table></div>` : `<div class="empty-state"><div class="icon">🔎</div><div>В этой категории модели не найдены.</div></div>`}
+    ${hasBrands && !query ? `<div class="rpb-brands" data-film-category-brands>${filmBrandChipsHtml(all, brand, 'setInventoryFilmBrand')}</div>` : ''}
+    ${items.length ? lines.map(line => `<div class="rpb-line"><h4>${esc(line.title)}</h4><span>${line.items.length} ${line.items.length === 1 ? 'модель' : 'мод.'}</span></div>${view === 'list' ? listRows(line.items) : `<div class="rpb-grid">${line.items.map(cell).join('')}</div>`}`).join('') : `<div class="rpb-empty" style="margin-top:12px">В этой категории модели не найдены.</div>`}
   </div>`;
 }
+function filmModelsView() {
+  if (state.filmModelsView) return state.filmModelsView;
+  try { const saved = localStorage.getItem('rp.filmModelsView'); if (saved === 'list' || saved === 'cards') return (state.filmModelsView = saved); } catch (e) {}
+  return 'cards';
+}
+function setFilmModelsView(view) {
+  state.filmModelsView = view === 'list' ? 'list' : 'cards';
+  try { localStorage.setItem('rp.filmModelsView', state.filmModelsView); } catch (e) {}
+  render();
+}
+// Знак бренда: три одинаковых контура со сдвигом — стопка прозрачных плоскостей (плёнка слоями).
+const RPB_STACK_SVG = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M6 20 24 10l18 10-18 10z"/><path d="M6 26 24 16l18 10-18 10z"/><path d="M6 32 24 22l18 10-18 10z"/></svg>';
 function renderFilmModelStock(catalogId) {
   const item = getCatalogItem(catalogId);
   if (!item) { state.inventoryFilmModel = null; return renderFilmCategoryModels(state.inventoryFilmCategory); }
@@ -44411,7 +44962,7 @@ function renderFilmModelStock(catalogId) {
   const vendor = item.vendorId ? db.vendors.find(v => v.id === item.vendorId) : null;
   return `<div class="card mb-4">
     <button class="btn-ghost text-sm mb-3" onclick="state.inventoryFilmModel=null;render();">← ${academyEsc(catLabel(item.category))} · все модели</button>
-    <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="text-xs text-gray-500">${academyEsc(catLabel(item.category))}</div><h3 class="font-black text-2xl">${academyEsc(item.brand)} — ${academyEsc(item.model)}</h3><div class="text-sm mt-1">${catalogSpecLabel(item)}</div>${typeof filmCategoryEditorHtml === 'function' ? `<div class="mt-2"><div class="text-xs text-gray-500 mb-1">Категория и где ещё её можно выбрать</div>${filmCategoryEditorHtml(item)}</div>` : ''}</div><div class="flex gap-2 flex-wrap"><button class="btn-ghost text-sm" onclick="openCatalogSpecModal('${item.id}')">Характеристики</button><button class="btn-ghost text-sm" onclick="openPurchaseRequestModal('film','${item.id}')">В закупку</button><button class="btn-primary text-sm" onclick="openAddRollModal('${item.id}')">+ Принять рулон</button></div></div>
+    <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="text-xs text-gray-500">${academyEsc(catLabel(item.category))}</div><h3 class="font-black text-2xl">${academyEsc(item.brand)} — ${academyEsc(item.model)}</h3><div class="text-sm mt-1">${catalogSpecLabel(item)}</div>${typeof filmCategoryEditorHtml === 'function' ? `<div class="mt-2"><div class="text-xs text-gray-500 mb-1">Категория и где ещё её можно выбрать</div>${filmCategoryEditorHtml(item)}</div>` : ''}</div><div class="flex gap-2 flex-wrap">${typeof filmCardButtonHtml === 'function' ? filmCardButtonHtml(item) : ''}<button class="btn-ghost text-sm" onclick="openCatalogSpecModal('${item.id}')">Характеристики</button><button class="btn-ghost text-sm" onclick="openPurchaseRequestModal('film','${item.id}')">В закупку</button><button class="btn-primary text-sm" onclick="openAddRollModal('${item.id}')">+ Принять рулон</button></div></div>
     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4"><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Рулонов</div><b class="text-lg">${rolls.length}</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Остаток</div><b class="text-lg">${stats.lengthM.toFixed(2)} м</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Стоимость</div><b class="text-lg text-emerald-700">${fmtMoney(stats.value)}</b></div><div class="p-3 bg-slate-50 border"><div class="text-xs text-gray-500">Поставщик</div><b>${academyEsc(vendor?.name || 'не назначен')}</b></div></div>
     ${currentUser()?.role === 'owner' && Array.isArray(item.supplierRolls) && item.supplierRolls.length ? `<div class="text-sm text-gray-600 mt-3" data-supplier-list-price>Прайс поставщика (справочно, закупка считается из прихода): ${item.supplierRolls.map(roll => `${roll.widthIn}″ × ${roll.lengthFt} ft — <b>${fmtMoney(roll.priceUsd)}</b>`).join(' · ')}</div>` : ''}
   </div>
@@ -44593,18 +45144,34 @@ function catalogSpecLabel(c) {
 function openCatalogSpecModal(catalogId) {
   const c = (db.settings.catalog || []).find(x => x.id === catalogId);
   if (!c) return;
+  // Owner, 2026-11-28: «плёнку нельзя отредактировать — добавить характеристики и так далее».
+  // One window edits the whole model card: name, brand, code, line, composition, roll widths,
+  // the manufacturer's numbers and a free description. Purchase price, installer rate and waste
+  // stay out of it (they come from the receipt, the direction and the cut plan).
+  const esc = academyEsc;
+  const widths = Array.isArray(c.rollWidthsIn) ? c.rollWidthsIn.map(Number) : [];
+  const choices = typeof FILM_ROLL_WIDTH_CHOICES_IN !== 'undefined' ? FILM_ROLL_WIDTH_CHOICES_IN : [];
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal p-6" style="max-width:32rem;">
-      <h3 class="font-semibold text-lg mb-1">${academyEsc(c.brand)} — ${academyEsc(c.model)}</h3>
-      <p class="text-xs text-gray-500 mb-4">Характеристики из паспорта производителя. Пустые поля в предложении клиенту не показываются.</p>
+    <div class="modal-content workspace-modal p-6" style="max-width:40rem;" data-catalog-edit="${esc(c.id)}">
+      <h3 class="font-semibold text-lg mb-1">Изменить модель плёнки</h3>
+      <p class="text-xs text-gray-500 mb-4">Пустые поля в предложении клиенту не показываются. Закупка, ставка монтажнику и отход сюда не вносятся.</p>
       <div class="grid grid-cols-2 gap-3">
+        <div class="col-span-2"><label class="text-xs">Название плёнки *</label><input id="cs-name" value="${esc(c.model || c.fullName || '')}"></div>
+        <div><label class="text-xs">Бренд</label><input id="cs-brand" value="${esc(c.brand || '')}"></div>
+        <div><label class="text-xs">Код / короткое имя</label><input id="cs-code" value="${esc(c.modelCode || c.shortName || c.sku || '')}"></div>
+        <div><label class="text-xs">Линейка (группа в каталоге)</label><input id="cs-line" value="${esc(c.productName && c.productName !== c.model ? c.productName : '')}" placeholder="например, Grand Span"></div>
+        <div><label class="text-xs">Состав / покрытие</label><input id="cs-composition" value="${esc(c.composition || '')}" placeholder="керамика, металл…"></div>
         <div><label class="text-xs">Светопропускание VLT, %</label><input id="cs-vlt" type="number" step="0.1" value="${c.vlt ?? ''}"></div>
         <div><label class="text-xs">Отражение энергии TSER, %</label><input id="cs-tser" type="number" step="0.1" value="${c.tser ?? ''}"></div>
         <div><label class="text-xs">Блокировка UV, %</label><input id="cs-uv" type="number" step="0.1" value="${c.uvBlock ?? ''}"></div>
         <div><label class="text-xs">Блокировка ИК, %</label><input id="cs-ir" type="number" step="0.1" value="${c.irBlock ?? ''}"></div>
+        <div><label class="text-xs">Отражение света снаружи, %</label><input id="cs-vlr" type="number" step="0.1" value="${c.vlrExt ?? ''}"></div>
+        <div><label class="text-xs">Коэффициент SHGC</label><input id="cs-shgc" type="number" step="0.01" value="${c.shgc ?? ''}"></div>
         <div><label class="text-xs">Толщина, mil</label><input id="cs-thick" type="number" step="0.1" value="${c.thickness ?? ''}"></div>
-        <div><label class="text-xs">Гарантия</label><input id="cs-warranty" value="${academyEsc(c.warranty || '')}" placeholder="10 лет"></div>
+        <div><label class="text-xs">Гарантия</label><input id="cs-warranty" value="${esc(c.warranty || '')}" placeholder="10 лет"></div>
+        ${choices.length ? `<div class="col-span-2"><label class="text-xs">Ширины рулона у модели</label><div class="catalog-roll-widths mt-1">${choices.map(w => `<label class="${widths.includes(w) ? 'on' : ''}"><input type="checkbox" data-cs-roll-width="${w}" ${widths.includes(w) ? 'checked' : ''} onchange="this.parentElement.classList.toggle('on',this.checked)"> ${w}″</label>`).join('')}</div></div>` : ''}
+        <div class="col-span-2"><label class="text-xs">Описание для клиента</label><textarea id="cs-description" rows="3" placeholder="Чем хороша, где ставить, особенности">${esc(c.description || '')}</textarea></div>
       </div>
       <div class="flex gap-2 mt-5">
         <button class="btn-primary flex-1" onclick="saveCatalogSpec('${c.id}')">Сохранить</button>
@@ -44618,18 +45185,36 @@ function openCatalogSpecModal(catalogId) {
 function saveCatalogSpec(catalogId) {
   const c = (db.settings.catalog || []).find(x => x.id === catalogId);
   if (!c) return;
+  const text = id => (document.getElementById(id)?.value || '').trim();
   const num = (id) => {
-    const raw = (document.getElementById(id)?.value || '').trim();
+    const raw = text(id).replace(',', '.');
     if (raw === '') return null;
     const value = parseFloat(raw);
     return Number.isFinite(value) ? value : null;
   };
+  if (document.getElementById('cs-name')) {
+    const name = text('cs-name');
+    if (!name) { alert('Укажите название плёнки.'); return; }
+    const renamed = name !== c.model;
+    c.model = name;
+    if (renamed || !c.fullName) c.fullName = name;
+    c.brand = text('cs-brand') || c.brand || 'Rolan PRO';
+    const code = text('cs-code');
+    c.modelCode = code; c.shortName = code; c.sku = code;
+    c.productName = text('cs-line') || name;
+    c.composition = text('cs-composition');
+    c.vlrExt = num('cs-vlr');
+    c.shgc = num('cs-shgc');
+    c.description = text('cs-description');
+    const boxes = [...document.querySelectorAll('input[data-cs-roll-width]')];
+    if (boxes.length) c.rollWidthsIn = boxes.filter(el => el.checked).map(el => Number(el.getAttribute('data-cs-roll-width'))).filter(w => w > 0);
+  }
   c.vlt = num('cs-vlt');
   c.tser = num('cs-tser');
   c.uvBlock = num('cs-uv');
   c.irBlock = num('cs-ir');
   c.thickness = num('cs-thick');
-  c.warranty = (document.getElementById('cs-warranty')?.value || '').trim() || null;
+  c.warranty = text('cs-warranty') || null;
   save();
   closeModal();
   render();
@@ -45545,10 +46130,13 @@ function cloudSelectRole(userId) {
   if (!user) return;
   try { localStorage.setItem('rolanpro_cloud_card', userId); } catch (_) {}
   loginAsUser(user);
+  cloudRememberDeviceView();
   render();
 }
 
 async function cloudServerLogout() {
+  // After a sign-out the workspace copy does not stay on a shared device.
+  cloudForgetDeviceView();
   await fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => null);
   location.assign('/login');
 }
@@ -45756,7 +46344,7 @@ async function cloudPersist(options = {}) {
       }
       if (response.status === 409) {
         cloudStatus('Объединяем изменения…');
-        const latestResponse = await fetch('/api/v1/legacy-crm/state', { cache: 'no-store' });
+        const latestResponse = await fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' });
         if (latestResponse.status === 401) {
           location.assign('/login');
           return false;
@@ -45820,12 +46408,72 @@ async function cloudPersistConfirmed() {
   catch (error) { return false; }
 }
 
+// ---------- МГНОВЕННОЕ ОТКРЫТИЕ (Owner, 2026-11-28) ----------
+// «Сделай так, чтобы CRM мгновенно открывалась». Открытие ждало, пока с сервера
+// придёт вся база одним файлом. Теперь последняя копия, что уже лежит на этом
+// устройстве (её и раньше записывали в localStorage), показывается сразу, пока
+// свежие данные идут с сервера. Копия только для просмотра: экран не реагирует
+// на нажатия, пока не пришли данные сервера, поэтому ни одна правка не
+// делается по старой копии. Копия показывается только тому же входу (сотрудник
+// + роли + режим «глазами сотрудника»): ключ этого входа сервер кладёт в страницу.
+const CLOUD_DEVICE_VIEW_STORE = 'rolanpro_crm_view';
+const CLOUD_DEVICE_VIEW_MAX_AGE = 14 * 24 * 60 * 60 * 1000;
+function cloudRememberDeviceView() {
+  try {
+    const key = window.__ROLANPRO_DEVICE_VIEW__;
+    if (!key || !state.currentUserId) return;
+    localStorage.setItem(CLOUD_DEVICE_VIEW_STORE, JSON.stringify({ key, currentUserId: state.currentUserId, savedAt: Date.now() }));
+  } catch (_) {}
+}
+function cloudForgetDeviceView() {
+  try { localStorage.removeItem(CLOUD_DEVICE_VIEW_STORE); localStorage.removeItem('rolanpro_crm'); } catch (_) {}
+}
+function cloudShowDeviceView() {
+  const root = document.getElementById('app');
+  try {
+    const key = window.__ROLANPRO_DEVICE_VIEW__;
+    if (!key || !root) return false;
+    const meta = JSON.parse(localStorage.getItem(CLOUD_DEVICE_VIEW_STORE) || 'null');
+    if (!meta || meta.key !== key || !meta.currentUserId || !(Date.now() - Number(meta.savedAt || 0) < CLOUD_DEVICE_VIEW_MAX_AGE)) return false;
+    const copy = JSON.parse(localStorage.getItem('rolanpro_crm') || 'null');
+    if (!copy || typeof copy !== 'object' || !Array.isArray(copy.users) || !copy.users.some(user => user?.id === meta.currentUserId)) return false;
+    db = copy;
+    state.currentUserId = meta.currentUserId;
+    state.lang = getUser(meta.currentUserId)?.lang || state.lang;
+    root.inert = true;
+    root.dataset.deviceCopy = '1';
+    parseHash();
+    renderNow();
+    cloudStatus('Обновляем данные…');
+    return true;
+  } catch (error) {
+    console.warn('[Cloud CRM] device copy not shown', error);
+    if (root) { root.inert = false; delete root.dataset.deviceCopy; root.innerHTML = ''; }
+    db = null;
+    state.currentUserId = null;
+    return false;
+  }
+}
+
+// Browsers without `inert` still must not take a tap on the copy.
+['click', 'input', 'change', 'submit', 'keydown'].forEach(type => document.addEventListener(type, event => {
+  const root = document.getElementById('app');
+  if (root?.dataset.deviceCopy && root.contains(event.target)) { event.preventDefault(); event.stopPropagation(); }
+}, true));
+function cloudLeaveDeviceView() {
+  const root = document.getElementById('app');
+  if (!root) return;
+  root.inert = false;
+  delete root.dataset.deviceCopy;
+}
+
 async function cloudBoot() {
   cloudStatus('Загрузка…');
+  cloudShowDeviceView();
   try {
     const [meResponse, stateResponse, consultationsResponse, leadsResponse] = await Promise.all([
       fetch('/api/v1/auth/me', { cache: 'no-store' }),
-      fetch('/api/v1/legacy-crm/state', { cache: 'no-store' }),
+      fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' }),
       fetch('/api/v1/consultations', { cache: 'no-store' }).catch(() => null),
       fetch('/api/v1/leads', { cache: 'no-store' }).catch(() => null),
     ]);
@@ -45892,13 +46540,18 @@ async function cloudBoot() {
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
     localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+    cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.
     const claimedFollowUps = projectClaimServiceFollowUps();
     projectSettleChangedServices(false);
     if (persistClientNotificationMigration || persistOfficialSupplierMigration || roleWasSynchronized || claimedFollowUps) cloudScheduleSave();
     parseHash();
-    render();
+    // The device copy stays locked until the server's data is on screen, so a
+    // tap never lands on a button of the old copy.
+    if (document.getElementById('app')?.dataset.deviceCopy) renderNow();
+    else render();
+    cloudLeaveDeviceView();
     cloudStatus('Сохранено', 'green');
     syncTwilioMessages();
     refreshTwilioStatus();
@@ -45908,6 +46561,7 @@ async function cloudBoot() {
   } catch (error) {
     console.error('[Cloud CRM] boot failed', error);
     cloudStatus('CRM временно недоступна', 'red');
+    cloudLeaveDeviceView();
     document.getElementById('app').innerHTML = '<div class="min-h-screen flex items-center justify-center p-6"><div class="max-w-lg text-center"><h1 class="text-2xl font-black">CRM временно недоступна</h1><p class="mt-3 text-gray-500">Обновите страницу через минуту.</p></div></div>';
   }
 }
@@ -45956,7 +46610,7 @@ function cloudUserIsBusy() {
   return !!state.modal || typing || cloudHasPendingChanges() || !!document.getElementById('rp-cashier-layer') || userIsEnteringData();
 }
 async function cloudPullRemoteChanges() {
-  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-store' });
+  const response = await fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' });
   if (response.status === 401) { location.assign('/login'); return false; }
   const result = await response.json();
   if (!response.ok) throw new Error(result?.errors?.[0]?.message || 'workspace refresh failed');
