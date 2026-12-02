@@ -615,16 +615,16 @@
   .text-safe,
   .card,
   .table-row td,
+  .kanban-card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .project-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
   .project-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: var(--tag); background: color-mix(in srgb, var(--tag) 12%, white); border: 1px solid color-mix(in srgb, var(--tag) 35%, white); }
   button.project-tag { cursor: pointer; font-size: 13px; padding: 4px 10px; }
   button.project-tag.is-on { color: white; background: var(--tag); border-color: var(--tag); }
   .project-tag-edit { font-size: 11px; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; padding: 0 7px; background: white; cursor: pointer; }
   .project-tag-edit:hover { color: #047857; border-color: #047857; }
-  .kanban-card {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
   .kanban-title {
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -19640,12 +19640,17 @@ async function autoNotifyClient(o, statusKey) {
   const subject = emailTpl?.subject
     ? fillTemplate(emailTpl.subject, emailVars(o))
     : `RolanPRO · ${o.number} · ${T(statusKey)}`;
-  const smsBody = smsTpl
+  const smsText = smsTpl
     ? fillTemplate(smsTpl, smsVars(o, statusKey))
     : orderCommunicationBody(o.id, 'status');
-  const emailBody = emailTpl?.body
+  // Owner, 2026-11-28: «приходит уведомление, что выехала бригада — по ссылке клиент
+  // видит, кто к нему едет: фото, имя, телефон». The en-route notice carries the visit link.
+  const link = statusKey === 'installation_en_route' ? await clientVisitLink(o.id) : '';
+  const smsBody = link && !smsText.includes(link) ? `${smsText} Who is coming: ${link}` : smsText;
+  const emailText = emailTpl?.body
     ? fillTemplate(emailTpl.body, emailVars(o))
-    : smsBody;
+    : smsText;
+  const emailBody = link && !emailText.includes(link) ? `${emailText}\n\nКто к вам едет (фото, имя, телефон): ${link}` : emailText;
   await dispatchClientCommunication(o, subject, emailBody, `${statusKey}_client_notice`, {
     statusKey,
     kind: 'status',
@@ -20166,6 +20171,8 @@ function orderPrimaryNextAction(o) {
 /** The measurer's own step on the project card (Owner, 2026-10-24: the card spoke to the manager). */
 function measurerOrderPrimaryAction(o) {
   if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${fmtDateTime(o.measurementAt)} · подтвердите, что приедете.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}', true)` };
+  // Owner, 2026-11-28: like the crew — «Выехал» tells the client who is coming and closes self-service changes.
+  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на замер', sub: 'Клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
   if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '▶', title: 'Я на объекте — начал', sub: 'CRM засечёт время замера и откроет окно замера.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openMeasurerV25ForOrder('${o.id}')` };
   if (o.status === 'measurement_scheduled') return { icon: '📐', title: measureAllWindows(o).length ? 'Продолжить замер' : 'Начать замер', sub: 'Окна, размеры и стекло. «Завершить замер» — внизу замера.', variant: 'primary', onclick: `openMeasurerV25ForOrder('${o.id}')` };
   return { icon: '✓', title: 'Замер сдан', sub: 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.', variant: 'success', onclick: `openMeasurerV25ForOrder('${o.id}')` };
@@ -34541,6 +34548,8 @@ function confirmScheduleMeasurement(oid) {
   if (!at) return;
   o.measurerId = document.getElementById('msch-measurer').value;
   delete o.measurementAcceptedAt;
+  // A new date is a new trip: the old «Выехал на замер» must not lock it for the client.
+  if (o.measureVisit && o.measurementAt !== at) { delete o.measureVisit.enRouteAt; delete o.measureVisit.enRouteBy; }
   o.measurementAt = at;
   closeModal();
   changeStatus(oid, 'measurement_scheduled', state.currentUserId, { skipClientAuto: true });

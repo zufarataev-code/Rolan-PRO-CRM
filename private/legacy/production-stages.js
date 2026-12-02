@@ -2551,16 +2551,25 @@ function openProjectDirectionPicker(oid) {
 // менять, чтобы понимать, на какой стадии клиент». The tags are the team's own words
 // about the client (горячий, думает, не отвечает…), kept apart from the service tags in
 // o.tags; one shared list in settings, any employee who sees the project can set them.
+// Owner, 2026-11-28 (voice): «напротив каждого проекта тег… то есть не дозвонился» —
+// the defaults are the client states the follow-up touches start from (15 touches).
 function projectTagDefaults() {
   return [
     { id: 'hot', label: 'Горячий', color: '#dc2626' },
-    { id: 'thinking', label: 'Думает', color: '#d97706' },
-    { id: 'waiting', label: 'Ждём ответа', color: '#2563eb' },
-    { id: 'no_answer', label: 'Не отвечает', color: '#64748b' },
+    { id: 'no_answer', label: 'Не дозвонился', color: '#64748b' },
     { id: 'call_back', label: 'Перезвонить', color: '#7c3aed' },
+    { id: 'waiting', label: 'Ждём ответа', color: '#2563eb' },
+    { id: 'thinking', label: 'Думает', color: '#d97706' },
     { id: 'price', label: 'Дорого', color: '#b45309' },
+    { id: 'postponed', label: 'Отложил', color: '#0891b2' },
+    { id: 'lost', label: 'Отказ', color: '#334155' },
     { id: 'vip', label: 'VIP', color: '#059669' },
   ];
+}
+/** Owner and manager set a client's tags; the field workspace of a measurer or an installer only shows them. */
+function projectTagsEditable() {
+  if (typeof currentUser !== 'function') return true;
+  return ['owner', 'manager'].includes(currentUser()?.role);
 }
 function projectTagDictionary() {
   const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
@@ -2575,12 +2584,12 @@ function projectStatusTags(o) {
 function projectTagsHtml(o, opts = {}) {
   const tags = projectStatusTags(o).map(projectTagInfo);
   const chips = tags.map(tag => `<span class="project-tag" style="--tag:${tag.color}">${academyEsc(tag.label)}</span>`).join('');
-  const edit = opts.readOnly ? '' : `<button type="button" class="project-tag-edit" title="Теги клиента" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); event.preventDefault(); openProjectTags('${o.id}')">${tags.length ? '✎' : '🏷 тег'}</button>`;
+  const edit = opts.readOnly || !projectTagsEditable() ? '' : `<button type="button" class="project-tag-edit" title="Теги клиента" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); event.preventDefault(); openProjectTags('${o.id}')">${tags.length ? '✎' : '🏷 тег'}</button>`;
   return `<span class="project-tags" data-project-tags="${o.id}">${chips}${edit}</span>`;
 }
 function openProjectTags(oid) {
   const o = getOrder(oid);
-  if (!o) return;
+  if (!o || !projectTagsEditable()) return;
   const active = new Set(projectStatusTags(o));
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content p-5" style="max-width:26rem;width:100%">
     <h3 class="font-semibold text-lg mb-1">Теги клиента</h3>
@@ -2593,7 +2602,7 @@ function openProjectTags(oid) {
 }
 function toggleProjectTag(oid, id) {
   const o = getOrder(oid);
-  if (!o) return;
+  if (!o || !projectTagsEditable()) return;
   const tags = new Set(projectStatusTags(o));
   if (tags.has(id)) tags.delete(id); else tags.add(id);
   o.statusTags = [...tags];
@@ -2602,6 +2611,7 @@ function toggleProjectTag(oid, id) {
   openProjectTags(oid);
 }
 function addProjectTag(oid, label) {
+  if (!projectTagsEditable()) return;
   const text = String(label || '').trim().slice(0, 40);
   if (!text) return;
   const dictionary = projectTagDictionary();
@@ -6597,7 +6607,7 @@ function measureVisitStart(oid) {
   const o = getOrder(oid);
   if (!measureVisitCanAct(o) || measureVisit(o).startedAt) return;
   const at = new Date().toISOString();
-  o.measureVisit = { startedAt: at, startedBy: state.currentUserId, finishedAt: null, minutes: null };
+  o.measureVisit = { ...measureVisit(o), startedAt: at, startedBy: state.currentUserId, finishedAt: null, minutes: null };
   if (currentUser()?.role === 'measurer' && o.measurerId === state.currentUserId && !o.measurementAcceptedAt) o.measurementAcceptedAt = at;
   o.timeline = o.timeline || [];
   o.timeline.push({ at, key: 'measure_visit_started', by: state.currentUserId, note: `Замерщик на объекте: ${currentUser()?.name || ''}`.trim() });
@@ -6606,6 +6616,37 @@ function measureVisitStart(oid) {
   }
   save();
   measureVisitRefresh(oid);
+}
+/**
+ * Owner, 2026-11-28: «по замеру — та же логика, что у бригады». «Выехал на замер»:
+ * the client gets the visit link (who is coming: photo, name, phone), and from now
+ * on the client page offers no self-service reschedule / cancel — only the manager.
+ */
+function measureVisitDepart(oid) {
+  const o = getOrder(oid);
+  if (!measureVisitCanAct(o) || measureVisit(o).enRouteAt || measureVisit(o).startedAt) return;
+  const at = new Date().toISOString();
+  o.measureVisit = { ...measureVisit(o), enRouteAt: at, enRouteBy: state.currentUserId };
+  if (currentUser()?.role === 'measurer' && o.measurerId === state.currentUserId && !o.measurementAcceptedAt) o.measurementAcceptedAt = at;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at, key: 'measure_en_route', by: state.currentUserId, note: `Замерщик выехал к клиенту: ${currentUser()?.name || ''}`.trim() });
+  if (o.managerId && o.managerId !== state.currentUserId && typeof pushInAppNotification === 'function') {
+    pushInAppNotification(o.managerId, `${o.number} · замерщик выехал`, `${currentUser()?.name || 'Замерщик'} едет к клиенту`, `#/order/${o.id}`);
+  }
+  save();
+  measureVisitNotifyClientEnRoute(o);
+  measureVisitRefresh(oid);
+}
+async function measureVisitNotifyClientEnRoute(o) {
+  if (typeof crmImportMode === 'function' && crmImportMode()) return;
+  if (typeof sendClientOperationalMessage !== 'function' || typeof getClient !== 'function') return;
+  const c = getClient(o.clientId);
+  if (!c) return;
+  const link = typeof clientVisitLink === 'function' ? await clientVisitLink(o.id) : '';
+  const subject = `Замерщик RolanPRO выехал — ${o.number}`;
+  const body = `Здравствуйте, ${c.name || ''}!\n\nЗамерщик RolanPRO выехал к вам по заказу ${o.number}.${link ? `\nКто к вам едет (фото, имя, телефон): ${link}` : ''}\n\nRolanPRO`;
+  const smsBody = `RolanPRO: your measurement specialist is on the way for ${o.number}.${link ? ` Who is coming: ${link}` : ''}`;
+  sendClientOperationalMessage(o, subject, body, 'measure_en_route_client_notice', { smsBody, emailBody: body });
 }
 /** Stamped when the measurement is handed in («Сдать замер» / «Замер готов»). */
 function measureVisitFinish(o) {
@@ -6620,7 +6661,10 @@ function measureVisitBarHtml(o) {
   const visit = measureVisit(o);
   if (!visit.startedAt) {
     if (!measureVisitCanAct(o)) return '';
-    return `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#16a34a !important;border-color:#16a34a !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
+    const depart = visit.enRouteAt
+      ? `<div class="measure-visit-chip" data-measure-visit="en-route" style="flex:1 1 100%;padding:8px 12px;border:1px solid #bbf7d0;background:#f0fdf4;font-weight:700">🚗 Выехал в ${academyEsc(new Date(visit.enRouteAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))} · клиенту ушла ссылка</div>`
+      : `<button type="button" class="btn-ghost measure-visit-depart" data-measure-visit="depart" style="min-height:48px;flex:1 1 100%;font-size:16px" onclick="measureVisitDepart('${o.id}')">🚗 Выехал на замер — сообщить клиенту</button>`;
+    return depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#16a34a !important;border-color:#16a34a !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
   }
   const started = new Date(visit.startedAt);
   const time = started.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });

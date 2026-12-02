@@ -50,3 +50,39 @@ test("the project cabinet and the new /crm cards show the tags", () => {
   assert.match(readFileSync("private/legacy/crm-shell-models.js", "utf8"), /tags: \(Array\.isArray\(o\.statusTags\)/);
   assert.match(readFileSync("src/features/crm-shell/project-card.tsx", "utf8"), /data-project-tags/);
 });
+
+// Owner, 2026-11-28 (voice): «напротив каждого проекта тег… не дозвонился».
+test("the defaults hold the states the follow-up touches start from", () => {
+  const ctx = load();
+  const labels = ctx.projectTagDictionary().map((tag: any) => tag.label);
+  for (const label of ["Не дозвонился", "Перезвонить", "Думает", "Дорого", "Отложил", "Отказ"]) assert.ok(labels.includes(label), label);
+});
+
+test("a measurer or an installer sees the tags but cannot change them", () => {
+  const ctx = load();
+  ctx.order.statusTags = ["no_answer"];
+  ctx.currentUser = () => ({ role: "installer" });
+  const chips = ctx.projectTagsHtml(ctx.order);
+  assert.match(chips, /Не дозвонился/);
+  assert.doesNotMatch(chips, /openProjectTags/);
+  ctx.toggleProjectTag("o1", "hot");
+  ctx.addProjectTag("o1", "Свой");
+  assert.deepEqual([...ctx.order.statusTags], ["no_answer"]);
+  ctx.currentUser = () => ({ role: "manager" });
+  assert.match(ctx.projectTagsHtml(ctx.order), /openProjectTags\('o1'\)/);
+});
+
+test("the tag styles stand apart from the card wrapping rule", () => {
+  assert.match(html, /\.table-row td,\n\s*\.kanban-card \{\n\s*min-width: 0;\n\s*overflow-wrap: anywhere;\n\s*\}\n\s*\.project-tags \{/);
+});
+
+test("the field workspace gets the tag names to show them", () => {
+  assert.match(readFileSync("src/features/legacy-crm/field-workspace.ts", "utf8"), /"projectTags",/);
+});
+
+test("the /crm list shows a tag beside every project and opens «Теги клиента»", () => {
+  const page = readFileSync("app/crm/projects/page.tsx", "utf8");
+  assert.match(page, /<th className="px-3 py-2 font-medium">Тег<\/th>/);
+  assert.match(page, /<TagChips card=\{card\} onEdit=\{onTags\} \/>/);
+  assert.match(page, /win\?\.openProjectTags/);
+});

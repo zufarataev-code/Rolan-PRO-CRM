@@ -9,6 +9,7 @@ const MESSAGES: Record<string, [number, string]> = {
   already_requested: [409, "Your request was already sent. The manager will contact you."],
   invalid_time: [400, "Choose a future date and time."],
   invalid_reason: [400, "Please write a short reason."],
+  en_route: [409, "Your specialist is already on the way. Please call your manager to change the visit."],
 };
 
 export async function GET(_request: Request, context: RouteContext) {

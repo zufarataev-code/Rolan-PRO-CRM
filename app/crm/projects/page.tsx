@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LayoutGridIcon, ListIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -43,19 +43,52 @@ function ColumnCards({ column }: { column: Column }) {
   );
 }
 
-type ArchiveWindow = Window & { openArchiveProjectModal?: (id: string) => void; getOrder?: (id: string) => unknown };
+type WorkingWindow = Window & {
+  openArchiveProjectModal?: (id: string) => void;
+  openProjectTags?: (id: string) => void;
+  getOrder?: (id: string) => unknown;
+};
 
-/** Every project in one table: number, client, stage, money, next step — and «В архив» for the owner. */
-function ProjectList({ columns, canArchive, onArchive }: { columns: Column[]; canArchive: boolean; onArchive: (card: CrmProjectCard) => void }) {
+/** A change made in the working CRM, shown in a side panel: deleting to the archive or the client's tags. */
+type Panel = { kind: "archive" | "tags"; card: CrmProjectCard };
+
+/** The client's tags on a project (Owner, 2026-11-28: «напротив каждого проекта тег — не дозвонился…»). */
+function TagChips({ card, onEdit }: { card: CrmProjectCard; onEdit?: (card: CrmProjectCard) => void }) {
+  const tags = card.tags ?? [];
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1" data-project-tags>
+      {tags.map((tag, index) => (
+        <span key={index} className="rounded-full border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={{ color: tag.color, borderColor: tag.color }}>
+          {tag.label}
+        </span>
+      ))}
+      {onEdit ? (
+        <button
+          type="button"
+          onClick={() => onEdit(card)}
+          aria-label={`Теги клиента: проект ${card.number}`}
+          className="text-muted-foreground hover:text-primary hover:border-primary inline-flex min-h-6 items-center gap-1 rounded-full border border-dashed px-2 text-[11px]"
+        >
+          <TagIcon className="size-3" />
+          {tags.length ? "изменить" : "тег"}
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+/** Every project in one table: number, client, the client's tag, stage, money, next step — and «В архив» for the owner. */
+function ProjectList({ columns, canArchive, onArchive, onTags }: { columns: Column[]; canArchive: boolean; onArchive: (card: CrmProjectCard) => void; onTags: (card: CrmProjectCard) => void }) {
   const rows = columns.flatMap((column) => column.cards.map((card) => ({ card, column })));
   if (!rows.length) return <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">Проектов нет.</p>;
   return (
     <div className="bg-card overflow-x-auto rounded-xl border">
-      <table className="w-full min-w-[720px] text-sm">
+      <table className="w-full min-w-[820px] text-sm">
         <thead className="text-muted-foreground text-xs">
           <tr className="text-left">
             <th className="px-3 py-2 font-medium">Проект</th>
             <th className="px-3 py-2 font-medium">Клиент · адрес</th>
+            <th className="px-3 py-2 font-medium">Тег</th>
             <th className="px-3 py-2 font-medium">Стадия</th>
             <th className="px-3 py-2 text-right font-medium">Сумма</th>
             <th className="px-3 py-2 text-right font-medium">Долг</th>
@@ -72,6 +105,9 @@ function ProjectList({ columns, canArchive, onArchive }: { columns: Column[]; ca
               <td className="px-3 py-2">
                 <div className="font-medium">{card.client}</div>
                 {card.address ? <div className="text-muted-foreground truncate text-xs" style={{ maxWidth: 320 }}>{card.address}</div> : null}
+              </td>
+              <td className="px-3 py-2">
+                <TagChips card={card} onEdit={onTags} />
               </td>
               <td className="px-3 py-2 whitespace-nowrap">
                 <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: column.color }} />{column.title}</span>
@@ -101,7 +137,7 @@ export default function CrmProjectsPage() {
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
-  const [archiving, setArchiving] = useState<CrmProjectCard | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [closing, setClosing] = useState(false);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -124,20 +160,23 @@ export default function CrmProjectsPage() {
   };
 
   // Deleting is the working CRM's own «Удалить проект в архив» (owner only, with a
-  // reason, restorable): it runs in the working CRM, shown in a panel.
-  const startArchive = () => {
-    const card = archiving;
-    if (!card) return;
+  // reason, restorable), and the client's tags are its own «Теги клиента» window:
+  // both run in the working CRM, shown in a panel, so there is one place that saves.
+  const startPanel = () => {
+    const current = panel;
+    if (!current) return;
+    const { card } = current;
     let tries = 0;
     const attempt = () => {
-      let win: ArchiveWindow | null = null;
+      let win: WorkingWindow | null = null;
       try {
-        win = frame.current?.contentWindow as ArchiveWindow | null;
+        win = frame.current?.contentWindow as WorkingWindow | null;
       } catch {
         win = null;
       }
       try {
-        if (win?.openArchiveProjectModal && win.getOrder?.(card.id)) return void win.openArchiveProjectModal(card.id);
+        const open = current.kind === "archive" ? win?.openArchiveProjectModal : win?.openProjectTags;
+        if (open && win?.getOrder?.(card.id)) return void open(card.id);
       } catch {
         /* the working CRM is still starting */
       }
@@ -145,12 +184,12 @@ export default function CrmProjectsPage() {
     };
     attempt();
   };
-  const closeArchive = (open: boolean) => {
+  const closePanel = (open: boolean) => {
     if (open || closing) return;
     setClosing(true);
     void saveWorkingFrame(frame.current).finally(() => {
       setClosing(false);
-      setArchiving(null);
+      setPanel(null);
       void reload();
     });
   };
@@ -207,7 +246,9 @@ export default function CrmProjectsPage() {
             />
           </label>
 
-          {view === "list" ? <ProjectList columns={columns} canArchive={canArchive} onArchive={setArchiving} /> : null}
+          {view === "list" ? (
+            <ProjectList columns={columns} canArchive={canArchive} onArchive={(card) => setPanel({ kind: "archive", card })} onTags={(card) => setPanel({ kind: "tags", card })} />
+          ) : null}
 
           {/* Phone: stages as a row of chips, one stage on the screen at a time. */}
           <div className={cn("lg:hidden", view === "list" && "hidden")}>
@@ -255,13 +296,17 @@ export default function CrmProjectsPage() {
         </>
       ) : null}
 
-      <Sheet open={Boolean(archiving)} onOpenChange={closeArchive}>
+      <Sheet open={Boolean(panel)} onOpenChange={closePanel}>
         <SheetContent side="right" container={root} className="w-full gap-0 p-0 sm:max-w-none lg:w-[min(1200px,calc(100vw-16rem))]">
           <SheetHeader className="border-b py-3 pr-12">
-            <SheetTitle className="truncate">Удалить проект в архив: {archiving?.number}</SheetTitle>
-            <SheetDescription>{closing ? "Сохраняю изменения…" : "Проект не стирается — уходит в архив и восстанавливается одной кнопкой"}</SheetDescription>
+            <SheetTitle className="truncate">{panel?.kind === "tags" ? "Теги клиента" : "Удалить проект в архив"}: {panel?.card.number}</SheetTitle>
+            <SheetDescription>
+              {closing ? "Сохраняю изменения…" : panel?.kind === "tags" ? "Отметьте, где сейчас клиент: не дозвонился, думает, дорого… Закройте окно — тег сохранится" : "Проект не стирается — уходит в архив и восстанавливается одной кнопкой"}
+            </SheetDescription>
           </SheetHeader>
-          <div className="min-h-0 flex-1">{archiving ? <WorkingFrame ref={frame} src="/legacy-crm#/section/orders" title="Удаление проекта в архив" onLoad={startArchive} /> : null}</div>
+          <div className="min-h-0 flex-1">
+            {panel ? <WorkingFrame ref={frame} src="/legacy-crm#/section/orders" title={panel.kind === "tags" ? "Теги клиента" : "Удаление проекта в архив"} onLoad={startPanel} /> : null}
+          </div>
         </SheetContent>
       </Sheet>
     </div>
