@@ -125,7 +125,7 @@ async function main() {
         if (phone && (result.scroll > result.inner || result.offenders.length)) failures.push(`${name}@${label} scrolls sideways: ${JSON.stringify(result)}`);
       };
 
-      await page.goto(base + '/legacy-crm', {waitUntil: 'networkidle'});
+      await page.goto(base + '/legacy-crm?classic=1', {waitUntil: 'networkidle'});
       await page.waitForFunction(() => typeof (window as any).openOrderModal === 'function' && typeof (window as any).selectOrderClient === 'function');
 
       // «Новый проект»: empty, then with the client, object and one service chosen.
@@ -155,7 +155,7 @@ async function main() {
 
       // Project card: made from a Google lead with no services yet, and with two services.
       for (const [id, name] of [[EMPTY_ID, 'card-from-lead'], [TWO_ID, 'card-two-services']]) {
-        await page.goto(`${base}/legacy-crm#/order/${id}`, {waitUntil: 'networkidle'});
+        await page.goto(`${base}/legacy-crm?classic=1#/order/${id}`, {waitUntil: 'networkidle'});
         await page.reload({waitUntil: 'networkidle'});
         try {
           await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
@@ -198,12 +198,12 @@ async function main() {
 
       if (phone) {
         for (const [hash, name] of [['#/section/leads', 'leads'], ['#/section/calendar', 'calendar']]) {
-          await page.goto(`${base}/legacy-crm${hash}`, {waitUntil: 'networkidle'});
+          await page.goto(`${base}/legacy-crm?classic=1${hash}`, {waitUntil: 'networkidle'});
           await page.reload({waitUntil: 'networkidle'});
           await page.waitForTimeout(300);
           await check(name);
         }
-        await page.goto(`${base}/legacy-crm#/order/${TWO_ID}`, {waitUntil: 'networkidle'});
+        await page.goto(`${base}/legacy-crm?classic=1#/order/${TWO_ID}`, {waitUntil: 'networkidle'});
         await page.reload({waitUntil: 'networkidle'});
         await page.locator('.order-clean-shell').waitFor({state: 'visible', timeout: 15_000});
         await page.evaluate((id: string) => (window as any).openManagerMeasureModal(id), TWO_ID);

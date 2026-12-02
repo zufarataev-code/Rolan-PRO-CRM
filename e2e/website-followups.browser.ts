@@ -36,7 +36,7 @@ async function main() {
       await context.addCookies((await context.cookies()).map((cookie: any) => ({ ...cookie, secure: false })));
       const page = await context.newPage(), errors: string[] = [];
       page.on("pageerror", (error: Error) => errors.push(error.message));
-      await page.goto(base + "/legacy-crm", { waitUntil: "networkidle" });
+      await page.goto(base + "/legacy-crm?classic=1", { waitUntil: "networkidle" });
       await page.waitForFunction(() => typeof (window as any).selectAppView === "function");
       await page.evaluate(() => (window as any).selectAppView("leads"));
       await page.locator("[data-website-updates]").waitFor();

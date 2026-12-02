@@ -9,7 +9,19 @@ ENV_BACKUP="/home/runcloud/.rolanpro-crm.env.production.local"
 POLL_SECONDS=15
 TICK_SECONDS=5
 BACKUP_DIR="/home/runcloud/backups/crm-db"
-HEALTH_URL="http://127.0.0.1:3000/api/health"
+HEALTH_PATH="/api/health"
+# Zero-pause deploys: deploy/port-switch.mjs owns the port nginx proxies to
+# (3000) and forwards to the active release, which runs on 3001 or 3002. A new
+# release starts on the free port, is health-checked there, traffic is moved,
+# and only then the old release stops. UPSTREAM_FILE holds the active release
+# port; while it is missing the watcher runs a release directly on port 3000
+# (the pre-switch layout, kept as the fallback).
+PROXY_PORT=3000
+BACKEND_PORTS="3001 3002"
+UPSTREAM_FILE="/home/runcloud/.rolanpro-crm-upstream-port"
+PROXY_SCRIPT="port-switch.mjs"
+# Requests already sent to the old release get this long to finish.
+SWITCH_DRAIN_SECONDS=10
 HEALTH_FAILURES_BEFORE_RESTART=3
 # Runtime heap cap: when the CRM leaks or a huge payload arrives, Node dies and
 # this watcher restarts it, instead of the kernel OOM-killer picking a victim
@@ -23,8 +35,11 @@ export PATH="$RUNTIME_DIR/bin:$PATH"
 export NODE_ENV="production"
 
 child_pid=""
+proxy_pid=""
 active_dir=""
 active_sha=""
+# Port of the active release behind the switch; empty = release on port 3000.
+active_port=""
 health_failures=0
 restart_failures=0
 next_restart_at=0
@@ -43,10 +58,16 @@ now_epoch() {
   date +%s
 }
 
-# HTTP status of the health endpoint; "000" when nothing answers on port 3000.
+# Port the active release itself listens on.
+serving_port() {
+  printf '%s' "${active_port:-$PROXY_PORT}"
+}
+
+# HTTP status of the health endpoint on a port (default: the active release);
+# "000" when nothing answers there.
 health_status() {
-  local code
-  code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "$HEALTH_URL" 2>/dev/null)"
+  local port="${1:-$(serving_port)}" code
+  code="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "http://127.0.0.1:${port}${HEALTH_PATH}" 2>/dev/null)"
   printf '%s' "${code:-000}"
 }
 
@@ -54,7 +75,7 @@ health_status() {
 # restarting Next.js would not fix that, so it counts as answering. An older
 # release without /api/health answers 404 or a redirect, which also counts.
 server_answers() {
-  case "$(health_status)" in
+  case "$(health_status "$@")" in
     000|502|504) return 1 ;;
     *) return 0 ;;
   esac
@@ -107,6 +128,7 @@ supervise_next() {
     return 0
   fi
   now="$(now_epoch)"
+  supervise_proxy
 
   if [ -n "$child_pid" ] && ! kill -0 "$child_pid" 2>/dev/null; then
     log "Next.js exited unexpectedly"
@@ -121,8 +143,8 @@ supervise_next() {
       return 0
     fi
     log "Restarting Next.js (attempt $((restart_failures + 1)))"
-    clear_stale_next
-    if start_next "$active_dir"; then
+    clear_stale_next "$(serving_port)"
+    if start_next "$active_dir" "$(serving_port)"; then
       return 0
     fi
     restart_failures=$((restart_failures + 1))
@@ -148,10 +170,26 @@ supervise_next() {
     log "Next.js process $pid is unresponsive (RSS $(process_rss_mb "$pid") MB); restarting"
     log_memory
     stop_next
-    clear_stale_next
+    clear_stale_next "$(serving_port)"
     health_failures=0
     next_restart_at=0
   fi
+}
+
+# Keeps the port switch running while releases sit behind it. The release
+# keeps serving on its own port meanwhile; nginx only sees a short gap.
+supervise_proxy() {
+  if [ -z "$active_port" ] || proxy_running; then
+    return 0
+  fi
+  if [ -n "$proxy_pid" ]; then
+    log "Port switch exited unexpectedly"
+    note_child_exit "$proxy_pid"
+    proxy_pid=""
+  fi
+  clear_stale_next "$PROXY_PORT"
+  write_upstream "$active_port"
+  start_proxy || log "Port switch restart failed; retrying on the next check"
 }
 
 # Runs a long build step in the background while the active release stays
@@ -232,43 +270,122 @@ low_priority() {
   fi
 }
 
+# Frees a port held by a process this watcher does not know (left over from a
+# previous watcher). Default: port 3000.
 clear_stale_next() {
-  if ! fuser -s 3000/tcp; then
+  local port="${1:-$PROXY_PORT}"
+  if ! fuser -s "$port/tcp"; then
     return 0
   fi
 
-  log "Stopping stale process on port 3000"
-  fuser -k -TERM 3000/tcp >/dev/null 2>&1 || true
+  log "Stopping stale process on port $port"
+  fuser -k -TERM "$port/tcp" >/dev/null 2>&1 || true
 
   for _ in $(seq 1 15); do
-    fuser -s 3000/tcp || return 0
+    fuser -s "$port/tcp" || return 0
     sleep 1
   done
 
-  fuser -k -KILL 3000/tcp >/dev/null 2>&1 || true
+  fuser -k -KILL "$port/tcp" >/dev/null 2>&1 || true
+}
+
+# TERM, up to 30 s to finish, then KILL. Checked every 0.2 s: during the
+# first move behind the port switch, port 3000 is closed until this returns.
+stop_process() {
+  local pid="$1"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 0
+  kill "$pid" 2>/dev/null || true
+
+  for _ in $(seq 1 150); do
+    process_running "$pid" || break
+    sleep 0.2
+  done
+
+  kill -9 "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
 }
 
 stop_next() {
   if [ -n "$child_pid" ] && kill -0 "$child_pid" 2>/dev/null; then
     log "Stopping Next.js process $child_pid"
-    kill "$child_pid" 2>/dev/null || true
-
-    for _ in $(seq 1 30); do
-      kill -0 "$child_pid" 2>/dev/null || break
-      sleep 1
-    done
-
-    kill -9 "$child_pid" 2>/dev/null || true
-    wait "$child_pid" 2>/dev/null || true
+    stop_process "$child_pid"
   fi
 
   child_pid=""
 }
 
+proxy_running() {
+  [ -n "$proxy_pid" ] && kill -0 "$proxy_pid" 2>/dev/null
+}
+
+stop_proxy() {
+  if proxy_running; then
+    log "Stopping port switch $proxy_pid"
+    stop_process "$proxy_pid"
+  fi
+  proxy_pid=""
+}
+
+# Points the port switch at a release port. Replaced with mv, so the switch
+# never reads a half-written file.
+write_upstream() {
+  local temporary="${UPSTREAM_FILE}.tmp"
+  printf '%s\n' "$1" >"$temporary" && mv "$temporary" "$UPSTREAM_FILE"
+}
+
+# The release port that is not in use by the active release.
+next_backend_port() {
+  local port
+  for port in $BACKEND_PORTS; do
+    if [ "$port" != "$active_port" ]; then
+      printf '%s' "$port"
+      return 0
+    fi
+  done
+}
+
+# Starts the port switch on port 3000; the target file must already point at
+# a healthy release. Healthy = a health check through the switch answers.
+start_proxy() {
+  local script
+  script="$(dirname "$SELF_PATH")/$PROXY_SCRIPT"
+  if [ ! -f "$script" ]; then
+    log "Port switch script is missing: $script"
+    return 1
+  fi
+
+  log "Starting port switch on port $PROXY_PORT"
+  PORT_SWITCH_LISTEN_PORT="$PROXY_PORT" PORT_SWITCH_TARGET_FILE="$UPSTREAM_FILE" \
+    node "$script" &
+  proxy_pid=$!
+
+  for _ in $(seq 1 15); do
+    if ! kill -0 "$proxy_pid" 2>/dev/null; then
+      note_child_exit "$proxy_pid"
+      proxy_pid=""
+      return 1
+    fi
+    if server_answers "$PROXY_PORT"; then
+      log "Port switch is serving port $PROXY_PORT (pid $proxy_pid)"
+      return 0
+    fi
+    sleep 1
+  done
+
+  stop_proxy
+  return 1
+}
+
+# Starts a release and sets child_pid. With a port it listens only on
+# 127.0.0.1:<port> behind the port switch; without one it listens on port
+# 3000 itself (fallback layout).
 start_next() {
   local release_dir="$1"
+  local listen_port="${2:-$PROXY_PORT}"
+  local listen_host="0.0.0.0"
+  [ "$listen_port" = "$PROXY_PORT" ] || listen_host="127.0.0.1"
 
-  log "Starting Next.js from $release_dir"
+  log "Starting Next.js from $release_dir on port $listen_port"
   (
     cd "$release_dir" || exit 1
     # Secrets can be rotated independently of a code release. Always load the
@@ -283,7 +400,7 @@ start_next() {
       *--max-old-space-size*) ;;
       *) export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=$NEXT_MAX_OLD_SPACE_MB" ;;
     esac
-    exec ./node_modules/.bin/next start -H 0.0.0.0 -p 3000
+    exec ./node_modules/.bin/next start -H "$listen_host" -p "$listen_port"
   ) &
   child_pid=$!
 
@@ -294,10 +411,10 @@ start_next() {
       return 1
     fi
 
-    if server_answers; then
+    if server_answers "$listen_port"; then
       sleep 1
       if kill -0 "$child_pid" 2>/dev/null; then
-        log "Next.js is healthy on port 3000 (pid $child_pid)"
+        log "Next.js is healthy on port $listen_port (pid $child_pid)"
         health_failures=0
         restart_failures=0
         next_restart_at=0
@@ -488,7 +605,9 @@ clean_old_releases() {
 deploy_sha() {
   local sha="$1"
   local previous_dir="$active_dir"
+  local previous_pid="$child_pid"
   local release_dir="$RELEASES_DIR/$sha"
+  local new_port new_pid
 
   if ! build_release "$sha"; then
     case "$RELEASES_DIR/.${sha}.tmp" in
@@ -497,22 +616,77 @@ deploy_sha() {
     return 1
   fi
 
-  stop_next
-  if start_next "$release_dir"; then
-    active_sha="$sha"
-    active_dir="$release_dir"
-    write_state "$active_sha" "$active_dir"
-    clean_old_releases "$active_dir"
-    log "Deployment $sha completed"
-    return 0
+  # The new release starts next to the old one, which keeps serving until the
+  # new one is healthy. A release that fails its check changes nothing.
+  new_port="$(next_backend_port)"
+  clear_stale_next "$new_port"
+  if ! start_next "$release_dir" "$new_port"; then
+    log "Release $sha failed its health check; the current release keeps serving"
+    child_pid="$previous_pid"
+    return 1
+  fi
+  new_pid="$child_pid"
+
+  if [ -n "$active_port" ] && proxy_running; then
+    write_upstream "$new_port"
+    log "Traffic moved to release $sha on port $new_port"
+    sleep "$SWITCH_DRAIN_SECONDS"
+    child_pid="$previous_pid"
+    stop_next
+  elif ! move_behind_proxy "$previous_pid" "$new_port"; then
+    child_pid="$new_pid"
+    stop_next
+    if serve_directly "$release_dir"; then
+      activate_release "$sha" "$release_dir" ""
+      return 0
+    fi
+    log "Release $sha could not be served"
+    if [ -n "$previous_dir" ] && [ -f "$previous_dir/.next/BUILD_ID" ]; then
+      log "Rolling back to $previous_dir"
+      serve_directly "$previous_dir" || true
+    fi
+    return 1
   fi
 
-  log "Release $sha failed its health check"
-  if [ -n "$previous_dir" ] && [ -f "$previous_dir/.next/BUILD_ID" ]; then
-    log "Rolling back to $previous_dir"
-    start_next "$previous_dir" || true
+  child_pid="$new_pid"
+  activate_release "$sha" "$release_dir" "$new_port"
+  return 0
+}
+
+activate_release() {
+  active_sha="$1"
+  active_dir="$2"
+  active_port="$3"
+  write_state "$active_sha" "$active_dir"
+  clean_old_releases "$active_dir"
+  log "Deployment $active_sha completed"
+}
+
+# The switch is not running yet (first deploy with it, or it died): whatever
+# holds port 3000 (the previous release in the old layout) is stopped and the
+# switch takes the port over. A pause of a second or two, once.
+move_behind_proxy() {
+  local old_pid="$1" new_port="$2"
+  write_upstream "$new_port"
+  child_pid="$old_pid"
+  stop_next
+  stop_proxy
+  clear_stale_next "$PROXY_PORT"
+  if start_proxy; then
+    return 0
   fi
+  log "Port switch did not start; serving releases on port $PROXY_PORT directly"
+  rm -f "$UPSTREAM_FILE"
   return 1
+}
+
+# Fallback layout: the release itself listens on port 3000.
+serve_directly() {
+  stop_proxy
+  rm -f "$UPSTREAM_FILE"
+  clear_stale_next "$PROXY_PORT"
+  active_port=""
+  start_next "$1"
 }
 
 cleanup_partials() {
@@ -528,6 +702,7 @@ reexec_if_script_changed() {
   if [ -n "$hash" ] && [ "$hash" != "$SELF_HASH" ] && bash -n "$SELF_PATH"; then
     log "Watcher script changed; re-executing"
     export ROLANPRO_ADOPT_CHILD_PID="$child_pid"
+    export ROLANPRO_ADOPT_PROXY_PID="$proxy_pid"
     exec "$SELF_PATH"
   fi
 }
@@ -542,8 +717,37 @@ deploy_is_backing_off() {
   [ "$1" = "$failed_deploy_sha" ] && [ $(( $(now_epoch) - failed_deploy_at )) -lt "$DEPLOY_RETRY_SECONDS" ]
 }
 
+# Active release port from UPSTREAM_FILE; empty when missing or not a release
+# port (then the release runs on port 3000 itself).
+read_upstream_port() {
+  local port="" candidate
+  [ -s "$UPSTREAM_FILE" ] && port="$(tr -d '[:space:]' <"$UPSTREAM_FILE")"
+  for candidate in $BACKEND_PORTS; do
+    if [ "$port" = "$candidate" ]; then
+      printf '%s' "$port"
+      return 0
+    fi
+  done
+}
+
+# Starts the active release in the layout recorded on disk.
+start_active() {
+  if [ -z "$active_port" ]; then
+    start_next "$active_dir"
+    return
+  fi
+  start_next "$active_dir" "$active_port" || return 1
+  proxy_running && return 0
+  clear_stale_next "$PROXY_PORT"
+  start_proxy && return 0
+  log "Port switch did not start; serving on port $PROXY_PORT directly"
+  stop_next
+  rm -f "$UPSTREAM_FILE"
+  serve_directly "$active_dir"
+}
+
 main() {
-  trap 'stop_guarded_job; cleanup_partials; stop_next; exit 0' INT TERM
+  trap 'stop_guarded_job; cleanup_partials; stop_next; stop_proxy; exit 0' INT TERM
 
   mkdir -p "$RELEASES_DIR"
 
@@ -559,15 +763,24 @@ main() {
   if [ -s "$STATE_FILE" ]; then
     IFS=$'\t' read -r active_sha active_dir <"$STATE_FILE" || true
   fi
+  active_port="$(read_upstream_port)"
 
   adopt_pid="${ROLANPRO_ADOPT_CHILD_PID:-}"
-  unset ROLANPRO_ADOPT_CHILD_PID
+  adopt_proxy_pid="${ROLANPRO_ADOPT_PROXY_PID:-}"
+  unset ROLANPRO_ADOPT_CHILD_PID ROLANPRO_ADOPT_PROXY_PID
   if [ -n "$adopt_pid" ] && kill -0 "$adopt_pid" 2>/dev/null && [ -n "$active_sha" ]; then
     # Re-executed after a script update: keep serving from the running process.
     child_pid="$adopt_pid"
     log "Adopted running Next.js process $child_pid for $active_sha"
+    if [ -n "$active_port" ] && [ -n "$adopt_proxy_pid" ] && kill -0 "$adopt_proxy_pid" 2>/dev/null; then
+      proxy_pid="$adopt_proxy_pid"
+      log "Adopted running port switch $proxy_pid"
+    fi
   else
-    clear_stale_next
+    clear_stale_next "$PROXY_PORT"
+    for port in $BACKEND_PORTS; do
+      clear_stale_next "$port"
+    done
   fi
 
   # A failed first start no longer exits the watcher (supervisord gives up
@@ -576,10 +789,11 @@ main() {
   if [ -n "$child_pid" ]; then
     :
   elif [ -n "$active_sha" ] && [ -f "$active_dir/.next/BUILD_ID" ]; then
-    start_next "$active_dir" || log "Initial Next.js start failed; the watcher will keep retrying"
+    start_active || log "Initial Next.js start failed; the watcher will keep retrying"
   elif [ -z "$active_sha" ] && [ -f "$APP_DIR/.next/BUILD_ID" ]; then
     active_sha="$current_sha"
     active_dir="$APP_DIR"
+    active_port=""
     write_state "$active_sha" "$active_dir"
     start_next "$active_dir" || log "Initial Next.js start failed; the watcher will keep retrying"
   else

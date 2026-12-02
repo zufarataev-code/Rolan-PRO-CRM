@@ -11,6 +11,7 @@ import { onLeadCreated } from "@/features/core/events";
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
 import type { AttributionCaptureInput, ConsentState } from "@/features/google-ads/types";
 import { LEAD_STAGES } from "@/features/sales/lead-stages";
+import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 
 type ApiAttributionInput = {
   google_ads_customer_id?: string | null;
@@ -79,8 +80,14 @@ export async function GET(request: NextRequest) {
     return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Leads access denied.");
   }
 
-  const managerId = getManagerScope(request, auth.session);
-  const data = await listLeads(managerId);
+  // Режим наладки: a manager sees every lead, another manager's included. Such a
+  // lead is marked, so the browser never turns it into a project by itself.
+  const ownScope = getManagerScope(request, auth.session);
+  const managerId = await crmTestingModeOn() ? undefined : ownScope;
+  const leads = await listLeads(managerId);
+  const data = ownScope && !managerId
+    ? leads.map(lead => ({ ...lead, other_manager_lead: Boolean(lead.assigned_manager && lead.assigned_manager.user_id !== ownScope) }))
+    : leads;
 
   return apiSuccess({
     items: data,

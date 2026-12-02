@@ -2,6 +2,12 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-11-29 — Production releases switch behind a port switch, not by stop-then-start
+
+- nginx keeps proxying to port 3000, which is now held by `deploy/port-switch.mjs`; Next.js releases listen on 127.0.0.1:3001/3002. A new release must be healthy on its own port before traffic moves; the old one stops after a 10 s drain. No nginx change.
+- The file `/home/runcloud/.rolanpro-crm-upstream-port` is the record of the active release port; without it the watcher falls back to the previous layout (release directly on 3000).
+- Anything that needs the CRM process itself (diagnostics, health checks) should check the release port; port 3000 answers through the switch.
+
 ## 2026-11-19 — Facebook qualification and website click matching
 
 The first new explicit qualification or first sent proposal now qualifies a lead once for Facebook. A proposal keeps its stage receipt and a sale still requires a verified positive value. Previously recorded proposals are not replayed. Website click matching uses the signed original acquisition, recorded advertising permission and the existing send-time consent check. Google uses its configured qualification rule.
