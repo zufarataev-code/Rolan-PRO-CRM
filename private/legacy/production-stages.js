@@ -4171,6 +4171,7 @@ function historyMarkDone(oid) {
 }
 function historyDone() {
   if (state.modal) { closeModal(); return; }
+  if (state.view === 'quickEntry') { quickEntryState().openId = ''; render(); return; }
   state.view = 'orders'; state.openOrderId = null; render();
 }
 function historyOpenFullCard(oid) {
@@ -4179,6 +4180,126 @@ function historyOpenFullCard(oid) {
   closeModal();
   state.view = 'orderDetails'; state.openOrderId = oid;
   render();
+}
+// ---------- «ВЫПОЛНЕННЫЕ ПРОЕКТЫ» = ТА ЖЕ КАРТОЧКА ВВОДА (Owner, 2026-12-01) ----------
+// «А где наша карточка ввода выполненных проектов… что-то это не то»: страница раздела
+// открывает утверждённую карточку, а не старую длинную форму. Новый проект — черновик
+// (в зарплату, склад и аналитику не идёт), «Сохранить как выполненный» закрывает его
+// тем же кодом, что и раньше (closeQuickProjectAsCompletedWith).
+function historySetClient(oid, field, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o) || !o.quickEntry) return;
+  const client = getClient(o.clientId);
+  if (!client) return;
+  const text = String(value || '').trim();
+  if (field === 'name') client.name = text || 'Новый клиент';
+  else if (field === 'phone') { client.phone = text; client.whatsappPhone = text; }
+  else return;
+  save();
+}
+function historyCreateProject() {
+  if (!quickEntryCanUse()) return;
+  const now = new Date().toISOString();
+  const today = now.slice(0, 10);
+  const client = {
+    id: 'c' + uid(), name: 'Новый клиент', phone: '', email: '', address: '', whatsappPhone: '',
+    accountType: 'b2c', type: 'residential', relationshipType: 'one_time',
+    preferredChannel: 'phone', preferredLanguage: 'en', smsConsent: false, emailOptOut: false, whatsappConsent: false,
+    source: 'direct', primaryAddressId: null, addresses: [],
+    addressStreet: '', addressUnit: '', addressCity: '', addressState: 'CA', addressZip: '',
+    referralCode: 'CLI-' + Math.floor(Math.random() * 9000 + 1000), referredBy: null, createdAt: now, quickEntry: true,
+  };
+  db.clients.push(client);
+  const o = quickEntryNewOrder({ site: 'RESIDENTIAL', source: 'direct', complexity: 'standard' }, client, null, { managerId: state.currentUserId, date: today, measurementDate: null });
+  db.orders.push(o);
+  save();
+  const s = quickEntryState();
+  s.openId = o.id;
+  state.historyLegacyForm = false;
+  render();
+}
+function historySectionOpen(oid) {
+  const s = quickEntryState();
+  s.openId = s.openId === oid ? '' : oid;
+  state.historyLegacyForm = false;
+  render();
+}
+function historyCloseDraft(oid) {
+  const o = getOrder(oid);
+  if (!o || !o.quickEntry || currentUser()?.role !== 'owner') return;
+  const issues = projectQuickCompletionIssues(o);
+  if (issues.length) { alert('Чтобы сохранить как выполненный, заполните: ' + issues.join(', ') + '.'); return; }
+  const revenue = orderRevenue(o);
+  const requestedPaid = Math.min(revenue, Math.max(0, Number(o.paid) || 0));
+  const range = projectQuickDateRange(o);
+  const paidDate = historyDateValue(o.paidAt) || range.endDate;
+  const method = document.getElementById('hist-close-method-' + oid)?.value || 'zelle';
+  const accountId = document.getElementById('hist-close-account-' + oid)?.value || null;
+  if (requestedPaid > 0 && !accountId) { alert('Выберите, куда пришли деньги.'); return; }
+  if (!confirm(`Сохранить ${o.number} как выполненный? Оплата ${fmtMoney(requestedPaid)} из ${fmtMoney(revenue)}. После этого проект попадёт в зарплату, склад и аналитику.`)) return;
+  closeQuickProjectAsCompletedWith(o, { requestedPaid, paidDate, method, accountId, confirmed: true });
+  historyRefresh(oid);
+}
+/** Owner, 2026-12-02: «ты снова убрал возможность удалять проект… я просил повесить кнопку „удалить проект“».
+ *  The new list (2026-12-01) kept ✕ only on empty drafts and the entry card had no delete at all.
+ *  Every row and the card carry it again, for the owner: an empty draft is removed outright,
+ *  any other project goes to the archive (nothing is erased, «Архив» restores it). */
+function historyDeleteProject(oid) {
+  const o = getOrder(oid);
+  if (!o || currentUser()?.role !== 'owner') return;
+  if (o.quickEntryDraft && !o.quickProjectImportedCompleted && !projectHistoricalEntryLines(o).length && orderRevenue(o) <= 0) { historyDeleteEmptyDraft(oid); return; }
+  openArchiveProjectModal(o.id);
+}
+function historyDeleteEmptyDraft(oid) {
+  const o = getOrder(oid);
+  if (!o || !o.quickEntryDraft || o.quickProjectImportedCompleted || !quickEntryCanUse()) return;
+  if (projectHistoricalEntryLines(o).length || orderRevenue(o) > 0) { quickEntryRemove(oid); return; }
+  if (!confirm(`Удалить пустой черновик ${o.number}?`)) return;
+  db.orders = db.orders.filter(order => order.id !== oid);
+  const client = getClient(o.clientId);
+  if (client?.quickEntry && !db.orders.some(order => order.clientId === client.id)) db.clients = db.clients.filter(c => c.id !== client.id);
+  const s = quickEntryState();
+  if (s.openId === oid) s.openId = '';
+  save(); render();
+}
+/** Раздел «Выполненные проекты»: кнопка нового проекта, открытая карточка, черновики и проекты месяца. */
+function renderQuickEntry() {
+  if (!quickEntryCanUse()) return '<div class="card">Доступ только владельцу и менеджерам</div>';
+  const s = quickEntryState();
+  const months = []; for (let i = 0; i < 12; i++) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); months.push(quickEntryMonthKey(d)); }
+  const open = s.openId ? getOrder(s.openId) : null;
+  if (s.openId && !open) s.openId = '';
+  const drafts = quickEntryDraftOrders();
+  const orders = quickEntryOrders(s.month).filter(o => orderUserCanSeeMoney(o, currentUser()));
+  const row = (o, draft) => {
+    const c = getClient(o.clientId);
+    const lines = projectHistoricalEntryLines(o);
+    const label = lines.length ? lines.map(l => l.label).filter(Boolean).join(', ') : (typeof orderServiceSummaryLabel === 'function' ? orderServiceSummaryLabel(o) : '');
+    const range = projectQuickDateRange(o);
+    const when = range.startDate ? fmtDate(range.startDate) + (range.endDate && range.endDate !== range.startDate ? ' → ' + fmtDate(range.endDate) : '') : fmtDate(o.installationDoneAt || o.installationAt || o.createdAt);
+    const debt = Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
+    const empty = draft && !lines.length && orderRevenue(o) <= 0;
+    return `<div class="hist-list-row ${s.openId === o.id ? 'is-open' : ''}" onclick="historySectionOpen('${o.id}')">
+      <span class="hist-list-when">${academyEsc(when)}</span>
+      <span class="hist-list-who"><b>${academyEsc(c?.name || 'Без клиента')}</b><small>${academyEsc(o.number || '')}${label ? ' · ' + academyEsc(label) : ''}</small></span>
+      <span class="hist-list-sum"><b>${fmtMoney(orderRevenue(o))}</b>${debt > 0.5 ? `<small class="hist-warn">долг ${fmtMoney(debt)}</small>` : ''}</span>
+      <span class="hist-list-tag ${draft ? 'draft' : ''}">${draft ? 'черновик' : (o._importSource === 'wiz' ? 'TintWiz' : 'выполнен')}</span>
+      ${currentUser()?.role === 'owner' ? `<button type="button" class="hist-link hist-danger" title="${empty ? 'Удалить пустой черновик' : 'Удалить проект в архив'}" aria-label="Удалить проект ${academyEsc(o.number || '')}" onclick="event.stopPropagation();historyDeleteProject('${o.id}')">${empty ? '✕' : '🗑'}</button>` : '<span></span>'}
+    </div>`;
+  };
+  return `<div class="qe hist-section">
+    <div class="qe-top">
+      <div><span class="qe-kicker">Выполненные проекты</span><h2 class="qe-title">Карточка ввода выполненного проекта</h2><div class="qe-muted">Задним числом, из TintWiz или уже сделанный: без этапов, клиенту ничего не уходит. Данные идут в зарплату, склад и аналитику.</div></div>
+      <button type="button" class="btn-primary" onclick="historyCreateProject()">+ Новый выполненный проект</button>
+    </div>
+    ${open ? `<div class="order-workspace-modal-body hist-page hist-inline" data-workspace="quick-project">${renderHistoryEntryCard(open)}</div>` : ''}
+    ${drafts.length ? `<section class="card hist-list"><div class="hist-list-head"><b>Черновики · ${drafts.length}</b><span class="qe-muted">в зарплату и аналитику не входят, пока не сохранены как выполненные</span></div>${drafts.map(o => row(o, true)).join('')}</section>` : ''}
+    <section class="card hist-list">
+      <div class="hist-list-head"><b>${quickEntryMonthLabel(s.month)} · ${orders.length} ${projectPlural(orders.length, 'проект', 'проекта', 'проектов')}</b>
+        <label class="qe-month">Месяц<select onchange="quickEntryState().month=this.value;render()">${months.map(m => `<option value="${m}" ${m === s.month ? 'selected' : ''}>${academyEsc(quickEntryMonthLabel(m))}</option>`).join('')}</select></label></div>
+      ${orders.map(o => row(o, false)).join('') || `<div class="qe-muted" style="padding:14px 4px">За ${quickEntryMonthLabel(s.month).toLowerCase()} выполненных проектов нет.</div>`}
+    </section>
+  </div>`;
 }
 function renderHistoryEntryCard(o) {
   const client = getClient(o.clientId);
@@ -4266,7 +4387,10 @@ function renderHistoryEntryCard(o) {
   return `<div class="hist-card" data-history-card="${o.id}">
     <div class="hist-kicker">${academyEsc(o.number || '')} · ${closed ? 'выполнен' : 'ввод задним числом'} · без этапов · клиенту ничего не уходит</div>
     <div class="hist-head">
-      <div><h3>${academyEsc(client?.name || 'Без клиента')}</h3></div>
+      ${o.quickEntry && editable ? `<div class="hist-g2 hist-client">
+        <label class="hist-f">Клиент<input value="${academyEsc(client?.name === 'Новый клиент' ? '' : (client?.name || ''))}" placeholder="Имя клиента или компании" onchange="historySetClient('${o.id}','name',this.value)"></label>
+        <label class="hist-f">Телефон<input value="${academyEsc(client?.phone || '')}" placeholder="+1 …" onchange="historySetClient('${o.id}','phone',this.value)"></label>
+      </div>` : `<div><h3>${academyEsc(client?.name || 'Без клиента')}</h3></div>`}
       <label class="hist-f hist-total">Итог проекта, $<input ${dis} type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
     </div>
     ${typeof projectWizDirectionNoticeHtml === 'function' ? projectWizDirectionNoticeHtml(o) : ''}
@@ -4307,12 +4431,16 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Оплачено клиентом, $<input ${dis} type="number" min="0" step="0.01" value="${Number(o.paid) || 0}" onchange="historySetField('${o.id}','paid',this.value)"></label>
         <label class="hist-f">Дата оплаты<input ${dis} type="date" value="${historyDateValue(o.paidAt)}" onchange="historySetField('${o.id}','paidAt',this.value)"></label>
       </div>
+      ${o.quickEntry && !closed && editable && currentUser()?.role === 'owner' ? `<div class="hist-g2">
+        <label class="hist-f">Способ оплаты<select id="hist-close-method-${o.id}">${(typeof PAYMENT_METHODS !== 'undefined' ? PAYMENT_METHODS : []).map(item => `<option value="${item.id}">${academyEsc(item.label)}</option>`).join('')}</select></label>
+        <label class="hist-f">Куда пришли деньги${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('hist-close-account-' + o.id) : ''}</label>
+      </div>` : ''}
       <div class="hist-left ${revenue - (Number(o.paid) || 0) > 0.005 ? 'due' : ''}">Осталось: ${fmtMoney(Math.max(0, revenue - (Number(o.paid) || 0)))}</div>
     </section>
 
     <div class="hist-foot">
-      <button type="button" class="hist-link" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>
-      <div class="hist-foot-actions">${!closed && editable ? (o.quickEntry ? `<button type="button" class="btn-ghost" onclick="openQuickProjectEntry('${o.id}', true)">Закрыть с оплатой →</button>` : `<button type="button" class="btn-ghost" onclick="historyMarkDone('${o.id}')">✓ Отметить выполненным</button>`) : ''}<button type="button" class="btn-primary" onclick="historyDone()">Готово</button></div>
+      <span><button type="button" class="hist-link" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>${currentUser()?.role === 'owner' ? ` · <button type="button" class="hist-link hist-danger" onclick="historyDeleteProject('${o.id}')">🗑 Удалить проект</button>` : ''}</span>
+      <div class="hist-foot-actions">${!closed && editable ? (o.quickEntry ? (currentUser()?.role === 'owner' ? `<button type="button" class="btn-ghost" onclick="historyCloseDraft('${o.id}')">✓ Сохранить как выполненный</button>` : '<span class="hist-muted">Черновик · закроет владелец</span>') : `<button type="button" class="btn-ghost" onclick="historyMarkDone('${o.id}')">✓ Отметить выполненным</button>`) : ''}<button type="button" class="btn-primary" onclick="historyDone()">Готово</button></div>
     </div>
   </div>`;
 }
@@ -5416,7 +5544,7 @@ function quickEntryToggleFlags(oid) {
   s.openFlags = s.openFlags === oid ? '' : oid;
   preservePositionForNextRender(); render();
 }
-function renderQuickEntry() {
+function renderQuickEntryLegacy() {
   if (!quickEntryCanUse()) return '<div class="card">Доступ только владельцу и менеджерам</div>';
   const s = quickEntryState();
   const f = s.form;
