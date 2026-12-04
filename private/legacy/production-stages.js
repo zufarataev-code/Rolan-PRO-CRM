@@ -4594,6 +4594,12 @@ function renderHistoryEntryCard(o) {
       </div>
     </section>
 
+    ${(() => { const crewIds = [...new Set(rows.flatMap(row => row.installerIds || []))]; return crewIds.length ? `<section class="hist-sec" data-hist-hours>
+      <h4>Часы на объекте</h4>
+      <div class="hist-g2">${crewIds.map(id => `<label class="hist-f">${academyEsc(getUser(id)?.name || 'Монтажник')}, часов<input ${dis} type="number" min="0" step="0.5" value="${Number(o.laborHours?.[id]) || ''}" placeholder="например 6" onchange="historySetLaborHours('${o.id}','${id}',this.value)"></label>`).join('')}</div>
+      <div class="hist-muted">Идёт в карточку сотрудника: sq ft в час и заработок в час.</div>
+    </section>` : ''; })()}
+
     ${currentUser()?.role === 'owner' ? `<section class="hist-sec">
       <h4><span class="hist-num">4</span>Расходы проекта</h4>
       ${expenseRows || '<div class="hist-empty">Расходов нет.</div>'}
@@ -7387,3 +7393,157 @@ function filmCardRemoveMedia(id, mediaId) {
   openFilmCardModal(id);
 }
 
+
+// ---------- КАРТОЧКА СОТРУДНИКА (Owner, 2026-12-03) ----------
+// «Я просил касаемо зарплат, чтобы я мог открывать по каждому сотруднику карточку и в ней видел
+// в разрезе месяца, недели и года зарплату, где и сколько часов он отработал, сколько миль он
+// проезжал, сколько объектов он сделал, сколько и какой плёнки он поклеил. На основании этого
+// я смогу вывести продуктивность и собирать данные».
+// Everything is read from the projects: nothing is typed twice. Hours on site are the one thing
+// the CRM did not hold, so the entry card got a field for them (o.laborHours[userId]).
+function employeeCardRange(mode, shift = 0, today = new Date()) {
+  const start = new Date(today); start.setHours(0, 0, 0, 0);
+  let end;
+  if (mode === 'week') {
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + shift * 7);
+    end = new Date(start); end.setDate(end.getDate() + 6);
+  } else if (mode === 'year') {
+    start.setFullYear(start.getFullYear() + shift, 0, 1);
+    end = new Date(start.getFullYear(), 11, 31);
+  } else {
+    start.setDate(1); start.setMonth(start.getMonth() + shift);
+    end = new Date(start.getFullYear(), start.getMonth() + 1, 0);
+  }
+  end.setHours(23, 59, 59, 999);
+  return { start, end };
+}
+function employeeLineFilms(line) {
+  const films = {};
+  const add = (catalogId, sqft) => {
+    if (!(sqft > 0)) return;
+    const label = catalogId && getCatalogItem(catalogId) ? catalogLabel(getCatalogItem(catalogId)) : 'Плёнка не указана';
+    films[label] = (films[label] || 0) + sqft;
+  };
+  if (line.kind === 'windows') (line.windows || []).forEach(win => add(win.catalogId, windowActualAreaSqft(win)));
+  else if (line.unit === 'sqft' || (line.sources || [])[0]?.unit === 'sqft') add((line.sources || [])[0]?.catalogId, Number(line.qty) || 0);
+  return films;
+}
+function employeeLineDates(o, line) {
+  const days = new Set();
+  (line.sources || []).forEach(source => {
+    const from = projectQuickDateValue(source?.startDate) || projectQuickDateValue(source?.endDate);
+    const to = projectQuickDateValue(source?.endDate) || from;
+    if (!from) return;
+    const cursor = new Date(`${from}T12:00:00.000Z`), last = new Date(`${to}T12:00:00.000Z`);
+    for (let guard = 0; cursor <= last && guard < 120; guard += 1) { days.add(cursor.toISOString().slice(0, 10)); cursor.setUTCDate(cursor.getUTCDate() + 1); }
+  });
+  const fallback = line.installationAt || o.installationDoneAt || o.installationAt || '';
+  if (!days.size && fallback) days.add(String(new Date(fallback).toISOString()).slice(0, 10));
+  return [...days].sort();
+}
+/** What one employee did in a period: objects, film, miles, hours — and what was accrued and paid. */
+function employeeWorkStats(user, start, end, orders = db.orders) {
+  const inRange = day => { const at = new Date(`${day}T12:00:00`); return at >= start && at <= end; };
+  const objects = [];
+  const films = {};
+  let measurements = 0, sales = 0, salesRevenue = 0;
+  (orders || []).forEach(o => {
+    const oneWay = Number(o?.travel?.miles) > 0 ? Number(o.travel.miles) : (Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0);
+    const visits = new Set();
+    const own = {};
+    let sqft = 0;
+    projectLines(o).filter(line => (line.installerIds || []).includes(user.id)).forEach(line => {
+      const days = employeeLineDates(o, line).filter(inRange);
+      if (!days.length) return;
+      days.forEach(day => visits.add(day));
+      const crew = Math.max(1, new Set(line.installerIds || []).size);
+      Object.entries(employeeLineFilms(line)).forEach(([label, area]) => { own[label] = (own[label] || 0) + area / crew; sqft += area / crew; });
+    });
+    if (visits.size) {
+      Object.entries(own).forEach(([label, area]) => { films[label] = (films[label] || 0) + area; });
+      objects.push({
+        orderId: o.id, number: o.number || '', client: getClient(o.clientId)?.name || '—', address: orderAddress(o, getClient(o.clientId)) || '',
+        days: [...visits].sort(), sqft, films: own, miles: oneWay * 2 * visits.size,
+        hours: Math.max(0, Number(o.laborHours?.[user.id]) || 0), role: 'Монтаж',
+      });
+    }
+    const measuredOn = o.measurerId === user.id && o.measurementDoneAt ? String(new Date(o.measurementDoneAt).toISOString()).slice(0, 10) : '';
+    if (measuredOn && inRange(measuredOn)) {
+      measurements += 1;
+      objects.push({ orderId: o.id, number: o.number || '', client: getClient(o.clientId)?.name || '—', address: orderAddress(o, getClient(o.clientId)) || '', days: [measuredOn], sqft: 0, films: {}, miles: oneWay * 2, hours: 0, role: 'Замер' });
+    }
+    const soldOn = o.managerId === user.id && o.createdAt ? String(new Date(o.createdAt).toISOString()).slice(0, 10) : '';
+    if (soldOn && inRange(soldOn)) { sales += 1; salesRevenue += orderRevenue(o); }
+  });
+  objects.sort((a, b) => String(b.days[0]).localeCompare(String(a.days[0])));
+  const pay = calcUserPayoutForPeriod(user.id, start, end, orders);
+  const paid = payrollPaidForPeriod(user.id, start, end);
+  const installed = objects.filter(item => item.role === 'Монтаж');
+  return {
+    objects, films, measurements, sales, salesRevenue,
+    installs: new Set(installed.map(item => item.orderId)).size,
+    workDays: new Set(objects.flatMap(item => item.days)).size,
+    sqft: installed.reduce((sum, item) => sum + item.sqft, 0),
+    miles: objects.reduce((sum, item) => sum + item.miles, 0),
+    hours: installed.reduce((sum, item) => sum + item.hours, 0),
+    hoursMissing: installed.filter(item => !(item.hours > 0)).length,
+    accrued: Number(pay.total) || 0, paid: Number(paid) || 0, breakdown: pay.breakdown || [],
+  };
+}
+function openEmployeeCard(userId, mode, shift) {
+  if (currentUser()?.role !== 'owner') return alert('Карточку сотрудника открывает только владелец.');
+  const user = getUser(userId);
+  if (!user) return;
+  const view = { userId, mode: mode || state.employeeCard?.mode || 'month', shift: Number.isFinite(shift) ? shift : 0 };
+  state.employeeCard = view;
+  const { start, end } = employeeCardRange(view.mode, view.shift);
+  const s = employeeWorkStats(user, start, end);
+  const num = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: digits });
+  const tile = (label, value, hint = '') => `<div class="emp-tile"><small>${label}</small><b>${value}</b>${hint ? `<span>${hint}</span>` : ''}</div>`;
+  const perHour = s.hours > 0 ? `${num(s.sqft / s.hours, 1)} sq ft/час · ${fmtMoney(s.accrued / s.hours)}/час` : '';
+  const tab = (key, label) => `<button type="button" class="${view.mode === key ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="openEmployeeCard('${user.id}','${key}',0)">${label}</button>`;
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content emp-card p-6" style="max-width:980px" data-employee-card="${user.id}">
+      <div class="flex items-center justify-between gap-3 flex-wrap mb-3">
+        <div><h3 class="font-semibold text-lg">${academyEsc(user.name)}</h3><div class="text-xs text-gray-500">${T(user.role)}${user.payConfig ? '' : ' · схема оплаты не задана (Команда → 💰)'}</div></div>
+        <button class="btn-ghost text-sm" onclick="closeModal()">Закрыть</button>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap mb-3">
+        ${tab('week', 'Неделя')}${tab('month', 'Месяц')}${tab('year', 'Год')}
+        <button type="button" class="btn-ghost text-sm" aria-label="Предыдущий период" onclick="openEmployeeCard('${user.id}','${view.mode}',${view.shift - 1})">◀</button>
+        <b class="text-sm">${fmtDate(start.toISOString())} — ${fmtDate(end.toISOString())}</b>
+        <button type="button" class="btn-ghost text-sm" aria-label="Следующий период" onclick="openEmployeeCard('${user.id}','${view.mode}',${view.shift + 1})">▶</button>
+      </div>
+      <div class="emp-tiles">
+        ${tile('Начислено', fmtMoney(s.accrued), `выплачено ${fmtMoney(s.paid)} · осталось ${fmtMoney(Math.max(0, s.accrued - s.paid))}`)}
+        ${tile('Объектов', num(s.installs), `${s.workDays} раб. дн.${s.measurements ? ` · замеров ${s.measurements}` : ''}${s.sales ? ` · проектов как менеджер ${s.sales} на ${fmtMoney(s.salesRevenue)}` : ''}`)}
+        ${tile('Поклеено', `${num(s.sqft)} sq ft`, s.installs ? `${num(s.sqft / s.installs)} sq ft на объект` : '')}
+        ${tile('Миль', num(s.miles), 'туда и обратно от офиса, расчёт по адресам')}
+        ${tile('Часов на объектах', s.hours > 0 ? num(s.hours, 1) : '—', s.hoursMissing ? `не внесены в ${s.hoursMissing} объект.` : perHour)}
+      </div>
+      ${s.hours > 0 && s.hoursMissing ? `<div class="text-xs text-gray-500 mb-2">${perHour} — по объектам, где часы внесены.</div>` : ''}
+      <h4 class="font-semibold mt-3 mb-1">Какая плёнка</h4>
+      ${Object.keys(s.films).length ? `<table class="w-full text-sm"><tbody>${Object.entries(s.films).sort((a, b) => b[1] - a[1]).map(([label, area]) => `<tr class="border-t"><td class="p-1.5">${academyEsc(label)}</td><td class="p-1.5 text-right font-semibold">${num(area)} sq ft</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">За период плёнка не клеилась или монтажник не отмечен в услугах проектов.</div>'}
+      <h4 class="font-semibold mt-4 mb-1">Где работал</h4>
+      ${s.objects.length ? `<div style="overflow-x:auto"><table class="w-full text-sm"><thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Дата</th><th class="text-left p-1">Проект</th><th class="text-left p-1">Адрес</th><th class="text-left p-1">Работа</th><th class="text-right p-1">sq ft</th><th class="text-right p-1">Часы</th><th class="text-right p-1">Мили</th></tr></thead><tbody>
+        ${s.objects.map(item => `<tr class="border-t"><td class="p-1.5 text-xs">${academyEsc(item.days.length > 1 ? `${fmtDate(item.days[0])} – ${fmtDate(item.days[item.days.length - 1])}` : fmtDate(item.days[0]))}</td>
+          <td class="p-1.5"><a class="text-blue-600 underline cursor-pointer" onclick="closeModal(); openOrder('${item.orderId}')">${academyEsc(item.number || 'Проект')}</a><div class="text-xs text-gray-500">${academyEsc(item.client)}</div></td>
+          <td class="p-1.5 text-xs">${academyEsc(item.address || '—')}</td>
+          <td class="p-1.5 text-xs">${item.role}${Object.keys(item.films).length ? `: ${academyEsc(Object.keys(item.films).join(', '))}` : ''}</td>
+          <td class="p-1.5 text-right">${item.sqft > 0 ? num(item.sqft) : '—'}</td><td class="p-1.5 text-right">${item.hours > 0 ? num(item.hours, 1) : '—'}</td><td class="p-1.5 text-right">${item.miles > 0 ? num(item.miles) : '—'}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="text-sm text-gray-500">За период объектов нет.</div>'}
+      <h4 class="font-semibold mt-4 mb-1">За что начислено</h4>
+      ${s.breakdown.length ? `<table class="w-full text-sm"><tbody>${s.breakdown.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td><td class="p-1.5">${b.orderNumber ? academyEsc(b.orderNumber) : '—'}</td><td class="p-1.5 text-xs">${academyEsc(b.label || '')}</td><td class="p-1.5 text-right font-semibold">${fmtMoney(b.amount)}</td><td class="p-1.5 text-xs">${b.paid ? 'выплачено' : 'к выплате'}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">Начислений за период нет.</div>'}
+    </div>
+  </div>`;
+  render();
+}
+function historySetLaborHours(oid, userId, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o)) return;
+  o.laborHours = o.laborHours || {};
+  const hours = Math.max(0, Number(value) || 0);
+  if (hours > 0) o.laborHours[userId] = hours; else delete o.laborHours[userId];
+  save();
+}
