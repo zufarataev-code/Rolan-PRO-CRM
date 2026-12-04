@@ -14,7 +14,7 @@ function fn(name: string) {
 // Owner, 2026-12-03: «открывать по каждому сотруднику карточку: в разрезе месяца, недели и года зарплату,
 // где и сколько часов он отработал, сколько миль проезжал, сколько объектов сделал, сколько и какой плёнки поклеил».
 function load(user: Record<string, unknown>, orders: Array<Record<string, unknown>>, accrued = 0, paid = 0) {
-  const body = ["employeeCardRange", "employeeLineFilms", "employeeLineDates", "employeeWorkStats"].map(fn).join("\n");
+  const body = ["employeeCardRange", "employeeLineFilms", "employeeLineDates", "employeeWorkStats", "employeeCardWeeks", "payrollWeekMonday"].map(fn).join("\n");
   const factory = new Function(
     "db", "projectLines", "getCatalogItem", "catalogLabel", "windowActualAreaSqft", "projectQuickDateValue", "getClient", "orderAddress", "orderRevenue", "calcUserPayoutForPeriod", "payrollPaidForPeriod",
     `${body}; return { employeeCardRange, employeeWorkStats };`,
@@ -70,11 +70,19 @@ test("objects, film by kind, miles and hours are read from the projects the empl
   assert.equal(Math.round(s.sqft), 250, "300 shared by a crew of two + 100 alone");
   assert.equal(Math.round(s.films["SP-35"]), 190);
   assert.equal(Math.round(s.films["Saf-8"]), 60);
-  assert.equal(Math.round(s.miles), 80, "10 mi × 2 × two days + 20 mi × 2 × one day");
+  // Owner, 2026-12-03: «пробег на каждый объект … в одну сторону от офиса».
+  assert.equal(Math.round(s.miles), 40, "10 mi × two days + 20 mi × one day, one way");
   assert.equal(s.hours, 6);
   assert.equal(s.hoursMissing, 1, "the object without hours is named, not counted as zero hours");
   assert.equal(s.workDays, 3);
   assert.equal(s.accrued, 900); assert.equal(s.paid, 400);
+  // Week by week, Monday to Sunday, clipped to the month: Nov 2026 starts on a Sunday.
+  assert.equal(s.weeks.length, 6);
+  assert.equal(s.weeks[0].from.getDate(), 1);
+  assert.equal(s.weeks[0].to.getDate(), 1);
+  assert.equal(s.weeks[5].to.getDate(), 30);
+  assert.equal(Math.round(s.weeks.reduce((sum: number, w: any) => sum + w.sqft, 0)), 250, "the weeks add up to the month");
+  assert.equal(Math.round(s.weeks.reduce((sum: number, w: any) => sum + w.miles, 0)), 40);
 });
 
 test("the owner opens the card from payroll for every employee, and hours are entered in the entry card", () => {
@@ -82,7 +90,11 @@ test("the owner opens the card from payroll for every employee, and hours are en
   assert.match(html, /data-employee-card-open onclick="openEmployeeCard\('\$\{p\.user\.id\}'\)">📊 Карточка/);
   const card = fn("openEmployeeCard");
   assert.match(card, /currentUser\(\)\?\.role !== 'owner'\) return alert/);
-  for (const label of ["Неделя", "Месяц", "Год", "Начислено", "Объектов", "Поклеено", "Миль", "Часов на объектах", "Какая плёнка", "Где работал", "За что начислено"]) assert.ok(card.includes(label), label);
+  for (const label of ["Неделя", "Месяц", "Год", "Начислено", "Объектов", "Поклеено", "Миль", "Часов на объектах", "Какая плёнка", "Где работал", "За что начислено", "По неделям", "Хронология выплат", "в одну сторону", "📄 PDF", "🎁 Бонус"]) assert.ok(card.includes(label), label);
+  // Owner, 2026-12-03: «выгрузка PDF (владельцу и сотруднику)».
+  const pdf = fn("employeeCardPdf");
+  assert.match(pdf, /rpOpenPrintableDocument\(/);
+  for (const label of ["По неделям", "Где работал", "Мили (в одну сторону)", "За что начислено", "Хронология выплат"]) assert.ok(pdf.includes(label), label);
   assert.match(fn("renderHistoryEntryCard"), /data-hist-hours[\s\S]*historySetLaborHours\('\$\{o\.id\}','\$\{id\}',this\.value\)/);
   assert.match(fn("historySetLaborHours"), /o\.laborHours\[userId\] = hours/);
 });

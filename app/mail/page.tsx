@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { GmailMailbox } from "@/components/gmail-mailbox";
-import { getMailHomeHref } from "@/features/gmail/navigation";
+import { MAIL_HOME_HREF, getMailSettingsHref } from "@/features/gmail/navigation";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireAppSession } from "@/lib/auth/app-session";
 
@@ -13,5 +13,5 @@ export default async function MailPage() {
 
   const isOwner = session.roles.includes(ROLE_CODES.OWNER);
 
-  return <GmailMailbox canConnect={isOwner} homeHref={getMailHomeHref(session.roles)} />;
+  return <GmailMailbox canConnect={isOwner} homeHref={MAIL_HOME_HREF} settingsHref={getMailSettingsHref(session.roles)} />;
 }

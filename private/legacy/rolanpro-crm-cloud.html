@@ -16226,7 +16226,10 @@ function clientEmailAllowed(c) {
 function projectClientAutoNotificationsMuted(o) {
   // Owner, 2026-11-29: «если делаем задним числом — уведомления точно не должны отправляться».
   // A project entered after the fact is silent by default; the owner may still switch it on.
-  if (o?.quickEntry === true || o?.quickProjectImportedCompleted === true) return o.clientNotificationsMuted !== false;
+  // Owner, 2026-12-04: editing a project in «Редактировать» never messages the client.
+  if (o && typeof state !== 'undefined' && state?.plainEditOrderId && state.plainEditOrderId === o.id) return true;
+  // A project taken out of the funnel or imported from TintWiz is work already done: silent by default too.
+  if (o?.quickEntry === true || o?.quickProjectImportedCompleted === true || o?.historyMode === true || o?._imported === true) return o.clientNotificationsMuted !== false;
   return o?.clientNotificationsMuted === true;
 }
 function projectClientAutoNotificationsAllowed(o) {
@@ -18735,6 +18738,8 @@ function invalidateProjectEstimate(o, reason = '') {
   // Owner, 2026-11-30: a finished or after-the-fact project has no funnel — editing its facts does
   // not reopen the calculation, the production check or the KP.
   if (typeof projectIsHistory === 'function' && projectIsHistory(o)) return;
+  // Owner, 2026-12-04: «Редактировать» edits without the funnel — the same holds for a live project.
+  if (typeof state !== 'undefined' && state?.plainEditOrderId && state.plainEditOrderId === o.id) return;
   const priceUnchanged = !!o.projectEstimateApprovedAt && !!o.projectEstimateFingerprint && o.projectEstimateFingerprint === projectEstimatePriceFingerprint(o);
   const cutUnchanged = !!o.productionReadyAt && !!o.productionFingerprint && o.productionFingerprint === projectProductionFingerprint(o);
   if (!cutUnchanged) {
@@ -18818,6 +18823,8 @@ function addOrderPayment(orderId, data) {
     accountId: data.accountId || null,
     recordedBy: state.currentUserId || null,
     recordedAt: new Date().toISOString(),
+    // «Приход из банка»: the bank operation this payment is, so it is never recorded twice.
+    ...(data.bankTransactionId ? { bankTransactionId: data.bankTransactionId, confirmed: true } : {}),
   });
   syncOrderPaid(o);
   save();
@@ -18999,6 +19006,155 @@ async function syncServerDepositPaid(o) {
     const response = await fetch(`/api/v1/deposits/${encodeURIComponent(depositId)}/pay`, { method: 'POST', credentials: 'include' });
     if (response.ok) { o.kpOnline.depositStatus = 'paid'; save(); }
   } catch (_) { /* the CRM keeps its own record; the next sync retries */ }
+}
+/*
+ * «Приход из банка» (Owner, 2026-12-04: «интегрированы карты бизнес-счет. Это Бима и Chase Bank…
+ * сделать приход в CRM. Я тебя просил об этом неоднократно»). Money that came into BMO / Chase
+ * (Plaid, /api/v1/finance/bank/income) is matched to a project here and, on the owner's press,
+ * recorded as that project's payment — the project stays the one place client money is counted,
+ * so nothing is written to db.finance.transactions (that would count it twice).
+ */
+let bankIncomeRows = null;
+let bankIncomeLoading = false;
+let bankIncomeError = '';
+async function refreshBankIncome(force) {
+  if (currentUser()?.role !== 'owner' || bankIncomeLoading || (bankIncomeRows && !force) || typeof fetch !== 'function') return;
+  bankIncomeLoading = true;
+  try {
+    const response = await fetch('/api/v1/finance/bank/income', { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) throw new Error(`bank income ${response.status}`);
+    const payload = await response.json();
+    bankIncomeRows = Array.isArray(payload?.data?.transactions) ? payload.data.transactions : [];
+    bankIncomeError = '';
+  } catch (error) {
+    console.warn('[Деньги] приход из банка недоступен', error);
+    bankIncomeError = 'Не удалось загрузить операции банка. Откройте «Счета и карты» и нажмите «Обновить операции».';
+    if (!bankIncomeRows) bankIncomeRows = [];
+  } finally {
+    bankIncomeLoading = false;
+    if (state.view === 'accounting') render();
+  }
+}
+/** Bank operations already recorded as a project payment, by any project. */
+function bankIncomeLinkedIds() {
+  const ids = new Set();
+  (db.orders || []).forEach(o => (Array.isArray(o.payments) ? o.payments : []).forEach(p => { if (p?.bankTransactionId) ids.add(p.bankTransactionId); }));
+  return ids;
+}
+function bankIncomeOpenOrders() {
+  return financialOrders()
+    .filter(o => !['cancelled', 'canceled'].includes(o.status))
+    .map(o => ({ o, due: orderAmountDue(o) }))
+    .filter(x => x.due > 0.01);
+}
+/** Projects this bank payment may be, best first, each with why. */
+function bankIncomeSuggestions(tx, open = bankIncomeOpenOrders()) {
+  const amount = Number(tx?.amount) || 0;
+  const text = String(tx?.name || '').toLowerCase();
+  const same = (a, b) => Math.abs((Number(a) || 0) - amount) <= 0.01 && (Number(b ?? a) || 0) > 0;
+  return open.map(({ o, due }) => {
+    const reasons = [];
+    let score = 0;
+    const claim = (typeof premiumProposalsForOrder === 'function' ? premiumProposalsForOrder(o.id) : []).find(p => p.paymentClaim?.status === 'pending_review');
+    if (claim && same(claim.paymentClaim.amount)) { score += 100; reasons.push('клиент сообщил об этой оплате'); }
+    if (same(due)) { score += 80; reasons.push('ровно остаток'); }
+    const deposit = Number(o.kpOnline?.amount) || companyDepositFor(orderRevenue(o));
+    if (!o.depositReceived && same(deposit)) { score += 70; reasons.push('аванс'); }
+    const client = getClient(o.clientId);
+    const words = String(client?.name || '').toLowerCase().split(/[^a-zа-яё0-9]+/i).filter(w => w.length >= 3);
+    if (words.some(w => text.includes(w))) { score += 40; reasons.push('имя клиента в платеже'); }
+    return { o, due, score, reasons };
+  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || a.due - b.due);
+}
+/** The CRM's own account for a bank account: the one whose last 4 digits match. */
+function bankIncomeFinanceAccount(tx) {
+  const mask = String(tx?.mask || '').trim();
+  if (!mask) return null;
+  return (financeData().accounts || []).find(a => a.active !== false && a.id !== 'fin_unallocated' && String(a.last4 || '').trim() === mask) || null;
+}
+async function bankIncomeMarkBank(txId, body) {
+  const response = await fetch(`/api/v1/finance/bank/transactions/${encodeURIComponent(txId)}`, {
+    method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`bank patch ${response.status}`);
+}
+/** «Записать оплату»: the bank payment becomes a confirmed payment of the chosen project. */
+async function bankIncomeRecord(txId) {
+  const tx = (bankIncomeRows || []).find(row => row.transactionId === txId);
+  const orderId = document.getElementById(`bank-income-order-${txId}`)?.value;
+  const o = getOrder(orderId);
+  if (!tx || !o) { alert('Выберите проект, к которому относится этот платёж.'); return; }
+  if (bankIncomeLinkedIds().has(txId)) { alert('Этот платёж уже записан в проект.'); return; }
+  const due = orderAmountDue(o);
+  if (tx.amount > due + 0.01 && !confirm(`Платёж ${fmtMoney(tx.amount)} больше остатка по проекту ${o.number || ''} (${fmtMoney(due)}). Всё равно записать?`)) return;
+  const account = bankIncomeFinanceAccount(tx);
+  addOrderPayment(o.id, {
+    amount: tx.amount,
+    date: tx.date,
+    method: /zelle/i.test(String(tx.name || '')) ? 'zelle' : (/check|cheque|mobile deposit/i.test(String(tx.name || '')) ? 'check' : 'wire'),
+    note: `${tx.institution}${tx.mask ? ' ••' + tx.mask : ''}: ${tx.name}`.slice(0, 200),
+    accountId: account?.id || null,
+    bankTransactionId: tx.transactionId,
+  });
+  const claim = premiumProposalsForOrder(o.id).find(p => p.paymentClaim?.status === 'pending_review');
+  if (claim && Math.abs((Number(claim.paymentClaim.amount) || 0) - tx.amount) <= 0.01) {
+    claim.paymentClaim = { ...claim.paymentClaim, status: 'confirmed', confirmedAt: new Date().toISOString(), bankTransactionId: tx.transactionId };
+  }
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: new Date().toISOString(), key: 'payment_bank_matched', by: state.currentUserId || null, note: `Оплата ${fmtMoney(tx.amount)} из банка (${tx.institution}${tx.mask ? ' ••' + tx.mask : ''}, ${tx.date})` });
+  if (!o.depositReceived && paymentCoversDeposit(o, tx.amount)) {
+    markOrderDepositReceived(o, tx.amount);
+    syncServerDepositPaid(o);
+  }
+  save();
+  try {
+    await bankIncomeMarkBank(tx.transactionId, { category_code: 'CLIENT_PAYMENT', note: `Оплата проекта ${o.number || o.id}` });
+  } catch (error) {
+    console.warn('[Деньги] банк не отметил операцию', error);
+  }
+  render();
+}
+/** «Не оплата клиента»: the bank keeps it as other income and it leaves this list. */
+async function bankIncomeDismiss(txId) {
+  try {
+    await bankIncomeMarkBank(txId, { category_code: 'OTHER_INCOME' });
+    bankIncomeRows = (bankIncomeRows || []).filter(row => row.transactionId !== txId);
+  } catch (error) {
+    alert('Не получилось отметить операцию в банке. Попробуйте ещё раз.');
+  }
+  render();
+}
+function renderBankIncomeCard() {
+  if (currentUser()?.role !== 'owner') return '';
+  if (bankIncomeRows === null) { refreshBankIncome(); return `<div class="card text-sm text-gray-500">🏦 Загружаю приход из банка…</div>`; }
+  const linked = bankIncomeLinkedIds();
+  const rows = bankIncomeRows.filter(row => !linked.has(row.transactionId));
+  const open = bankIncomeOpenOrders();
+  const head = `<div class="flex items-center justify-between gap-3 flex-wrap"><div><div class="font-black text-slate-900">🏦 Приход из банка — разнести по проектам</div><div class="text-sm text-gray-500">Поступления на BMO и Chase. «Записать оплату» отмечает её в проекте — в доходе она считается один раз.</div></div><button class="btn-ghost" onclick="refreshBankIncome(true)">Обновить</button></div>`;
+  if (bankIncomeError && !rows.length) return `<div class="card">${head}<p class="text-sm text-red-600 mt-3">${academyEsc(bankIncomeError)}</p></div>`;
+  if (!rows.length) return `<div class="card">${head}<p class="text-sm text-gray-500 mt-3">Все поступления из банка разнесены.</p></div>`;
+  const items = rows.slice(0, 30).map(tx => {
+    const suggestions = bankIncomeSuggestions(tx, open);
+    const suggestedIds = new Set(suggestions.map(x => x.o.id));
+    // A sure match (the client's own report, the exact balance or the deposit) comes chosen; the owner still presses.
+    const best = suggestions[0]?.score >= 70 ? suggestions[0].o.id : '';
+    const optionFor = ({ o, due }, why) => {
+      const client = getClient(o.clientId);
+      return `<option value="${o.id}" ${o.id === best ? 'selected' : ''}>${academyEsc(`${o.number || ''} · ${client?.name || 'Клиент'} · долг ${fmtMoney(due)}${why ? ' — ' + why : ''}`)}</option>`;
+    };
+    const options = `<option value="">— выберите проект —</option>`
+      + (suggestions.length ? `<optgroup label="Подходят">${suggestions.map(x => optionFor(x, x.reasons.join(', '))).join('')}</optgroup>` : '')
+      + `<optgroup label="Все с долгом">${open.filter(x => !suggestedIds.has(x.o.id)).sort((a, b) => String(a.o.number || '').localeCompare(String(b.o.number || ''))).map(x => optionFor(x, '')).join('')}</optgroup>`;
+    return `<div class="border-t pt-3 mt-3">
+      <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="font-semibold">${academyEsc(tx.name)}</div><div class="text-xs text-gray-500">${academyEsc(tx.date)} · ${academyEsc(tx.institution)}${tx.mask ? ' ••' + academyEsc(tx.mask) : ''}${tx.pending ? ' · в обработке' : ''}${tx.category === 'CLIENT_PAYMENT' ? ' · в банке отмечена как оплата клиента' : ''}</div></div><div class="font-black text-emerald-700">+${fmtMoney(tx.amount)}</div></div>
+      <div class="flex gap-2 flex-wrap items-center mt-2">
+        <select id="bank-income-order-${tx.transactionId}" class="w-auto" style="max-width:100%">${options}</select>
+        <button class="btn-primary" onclick="bankIncomeRecord('${tx.transactionId}')">Записать оплату</button>
+        <button class="btn-ghost" onclick="bankIncomeDismiss('${tx.transactionId}')">Не оплата клиента</button>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="card">${head}${items}${rows.length > 30 ? `<p class="text-xs text-gray-500 mt-3">Показаны 30 последних из ${rows.length}.</p>` : ''}</div>`;
 }
 /** What the client chose on his KP page, in the CRM's words. */
 function kpOnlinePaymentMethod(method) {
@@ -20498,6 +20654,11 @@ function parseHash() {
   if (/^#\/overview\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   const o = h.match(/^#\/order\/([^/]+)/);
   if (o) { state.view = 'orderDetails'; state.openOrderId = o[1]; }
+  // Owner, 2026-12-04: «я открываю проект, нажимаю кнопку „Редактировать“ и редактирую без воронки…
+  // миллион уведомлений повторно приходит клиенту». #/order/<id>/edit opens any project in the plain
+  // entry card — no stages, and nothing goes to the client while it is open.
+  const plainEdit = h.match(/^#\/order\/([^/]+)\/edit\/?$/);
+  state.plainEditOrderId = plainEdit ? plainEdit[1] : null;
   const canonicalProject = h.match(/^#\/projects\/([^/]+)$/);
   if (canonicalProject) { state.view = 'canonicalProjects'; state.canonicalProjectId = canonicalProject[1]; }
   else if (/^#\/projects\/?$/.test(h)) { state.view = 'canonicalProjects'; state.canonicalProjectId = null; }
@@ -26593,6 +26754,7 @@ function renderInstallerDashboard() {
     <div><small>Сегодня</small><strong>${todayTasks.length}</strong></div>
     <div><small>Впереди</small><strong>${open.length}</strong></div>
     <div><small>Заработано за месяц</small><strong>${fmtMoney(monthPay)}</strong></div>
+    ${typeof installerBonusThisMonth === 'function' && installerBonusThisMonth(u) > 0 ? `<div><small>Бонус сверх сделки</small><strong>${fmtMoney(installerBonusThisMonth(u))}</strong></div>` : ''}
   </div>
 
   <div class="field-section-head"><h3>${T('myTasks')}</h3><button type="button" onclick="selectAppView('analytics')">Аналитика →</button></div>
@@ -26730,6 +26892,8 @@ function renderInstallerPayHistory() {
       <div class="text-xs text-gray-500 mt-1">${months[0] ? months[0][1].count + ' заказ' + (months[0][1].count===1?'':'ов') : '0'}</div>
     </div>
   </div>
+
+  ${typeof renderInstallerPayExtras === 'function' ? renderInstallerPayExtras(u) : ''}
 
   <div class="card mb-6">
     <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
@@ -31554,6 +31718,7 @@ function closeQuickProjectAsCompleted(oid) {
   if (requestedPaid > 0 && !accountId) { alert('Выберите счёт, на который пришли деньги.'); return; }
   if (!confirm(`Закрыть ${o.number} как выполненный? Подтверждаю оплату ${fmtMoney(requestedPaid)} из ${fmtMoney(revenue)}${requestedPaid > 0 ? ` на счёт «${financePaymentAccounts().find(a => a.id === accountId)?.name || ''}»` : ''}${willBePaidInFull ? '' : `, долг ${fmtMoney(revenue - requestedPaid)}`}.`)) return;
   closeQuickProjectAsCompletedWith(o, { requestedPaid, paidDate, method, accountId, confirmed: true });
+  if (typeof historyIssueFilm === 'function' && historyIssueFilm(o, range.endDate)) save();
   closeModal(); openOrder(oid);
 }
 /**
@@ -32254,7 +32419,9 @@ function renderOrderDetails(id) {
   }
   // Owner, 2026-11-30: a finished, imported or after-the-fact project opens its one entry card —
   // no funnel stages. «Полная карточка» in its footer opens the old card when really needed.
-  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && historyCardEditable(o) && !state.historyFullCard?.[o.id]) {
+  // Owner, 2026-12-04: «Редактировать» opens the same entry card for any project (#/order/<id>/edit).
+  const plainEditOpen = !!state.plainEditOrderId && state.plainEditOrderId === o.id;
+  if (typeof projectIsHistory === 'function' && (projectIsHistory(o) || plainEditOpen) && historyCardEditable(o) && !state.historyFullCard?.[o.id]) {
     try {
       return `<div class="order-workspace-modal-body hist-page" data-workspace="quick-project">${renderQuickProjectEntry(o)}</div>`;
     } catch (error) {
@@ -41181,6 +41348,7 @@ function renderAccounting() {
       <div class="card finance-primary-kpi"><div class="text-sm text-gray-500">Прибыль бизнеса</div><div class="kpi-value ${operatingProfit>=0?'text-emerald-700':'text-red-600'}">${fmtMoney(operatingProfit)}</div></div>
     </div>
     ${attentionCount ? `<button class="card w-full text-left border-amber-200 bg-amber-50" onclick="financeOpenSection('operations')"><div class="flex items-center justify-between gap-3"><div><div class="font-bold text-amber-900">Нужно проверить: ${attentionCount}</div><div class="text-sm text-amber-800 mt-1">${unallocatedRows.length ? `${unallocatedRows.length} операций без счёта на ${fmtMoney(unallocatedTotal)}` : ''}${unallocatedRows.length && payrollOwed > 0 ? ' · ' : ''}${payrollOwed > 0 ? `зарплата к выплате ${fmtMoney(payrollOwed)}` : ''}</div></div><span class="text-amber-800 font-semibold">Проверить →</span></div></button>` : ''}
+    ${renderBankIncomeCard()}
     <div><h3 class="font-bold text-slate-900 mb-3">Что вы хотите сделать?</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       ${renderFinanceHubCard('operations','↕','Операции',`${periodRows.length}`,`Пришло ${fmtMoney(income)} · ушло ${fmtMoney(expense)}`,'blue')}
       ${renderFinanceHubCard('accounts','💳','Счета и карты',fmtMoney(accountTotal),`${accounts.length} подключено вручную`,'emerald')}
@@ -44176,7 +44344,7 @@ function openUserPayConfig(userId) {
       <p class="text-xs text-gray-500 mb-4">Роль: ${T(u.role)}</p>
 
       <label>Тип оплаты</label>
-      <select id="pc-type" onchange="document.querySelectorAll('.pc-section').forEach(s=>s.style.display='none'); document.getElementById('pc-'+this.value).style.display='block';">
+      <select id="pc-type" onchange="document.querySelectorAll('.pc-section').forEach(s=>s.style.display='none'); document.getElementById('pc-'+this.value).style.display='block'; document.getElementById('pc-guarantee').style.display=['per_sqft','fixed_per_job','commission'].includes(this.value)?'block':'none';">
         <option value="commission" ${pc.type==='commission'?'selected':''}>% от выручки заказов (продажник/менеджер)</option>
         <option value="per_sqft" ${pc.type==='per_sqft'?'selected':''}>$/sqft за установку (специалист по установке)</option>
         <option value="fixed_per_job" ${pc.type==='fixed_per_job'?'selected':''}>Фикс за заказ (замерщик/хелпер)</option>
@@ -44218,6 +44386,15 @@ function openUserPayConfig(userId) {
         <p class="text-sm text-gray-600">Этот сотрудник не получает регулярную оплату через CRM (например, owner на дивидендах).</p>
       </div>
 
+      <!-- Owner, 2026-12-03: «Гарантированный минимум + сделка… формула мес×12/52». -->
+      <div id="pc-guarantee" class="mt-4 pt-3 border-t" style="display:${['per_sqft','fixed_per_job','commission'].includes(pc.type)?'block':'none'}">
+        <label>Гарантированный минимум в месяц ($)</label>
+        <input id="pc-guaranteedMonthly" type="number" step="100" min="0" value="${Number(pc.guaranteedMonthly) > 0 ? pc.guaranteedMonthly : ''}" placeholder="0 — без минимума" oninput="document.getElementById('pc-guaranteedWeekly').textContent=fmtMoney(Math.round((parseFloat(this.value)||0)*12/52*100)/100)">
+        <label class="mt-2">Действует с недели</label>
+        <input id="pc-guaranteedSince" type="date" value="${String(pc.guaranteedSince || '').slice(0,10) || localDateKey()}">
+        <p class="text-xs text-gray-500 mt-1">В неделю: месяц × 12 / 52 = <b id="pc-guaranteedWeekly">${fmtMoney(Math.round((Number(pc.guaranteedMonthly)||0)*12/52*100)/100)}</b>. Неделя — с понедельника по воскресенье. Если сделка за неделю меньше, компания доплачивает до минимума; если больше — платится сделка. Ручной бонус добавляется в «Зарплате» кнопкой 🎁.</p>
+      </div>
+
       <div class="flex gap-2 mt-5 justify-end">
         <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
         <button class="btn-primary" onclick="saveUserPayConfig('${userId}')">${T('save')}</button>
@@ -44235,6 +44412,8 @@ function saveUserPayConfig(userId) {
   pc.fixedPerJob = parseFloat(document.getElementById('pc-fixedPerJob')?.value) || 0;
   pc.monthlySalary = parseFloat(document.getElementById('pc-monthlySalary')?.value) || 0;
   pc.hourlyRate = parseFloat(document.getElementById('pc-hourlyRate')?.value) || 0;
+  pc.guaranteedMonthly = Math.max(0, parseFloat(document.getElementById('pc-guaranteedMonthly')?.value) || 0);
+  pc.guaranteedSince = String(document.getElementById('pc-guaranteedSince')?.value || '').slice(0, 10) || localDateKey();
   pc.ratesByCategory = pc.ratesByCategory || {};
   ['solar','protective','smart','decorative','privacy'].forEach(cat => {
     pc.ratesByCategory[cat] = parseFloat(document.getElementById('pc-rate-'+cat)?.value) || 0;
@@ -44321,9 +44500,11 @@ function payrollPeriodAllocatedAmount(amount, periodStart, periodEnd, startDate,
   return Math.max(0, Math.round(cents * through / days) - Math.round(cents * before / days)) / 100;
 }
 
-function payrollPaidForPeriod(userId, startDate, endDate) {
+function payrollPaidForPeriod(userId, startDate, endDate, opts = {}) {
   const batches = (db.payrollPayments || []).filter(p => p.userId === userId).reduce((sum, p) => {
     let allocations = p.allocations;
+    // A salary day is checked without the bonuses and minimum top-ups paid with that date.
+    if (opts.skipExtras && Array.isArray(allocations) && typeof payrollIsExtraAccrual === 'function') allocations = allocations.filter(x => !payrollIsExtraAccrual(x.accrualId));
     if (!Array.isArray(allocations)) {
       allocations = (db.orders || []).flatMap(o => (o.payouts || []).filter(x => x.userId === userId && x.paid && x.paymentBatchId === p.id).map(x => ({
         amount: x.amount, date: x.accruedAt || (x.type === 'commission' ? o.paidAt : getUser(userId)?.role === 'measurer' ? o.measurementDoneAt : o.installationDoneAt),
@@ -44372,11 +44553,12 @@ function renderPayroll() {
   const period = state.payrollPeriod || 'this_week';
   const now = new Date(); now.setHours(23,59,59,999);
   let start, end;
+  // A week is Monday to Sunday: on a Sunday «эта неделя» is the week that ends today.
   if (period === 'this_week') {
-    start = new Date(); start.setDate(start.getDate() - start.getDay() + 1); start.setHours(0,0,0,0);
+    start = new Date(); start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); start.setHours(0,0,0,0);
     end = new Date(start); end.setDate(end.getDate() + 6); end.setHours(23,59,59,999);
   } else if (period === 'last_week') {
-    start = new Date(); start.setDate(start.getDate() - start.getDay() + 1 - 7); start.setHours(0,0,0,0);
+    start = new Date(); start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7); start.setHours(0,0,0,0);
     end = new Date(start); end.setDate(end.getDate() + 6); end.setHours(23,59,59,999);
   } else if (period === 'this_month') {
     start = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -44450,6 +44632,7 @@ function renderPayroll() {
         <div class="flex items-center gap-3">
           <div class="text-2xl font-bold text-emerald-700">${fmtMoney(p.total)}</div>
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}')">📊 Карточка</button>` : ''}
+          ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-payroll-bonus-open onclick="openPayrollBonus('${p.user.id}')">🎁 Бонус</button>` : ''}
           ${p.total > 0 ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
         </div>
       </div>
@@ -44460,9 +44643,9 @@ function renderPayroll() {
           ${p.breakdown.map(b => `<tr class="border-t ${b.paid?'opacity-50':''}">
             <td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td>
             <td class="p-1.5">${b.orderNumber ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${b.orderId}')">${b.orderNumber}</a>` : '—'}</td>
-            <td class="p-1.5 text-xs">${b.label}</td>
-            <td class="p-1.5 font-semibold text-emerald-700">${fmtMoney(b.amount)}</td>
-            <td class="p-1.5"><span class="tag ${b.paid?'bg-gray-200':'bg-amber-100 text-amber-800'}">${b.paid?'✓ Выплачено':'⏳ Pending'}</span></td>
+            <td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : ''}${b.label}</td>
+            <td class="p-1.5 font-semibold text-emerald-700">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td>
+            <td class="p-1.5"><span class="tag ${b.paid?'bg-gray-200':b.preliminary?'bg-gray-100 text-gray-600':'bg-amber-100 text-amber-800'}">${b.paid?'✓ Выплачено':b.preliminary?'предварительно':'⏳ Pending'}</span>${b.kind === 'bonus' && !b.paid && viewer?.role === 'owner' ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}')">✕</button>` : ''}</td>
           </tr>`).join('')}
         </tbody>
       </table>
@@ -45962,6 +46145,8 @@ async function confirmAddRoll() {
   if (!roll) return;
   const rollCode = codes.length > 1 ? `${codes[0]} … ${codes[codes.length - 1]} (${codes.length} рулонов)` : codes[0];
   if (request) { request.status = 'received'; request.updatedAt = new Date().toISOString(); }
+  // Owner, 2026-12-04: film bought for a finished project is written off it on its install date.
+  if (request?.orderId && typeof historyIssueFilmShortage === 'function') historyIssueFilmShortage(getOrder(request.orderId), request);
   save();
   closeModal();
   render();

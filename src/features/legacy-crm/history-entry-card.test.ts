@@ -73,7 +73,7 @@ test("edits on a closed project go through: price with history flag, total force
 });
 
 test("the project page opens the entry card for history projects and editing them does not reopen the funnel", () => {
-  assert.match(html, /projectIsHistory\(o\) && historyCardEditable\(o\) && !state\.historyFullCard\?\.\[o\.id\]/);
+  assert.match(html, /\(projectIsHistory\(o\) \|\| plainEditOpen\) && historyCardEditable\(o\) && !state\.historyFullCard\?\.\[o\.id\]/);
   assert.match(html, /function invalidateProjectEstimate\(o, reason = ''\) \{\n  if \(!o\) return;\n[^\n]*\n[^\n]*\n  if \(typeof projectIsHistory === 'function' && projectIsHistory\(o\)\) return;/);
   assert.match(stages, /function projectSetLinePrice\(oid, key, value, opts = \{\}\)/);
   assert.doesNotMatch(block, /^(const|let) /m);

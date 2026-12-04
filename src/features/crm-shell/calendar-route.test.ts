@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { routeHref, sortByTime } from "./calendar-route";
+
+test("the day's route starts at the office and visits the addresses in time order", () => {
+  const href = routeHref("Westlake Village, CA", [
+    { at: "2026-11-30T19:00:00Z", address: "2 Late St, Encino, CA" },
+    { at: "2026-11-30T17:00:00Z", address: "1 Early St, Tarzana, CA" },
+    { at: "2026-11-30T18:00:00Z", address: "1 Early St, Tarzana, CA" },
+  ]);
+  const url = new URL(href);
+  assert.equal(url.origin + url.pathname, "https://www.google.com/maps/dir/");
+  assert.equal(url.searchParams.get("origin"), "Westlake Village, CA");
+  assert.equal(url.searchParams.get("waypoints"), "1 Early St, Tarzana, CA", "the same address twice in a row is one stop");
+  assert.equal(url.searchParams.get("destination"), "2 Late St, Encino, CA");
+  assert.equal(url.searchParams.get("travelmode"), "driving");
+});
+
+test("a day without addresses has no route; without an office the route starts where the driver is", () => {
+  assert.equal(routeHref("Office", [{ at: "2026-11-30T17:00:00Z", address: "  " }]), "");
+  const url = new URL(routeHref("", [{ at: "2026-11-30T17:00:00Z", address: "1 Main St" }]));
+  assert.equal(url.searchParams.get("origin"), null);
+  assert.equal(url.searchParams.get("destination"), "1 Main St");
+});
+
+test("events sort by time without changing the list they came from", () => {
+  const list = [{ at: "2026-11-30T19:00:00Z" }, { at: "2026-11-30T08:00:00Z" }];
+  assert.deepEqual(sortByTime(list).map((event) => event.at), ["2026-11-30T08:00:00Z", "2026-11-30T19:00:00Z"]);
+  assert.equal(list[0].at, "2026-11-30T19:00:00Z");
+});

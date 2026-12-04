@@ -10,6 +10,7 @@ import {
   type CategoryRule,
 } from "./categories";
 import { decryptBankSecret, encryptBankSecret } from "./crypto";
+import { monthRange, runningBalances } from "./chronology";
 import { BANK_OAUTH_NOT_REGISTERED } from "./oauth";
 import {
   createPlaidClient,
@@ -262,7 +263,19 @@ export async function connectBank(publicToken: string, userId: string) {
   return { connectionId: connection.connection_id, institutionName, ...sync };
 }
 
-export async function bankOverview(options: { reviewOnly?: boolean; limit?: number; offset?: number } = {}) {
+export type BankOverviewOptions = {
+  reviewOnly?: boolean;
+  limit?: number;
+  offset?: number;
+  /** One account's chronology (BMO, Chase…): adds the balance after each operation. */
+  accountId?: string | null;
+  /** Money in or money out only. */
+  direction?: "in" | "out" | null;
+  /** `YYYY-MM`: one month, with «Пришло / Ушло» for it. */
+  month?: string | null;
+};
+
+export async function bankOverview(options: BankOverviewOptions = {}) {
   const settings = await getPlaidSettingsSummary();
   const connections = await prisma.bankConnection.findMany({
     where: { environment: settings.environment },
@@ -271,18 +284,47 @@ export async function bankOverview(options: { reviewOnly?: boolean; limit?: numb
   });
   const accountIds = connections.flatMap((connection) => connection.accounts.map((account) => account.account_id));
   const baseWhere = { account_id: { in: accountIds }, removed_at: null };
+  // The chronology filters: one account, one direction, one month. An unknown account shows nothing.
+  const account = options.accountId
+    ? connections.flatMap((connection) => connection.accounts).find((item) => item.account_id === options.accountId) ?? null
+    : null;
+  const range = monthRange(options.month);
+  const filterWhere = {
+    account_id: options.accountId ? { in: account ? [account.account_id] : [] } : { in: accountIds },
+    removed_at: null,
+    ...(options.direction === "in" ? { amount: { lt: 0 } } : options.direction === "out" ? { amount: { gte: 0 } } : {}),
+    ...(range ? { date: { gte: range.gte, lt: range.lt } } : {}),
+  };
+  const order = [{ date: "desc" as const }, { created_at: "desc" as const }, { transaction_id: "asc" as const }];
   // One page of operations; the «Разобрать» tab asks for unreviewed ones only, so none is out of reach.
   const limit = Math.min(Math.max(Math.floor(options.limit ?? 200), 1), 1000);
-  const [page, reviewCount] = await Promise.all([
+  const [page, reviewCount, incomingSum, outgoingSum, accountRows] = await Promise.all([
     prisma.bankTransaction.findMany({
-      where: { ...baseWhere, ...(options.reviewOnly ? { review_status: "needs_review" } : {}) },
-      orderBy: [{ date: "desc" }, { created_at: "desc" }, { transaction_id: "asc" }],
+      where: { ...filterWhere, ...(options.reviewOnly ? { review_status: "needs_review" } : {}) },
+      orderBy: order,
       skip: Math.max(Math.floor(options.offset ?? 0), 0),
       take: limit + 1,
     }),
     prisma.bankTransaction.count({ where: { ...baseWhere, review_status: "needs_review" } }),
+    prisma.bankTransaction.aggregate({ where: { ...filterWhere, AND: [{ amount: { lt: 0 } }] }, _sum: { amount: true }, _count: true }),
+    prisma.bankTransaction.aggregate({ where: { ...filterWhere, AND: [{ amount: { gte: 0 } }] }, _sum: { amount: true }, _count: true }),
+    // The balance after each operation needs every operation of that account, newest first.
+    account
+      ? prisma.bankTransaction.findMany({
+        where: { account_id: account.account_id, removed_at: null },
+        orderBy: order,
+        select: { transaction_id: true, amount: true, pending: true },
+      })
+      : Promise.resolve([]),
   ]);
   const transactions = page.slice(0, limit);
+  const balanceAfter = account
+    ? runningBalances(
+      accountRows.map((row) => ({ id: row.transaction_id, amount: Number(row.amount), pending: row.pending })),
+      account.current_balance === null ? null : Number(account.current_balance),
+      account.type,
+    )
+    : new Map<string, number>();
 
   const accounts = connections.flatMap((connection) => connection.accounts.map((account) => ({
     accountId: account.account_id,
@@ -314,6 +356,16 @@ export async function bankOverview(options: { reviewOnly?: boolean; limit?: numb
     totals: { cash, cardDebt },
     reviewCount,
     hasMore: page.length > limit,
+    // «Пришло / Ушло» for the chosen account, direction and month (all pages, not only this one).
+    period: {
+      accountId: account?.account_id ?? null,
+      month: range ? String(options.month) : null,
+      direction: options.direction ?? null,
+      incoming: Math.round(Math.abs(Number(incomingSum._sum.amount ?? 0)) * 100) / 100,
+      incomingCount: incomingSum._count,
+      outgoing: Math.round(Number(outgoingSum._sum.amount ?? 0) * 100) / 100,
+      outgoingCount: outgoingSum._count,
+    },
     categories: BANK_CATEGORIES,
     transactions: transactions.map((tx) => ({
       transactionId: tx.transaction_id,
@@ -326,6 +378,7 @@ export async function bankOverview(options: { reviewOnly?: boolean; limit?: numb
       category: tx.category_code,
       reviewStatus: tx.review_status,
       note: tx.note,
+      balanceAfter: balanceAfter.get(tx.transaction_id) ?? null,
     })),
   };
 }
@@ -385,4 +438,62 @@ export async function updateBankTransaction(
     },
   });
   return { transactionId, category, appliedToOthers: applied };
+}
+
+/**
+ * Money that came into the bank and may be a client's payment (Owner, 2026-12-04:
+ * «сделать приход в CRM»). The working CRM matches each one to a project and,
+ * on the owner's press, records it as that project's payment — the project stays
+ * the one place client money is counted. Stripe payouts are left out (card
+ * payments are already on the project), so are transfers between own accounts
+ * and money the owner already said is not a client's («Прочий доход», checked).
+ */
+export async function bankIncomeToPost(options: { days?: number } = {}) {
+  const settings = await getPlaidSettingsSummary();
+  const connections = await prisma.bankConnection.findMany({
+    where: { environment: settings.environment },
+    include: { accounts: true },
+  });
+  const accounts = connections.flatMap((connection) => connection.accounts.map((account) => ({
+    accountId: account.account_id,
+    institution: connection.institution_name ?? "Банк",
+    name: account.name,
+    mask: account.mask,
+  })));
+  const days = Math.min(Math.max(Math.floor(options.days ?? 180), 1), 730);
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const rows = await prisma.bankTransaction.findMany({
+    where: {
+      account_id: { in: accounts.map((account) => account.accountId) },
+      removed_at: null,
+      amount: { lt: 0 },
+      date: { gte: since },
+      OR: [
+        { category_code: null },
+        { category_code: "CLIENT_PAYMENT" },
+        { category_code: "OTHER_INCOME", review_status: { not: "confirmed" } },
+      ],
+    },
+    orderBy: [{ date: "desc" }, { created_at: "desc" }],
+    take: 500,
+  });
+  const byId = new Map(accounts.map((account) => [account.accountId, account]));
+  return {
+    transactions: rows.map((tx) => {
+      const account = byId.get(tx.account_id);
+      return {
+        transactionId: tx.transaction_id,
+        date: tx.date.toISOString().slice(0, 10),
+        amount: Math.round(Math.abs(Number(tx.amount)) * 100) / 100,
+        name: tx.merchant_name || tx.name,
+        pending: tx.pending,
+        category: tx.category_code,
+        reviewStatus: tx.review_status,
+        note: tx.note,
+        institution: account?.institution ?? "Банк",
+        accountName: account?.name ?? "",
+        mask: account?.mask ?? null,
+      };
+    }),
+  };
 }

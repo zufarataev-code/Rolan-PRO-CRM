@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, MapPinIcon, UsersIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, calendarDays, dayParts, rangeLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -57,6 +58,17 @@ function DayList({ events, empty }: { events: CrmCalendarEvent[]; empty: string 
   );
 }
 
+const MAP_PREF = "rp-crm-calendar-map";
+
+/** The map is open unless this person closed it before. */
+function readShowMap() {
+  try {
+    return window.localStorage.getItem(MAP_PREF) !== "0";
+  } catch {
+    return true;
+  }
+}
+
 export default function CrmCalendarPage() {
   // The week on the screen is the viewer's week, so it is drawn only in the browser.
   const viewerToday = useViewerToday();
@@ -76,6 +88,8 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const [anchor, setAnchor] = useState(initialToday);
   const [selected, setSelected] = useState(initialToday);
   const [kind, setKind] = useState("all");
+  const [showMap, setShowMap] = useState(readShowMap);
+  const [mapScope, setMapScope] = useState<"period" | "day">("period");
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
   const { data, error, loading, reload } = useCrmData<CrmCalendar>(`/api/v1/crm-ui/calendar?from=${days[0]}&to=${days[days.length - 1]}`);
   const today = data?.today ?? todayKey();
@@ -91,6 +105,17 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const total = [...byDay.values()].reduce((sum, list) => sum + list.length, 0);
   const selectedDay = days.includes(selected) ? selected : days.includes(today) ? today : days[0];
 
+  const periodEvents = useMemo(() => [...byDay.values()].flat(), [byDay]);
+  const dayEvents = useMemo(() => byDay.get(selectedDay) ?? [], [byDay, selectedDay]);
+  const toggleMap = () => {
+    setShowMap(!showMap);
+    try {
+      window.localStorage.setItem(MAP_PREF, showMap ? "0" : "1");
+    } catch {
+      /* the choice is only remembered where the browser allows it */
+    }
+  };
+
   const move = (direction: 1 | -1) => setAnchor(shiftAnchor(anchor, mode, direction));
   const goToday = () => {
     setAnchor(todayKey());
@@ -100,6 +125,9 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   return (
     <>
       <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()}>
+        <Button variant={showMap ? "default" : "outline"} aria-pressed={showMap} onClick={toggleMap}>
+          <MapIcon /> {showMap ? "Скрыть карту" : "Карта"}
+        </Button>
         <Button asChild variant="outline">
           <Link href="/crm/section/calendar">Прежний экран</Link>
         </Button>
@@ -149,6 +177,29 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
+      {data && showMap ? (
+        <>
+          <div className="bg-muted mb-2 inline-flex rounded-lg p-1" role="group" aria-label="Что показать на карте">
+            {(["period", "day"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mapScope === value}
+                onClick={() => setMapScope(value)}
+                className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", mapScope === value ? "bg-card shadow-xs" : "text-muted-foreground")}
+              >
+                {value === "period" ? (mode === "week" ? "Вся неделя" : "Весь месяц") : dayParts(selectedDay).long}
+              </button>
+            ))}
+          </div>
+          <CalendarMap
+            events={mapScope === "day" ? dayEvents : periodEvents}
+            config={data.map}
+            routeDayLabel={dayParts(selectedDay).long}
+            routeEvents={dayEvents}
+          />
+        </>
+      ) : null}
       {data ? (
         <>
           {/* Days: a strip on a phone and in the month view; the week on a computer is seven columns. */}
@@ -208,9 +259,17 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                 const parts = dayParts(day);
                 return (
                   <section key={day} className={cn("bg-muted/60 min-w-0 rounded-xl p-2", day === today && "ring-primary ring-2")}>
-                    <h2 className="mb-2 flex items-baseline gap-1.5 px-1">
-                      <span className="text-lg font-bold tabular-nums">{parts.day}</span>
-                      <span className="text-muted-foreground text-xs uppercase">{parts.weekday}</span>
+                    <h2 className="mb-2 px-1">
+                      {/* Picking a day here chooses the day for the map and «Маршрут». */}
+                      <button
+                        type="button"
+                        aria-pressed={day === selectedDay}
+                        onClick={() => setSelected(day)}
+                        className={cn("flex items-baseline gap-1.5 rounded-md px-1", day === selectedDay && showMap && "bg-accent")}
+                      >
+                        <span className="text-lg font-bold tabular-nums">{parts.day}</span>
+                        <span className="text-muted-foreground text-xs uppercase">{parts.weekday}</span>
+                      </button>
                     </h2>
                     <DayList events={byDay.get(day) ?? []} empty="—" />
                   </section>

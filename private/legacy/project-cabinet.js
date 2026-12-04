@@ -371,11 +371,18 @@ function projectEditStart(oid) {
   // где видны все услуги, удаление, добавление и вход в каждую услугу для размеров».
   // One place to edit — the working card itself, not a separate window.
   if (!projectEditorCanEdit(o, u)) { alert('Нет прав на редактирование этого проекта.'); return; }
+  // Owner, 2026-12-04 (supersedes 11-22): «нажимаю кнопку „Редактировать“ и редактирую без воронки…
+  // метраж, из которого будет начисляться зарплата, расходные составляющие». One plain card: the
+  // entry card, with nothing sent to the client while it is open.
   closeModal();
   state.projectCabinetBypass = oid;
-  if (state.view !== 'orderDetails' || state.openOrderId !== oid) openOrder(oid);
-  else render();
-  setTimeout(() => document.querySelector('[data-service-row]')?.closest('section,.card,div')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
+  if (state.historyFullCard) delete state.historyFullCard[oid];
+  state.plainEditOrderId = oid;
+  state.view = 'orderDetails';
+  state.openOrderId = oid;
+  const target = `#/order/${oid}/edit`;
+  if (location.hash !== target) location.hash = target; // its hashchange keeps the plain edit open
+  render();
 }
 
 function projectEditRequest(oid) {
