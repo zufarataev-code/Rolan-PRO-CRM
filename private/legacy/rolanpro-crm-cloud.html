@@ -7905,6 +7905,11 @@
   .hist-muted { color: #64748b; font-size: .8rem; align-self: center; }
   .hist-list { display: grid; gap: 2px; padding: 12px; }
   .hist-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 6px 10px; }
+  .emp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .emp-tile { border: 1px solid #e5eeec; background: #fff; padding: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .emp-tile small { color: #5d7672; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .emp-tile b { font-size: 20px; color: #004d4f; }
+  .emp-tile span { font-size: 11px; color: #5d7672; overflow-wrap: anywhere; }
   .client-project-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px; border: 1px solid #e5eeec; background: #fff; text-align: left; font-size: 13px; cursor: pointer; margin-top: 4px; min-height: 40px; align-items: center; }
   .client-project-row:hover { background: #eff8f8; border-color: #9fd3cc; }
   .hist-list-row { display: grid; grid-template-columns: 150px 1fr 120px 90px 28px; gap: 12px; align-items: center; padding: 10px 8px; border-radius: 10px; cursor: pointer; border-top: 1px solid #eef3f2; }
@@ -44395,7 +44400,9 @@ function renderPayroll() {
     const calc = calcUserPayoutForPeriod(u.id, start, end);
     return { user: u, ...calc, total: Math.max(0, calc.total - payrollPaidForPeriod(u.id, start, end)) };
   })
-                       .filter(p => p.total > 0 || p.breakdown.length > 0)
+                       // Owner, 2026-12-03: «чтобы я мог открывать по каждому сотруднику карточку» —
+                       // the owner sees everyone, also with nothing accrued in the period.
+                       .filter(p => viewer?.role === 'owner' || p.total > 0 || p.breakdown.length > 0)
                        .sort((a,b) => b.total - a.total);
   const totalPayroll = payouts.reduce((s,p) => s + p.total, 0);
 
@@ -44442,10 +44449,12 @@ function renderPayroll() {
         </div>
         <div class="flex items-center gap-3">
           <div class="text-2xl font-bold text-emerald-700">${fmtMoney(p.total)}</div>
-          <button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Выплачено</button>
+          ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}')">📊 Карточка</button>` : ''}
+          ${p.total > 0 ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
         </div>
       </div>
-      <table class="w-full text-sm">
+      ${p.breakdown.length ? '' : '<div class="text-sm text-gray-500">За период начислений нет.</div>'}
+      <table class="w-full text-sm" ${p.breakdown.length ? '' : 'hidden'}>
         <thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Дата</th><th class="text-left p-1">Заказ</th><th class="text-left p-1">Описание</th><th class="text-left p-1">Сумма</th><th class="text-left p-1">Статус</th></tr></thead>
         <tbody>
           ${p.breakdown.map(b => `<tr class="border-t ${b.paid?'opacity-50':''}">
