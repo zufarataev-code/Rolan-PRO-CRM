@@ -36,3 +36,13 @@ export function legacyProjectHref(projectId: string) {
 export function legacyProjectEditHref(projectId: string) {
   return `${legacyProjectHref(projectId)}/edit`;
 }
+
+/**
+ * Owner, 2026-12-04: «менеджер не может назначить консультацию — шкала воронки у него не нажимается».
+ * A stage on the project screen opens the working card straight on that stage's window
+ * (консультация, замер, КП…), exactly as a tap on the card's own stage line does.
+ */
+export function legacyProjectStageHref(projectId: string, stageIndex: number) {
+  const index = Number.isInteger(stageIndex) && stageIndex >= 0 ? stageIndex : 0;
+  return `${legacyProjectHref(projectId)}/stage/${index}`;
+}

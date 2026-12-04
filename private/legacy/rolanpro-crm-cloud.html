@@ -20659,6 +20659,11 @@ function parseHash() {
   // entry card — no stages, and nothing goes to the client while it is open.
   const plainEdit = h.match(/^#\/order\/([^/]+)\/edit\/?$/);
   state.plainEditOrderId = plainEdit ? plainEdit[1] : null;
+  // Owner, 2026-12-04: «менеджер не может назначить консультацию — шкала воронки у него не нажимается».
+  // The project screen of the new interface (/crm) opens #/order/<id>/stage/<n>: the working card,
+  // then the window of that stage, exactly as a tap on the card's own stage line.
+  const stageLink = h.match(/^#\/order\/([^/]+)\/stage\/(\d+)\/?$/);
+  state.pendingProjectStage = stageLink ? { orderId: stageLink[1], index: Number(stageLink[2]) } : null;
   const canonicalProject = h.match(/^#\/projects\/([^/]+)$/);
   if (canonicalProject) { state.view = 'canonicalProjects'; state.canonicalProjectId = canonicalProject[1]; }
   else if (/^#\/projects\/?$/.test(h)) { state.view = 'canonicalProjects'; state.canonicalProjectId = null; }
@@ -20865,6 +20870,7 @@ function renderNow() {
   // если разметка та же, DOM не трогаем вообще.
   if (html === __lastRenderedHtml) {
     restoreRenderPositionStable(snapshot);
+    openPendingProjectStage();
     return;
   }
 
@@ -20880,6 +20886,18 @@ function renderNow() {
   __lastRenderedView = state.view;
   attachGlobalListeners();
   restoreRenderPositionStable(snapshot);
+  openPendingProjectStage();
+}
+/** #/order/<id>/stage/<n>: once the card is painted, press its stage button n (same rights as a tap). */
+function openPendingProjectStage() {
+  const pending = state.pendingProjectStage;
+  if (!pending || state.view !== 'orderDetails' || state.openOrderId !== pending.orderId) return;
+  const buttons = document.querySelectorAll('.order-clean-progress--buttons .order-clean-stage-btn');
+  if (!buttons.length) return; // the card is not painted yet (the workspace is still loading)
+  state.pendingProjectStage = null;
+  if (history.replaceState) history.replaceState(null, '', `${location.pathname}${location.search}#/order/${pending.orderId}`);
+  const button = buttons[pending.index];
+  if (button && !button.disabled) setTimeout(() => button.click(), 0);
 }
 
 // ---------- LOGIN VIEW ----------

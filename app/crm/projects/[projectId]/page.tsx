@@ -7,34 +7,46 @@ import { ArrowLeftIcon, CheckIcon, MapPinIcon, PanelRightOpenIcon, PencilIcon, P
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { dateTime, legacyProjectEditHref, legacyProjectHref, money } from "@/features/crm-shell/format";
+import { dateTime, legacyProjectEditHref, legacyProjectHref, legacyProjectStageHref, money } from "@/features/crm-shell/format";
 import type { CrmProjectDetails, CrmProjectPage, CrmStage } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill, RingCard, SectionTitle, UrgencyPill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { saveWorkingFrame, WorkingFrame } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
 
-/** The working card's own stage line: same stages, same order, same hints. */
-function StageLine({ stages }: { stages: CrmStage[] }) {
+/**
+ * The working card's own stage line: same stages, same order, same hints.
+ * Owner, 2026-12-04: «менеджер не может назначить консультацию — шкала воронки у него не нажимается».
+ * Every stage is a button: it opens the working card on that stage's window (консультация, замер, КП…).
+ */
+function StageLine({ stages, onOpen }: { stages: CrmStage[]; onOpen: (index: number) => void }) {
   return (
     <ol className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 xl:grid xl:grid-cols-9 xl:overflow-visible">
       {stages.map((stage, index) => {
         const reached = stage.state === "done" || stage.state === "current";
         return (
-          <li
-            key={`${stage.label}-${index}`}
-            aria-current={stage.state === "current" ? "step" : undefined}
-            className={cn("min-w-28 flex-1 rounded-lg border p-2 xl:min-w-0", stage.state === "current" && "shadow-sm", stage.state === "skipped" && "opacity-55")}
-            style={{ borderColor: reached ? stage.color : undefined, background: stage.state === "current" ? `color-mix(in srgb, ${stage.color} 10%, white)` : undefined }}
-          >
-            <span className="block h-1.5 rounded-full" style={{ background: reached ? stage.color : "var(--muted)" }} />
-            <span className="mt-1.5 flex items-center gap-1 text-xs font-bold">
-              {stage.state === "done" ? <CheckIcon className="size-3 shrink-0" style={{ color: stage.color }} /> : null}
-              <span className="truncate">{stage.label}</span>
-            </span>
-            <span className="block truncate text-[11px] font-semibold" style={{ color: stage.state === "next" ? "var(--muted-foreground)" : stage.color }}>
-              {stage.state === "current" && (!stage.hint || stage.hint === "сейчас") ? "сейчас" : stage.hint === "✓" ? "готово" : stage.hint || " "}
-            </span>
+          <li key={`${stage.label}-${index}`} className="min-w-28 flex-1 xl:min-w-0" data-stage-index={index}>
+            <button
+              type="button"
+              onClick={() => onOpen(index)}
+              aria-current={stage.state === "current" ? "step" : undefined}
+              title={`${stage.label} — открыть`}
+              className={cn(
+                "hover:border-primary/60 focus-visible:ring-ring block w-full cursor-pointer rounded-lg border p-2 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none",
+                stage.state === "current" && "shadow-sm",
+                stage.state === "skipped" && "opacity-55",
+              )}
+              style={{ borderColor: reached ? stage.color : undefined, background: stage.state === "current" ? `color-mix(in srgb, ${stage.color} 10%, white)` : undefined }}
+            >
+              <span className="block h-1.5 rounded-full" style={{ background: reached ? stage.color : "var(--muted)" }} />
+              <span className="mt-1.5 flex items-center gap-1 text-xs font-bold">
+                {stage.state === "done" ? <CheckIcon className="size-3 shrink-0" style={{ color: stage.color }} /> : null}
+                <span className="truncate">{stage.label}</span>
+              </span>
+              <span className="block truncate text-[11px] font-semibold" style={{ color: stage.state === "next" ? "var(--muted-foreground)" : stage.color }}>
+                {stage.state === "current" && (!stage.hint || stage.hint === "сейчас") ? "сейчас" : stage.hint === "✓" ? "готово" : stage.hint || " "}
+              </span>
+            </button>
           </li>
         );
       })}
@@ -163,8 +175,16 @@ export default function CrmProjectPageView({ params }: { params: Promise<{ proje
   const [cardOpen, setCardOpen] = useState(false);
   // Owner, 2026-12-04: «нажимаю „Редактировать“ и редактирую без воронки» — the plain card, no client messages.
   const [editing, setEditing] = useState(false);
+  // A stage tapped on the line above: the card opens on that stage's window.
+  const [stageIndex, setStageIndex] = useState<number | null>(null);
   const openCard = (edit: boolean) => {
     setEditing(edit);
+    setStageIndex(null);
+    setCardOpen(true);
+  };
+  const openStage = (index: number) => {
+    setEditing(false);
+    setStageIndex(index);
     setCardOpen(true);
   };
   const [root, setRoot] = useState<HTMLElement | null>(null);
@@ -216,7 +236,7 @@ export default function CrmProjectPageView({ params }: { params: Promise<{ proje
                 {cardOpen ? (
                   <WorkingFrame
                     ref={card}
-                    src={editing ? legacyProjectEditHref(project.id) : legacyProjectHref(project.id)}
+                    src={editing ? legacyProjectEditHref(project.id) : stageIndex !== null ? legacyProjectStageHref(project.id, stageIndex) : legacyProjectHref(project.id)}
                     title={editing ? "Редактирование проекта" : "Рабочая карточка проекта"}
                   />
                 ) : null}
@@ -255,7 +275,7 @@ export default function CrmProjectPageView({ params }: { params: Promise<{ proje
               <SectionTitle>Этапы проекта</SectionTitle>
             </CardHeader>
             <CardContent className="px-5">
-              <StageLine stages={project.stages} />
+              <StageLine stages={project.stages} onOpen={openStage} />
             </CardContent>
           </Card>
 
