@@ -16,6 +16,7 @@ import {
   MailIcon,
   MapPinIcon,
   PhoneCallIcon,
+  RadarIcon,
   ReceiptTextIcon,
   SettingsIcon,
   StarIcon,
@@ -49,6 +50,10 @@ export const CRM_NAV: CrmNavGroup[] = [
     items: [
       { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
       { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
+      // Owner, 2026-12-03 (call): «ты убрал панель контроля, она исчезла». The control center
+      // (/legacy-crm/control-center: all projects by stage, week installs, who owes, services, agents)
+      // was linked only from the old sidebar, which the single entrance (#663) no longer shows.
+      { title: "Центр управления", href: "/legacy-crm/control-center", icon: RadarIcon, ownerOnly: true },
     ],
   },
   {

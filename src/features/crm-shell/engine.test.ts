@@ -199,3 +199,11 @@ test("every old section in the new menu is one the working CRM agrees to open by
   assert.equal(crmSectionSrc("accounting", "manager"), null);
   assert.equal(crmSectionSrc("anything", "owner"), null);
 });
+
+test("the owner reaches the control center from the new menu; a manager does not see it", () => {
+  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
+  const owner = items("owner").find((item) => item.title === "Центр управления");
+  assert.equal(owner?.href, "/legacy-crm/control-center");
+  assert.ok(!items("manager").some((item) => item.href === "/legacy-crm/control-center"));
+  assert.ok(!CRM_LEGACY_SECTIONS.some((item) => item.key === "control-center"));
+});
