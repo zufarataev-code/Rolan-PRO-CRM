@@ -197,3 +197,20 @@ test("an installer receives the owner's installer rate directory; a surveyor doe
   const surveyor = createFieldWorkspace(payload, [ROLE_CODES.CONSULTANT], ["u_z1"]);
   assert.equal("installerRates" in surveyor.settings, false);
 });
+
+test("an installer's cabinet gets only their own bonuses, and a field save never writes them", () => {
+  const workspace = {
+    users: [{ id: "install", name: "Ренат", role: "installer", payConfig: { type: "per_sqft", guaranteedMonthly: 5000 } }, { id: "other", name: "Other", role: "installer" }],
+    orders: [],
+    payrollBonuses: [
+      { id: "b1", userId: "install", amount: 250, date: "2026-11-20", note: "Malibu", createdBy: "owner" },
+      { id: "b2", userId: "other", amount: 999, date: "2026-11-20" },
+    ],
+  };
+  const field = createFieldWorkspace(workspace, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  assert.deepEqual(field.payrollBonuses, [{ id: "b1", userId: "install", amount: 250, date: "2026-11-20", note: "Malibu" }]);
+  assert.equal(field.users.find((u: any) => u.id === "install").payConfig.guaranteedMonthly, 5000);
+  const merged = mergeFieldWorkspace(workspace, { ...field, payrollBonuses: [{ id: "x", userId: "install", amount: 1e6, date: "2026-11-21" }] }, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  assert.equal(merged.payrollBonuses.length, 2);
+  assert.equal(merged.payrollBonuses[0].id, "b1");
+});

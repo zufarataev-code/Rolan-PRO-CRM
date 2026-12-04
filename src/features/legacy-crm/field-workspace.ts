@@ -363,6 +363,12 @@ export function createFieldWorkspace(
       .filter(linkedRecord)
       .map((record) => redactFinancialData(clone(record))),
     reviews: [],
+    // Owner, 2026-12-03: the owner's bonus is shown in the employee's own cabinet as a separate
+    // line «бонус сверх сделки». Each specialist gets only their own; a field save never writes it.
+    payrollBonuses: (Array.isArray(payload.payrollBonuses) ? payload.payrollBonuses : [])
+      .filter(isObject)
+      .filter((bonus) => identityIds.has(String(bonus.userId || "")))
+      .map((bonus) => ({ id: bonus.id, userId: bonus.userId, amount: Number(bonus.amount) || 0, date: bonus.date, note: bonus.note || "" })),
     settings,
     geocache: clone(payload.geocache || {}),
     schemaVersion: payload.schemaVersion,

@@ -33,6 +33,10 @@
 .remember { display: flex; gap: 6px; align-items: center; font-size: 13px; color: #334155; }
 .income { color: #047857; white-space: nowrap; }
 .expense { color: #b91c1c; white-space: nowrap; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.filters input[type="month"] { min-height: 44px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0 12px; font: inherit; background: #fff; }
+.period { display: flex; gap: 16px; flex-wrap: wrap; background: #f8fafc; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; }
+.amountCol { display: grid; justify-items: end; gap: 2px; }
 @media (max-width: 640px) {
   .totals { grid-template-columns: 1fr; }
   .header h1 { font-size: 24px; }

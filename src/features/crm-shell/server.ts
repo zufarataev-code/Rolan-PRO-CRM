@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
+import { getEnv } from "@/lib/env";
 import { runCrmEngine, type EngineRequest } from "@/features/crm-shell/engine";
 // What this employee may see is decided in one place — the working CRM's state
 // endpoint. The new interface reads through it and never around it.
@@ -50,5 +51,9 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   if (result.error === "no_card") return apiError(409, "no_card", "К вашему входу не привязана карточка сотрудника CRM.");
   if (result.error === "owner_only") return apiError(403, "owner_only", "Этот раздел открыт только владельцу.");
   if (result.error) return apiError(500, String(result.error), "Не удалось посчитать данные.");
+  // The calendar map uses the same browser key the working CRM page already receives.
+  if (model.model === "calendar" && result.map && typeof result.map === "object") {
+    result.map = { ...(result.map as Record<string, unknown>), key: getEnv().googleMapsApiKey };
+  }
   return apiSuccess(result);
 }
