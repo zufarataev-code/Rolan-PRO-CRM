@@ -31,7 +31,7 @@ function muted(order: Record<string, unknown>, plainEditOrderId: string | null =
 test("the new project page has one «Редактировать» that opens the plain card at #/order/<id>/edit", () => {
   assert.equal(legacyProjectEditHref("ord_1"), "/legacy-crm#/order/ord_1/edit");
   assert.match(page, /<PencilIcon \/> Редактировать/);
-  assert.match(page, /src=\{editing \? legacyProjectEditHref\(project\.id\) : legacyProjectHref\(project\.id\)\}/);
+  assert.match(page, /src=\{editing \? legacyProjectEditHref\(project\.id\) : stageIndex !== null \? legacyProjectStageHref\(project\.id, stageIndex\) : legacyProjectHref\(project\.id\)\}/);
   assert.match(page, /клиенту ничего не отправляется/);
 });
 
