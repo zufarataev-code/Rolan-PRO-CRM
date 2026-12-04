@@ -21161,34 +21161,31 @@ function renderAppShell() {
     ['reviews', T('reviews'), '⭐'],
     ...(role === 'owner' ? [['roleTesting', 'Проверка ролей', '👁'], ['settings', T('settings'), '⚙️']] : []),
   ] : (role === 'measurer') ? [
-    ['dashboard', T('dashboard'), '📊'],
-    ['measurements', 'Мои замеры', '📐'],
+    ['dashboard', 'Сегодня', '📊'],
+    ['measurements', 'Замеры', '📐'],
     ['calendar', T('calendar'), '📅'],
-    ['tasks', 'Задачи', '✅'],
+    ['tasks', 'Мои задачи', '✅'],
   ] : (role === 'installer') ? [
-    ['dashboard', T('dashboard'), '🏠'],
+    ['dashboard', 'Сегодня', '🏠'],
     ['workday', 'Рабочий день', '⏱'],
-    ['installations', T('myTasks'), '🔧'],
+    ['installations', 'Работы', '🔧'],
     ['analytics', 'Аналитика', '📈'],
     ['calendar', T('calendar'), '📅'],
-    ['tasks', 'Задачи', '✅'],
+    ['tasks', 'Мои задачи', '✅'],
   ] : [];
 
-  const mobileNavItems = (role === 'manager' || role === 'owner') ? [
-    ['dashboard', 'Обзор', '⌂'],
-    ['orders', 'Продажи', '▣'],
-    ['tasks', 'Задачи', '✓'],
+  // The phone dock is a shortcut to sidebar sections, so it reads the sidebar's own
+  // names: one section, one name on every screen (audit, 2026-11-17).
+  const mobileNavShortcuts = (role === 'manager' || role === 'owner') ? [
+    ['dashboard', '⌂'], ['orders', '▣'], ['tasks', '✓'],
   ] : (role === 'measurer') ? [
-    ['dashboard', 'Сегодня', '⌂'],
-    ['calendar', 'Календарь', '□'],
-    ['tasks', 'Мои задачи', '✓'],
-    ['measurements', 'Замеры', '⌗'],
+    ['dashboard', '⌂'], ['calendar', '□'], ['tasks', '✓'], ['measurements', '⌗'],
   ] : (role === 'installer') ? [
-    ['dashboard', 'Сегодня', '⌂'],
-    ['installations', 'Работы', '▣'],
-    ['workday', 'Рабочий день', '◷'],
-    ['calendar', 'Календарь', '□'],
+    ['dashboard', '⌂'], ['installations', '▣'], ['workday', '◷'], ['calendar', '□'],
   ] : [];
+  const mobileNavItems = mobileNavShortcuts
+    .map(([key, icon]) => [key, navItems.find(([navKey]) => navKey === key)?.[1], icon])
+    .filter(([, label]) => label);
 
   const compactViewport = isCompactViewport();
   const mobileOpen = compactViewport && !!state.mobileSidebarOpen;
@@ -21334,7 +21331,7 @@ function headerTitle() {
     case 'reviews': return T('reviews');
     case 'settings': return T('settings');
     case 'measurements': return T('measurements');
-    case 'installations': return T('installations');
+    case 'installations': return 'Работы';
     case 'notifications': return T('notifications');
     case 'orderDetails': return T('orderDetails');
     default: return T('appName');
@@ -32333,7 +32330,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
 
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Мои задачи' : u?.role === 'measurer' ? 'Мои замеры' : T('orders')}</button>
+      <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button>` : ''}
     </div>
     <div class="order-clean-shell">
@@ -32361,7 +32358,7 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
   const primary = installerOrderPrimaryAction(o);
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Мои задачи</button>
+      <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>
       <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${fmtMoney(orderInstallerPayoutPerPerson(o, u?.id))}</b></span>
     </div>
     <div class="order-clean-shell">
@@ -32412,7 +32409,7 @@ function renderOrderDetails(id) {
       <div class="text-lg font-bold mb-1">Нет доступа к этому заказу</div>
       <div class="text-sm text-gray-500 mb-4">Вы вошли как ${academyEsc(u?.name || 'сотрудник')}. Замерщик видит только те заказы, где он назначен замерщиком.</div>
       <div class="flex gap-2 flex-wrap">
-        <button class="btn-primary" onclick="state.view='measurements'; if(history.replaceState) history.replaceState(null,'',location.pathname+location.search); render();">📐 Мои задачи</button>
+        <button class="btn-primary" onclick="state.view='measurements'; if(history.replaceState) history.replaceState(null,'',location.pathname+location.search); render();">📐 Замеры</button>
         <button class="btn-ghost" onclick="logout()">Войти другим сотрудником</button>
       </div>
     </div>`;
