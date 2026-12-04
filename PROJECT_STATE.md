@@ -46,6 +46,16 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - `src/features/crm-shell/nav.ts`: «Главное» → «Центр управления» (только владелец). Кнопка «← В CRM» на странице ведёт в `/crm`, «все в CRM» — в `/crm/projects`.
 - Branch `claude/project-thread-wn34t9` (PR 670, вместе с «Почтой» и картой). Тест в `engine.test.ts`; crm-shell + gmail 37 pass, control-center 30 pass, `tsc` чисто. На живой CRM не проверено.
 
+## 2026-12-02 — #578 шаг 5: экран «Сотрудники» на новом шаблоне (Claude)
+
+- Owner: «Да всю СРМ» (#578), по экрану за PR: Клиенты (#606) → Задачи (#609) → Склад (#618, слит 2026-12-02) → Сотрудники → Услуги и цены.
+- Branch `claude/project-thread-6klayb`, restarted from `origin/main` `c120ed8` after #618 merged.
+- `/crm/team` (пункт меню «Сотрудники» вместо «Команда»): модель `crmShellTeam` в `private/legacy/crm-shell-models.js` читает людей функциями рабочей «Команды» (`usersByRole`, `teamRoleName`, `teamIsSeniorInstaller`): по ролям владелец / менеджеры / замерщики / монтажники, старший монтажник первым, телефон (tel:), проекты в работе (тот же счёт, что в карточке), оплата словами, Telegram. Архивные не показываются. Фото — только картинка (data:image или https), иначе инициал. ПИН и пароли с сервера не уходят.
+- Только владелец: модель отвечает `owner_only` → API 403; прежний экран `/crm/section/team` тоже только владельцу (`KEPT_OWNER_ONLY`). Добавить, изменить, фото, зарплата, доступ, удаление — на прежнем экране.
+- Codex (PR #666): у монтажника сдельно `ratePerSqft` = 0 (платят ставки услуг) — карточка пишет «сдельно по услугам», у старшего «+N%» (`seniorInstallerBonusPct`); `/legacy-crm#/section/team` и `#/section/inventory` открывают `/crm/team` и `/crm/inventory` (`REDRAWN` в `single-entry.ts`).
+- Проверки: `engine.test.ts` +1, `manager-limited-access.test.ts` обновлён, `npx tsc --noEmit` чисто, `npm test` 1538/1538; e2e открывает `/crm/team` на телефоне. На живой CRM не проверено.
+- Next: «Услуги и цены».
+
 ## 2026-11-28 — «Почта» в меню нового интерфейса и Google-карта в новом «Календаре» (Claude)
 
 - Owner, 2026-11-28 12:19 (голосом): «у нас была интегрирована Google карта и Google почта в CRM — куда это делось?»

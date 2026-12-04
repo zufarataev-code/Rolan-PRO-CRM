@@ -158,6 +158,7 @@ export type EngineRequest =
   | { model: "clients" }
   | { model: "tasks" }
   | { model: "inventory" }
+  | { model: "team" }
   | { model: "calendar"; from: string; to: string }
   | { model: "project"; projectId: string };
 

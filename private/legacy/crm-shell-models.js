@@ -395,6 +395,63 @@ function crmShellTasks(user) {
   return { user: crmShellUser(user), open, done, doneTotal: all.filter(t => t && t.status === 'done').length };
 }
 
+/** Сотрудники: the working «Команда» section (renderTeam), owner only, read with its own helpers. */
+function crmShellTeam(user) {
+  if (user.role !== 'owner') return { error: 'owner_only' };
+  const text = value => String(value || '').trim();
+  const num = value => Number(value) || 0;
+  const usd = value => `$${Math.round(num(value) * 100) / 100}`;
+  const orders = Array.isArray(db.orders) ? db.orders : [];
+  const closed = ['completed', 'review_received'];
+  // The same count as the working card: what each person has in work right now.
+  const activeFor = (role, id) => orders.filter(o => {
+    if (!o) return false;
+    if (role === 'owner') return !closed.includes(o.status);
+    if (role === 'manager') return o.managerId === id && !closed.includes(o.status);
+    if (role === 'measurer') return o.measurerId === id && ['measurement_scheduled', 'measurement_done'].includes(o.status);
+    return (o.installerIds || []).includes(id) && !closed.includes(o.status);
+  }).length;
+  const seniorBonus = num(db.settings && db.settings.seniorInstallerBonusPct != null ? db.settings.seniorInstallerBonusPct : 10);
+  const pay = (pc, u) => {
+    if (!pc || !pc.type) return '';
+    if (pc.type === 'commission') return `${num(pc.commissionPct)}% от выручки`;
+    // Piecework is paid by each service's own rate (saveUserPayConfig keeps the personal rate at 0),
+    // so the card names that rule instead of a personal $/sqft.
+    if (pc.type === 'per_sqft') return teamIsSeniorInstaller(u) ? `сдельно по услугам, +${seniorBonus}%` : 'сдельно по услугам';
+    if (pc.type === 'fixed_per_job') return `${usd(pc.fixedPerJob)}/заказ`;
+    if (pc.type === 'salary') return `${usd(Math.round(num(pc.monthlySalary) || num(pc.weeklySalary) * 4.33))}/мес`;
+    if (pc.type === 'hourly') return `${usd(pc.hourlyRate)}/час`;
+    if (pc.type === 'none') return 'не оплачивается';
+    return '';
+  };
+  // A photo is shown only when it is an image the page can draw as is; anything else falls back to the initial.
+  const photo = value => {
+    const src = text(value);
+    return /^(data:image\/(png|jpe?g|webp|gif);base64,|https:\/\/|\/(?!\/))/i.test(src) && src.length <= 400000 ? src : '';
+  };
+  const groups = [
+    { role: 'owner', title: 'Владелец' },
+    { role: 'manager', title: 'Менеджеры' },
+    { role: 'measurer', title: 'Замерщики' },
+    { role: 'installer', title: 'Монтажники' },
+  ].map(group => ({
+    ...group,
+    people: usersByRole(group.role).map(u => ({
+      id: String(u.id),
+      name: text(u.name) || 'Сотрудник',
+      roleLabel: text(teamRoleName(u)),
+      senior: teamIsSeniorInstaller(u),
+      phone: text(u.phone),
+      photo: photo(u.photo),
+      activeProjects: activeFor(group.role, u.id),
+      pay: pay(u.payConfig, u),
+      telegram: !!u.telegramChatId,
+      me: u.id === user.id,
+    })).sort((a, b) => (b.senior - a.senior) || a.name.localeCompare(b.name, 'ru')),
+  }));
+  return { user: crmShellUser(user), total: groups.reduce((sum, group) => sum + group.people.length, 0), groups };
+}
+
 function crmShellRun(input) {
   const { payload, viewer, request, consultations } = JSON.parse(input);
   // Reading only: nothing computed here is ever written back.
@@ -416,5 +473,6 @@ function crmShellRun(input) {
   if (request.model === 'clients') return JSON.stringify(crmShellClients(user));
   if (request.model === 'tasks') return JSON.stringify(crmShellTasks(user));
   if (request.model === 'inventory') return JSON.stringify(crmShellInventory(user));
+  if (request.model === 'team') return JSON.stringify(crmShellTeam(user));
   return JSON.stringify({ error: 'unknown_model' });
 }
