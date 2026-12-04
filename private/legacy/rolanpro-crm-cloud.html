@@ -7905,6 +7905,11 @@
   .hist-muted { color: #64748b; font-size: .8rem; align-self: center; }
   .hist-list { display: grid; gap: 2px; padding: 12px; }
   .hist-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 6px 10px; }
+  .hist-cost { border: 1px solid #e5eeec; background: #fff; }
+  .hist-cost > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; border-top: 1px solid #eef3f2; font-size: 14px; }
+  .hist-cost > div:first-child { border-top: 0; }
+  .hist-cost .sum { font-weight: 700; background: #eff8f8; }
+  .hist-cost .neg b { color: #b3261e; }
   .emp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-bottom: 8px; }
   .emp-tile { border: 1px solid #e5eeec; background: #fff; padding: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .emp-tile small { color: #5d7672; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
@@ -9338,6 +9343,8 @@ const CORE_FILM_BRANDS = [
   { key: 'rolanpro', label: 'Rolan PRO', test: /rolan\s*pro|magnitronic/i },
   { key: 'johnson', label: 'Johnson', test: /johnson/i },
   { key: 'madico', label: 'Madico', test: /madico/i },
+  // Owner, 2026-12-03: «мы пользуемся Джонсон, и Нексфил, и Мадико».
+  { key: 'nexfil', label: 'Nexfil', test: /nexfil/i },
 ];
 /**
  * One manufacturer key per film: «Rolan PRO MS» and «Magnitronic» are Rolan PRO,
@@ -10091,6 +10098,17 @@ function migrateSchema() {
   if (!db._filmBrandCleanup20261113) {
     const cleanup = archiveNonCoreFilmBrands(db);
     db._filmBrandCleanup20261113 = { at: new Date().toISOString(), archived: cleanup.archived, kept: cleanup.kept };
+  }
+  // Owner, 2026-12-03: Nexfil is in work again. Its films were hidden on 2026-11-13 with every
+  // other manufacturer; they come back once, the films the owner archived himself stay archived.
+  if (!db._nexfilCoreBrand20261203) {
+    let restored = 0;
+    (s.catalog || []).forEach(item => {
+      if (!item?.archived || item.archiveReason !== FILM_BRAND_ARCHIVE_REASON || filmBrandKey(item) !== 'nexfil') return;
+      item.archived = false; delete item.archiveReason; delete item.archivedAt;
+      restored++;
+    });
+    db._nexfilCoreBrand20261203 = { at: new Date().toISOString(), restored };
   }
   // Owner, 2026-11-28: the Rolan PRO catalog is the approved list and nothing else.
   if (!db._rolanProApprovedCatalog20261128) {
