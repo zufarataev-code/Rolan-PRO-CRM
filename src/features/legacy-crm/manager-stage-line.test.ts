@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 
-import { legacyProjectStageHref } from "../crm-shell/format.ts";
+import { legacyProjectStageHref } from "@/features/crm-shell/format";
 
 // Owner, 2026-12-04 (голосом): «менеджер при создании заказа не может назначить консультацию.
 // Сверху, где у нас есть шкала воронки — у меня они нажимаются, а у менеджера не нажимаются…
