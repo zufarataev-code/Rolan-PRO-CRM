@@ -16,12 +16,29 @@ type Connection = { connectionId: string; institution: string; status: string; e
 type Transaction = {
   transactionId: string; accountId: string; date: string; name: string; merchant: string | null; amount: number;
   pending: boolean; category: string | null; reviewStatus: string; note: string | null;
+  /** What the account held right after this operation; only in one account's chronology. */
+  balanceAfter: number | null;
+};
+type Period = {
+  accountId: string | null; month: string | null; direction: "in" | "out" | null;
+  incoming: number; incomingCount: number; outgoing: number; outgoingCount: number;
 };
 type Overview = {
   settings: { configured: boolean; environment: "sandbox" | "production"; clientIdHint: string | null };
   connections: Connection[]; accounts: Account[]; totals: { cash: number; cardDebt: number };
-  reviewCount: number; hasMore: boolean; categories: Category[]; transactions: Transaction[];
+  reviewCount: number; hasMore: boolean; categories: Category[]; transactions: Transaction[]; period: Period;
 };
+type Filters = { account: string; direction: "" | "in" | "out"; month: string };
+
+/** The chronology filters as overview query parameters (empty ones left out). */
+function filterQuery(filters: Filters) {
+  return `${filters.account ? `&account=${encodeURIComponent(filters.account)}` : ""}${filters.direction ? `&direction=${filters.direction}` : ""}${filters.month ? `&month=${filters.month}` : ""}`;
+}
+
+function monthLabel(month: string) {
+  const [year, index] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, index - 1, 1)).toLocaleDateString("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
+}
 
 const PAGE_SIZE = 200;
 
@@ -98,7 +115,13 @@ function closePanel() {
   if (window.top && window.top !== window) {
     window.top.postMessage({ type: "rolanpro-bank-close" }, window.location.origin);
   } else {
-    window.location.href = "/legacy-crm";
+    // Opened from the new interface's menu («Деньги → Счета и карты»): back to it.
+    let fromCrm = false;
+    try {
+      const referrer = document.referrer ? new URL(document.referrer) : null;
+      fromCrm = Boolean(referrer && referrer.origin === window.location.origin && referrer.pathname.startsWith("/crm"));
+    } catch { /* no usable referrer */ }
+    window.location.href = fromCrm ? "/crm" : "/legacy-crm";
   }
 }
 
@@ -165,26 +188,28 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
   const [tab, setTab] = useState<"review" | "all">("review");
   const [remember, setRemember] = useState<Record<string, boolean>>({});
   const [editingKeys, setEditingKeys] = useState(false);
+  // Owner, 2026-12-04: «хронологию платежей по этим двум счетам» — one account, money in or out, one month.
+  const [filters, setFilters] = useState<Filters>({ account: "", direction: "", month: "" });
 
   // The «Разобрать» tab asks the server for unreviewed operations only, page by page,
   // so every operation counted in «Разобрать» can be reached. `count` keeps the rows already shown.
   const load = useCallback(async (count = PAGE_SIZE) => {
     try {
       const review = tab === "review" ? "1" : "0";
-      setOverview(await api<Overview>(`/api/v1/finance/bank/overview?review=${review}&limit=${Math.max(PAGE_SIZE, count)}`));
+      setOverview(await api<Overview>(`/api/v1/finance/bank/overview?review=${review}&limit=${Math.max(PAGE_SIZE, count)}${filterQuery(filters)}`));
     } catch (cause) {
       setNotice({ tone: "error", text: cause instanceof Error ? cause.message : "Не удалось загрузить." });
     } finally {
       setLoading(false);
     }
-  }, [tab]);
+  }, [tab, filters]);
 
   async function loadMore() {
     if (!overview) return;
     setBusy("more");
     try {
       const review = tab === "review" ? "1" : "0";
-      const next = await api<Overview>(`/api/v1/finance/bank/overview?review=${review}&limit=${PAGE_SIZE}&offset=${overview.transactions.length}`);
+      const next = await api<Overview>(`/api/v1/finance/bank/overview?review=${review}&limit=${PAGE_SIZE}&offset=${overview.transactions.length}${filterQuery(filters)}`);
       setOverview({ ...next, transactions: [...overview.transactions, ...next.transactions] });
     } catch (cause) {
       setNotice({ tone: "error", text: cause instanceof Error ? cause.message : "Не удалось загрузить." });
@@ -380,7 +405,28 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
               <button className={tab === "review" ? styles.tabActive : styles.tab} onClick={() => setTab("review")}>Разобрать ({overview.reviewCount})</button>
               <button className={tab === "all" ? styles.tabActive : styles.tab} onClick={() => setTab("all")}>Все операции</button>
             </div>
-            {shown.length === 0 ? <p className={styles.muted}>{tab === "review" ? "Всё разобрано." : "Операций пока нет."}</p> : null}
+            <div className={styles.filters} aria-label="Счёт">
+              <button className={!filters.account ? styles.tabActive : styles.tab} onClick={() => setFilters({ ...filters, account: "" })}>Все счета</button>
+              {overview.accounts.map((account) => (
+                <button key={account.accountId} className={filters.account === account.accountId ? styles.tabActive : styles.tab} onClick={() => setFilters({ ...filters, account: account.accountId })}>
+                  {account.institution} · {account.name}{account.mask ? ` ••${account.mask}` : ""}
+                </button>
+              ))}
+            </div>
+            <div className={styles.filters}>
+              <button className={!filters.direction ? styles.tabActive : styles.tab} onClick={() => setFilters({ ...filters, direction: "" })}>Приход и расход</button>
+              <button className={filters.direction === "in" ? styles.tabActive : styles.tab} onClick={() => setFilters({ ...filters, direction: "in" })}>Только приход</button>
+              <button className={filters.direction === "out" ? styles.tabActive : styles.tab} onClick={() => setFilters({ ...filters, direction: "out" })}>Только расход</button>
+              <input type="month" aria-label="Месяц" value={filters.month} onChange={(event) => setFilters({ ...filters, month: event.target.value })} />
+              {filters.month ? <button className={styles.secondary} onClick={() => setFilters({ ...filters, month: "" })}>Все месяцы</button> : null}
+            </div>
+            <div className={styles.period} role="status">
+              <span>{filters.month ? monthLabel(filters.month) : "За всё время"}:</span>
+              <strong className={styles.income}>Пришло {money(overview.period.incoming)} ({overview.period.incomingCount})</strong>
+              <strong className={styles.expense}>Ушло {money(overview.period.outgoing)} ({overview.period.outgoingCount})</strong>
+              {filters.account ? null : <span className={styles.muted}>Переводы между своими счетами считаются и там, и там — выберите счёт.</span>}
+            </div>
+            {shown.length === 0 ? <p className={styles.muted}>{tab === "review" ? "Всё разобрано." : filters.account || filters.direction || filters.month ? "По этому выбору операций нет." : "Операций пока нет."}</p> : null}
             <ul className={styles.list}>
               {shown.map((tx) => {
                 const account = accountsById.get(tx.accountId);
@@ -392,7 +438,10 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
                         <strong>{tx.merchant || tx.name}</strong>
                         <div className={styles.muted}>{tx.date} · {account ? `${account.name}${account.mask ? ` ••${account.mask}` : ""}` : ""}{tx.pending ? " · в обработке" : ""}</div>
                       </div>
-                      <strong className={incoming ? styles.income : styles.expense}>{incoming ? "+" : "−"}{money(Math.abs(tx.amount))}</strong>
+                      <div className={styles.amountCol}>
+                        <strong className={incoming ? styles.income : styles.expense}>{incoming ? "+" : "−"}{money(Math.abs(tx.amount))}</strong>
+                        {tx.balanceAfter !== null ? <span className={styles.muted}>{account?.type === "credit" ? "долг" : "остаток"} {money(tx.balanceAfter)}</span> : null}
+                      </div>
                     </div>
                     <div className={styles.txControls}>
                       <select

@@ -163,7 +163,7 @@ export default async function ControlCenterPage() {
               Проверено {checkedAt.toLocaleTimeString("ru-RU", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit" })} (Лос-Анджелес) · обновляется каждую минуту
             </div>
           </div>
-          <a className="cc-back" href="/legacy-crm">← В CRM</a>
+          <a className="cc-back" href="/crm">← В CRM</a>
         </div>
 
         {ops ? (
@@ -210,7 +210,7 @@ export default async function ControlCenterPage() {
                     ))}
                     {stage.count > stage.cards.length && (
                       <p className="cc-more">
-                        и ещё {stage.count - stage.cards.length} — <a href="/legacy-crm">все в CRM</a>
+                        и ещё {stage.count - stage.cards.length} — <a href="/crm/projects">все в CRM</a>
                       </p>
                     )}
                     {stage.count === 0 && <p className="cc-more">Пусто</p>}

@@ -12,9 +12,12 @@ import {
   HandCoinsIcon,
   InboxIcon,
   KanbanSquareIcon,
+  LandmarkIcon,
   LayoutDashboardIcon,
+  MailIcon,
   MapPinIcon,
   PhoneCallIcon,
+  RadarIcon,
   ReceiptTextIcon,
   SettingsIcon,
   StarIcon,
@@ -48,6 +51,10 @@ export const CRM_NAV: CrmNavGroup[] = [
     items: [
       { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
       { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
+      // Owner, 2026-12-03 (call): «ты убрал панель контроля, она исчезла». The control center
+      // (/legacy-crm/control-center: all projects by stage, week installs, who owes, services, agents)
+      // was linked only from the old sidebar, which the single entrance (#663) no longer shows.
+      { title: "Центр управления", href: "/legacy-crm/control-center", icon: RadarIcon, ownerOnly: true },
     ],
   },
   {
@@ -57,6 +64,8 @@ export const CRM_NAV: CrmNavGroup[] = [
       section("Холодные звонки", "coldcalls", PhoneCallIcon),
       section("КП", "proposals", FileTextIcon),
       { title: "Клиенты", href: "/crm/clients", icon: UsersIcon },
+      // Рабочая почта info@rolan-pro.com (Gmail), подключённая к CRM: свой полноэкранный экран /mail.
+      { title: "Почта", href: "/mail", icon: MailIcon },
       section("Выполненные проекты", "quickEntry", ZapIcon),
     ],
   },
@@ -66,7 +75,7 @@ export const CRM_NAV: CrmNavGroup[] = [
       { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
       { title: "Задачи", href: "/crm/tasks", icon: CheckSquareIcon },
       section("Монтажники сейчас", "installerOps", MapPinIcon),
-      section("Склад", "inventory", BoxesIcon),
+      { title: "Склад", href: "/crm/inventory", icon: BoxesIcon },
     ],
   },
   {
@@ -76,6 +85,8 @@ export const CRM_NAV: CrmNavGroup[] = [
       section("Ставки и расходы", "ratesCosts", ReceiptTextIcon, true),
       section("Ожидают оплаты", "paymentsdue", HandCoinsIcon, true),
       section("Деньги", "accounting", CircleDollarSignIcon, true),
+      // Owner, 2026-12-04: «хронологию платежей по этим двум счетам» (BMO, Chase) — the Plaid page, owner only.
+      { title: "Счета и карты", href: "/legacy-crm/bank", icon: LandmarkIcon, ownerOnly: true },
       section("Зарплата", "payroll", BanknoteIcon),
       section("Отчёты", "reports", BarChart3Icon),
     ],
@@ -95,7 +106,7 @@ export const CRM_NAV: CrmNavGroup[] = [
 const ALL_ITEMS = CRM_NAV.flatMap((group) => group.items);
 
 /** Working screens that stay reachable by address after their section was redrawn. */
-const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи" };
+const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад" };
 
 /** Sections the new interface asks the working CRM to open by #/section/<key>, and who may open them. */
 export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section), ...Object.keys(KEPT).map((key) => ({ section: key, ownerOnly: false }))]

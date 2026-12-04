@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 import { composeEngineSource, resolveTimeZone, runCrmEngine } from "./engine";
 import { CRM_LEGACY_SECTIONS, crmNavFor, crmSectionSrc } from "./nav";
-import type { CrmCalendar, CrmClients, CrmTasks, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
+import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
 const source = composeEngineSource();
 const script = new vm.Script(source);
@@ -79,6 +79,26 @@ test("the calendar is the working calendar's events, with consultations booked f
   assert.deepEqual([wide.from, wide.to], ["2026-01-01", "2026-01-07"], "a range longer than two months is cut to a week");
 });
 
+test("calendar events carry the coordinates the working map already found, and the map starts at the CRM's own center", () => {
+  const consultation = {
+    consultation_id: "c-78", status: "scheduled", scheduled_start_at: "2026-04-26T20:00:00Z", scheduled_end_at: "2026-04-26T21:00:00Z",
+    location_address: "Glendale, CA, 5 Lead St", lead: { lead_id: "l-10", name: "Lead Ten", lead_code: "L-10" }, client: null,
+    assigned_manager: null, assigned_consultant: null, manager_notes: "",
+  };
+  const settings = (payload.settings ?? {}) as Record<string, unknown>;
+  const withGeo = {
+    ...payload,
+    geocache: { "glendale, ca, 5 lead st": { lat: 34.1425, lon: -118.255 }, "nowhere": { notFound: true } },
+    settings: { ...settings, defaultMapCenter: { lat: 34.15, lon: -118.8, zoom: 12 }, officeAddress: "Westlake Village, CA" },
+  };
+  const result = runCrmEngine<CrmCalendar>(withGeo, owner, { model: "calendar", from: "2026-04-20", to: "2026-04-26" }, script, { consultations: [consultation] });
+  const booked = result.events.find((event) => event.client === "Lead Ten");
+  assert.deepEqual([booked?.lat, booked?.lon], [34.1425, -118.255]);
+  const other = result.events.find((event) => event.client !== "Lead Ten" && event.address !== "Glendale, CA, 5 Lead St");
+  if (other) assert.deepEqual([other.lat, other.lon], [null, null], "an address the map never found has no point yet");
+  assert.deepEqual(result.map, { lat: 34.15, lon: -118.8, zoom: 12, office: "Westlake Village, CA" });
+});
+
 test("clients are the working «Клиенты» list: own projects, money and addresses; a manager sees only clients of their projects", () => {
   const all = runCrmEngine<CrmClients>(payload, owner, { model: "clients" }, script);
   assert.deepEqual(all.counts, { all: 4, b2c: 2, b2b: 2, regular: 0 });
@@ -114,6 +134,40 @@ test("tasks are the working «Задачи» list: open by due day in the viewer
   assert.deepEqual([tasks.done.map((task) => task.id), tasks.doneTotal], [["t4"], 1]);
 });
 
+test("the warehouse is the working «Склад» overview: stock value, what to buy, purchases in work, film by model", () => {
+  const [low, full] = (payload.settings as { catalog: Array<{ id: string }> }).catalog;
+  const stocked = {
+    ...payload,
+    inventory: [
+      { id: "r1", catalogId: low.id, widthMm: 1524, originalLengthM: 30, remainingLengthM: 3, costTotal: 600 },
+      { id: "r2", catalogId: full.id, widthMm: 1524, originalLengthM: 30, remainingLengthM: 30, costTotal: 900 },
+    ],
+    supplies: [
+      { id: "s1", name: "Ракель", unit: "pcs", qty: 0, minQty: 2, maxQty: 6, costPerUnit: 8, vendorId: "v_3m", location: "Warehouse" },
+      { id: "s2", name: "Нож", unit: "pcs", qty: 10, minQty: 2, costPerUnit: 3 },
+    ],
+    purchaseRequests: [
+      { id: "p1", number: "PUR-2026-0001", kind: "film", itemId: low.id, itemNameSnapshot: "Madico Sunscape Select 5", qty: 5, unit: "м", orderId: "o1", responsibleId: "u_m1", status: "requested", createdAt: "2026-11-20T10:00:00.000Z" },
+      { id: "p2", number: "PUR-2026-0002", kind: "supply", itemId: "s2", qty: 4, unit: "шт", status: "received", createdAt: "2026-11-21T10:00:00.000Z" },
+    ],
+    tools: [{ id: "t1", name: "Термофен", invNumber: "7", condition: "repair", holderId: "u_m1" }, { id: "t2", name: "Ракель", invNumber: "8", condition: "worn", holderId: "u_m1" }, { id: "t3", name: "Нож", invNumber: "9", condition: "good", holderId: "u_m1" }],
+    inventoryMovements: [{ id: "m1", at: "2026-11-22T18:00:00.000Z", kind: "film", itemName: "Madico Sunscape Select 5", direction: "issue", qty: 2.5, unit: "м", orderId: "o1", createdBy: "u_m1" }],
+  };
+  const stock = runCrmEngine<CrmInventory>(stocked, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "inventory" }, script);
+  // The working CRM drafts a reorder for the short supply with a vendor on its own, so two purchases are in work.
+  assert.deepEqual(stock.kpi, { stockValue: 990, needs: 2, out: 1, active: 2 }, "film left at its lot price plus supplies at unit cost");
+  assert.deepEqual(stock.needs.map((need) => [need.id, need.qty, need.critical]), [[`film:${low.id}`, 3, false], ["supply:s1", 0, true]]);
+  assert.deepEqual([stock.needs[1]?.vendor, stock.needs[1]?.draft], ["3M", stock.active[0]?.number], "the supply names its vendor and its auto draft");
+  assert.deepEqual(stock.active.map((row) => [row.status, row.project?.id ?? null]), [["draft", null], ["requested", "o1"]], "newest first");
+  assert.ok(stock.active[1]?.responsible);
+  assert.equal(stock.purchasesTotal, 3);
+  assert.deepEqual(stock.film.map((film) => [film.id, film.rolls, film.lengthM, film.sqft, film.status]), [[low.id, 1, 3, 49, "reorder"], [full.id, 1, 30, 492, "ok"]]);
+  assert.deepEqual(stock.supplies.map((supply) => [supply.id, supply.status]), [["s1", "critical"], ["s2", "ok"]], "short supplies first");
+  assert.deepEqual(stock.tools.map((tool) => [tool.id, tool.condition, tool.problem, tool.tone]), [["t1", "В ремонте", true, "danger"], ["t2", "Изношен", true, "warn"], ["t3", "Рабочий", false, "ok"]], "a worn tool is not shown as healthy");
+  assert.equal(stock.movements[0]?.project?.open, true, "the manager sees their own project, so its card is linked");
+  assert.deepEqual([stock.movements[0]?.receipt, stock.movements[0]?.qty, stock.movements[0]?.project?.id], [false, 2.5, "o1"]);
+});
+
 test("no CRM card of an office role — no data", () => {
   assert.deepEqual(runCrmEngine(payload, { legacyUserIds: [], role: "owner" }, { model: "overview" }, script), { error: "no_card" });
   assert.deepEqual(runCrmEngine(payload, { legacyUserIds: ["u_i1", "u_z1"], role: "manager" }, { model: "projects" }, script), { error: "no_card" });
@@ -144,4 +198,18 @@ test("every old section in the new menu is one the working CRM agrees to open by
   assert.equal(crmSectionSrc("installerOps", "owner")?.src, "/legacy-crm#/installer-operations");
   assert.equal(crmSectionSrc("accounting", "manager"), null);
   assert.equal(crmSectionSrc("anything", "owner"), null);
+});
+
+test("the owner reaches the control center from the new menu; a manager does not see it", () => {
+  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
+  const owner = items("owner").find((item) => item.title === "Центр управления");
+  assert.equal(owner?.href, "/legacy-crm/control-center");
+  assert.ok(!items("manager").some((item) => item.href === "/legacy-crm/control-center"));
+  assert.ok(!CRM_LEGACY_SECTIONS.some((item) => item.key === "control-center"));
+});
+
+test("the owner opens «Счета и карты» (BMO, Chase) from the new menu; a manager does not see it", () => {
+  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
+  assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/legacy-crm/bank");
+  assert.ok(!items("manager").some((item) => item.href === "/legacy-crm/bank"));
 });

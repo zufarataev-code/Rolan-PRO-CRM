@@ -78,8 +78,9 @@ test("a manager cannot edit a closed project without the owner's approval", () =
   assert.equal(sandbox("manager", open).projectEditorCanEdit(open), true);
 });
 
-test("the edit button opens the working card itself; the editor window's cashier still returns to it", () => {
-  assert.match(cabinet, /function projectEditStart\(oid\) \{[\s\S]*?state\.projectCabinetBypass = oid;[\s\S]*?openOrder\(oid\)/);
+// Owner, 2026-12-04 supersedes 11-22: the edit button opens the plain entry card (#/order/<id>/edit), no funnel.
+test("the edit button opens the plain entry card; the editor window's cashier still returns to it", () => {
+  assert.match(cabinet, /function projectEditStart\(oid\) \{[\s\S]*?state\.plainEditOrderId = oid;[\s\S]*?#\/order\/\$\{oid\}\/edit/);
   assert.doesNotMatch(cabinet, /function projectEditStart\(oid\) \{[^}]*openProjectEditor\(oid\);\s*\}/);
   assert.match(cabinet, /openServiceCashier\('\$\{oid\}','editor'\)/);
   assert.match(html, /\['estimate', 'intake', 'direction', 'editor'\]\.includes\(returnTo\)/);
