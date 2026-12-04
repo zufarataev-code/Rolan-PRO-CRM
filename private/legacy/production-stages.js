@@ -4121,6 +4121,96 @@ function historyTakeOutOfFunnel(oid) {
   if (state.historyFullCard) delete state.historyFullCard[oid];
   save(); render();
 }
+// ---------- «ГОТОВО» СПИСЫВАЕТ ПЛЁНКУ (Owner, 2026-12-04) ----------
+// «Я жму готово — карточка должна сразу учитывать все параметры расхода: расходники, расход
+// материала, зарплата монтажника, зарплата менеджера… Если этой плёнки нету на складе, должно в склад
+// приходить информация, чтобы я это приход делал… исходя даты монтажа».
+// Pay is already counted from the closed project (calcUserPayoutForPeriod). Here the film of each
+// service is written off the warehouse, dated by the installation; what the warehouse lacks becomes a
+// purchase draft for this project, and is written off when that purchase is received.
+function historyTakeFilmFromRolls(o, catId, sqftNeeded, at, reason) {
+  const catalog = getCatalogItem(catId);
+  const catalogCost = Number(catalog?.costPerSqft) || 0;
+  const log = [];
+  let remaining = Math.max(0, Number(sqftNeeded) || 0);
+  const rolls = inventoryByCatalogId(catId).filter(roll => Number(roll.remainingLengthM) > 0 && Number(roll.widthMm) > 0)
+    .sort((a, b) => String(a.dateReceived || '').localeCompare(String(b.dateReceived || '')) || String(a.id).localeCompare(String(b.id)));
+  for (const roll of rolls) {
+    if (remaining <= 0.01) break;
+    const sqftPerM = mm2_to_sqft(Number(roll.widthMm) * 1000);
+    if (!(sqftPerM > 0)) continue;
+    const takeM = Math.min(Number(roll.remainingLengthM), remaining / sqftPerM);
+    if (!(takeM > 0)) continue;
+    const originalM = Number(roll.originalLengthM) || 0;
+    const lotCost = Number(roll.costTotal) || 0;
+    const materialCost = originalM > 0 && lotCost > 0 ? takeM * lotCost / originalM : takeM * sqftPerM * catalogCost;
+    const entry = { catId, rollId: roll.id, widthMm: Number(roll.widthMm), lengthM: Number(takeM.toFixed(3)), materialCost };
+    roll.remainingLengthM = Number((Number(roll.remainingLengthM) - takeM).toFixed(6));
+    roll._consumed = roll._consumed || [];
+    roll._consumed.push({ orderId: o.id, ...entry, at });
+    recordInventoryMovement({ at, kind: 'film', itemId: roll.id, itemName: catalogLabel(catalog), direction: 'issue', qty: entry.lengthM, unit: 'м', orderId: o.id, materialCost, reason });
+    log.push(entry);
+    remaining -= takeM * sqftPerM;
+  }
+  return { log, remaining: remaining > 0.5 ? remaining : 0, catalogCost };
+}
+/** Actual cost of what was written off, plus the purchase price of what still waits for a receipt. */
+function historyFilmMaterialCost(o) {
+  const issued = (o._inventoryLog || []).reduce((sum, entry) => sum + (Number(entry.materialCost) || 0), 0);
+  const waiting = (o._historyFilmShortages || []).filter(item => !item.issuedAt).reduce((sum, item) => sum + (Number(item.sqft) || 0) * (Number(getCatalogItem(item.catId)?.costPerSqft) || 0), 0);
+  return issued + waiting;
+}
+function historyIssueFilm(o, endDate) {
+  // Once per project: a project that already took its film (the funnel's own write-off) is left alone.
+  if (!o || o._inventoryDeducted || o._historyFilmIssuedAt) return null;
+  const date = historyDateValue(endDate) || new Date().toISOString().slice(0, 10);
+  const at = `${date}T12:00:00.000Z`;
+  const rows = historyRows(o);
+  const use = historyFilmUse(o, rows);
+  const need = {};
+  rows.forEach(row => {
+    const sqft = Number(use[row.key]?.sqft) || 0;
+    if (row.catalogId && sqft > 0) need[row.catalogId] = (need[row.catalogId] || 0) + sqft;
+  });
+  if (!Object.keys(need).length) return null;
+  const log = [], shortages = [];
+  Object.entries(need).forEach(([catId, sqft]) => {
+    const taken = historyTakeFilmFromRolls(o, catId, sqft, at, 'Списание по «Готово» в карточке ввода');
+    log.push(...taken.log);
+    if (!taken.remaining) return;
+    const catalog = getCatalogItem(catId);
+    let request = activeProjectFilmPurchaseRequest(o.id, catId);
+    if (!request && catalog) {
+      request = createManualFilmDraft(o, catalog, taken.remaining, { note: `Монтаж ${date}: на складе не хватило` });
+      request.neededBy = date;
+      o.purchaseRequestIds = Array.from(new Set([...(o.purchaseRequestIds || []), request.id]));
+    }
+    shortages.push({ catId, sqft: Number(taken.remaining.toFixed(1)), requestId: request?.id || null, date });
+  });
+  o._inventoryLog = [...(o._inventoryLog || []), ...log];
+  o._inventoryDeducted = true;
+  o._historyFilmIssuedAt = at;
+  o._historyFilmShortages = shortages;
+  o._inventoryMaterialCost = historyFilmMaterialCost(o);
+  o.timeline = o.timeline || [];
+  const issuedM = log.reduce((sum, entry) => sum + entry.lengthM, 0);
+  const note = [issuedM > 0 ? `списано ${issuedM.toFixed(1)} м плёнки` : '', shortages.length ? `не хватило ${shortages.map(item => `${item.sqft} sq ft`).join(', ')} — черновик закупки` : ''].filter(Boolean).join('; ');
+  o.timeline.push({ at: new Date().toISOString(), key: 'inventory_deducted', by: state.currentUserId || null, note: `Склад по «Готово»: ${note}` });
+  return { log, shortages };
+}
+/** A purchase drafted for a shortage was received: its film is written off this project, on the install date. */
+function historyIssueFilmShortage(o, request) {
+  const shortage = (o?._historyFilmShortages || []).find(item => !item.issuedAt && (item.requestId === request?.id || item.catId === request?.itemId));
+  if (!shortage) return null;
+  const at = `${shortage.date || new Date().toISOString().slice(0, 10)}T12:00:00.000Z`;
+  const taken = historyTakeFilmFromRolls(o, shortage.catId, shortage.sqft, at, `Списание после прихода по ${request?.number || 'закупке'}`);
+  if (!taken.log.length) return null;
+  o._inventoryLog = [...(o._inventoryLog || []), ...taken.log];
+  shortage.issuedAt = new Date().toISOString();
+  if (taken.remaining) o._historyFilmShortages.push({ catId: shortage.catId, sqft: Number(taken.remaining.toFixed(1)), requestId: null, date: shortage.date });
+  o._inventoryMaterialCost = historyFilmMaterialCost(o);
+  return taken;
+}
 function historyFinish(oid) {
   const o = getOrder(oid);
   if (!o || currentUser()?.role !== 'owner') return;
@@ -4128,6 +4218,8 @@ function historyFinish(oid) {
   const method = document.getElementById('hist-close-method-' + oid)?.value || 'zelle';
   const accountId = document.getElementById('hist-close-account-' + oid)?.value || null;
   closeQuickProjectAsCompletedWith(o, { requestedPaid: orderRevenue(o), paidDate: historyDateValue(o.paidAt) || range.endDate, method, accountId, confirmed: true });
+  historyIssueFilm(o, range.endDate);
+  save();
   historyRefresh(oid);
 }
 function historyCardEditable(o) {
@@ -4342,6 +4434,7 @@ function historyMarkDone(oid) {
   o.installationDoneAt = o.installationDoneAt || at;
   o.timeline = o.timeline || [];
   o.timeline.push({ at: new Date().toISOString(), key: o.status, by: state.currentUserId || null, note: 'Отмечен выполненным в карточке ввода' });
+  historyIssueFilm(o, projectQuickDateRange(o).endDate);
   save(); historyRefresh(oid);
 }
 function historyDone() {
@@ -4422,6 +4515,8 @@ function historyCloseDraft(oid) {
   if (requestedPaid > 0 && !accountId) { alert('Выберите, куда пришли деньги.'); return; }
   if (!confirm(`Сохранить ${o.number} как выполненный? Оплата ${fmtMoney(requestedPaid)} из ${fmtMoney(revenue)}. После этого проект попадёт в зарплату, склад и аналитику.`)) return;
   closeQuickProjectAsCompletedWith(o, { requestedPaid, paidDate, method, accountId, confirmed: true });
+  historyIssueFilm(o, range.endDate);
+  save();
   historyRefresh(oid);
 }
 /** Owner, 2026-12-02: «ты снова убрал возможность удалять проект… я просил повесить кнопку „удалить проект“».
@@ -5641,6 +5736,8 @@ async function quickEntryCommit({ closeProject = true } = {}) {
       render();
       return;
     }
+    // Closed and confirmed by the server: now its film leaves the warehouse (Owner, 2026-12-04).
+    if (historyIssueFilm(current, lastDate)) save();
   } finally {
     s.committing = false;
   }

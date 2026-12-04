@@ -31564,6 +31564,7 @@ function closeQuickProjectAsCompleted(oid) {
   if (requestedPaid > 0 && !accountId) { alert('Выберите счёт, на который пришли деньги.'); return; }
   if (!confirm(`Закрыть ${o.number} как выполненный? Подтверждаю оплату ${fmtMoney(requestedPaid)} из ${fmtMoney(revenue)}${requestedPaid > 0 ? ` на счёт «${financePaymentAccounts().find(a => a.id === accountId)?.name || ''}»` : ''}${willBePaidInFull ? '' : `, долг ${fmtMoney(revenue - requestedPaid)}`}.`)) return;
   closeQuickProjectAsCompletedWith(o, { requestedPaid, paidDate, method, accountId, confirmed: true });
+  if (typeof historyIssueFilm === 'function' && historyIssueFilm(o, range.endDate)) save();
   closeModal(); openOrder(oid);
 }
 /**
@@ -45974,6 +45975,8 @@ async function confirmAddRoll() {
   if (!roll) return;
   const rollCode = codes.length > 1 ? `${codes[0]} … ${codes[codes.length - 1]} (${codes.length} рулонов)` : codes[0];
   if (request) { request.status = 'received'; request.updatedAt = new Date().toISOString(); }
+  // Owner, 2026-12-04: film bought for a finished project is written off it on its install date.
+  if (request?.orderId && typeof historyIssueFilmShortage === 'function') historyIssueFilmShortage(getOrder(request.orderId), request);
   save();
   closeModal();
   render();
