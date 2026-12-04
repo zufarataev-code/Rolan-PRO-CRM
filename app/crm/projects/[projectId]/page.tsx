@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { use, useRef, useState } from "react";
-import { ArrowLeftIcon, CheckIcon, MapPinIcon, PanelRightOpenIcon, PhoneIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, MapPinIcon, PanelRightOpenIcon, PencilIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { dateTime, legacyProjectHref, money } from "@/features/crm-shell/format";
+import { dateTime, legacyProjectEditHref, legacyProjectHref, money } from "@/features/crm-shell/format";
 import type { CrmProjectDetails, CrmProjectPage, CrmStage } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill, RingCard, SectionTitle, UrgencyPill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
@@ -161,6 +161,12 @@ export default function CrmProjectPageView({ params }: { params: Promise<{ proje
   const { data, error, loading, reload } = useCrmData<CrmProjectPage>(`/api/v1/crm-ui/projects/${encodeURIComponent(projectId)}`);
   const project = data?.project ?? null;
   const [cardOpen, setCardOpen] = useState(false);
+  // Owner, 2026-12-04: «нажимаю „Редактировать“ и редактирую без воронки» — the plain card, no client messages.
+  const [editing, setEditing] = useState(false);
+  const openCard = (edit: boolean) => {
+    setEditing(edit);
+    setCardOpen(true);
+  };
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const card = useRef<HTMLIFrameElement>(null);
   const [closing, setClosing] = useState(false);
@@ -182,8 +188,13 @@ export default function CrmProjectPageView({ params }: { params: Promise<{ proje
         <ArrowLeftIcon className="size-4" /> Проекты
       </Link>
       <PageHeader title={project?.client.name ?? "Проект"} sub={project ? `${project.number} · ${project.status}` : undefined} loading={loading} onReload={() => void reload()}>
+        {project?.canSeeMoney ? (
+          <Button onClick={() => openCard(true)}>
+            <PencilIcon /> Редактировать
+          </Button>
+        ) : null}
         {project ? (
-          <Button onClick={() => setCardOpen(true)}>
+          <Button variant={project.canSeeMoney ? "outline" : "default"} onClick={() => openCard(false)}>
             Рабочая карточка <PanelRightOpenIcon />
           </Button>
         ) : null}
@@ -197,9 +208,19 @@ export default function CrmProjectPageView({ params }: { params: Promise<{ proje
             <SheetContent side="right" container={root} className="w-full gap-0 p-0 sm:max-w-none lg:w-[min(1200px,calc(100vw-16rem))]">
               <SheetHeader className="border-b py-3 pr-12">
                 <SheetTitle className="truncate">{project.client.name}</SheetTitle>
-                <SheetDescription>{closing ? "Сохраняю изменения…" : "Рабочая карточка проекта: все действия — здесь"}</SheetDescription>
+                <SheetDescription>
+                  {closing ? "Сохраняю изменения…" : editing ? "Редактирование без воронки: клиенту ничего не отправляется" : "Рабочая карточка проекта: все действия — здесь"}
+                </SheetDescription>
               </SheetHeader>
-              <div className="min-h-0 flex-1">{cardOpen ? <WorkingFrame ref={card} src={legacyProjectHref(project.id)} title="Рабочая карточка проекта" /> : null}</div>
+              <div className="min-h-0 flex-1">
+                {cardOpen ? (
+                  <WorkingFrame
+                    ref={card}
+                    src={editing ? legacyProjectEditHref(project.id) : legacyProjectHref(project.id)}
+                    title={editing ? "Редактирование проекта" : "Рабочая карточка проекта"}
+                  />
+                ) : null}
+              </div>
             </SheetContent>
           </Sheet>
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
@@ -253,7 +274,7 @@ export default function CrmProjectPageView({ params }: { params: Promise<{ proje
                   <div className="text-lg leading-snug font-bold">{project.next?.title ?? "Проект под контролем"}</div>
                   {project.next?.sub ? <p className="text-muted-foreground mt-1 text-sm">{project.next.sub}</p> : null}
                 </div>
-                <Button size="lg" className="w-full sm:w-auto sm:justify-self-start" onClick={() => setCardOpen(true)}>
+                <Button size="lg" className="w-full sm:w-auto sm:justify-self-start" onClick={() => openCard(false)}>
                   Сделать сейчас
                 </Button>
               </CardContent>
@@ -273,7 +294,7 @@ export default function CrmProjectPageView({ params }: { params: Promise<{ proje
               <SectionTitle>Тур по объекту{project.photos.length > 1 ? ` · ${project.photos.length} фото` : ""}</SectionTitle>
             </CardHeader>
             <CardContent className="px-5">
-              <Tour project={project} onOpenCard={() => setCardOpen(true)} />
+              <Tour project={project} onOpenCard={() => openCard(false)} />
             </CardContent>
           </Card>
         </div>

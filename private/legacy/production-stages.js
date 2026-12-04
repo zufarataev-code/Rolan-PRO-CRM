@@ -4347,11 +4347,20 @@ function historyMarkDone(oid) {
 function historyDone() {
   if (state.modal) { closeModal(); return; }
   if (state.view === 'quickEntry') { quickEntryState().openId = ''; render(); return; }
+  if (state.plainEditOrderId) {
+    state.plainEditOrderId = null;
+    if (/\/edit\/?$/.test(location.hash) && history.replaceState) history.replaceState(null, '', `${location.pathname}${location.search}`);
+  }
   state.view = 'orders'; state.openOrderId = null; render();
 }
 function historyOpenFullCard(oid) {
   state.historyFullCard = state.historyFullCard || {};
   state.historyFullCard[oid] = true;
+  // The full card is the funnel again: leave the plain edit (and its address) behind.
+  if (state.plainEditOrderId === oid) {
+    state.plainEditOrderId = null;
+    if (/\/edit\/?$/.test(location.hash) && history.replaceState) history.replaceState(null, '', `${location.pathname}${location.search}#/order/${oid}`);
+  }
   closeModal();
   state.view = 'orderDetails'; state.openOrderId = oid;
   render();
