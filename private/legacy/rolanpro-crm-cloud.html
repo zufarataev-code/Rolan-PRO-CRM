@@ -26754,6 +26754,7 @@ function renderInstallerDashboard() {
     <div><small>Сегодня</small><strong>${todayTasks.length}</strong></div>
     <div><small>Впереди</small><strong>${open.length}</strong></div>
     <div><small>Заработано за месяц</small><strong>${fmtMoney(monthPay)}</strong></div>
+    ${typeof installerBonusThisMonth === 'function' && installerBonusThisMonth(u) > 0 ? `<div><small>Бонус сверх сделки</small><strong>${fmtMoney(installerBonusThisMonth(u))}</strong></div>` : ''}
   </div>
 
   <div class="field-section-head"><h3>${T('myTasks')}</h3><button type="button" onclick="selectAppView('analytics')">Аналитика →</button></div>
@@ -26891,6 +26892,8 @@ function renderInstallerPayHistory() {
       <div class="text-xs text-gray-500 mt-1">${months[0] ? months[0][1].count + ' заказ' + (months[0][1].count===1?'':'ов') : '0'}</div>
     </div>
   </div>
+
+  ${typeof renderInstallerPayExtras === 'function' ? renderInstallerPayExtras(u) : ''}
 
   <div class="card mb-6">
     <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
@@ -44341,7 +44344,7 @@ function openUserPayConfig(userId) {
       <p class="text-xs text-gray-500 mb-4">Роль: ${T(u.role)}</p>
 
       <label>Тип оплаты</label>
-      <select id="pc-type" onchange="document.querySelectorAll('.pc-section').forEach(s=>s.style.display='none'); document.getElementById('pc-'+this.value).style.display='block';">
+      <select id="pc-type" onchange="document.querySelectorAll('.pc-section').forEach(s=>s.style.display='none'); document.getElementById('pc-'+this.value).style.display='block'; document.getElementById('pc-guarantee').style.display=['per_sqft','fixed_per_job','commission'].includes(this.value)?'block':'none';">
         <option value="commission" ${pc.type==='commission'?'selected':''}>% от выручки заказов (продажник/менеджер)</option>
         <option value="per_sqft" ${pc.type==='per_sqft'?'selected':''}>$/sqft за установку (специалист по установке)</option>
         <option value="fixed_per_job" ${pc.type==='fixed_per_job'?'selected':''}>Фикс за заказ (замерщик/хелпер)</option>
@@ -44383,6 +44386,15 @@ function openUserPayConfig(userId) {
         <p class="text-sm text-gray-600">Этот сотрудник не получает регулярную оплату через CRM (например, owner на дивидендах).</p>
       </div>
 
+      <!-- Owner, 2026-12-03: «Гарантированный минимум + сделка… формула мес×12/52». -->
+      <div id="pc-guarantee" class="mt-4 pt-3 border-t" style="display:${['per_sqft','fixed_per_job','commission'].includes(pc.type)?'block':'none'}">
+        <label>Гарантированный минимум в месяц ($)</label>
+        <input id="pc-guaranteedMonthly" type="number" step="100" min="0" value="${Number(pc.guaranteedMonthly) > 0 ? pc.guaranteedMonthly : ''}" placeholder="0 — без минимума" oninput="document.getElementById('pc-guaranteedWeekly').textContent=fmtMoney(Math.round((parseFloat(this.value)||0)*12/52*100)/100)">
+        <label class="mt-2">Действует с недели</label>
+        <input id="pc-guaranteedSince" type="date" value="${String(pc.guaranteedSince || '').slice(0,10) || localDateKey()}">
+        <p class="text-xs text-gray-500 mt-1">В неделю: месяц × 12 / 52 = <b id="pc-guaranteedWeekly">${fmtMoney(Math.round((Number(pc.guaranteedMonthly)||0)*12/52*100)/100)}</b>. Неделя — с понедельника по воскресенье. Если сделка за неделю меньше, компания доплачивает до минимума; если больше — платится сделка. Ручной бонус добавляется в «Зарплате» кнопкой 🎁.</p>
+      </div>
+
       <div class="flex gap-2 mt-5 justify-end">
         <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
         <button class="btn-primary" onclick="saveUserPayConfig('${userId}')">${T('save')}</button>
@@ -44400,6 +44412,8 @@ function saveUserPayConfig(userId) {
   pc.fixedPerJob = parseFloat(document.getElementById('pc-fixedPerJob')?.value) || 0;
   pc.monthlySalary = parseFloat(document.getElementById('pc-monthlySalary')?.value) || 0;
   pc.hourlyRate = parseFloat(document.getElementById('pc-hourlyRate')?.value) || 0;
+  pc.guaranteedMonthly = Math.max(0, parseFloat(document.getElementById('pc-guaranteedMonthly')?.value) || 0);
+  pc.guaranteedSince = String(document.getElementById('pc-guaranteedSince')?.value || '').slice(0, 10) || localDateKey();
   pc.ratesByCategory = pc.ratesByCategory || {};
   ['solar','protective','smart','decorative','privacy'].forEach(cat => {
     pc.ratesByCategory[cat] = parseFloat(document.getElementById('pc-rate-'+cat)?.value) || 0;
@@ -44486,9 +44500,11 @@ function payrollPeriodAllocatedAmount(amount, periodStart, periodEnd, startDate,
   return Math.max(0, Math.round(cents * through / days) - Math.round(cents * before / days)) / 100;
 }
 
-function payrollPaidForPeriod(userId, startDate, endDate) {
+function payrollPaidForPeriod(userId, startDate, endDate, opts = {}) {
   const batches = (db.payrollPayments || []).filter(p => p.userId === userId).reduce((sum, p) => {
     let allocations = p.allocations;
+    // A salary day is checked without the bonuses and minimum top-ups paid with that date.
+    if (opts.skipExtras && Array.isArray(allocations) && typeof payrollIsExtraAccrual === 'function') allocations = allocations.filter(x => !payrollIsExtraAccrual(x.accrualId));
     if (!Array.isArray(allocations)) {
       allocations = (db.orders || []).flatMap(o => (o.payouts || []).filter(x => x.userId === userId && x.paid && x.paymentBatchId === p.id).map(x => ({
         amount: x.amount, date: x.accruedAt || (x.type === 'commission' ? o.paidAt : getUser(userId)?.role === 'measurer' ? o.measurementDoneAt : o.installationDoneAt),
@@ -44537,11 +44553,12 @@ function renderPayroll() {
   const period = state.payrollPeriod || 'this_week';
   const now = new Date(); now.setHours(23,59,59,999);
   let start, end;
+  // A week is Monday to Sunday: on a Sunday «эта неделя» is the week that ends today.
   if (period === 'this_week') {
-    start = new Date(); start.setDate(start.getDate() - start.getDay() + 1); start.setHours(0,0,0,0);
+    start = new Date(); start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); start.setHours(0,0,0,0);
     end = new Date(start); end.setDate(end.getDate() + 6); end.setHours(23,59,59,999);
   } else if (period === 'last_week') {
-    start = new Date(); start.setDate(start.getDate() - start.getDay() + 1 - 7); start.setHours(0,0,0,0);
+    start = new Date(); start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7); start.setHours(0,0,0,0);
     end = new Date(start); end.setDate(end.getDate() + 6); end.setHours(23,59,59,999);
   } else if (period === 'this_month') {
     start = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -44615,6 +44632,7 @@ function renderPayroll() {
         <div class="flex items-center gap-3">
           <div class="text-2xl font-bold text-emerald-700">${fmtMoney(p.total)}</div>
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}')">📊 Карточка</button>` : ''}
+          ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-payroll-bonus-open onclick="openPayrollBonus('${p.user.id}')">🎁 Бонус</button>` : ''}
           ${p.total > 0 ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
         </div>
       </div>
@@ -44625,9 +44643,9 @@ function renderPayroll() {
           ${p.breakdown.map(b => `<tr class="border-t ${b.paid?'opacity-50':''}">
             <td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td>
             <td class="p-1.5">${b.orderNumber ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${b.orderId}')">${b.orderNumber}</a>` : '—'}</td>
-            <td class="p-1.5 text-xs">${b.label}</td>
-            <td class="p-1.5 font-semibold text-emerald-700">${fmtMoney(b.amount)}</td>
-            <td class="p-1.5"><span class="tag ${b.paid?'bg-gray-200':'bg-amber-100 text-amber-800'}">${b.paid?'✓ Выплачено':'⏳ Pending'}</span></td>
+            <td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : ''}${b.label}</td>
+            <td class="p-1.5 font-semibold text-emerald-700">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td>
+            <td class="p-1.5"><span class="tag ${b.paid?'bg-gray-200':b.preliminary?'bg-gray-100 text-gray-600':'bg-amber-100 text-amber-800'}">${b.paid?'✓ Выплачено':b.preliminary?'предварительно':'⏳ Pending'}</span>${b.kind === 'bonus' && !b.paid && viewer?.role === 'owner' ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}')">✕</button>` : ''}</td>
           </tr>`).join('')}
         </tbody>
       </table>

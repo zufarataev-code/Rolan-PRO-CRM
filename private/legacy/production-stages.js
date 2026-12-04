@@ -248,6 +248,188 @@ function historicalProjectInstallerAccruals(o, user) {
   return accruals;
 }
 
+// ---------- ГАРАНТИРОВАННЫЙ МИНИМУМ И БОНУС (Owner, 2026-12-03, пункт 10) ----------
+// «Гарантированный минимум + сделка: Ренат $5000/мес (~$1154/нед), младший монтажник $4500/мес
+// (~$1038/нед); формула мес×12/52. Если сделка за неделю меньше — доплата компании до минимума,
+// больше — платим сделку. Ручной бонус владельца, виден в кабинете сотрудника отдельной строкой
+// «бонус сверх сделки»».
+// A week runs Monday to Sunday and belongs to the period that holds its Sunday, so a month or a
+// custom period never counts one week twice. The top-up is accrued once the week is over; while it
+// runs, the shortfall is shown as preliminary and is not paid.
+function payrollGuaranteedWeekly(user) {
+  const pc = user?.payConfig || {};
+  if (!['per_sqft', 'fixed_per_job', 'commission'].includes(pc.type)) return 0;
+  const monthly = Number(pc.guaranteedMonthly) || 0;
+  return monthly > 0 ? Number((monthly * 12 / 52).toFixed(2)) : 0;
+}
+function payrollWeekMonday(value) {
+  const day = new Date(value); day.setHours(0, 0, 0, 0);
+  day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+  return day;
+}
+function payrollDayKey(value) {
+  const d = new Date(value);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function payrollIsExtraAccrual(accrualId) {
+  return /^(bonus|wkmin):/.test(String(accrualId || ''));
+}
+/** What was already paid against one bonus or one week's top-up. */
+function payrollPaidForAccrual(userId, accrualId) {
+  return Number((db.payrollPayments || []).filter(p => p.userId === userId).reduce((sum, p) =>
+    sum + (Array.isArray(p.allocations) ? p.allocations : []).filter(x => x.accrualId === accrualId).reduce((s, x) => s + (Number(x.amount) || 0), 0), 0).toFixed(2));
+}
+function payrollWeeklyMinimumItems(user, startDate, endDate, now = new Date()) {
+  const weekly = payrollGuaranteedWeekly(user);
+  if (!(weekly > 0)) return [];
+  const sinceKey = String(user.payConfig.guaranteedSince || '').slice(0, 10);
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(sinceKey) ? payrollWeekMonday(`${sinceKey}T12:00:00`) : null;
+  const first = payrollWeekMonday(startDate);
+  const last = payrollWeekMonday(endDate); last.setDate(last.getDate() + 6); last.setHours(23, 59, 59, 999);
+  // Piece pay of every week at once: a copy of the list makes the call skip these extras.
+  const piece = {};
+  calcUserPayoutForPeriod(user.id, first, last, (db.orders || []).slice()).breakdown.forEach(item => {
+    if (!item.date) return;
+    const key = payrollDayKey(payrollWeekMonday(item.date));
+    piece[key] = (piece[key] || 0) + (Number(item.amount) || 0);
+  });
+  const items = [];
+  const monday = new Date(first);
+  for (let guard = 0; monday <= endDate && guard < 600; guard += 1, monday.setDate(monday.getDate() + 7)) {
+    const sunday = new Date(monday); sunday.setDate(sunday.getDate() + 6); sunday.setHours(12, 0, 0, 0);
+    if (sunday < startDate || sunday > endDate) continue;
+    if (since && monday < since) continue;
+    const key = payrollDayKey(monday);
+    const earned = Number((piece[key] || 0).toFixed(2));
+    const shortfall = Number(Math.max(0, weekly - earned).toFixed(2));
+    if (!(shortfall > 0)) continue;
+    const weekEnd = new Date(sunday); weekEnd.setHours(23, 59, 59, 999);
+    const span = `${fmtDate(monday.toISOString())} – ${fmtDate(sunday.toISOString())}`;
+    if (weekEnd >= now) {
+      items.push({ kind: 'weekly_minimum', orderId: null, accrualId: null, preliminary: true, week: key, amount: 0, pendingAmount: shortfall,
+        label: `Неделя ${span} ещё идёт: по сделке ${fmtMoney(earned)}, до минимума ${fmtMoney(weekly)} не хватает ${fmtMoney(shortfall)} — доплата начислится после воскресенья`,
+        date: sunday.toISOString() });
+      continue;
+    }
+    items.push({ kind: 'weekly_minimum', orderId: null, accrualId: `wkmin:${user.id}:${key}`, week: key, amount: shortfall, earned,
+      label: `Доплата до гарантированного минимума ${fmtMoney(weekly)}/нед (${span}): по сделке ${fmtMoney(earned)}`,
+      date: sunday.toISOString() });
+  }
+  return items;
+}
+function payrollBonusItems(user, startDate, endDate) {
+  return (db.payrollBonuses || []).filter(b => b && b.userId === user.id && Number(b.amount) > 0).map(b => {
+    const at = new Date(`${String(b.date || '').slice(0, 10)}T12:00:00`);
+    return { b, at };
+  }).filter(({ at }) => !Number.isNaN(at.getTime()) && at >= startDate && at <= endDate).map(({ b, at }) => ({
+    kind: 'bonus', orderId: null, accrualId: `bonus:${b.id}`, bonusId: b.id, amount: Number(Number(b.amount).toFixed(2)),
+    label: `Бонус сверх сделки${b.note ? `: ${b.note}` : ''}`, date: at.toISOString(),
+  }));
+}
+/** Adds the week's top-up to the guaranteed minimum and the owner's bonuses to a payout. */
+function payrollAddExtras(user, startDate, endDate, orders, result) {
+  // Only the whole-company count has them: a call for one project or a copy of the list does not.
+  if (!user || orders !== db.orders) return result;
+  const extras = [...payrollWeeklyMinimumItems(user, startDate, endDate), ...payrollBonusItems(user, startDate, endDate)];
+  if (!extras.length) return result;
+  extras.forEach(item => { if (item.accrualId) item.paid = payrollPaidForAccrual(user.id, item.accrualId) >= item.amount - 0.005; });
+  const total = Number(((Number(result.total) || 0) + extras.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)).toFixed(2));
+  return { total, breakdown: [...(result.breakdown || []), ...extras] };
+}
+function openPayrollBonus(userId, fromCard = false) {
+  if (currentUser()?.role !== 'owner') return alert('Бонус назначает только владелец.');
+  const user = getUser(userId);
+  if (!user) return;
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content p-6" style="max-width:26rem" data-payroll-bonus="${user.id}">
+      <h3 class="font-semibold text-lg mb-1">🎁 Бонус сверх сделки: ${academyEsc(user.name)}</h3>
+      <p class="text-xs text-gray-500 mb-3">Сотрудник увидит его в своём кабинете отдельной строкой. Выплачивается вместе с зарплатой за период с этой датой.</p>
+      <label>Сумма ($)</label><input id="payroll-bonus-amount" type="number" min="0" step="10">
+      <label class="mt-2">Дата</label><input id="payroll-bonus-date" type="date" value="${payrollDayKey(new Date())}">
+      <label class="mt-2">За что</label><input id="payroll-bonus-note" type="text" placeholder="например, сложный объект в Malibu">
+      <div class="flex gap-2 mt-5 justify-end">
+        <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
+        <button class="btn-primary" onclick="savePayrollBonus('${user.id}', ${fromCard ? 'true' : 'false'})">${T('save')}</button>
+      </div>
+    </div>
+  </div>`;
+  render();
+}
+function savePayrollBonus(userId, fromCard = false) {
+  if (currentUser()?.role !== 'owner') return;
+  const amount = Number(Number(document.getElementById('payroll-bonus-amount')?.value).toFixed(2));
+  const date = String(document.getElementById('payroll-bonus-date')?.value || '').slice(0, 10);
+  const note = String(document.getElementById('payroll-bonus-note')?.value || '').trim().slice(0, 200);
+  if (!(amount > 0)) return alert('Укажите сумму бонуса.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return alert('Укажите дату бонуса.');
+  db.payrollBonuses = db.payrollBonuses || [];
+  db.payrollBonuses.push({ id: 'bonus_' + uid(), userId, amount, date, note, createdBy: state.currentUserId, createdAt: new Date().toISOString() });
+  save(); closeModal();
+  if (fromCard) return openEmployeeCard(userId, state.employeeCard?.mode, state.employeeCard?.shift);
+  render();
+}
+function payrollRemoveBonus(bonusId, fromCard = false) {
+  if (currentUser()?.role !== 'owner') return;
+  const bonus = (db.payrollBonuses || []).find(b => b.id === bonusId);
+  if (!bonus) return;
+  if (payrollPaidForAccrual(bonus.userId, `bonus:${bonus.id}`) > 0) return alert('Этот бонус уже выплачен — убрать его нельзя.');
+  if (!confirm(`Убрать бонус ${fmtMoney(bonus.amount)}?`)) return;
+  db.payrollBonuses = db.payrollBonuses.filter(b => b.id !== bonusId);
+  save();
+  if (fromCard) return openEmployeeCard(bonus.userId, state.employeeCard?.mode, state.employeeCard?.shift);
+  render();
+}
+
+// The employee's own cabinet: the week's minimum and the owner's bonuses, each on its own line.
+// The cabinet counts the piece pay the specialist already sees here (their share of each finished
+// installation); the owner's «Зарплата» is what is paid.
+function installerPayExtras(user, now = new Date(), weeksBack = 8) {
+  const weekly = payrollGuaranteedWeekly(user);
+  const bonuses = (db.payrollBonuses || []).filter(b => b && b.userId === user.id && Number(b.amount) > 0)
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const weeks = [];
+  if (weekly > 0) {
+    const sinceKey = String(user.payConfig?.guaranteedSince || '').slice(0, 10);
+    const since = /^\d{4}-\d{2}-\d{2}$/.test(sinceKey) ? payrollWeekMonday(`${sinceKey}T12:00:00`) : null;
+    const done = (typeof installerVisibleOrders === 'function' ? installerVisibleOrders(user.id) : []).filter(o => o.installationDoneAt);
+    const monday = payrollWeekMonday(now);
+    for (let i = 0; i <= weeksBack; i += 1) {
+      if (since && monday < since) break;
+      const sunday = new Date(monday); sunday.setDate(sunday.getDate() + 6); sunday.setHours(23, 59, 59, 999);
+      const piece = Number(done.filter(o => { const at = new Date(o.installationDoneAt); return at >= monday && at <= sunday; })
+        .reduce((sum, o) => sum + (Number(orderInstallerPayoutPerPerson(o, user.id)) || 0), 0).toFixed(2));
+      weeks.push({ monday: new Date(monday), sunday, piece, topUp: Number(Math.max(0, weekly - piece).toFixed(2)), finished: sunday < now });
+      monday.setDate(monday.getDate() - 7);
+    }
+  }
+  return { weekly, monthly: Number(user.payConfig?.guaranteedMonthly) || 0, weeks, bonuses };
+}
+function installerBonusThisMonth(user, now = new Date()) {
+  const key = payrollDayKey(now).slice(0, 7);
+  return (db.payrollBonuses || []).filter(b => b && b.userId === user.id && String(b.date || '').slice(0, 7) === key)
+    .reduce((sum, b) => sum + (Number(b.amount) || 0), 0);
+}
+function renderInstallerPayExtras(user) {
+  const x = installerPayExtras(user);
+  if (!(x.weekly > 0) && !x.bonuses.length) return '';
+  const span = w => `${fmtDate(w.monday.toISOString())} – ${fmtDate(w.sunday.toISOString())}`;
+  return `
+  <div class="card mb-6" data-installer-pay-extras>
+    <h3 class="font-semibold">🛡 Гарантированный минимум и бонусы</h3>
+    ${x.weekly > 0 ? `
+      <p class="text-sm text-gray-600 mt-1">Ваш минимум — <b>${fmtMoney(x.weekly)} в неделю</b> (${fmtMoney(x.monthly)} в месяц × 12 / 52). Если по сделке за неделю (пн–вс) вышло меньше, компания доплачивает до минимума; если больше — платится сделка.</p>
+      <table class="w-full text-sm mt-2"><thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Неделя</th><th class="text-right p-1">По сделке</th><th class="text-right p-1">Доплата до минимума</th></tr></thead><tbody>
+        ${x.weeks.map(w => `<tr class="border-t"><td class="p-1.5 text-xs">${span(w)}${w.finished ? '' : ' · идёт'}</td><td class="p-1.5 text-right">${fmtMoney(w.piece)}</td><td class="p-1.5 text-right ${w.topUp > 0 ? 'font-semibold text-emerald-700' : 'text-gray-500'}">${w.topUp > 0 ? `${w.finished ? '' : 'пока '}${fmtMoney(w.topUp)}` : 'сделка выше минимума'}</td></tr>`).join('')}
+      </tbody></table>` : ''}
+    ${x.bonuses.length ? `
+      <h4 class="font-semibold mt-4 mb-1">Бонус сверх сделки</h4>
+      <table class="w-full text-sm"><tbody>
+        ${x.bonuses.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(`${String(b.date).slice(0, 10)}T12:00:00`)}</td><td class="p-1.5">Бонус сверх сделки${b.note ? ` · ${academyEsc(b.note)}` : ''}</td><td class="p-1.5 text-right font-semibold text-emerald-700">${fmtMoney(b.amount)}</td></tr>`).join('')}
+      </tbody></table>` : ''}
+  </div>`;
+}
+
 function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders) {
   const u = getUser(userId);
   if (!u || !u.payConfig) return { total: 0, breakdown: [] };
@@ -258,7 +440,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     const accruals = payrollSalaryAccruals(u, startDate, endDate);
     total = Number(accruals.reduce((sum, x) => sum + x.amount, 0).toFixed(2));
     breakdown.push({ kind: 'salary', label: 'Оклад за выбранные дни', amount: total });
-    return { total, breakdown };
+    return typeof payrollAddExtras === 'function' ? payrollAddExtras(u, startDate, endDate, orders, { total, breakdown }) : { total, breakdown };
   }
   // Commission / per-sqft / fixed-per-job — based on orders in period
   orders.forEach(original => {
@@ -313,7 +495,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       total += amount;
     }
   });
-  return { total, breakdown };
+  return typeof payrollAddExtras === 'function' ? payrollAddExtras(u, startDate, endDate, orders, { total, breakdown }) : { total, breakdown };
 }
 
 function markPayoutPaid(userId, startISO, endISO) {
@@ -330,8 +512,12 @@ function markPayoutPaid(userId, startISO, endISO) {
     if (b.kind === 'salary' && !b.orderId) {
       return payrollSalaryAccruals(u, start, end).map(x => {
         const first = new Date(x.date), last = new Date(x.date); last.setHours(23, 59, 59, 999);
-        return { ...x, amount: Number(Math.max(0, x.amount - payrollPaidForPeriod(userId, first, last)).toFixed(2)) };
+        return { ...x, amount: Number(Math.max(0, x.amount - payrollPaidForPeriod(userId, first, last, { skipExtras: true })).toFixed(2)) };
       });
+    }
+    // A bonus or a week's top-up to the minimum has no project: what is paid is counted by its own id.
+    if (!b.orderId && b.accrualId) {
+      return { stageId: null, accrualId: b.accrualId, orderId: null, kind: b.kind, amount: Number(Math.max(0, b.amount - payrollPaidForAccrual(userId, b.accrualId)).toFixed(2)), date: b.date || null, periodStart: startISO, periodEnd: endISO };
     }
     const alreadyPaid = b.orderId ? (getOrder(b.orderId)?.payouts || []).filter(p => p.userId === userId && p.paid && (p.stageId || null) === (b.stageId || null) && (p.accrualId || null) === (b.accrualId || null)).reduce((sum, p) => sum + (Number(p.amount) || 0), 0) : payrollPaidForPeriod(userId, start, end);
     return { stageId: b.stageId || null, accrualId: b.accrualId || null, orderId: b.orderId || null, kind: b.kind, amount: Math.max(0, b.amount - alreadyPaid), date: b.date || null, periodStart: startISO, periodEnd: endISO };
@@ -7569,14 +7755,15 @@ function employeeWorkStats(user, start, end, orders = db.orders) {
       Object.entries(own).forEach(([label, area]) => { films[label] = (films[label] || 0) + area; });
       objects.push({
         orderId: o.id, number: o.number || '', client: getClient(o.clientId)?.name || '—', address: orderAddress(o, getClient(o.clientId)) || '',
-        days: [...visits].sort(), sqft, films: own, miles: oneWay * 2 * visits.size,
-        hours: Math.max(0, Number(o.laborHours?.[user.id]) || 0), role: 'Монтаж',
+        // Owner, 2026-12-03: «пробег на каждый объект (автоматически, в одну сторону от офиса в Westlake Village)».
+        days: [...visits].sort(), sqft, films: own, miles: oneWay * visits.size,
+        hours: Math.max(0, Number(o.laborHours?.[user.id]) || 0), role: 'Монтаж', oneWay,
       });
     }
     const measuredOn = o.measurerId === user.id && o.measurementDoneAt ? String(new Date(o.measurementDoneAt).toISOString()).slice(0, 10) : '';
     if (measuredOn && inRange(measuredOn)) {
       measurements += 1;
-      objects.push({ orderId: o.id, number: o.number || '', client: getClient(o.clientId)?.name || '—', address: orderAddress(o, getClient(o.clientId)) || '', days: [measuredOn], sqft: 0, films: {}, miles: oneWay * 2, hours: 0, role: 'Замер' });
+      objects.push({ orderId: o.id, number: o.number || '', client: getClient(o.clientId)?.name || '—', address: orderAddress(o, getClient(o.clientId)) || '', days: [measuredOn], sqft: 0, films: {}, miles: oneWay, hours: 0, role: 'Замер', oneWay });
     }
     const soldOn = o.managerId === user.id && o.createdAt ? String(new Date(o.createdAt).toISOString()).slice(0, 10) : '';
     if (soldOn && inRange(soldOn)) { sales += 1; salesRevenue += orderRevenue(o); }
@@ -7594,7 +7781,36 @@ function employeeWorkStats(user, start, end, orders = db.orders) {
     hours: installed.reduce((sum, item) => sum + item.hours, 0),
     hoursMissing: installed.filter(item => !(item.hours > 0)).length,
     accrued: Number(pay.total) || 0, paid: Number(paid) || 0, breakdown: pay.breakdown || [],
+    bonus: (pay.breakdown || []).filter(b => b.kind === 'bonus').reduce((sum, b) => sum + (Number(b.amount) || 0), 0),
+    topUp: (pay.breakdown || []).filter(b => b.kind === 'weekly_minimum').reduce((sum, b) => sum + (Number(b.amount) || 0), 0),
+    weeks: employeeCardWeeks(user, start, end, objects, pay.breakdown || []),
+    payments: (db.payrollPayments || []).filter(p => p.userId === user.id && p.paidAt && new Date(p.paidAt) >= start && new Date(p.paidAt) <= end)
+      .sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt))),
   };
+}
+/** Week by week (Monday to Sunday) inside the card's period: feet, objects, work, miles, accrued, paid. */
+function employeeCardWeeks(user, start, end, objects, breakdown) {
+  const weeks = [];
+  const monday = payrollWeekMonday(start);
+  for (let guard = 0; monday <= end && guard < 60; guard += 1, monday.setDate(monday.getDate() + 7)) {
+    const from = new Date(Math.max(monday.getTime(), start.getTime()));
+    const sunday = new Date(monday); sunday.setDate(sunday.getDate() + 6); sunday.setHours(23, 59, 59, 999);
+    const to = new Date(Math.min(sunday.getTime(), end.getTime()));
+    const inWeek = value => { const at = new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? `${value}T12:00:00` : value); return at >= from && at <= to; };
+    const own = objects.filter(item => item.days.some(inWeek));
+    const works = new Set();
+    own.forEach(item => { works.add(item.role); Object.keys(item.films || {}).forEach(label => works.add(label)); });
+    weeks.push({
+      from, to,
+      objects: new Set(own.map(item => item.orderId)).size,
+      sqft: own.reduce((sum, item) => sum + item.sqft * item.days.filter(inWeek).length / Math.max(1, item.days.length), 0),
+      miles: own.reduce((sum, item) => sum + (Number(item.oneWay) || 0) * item.days.filter(inWeek).length, 0),
+      works: [...works],
+      accrued: breakdown.filter(b => b.date && inWeek(b.date)).reduce((sum, b) => sum + (Number(b.amount) || 0), 0),
+      paid: payrollPaidForPeriod(user.id, from, to),
+    });
+  }
+  return weeks;
 }
 function openEmployeeCard(userId, mode, shift) {
   if (currentUser()?.role !== 'owner') return alert('Карточку сотрудника открывает только владелец.');
@@ -7613,7 +7829,11 @@ function openEmployeeCard(userId, mode, shift) {
     <div class="modal-content emp-card p-6" style="max-width:980px" data-employee-card="${user.id}">
       <div class="flex items-center justify-between gap-3 flex-wrap mb-3">
         <div><h3 class="font-semibold text-lg">${academyEsc(user.name)}</h3><div class="text-xs text-gray-500">${T(user.role)}${user.payConfig ? '' : ' · схема оплаты не задана (Команда → 💰)'}</div></div>
-        <button class="btn-ghost text-sm" onclick="closeModal()">Закрыть</button>
+        <div class="flex gap-2 flex-wrap">
+          <button class="btn-ghost text-sm" data-employee-card-bonus onclick="openPayrollBonus('${user.id}', true)">🎁 Бонус</button>
+          <button class="btn-ghost text-sm" data-employee-card-pdf onclick="employeeCardPdf('${user.id}')">📄 PDF</button>
+          <button class="btn-ghost text-sm" onclick="closeModal()">Закрыть</button>
+        </div>
       </div>
       <div class="flex items-center gap-2 flex-wrap mb-3">
         ${tab('week', 'Неделя')}${tab('month', 'Месяц')}${tab('year', 'Год')}
@@ -7622,17 +7842,17 @@ function openEmployeeCard(userId, mode, shift) {
         <button type="button" class="btn-ghost text-sm" aria-label="Следующий период" onclick="openEmployeeCard('${user.id}','${view.mode}',${view.shift + 1})">▶</button>
       </div>
       <div class="emp-tiles">
-        ${tile('Начислено', fmtMoney(s.accrued), `выплачено ${fmtMoney(s.paid)} · осталось ${fmtMoney(Math.max(0, s.accrued - s.paid))}`)}
+        ${tile('Начислено', fmtMoney(s.accrued), `выплачено ${fmtMoney(s.paid)} · осталось ${fmtMoney(Math.max(0, s.accrued - s.paid))}${s.topUp > 0 ? ` · в т.ч. доплата до минимума ${fmtMoney(s.topUp)}` : ''}${s.bonus > 0 ? ` · бонус сверх сделки ${fmtMoney(s.bonus)}` : ''}`)}
         ${tile('Объектов', num(s.installs), `${s.workDays} раб. дн.${s.measurements ? ` · замеров ${s.measurements}` : ''}${s.sales ? ` · проектов как менеджер ${s.sales} на ${fmtMoney(s.salesRevenue)}` : ''}`)}
         ${tile('Поклеено', `${num(s.sqft)} sq ft`, s.installs ? `${num(s.sqft / s.installs)} sq ft на объект` : '')}
-        ${tile('Миль', num(s.miles), 'туда и обратно от офиса, расчёт по адресам')}
+        ${tile('Миль', num(s.miles), 'в одну сторону от офиса до каждого объекта, по адресам')}
         ${tile('Часов на объектах', s.hours > 0 ? num(s.hours, 1) : '—', s.hoursMissing ? `не внесены в ${s.hoursMissing} объект.` : perHour)}
       </div>
       ${s.hours > 0 && s.hoursMissing ? `<div class="text-xs text-gray-500 mb-2">${perHour} — по объектам, где часы внесены.</div>` : ''}
       <h4 class="font-semibold mt-3 mb-1">Какая плёнка</h4>
       ${Object.keys(s.films).length ? `<table class="w-full text-sm"><tbody>${Object.entries(s.films).sort((a, b) => b[1] - a[1]).map(([label, area]) => `<tr class="border-t"><td class="p-1.5">${academyEsc(label)}</td><td class="p-1.5 text-right font-semibold">${num(area)} sq ft</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">За период плёнка не клеилась или монтажник не отмечен в услугах проектов.</div>'}
       <h4 class="font-semibold mt-4 mb-1">Где работал</h4>
-      ${s.objects.length ? `<div style="overflow-x:auto"><table class="w-full text-sm"><thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Дата</th><th class="text-left p-1">Проект</th><th class="text-left p-1">Адрес</th><th class="text-left p-1">Работа</th><th class="text-right p-1">sq ft</th><th class="text-right p-1">Часы</th><th class="text-right p-1">Мили</th></tr></thead><tbody>
+      ${s.objects.length ? `<div style="overflow-x:auto"><table class="w-full text-sm"><thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Дата</th><th class="text-left p-1">Проект</th><th class="text-left p-1">Адрес</th><th class="text-left p-1">Работа</th><th class="text-right p-1">sq ft</th><th class="text-right p-1">Часы</th><th class="text-right p-1">Мили (в одну сторону)</th></tr></thead><tbody>
         ${s.objects.map(item => `<tr class="border-t"><td class="p-1.5 text-xs">${academyEsc(item.days.length > 1 ? `${fmtDate(item.days[0])} – ${fmtDate(item.days[item.days.length - 1])}` : fmtDate(item.days[0]))}</td>
           <td class="p-1.5"><a class="text-blue-600 underline cursor-pointer" onclick="closeModal(); openOrder('${item.orderId}')">${academyEsc(item.number || 'Проект')}</a><div class="text-xs text-gray-500">${academyEsc(item.client)}</div></td>
           <td class="p-1.5 text-xs">${academyEsc(item.address || '—')}</td>
@@ -7640,10 +7860,52 @@ function openEmployeeCard(userId, mode, shift) {
           <td class="p-1.5 text-right">${item.sqft > 0 ? num(item.sqft) : '—'}</td><td class="p-1.5 text-right">${item.hours > 0 ? num(item.hours, 1) : '—'}</td><td class="p-1.5 text-right">${item.miles > 0 ? num(item.miles) : '—'}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="text-sm text-gray-500">За период объектов нет.</div>'}
       <h4 class="font-semibold mt-4 mb-1">За что начислено</h4>
-      ${s.breakdown.length ? `<table class="w-full text-sm"><tbody>${s.breakdown.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td><td class="p-1.5">${b.orderNumber ? academyEsc(b.orderNumber) : '—'}</td><td class="p-1.5 text-xs">${academyEsc(b.label || '')}</td><td class="p-1.5 text-right font-semibold">${fmtMoney(b.amount)}</td><td class="p-1.5 text-xs">${b.paid ? 'выплачено' : 'к выплате'}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">Начислений за период нет.</div>'}
+      ${s.breakdown.length ? `<table class="w-full text-sm"><tbody>${s.breakdown.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td><td class="p-1.5">${b.orderNumber ? academyEsc(b.orderNumber) : '—'}</td><td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : ''}${academyEsc(b.label || '')}</td><td class="p-1.5 text-right font-semibold">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td><td class="p-1.5 text-xs">${b.paid ? 'выплачено' : b.preliminary ? 'предварительно' : 'к выплате'}${b.kind === 'bonus' && !b.paid ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}', true)">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">Начислений за период нет.</div>'}
+      ${s.weeks.length > 1 ? `<h4 class="font-semibold mt-4 mb-1">По неделям</h4>
+      <div style="overflow-x:auto"><table class="w-full text-sm" data-employee-card-weeks><thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Неделя</th><th class="text-right p-1">Объектов</th><th class="text-right p-1">sq ft</th><th class="text-left p-1">Работы</th><th class="text-right p-1">Мили</th><th class="text-right p-1">Начислено</th><th class="text-right p-1">Выплачено</th></tr></thead><tbody>
+        ${s.weeks.map(w => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(w.from.toISOString())} – ${fmtDate(w.to.toISOString())}</td><td class="p-1.5 text-right">${w.objects || '—'}</td><td class="p-1.5 text-right">${w.sqft > 0 ? num(w.sqft) : '—'}</td><td class="p-1.5 text-xs">${academyEsc(w.works.join(', ') || '—')}</td><td class="p-1.5 text-right">${w.miles > 0 ? num(w.miles) : '—'}</td><td class="p-1.5 text-right">${fmtMoney(w.accrued)}</td><td class="p-1.5 text-right">${fmtMoney(w.paid)}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}
+      <h4 class="font-semibold mt-4 mb-1">Хронология выплат</h4>
+      ${s.payments.length ? `<table class="w-full text-sm" data-employee-card-payments><tbody>${s.payments.map(p => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(p.paidAt)}</td><td class="p-1.5 text-xs">за ${p.periodStart ? fmtDate(p.periodStart) : '—'} – ${p.periodEnd ? fmtDate(p.periodEnd) : '—'}</td><td class="p-1.5 text-right font-semibold">${fmtMoney(p.amount)}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">В этом периоде выплат не было.</div>'}
     </div>
   </div>`;
   render();
+}
+// Owner, 2026-12-03: «выгрузка PDF (владельцу и сотруднику)». The same page for both: what was
+// done, where, how many miles, what was accrued and paid. The browser's print dialog saves it as PDF.
+function employeeCardPdf(userId) {
+  if (currentUser()?.role !== 'owner') return alert('Карточку сотрудника выгружает только владелец.');
+  const user = getUser(userId);
+  if (!user) return;
+  const view = state.employeeCard?.userId === userId ? state.employeeCard : { mode: 'month', shift: 0 };
+  const { start, end } = employeeCardRange(view.mode, view.shift);
+  const s = employeeWorkStats(user, start, end);
+  const esc = academyEsc;
+  const num = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: digits });
+  const period = `${fmtDate(start.toISOString())} — ${fmtDate(end.toISOString())}`;
+  const table = (head, rows) => rows.length ? `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="muted">Нет данных за период.</p>';
+  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${esc(user.name)} · ${esc(period)}</title>
+  <style>body{font:12px/1.45 system-ui,-apple-system,sans-serif;color:#1f2a24;margin:24px}h1{font-size:20px;margin:0}h2{font-size:14px;margin:18px 0 6px}
+  .muted{color:#6b7280}.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}.tile{border:1px solid #d9e2dc;border-radius:8px;padding:8px}
+  .tile b{display:block;font-size:16px}table{width:100%;border-collapse:collapse}th,td{border-top:1px solid #e5e7eb;padding:4px 6px;text-align:left;vertical-align:top}
+  th{font-size:11px;color:#6b7280}td.r,th.r{text-align:right}@media print{body{margin:12mm}}</style></head><body>
+  <h1>RolanPRO · ${esc(user.name)}</h1><div class="muted">${esc(T(user.role))} · ${esc(period)}</div>
+  <div class="tiles">
+    <div class="tile">Начислено<b>${fmtMoney(s.accrued)}</b><span class="muted">выплачено ${fmtMoney(s.paid)}</span></div>
+    <div class="tile">Объектов<b>${num(s.installs)}</b><span class="muted">${s.workDays} раб. дн.</span></div>
+    <div class="tile">Поклеено<b>${num(s.sqft)} sq ft</b></div>
+    <div class="tile">Миль<b>${num(s.miles)}</b><span class="muted">в одну сторону</span></div>
+    <div class="tile">Часов<b>${s.hours > 0 ? num(s.hours, 1) : '—'}</b></div>
+  </div>
+  ${s.topUp > 0 || s.bonus > 0 ? `<p>${s.topUp > 0 ? `Доплата до гарантированного минимума: <b>${fmtMoney(s.topUp)}</b>. ` : ''}${s.bonus > 0 ? `Бонус сверх сделки: <b>${fmtMoney(s.bonus)}</b>.` : ''}</p>` : ''}
+  ${s.weeks.length > 1 ? `<h2>По неделям</h2>${table(['Неделя', 'Объектов', 'sq ft', 'Работы', 'Мили', 'Начислено', 'Выплачено'], s.weeks.map(w => [`${fmtDate(w.from.toISOString())} – ${fmtDate(w.to.toISOString())}`, w.objects, num(w.sqft), esc(w.works.join(', ')), num(w.miles), fmtMoney(w.accrued), fmtMoney(w.paid)]))}` : ''}
+  <h2>Где работал</h2>${table(['Дата', 'Проект', 'Адрес', 'Работа', 'sq ft', 'Часы', 'Мили (в одну сторону)'], s.objects.map(item => [esc(item.days.length > 1 ? `${fmtDate(item.days[0])} – ${fmtDate(item.days[item.days.length - 1])}` : fmtDate(item.days[0])), `${esc(item.number || '')}<br><span class="muted">${esc(item.client)}</span>`, esc(item.address || '—'), esc(`${item.role}${Object.keys(item.films).length ? `: ${Object.keys(item.films).join(', ')}` : ''}`), item.sqft > 0 ? num(item.sqft) : '—', item.hours > 0 ? num(item.hours, 1) : '—', item.miles > 0 ? num(item.miles) : '—']))}
+  <h2>Какая плёнка</h2>${table(['Плёнка', 'sq ft'], Object.entries(s.films).sort((a, b) => b[1] - a[1]).map(([label, area]) => [esc(label), num(area)]))}
+  <h2>За что начислено</h2>${table(['Дата', 'Проект', 'Описание', 'Сумма', 'Статус'], s.breakdown.filter(b => !b.preliminary).map(b => [b.date ? fmtDate(b.date) : '—', esc(b.orderNumber || '—'), esc(b.label || ''), fmtMoney(b.amount), b.paid ? 'выплачено' : 'к выплате']))}
+  <h2>Хронология выплат</h2>${table(['Дата выплаты', 'За период', 'Сумма'], s.payments.map(p => [fmtDate(p.paidAt), `${p.periodStart ? fmtDate(p.periodStart) : '—'} – ${p.periodEnd ? fmtDate(p.periodEnd) : '—'}`, fmtMoney(p.amount)]))}
+  <p class="muted" style="margin-top:18px">Сформировано ${esc(fmtDate(new Date().toISOString()))} в CRM RolanPRO.</p>
+  </body></html>`;
+  rpOpenPrintableDocument(`${user.name} · ${period}`, html);
 }
 function historySetLaborHours(oid, userId, value) {
   const o = getOrder(oid);

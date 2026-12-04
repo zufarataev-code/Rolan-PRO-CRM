@@ -204,6 +204,13 @@ export async function PUT(request: NextRequest) {
     if (currentSettings.testingMode === undefined) delete nextSettings.testingMode;
     else nextSettings.testingMode = currentSettings.testingMode;
   }
+  // Owner, 2026-12-03: the bonus «сверх сделки» is the owner's own decision. A save from anyone
+  // else keeps the bonuses as they are on the server.
+  const currentBonuses = (currentWorkspace.payload as Record<string, any>).payrollBonuses;
+  if (!isOwner && JSON.stringify((nextPayload as Record<string, any>).payrollBonuses ?? null) !== JSON.stringify(currentBonuses ?? null)) {
+    if (currentBonuses === undefined) delete (nextPayload as Record<string, any>).payrollBonuses;
+    else (nextPayload as Record<string, any>).payrollBonuses = currentBonuses;
+  }
   const testingMode = (currentSettings.testingMode as { on?: unknown } | undefined)?.on === true;
   const rule = (error: string | null) => (testingMode ? null : error);
 
