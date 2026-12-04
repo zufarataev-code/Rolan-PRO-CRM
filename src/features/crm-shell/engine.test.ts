@@ -207,3 +207,9 @@ test("the owner reaches the control center from the new menu; a manager does not
   assert.ok(!items("manager").some((item) => item.href === "/legacy-crm/control-center"));
   assert.ok(!CRM_LEGACY_SECTIONS.some((item) => item.key === "control-center"));
 });
+
+test("the owner opens «Счета и карты» (BMO, Chase) from the new menu; a manager does not see it", () => {
+  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
+  assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/legacy-crm/bank");
+  assert.ok(!items("manager").some((item) => item.href === "/legacy-crm/bank"));
+});

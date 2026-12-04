@@ -18823,6 +18823,8 @@ function addOrderPayment(orderId, data) {
     accountId: data.accountId || null,
     recordedBy: state.currentUserId || null,
     recordedAt: new Date().toISOString(),
+    // «Приход из банка»: the bank operation this payment is, so it is never recorded twice.
+    ...(data.bankTransactionId ? { bankTransactionId: data.bankTransactionId, confirmed: true } : {}),
   });
   syncOrderPaid(o);
   save();
@@ -19004,6 +19006,155 @@ async function syncServerDepositPaid(o) {
     const response = await fetch(`/api/v1/deposits/${encodeURIComponent(depositId)}/pay`, { method: 'POST', credentials: 'include' });
     if (response.ok) { o.kpOnline.depositStatus = 'paid'; save(); }
   } catch (_) { /* the CRM keeps its own record; the next sync retries */ }
+}
+/*
+ * «Приход из банка» (Owner, 2026-12-04: «интегрированы карты бизнес-счет. Это Бима и Chase Bank…
+ * сделать приход в CRM. Я тебя просил об этом неоднократно»). Money that came into BMO / Chase
+ * (Plaid, /api/v1/finance/bank/income) is matched to a project here and, on the owner's press,
+ * recorded as that project's payment — the project stays the one place client money is counted,
+ * so nothing is written to db.finance.transactions (that would count it twice).
+ */
+let bankIncomeRows = null;
+let bankIncomeLoading = false;
+let bankIncomeError = '';
+async function refreshBankIncome(force) {
+  if (currentUser()?.role !== 'owner' || bankIncomeLoading || (bankIncomeRows && !force) || typeof fetch !== 'function') return;
+  bankIncomeLoading = true;
+  try {
+    const response = await fetch('/api/v1/finance/bank/income', { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) throw new Error(`bank income ${response.status}`);
+    const payload = await response.json();
+    bankIncomeRows = Array.isArray(payload?.data?.transactions) ? payload.data.transactions : [];
+    bankIncomeError = '';
+  } catch (error) {
+    console.warn('[Деньги] приход из банка недоступен', error);
+    bankIncomeError = 'Не удалось загрузить операции банка. Откройте «Счета и карты» и нажмите «Обновить операции».';
+    if (!bankIncomeRows) bankIncomeRows = [];
+  } finally {
+    bankIncomeLoading = false;
+    if (state.view === 'accounting') render();
+  }
+}
+/** Bank operations already recorded as a project payment, by any project. */
+function bankIncomeLinkedIds() {
+  const ids = new Set();
+  (db.orders || []).forEach(o => (Array.isArray(o.payments) ? o.payments : []).forEach(p => { if (p?.bankTransactionId) ids.add(p.bankTransactionId); }));
+  return ids;
+}
+function bankIncomeOpenOrders() {
+  return financialOrders()
+    .filter(o => !['cancelled', 'canceled'].includes(o.status))
+    .map(o => ({ o, due: orderAmountDue(o) }))
+    .filter(x => x.due > 0.01);
+}
+/** Projects this bank payment may be, best first, each with why. */
+function bankIncomeSuggestions(tx, open = bankIncomeOpenOrders()) {
+  const amount = Number(tx?.amount) || 0;
+  const text = String(tx?.name || '').toLowerCase();
+  const same = (a, b) => Math.abs((Number(a) || 0) - amount) <= 0.01 && (Number(b ?? a) || 0) > 0;
+  return open.map(({ o, due }) => {
+    const reasons = [];
+    let score = 0;
+    const claim = (typeof premiumProposalsForOrder === 'function' ? premiumProposalsForOrder(o.id) : []).find(p => p.paymentClaim?.status === 'pending_review');
+    if (claim && same(claim.paymentClaim.amount)) { score += 100; reasons.push('клиент сообщил об этой оплате'); }
+    if (same(due)) { score += 80; reasons.push('ровно остаток'); }
+    const deposit = Number(o.kpOnline?.amount) || companyDepositFor(orderRevenue(o));
+    if (!o.depositReceived && same(deposit)) { score += 70; reasons.push('аванс'); }
+    const client = getClient(o.clientId);
+    const words = String(client?.name || '').toLowerCase().split(/[^a-zа-яё0-9]+/i).filter(w => w.length >= 3);
+    if (words.some(w => text.includes(w))) { score += 40; reasons.push('имя клиента в платеже'); }
+    return { o, due, score, reasons };
+  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score || a.due - b.due);
+}
+/** The CRM's own account for a bank account: the one whose last 4 digits match. */
+function bankIncomeFinanceAccount(tx) {
+  const mask = String(tx?.mask || '').trim();
+  if (!mask) return null;
+  return (financeData().accounts || []).find(a => a.active !== false && a.id !== 'fin_unallocated' && String(a.last4 || '').trim() === mask) || null;
+}
+async function bankIncomeMarkBank(txId, body) {
+  const response = await fetch(`/api/v1/finance/bank/transactions/${encodeURIComponent(txId)}`, {
+    method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`bank patch ${response.status}`);
+}
+/** «Записать оплату»: the bank payment becomes a confirmed payment of the chosen project. */
+async function bankIncomeRecord(txId) {
+  const tx = (bankIncomeRows || []).find(row => row.transactionId === txId);
+  const orderId = document.getElementById(`bank-income-order-${txId}`)?.value;
+  const o = getOrder(orderId);
+  if (!tx || !o) { alert('Выберите проект, к которому относится этот платёж.'); return; }
+  if (bankIncomeLinkedIds().has(txId)) { alert('Этот платёж уже записан в проект.'); return; }
+  const due = orderAmountDue(o);
+  if (tx.amount > due + 0.01 && !confirm(`Платёж ${fmtMoney(tx.amount)} больше остатка по проекту ${o.number || ''} (${fmtMoney(due)}). Всё равно записать?`)) return;
+  const account = bankIncomeFinanceAccount(tx);
+  addOrderPayment(o.id, {
+    amount: tx.amount,
+    date: tx.date,
+    method: /zelle/i.test(String(tx.name || '')) ? 'zelle' : (/check|cheque|mobile deposit/i.test(String(tx.name || '')) ? 'check' : 'wire'),
+    note: `${tx.institution}${tx.mask ? ' ••' + tx.mask : ''}: ${tx.name}`.slice(0, 200),
+    accountId: account?.id || null,
+    bankTransactionId: tx.transactionId,
+  });
+  const claim = premiumProposalsForOrder(o.id).find(p => p.paymentClaim?.status === 'pending_review');
+  if (claim && Math.abs((Number(claim.paymentClaim.amount) || 0) - tx.amount) <= 0.01) {
+    claim.paymentClaim = { ...claim.paymentClaim, status: 'confirmed', confirmedAt: new Date().toISOString(), bankTransactionId: tx.transactionId };
+  }
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: new Date().toISOString(), key: 'payment_bank_matched', by: state.currentUserId || null, note: `Оплата ${fmtMoney(tx.amount)} из банка (${tx.institution}${tx.mask ? ' ••' + tx.mask : ''}, ${tx.date})` });
+  if (!o.depositReceived && paymentCoversDeposit(o, tx.amount)) {
+    markOrderDepositReceived(o, tx.amount);
+    syncServerDepositPaid(o);
+  }
+  save();
+  try {
+    await bankIncomeMarkBank(tx.transactionId, { category_code: 'CLIENT_PAYMENT', note: `Оплата проекта ${o.number || o.id}` });
+  } catch (error) {
+    console.warn('[Деньги] банк не отметил операцию', error);
+  }
+  render();
+}
+/** «Не оплата клиента»: the bank keeps it as other income and it leaves this list. */
+async function bankIncomeDismiss(txId) {
+  try {
+    await bankIncomeMarkBank(txId, { category_code: 'OTHER_INCOME' });
+    bankIncomeRows = (bankIncomeRows || []).filter(row => row.transactionId !== txId);
+  } catch (error) {
+    alert('Не получилось отметить операцию в банке. Попробуйте ещё раз.');
+  }
+  render();
+}
+function renderBankIncomeCard() {
+  if (currentUser()?.role !== 'owner') return '';
+  if (bankIncomeRows === null) { refreshBankIncome(); return `<div class="card text-sm text-gray-500">🏦 Загружаю приход из банка…</div>`; }
+  const linked = bankIncomeLinkedIds();
+  const rows = bankIncomeRows.filter(row => !linked.has(row.transactionId));
+  const open = bankIncomeOpenOrders();
+  const head = `<div class="flex items-center justify-between gap-3 flex-wrap"><div><div class="font-black text-slate-900">🏦 Приход из банка — разнести по проектам</div><div class="text-sm text-gray-500">Поступления на BMO и Chase. «Записать оплату» отмечает её в проекте — в доходе она считается один раз.</div></div><button class="btn-ghost" onclick="refreshBankIncome(true)">Обновить</button></div>`;
+  if (bankIncomeError && !rows.length) return `<div class="card">${head}<p class="text-sm text-red-600 mt-3">${academyEsc(bankIncomeError)}</p></div>`;
+  if (!rows.length) return `<div class="card">${head}<p class="text-sm text-gray-500 mt-3">Все поступления из банка разнесены.</p></div>`;
+  const items = rows.slice(0, 30).map(tx => {
+    const suggestions = bankIncomeSuggestions(tx, open);
+    const suggestedIds = new Set(suggestions.map(x => x.o.id));
+    // A sure match (the client's own report, the exact balance or the deposit) comes chosen; the owner still presses.
+    const best = suggestions[0]?.score >= 70 ? suggestions[0].o.id : '';
+    const optionFor = ({ o, due }, why) => {
+      const client = getClient(o.clientId);
+      return `<option value="${o.id}" ${o.id === best ? 'selected' : ''}>${academyEsc(`${o.number || ''} · ${client?.name || 'Клиент'} · долг ${fmtMoney(due)}${why ? ' — ' + why : ''}`)}</option>`;
+    };
+    const options = `<option value="">— выберите проект —</option>`
+      + (suggestions.length ? `<optgroup label="Подходят">${suggestions.map(x => optionFor(x, x.reasons.join(', '))).join('')}</optgroup>` : '')
+      + `<optgroup label="Все с долгом">${open.filter(x => !suggestedIds.has(x.o.id)).sort((a, b) => String(a.o.number || '').localeCompare(String(b.o.number || ''))).map(x => optionFor(x, '')).join('')}</optgroup>`;
+    return `<div class="border-t pt-3 mt-3">
+      <div class="flex items-start justify-between gap-3 flex-wrap"><div><div class="font-semibold">${academyEsc(tx.name)}</div><div class="text-xs text-gray-500">${academyEsc(tx.date)} · ${academyEsc(tx.institution)}${tx.mask ? ' ••' + academyEsc(tx.mask) : ''}${tx.pending ? ' · в обработке' : ''}${tx.category === 'CLIENT_PAYMENT' ? ' · в банке отмечена как оплата клиента' : ''}</div></div><div class="font-black text-emerald-700">+${fmtMoney(tx.amount)}</div></div>
+      <div class="flex gap-2 flex-wrap items-center mt-2">
+        <select id="bank-income-order-${tx.transactionId}" class="w-auto" style="max-width:100%">${options}</select>
+        <button class="btn-primary" onclick="bankIncomeRecord('${tx.transactionId}')">Записать оплату</button>
+        <button class="btn-ghost" onclick="bankIncomeDismiss('${tx.transactionId}')">Не оплата клиента</button>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="card">${head}${items}${rows.length > 30 ? `<p class="text-xs text-gray-500 mt-3">Показаны 30 последних из ${rows.length}.</p>` : ''}</div>`;
 }
 /** What the client chose on his KP page, in the CRM's words. */
 function kpOnlinePaymentMethod(method) {
@@ -41194,6 +41345,7 @@ function renderAccounting() {
       <div class="card finance-primary-kpi"><div class="text-sm text-gray-500">Прибыль бизнеса</div><div class="kpi-value ${operatingProfit>=0?'text-emerald-700':'text-red-600'}">${fmtMoney(operatingProfit)}</div></div>
     </div>
     ${attentionCount ? `<button class="card w-full text-left border-amber-200 bg-amber-50" onclick="financeOpenSection('operations')"><div class="flex items-center justify-between gap-3"><div><div class="font-bold text-amber-900">Нужно проверить: ${attentionCount}</div><div class="text-sm text-amber-800 mt-1">${unallocatedRows.length ? `${unallocatedRows.length} операций без счёта на ${fmtMoney(unallocatedTotal)}` : ''}${unallocatedRows.length && payrollOwed > 0 ? ' · ' : ''}${payrollOwed > 0 ? `зарплата к выплате ${fmtMoney(payrollOwed)}` : ''}</div></div><span class="text-amber-800 font-semibold">Проверить →</span></div></button>` : ''}
+    ${renderBankIncomeCard()}
     <div><h3 class="font-bold text-slate-900 mb-3">Что вы хотите сделать?</h3><div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       ${renderFinanceHubCard('operations','↕','Операции',`${periodRows.length}`,`Пришло ${fmtMoney(income)} · ушло ${fmtMoney(expense)}`,'blue')}
       ${renderFinanceHubCard('accounts','💳','Счета и карты',fmtMoney(accountTotal),`${accounts.length} подключено вручную`,'emerald')}

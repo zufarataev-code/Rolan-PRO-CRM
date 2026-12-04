@@ -12,6 +12,7 @@ import {
   HandCoinsIcon,
   InboxIcon,
   KanbanSquareIcon,
+  LandmarkIcon,
   LayoutDashboardIcon,
   MailIcon,
   MapPinIcon,
@@ -84,6 +85,8 @@ export const CRM_NAV: CrmNavGroup[] = [
       section("Ставки и расходы", "ratesCosts", ReceiptTextIcon, true),
       section("Ожидают оплаты", "paymentsdue", HandCoinsIcon, true),
       section("Деньги", "accounting", CircleDollarSignIcon, true),
+      // Owner, 2026-12-04: «хронологию платежей по этим двум счетам» (BMO, Chase) — the Plaid page, owner only.
+      { title: "Счета и карты", href: "/legacy-crm/bank", icon: LandmarkIcon, ownerOnly: true },
       section("Зарплата", "payroll", BanknoteIcon),
       section("Отчёты", "reports", BarChart3Icon),
     ],
