@@ -37,6 +37,8 @@ test("the working card reads the stage address and presses that stage once it is
   assert.match(html, /state\.pendingProjectStage = stageLink \? \{ orderId: stageLink\[1\], index: Number\(stageLink\[2\]\) \} : null;/);
   // Both render paths (new markup and unchanged markup) finish with the pending stage.
   assert.equal((fn(html, "renderNow").match(/openPendingProjectStage\(\);/g) || []).length, 2);
+  // After the server's data replaces the locked device copy, the stage is pressed.
+  assert.match(fn(html, "cloudBoot"), /cloudLeaveDeviceView\(\);\n\s*openPendingProjectStage\(\);/);
 
   const clicked: number[] = [];
   const replaced: string[] = [];
@@ -48,9 +50,17 @@ test("the working card reads the stage address and presses that stage once it is
     history: { replaceState: (_a: unknown, _b: unknown, url: string) => replaced.push(url) },
     setTimeout: (run: () => void) => run(),
   };
-  ctx.document = { querySelectorAll: () => ctx.buttons };
+  ctx.app = { dataset: {} as Record<string, string> };
+  ctx.document = { querySelectorAll: () => ctx.buttons, getElementById: () => ctx.app };
   vm.createContext(ctx);
   vm.runInContext(fn(html, "openPendingProjectStage"), ctx);
+
+  // The device's saved copy is still on screen (locked): the stage waits for the live data.
+  ctx.app.dataset.deviceCopy = "1";
+  ctx.openPendingProjectStage();
+  assert.deepEqual(clicked, []);
+  assert.deepEqual(ctx.state.pendingProjectStage, { orderId: "o1", index: 1 });
+  delete ctx.app.dataset.deviceCopy;
 
   ctx.openPendingProjectStage();
   assert.deepEqual(clicked, [1], "«Консультация» (stage 1) opens");

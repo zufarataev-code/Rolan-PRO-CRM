@@ -20892,6 +20892,8 @@ function renderNow() {
 function openPendingProjectStage() {
   const pending = state.pendingProjectStage;
   if (!pending || state.view !== 'orderDetails' || state.openOrderId !== pending.orderId) return;
+  // The device's saved copy is on screen and locked: wait for the server's data (cloudBoot calls again).
+  if (document.getElementById('app')?.dataset.deviceCopy) return;
   const buttons = document.querySelectorAll('.order-clean-progress--buttons .order-clean-stage-btn');
   if (!buttons.length) return; // the card is not painted yet (the workspace is still loading)
   state.pendingProjectStage = null;
@@ -46773,6 +46775,7 @@ async function cloudBoot() {
     if (document.getElementById('app')?.dataset.deviceCopy) renderNow();
     else render();
     cloudLeaveDeviceView();
+    openPendingProjectStage();
     cloudStatus('Сохранено', 'green');
     syncTwilioMessages();
     refreshTwilioStatus();
