@@ -4419,10 +4419,58 @@ function historyRefresh(oid) {
 function historyDateValue(value) {
   return value ? String(value).slice(0, 10) : '';
 }
-function historyLineFilmOptions(o, line, serviceType, catalogId, offeringId) {
+// Owner, 2026-12-03: «когда мы в проектах выбираем плёнку — по умолчанию наша, но должно быть ещё:
+// выбираешь производителя, и тогда получается список, по которому ты выбираешь, так как мы пользуемся
+// Джонсон, и Нексфил, и Мадико. Я должен понимать, какая плёнка на каком объекте применялась».
+function historyLineFilmList(serviceType, catalogId, offeringId) {
   const films = projectQuickLineFilms({ serviceType, catalogId, offeringId, unit: 'sqft' }, { allowOutOfStock: true });
-  const list = films.some(film => film.id === catalogId) || !catalogId ? films : [getCatalogItem(catalogId), ...films].filter(Boolean);
-  return `<option value="">— плёнка не указана —</option>${list.map(film => `<option value="${film.id}" ${film.id === catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('')}`;
+  return films.some(film => film.id === catalogId) || !catalogId ? films : [getCatalogItem(catalogId), ...films].filter(Boolean);
+}
+function historyFilmBrandOf(o, rowKey, list, catalogId) {
+  return filmBrandActive(list, state.historyFilmBrand?.[`${o.id}:${rowKey}`] || '', getCatalogItem(catalogId) || null);
+}
+function historySetFilmBrand(oid, rowKey, brand) {
+  state.historyFilmBrand = state.historyFilmBrand || {};
+  state.historyFilmBrand[`${oid}:${rowKey}`] = brand;
+  historyRefresh(oid);
+}
+/** «Производитель» for one service of the entry card: Rolan PRO first, then Johnson, Madico, Nexfil. */
+function historyFilmBrandField(o, row, rowKey, serviceType, catalogId, offeringId, dis) {
+  const list = historyLineFilmList(serviceType, catalogId, offeringId);
+  const options = filmBrandOptions(list);
+  if (options.length < 2) return '';
+  const active = historyFilmBrandOf(o, rowKey, list, catalogId);
+  return `<label class="hist-f" data-hist-brand>Производитель плёнки<select ${dis} onchange="historySetFilmBrand('${o.id}','${jsQuote(rowKey)}',this.value)">${options.map(item => `<option value="${academyEsc(item.key)}" ${item.key === active ? 'selected' : ''}>${academyEsc(item.label)} · ${item.count}</option>`).join('')}<option value="__all" ${active === '__all' ? 'selected' : ''}>Все производители</option></select></label>`;
+}
+function historyLineFilmOptions(o, line, serviceType, catalogId, offeringId) {
+  const list = historyLineFilmList(serviceType, catalogId, offeringId);
+  const rowKey = line?.type === 'quick' ? line.id : line?.key;
+  const shown = filmBrandFilter(list, historyFilmBrandOf(o, rowKey, list, catalogId));
+  // The film already standing in the service is never dropped from its own list.
+  const withChosen = catalogId && !shown.some(film => film.id === catalogId) ? [getCatalogItem(catalogId), ...shown].filter(Boolean) : shown;
+  return `<option value="">— плёнка не указана —</option>${withChosen.map(film => `<option value="${film.id}" ${film.id === catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('')}`;
+}
+/** Owner, 2026-12-03: «карточка должна высчитывать себестоимость: монтаж, плёнка, процент менеджера». Owner only. */
+function historyCostBlock(o) {
+  if (currentUser()?.role !== 'owner') return '';
+  const e = quickEntryEconomics(o);
+  const p = e.pss;
+  const other = Math.max(0, p.total - p.film - p.installers - p.manager - p.measurer);
+  const line = (label, value, cls = '') => `<div class="${cls}"><span>${label}</span><b>${fmtMoney(value)}</b></div>`;
+  return `<section class="hist-sec" data-hist-cost>
+      <h4>Себестоимость и прибыль</h4>
+      <div class="hist-cost">
+        ${line('Плёнка (по цене закупки, с запасом)', p.film)}
+        ${line('Монтаж (монтажники)', p.installers)}
+        ${line('Процент менеджера', p.manager)}
+        ${p.measurer > 0 ? line('Замерщик', p.measurer) : ''}
+        ${other > 0.005 ? line('Прочие расходы проекта (бензин, расходники, аренда, внесённые расходы)', other) : ''}
+        ${line('Себестоимость', p.total, 'sum')}
+        ${line('Сумма проекта', e.revenue)}
+        ${line(`Прибыль · ${(e.marginPct * 100).toFixed(0)} %`, e.margin, e.margin < 0 ? 'sum neg' : 'sum')}
+      </div>
+      ${e.flags.length ? `<div class="hist-muted">Проверьте: ${e.flags.map(flag => academyEsc(flag)).join('; ')}.</div>` : ''}
+    </section>`;
 }
 function historyGroupFor(o, predicate) {
   return projectServiceGroups(o).find(predicate) || null;
@@ -4801,6 +4849,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Услуга<input disabled value="${academyEsc(row.name)}"></label>
       </div>
       <div class="hist-g2">
+        ${row.mixedFilm ? '' : historyFilmBrandField(o, row, row.key, row.serviceType, row.catalogId, row.offeringId, dis)}
         <label class="hist-f">Плёнка${row.mixedFilm ? '<input disabled value="разные по окнам">' : `<select ${dis} onchange="historySetWindowsFilm('${o.id}','${jsQuote(row.key)}',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>`}</label>
         <label class="hist-f">Метраж, sq ft<input disabled value="${Number(row.qty || 0).toFixed(2)}"></label>
       </div>
@@ -4821,6 +4870,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Услуга<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">— выберите —</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select></label>
       </div>
       <div class="hist-g2">
+        ${row.usesFilm ? historyFilmBrandField(o, row, row.id, row.serviceType, row.catalogId, row.offeringId, dis) : ''}
         <label class="hist-f">Плёнка${row.usesFilm ? `<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>` : '<input disabled value="без плёнки">'}</label>
         <label class="hist-f">Метраж вручную, ${academyEsc(row.unit)}<input ${dis} type="number" min="0" step="0.01" value="${row.qty}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','qty',this.value)"></label>
       </div>
@@ -4895,6 +4945,8 @@ function renderHistoryEntryCard(o) {
       ${expenseRows || '<div class="hist-empty">Расходов нет.</div>'}
       ${editable ? `<button type="button" class="hist-add" onclick="projectQuickAddExpense('${o.id}','gas')">+ Расход</button>` : ''}
     </section>` : ''}
+
+    ${historyCostBlock(o)}
 
     <section class="hist-sec">
       <h4><span class="hist-num">5</span>Оплата</h4>

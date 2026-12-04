@@ -94,8 +94,9 @@ test("other manufacturers go to the archive, anything in real use stays", () => 
     orders: [{ measurements: { rooms: [{ windows: [{ catalogId: "used" }] }] } }],
   };
   const result = api.archiveNonCoreFilmBrands(data);
-  assert.equal(result.archived, 2);
-  same(catalog.filter((item) => item.archived).map((item) => item.id), ["ll", "nx"]);
+  // Nexfil is a manufacturer in work since 2026-12-03 and is no longer hidden.
+  assert.equal(result.archived, 1);
+  same(catalog.filter((item) => item.archived).map((item) => item.id), ["ll"]);
   assert.match(catalog.find((item) => item.id === "ll").archiveReason, /Rolan PRO, Johnson, Madico/);
   same(result.kept.map((entry: any) => `${entry.id}:${entry.why}`), [
     "stock:есть рулоны на складе", "sold:привязана к услуге", "used:стоит в проекте", "hand:добавлена вручную",
