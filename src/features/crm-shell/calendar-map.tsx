@@ -56,6 +56,8 @@ function loadGoogleMaps(key: string): Promise<GoogleMaps> {
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async&callback=__rolanproCrmMapsReady`;
     script.onerror = () => {
       window.__rolanproCrmMapsPromise = undefined;
+      // Drop the failed tag so the next open downloads the script again instead of waiting forever.
+      script.remove();
       reject(new Error("Google Maps не загрузилась"));
     };
     document.head.appendChild(script);
@@ -176,7 +178,8 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
       const locate = async (address: string, known: Point | null) => {
         if (known) return known;
         const cacheKey = address.trim().toLowerCase();
-        if (cacheKey in cache) return cache[cacheKey];
+        // Only found points are remembered: a lookup that failed (network, quota) is tried again next time.
+        if (cache[cacheKey]) return cache[cacheKey];
         let point: Point | null = null;
         if (!googleDenied) {
           const found = await googleGeocode(geocoder, address);
@@ -184,8 +187,10 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
           googleDenied = found.denied;
         }
         if (!point && googleDenied) point = await nominatim(address);
-        cache[cacheKey] = point;
-        writeCache(cache);
+        if (point) {
+          cache[cacheKey] = point;
+          writeCache(cache);
+        }
         return point;
       };
 
