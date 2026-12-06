@@ -7910,6 +7910,7 @@
   .emp-tile small { color: #5d7672; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
   .emp-tile b { font-size: 20px; color: #004d4f; }
   .emp-tile span { font-size: 11px; color: #5d7672; overflow-wrap: anywhere; }
+  .orders-empty-filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding: 12px 14px; border: 1px solid #f0c36d; background: #fff8e6; color: #5c3d00; font-size: 14px; }
   .client-project-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px; border: 1px solid #e5eeec; background: #fff; text-align: left; font-size: 13px; cursor: pointer; margin-top: 4px; min-height: 40px; align-items: center; }
   .client-project-row:hover { background: #eff8f8; border-color: #9fd3cc; }
   .hist-list-row { display: grid; grid-template-columns: 150px 1fr 120px 90px 28px; gap: 12px; align-items: center; padding: 10px 8px; border-radius: 10px; cursor: pointer; border-top: 1px solid #eef3f2; }
@@ -16988,10 +16989,13 @@ async function searchGoogleAddressSuggestions(query) {
       input: query,
       componentRestrictions: { country: 'us' },
       types: ['address'],
+      // Los Angeles and around first (see addressSearchCenter).
+      locationBias: { center: { lat: addressSearchCenter().lat, lng: addressSearchCenter().lon }, radius: ADDRESS_SEARCH_RADIUS_M },
     }, (predictions, status) => {
       const ok = window.google?.maps?.places?.PlacesServiceStatus?.OK || 'OK';
       if (status !== ok || !Array.isArray(predictions)) { resolve([]); return; }
-      resolve(predictions.slice(0, 6).map(p => ({
+      const california = p => /,\s*CA\b/.test(String(p.description || '')) ? 0 : 1;
+      resolve([...predictions].sort((a, b) => california(a) - california(b)).slice(0, 6).map(p => ({
         source: 'google',
         sourceLabel: 'Google Maps',
         placeId: p.place_id,
@@ -17026,20 +17030,87 @@ function normalizeOsmAddressSuggestion(item = {}) {
     lon: item.lon ? parseFloat(item.lon) : null,
   };
 }
-async function searchFallbackAddressSuggestions(query) {
+// Owner, 2026-12-06: «быстрый поиск ищет по всей Америке — смысл? Он тормозит и попадает, когда я уже почти
+// вписал весь адрес. Он должен искать не по всей Америке, а по Калифорнии, а вообще сначала ЛА и окрестности —
+// чтобы он быстро реагировал».
+// So: the area around the office first, California only, an answer while the person is still typing.
+// Another state is still found — only when California has nothing for the text.
+const ADDRESS_SEARCH_RADIUS_M = 80000;
+const CALIFORNIA_BOX = { west: -124.48, south: 32.53, east: -114.13, north: 42.01 };
+const _addressSuggestCache = new Map();
+function addressSearchCenter() {
+  const center = (typeof db !== 'undefined' && db?.settings?.defaultMapCenter) || {};
+  const lat = Number(center.lat), lon = Number(center.lon);
+  const inCalifornia = lat >= CALIFORNIA_BOX.south && lat <= CALIFORNIA_BOX.north && lon >= CALIFORNIA_BOX.west && lon <= CALIFORNIA_BOX.east;
+  return inCalifornia ? { lat, lon } : { lat: 34.0522, lon: -118.2437 };
+}
+function addressSuggestDistanceKm(item, center = addressSearchCenter()) {
+  if (!Number.isFinite(item?.lat) || !Number.isFinite(item?.lon)) return Infinity;
+  const rad = value => value * Math.PI / 180;
+  const a = Math.sin(rad(item.lat - center.lat) / 2) ** 2 + Math.cos(rad(center.lat)) * Math.cos(rad(item.lat)) * Math.sin(rad(item.lon - center.lon) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(a));
+}
+function normalizePhotonAddressSuggestion(feature = {}) {
+  const p = feature.properties || {};
+  const [lon, lat] = Array.isArray(feature.geometry?.coordinates) ? feature.geometry.coordinates : [];
+  const street = [p.housenumber, p.street || (p.type === 'street' ? p.name : '')].filter(Boolean).join(' ').trim();
+  const city = p.city || p.town || p.village || p.locality || p.district || p.county || '';
+  const stateCode = normalizeStateCode(p.state || '');
+  const zip = p.postcode || '';
+  const address = street ? buildAddress(street, city, stateCode, zip, '') : '';
+  return {
+    source: 'osm', sourceLabel: 'Map search', street, unit: '', city, state: stateCode, zip, address,
+    main: street, secondary: [city, stateCode, zip].filter(Boolean).join(', '),
+    lat: Number.isFinite(lat) ? lat : null, lon: Number.isFinite(lon) ? lon : null,
+  };
+}
+/** Type-ahead inside California, nearest to the office first: answers on a part of the street name. */
+async function searchCaliforniaAddressSuggestions(query) {
+  const center = addressSearchCenter();
+  const url = 'https://photon.komoot.io/api/?limit=10&lang=en&osm_tag=!boundary&q=' + encodeURIComponent(query)
+    + `&lat=${center.lat}&lon=${center.lon}&bbox=${CALIFORNIA_BOX.west},${CALIFORNIA_BOX.south},${CALIFORNIA_BOX.east},${CALIFORNIA_BOX.north}`;
+  const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
+  if (!r.ok) throw new Error('California address search ' + r.status);
+  const data = await r.json();
+  const seen = new Set();
+  return (Array.isArray(data?.features) ? data.features : [])
+    .filter(feature => String(feature?.properties?.countrycode || '').toUpperCase() === 'US')
+    .map(normalizePhotonAddressSuggestion)
+    .filter(item => item.address && item.state === 'CA' && !seen.has(item.address) && seen.add(item.address))
+    .sort((a, b) => addressSuggestDistanceKm(a, center) - addressSuggestDistanceKm(b, center))
+    .slice(0, 6);
+}
+async function searchNominatimAddressSuggestions(query, californiaOnly) {
   const wait = Math.max(0, 650 - (Date.now() - _lastAddressSuggestAt));
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
   _lastAddressSuggestAt = Date.now();
-  const url = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=us&accept-language=en&q=' + encodeURIComponent(query);
+  const box = californiaOnly ? `&viewbox=${CALIFORNIA_BOX.west},${CALIFORNIA_BOX.north},${CALIFORNIA_BOX.east},${CALIFORNIA_BOX.south}&bounded=1` : '';
+  const url = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=us&accept-language=en' + box + '&q=' + encodeURIComponent(query);
   const r = await fetch(url, { headers: { 'Accept': 'application/json', 'Accept-Language': 'en' } });
   if (!r.ok) throw new Error('Address search ' + r.status);
   const data = await r.json();
-  return (Array.isArray(data) ? data : []).map(normalizeOsmAddressSuggestion).filter(x => x.address);
+  const center = addressSearchCenter();
+  return (Array.isArray(data) ? data : []).map(normalizeOsmAddressSuggestion).filter(x => x.address)
+    .sort((a, b) => addressSuggestDistanceKm(a, center) - addressSuggestDistanceKm(b, center));
+}
+async function searchFallbackAddressSuggestions(query) {
+  let found = [];
+  try { found = await searchCaliforniaAddressSuggestions(query); } catch (error) { console.warn('california address search failed', error); }
+  if (!found.length) { try { found = await searchNominatimAddressSuggestions(query, true); } catch (error) { console.warn('california map search failed', error); } }
+  // Nothing in California for this text: the object may be in another state.
+  if (!found.length) found = await searchNominatimAddressSuggestions(query, false);
+  return found;
 }
 async function findAddressSuggestions(query) {
+  const key = String(query || '').trim().toLowerCase();
+  if (_addressSuggestCache.has(key)) return _addressSuggestCache.get(key);
   let suggestions = [];
   const googleSuggestions = await searchGoogleAddressSuggestions(query);
   suggestions = googleSuggestions && googleSuggestions.length ? googleSuggestions : await searchFallbackAddressSuggestions(query);
+  if (suggestions?.length) {
+    _addressSuggestCache.set(key, suggestions);
+    if (_addressSuggestCache.size > 200) _addressSuggestCache.delete(_addressSuggestCache.keys().next().value);
+  }
   return suggestions || [];
 }
 function renderAddressSuggestBox(input, suggestions, message = '') {
@@ -17095,7 +17166,7 @@ function addressSuggestSearch(input) {
     if (input.dataset.suggestToken !== token) return;
     input.dataset.suggestQuery = query;
     renderAddressSuggestBox(input, suggestions);
-  }, 280);
+  }, 160);
 }
 async function addressQuickPick(inputId) {
   const input = document.getElementById(inputId);
@@ -23645,6 +23716,9 @@ function renderOrders() {
   const totalArea = filtered.reduce((s,o)=>s+(orderActualAreaSqft(o) || orderPlannedAreaSqft(o)),0);
   const totalSum  = filtered.reduce((s,o)=>s+orderKanbanRevenue(o),0);
   const hasFilters = state.search || state.statusFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
+  // Owner, 2026-12-06 (screen of manager Danil: период «День», 0 проектов, пустой канбан): «мой менеджер не может
+  // в проекте сделать ничего». An empty board under a filter looked like a CRM with no projects.
+  const allVisibleCount = visibleOrdersForUser(u).filter(order => !orderIsHistoricalDraft(order)).length;
   const periodLabel = ordersPeriodLabel();
   const totalDebt = filtered.reduce((s,o)=>s+orderKanbanDebt(o),0);
 
@@ -23660,7 +23734,7 @@ function renderOrders() {
         <button class="btn-ghost" onclick="location.hash='#/projects'">📐 Проверенные замеры</button>
         ${currentUser()?.role === 'owner' && typeof wizImportOrders === 'function' && wizImportOrders().length ? `<button class="btn-ghost" onclick="openWizDirectionBulk()" title="Проверить направление проектов из TintWiz">🧾 Импорт TintWiz (${wizImportOrders().filter(o => !o._directionCheckedAt).length})</button>` : ''}
         ${currentUser()?.role === 'owner' ? `<button class="btn-ghost" onclick="openProjectArchive()">🗄 Архив${(db.archivedOrders || []).length ? ` (${db.archivedOrders.length})` : ''}</button>` : ''}
-        <button class="btn-primary" onclick="openOrderModal()">+ ${T('newOrder')}</button>
+        ${/* Owner, 2026-12-06: «у нас две кнопки „создать проект“» — the one in the top bar stays («+ Проект»). */''}
       </div>
     </div>
 
@@ -23724,6 +23798,10 @@ function renderOrders() {
       ${ordersView === 'kanban' ? `<span class="orders-summary-dot"></span><span>Долг: <b class="${totalDebt>0?'text-red-600':'text-slate-800'}">${fmtMoney(totalDebt)}</b></span>` : ''}
       ${ordersView === 'kanban' ? `<span class="orders-summary-dot"></span><span>Перетащите карточку или нажмите «Этап»</span>` : ''}
     </div>
+    ${!filtered.length && hasFilters && allVisibleCount > 0 ? `<div class="orders-empty-filter" data-orders-empty-filter>
+      <span><b>Проекты скрыты фильтром.</b> ${state.dateFrom || state.dateTo ? `За период «${academyEsc(periodLabel)}» ничего не создано` : 'По этому поиску и фильтрам ничего нет'} — всего проектов: ${allVisibleCount}.</span>
+      <button class="btn-primary" onclick="clearOrderFilters()">Показать все проекты</button>
+    </div>` : ''}
   </div>
 
   ${ordersView === 'kanban' ? '' : `<div class="orders-kpi-grid">
@@ -29814,6 +29892,13 @@ const PROJECT_PLANNING_STATUSES = ['proposal_accepted','installation_scheduled',
 // Once «Монтаж назначен», a planned service keeps a specialist and a date.
 const PROJECT_SCHEDULED_STATUSES = ['installation_scheduled','installation_accepted','installation_en_route','installation_in_progress'];
 const CLOSED_PROJECT_STATUSES = ['installation_done','act_signed','payment_received','completed','review_received'];
+// Owner, 2026-12-06: «мой менеджер не может в проекте сделать ничего… он не может создать проект». These two
+// lived at the top of project-cabinet.js, and the page is stitched from that file's FUNCTIONS only
+// (composeProductionHtml), so they never reached the browser: the first manager who opened a project card
+// got «PROJECT_EDIT_LOCKED_STATUSES is not defined», the card did not open, and every press on «Создать
+// проект» added one more empty project behind a screen that did not change. They are declared here.
+const PROJECT_EDIT_LOCKED_STATUSES = ['act_signed', 'payment_received', 'completed', 'review_received'];
+const PROJECT_EDIT_GRANT_HOURS = 24;
 
 let projectCardEditing = false;
 /** Runs an estimate edit from the project card: the card re-renders in place. */

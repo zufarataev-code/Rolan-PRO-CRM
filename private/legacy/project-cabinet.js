@@ -328,6 +328,8 @@ function projectCabinetHtml(o, c, u, opts = {}) {
 // the button opens the working card. A manager edits freely while the project is
 // in work; once it is closed (act / payment / done) the card turns read-only for
 // him and he asks the owner. An approval opens editing for 24 hours.
+// Only the FUNCTIONS of this file reach the page (composeProductionHtml). These two are therefore declared
+// in rolanpro-crm-cloud.html as well, with the same values; module-constants.test.ts keeps the two in step.
 const PROJECT_EDIT_LOCKED_STATUSES = ['act_signed', 'payment_received', 'completed', 'review_received'];
 const PROJECT_EDIT_GRANT_HOURS = 24;
 

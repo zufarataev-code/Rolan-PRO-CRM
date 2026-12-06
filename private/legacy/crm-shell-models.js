@@ -33,12 +33,15 @@ function crmShellStages(o) {
   try { html = renderOrderCleanProgress(o) || ''; } catch (error) { html = ''; }
   const plain = value => String(value || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
   const stages = [];
-  const pattern = /<button type="button" class="order-clean-stage-btn (done|current|next|skipped)" style="--stage:([^"]+)"[^>]*>([\s\S]*?)<\/button>/g;
+  // Owner, 2026-12-06: «у нас есть сверху шкала-воронка: если он жмёт на консультацию — значит, он должен
+  // провалиться и назначить или поменять консультацию, и так по всей воронке: замер, КП и так далее».
+  // `open` says the card's own stage button does something for this person; the screen then presses it.
+  const pattern = /<button type="button" class="order-clean-stage-btn (done|current|next|skipped)" style="--stage:([^"]+)"([^>]*)>([\s\S]*?)<\/button>/g;
   let match;
   while ((match = pattern.exec(html))) {
-    const label = match[3].match(/order-clean-stage-btn-label">([\s\S]*?)<\/span>/);
-    const hint = match[3].match(/order-clean-stage-btn-hint">([\s\S]*?)<\/span>/);
-    stages.push({ state: match[1], color: match[2], label: plain(label && label[1]), hint: plain(hint && hint[1]) });
+    const label = match[4].match(/order-clean-stage-btn-label">([\s\S]*?)<\/span>/);
+    const hint = match[4].match(/order-clean-stage-btn-hint">([\s\S]*?)<\/span>/);
+    stages.push({ state: match[1], color: match[2], label: plain(label && label[1]), hint: plain(hint && hint[1]), open: /\sonclick="/.test(match[3]) });
   }
   return stages;
 }

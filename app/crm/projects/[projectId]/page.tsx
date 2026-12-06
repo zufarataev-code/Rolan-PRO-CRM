@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { use, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { ArrowLeftIcon, CheckIcon, MapPinIcon, PanelRightOpenIcon, PencilIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -14,19 +14,26 @@ import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { saveWorkingFrame, WorkingFrame } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
 
-/** The working card's own stage line: same stages, same order, same hints. */
-function StageLine({ stages }: { stages: CrmStage[] }) {
+/**
+ * The working card's own stage line: same stages, same order, same hints.
+ * Owner, 2026-12-06: «если он жмёт на консультацию — значит, он должен провалиться и назначить или поменять
+ * консультацию, и так по всей воронке». A stage the card has a window for is a button: it opens that window.
+ */
+function StageLine({ stages, onOpen }: { stages: CrmStage[]; onOpen: (index: number) => void }) {
   return (
     <ol className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 xl:grid xl:grid-cols-9 xl:overflow-visible">
       {stages.map((stage, index) => {
         const reached = stage.state === "done" || stage.state === "current";
         return (
-          <li
-            key={`${stage.label}-${index}`}
-            aria-current={stage.state === "current" ? "step" : undefined}
-            className={cn("min-w-28 flex-1 rounded-lg border p-2 xl:min-w-0", stage.state === "current" && "shadow-sm", stage.state === "skipped" && "opacity-55")}
-            style={{ borderColor: reached ? stage.color : undefined, background: stage.state === "current" ? `color-mix(in srgb, ${stage.color} 10%, white)` : undefined }}
-          >
+          <li key={`${stage.label}-${index}`} aria-current={stage.state === "current" ? "step" : undefined} className="min-w-28 flex-1 xl:min-w-0">
+            <button
+              type="button"
+              disabled={!stage.open}
+              onClick={() => onOpen(index)}
+              title={stage.open ? `${stage.label} — открыть` : stage.label}
+              className={cn("block min-h-11 w-full rounded-lg border p-2 text-left", stage.open && "hover:bg-accent cursor-pointer", stage.state === "current" && "shadow-sm", stage.state === "skipped" && "opacity-55")}
+              style={{ borderColor: reached ? stage.color : undefined, background: stage.state === "current" ? `color-mix(in srgb, ${stage.color} 10%, white)` : undefined }}
+            >
             <span className="block h-1.5 rounded-full" style={{ background: reached ? stage.color : "var(--muted)" }} />
             <span className="mt-1.5 flex items-center gap-1 text-xs font-bold">
               {stage.state === "done" ? <CheckIcon className="size-3 shrink-0" style={{ color: stage.color }} /> : null}
@@ -35,6 +42,7 @@ function StageLine({ stages }: { stages: CrmStage[] }) {
             <span className="block truncate text-[11px] font-semibold" style={{ color: stage.state === "next" ? "var(--muted-foreground)" : stage.color }}>
               {stage.state === "current" && (!stage.hint || stage.hint === "сейчас") ? "сейчас" : stage.hint === "✓" ? "готово" : stage.hint || " "}
             </span>
+            </button>
           </li>
         );
       })}
@@ -167,9 +175,37 @@ export default function CrmProjectPageView({ params }: { params: Promise<{ proje
     setEditing(edit);
     setCardOpen(true);
   };
+  // A stage pressed on this screen: the working card opens and its own button for that stage is pressed,
+  // so the person lands in the window of that step (schedule a consultation, sizes, the proposal…).
+  const [stageToOpen, setStageToOpen] = useState<number | null>(null);
+  const openStage = (index: number) => {
+    setStageToOpen(index);
+    setEditing(false);
+    setCardOpen(true);
+  };
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const card = useRef<HTMLIFrameElement>(null);
   const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (stageToOpen === null || !cardOpen || editing) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      let buttons: NodeListOf<HTMLButtonElement> | undefined;
+      try {
+        buttons = card.current?.contentDocument?.querySelectorAll<HTMLButtonElement>(".order-clean-stage-btn");
+      } catch {
+        buttons = undefined;
+      }
+      const button = buttons?.[stageToOpen];
+      // The card is still loading until its stage line is on the page; give it 15 seconds.
+      if (!button && tries < 60) return;
+      window.clearInterval(timer);
+      setStageToOpen(null);
+      if (button && !button.disabled) button.click();
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [stageToOpen, cardOpen, editing]);
   // Closing the card first confirms its last edit is saved, then this screen re-reads the project.
   const toggleCard = (open: boolean) => {
     if (open) return setCardOpen(true);
@@ -255,7 +291,7 @@ export default function CrmProjectPageView({ params }: { params: Promise<{ proje
               <SectionTitle>Этапы проекта</SectionTitle>
             </CardHeader>
             <CardContent className="px-5">
-              <StageLine stages={project.stages} />
+              <StageLine stages={project.stages} onOpen={openStage} />
             </CardContent>
           </Card>
 
