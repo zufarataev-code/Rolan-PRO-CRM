@@ -45,7 +45,8 @@ export type CrmProjectsBoard = {
   columns: { id: string; title: string; color: string; count: number; sum: number; hidden: number; cards: CrmProjectCard[] }[];
 };
 
-export type CrmStage = { state: "done" | "current" | "next" | "skipped"; color: string; label: string; hint: string };
+/** `open`: the working card has a window for this stage that this person may open (schedule, sizes, proposal…). */
+export type CrmStage = { state: "done" | "current" | "next" | "skipped"; color: string; label: string; hint: string; open?: boolean };
 
 export type CrmProjectDetails = {
   id: string;
