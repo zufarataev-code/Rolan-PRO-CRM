@@ -26,7 +26,8 @@ test("deploy makes valid push keys on the server once, keeps them after, and nev
   const envFile = join(directory, "production.env");
   const script = remoteScript().replaceAll("/home/runcloud/.rolanpro-crm.env.production.local", join(directory, "production.env"));
   try {
-    writeFileSync(envFile, "UNRELATED_SETTING=preserved\n", { mode: 0o600 });
+    // Copied from .env.example: quoted empty keys are missing keys, not existing ones.
+    writeFileSync(envFile, 'UNRELATED_SETTING=preserved\nVAPID_PUBLIC_KEY=""\nVAPID_PRIVATE_KEY=""\n', { mode: 0o600 });
     execFileSync("bash", ["-n", "-c", script]);
     const first = execFileSync("bash", ["-c", script], { encoding: "utf8" });
     assert.equal(first.trim(), "Push keys created on the server.");

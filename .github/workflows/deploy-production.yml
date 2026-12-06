@@ -179,7 +179,9 @@ jobs:
           export PATH="/home/runcloud/rolanpro-runtime/bin:$PATH"
           env_file=/home/runcloud/.rolanpro-crm.env.production.local
           test -f "$env_file"
-          if grep -q '^VAPID_PUBLIC_KEY=.' "$env_file" && grep -q '^VAPID_PRIVATE_KEY=.' "$env_file"; then
+          # Read the values the CRM will read: VAPID_PUBLIC_KEY="" (as in .env.example) counts as missing.
+          keys_present="$( (set +eu; set -a; . "$env_file"; [ -n "${VAPID_PUBLIC_KEY:-}" ] && [ -n "${VAPID_PRIVATE_KEY:-}" ] && echo yes) 2>/dev/null </dev/null || true)"
+          if [ "$keys_present" = yes ]; then
             echo 'Push keys already on the server; keeping them.'
             exit 0
           fi
