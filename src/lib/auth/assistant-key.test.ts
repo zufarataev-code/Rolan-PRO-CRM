@@ -10,7 +10,7 @@ const keyRoute = readFileSync("app/api/v1/settings/integration-keys/route.ts", "
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 
 test("the assistant key is an integration key and acts only as an active owner", () => {
-  assert.match(keys, /INTEGRATIONS = \["google_ads", "assistant"\]/);
+  assert.match(keys, /INTEGRATIONS = \["google_ads", "assistant", "claude", "chatgpt"\]/);
   assert.match(server, /if \(!token\) \{\s*return assistantKeySession\(request\);/);
   assert.match(server, /assistantKeyOwnerId\(key\)/);
   assert.match(server, /if \(!user \|\| !user\.is_active\) return null;/);
@@ -22,7 +22,7 @@ test("the edge lets a bearer key through to /api/v1 only, where the server check
 });
 
 test("a key cannot mint or switch off keys", () => {
-  assert.equal(keyRoute.match(/auth\.session\.viaApiKey\) return apiError\(403/g)?.length, 3);
+  assert.equal(keyRoute.match(/auth\.session\.viaApiKey\) return apiError\(403/g)?.length, 4);
 });
 
 test("the owner creates, sees and switches off the key in Integrations", () => {

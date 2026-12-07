@@ -42,7 +42,7 @@ export type CrmNavGroup = { title: string; items: CrmNavItem[] };
 const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false): CrmNavItem => ({ title, href: `/crm/section/${key}`, icon, section: key, ownerOnly });
 
 /** Sections the working CRM opens by an address of their own rather than #/section/<key>. */
-const OWN_ADDRESS: Record<string, string> = { servicePricing: "#/service-pricing", installerOps: "#/installer-operations", newProject: "#/new-project" };
+const OWN_ADDRESS: Record<string, string> = { servicePricing: "#/service-pricing", installerOps: "#/installer-operations", newProject: "#/new-project", notifications: "#/notifications", inbox: "#/inbox" };
 
 /** One menu for every screen — the same sections the working CRM has, in the same order. */
 export const CRM_NAV: CrmNavGroup[] = [
@@ -106,7 +106,7 @@ export const CRM_NAV: CrmNavGroup[] = [
 const ALL_ITEMS = CRM_NAV.flatMap((group) => group.items);
 
 /** Working screens that stay reachable by address after their section was redrawn. */
-const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад", newProject: "Новый проект", team: "Сотрудники" };
+const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад", newProject: "Новый проект", notifications: "Уведомления", inbox: "Сообщения клиентов", team: "Сотрудники" };
 /** Of those, the ones the working CRM opens to the owner only. */
 const KEPT_OWNER_ONLY = new Set(["team"]);
 

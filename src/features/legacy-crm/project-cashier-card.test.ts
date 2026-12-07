@@ -48,13 +48,17 @@ test('rooms are tiles that open the one measurement window and say базовы�
   assert.match(html, /\.project-room-tiles \{ display:grid;/);
 });
 
-test('the receipt shows the total with one next button, only for money roles', () => {
+test('the receipt shows the line total and what it is made of, only for money roles; no second next button', () => {
   const feed = fn(stages, 'projectFeedHtml');
   assert.match(feed, /\$\{money && \(lines\.length \|\| projectPendingSizedServices\(o\)\.length\) \? projectFeedCheckHtml\(o, lines, proposal\) : ''\}/);
   const check = fn(stages, 'projectFeedCheckHtml');
-  assert.match(check, /projectFeedBtn\(proposal \? 'Открыть КП' : 'Собрать КП', `openProposalWizard\('\$\{o\.id\}'\)`, 'primary'\)/);
-  assert.match(check, /projectFeedBtn\('Монтаж', "projectCardOpenWorkspace\('schedule'\)", 'primary'\)/);
-  assert.match(check, /fmtMoney\(orderRevenue\(o\)\)/);
+  // UI stage 1 (a2/a3): «Чек проекта» is a summary; the one CTA is «Следующий шаг».
+  assert.doesNotMatch(check, /projectFeedBtn\(/);
+  assert.match(check, /const totals = projectCardLineTotals\(o\);/);
+  // Merge P0 + UI stage 1: the one total view (approved + P0 note while a change waits).
+  assert.match(check, /const view = projectCardTotalView\(o, totals\);/);
+  assert.match(check, /fmtMoneyCents\(view\.amount\)/);
+  assert.match(check, /\$\{view\.noteHtml\}/);
   assert.match(html, /@media \(max-width:720px\) \{ \.project-feed-check \{ display:flex; position:sticky; bottom:8px;/);
   assert.match(html, /\.project-feed-check \{ display:none;/, 'desktop does not repeat the total from the project header');
 });
