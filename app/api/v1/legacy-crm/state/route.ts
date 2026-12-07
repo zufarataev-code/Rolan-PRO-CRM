@@ -348,6 +348,8 @@ export async function PUT(request: NextRequest) {
   return apiSuccess({ ...workspace, act_signature_results, service_approval_refusals, edit_request_updates, production_stage_updates: (stagePayload.orders || [])
     .filter((order: Record<string, any>) => Array.isArray(order.serviceScopeApprovals) || Array.isArray(order.productionStages) || actSignatureAttempts.has(String(order.id)))
     .map((order: Record<string, any>) => ({ id: order.id,
-      productionStages: order.productionStages || (Array.isArray(order.serviceScopeApprovals) ? [] : undefined), serviceScopeApprovals: order.serviceScopeApprovals, status: order.status, installationDoneAt: order.installationDoneAt, serviceProgress: order.serviceProgress, serviceSchedules: order.serviceSchedules, installerIds: order.installerIds, installationAt: order.installationAt, servicesClosedNotice: order.servicesClosedNotice, timeline: order.timeline,
+      productionStages: order.productionStages || (Array.isArray(order.serviceScopeApprovals) ? [] : undefined), serviceScopeApprovals: order.serviceScopeApprovals,
+      // Round 10 (Codex review 9, blocker 5): the amounts the server stored beside the approvals.
+      ...(isPrivileged ? { serviceApprovedAmounts: order.serviceApprovedAmounts ?? null } : {}), status: order.status, installationDoneAt: order.installationDoneAt, serviceProgress: order.serviceProgress, serviceSchedules: order.serviceSchedules, installerIds: order.installerIds, installationAt: order.installationAt, servicesClosedNotice: order.servicesClosedNotice, timeline: order.timeline,
       stageExpenses: (order.extraExpenses || []).filter((expense: Record<string, any>) => expense.stageDerived === true) })) });
 }

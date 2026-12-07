@@ -1194,6 +1194,8 @@ async function cloudPersist(options = {}) {
         const saved = snapshot.orders?.find(o=>o.id===update.id), local = db.orders?.find(o=>o.id===update.id);
         if (!saved) continue;
         const fields = {productionStages:update.productionStages,serviceScopeApprovals:update.serviceScopeApprovals,status:update.status,installationDoneAt:update.installationDoneAt,serviceProgress:update.serviceProgress,serviceSchedules:update.serviceSchedules,installerIds:update.installerIds,installationAt:update.installationAt,servicesClosedNotice:update.servicesClosedNotice,timeline:update.timeline};
+        // Round 10 (Codex review 9, blocker 5): the approved amounts the server stored (owner/manager).
+        if (Object.prototype.hasOwnProperty.call(update, 'serviceApprovedAmounts')) fields.serviceApprovedAmounts = update.serviceApprovedAmounts ?? undefined;
         for (const [field,value] of Object.entries(fields)) {
           if (local) local[field]=mergeCloudWorkspaceSnapshots(saved[field],local[field],value);
           saved[field]=cloneCloudWorkspaceValue(value);

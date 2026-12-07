@@ -146,7 +146,9 @@ const validApprovedAmount = (entry: unknown): entry is Row => {
  *  - freeze, once, the amount of a volume the server approved (its scope is the service's latest
  *    approval, and no amount was frozen for that volume yet);
  *  - refreeze the approved volumes when the calculation is confirmed in this save
- *    (projectEstimateApprovedAt set anew).
+ *    (projectEstimateApprovedAt set anew);
+ *  - store the amount of a volume the server approved in this save (round 10: the same volume
+ *    confirmed again by the client at a new agreed amount).
  * A record is never deleted by a non-owner, and an amount never becomes 0 for a volume that is
  * not empty (removal «[]») unless it was 0 already. Runs after prepareServiceScopeApprovals
  * (it reads the server's approvals of this save). Nothing is refused: other edits are saved.
@@ -173,6 +175,15 @@ export function protectServiceApprovedAmounts(current: Row, next: Row, owner: bo
       const entry = [...rows(order.serviceScopeApprovals)].reverse().find(item => item?.serviceId === serviceId && item.requestApproval !== true && typeof item.scope === 'string');
       return entry ? entry.scope : null;
     };
+    // Round 10 (Codex review 9, blocker 5): the server approved this service's volume in this very
+    // save (a client change order prepareServiceScopeApprovals just wrote — the same volume
+    // confirmed again after its windows were removed, at the new agreed amount). The amount sent
+    // with it is that approval's amount.
+    const savedApprovedAt = new Set(rows(before.serviceScopeApprovals).map(item => item?.approvedAt).filter(Boolean));
+    const approvedNow = (serviceId: string): boolean => {
+      const entry = [...rows(order.serviceScopeApprovals)].reverse().find(item => item?.serviceId === serviceId && item.requestApproval !== true && typeof item.scope === 'string');
+      return !!entry && entry.source === 'client_change_order' && typeof entry.approvedAt === 'string' && !savedApprovedAt.has(entry.approvedAt);
+    };
     const result: Row = {};
     for (const key of new Set([...Object.keys(saved), ...Object.keys(sent)])) {
       const was = saved[key];
@@ -184,7 +195,7 @@ export function protectServiceApprovedAmounts(current: Row, next: Row, owner: bo
       const matches = latestScope(key) === now.scope;
       const firstFreeze = matches && !(wasValid && was.scope === now.scope);
       const zeroBlocked = Number(now.amount) === 0 && now.scope !== '[]' && !(wasValid && Number(was.amount) === 0);
-      if (matches && !zeroBlocked && (firstFreeze || estimateConfirmed)) result[key] = now; else keep();
+      if (matches && !zeroBlocked && (firstFreeze || estimateConfirmed || approvedNow(key))) result[key] = now; else keep();
     }
     if (before.serviceApprovedAmounts === undefined && !Object.keys(result).length) delete order.serviceApprovedAmounts;
     else order.serviceApprovedAmounts = result;

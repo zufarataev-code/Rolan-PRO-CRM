@@ -165,6 +165,55 @@ test('round 10: the old quick line active again after its windows were removed w
   assert.equal(prepareProductionStages(after, startedAfter, false, ['m1']), null);
 });
 
+// Round 10 (Codex review 9, blocker 5): the client confirms the same volume again (after its
+// windows were removed) at a new agreed amount — the server stores that amount and returns it.
+test('round 10: re-approving the same volume at the new agreed $350 stores $350; without an approval the manager cannot raise it', async () => {
+  const { prepareServiceScopeApprovals } = await import('./service-scope-approvals');
+  const { serviceGroupScope } = await import('./service-solutions');
+  const line = { id: 'q1', quickProjectLine: true, measurementMode: 'quick', offeringId: 'black', qty: 30, unit: 'sqft', price: 350 };
+  const order: Row = { id: 'o', managerId: 'm', status: 'installation_scheduled', extraServices: [line], measurements: { rooms: [] } };
+  const scope = serviceGroupScope(order, 'line:q1');
+  order.serviceScopeApprovals = [
+    { serviceId: 'line:q1', scope, approvedAt: '2026-12-01T00:00:00.000Z', source: 'accepted_proposal' },
+    { serviceId: 'offering:black', scope: '[{"id":"w","roomId":"r"}]', approvedAt: '2026-12-02T00:00:00.000Z', source: 'client_change_order' },
+  ];
+  order.serviceApprovedAmounts = { 'line:q1': { scope, amount: 300 } };
+  const current = { orders: [order] };
+  // Codex's scenario: the request and the new amount in one save.
+  const next = structuredClone(current);
+  next.orders[0].serviceScopeApprovals.push({ serviceId: 'line:q1', requestApproval: true, expectedScope: scope, note: 'Клиент согласовал' });
+  next.orders[0].serviceApprovedAmounts['line:q1'].amount = 350;
+  assert.equal(prepareServiceScopeApprovals(current, next, false, ['m'], 'm'), null);
+  protectServiceApprovedAmounts(current, next, false, ['m']);
+  assert.equal(next.orders[0].serviceScopeApprovals.find((a: Row) => a.serviceId === 'line:q1').source, 'client_change_order');
+  assert.equal(next.orders[0].serviceApprovedAmounts['line:q1'].amount, 350, 'the new agreed amount, not the old $300');
+  // The same raise without the client's approval in this save: the stored $300 stays.
+  const raise = structuredClone(current);
+  raise.orders[0].serviceApprovedAmounts['line:q1'].amount = 350;
+  assert.equal(prepareServiceScopeApprovals(current, raise, false, ['m'], 'm'), null);
+  protectServiceApprovedAmounts(current, raise, false, ['m']);
+  assert.equal(raise.orders[0].serviceApprovedAmounts['line:q1'].amount, 300);
+  // A forged «approval» entry (not written by the server in this save) does not unlock it: the
+  // server rebuilds the approvals from its own copy first.
+  const forged = structuredClone(current);
+  forged.orders[0].serviceScopeApprovals.push({ serviceId: 'line:q1', scope, approvedAt: '2026-12-07T00:00:00.000Z', source: 'client_change_order' });
+  forged.orders[0].serviceApprovedAmounts['line:q1'].amount = 350;
+  assert.equal(prepareServiceScopeApprovals(current, forged, false, ['m'], 'm'), null);
+  protectServiceApprovedAmounts(current, forged, false, ['m']);
+  assert.equal(forged.orders[0].serviceApprovedAmounts['line:q1'].amount, 300);
+  // Another manager's approval request is refused; the amount stays.
+  const other = structuredClone(next); other.orders[0].serviceApprovedAmounts['line:q1'].amount = 999;
+  protectServiceApprovedAmounts(current, other, false, ['someone']);
+  assert.equal(other.orders[0].serviceApprovedAmounts['line:q1'].amount, 300);
+});
+
+test('round 10: the save answer returns the stored approved amounts to the owner and the manager, and the browser applies them', () => {
+  const route = readFileSync('app/api/v1/legacy-crm/state/route.ts', 'utf8');
+  assert.match(route, /\.\.\.\(isPrivileged \? \{ serviceApprovedAmounts: order\.serviceApprovedAmounts \?\? null \} : \{\}\)/);
+  const browser = readFileSync('private/legacy/production-stages.js', 'utf8');
+  assert.match(browser, /hasOwnProperty\.call\(update, 'serviceApprovedAmounts'\)\) fields\.serviceApprovedAmounts = update\.serviceApprovedAmounts/);
+});
+
 // Round 9 (Codex review 8, blocker 5): the volume and its agreed amount arrive in one save.
 test('round 9: a manager\'s scope approval is accepted only together with the amount of that volume', async () => {
   const { prepareServiceScopeApprovals } = await import('./service-scope-approvals');
