@@ -22,6 +22,7 @@ import { listColdProspects, upsertColdProspects, type ColdScope } from "@/lib/op
 import { findLegacyClients, findLegacyProjects } from "@/lib/operations-agent/legacy-read";
 import { bankSummary, listCalls, listClientMessages, listServices } from "@/lib/operations-agent/services-read";
 import { CallAnalysisError, analyzeZadarmaCall, getStoredCallAnalysis } from "@/features/zadarma/call-analysis";
+import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
 const EXPENSE_ACTION_KEY = "finance.expense.recorded";
@@ -626,11 +627,9 @@ async function executeRead(
       ok: true,
       action,
       summary: ready ? "Loaded the text of the call and its review." : "This call has no text yet: run transcribe_call first.",
-      call_id: stored.pbxCallId,
-      transcribed: ready,
-      reviewed_at: stored.analyzedAt,
-      transcript: stored.transcript,
-      review: stored.analysis,
+      entity_type: "zadarma_call",
+      entity_id: stored.pbxCallId,
+      items: [{ call_id: stored.pbxCallId, transcribed: ready, reviewed_at: stored.analyzedAt, transcript: stored.transcript, review: stored.analysis }],
     };
   }
 
@@ -782,16 +781,15 @@ async function executeWrite(
     const callId = asText(args.call_id, 100);
     if (!callId) return invalidResult(action, "call_id is required (from list_calls).");
     try {
-      const stored = await analyzeZadarmaCall(callId, { tags: [], force: args.again === true });
+      // The same client-temperature tags as «Разобрать звонок», or the saved review loses «AI считает клиента».
+      const stored = await analyzeZadarmaCall(callId, { tags: normalizeAnalysisTags(args.tags), force: args.again === true });
       return {
         ok: true,
         action,
         summary: "The call is in text with a review.",
         entity_type: "zadarma_call",
-        call_id: stored.pbxCallId,
-        reviewed_at: stored.analyzedAt,
-        transcript: stored.transcript,
-        review: stored.analysis,
+        entity_id: stored.pbxCallId,
+        items: [{ call_id: stored.pbxCallId, reviewed_at: stored.analyzedAt, transcript: stored.transcript, review: stored.analysis }],
       };
     } catch (error) {
       if (error instanceof CallAnalysisError) return invalidResult(action, error.message, error.code);

@@ -36,7 +36,7 @@ test("the gateway reads a call's text and review; making them is a write the own
   assert.equal(isOperationsAgentWriteAction(make.action), true);
   assert.equal(isOperationsAgentWriteAction(read.action), false);
   const index = readFileSync("src/lib/operations-agent/index.ts", "utf8");
-  assert.match(index, /await analyzeZadarmaCall\(callId, \{ tags: \[\], force: args\.again === true \}\)/);
+  assert.match(index, /await analyzeZadarmaCall\(callId, \{ tags: normalizeAnalysisTags\(args\.tags\), force: args\.again === true \}\)/);
   assert.equal(index.match(/only the owner's key (reads|reviews) them\./g)?.length, 2);
 });
 
