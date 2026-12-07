@@ -118,7 +118,7 @@ function crmShellOverview(user) {
   // Owner, 2026-12-07: «зелёная чёрточка на пол-экрана… замени на что-нибудь полезное». Instead of the chart of
   // paid weeks (one payment in a month is one bar across the whole card) the main screen names who still
   // owes money on a project the client has agreed to: finished installs first, then the largest debt.
-  const agreed = ['proposal_accepted', 'installation_scheduled', 'installation_done', 'act_signed'];
+  const agreed = ['proposal_accepted', 'installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress', 'installation_done', 'act_signed'];
   const finished = ['installation_done', 'act_signed'];
   const debtors = active.filter(order => agreed.includes(order.status)).map(order => ({ order, card: crmShellCard(order) })).filter(row => row.card.debt > 0.5);
   const owed = debtors
