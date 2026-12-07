@@ -163,6 +163,34 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "get_call_review",
+    action: "get_call_review",
+    write: false,
+    description:
+      "The text of a phone call (speech-to-text of the Zadarma recording) and its Russian review: summary, manager mistakes, next step. Works for calls already turned into text; otherwise says so.",
+    inputSchema: {
+      type: "object",
+      properties: { call_id: { type: "string", description: "call_id from list_calls." } },
+      required: ["call_id"],
+    },
+  },
+  {
+    name: "transcribe_call",
+    action: "transcribe_call",
+    write: true,
+    description:
+      "Turn a recorded call into text and a review, and store it on the call (same as «Разобрать звонок» in the CRM). Uses the server's speech-recognition and AI balance once per call; a call already done is returned at no cost. Only for calls with recorded = true.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        call_id: { type: "string", description: "call_id from list_calls." },
+        again: { type: "boolean", description: "Redo a call that already has text (costs again)." },
+        idempotency_key: { type: "string", description: "Optional. Pass a new value to retry after a failure the same day." },
+      },
+      required: ["call_id"],
+    },
+  },
+  {
     name: "add_cold_prospects",
     action: "upsert_cold_prospects",
     write: true,
