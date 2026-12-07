@@ -146,8 +146,10 @@ test("accepted proposal can be planned before production; publishing still check
   assert.match(source, /КП ещё не принято клиентом/);
   assert.doesNotMatch(source, /аванс ещё не получен/);
   assert.match(source, /недостаточно материала/);
-  assert.match(nextAction, /title: 'Запланировать монтаж'/);
-  assert.match(nextAction, /title: 'Подготовить производство'/);
+  // UI stage 1 (a2): one step name for the whole sequence; the draft plan and production keep their handlers.
+  assert.match(nextAction, /if \(!planned\) return \{ icon: '👷', title: 'Подготовить производство и назначить монтаж', sub: 'Шаг 1 из 2:[^\n]*onclick: `scheduleInstallationPrompt\('\$\{o\.id\}'\)`/);
+  assert.match(nextAction, /return \{ icon: '🏭', title: 'Подготовить производство и назначить монтаж', sub: 'Шаг 2 из 2:[^\n]*onclick: `openProjectProductionWorkspace\('\$\{o\.id\}'\)`/);
+  assert.doesNotMatch(nextAction, /title: 'Запланировать монтаж'/);
   // Only film to cut needs preparing; then the crew is planned in the card's service rows and confirmed there.
   assert.match(source, /function projectProductionPrepared\(o\) \{\n  return !!o\?\.productionReadyAt \|\| !measureAllWindows\(o\)\.length;\n\}/);
   assert.match(source, /function projectProposalAccepted\(o\) \{\n  return PROJECT_PROPOSAL_ACCEPTED_STATUSES\.includes\(o\?\.status\) && orderPaymentReadyForProduction\(o\);\n\}/);
@@ -627,7 +629,10 @@ test("proposal includes technical solar facts and written change-order acceptanc
 });
 
 test("residential premium proposal applies the California home-improvement deposit cap", () => {
-  const calculator = source.match(/function premiumProposalCalc\(prop\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const proposal = source.match(/function premiumProposalCalc\(prop\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(proposal, /result\.deposit50 = premiumDepositFor\(order, result\.total\)/);
+  // Round 10: the rule lives in premiumDepositFor (orderExpectedDeposit applies it to the approved amount).
+  const calculator = (source.match(/function premiumDepositFor\(order, total\) \{[\s\S]*?\n\}/)?.[0] || "").replace(/\btotal\b/g, "result.total");
   assert.match(calculator, /orderSiteType\(order\) === 'RESIDENTIAL'/);
   assert.match(calculator, /Math\.min\(result\.total \* 0\.10, 1000\)/);
   // Company rule (2026-10-24): the same 10% / $1 000 from settings for every project.

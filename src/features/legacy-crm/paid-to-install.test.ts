@@ -25,7 +25,7 @@ function world(order: any, readiness: string[] = []) {
     scheduleInstallationPrompt: () => calls.push('install-window'),
   };
   vm.createContext(ctx);
-  vm.runInContext(fn(html, 'markOrderDepositReceived') + ['projectPaidShortcutStatuses', 'projectInstallShortcutStatuses', 'projectPaidWithoutProposal', 'projectPaidShortcutReady', 'projectPaidWithoutProposalAction', 'projectAcceptPaidWithoutProposal', 'projectInstallShortcutVisible', 'projectInstallShortcutHtml', 'projectStartInstallation'].map(n => fn(stages, n)).join(''), ctx);
+  vm.runInContext(fn(html, 'markOrderDepositReceived') + ['projectPaidShortcutStatuses', 'projectInstallShortcutStatuses', 'projectPaidWithoutProposal', 'projectPaidShortcutReady', 'projectPaidWithoutProposalAction', 'projectAcceptPaidWithoutProposal', 'projectInstallShortcutVisible', 'projectInstallShortcutHtml', 'premiumProposalFormed', 'projectStartInstallation'].map(n => fn(stages, n)).join(''), ctx);
   return ctx;
 }
 
@@ -81,7 +81,11 @@ test('«Назначить монтаж» stays on the card until the crew is bo
   assert.equal(visible("openProposalWizard('o')"), false, 'a booked project plans in its own window');
   order.status = 'measurement_done'; order.lines = [];
   assert.equal(visible(''), false, 'nothing to install without services');
-  assert.ok(stages.includes('${renderOrderActionCard(primary)}${projectInstallShortcutHtml(o, primary)}'), 'the card shows it beside the next step');
+  // UI stage 1 (a2, Codex decision): the shortcut lives in the «Монтаж» stage window, not beside «Следующий шаг».
+  assert.ok(!stages.includes('${projectInstallShortcutHtml(o, primary)}</div>'), 'not beside the next step');
+  const schedule = html.slice(html.indexOf('  const scheduleBody = `'), html.indexOf('  const financeBody = '));
+  assert.match(schedule, /\$\{o\.status !== 'proposal_accepted' && typeof projectInstallShortcutHtml === 'function' \? projectInstallShortcutHtml\(o, primary\) : ''\}/, 'the installation window offers it before «КП принято»');
+  assert.ok(schedule.indexOf("title: 'Монтаж'") < schedule.indexOf('projectInstallShortcutHtml(o, primary)'));
 });
 
 test('the shortcut records the client\'s yes the way the project allows', () => {

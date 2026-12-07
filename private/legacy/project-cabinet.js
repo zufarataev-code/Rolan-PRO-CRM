@@ -352,7 +352,8 @@ function projectEditBlocked(oid) {
   const u = currentUser();
   if (!projectEditLocked(o, u)) return false;
   if (projectEditPendingRequest(o, u.id)) {
-    if (typeof cloudStatus === 'function') cloudStatus('Проект закрыт — запрос владельцу уже отправлен', 'red');
+    // P0, 2026-12-06: the corner badge alone was overwritten by «Сохранено» at once.
+    projectEditRequest(oid);
   } else if (confirm('Проект закрыт. Изменить его можно только с разрешения владельца. Отправить запрос?')) {
     projectEditRequest(oid);
   }
@@ -361,6 +362,29 @@ function projectEditBlocked(oid) {
 
 function projectEditPendingRequest(o, userId) {
   return (o?.editRequests || []).find(r => r.status === 'pending' && (!userId || r.by === userId)) || null;
+}
+
+/** P0 review #8: the server-saved copy (cloudBaseSnapshot) already holds this manager's waiting request. */
+function projectEditRequestOnServer(oid, userId) {
+  if (typeof cloudBaseSnapshot === 'undefined' || !cloudBaseSnapshot) return null;
+  const saved = (cloudBaseSnapshot.orders || []).find(order => order?.id === oid);
+  return projectEditPendingRequest(saved, userId);
+}
+
+/**
+ * P0 review #8 (round 4): the server keeps one waiting request per project and manager. When
+ * it kept another tab's request, this tab's request is dropped (with its timeline line and its
+ * owner notice) and the server's request is shown in its place.
+ */
+function projectEditAdoptServerRequest(oid, localId, serverRequest) {
+  const o = getOrder(oid);
+  if (!o || !serverRequest || serverRequest.id === localId) return;
+  const local = (o.editRequests || []).find(r => r?.id === localId);
+  o.editRequests = (o.editRequests || []).filter(r => r?.id !== localId);
+  if (!o.editRequests.some(r => r?.id === serverRequest.id)) o.editRequests.push({ ...serverRequest });
+  if (local) o.timeline = (o.timeline || []).filter(event => !(event?.key === 'edit_requested' && event.by === local.by && event.at === local.at));
+  if (Array.isArray(db.notifications)) db.notifications = db.notifications.filter(notice => notice?.editRequestId !== localId);
+  save();
 }
 
 /** Owner (or a manager with access): leave the overview and open the editable working card. */
@@ -387,29 +411,80 @@ function projectEditStart(oid) {
   render();
 }
 
-function projectEditRequest(oid) {
+async function projectEditRequest(oid) {
   const o = getOrder(oid);
   const u = currentUser();
   if (!o || !u || u.role !== 'manager') return;
-  if (projectEditPendingRequest(o, u.id)) {
-    if (typeof cloudStatus === 'function') cloudStatus('Запрос уже отправлен владельцу', 'blue');
-    return;
+  const waiting = projectEditPendingRequest(o, u.id);
+  if (waiting) {
+    // P0 review #8: «уже ушёл» only when the server holds it; otherwise the same request
+    // (same id) is saved again and the manager sees «ожидает подтверждения».
+    const held = projectEditRequestOnServer(oid, u.id);
+    if (held) {
+      // Round 4: the server may hold another tab's request — that one is shown, this one dropped.
+      if (held.id !== waiting.id) projectEditAdoptServerRequest(oid, waiting.id, held);
+      return projectEditRequestReport('other');
+    }
+    return projectEditRequestReport(await projectEditRequestConfirmed(oid, waiting.id));
   }
   const answer = prompt('Что нужно изменить в проекте? Владелец увидит это в запросе.', '');
   if (answer === null) return; // cancelled: no request
   const reason = String(answer).trim().slice(0, 300);
   const now = new Date().toISOString();
+  const requestId = uid();
   o.editRequests = o.editRequests || [];
-  o.editRequests.push({ id: uid(), by: u.id, at: now, reason, status: 'pending' });
+  o.editRequests.push({ id: requestId, by: u.id, at: now, reason, status: 'pending' });
   o.timeline = o.timeline || [];
   o.timeline.push({ at: now, key: 'edit_requested', by: u.id, note: reason ? `Запрос на редактирование: ${reason}` : 'Запрос на редактирование' });
   (db.users || []).filter(x => x.role === 'owner' && x.active !== false).forEach(owner => {
     pushInAppNotification(owner.id, `✏️ Запрос на редактирование · ${o.number || ''}`,
       `${u.name || 'Менеджер'} просит изменить проект${reason ? ': ' + reason : ''}`, `#/order/${o.id}`);
+    // The server keeps one waiting request per project and manager, and drops the notices of the others.
+    const notice = (db.notifications || [])[(db.notifications || []).length - 1];
+    if (notice && notice.userId === owner.id) notice.editRequestId = requestId;
   });
   save();
   render();
-  if (typeof cloudStatus === 'function') cloudStatus('Запрос отправлен владельцу', 'green');
+  // P0, 2026-12-06: «Запрос ушёл владельцу» only once the server holds this very request.
+  projectEditRequestReport(await projectEditRequestConfirmed(oid, requestId));
+}
+
+function projectEditRequestReport(confirmed) {
+  if (confirmed === 'other') {
+    if (typeof cloudStatus === 'function') cloudStatus('Запрос уже отправлен владельцу', 'blue');
+    alert('Запрос уже ушёл владельцу. Изменить проект можно после его разрешения.');
+  } else if (confirmed === 'confirmed') {
+    if (typeof cloudStatus === 'function') cloudStatus('Запрос отправлен владельцу', 'green');
+    alert('Запрос ушёл владельцу. Изменить проект можно после его разрешения.');
+  } else {
+    if (typeof cloudStatus === 'function') cloudStatus('Запрос ожидает подтверждения сервера', 'red');
+    alert('Запрос ожидает подтверждения: сервер его ещё не сохранил. CRM повторит сохранение; можно нажать «Запросить редактирование» ещё раз — уйдёт тот же запрос.');
+  }
+  if (typeof render === 'function') render();
+}
+
+/**
+ * After a confirmed save, the edit requests the server stored, from its save answer
+ * (cloudServerEditRequests — P0 review #8, round 5; never the copy this tab sent): 'confirmed'
+ * only when its waiting request is this tab's request (same id); 'other' when the server kept
+ * another request of this manager (that one is adopted, this one dropped — round 4); false
+ * otherwise, also when the answer has no list (the request is not taken as saved).
+ */
+async function projectEditRequestConfirmed(oid, requestId) {
+  if (typeof cloudPersistConfirmed !== 'function') return false;
+  let ok = false;
+  try { ok = await cloudPersistConfirmed(); } catch (_) { ok = false; }
+  if (!ok || typeof cloudServerEditRequests === 'undefined' || typeof cloudServerEditRequests?.get !== 'function') return false;
+  const saved = { id: oid, editRequests: cloudServerEditRequests.get(oid) || [] };
+  const request = saved.editRequests.find(item => item?.id === requestId);
+  if (request?.status === 'pending') return 'confirmed';
+  const by = (getOrder(oid)?.editRequests || []).find(item => item?.id === requestId)?.by || currentUser()?.id;
+  const kept = projectEditPendingRequest(saved, by);
+  if (kept && kept.id !== requestId) {
+    projectEditAdoptServerRequest(oid, requestId, kept);
+    return 'other';
+  }
+  return false;
 }
 
 function projectEditDecide(oid, requestId, allow) {
@@ -452,7 +527,8 @@ function projectEditBanner(o, u) {
   }
   const pending = projectEditPendingRequest(o, u.id);
   return box(['#cbd5e1', '#f8fafc', '#334155'], `<span style="flex:1;min-width:220px">🔒 Проект закрыт — изменения только с разрешения владельца.</span>
-    ${pending ? `<span class="tag">Запрос отправлен ${fmtDateTime(pending.at)}</span>` : `<button type="button" class="btn-primary text-sm" onclick="projectEditRequest('${oid}')">✏️ Запросить редактирование</button>`}`);
+    ${pending && projectEditRequestOnServer(o.id, u.id) ? `<span class="tag">Запрос отправлен ${fmtDateTime(pending.at)}</span>`
+      : pending ? `<span class="tag">Запрос ожидает подтверждения</span><button type="button" class="btn-ghost text-sm" onclick="projectEditRequest('${oid}')">Отправить ещё раз</button>` : `<button type="button" class="btn-primary text-sm" onclick="projectEditRequest('${oid}')">✏️ Запросить редактирование</button>`}`);
 }
 
 // ---------- Окно «Редактировать проект» (Owner, 2026-11-22 09:45) ----------

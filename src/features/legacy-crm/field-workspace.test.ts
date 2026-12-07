@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
 
 import { ROLE_CODES } from "@/lib/auth/constants";
-import { createFieldWorkspace, mergeFieldWorkspace } from "./field-workspace";
+import { createFieldWorkspace, fieldActSignatureResults, mergeFieldWorkspace } from "./field-workspace";
 
 const workspace = {
   users: [
@@ -156,6 +157,72 @@ test("field save updates operational facts but cannot change money or assignment
   assert.equal((forbiddenStatus.orders as Array<Record<string, unknown>>)[0].status, "measurement_scheduled");
 });
 
+// UI stage 1, Codex review r1 (b1): «расчёт изменён» lines carried a price («Изменена цена «X»:
+// $900», «Итог проекта задан вручную: $A → $B»). Field roles do not get them; a field save keeps them.
+test("field roles never read the commercial «estimate reopened» history; a field save keeps it", () => {
+  const reopened = { at: "2026-12-06T10:00:00.000Z", key: "project_estimate_reopened", by: "owner", note: "Изменена цена «Smart PDLC»: $900" };
+  const priced = {
+    ...workspace,
+    orders: [{ ...workspace.orders[0], timeline: [{ at: "2026-12-05T10:00:00.000Z", key: "measurement_scheduled" }, reopened] }, workspace.orders[1]],
+  };
+  const installing = { ...priced, orders: [{ ...priced.orders[0], status: "installation_scheduled" }, workspace.orders[1]] };
+  const views = [
+    createFieldWorkspace(priced, [ROLE_CODES.CONSULTANT], ["measure"]),
+    createFieldWorkspace(installing, [ROLE_CODES.INSTALLER], ["install"]),
+  ];
+  for (const field of views) {
+    const order = (field.orders as Array<Record<string, any>>).find((item) => item.id === "order-a");
+    assert.ok(order, "the assigned project is in the field workspace");
+    assert.deepEqual(order.timeline.map((event: { key: string }) => event.key), ["measurement_scheduled"]);
+    assert.doesNotMatch(JSON.stringify(field), /\$900/);
+  }
+  const submitted = createFieldWorkspace(priced, [ROLE_CODES.CONSULTANT], ["measure"]);
+  const merged = mergeFieldWorkspace(priced, submitted, [ROLE_CODES.CONSULTANT], ["measure"]);
+  const order = (merged.orders as Array<Record<string, any>>)[0];
+  assert.deepEqual(order.timeline.find((event: { key: string }) => event.key === "project_estimate_reopened"), reopened, "the owner's line stays as saved");
+  // The browser hides the same lines from anyone who does not own the project.
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  const start = html.indexOf("const ORDER_FINANCIAL_TIMELINE_KEYS");
+  assert.match(html.slice(start, html.indexOf("]);", start)), /'project_estimate_reopened'/);
+});
+
+// UI stage 1, Codex review r2 (a4/b1): «расчёт подтверждён» (total, margin) and «принят оплатой»
+// (paid sum) are commercial too.
+test("field roles never read «estimate approved» or «accepted by payment»; a field save keeps them", () => {
+  const approved = { at: "2026-12-06T10:00:00.000Z", key: "project_estimate_approved", by: "owner", note: "Расчёт подтверждён: $4 200, маржа 41.0%" };
+  const paidAccept = { at: "2026-12-06T11:00:00.000Z", key: "accepted_by_payment", by: "owner", note: "Клиент оплатил $1 000 без КП — проект принят" };
+  const priced = {
+    ...workspace,
+    orders: [{ ...workspace.orders[0], timeline: [{ at: "2026-12-05T10:00:00.000Z", key: "measurement_scheduled" }, approved, paidAccept] }, workspace.orders[1]],
+  };
+  const installing = { ...priced, orders: [{ ...priced.orders[0], status: "installation_scheduled" }, workspace.orders[1]] };
+  const views = [
+    createFieldWorkspace(priced, [ROLE_CODES.CONSULTANT], ["measure"]),
+    createFieldWorkspace(installing, [ROLE_CODES.INSTALLER], ["install"]),
+  ];
+  for (const field of views) {
+    const order = (field.orders as Array<Record<string, any>>).find((item) => item.id === "order-a");
+    assert.ok(order, "the assigned project is in the field workspace");
+    assert.deepEqual(order.timeline.map((event: { key: string }) => event.key), ["measurement_scheduled"]);
+    assert.doesNotMatch(JSON.stringify(field), /\$4 200|маржа|\$1 000/);
+  }
+  for (const [source, roles, perms] of [[priced, [ROLE_CODES.CONSULTANT], ["measure"]], [installing, [ROLE_CODES.INSTALLER], ["install"]]] as const) {
+    const submitted = createFieldWorkspace(source, [...roles], [...perms]);
+    const merged = mergeFieldWorkspace(source, submitted, [...roles], [...perms]);
+    const timeline = (merged.orders as Array<Record<string, any>>)[0].timeline;
+    assert.deepEqual(timeline.find((event: { key: string }) => event.key === "project_estimate_approved"), approved, "the owner's line stays as saved");
+    assert.deepEqual(timeline.find((event: { key: string }) => event.key === "accepted_by_payment"), paidAccept, "the owner's line stays as saved");
+  }
+  // The browser hides the same lines from anyone who does not own the project.
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  const start = html.indexOf("const ORDER_FINANCIAL_TIMELINE_KEYS");
+  const keys = html.slice(start, html.indexOf("]);", start) + 3);
+  const ctx: any = { orderUserOwns: () => false, currentUser: () => ({ role: "measurer" }) };
+  vm.createContext(ctx);
+  vm.runInContext(keys.replace("const ORDER_FINANCIAL_TIMELINE_KEYS", "var ORDER_FINANCIAL_TIMELINE_KEYS") + html.slice(html.indexOf("function orderTimelineForUser("), html.indexOf("\n}\n", html.indexOf("function orderTimelineForUser(")) + 3), ctx);
+  assert.deepEqual(ctx.orderTimelineForUser(priced.orders[0], { role: "measurer" }).map((event: { key: string }) => event.key), ["measurement_scheduled"]);
+});
+
 test("installer workday stays inside the actual legacy CRM after duplicate shell removal", () => {
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   assert.match(html, /\['workday', 'Рабочий день', '⏱'\]/);
@@ -213,4 +280,228 @@ test("an installer's cabinet gets only their own bonuses, and a field save never
   const merged = mergeFieldWorkspace(workspace, { ...field, payrollBonuses: [{ id: "x", userId: "install", amount: 1e6, date: "2026-11-21" }] }, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
   assert.equal(merged.payrollBonuses.length, 2);
   assert.equal(merged.payrollBonuses[0].id, "b1");
+});
+
+// P0, 2026-12-06 (#1): the server dropped the installer's act signature; R-002 was signed twice.
+const PNG = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 2, 88, 0, 0, 0, 220]).toString("base64")}`;
+function actWorkspace(status = "installation_done") {
+  return {
+    users: [
+      { id: "owner", role: "owner", name: "Owner" },
+      { id: "install", role: "installer", name: "Installer" },
+      { id: "other", role: "installer", name: "Other" },
+      { id: "z1", role: "measurer", name: "Alan" },
+      { id: "i1", role: "installer", name: "Alan" },
+    ],
+    clients: [{ id: "c", name: "Client" }],
+    orders: [{
+      id: "act", clientId: "c", managerId: "owner", measurerId: "z1", installerIds: ["install"], status,
+      price: 1000, paid: 0, payments: [], timeline: [{ at: "2026-12-05T10:00:00.000Z", key: "installation_done" }],
+    }],
+    settings: { companyName: "Rolan PRO" },
+  } as Record<string, any>;
+}
+function signedSubmission(base: Record<string, any>, roles: string[], ids: string[], overrides: Record<string, unknown> = {}, attemptId = "act_attempt_1") {
+  const field = createFieldWorkspace(base, roles, ids) as Record<string, any>;
+  const order = field.orders.find((item: Record<string, any>) => item.id === "act") || { id: "act" };
+  if (!field.orders.includes(order)) field.orders.push(order);
+  // The attempt (review #1) is what the server reads; a forged act, date or status is ignored.
+  order.actSignatureAttempt = { attemptId, name: "Galina", image: PNG, work: ["Black Silver — 120 sq ft"], ...overrides };
+  order.status = "act_signed";
+  order.actSignedAt = "1999-01-01T00:00:00.000Z";
+  order.actSignature = { name: "Forged", signedAt: "1999-01-01T00:00:00.000Z", collectedBy: "attacker", image: PNG };
+  order.timeline = [...(order.timeline || []), { at: "1999-01-01T00:00:00.000Z", key: "act_signature", by: "attacker", note: "fake" }, { at: "1999-01-01T00:00:00.000Z", key: "act_signed", by: "attacker" }];
+  order.price = 1;
+  order.paid = 1000;
+  order.payments = [{ amount: 1000 }];
+  return field;
+}
+const actOrder = (merged: Record<string, any>) => merged.orders.find((order: Record<string, any>) => order.id === "act");
+const actEvents = (order: Record<string, any>) => order.timeline.filter((event: Record<string, any>) => event.key === "act_signature");
+
+test("an assigned installer signs the act once; the server stamps date, collector and history", () => {
+  const base = actWorkspace();
+  const before = Date.now();
+  const merged = mergeFieldWorkspace(base, signedSubmission(base, [ROLE_CODES.INSTALLER], ["install"]), [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  const order = actOrder(merged);
+  assert.equal(order.status, "act_signed");
+  assert.equal(order.actSignature.name, "Galina");
+  assert.equal(order.actSignature.image, PNG);
+  assert.deepEqual(order.actSignature.work, ["Black Silver — 120 sq ft"]);
+  assert.equal(order.actSignature.collectedBy, "install", "collector is the signed-in installer, not the browser's value");
+  assert.notEqual(order.actSignature.signedAt, "1999-01-01T00:00:00.000Z");
+  assert.ok(Date.parse(order.actSignature.signedAt) >= before - 1000);
+  assert.equal(order.actSignedAt, order.actSignature.signedAt, "one date for both");
+  assert.equal(actEvents(order).length, 1);
+  assert.equal(actEvents(order)[0].by, "install");
+  assert.equal(order.price, 1000, "prices are not taken from the field");
+  assert.equal(order.paid, 0, "payments are not taken from the field");
+  assert.deepEqual(order.payments, []);
+
+  // A repeated or stale save keeps the first act, its date and one history record.
+  const again = signedSubmission(merged, [ROLE_CODES.INSTALLER], ["install"], { name: "Someone else" });
+  const repeat = actOrder(mergeFieldWorkspace(merged, again, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>);
+  assert.equal(repeat.actSignature.name, "Galina");
+  assert.equal(repeat.actSignature.signedAt, order.actSignature.signedAt);
+  assert.equal(actEvents(repeat).length, 1);
+  const stale = createFieldWorkspace(base, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  const staleOrder = actOrder(mergeFieldWorkspace(merged, stale, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>);
+  assert.equal(staleOrder.status, "act_signed", "a browser that has not seen the act does not take it back");
+  assert.equal(staleOrder.actSignature.name, "Galina");
+  assert.equal(actEvents(staleOrder).length, 1);
+  // A later status is kept too.
+  const paid = structuredClone(merged); actOrder(paid).status = "payment_received";
+  assert.equal(actOrder(mergeFieldWorkspace(paid, stale, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>).status, "payment_received");
+});
+
+test("a malformed or oversized act signature is refused", () => {
+  const bad: Array<Record<string, unknown>> = [
+    { name: "" },
+    { name: "x".repeat(121) },
+    { image: "data:image/jpeg;base64,/9j/4AAQ" },
+    { image: "data:image/png;base64,not base64!" },
+    { image: `data:image/png;base64,${Buffer.from("GIF89a-not-a-png-file").toString("base64")}` },
+    { image: `data:image/png;base64,${"A".repeat(400_000)}` },
+    { work: "one line" },
+    { work: Array.from({ length: 41 }, () => "line") },
+    { work: ["x".repeat(301)] },
+    { work: [42] },
+  ];
+  for (const overrides of bad) {
+    const base = actWorkspace();
+    const order = actOrder(mergeFieldWorkspace(base, signedSubmission(base, [ROLE_CODES.INSTALLER], ["install"], overrides), [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>);
+    assert.equal(order.status, "installation_done", JSON.stringify(overrides).slice(0, 60));
+    assert.equal(order.actSignature, undefined);
+    assert.equal(order.actSignedAt, undefined);
+    assert.equal(actEvents(order).length, 0, "no history record of a signature the server did not take");
+  }
+});
+
+test("only an installer on the saved crew signs, and only after the installation is done", () => {
+  const cases: Array<[string, Record<string, any>, string[], string[]]> = [
+    ["another installer's project", actWorkspace(), [ROLE_CODES.INSTALLER], ["other"]],
+    ["the surveyor of the project", actWorkspace(), [ROLE_CODES.CONSULTANT], ["z1"]],
+    ["two roles, assigned only to measure", actWorkspace(), [ROLE_CODES.CONSULTANT, ROLE_CODES.INSTALLER], ["z1", "i1"]],
+    ["before the installation is done", actWorkspace("installation_in_progress"), [ROLE_CODES.INSTALLER], ["install"]],
+  ];
+  for (const [label, base, roles, ids] of cases) {
+    const merged = mergeFieldWorkspace(base, signedSubmission(base, roles, ids), roles, ids) as Record<string, any>;
+    const order = actOrder(merged);
+    assert.equal(order.actSignature, undefined, label);
+    assert.notEqual(order.status, "act_signed", label);
+    assert.equal(actEvents(order).length, 0, label);
+  }
+});
+
+// P0 review #2: only the employee's own active installer cards, resolved like GET.
+test("a surveyor card on the crew, a switched-off card or a shared legacy id does not sign", () => {
+  const surveyorOnCrew = actWorkspace(); surveyorOnCrew.orders[0].installerIds = ["z1"];
+  const roles = [ROLE_CODES.CONSULTANT, ROLE_CODES.INSTALLER];
+  let order = actOrder(mergeFieldWorkspace(surveyorOnCrew, signedSubmission(surveyorOnCrew, roles, ["z1", "i1"]), roles, ["z1", "i1"]) as Record<string, any>);
+  assert.equal(order.actSignature, undefined, "the employee's surveyor card is not an installer card");
+  assert.equal(order.status, "installation_done");
+
+  const switchedOff = actWorkspace(); switchedOff.users[1].active = false;
+  order = actOrder(mergeFieldWorkspace(switchedOff, signedSubmission(switchedOff, [ROLE_CODES.INSTALLER], ["install"]), [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>);
+  assert.equal(order.actSignature, undefined, "a switched-off installer card");
+
+  // The session still carries a shared legacy id ("install"); the directory resolves this
+  // employee to "other" only (as GET does), so the act is not signed through "install".
+  const shared = actWorkspace();
+  order = actOrder(mergeFieldWorkspace(shared, signedSubmission(shared, [ROLE_CODES.INSTALLER], ["install"]), [ROLE_CODES.INSTALLER], ["install", "other"],
+    { actSignerLegacyIds: ["other"] }) as Record<string, any>);
+  assert.equal(order.actSignature, undefined, "a shared legacy id is not the employee's own card");
+  // The same employee resolved to "install" signs.
+  order = actOrder(mergeFieldWorkspace(shared, signedSubmission(shared, [ROLE_CODES.INSTALLER], ["install"]), [ROLE_CODES.INSTALLER], ["install", "other"],
+    { actSignerLegacyIds: ["install"] }) as Record<string, any>);
+  assert.equal(order.actSignature.collectedBy, "install");
+});
+
+// P0 review #2, round 3: project access in the merge and the visibility of the act result use
+// the same directory-resolved ids as the signature check (the route passes actSignerLegacyIds).
+test("the directory-resolved ids decide project access and act result visibility, not the session's shared id", () => {
+  const roles = [ROLE_CODES.INSTALLER];
+  const shared = actWorkspace();
+  // The session carries the shared id "install"; the directory resolves this employee to "other".
+  const submission = signedSubmission(shared, roles, ["install"], { }, "act_shared");
+  submission.orders.find((order: Record<string, any>) => order.id === "act").notes = "через чужую карточку";
+  const directoryIds = ["other"];
+  const merged = mergeFieldWorkspace(shared, submission, roles, directoryIds, { actSignerLegacyIds: directoryIds }) as Record<string, any>;
+  assert.equal(actOrder(merged).actSignature, undefined);
+  assert.notEqual(actOrder(merged).notes, "через чужую карточку", "no field edit of a project the employee's own card is not on");
+  const visible = new Set<string>(((createFieldWorkspace(merged, roles, directoryIds) as Record<string, any>).orders || []).map((order: Record<string, any>) => String(order.id)));
+  assert.equal(visible.has("act"), false);
+  const [result] = fieldActSignatureResults(submission, merged, visible);
+  assert.deepEqual(result, { id: "act", attemptId: "act_shared", accepted: false, reason: "not_assigned" }, "nothing of the project is returned");
+  // The route uses the directory ids for the merge and for the returned field view.
+  const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
+  assert.match(route, /auth\.session\.roles,\s*actSignerLegacyIds,\s*\{ actSignerLegacyIds \}/);
+  assert.match(route, /createFieldWorkspace\(nextPayload as Record<string, unknown>, auth\.session\.roles, actSignerLegacyIds\)/);
+  assert.doesNotMatch(route, /createFieldWorkspace\(nextPayload as Record<string, unknown>, auth\.session\.roles, auth\.session\.user\.legacy_user_ids\)/);
+});
+
+// P0 review #1: the server answers each attempt explicitly, per project and attempt id.
+test("the server answers each signing attempt: accepted, accepted again on retry, or refused with a reason", () => {
+  const base = actWorkspace();
+  const submission = signedSubmission(base, [ROLE_CODES.INSTALLER], ["install"], {}, "act_first");
+  const merged = mergeFieldWorkspace(base, submission, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  assert.equal(actOrder(merged).actSignature.attemptId, "act_first");
+  assert.equal("actSignatureAttempt" in actOrder(merged), false, "the attempt is never stored");
+  const visible = new Set(["act"]);
+  let [result] = fieldActSignatureResults(submission, merged, visible);
+  assert.equal(result.accepted, true);
+  assert.equal(result.attemptId, "act_first");
+  assert.equal((result.actSignature as Record<string, any>).name, "Galina");
+
+  // The answer was lost; the same attempt is sent again: accepted, still one act and one record.
+  const retry = signedSubmission(merged, [ROLE_CODES.INSTALLER], ["install"], {}, "act_first");
+  const again = mergeFieldWorkspace(merged, retry, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  [result] = fieldActSignatureResults(retry, again, visible);
+  assert.equal(result.accepted, true);
+  assert.equal(actEvents(actOrder(again)).length, 1);
+
+  // A second attempt (another tab) is refused: the act is already signed, and it is returned.
+  const second = signedSubmission(merged, [ROLE_CODES.INSTALLER], ["install"], { name: "Other" }, "act_second");
+  [result] = fieldActSignatureResults(second, mergeFieldWorkspace(merged, second, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>, visible);
+  assert.equal(result.accepted, false);
+  assert.equal(result.reason, "already_signed");
+  assert.equal((result.actSignature as Record<string, any>).name, "Galina");
+
+  // Removed from the crew meanwhile: refused, and nothing of the project is returned.
+  const removed = actWorkspace(); removed.orders[0].installerIds = ["other"];
+  const late = signedSubmission(actWorkspace(), [ROLE_CODES.INSTALLER], ["install"], {}, "act_late");
+  [result] = fieldActSignatureResults(late, mergeFieldWorkspace(removed, late, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>, new Set());
+  assert.deepEqual(result, { id: "act", attemptId: "act_late", accepted: false, reason: "not_assigned" });
+
+  const early = actWorkspace("installation_in_progress");
+  const tooEarly = signedSubmission(early, [ROLE_CODES.INSTALLER], ["install"], {}, "act_early");
+  [result] = fieldActSignatureResults(tooEarly, mergeFieldWorkspace(early, tooEarly, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>, visible);
+  assert.equal(result.reason, "not_ready");
+});
+
+test("the field save returns the explicit act results; the browser applies them to that project and attempt only", () => {
+  const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
+  assert.match(route, /fieldActSignatureResults\(body\.payload/);
+  assert.match(route, /act_signature_results, service_approval_refusals, edit_request_updates, production_stage_updates/);
+  assert.match(route, /delete order\.actSignatureAttempt/);
+  assert.match(route, /loadDirectoryMembers\(\(currentWorkspace\.payload as \{ users\?: unknown \}\)\.users \?\? \[\], \{ persist: false \}\)/);
+  const stages = readFileSync("private/legacy/production-stages.js", "utf8");
+  assert.match(stages, /for \(const answer of result\.data\.act_signature_results \|\| \[\]\)/);
+  assert.match(stages, /if \(target\.actSignatureAttempt\?\.attemptId === answer\.attemptId\) delete target\.actSignatureAttempt;/);
+  assert.doesNotMatch(stages, /if \('actSignature' in update\)/);
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  assert.match(html, /if \(ROLANPRO_CLOUD && !orderUserCanManage\(currentUser\(\)\)\) return confirmFieldActSignature\(oid, name, canvas\);/);
+});
+
+// P0 round 7: the frozen approved amounts are the manager's record; a field save never writes them.
+test("an installer's save cannot change a project's frozen approved amounts", () => {
+  const frozen = { "offering:film": { amount: 300, scope: "[]", at: "2026-12-06T10:00:00Z", source: "accepted_proposal" } };
+  const workspace = {
+    users: [{ id: "install", name: "Installer", role: "installer" }],
+    orders: [{ id: "o1", status: "installation_scheduled", installerIds: ["install"], serviceApprovedAmounts: frozen }],
+  };
+  const submitted = structuredClone(workspace) as Record<string, any>;
+  submitted.orders[0].serviceApprovedAmounts = { "offering:film": { amount: 1, scope: "[]" } };
+  const merged = mergeFieldWorkspace(workspace, submitted, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  assert.deepEqual(merged.orders[0].serviceApprovedAmounts, frozen);
 });

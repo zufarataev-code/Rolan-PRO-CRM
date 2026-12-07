@@ -18,7 +18,7 @@ test("office hours are Monday–Saturday 8:00–18:00 Los Angeles time", () => {
 test("daytime form lead is told the manager will call shortly", () => {
   const sms = buildLeadWelcomeSms({ name: "Wesley Elsea", channel: "meta_lead_ads", now: MONDAY_10AM_PT });
   assert.match(sms, /^Hi Wesley, thank you for your interest in Rolan PRO/);
-  assert.match(sms, /call you shortly from \(424\) 325-0512/);
+  assert.match(sms, /call you shortly from \(424\) 622-1735/);
   assert.match(sms, /Reply STOP to opt out\.$/);
   assert.ok(sms.length <= 320);
 });

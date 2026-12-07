@@ -51,7 +51,9 @@ test('the client reads the film in English: brand, series, model', () => {
   assert.equal(c.premiumCatalogTitleEn({ brand: 'Madico', name: 'Sunscape Select', model: '15' }), 'Madico Sunscape Select 15');
   const builder = slice(html, 'function projectProposalItemsFromEstimate(order, prop, calc)', 'function premiumCanonicalSnapshot(prop)');
   assert.match(builder, /premiumCatalogTitleEn\(catalog\)/);
-  assert.match(builder, /Math\.round\(premiumNum\(quantity\) \* 100\) \/ 100\} sq ft/);
+  // Review r4: the line area is the one rounded total (projectAreaSqftTotal), shown as is.
+  assert.match(builder, /const quantity = projectAreaSqftTotal\(/);
+  assert.match(builder, /· \$\{quantity\} sq ft/);
 });
 
 test('the client KP draws the windows and counts openings, not square feet', async () => {
@@ -97,7 +99,8 @@ test('one way to add a service; scheduling and acceptance are one clear step eac
   const next = slice(html, 'function orderPrimaryNextAction(o)', 'function installerOrderPrimaryAction(o)');
   assert.match(next, /title: 'Назначить монтаж'[^\n]*scheduleInstallationPrompt/);
   assert.match(next, /installation_scheduled: 'Монтаж назначен'/);
-  assert.match(next, /if \(confirm\('Клиент подтвердил КП/);
+  // UI stage 1 (b4): «Отметить КП принятым» goes the same way as «Клиент уже согласен» (its confirm is there).
+  assert.match(next, /title: 'Отметить КП принятым'[^\n]*onclick: `projectAcceptProposalOffline\('\$\{o\.id\}'\)`/);
   assert.match(html, /function projectScheduleCopyFirstToAll\(\)/);
   assert.match(html, /Та же дата и бригада для всех услуг/);
   assert.match(slice(stages, 'function projectSetServiceProgress(oid, key, status)', 'function projectLineDirectionInfo('), /projectConfirmServicesDone\(o, \[line\]\)/, 'the stage-aware override warns too');
