@@ -22,6 +22,8 @@ import { listColdProspects, upsertColdProspects, type ColdScope } from "@/lib/op
 import { findLegacyClients, findLegacyProjects } from "@/lib/operations-agent/legacy-read";
 import { listProposalViews } from "@/lib/operations-agent/proposals-read";
 import { bankSummary, listCalls, listClientMessages, listServices } from "@/lib/operations-agent/services-read";
+import { CallAnalysisError, analyzeZadarmaCall, getStoredCallAnalysis } from "@/features/zadarma/call-analysis";
+import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
 const EXPENSE_ACTION_KEY = "finance.expense.recorded";
@@ -626,6 +628,25 @@ async function executeRead(
     };
   }
 
+  // Owner, 2026-12-07: «подключи Zadarma, чтобы агент мог слушать записи». The assistant cannot hear audio:
+  // it reads the text of the call and its review, once they have been made (transcribe_call makes them).
+  if (action === "get_call_review") {
+    if (actor.cold_scope) return invalidResult(action, "Call recordings show how a manager talks: only the owner's key reads them.", "forbidden");
+    const callId = asText(args.call_id, 100);
+    if (!callId) return invalidResult(action, "call_id is required (from list_calls).");
+    const stored = await getStoredCallAnalysis(callId);
+    if (!stored) return invalidResult(action, "This call is not in the CRM.", "not_found");
+    const ready = Boolean(stored.transcript);
+    return {
+      ok: true,
+      action,
+      summary: ready ? "Loaded the text of the call and its review." : "This call has no text yet: run transcribe_call first.",
+      entity_type: "zadarma_call",
+      entity_id: stored.pbxCallId,
+      items: [{ call_id: stored.pbxCallId, transcribed: ready, reviewed_at: stored.analyzedAt, transcript: stored.transcript, review: stored.analysis }],
+    };
+  }
+
   // The services the company works with (Owner, 2026-12-07). They cover the whole company, so a key
   // narrowed to one manager's records does not get them.
   if (action === "list_services" || action === "list_calls" || action === "list_client_messages" || action === "bank_summary") {
@@ -764,6 +785,30 @@ async function executeWrite(
       problems: outcome.problems.slice(0, 50),
       items: [...outcome.added_ids, ...outcome.updated_ids],
     };
+  }
+
+  // Turns the Zadarma recording into text and a Russian review, stored on the call (same as «Разобрать звонок»
+  // in the CRM). It spends the server's speech-recognition and AI balance, so it is a write: off until the owner
+  // allows writes for the key. A call already reviewed is returned as is, at no cost.
+  if (action === "transcribe_call") {
+    if (actor.cold_scope) return invalidResult(action, "Call recordings show how a manager talks: only the owner's key reviews them.", "forbidden");
+    const callId = asText(args.call_id, 100);
+    if (!callId) return invalidResult(action, "call_id is required (from list_calls).");
+    try {
+      // The same client-temperature tags as «Разобрать звонок», or the saved review loses «AI считает клиента».
+      const stored = await analyzeZadarmaCall(callId, { tags: normalizeAnalysisTags(args.tags), force: args.again === true });
+      return {
+        ok: true,
+        action,
+        summary: "The call is in text with a review.",
+        entity_type: "zadarma_call",
+        entity_id: stored.pbxCallId,
+        items: [{ call_id: stored.pbxCallId, reviewed_at: stored.analyzedAt, transcript: stored.transcript, review: stored.analysis }],
+      };
+    } catch (error) {
+      if (error instanceof CallAnalysisError) return invalidResult(action, error.message, error.code);
+      return invalidResult(action, "The call could not be turned into text. Try again later.", "analysis_failed");
+    }
   }
 
   if (action === "create_client") {
