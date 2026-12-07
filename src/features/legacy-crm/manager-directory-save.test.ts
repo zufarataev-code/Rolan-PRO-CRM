@@ -119,13 +119,68 @@ test('round 9: a manager\'s catalog cannot drop or edit a stored film; the owner
   const next = managerSave(current);
   next.settings.catalog = [{ id: 'f2', name: 'Renamed', category: 'solar' }, { id: 'n1', name: 'New from receipt', category: 'protective' }];
   assert.equal(prepareServiceSolutions(current, next, false, ['m']), null);
+  // Round 10: a film the manager's browser added is not stored either (the owner adds films).
   assert.deepEqual(next.settings.catalog.map((film: Row) => [film.id, film.name, film.category]), [
-    ['f1', 'Safety 4 mil', 'protective'], ['f2', 'Safety 8 mil', 'protective'], ['n1', 'New from receipt', 'protective'],
-  ], 'stored films kept as stored; a film added by the manager (film receipt) is appended');
+    ['f1', 'Safety 4 mil', 'protective'], ['f2', 'Safety 8 mil', 'protective'],
+  ], 'stored films kept as stored');
   // The owner's next save, from the state the server stored: the links are still valid.
   const saved = structuredClone(next);
   const owner = structuredClone(saved);
   assert.equal(prepareServiceSolutions(saved, owner, true, []), null);
   assert.deepEqual(owner.settings.serviceOfferings[0].filmIds, ['f1', 'f2']);
   assert.equal(owner.settings.serviceOfferings[0].defaultFilmId, 'f1');
+});
+
+// Round 10 (Codex review 9, blocker 6): the owner alone adds films; the installers' rates are the
+// owner's payroll settings.
+test('round 10: a film added by a manager is not stored, and a project row with it is refused like any unknown film', () => {
+  const current = stored();
+  current.settings.catalog = [{ id: 'f1', name: 'Safety 4 mil', category: 'protective' }];
+  // 1) The manager's catalog with a new film, no project uses it: the save goes on, the film is not stored.
+  const next = managerSave(current);
+  next.settings.catalog = [...structuredClone(current.settings.catalog), { id: 'n1', name: 'New film', category: 'protective' }];
+  assert.equal(prepareServiceSolutions(current, next, false, ['m']), null);
+  assert.deepEqual(next.settings.catalog.map((film: Row) => film.id), ['f1']);
+  // 2) A project row with the new film: refused (the stored catalog does not know it).
+  const project = newProject();
+  project.measurements.rooms[0].windows[0].catalogId = 'n1';
+  const withRow = managerSave(current, project);
+  withRow.settings.catalog = [...structuredClone(current.settings.catalog), { id: 'n1', name: 'New film', category: 'protective' }];
+  assert.ok(prepareServiceSolutions(current, withRow, false, ['m']), 'an unknown film');
+  // A stored film passes as before.
+  const known = newProject();
+  known.measurements.rooms[0].windows[0].catalogId = 'f1';
+  assert.equal(prepareServiceSolutions(current, managerSave(current, known), false, ['m']), null);
+  // 3) The owner adds the film: stored, and the row passes.
+  const owner = structuredClone(withRow);
+  owner.settings.serviceOfferings = structuredClone(current.settings.serviceOfferings);
+  owner.settings.removalPricePerSqft = 3;
+  owner.settings.catalog = [...structuredClone(current.settings.catalog), { id: 'n1', name: 'New film', category: 'protective' }];
+  assert.equal(prepareServiceSolutions(current, owner, true, []), null);
+  assert.deepEqual(owner.settings.catalog.map((film: Row) => film.id), ['f1', 'n1']);
+  // No catalog stored: a manager seeds none.
+  const empty = stored(); delete empty.settings.catalog;
+  const seeded = managerSave(empty); seeded.settings.catalog = [{ id: 'n1', name: 'New film', category: 'protective' }];
+  assert.equal(prepareServiceSolutions(empty, seeded, false, ['m']), null);
+  assert.equal('catalog' in seeded.settings, false);
+});
+
+test('round 10: a manager\'s change of settings.installerRates is restored from the stored copy; the owner\'s is saved', () => {
+  const current = stored();
+  current.settings.installerRates = { serviceTypes: { solar_film: 2.5 }, _defaults: { solar: 2.5 }, workTypes: { removal: 1 } };
+  const next = managerSave(current);
+  next.settings.installerRates = { serviceTypes: { solar_film: 9 }, _defaults: { solar: 9 }, workTypes: { removal: 5 } };
+  assert.equal(prepareServiceSolutions(current, next, false, ['m']), null);
+  assert.deepEqual(next.settings.installerRates, current.settings.installerRates);
+  assert.notEqual(next.settings.installerRates, current.settings.installerRates, 'a copy, not the stored object');
+  // None stored: a manager seeds none (the browser's migrateSchema defaults are not saved).
+  const empty = stored();
+  const seeded = managerSave(empty); seeded.settings.installerRates = { serviceTypes: { solar_film: 9 } };
+  assert.equal(prepareServiceSolutions(empty, seeded, false, ['m']), null);
+  assert.equal('installerRates' in seeded.settings, false);
+  // The owner changes them as before.
+  const owner = structuredClone(current);
+  owner.settings.installerRates = { serviceTypes: { solar_film: 3 } };
+  assert.equal(prepareServiceSolutions(current, owner, true, []), null);
+  assert.deepEqual(owner.settings.installerRates, { serviceTypes: { solar_film: 3 } });
 });

@@ -31454,6 +31454,8 @@ async function saveQuickProjectFilm(oid, lineId, category) {
   if (length <= 0 || costTotal <= 0) return fail('Укажите длину и закупочную стоимость рулона.');
   const duplicate = (db.settings.catalog || []).some(item => item.category === category && String(item.brand || '').toLowerCase() === brand.toLowerCase() && String(item.productName || '').toLowerCase() === productName.toLowerCase() && String(item.modelCode || '').toLowerCase() === modelCode.toLowerCase());
   if (duplicate) return fail('Такая плёнка уже есть в каталоге. Выберите её из списка.');
+  // Round 10 (Codex review 9, blocker 6): the server stores a film only from the owner.
+  if (currentUser()?.role !== 'owner') return fail(CATALOG_FILM_OWNER_ONLY);
   const lotNumber = document.getElementById('qf-lot')?.value.trim() || '';
   const widthMm = Number(document.getElementById('qf-width')?.value) || 1524;
   const retailPerSqft = Math.max(0, Number(document.getElementById('qf-retail')?.value) || 0);
@@ -31479,6 +31481,8 @@ async function saveQuickProjectFilm(oid, lineId, category) {
 }
 
 // ---------- ПЛЁНКА, ВПИСАННАЯ ВРУЧНУЮ (Owner, 2026-10-01) ----------
+// Round 10 (Codex review 9, blocker 6): films are added to the catalog by the owner only.
+const CATALOG_FILM_OWNER_ONLY = 'Новую плёнку в каталог добавляет владелец. Выберите плёнку из каталога или попросите владельца добавить её.';
 // The manager writes in a film that is not in the warehouse list. It is fixed
 // in the project (a catalog film «ожидает закупки» on this line) and a draft
 // purchase request for this project is created at once. Receiving the roll
@@ -31646,6 +31650,7 @@ function saveManualProjectFilm(oid, lineId) {
     if (filmType && !catalog.filmCategory) catalog.filmCategory = filmType;
     if (vendorId && !catalog.vendorId) catalog.vendorId = vendorId;
   }
+  if (!catalog && currentUser()?.role !== 'owner') return fail(CATALOG_FILM_OWNER_ONLY); // Round 10: owner only
   if (!catalog) {
     const now = new Date().toISOString();
     catalog = {
@@ -34840,6 +34845,7 @@ async function saveManagerFilmReceipt(oid, rid, serviceCategory) {
   if (length <= 0 || costTotal <= 0) return fail('Укажите длину и закупочную стоимость рулона.');
   const duplicate = (db.settings.catalog || []).find(item => item.category === serviceCategory && String(item.brand || '').toLowerCase() === brand.toLowerCase() && String(catalogFilmName(item)).toLowerCase() === productName.toLowerCase() && String(catalogFilmModel(item)).toLowerCase() === modelCode.toLowerCase());
   if (duplicate) return fail('Такая модель уже есть в каталоге. Сделайте приход рулона через склад.');
+  if (currentUser()?.role !== 'owner') return fail(CATALOG_FILM_OWNER_ONLY); // Round 10: owner only
   const lotNumber = document.getElementById('mrf-lot')?.value.trim() || '';
   const widthMm = Number(document.getElementById('mrf-width')?.value) || 1524;
   const retailPerSqft = Math.max(0, Number(document.getElementById('mrf-retail')?.value) || 0);

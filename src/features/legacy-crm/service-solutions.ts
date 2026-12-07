@@ -395,6 +395,10 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // The removal price per sq ft is part of the directory (Owner, 2026-10-08).
     if ('removalPricePerSqft' in storedSettings) settings.removalPricePerSqft = storedSettings.removalPricePerSqft;
     else delete settings.removalPricePerSqft;
+    // Round 10 (Codex review 9, blocker 6): the installers' rates are the owner's payroll settings —
+    // a non-owner's save keeps the stored copy (nothing is seeded when none is stored).
+    if ('installerRates' in storedSettings) settings.installerRates = structuredClone(storedSettings.installerRates);
+    else delete settings.installerRates;
   }
   if (settings.removalPricePerSqft !== undefined && (typeof settings.removalPricePerSqft !== 'number' || !Number.isFinite(settings.removalPricePerSqft) || settings.removalPricePerSqft <= 0 || settings.removalPricePerSqft > 1000)) return 'Цена снятия плёнки должна быть положительным числом.';
   const offerings = rows(settings.serviceOfferings);
@@ -408,11 +412,13 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
   // owner's next save), and an edited film record keeps its stored value. A film the browser adds
   // in this save (a manager's film receipt from a measurement, a new film from a project line) is
   // appended. The saved catalog and the row validation use the same list.
-  const storedFilms = rows(object(current.settings).catalog);
-  if (!owner && Array.isArray(object(current.settings).catalog)) {
-    const storedIds = new Set(storedFilms.map(film => film?.id));
-    const added = rows(settings.catalog).filter(film => film && typeof film === 'object' && !storedIds.has(film.id));
-    settings.catalog = [...structuredClone(storedFilms), ...added];
+  // Round 10 (Codex review 9, blocker 6): the owner alone adds films to the catalog. A non-owner's
+  // save keeps the stored catalog exactly (a film the manager's browser added is not stored), and
+  // the project rows are validated against it — a row with a film the server does not know is
+  // refused like any unknown film. Nothing is seeded when no catalog is stored.
+  if (!owner) {
+    if (Array.isArray(object(current.settings).catalog)) settings.catalog = structuredClone(rows(object(current.settings).catalog));
+    else delete settings.catalog;
   }
   const films = rows(settings.catalog);
   // Owner, 2026-11-05: a service may link a film from ANY catalog category
