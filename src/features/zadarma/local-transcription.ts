@@ -101,7 +101,16 @@ async function exists(file: string) {
 
 export async function readLocalTranscriptionJob(pbxCallId: string, dir = transcribeSpoolDir()): Promise<LocalTranscriptionJob> {
   const stem = jobStem(pbxCallId);
+  // The worker moves a job inbox -> working -> done/failed, always writing the next file before removing
+  // the previous one. Reading the folders in that same order means a job that moves while we look is
+  // still seen in a later folder, so it is never reported as missing (and never queued a second time).
+  const metaFile = path.join(dir, "inbox", `${stem}.json`);
+  const queued = await readJson(metaFile);
+  const queuedStat = queued ? await fs.stat(metaFile).catch(() => null) : null;
+  const working = await readJson(path.join(dir, "working", `${stem}.json`));
   const done = await readJson(path.join(dir, "done", `${stem}.json`));
+  const failed = await readJson(path.join(dir, "failed", `${stem}.json`));
+
   if (done && typeof done.transcript === "string") {
     return {
       state: "done",
@@ -111,17 +120,12 @@ export async function readLocalTranscriptionJob(pbxCallId: string, dir = transcr
       elapsedSeconds: Number(done.elapsed_seconds) || 0,
     };
   }
-  const failed = await readJson(path.join(dir, "failed", `${stem}.json`));
   if (failed) return { state: "failed", error: typeof failed.error === "string" ? failed.error : "Расшифровка не удалась." };
-
-  const working = await readJson(path.join(dir, "working", `${stem}.json`));
   if (working) return { state: "working", durationSeconds: Number(working.duration_seconds) || 0 };
 
-  const metaFile = path.join(dir, "inbox", `${stem}.json`);
-  const queued = await readJson(metaFile);
   if (queued) {
     let ahead = 0;
-    const own = (await fs.stat(metaFile)).mtimeMs;
+    const own = queuedStat?.mtimeMs ?? Date.now();
     for (const name of await fs.readdir(path.join(dir, "inbox")).catch(() => [] as string[])) {
       if (!name.endsWith(".json") || name === `${stem}.json`) continue;
       const other = path.join(dir, "inbox", name);
