@@ -6,10 +6,11 @@ import { pgNotificationEvents, PG_PUSH_TYPES } from "@/features/push/events";
 import { proposalListWhere } from "@/lib/operations-agent/proposals-read";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
-import { PROPOSAL_VIEWED_TYPE, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "./viewed-notice";
+import { addProposalViewedToWorkspace, PROPOSAL_VIEWED_TYPE, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "./viewed-notice";
 
 const proposal: ViewedProposal = {
   proposal_id: "p1",
+  deal_id: "d1",
   proposal_code: "PRC-1042",
   title: "Smart film, office",
   created_by: "maker",
@@ -83,4 +84,33 @@ test("the AI gateway can read which КП the client opened, read-only", () => {
   assert.deepEqual(proposalListWhere({ viewed: "no", include_drafts: true }, "m1"), {
     AND: [{ client_viewed_at: null }, { OR: [{ deal: { assigned_manager_id: "m1" } }, { created_by: "m1" }] }],
   });
+});
+
+test("the working CRM's bell gets the notice for the project's manager and the owners, once", () => {
+  const payload: Record<string, any> = {
+    orders: [{ id: "o1", number: "R-261207-1", managerId: "u_mgr" }],
+    users: [
+      { id: "u_mgr", role: "manager" },
+      { id: "u_own", role: "owner" },
+      { id: "u_old", role: "owner", active: false },
+      { id: "u_inst", role: "installer" },
+    ],
+    notifications: [{ id: "keep", userId: "u_inst" }],
+  };
+  const input = { proposalId: "p1", legacyOrderId: "o1", managerLegacyIds: ["u_gone"], message: "Jane Doe · PRC-1042", now: new Date("2026-12-07T19:00:00Z") };
+  assert.equal(addProposalViewedToWorkspace(payload, input), 2);
+  assert.deepEqual(payload.notifications.slice(1).map((n: any) => [n.userId, n.title, n.body, n.link, n.readAt]), [
+    ["u_mgr", "Клиент открыл КП", "R-261207-1 · Jane Doe · PRC-1042", "#/order/o1", null],
+    ["u_own", "Клиент открыл КП", "R-261207-1 · Jane Doe · PRC-1042", "#/order/o1", null],
+  ]);
+  // Seen again: nothing new, so nothing to save.
+  assert.equal(addProposalViewedToWorkspace(payload, input), 0);
+  assert.equal(payload.notifications.length, 3);
+});
+
+test("without a project in the working CRM, the КП's manager (by legacy id) and owners still get it", () => {
+  const payload: Record<string, any> = { orders: [], users: [{ id: "u_mgr", role: "manager" }, { id: "u_own", role: "owner" }] };
+  const added = addProposalViewedToWorkspace(payload, { proposalId: "p2", legacyOrderId: null, managerLegacyIds: ["u_mgr"], message: "Jane", now: new Date() });
+  assert.equal(added, 2);
+  assert.ok(payload.notifications.every((n: any) => n.link === ""));
 });

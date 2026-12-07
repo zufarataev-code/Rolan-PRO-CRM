@@ -10,6 +10,7 @@ export const PROPOSAL_VIEWED_TITLE = "Клиент открыл КП";
 
 export type ViewedProposal = {
   proposal_id: string;
+  deal_id: string;
   proposal_code: string | null;
   title: string;
   created_by: string;
@@ -49,4 +50,44 @@ export function proposalViewedNotifications(proposal: ViewedProposal, ownerUserI
     title: PROPOSAL_VIEWED_TITLE,
     message,
   }));
+}
+
+type Row = Record<string, any>;
+
+/**
+ * The working CRM (/legacy-crm) shows its own bell from the workspace's
+ * `notifications`, not from PostgreSQL. Adds «Клиент открыл КП» there for the
+ * project's manager and the owners, same as a client's visit request does
+ * (client-visit-core.ts). Returns how many rows were added; 0 = nothing to save.
+ */
+export function addProposalViewedToWorkspace(
+  payload: Row,
+  input: { proposalId: string; legacyOrderId: string | null; managerLegacyIds: string[]; message: string; now: Date },
+) {
+  const orders: Row[] = Array.isArray(payload.orders) ? payload.orders : [];
+  const order = input.legacyOrderId ? orders.find((item) => item?.id === input.legacyOrderId) : undefined;
+  const users: Row[] = Array.isArray(payload.users) ? payload.users : [];
+  const active = new Set(users.filter((user) => user?.id && user.active !== false).map((user) => String(user.id)));
+  const owners = users.filter((user) => user?.role === "owner" && user.active !== false).map((user) => String(user.id));
+  const recipients = [...new Set([order?.managerId, ...input.managerLegacyIds, ...owners].filter(Boolean).map(String))].filter((id) => active.has(id));
+
+  payload.notifications = Array.isArray(payload.notifications) ? payload.notifications : [];
+  const existing = new Set(payload.notifications.map((item: Row) => item?.id));
+  const createdAt = input.now.toISOString();
+  let added = 0;
+  for (const userId of recipients) {
+    const id = `n_proposal_viewed_${input.proposalId}_${userId}`;
+    if (existing.has(id)) continue;
+    payload.notifications.push({
+      id,
+      userId,
+      title: PROPOSAL_VIEWED_TITLE,
+      body: [order?.number, input.message].filter(Boolean).join(" · "),
+      link: order ? `#/order/${order.id}` : "",
+      readAt: null,
+      createdAt,
+    });
+    added += 1;
+  }
+  return added;
 }

@@ -21,7 +21,7 @@ import { getTwilioConfig, sendSms, sendWhatsApp } from "@/features/twilio/servic
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import { getEnv } from "@/lib/env";
 import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
-import { proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
+import { addProposalViewedToWorkspace, proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
 import type { CalculatorCard } from "@/features/calculator/types";
 
 type SessionLike = {
@@ -2015,6 +2015,41 @@ async function notifyProposalViewed(proposal: ViewedProposal) {
 
   await prisma.notification.createMany({ data: rows });
   kickPushCycle();
+  await addProposalViewedToWorkingCrm(proposal, rows[0].message);
+}
+
+/** The bell people actually look at lives in the working CRM's workspace. */
+async function addProposalViewedToWorkingCrm(proposal: ViewedProposal, message: string) {
+  const deal = await prisma.deal.findUnique({
+    where: { deal_id: proposal.deal_id },
+    select: { legacy_order_id: true, assigned_manager: { select: { legacy_user_ids: true } } },
+  });
+  const manager = proposal.deal?.assigned_manager_id
+    ? deal?.assigned_manager?.legacy_user_ids ?? []
+    : (await prisma.user.findUnique({ where: { user_id: proposal.created_by }, select: { legacy_user_ids: true } }))?.legacy_user_ids ?? [];
+
+  await prisma.$transaction(
+    async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ payload: Prisma.JsonValue }>>(
+        Prisma.sql`SELECT payload FROM legacy_workspaces WHERE workspace_id = 'primary' FOR UPDATE`,
+      );
+      if (!locked[0] || !locked[0].payload || typeof locked[0].payload !== "object") return;
+      const payload = structuredClone(locked[0].payload) as Record<string, unknown>;
+      const added = addProposalViewedToWorkspace(payload, {
+        proposalId: proposal.proposal_id,
+        legacyOrderId: deal?.legacy_order_id ?? null,
+        managerLegacyIds: manager,
+        message,
+        now: new Date(),
+      });
+      if (!added) return;
+      await tx.legacyWorkspace.update({
+        where: { workspace_id: "primary" },
+        data: { payload: payload as Prisma.InputJsonValue, revision: { increment: 1 } },
+      });
+    },
+    { maxWait: 5_000, timeout: 20_000 },
+  );
 }
 
 export async function updatePublicProposalSelections(
