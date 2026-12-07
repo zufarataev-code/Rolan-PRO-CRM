@@ -445,6 +445,29 @@ test('round 10 (blocker 3): deleting the only line of an older project reopens t
   assert.equal(ctx.orderRevenue(order), 0);
 });
 
+// Round 10 (Codex review 9, blocker 4): with the real KP calculator and the $1 000 cap, the share
+// of the new total ($1 000 / $20 000 × $15 000 = $750) lowered the capped deposit before approval.
+test('round 10 (blocker 4): approved $15 000, pending $20 000, capped deposit — $1 000 until the client approves', () => {
+  const { order, line } = quickOrder('total');
+  line.price = 15000;
+  const ctx = loadMoney(order);
+  Object.assign(ctx, { getPremiumProposalByOrder: () => ({ orderId: 'o', selections: { paymentMode: 'deposit50' } }), getOrder: () => order, LEGACY_PROPOSAL_EXTRAS: [] });
+  ctx.db.settings.depositCapUsd = 1000;
+  vm.runInContext([...['orderExpectedDeposit', 'premiumProposalCalc', 'premiumDepositFor', 'premiumPaymentDue', 'premiumNum', 'premiumClamp'].map(name => fn(html, name)),
+    ...['projectScopePendingLines', 'projectScopeNewTotal'].map(name => fn(stages, name))].join('\n'), ctx);
+  ctx.accept();
+  assert.deepEqual([ctx.orderRevenue(order), ctx.orderExpectedDeposit(order)], [15000, 1000]);
+  line.qty = 40; line.price = 20000; // waits for the client
+  assert.deepEqual([ctx.orderRevenue(order), ctx.orderExpectedDeposit(order)], [15000, 1000], 'not $750');
+  // Below the cap: the KP's 10% of the approved amount, not of the new one.
+  ctx.db.settings.depositCapUsd = 5000;
+  order.siteType = 'COMMERCIAL'; ctx.orderSiteType = () => 'COMMERCIAL';
+  assert.equal(ctx.orderExpectedDeposit(order), 1500, '10% of $15 000, not $2 000');
+  // Pay in full: the approved amount minus what is paid.
+  ctx.getPremiumProposalByOrder = () => ({ orderId: 'o', selections: { paymentMode: 'full' } });
+  assert.equal(ctx.orderExpectedDeposit(order), 14900);
+});
+
 test('round 9 (blocker 4): the real orderExpectedDeposit asks 10% of the approved $300 ($30), not of the rebuilt KP $400', () => {
   const { line, order } = quickOrder('unit');
   order.paid = 0;

@@ -627,7 +627,10 @@ test("proposal includes technical solar facts and written change-order acceptanc
 });
 
 test("residential premium proposal applies the California home-improvement deposit cap", () => {
-  const calculator = source.match(/function premiumProposalCalc\(prop\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const proposal = source.match(/function premiumProposalCalc\(prop\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(proposal, /result\.deposit50 = premiumDepositFor\(order, result\.total\)/);
+  // Round 10: the rule lives in premiumDepositFor (orderExpectedDeposit applies it to the approved amount).
+  const calculator = (source.match(/function premiumDepositFor\(order, total\) \{[\s\S]*?\n\}/)?.[0] || "").replace(/\btotal\b/g, "result.total");
   assert.match(calculator, /orderSiteType\(order\) === 'RESIDENTIAL'/);
   assert.match(calculator, /Math\.min\(result\.total \* 0\.10, 1000\)/);
   // Company rule (2026-10-24): the same 10% / $1 000 from settings for every project.
