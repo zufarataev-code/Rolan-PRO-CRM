@@ -414,3 +414,25 @@ test('round 9 (blocker 3): an older project deletes its only approved quick line
   assert.equal(ctx.projectScopePendingLines(order).length, 0);
   assert.equal(ctx.orderRevenue(order), 0);
 });
+
+test('round 9 (blocker 4): the real orderExpectedDeposit asks 10% of the approved $300 ($30), not of the rebuilt KP $400', () => {
+  const { line, order } = quickOrder('unit');
+  order.paid = 0;
+  const ctx = loadMoney(order);
+  vm.runInContext([fn(html, 'orderExpectedDeposit'), ...['projectScopePendingLines', 'projectScopeNewTotal'].map(name => fn(stages, name))].join('\n'), ctx);
+  // The KP is rebuilt from the card: its total is the card's calculation, 10% due at signing.
+  ctx.getPremiumProposalByOrder = () => ({ token: 't' });
+  ctx.premiumProposalCalc = () => { const total = ctx.projectScopeNewTotal(order); return { total, paymentDue: Math.round(total * 10) / 100 }; };
+  ctx.accept();
+  assert.equal(ctx.orderExpectedDeposit(order), 30, 'nothing waits: the KP\'s own deposit');
+  line.qty = 40; line.price = 400; // waits for the client
+  assert.equal(ctx.orderRevenue(order), 300);
+  assert.equal(ctx.orderExpectedDeposit(order), 30, 'not $40');
+  // No KP total to take the share from: the company deposit % of the approved amount.
+  ctx.premiumProposalCalc = () => ({ paymentDue: 40 });
+  assert.equal(ctx.orderExpectedDeposit(order), 30);
+  // Without a waiting change the KP's deposit stays as it is (tax or discount in the KP).
+  line.qty = 30; line.price = 300;
+  ctx.premiumProposalCalc = () => ({ total: 324, paymentDue: 32.4 });
+  assert.equal(ctx.orderExpectedDeposit(order), 32.4);
+});

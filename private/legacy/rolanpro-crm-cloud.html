@@ -18938,12 +18938,20 @@ function companyDepositLabel() {
 function orderExpectedDeposit(o) {
   // The KP tells the client what to pay at signing; the CRM asks for the same sum
   // (Owner's user test, 2026-10-23: KP $90 at signing, CRM asked for $270).
-  let fromProposal = 0;
+  let fromProposal = 0, proposalTotal = 0;
   try {
     const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
-    if (prop && typeof premiumProposalCalc === 'function') fromProposal = Number(premiumProposalCalc(prop)?.paymentDue) || 0;
-  } catch (_) { fromProposal = 0; }
-  const advance = fromProposal > 0 ? Math.round(fromProposal * 100) / 100 : companyDepositFor(orderRevenue(o));
+    if (prop && typeof premiumProposalCalc === 'function') { const calc = premiumProposalCalc(prop); fromProposal = Number(calc?.paymentDue) || 0; proposalTotal = Number(calc?.total) || 0; }
+  } catch (_) { fromProposal = 0; proposalTotal = 0; }
+  // P0 round 9 (Codex review 8, blocker 4): the KP is rebuilt from the card's current prices. While
+  // a changed volume or price waits (approved $300, new calculation $400), the project's money is
+  // the approved amount: the KP's deposit share is applied to orderRevenue ($30, not $40).
+  const revenue = orderRevenue(o);
+  const waiting = typeof projectScopeApprovalsGateMoney === 'function' && projectScopeApprovalsGateMoney(o)
+    && ((typeof projectScopePendingLines === 'function' && projectScopePendingLines(o).length > 0)
+      || (typeof projectScopeNewTotal === 'function' && Math.abs(projectScopeNewTotal(o) - revenue) >= 0.01));
+  if (waiting && fromProposal > 0) fromProposal = proposalTotal > 0 ? revenue * Math.min(1, fromProposal / proposalTotal) : 0;
+  const advance = fromProposal > 0 ? Math.round(fromProposal * 100) / 100 : companyDepositFor(revenue);
   return Math.min(advance, orderAmountDue(o));
 }
 // Statuses that say «the money is in» (Owner's user test, 2026-10-23: one
