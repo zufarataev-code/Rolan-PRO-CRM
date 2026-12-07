@@ -80,9 +80,76 @@ test("the field workspace gets the tag names to show them", () => {
   assert.match(readFileSync("src/features/legacy-crm/field-workspace.ts", "utf8"), /"projectTags",/);
 });
 
-test("the /crm list shows a tag beside every project and opens «Теги клиента»", () => {
+// Owner, 2026-12-06: «нажал на тег — у меня открывается страница старой версии».
+test("the /crm list sets a client's tags in its own small window, without opening the working CRM", () => {
   const page = readFileSync("app/crm/projects/page.tsx", "utf8");
   assert.match(page, /<th className="px-3 py-2 font-medium">Тег<\/th>/);
-  assert.match(page, /<TagChips card=\{card\} onEdit=\{onTags\} \/>/);
-  assert.match(page, /win\?\.openProjectTags/);
+  assert.match(page, /<TagChips card=\{card\} api=\{tags\} \/>/);
+  assert.match(page, /<Popover\.Content[^>]*data-project-tags-editor/);
+  assert.match(page, /runInWorkingCrm<TagsWindow, TagsSaved \| null>\(/);
+  assert.match(page, /win\.projectTagsSet\?\.\(card\.id, ids, newLabel\)/);
+  assert.doesNotMatch(page, /openProjectTags/, "no window of the working CRM for tags");
+  assert.equal(page.match(/<WorkingFrame /g)?.length, 1, "the only panel left is «Удалить в архив»");
+  const frame = readFileSync("src/features/crm-shell/working-frame.tsx", "utf8");
+  assert.match(frame, /export async function runInWorkingCrm</);
+  assert.match(frame, /if \(!\(await saveWorkingFrame\(sharedFrame\)\)\) return null;/, "the save is confirmed by the server");
+  const models = readFileSync("private/legacy/crm-shell-models.js", "utf8");
+  assert.match(models, /tagIds: \(Array\.isArray\(o\.statusTags\) \? o\.statusTags : \[\]\)\.map\(String\),/);
+  assert.match(models, /return \{ user: crmShellUser\(user\), columns, tagList \};/);
 });
+
+test("the whole set of tags is saved in one call, with an own tag, and no window opens", () => {
+  const ctx = load();
+  ctx.order.statusTags = ["hot"];
+  const saved = ctx.projectTagsSet("o1", ["no_answer", "thinking", "not-a-tag"], " Ремонт до весны ");
+  assert.deepEqual([...ctx.order.statusTags], ["no_answer", "thinking", "tag_x1"]);
+  assert.deepEqual([...saved.tagIds], ["no_answer", "thinking", "tag_x1"]);
+  assert.deepEqual([...saved.tags].map((tag: any) => tag.label), ["Не дозвонился", "Думает", "Ремонт до весны"]);
+  assert.ok(saved.tagList.some((tag: any) => tag.id === "tag_x1"));
+  assert.equal(ctx.state.modal, undefined);
+  assert.deepEqual([...ctx.order.tags], ["smart"]);
+  // The same set again changes nothing; an empty set clears the tags.
+  ctx.projectTagsSet("o1", ["no_answer", "thinking", "tag_x1"], "ремонт до весны");
+  assert.equal(ctx.db.settings.projectTags.filter((t: any) => t.label === "Ремонт до весны").length, 1);
+  assert.equal(ctx.projectTagsSet("o1", []).tagIds.length, 0);
+  ctx.currentUser = () => ({ role: "installer" });
+  assert.equal(ctx.projectTagsSet("o1", ["hot"]), null);
+  assert.equal(ctx.order.statusTags.length, 0);
+});
+
+// Review of PR 674: the copy kept on the device is shown before the server answers, and an edit in it is lost.
+test("a tag is not set until the server's data is loaded", () => {
+  const ctx = load();
+  ctx.cloudWorkspaceReady = () => false;
+  assert.equal(ctx.projectTagsSet("o1", ["hot"]), null);
+  assert.equal(ctx.order.statusTags, undefined);
+  ctx.cloudWorkspaceReady = () => true;
+  assert.deepEqual([...ctx.projectTagsSet("o1", ["hot"]).tagIds], ["hot"]);
+  assert.match(html, /function cloudWorkspaceReady\(\) \{\n  return !ROLANPRO_CLOUD \|\| cloudReady;\n\}/);
+  assert.match(readFileSync("app/crm/projects/page.tsx", "utf8"), /win\.cloudWorkspaceReady\?\.\(\) === true/);
+});
+
+// Owner, 2026-12-06: «в проектах жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать».
+test("«Новый проект» of the /crm projects screen opens the new-project window itself", () => {
+  const page = readFileSync("app/crm/projects/page.tsx", "utf8");
+  assert.match(page, /<Link href="\/crm\/section\/newProject">Новый проект<\/Link>/);
+  const nav = readFileSync("src/features/crm-shell/nav.ts", "utf8");
+  assert.match(nav, /newProject: "#\/new-project"/);
+  const start = html.indexOf("function parseHash() {");
+  const body = html.slice(start, html.indexOf("\n}\n", start) + 3);
+  const run = (hash: string, role: string) => {
+    const ctx: Record<string, any> = { location: { hash }, state: { modal: null }, opened: 0, console,
+      currentUser: () => ({ role }), decodeURIComponent };
+    ctx.openOrderModal = () => { ctx.opened += 1; };
+    vm.createContext(ctx);
+    const allowed = html.slice(html.indexOf("function crmSectionOpenAllowed(key) {"), html.indexOf("window.addEventListener('hashchange'"));
+    vm.runInContext(`${body}\n${allowed}\nparseHash();`, ctx);
+    return ctx;
+  };
+  const manager = run("#/new-project", "manager");
+  assert.equal(manager.opened, 1);
+  assert.equal(manager.state.view, "orders");
+  assert.equal(run("#/new-project", "installer").opened, 0);
+  assert.equal(run("#/section/orders", "manager").opened, 0);
+});
+

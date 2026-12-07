@@ -20741,6 +20741,12 @@ function parseHash() {
   if (/^#\/ai\/?$/.test(h)) { state.aiSidebarOpen = true; if (!state.aiSidebarTab) state.aiSidebarTab = 'pulse'; }
   const section = h.match(/^#\/section\/([A-Za-z]+)\/?$/);
   if (section && crmSectionOpenAllowed(section[1])) { state.view = section[1]; state.openOrderId = null; state.modal = null; }
+  // Owner, 2026-12-06: «в проектах жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать
+  // „Новый проект“». The button of the new interface opens the window itself: #/new-project.
+  if (/^#\/new-project\/?$/.test(h) && crmSectionOpenAllowed('orders')) {
+    state.view = 'orders'; state.openOrderId = null;
+    try { openOrderModal(); } catch (error) { console.warn('[CRM] new project window', error); }
+  }
 }
 /** Sections the /crm menu may open by address: office roles only, owner-only ones for the owner. */
 function crmSectionOpenAllowed(key) {
@@ -46886,6 +46892,13 @@ setInterval(() => { if (ROLANPRO_CLOUD && cloudReady) refreshEmailChannelStatus(
 //  • на сервере новый релиз — перезагружаем страницу в тихий момент: нет
 //    несохранённых правок, нет открытого окна, человек не печатает.
 const cloudLiveUpdate = { timer: null, inFlight: false, release: window.__ROLANPRO_RELEASE__ || '', newRelease: '', lastInputAt: 0, reloadTimer: null };
+/**
+ * True once the server's data is on the screen. Before that the page may show the copy kept on this
+ * device (locked for taps), and an edit made in it is not saved — the new interface waits for this.
+ */
+function cloudWorkspaceReady() {
+  return !ROLANPRO_CLOUD || cloudReady;
+}
 function cloudHasPendingChanges() {
   return !!cloudSaveTimer || cloudSaveInFlight || cloudSaveQueued || !!cloudRetryTimer || cloudRetryAttempt > 0;
 }

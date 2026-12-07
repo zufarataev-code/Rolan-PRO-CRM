@@ -18,7 +18,11 @@ export type CrmProjectCard = {
   services: number;
   servicesDone: number;
   tags?: Array<{ label: string; color: string }>;
+  tagIds?: string[];
 };
+
+/** A client's tag of the shared list: «Не дозвонился», «Думает», «Дорого»… */
+export type CrmProjectTag = { id: string; label: string; color: string };
 
 export type CrmOverview = {
   user: CrmShellUser;
@@ -43,6 +47,7 @@ export type CrmOverview = {
 export type CrmProjectsBoard = {
   user: CrmShellUser;
   columns: { id: string; title: string; color: string; count: number; sum: number; hidden: number; cards: CrmProjectCard[] }[];
+  tagList?: CrmProjectTag[];
 };
 
 /** `open`: the working card has a window for this stage that this person may open (schedule, sizes, proposal…). */
