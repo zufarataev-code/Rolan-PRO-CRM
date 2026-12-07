@@ -51,7 +51,7 @@ type WorkingWindow = Window & {
 
 /** What the working CRM answers after it has set a client's tags (private/legacy/production-stages.js). */
 type TagsSaved = { tagIds: string[]; tags: CrmProjectTag[]; tagList: CrmProjectTag[] };
-type TagsWindow = { projectTagsSet?: (id: string, ids: string[], newLabel?: string) => TagsSaved | null; getOrder?: (id: string) => unknown };
+type TagsWindow = { projectTagsSet?: (id: string, ids: string[], newLabel?: string) => TagsSaved | null; getOrder?: (id: string) => unknown; cloudWorkspaceReady?: () => boolean };
 
 /** Deleting a project to the archive is the working CRM's own window, shown in a side panel. */
 type Panel = { kind: "archive"; card: CrmProjectCard };
@@ -294,7 +294,8 @@ export default function CrmProjectsPage() {
   // saves), without showing it: no second copy of the CRM is loaded and no other page opens.
   const saveTags = async (card: CrmProjectCard, ids: string[], newLabel?: string) => {
     const saved = await runInWorkingCrm<TagsWindow, TagsSaved | null>(
-      (win) => typeof win.projectTagsSet === "function" && Boolean(win.getOrder?.(card.id)),
+      // Not the copy kept on the device: the server's data must be loaded, or the tag would be lost.
+      (win) => typeof win.projectTagsSet === "function" && win.cloudWorkspaceReady?.() === true && Boolean(win.getOrder?.(card.id)),
       (win) => win.projectTagsSet?.(card.id, ids, newLabel) ?? null,
     );
     if (!saved) return false;

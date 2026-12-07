@@ -2818,6 +2818,8 @@ function addProjectTag(oid, label) {
  * no window of this CRM opens. Returns what is now on the project and the shared list of tags.
  */
 function projectTagsSet(oid, ids, newLabel) {
+  // The copy kept on the device is not saved: nothing is changed until the server's data is loaded.
+  if (typeof cloudWorkspaceReady === 'function' && !cloudWorkspaceReady()) return null;
   const o = getOrder(oid);
   if (!o || !projectTagsEditable()) return null;
   let dictionary = projectTagDictionary();

@@ -117,6 +117,18 @@ test("the whole set of tags is saved in one call, with an own tag, and no window
   assert.equal(ctx.order.statusTags.length, 0);
 });
 
+// Review of PR 674: the copy kept on the device is shown before the server answers, and an edit in it is lost.
+test("a tag is not set until the server's data is loaded", () => {
+  const ctx = load();
+  ctx.cloudWorkspaceReady = () => false;
+  assert.equal(ctx.projectTagsSet("o1", ["hot"]), null);
+  assert.equal(ctx.order.statusTags, undefined);
+  ctx.cloudWorkspaceReady = () => true;
+  assert.deepEqual([...ctx.projectTagsSet("o1", ["hot"]).tagIds], ["hot"]);
+  assert.match(html, /function cloudWorkspaceReady\(\) \{\n  return !ROLANPRO_CLOUD \|\| cloudReady;\n\}/);
+  assert.match(readFileSync("app/crm/projects/page.tsx", "utf8"), /win\.cloudWorkspaceReady\?\.\(\) === true/);
+});
+
 // Owner, 2026-12-06: «в проектах жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать».
 test("«Новый проект» of the /crm projects screen opens the new-project window itself", () => {
   const page = readFileSync("app/crm/projects/page.tsx", "utf8");
