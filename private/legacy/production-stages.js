@@ -24,8 +24,32 @@ function projectStageReferenceAmount(o, stage) {
 }
 function projectScopeApproved(o, key) {
   if (!Array.isArray(o.serviceScopeApprovals)) return projectCardInProduction(o);
-  const group = projectServiceGroups(o).find(g => g.id === key);
-  return !!group && o.serviceScopeApprovals.some(a => a.serviceId === key && a.scope === projectServiceScope(o, group));
+  const groups = projectServiceGroups(o);
+  const group = groups.find(g => g.id === key);
+  return !!group && o.serviceScopeApprovals.some(a => a.serviceId === key && a.scope === projectServiceScope(o, group))
+    && !projectScopeStaleBySibling(o, key, groups);
+}
+/**
+ * Round 9 (Codex review 8, blocker 1): quick line $300 (approved) → windows $400 (approved
+ * later) → every window deleted: the quick line is active again and its scope still matches its
+ * old approval. That old approval is not the client's latest word — the windows' newer approval
+ * is. The quick line then waits for the client (counts 0, its own confirmation button) and the
+ * removed windows keep their $400 (projectScopeReplacement: not superseded) — never $300 + $400.
+ * Returns the removed sibling's id, or null. Needs both approvals' approvedAt (strictly newer);
+ * a removal already confirmed («[]») does not make anything stale.
+ */
+function projectScopeStaleBySibling(o, key, groups = projectServiceGroups(o)) {
+  const identity = projectServiceIdentity(o, key);
+  if (!identity) return null;
+  const mine = projectLatestScopeApproval(o, key);
+  if (!mine?.approvedAt) return null;
+  const present = new Set(groups.map(g => g.id));
+  const ids = [...new Set((o.serviceScopeApprovals || []).filter(a => a?.requestApproval !== true && typeof a?.serviceId === 'string' && a.serviceId !== key && !present.has(a.serviceId)).map(a => a.serviceId))];
+  return ids.find(id => {
+    if (projectServiceIdentity(o, id) !== identity) return false;
+    const theirs = projectLatestScopeApproval(o, id);
+    return !!theirs?.approvedAt && theirs.scope !== '[]' && String(theirs.approvedAt) > String(mine.approvedAt);
+  }) || null;
 }
 // P0, 2026-12-06 (R-261206-004): «Записать подтверждение» did nothing on an empty or short
 // note, and showed nothing after a refused save. The request now carries the volume the
@@ -1472,6 +1496,9 @@ function projectScopeApprovedQty(o, group) {
 function projectScopeApprovedAmount(o, group) {
   const entry = projectLatestScopeApproval(o, group?.id);
   if (!entry) return 0;
+  // Round 9 (blocker 1): an approval older than a removed sibling's (the same work) is not the
+  // approved amount any more — the removed sibling's amount counts instead.
+  if (projectScopeStaleBySibling(o, group.id)) return 0;
   const frozen = projectFrozenApprovedAmount(o, group.id);
   if (frozen !== null) return frozen;
   // Legacy project (accepted before the amount was frozen).

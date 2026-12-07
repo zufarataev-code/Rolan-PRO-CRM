@@ -47,8 +47,12 @@ export function prepareServiceScopeApprovals(current: Row, next: Row, owner: boo
       // changed meanwhile (another browser, a measurer), nothing is approved: the
       // request is dropped, the browser is told why, and the service keeps waiting.
       if (request.expectedScope !== scope) { refusals?.push({ id: String(order.id), serviceId: String(request.serviceId), reason: 'scope_changed' }); continue; }
-      // A repeated request for the volume already approved adds no second record.
-      if (baseline.some((item: Row) => item.serviceId === request.serviceId && item.scope === scope)) continue;
+      // A repeated request for the volume already approved adds no second record. Round 9
+      // (Codex review 8, blocker 1): unless a removed service of the same work (the windows
+      // measured for this quick line) was approved after it — then the browser counts that
+      // newer amount and this volume waits; the client's new confirmation refreshes the record.
+      if (baseline.some((item: Row) => item.serviceId === request.serviceId && item.scope === scope)
+        && !scopeApprovalStaleBySibling(order, request.serviceId, baseline)) continue;
       const entry = { serviceId:request.serviceId, scope, approvedAt:new Date().toISOString(), approvedBy:actor, note:request.note.trim(), source:'client_change_order' };
       const index = baseline.findIndex((item:Row) => item.serviceId === request.serviceId);
       if(index < 0) baseline.push(entry); else baseline[index]=entry;
@@ -58,6 +62,33 @@ export function prepareServiceScopeApprovals(current: Row, next: Row, owner: boo
     order.serviceScopeApprovals = baseline;
   }
   return null;
+}
+/** Which work a service is: «offering:<id>» / «direction:<scope>»; a quick line is the work of its service. '' when unknown. */
+function serviceWorkIdentity(order: Row, serviceId: string): string {
+  if (serviceId.startsWith('offering:') || serviceId.startsWith('direction:')) return serviceId;
+  if (!serviceId.startsWith('line:')) return '';
+  const line = rows(order.extraServices).find(item => `line:${item?.id}` === serviceId);
+  if (!line || line.quickProjectLine !== true) return '';
+  return line.offeringId ? `offering:${line.offeringId}` : `direction:${line.serviceType || order.serviceType || 'solar_film'}`;
+}
+/**
+ * Round 9 (blocker 1): the service's approval is older than the approval of a removed service
+ * of the same work (not an empty «[]» removal) — the same rule as the browser's
+ * projectScopeStaleBySibling.
+ */
+export function scopeApprovalStaleBySibling(order: Row, serviceId: string, approvals: Row[]): boolean {
+  const identity = serviceWorkIdentity(order, serviceId);
+  if (!identity) return false;
+  const latest = (id: string) => [...approvals].reverse().find(item => item?.serviceId === id && item.requestApproval !== true && typeof item.scope === 'string');
+  const mine = latest(serviceId);
+  if (!mine?.approvedAt) return false;
+  const present = new Set(scopeApprovalServiceIds(order));
+  return [...new Set(approvals.map(item => item?.serviceId).filter((id): id is string => typeof id === 'string' && id !== serviceId && !present.has(id)))]
+    .some(id => {
+      if (serviceWorkIdentity(order, id) !== identity) return false;
+      const theirs = latest(id);
+      return !!theirs?.approvedAt && theirs.scope !== '[]' && String(theirs.approvedAt) > String(mine.approvedAt);
+    });
 }
 /**
  * #592: the owner moves a finished project to another direction (the TintWiz

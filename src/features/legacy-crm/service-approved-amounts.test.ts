@@ -106,3 +106,30 @@ test('round 8: the state save applies the rule after the server\'s approvals, in
   assert.ok(approvals > 0 && protect > approvals, 'right after prepareServiceScopeApprovals');
   assert.doesNotMatch(route.slice(protect - 20, protect), /rule\(/, 'not switched off by the testing mode');
 });
+
+// Round 9 (Codex review 8, blocker 1): quick line → windows (approved later) → windows deleted.
+test('round 9: re-confirming the old quick line after its windows were removed refreshes its approval', async () => {
+  const { prepareServiceScopeApprovals, scopeApprovalStaleBySibling } = await import('./service-scope-approvals');
+  const { serviceGroupScope } = await import('./service-solutions');
+  const line = { id: 'q1', quickProjectLine: true, measurementMode: 'quick', serviceType: 'solar_film', offeringId: 'black', qty: 30, unit: 'sqft', price: 300 };
+  const order: Row = { id: 'o', status: 'installation_scheduled', managerId: 'm1', serviceType: 'solar_film', measurements: { rooms: [{ id: 'r', windows: [] }] }, extraServices: [line] };
+  const scope = serviceGroupScope(order, 'line:q1');
+  order.serviceScopeApprovals = [
+    { serviceId: 'line:q1', scope, approvedAt: '2026-12-01T10:00:00.000Z', source: 'accepted_proposal' },
+    { serviceId: 'offering:black', scope: '[{"id":"w1","roomId":"r"}]', approvedAt: '2026-12-06T10:00:00.000Z', source: 'client_change_order' },
+  ];
+  assert.equal(scopeApprovalStaleBySibling(order, 'line:q1', order.serviceScopeApprovals), true);
+  const current = { orders: [order] };
+  const next = structuredClone(current);
+  next.orders[0].serviceScopeApprovals.push({ serviceId: 'line:q1', requestApproval: true, expectedScope: scope, note: '07.12 клиент согласовал' });
+  assert.equal(prepareServiceScopeApprovals(current, next, false, ['m1'], 'm1'), null);
+  const approvals = next.orders[0].serviceScopeApprovals;
+  assert.equal(approvals.filter((a: Row) => a.serviceId === 'line:q1').length, 1, 'still one record');
+  const refreshed = approvals.find((a: Row) => a.serviceId === 'line:q1');
+  assert.equal(refreshed.source, 'client_change_order');
+  assert.ok(refreshed.approvedAt > '2026-12-06T10:00:00.000Z');
+  assert.equal(scopeApprovalStaleBySibling(next.orders[0], 'line:q1', approvals), false);
+  // A removal already confirmed («[]») does not make the quick line stale.
+  order.serviceScopeApprovals[1].scope = '[]';
+  assert.equal(scopeApprovalStaleBySibling(order, 'line:q1', order.serviceScopeApprovals), false);
+});
