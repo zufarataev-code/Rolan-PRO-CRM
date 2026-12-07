@@ -25627,21 +25627,23 @@ async function coldAnalyzeCall(pbxCallId, force = false, polling = false) {
       method: 'POST',
       body: JSON.stringify({ force: polling ? false : force, tags: coldCallTags(true).map(t => ({ id: t.id, label: t.label })) }),
     });
+    // Пока ждали ответ, владелец мог открыть другой звонок: тогда этот ответ окна не трогает.
+    const stillShown = coldAnalysisWaitingFor === pbxCallId && (!polling || !!document.getElementById('cold-analysis-wait'));
     if (data?.status === 'queued') {
-      if (polling && !document.getElementById('cold-analysis-wait')) return;
+      if (!stillShown) return;
       coldAnalysisWaitModal(pbxCallId, coldAnalysisWaitText(data));
       if (data.workerInstalled && !data.waitsForNight) coldAnalysisPoll = setTimeout(() => coldAnalyzeCall(pbxCallId, false, true), 30000);
       return;
     }
     if (!data?.analysis) throw new Error('пустой ответ');
-    coldAnalysisWaitingFor = '';
     coldStoreAnalysis(pbxCallId, data.analysis, data.analyzedAt);
     save();
-    if (polling && !document.getElementById('cold-analysis-wait')) return;
+    if (!stillShown) return;
+    coldAnalysisWaitingFor = '';
     coldShowAnalysis(pbxCallId, data.transcript || '');
   } catch (e) {
+    if (coldAnalysisWaitingFor !== pbxCallId || (polling && !document.getElementById('cold-analysis-wait'))) return;
     coldAnalysisWaitingFor = '';
-    if (polling && !document.getElementById('cold-analysis-wait')) return;
     closeModal();
     alert('Не получилось разобрать звонок: ' + e.message);
   }

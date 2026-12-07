@@ -44,6 +44,7 @@ test("call reviews stay owner-only and never enter the shared workspace", () => 
 test("call review waits for the free self-hosted transcriber and polls while the window is open", () => {
   assert.match(html, /if \(data\?\.status === 'queued'\)/);
   assert.match(html, /coldAnalysisPoll = setTimeout\(\(\) => coldAnalyzeCall\(pbxCallId, false, true\), 30000\)/);
+  assert.match(html, /const stillShown = coldAnalysisWaitingFor === pbxCallId/, "a late reply for an earlier call must not touch the window of the call opened since");
   assert.match(html, /на нашем сервере, бесплатно/);
   const analysis = readFileSync("src/features/zadarma/call-analysis.ts", "utf8");
   assert.match(analysis, /env\("CALL_TRANSCRIBE_PROVIDER"\)\.toLowerCase\(\) === "openai" \? "openai" : "local"/);
