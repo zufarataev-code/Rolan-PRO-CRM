@@ -5,24 +5,47 @@ import { ArrowRightIcon, CalendarClockIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { dateTime, money, moneyShort, plural } from "@/features/crm-shell/format";
+import { dateTime, money, plural } from "@/features/crm-shell/format";
 import type { CrmOverview } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill, RingCard, SectionTitle, UrgencyPill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 
-function MonthBars({ bars }: { bars: CrmOverview["month"]["bars"] }) {
-  const max = Math.max(1, ...bars.map((bar) => bar.value));
+/**
+ * Who still owes money on a project the client has agreed to.
+ *
+ * Owner, 2026-12-07: «зелёная чёрточка большая на пол-экрана — замени на что-нибудь полезное». The chart of paid
+ * weeks drew one payment of the month as a single bar across the whole card. In its place: the people to call
+ * about money, each row opening its project.
+ */
+function Owed({ rows, total, count }: { rows: NonNullable<CrmOverview["owed"]>; total: number; count: number }) {
+  if (!rows.length) return <p className="text-muted-foreground text-sm">По согласованным проектам долгов нет.</p>;
   return (
-    <div className="flex h-36 items-end gap-2" role="img" aria-label={`Оплаченные проекты по неделям: ${bars.map((bar) => `${bar.label} — ${money(bar.value)}`).join("; ")}`}>
-      {bars.map((bar) => (
-        <div key={bar.label} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-          <span className="text-muted-foreground text-[11px] font-semibold tabular-nums">{bar.value > 0 ? moneyShort(bar.value) : ""}</span>
-          <div className="bg-muted flex h-24 w-full items-end overflow-hidden rounded-md">
-            <div className="bg-primary w-full rounded-md" style={{ height: `${Math.max(bar.value > 0 ? 6 : 0, (100 * bar.value) / max)}%` }} />
+    <div className="grid gap-2">
+      <div className="text-muted-foreground flex flex-wrap items-baseline justify-between gap-2 text-xs font-semibold tracking-wide uppercase">
+        <span>С кого получить деньги</span>
+        <span className="text-foreground text-sm normal-case tabular-nums">
+          {money(total)} · {count} {plural(count, "проект", "проекта", "проектов")}
+        </span>
+      </div>
+      {rows.map((row) => (
+        <Link key={row.id} href={`/crm/projects/${encodeURIComponent(row.id)}`} className="hover:bg-accent grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border p-3 transition-colors">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <b className="truncate">{row.client}</b>
+              {row.done ? <Pill tone="warn">монтаж сделан</Pill> : null}
+            </div>
+            <div className="text-muted-foreground mt-0.5 truncate text-xs">
+              {row.number} · {row.status} · оплачено {money(row.paid)} из {money(row.sum)}
+            </div>
           </div>
-          <span className="text-muted-foreground truncate text-[11px]">{bar.label}</span>
-        </div>
+          <div className="text-right font-bold tabular-nums">{money(row.debt)}</div>
+        </Link>
       ))}
+      {count > rows.length ? (
+        <Link href="/crm/projects" className="text-primary text-sm font-semibold hover:underline">
+          Ещё {count - rows.length} — все проекты
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -82,7 +105,7 @@ export default function CrmOverviewPage() {
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <Card className="gap-4 py-5">
               <CardHeader className="px-5">
-                <SectionTitle>Оплаченные проекты за месяц</SectionTitle>
+                <SectionTitle>Деньги за месяц</SectionTitle>
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <span className="text-3xl font-bold tabular-nums">{money(data.month.revenue)}</span>
                   <span className="text-muted-foreground text-sm">
@@ -91,7 +114,7 @@ export default function CrmOverviewPage() {
                 </div>
               </CardHeader>
               <CardContent className="px-5">
-                <MonthBars bars={data.month.bars} />
+                <Owed rows={data.owed ?? []} total={data.owedTotal ?? 0} count={data.owedCount ?? 0} />
               </CardContent>
             </Card>
             <Card className="gap-4 py-5">

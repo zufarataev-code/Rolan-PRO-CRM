@@ -20,6 +20,11 @@ test("the overview is the CRM's own numbers for the signed-in owner", () => {
   assert.equal(Math.round(overview.activeRevenue), 3236);
   assert.deepEqual(overview.funnel.map((stage) => stage.id), ["lead", "consult", "measure", "proposal", "install", "payment"]);
   assert.equal(overview.attention[0]?.next, "Монтаж назначен");
+  // Owner, 2026-12-07: the main screen names who owes money instead of the green chart of paid weeks.
+  assert.ok(Array.isArray(overview.owed));
+  assert.equal(Math.round((overview.owed ?? []).reduce((sum, row) => sum + row.debt, 0) * 100), Math.round((overview.owedTotal ?? 0) * 100));
+  for (const row of overview.owed ?? []) assert.ok(row.debt > 0 && row.debt <= row.sum, row.number);
+  assert.equal(overview.owedCount, overview.owed?.length);
 });
 
 test("the funnel has the CRM kanban's columns and each card carries its next step", () => {
