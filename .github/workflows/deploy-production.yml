@@ -287,3 +287,19 @@ jobs:
           done
           echo "Production did not activate $EXPECTED_SHA within 10 minutes. The release never became active on the server." >&2
           exit 1
+
+      # Free self-hosted speech-to-text for the owner's call review. Installs
+      # the Python venv once (re-runs only when requirements change) and a cron
+      # entry that starts deploy/transcriber/run.sh every minute. Never fails
+      # the deploy: problems are printed as warnings.
+      # Runs after the release is live, so pip never competes with the build.
+      - name: Set up local call transcriber
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          ssh -i "$HOME/.ssh/rolanpro_production" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            runcloud@143.110.136.211 \
+            "bash /home/runcloud/webapps/rolanpro-crm/deploy/transcriber/setup.sh" || echo "::warning::Call transcriber setup did not finish"

@@ -25598,20 +25598,50 @@ async function coldOpenAnalysis(pbxCallId) {
     coldShowAnalysis(pbxCallId, data.transcript || '');
   } catch (e) { alert('Разбор недоступен: ' + e.message); }
 }
-async function coldAnalyzeCall(pbxCallId, force = false) {
-  if (!coldIsOwner()) { alert('Разбор звонков доступен владельцу'); return; }
-  state.modal = `<div class="modal-backdrop"><div class="modal-content workspace-modal p-6 text-center" style="max-width:460px"><div class="font-black text-lg">🧠 Слушаю и разбираю звонок…</div><div class="text-sm text-gray-500 mt-2">Расшифровка и разбор занимают до минуты.</div></div></div>`;
+// Расшифровка идёт бесплатно на нашем сервере (отдельный процесс Whisper), поэтому сервер может ответить
+// «в очереди». Пока окно ожидания открыто, раз в 30 секунд спрашиваем снова; закрыть окно можно в любой момент.
+let coldAnalysisPoll = null;
+let coldAnalysisWaitingFor = '';
+function coldAnalysisWaitText(data) {
+  if (!data.workerInstalled) return 'Запись поставлена в очередь, но расшифровщик на сервере ещё не установлен. Разбор появится после обновления CRM — тогда нажми «Разбор» ещё раз.';
+  if (data.waitsForNight) return 'Звонок длинный, поэтому расшифрую его ночью (22:00–07:00), чтобы CRM днём не тормозила. Утром нажми «Разбор» ещё раз.';
+  const min = Math.max(1, Math.round((Number(data.etaSeconds) || 0) / 60));
+  const speed = data.secondsPerAudioMinute ? ` Сервер тратит ~${Number(data.secondsPerAudioMinute)} сек на минуту записи.` : '';
+  return `${data.stage === 'working' ? 'Расшифровываю запись' : 'Запись в очереди'} на нашем сервере, бесплатно. Примерно ${min} мин.${speed} Окно можно закрыть: разбор сохранится, открой его потом кнопкой «Разбор».`;
+}
+function coldAnalysisWaitModal(pbxCallId, text) {
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div id="cold-analysis-wait" class="modal-content workspace-modal p-6 text-center" style="max-width:480px"><div class="font-black text-lg">🧠 Готовлю разбор звонка</div><div class="text-sm text-gray-600 mt-3">${academyEsc(text)}</div><button class="btn-ghost mt-4" onclick="closeModal()">Закрыть</button></div></div>`;
   render();
+}
+async function coldAnalyzeCall(pbxCallId, force = false, polling = false) {
+  if (!coldIsOwner()) { alert('Разбор звонков доступен владельцу'); return; }
+  clearTimeout(coldAnalysisPoll);
+  if (polling && (coldAnalysisWaitingFor !== pbxCallId || !document.getElementById('cold-analysis-wait'))) return;
+  if (!polling) {
+    coldAnalysisWaitingFor = pbxCallId;
+    state.modal = `<div class="modal-backdrop"><div class="modal-content workspace-modal p-6 text-center" style="max-width:460px"><div class="font-black text-lg">🧠 Слушаю и разбираю звонок…</div><div class="text-sm text-gray-500 mt-2">Скачиваю запись из Zadarma.</div></div></div>`;
+    render();
+  }
   try {
     const data = await zadarmaApi('/analyze/' + encodeURIComponent(pbxCallId), {
       method: 'POST',
-      body: JSON.stringify({ force, tags: coldCallTags(true).map(t => ({ id: t.id, label: t.label })) }),
+      body: JSON.stringify({ force: polling ? false : force, tags: coldCallTags(true).map(t => ({ id: t.id, label: t.label })) }),
     });
+    if (data?.status === 'queued') {
+      if (polling && !document.getElementById('cold-analysis-wait')) return;
+      coldAnalysisWaitModal(pbxCallId, coldAnalysisWaitText(data));
+      if (data.workerInstalled && !data.waitsForNight) coldAnalysisPoll = setTimeout(() => coldAnalyzeCall(pbxCallId, false, true), 30000);
+      return;
+    }
     if (!data?.analysis) throw new Error('пустой ответ');
+    coldAnalysisWaitingFor = '';
     coldStoreAnalysis(pbxCallId, data.analysis, data.analyzedAt);
     save();
+    if (polling && !document.getElementById('cold-analysis-wait')) return;
     coldShowAnalysis(pbxCallId, data.transcript || '');
   } catch (e) {
+    coldAnalysisWaitingFor = '';
+    if (polling && !document.getElementById('cold-analysis-wait')) return;
     closeModal();
     alert('Не получилось разобрать звонок: ' + e.message);
   }
