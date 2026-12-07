@@ -1,0 +1,142 @@
+import type { OperationsAgentAction } from "@/lib/operations-agent/policy";
+
+/**
+ * The tools a Claude or ChatGPT connector sees. Each one is an allowlisted
+ * Operations Agent action, so the same rules, receipts and idempotency apply
+ * as for the HMAC gateway. Nothing here deletes, pays, messages a client or
+ * changes prices or payroll. Write tools appear only for a key whose owner
+ * turned writes on.
+ */
+
+export type McpTool = {
+  name: string;
+  action: OperationsAgentAction;
+  write: boolean;
+  description: string;
+  inputSchema: Record<string, unknown>;
+};
+
+const paging = {
+  limit: { type: "integer", minimum: 1, maximum: 100, description: "How many to return (default 20)." },
+  offset: { type: "integer", minimum: 0, description: "Skip this many (for the next page)." },
+};
+
+const COLD_COMPANY = {
+  type: "object",
+  description: "One company. Any of these columns; extra keys are ignored.",
+  properties: {
+    companyName: { type: "string", description: "Company name (required)." },
+    phone: { type: "string" },
+    contactName: { type: "string" },
+    contactTitle: { type: "string" },
+    email: { type: "string" },
+    website: { type: "string" },
+    city: { type: "string" },
+    address: { type: "string" },
+    businessType: { type: "string", description: "e.g. restaurant, office, retail" },
+    serviceInterest: { type: "string", description: "smart, protective, solar, decorative or unknown" },
+    priority: { type: "string", description: "top5 for the most promising, else empty" },
+    contactMethod: { type: "string", description: "phone (default) or visit/email" },
+    notes: { type: "string" },
+    source: { type: "string", description: "Where the row came from, e.g. google_maps" },
+  },
+  required: ["companyName"],
+};
+
+export const MCP_TOOLS: McpTool[] = [
+  {
+    name: "find_crm_projects",
+    action: "find_crm_projects",
+    write: false,
+    description:
+      "Search RolanPRO CRM projects (orders) by number (R-…), client name, phone, email or address. Returns status, client, address, approved total, paid, last event. Newest first.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Text or phone to search. Empty = latest projects." },
+        status: {
+          type: "string",
+          description:
+            "new, consultation_scheduled, measurement_scheduled, measurement_done, proposal_sent, proposal_accepted, installation_scheduled, installation_done, act_signed, payment_received, completed, review_received",
+        },
+        include_archived: { type: "boolean", description: "Also search projects the owner archived." },
+        ...paging,
+      },
+    },
+  },
+  {
+    name: "find_crm_clients",
+    action: "find_crm_clients",
+    write: false,
+    description: "Search RolanPRO CRM clients by name, company, phone, email or address. Shows how many projects each has.",
+    inputSchema: {
+      type: "object",
+      properties: { query: { type: "string", description: "Text or phone to search." }, ...paging },
+      required: ["query"],
+    },
+  },
+  {
+    name: "find_lead_or_deal",
+    action: "find_lead_or_deal",
+    write: false,
+    description: "Search incoming website leads and deals by code, name, phone or email.",
+    inputSchema: {
+      type: "object",
+      properties: { query: { type: "string" } },
+      required: ["query"],
+    },
+  },
+  {
+    name: "list_cold_prospects",
+    action: "list_cold_prospects",
+    write: false,
+    description:
+      "List companies in the cold-call base («Холодные звонки → База»): status, last call, tag, notes. Filter by text, status, city, tag or date added.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        status: { type: "string", description: "new, called, callback, interested, not_interested, …" },
+        city: { type: "string" },
+        tag: { type: "string" },
+        added_since: { type: "string", description: "ISO date, e.g. 2026-12-01" },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Default 50." },
+        offset: { type: "integer", minimum: 0 },
+      },
+    },
+  },
+  {
+    name: "add_cold_prospects",
+    action: "upsert_cold_prospects",
+    write: true,
+    description:
+      "Add companies to the cold-call base, up to 500 per call, with the same rule as the CRM's CSV upload: a company already in the base (same phone, or same name and city) is not duplicated, only its empty fields are filled. Never changes status, calls, tags or who it is assigned to. Safe to repeat.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        companies: { type: "array", minItems: 1, maxItems: 500, items: COLD_COMPANY },
+        assigned_to: { type: "string", description: "Optional CRM user id to assign new companies to. Empty = shared base." },
+        idempotency_key: { type: "string", description: "Optional. Same key + same companies = same result, no second write." },
+      },
+      required: ["companies"],
+    },
+  },
+];
+
+export function toolsFor(allowWrites: boolean) {
+  return MCP_TOOLS.filter((tool) => allowWrites || !tool.write);
+}
+
+export function mcpToolListing(allowWrites: boolean) {
+  return toolsFor(allowWrites).map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+    annotations: {
+      readOnlyHint: !tool.write,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  }));
+}

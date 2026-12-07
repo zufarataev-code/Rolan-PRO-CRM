@@ -84,6 +84,8 @@ export function isPublicPath(pathname: string) {
     pathname.startsWith("/api/v1/auth/reset-password") ||
     pathname === "/api/v1/integrations/website/leads" ||
     pathname === "/api/v1/agent" ||
+    // MCP connector: the per-key URL is checked against the database in the route.
+    pathname.startsWith("/api/mcp/") ||
     pathname === "/api/v1/e2e/sentinel"
   );
 }

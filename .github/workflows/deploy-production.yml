@@ -169,6 +169,46 @@ jobs:
           REMOTE
           } | ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s'
 
+      - name: Ensure phone push keys exist on the server
+        run: |
+          set -euo pipefail
+          # Web-push (VAPID) keys are made on the server itself, once. The
+          # private key never leaves the server and is never printed.
+          ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          export PATH="/home/runcloud/rolanpro-runtime/bin:$PATH"
+          env_file=/home/runcloud/.rolanpro-crm.env.production.local
+          test -f "$env_file"
+          # Read the values the CRM will read: VAPID_PUBLIC_KEY="" (as in .env.example) counts as missing.
+          keys_present="$( (set +eu; set -a; . "$env_file"; [ -n "${VAPID_PUBLIC_KEY:-}" ] && [ -n "${VAPID_PRIVATE_KEY:-}" ] && echo yes) 2>/dev/null </dev/null || true)"
+          if [ "$keys_present" = yes ]; then
+            echo 'Push keys already on the server; keeping them.'
+            exit 0
+          fi
+          temporary_file="$(mktemp /home/runcloud/.rolanpro-crm.env.production.local.XXXXXX)"
+          trap 'rm -f "$temporary_file"' EXIT
+          awk '!/^VAPID_(PUBLIC|PRIVATE)_KEY=/' "$env_file" > "$temporary_file"
+          node -e '
+          const c = require("node:crypto");
+          const u = (b) => b.toString("base64url");
+          const e = c.createECDH("prime256v1");
+          e.generateKeys();
+          const pub = e.getPublicKey();
+          const priv = Buffer.concat([Buffer.alloc(32), e.getPrivateKey()]).subarray(-32);
+          const xy = { kty: "EC", crv: "P-256", x: u(pub.subarray(1, 33)), y: u(pub.subarray(33, 65)) };
+          const signature = c.sign("sha256", Buffer.from("rolanpro"), c.createPrivateKey({ key: { ...xy, d: u(priv) }, format: "jwk" }));
+          if (!c.verify("sha256", Buffer.from("rolanpro"), c.createPublicKey({ key: xy, format: "jwk" }), signature)) process.exit(1);
+          process.stdout.write("VAPID_PUBLIC_KEY=" + u(pub) + "\nVAPID_PRIVATE_KEY=" + u(priv) + "\n");
+          ' >> "$temporary_file"
+          chmod 600 "$temporary_file"
+          cp -p "$env_file" "$env_file.push-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+          chmod 600 "$env_file".push-backup-*
+          ls -1t "$env_file".push-backup-* | tail -n +4 | xargs -r rm -f
+          mv "$temporary_file" "$env_file"
+          trap - EXIT
+          echo 'Push keys created on the server.'
+          REMOTE
+
       - name: Advance production to verified main commit
         env:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}

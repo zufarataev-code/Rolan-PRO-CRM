@@ -19,10 +19,9 @@
 
 ## Включить на сервере
 
-1. На сервере: `node scripts/generate-vapid-keys.mjs`.
-2. Две строки — в `.env` сервера (не в git). По желанию `VAPID_SUBJECT`.
-3. Перезапуск CRM. Без ключей кнопки нет, фоновой работы нет.
-4. Выключить, не удаляя ключи: `PUSH_NOTIFICATIONS="off"`.
+- Боевой сервер: ключи делает сам деплой (шаг «Ensure phone push keys exist on the server» в `deploy-production.yml`) — один раз, прямо на сервере, в `/home/runcloud/.rolanpro-crm.env.production.local`. Закрытый ключ не уходит с сервера, не печатается и не лежит в git или в секретах GitHub. Следующие деплои ключи не трогают.
+- Другой сервер: `node scripts/generate-vapid-keys.mjs`, две строки — в `.env` (не в git), по желанию `VAPID_SUBJECT`, перезапуск CRM.
+- Без ключей кнопки нет, фоновой работы нет. Выключить, не удаляя ключи: `PUSH_NOTIFICATIONS="off"`.
 
 Новый ключ = все устройства включают уведомления заново.
 

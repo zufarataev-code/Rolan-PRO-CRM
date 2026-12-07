@@ -37,6 +37,17 @@ export async function saveWorkingFrame(frame: HTMLIFrameElement | null) {
 /** The one working CRM that lives in the frame for the whole visit (see WorkingSections). */
 let sharedFrame: HTMLIFrameElement | null = null;
 
+/** Reads a value from the working CRM open behind the new screens; null while it has not started. */
+export function readWorkingCrm<W extends object, R>(read: (win: Window & W) => R): R | null {
+  const win = workingWindow(sharedFrame) as (Window & W) | null;
+  if (!win) return null;
+  try {
+    return read(win);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Runs an action in the working CRM that is already open behind the new screens, without showing it:
  * waits until it has started and `ready` says the record is there, runs `action`, and confirms the save

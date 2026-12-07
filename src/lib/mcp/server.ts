@@ -1,0 +1,141 @@
+import { buildOperationsRequestFingerprint } from "@/lib/operations-agent/idempotency";
+import type { OperationsAgentResult } from "@/lib/operations-agent";
+import { MCP_TOOLS, mcpToolListing } from "@/lib/mcp/tools";
+
+/**
+ * Minimal MCP server (Streamable HTTP, stateless, JSON responses only).
+ * Claude and ChatGPT custom connectors call it with a per-key URL. Every tool
+ * call goes through the Operations Agent, so it is allowlisted, receipted in
+ * the activity log and idempotent.
+ */
+
+export const MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
+const SERVER_INFO = { name: "rolanpro-crm", title: "RolanPRO CRM", version: "1.0.0" };
+
+const INSTRUCTIONS =
+  "RolanPRO CRM (window film company, Los Angeles). Search projects, clients, website leads and the cold-call base. " +
+  "add_cold_prospects adds companies to the cold-call base without duplicates; it appears only when the owner allowed writes for this key. " +
+  "The connector cannot delete anything, pay, message clients, or change prices or payroll.";
+
+export type McpContext = {
+  integration: string;
+  allowWrites: boolean;
+  /** Runs one Operations Agent action as the CRM service actor. */
+  run: (input: { action: string; args: Record<string, unknown>; idempotencyKey: string | null }) => Promise<OperationsAgentResult>;
+  /** UTC day, used so a repeated identical write on another day is a fresh request. */
+  today?: () => string;
+};
+
+type JsonRpcRequest = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown };
+type JsonRpcResponse = { jsonrpc: "2.0"; id: string | number | null; result?: unknown; error?: { code: number; message: string } };
+
+const PARSE_ERROR = -32700;
+const INVALID_REQUEST = -32600;
+const METHOD_NOT_FOUND = -32601;
+const INVALID_PARAMS = -32602;
+
+function failure(id: JsonRpcResponse["id"], code: number, message: string): JsonRpcResponse {
+  return { jsonrpc: "2.0", id, error: { code, message } };
+}
+
+function validId(value: unknown): value is string | number {
+  return typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
+}
+
+function objectOf(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function negotiate(requested: unknown) {
+  return MCP_PROTOCOL_VERSIONS.includes(requested as (typeof MCP_PROTOCOL_VERSIONS)[number])
+    ? (requested as string)
+    : MCP_PROTOCOL_VERSIONS[0];
+}
+
+async function callTool(params: Record<string, unknown>, ctx: McpContext) {
+  const name = typeof params.name === "string" ? params.name : "";
+  const tool = MCP_TOOLS.find((item) => item.name === name);
+  if (!tool || (tool.write && !ctx.allowWrites)) return null;
+
+  const args = { ...objectOf(params.arguments) };
+  let idempotencyKey: string | null = null;
+  if (tool.write) {
+    const given = typeof args.idempotency_key === "string" ? args.idempotency_key.trim() : "";
+    delete args.idempotency_key;
+    const day = (ctx.today ?? (() => new Date().toISOString().slice(0, 10)))();
+    idempotencyKey =
+      given.length >= 8
+        ? `${ctx.integration}:${given}`.slice(0, 191)
+        : `${ctx.integration}:${day}:${buildOperationsRequestFingerprint(tool.action, args)}`;
+  }
+
+  const result = await ctx.run({ action: tool.action, args, idempotencyKey });
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+    structuredContent: result as unknown as Record<string, unknown>,
+    isError: !result.ok && !result.duplicate,
+  };
+}
+
+async function handleOne(message: unknown, ctx: McpContext): Promise<JsonRpcResponse | null> {
+  const request = objectOf(message) as JsonRpcRequest;
+  const hasId = "id" in request && request.id !== undefined;
+  const id = validId(request.id) ? request.id : null;
+
+  if (request.jsonrpc !== "2.0" || typeof request.method !== "string") {
+    return failure(id, INVALID_REQUEST, "Invalid JSON-RPC request.");
+  }
+  // Notifications (no id) get no answer.
+  if (!hasId) return null;
+  if (!validId(request.id)) return failure(null, INVALID_REQUEST, "Invalid id.");
+
+  const params = objectOf(request.params);
+  switch (request.method) {
+    case "initialize":
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion: negotiate(params.protocolVersion),
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: SERVER_INFO,
+          instructions: INSTRUCTIONS,
+        },
+      };
+    case "ping":
+      return { jsonrpc: "2.0", id, result: {} };
+    case "tools/list":
+      return { jsonrpc: "2.0", id, result: { tools: mcpToolListing(ctx.allowWrites) } };
+    case "tools/call": {
+      const result = await callTool(params, ctx);
+      return result ? { jsonrpc: "2.0", id, result } : failure(id, INVALID_PARAMS, "Unknown tool.");
+    }
+    case "resources/list":
+      return { jsonrpc: "2.0", id, result: { resources: [] } };
+    case "prompts/list":
+      return { jsonrpc: "2.0", id, result: { prompts: [] } };
+    default:
+      return failure(id, METHOD_NOT_FOUND, "Method not found.");
+  }
+}
+
+/** Returns the JSON body to send, or null for "202 Accepted, no body" (only notifications). */
+export async function handleMcpBody(rawBody: string, ctx: McpContext): Promise<unknown | null> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return failure(null, PARSE_ERROR, "Body must be JSON.");
+  }
+
+  if (Array.isArray(parsed)) {
+    if (parsed.length === 0 || parsed.length > 20) return failure(null, INVALID_REQUEST, "Batch must have 1–20 messages.");
+    const answers: JsonRpcResponse[] = [];
+    for (const message of parsed) {
+      const answer = await handleOne(message, ctx);
+      if (answer) answers.push(answer);
+    }
+    return answers.length ? answers : null;
+  }
+  return handleOne(parsed, ctx);
+}
