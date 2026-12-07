@@ -30,3 +30,13 @@ test("recordings play from a temporary Zadarma link and owner can run a Russian 
   assert.match(html, /if \(!coldIsOwner\(\)\) \{ alert\('Разбор звонков доступен владельцу'\)/);
   assert.match(html, /Zadarma не подключена: ключи на сервере/);
 });
+
+test("call reviews stay owner-only and never enter the shared workspace", () => {
+  assert.match(html, /const coldAnalysisCache = \{\};/);
+  assert.match(html, /coldAnalysisCache\[pbxCallId\] = analysis;/);
+  assert.doesNotMatch(html, /z\.analysis = analysis/);
+  assert.doesNotMatch(html, /c\.analysis = analysis/);
+  assert.doesNotMatch(html, /ai_summary/);
+  const service = readFileSync("src/features/zadarma/service.ts", "utf8");
+  assert.match(service, /omit: \{ transcript: true, analysis: true \}/);
+});

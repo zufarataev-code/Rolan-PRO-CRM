@@ -57,6 +57,8 @@ test("CSV import merges by phone and never overwrites call history", () => {
   assert.match(html, /if \(phone\.length >= 7\) return 'p:' \+ phone/);
   assert.match(html, /Заполняем только пустые поля: статус, звонки, теги и ответственного не трогаем/);
   assert.match(html, /const rows = parseCsv\(text\.replace\(\/\^\\uFEFF\/, ''\)\)/);
+  // A phone or city filled into an existing company changes its key, so it is registered again.
+  assert.match(html, /byKey\.set\(coldImportKey\(existing\), existing\);/);
 });
 
 test("visit and email prospects do not need a phone; top-5 goes first", () => {

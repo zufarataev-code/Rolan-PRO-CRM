@@ -165,11 +165,13 @@ export async function recordZadarmaWebhook(payload: ZadarmaPayload) {
   });
 }
 
+// The call list is read by managers too, so the owner-only review and transcript never travel with it;
+// the owner reads them from /api/v1/integrations/zadarma/analyze/[pbxCallId].
 export async function listZadarmaCalls(since?: Date) {
   return prisma.zadarmaCall.findMany({
     where: since ? { updated_at: { gt: since } } : undefined,
     orderBy: { started_at: "desc" },
-    omit: { transcript: true },
+    omit: { transcript: true, analysis: true },
     take: 100,
   });
 }

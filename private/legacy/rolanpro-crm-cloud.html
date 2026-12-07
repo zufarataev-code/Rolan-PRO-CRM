@@ -25220,6 +25220,9 @@ function saveColdCallOutcome(id) {
 }
 
 // ---------- COLD CALLS: Zadarma link, call log, stats, tags, import ----------
+// Разбор звонка видит только владелец: текст разбора не сохраняется в общей базе CRM (её читают и менеджеры),
+// а держится в памяти страницы владельца и загружается с сервера по запросу.
+const coldAnalysisCache = {};
 function coldZadarmaCall(providerCallId) {
   return providerCallId ? db.calls.find(c => c.provider === 'zadarma' && c.providerCallId === providerCallId) : null;
 }
@@ -25251,7 +25254,8 @@ function coldCallLog() {
       channel: c.channel || 'call',
       duration: Number(c.duration ?? z?.duration) || 0,
       recorded: Boolean(z?.recorded || z?.recordingId),
-      analysis: c.analysis || z?.analysis || null,
+      analyzed: Boolean(c.analyzedAt || z?.analyzedAt),
+      analysis: c.providerCallId ? coldAnalysisCache[c.providerCallId] || null : null,
     });
   }));
   const visible = me.role === 'owner' ? rows : rows.filter(c => c.by === me.id);
@@ -25344,7 +25348,7 @@ function renderColdCallsLogTab() {
         <td class="p-2">${coldTagBadge(c.tagId, c.tagLabel) || (c.analysis?.tagLabel ? `<span class="text-xs text-gray-500">AI: ${academyEsc(c.analysis.tagLabel)}</span>` : '<span class="text-xs text-red-600">нет</span>')}</td>
         <td class="p-2 whitespace-nowrap">${coldDuration(c.duration)}</td>
         <td class="p-2 text-xs" style="max-width:260px">${academyEsc(c.note||'')}</td>
-        <td class="p-2 whitespace-nowrap">${pbx ? `<button class="btn-ghost" title="Слушать запись" onclick="coldPlayRecording('${pbx}')">▶</button>` : ''}${pbx && owner ? (c.analysis ? `<button class="btn-ghost" onclick="coldShowAnalysis('${pbx}')">🧠 Разбор ✓</button>` : `<button class="btn-ghost" onclick="coldAnalyzeCall('${pbx}')">🧠 Разбор</button>`) : ''}</td>
+        <td class="p-2 whitespace-nowrap">${pbx ? `<button class="btn-ghost" title="Слушать запись" onclick="coldPlayRecording('${pbx}')">▶</button>` : ''}${pbx && owner ? (c.analyzed || c.analysis ? `<button class="btn-ghost" onclick="coldOpenAnalysis('${pbx}')">🧠 Разбор ✓</button>` : `<button class="btn-ghost" onclick="coldAnalyzeCall('${pbx}')">🧠 Разбор</button>`) : ''}</td>
       </tr>`; }).join('')}</tbody>
     </table></div>${rows.length > 300 ? `<div class="text-xs text-gray-500 mt-2">Показаны последние 300. Полный список — в CSV.</div>` : ''}` : `<div class="text-center text-gray-500 py-8">За выбранный период звонков нет.</div>`}
   </div>`;
@@ -25352,12 +25356,12 @@ function renderColdCallsLogTab() {
 
 function exportColdCallsCsv() {
   const rows = coldCallsInPeriod();
-  const headers = ['date','company','phone','manager','channel','outcome','tag','duration_sec','note','zadarma_call_id','ai_summary'];
+  const headers = ['date','company','phone','manager','channel','outcome','tag','duration_sec','note','zadarma_call_id'];
   const esc = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = rows.map(c => [
     fmtDateTime(c.at), c.prospect.companyName, c.prospect.phone || '', getUser(c.by)?.name || '', COLD_CHANNEL_LABELS[c.channel] || 'звонок',
     COLD_OUTCOME_LABELS[c.outcome] || c.outcome || '', c.tagLabel || coldTag(c.tagId)?.label || '', Number(c.duration) || 0,
-    c.note || '', c.providerCallId || '', c.analysis?.summary || '',
+    c.note || '', c.providerCallId || '',
   ]);
   const csv = '\uFEFF' + [headers, ...lines].map(r => r.map(esc).join(',')).join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -25501,7 +25505,12 @@ function coldImportRows(rows, assignedTo = '') {
       });
       if (item.serviceInterest && (!existing.serviceInterest || existing.serviceInterest === 'unknown')) { existing.serviceInterest = item.serviceInterest; changed = true; }
       if (item.priority && !existing.priority) { existing.priority = item.priority; changed = true; }
-      if (changed) { existing.updatedAt = now; result.updated++; } else result.skipped++;
+      if (changed) {
+        existing.updatedAt = now; result.updated++;
+        // Новый телефон или город меняют ключ — регистрируем компанию заново, чтобы следующие строки не создали дубль.
+        byKey.set(coldImportKey(existing), existing);
+        byKey.set(coldImportKey({ companyName: existing.companyName, city: existing.city }), existing);
+      } else result.skipped++;
       return;
     }
     if (!item.phone && item.contactMethod === 'phone') { result.skipped++; result.problems.push(`${item.companyName}: нет телефона (для визита или письма укажите contactMethod = visit / email)`); return; }
@@ -25573,9 +25582,21 @@ async function coldPlayRecording(pbxCallId) {
   }
 }
 function coldStoreAnalysis(pbxCallId, analysis, analyzedAt) {
+  coldAnalysisCache[pbxCallId] = analysis;
+  // В общую базу пишем только отметку «разобран», без текста разбора.
   const z = coldZadarmaCall(pbxCallId);
-  if (z) { z.analysis = analysis; z.analyzedAt = analyzedAt; }
-  db.coldProspects.forEach(p => (p.calls || []).forEach(c => { if (c.providerCallId === pbxCallId) { c.analysis = analysis; c.analyzedAt = analyzedAt; } }));
+  if (z) z.analyzedAt = analyzedAt;
+  db.coldProspects.forEach(p => (p.calls || []).forEach(c => { if (c.providerCallId === pbxCallId) c.analyzedAt = analyzedAt; }));
+}
+async function coldOpenAnalysis(pbxCallId) {
+  if (!coldIsOwner()) { alert('Разбор звонков доступен владельцу'); return; }
+  if (coldAnalysisCache[pbxCallId]) { coldShowAnalysis(pbxCallId); return; }
+  try {
+    const data = await zadarmaApi('/analyze/' + encodeURIComponent(pbxCallId));
+    if (!data?.analysis) { coldAnalyzeCall(pbxCallId); return; }
+    coldAnalysisCache[pbxCallId] = data.analysis;
+    coldShowAnalysis(pbxCallId, data.transcript || '');
+  } catch (e) { alert('Разбор недоступен: ' + e.message); }
 }
 async function coldAnalyzeCall(pbxCallId, force = false) {
   if (!coldIsOwner()) { alert('Разбор звонков доступен владельцу'); return; }
@@ -25598,14 +25619,14 @@ async function coldAnalyzeCall(pbxCallId, force = false) {
 async function coldLoadTranscript(pbxCallId) {
   try {
     const data = await zadarmaApi('/analyze/' + encodeURIComponent(pbxCallId));
+    if (data?.analysis) coldAnalysisCache[pbxCallId] = data.analysis;
     coldShowAnalysis(pbxCallId, data?.transcript || '(расшифровки нет)');
   } catch (e) { alert('Расшифровка недоступна: ' + e.message); }
 }
 function coldShowAnalysis(pbxCallId, transcript = '') {
-  const z = coldZadarmaCall(pbxCallId);
   const record = coldCallLog().find(c => c.providerCallId === pbxCallId);
-  const a = z?.analysis || record?.analysis;
-  if (!a) { coldAnalyzeCall(pbxCallId); return; }
+  const a = coldAnalysisCache[pbxCallId];
+  if (!a) { coldOpenAnalysis(pbxCallId); return; }
   const id = coldSafeCallId(pbxCallId);
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:680px">
     <h3 class="font-black text-xl">🧠 Разбор звонка${record ? ': ' + academyEsc(record.prospect.companyName) : ''}</h3>
@@ -25624,7 +25645,7 @@ function coldShowAnalysis(pbxCallId, transcript = '') {
 function openColdHistory(id) {
   const p = coldProspect(id); if (!p) return;
   const calls = (p.calls||[]).slice().sort((a,b)=>(b.at||'').localeCompare(a.at||''));
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:680px"><h3 class="font-black text-xl">История: ${academyEsc(p.companyName)}</h3><div class="text-sm text-gray-500 mb-4">${academyEsc(p.phone || p.email || p.address || '')}</div>${calls.length?`<div class="space-y-2">${calls.map(c=>`<div class="border p-3"><div class="flex justify-between gap-2"><span class="flex flex-wrap gap-2 items-center"><b>${COLD_OUTCOME_LABELS[c.outcome]||c.outcome}</b>${c.channel && c.channel!=='call'?`<span class="text-xs text-gray-500">${COLD_CHANNEL_LABELS[c.channel]||''}</span>`:''}${coldTagBadge(c.tagId, c.tagLabel)}${c.duration?`<span class="text-xs text-gray-500">${coldDuration(c.duration)}</span>`:''}</span><span class="text-xs text-gray-500">${fmtDateTime(c.at)}</span></div>${c.analysis?.summary?`<div class="text-xs bg-violet-50 p-2 mt-1">🧠 ${academyEsc(c.analysis.summary)}</div>`:''}${c.note?`<div class="text-sm mt-1">${academyEsc(c.note)}</div>`:''}${c.nextCallAt?`<div class="text-xs text-blue-700 mt-1">Следующий звонок: ${fmtDateTime(c.nextCallAt)}</div>`:''}</div>`).join('')}</div>`:`<div class="text-gray-500 py-6 text-center">Звонков ещё не было</div>`}<button class="btn-ghost w-full mt-4" onclick="closeModal()">Закрыть</button></div></div>`;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:680px"><h3 class="font-black text-xl">История: ${academyEsc(p.companyName)}</h3><div class="text-sm text-gray-500 mb-4">${academyEsc(p.phone || p.email || p.address || '')}</div>${calls.length?`<div class="space-y-2">${calls.map(c=>`<div class="border p-3"><div class="flex justify-between gap-2"><span class="flex flex-wrap gap-2 items-center"><b>${COLD_OUTCOME_LABELS[c.outcome]||c.outcome}</b>${c.channel && c.channel!=='call'?`<span class="text-xs text-gray-500">${COLD_CHANNEL_LABELS[c.channel]||''}</span>`:''}${coldTagBadge(c.tagId, c.tagLabel)}${c.duration?`<span class="text-xs text-gray-500">${coldDuration(c.duration)}</span>`:''}</span><span class="text-xs text-gray-500">${fmtDateTime(c.at)}</span></div>${c.analyzedAt && coldIsOwner() && c.providerCallId?`<button class="btn-ghost text-xs mt-1" onclick="coldOpenAnalysis('${coldSafeCallId(c.providerCallId)}')">🧠 Разбор</button>`:''}${c.note?`<div class="text-sm mt-1">${academyEsc(c.note)}</div>`:''}${c.nextCallAt?`<div class="text-xs text-blue-700 mt-1">Следующий звонок: ${fmtDateTime(c.nextCallAt)}</div>`:''}</div>`).join('')}</div>`:`<div class="text-gray-500 py-6 text-center">Звонков ещё не было</div>`}<button class="btn-ghost w-full mt-4" onclick="closeModal()">Закрыть</button></div></div>`;
   render();
 }
 
