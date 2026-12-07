@@ -63,6 +63,20 @@ export async function runInWorkingCrm<W extends object, R>(ready: (win: Window &
 }
 
 /**
+ * Reads a value from the working CRM that is already open behind the new screens, without waiting
+ * or changing anything. Null while it has not started (or the read fails).
+ */
+export function peekWorkingCrm<W extends object, R>(read: (win: Window & W) => R): R | null {
+  const win = workingWindow(sharedFrame) as (Window & W) | null;
+  if (!win) return null;
+  try {
+    return read(win);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A screen of the working CRM shown inside the new frame. The working CRM
  * hides its own menu and phone dock there (src/features/legacy-crm/embed-frame.ts),
  * so the person sees one menu and the same data and actions as always.

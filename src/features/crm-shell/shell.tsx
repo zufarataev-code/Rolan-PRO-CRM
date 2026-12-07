@@ -13,6 +13,7 @@ import { crmNavActive, crmNavFor, crmSectionSrc, type CrmNavItem } from "@/featu
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { PushToggle } from "@/features/crm-shell/push-toggle";
+import { InboxBadges } from "@/features/crm-shell/inbox-badges";
 
 type Role = "owner" | "manager";
 
@@ -184,7 +185,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
         <Link href="/crm" aria-label="На главную">
           <Logo />
         </Link>
-        <span className="text-muted-foreground ml-auto truncate text-xs">{userName}</span>
+        {/* Over a working section its own top bar already has 💬 and 🔔. */}
+        {section ? null : <InboxBadges className="ml-auto" />}
+        <span className={cn("text-muted-foreground max-w-[30%] truncate text-xs", section && "ml-auto")}>{userName}</span>
       </header>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
@@ -213,6 +216,13 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       <CrmAiAgent hidden={Boolean(section)} />
 
       <div className="rp-main-brand lg:pl-64">
+        {/* Owner, 2026-12-07: the top bar of the new screens on a computer — 💬 and 🔔 for every office role.
+            A working section covers it with its own top bar, which has the same two buttons. */}
+        {section ? null : (
+          <div className="bg-card/95 sticky top-0 z-20 hidden h-16 items-center justify-end gap-3 border-b px-8 backdrop-blur lg:flex">
+            <InboxBadges />
+          </div>
+        )}
         <div className="mx-auto w-full max-w-[1400px] px-3 pt-4 pb-24 sm:px-5 lg:px-8 lg:pt-6 lg:pb-10">{children}</div>
       </div>
 

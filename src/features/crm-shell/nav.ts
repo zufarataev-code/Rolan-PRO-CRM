@@ -42,7 +42,7 @@ export type CrmNavGroup = { title: string; items: CrmNavItem[] };
 const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false): CrmNavItem => ({ title, href: `/crm/section/${key}`, icon, section: key, ownerOnly });
 
 /** Sections the working CRM opens by an address of their own rather than #/section/<key>. */
-const OWN_ADDRESS: Record<string, string> = { servicePricing: "#/service-pricing", installerOps: "#/installer-operations", newProject: "#/new-project" };
+const OWN_ADDRESS: Record<string, string> = { servicePricing: "#/service-pricing", installerOps: "#/installer-operations", newProject: "#/new-project", messages: "#/messages" };
 
 /** One menu for every screen — the same sections the working CRM has, in the same order. */
 export const CRM_NAV: CrmNavGroup[] = [
@@ -106,7 +106,18 @@ export const CRM_NAV: CrmNavGroup[] = [
 const ALL_ITEMS = CRM_NAV.flatMap((group) => group.items);
 
 /** Working screens that stay reachable by address after their section was redrawn. */
-const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад", newProject: "Новый проект" };
+const KEPT: Record<string, string> = {
+  orders: "Проекты",
+  leads: "Новые лиды",
+  calendar: "Календарь",
+  clients: "Клиенты",
+  tasks: "Задачи",
+  inventory: "Склад",
+  newProject: "Новый проект",
+  // 💬 and 🔔 in the top bar of the new frame (inbox-badges.tsx): the working CRM's own inbox and notices.
+  messages: "Входящие сообщения",
+  notifications: "Уведомления",
+};
 
 /** Sections the new interface asks the working CRM to open by #/section/<key>, and who may open them. */
 export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section), ...Object.keys(KEPT).map((key) => ({ section: key, ownerOnly: false }))]

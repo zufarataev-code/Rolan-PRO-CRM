@@ -20909,13 +20909,24 @@ function parseHash() {
     state.view = 'orders'; state.openOrderId = null;
     try { openOrderModal(); } catch (error) { console.warn('[CRM] new project window', error); }
   }
+  // Owner, 2026-12-07: «в верхнюю панель новой главной ещё не добавили сообщения и колокольчик… Ну, перенеси».
+  // 💬 of the new interface opens the same inbox by its address: #/messages. Only once the server's data is
+  // here (the inbox marks messages read and saves), with the latest messages fetched first.
+  if (/^#\/messages\/?$/.test(h) && crmSectionOpenAllowed('messages') && cloudWorkspaceReady()) {
+    if (!crmSectionOpenAllowed(state.view)) { state.view = 'orders'; state.openOrderId = null; }
+    openInboundMessagesFromAddress();
+  }
+}
+async function openInboundMessagesFromAddress() {
+  try { await syncTwilioMessages(); } catch (error) { console.warn('[CRM] inbox sync', error); }
+  if (/^#\/messages\/?$/.test(location.hash || '')) openInboundMessagesInbox();
 }
 /** Sections the /crm menu may open by address: office roles only, owner-only ones for the owner. */
 function crmSectionOpenAllowed(key) {
   const role = currentUser()?.role;
   if (!['owner', 'manager'].includes(role)) return false;
   if (['ratesCosts', 'paymentsdue', 'accounting', 'settings', 'team'].includes(key)) return role === 'owner';
-  return ['leads', 'coldcalls', 'orders', 'quickEntry', 'proposals', 'calendar', 'tasks', 'academy', 'clients', 'inventory', 'payroll', 'reports', 'team', 'referrals', 'reviews'].includes(key);
+  return ['leads', 'coldcalls', 'orders', 'quickEntry', 'proposals', 'calendar', 'tasks', 'academy', 'clients', 'inventory', 'payroll', 'reports', 'team', 'referrals', 'reviews', 'notifications', 'messages'].includes(key);
 }
 window.addEventListener('hashchange', () => { parseHash(); render(); });
 
