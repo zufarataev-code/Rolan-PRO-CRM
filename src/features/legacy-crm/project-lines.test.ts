@@ -56,6 +56,7 @@ function load() {
     measureAllWindows: (o: Row) => (o.measurements?.rooms || []).flatMap((room: Row) => (room.windows || []).map((win: Row) => ({ room, win }))),
     projectQuickLines: (o: Row) => (o.extraServices || []).filter((line: Row) => line.quickProjectLine),
     fmtMoney: (value: number) => `$${Number(value).toFixed(2)}`,
+    fmtMoneyCents: (value: number) => `$${Number(value).toFixed(2)}`,
     fmtDateTime: (value: string) => String(value).slice(0, 10),
     academyEsc: (value: unknown) => String(value ?? ''),
     alert: () => undefined, save: () => undefined, render: () => undefined, uid: () => 'id',

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
 
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { createFieldWorkspace, fieldActSignatureResults, mergeFieldWorkspace } from "./field-workspace";
@@ -154,6 +155,72 @@ test("field save updates operational facts but cannot change money or assignment
   submittedOrders[0].status = "completed";
   const forbiddenStatus = mergeFieldWorkspace(workspace, submitted, [ROLE_CODES.CONSULTANT], ["measure"]);
   assert.equal((forbiddenStatus.orders as Array<Record<string, unknown>>)[0].status, "measurement_scheduled");
+});
+
+// UI stage 1, Codex review r1 (b1): «расчёт изменён» lines carried a price («Изменена цена «X»:
+// $900», «Итог проекта задан вручную: $A → $B»). Field roles do not get them; a field save keeps them.
+test("field roles never read the commercial «estimate reopened» history; a field save keeps it", () => {
+  const reopened = { at: "2026-12-06T10:00:00.000Z", key: "project_estimate_reopened", by: "owner", note: "Изменена цена «Smart PDLC»: $900" };
+  const priced = {
+    ...workspace,
+    orders: [{ ...workspace.orders[0], timeline: [{ at: "2026-12-05T10:00:00.000Z", key: "measurement_scheduled" }, reopened] }, workspace.orders[1]],
+  };
+  const installing = { ...priced, orders: [{ ...priced.orders[0], status: "installation_scheduled" }, workspace.orders[1]] };
+  const views = [
+    createFieldWorkspace(priced, [ROLE_CODES.CONSULTANT], ["measure"]),
+    createFieldWorkspace(installing, [ROLE_CODES.INSTALLER], ["install"]),
+  ];
+  for (const field of views) {
+    const order = (field.orders as Array<Record<string, any>>).find((item) => item.id === "order-a");
+    assert.ok(order, "the assigned project is in the field workspace");
+    assert.deepEqual(order.timeline.map((event: { key: string }) => event.key), ["measurement_scheduled"]);
+    assert.doesNotMatch(JSON.stringify(field), /\$900/);
+  }
+  const submitted = createFieldWorkspace(priced, [ROLE_CODES.CONSULTANT], ["measure"]);
+  const merged = mergeFieldWorkspace(priced, submitted, [ROLE_CODES.CONSULTANT], ["measure"]);
+  const order = (merged.orders as Array<Record<string, any>>)[0];
+  assert.deepEqual(order.timeline.find((event: { key: string }) => event.key === "project_estimate_reopened"), reopened, "the owner's line stays as saved");
+  // The browser hides the same lines from anyone who does not own the project.
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  const start = html.indexOf("const ORDER_FINANCIAL_TIMELINE_KEYS");
+  assert.match(html.slice(start, html.indexOf("]);", start)), /'project_estimate_reopened'/);
+});
+
+// UI stage 1, Codex review r2 (a4/b1): «расчёт подтверждён» (total, margin) and «принят оплатой»
+// (paid sum) are commercial too.
+test("field roles never read «estimate approved» or «accepted by payment»; a field save keeps them", () => {
+  const approved = { at: "2026-12-06T10:00:00.000Z", key: "project_estimate_approved", by: "owner", note: "Расчёт подтверждён: $4 200, маржа 41.0%" };
+  const paidAccept = { at: "2026-12-06T11:00:00.000Z", key: "accepted_by_payment", by: "owner", note: "Клиент оплатил $1 000 без КП — проект принят" };
+  const priced = {
+    ...workspace,
+    orders: [{ ...workspace.orders[0], timeline: [{ at: "2026-12-05T10:00:00.000Z", key: "measurement_scheduled" }, approved, paidAccept] }, workspace.orders[1]],
+  };
+  const installing = { ...priced, orders: [{ ...priced.orders[0], status: "installation_scheduled" }, workspace.orders[1]] };
+  const views = [
+    createFieldWorkspace(priced, [ROLE_CODES.CONSULTANT], ["measure"]),
+    createFieldWorkspace(installing, [ROLE_CODES.INSTALLER], ["install"]),
+  ];
+  for (const field of views) {
+    const order = (field.orders as Array<Record<string, any>>).find((item) => item.id === "order-a");
+    assert.ok(order, "the assigned project is in the field workspace");
+    assert.deepEqual(order.timeline.map((event: { key: string }) => event.key), ["measurement_scheduled"]);
+    assert.doesNotMatch(JSON.stringify(field), /\$4 200|маржа|\$1 000/);
+  }
+  for (const [source, roles, perms] of [[priced, [ROLE_CODES.CONSULTANT], ["measure"]], [installing, [ROLE_CODES.INSTALLER], ["install"]]] as const) {
+    const submitted = createFieldWorkspace(source, [...roles], [...perms]);
+    const merged = mergeFieldWorkspace(source, submitted, [...roles], [...perms]);
+    const timeline = (merged.orders as Array<Record<string, any>>)[0].timeline;
+    assert.deepEqual(timeline.find((event: { key: string }) => event.key === "project_estimate_approved"), approved, "the owner's line stays as saved");
+    assert.deepEqual(timeline.find((event: { key: string }) => event.key === "accepted_by_payment"), paidAccept, "the owner's line stays as saved");
+  }
+  // The browser hides the same lines from anyone who does not own the project.
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  const start = html.indexOf("const ORDER_FINANCIAL_TIMELINE_KEYS");
+  const keys = html.slice(start, html.indexOf("]);", start) + 3);
+  const ctx: any = { orderUserOwns: () => false, currentUser: () => ({ role: "measurer" }) };
+  vm.createContext(ctx);
+  vm.runInContext(keys.replace("const ORDER_FINANCIAL_TIMELINE_KEYS", "var ORDER_FINANCIAL_TIMELINE_KEYS") + html.slice(html.indexOf("function orderTimelineForUser("), html.indexOf("\n}\n", html.indexOf("function orderTimelineForUser(")) + 3), ctx);
+  assert.deepEqual(ctx.orderTimelineForUser(priced.orders[0], { role: "measurer" }).map((event: { key: string }) => event.key), ["measurement_scheduled"]);
 });
 
 test("installer workday stays inside the actual legacy CRM after duplicate shell removal", () => {

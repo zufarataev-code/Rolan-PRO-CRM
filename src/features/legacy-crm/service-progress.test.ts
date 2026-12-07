@@ -55,6 +55,7 @@ function load(user: Row) {
     orderUserCanSeeMoney: () => manager, orderUserCanManage: () => manager,
     orderRevenue: () => 0,
     fmtMoney: (value: number) => `$${Number(value).toFixed(2)}`,
+    fmtMoneyCents: (value: number) => `$${Number(value).toFixed(2)}`,
     fmtSqftPrice: (value: number) => `$${Number(value).toFixed(2)}`,
     fmtDate: (value: string) => String(value).slice(0, 10),
     fmtDateTime: (value: string) => String(value).slice(0, 16),
@@ -77,7 +78,7 @@ function load(user: Row) {
   vm.runInContext(html.slice(start, html.indexOf('function projectQuickLineCatalog(', start)), context);
   vm.runInContext(html.slice(html.indexOf('function windowRetailPrice('), html.indexOf('function orderInstallerPayout(o)')), context);
   vm.runInContext(html.slice(html.indexOf('function installerAdditionalWorkRate('), html.indexOf('function orderAdditionalWorkPayoutForUser(')), context);
-  for (const name of ['projectScopeApprovalsGateMoney','projectStages','projectStagesHtml','projectStagesCompactHtml','projectScopeApproved','projectScopeStaleBySibling','projectLineDirectionInfo','projectDirectionKeyFromScope','projectDirectionExcluded','projectIncludedDirectionOrder','projectDirectionGroups','projectDirectionExpenseTotals','projectDirectionOfferingPickerHtml','projectLineNoteValue','projectRecommendations','projectRecommendationsHtml','projectExpenseScopeValue','projectExpenseScopeOptions','projectDirectExpensesHtml','projectLineUnitPrice','projectLineRateText','projectTotalIsManual','projectTotalEditHtml']) { const at=html.indexOf('function '+name+'('); vm.runInContext(html.slice(at,html.indexOf('\n}',at)+2),context); }
+  for (const name of ['projectScopeApprovalsGateMoney','projectStages','projectStagesHtml','projectStagesCompactHtml','projectScopeApproved','projectScopeStaleBySibling','projectLineDirectionInfo','projectDirectionKeyFromScope','projectDirectionExcluded','projectIncludedDirectionOrder','projectDirectionGroups','projectDirectionExpenseTotals','projectDirectionOfferingPickerHtml','projectLineNoteValue','projectRecommendations','projectRecommendationsHtml','projectExpenseScopeValue','projectExpenseScopeOptions','projectDirectExpensesHtml','projectLinePriceInputMode','projectLineUnitPrice','projectLineRateText','projectTotalIsManual','projectTotalEditHtml','projectLinePriceResult','projectLinePriceResultHtml']) { const at=html.indexOf('function '+name+'('); vm.runInContext(html.slice(at,html.indexOf('\n}',at)+2),context); }
   context.getOrder = (id: string) => db.orders.find((item: Row) => item.id === id);
   return { c: context, db, calls };
 }
@@ -183,8 +184,9 @@ test('closing an installation by hand finishes the open services; deleted servic
   const o = project('installation_in_progress');
   c.projectFinishOpenServices(o, 'm1');
   assert.deepEqual(plain(Object.values(o.serviceProgress).map((entry: any) => entry.status)), ['done', 'done']);
-  const status = html.slice(html.indexOf('function changeStatus(orderId, newStatus, by, opts = {}) {'), html.indexOf('function changeStatus(orderId, newStatus, by, opts = {}) {') + 4500);
-  assert.match(status, /\} else projectFinishOpenServices\(o, by \|\| state\.currentUserId\);\n  \}\n  o\.status = newStatus;/);
+  const status = html.slice(html.indexOf('function changeStatus(orderId, newStatus, by, opts = {}) {'), html.indexOf('function changeStatus(orderId, newStatus, by, opts = {}) {') + 5200);
+  // UI stage 1 (b4): only the caller's beforeCommit marks sit between the checks and the new status.
+  assert.match(status, /\} else projectFinishOpenServices\(o, by \|\| state\.currentUserId\);\n  \}\n(?:  \/\/[^\n]*\n)*  if \(typeof opts\.beforeCommit === 'function'\) opts\.beforeCommit\(o\);\n  o\.status = newStatus;/);
   o.extraServices = [];
   c.projectPrunePlans(o);
   assert.deepEqual(plain(Object.keys(o.serviceProgress)), ['offering:a1']);

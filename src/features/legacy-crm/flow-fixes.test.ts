@@ -48,7 +48,7 @@ function paymentContext(order: Row, revenue = 800) {
   });
   vm.runInContext(slice('function orderPayments(o)', 'function renderPaymentsDue('), context);
   vm.runInContext(slice('function projectDepositExpected(o)', 'function orderPaymentReadyForProduction('), context);
-  vm.runInContext(slice('function markDepositReceived(orderId)', '// ---------- CLIENT-SIDE PROPOSAL CONFIRMATION'), context);
+  vm.runInContext(slice('function markDepositReceived(orderId, opts = {})', '// ---------- CLIENT-SIDE PROPOSAL CONFIRMATION'), context);
   vm.runInContext('this.PAID = PAID_PROJECT_STATUSES;', context);
   return { context, calls, fields, db };
 }

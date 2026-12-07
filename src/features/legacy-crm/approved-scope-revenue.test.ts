@@ -79,14 +79,24 @@ test('bug 2: before «КП принято» everything counts as calculated', ()
 
 test('bug 2: the card shows «Утверждено $300 · новый расчёт $400 ждёт подтверждения клиента»', () => {
   const note = fn(stages, 'projectPendingTotalNoteHtml');
-  assert.match(note, /Утверждено \$\{fmtMoney\(approved\)\} · новый расчёт \$\{fmtMoney\(current\)\} ждёт подтверждения клиента/);
+  // Merged with UI stage 1 r4: the same note to the cent (fmtMoneyCents when present).
+  assert.match(note, /const money = typeof fmtMoneyCents === 'function' \? fmtMoneyCents : fmtMoney;/);
+  assert.match(note, /Утверждено \$\{money\(approved\)\} · новый расчёт \$\{money\(current\)\} ждёт подтверждения клиента/);
   assert.match(note, /const approved = Math\.round\(\(Number\(orderRevenue\(o\)\) \|\| 0\) \* 100\) \/ 100;/);
   // The estimate window and the project header show the same note next to their total.
   assert.match(fn(html, 'renderProjectEstimateWorkspace'), /Цена клиенту<\/span><strong class="text-emerald-700">\$\{fmtMoney\(orderRevenue\(o\)\)\}<\/strong>\$\{typeof projectPendingTotalNoteHtml === 'function' \? projectPendingTotalNoteHtml\(o\) : ''\}/);
 });
 
 test('bug 2: the project header shows the approved sum with the waiting calculation beside it', () => {
-  assert.match(fn(html, 'renderProjectCommandHeader'), /<span>Сумма<\/span><strong>\$\{fmtMoney\(orderRevenue\(o\)\)\}<\/strong>\$\{typeof projectPendingTotalNoteHtml === 'function' \? projectPendingTotalNoteHtml\(o\) : ''\}/);
+  // Merged with UI stage 1 (Codex merge review, MAJOR 1): the header reads projectCardTotalView —
+  // its total is «Сумма по строкам», the approved sum (orderRevenue) with P0's note beside it.
+  const header = fn(html, 'renderProjectCommandHeader');
+  assert.match(header, /<span>\$\{academyEsc\(view\.label\)\}<\/span><strong>\$\{fmtMoneyCents\(view\.amount\)\}<\/strong>\$\{view\.noteHtml\}/);
+  const view = fn(stages, 'projectCardTotalView');
+  assert.match(view, /const p0Note = approved > 0 && typeof projectPendingTotalNoteHtml === 'function' \? projectPendingTotalNoteHtml\(o\) : '';/);
+  assert.match(view, /const approved = Number\(totals\?\.revenue\) \|\| 0;/);
+  assert.match(view, /return \{ label: 'Сумма по строкам', amount: Number\(totals\?\.lines\) \|\| 0, approved, noteHtml, waiting: !!noteHtml \};/);
+  assert.match(fn(stages, 'projectCardLineTotals'), /const revenueCents = cents\(orderRevenue\(o\)\);/);
 });
 
 // ---------- Round 7 (Codex review 6, blocker 1): the approved amount is frozen ----------
@@ -466,6 +476,54 @@ test('round 10 (blocker 4): approved $15 000, pending $20 000, capped deposit �
   // Pay in full: the approved amount minus what is paid.
   ctx.getPremiumProposalByOrder = () => ({ orderId: 'o', selections: { paymentMode: 'full' } });
   assert.equal(ctx.orderExpectedDeposit(order), 14900);
+});
+
+// Codex merge review (MAJOR 2): the KP window showed «Итого $300» beside «Аванс при подписи $40»
+// (the rebuilt KP's own paymentDue) while the project expects $30. The window's deposit is the
+// project's rule; both sums are labelled and the deposit names the one it is taken from.
+test('merge review: the KP window\'s total and deposit agree with orderExpectedDeposit / premiumDepositFor (approved $300, new $400)', () => {
+  const { line, order } = quickOrder('unit');
+  order.paid = 0;
+  order.number = 'R-1';
+  const ctx = loadMoney(order);
+  const prop: Row = { orderId: 'o', token: 't', status: 'Sent', publishedAt: '2026-12-06', selections: { paymentMode: 'deposit50' } };
+  Object.assign(ctx, {
+    getPremiumProposalByOrder: () => prop, getOrder: () => order, LEGACY_PROPOSAL_EXTRAS: [],
+    projectEstimateIsApproved: () => true, getClient: () => ({ name: 'Kenya' }), projectDirectionGroups: () => [], projectDirectionExcluded: () => false,
+    academyEsc: (v: unknown) => String(v ?? ''), jsQuote: (v: unknown) => String(v ?? ''), premiumProposalUrl: () => 'https://kp', orderUserCanSeeMoney: () => true, currentUser: () => ({}),
+    CLOSED_PROJECT_STATUSES: [], projectEstimateReadiness: () => [], projectProposalOptionsHtml: () => '', projectFilmVariantsHtml: () => '',
+    fmtMoney: (n: number) => `$${Math.round(Number(n) || 0)}`, fmtMoneyCents: (n: number) => `$${(Number(n) || 0).toFixed(2)}`,
+  });
+  vm.runInContext([...['orderExpectedDeposit', 'premiumProposalCalc', 'premiumDepositFor', 'premiumPaymentDue', 'premiumNum', 'premiumClamp'].map(name => fn(html, name)),
+    ...['projectScopePendingLines', 'projectScopeNewTotal', 'premiumProposalFormed', 'proposalWizardSteps', 'proposalWizardHtml', 'proposalWizardSummaryHtml'].map(name => fn(stages, name))].join('\n'), ctx);
+  const depositOf = (out: string) => out.match(/Аванс при подписи[^<]*<\/span><b>\$([\d.]+)<\/b>/)?.[1];
+  ctx.accept();
+  line.qty = 40; line.price = 400; // the new calculation waits for the client
+  assert.equal(ctx.orderRevenue(order), 300);
+  assert.equal(ctx.premiumProposalCalc(prop).paymentDue, 40, 'the rebuilt KP alone would ask $40');
+  const expected = ctx.orderExpectedDeposit(order);
+  assert.equal(expected, 30);
+  assert.equal(ctx.premiumDepositFor(order, ctx.orderRevenue(order)), 30);
+  for (const step of ['compose', 'preview']) {
+    const out = ctx.proposalWizardHtml(order, step);
+    assert.equal(Number(depositOf(out)), expected, `${step}: the window asks the project's deposit`);
+    assert.doesNotMatch(out, /Аванс при подписи[^<]*<\/span><b>\$40/, `${step}: not $40`);
+    assert.match(out, /<span>Итого \(утверждено\)<\/span><b>\$300(\.00)?<\/b>/, step);
+    assert.match(out, /<span>Новый расчёт — ждёт подтверждения клиента<\/span><b>\$400(\.00)?<\/b>/, step);
+    assert.match(out, /Аванс при подписи \(от утверждённой суммы\)<\/span>/, `${step}: the deposit names its base`);
+  }
+  // Nothing waits: one «Итого», the KP's own deposit, no second sum.
+  line.qty = 30; line.price = 300;
+  for (const step of ['compose', 'preview']) {
+    const out = ctx.proposalWizardHtml(order, step);
+    assert.equal(Number(depositOf(out)), ctx.orderExpectedDeposit(order), step);
+    assert.equal(Number(depositOf(out)), 30, step);
+    assert.match(out, /<span>Итого<\/span>/, step);
+    assert.doesNotMatch(out, /Новый расчёт — ждёт|от утверждённой суммы/, step);
+  }
+  // A KP that asks nothing at signing stays $0 (not the company 10%).
+  prop.selections.paymentMode = 'after_completion';
+  assert.equal(Number(depositOf(ctx.proposalWizardHtml(order, 'compose'))), 0);
 });
 
 test('round 9 (blocker 4): the real orderExpectedDeposit asks 10% of the approved $300 ($30), not of the rebuilt KP $400', () => {

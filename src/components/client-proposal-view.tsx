@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
+
 type ClientProposalViewProps = {
   initialProposal: any;
   language?: "en" | "ru";
@@ -225,16 +227,6 @@ function uniqueFilmsWithSpecs(items: any[]) {
   return [...seen.values()];
 }
 
-function filmSpecChips(film: any, language: "en" | "ru" = "en"): string[] {
-  if (!film) return [];
-  const chips: string[] = [];
-  if (film.vlt_percent != null) chips.push(`${language === "ru" ? "Светопропускание" : "Visible light"} ${film.vlt_percent}%`);
-  if (film.tser_percent != null) chips.push(`${language === "ru" ? "Отражение тепла" : "Heat rejected"} ${film.tser_percent}%`);
-  if (film.uv_rejection_percent != null) chips.push(`${language === "ru" ? "Блокировка UV" : "UV blocked"} ${film.uv_rejection_percent}%`);
-  if (film.ir_rejection_percent != null) chips.push(`${language === "ru" ? "Блокировка IR" : "Infrared blocked"} ${film.ir_rejection_percent}%`);
-  if (film.thickness) chips.push(String(film.thickness));
-  return chips;
-}
 
 function localizeItemText(text: unknown, language: "en" | "ru" = "en"): string {
   if (typeof text !== "string" || !text.trim()) {
@@ -512,7 +504,8 @@ function itemPriceLabel(item: any, language: "en" | "ru") {
   if (fields?.billing === "monthly" && Number(fields.monthly_price) > 0) {
     return `${formatCurrency(Number(fields.monthly_price))}/${language === "ru" ? "мес" : "mo"}`;
   }
-  return formatCurrency(item.line_price);
+  // UI stage 1 (b2): an add-on inside a package reads «Included», not an ordinary $0.
+  return itemIncludedLabel(item, language) ?? formatCurrency(item.line_price);
 }
 
 /** Lines of one `choice_group` are alternatives (e.g. film variants): the client keeps exactly one. */
@@ -697,9 +690,9 @@ export function ClientProposalView({
                     <p className="proposal-print-description">
                       {(filmName ?? itemDescription) || (ru ? "Индивидуальная услуга проекта" : "Custom project service")}
                     </p>
-                    {filmSpecChips(item.film, language).length > 0 && (
-                      <p className="proposal-print-description">
-                        {filmSpecChips(item.film, language).join(" · ")}
+                    {itemSpecChips(item, language).length > 0 && (
+                      <p className="proposal-print-description" data-item-specs>
+                        {itemSpecChips(item, language).join(" · ")}
                       </p>
                     )}
                     {fieldSummary.length || addonSummary.length ? (
@@ -846,9 +839,9 @@ export function ClientProposalView({
                       {(filmName ?? itemDescription) || (ru ? "Индивидуальная позиция" : "Custom line item")}
                     </div>
 
-                    {filmSpecChips(item.film, language).length > 0 && (
-                      <div className="proposal-detail-chips">
-                        {filmSpecChips(item.film, language).map((spec) => (
+                    {itemSpecChips(item, language).length > 0 && (
+                      <div className="proposal-detail-chips" data-item-specs>
+                        {itemSpecChips(item, language).map((spec) => (
                           <span key={spec} className="chip chip-spec">
                             {spec}
                           </span>

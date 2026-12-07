@@ -10,6 +10,12 @@ import { onDepositPaid, onProposalApproved, onProposalSent } from "@/features/co
 import { getServiceCalculatorBootstrap } from "@/features/calculator/bootstrap";
 import { calculateLineEconomics, calculateLineTotal, getServiceAddonById, getServiceTypeById } from "@/features/calculator/logic";
 import { buildProposalEmail, buildProposalSms } from "@/features/proposals/email";
+import {
+  describeProposalSendChannels,
+  PROPOSAL_SEND_PROTECTED_STATUSES,
+  proposalSendMode,
+  type ProposalSendChannel,
+} from "@/features/proposals/send-outcome";
 import { sendPrimaryGmail } from "@/features/gmail/service";
 import { getTwilioConfig, sendSms, sendWhatsApp } from "@/features/twilio/service";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
@@ -1433,7 +1439,16 @@ export async function updateProposalItem(
   return getProposalById(session, item.proposal_id);
 }
 
-export async function sendProposal(session: SessionLike, proposalId: string) {
+/** Delivery channels used by sendProposal; tests pass stand-ins (no Gmail/Twilio calls). */
+const defaultProposalDelivery = { sendPrimaryGmail, sendWhatsApp, sendSms, getTwilioConfig };
+
+export async function sendProposal(
+  session: SessionLike,
+  proposalId: string,
+  delivery: Pick<typeof defaultProposalDelivery, "sendPrimaryGmail" | "sendWhatsApp" | "sendSms"> & {
+    getTwilioConfig: () => { ready: boolean; whatsappReady: boolean };
+  } = defaultProposalDelivery,
+) {
   const proposal = await prisma.proposal.findFirst({
     where: buildProposalWhere(session, proposalId),
     include: {
@@ -1460,7 +1475,10 @@ export async function sendProposal(session: SessionLike, proposalId: string) {
     return null;
   }
 
-  if (isProposalApproved(proposal.status)) {
+  // UI stage 1 review r4: an approved KP stays 409 «locked»; a KP the client signed gets its link
+  // again but is never taken back to «sent» (that made /pay answer 409 proposal_not_approved).
+  const sendMode = proposalSendMode(proposal.status);
+  if (sendMode === "locked") {
     return "locked" as const;
   }
 
@@ -1487,26 +1505,26 @@ export async function sendProposal(session: SessionLike, proposalId: string) {
     proposalTitle: proposal.title,
     publicUrl,
   });
-  const channels: Array<{ channel: "email" | "whatsapp" | "sms"; to: string; ok: boolean; id?: string | null; error?: string }> = [];
+  const channels: ProposalSendChannel[] = [];
   let delivered: { id?: string | null } = {};
   if (emailOk) {
     try {
-      delivered = await sendPrimaryGmail({ to: recipient, subject: message.subject, body: message.body });
+      delivered = await delivery.sendPrimaryGmail({ to: recipient, subject: message.subject, body: message.body });
       channels.push({ channel: "email", to: recipient, ok: true, id: delivered.id ?? null });
     } catch (error) {
       channels.push({ channel: "email", to: recipient, ok: false, error: error instanceof Error ? error.message : String(error) });
     }
   }
   if (phone) {
-    const twilio = getTwilioConfig();
+    const twilio = delivery.getTwilioConfig();
     // WhatsApp first; outside the 24-hour window Twilio rejects free text
     // (needs a template), so SMS is the fallback and the link still arrives.
     const attempts: Array<"whatsapp" | "sms"> = [...(twilio.whatsappReady ? ["whatsapp" as const] : []), ...(twilio.ready ? ["sms" as const] : [])];
     for (const phoneChannel of attempts) {
       try {
         const sent = phoneChannel === "whatsapp"
-          ? await sendWhatsApp({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id })
-          : await sendSms({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id });
+          ? await delivery.sendWhatsApp({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id })
+          : await delivery.sendSms({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id });
         channels.push({ channel: phoneChannel, to: phone, ok: true, id: sent.sid ?? null });
         break;
       } catch (error) {
@@ -1518,17 +1536,41 @@ export async function sendProposal(session: SessionLike, proposalId: string) {
     const reasons = channels.map((item) => `${item.channel}: ${item.error}`).join("; ");
     throw new Error(reasons ? `Не удалось отправить КП — ${reasons}` : "Не удалось отправить КП: ни email, ни Twilio не настроены.");
   }
+  const sendReport = describeProposalSendChannels(channels);
 
-  await prisma.$transaction(async (tx) => {
-    await tx.proposal.update({
-      where: {
-        proposal_id: proposalId,
-      },
-      data: {
-        status: PROPOSAL_STATUSES.SENT,
-        sent_at: proposal.sent_at ?? new Date(),
-      },
-    });
+  const linkResent = await prisma.$transaction(async (tx) => {
+    // Conditional: a KP signed (or approved) before or during this send keeps its status,
+    // signature history and pipeline stage; only the link went out again.
+    const changed = sendMode === "send"
+      ? await tx.proposal.updateMany({
+        where: {
+          proposal_id: proposalId,
+          status: { notIn: PROPOSAL_SEND_PROTECTED_STATUSES },
+        },
+        data: {
+          status: PROPOSAL_STATUSES.SENT,
+          sent_at: proposal.sent_at ?? new Date(),
+        },
+      })
+      : { count: 0 };
+
+    if (changed.count !== 1) {
+      await createProposalEvent(tx, {
+        proposalId,
+        actorUserId: session.user.user_id,
+        actorType: "manager",
+        eventKey: "proposal.link_resent",
+        message: `Ссылка на подписанное КП отправлена клиенту повторно: ${sendReport.summary}. Статус и подпись не изменены.`,
+        metadata: {
+          recipient,
+          phone,
+          channels,
+          public_url: publicUrl,
+          gmail_message_id: delivered.id ?? null,
+        },
+      });
+      return true;
+    }
 
     await onProposalSent(tx, {
       actorUserId: session.user.user_id,
@@ -1542,7 +1584,7 @@ export async function sendProposal(session: SessionLike, proposalId: string) {
       actorUserId: session.user.user_id,
       actorType: "manager",
       eventKey: "proposal.sent",
-      message: `КП отправлено клиенту: ${channels.filter((item) => item.ok).map((item) => item.channel).join(" + ")}${channels.some((item) => !item.ok) ? ` (не ушло: ${channels.filter((item) => !item.ok).map((item) => item.channel).join(", ")})` : ""}.`,
+      message: `КП отправлено клиенту: ${sendReport.summary}.`,
       metadata: {
         recipient,
         phone,
@@ -1551,14 +1593,15 @@ export async function sendProposal(session: SessionLike, proposalId: string) {
         gmail_message_id: delivered.id ?? null,
       },
     });
+    return false;
   });
 
   await logSalesActivity({
     actorUserId: session.user.user_id,
     entityType: "proposal",
     entityId: proposalId,
-    actionKey: "proposal.sent",
-    message: `КП отправлено клиенту по сделке ${proposal.deal.title} (${channels.filter((item) => item.ok).map((item) => item.channel).join(" + ")}).`,
+    actionKey: linkResent ? "proposal.link_resent" : "proposal.sent",
+    message: `${linkResent ? "Ссылка на подписанное КП отправлена повторно" : "КП отправлено клиенту"} по сделке ${proposal.deal.title} (${sendReport.summary}).`,
     metadata: {
       deal_id: proposal.deal_id,
       recipient,
@@ -1569,7 +1612,11 @@ export async function sendProposal(session: SessionLike, proposalId: string) {
     },
   });
 
-  return getProposalById(session, proposalId);
+  // Review r4: the screen names the channels that really delivered (see describeProposalSendChannels).
+  const detail = await getProposalById(session, proposalId);
+  return detail
+    ? { ...detail, delivery: { delivered: sendReport.delivered, failed: sendReport.failed, summary: sendReport.summary, link_resent: linkResent } }
+    : detail;
 }
 
 function serializeDepositRecord(deposit: {

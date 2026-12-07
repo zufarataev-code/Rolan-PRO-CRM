@@ -125,6 +125,35 @@ test('a manual «КП принято» calls /approve, and a deposit recorded me
   assert.equal(ctx.alerts.length, 0);
 });
 
+// UI stage 1 (b4, 2026-12-06): «Клиент уже согласен» reads the very /approve run that the
+// acceptance started (no second request); the deposit form waits for its answer.
+test('the manual /approve run is handed to the button once; an old KP or an online signature hands nothing', async () => {
+  assert.match(html, /^const premiumManualApprovalRuns = new Map\(\);$/m);
+  const ctx = kpWorld();
+  vm.runInContext('var premiumManualApprovalRuns = new Map();', ctx);
+  vm.runInContext('premiumMarkLatestProposalAccepted(order)', ctx);
+  const handoff = vm.runInContext("premiumManualApprovalRuns.get('o')", ctx);
+  assert.equal(handoff.proposalId, 'p1');
+  const result = await handoff.run;
+  assert.equal(result.ok, true);
+  assert.deepEqual(ctx.calls, ['POST approve'], 'the button reads the same request');
+  assert.equal(ctx.alerts.length, 0, 'success is reported by the button, not by a second alert');
+
+  const refused = kpWorld({ replies: { approve: [{ status: 409, body: { errors: [{ code: 'missing_selection', message: 'no selection' }] } }] } });
+  vm.runInContext('var premiumManualApprovalRuns = new Map();', refused);
+  vm.runInContext('premiumMarkLatestProposalAccepted(order)', refused);
+  const answer = await vm.runInContext("premiumManualApprovalRuns.get('o').run", refused);
+  assert.equal(answer.ok, false);
+  assert.equal(answer.code, 'missing_selection');
+  assert.match(refused.alerts[0], /missing_selection/, 'the refusal is explained once');
+
+  for (const [label, world, args] of [['old KP', kpWorld({ canonical: false }), ''], ['online', kpWorld(), ', { signedOnline: true }']] as const) {
+    vm.runInContext('var premiumManualApprovalRuns = new Map();', world);
+    vm.runInContext(`premiumMarkLatestProposalAccepted(order${args})`, world);
+    assert.equal(vm.runInContext('premiumManualApprovalRuns.size', world), 0, label);
+  }
+});
+
 test('without a server KP nothing is sent; an online signature sends no extra /approve', async () => {
   const local = kpWorld({ canonical: false });
   vm.runInContext('premiumMarkLatestProposalAccepted(order)', local);
