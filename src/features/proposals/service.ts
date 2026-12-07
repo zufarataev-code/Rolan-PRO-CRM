@@ -20,6 +20,8 @@ import { sendPrimaryGmail } from "@/features/gmail/service";
 import { getTwilioConfig, sendSms, sendWhatsApp } from "@/features/twilio/service";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import { getEnv } from "@/lib/env";
+import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
+import { proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
 import type { CalculatorCard } from "@/features/calculator/types";
 
 type SessionLike = {
@@ -1935,7 +1937,13 @@ export async function markDepositPaid(session: SessionLike, depositId: string) {
   };
 }
 
-export async function getPublicProposal(accessToken: string) {
+/**
+ * The client's proposal page. The first time a client opens it, the КП is
+ * marked viewed and the manager and owners are told (bell + phone push).
+ * `countAsClientView: false` is for a CRM employee opening the link to check
+ * it: that is not the client, so nothing is marked and nobody is told.
+ */
+export async function getPublicProposal(accessToken: string, options: { countAsClientView?: boolean } = {}) {
   const existing = await prisma.proposal.findUnique({
     where: {
       access_token: accessToken,
@@ -1949,17 +1957,23 @@ export async function getPublicProposal(accessToken: string) {
 
   let proposal = existing;
 
-  if (!existing.client_viewed_at) {
-    proposal = await prisma.$transaction(async (tx) => {
-      const viewed = await tx.proposal.update({
+  if (!existing.client_viewed_at && options.countAsClientView !== false) {
+    // Only the request that actually flips client_viewed_at counts: two tabs
+    // opening at once must not tell the manager twice.
+    const firstView = await prisma.$transaction(async (tx) => {
+      const marked = await tx.proposal.updateMany({
         where: {
           proposal_id: existing.proposal_id,
+          client_viewed_at: null,
         },
         data: {
           client_viewed_at: new Date(),
         },
-        include: proposalInclude,
       });
+
+      if (marked.count !== 1) {
+        return false;
+      }
 
       await createProposalEvent(tx, {
         proposalId: existing.proposal_id,
@@ -1968,11 +1982,39 @@ export async function getPublicProposal(accessToken: string) {
         message: "Client opened the proposal page.",
       });
 
-      return viewed;
+      return true;
     });
+
+    proposal =
+      (await prisma.proposal.findUnique({
+        where: {
+          proposal_id: existing.proposal_id,
+        },
+        include: proposalInclude,
+      })) ?? existing;
+
+    if (firstView) {
+      // Outside the transaction and never thrown: the client's page opens
+      // whatever happens to the notice.
+      await notifyProposalViewed(proposal).catch((error) =>
+        console.error("[proposals] viewed notice failed", error instanceof Error ? error.message : error),
+      );
+    }
   }
 
   return serializePublicProposal(proposal);
+}
+
+async function notifyProposalViewed(proposal: ViewedProposal) {
+  const owners = await activeUsersWithRole(ROLE_CODES.OWNER);
+  const rows = proposalViewedNotifications(proposal, owners);
+
+  if (!rows.length) {
+    return;
+  }
+
+  await prisma.notification.createMany({ data: rows });
+  kickPushCycle();
 }
 
 export async function updatePublicProposalSelections(

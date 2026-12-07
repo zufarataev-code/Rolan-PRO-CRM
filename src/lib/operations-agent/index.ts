@@ -20,6 +20,7 @@ import {
 import { buildOperationsRequestFingerprint } from "@/lib/operations-agent/idempotency";
 import { listColdProspects, upsertColdProspects, type ColdScope } from "@/lib/operations-agent/cold-prospects";
 import { findLegacyClients, findLegacyProjects } from "@/lib/operations-agent/legacy-read";
+import { listProposalViews } from "@/lib/operations-agent/proposals-read";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
 const EXPENSE_ACTION_KEY = "finance.expense.recorded";
@@ -609,6 +610,19 @@ async function executeRead(
     const found = await findLegacyClients(args, actor.cold_scope ?? null);
     if (!found.ok) return invalidResult(action, found.message);
     return { ok: true, action, summary: "Found " + found.total + " CRM client(s); showing " + found.items.length + ".", total: found.total, items: found.items };
+  }
+
+  if (action === "list_proposals") {
+    // A manager's key sees only their own КП; the owner and the service actor see all.
+    const { total, items } = await listProposalViews(args, actor.cold_scope ? actor.user_id : null);
+    const viewed = items.filter((item) => item.viewed).length;
+    return {
+      ok: true,
+      action,
+      summary: "Found " + total + " proposal(s); showing " + items.length + ", " + viewed + " opened by the client.",
+      total,
+      items,
+    };
   }
 
   if (action === "find_lead_or_deal") {
