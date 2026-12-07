@@ -23,7 +23,7 @@ test("company services are closed to a key narrowed to one manager, and no key o
   assert.match(index, /if \(actor\.cold_scope\) return invalidResult\(action, "This key sees one manager's records only; company services need the owner's key\.", "forbidden"\);/);
   const source = readFileSync("src/lib/operations-agent/services-read.ts", "utf8");
   assert.doesNotMatch(source, /process\.env|access_token|decryptBankSecret|plaidClientFromSettings/);
-  assert.doesNotMatch(source, /prisma\.|\.update\(|\.create\(|\.delete\(|sendSms|sendWhatsApp/);
+  assert.doesNotMatch(source, /\.update\(|\.updateMany\(|\.create\(|\.createMany\(|\.upsert\(|\.delete\(|\.deleteMany\(|\$executeRaw|sendSms|sendWhatsApp/);
 });
 
 test("paging, dates and phone matching of the service reads", async () => {
@@ -35,16 +35,23 @@ test("paging, dates and phone matching of the service reads", async () => {
   };
   const ts = await import("typescript");
   const js = ts.transpileModule(
-    `const text = (value: unknown, max = 160) => (typeof value === "string" ? value.trim().slice(0, max) : "");\nconst digits = (value: unknown) => String(value ?? "").replace(/\\D/g, "");\n${pick("pageOf")}\n${pick("sinceOf")}\n${pick("phoneMatches")}\nexports.api = { pageOf, sinceOf, phoneMatches };`,
+    `const text = (value: unknown, max = 160) => (typeof value === "string" ? value.trim().slice(0, max) : "");\nconst digits = (value: unknown) => String(value ?? "").replace(/\\D/g, "");\n${pick("pageOf")}\n${pick("sinceOf")}\n${pick("callsWhere")}\n${pick("messagesWhere")}\nexports.api = { pageOf, sinceOf, callsWhere, messagesWhere };`,
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
   ).outputText;
   const box: { api?: any } = {};
   new Function("exports", js)(box);
-  const { pageOf, sinceOf, phoneMatches } = box.api;
+  const { pageOf, sinceOf, callsWhere, messagesWhere } = box.api;
   assert.deepEqual(pageOf({}, 30, 100), { limit: 30, offset: 0 });
   assert.deepEqual(pageOf({ limit: 5000, offset: -3 }, 30, 100), { limit: 100, offset: 0 });
   assert.equal(sinceOf("not a date"), undefined);
   assert.equal(sinceOf("2026-12-01")?.toISOString().slice(0, 10), "2026-12-01");
-  assert.equal(phoneMatches("+18055550100", "(805) 555-0100"), true);
-  assert.equal(phoneMatches("+18055550100", "555"), false);
+  // Review of PR 687: the filters reach the database, so an old call or message of a client is still found.
+  assert.deepEqual(callsWhere({ phone: "+1 (805) 555-0100" }), { phone_number: { endsWith: "8055550100" } });
+  assert.deepEqual(callsWhere({ phone: "100", direction: "IN" }), { internal_number: "100", direction: { startsWith: "in", mode: "insensitive" } });
+  assert.deepEqual(callsWhere({}), {});
+  const byPhone = messagesWhere({ query: "(805) 555-0100" });
+  assert.deepEqual(byPhone.OR.slice(0, 2), [{ from_number: { endsWith: "8055550100" } }, { to_number: { endsWith: "8055550100" } }]);
+  assert.deepEqual(messagesWhere({ query: "счёт 2 окна" }).OR[0], { body: { contains: "счёт 2 окна", mode: "insensitive" } });
+  assert.match(source, /prisma\.zadarmaCall\.count\(\{ where \}\)/);
+  assert.match(source, /prisma\.twilioMessage\.count\(\{ where \}\)/);
 });
