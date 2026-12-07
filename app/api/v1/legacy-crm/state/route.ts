@@ -26,7 +26,7 @@ import {
 import { prepareServiceSolutions, serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
-import { prepareServiceScopeApprovals, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
+import { prepareServiceScopeApprovals, protectServiceApprovedAmounts, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
 import { findRefusedProject, refusalNamingProject } from "@/features/legacy-crm/refused-project";
 import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy-crm/project-edit-requests";
 import { buildLeadScopeWhere } from "@/features/sales/access";
@@ -251,6 +251,10 @@ export async function PUT(request: NextRequest) {
   const scopeError = prepareServiceScopeApprovals(currentWorkspace.payload as Record<string, unknown>,nextPayload as Record<string, unknown>,
     isOwner, managerLegacyIds, sessionUserId, service_approval_refusals);
   if (rule(scopeError)) return refuseSave("invalid_service_approval", scopeError as string);
+  // P0 round 8: the frozen approved amounts keep the server's value unless the owner or the
+  // responsible manager records an approval or a confirmed calculation (not a business rule:
+  // applied in the testing mode too).
+  protectServiceApprovedAmounts(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner, managerLegacyIds);
   const stageError = prepareProductionStages(currentWorkspace.payload as Record<string, unknown>,
     nextPayload as Record<string, unknown>, isOwner, managerLegacyIds, !isPrivileged, sessionUserId);
   if (rule(stageError)) return refuseSave("invalid_production_stage", stageError as string);

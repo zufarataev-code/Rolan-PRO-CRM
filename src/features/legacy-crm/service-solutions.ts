@@ -399,7 +399,15 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
   if (settings.removalPricePerSqft !== undefined && (typeof settings.removalPricePerSqft !== 'number' || !Number.isFinite(settings.removalPricePerSqft) || settings.removalPricePerSqft <= 0 || settings.removalPricePerSqft > 1000)) return 'Цена снятия плёнки должна быть положительным числом.';
   const offerings = rows(settings.serviceOfferings);
   const ids = new Set<string>();
-  const films = rows(settings.catalog);
+  // P0 round 8 (blocker 5): a non-owner's project lines are checked against the stored film
+  // records (a film's category or presence cannot be edited in the same save to pass the check);
+  // a film the browser adds in this save is known by its submitted record. Only for validation:
+  // the submitted catalog is saved as before.
+  const storedFilms = rows(object(current.settings).catalog);
+  const films = owner ? rows(settings.catalog) : [
+    ...storedFilms,
+    ...rows(settings.catalog).filter(film => !storedFilms.some(stored => stored.id === film.id)),
+  ];
   // Owner, 2026-11-05: a service may link a film from ANY catalog category
   // (frost lives in Decorative and is sold in Privacy too). The direction only
   // defines the default pool of a service that has no explicit links.
@@ -471,6 +479,11 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // за услугой» — because of an old service record. The service's film list is put right here
     // (a film no longer in the catalog drops out, the main film joins its list) instead of
     // refusing every save of the CRM.
+    // P0 round 8 (Codex review 7, blocker 5): a non-owner's save carries the stored directory
+    // (above), and its film links are not recomputed from the catalog the browser sent — a
+    // manager's catalog without a linked film must not clear the service's filmIds or
+    // defaultFilmId. Only the owner's save puts the links right against the catalog.
+    if (!owner) continue;
     if (offering.filmIds !== undefined) {
       if (!Array.isArray(offering.filmIds)) return 'Материалы услуги должны быть из каталога плёнок.';
       offering.filmIds = offering.filmIds.filter((id: unknown) => typeof id === 'string' && films.some(film => film.id === id));

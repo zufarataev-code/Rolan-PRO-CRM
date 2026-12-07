@@ -456,6 +456,7 @@ function scopeWorld(server: ScopeServer = 'accept', role = 'owner') {
     openProjectProductionWorkspace:()=>calls.push('production'),fmtMoney:(n:number)=>`$${n}`,academyEsc:String,jsQuote:String,
     prompt:()=>ctx.answer,answer:'06.12, клиент согласовал по SMS',alert:(m:string)=>alerts.push(m),save:()=>calls.push('save'),render:()=>{},cloudStatus:()=>{},
     projectTotalIsManual:()=>false,
+    projectServiceGroupAmount:(_o:Row,g:Row)=>g.windows.reduce((s:number,w:Row)=>s+w.price,0),windowRetailPrice:()=>0,
     cloudPersistConfirmed:async()=>{
       calls.push('persist');
       if(server==='offline')return false;
@@ -473,7 +474,7 @@ function scopeWorld(server: ScopeServer = 'accept', role = 'owner') {
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(['projectScopeApproved','projectScopeApprovalsGateMoney','projectApproveScope','projectScopeApprovalResult','projectScopePendingLines','projectPendingTotalNoteHtml','projectScopePendingHtml','projectReapproveEstimate','projectReapproveEstimateFromProduction','projectTotalEditHtml','projectConfirmEstimateAfterScopeApproval','projectScopeRemovedServices','projectLatestScopeApproval','projectFrozenApprovedAmount','projectFreezeApprovedAmount','projectScopeServiceAmount','projectScopeNewTotal'].map(source).join('\n'),ctx);
+  vm.runInContext(['projectScopeApproved','projectScopeApprovalsGateMoney','projectApproveScope','projectScopeApprovalResult','projectScopePendingLines','projectPendingTotalNoteHtml','projectScopePendingHtml','projectReapproveEstimate','projectReapproveEstimateFromProduction','projectTotalEditHtml','projectConfirmEstimateAfterScopeApproval','projectScopeRemovedServices','projectLatestScopeApproval','projectFrozenApprovedAmount','projectFreezeApprovedAmount','projectScopeServiceAmount','projectScopeNewTotal','projectServiceIdentity','projectLegacyRemovedAmount','projectScopeReplacement','projectFrozenOverride','projectRefreezeConfirmedAmounts','projectEstimateIsApproved'].map(source).join('\n'),ctx);
   ctx.orderRevenue=(o:Row)=>ctx.projectLines(o).filter((l:Row)=>!ctx.projectScopeApprovalsGateMoney(o)||ctx.projectScopeApproved(o,l.key)).reduce((s:number,l:Row)=>s+l.price,0);
   return ctx;
 }

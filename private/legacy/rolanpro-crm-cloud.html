@@ -19881,7 +19881,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   // The client's online signature (premiumApplyServerProposalState) is not sent to /approve again.
   if (newStatus === 'proposal_accepted') premiumMarkLatestProposalAccepted(o, { signedOnline: opts.proposalSignedOnline === true });
   // P0 round 7: the server approves every service's volume at «КП принято»; the amounts are frozen beside it.
-  if (newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(o);
+  if (newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(o, opts.signedProposalItems || null);
   o.timeline = o.timeline || [];
   o.timeline.push({ at: new Date().toISOString(), key: newStatus, by: by || state.currentUserId });
   // milestone fields
@@ -31819,6 +31819,8 @@ function approveProjectEstimateAndOpenProposal(oid) {
   o.projectEstimateUpdatedAt = approvedAt;
   o.projectEstimateSnapshot = projectEstimateApprovalSnapshot(o, approvedAt, canSeeInternalEconomics);
   o.projectEstimateFingerprint = projectEstimatePriceFingerprint(o);
+  // P0 round 8: the confirmed prices become the approved amounts of the volumes the client approved.
+  if (typeof projectRefreezeConfirmedAmounts === 'function') projectRefreezeConfirmedAmounts(o);
   o.timeline = o.timeline || [];
   o.timeline.push({ at: approvedAt, key: 'project_estimate_approved', by: state.currentUserId, note: canSeeInternalEconomics ? `Расчёт подтверждён: ${fmtMoney(orderRevenue(o))}, маржа ${marginPct.toFixed(1)}%` : `Расчёт подтверждён: ${fmtMoney(orderRevenue(o))}` });
   save();

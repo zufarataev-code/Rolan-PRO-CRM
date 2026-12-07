@@ -73,3 +73,36 @@ test('A: the owner still changes the directory', () => {
   assert.equal(next.settings.serviceOfferings[0].pricePerSqft, 15);
   assert.equal(next.settings.removalPricePerSqft, 4);
 });
+
+// P0 round 8 (Codex review 7, blocker 5): the service's film links were recomputed from the
+// catalog the manager's browser sent — a catalog without the linked film cleared filmIds and
+// defaultFilmId of the stored service.
+test('round 8: a manager\'s catalog without the linked film does not clear the stored film links', () => {
+  const current = stored();
+  current.settings.catalog = [{ id: 'f1', name: 'Safety 4 mil', category: 'protective' }, { id: 'f2', name: 'Safety 8 mil', category: 'protective' }];
+  current.settings.serviceOfferings[0].filmIds = ['f1', 'f2'];
+  current.settings.serviceOfferings[0].defaultFilmId = 'f1';
+  const project = newProject();
+  project.measurements.rooms[0].windows[0].catalogId = 'f2';
+  const next = managerSave(current, project);
+  next.settings.catalog = [{ id: 'f2', name: 'Safety 8 mil', category: 'protective' }]; // f1 dropped by the manager's copy
+  assert.equal(prepareServiceSolutions(current, next, false, ['m']), null, 'the save still succeeds');
+  assert.deepEqual(next.settings.serviceOfferings[0].filmIds, ['f1', 'f2'], 'the stored links stay');
+  assert.equal(next.settings.serviceOfferings[0].defaultFilmId, 'f1');
+  assert.deepEqual(current.settings.serviceOfferings[0].filmIds, ['f1', 'f2'], 'the stored copy is not touched');
+});
+
+test('round 8: a manager\'s catalog cannot move a film into a service\'s direction to pass the project check', () => {
+  const current = stored();
+  current.settings.catalog = [{ id: 's1', name: 'Solar 20', category: 'solar' }];
+  const project = newProject();
+  project.measurements.rooms[0].windows[0].catalogId = 's1';
+  const next = managerSave(current, project);
+  next.settings.catalog = [{ id: 's1', name: 'Solar 20', category: 'protective' }]; // re-labelled in the manager's copy
+  assert.ok(prepareServiceSolutions(current, next, false, ['m']), 'checked against the stored film record');
+  // The owner's save validates against the catalog it sends, as before.
+  const owner = structuredClone(next);
+  owner.settings.serviceOfferings = structuredClone(current.settings.serviceOfferings);
+  owner.settings.removalPricePerSqft = 3;
+  assert.equal(prepareServiceSolutions(current, owner, true, []), null);
+});

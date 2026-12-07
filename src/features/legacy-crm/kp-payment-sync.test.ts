@@ -138,7 +138,7 @@ test('without a server KP nothing is sent; an online signature sends no extra /a
   assert.deepEqual(online.calls, []);
   assert.equal(online.prop.serverApproval.status, 'confirmed');
   assert.equal(online.prop.acceptedBy, 'client');
-  assert.match(fn(stages, 'premiumApplyServerProposalState'), /changeStatus\(oid, 'proposal_accepted', null, \{[^}]*proposalSignedOnline: true \}\)/);
+  assert.match(fn(stages, 'premiumApplyServerProposalState'), /changeStatus\(oid, 'proposal_accepted', null, \{[^}]*proposalSignedOnline: true, signedProposalItems: [^}]*\}\)/);
 });
 
 test('a double press sends one /approve and one /pay', async () => {

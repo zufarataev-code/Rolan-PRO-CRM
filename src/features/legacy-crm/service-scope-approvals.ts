@@ -86,3 +86,62 @@ function followDirectionMoves(before: Row, order: Row, baseline: Row[]): void {
     entry.scope = scope;
   }
 }
+
+const plainObject = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {};
+const validApprovedAmount = (entry: unknown): entry is Row => {
+  const value = plainObject(entry);
+  const amount = Number(value.amount);
+  return typeof value.scope === 'string' && value.scope.length <= 200_000 && typeof value.amount === 'number' && Number.isFinite(amount) && amount >= 0 && amount <= 100_000_000;
+};
+/**
+ * P0 round 8 (Codex review 7, blocker 4): the frozen approved amount of a service
+ * (order.serviceApprovedAmounts) is money the client agreed to. The owner may edit it. Any other
+ * save keeps the server's value, except the project's responsible manager may
+ *  - freeze the amounts at «КП принято» (the status changes to proposal_accepted in this save);
+ *  - freeze, once, the amount of a volume the server approved (its scope is the service's latest
+ *    approval, and no amount was frozen for that volume yet);
+ *  - refreeze the approved volumes when the calculation is confirmed in this save
+ *    (projectEstimateApprovedAt set anew).
+ * A record is never deleted by a non-owner, and an amount never becomes 0 for a volume that is
+ * not empty (removal «[]») unless it was 0 already. Runs after prepareServiceScopeApprovals
+ * (it reads the server's approvals of this save). Nothing is refused: other edits are saved.
+ */
+export function protectServiceApprovedAmounts(current: Row, next: Row, owner: boolean, managerIds: readonly string[]): void {
+  if (owner) return;
+  for (const order of rows(next.orders)) {
+    if (!order || typeof order !== 'object') continue;
+    const before = rows(current.orders).find(value => value?.id === order.id);
+    if (!before) continue;
+    const saved = plainObject(before.serviceApprovedAmounts);
+    const sent = plainObject(order.serviceApprovedAmounts);
+    if (JSON.stringify(before.serviceApprovedAmounts ?? null) === JSON.stringify(order.serviceApprovedAmounts ?? null)) continue;
+    const restore = () => {
+      if (before.serviceApprovedAmounts === undefined) delete order.serviceApprovedAmounts;
+      else order.serviceApprovedAmounts = structuredClone(before.serviceApprovedAmounts);
+    };
+    if (!managerIds.includes(before.managerId)) { restore(); continue; }
+    const accepted = order.status === 'proposal_accepted' && before.status !== 'proposal_accepted';
+    if (accepted && Object.values(sent).every(validApprovedAmount)) continue;
+    const estimateConfirmed = typeof order.projectEstimateApprovedAt === 'string' && order.projectEstimateApprovedAt !== ''
+      && order.projectEstimateApprovedAt !== before.projectEstimateApprovedAt;
+    const latestScope = (serviceId: string): string | null => {
+      const entry = [...rows(order.serviceScopeApprovals)].reverse().find(item => item?.serviceId === serviceId && item.requestApproval !== true && typeof item.scope === 'string');
+      return entry ? entry.scope : null;
+    };
+    const result: Row = {};
+    for (const key of new Set([...Object.keys(saved), ...Object.keys(sent)])) {
+      const was = saved[key];
+      const now = sent[key];
+      const keep = () => { if (was !== undefined) result[key] = was; };
+      if (now === undefined || !validApprovedAmount(now)) { keep(); continue; }
+      const wasValid = validApprovedAmount(was);
+      if (wasValid && was.scope === now.scope && Number(was.amount) === Number(now.amount)) { result[key] = now; continue; }
+      const matches = latestScope(key) === now.scope;
+      const firstFreeze = matches && !(wasValid && was.scope === now.scope);
+      const zeroBlocked = Number(now.amount) === 0 && now.scope !== '[]' && !(wasValid && Number(was.amount) === 0);
+      if (matches && !zeroBlocked && (firstFreeze || estimateConfirmed)) result[key] = now; else keep();
+    }
+    if (before.serviceApprovedAmounts === undefined && !Object.keys(result).length) delete order.serviceApprovedAmounts;
+    else order.serviceApprovedAmounts = result;
+  }
+}

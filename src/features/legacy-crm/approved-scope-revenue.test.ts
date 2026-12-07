@@ -26,7 +26,8 @@ function load(order: Row) {
   vm.runInContext([
     constLine('PROJECT_SCOPE_WINDOW_FIELDS'), constLine('PROJECT_SCOPE_LINE_FIELDS'),
     ...['measureAllWindows', 'windowActualAreaSqft', 'windowRetailPrice', 'orderFilmRevenue', 'orderExtraServicesRevenue', 'projectQuickLineIsActive', 'projectServiceGroups'].map(name => fn(html, name)),
-    ...['projectIncludedDirectionOrder', 'projectScopeApprovalsGateMoney', 'projectScopeApproved', 'projectServiceScope', 'projectServicesOnlyOrder', 'projectServiceGroupAmount', 'projectLatestScopeApproval', 'projectFreezeApprovedAmount', 'projectFreezeAcceptedAmounts', 'projectFrozenApprovedAmount', 'projectScopeApprovedQty', 'projectScopeApprovedAmount', 'projectScopeRemovedServices', 'orderRevenue'].map(name => fn(stages, name)),
+    ...['projectIncludedDirectionOrder', 'projectScopeApprovalsGateMoney', 'projectScopeApproved', 'projectServiceScope', 'projectServicesOnlyOrder', 'projectServiceGroupAmount', 'projectLatestScopeApproval', 'projectFreezeApprovedAmount', 'projectFreezeAcceptedAmounts', 'projectFrozenApprovedAmount', 'projectScopeApprovedQty', 'projectScopeApprovedAmount', 'projectScopeRemovedServices', 'orderRevenue', 'projectServiceIdentity', 'projectSignedProposalAmounts', 'projectRefreezeConfirmedAmounts', 'projectLegacyRemovedAmount', 'projectScopeReplacement', 'projectFrozenOverride'].map(name => fn(stages, name)),
+    fn(html, 'projectEstimateIsApproved'),
   ].join('\n'), ctx);
   // The server writes the approval with the volume of each service at «КП принято».
   ctx.approveAll = () => {
@@ -176,9 +177,13 @@ test('round 7: deleting the last window keeps the approved amount until the clie
   ctx.projectFreezeApprovedAmount(order, 'offering:black', '[]', 0, 'client_change_order');
   assert.equal(Math.round(ctx.orderRevenue(order)), 50);
   assert.equal(ctx.projectScopeRemovedServices(order).length, 0);
-  // An older project (no frozen amount) counts a removed service as before: nothing.
+  // Round 8 (Codex review 7, blocker 2): an older project (no frozen amount) prices the removed
+  // service from its approved volume — not $0 — until the client confirms the removal.
   const legacy: Row = { ...order, serviceApprovedAmounts: undefined, serviceScopeApprovals: order.serviceScopeApprovals.slice(0, -1) };
-  assert.equal(Math.round(ctx.orderRevenue(legacy)), 50);
+  assert.equal(Math.round(ctx.orderRevenue(legacy)), 350);
+  // A closed project keeps its balance: such a service counts nothing there, as before.
+  ctx.CLOSED_PROJECT_STATUSES = ['completed'];
+  assert.equal(Math.round(ctx.orderRevenue({ ...legacy, status: 'completed' })), 50);
 });
 
 test('round 7: a direction excluded from the project is not a «removed» service', () => {
@@ -205,10 +210,126 @@ test('round 7: a project accepted before (no frozen amount) never shows $0 for a
 test('round 7: every «КП принято» path freezes the approved amounts', () => {
   const change = fn(html, 'changeStatus');
   assert.match(change, /const statusBefore = o\.status;/);
-  assert.match(change, /if \(newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function'\) projectFreezeAcceptedAmounts\(o\);/);
+  assert.match(change, /if \(newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function'\) projectFreezeAcceptedAmounts\(o, opts\.signedProposalItems \|\| null\);/);
   // The client portal and the inline premium proposal set the status directly.
   assert.match(html, /o\.proposalConfirmedByClient = true;\n  if \(typeof projectFreezeAcceptedAmounts === 'function'\) projectFreezeAcceptedAmounts\(o\);/);
   assert.match(html, /order\.status = 'proposal_accepted';\n      if \(typeof projectFreezeAcceptedAmounts === 'function'\) projectFreezeAcceptedAmounts\(order\);/);
   // The client's link and the offline agreement go through changeStatus.
-  assert.match(stages, /changeStatus\(oid, 'proposal_accepted', null, \{[^}]*proposalSignedOnline: true \}\)/);
+  assert.match(stages, /changeStatus\(oid, 'proposal_accepted', null, \{[^}]*proposalSignedOnline: true, signedProposalItems: Array\.isArray\(server\.items\) \? server\.items : null \}\)/);
+});
+
+// ---------- Round 8 (Codex review 7) ----------
+const r8inch = 25.4;
+const scopeOf = (ctx: Row, order: Row, id: string) => vm.runInContext(`projectServiceScope(order, projectServiceGroups(order).find(g => g.id === ${JSON.stringify(id)}))`, ctx);
+
+test('round 8 (blocker 1): quick line $300 → windows $400: $300 while waiting, $400 after the confirmation — never $700', () => {
+  const line: Row = { id: 'q1', quickProjectLine: true, measurementMode: 'quick', serviceType: 'solar_film', offeringId: 'black', qty: 30, unit: 'sqft', unitPrice: 10, price: 300, pricingMode: 'unit' };
+  const order: Row = { id: 'o', status: 'installation_scheduled', serviceType: 'solar_film', paid: 100, measurements: { rooms: [{ id: 'r', windows: [] }] }, extraServices: [line] };
+  const ctx = loadMoney(order);
+  ctx.accept();
+  order.serviceScopeApprovals.forEach((a: Row) => { a.approvedAt = '2026-12-01T10:00:00.000Z'; });
+  assert.equal(ctx.orderRevenue(order), 300);
+  // The measurement by windows replaces the quick line (40 sq ft × $10).
+  order.measurements.rooms[0].windows.push({ id: 'w1', offeringId: 'black', width: 80 * r8inch, height: 72 * r8inch, qty: 1, pricePerSqft: 10 });
+  const waiting = ctx.money();
+  assert.deepEqual([waiting.revenue, waiting.due, waiting.invoice], [300, 200, 200], 'the approved $300 while the new volume waits — not $0, not $700');
+  const removed = ctx.projectScopeRemovedServices(order);
+  assert.deepEqual(JSON.parse(JSON.stringify(removed.map((item: Row) => [item.key, item.approvedAmount, item.replacedBy]))), [['line:q1', 300, 'offering:black']]);
+  // The client confirms the windows: the server approves, the browser freezes $400.
+  const scope = scopeOf(ctx, order, 'offering:black');
+  order.serviceScopeApprovals.push({ serviceId: 'offering:black', scope, approvedAt: '2026-12-06T10:00:00.000Z', source: 'client_change_order' });
+  ctx.projectFreezeApprovedAmount(order, 'offering:black', scope, 400, 'client_change_order', 'Black');
+  const confirmed = ctx.money();
+  assert.deepEqual([confirmed.revenue, confirmed.due, confirmed.invoice], [400, 300, 300], 'not $700 / $600');
+  assert.equal(ctx.projectScopeRemovedServices(order).length, 0, 'the superseded quick line is dropped');
+  // A further change of the windows waits at $400 — the old quick line does not come back.
+  order.measurements.rooms[0].windows[0].width = 100 * r8inch;
+  assert.equal(ctx.orderRevenue(order), 400);
+  // The quick line deleted outright: its identity is kept in the frozen record.
+  order.extraServices = [];
+  assert.equal(ctx.orderRevenue(order), 400);
+});
+
+test('round 8 (blocker 1): the last window deleted with no replacement still keeps its amount', () => {
+  const win: Row = { id: 'w1', offeringId: 'black', width: 60 * r8inch, height: 72 * r8inch, qty: 1, pricePerSqft: 10 };
+  const order: Row = { id: 'o', status: 'installation_scheduled', serviceType: 'solar_film', measurements: { rooms: [{ id: 'r', windows: [win] }] }, extraServices: [] };
+  const ctx = loadMoney(order);
+  ctx.accept();
+  order.measurements.rooms[0].windows = [];
+  const removed = ctx.projectScopeRemovedServices(order);
+  assert.equal(removed.length, 1);
+  assert.equal(removed[0].replacedBy, undefined, 'its own removal confirmation');
+  assert.equal(Math.round(ctx.orderRevenue(order)), 300);
+});
+
+test('round 8 (blocker 2): the online signature freezes the signed KP version\'s amounts', () => {
+  const line: Row = { id: 'q1', quickProjectLine: true, measurementMode: 'quick', serviceType: 'solar_film', offeringId: 'black', qty: 30, unit: 'sqft', unitPrice: 10, price: 300, pricingMode: 'unit' };
+  const win: Row = { id: 'w9', offeringId: 'tint', width: 12 * r8inch, height: 12 * r8inch, qty: 1, pricePerSqft: 5 };
+  const extra: Row = { id: 'x', type: 'other', unit: 'fixed', qty: 1, price: 50 };
+  const order: Row = { id: 'o', status: 'proposal_accepted', serviceType: 'solar_film', measurements: { rooms: [{ id: 'r', windows: [win] }] }, extraServices: [line, extra] };
+  const ctx = loadMoney(order);
+  line.price = 360; line.qty = 36; // the card changed after the client signed (30 sq ft for $280 with the KP discount)
+  ctx.approveAll();
+  const items = [
+    { line_price: 280, dynamic_fields: { project_line_key: 'line:q1' } },
+    { line_price: 4, is_optional: true, client_selected: true, dynamic_fields: { choice_group: 'film', window_ids: ['w9'] } },
+    { line_price: 9, is_optional: true, client_selected: false, dynamic_fields: { choice_group: 'film', window_ids: ['w9'] } },
+    { line_price: 25, is_optional: true, client_selected: false, dynamic_fields: { offering_id: 'remote' } },
+  ];
+  ctx.projectFreezeAcceptedAmounts(order, items);
+  const frozen = order.serviceApprovedAmounts;
+  assert.deepEqual([frozen['line:q1'].amount, frozen['line:q1'].source], [280, 'signed_proposal']);
+  assert.deepEqual([frozen['offering:tint'].amount, frozen['offering:tint'].source], [4, 'signed_proposal'], 'the chosen film variant');
+  assert.deepEqual([frozen['line:x'].amount, frozen['line:x'].source], [50, 'accepted_proposal'], 'not in the KP items: the current amount');
+  // Without the server's items: the current prices, as before.
+  ctx.projectFreezeAcceptedAmounts(order);
+  assert.equal(order.serviceApprovedAmounts['line:q1'].amount, 360);
+});
+
+test('round 8 (blocker 2): a project accepted before (no frozen amount) keeps a deleted service\'s amount and asks to confirm the removal', () => {
+  const win: Row = { id: 'w1', offeringId: 'black', width: 60 * r8inch, height: 72 * r8inch, qty: 1, pricePerSqft: 12 }; // 30 sq ft
+  const order: Row = { id: 'o', status: 'installation_scheduled', serviceType: 'solar_film', measurements: { rooms: [{ id: 'r', windows: [win] }] }, extraServices: [] };
+  const ctx = loadMoney(order);
+  ctx.serviceOffering = (id: string) => (id === 'black' ? { id, name: 'Black Silver', pricePerSqft: 12 } : null);
+  ctx.approveAll(); // the server's approval only — no frozen amounts
+  assert.equal(Math.round(ctx.orderRevenue(order)), 360);
+  order.measurements.rooms[0].windows = []; // the last window deleted
+  assert.equal(Math.round(ctx.orderRevenue(order)), 360, 'not $0');
+  const removed = ctx.projectScopeRemovedServices(order);
+  assert.deepEqual(JSON.parse(JSON.stringify(removed.map((item: Row) => [item.key, item.name, item.approvedAmount, item.legacy]))), [['offering:black', 'Black Silver', 360, true]]);
+  // The removal confirmed: the empty volume is approved and the amount leaves the total.
+  order.serviceScopeApprovals.push({ serviceId: 'offering:black', scope: '[]', source: 'client_change_order' });
+  assert.equal(Math.round(ctx.orderRevenue(order)), 0);
+});
+
+test('round 8 (blocker 3): confirmed $400, price became $500 — the total, balance, invoice and deposit stay at $400 until «Подтвердить расчёт»', () => {
+  const { line, order } = quickOrder('unit');
+  const ctx = loadMoney(order);
+  vm.runInContext(['projectScopePendingLines', 'projectScopeNewTotal', 'projectPendingTotalNoteHtml'].map(name => fn(stages, name)).join('\n'), ctx);
+  ctx.accept();
+  order.projectEstimateApprovedAt = '2026-12-01T10:00:00.000Z';
+  line.qty = 40; line.price = 400; order.projectEstimateApprovedAt = null; // the change reopens the calculation
+  // The client confirmed 40 sq ft for $400; the price became $500 during the request.
+  const scope = scopeOf(ctx, order, 'line:q1');
+  order.serviceScopeApprovals = [{ serviceId: 'line:q1', scope, source: 'client_change_order' }];
+  ctx.projectFreezeApprovedAmount(order, 'line:q1', scope, 400, 'client_change_order', 'Black');
+  line.price = 500;
+  const money = ctx.money();
+  assert.deepEqual([money.revenue, money.debt, money.due, money.deposit, money.invoice], [400, 300, 300, 40, 300], 'not $500 / $400 / $50');
+  assert.deepEqual(JSON.parse(JSON.stringify(money.lines)), [{ title: 'Услуга', qty: 40, unit: 'sq ft', amount: 400 }]);
+  assert.match(ctx.projectPendingTotalNoteHtml(order), /Утверждено \$400 · новый расчёт \$500 ждёт «Подтвердить расчёт»/);
+  // «Подтвердить расчёт»: the $500 becomes the approved amount.
+  order.projectEstimateApprovedAt = '2026-12-06T11:00:00.000Z';
+  assert.equal(ctx.projectRefreezeConfirmedAmounts(order), true);
+  assert.equal(order.serviceApprovedAmounts['line:q1'].amount, 500);
+  assert.equal(ctx.orderRevenue(order), 500);
+  assert.equal(ctx.projectPendingTotalNoteHtml(order), '');
+  // The next price change waits at the confirmed $500.
+  order.projectEstimateApprovedAt = null; line.price = 550;
+  assert.equal(ctx.orderRevenue(order), 500);
+});
+
+test('round 8 (blocker 3): «Подтвердить расчёт» refreezes the approved amounts on every path', () => {
+  assert.match(fn(stages, 'projectReapproveEstimate'), /projectRefreezeConfirmedAmounts\(o\);/);
+  assert.match(fn(html, 'approveProjectEstimateAndOpenProposal'), /projectRefreezeConfirmedAmounts\(o\);/);
 });
