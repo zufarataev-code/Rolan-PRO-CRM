@@ -115,7 +115,19 @@ function crmShellOverview(user) {
     .sort((a, b) => time(a.installationAt) - time(b.installationAt)).slice(0, 6)
     .map(order => ({ id: order.id, number: order.number || '', client: (getClient(order.clientId) || {}).name || 'Клиент', at: order.installationAt,
       crew: (order.installerIds || []).map(id => (getUser(id) || {}).name).filter(Boolean) }));
+  // Owner, 2026-12-07: «зелёная чёрточка на пол-экрана… замени на что-нибудь полезное». Instead of the chart of
+  // paid weeks (one payment in a month is one bar across the whole card) the main screen names who still
+  // owes money on a project the client has agreed to: finished installs first, then the largest debt.
+  const agreed = ['proposal_accepted', 'installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress', 'installation_done', 'act_signed'];
+  const finished = ['installation_done', 'act_signed'];
+  const debtors = active.filter(order => agreed.includes(order.status)).map(order => ({ order, card: crmShellCard(order) })).filter(row => row.card.debt > 0.5);
+  const owed = debtors
+    .sort((a, b) => Number(finished.includes(b.order.status)) - Number(finished.includes(a.order.status)) || b.card.debt - a.card.debt)
+    .slice(0, 6)
+    .map(row => ({ id: row.card.id, number: row.card.number, client: row.card.client, status: row.card.status, sum: row.card.sum, paid: row.card.paid, debt: row.card.debt, done: finished.includes(row.order.status) }));
+  const owedTotal = debtors.reduce((sum, row) => sum + row.card.debt, 0);
   return {
+    owed, owedTotal, owedCount: debtors.length,
     user: crmShellUser(user),
     activeCount: board.activeCount, activeRevenue: board.activeRevenue, activePaid: board.activePaid, awaiting: board.awaiting,
     reachedCount: board.reachedCount, lineTotal: board.lineTotal, lineDone: board.lineDone,
