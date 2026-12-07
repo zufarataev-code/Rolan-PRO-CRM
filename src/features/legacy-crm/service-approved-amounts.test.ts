@@ -122,6 +122,7 @@ test('round 9: re-confirming the old quick line after its windows were removed r
   const current = { orders: [order] };
   const next = structuredClone(current);
   next.orders[0].serviceScopeApprovals.push({ serviceId: 'line:q1', requestApproval: true, expectedScope: scope, note: '07.12 клиент согласовал' });
+  next.orders[0].serviceApprovedAmounts = { 'line:q1': { amount: 300, scope, source: 'client_change_order' } };
   assert.equal(prepareServiceScopeApprovals(current, next, false, ['m1'], 'm1'), null);
   const approvals = next.orders[0].serviceScopeApprovals;
   assert.equal(approvals.filter((a: Row) => a.serviceId === 'line:q1').length, 1, 'still one record');
@@ -132,4 +133,49 @@ test('round 9: re-confirming the old quick line after its windows were removed r
   // A removal already confirmed («[]») does not make the quick line stale.
   order.serviceScopeApprovals[1].scope = '[]';
   assert.equal(scopeApprovalStaleBySibling(order, 'line:q1', order.serviceScopeApprovals), false);
+});
+
+// Round 9 (Codex review 8, blocker 5): the volume and its agreed amount arrive in one save.
+test('round 9: a manager\'s scope approval is accepted only together with the amount of that volume', async () => {
+  const { prepareServiceScopeApprovals } = await import('./service-scope-approvals');
+  const { serviceGroupScope } = await import('./service-solutions');
+  const line = { id: 'q1', quickProjectLine: true, measurementMode: 'quick', serviceType: 'solar_film', offeringId: 'black', qty: 30, unit: 'sqft', price: 300 };
+  const base: Row = { id: 'o', status: 'installation_scheduled', managerId: 'm1', serviceType: 'solar_film', measurements: { rooms: [] }, extraServices: [line] };
+  const oldScope = serviceGroupScope(base, 'line:q1');
+  base.serviceScopeApprovals = [{ serviceId: 'line:q1', scope: oldScope, approvedAt: '2026-12-01T10:00:00.000Z', source: 'accepted_proposal' }];
+  base.serviceApprovedAmounts = { 'line:q1': { amount: 300, scope: oldScope, source: 'accepted_proposal' } };
+  base.extraServices[0].qty = 40; base.extraServices[0].price = 400; // waits for the client
+  const scope = serviceGroupScope(base, 'line:q1');
+  const current = { orders: [base] };
+  const ask = () => { const next = structuredClone(current); next.orders[0].serviceScopeApprovals.push({ serviceId: 'line:q1', requestApproval: true, expectedScope: scope, note: '07.12 клиент согласовал' }); return next; };
+  // 1) Without the amount (an older tab): not approved, the browser is told to refresh.
+  const bare = ask(); const refusals: Row[] = [];
+  assert.equal(prepareServiceScopeApprovals(current, bare, false, ['m1'], 'm1', refusals as any), null);
+  assert.deepEqual(refusals, [{ id: 'o', serviceId: 'line:q1', reason: 'stale_tab' }]);
+  assert.equal(bare.orders[0].serviceScopeApprovals.some((a: Row) => a.scope === scope), false);
+  // 2) With the amount in the same save: approved, and the amount is kept as the first freeze.
+  const full = ask(); full.orders[0].serviceApprovedAmounts['line:q1'] = { amount: 400, scope, source: 'client_change_order' };
+  assert.equal(prepareServiceScopeApprovals(current, full, false, ['m1'], 'm1'), null);
+  assert.equal(full.orders[0].serviceScopeApprovals.some((a: Row) => a.serviceId === 'line:q1' && a.scope === scope), true);
+  protectServiceApprovedAmounts(current, full, false, ['m1']);
+  assert.deepEqual([full.orders[0].serviceApprovedAmounts['line:q1'].amount, full.orders[0].serviceApprovedAmounts['line:q1'].scope], [400, scope]);
+  // An amount of another volume does not count.
+  const wrong = ask(); wrong.orders[0].serviceApprovedAmounts['line:q1'] = { amount: 400, scope: '[{"id":"q1","qty":45}]' };
+  assert.equal(prepareServiceScopeApprovals(current, wrong, false, ['m1'], 'm1'), null);
+  assert.equal(wrong.orders[0].serviceScopeApprovals.some((a: Row) => a.scope === scope), false);
+  // 3) The owner's approval is accepted as before.
+  const owner = ask();
+  assert.equal(prepareServiceScopeApprovals(current, owner, true, [], 'owner'), null);
+  assert.equal(owner.orders[0].serviceScopeApprovals.some((a: Row) => a.scope === scope), true);
+});
+
+test('round 9: the browser sends the agreed amount in the same save as the approval request and restores it on refusal', () => {
+  const src = readFileSync('private/legacy/production-stages.js', 'utf8');
+  const a = src.indexOf('\nasync function projectApproveScope(');
+  const body = src.slice(a, src.indexOf('\n}\n', a));
+  const push = body.indexOf("o.serviceScopeApprovals.push({ serviceId: key, requestApproval: true, expectedScope, note });");
+  const freeze = body.indexOf("projectFreezeApprovedAmount(o, key, expectedScope, amount, 'client_change_order', group.name);");
+  const saveCall = body.indexOf('save();', push);
+  assert.ok(push > 0 && freeze > push && saveCall > freeze, 'frozen before the save that carries the request');
+  assert.match(body, /if \(amountBefore === undefined\) delete rest\[key\]; else rest\[key\] = amountBefore;/);
 });

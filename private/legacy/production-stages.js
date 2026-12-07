@@ -88,6 +88,12 @@ async function projectApproveScope(oid, key, from = '', shownAmount = null, show
   // One request per service; no local «scope»: the service enters revenue only after the server approves it.
   o.serviceScopeApprovals = (o.serviceScopeApprovals || []).filter(a => !(a.requestApproval === true && a.serviceId === key));
   o.serviceScopeApprovals.push({ serviceId: key, requestApproval: true, expectedScope, note });
+  // Round 9 (Codex review 8, blocker 5): the amount the client agreed to goes in the same save as
+  // the request — the server approves the volume only together with it, so a lost second request
+  // can no longer leave a confirmed volume priced at today's rate. Restored if not approved.
+  const amountsBefore = o.serviceApprovedAmounts && typeof o.serviceApprovedAmounts === 'object' && !Array.isArray(o.serviceApprovedAmounts) ? o.serviceApprovedAmounts : undefined;
+  const amountBefore = amountsBefore && Object.prototype.hasOwnProperty.call(amountsBefore, key) ? amountsBefore[key] : undefined;
+  projectFreezeApprovedAmount(o, key, expectedScope, amount, 'client_change_order', group.name);
   state._scopeApprovalBusy[`${oid}|${key}`] = true;
   if (state._scopeApprovalRefusals) delete state._scopeApprovalRefusals[`${oid}|${key}`];
   projectScopeApprovalResult(oid, key, 'pending', 'Отправляем подтверждение клиента на сервер…');
@@ -115,6 +121,13 @@ async function projectApproveScope(oid, key, from = '', shownAmount = null, show
   else {
     // A request the server did not turn into an approval is not left behind on the device.
     if (fresh) fresh.serviceScopeApprovals = (fresh.serviceScopeApprovals || []).filter(a => !(a.requestApproval === true && a.serviceId === key));
+    // Nor the amount sent with it: the previous approved amount comes back (round 9, blocker 5).
+    const sentAmount = fresh?.serviceApprovedAmounts?.[key];
+    if (fresh && sentAmount && sentAmount.scope === expectedScope && !(fresh.serviceScopeApprovals || []).some(a => a.serviceId === key && a.requestApproval !== true && a.scope === expectedScope)) {
+      const rest = { ...fresh.serviceApprovedAmounts };
+      if (amountBefore === undefined) delete rest[key]; else rest[key] = amountBefore;
+      if (Object.keys(rest).length || amountsBefore) fresh.serviceApprovedAmounts = rest; else delete fresh.serviceApprovedAmounts;
+    }
     const freshGroup = fresh ? projectServiceGroups(fresh).find(g => g.id === key) : null;
     const changed = refusal === 'scope_changed' || (!!freshGroup && projectServiceScope(fresh, freshGroup) !== expectedScope);
     projectScopeApprovalResult(oid, key, 'error', !ok

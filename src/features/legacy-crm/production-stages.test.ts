@@ -117,6 +117,7 @@ test('a new service requires recorded client approval before it enters productio
   assert.equal(serviceScopeApproved(next.orders[0],'line:new'),false);
   const approved=structuredClone(next);
   approved.orders[0].serviceScopeApprovals.push({serviceId:'line:new',requestApproval:true,expectedScope:serviceGroupScope(approved.orders[0],'line:new'),note:'Client confirmed by email on October 12'});
+  approved.orders[0].serviceApprovedAmounts={'line:new':{amount:120,scope:serviceGroupScope(approved.orders[0],'line:new'),source:'client_change_order'}};
   assert.equal(prepareServiceScopeApprovals(next,approved,false,['m'],'manager-session'),null);
   assert.equal(serviceScopeApproved(approved.orders[0],'line:new'),true);
   assert.equal(approved.orders[0].serviceScopeApprovals.at(-1).approvedBy,'manager-session');
@@ -328,6 +329,8 @@ function accepted(): Row {
   return acc;
 }
 function request(order: Row, serviceId: string, expectedScope?: string, note='06.12, клиент согласовал по SMS'): Row {
+  // Round 9 (blocker 5): the browser sends the agreed amount of that volume in the same save.
+  if(expectedScope!==undefined) order.serviceApprovedAmounts={...(order.serviceApprovedAmounts||{}),[serviceId]:{amount:expectedScope==='[]'?0:100,scope:expectedScope,source:'client_change_order'}};
   return {serviceId,requestApproval:true,note,...(expectedScope===undefined?{}:{expectedScope})};
 }
 // P0 review #7: the same quick-line rule as the card (projectQuickLineIsActive).

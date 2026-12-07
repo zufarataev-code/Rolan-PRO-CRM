@@ -53,6 +53,12 @@ export function prepareServiceScopeApprovals(current: Row, next: Row, owner: boo
       // newer amount and this volume waits; the client's new confirmation refreshes the record.
       if (baseline.some((item: Row) => item.serviceId === request.serviceId && item.scope === scope)
         && !scopeApprovalStaleBySibling(order, request.serviceId, baseline)) continue;
+      // Round 9 (Codex review 8, blocker 5): a manager's approval comes with the amount the client
+      // agreed to for this very volume, in the same save (protectServiceApprovedAmounts then keeps
+      // it as the first freeze of that volume). Without it (an older tab) the volume is not
+      // approved — a confirmed volume would otherwise be priced at today's rate. The owner's
+      // approval is accepted as before.
+      if (!owner && !approvedAmountFor(order, request.serviceId, scope)) { refusals?.push({ id: String(order.id), serviceId: String(request.serviceId), reason: 'stale_tab' }); continue; }
       const entry = { serviceId:request.serviceId, scope, approvedAt:new Date().toISOString(), approvedBy:actor, note:request.note.trim(), source:'client_change_order' };
       const index = baseline.findIndex((item:Row) => item.serviceId === request.serviceId);
       if(index < 0) baseline.push(entry); else baseline[index]=entry;
@@ -118,6 +124,10 @@ function followDirectionMoves(before: Row, order: Row, baseline: Row[]): void {
   }
 }
 
+function approvedAmountFor(order: Row, serviceId: string, scope: string): boolean {
+  const amounts = order.serviceApprovedAmounts && typeof order.serviceApprovedAmounts === 'object' && !Array.isArray(order.serviceApprovedAmounts) ? order.serviceApprovedAmounts : {};
+  return validApprovedAmount(amounts[serviceId]) && amounts[serviceId].scope === scope;
+}
 const plainObject = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {};
 const validApprovedAmount = (entry: unknown): entry is Row => {
   const value = plainObject(entry);
