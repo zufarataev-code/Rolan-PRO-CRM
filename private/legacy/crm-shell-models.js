@@ -91,6 +91,7 @@ function crmShellCard(o) {
     services: lines.length,
     servicesDone: lines.filter(line => projectServiceProgress(o, line.key).status === 'done').length,
     // Owner, 2026-11-28: the client's tags on every project card.
+    tagIds: (Array.isArray(o.statusTags) ? o.statusTags : []).map(String),
     tags: (Array.isArray(o.statusTags) ? o.statusTags : []).map(id => { let tag = null; try { tag = projectTagInfo(id); } catch (error) { tag = null; } return tag ? { label: String(tag.label || ''), color: String(tag.color || '') } : null; }).filter(Boolean),
   };
 }
@@ -139,7 +140,10 @@ function crmShellProjects(user) {
       sum: items.reduce((sum, order) => sum + (Number(orderKanbanRevenue(order)) || 0), 0),
       hidden: items.length - shown.length, cards: shown.map(crmShellCard) };
   });
-  return { user: crmShellUser(user), columns };
+  // The list sets a client's tags itself, so it gets the shared list of tags (id, name, colour).
+  let tagList = [];
+  try { tagList = projectTagDictionary().map(tag => ({ id: String(tag.id), label: String(tag.label || ''), color: String(tag.color || '') })); } catch (error) { tagList = []; }
+  return { user: crmShellUser(user), columns, tagList };
 }
 
 /** One project: the working card's stages, next step, services and the tour data. */

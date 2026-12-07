@@ -34,6 +34,34 @@ export async function saveWorkingFrame(frame: HTMLIFrameElement | null) {
   return true;
 }
 
+/** The one working CRM that lives in the frame for the whole visit (see WorkingSections). */
+let sharedFrame: HTMLIFrameElement | null = null;
+
+/**
+ * Runs an action in the working CRM that is already open behind the new screens, without showing it:
+ * waits until it has started and `ready` says the record is there, runs `action`, and confirms the save
+ * with the server. Returns null when the working CRM did not start in time.
+ */
+export async function runInWorkingCrm<W extends object, R>(ready: (win: Window & W) => boolean, action: (win: Window & W) => R, waitMs = 30000): Promise<R | null> {
+  const until = Date.now() + waitMs;
+  for (;;) {
+    const win = workingWindow(sharedFrame) as (Window & W) | null;
+    let ok = false;
+    try {
+      ok = Boolean(win && ready(win));
+    } catch {
+      ok = false;
+    }
+    if (win && ok) {
+      const result = action(win);
+      if (!(await saveWorkingFrame(sharedFrame))) return null;
+      return result;
+    }
+    if (Date.now() > until) return null;
+    await new Promise((resolve) => window.setTimeout(resolve, 400));
+  }
+}
+
 /**
  * A screen of the working CRM shown inside the new frame. The working CRM
  * hides its own menu and phone dock there (src/features/legacy-crm/embed-frame.ts),
@@ -54,6 +82,10 @@ export function WorkingFrame({ src, title, className, ref, onLoad }: { src: stri
  */
 export function WorkingSections({ src, title, visible }: { src: string | null; title: string; visible: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const setFrame = useCallback((node: HTMLIFrameElement | null) => {
+    frame.current = node;
+    sharedFrame = node;
+  }, []);
   const [first, setFirst] = useState<string | null>(src);
   const wanted = useRef<string | null>(null);
   if (src && !first) setFirst(src);
@@ -91,7 +123,7 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
   if (!first) return null;
   return (
     <div className={cn("fixed inset-x-0 top-14 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 lg:top-0 lg:bottom-0 lg:left-64", !visible && "hidden")}>
-      <WorkingFrame ref={frame} src={first} title={title} onLoad={show} />
+      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={show} />
     </div>
   );
 }
