@@ -1,36 +1,9 @@
-import { directionMoveAllowed, projectDirectionMoves, renameProjectDirections, serviceGroupIds, serviceGroupScope } from './service-solutions';
+import { directionMoveAllowed, projectDirectionMoves, quickLineIsActive, renameProjectDirections, scopeApprovalServiceIds, serviceGroupScope } from './service-solutions';
 type Row = Record<string, any>;
 const rows = (value: unknown): Row[] => Array.isArray(value) ? value : [];
-/**
- * P0 review #7 (2026-12-06): a quick line is a service of the project by the same rule as
- * the CRM card (projectQuickLineIsActive): in a mixed project a quick line of a direction
- * no window carries stays active. Used for the client's scope approvals only.
- */
-export function quickLineIsActive(order: Row, line: Row): boolean {
-  if (line?.quickProjectLine !== true) return false;
-  if (order.quickEntry || order.quickProjectImportedCompleted) return true;
-  const key = line.offeringId || line.serviceType || '';
-  const modes = order.offeringMeasurementModes && typeof order.offeringMeasurementModes === 'object' ? order.offeringMeasurementModes : {};
-  const explicit = modes[key] || line.measurementMode || '';
-  if (explicit === 'detailed') return false;
-  const windows = rows(order.measurements?.rooms).flatMap(room => rows(room?.windows));
-  const measuredSameService = windows.some(win => line.offeringId
-    ? win.offeringId === line.offeringId
-    : (win.measureScope || order.serviceType) === line.serviceType);
-  if (measuredSameService) return false;
-  if (explicit === 'quick') return true;
-  return windows.length === 0;
-}
-/** The services the client approves (projectServiceGroups): window groups, other lines, active quick lines. */
-export function scopeApprovalServiceIds(order: Row): string[] {
-  const ids = serviceGroupIds(order).filter(id => {
-    if (!id.startsWith('line:')) return true;
-    const line = rows(order.extraServices).find(item => `line:${item.id}` === id);
-    return !line || line.quickProjectLine !== true || quickLineIsActive(order, line);
-  });
-  for (const line of rows(order.extraServices)) if (quickLineIsActive(order, line)) ids.push(`line:${line.id}`);
-  return [...new Set(ids)];
-}
+// P0 review #7: the quick-line rule lives in service-solutions (also used by its
+// serviceProgress filter, round 4); re-exported here for the approval callers.
+export { quickLineIsActive, scopeApprovalServiceIds };
 const approvedStatuses = ['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'];
 export function serviceScopeApproved(order: Row, id: string): boolean {
   if (!Array.isArray(order.serviceScopeApprovals)) return approvedStatuses.includes(order.status);

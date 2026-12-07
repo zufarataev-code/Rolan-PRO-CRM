@@ -314,6 +314,47 @@ test('/pay waiting for /approve is not sent when the KP version or the deposit c
   assert.deepEqual(ctx.calls, ['POST approve', 'POST pay']);
 });
 
+// P0 review #4, round 4: a sync replaces the project object while /approve runs — the check
+// reads the CURRENT object from the live state (getOrder by id), not the captured one.
+test('/pay waiting for /approve re-reads the project from the live state when its object was replaced', async () => {
+  for (const change of ['deposit', 'linked']) {
+    const approve = deferred();
+    const ctx = kpWorld({ replies: { approve: [approve.promise] } });
+    const urls: string[] = [];
+    const baseFetch = ctx.fetch;
+    ctx.fetch = (url: string, init: any) => { urls.push(url); return baseFetch(url, init); };
+    vm.runInContext('premiumMarkLatestProposalAccepted(order)', ctx);
+    ctx.order.depositReceived = true;
+    ctx.order.kpOnline.proposalId = 'p1';
+    const pay = vm.runInContext('syncServerDepositPaid(order)', ctx);
+    await flush();
+    // The captured object keeps d1/p1; the live state now holds a new object for the project.
+    const replaced: any = structuredClone({ ...ctx.order, kpOnline: change === 'deposit'
+      ? { depositId: 'd2', depositStatus: 'pending', proposalId: 'p1' }
+      : { depositId: 'd1', depositStatus: 'pending', proposalId: 'p2' } });
+    ctx.getOrder = () => replaced;
+    approve.resolve({ status: 200, body: { data: { proposal: { status: 'approved' } } } });
+    const result = await pay; await flush();
+    assert.equal(result.code, 'proposal_superseded', change);
+    assert.equal(urls.some(url => url.includes('/deposits/d1/pay')), false, `${change}: no /pay for the old deposit`);
+    assert.equal(replaced.kpDepositSync?.code, 'proposal_superseded', `${change}: the reason is shown on the current project object`);
+    assert.notEqual(replaced.kpOnline.depositStatus, 'paid', change);
+  }
+  // The same project object replaced by an identical copy: /pay goes, and «paid» lands on the live copy.
+  const approve = deferred();
+  const ctx = kpWorld({ replies: { approve: [approve.promise] } });
+  vm.runInContext('premiumMarkLatestProposalAccepted(order)', ctx);
+  ctx.order.depositReceived = true;
+  const pay = vm.runInContext('syncServerDepositPaid(order)', ctx);
+  await flush();
+  const copy: any = structuredClone(ctx.order);
+  ctx.getOrder = () => copy;
+  approve.resolve({ status: 200, body: { data: { proposal: { status: 'approved' } } } });
+  assert.equal((await pay).ok, true);
+  assert.deepEqual(ctx.calls, ['POST approve', 'POST pay']);
+  assert.equal(copy.kpOnline.depositStatus, 'paid');
+});
+
 test('a deposit the server linked to an older KP version is not sent to /pay', async () => {
   const ctx = kpWorld();
   ctx.order.depositReceived = true;

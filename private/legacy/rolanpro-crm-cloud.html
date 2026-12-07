@@ -19086,14 +19086,20 @@ async function syncServerDepositPaid(o) {
   const current = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
   if (o.kpOnline.proposalId && current?.canonicalProposalId && o.kpOnline.proposalId !== current.canonicalProposalId) return { ok: false, code: 'proposal_superseded' };
   if (kpDepositSyncInFlight.has(depositId)) return kpDepositSyncInFlight.get(depositId);
+  // P0 review #4 (round 4): a sync or a reload may replace the project object while a request
+  // is running, so after every await the project is looked up again by its id in the live
+  // state; the checks and the writes go to that object, never to the one captured at the call.
+  const orderId = o.id;
+  const liveOrder = () => (typeof getOrder === 'function' ? getOrder(orderId) : o) || null;
   const run = (async () => {
     // A «КП принято» sent a moment ago is answered first: /approve, then /pay.
     const prop = current;
     const approving = prop?.canonicalProposalId ? premiumApproveInFlight.get(prop.canonicalProposalId) : null;
     if (approving) {
       const approval = await approving;
+      const live = liveOrder();
       if (!approval?.ok) {
-        o.kpDepositSync = { status: 'failed', depositId, code: 'proposal_not_approved', message: 'Сервер не подтвердил согласие по КП', at: new Date().toISOString() };
+        if (live) live.kpDepositSync = { status: 'failed', depositId, code: 'proposal_not_approved', message: 'Сервер не подтвердил согласие по КП', at: new Date().toISOString() };
         save();
         if (typeof cloudStatus === 'function') cloudStatus('Поступление записано, но аванс в КП ещё не подтверждён', 'red');
         if (typeof render === 'function') render();
@@ -19101,10 +19107,12 @@ async function syncServerDepositPaid(o) {
       }
       // P0 review #4 (round 3): while /approve was running the project may have got a newer
       // KP version or another deposit. Nothing is paid then; the card shows why.
-      const now = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
-      if (now?.canonicalProposalId !== prop.canonicalProposalId || o.kpOnline?.depositId !== depositId
-        || (o.kpOnline?.proposalId && o.kpOnline.proposalId !== prop.canonicalProposalId)) {
-        o.kpDepositSync = { status: 'failed', depositId, code: 'proposal_superseded', message: 'Это не текущая версия КП: у проекта есть более новое КП. Откройте актуальную версию.', at: new Date().toISOString() };
+      const now = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(orderId) : null;
+      if (!live || now?.canonicalProposalId !== prop.canonicalProposalId || live.kpOnline?.depositId !== depositId
+        || live.kpOnline?.depositStatus === 'paid'
+        || (live.kpOnline?.proposalId && live.kpOnline.proposalId !== prop.canonicalProposalId)) {
+        if (live?.kpOnline?.depositId === depositId && live.kpOnline.depositStatus === 'paid') return { ok: true };
+        if (live) live.kpDepositSync = { status: 'failed', depositId, code: 'proposal_superseded', message: 'Это не текущая версия КП: у проекта есть более новое КП. Откройте актуальную версию.', at: new Date().toISOString() };
         save();
         if (typeof cloudStatus === 'function') cloudStatus('Версия КП изменилась: аванс по старому КП не отправлен', 'red');
         if (typeof render === 'function') render();
@@ -19124,11 +19132,11 @@ async function syncServerDepositPaid(o) {
     } catch (error) {
       result = { ok: false, code: 'network', message: String(error?.message || '') };
     }
+    const target = liveOrder();
     if (result.ok) {
-      if (o.kpOnline?.depositId === depositId) o.kpOnline.depositStatus = 'paid';
-      delete o.kpDepositSync;
-    } else {
-      o.kpDepositSync = { status: 'failed', depositId, code: result.code, message: result.message || '', at: new Date().toISOString() };
+      if (target?.kpOnline?.depositId === depositId) { target.kpOnline.depositStatus = 'paid'; delete target.kpDepositSync; }
+    } else if (target) {
+      target.kpDepositSync = { status: 'failed', depositId, code: result.code, message: result.message || '', at: new Date().toISOString() };
       if (typeof cloudStatus === 'function') cloudStatus('Поступление записано, но аванс в КП ещё не подтверждён', 'red');
     }
     save();

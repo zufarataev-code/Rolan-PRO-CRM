@@ -181,6 +181,42 @@ test("a refused or unconfirmed save shows «ожидает подтвержде�
   assert.match(ctx.projectEditBanner(order, users[1]), /Запрос отправлен/);
 });
 
+// P0 review #8, round 4: two tabs — the server keeps the first tab's request; the second tab
+// is confirmed only by its own request id, else it shows «уже ушёл» for the kept one.
+test("a second tab is not confirmed by another tab's request: the kept one is shown, the local one dropped", async () => {
+  const ctx = serverSandbox("confirm");
+  const kept = { id: "first-tab", by: "mgr", at: "2026-12-06T10:00:00.000Z", reason: "адрес", status: "pending" };
+  const order: any = { id: "p6", number: "R-6", status: "act_signed" };
+  ctx.orders.push(order);
+  // The server keeps its own request and drops this tab's (one waiting request per manager).
+  ctx.cloudPersistConfirmed = async () => {
+    const saved = JSON.parse(JSON.stringify(ctx.orders));
+    saved[0].editRequests = [kept];
+    ctx.cloudBaseSnapshot = { orders: saved };
+    return true;
+  };
+  await ctx.projectEditRequest("p6");
+  assert.deepEqual(ctx.alerts, ["Запрос уже ушёл владельцу. Изменить проект можно после его разрешения."]);
+  assert.ok(!ctx.alerts.some((m: string) => /^Запрос ушёл владельцу/.test(m)), "this tab's request is not announced as sent");
+  assert.deepEqual([...order.editRequests.map((r: any) => r.id)], ["first-tab"],"the local request is dropped, the server's one shown");
+  assert.equal((order.timeline || []).filter((e: any) => e.key === "edit_requested").length, 0, "the dropped request leaves no timeline line");
+  assert.equal(ctx.db.notifications.length, 0, "the dropped request's owner notice is removed");
+  assert.match(ctx.projectEditBanner(order, users[1]), /Запрос отправлен 2026-12-06T10:00:00.000Z/);
+  // A press with a stale local request while the server holds another: the same answer, local dropped.
+  const ctx2 = serverSandbox("confirm");
+  const order2: any = { id: "p7", status: "act_signed", editRequests: [{ id: "mine", by: "mgr", at: "x", status: "pending" }] };
+  ctx2.orders.push(order2);
+  ctx2.cloudBaseSnapshot = { orders: [{ ...JSON.parse(JSON.stringify(order2)), editRequests: [kept] }] };
+  await ctx2.projectEditRequest("p7");
+  assert.deepEqual(ctx2.alerts, ["Запрос уже ушёл владельцу. Изменить проект можно после его разрешения."]);
+  assert.deepEqual([...order2.editRequests.map((r: any) => r.id)], ["first-tab"]);
+  // The server holds this tab's own request: «Запрос ушёл владельцу».
+  const ctx3 = serverSandbox("confirm");
+  ctx3.orders.push({ id: "p8", status: "act_signed" });
+  await ctx3.projectEditRequest("p8");
+  assert.match(ctx3.alerts[0], /^Запрос ушёл владельцу/);
+});
+
 test("cancelling the confirm on a locked card sends nothing; owner, granted manager and testing mode pass", () => {
   const ctx = serverSandbox("confirm");
   ctx.confirm = () => false;

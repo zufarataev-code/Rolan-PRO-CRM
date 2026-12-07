@@ -105,6 +105,43 @@ export function serviceGroupIds(order: Row): string[] {
   return [...new Set(ids)];
 }
 /**
+ * P0 review #7 (2026-12-06): a quick line is a service of the project by the same rule as
+ * the CRM card (projectQuickLineIsActive): in a mixed project a quick line of a direction
+ * no window carries stays active.
+ */
+export function quickLineIsActive(order: Row, line: Row): boolean {
+  if (line?.quickProjectLine !== true) return false;
+  if (order.quickEntry || order.quickProjectImportedCompleted) return true;
+  const key = line.offeringId || line.serviceType || '';
+  const modes = order.offeringMeasurementModes && typeof order.offeringMeasurementModes === 'object' ? order.offeringMeasurementModes : {};
+  const explicit = modes[key] || line.measurementMode || '';
+  if (explicit === 'detailed') return false;
+  const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
+  const measuredSameService = windows.some(win => line.offeringId
+    ? win.offeringId === line.offeringId
+    : (win.measureScope || order.serviceType) === line.serviceType);
+  if (measuredSameService) return false;
+  if (explicit === 'quick') return true;
+  return windows.length === 0;
+}
+/** The services the client approves (projectServiceGroups): window groups, other lines, active quick lines. */
+export function scopeApprovalServiceIds(order: Row): string[] {
+  const ids = serviceGroupIds(order).filter(id => {
+    if (!id.startsWith('line:')) return true;
+    const line = rows(order.extraServices).find(item => `line:${item.id}` === id);
+    return !line || line.quickProjectLine !== true || quickLineIsActive(order, line);
+  });
+  for (const line of rows(order.extraServices)) if (quickLineIsActive(order, line)) ids.push(`line:${line.id}`);
+  return [...new Set(ids)];
+}
+/**
+ * The services whose progress a project keeps: the older rule (serviceGroupIds) plus the
+ * card's active quick lines (round 4, #7), so an accepted quick-line stage keeps its progress.
+ */
+function progressServiceIds(order: Row): Set<string> {
+  return new Set([...serviceGroupIds(order), ...scopeApprovalServiceIds(order)]);
+}
+/**
  * Per-sq-ft services the project chose that no window carries yet
  * (projectPendingSizedServices): they wait for the measurement. The unit is
  * the one saved when the project chose the service (older choices: sq ft); a
@@ -871,7 +908,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       const open = SCHEDULED_PROJECT_STATUSES.includes(String(order.status))
         || (CLOSED_PROJECT_STATUSES.includes(String(order.status)) && SCHEDULED_PROJECT_STATUSES.includes(String(oldOrder.status)));
       if (!open) return 'Ход работ отмечают после «Монтаж назначен».';
-      const services = new Set(serviceGroupIds(order));
+      const services = progressServiceIds(order);
       const progress: Row = {};
       for (const [id, value] of Object.entries(object(order.serviceProgress))) {
         if (!services.has(id)) continue; // a service that left the project
@@ -888,7 +925,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // The progress of a service that left the project goes with it, whatever
     // else this save changed, so a remeasured service starts afresh.
     if (order.serviceProgress && typeof order.serviceProgress === 'object' && !Array.isArray(order.serviceProgress)) {
-      const services = new Set(serviceGroupIds(order));
+      const services = progressServiceIds(order);
       order.serviceProgress = Object.fromEntries(Object.entries(object(order.serviceProgress)).filter(([id]) => services.has(id)));
     }
     // A plan made at «КП принято» is a draft: the project crew and date (what

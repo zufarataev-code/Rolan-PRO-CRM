@@ -366,9 +366,25 @@ function projectEditPendingRequest(o, userId) {
 
 /** P0 review #8: the server-saved copy (cloudBaseSnapshot) already holds this manager's waiting request. */
 function projectEditRequestOnServer(oid, userId) {
-  if (typeof cloudBaseSnapshot === 'undefined' || !cloudBaseSnapshot) return false;
+  if (typeof cloudBaseSnapshot === 'undefined' || !cloudBaseSnapshot) return null;
   const saved = (cloudBaseSnapshot.orders || []).find(order => order?.id === oid);
-  return !!projectEditPendingRequest(saved, userId);
+  return projectEditPendingRequest(saved, userId);
+}
+
+/**
+ * P0 review #8 (round 4): the server keeps one waiting request per project and manager. When
+ * it kept another tab's request, this tab's request is dropped (with its timeline line and its
+ * owner notice) and the server's request is shown in its place.
+ */
+function projectEditAdoptServerRequest(oid, localId, serverRequest) {
+  const o = getOrder(oid);
+  if (!o || !serverRequest || serverRequest.id === localId) return;
+  const local = (o.editRequests || []).find(r => r?.id === localId);
+  o.editRequests = (o.editRequests || []).filter(r => r?.id !== localId);
+  if (!o.editRequests.some(r => r?.id === serverRequest.id)) o.editRequests.push({ ...serverRequest });
+  if (local) o.timeline = (o.timeline || []).filter(event => !(event?.key === 'edit_requested' && event.by === local.by && event.at === local.at));
+  if (Array.isArray(db.notifications)) db.notifications = db.notifications.filter(notice => notice?.editRequestId !== localId);
+  save();
 }
 
 /** Owner (or a manager with access): leave the overview and open the editable working card. */
@@ -403,10 +419,11 @@ async function projectEditRequest(oid) {
   if (waiting) {
     // P0 review #8: «уже ушёл» only when the server holds it; otherwise the same request
     // (same id) is saved again and the manager sees «ожидает подтверждения».
-    if (projectEditRequestOnServer(oid, u.id)) {
-      if (typeof cloudStatus === 'function') cloudStatus('Запрос уже отправлен владельцу', 'blue');
-      alert('Запрос уже ушёл владельцу. Изменить проект можно после его разрешения.');
-      return;
+    const held = projectEditRequestOnServer(oid, u.id);
+    if (held) {
+      // Round 4: the server may hold another tab's request — that one is shown, this one dropped.
+      if (held.id !== waiting.id) projectEditAdoptServerRequest(oid, waiting.id, held);
+      return projectEditRequestReport('other');
     }
     return projectEditRequestReport(await projectEditRequestConfirmed(oid, waiting.id));
   }
@@ -433,7 +450,10 @@ async function projectEditRequest(oid) {
 }
 
 function projectEditRequestReport(confirmed) {
-  if (confirmed) {
+  if (confirmed === 'other') {
+    if (typeof cloudStatus === 'function') cloudStatus('Запрос уже отправлен владельцу', 'blue');
+    alert('Запрос уже ушёл владельцу. Изменить проект можно после его разрешения.');
+  } else if (confirmed === 'confirmed') {
     if (typeof cloudStatus === 'function') cloudStatus('Запрос отправлен владельцу', 'green');
     alert('Запрос ушёл владельцу. Изменить проект можно после его разрешения.');
   } else {
@@ -443,7 +463,11 @@ function projectEditRequestReport(confirmed) {
   if (typeof render === 'function') render();
 }
 
-/** The saved server copy (cloudBaseSnapshot after a confirmed save) has a waiting request of this manager. */
+/**
+ * After a confirmed save, the server copy (cloudBaseSnapshot): 'confirmed' only when its waiting
+ * request is this tab's request (same id); 'other' when the server kept another request of this
+ * manager (that one is adopted, this one dropped — P0 review #8, round 4); false otherwise.
+ */
 async function projectEditRequestConfirmed(oid, requestId) {
   if (typeof cloudPersistConfirmed !== 'function') return false;
   let ok = false;
@@ -451,7 +475,14 @@ async function projectEditRequestConfirmed(oid, requestId) {
   if (!ok || typeof cloudBaseSnapshot === 'undefined' || !cloudBaseSnapshot) return false;
   const saved = (cloudBaseSnapshot.orders || []).find(order => order?.id === oid);
   const request = (saved?.editRequests || []).find(item => item?.id === requestId);
-  return request?.status === 'pending' || !!projectEditPendingRequest(saved, request?.by || currentUser()?.id);
+  if (request?.status === 'pending') return 'confirmed';
+  const by = (getOrder(oid)?.editRequests || []).find(item => item?.id === requestId)?.by || currentUser()?.id;
+  const kept = projectEditPendingRequest(saved, by);
+  if (kept && kept.id !== requestId) {
+    projectEditAdoptServerRequest(oid, requestId, kept);
+    return 'other';
+  }
+  return false;
 }
 
 function projectEditDecide(oid, requestId, allow) {

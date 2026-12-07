@@ -353,6 +353,16 @@ test('#7 server: an active quick line of a mixed project can be approved; an ina
   // The inactive quick line is still not a service of a stage.
   const wrong=structuredClone(next);wrong.orders[0].productionStages=[{...structuredClone(stage),id:'q2s',serviceId:'line:q2'}];
   assert.match(prepareProductionStages(next,wrong,false,['m'])!,/Укажите услугу/);
+  // Round 4: the serviceProgress filter uses the same rule — a done quick-line stage keeps
+  // its progress through both validators; the inactive quick line is still filtered out.
+  const scheduled=structuredClone(staged);scheduled.orders[0].status='installation_scheduled';
+  const finished=structuredClone(scheduled);finished.orders[0].productionStages[0].status='done';
+  finished.orders[0].serviceProgress={...(finished.orders[0].serviceProgress||{}),'line:q2':{status:'done',doneAt:'2026-12-08T22:00:00Z'}};
+  assert.equal(prepareProductionStages(scheduled,finished,false,['m']),null);
+  assert.equal(finished.orders[0].serviceProgress['line:q1'].status,'done','the stage marks the quick line done');
+  assert.equal(prepareServiceSolutions(scheduled,finished,false,['m']),null);
+  assert.equal(finished.orders[0].serviceProgress['line:q1']?.status,'done','progress of the accepted quick line is kept');
+  assert.equal(finished.orders[0].serviceProgress['line:q2'],undefined,'an inactive quick line is not a service: its progress is dropped');
   // The client card uses the same rule.
   const html=readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8');
   assert.match(html,/\(o\.extraServices \|\| \[\]\)\.filter\(line => !line\.quickProjectLine \|\| projectQuickLineIsActive\(o, line\)\)/);
