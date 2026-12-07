@@ -28,7 +28,7 @@ import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-dir
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
 import { prepareServiceScopeApprovals, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
 import { findRefusedProject, refusalNamingProject } from "@/features/legacy-crm/refused-project";
-import { dedupePendingEditRequests } from "@/features/legacy-crm/project-edit-requests";
+import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy-crm/project-edit-requests";
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
 import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
@@ -336,7 +336,12 @@ export async function PUT(request: NextRequest) {
     nextPayload as Record<string, unknown>,
     new Set(((stagePayload.orders || []) as Record<string, any>[]).map((order) => String(order?.id ?? ""))));
   const actSignatureAttempts = new Set(act_signature_results.filter((result) => result.accepted || result.reason === "already_signed").map((result) => result.id));
-  return apiSuccess({ ...workspace, act_signature_results, service_approval_refusals, production_stage_updates: (stagePayload.orders || [])
+  // P0 review #8 (round 5): the stored edit requests (owner and manager only — field roles do
+  // not make them), so the browser confirms a request from the server's answer.
+  const edit_request_updates = isPrivileged
+    ? editRequestUpdates(body.payload as Record<string, unknown>, nextPayload as Record<string, unknown>)
+    : [];
+  return apiSuccess({ ...workspace, act_signature_results, service_approval_refusals, edit_request_updates, production_stage_updates: (stagePayload.orders || [])
     .filter((order: Record<string, any>) => Array.isArray(order.serviceScopeApprovals) || Array.isArray(order.productionStages) || actSignatureAttempts.has(String(order.id)))
     .map((order: Record<string, any>) => ({ id: order.id,
       productionStages: order.productionStages || (Array.isArray(order.serviceScopeApprovals) ? [] : undefined), serviceScopeApprovals: order.serviceScopeApprovals, status: order.status, installationDoneAt: order.installationDoneAt, serviceProgress: order.serviceProgress, serviceSchedules: order.serviceSchedules, installerIds: order.installerIds, installationAt: order.installationAt, servicesClosedNotice: order.servicesClosedNotice, timeline: order.timeline,

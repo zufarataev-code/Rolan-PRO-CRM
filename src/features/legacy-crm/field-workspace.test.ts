@@ -415,7 +415,7 @@ test("the server answers each signing attempt: accepted, accepted again on retry
 test("the field save returns the explicit act results; the browser applies them to that project and attempt only", () => {
   const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
   assert.match(route, /fieldActSignatureResults\(body\.payload/);
-  assert.match(route, /act_signature_results, service_approval_refusals, production_stage_updates/);
+  assert.match(route, /act_signature_results, service_approval_refusals, edit_request_updates, production_stage_updates/);
   assert.match(route, /delete order\.actSignatureAttempt/);
   assert.match(route, /loadDirectoryMembers\(\(currentWorkspace\.payload as \{ users\?: unknown \}\)\.users \?\? \[\], \{ persist: false \}\)/);
   const stages = readFileSync("private/legacy/production-stages.js", "utf8");

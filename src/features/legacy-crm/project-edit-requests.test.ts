@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { dedupePendingEditRequests } from "./project-edit-requests";
+import { dedupePendingEditRequests, editRequestUpdates } from "./project-edit-requests";
 
 // P0 review #8 (2026-12-06): two tabs asked the owner at the same moment; the merge kept
 // two waiting requests and two owner notices.
@@ -81,4 +81,28 @@ test("a second tab's new request does not replace the saved one; its owner notic
   dedupePendingEditRequests(decided, again);
   assert.deepEqual(again.orders[0].editRequests.map((r: any) => r.id), ["r1", "r3"]);
   assert.deepEqual(again.notifications.map((n: any) => n.id), ["n3"]);
+});
+
+// P0 review #8, round 5: the save answer carries the edit requests the server stored, so the
+// browser confirms a request from them and not from the copy it sent.
+test("the save answer lists the stored edit requests, including a project whose sent request was dropped", () => {
+  const current = { orders: [{ id: "p", editRequests: [{ id: "first", by: "mgr", at: "2026-12-06T10:00:00Z", status: "pending" }] }] };
+  const submitted = {
+    orders: [
+      { id: "p", editRequests: [{ id: "second", by: "mgr", at: "2026-12-06T10:00:05Z", status: "pending" }] },
+      { id: "q" },
+    ],
+  };
+  const next: Record<string, any> = structuredClone(submitted);
+  dedupePendingEditRequests(current, next);
+  const updates = editRequestUpdates(submitted, next);
+  assert.deepEqual(updates.map((u) => u.id), ["p"], "only projects with edit requests");
+  assert.deepEqual(updates[0].editRequests.map((r: any) => r.id), ["first"], "the stored request, not the sent one");
+  // A project whose sent requests were all dropped is still listed, with an empty list.
+  const emptied = editRequestUpdates({ orders: [{ id: "r", editRequests: [{ id: "x", status: "pending" }] }] }, { orders: [{ id: "r", editRequests: [] }] });
+  assert.deepEqual(emptied, [{ id: "r", editRequests: [] }]);
+  // The route returns the list to owner and manager saves.
+  const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
+  assert.match(route, /const edit_request_updates = isPrivileged\s*\? editRequestUpdates\(body\.payload as Record<string, unknown>, nextPayload as Record<string, unknown>\)\s*: \[\];/);
+  assert.match(route, /apiSuccess\(\{ \.\.\.workspace, act_signature_results, service_approval_refusals, edit_request_updates,/);
 });

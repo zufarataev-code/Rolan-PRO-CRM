@@ -63,3 +63,18 @@ export function dedupePendingEditRequests(current: Row, next: Row): void {
     if (missing.length) next.notifications = [...notices, ...structuredClone(missing)];
   }
 }
+
+/**
+ * P0 review #8 (round 5): the edit requests the server actually stored, returned with the
+ * save answer. The browser confirms «Запрос ушёл владельцу» from this list, not from the
+ * copy it sent (the dedupe above may have dropped the sent request and kept another one).
+ * Every project whose sent or stored copy has edit requests is listed, so a dropped request
+ * shows up as missing from the stored list.
+ */
+export function editRequestUpdates(submitted: Row, saved: Row): { id: unknown; editRequests: Row[] }[] {
+  const sentOrders = rows(submitted.orders);
+  return rows(saved.orders)
+    .filter((order) => rows(order.editRequests).length > 0
+      || rows(sentOrders.find((sent) => sent.id === order.id)?.editRequests).length > 0)
+    .map((order) => ({ id: order.id, editRequests: structuredClone(rows(order.editRequests)) }));
+}

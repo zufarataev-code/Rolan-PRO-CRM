@@ -82,7 +82,9 @@ function kpWorld(opts: { canonical?: boolean; replies?: Record<string, Reply[]> 
     fetch: async (url: string, init: any) => {
       const kind = url.endsWith('/approve') ? 'approve' : url.endsWith('/pay') ? 'pay' : url;
       calls.push(`${init?.method || 'GET'} ${kind}`);
-      const reply = (replies[kind] || []).shift() ?? { status: 200, body: kind === 'approve' ? { data: { proposal: { status: 'approved' } } } : { data: { deposit: { deposit_id: 'd1', status: 'paid' } } } };
+      // By default /pay answers for the deposit it was asked about.
+      const asked = decodeURIComponent((url.match(/\/deposits\/([^/]+)\/pay$/) || [])[1] || 'd1');
+      const reply = (replies[kind] || []).shift() ?? { status: 200, body: kind === 'approve' ? { data: { proposal: { status: 'approved' } } } : { data: { deposit: { deposit_id: asked, status: 'paid' } } } };
       if (reply === 'network') throw new Error('offline');
       const { status, body } = await reply;
       return { ok: status >= 200 && status < 300, status, json: async () => body };
@@ -337,8 +339,15 @@ test('/pay waiting for /approve re-reads the project from the live state when it
     const result = await pay; await flush();
     assert.equal(result.code, 'proposal_superseded', change);
     assert.equal(urls.some(url => url.includes('/deposits/d1/pay')), false, `${change}: no /pay for the old deposit`);
-    assert.equal(replaced.kpDepositSync?.code, 'proposal_superseded', `${change}: the reason is shown on the current project object`);
-    assert.notEqual(replaced.kpOnline.depositStatus, 'paid', change);
+    // Round 5: the reason is shown on the current project object only while it still waits for
+    // the same deposit; a new deposit (d2) keeps its own state.
+    if (change === 'linked') assert.equal(replaced.kpDepositSync?.code, 'proposal_superseded', `${change}: the reason is shown on the current project object`);
+    else {
+      assert.equal(replaced.kpDepositSync, undefined, `${change}: the old deposit's answer does not touch the new deposit`);
+      // The confirmed approval then sends the live project's own deposit (round 5 (a)).
+      assert.deepEqual(urls.filter(url => url.endsWith('/pay')), ['/api/v1/deposits/d2/pay']);
+    }
+    if (change === 'linked') assert.notEqual(replaced.kpOnline.depositStatus, 'paid', change);
   }
   // The same project object replaced by an identical copy: /pay goes, and «paid» lands on the live copy.
   const approve = deferred();
@@ -353,6 +362,70 @@ test('/pay waiting for /approve re-reads the project from the live state when it
   assert.equal((await pay).ok, true);
   assert.deepEqual(ctx.calls, ['POST approve', 'POST pay']);
   assert.equal(copy.kpOnline.depositStatus, 'paid');
+});
+
+// P0 review #4, round 5 (a): after a manual /approve the deposit is read from the live project
+// (getOrder by id), never from the object captured when the button was pressed.
+test('manual approval: /pay goes for the deposit of the live project object, not the stale one', async () => {
+  for (const change of ['deposit', 'paid'] as const) {
+    const approve = deferred();
+    const ctx = kpWorld({ replies: { approve: [approve.promise] } });
+    const urls: string[] = [];
+    const baseFetch = ctx.fetch;
+    ctx.fetch = (url: string, init: any) => { urls.push(url); return baseFetch(url, init); };
+    ctx.prop.status = 'Accepted';
+    ctx.order.status = 'proposal_accepted';
+    ctx.order.depositReceived = true;
+    ctx.order.kpOnline.proposalId = 'p1';
+    const run = vm.runInContext("premiumResyncProposalApproval('t')", ctx);
+    await flush();
+    // A sync replaced the project object while /approve was running; the captured one keeps d1.
+    const live: any = structuredClone({ ...ctx.order, kpOnline: change === 'deposit'
+      ? { depositId: 'd2', depositStatus: 'pending', proposalId: 'p1' }
+      : { depositId: 'd1', depositStatus: 'paid', proposalId: 'p1' } });
+    ctx.getOrder = () => live;
+    approve.resolve({ status: 200, body: { data: { proposal: { status: 'approved' } } } });
+    const result = await run; await flush();
+    assert.equal(result.ok, true, change);
+    assert.equal(urls.some(url => url.includes('/deposits/d1/pay')), false, `${change}: no /pay for the stale deposit`);
+    if (change === 'deposit') assert.deepEqual(urls.filter(url => url.endsWith('/pay')), ['/api/v1/deposits/d2/pay'], 'the live deposit is sent');
+    else assert.deepEqual(urls.filter(url => url.endsWith('/pay')), [], 'a deposit already paid on the live object is not resent');
+    assert.equal(ctx.order.kpOnline.depositStatus, 'pending', `${change}: the stale object is not written`);
+  }
+});
+
+// P0 review #4, round 5 (b): a late /pay refusal for an older deposit (or an older KP version)
+// does not overwrite the state of the project's current deposit.
+test('a late /pay refusal for an old deposit or KP version leaves the current deposit state alone', async () => {
+  for (const change of ['deposit', 'version', 'paid', 'same'] as const) {
+    const pay = deferred();
+    const ctx = kpWorld({ replies: { pay: [pay.promise] } });
+    ctx.prop.status = 'Accepted';
+    ctx.order.status = 'proposal_accepted';
+    ctx.order.depositReceived = true;
+    ctx.order.kpOnline.proposalId = 'p1';
+    const run = vm.runInContext('syncServerDepositPaid(order)', ctx);
+    await flush();
+    assert.deepEqual(ctx.calls, ['POST pay']);
+    const currentSync = { status: 'pending', depositId: 'd2', marker: 'current' };
+    if (change === 'deposit') { ctx.order.kpOnline = { depositId: 'd2', depositStatus: 'pending', proposalId: 'p2' }; ctx.order.kpDepositSync = currentSync; }
+    if (change === 'version') {
+      ctx.order.kpOnline.proposalId = 'p2';
+      ctx.getPremiumProposalByOrder = () => ({ orderId: 'o', canonicalProposalId: 'p2', version: 2 });
+    }
+    if (change === 'paid') ctx.order.kpOnline.depositStatus = 'paid';
+    pay.resolve({ status: 409, body: { errors: [{ code: 'proposal_not_approved' }] } });
+    const result = await run; await flush();
+    assert.equal(result.ok, false, change);
+    if (change === 'deposit') {
+      assert.equal(ctx.order.kpDepositSync, currentSync, 'the current deposit state is kept');
+      assert.deepEqual(ctx.order.kpOnline, { depositId: 'd2', depositStatus: 'pending', proposalId: 'p2' });
+    } else if (change === 'same') {
+      assert.equal(ctx.order.kpDepositSync.code, 'proposal_not_approved', 'the same deposit and version: the refusal is shown');
+    } else {
+      assert.equal(ctx.order.kpDepositSync, undefined, `${change}: the old answer is not written`);
+    }
+  }
 });
 
 test('a deposit the server linked to an older KP version is not sent to /pay', async () => {

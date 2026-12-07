@@ -464,17 +464,19 @@ function projectEditRequestReport(confirmed) {
 }
 
 /**
- * After a confirmed save, the server copy (cloudBaseSnapshot): 'confirmed' only when its waiting
- * request is this tab's request (same id); 'other' when the server kept another request of this
- * manager (that one is adopted, this one dropped — P0 review #8, round 4); false otherwise.
+ * After a confirmed save, the edit requests the server stored, from its save answer
+ * (cloudServerEditRequests — P0 review #8, round 5; never the copy this tab sent): 'confirmed'
+ * only when its waiting request is this tab's request (same id); 'other' when the server kept
+ * another request of this manager (that one is adopted, this one dropped — round 4); false
+ * otherwise, also when the answer has no list (the request is not taken as saved).
  */
 async function projectEditRequestConfirmed(oid, requestId) {
   if (typeof cloudPersistConfirmed !== 'function') return false;
   let ok = false;
   try { ok = await cloudPersistConfirmed(); } catch (_) { ok = false; }
-  if (!ok || typeof cloudBaseSnapshot === 'undefined' || !cloudBaseSnapshot) return false;
-  const saved = (cloudBaseSnapshot.orders || []).find(order => order?.id === oid);
-  const request = (saved?.editRequests || []).find(item => item?.id === requestId);
+  if (!ok || typeof cloudServerEditRequests === 'undefined' || typeof cloudServerEditRequests?.get !== 'function') return false;
+  const saved = { id: oid, editRequests: cloudServerEditRequests.get(oid) || [] };
+  const request = saved.editRequests.find(item => item?.id === requestId);
   if (request?.status === 'pending') return 'confirmed';
   const by = (getOrder(oid)?.editRequests || []).find(item => item?.id === requestId)?.by || currentUser()?.id;
   const kept = projectEditPendingRequest(saved, by);

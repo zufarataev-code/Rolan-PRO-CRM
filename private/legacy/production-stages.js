@@ -1104,6 +1104,17 @@ async function cloudPersist(options = {}) {
           }
         }
       }
+      // P0 review #8 (round 5): the edit requests the server stored (its dedupe may keep another
+      // tab's request). The server-saved copy takes them, and a request is confirmed from this
+      // answer only (cloudServerEditRequests), never from the copy this tab sent.
+      const editRequestUpdates = Array.isArray(result.data.edit_request_updates) ? result.data.edit_request_updates : null;
+      for (const update of editRequestUpdates || []) {
+        const saved = snapshot.orders?.find(o=>o.id===update.id);
+        if (saved) saved.editRequests = cloneCloudWorkspaceValue(update.editRequests || []);
+      }
+      cloudServerEditRequests = editRequestUpdates
+        ? new Map(editRequestUpdates.map(update => [update.id, cloneCloudWorkspaceValue(update.editRequests || [])]))
+        : null;
       if (projectClaimServiceFollowUps()) cloudSaveQueued = true;
       cloudRevision = result.data.revision;
       cloudBaseSnapshot = cloneCloudWorkspaceValue(snapshot);

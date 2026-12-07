@@ -109,15 +109,22 @@ test("every mutating handler of a locked project is guarded", () => {
 
 // P0, 2026-12-06 (#6): after the act the card is locked; the manager's «Отметить оплату»
 // sent the request with only a corner badge that «Сохранено» overwrote at once.
+// What cloudPersist keeps from the server's save answer (edit_request_updates) — round 5.
+function serverAnswer(ctx: any, orders: any[]) {
+  ctx.cloudBaseSnapshot = { orders };
+  ctx.cloudServerEditRequests = new Map(orders.map((order: any) => [order.id, order.editRequests || []]));
+}
+
 function serverSandbox(mode: "confirm" | "refuse" | "offline") {
   const ctx = sandbox(users, "mgr");
   ctx.cloudBaseSnapshot = null;
+  ctx.cloudServerEditRequests = null;
   ctx.cloudPersistConfirmed = async () => {
     if (mode === "offline") return false;
     const saved = JSON.parse(JSON.stringify(ctx.orders));
     // A refused project is set aside: the server copy has no new request.
     if (mode === "refuse") saved.forEach((order: any) => { order.editRequests = (order.editRequests || []).filter((r: any) => r.status !== "pending"); });
-    ctx.cloudBaseSnapshot = { orders: saved };
+    serverAnswer(ctx, saved);
     return true;
   };
   return ctx;
@@ -173,7 +180,7 @@ test("a refused or unconfirmed save shows «ожидает подтвержде�
   const order: any = { id: "p5", status: "act_signed" };
   ctx.orders.push(order);
   await ctx.projectEditRequest("p5");
-  ctx.cloudPersistConfirmed = async () => { ctx.cloudBaseSnapshot = { orders: JSON.parse(JSON.stringify(ctx.orders)) }; return true; };
+  ctx.cloudPersistConfirmed = async () => { serverAnswer(ctx, JSON.parse(JSON.stringify(ctx.orders))); return true; };
   await ctx.projectEditRequest("p5");
   assert.match(ctx.alerts.at(-1), /^Запрос ушёл владельцу/);
   assert.equal(order.editRequests.length, 1);
@@ -192,7 +199,7 @@ test("a second tab is not confirmed by another tab's request: the kept one is sh
   ctx.cloudPersistConfirmed = async () => {
     const saved = JSON.parse(JSON.stringify(ctx.orders));
     saved[0].editRequests = [kept];
-    ctx.cloudBaseSnapshot = { orders: saved };
+    serverAnswer(ctx, saved);
     return true;
   };
   await ctx.projectEditRequest("p6");
@@ -215,6 +222,44 @@ test("a second tab is not confirmed by another tab's request: the kept one is sh
   ctx3.orders.push({ id: "p8", status: "act_signed" });
   await ctx3.projectEditRequest("p8");
   assert.match(ctx3.alerts[0], /^Запрос ушёл владельцу/);
+});
+
+// P0 review #8, round 5: the confirmation reads the requests the SERVER stored (its save
+// answer), never the snapshot this tab sent — that snapshot still carries the dropped request.
+test("the request is confirmed from the server's save answer, not from the submitted snapshot", async () => {
+  const kept = { id: "first-tab", by: "mgr", at: "2026-12-06T10:00:00.000Z", reason: "адрес", status: "pending" };
+  const ctx = serverSandbox("confirm");
+  const order: any = { id: "p9", number: "R-9", status: "act_signed" };
+  ctx.orders.push(order);
+  ctx.cloudPersistConfirmed = async () => {
+    // The submitted snapshot (what cloudBaseSnapshot used to hold) has this tab's request…
+    ctx.cloudBaseSnapshot = { orders: JSON.parse(JSON.stringify(ctx.orders)) };
+    // …while the server answered that it stored the other tab's request.
+    ctx.cloudServerEditRequests = new Map([["p9", [kept]]]);
+    return true;
+  };
+  await ctx.projectEditRequest("p9");
+  assert.deepEqual(ctx.alerts, ["Запрос уже ушёл владельцу. Изменить проект можно после его разрешения."]);
+  assert.deepEqual([...order.editRequests.map((r: any) => r.id)], ["first-tab"]);
+  // A save answer without the list (no server data) is not taken as confirmation.
+  const ctx2 = serverSandbox("confirm");
+  ctx2.orders.push({ id: "p10", status: "act_signed" });
+  ctx2.cloudPersistConfirmed = async () => {
+    ctx2.cloudBaseSnapshot = { orders: JSON.parse(JSON.stringify(ctx2.orders)) };
+    ctx2.cloudServerEditRequests = null;
+    return true;
+  };
+  await ctx2.projectEditRequest("p10");
+  assert.match(ctx2.alerts[0], /^Запрос ожидает подтверждения/);
+  // cloudPersist keeps the server's list and puts it into the server-saved copy.
+  const stages = readFileSync(join(process.cwd(), "private/legacy/production-stages.js"), "utf8");
+  const persist = stages.slice(stages.indexOf("async function cloudPersist("), stages.indexOf("\n}\n", stages.indexOf("async function cloudPersist(")));
+  assert.match(persist, /const editRequestUpdates = Array\.isArray\(result\.data\.edit_request_updates\) \? result\.data\.edit_request_updates : null;/);
+  assert.match(persist, /if \(saved\) saved\.editRequests = cloneCloudWorkspaceValue\(update\.editRequests \|\| \[\]\);/);
+  assert.match(persist, /cloudServerEditRequests = editRequestUpdates\s*\? new Map/);
+  assert.ok(persist.indexOf("cloudServerEditRequests = editRequestUpdates") < persist.indexOf("cloudBaseSnapshot = cloneCloudWorkspaceValue(snapshot);"));
+  assert.match(html, /^let cloudServerEditRequests = null;$/m);
+  assert.match(cabinet, /cloudServerEditRequests\.get\(oid\)/);
 });
 
 test("cancelling the confirm on a locked card sends nothing; owner, granted manager and testing mode pass", () => {

@@ -9000,6 +9000,8 @@ let cloudSaveQueued = false;
 let cloudRetryTimer = null;
 let cloudRetryAttempt = 0;
 let cloudBaseSnapshot = null;
+// P0 review #8 (round 5): orderId → editRequests from the last confirmed save's server answer.
+let cloudServerEditRequests = null;
 let cloudAllowedLegacyIds = [];
 let cloudCurrentUser = null;
 let canonicalConsultations = [];
@@ -19091,6 +19093,17 @@ async function syncServerDepositPaid(o) {
   // state; the checks and the writes go to that object, never to the one captured at the call.
   const orderId = o.id;
   const liveOrder = () => (typeof getOrder === 'function' ? getOrder(orderId) : o) || null;
+  // P0 review #4 (round 5): a late answer for an older deposit must not overwrite the state of
+  // the project's current deposit. A refusal is written only while the live project still waits
+  // for this same deposit (same id, not paid) — for a /pay refusal also on the same KP version.
+  const pinnedProposalId = o.kpOnline.proposalId || '';
+  const pinnedCanonicalId = current?.canonicalProposalId || '';
+  const waitsForThisDeposit = (live) => !!live && live.kpOnline?.depositId === depositId && live.kpOnline.depositStatus !== 'paid';
+  const sameDepositAndVersion = (live) => {
+    if (!waitsForThisDeposit(live) || (live.kpOnline.proposalId || '') !== pinnedProposalId) return false;
+    if (!pinnedCanonicalId || typeof getPremiumProposalByOrder !== 'function') return true;
+    return getPremiumProposalByOrder(orderId)?.canonicalProposalId === pinnedCanonicalId;
+  };
   const run = (async () => {
     // A «КП принято» sent a moment ago is answered first: /approve, then /pay.
     const prop = current;
@@ -19099,7 +19112,7 @@ async function syncServerDepositPaid(o) {
       const approval = await approving;
       const live = liveOrder();
       if (!approval?.ok) {
-        if (live) live.kpDepositSync = { status: 'failed', depositId, code: 'proposal_not_approved', message: 'Сервер не подтвердил согласие по КП', at: new Date().toISOString() };
+        if (waitsForThisDeposit(live)) live.kpDepositSync = { status: 'failed', depositId, code: 'proposal_not_approved', message: 'Сервер не подтвердил согласие по КП', at: new Date().toISOString() };
         save();
         if (typeof cloudStatus === 'function') cloudStatus('Поступление записано, но аванс в КП ещё не подтверждён', 'red');
         if (typeof render === 'function') render();
@@ -19112,7 +19125,7 @@ async function syncServerDepositPaid(o) {
         || live.kpOnline?.depositStatus === 'paid'
         || (live.kpOnline?.proposalId && live.kpOnline.proposalId !== prop.canonicalProposalId)) {
         if (live?.kpOnline?.depositId === depositId && live.kpOnline.depositStatus === 'paid') return { ok: true };
-        if (live) live.kpDepositSync = { status: 'failed', depositId, code: 'proposal_superseded', message: 'Это не текущая версия КП: у проекта есть более новое КП. Откройте актуальную версию.', at: new Date().toISOString() };
+        if (waitsForThisDeposit(live)) live.kpDepositSync = { status: 'failed', depositId, code: 'proposal_superseded', message: 'Это не текущая версия КП: у проекта есть более новое КП. Откройте актуальную версию.', at: new Date().toISOString() };
         save();
         if (typeof cloudStatus === 'function') cloudStatus('Версия КП изменилась: аванс по старому КП не отправлен', 'red');
         if (typeof render === 'function') render();
@@ -19135,7 +19148,7 @@ async function syncServerDepositPaid(o) {
     const target = liveOrder();
     if (result.ok) {
       if (target?.kpOnline?.depositId === depositId) { target.kpOnline.depositStatus = 'paid'; delete target.kpDepositSync; }
-    } else if (target) {
+    } else if (sameDepositAndVersion(target)) {
       target.kpDepositSync = { status: 'failed', depositId, code: result.code, message: result.message || '', at: new Date().toISOString() };
       if (typeof cloudStatus === 'function') cloudStatus('Поступление записано, но аванс в КП ещё не подтверждён', 'red');
     }
@@ -40831,9 +40844,13 @@ async function premiumConfirmManualAcceptance(order, prop, opts = {}) {
     return result;
   }
   let deposit = null;
+  // P0 review #4 (round 5): a sync or a reload may have replaced the project object while
+  // /approve was running. The deposit is read from the live project (looked up again by id),
+  // never from the object captured when the button was pressed.
+  const live = typeof getOrder === 'function' ? getOrder(order?.id) || null : order;
   // Only the deposit the server linked to this KP version (kpOnline.proposalId) is sent.
-  if (order?.depositReceived && order.kpOnline?.depositId && order.kpOnline.depositStatus !== 'paid'
-    && (!order.kpOnline.proposalId || order.kpOnline.proposalId === pinnedId)) deposit = await syncServerDepositPaid(order);
+  if (live?.depositReceived && live.kpOnline?.depositId && live.kpOnline.depositStatus !== 'paid'
+    && (!live.kpOnline.proposalId || live.kpOnline.proposalId === pinnedId)) deposit = await syncServerDepositPaid(live);
   if (opts.explicit) alert(deposit && !deposit.ok
     ? 'Согласие по КП подтверждено сервером, но аванс в КП ещё не подтверждён. Поступление в CRM записано.'
     : 'Согласие по КП подтверждено сервером.');
