@@ -387,3 +387,30 @@ test('round 9 (blocker 2): the signed KP snapshot $280 counts while the calculat
   ctx.projectFreezeApprovedAmount(order, 'line:q1', scope, 480, 'client_change_order', 'Black');
   assert.equal(ctx.orderRevenue(order), 480);
 });
+
+test('round 9 (blocker 3): an older project deletes its only approved quick line $300 — not $0, the removal button stays', () => {
+  const line: Row = { id: 'q1', quickProjectLine: true, measurementMode: 'quick', serviceType: 'solar_film', offeringId: 'black', qty: 30, unit: 'sqft', unitPrice: 10, price: 300, pricingMode: 'unit' };
+  const order: Row = { id: 'o', status: 'installation_scheduled', serviceType: 'solar_film', paid: 100, measurements: { rooms: [] }, extraServices: [line] };
+  const ctx = loadMoney(order);
+  vm.runInContext(['projectScopePendingLines'].map(name => fn(stages, name)).join('\n'), ctx);
+  ctx.approveAll(); // no frozen amounts: accepted before round 7
+  assert.equal(ctx.orderRevenue(order), 300);
+  order.extraServices = []; // the only line deleted
+  // 1) The directory rate of its service.
+  ctx.serviceOffering = (id: string) => (id === 'black' ? { id, name: 'Black', pricePerSqft: 10 } : null);
+  const priced = ctx.money();
+  assert.deepEqual([priced.revenue, priced.due, priced.invoice], [300, 200, 200], 'not $0');
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.projectScopePendingLines(order).map((item: Row) => [item.key, item.approvedAmount]))), [['line:q1', 300]]);
+  // 2) No directory rate: the price in the last confirmed calculation.
+  ctx.serviceOffering = () => null;
+  order.projectEstimateSnapshot = { lines: [{ key: 'line:q1', quantity: 30, clientPrice: 300 }] };
+  assert.equal(ctx.orderRevenue(order), 300);
+  // 3) Nothing to price it by: the amount is unknown, but the confirmation button stays.
+  delete order.projectEstimateSnapshot;
+  const unknown = ctx.projectScopePendingLines(order);
+  assert.deepEqual(JSON.parse(JSON.stringify(unknown.map((item: Row) => [item.key, item.unpriced]))), [['line:q1', true]]);
+  // The removal confirmed: nothing waits any more.
+  order.serviceScopeApprovals.push({ serviceId: 'line:q1', scope: '[]', source: 'client_change_order' });
+  assert.equal(ctx.projectScopePendingLines(order).length, 0);
+  assert.equal(ctx.orderRevenue(order), 0);
+});

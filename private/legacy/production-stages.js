@@ -207,7 +207,8 @@ function projectScopePendingHtml(o, key, from = '') {
   const removed = !!removedItem;
   // Round 8: a quick line replaced by the windows measured for it is confirmed with their new volume.
   if (removedItem?.replacedBy) return `<div class="p-3" data-scope-pending="${academyEsc(key)}" data-scope-replaced-by="${academyEsc(removedItem.replacedBy)}" style="grid-column:1/-1;color:#92400e">Заменена услугой «${academyEsc(removedItem.replacedByName || '')}». Пока клиент не подтвердил её объём, в итоге остаётся утверждённая сумма.</div>`;
-  const text = removed ? 'Услуга удалена из проекта — удаление ждёт подтверждения клиента' : known ? 'Изменённый объём ждёт подтверждения клиента' : 'Объём услуги ждёт подтверждения клиента';
+  const text = removedItem?.unpriced ? 'Услуга удалена из проекта — удаление ждёт подтверждения клиента. Утверждённую сумму восстановить не удалось: верните строку или подтвердите удаление с клиентом'
+    : removed ? 'Услуга удалена из проекта — удаление ждёт подтверждения клиента' : known ? 'Изменённый объём ждёт подтверждения клиента' : 'Объём услуги ждёт подтверждения клиента';
   const result = projectScopeApprovalResult(o.id, key);
   const tone = result?.status === 'error' ? '#991b1b' : result?.status === 'ok' ? '#166534' : '#92400e';
   // The amount and the new total shown now go with the click (round 7, blocker 2).
@@ -1571,7 +1572,14 @@ function projectLegacyRemovedAmount(o, serviceId, entry) {
       return;
     }
     const line = (o.extraServices || []).find(row => String(row?.id ?? '') === String(item.id ?? ''));
-    if (!line) return;
+    if (!line) {
+      // Round 9 (Codex review 8, blocker 3): the line itself is deleted — its approved quantity
+      // at the service's rate from the directory (today's rate, like a window).
+      const offering = item.offeringId && typeof serviceOffering === 'function' ? serviceOffering(item.offeringId) : null;
+      const rate = Number(offering?.pricePerSqft ?? offering?.price) || 0;
+      if (rate > 0) total += (Number(item.qty) || 0) * rate;
+      return;
+    }
     const price = Number(line.price) || 0;
     const qtyNow = Number(line.qty) || 0;
     const qtyApproved = Number(item.qty) || 0;
@@ -1579,7 +1587,13 @@ function projectLegacyRemovedAmount(o, serviceId, entry) {
     const rate = qtyNow > 0 ? price / qtyNow : Number(line.unitPrice) || 0;
     total += qtyApproved * rate;
   });
-  return Math.round(total * 100) / 100;
+  total = Math.round(total * 100) / 100;
+  if (total > 0) return total;
+  // Round 9 (blocker 3): nothing of it can be priced (a deleted quick line without a directory
+  // rate) — the service's price in the last confirmed calculation (projectEstimateSnapshot).
+  const snap = (Array.isArray(o.projectEstimateSnapshot?.lines) ? o.projectEstimateSnapshot.lines : []).find(row => row?.key === serviceId);
+  const snapPrice = Number(snap?.clientPrice) || 0;
+  return snapPrice > 0 ? Math.round(snapPrice * 100) / 100 : 0;
 }
 /**
  * Round 8 (Codex review 7, blocker 1): a removed service whose work is now another service of
@@ -1624,12 +1638,17 @@ function projectScopeRemovedServices(o) {
       const saved = o.serviceApprovedAmounts?.[serviceId] || {};
       let amount = projectFrozenApprovedAmount(o, serviceId);
       let legacy = false;
+      let unpriced = false;
       if (amount === null) {
         if (closed) return null;
-        amount = projectLegacyRemovedAmount(o, serviceId, projectLatestScopeApproval(o, serviceId));
+        const entry = projectLatestScopeApproval(o, serviceId);
+        amount = projectLegacyRemovedAmount(o, serviceId, entry);
         legacy = true;
+        // Round 9 (blocker 3): an approved volume (not «[]») that cannot be priced still waits for
+        // the client's confirmation of the removal: the row and its button stay (amount unknown).
+        unpriced = !(amount > 0) && typeof entry?.scope === 'string' && entry.scope !== '[]';
       }
-      if (!(amount > 0)) return null;
+      if (!(amount > 0) && !unpriced) return null;
       const replacement = projectScopeReplacement(o, serviceId, groups);
       if (replacement?.superseded) return null;
       const id = serviceId.slice(serviceId.indexOf(':') + 1);
@@ -1637,7 +1656,7 @@ function projectScopeRemovedServices(o) {
         : serviceId.startsWith('direction:') && typeof primaryServiceInfo === 'function' ? primaryServiceInfo(id)?.title
         : (o.extraServices || []).find(line => String(line?.id ?? '') === id)?.label;
       return { key: serviceId, name: saved.name || fallbackName || 'Удалённая услуга', price: 0, approvedAmount: amount, kind: 'removed', removed: true,
-        ...(legacy ? { legacy: true } : {}), ...(replacement ? { replacedBy: replacement.by, replacedByName: replacement.name } : {}) };
+        ...(legacy ? { legacy: true } : {}), ...(unpriced ? { unpriced: true } : {}), ...(replacement ? { replacedBy: replacement.by, replacedByName: replacement.name } : {}) };
     })
     .filter(Boolean);
 }
