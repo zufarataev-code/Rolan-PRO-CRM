@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { ROLE_CODES } from "@/lib/auth/constants";
-import { createFieldWorkspace, mergeFieldWorkspace } from "./field-workspace";
+import { createFieldWorkspace, fieldActSignatureResults, mergeFieldWorkspace } from "./field-workspace";
 
 const workspace = {
   users: [
@@ -234,13 +234,15 @@ function actWorkspace(status = "installation_done") {
     settings: { companyName: "Rolan PRO" },
   } as Record<string, any>;
 }
-function signedSubmission(base: Record<string, any>, roles: string[], ids: string[], overrides: Record<string, unknown> = {}) {
+function signedSubmission(base: Record<string, any>, roles: string[], ids: string[], overrides: Record<string, unknown> = {}, attemptId = "act_attempt_1") {
   const field = createFieldWorkspace(base, roles, ids) as Record<string, any>;
   const order = field.orders.find((item: Record<string, any>) => item.id === "act") || { id: "act" };
   if (!field.orders.includes(order)) field.orders.push(order);
+  // The attempt (review #1) is what the server reads; a forged act, date or status is ignored.
+  order.actSignatureAttempt = { attemptId, name: "Galina", image: PNG, work: ["Black Silver — 120 sq ft"], ...overrides };
   order.status = "act_signed";
   order.actSignedAt = "1999-01-01T00:00:00.000Z";
-  order.actSignature = { name: "Galina", signedAt: "1999-01-01T00:00:00.000Z", collectedBy: "attacker", image: PNG, work: ["Black Silver — 120 sq ft"], ...overrides };
+  order.actSignature = { name: "Forged", signedAt: "1999-01-01T00:00:00.000Z", collectedBy: "attacker", image: PNG };
   order.timeline = [...(order.timeline || []), { at: "1999-01-01T00:00:00.000Z", key: "act_signature", by: "attacker", note: "fake" }, { at: "1999-01-01T00:00:00.000Z", key: "act_signed", by: "attacker" }];
   order.price = 1;
   order.paid = 1000;
@@ -324,11 +326,79 @@ test("only an installer on the saved crew signs, and only after the installation
   }
 });
 
-test("the field save answers with the server's act result; the browser applies it to that project only", () => {
+// P0 review #2: only the employee's own active installer cards, resolved like GET.
+test("a surveyor card on the crew, a switched-off card or a shared legacy id does not sign", () => {
+  const surveyorOnCrew = actWorkspace(); surveyorOnCrew.orders[0].installerIds = ["z1"];
+  const roles = [ROLE_CODES.CONSULTANT, ROLE_CODES.INSTALLER];
+  let order = actOrder(mergeFieldWorkspace(surveyorOnCrew, signedSubmission(surveyorOnCrew, roles, ["z1", "i1"]), roles, ["z1", "i1"]) as Record<string, any>);
+  assert.equal(order.actSignature, undefined, "the employee's surveyor card is not an installer card");
+  assert.equal(order.status, "installation_done");
+
+  const switchedOff = actWorkspace(); switchedOff.users[1].active = false;
+  order = actOrder(mergeFieldWorkspace(switchedOff, signedSubmission(switchedOff, [ROLE_CODES.INSTALLER], ["install"]), [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>);
+  assert.equal(order.actSignature, undefined, "a switched-off installer card");
+
+  // The session still carries a shared legacy id ("install"); the directory resolves this
+  // employee to "other" only (as GET does), so the act is not signed through "install".
+  const shared = actWorkspace();
+  order = actOrder(mergeFieldWorkspace(shared, signedSubmission(shared, [ROLE_CODES.INSTALLER], ["install"]), [ROLE_CODES.INSTALLER], ["install", "other"],
+    { actSignerLegacyIds: ["other"] }) as Record<string, any>);
+  assert.equal(order.actSignature, undefined, "a shared legacy id is not the employee's own card");
+  // The same employee resolved to "install" signs.
+  order = actOrder(mergeFieldWorkspace(shared, signedSubmission(shared, [ROLE_CODES.INSTALLER], ["install"]), [ROLE_CODES.INSTALLER], ["install", "other"],
+    { actSignerLegacyIds: ["install"] }) as Record<string, any>);
+  assert.equal(order.actSignature.collectedBy, "install");
+});
+
+// P0 review #1: the server answers each attempt explicitly, per project and attempt id.
+test("the server answers each signing attempt: accepted, accepted again on retry, or refused with a reason", () => {
+  const base = actWorkspace();
+  const submission = signedSubmission(base, [ROLE_CODES.INSTALLER], ["install"], {}, "act_first");
+  const merged = mergeFieldWorkspace(base, submission, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  assert.equal(actOrder(merged).actSignature.attemptId, "act_first");
+  assert.equal("actSignatureAttempt" in actOrder(merged), false, "the attempt is never stored");
+  const visible = new Set(["act"]);
+  let [result] = fieldActSignatureResults(submission, merged, visible);
+  assert.equal(result.accepted, true);
+  assert.equal(result.attemptId, "act_first");
+  assert.equal((result.actSignature as Record<string, any>).name, "Galina");
+
+  // The answer was lost; the same attempt is sent again: accepted, still one act and one record.
+  const retry = signedSubmission(merged, [ROLE_CODES.INSTALLER], ["install"], {}, "act_first");
+  const again = mergeFieldWorkspace(merged, retry, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  [result] = fieldActSignatureResults(retry, again, visible);
+  assert.equal(result.accepted, true);
+  assert.equal(actEvents(actOrder(again)).length, 1);
+
+  // A second attempt (another tab) is refused: the act is already signed, and it is returned.
+  const second = signedSubmission(merged, [ROLE_CODES.INSTALLER], ["install"], { name: "Other" }, "act_second");
+  [result] = fieldActSignatureResults(second, mergeFieldWorkspace(merged, second, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>, visible);
+  assert.equal(result.accepted, false);
+  assert.equal(result.reason, "already_signed");
+  assert.equal((result.actSignature as Record<string, any>).name, "Galina");
+
+  // Removed from the crew meanwhile: refused, and nothing of the project is returned.
+  const removed = actWorkspace(); removed.orders[0].installerIds = ["other"];
+  const late = signedSubmission(actWorkspace(), [ROLE_CODES.INSTALLER], ["install"], {}, "act_late");
+  [result] = fieldActSignatureResults(late, mergeFieldWorkspace(removed, late, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>, new Set());
+  assert.deepEqual(result, { id: "act", attemptId: "act_late", accepted: false, reason: "not_assigned" });
+
+  const early = actWorkspace("installation_in_progress");
+  const tooEarly = signedSubmission(early, [ROLE_CODES.INSTALLER], ["install"], {}, "act_early");
+  [result] = fieldActSignatureResults(tooEarly, mergeFieldWorkspace(early, tooEarly, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>, visible);
+  assert.equal(result.reason, "not_ready");
+});
+
+test("the field save returns the explicit act results; the browser applies them to that project and attempt only", () => {
   const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
-  assert.match(route, /actSignatureAttempts\.has\(String\(order\.id\)\) \? \{ actSignature: order\.actSignature \?\? null, actSignedAt: order\.actSignedAt \?\? null \}/);
+  assert.match(route, /fieldActSignatureResults\(body\.payload/);
+  assert.match(route, /act_signature_results, service_approval_refusals, production_stage_updates/);
+  assert.match(route, /delete order\.actSignatureAttempt/);
+  assert.match(route, /loadDirectoryMembers\(\(currentWorkspace\.payload as \{ users\?: unknown \}\)\.users \?\? \[\], \{ persist: false \}\)/);
   const stages = readFileSync("private/legacy/production-stages.js", "utf8");
-  assert.match(stages, /if \('actSignature' in update\)/);
+  assert.match(stages, /for \(const answer of result\.data\.act_signature_results \|\| \[\]\)/);
+  assert.match(stages, /if \(target\.actSignatureAttempt\?\.attemptId === answer\.attemptId\) delete target\.actSignatureAttempt;/);
+  assert.doesNotMatch(stages, /if \('actSignature' in update\)/);
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   assert.match(html, /if \(ROLANPRO_CLOUD && !orderUserCanManage\(currentUser\(\)\)\) return confirmFieldActSignature\(oid, name, canvas\);/);
 });

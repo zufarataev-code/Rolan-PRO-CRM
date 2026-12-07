@@ -460,32 +460,95 @@ function validActSignature(value: unknown): { name: string; image: string; work:
   return { name, image, work: work as string[] };
 }
 
+const ACT_ATTEMPT_ID = /^[A-Za-z0-9_-]{6,64}$/;
+
+/** The browser's signing attempt (order.actSignatureAttempt): never stored as the act itself. */
+function actSignatureAttemptId(submitted: unknown): string | null {
+  if (!isObject(submitted) || !isObject(submitted.actSignatureAttempt)) return null;
+  const id = submitted.actSignatureAttempt.attemptId;
+  return typeof id === "string" && ACT_ATTEMPT_ID.test(id) ? id : null;
+}
+
 /**
- * Accepts the act signature only from an installer whose own card is on the saved crew
- * of a project whose installation is done and not signed yet. Returns the signing
- * installer's card id when accepted.
+ * The employee's own active installer cards: the cards the server directory resolves for
+ * this employee (as GET does), whose saved role is «installer» and which are not switched off.
+ * A surveyor card of the same employee, or a shared legacy id, does not sign.
+ */
+function activeInstallerCardIds(payload: JsonObject, signerIds: Set<string>) {
+  const users = Array.isArray(payload.users) ? payload.users : [];
+  return new Set(users
+    .filter((user) => isObject(user) && signerIds.has(String(user.id || "")) && user.role === "installer" && user.active !== false)
+    .map((user) => String((user as JsonObject).id)));
+}
+
+/**
+ * Accepts the act signature only from an installer whose own active installer card is on
+ * the saved crew of a project whose installation is done and not signed yet. Returns the
+ * signing installer's card id when accepted.
  */
 function mergeFieldActSignature(
   currentOrder: JsonObject,
   submitted: JsonObject,
   next: JsonObject,
   roles: readonly string[],
-  identityIds: Set<string>,
+  installerCardIds: Set<string>,
   now: string,
 ): string | null {
   if (!roles.includes(ROLE_CODES.INSTALLER)) return null;
   if (String(currentOrder.status || "") !== "installation_done") return null;
   if (currentOrder.actSignature) return null;
-  if (String(submitted.status || "") !== "act_signed") return null;
+  const attemptId = actSignatureAttemptId(submitted);
+  if (!attemptId) return null;
   const savedCrew = Array.isArray(currentOrder.installerIds) ? currentOrder.installerIds.map(String) : [];
-  const actor = savedCrew.find((id) => identityIds.has(id));
+  const actor = savedCrew.find((id) => installerCardIds.has(id));
   if (!actor) return null;
-  const signature = validActSignature(submitted.actSignature);
+  const signature = validActSignature(submitted.actSignatureAttempt);
   if (!signature) return null;
-  next.actSignature = { ...signature, signedAt: now, collectedBy: actor };
+  next.actSignature = { ...signature, attemptId, signedAt: now, collectedBy: actor };
   next.actSignedAt = now;
   next.status = "act_signed";
   return actor;
+}
+
+export type FieldActSignatureResult = {
+  id: string;
+  attemptId: string;
+  accepted: boolean;
+  reason?: "already_signed" | "not_assigned" | "not_ready" | "refused";
+  actSignature?: unknown;
+  actSignedAt?: unknown;
+  status?: unknown;
+};
+
+/**
+ * P0, 2026-12-06: the server's explicit answer to each signing attempt in a field save,
+ * per project and attempt id. The saved act is returned only for a project the employee
+ * still sees; a retried attempt that the server already took is answered «accepted».
+ */
+export function fieldActSignatureResults(
+  submittedPayload: unknown,
+  savedPayload: JsonObject,
+  visibleOrderIds: Set<string>,
+): FieldActSignatureResult[] {
+  const submittedOrders = isObject(submittedPayload) && Array.isArray(submittedPayload.orders) ? submittedPayload.orders : [];
+  const savedOrders = (Array.isArray(savedPayload.orders) ? savedPayload.orders : []).filter(isObject);
+  const results: FieldActSignatureResult[] = [];
+  for (const submitted of submittedOrders) {
+    const attemptId = actSignatureAttemptId(submitted);
+    if (!attemptId) continue;
+    const id = String((submitted as JsonObject).id || "");
+    const saved = savedOrders.find((order) => String(order.id || "") === id);
+    if (!saved || !visibleOrderIds.has(id)) {
+      results.push({ id, attemptId, accepted: false, reason: "not_assigned" });
+      continue;
+    }
+    const signature = isObject(saved.actSignature) ? saved.actSignature : null;
+    const own = { actSignature: signature ? clone(signature) : null, actSignedAt: saved.actSignedAt ?? null, status: saved.status };
+    if (signature && signature.attemptId === attemptId) results.push({ id, attemptId, accepted: true, ...own });
+    else if (signature) results.push({ id, attemptId, accepted: false, reason: "already_signed", ...own });
+    else results.push({ id, attemptId, accepted: false, reason: String(saved.status || "") === "installation_done" ? "refused" : "not_ready", status: saved.status });
+  }
+  return results;
 }
 
 export function mergeFieldWorkspace(
@@ -493,8 +556,13 @@ export function mergeFieldWorkspace(
   submittedPayload: JsonObject,
   roles: readonly string[],
   legacyUserIds: readonly string[],
+  options: { actSignerLegacyIds?: readonly string[] } = {},
 ) {
   const identityIds = fieldIdentityIds(currentPayload, roles, legacyUserIds);
+  // The act is signed only through the employee's own active installer cards, resolved by
+  // the server directory like GET does (P0 review #2).
+  const installerCardIds = activeInstallerCardIds(currentPayload,
+    fieldIdentityIds(currentPayload, roles, options.actSignerLegacyIds ?? legacyUserIds));
   const currentOrders = (Array.isArray(currentPayload.orders) ? currentPayload.orders : []).filter(isObject);
   const submittedOrders = new Map(
     (Array.isArray(submittedPayload.orders) ? submittedPayload.orders : [])
@@ -591,7 +659,7 @@ export function mergeFieldWorkspace(
     }
     // The installer's act signature: accepted once, stamped here (see mergeFieldActSignature).
     const signedAt = new Date().toISOString();
-    const signer = mergeFieldActSignature(currentOrder, submitted, next, roles, identityIds, signedAt);
+    const signer = mergeFieldActSignature(currentOrder, submitted, next, roles, installerCardIds, signedAt);
     if (signer) {
       const signature = next.actSignature as JsonObject;
       timeline.push({ at: signedAt, key: "act_signature", by: signer, note: `Акт подписан клиентом: ${String(signature.name)}` });

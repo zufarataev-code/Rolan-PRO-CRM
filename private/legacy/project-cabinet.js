@@ -353,8 +353,7 @@ function projectEditBlocked(oid) {
   if (!projectEditLocked(o, u)) return false;
   if (projectEditPendingRequest(o, u.id)) {
     // P0, 2026-12-06: the corner badge alone was overwritten by «Сохранено» at once.
-    if (typeof cloudStatus === 'function') cloudStatus('Проект закрыт — запрос владельцу уже отправлен', 'red');
-    alert('Запрос уже ушёл владельцу. Изменить проект можно после его разрешения.');
+    projectEditRequest(oid);
   } else if (confirm('Проект закрыт. Изменить его можно только с разрешения владельца. Отправить запрос?')) {
     projectEditRequest(oid);
   }
@@ -363,6 +362,13 @@ function projectEditBlocked(oid) {
 
 function projectEditPendingRequest(o, userId) {
   return (o?.editRequests || []).find(r => r.status === 'pending' && (!userId || r.by === userId)) || null;
+}
+
+/** P0 review #8: the server-saved copy (cloudBaseSnapshot) already holds this manager's waiting request. */
+function projectEditRequestOnServer(oid, userId) {
+  if (typeof cloudBaseSnapshot === 'undefined' || !cloudBaseSnapshot) return false;
+  const saved = (cloudBaseSnapshot.orders || []).find(order => order?.id === oid);
+  return !!projectEditPendingRequest(saved, userId);
 }
 
 /** Owner (or a manager with access): leave the overview and open the editable working card. */
@@ -393,10 +399,16 @@ async function projectEditRequest(oid) {
   const o = getOrder(oid);
   const u = currentUser();
   if (!o || !u || u.role !== 'manager') return;
-  if (projectEditPendingRequest(o, u.id)) {
-    if (typeof cloudStatus === 'function') cloudStatus('Запрос уже отправлен владельцу', 'blue');
-    alert('Запрос уже ушёл владельцу. Изменить проект можно после его разрешения.');
-    return;
+  const waiting = projectEditPendingRequest(o, u.id);
+  if (waiting) {
+    // P0 review #8: «уже ушёл» only when the server holds it; otherwise the same request
+    // (same id) is saved again and the manager sees «ожидает подтверждения».
+    if (projectEditRequestOnServer(oid, u.id)) {
+      if (typeof cloudStatus === 'function') cloudStatus('Запрос уже отправлен владельцу', 'blue');
+      alert('Запрос уже ушёл владельцу. Изменить проект можно после его разрешения.');
+      return;
+    }
+    return projectEditRequestReport(await projectEditRequestConfirmed(oid, waiting.id));
   }
   const answer = prompt('Что нужно изменить в проекте? Владелец увидит это в запросе.', '');
   if (answer === null) return; // cancelled: no request
@@ -410,28 +422,36 @@ async function projectEditRequest(oid) {
   (db.users || []).filter(x => x.role === 'owner' && x.active !== false).forEach(owner => {
     pushInAppNotification(owner.id, `✏️ Запрос на редактирование · ${o.number || ''}`,
       `${u.name || 'Менеджер'} просит изменить проект${reason ? ': ' + reason : ''}`, `#/order/${o.id}`);
+    // The server keeps one waiting request per project and manager, and drops the notices of the others.
+    const notice = (db.notifications || [])[(db.notifications || []).length - 1];
+    if (notice && notice.userId === owner.id) notice.editRequestId = requestId;
   });
   save();
   render();
   // P0, 2026-12-06: «Запрос ушёл владельцу» only once the server holds this very request.
-  const confirmed = await projectEditRequestConfirmed(oid, requestId);
+  projectEditRequestReport(await projectEditRequestConfirmed(oid, requestId));
+}
+
+function projectEditRequestReport(confirmed) {
   if (confirmed) {
     if (typeof cloudStatus === 'function') cloudStatus('Запрос отправлен владельцу', 'green');
     alert('Запрос ушёл владельцу. Изменить проект можно после его разрешения.');
   } else {
-    if (typeof cloudStatus === 'function') cloudStatus('Запрос записан на устройстве, сервер его ещё не подтвердил', 'red');
-    alert('Запрос записан на этом устройстве, но сервер его ещё не подтвердил. CRM повторит сохранение; проверьте связь.');
+    if (typeof cloudStatus === 'function') cloudStatus('Запрос ожидает подтверждения сервера', 'red');
+    alert('Запрос ожидает подтверждения: сервер его ещё не сохранил. CRM повторит сохранение; можно нажать «Запросить редактирование» ещё раз — уйдёт тот же запрос.');
   }
+  if (typeof render === 'function') render();
 }
 
-/** The saved server copy (cloudBaseSnapshot after a confirmed save) has this request. */
+/** The saved server copy (cloudBaseSnapshot after a confirmed save) has a waiting request of this manager. */
 async function projectEditRequestConfirmed(oid, requestId) {
   if (typeof cloudPersistConfirmed !== 'function') return false;
   let ok = false;
   try { ok = await cloudPersistConfirmed(); } catch (_) { ok = false; }
   if (!ok || typeof cloudBaseSnapshot === 'undefined' || !cloudBaseSnapshot) return false;
   const saved = (cloudBaseSnapshot.orders || []).find(order => order?.id === oid);
-  return !!(saved?.editRequests || []).some(request => request?.id === requestId && request.status === 'pending');
+  const request = (saved?.editRequests || []).find(item => item?.id === requestId);
+  return request?.status === 'pending' || !!projectEditPendingRequest(saved, request?.by || currentUser()?.id);
 }
 
 function projectEditDecide(oid, requestId, allow) {
@@ -474,7 +494,8 @@ function projectEditBanner(o, u) {
   }
   const pending = projectEditPendingRequest(o, u.id);
   return box(['#cbd5e1', '#f8fafc', '#334155'], `<span style="flex:1;min-width:220px">🔒 Проект закрыт — изменения только с разрешения владельца.</span>
-    ${pending ? `<span class="tag">Запрос отправлен ${fmtDateTime(pending.at)}</span>` : `<button type="button" class="btn-primary text-sm" onclick="projectEditRequest('${oid}')">✏️ Запросить редактирование</button>`}`);
+    ${pending && projectEditRequestOnServer(o.id, u.id) ? `<span class="tag">Запрос отправлен ${fmtDateTime(pending.at)}</span>`
+      : pending ? `<span class="tag">Запрос ожидает подтверждения</span><button type="button" class="btn-ghost text-sm" onclick="projectEditRequest('${oid}')">Отправить ещё раз</button>` : `<button type="button" class="btn-primary text-sm" onclick="projectEditRequest('${oid}')">✏️ Запросить редактирование</button>`}`);
 }
 
 // ---------- Окно «Редактировать проект» (Owner, 2026-11-22 09:45) ----------

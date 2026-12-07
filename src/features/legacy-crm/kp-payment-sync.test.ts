@@ -90,7 +90,7 @@ function kpWorld(opts: { canonical?: boolean; replies?: Record<string, Reply[]> 
   };
   vm.createContext(ctx);
   vm.runInContext('const kpDepositSyncInFlight = new Map(); const premiumApproveInFlight = new Map();'
-    + ['syncServerDepositPaid', 'premiumMarkLatestProposalAccepted', 'premiumApproveCanonicalProposal', 'premiumApprovalErrorText', 'premiumConfirmManualAcceptance', 'premiumResyncProposalApproval', 'premiumKpSyncNoticeHtml'].map(name => fn(html, name)).join(''), ctx);
+    + ['syncServerDepositPaid', 'premiumMarkLatestProposalAccepted', 'premiumIsCurrentProposal', 'premiumApproveCanonicalProposal', 'premiumApprovalErrorText', 'premiumConfirmManualAcceptance', 'premiumResyncProposalApproval', 'premiumKpSyncNoticeHtml'].map(name => fn(html, name)).join(''), ctx);
   return ctx;
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -211,12 +211,95 @@ test('the server approval keeps a signature made at the same moment (AGREEMENT_S
   const service = readFileSync('src/features/proposals/service.ts', 'utf8');
   const approve = service.slice(service.indexOf('export async function approveProposal('), service.indexOf('export async function createDepositForProposal('));
   assert.match(approve, /if \(proposal\.project\?\.project_id \|\| isProposalPublicLocked\(proposal\.status\)\)/);
-  assert.match(approve, /tx\.proposal\.updateMany\(\{[\s\S]*notIn: \[PROPOSAL_STATUSES\.AGREEMENT_SIGNED, PROPOSAL_STATUSES\.APPROVED\][\s\S]*if \(changed\.count !== 1\) return false;/);
+  assert.match(approve, /tx\.proposal\.updateMany\(\{[\s\S]*notIn: \[PROPOSAL_STATUSES\.AGREEMENT_SIGNED, PROPOSAL_STATUSES\.APPROVED\][\s\S]*if \(changed\.count !== 1\) \{/);
   assert.doesNotMatch(approve, /tx\.proposal\.update\(\{/);
+});
+
+// P0 review #6: the client's selection is re-checked inside the same conditional update.
+test('approval re-checks the selection in the same statement; an emptied selection is missing_selection', () => {
+  const service = readFileSync('src/features/proposals/service.ts', 'utf8');
+  const approve = service.slice(service.indexOf('export async function approveProposal('), service.indexOf('export async function createDepositForProposal('));
+  assert.match(approve, /tx\.proposal\.updateMany\(\{\s*where: \{\s*proposal_id: proposalId,\s*status: \{[\s\S]*?\},\s*selected_total_amount: \{ gt: 0 \},\s*\}/);
+  assert.match(approve, /toNumber\(now\.selected_total_amount\) <= 0\s*\? \("missing_selection" as const\)/);
+  assert.match(approve, /if \(outcome === "missing_selection"\) \{\s*return "missing_selection" as const;/);
+});
+
+// P0 review #5: two /pay at once — only the request that moves the deposit writes the events.
+test('/pay moves the deposit to paid conditionally; the second request gets the saved deposit', () => {
+  const service = readFileSync('src/features/proposals/service.ts', 'utf8');
+  const pay = service.slice(service.indexOf('export async function markDepositPaid('));
+  assert.match(pay, /tx\.deposit\.updateMany\(\{\s*where: \{\s*deposit_id: depositId,\s*status: \{ not: DEPOSIT_STATUSES\.PAID \},/);
+  assert.match(pay, /if \(changed\.count !== 1\) return \{ updated, moved: false \};[\s\S]*await onDepositPaid\(tx/);
+  assert.match(pay, /if \(!transition\.moved\) \{\s*return \{\s*deposit: serializeDepositRecord\(paid\),/);
+  assert.doesNotMatch(pay.slice(0, pay.indexOf('logSalesActivity')), /tx\.deposit\.update\(\{/);
+});
+
+// P0 review #4: the manual approval and the deposit belong to the project's current KP version.
+function versionWorld() {
+  const ctx = kpWorld();
+  const newer: any = { token: 't2', orderId: 'o', status: 'Accepted', version: 2, canonicalProposalId: 'p2' };
+  ctx.db.proposals.push(newer);
+  ctx.newer = newer;
+  ctx.getPremiumProposalByOrder = () => newer;
+  return ctx;
+}
+
+test('an older open KP version is not sent to /approve when the newer one is current', async () => {
+  const ctx = versionWorld();
+  vm.runInContext('premiumMarkLatestProposalAccepted(order)', ctx);
+  await flush();
+  assert.deepEqual(ctx.calls, [], 'no /approve for the older version');
+  const result = await vm.runInContext("premiumResyncProposalApproval('t')", ctx);
+  assert.equal(result, null);
+  assert.match(ctx.alerts.join('\n'), /не текущая версия КП/);
+  assert.deepEqual(ctx.calls, []);
+});
+
+test('a newer KP version that appears while /approve runs: its deposit is not sent', async () => {
+  const approve = deferred();
+  const ctx = kpWorld({ replies: { approve: [approve.promise] } });
+  ctx.prop.status = 'Accepted';
+  ctx.order.status = 'proposal_accepted';
+  ctx.order.depositReceived = true;
+  ctx.order.kpOnline.proposalId = 'p1';
+  const run = vm.runInContext("premiumResyncProposalApproval('t')", ctx);
+  await flush();
+  ctx.getPremiumProposalByOrder = () => ({ orderId: 'o', canonicalProposalId: 'p2', version: 2 });
+  approve.resolve({ status: 200, body: { data: { proposal: { status: 'approved' } } } });
+  const result = await run;
+  assert.equal(result.code, 'proposal_superseded');
+  assert.deepEqual(ctx.calls, ['POST approve'], 'no /pay after the pinned version stopped being current');
+});
+
+test('a deposit the server linked to an older KP version is not sent to /pay', async () => {
+  const ctx = kpWorld();
+  ctx.order.depositReceived = true;
+  ctx.order.kpOnline.proposalId = 'p0';
+  const result = await vm.runInContext('syncServerDepositPaid(order)', ctx);
+  assert.equal(result.code, 'proposal_superseded');
+  assert.deepEqual(ctx.calls, []);
+  // Older records without the link keep their previous path.
+  delete ctx.order.kpOnline.proposalId;
+  await vm.runInContext('syncServerDepositPaid(order)', ctx);
+  assert.deepEqual(ctx.calls, ['POST pay']);
+});
+
+test('a late GET answer for an older KP version does not touch the current version', () => {
+  const order: any = { id: 'o', status: 'proposal_accepted', payments: [], timeline: [], kpOnline: { proposalId: 'p2', depositId: 'd2', depositStatus: 'pending' } };
+  const ctx = world(order, { status: 'Accepted', canonicalProposalId: 'p2' });
+  ctx.server = { proposal_id: 'p1', status: 'approved', deposit: { deposit_id: 'd1', amount: 100, status: 'paid' } };
+  assert.equal(vm.runInContext("premiumApplyServerProposalState('o', server, 'p1')", ctx), false);
+  assert.equal(order.kpOnline.depositId, 'd2');
+  assert.equal(order.depositReceived, undefined);
+  // The answer for the current version is applied and remembers which KP the deposit belongs to.
+  ctx.server = { proposal_id: 'p2', status: 'approved', deposit: { deposit_id: 'd2', amount: 100, status: 'pending' } };
+  vm.runInContext("premiumApplyServerProposalState('o', server, 'p2')", ctx);
+  assert.equal(order.kpOnline.proposalId, 'p2');
 });
 
 test('opening the project reads the KP from the server; the deposit step names the client’s choice', () => {
   assert.match(fn(stages, 'projectFeedHtml'), /setTimeout\(\(\) => premiumSyncClientProposal\(o\.id\), 0\);/);
-  assert.match(fn(stages, 'premiumSyncClientProposal'), /\/api\/v1\/proposals\/\$\{encodeURIComponent\(prop\.canonicalProposalId\)\}/);
+  assert.match(fn(stages, 'premiumSyncClientProposal'), /const requestedId = prop\.canonicalProposalId;\n\s*fetch\(`\/api\/v1\/proposals\/\$\{encodeURIComponent\(requestedId\)\}`/);
+  assert.match(fn(stages, 'premiumSyncClientProposal'), /premiumApplyServerProposalState\(oid, server, requestedId\)/);
   assert.match(html, /Клиент подписал КП и выбрал \$\{paymentMethodLabel\(kpOnlinePaymentMethod\(o\.kpOnline\.method\)\)\}/);
 });

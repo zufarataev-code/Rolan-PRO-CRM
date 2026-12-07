@@ -5,7 +5,7 @@ import { prepareProductionStages, mergeFieldProductionStages, stagePayroll, serv
 import { prepareServiceSolutions, projectServicesFinished, serviceSolutionsForViewer, serviceGroupIds, serviceGroupScope } from './service-solutions';
 import { createFieldWorkspace } from './field-workspace';
 import { ROLE_CODES } from '@/lib/auth/constants';
-import { prepareServiceScopeApprovals, serviceScopeApproved } from './service-scope-approvals';
+import { prepareServiceScopeApprovals, scopeApprovalServiceIds, SCOPE_APPROVAL_STALE_TAB, serviceScopeApproved } from './service-scope-approvals';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 type Row = Record<string, any>;
@@ -330,6 +330,26 @@ function accepted(): Row {
 function request(order: Row, serviceId: string, expectedScope?: string, note='06.12, клиент согласовал по SMS'): Row {
   return {serviceId,requestApproval:true,note,...(expectedScope===undefined?{}:{expectedScope})};
 }
+// P0 review #7: the same quick-line rule as the card (projectQuickLineIsActive).
+test('#7 server: an active quick line of a mixed project can be approved; an inactive one is not a service', ()=>{
+  const before=accepted();
+  const o=before.orders[0];
+  o.extraServices=[...(o.extraServices||[]),{id:'q1',quickProjectLine:true,offeringId:'smart',offeringName:'Smart',unit:'sqft',qty:40,price:2400},
+    {id:'q2',quickProjectLine:true,offeringId:'deco',offeringName:'Deco',unit:'sqft',qty:10,price:300}];
+  o.offeringMeasurementModes={smart:'quick'};
+  const ids=scopeApprovalServiceIds(o);
+  assert.ok(ids.includes('line:q1'),'a quick line set to «quick» stays a service next to windows');
+  assert.ok(!ids.includes('line:q2'),'a quick line without the mode is replaced by the windows');
+  assert.ok(ids.includes('offering:film'));
+  const next=structuredClone(before);next.orders[0].serviceScopeApprovals.push(request(next.orders[0],'line:q1',serviceGroupScope(next.orders[0],'line:q1')));
+  assert.equal(prepareServiceScopeApprovals(before,next,false,['m'],'m'),null);
+  assert.equal(serviceScopeApproved(next.orders[0],'line:q1'),true,'the server takes the approval the card offers');
+  const inactive=structuredClone(before);inactive.orders[0].serviceScopeApprovals.push(request(inactive.orders[0],'line:q2',serviceGroupScope(inactive.orders[0],'line:q2')));
+  assert.match(prepareServiceScopeApprovals(before,inactive,false,['m'],'m')!,/Запишите подтверждение/);
+  // The client card uses the same rule.
+  const html=readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8');
+  assert.match(html,/\(o\.extraServices \|\| \[\]\)\.filter\(line => !line\.quickProjectLine \|\| projectQuickLineIsActive\(o, line\)\)/);
+});
 test('#3 server: only the volume the manager saw is approved, once', ()=>{
   const before=accepted();before.orders[0].measurements.rooms[0].windows[0].width=3500;
   assert.equal(serviceScopeApproved(before.orders[0],'offering:film'),false,'a resize after acceptance waits for the client');
@@ -337,14 +357,20 @@ test('#3 server: only the volume the manager saw is approved, once', ()=>{
   const stale=structuredClone(before),seen=serviceGroupScope(stale.orders[0],'offering:film');
   stale.orders[0].measurements.rooms[0].windows[0].height=3600;
   stale.orders[0].serviceScopeApprovals.push(request(stale.orders[0],'offering:film',seen));
-  assert.equal(prepareServiceScopeApprovals(before,stale,false,['m'],'m'),null);
+  // Review #10: the browser is told why, for this project and service («объём изменился»).
+  const refusals:Row[]=[];
+  assert.equal(prepareServiceScopeApprovals(before,stale,false,['m'],'m',refusals as any),null);
+  assert.deepEqual(refusals,[{id:stale.orders[0].id,serviceId:'offering:film',reason:'scope_changed'}]);
   assert.equal(serviceScopeApproved(stale.orders[0],'offering:film'),false);
   assert.equal(stale.orders[0].serviceScopeApprovals.some((a:Row)=>a.requestApproval),false,'the request is not stored');
   assert.equal((stale.orders[0].timeline||[]).length,0);
-  // A request without the expected volume is not an approval either.
+  // A request without the expected volume (an old tab) is not an approval either: the save
+  // of that project is refused with «обновите вкладку» (in testing mode the request is just dropped).
   const blind=structuredClone(before);blind.orders[0].serviceScopeApprovals.push(request(blind.orders[0],'offering:film'));
-  assert.equal(prepareServiceScopeApprovals(before,blind,false,['m'],'m'),null);
+  assert.equal(prepareServiceScopeApprovals(before,blind,false,['m'],'m'),SCOPE_APPROVAL_STALE_TAB);
+  assert.match(SCOPE_APPROVAL_STALE_TAB,/Обновите вкладку/);
   assert.equal(serviceScopeApproved(blind.orders[0],'offering:film'),false);
+  assert.equal(blind.orders[0].serviceScopeApprovals.some((a:Row)=>a.requestApproval),false,'the request is not stored');
   // Another manager cannot approve.
   const foreign=structuredClone(before);foreign.orders[0].serviceScopeApprovals.push(request(foreign.orders[0],'offering:film',serviceGroupScope(foreign.orders[0],'offering:film')));
   assert.match(prepareServiceScopeApprovals(before,foreign,false,['other'],'other')!,/ответственный менеджер/);
@@ -391,7 +417,7 @@ test('#4 server: accepting or confirming the same sizes needs no approval; a rea
   assert.equal(serviceScopeApproved(added.orders[0],'line:extra'),false);
 });
 
-type ScopeServer = 'accept' | 'refuse' | 'offline' | 'resize';
+type ScopeServer = 'accept' | 'refuse' | 'offline' | 'resize' | 'server-changed';
 function scopeWorld(server: ScopeServer = 'accept', role = 'owner') {
   const win1:Row={id:'w1',width:100,height:100,price:750},win2:Row={id:'w2',width:50,height:50,price:400};
   const order:Row={id:'o',number:'R-261206-004',status:'proposal_accepted',managerId:'m',timeline:[],rooms:[win1,win2]};
@@ -415,6 +441,9 @@ function scopeWorld(server: ScopeServer = 'accept', role = 'owner') {
       calls.push('persist');
       if(server==='offline')return false;
       if(server==='resize')win1.height=120; // another browser changed the size meanwhile
+      // Review #10: the server's own copy changed; it answers «scope_changed» for this service
+      // (cloudPersist stores service_approval_refusals), and the device has not merged it yet.
+      if(server==='server-changed'){ctx.state._scopeApprovalRefusals={'o|offering:film':'scope_changed'};order.serviceScopeApprovals=order.serviceScopeApprovals.filter((a:Row)=>a.requestApproval!==true);return true;}
       order.serviceScopeApprovals=(order.serviceScopeApprovals||[]).flatMap((a:Row)=>{
         if(a.requestApproval!==true)return [a];
         const g=groups().find(x=>x.id===a.serviceId);
@@ -461,8 +490,8 @@ test('#3 client: cancel, a bad note, a refusal, a concurrent resize or no connec
     assert.match(bad.alerts[0],/от 3 до 500 символов/);
     assert.equal(bad.calls.length,0);
   }
-  const expected:Record<string,RegExp>={refuse:/Сервер не принял подтверждение/,resize:/Объём услуги изменился/,offline:/нет ответа сервера/};
-  for(const mode of ['refuse','resize','offline'] as ScopeServer[]){
+  const expected:Record<string,RegExp>={refuse:/Сервер не принял подтверждение/,resize:/Объём услуги изменился/,'server-changed':/Объём услуги изменился/,offline:/нет ответа сервера/};
+  for(const mode of ['refuse','resize','server-changed','offline'] as ScopeServer[]){
     const ctx=scopeWorld(mode);ctx.win1.width=120;
     assert.equal(await ctx.projectApproveScope('o','offering:film'),false,mode);
     assert.equal(ctx.projectScopeApproved(ctx.order,'offering:film'),false,mode);
@@ -487,4 +516,10 @@ test('#3/#4 client: mixed approved and waiting services; a new key gets the neut
   assert.doesNotMatch(card,/Дополнительная услуга ожидает подтверждения клиента/);
   const html=readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8');
   assert.match(html,/projectProposalAccepted\(o\) && !scopePending\.length \? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction/);
+});
+// P0 review #10: the save keeps the server's per-project «объём изменился» answer for the row.
+test('#10 client: cloudPersist stores the server refusal for that project and service', ()=>{
+  const js=readFileSync('private/legacy/production-stages.js','utf8');
+  assert.match(js,/for \(const refusal of result\.data\.service_approval_refusals \|\| \[\]\) \{\s*state\._scopeApprovalRefusals \|\|= \{\};\s*state\._scopeApprovalRefusals\[`\$\{refusal\.id\}\|\$\{refusal\.serviceId\}`\] = refusal\.reason;/);
+  assert.match(js,/const changed = refusal === 'scope_changed' \|\|/);
 });

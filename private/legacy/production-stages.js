@@ -50,6 +50,7 @@ async function projectApproveScope(oid, key, from = '') {
   o.serviceScopeApprovals = (o.serviceScopeApprovals || []).filter(a => !(a.requestApproval === true && a.serviceId === key));
   o.serviceScopeApprovals.push({ serviceId: key, requestApproval: true, expectedScope, note });
   state._scopeApprovalBusy[`${oid}|${key}`] = true;
+  if (state._scopeApprovalRefusals) delete state._scopeApprovalRefusals[`${oid}|${key}`];
   projectScopeApprovalResult(oid, key, 'pending', 'Отправляем подтверждение клиента на сервер…');
   save();
   render();
@@ -57,7 +58,10 @@ async function projectApproveScope(oid, key, from = '') {
   try { ok = await cloudPersistConfirmed(); } catch (_) { ok = false; }
   delete state._scopeApprovalBusy[`${oid}|${key}`];
   const fresh = getOrder(oid);
-  const approved = !!fresh && (fresh.serviceScopeApprovals || []).some(a => a.serviceId === key && a.requestApproval !== true && a.scope === expectedScope);
+  const refusal = state._scopeApprovalRefusals?.[`${oid}|${key}`] || '';
+  // Success only when the server's approval matches the volume the row shows now.
+  const approved = !!fresh && (fresh.serviceScopeApprovals || []).some(a => a.serviceId === key && a.requestApproval !== true && a.scope === expectedScope)
+    && projectScopeApproved(fresh, key);
   if (approved) {
     projectScopeApprovalResult(oid, key, 'ok', 'Подтверждение клиента записано сервером. Объём входит в итог проекта.');
     if (typeof cloudStatus === 'function') cloudStatus('Подтверждение клиента записано', 'green');
@@ -66,7 +70,7 @@ async function projectApproveScope(oid, key, from = '') {
     // A request the server did not turn into an approval is not left behind on the device.
     if (fresh) fresh.serviceScopeApprovals = (fresh.serviceScopeApprovals || []).filter(a => !(a.requestApproval === true && a.serviceId === key));
     const freshGroup = fresh ? projectServiceGroups(fresh).find(g => g.id === key) : null;
-    const changed = !!freshGroup && projectServiceScope(fresh, freshGroup) !== expectedScope;
+    const changed = refusal === 'scope_changed' || (!!freshGroup && projectServiceScope(fresh, freshGroup) !== expectedScope);
     projectScopeApprovalResult(oid, key, 'error', !ok
       ? 'Подтверждение не сохранено: нет ответа сервера. Проверьте связь и запишите его ещё раз.'
       : changed
@@ -1075,20 +1079,28 @@ async function cloudPersist(options = {}) {
           if (local) local[field]=mergeCloudWorkspaceSnapshots(saved[field],local[field],value);
           saved[field]=cloneCloudWorkspaceValue(value);
         }
-        // P0, 2026-12-06: a field act signature — the server's result replaces the browser's copy
-        // for this project only (accepted and stamped, or dropped).
-        if ('actSignature' in update) {
-          for (const field of ['actSignature','actSignedAt']) {
-            const value = update[field] ?? null;
-            for (const target of [saved, local]) {
-              if (!target) continue;
-              if (value === null) delete target[field]; else target[field]=cloneCloudWorkspaceValue(value);
-            }
-          }
-        }
         const expenses=(saved.extraExpenses||[]).filter(e=>!e.stageDerived).concat(update.stageExpenses||[]);
         if(local && JSON.stringify(local.extraExpenses)===JSON.stringify(saved.extraExpenses))local.extraExpenses=cloneCloudWorkspaceValue(expenses);
         saved.extraExpenses=expenses;
+      }
+      // P0 review #1, 2026-12-06: the server's answer to a field act signing attempt, for that
+      // project and attempt only. A final answer ends the attempt; the act itself is the
+      // server's stamped copy (accepted, or already signed by an earlier attempt).
+      // P0 review #10: a client approval the server did not take because the volume changed.
+      for (const refusal of result.data.service_approval_refusals || []) {
+        state._scopeApprovalRefusals ||= {};
+        state._scopeApprovalRefusals[`${refusal.id}|${refusal.serviceId}`] = refusal.reason;
+      }
+      for (const answer of result.data.act_signature_results || []) {
+        if (typeof actSignatureResults === 'object' && actSignatureResults) actSignatureResults[answer.id] = answer;
+        for (const target of [snapshot.orders?.find(o=>o.id===answer.id), db.orders?.find(o=>o.id===answer.id)]) {
+          if (!target) continue;
+          if (target.actSignatureAttempt?.attemptId === answer.attemptId) delete target.actSignatureAttempt;
+          if (answer.actSignature) {
+            target.actSignature = cloneCloudWorkspaceValue(answer.actSignature);
+            if (answer.actSignedAt) target.actSignedAt = answer.actSignedAt;
+          }
+        }
       }
       if (projectClaimServiceFollowUps()) cloudSaveQueued = true;
       cloudRevision = result.data.revision;
@@ -2342,18 +2354,27 @@ function premiumSyncClientProposal(oid) {
   state._kpSyncAt = state._kpSyncAt || {};
   if (Date.now() - (state._kpSyncAt[oid] || 0) < 60000) return;
   state._kpSyncAt[oid] = Date.now();
-  fetch(`/api/v1/proposals/${encodeURIComponent(prop.canonicalProposalId)}`, { credentials: 'include' })
+  const requestedId = prop.canonicalProposalId;
+  fetch(`/api/v1/proposals/${encodeURIComponent(requestedId)}`, { credentials: 'include' })
     .then(response => (response.ok ? response.json() : null))
-    .then(payload => { const server = payload?.data?.proposal; if (server) premiumApplyServerProposalState(oid, server); })
+    .then(payload => { const server = payload?.data?.proposal; if (server) premiumApplyServerProposalState(oid, server, requestedId); })
     .catch(() => {});
 }
-function premiumApplyServerProposalState(oid, server) {
+function premiumApplyServerProposalState(oid, server, requestedId = '') {
   const o = getOrder(oid);
   const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(oid) : null;
   if (!o || !prop || !server) return false;
+  // P0 review #4: the answer is applied only to the KP version it was asked for, and only
+  // while that version is still the project's current one (a late answer for an older KP
+  // does not touch the newer version's state).
+  const answeredId = String(server.proposal_id || requestedId || '');
+  if (requestedId && answeredId && answeredId !== requestedId) return false;
+  if ((requestedId || server.proposal_id) && prop.canonicalProposalId !== answeredId) return false;
   const dep = server.deposit || null;
   const agreement = server.agreement || null;
   const kp = {
+    // The KP this deposit belongs to (the server links the deposit to this proposal).
+    ...(answeredId ? { proposalId: answeredId } : {}),
     depositId: dep?.deposit_id || '',
     depositStatus: dep?.status || '',
     amount: Number(dep?.amount) || 0,

@@ -19080,10 +19080,15 @@ const premiumApproveInFlight = new Map();
 async function syncServerDepositPaid(o) {
   const depositId = o?.kpOnline?.depositId;
   if (!depositId || o.kpOnline.depositStatus === 'paid' || typeof fetch !== 'function') return null;
+  // P0 review #4: only the deposit the server linked to the project's current KP version is
+  // sent (kpOnline.proposalId comes from the GET of that version). A record without the
+  // link (older data, historical input) keeps its previous path.
+  const current = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+  if (o.kpOnline.proposalId && current?.canonicalProposalId && o.kpOnline.proposalId !== current.canonicalProposalId) return { ok: false, code: 'proposal_superseded' };
   if (kpDepositSyncInFlight.has(depositId)) return kpDepositSyncInFlight.get(depositId);
   const run = (async () => {
     // A «КП принято» sent a moment ago is answered first: /approve, then /pay.
-    const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+    const prop = current;
     const approving = prop?.canonicalProposalId ? premiumApproveInFlight.get(prop.canonicalProposalId) : null;
     if (approving) {
       const approval = await approving;
@@ -20459,6 +20464,8 @@ function installerOrderPrimaryAction(o) {
   if (o.status === 'installation_accepted') return { icon: '🚗', title: 'Выехал на объект', sub: 'Зафиксировать начало поездки.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_en_route')` };
   if (o.status === 'installation_en_route') return { icon: '▶', title: 'Начать монтаж', sub: 'Перед началом заполните приёмку и сделайте фото.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_in_progress')` };
   if (o.status === 'installation_in_progress') return { icon: '✓', title: 'Отметить мои услуги выполненными', sub: 'Сначала фото после работы. Можно отмечать и по одной услуге — ниже, в «Мои услуги».', variant: 'success', onclick: `projectMarkMyServicesDone('${o.id}')` };
+  // P0 review #1: a signature the server has not confirmed yet is sent again, not signed again.
+  if (o.status === 'installation_done' && o.actSignatureAttempt && !o.actSignature) return { icon: '⏳', title: 'Отправить подпись ещё раз', sub: 'Подпись клиента записана на устройстве, сервер её ещё не подтвердил.', variant: 'primary', onclick: `sendFieldActSignature('${o.id}')` };
   if (o.status === 'installation_done') return { icon: '✍️', title: 'Подпись клиента под актом', sub: 'Дайте клиенту телефон: он проверит работы и распишется пальцем на экране.', variant: 'primary', onclick: `openActSignature('${o.id}')` };
   return { icon: '🧰', title: 'Открыть ТЗ-лист', sub: 'Схема, размеры, материалы и лист раскроя.', variant: 'soft', onclick: `openTechnicalSheet('${o.id}')` };
 }
@@ -37135,49 +37142,67 @@ function confirmActSignature(oid) {
   closeModal();
   changeStatus(oid, 'act_signed');
 }
+// P0 review #1 (2026-12-06): the installer's signing attempt is kept apart from the act
+// (order.actSignatureAttempt, with its own id). The act appears on the device only from the
+// server's explicit answer for this project and attempt (act_signature_results, applied in
+// cloudPersist). An unknown outcome keeps the attempt — nothing is rolled back — and the
+// same attempt can be sent again; the server answers a repeat of an accepted one «accepted».
+// No staff or client messages are sent from the field signing (review #3).
 const actSignatureInFlight = new Set();
+const actSignatureResults = {};
 async function confirmFieldActSignature(oid, name, canvas) {
   const o = getOrder(oid);
   if (!o || actSignatureInFlight.has(oid)) return false;
   if (o.actSignature) { alert('Акт по этому проекту уже подписан.'); closeModal(); render(); return false; }
   if (o.status !== 'installation_done') { alert('Акт подписывается после завершения монтажа.'); return false; }
-  const before = { status: o.status, actSignedAt: o.actSignedAt, timeline: (o.timeline || []).slice() };
-  const at = new Date().toISOString();
   // The server stamps the date, the collector and the history record itself.
-  o.actSignature = { name: name.slice(0, 120), signedAt: at, collectedBy: state.currentUserId || null, image: canvas.toDataURL('image/png'), work: actSignatureWorkLines(o).slice(0, 40) };
-  o.status = 'act_signed';
-  o.actSignedAt = at;
-  actSignatureInFlight.add(oid);
+  o.actSignatureAttempt = { attemptId: `act_${uid()}`, name: name.slice(0, 120), image: canvas.toDataURL('image/png'), work: actSignatureWorkLines(o).slice(0, 40) };
   closeModal();
+  return sendFieldActSignature(oid);
+}
+/** Sends (or sends again) the waiting signing attempt and shows the server's answer. */
+async function sendFieldActSignature(oid) {
+  const o = getOrder(oid);
+  const attempt = o?.actSignatureAttempt;
+  if (!attempt?.attemptId || actSignatureInFlight.has(oid)) return false;
+  actSignatureInFlight.add(oid);
   cloudStatus('Сохраняем подпись акта…');
   save();
-  let ok = false;
-  try { ok = await cloudPersistConfirmed(); } catch (_) { ok = false; } finally { actSignatureInFlight.delete(oid); }
-  const fresh = getOrder(oid);
-  // After a confirmed save the project carries the server's answer for this attempt
-  // (production_stage_updates): its stamped signature, or none.
-  const signed = ok && !!fresh?.actSignature;
-  if (signed) {
-    cloudStatus('Акт подписан', 'green');
-    notifyStatusChange(fresh);
-    autoNotifyClient(fresh, 'act_signed');
-    alert(`Акт подписан клиентом: ${fresh.actSignature.name}.`);
-  } else if (fresh) {
-    // Not confirmed: the device does not keep a signature the server has not taken.
-    delete fresh.actSignature;
-    if (!ok) {
-      fresh.status = before.status;
-      if (before.actSignedAt) fresh.actSignedAt = before.actSignedAt; else delete fresh.actSignedAt;
-      fresh.timeline = before.timeline;
+  try { await cloudPersistConfirmed(); } catch (_) { /* the outcome is read below */ } finally { actSignatureInFlight.delete(oid); }
+  let result = actSignatureResults[oid]?.attemptId === attempt.attemptId ? actSignatureResults[oid] : null;
+  if (!result) {
+    // Unknown outcome (no answer): re-read the server's copy — the save may have landed.
+    try { if (typeof cloudPullRemoteChanges === 'function') await cloudPullRemoteChanges(); } catch (_) { /* still unknown */ }
+    const pulled = getOrder(oid);
+    if (pulled?.actSignature?.attemptId === attempt.attemptId) {
+      result = { id: oid, attemptId: attempt.attemptId, accepted: true };
+      delete pulled.actSignatureAttempt;
+      save();
     }
-    save();
-    cloudStatus('Подпись акта не подтверждена сервером', 'red');
-    alert(ok
-      ? 'Сервер не принял подпись акта. Проверьте, что монтаж завершён и вы в бригаде проекта, затем попросите клиента подписать ещё раз.'
-      : 'Подпись акта не сохранена: нет ответа сервера. Проверьте связь и попросите клиента подписать ещё раз.');
+  }
+  const fresh = getOrder(oid);
+  if (result?.accepted && fresh?.actSignature) {
+    cloudStatus('Акт подписан', 'green');
+    alert(`Акт подписан клиентом: ${fresh.actSignature.name}.`);
+    render();
+    return true;
+  }
+  if (result?.reason === 'already_signed' && fresh?.actSignature) {
+    cloudStatus('Акт уже подписан', 'green');
+    alert(`Акт по этому проекту уже подписан: ${fresh.actSignature.name}.`);
+  } else if (result) {
+    cloudStatus('Сервер не принял подпись акта', 'red');
+    alert(result.reason === 'not_assigned'
+      ? 'Сервер не принял подпись акта: вы больше не в бригаде этого проекта. Обратитесь к менеджеру.'
+      : result.reason === 'not_ready'
+        ? 'Сервер не принял подпись акта: монтаж по проекту ещё не завершён. Обновите карточку.'
+        : 'Сервер не принял подпись акта. Проверьте, что вы в бригаде проекта, и попросите клиента подписать ещё раз.');
+  } else {
+    cloudStatus('Подпись акта ещё не подтверждена сервером', 'red');
+    alert('Подпись клиента записана на этом устройстве, но сервер её ещё не подтвердил. CRM отправит её повторно; можно нажать «Отправить подпись ещё раз». Клиенту расписываться заново не нужно.');
   }
   render();
-  return signed;
+  return false;
 }
 /** Printable certificate with the client's signature (opens in a new tab). */
 function openSignedActDocument(oid) {
@@ -40715,7 +40740,14 @@ function premiumMarkLatestProposalAccepted(order, opts = {}) {
     if (prop.canonicalProposalId) prop.serverApproval = { status: 'confirmed', serverStatus: 'agreement_signed', at: new Date().toISOString() };
     return;
   }
-  if (prop.canonicalProposalId) premiumConfirmManualAcceptance(order, prop);
+  // P0 review #4: only the project's current KP version is sent to /approve (an older open
+  // version, when the newer one is already accepted, is not approved on the server).
+  if (prop.canonicalProposalId && premiumIsCurrentProposal(order, prop)) premiumConfirmManualAcceptance(order, prop);
+}
+/** The KP version is the project's current one (the latest non-cancelled version). */
+function premiumIsCurrentProposal(order, prop) {
+  const current = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(order?.id) : null;
+  return !!prop?.canonicalProposalId && current?.canonicalProposalId === prop.canonicalProposalId;
 }
 /** POST /api/v1/proposals/{id}/approve once at a time per KP; the answer is kept on the KP. */
 function premiumApproveCanonicalProposal(prop) {
@@ -40748,6 +40780,7 @@ function premiumApprovalErrorText(result) {
   if (result?.code === 'missing_selection') return 'В КП на сервере не выбрана ни одна позиция (missing_selection). Откройте КП, проверьте выбор клиента и нажмите «Подтвердить согласие на сервере».';
   if (result?.code === 'network') return 'Нет связи с сервером. Согласие записано только в CRM — повторите из окна КП.';
   if (result?.code === 'no_canonical_proposal') return 'У этого КП нет версии на сервере.';
+  if (result?.code === 'proposal_superseded') return 'Это не текущая версия КП: у проекта есть более новое КП. Откройте актуальную версию.';
   return `Сервер не принял согласие по КП${result?.message ? ': ' + result.message : result?.code ? ' (' + result.code + ')' : ''}.`;
 }
 /**
@@ -40756,8 +40789,22 @@ function premiumApprovalErrorText(result) {
  * already recorded in the CRM is sent once.
  */
 async function premiumConfirmManualAcceptance(order, prop, opts = {}) {
+  // P0 review #4: the action is pinned to this KP version; it is re-checked after each answer.
+  const pinnedId = prop?.canonicalProposalId;
+  const superseded = () => !premiumIsCurrentProposal(order, prop) || prop.canonicalProposalId !== pinnedId;
+  if (!pinnedId || superseded()) {
+    const result = { ok: false, code: 'proposal_superseded' };
+    if (opts.explicit) alert(premiumApprovalErrorText(result));
+    return result;
+  }
   const result = await premiumApproveCanonicalProposal(prop);
   save();
+  if (result.ok && superseded()) {
+    // A newer KP version appeared while /approve was running: its deposit is not touched.
+    if (opts.explicit) alert(premiumApprovalErrorText({ code: 'proposal_superseded' }));
+    if (typeof render === 'function') render();
+    return { ok: false, code: 'proposal_superseded' };
+  }
   if (!result.ok) {
     if (typeof cloudStatus === 'function') cloudStatus('Согласие по КП записано в CRM, сервер его не подтвердил', 'red');
     alert(premiumApprovalErrorText(result));
@@ -40765,7 +40812,9 @@ async function premiumConfirmManualAcceptance(order, prop, opts = {}) {
     return result;
   }
   let deposit = null;
-  if (order?.depositReceived && order.kpOnline?.depositId && order.kpOnline.depositStatus !== 'paid') deposit = await syncServerDepositPaid(order);
+  // Only the deposit the server linked to this KP version (kpOnline.proposalId) is sent.
+  if (order?.depositReceived && order.kpOnline?.depositId && order.kpOnline.depositStatus !== 'paid'
+    && (!order.kpOnline.proposalId || order.kpOnline.proposalId === pinnedId)) deposit = await syncServerDepositPaid(order);
   if (opts.explicit) alert(deposit && !deposit.ok
     ? 'Согласие по КП подтверждено сервером, но аванс в КП ещё не подтверждён. Поступление в CRM записано.'
     : 'Согласие по КП подтверждено сервером.');
@@ -40778,6 +40827,8 @@ function premiumResyncProposalApproval(token) {
   const order = getOrder(prop?.orderId);
   if (!prop || !order || !orderUserCanViewProposal(order)) return null;
   if (!prop.canonicalProposalId) { alert(premiumApprovalErrorText({ code: 'no_canonical_proposal' })); return null; }
+  // P0 review #4: only the current KP version; on «КП принято» an older version is not resent.
+  if (!premiumIsCurrentProposal(order, prop)) { alert(premiumApprovalErrorText({ code: 'proposal_superseded' })); return null; }
   if (prop.status !== 'Accepted' && order.status !== 'proposal_accepted') { alert('Сначала отметьте «КП принято».'); return null; }
   return premiumConfirmManualAcceptance(order, prop, { explicit: true });
 }
@@ -40870,7 +40921,7 @@ function openPremiumProposalManagerModal(token) {
 	          <button class="btn-ghost" onclick="closeModal()">✕</button>
 	        </div>
 	        ${prop.status === 'Draft' ? `<div class="mt-3 p-3 rounded-lg border text-sm" style="background:#fffbeb;border-color:#fcd34d;color:#92400e">КП ещё не отправлено. Отправьте клиенту через WhatsApp, SMS или email — или скопируйте ссылку.</div>` : ''}
-	        ${prop.canonicalProposalId && (prop.status === 'Accepted' || order.status === 'proposal_accepted') && prop.serverApproval?.status !== 'confirmed' ? `<div class="mt-3 p-3 rounded-lg border text-sm" data-kp-server-approval style="background:#fef2f2;border-color:#fecaca;color:#991b1b"><div>${prop.serverApproval?.status === 'pending' ? 'Согласие отправляется на сервер…' : prop.serverApproval?.status === 'failed' ? premiumEsc(premiumApprovalErrorText(prop.serverApproval)) : 'Согласие клиента записано в CRM, сервер КП его ещё не подтвердил.'}</div><button type="button" class="btn-ghost text-sm mt-2" onclick="premiumResyncProposalApproval('${prop.token}')">Подтвердить согласие на сервере</button></div>` : ''}
+	        ${prop.canonicalProposalId && premiumIsCurrentProposal(order, prop) && (prop.status === 'Accepted' || order.status === 'proposal_accepted') && prop.serverApproval?.status !== 'confirmed' ?`<div class="mt-3 p-3 rounded-lg border text-sm" data-kp-server-approval style="background:#fef2f2;border-color:#fecaca;color:#991b1b"><div>${prop.serverApproval?.status === 'pending' ? 'Согласие отправляется на сервер…' : prop.serverApproval?.status === 'failed' ? premiumEsc(premiumApprovalErrorText(prop.serverApproval)) : 'Согласие клиента записано в CRM, сервер КП его ещё не подтвердил.'}</div><button type="button" class="btn-ghost text-sm mt-2" onclick="premiumResyncProposalApproval('${prop.token}')">Подтвердить согласие на сервере</button></div>` : ''}
 	        ${typeof premiumKpSyncNoticeHtml === 'function' && order.kpDepositSync?.status === 'failed' ? premiumKpSyncNoticeHtml(order, null) : ''}
 	        <label class="mt-4">Ссылка для клиента</label>
 	        <input readonly value="${premiumEsc(url)}" onclick="this.select()">

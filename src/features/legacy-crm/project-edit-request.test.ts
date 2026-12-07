@@ -133,27 +133,52 @@ test("a new request says «Запрос ушёл владельцу» only after
   assert.match(ctx.alerts[0], /^Запрос ушёл владельцу/);
 });
 
-test("an already pending request is announced clearly and no second request is made", async () => {
+test("a request the server already holds is announced clearly and no second request is made", async () => {
   const ctx = serverSandbox("confirm");
   const order: any = { id: "p2", status: "act_signed", editRequests: [{ id: "r", by: "mgr", status: "pending", at: "x" }], paid: 0 };
   ctx.orders.push(order);
+  ctx.cloudBaseSnapshot = { orders: JSON.parse(JSON.stringify(ctx.orders)) };
   assert.equal(ctx.projectEditBlocked("p2"), true);
+  await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(ctx.alerts, ["Запрос уже ушёл владельцу. Изменить проект можно после его разрешения."]);
   await ctx.projectEditRequest("p2");
   assert.equal(order.editRequests.length, 1, "one request record");
   assert.equal(order.paid, 0, "payment untouched");
 });
 
-test("a refused or unconfirmed save does not claim the request reached the owner", async () => {
+// P0 review #8: «ожидает подтверждения» until the server-saved copy has the request; a retry
+// sends the same request (same id), never a second one.
+test("a refused or unconfirmed save shows «ожидает подтверждения»; the retry resends the same request", async () => {
   for (const mode of ["refuse", "offline"] as const) {
     const ctx = serverSandbox(mode);
     const order: any = { id: "p3", status: "act_signed" };
     ctx.orders.push(order);
     await ctx.projectEditRequest("p3");
     assert.equal(ctx.alerts.length, 1, mode);
-    assert.match(ctx.alerts[0], /сервер его ещё не подтвердил/, mode);
-    assert.doesNotMatch(ctx.alerts[0], /^Запрос ушёл владельцу/, mode);
+    assert.match(ctx.alerts[0], /^Запрос ожидает подтверждения/, mode);
+    assert.doesNotMatch(ctx.alerts[0], /Запрос ушёл владельцу/, mode);
+    const firstId = order.editRequests[0].id;
+    assert.match(ctx.projectEditBanner(order, users[1]), /Запрос ожидает подтверждения/, `${mode}: the card does not say «отправлен»`);
+    assert.doesNotMatch(ctx.projectEditBanner(order, users[1]), /Запрос отправлен/, mode);
+    // A second press (or the guard) does not say «уже ушёл»: it saves the same request again.
+    assert.equal(ctx.projectEditBlocked("p3"), true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(!ctx.alerts.some((m: string) => /уже ушёл/.test(m)), mode);
+    assert.equal(order.editRequests.length, 1, `${mode}: one request record`);
+    assert.equal(order.editRequests[0].id, firstId, `${mode}: the same request id`);
+    assert.equal(ctx.db.notifications.length, 1, `${mode}: one owner notice`);
   }
+  // Once the server holds it, the retry confirms it.
+  const ctx = serverSandbox("offline");
+  const order: any = { id: "p5", status: "act_signed" };
+  ctx.orders.push(order);
+  await ctx.projectEditRequest("p5");
+  ctx.cloudPersistConfirmed = async () => { ctx.cloudBaseSnapshot = { orders: JSON.parse(JSON.stringify(ctx.orders)) }; return true; };
+  await ctx.projectEditRequest("p5");
+  assert.match(ctx.alerts.at(-1), /^Запрос ушёл владельцу/);
+  assert.equal(order.editRequests.length, 1);
+  assert.equal(ctx.db.notifications[0].editRequestId, order.editRequests[0].id, "the notice names its request");
+  assert.match(ctx.projectEditBanner(order, users[1]), /Запрос отправлен/);
 });
 
 test("cancelling the confirm on a locked card sends nothing; owner, granted manager and testing mode pass", () => {

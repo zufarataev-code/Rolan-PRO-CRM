@@ -1629,21 +1629,32 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
     return "missing_selection" as const;
   }
 
-  const approved = await prisma.$transaction(async (tx) => {
+  const outcome = await prisma.$transaction(async (tx) => {
     // Conditional update: if the client signs online at the same moment, the
     // signature (AGREEMENT_SIGNED) stays and this approval changes nothing.
+    // P0 review #6: the client's selection is re-checked in the same statement — a
+    // selection emptied after the check above leaves the KP unapproved.
     const changed = await tx.proposal.updateMany({
       where: {
         proposal_id: proposalId,
         status: {
           notIn: [PROPOSAL_STATUSES.AGREEMENT_SIGNED, PROPOSAL_STATUSES.APPROVED],
         },
+        selected_total_amount: { gt: 0 },
       },
       data: {
         status: PROPOSAL_STATUSES.APPROVED,
       },
     });
-    if (changed.count !== 1) return false;
+    const now = await tx.proposal.findUnique({
+      where: { proposal_id: proposalId },
+      select: { status: true, selected_total_amount: true },
+    });
+    if (changed.count !== 1) {
+      return now && !isProposalPublicLocked(now.status) && toNumber(now.selected_total_amount) <= 0
+        ? ("missing_selection" as const)
+        : ("unchanged" as const);
+    }
 
     await onProposalApproved(tx, {
       actorUserId: session.user.user_id,
@@ -1659,13 +1670,16 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
       eventKey: "proposal.approved",
       message: "Менеджер зафиксировал выбранные клиентом позиции и перевел proposal в deposit-ready состояние.",
       metadata: {
-        selected_total_amount: toNumber(proposal.selected_total_amount),
+        selected_total_amount: toNumber(now?.selected_total_amount ?? proposal.selected_total_amount),
       },
     });
-    return true;
+    return "approved" as const;
   });
 
-  if (!approved) {
+  if (outcome === "missing_selection") {
+    return "missing_selection" as const;
+  }
+  if (outcome !== "approved") {
     return getProposalById(session, proposalId);
   }
 
@@ -1807,16 +1821,22 @@ export async function markDepositPaid(session: SessionLike, depositId: string) {
     };
   }
 
-  const paid = await prisma.$transaction(async (tx) => {
-    const updated = await tx.deposit.update({
+  // P0 review #5: two /pay at the same moment (two devices) — only the request that
+  // actually moves this deposit to «paid» stamps paid_at and writes the events; the
+  // other gets the saved deposit with its original paid_at.
+  const transition = await prisma.$transaction(async (tx) => {
+    const changed = await tx.deposit.updateMany({
       where: {
         deposit_id: depositId,
+        status: { not: DEPOSIT_STATUSES.PAID },
       },
       data: {
         status: DEPOSIT_STATUSES.PAID,
         paid_at: new Date(),
       },
     });
+    const updated = await tx.deposit.findUniqueOrThrow({ where: { deposit_id: depositId } });
+    if (changed.count !== 1) return { updated, moved: false };
 
     await onDepositPaid(tx, {
       actorUserId: session.user.user_id,
@@ -1838,8 +1858,16 @@ export async function markDepositPaid(session: SessionLike, depositId: string) {
       },
     });
 
-    return updated;
+    return { updated, moved: true };
   });
+  const paid = transition.updated;
+
+  if (!transition.moved) {
+    return {
+      deposit: serializeDepositRecord(paid),
+      proposal: await getProposalById(session, deposit.proposal.proposal_id),
+    };
+  }
 
   await logSalesActivity({
     actorUserId: session.user.user_id,
