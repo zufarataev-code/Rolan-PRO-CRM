@@ -4,7 +4,7 @@ import test from "node:test";
 const payload = {
   clients: [
     { id: "c1", firstName: "Anna", lastName: "Lee", phone: "(818) 555-0101", email: "anna@example.com", address: "1 Main St" },
-    { id: "c2", accountType: "b2b", companyName: "Acme Offices", contactName: "Bob", phone: "818-555-0202" },
+    { id: "c2", accountType: "b2b", companyName: "Acme Offices", firstName: "Robert", lastName: "Smith", phone: "818-555-0202" },
   ],
   orders: [
     { id: "o1", number: "R-261201-001", clientId: "c1", status: "proposal_sent", managerId: "m1", createdAt: "2026-12-01T10:00:00Z", payments: [{ amount: 500 }, { amount: 250 }], projectEstimateSnapshot: { revenue: 3000 }, timeline: [{ key: "proposal_sent", at: "2026-12-02" }] },
@@ -44,6 +44,12 @@ test("a manager sees only their own projects and those clients", async () => {
   assert.deepEqual((await read.findLegacyProjects({}, ["m1"])).items.map((item) => item.id), ["o1"]);
   const clients = await read.findLegacyClients({ query: "acme" }, ["m1"]);
   assert.equal(clients.ok && clients.total, 0);
+});
+
+test("a B2B client is found by its representative's name", async () => {
+  const clients = await read.findLegacyClients({ query: "robert smith" }, null);
+  assert.equal(clients.ok && clients.items[0].name, "Acme Offices");
+  assert.equal((await read.findLegacyProjects({ query: "smith" }, null)).items[0].id, "o2");
 });
 
 test("clients need a query and show how many projects they have", async () => {

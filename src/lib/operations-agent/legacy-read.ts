@@ -48,6 +48,11 @@ function isB2b(client: Row) {
   return ["b2b", "business", "commercial", "company", "enterprise", "коммерческий", "бизнес"].includes(raw);
 }
 
+/** The person: for B2B the representative the CRM stores in firstName/lastName. */
+function personName(client: Row | undefined) {
+  return client ? [client.firstName, client.lastName].map((v) => str(v)).filter(Boolean).join(" ") : "";
+}
+
 /** Same as the CRM's clientDisplayName: company for B2B, person otherwise. */
 export function legacyClientName(client: Row | undefined) {
   if (!client) return "";
@@ -118,7 +123,7 @@ export async function findLegacyProjects(args: Row, scope: LegacyScope) {
   if (query) {
     rows = rows.filter((order) => {
       const client = clients.get(str(order.clientId, 80));
-      const texts = [order.number, order.id, order.address, legacyClientName(client), client?.email, client?.companyName, client?.address]
+      const texts = [order.number, order.id, order.address, legacyClientName(client), personName(client), client?.contactName, client?.email, client?.companyName, client?.address]
         .map((v) => String(v ?? "").toLowerCase());
       if (texts.some((v) => v.includes(query))) return true;
       return queryDigits.length >= 7 && digits(client?.phone).endsWith(queryDigits.slice(-10));
@@ -174,7 +179,7 @@ export async function findLegacyClients(args: Row, scope: LegacyScope) {
   const rows = records(payload.clients)
     .filter((client) => allowed === null || allowed.has(str(client.id, 80)))
     .filter((client) => {
-      const texts = [legacyClientName(client), client.companyName, client.contactName, client.email, client.address]
+      const texts = [legacyClientName(client), personName(client), client.companyName, client.contactName, client.email, client.address]
         .map((v) => String(v ?? "").toLowerCase());
       if (texts.some((v) => v.includes(query))) return true;
       return queryDigits.length >= 7 && digits(client.phone).endsWith(queryDigits.slice(-10));
