@@ -37,13 +37,12 @@ export function serviceScopeApproved(order: Row, id: string): boolean {
   return order.serviceScopeApprovals.some((entry: Row) => entry.serviceId === id && entry.scope === serviceGroupScope(order,id));
 }
 export const SCOPE_APPROVAL_STALE_TAB = 'Подтверждение клиента отправлено со старой вкладки CRM. Обновите вкладку и запишите подтверждение ещё раз.';
-export type ScopeApprovalRefusal = { id: string; serviceId: string; reason: 'scope_changed' };
+export type ScopeApprovalRefusal = { id: string; serviceId: string; reason: 'scope_changed' | 'stale_tab' };
 export function prepareServiceScopeApprovals(current: Row, next: Row, owner: boolean, managerIds: readonly string[], actor: string,
   refusals?: ScopeApprovalRefusal[]): string | null {
-  // P0 review #10: a request without the volume the manager saw (an old tab) refuses the
-  // save of that project with «обновите вкладку»; a volume that changed meanwhile is
-  // answered per project and service («объём изменился»). Neither is approved.
-  let staleTab: string | null = null;
+  // P0 review #10 (round 3): a request without the volume the manager saw (an old tab) and a
+  // volume that changed meanwhile are refused per project and service (stale_tab /
+  // scope_changed). Neither is approved, and neither fails the rest of the save.
   for (const order of rows(next.orders)) {
     const before = rows(current.orders).find(value => value.id === order.id);
     if (!before || (!approvedStatuses.includes(before.status) && !approvedStatuses.includes(order.status))) continue;
@@ -53,7 +52,15 @@ export function prepareServiceScopeApprovals(current: Row, next: Row, owner: boo
       order.serviceScopeApprovals = scopeApprovalServiceIds(order).map(serviceId => ({ serviceId, scope:serviceGroupScope(order,serviceId), approvedAt:new Date().toISOString(), approvedBy:actor, source:'accepted_proposal' }));
       continue;
     }
-    const requests = rows(order.serviceScopeApprovals).filter(entry => entry.requestApproval === true);
+    // An old tab does not send the volume it showed: only that request is refused, per project
+    // (stale_tab); the tab's other edits are saved as usual, and the request is not kept
+    // (order.serviceScopeApprovals becomes the server's baseline below).
+    const requests = rows(order.serviceScopeApprovals).filter(entry => {
+      if (entry?.requestApproval !== true) return false;
+      if (typeof entry.expectedScope === 'string') return true;
+      refusals?.push({ id: String(order.id), serviceId: String(entry.serviceId ?? ''), reason: 'stale_tab' });
+      return false;
+    });
     if (requests.length && !owner && !managerIds.includes(before.managerId)) return 'Дополнительные услуги согласует ответственный менеджер.';
     for (const request of requests) {
       if (!scopeApprovalServiceIds(order).includes(request.serviceId) || typeof request.note !== 'string' || request.note.trim().length < 3 || request.note.length > 500) return 'Запишите подтверждение клиента для дополнительной услуги.';
@@ -61,7 +68,6 @@ export function prepareServiceScopeApprovals(current: Row, next: Row, owner: boo
       // P0, 2026-12-06: the client approved the volume the manager saw. If the sizes
       // changed meanwhile (another browser, a measurer), nothing is approved: the
       // request is dropped, the browser is told why, and the service keeps waiting.
-      if (typeof request.expectedScope !== 'string') { staleTab ??= SCOPE_APPROVAL_STALE_TAB; continue; }
       if (request.expectedScope !== scope) { refusals?.push({ id: String(order.id), serviceId: String(request.serviceId), reason: 'scope_changed' }); continue; }
       // A repeated request for the volume already approved adds no second record.
       if (baseline.some((item: Row) => item.serviceId === request.serviceId && item.scope === scope)) continue;
@@ -73,7 +79,7 @@ export function prepareServiceScopeApprovals(current: Row, next: Row, owner: boo
     if (directionMoveAllowed(before, owner, managerIds)) followDirectionMoves(before, order, baseline);
     order.serviceScopeApprovals = baseline;
   }
-  return staleTab;
+  return null;
 }
 /**
  * #592: the owner moves a finished project to another direction (the TintWiz

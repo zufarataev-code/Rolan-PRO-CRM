@@ -346,6 +346,13 @@ test('#7 server: an active quick line of a mixed project can be approved; an ina
   assert.equal(serviceScopeApproved(next.orders[0],'line:q1'),true,'the server takes the approval the card offers');
   const inactive=structuredClone(before);inactive.orders[0].serviceScopeApprovals.push(request(inactive.orders[0],'line:q2',serviceGroupScope(inactive.orders[0],'line:q2')));
   assert.match(prepareServiceScopeApprovals(before,inactive,false,['m'],'m')!,/Запишите подтверждение/);
+  // Round 3: the server stage check uses the same rule — the approved quick line gets a stage.
+  const stage={id:'q1s',serviceId:'line:q1',title:'Smart монтаж',startsAt:'2026-12-08T16:00:00Z',endsAt:'2026-12-08T22:00:00Z',installerIds:['i1'],responsibleId:'i1',contractors:[],laborSharePct:100,status:'planned'};
+  const staged=structuredClone(next);staged.orders[0].productionStages=[structuredClone(stage)];
+  assert.equal(prepareProductionStages(next,staged,false,['m']),null,'an approved quick line of a mixed project is not excluded');
+  // The inactive quick line is still not a service of a stage.
+  const wrong=structuredClone(next);wrong.orders[0].productionStages=[{...structuredClone(stage),id:'q2s',serviceId:'line:q2'}];
+  assert.match(prepareProductionStages(next,wrong,false,['m'])!,/Укажите услугу/);
   // The client card uses the same rule.
   const html=readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8');
   assert.match(html,/\(o\.extraServices \|\| \[\]\)\.filter\(line => !line\.quickProjectLine \|\| projectQuickLineIsActive\(o, line\)\)/);
@@ -364,10 +371,12 @@ test('#3 server: only the volume the manager saw is approved, once', ()=>{
   assert.equal(serviceScopeApproved(stale.orders[0],'offering:film'),false);
   assert.equal(stale.orders[0].serviceScopeApprovals.some((a:Row)=>a.requestApproval),false,'the request is not stored');
   assert.equal((stale.orders[0].timeline||[]).length,0);
-  // A request without the expected volume (an old tab) is not an approval either: the save
-  // of that project is refused with «обновите вкладку» (in testing mode the request is just dropped).
+  // A request without the expected volume (an old tab) is not an approval either. Review #10
+  // round 3: only that request is refused, per project (stale_tab); the save is not failed.
   const blind=structuredClone(before);blind.orders[0].serviceScopeApprovals.push(request(blind.orders[0],'offering:film'));
-  assert.equal(prepareServiceScopeApprovals(before,blind,false,['m'],'m'),SCOPE_APPROVAL_STALE_TAB);
+  const blindRefusals:Row[]=[];
+  assert.equal(prepareServiceScopeApprovals(before,blind,false,['m'],'m',blindRefusals as any),null);
+  assert.deepEqual(blindRefusals,[{id:blind.orders[0].id,serviceId:'offering:film',reason:'stale_tab'}]);
   assert.match(SCOPE_APPROVAL_STALE_TAB,/Обновите вкладку/);
   assert.equal(serviceScopeApproved(blind.orders[0],'offering:film'),false);
   assert.equal(blind.orders[0].serviceScopeApprovals.some((a:Row)=>a.requestApproval),false,'the request is not stored');
@@ -516,6 +525,33 @@ test('#3/#4 client: mixed approved and waiting services; a new key gets the neut
   assert.doesNotMatch(card,/Дополнительная услуга ожидает подтверждения клиента/);
   const html=readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8');
   assert.match(html,/projectProposalAccepted\(o\) && !scopePending\.length \? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction/);
+});
+// P0 review #10, round 3: an old tab's approval request never fails the save of other edits.
+test('#10 server: a stale-tab request is refused for its project only; unrelated edits are saved', ()=>{
+  const before=accepted();before.orders[0].measurements.rooms[0].windows[0].width=3500;
+  const other=structuredClone(before.orders[0]);other.id='o2';other.managerId='someone-else';before.orders.push(other);
+  const next=structuredClone(before);
+  next.orders[0].serviceScopeApprovals.push(request(next.orders[0],'offering:film'));
+  next.orders[0].notes='клиент просит счёт';
+  next.orders[1].notes='несвязанная правка';
+  // A non-responsible manager's old tab: the stale request is dropped, not «ответственный менеджер».
+  next.orders[1].serviceScopeApprovals.push(request(next.orders[1],'offering:film'));
+  const refusals:Row[]=[];
+  assert.equal(prepareServiceScopeApprovals(before,next,false,['m'],'m',refusals as any),null);
+  assert.deepEqual(refusals,[
+    {id:before.orders[0].id,serviceId:'offering:film',reason:'stale_tab'},
+    {id:'o2',serviceId:'offering:film',reason:'stale_tab'},
+  ]);
+  assert.equal(next.orders[0].notes,'клиент просит счёт');
+  assert.equal(next.orders[1].notes,'несвязанная правка');
+  for(const order of next.orders){
+    assert.equal(order.serviceScopeApprovals.some((a:Row)=>a.requestApproval),false,'the stale request is not stored');
+    assert.equal(serviceScopeApproved(order,'offering:film'),false);
+  }
+  const route=readFileSync('app/api/v1/legacy-crm/state/route.ts','utf8');
+  assert.match(route,/service_approval_refusals\);\s*if \(rule\(scopeError\)\)/);
+  const js=readFileSync('private/legacy/production-stages.js','utf8');
+  assert.match(js,/refusal === 'stale_tab'\s*\?\s*'Подтверждение клиента отправлено со старой вкладки CRM\. Обновите вкладку/);
 });
 // P0 review #10: the save keeps the server's per-project «объём изменился» answer for the row.
 test('#10 client: cloudPersist stores the server refusal for that project and service', ()=>{

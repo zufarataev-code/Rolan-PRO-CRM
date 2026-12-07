@@ -1,5 +1,5 @@
 import { canonicalFilmCategory, directionMoveAllowed, projectDirectionMoves, rekeyDirectionRecords, serviceGroupIds, serviceGroupScope, serviceGroupName, projectServicesFinished } from './service-solutions';
-import { serviceScopeApproved } from './service-scope-approvals';
+import { scopeApprovalServiceIds, serviceScopeApproved } from './service-scope-approvals';
 import { createHash } from 'node:crypto';
 
 type Row = Record<string, any>;
@@ -153,7 +153,10 @@ export function prepareProductionStages(current: Row, next: Row, owner: boolean,
     if (changed && !manager && !field) return 'Этапы может менять только ответственный менеджер проекта.';
     if (changed && !['proposal_accepted', ...active].includes(String(before.status))) return 'Этапы планируют после принятия КП; закрытый проект сохраняет историю.';
     if (order.productionStages !== undefined && !Array.isArray(order.productionStages)) return 'Некорректные этапы проекта.';
-    const services = new Set(serviceGroupIds(order));
+    // P0 review #7 (round 3): the services a stage may belong to follow the card's quick-line
+    // rule (scopeApprovalServiceIds / quickLineIsActive): an approved quick line of a mixed
+    // project is a service. Ids of the older rule stay accepted, so saved stages keep saving.
+    const services = new Set([...serviceGroupIds(order), ...scopeApprovalServiceIds(order)]);
     const ids = new Set<string>();
     if (stages.length > 200) return 'Слишком много этапов проекта.';
     for (const stage of stages) {

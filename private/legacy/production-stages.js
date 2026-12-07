@@ -73,6 +73,8 @@ async function projectApproveScope(oid, key, from = '') {
     const changed = refusal === 'scope_changed' || (!!freshGroup && projectServiceScope(fresh, freshGroup) !== expectedScope);
     projectScopeApprovalResult(oid, key, 'error', !ok
       ? 'Подтверждение не сохранено: нет ответа сервера. Проверьте связь и запишите его ещё раз.'
+      : refusal === 'stale_tab'
+        ? 'Подтверждение клиента отправлено со старой вкладки CRM. Обновите вкладку и запишите подтверждение ещё раз.'
       : changed
         ? 'Объём услуги изменился, пока записывали подтверждение. Проверьте размеры и запишите подтверждение ещё раз.'
         : 'Сервер не принял подтверждение клиента. Дополнительный объём согласует ответственный менеджер или владелец.');

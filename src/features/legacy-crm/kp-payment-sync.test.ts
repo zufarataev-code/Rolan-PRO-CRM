@@ -271,6 +271,49 @@ test('a newer KP version that appears while /approve runs: its deposit is not se
   assert.deepEqual(ctx.calls, ['POST approve'], 'no /pay after the pinned version stopped being current');
 });
 
+// P0 review #4, round 3: /pay waiting on /approve re-checks the KP version and the deposit.
+test('/pay waiting for /approve is not sent when the KP version or the deposit changed meanwhile', async () => {
+  for (const change of ['version', 'deposit', 'linked']) {
+    const approve = deferred();
+    const ctx = kpWorld({ replies: { approve: [approve.promise] } });
+    const urls: string[] = [];
+    const baseFetch = ctx.fetch;
+    ctx.fetch = (url: string, init: any) => { urls.push(url); return baseFetch(url, init); };
+    vm.runInContext('premiumMarkLatestProposalAccepted(order)', ctx);
+    ctx.order.depositReceived = true;
+    ctx.order.payments.push({ amount: 500 });
+    // An older record without the link (no kpOnline.proposalId) is covered too.
+    const pay = vm.runInContext('syncServerDepositPaid(order)', ctx);
+    await flush();
+    if (change === 'version') ctx.getPremiumProposalByOrder = () => ({ orderId: 'o', canonicalProposalId: 'p2', version: 2 });
+    if (change === 'deposit') ctx.order.kpOnline = { depositId: 'd2', depositStatus: 'pending', proposalId: 'p1' };
+    if (change === 'linked') ctx.order.kpOnline.proposalId = 'p2';
+    approve.resolve({ status: 200, body: { data: { proposal: { status: 'approved' } } } });
+    const result = await pay; await flush();
+    assert.equal(result.code, 'proposal_superseded', change);
+    assert.equal(urls.some(url => url.includes('/deposits/d1/')), false, `${change}: no /pay for the old deposit`);
+    if (change === 'deposit') {
+      // The new deposit of the same, current version is sent by the confirmed approval itself.
+      assert.deepEqual(urls.filter(url => url.endsWith('/pay')), ['/api/v1/deposits/d2/pay']);
+    } else {
+      assert.deepEqual(ctx.calls, ['POST approve'], `${change}: no /pay for the old KP version`);
+      assert.notEqual(ctx.order.kpOnline.depositStatus, 'paid', change);
+      assert.equal(ctx.order.kpDepositSync.code, 'proposal_superseded', change);
+      assert.match(ctx.order.kpDepositSync.message, /не текущая версия КП/, change);
+    }
+  }
+  // Unchanged version and deposit: /pay goes after /approve as before.
+  const approve = deferred();
+  const ctx = kpWorld({ replies: { approve: [approve.promise] } });
+  vm.runInContext('premiumMarkLatestProposalAccepted(order)', ctx);
+  ctx.order.depositReceived = true;
+  const pay = vm.runInContext('syncServerDepositPaid(order)', ctx);
+  await flush();
+  approve.resolve({ status: 200, body: { data: { proposal: { status: 'approved' } } } });
+  assert.equal((await pay).ok, true);
+  assert.deepEqual(ctx.calls, ['POST approve', 'POST pay']);
+});
+
 test('a deposit the server linked to an older KP version is not sent to /pay', async () => {
   const ctx = kpWorld();
   ctx.order.depositReceived = true;

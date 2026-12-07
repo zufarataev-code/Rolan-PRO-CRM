@@ -350,6 +350,29 @@ test("a surveyor card on the crew, a switched-off card or a shared legacy id doe
   assert.equal(order.actSignature.collectedBy, "install");
 });
 
+// P0 review #2, round 3: project access in the merge and the visibility of the act result use
+// the same directory-resolved ids as the signature check (the route passes actSignerLegacyIds).
+test("the directory-resolved ids decide project access and act result visibility, not the session's shared id", () => {
+  const roles = [ROLE_CODES.INSTALLER];
+  const shared = actWorkspace();
+  // The session carries the shared id "install"; the directory resolves this employee to "other".
+  const submission = signedSubmission(shared, roles, ["install"], { }, "act_shared");
+  submission.orders.find((order: Record<string, any>) => order.id === "act").notes = "через чужую карточку";
+  const directoryIds = ["other"];
+  const merged = mergeFieldWorkspace(shared, submission, roles, directoryIds, { actSignerLegacyIds: directoryIds }) as Record<string, any>;
+  assert.equal(actOrder(merged).actSignature, undefined);
+  assert.notEqual(actOrder(merged).notes, "через чужую карточку", "no field edit of a project the employee's own card is not on");
+  const visible = new Set<string>(((createFieldWorkspace(merged, roles, directoryIds) as Record<string, any>).orders || []).map((order: Record<string, any>) => String(order.id)));
+  assert.equal(visible.has("act"), false);
+  const [result] = fieldActSignatureResults(submission, merged, visible);
+  assert.deepEqual(result, { id: "act", attemptId: "act_shared", accepted: false, reason: "not_assigned" }, "nothing of the project is returned");
+  // The route uses the directory ids for the merge and for the returned field view.
+  const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
+  assert.match(route, /auth\.session\.roles,\s*actSignerLegacyIds,\s*\{ actSignerLegacyIds \}/);
+  assert.match(route, /createFieldWorkspace\(nextPayload as Record<string, unknown>, auth\.session\.roles, actSignerLegacyIds\)/);
+  assert.doesNotMatch(route, /createFieldWorkspace\(nextPayload as Record<string, unknown>, auth\.session\.roles, auth\.session\.user\.legacy_user_ids\)/);
+});
+
 // P0 review #1: the server answers each attempt explicitly, per project and attempt id.
 test("the server answers each signing attempt: accepted, accepted again on retry, or refused with a reason", () => {
   const base = actWorkspace();

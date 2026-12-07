@@ -6,15 +6,35 @@ const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.filter((it
  * manager. Two tabs that asked at the same moment merged into two requests and two owner
  * notices. The saved request (already on the server) wins; otherwise the earliest one.
  * The notices of the dropped requests (tagged with editRequestId) are dropped too.
+ * Round 3: a second tab that has not seen the saved request (its copy no longer carries it)
+ * and sends a new id does not replace it: the saved request, its history record and its
+ * owner notice stay, and the new request with its notice is dropped.
  */
 export function dedupePendingEditRequests(current: Row, next: Row): void {
   const currentOrders = rows(current.orders);
   const dropped = new Set<string>();
+  const restored = new Set<string>();
   for (const order of rows(next.orders)) {
-    const requests = rows(order.editRequests);
+    const savedOrder = currentOrders.find((item) => item.id === order.id);
+    const savedRequests = rows(savedOrder?.editRequests);
+    const savedIds = new Set(savedRequests.map((request) => String(request.id)));
+    let requests = rows(order.editRequests);
+    for (const saved of savedRequests.filter((request) => request.status === "pending")) {
+      if (requests.some((request) => String(request.id) === String(saved.id))) continue;
+      const competing = requests.some((request) => request.status === "pending"
+        && String(request.by ?? "") === String(saved.by ?? "") && !savedIds.has(String(request.id)));
+      if (!competing) continue;
+      requests = [...requests, structuredClone(saved)];
+      restored.add(String(saved.id));
+      const event = rows(savedOrder?.timeline).find((item) => item.key === "edit_requested" && item.at === saved.at && item.by === saved.by);
+      const timeline = Array.isArray(order.timeline) ? order.timeline : [];
+      if (event && !timeline.some((item: Row) => item?.key === "edit_requested" && item.at === saved.at && item.by === saved.by)) {
+        order.timeline = [...timeline, structuredClone(event)];
+      }
+    }
+    if (requests.length !== rows(order.editRequests).length) order.editRequests = requests;
     const pending = requests.filter((request) => request.status === "pending");
     if (pending.length < 2) continue;
-    const savedIds = new Set(rows(currentOrders.find((item) => item.id === order.id)?.editRequests).map((request) => String(request.id)));
     const keep = new Map<string, Row>();
     for (const request of [...pending].sort((a, b) =>
       Number(savedIds.has(String(b.id))) - Number(savedIds.has(String(a.id))) || String(a.at || "").localeCompare(String(b.at || "")))) {
@@ -34,5 +54,12 @@ export function dedupePendingEditRequests(current: Row, next: Row): void {
   }
   if (dropped.size && Array.isArray(next.notifications)) {
     next.notifications = next.notifications.filter((notice: Row) => !(notice && dropped.has(String(notice.editRequestId ?? ""))));
+  }
+  // The owner keeps the notice of the restored (saved) request.
+  if (restored.size) {
+    const notices: Row[] = Array.isArray(next.notifications) ? next.notifications : [];
+    const missing = rows(current.notifications).filter((notice) => restored.has(String(notice.editRequestId ?? ""))
+      && !notices.some((item) => item && String(item.editRequestId ?? "") === String(notice.editRequestId)));
+    if (missing.length) next.notifications = [...notices, ...structuredClone(missing)];
   }
 }

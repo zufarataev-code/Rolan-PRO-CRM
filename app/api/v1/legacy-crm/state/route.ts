@@ -175,8 +175,9 @@ export async function PUT(request: NextRequest) {
     });
   }
 
-  // P0 review #2: the act signer's cards are resolved by the server directory, as GET does
-  // (a shared legacy id in the session is not the employee's own card). Read-only here.
+  // P0 review #2: the field employee's cards are resolved by the server directory, as GET does
+  // (a shared legacy id in the session is not the employee's own card). Read-only here. The
+  // same ids decide the act signature, project access in the merge and the result visibility.
   const actSignerLegacyIds = isPrivileged ? [] : (
     (await loadDirectoryMembers((currentWorkspace.payload as { users?: unknown }).users ?? [], { persist: false }))
       .find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds ?? auth.session.user.legacy_user_ids);
@@ -191,7 +192,7 @@ export async function PUT(request: NextRequest) {
           currentWorkspace.payload as Record<string, unknown>,
           body.payload,
           auth.session.roles,
-          auth.session.user.legacy_user_ids,
+          actSignerLegacyIds,
           { actSignerLegacyIds },
         ),
       );
@@ -326,7 +327,7 @@ export async function PUT(request: NextRequest) {
   });
 
   const stagePayload = serviceSolutionsForViewer(isPrivileged ? nextPayload as Record<string, any>
-    : createFieldWorkspace(nextPayload as Record<string, unknown>, auth.session.roles, auth.session.user.legacy_user_ids) as Record<string, any>,
+    : createFieldWorkspace(nextPayload as Record<string, unknown>, auth.session.roles, actSignerLegacyIds) as Record<string, any>,
     auth.session.roles.includes(ROLE_CODES.OWNER)) as Record<string, any>;
   // P0, 2026-12-06 (review #1): each field signing attempt gets the server's explicit answer
   // for that project and attempt id (accepted, or refused with a reason). The saved act is

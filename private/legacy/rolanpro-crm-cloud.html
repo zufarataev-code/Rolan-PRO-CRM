@@ -19099,6 +19099,17 @@ async function syncServerDepositPaid(o) {
         if (typeof render === 'function') render();
         return { ok: false, code: 'proposal_not_approved' };
       }
+      // P0 review #4 (round 3): while /approve was running the project may have got a newer
+      // KP version or another deposit. Nothing is paid then; the card shows why.
+      const now = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+      if (now?.canonicalProposalId !== prop.canonicalProposalId || o.kpOnline?.depositId !== depositId
+        || (o.kpOnline?.proposalId && o.kpOnline.proposalId !== prop.canonicalProposalId)) {
+        o.kpDepositSync = { status: 'failed', depositId, code: 'proposal_superseded', message: 'Это не текущая версия КП: у проекта есть более новое КП. Откройте актуальную версию.', at: new Date().toISOString() };
+        save();
+        if (typeof cloudStatus === 'function') cloudStatus('Версия КП изменилась: аванс по старому КП не отправлен', 'red');
+        if (typeof render === 'function') render();
+        return { ok: false, code: 'proposal_superseded' };
+      }
     }
     let result;
     try {
