@@ -317,6 +317,23 @@ test('before the proposal is accepted, old scope approvals do not hide services 
   assert.equal(Math.round(ctx.orderRevenue() * 100) / 100, 1250);
 });
 
+// P0, 2026-12-06 (#3d, R-261206-004): the card showed «Клиенту $0» while the line said $750.
+test('the total shows the lines’ own sum and the part waiting for approval; revenue stays gated', () => {
+  for (const role of ['owner', 'manager']) {
+    const ctx = loadTotal(role);
+    ctx.order.status = 'installation_scheduled';
+    ctx.order.serviceScopeApprovals = ['q', 'r']; // the windows service changed after «КП принято»
+    ctx.orderRevenue = () => ctx.projectLines().filter((line: Row) => ctx.order.serviceScopeApprovals.includes(line.key)).reduce((sum: number, line: Row) => sum + line.price, 0);
+    vm.runInContext(['projectScopePendingLines', 'projectPendingTotalNoteHtml', 'projectTotalEditHtml'].map(name => fn(stages, name)).join(''), ctx);
+    const view = vm.runInContext('projectTotalEditHtml(order)', ctx);
+    assert.equal(ctx.orderRevenue(), 175, 'the waiting $450 is not in the financial total');
+    assert.match(view, /По текущему расчёту \$625 · ждёт согласования \$450/, role);
+    assert.match(view, role === 'owner' ? /value="175"/ : /<strong>Клиенту \$175<\/strong>/, role);
+    ctx.order.serviceScopeApprovals = ['w', 'q', 'r'];
+    assert.doesNotMatch(vm.runInContext('projectTotalEditHtml(order)', ctx), /ждёт согласования/, 'nothing waits — no note');
+  }
+});
+
 test('the estimate window and the project card edit the same total', () => {
   const cabinet = readFileSync('private/legacy/project-cabinet.js', 'utf8');
   assert.match(cabinet, /data-cabinet-total>\$\{projectTotalEditHtml\(o\)\}/);

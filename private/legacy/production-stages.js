@@ -27,13 +27,84 @@ function projectScopeApproved(o, key) {
   const group = projectServiceGroups(o).find(g => g.id === key);
   return !!group && o.serviceScopeApprovals.some(a => a.serviceId === key && a.scope === projectServiceScope(o, group));
 }
-function projectApproveScope(oid, key) {
-  const o = getOrder(oid); if (!o || !projectCardCanPlan(o)) return;
-  const note = prompt('Подтверждение клиента: дата и способ согласования дополнительной услуги');
-  if (!note || note.trim().length < 3) return;
-  o.serviceScopeApprovals ||= [];
-  o.serviceScopeApprovals.push({serviceId:key,requestApproval:true,note:note.trim()});
-  save(); render();
+// P0, 2026-12-06 (R-261206-004): «Записать подтверждение» did nothing on an empty or short
+// note, and showed nothing after a refused save. The request now carries the volume the
+// manager saw (expectedScope); the server approves only that volume, and the card shows
+// the server's answer for this very service.
+async function projectApproveScope(oid, key, from = '') {
+  const o = getOrder(oid); if (!o || !projectCardCanPlan(o)) return false;
+  const group = projectServiceGroups(o).find(g => g.id === key);
+  if (!group) { projectScopeApprovalResult(oid, key, 'error', 'Услуга не найдена. Обновите карточку.'); render(); return false; }
+  if (projectScopeApproved(o, key)) return true;
+  state._scopeApprovalBusy ||= {};
+  if (state._scopeApprovalBusy[`${oid}|${key}`]) return false;
+  const answer = prompt('Подтверждение клиента: дата и способ согласования изменённого объёма (от 3 до 500 символов)');
+  if (answer === null) return false; // cancelled: nothing is written
+  const note = String(answer).trim();
+  if (note.length < 3 || note.length > 500) {
+    alert('Запишите, как клиент подтвердил объём: от 3 до 500 символов (например, «06.12, клиент согласовал по SMS»).');
+    return false;
+  }
+  const expectedScope = projectServiceScope(o, group);
+  // One request per service; no local «scope»: the service enters revenue only after the server approves it.
+  o.serviceScopeApprovals = (o.serviceScopeApprovals || []).filter(a => !(a.requestApproval === true && a.serviceId === key));
+  o.serviceScopeApprovals.push({ serviceId: key, requestApproval: true, expectedScope, note });
+  state._scopeApprovalBusy[`${oid}|${key}`] = true;
+  projectScopeApprovalResult(oid, key, 'pending', 'Отправляем подтверждение клиента на сервер…');
+  save();
+  render();
+  let ok = false;
+  try { ok = await cloudPersistConfirmed(); } catch (_) { ok = false; }
+  delete state._scopeApprovalBusy[`${oid}|${key}`];
+  const fresh = getOrder(oid);
+  const approved = !!fresh && (fresh.serviceScopeApprovals || []).some(a => a.serviceId === key && a.requestApproval !== true && a.scope === expectedScope);
+  if (approved) {
+    projectScopeApprovalResult(oid, key, 'ok', 'Подтверждение клиента записано сервером. Объём входит в итог проекта.');
+    if (typeof cloudStatus === 'function') cloudStatus('Подтверждение клиента записано', 'green');
+  }
+  else {
+    // A request the server did not turn into an approval is not left behind on the device.
+    if (fresh) fresh.serviceScopeApprovals = (fresh.serviceScopeApprovals || []).filter(a => !(a.requestApproval === true && a.serviceId === key));
+    const freshGroup = fresh ? projectServiceGroups(fresh).find(g => g.id === key) : null;
+    const changed = !!freshGroup && projectServiceScope(fresh, freshGroup) !== expectedScope;
+    projectScopeApprovalResult(oid, key, 'error', !ok
+      ? 'Подтверждение не сохранено: нет ответа сервера. Проверьте связь и запишите его ещё раз.'
+      : changed
+        ? 'Объём услуги изменился, пока записывали подтверждение. Проверьте размеры и запишите подтверждение ещё раз.'
+        : 'Сервер не принял подтверждение клиента. Дополнительный объём согласует ответственный менеджер или владелец.');
+    if (fresh && ok && typeof localStorage !== 'undefined') localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  }
+  if (from === 'production' && typeof openProjectProductionWorkspace === 'function') openProjectProductionWorkspace(oid);
+  else render();
+  return approved;
+}
+/** The last answer for one service's approval, shown inside that service's row. */
+function projectScopeApprovalResult(oid, key, status, message) {
+  state._scopeApprovalResults ||= {};
+  if (status) state._scopeApprovalResults[`${oid}|${key}`] = { status, message, at: Date.now() };
+  return state._scopeApprovalResults[`${oid}|${key}`] || null;
+}
+/** Active services of an accepted project still waiting for the client's approval of their volume. */
+function projectScopePendingLines(o) {
+  if (!projectScopeApprovalsGateMoney(o)) return [];
+  return projectLines(o).filter(line => !line.excluded && line.kind !== 'included' && !projectScopeApproved(o, line.key));
+}
+/** The lines' own total next to the part still waiting for approval (display only; revenue stays orderRevenue). */
+function projectPendingTotalNoteHtml(o) {
+  const pending = projectScopePendingLines(o);
+  if (!pending.length) return '';
+  const sum = list => Math.round(list.reduce((total, line) => total + (Number(line.price) || 0), 0) * 100) / 100;
+  const current = sum(projectLines(o).filter(line => !line.excluded && line.kind !== 'included'));
+  return `<span class="text-xs" data-project-pending-total style="display:block;color:#92400e;font-weight:600">По текущему расчёту ${fmtMoney(current)} · ждёт согласования ${fmtMoney(sum(pending))}</span>`;
+}
+/** #4: the warning sits inside the service's own row (same line.key), with the same approval button. */
+function projectScopePendingHtml(o, key, from = '') {
+  const manage = projectCardCanPlan(o);
+  const known = (o.serviceScopeApprovals || []).some(a => a.serviceId === key && a.requestApproval !== true);
+  const text = known ? 'Изменённый объём ждёт подтверждения клиента' : 'Объём услуги ждёт подтверждения клиента';
+  const result = projectScopeApprovalResult(o.id, key);
+  const tone = result?.status === 'error' ? '#991b1b' : result?.status === 'ok' ? '#166534' : '#92400e';
+  return `<div class="p-3" data-scope-pending="${academyEsc(key)}" style="grid-column:1/-1;color:#92400e">${text}.${manage ? ` <button class="btn-ghost" onclick="projectApproveScope('${o.id}','${jsQuote(key)}'${from ? `,'${from}'` : ''})">Записать подтверждение</button>` : ''}${result?.message ? `<div class="text-xs mt-1" data-scope-approval-result="${academyEsc(result.status)}" style="color:${tone}">${academyEsc(result.message)}</div>` : ''}</div>`;
 }
 function projectStageSave(o, redraw = true) {
   const services = [...new Set(projectStages(o).map(s => s.serviceId))];
@@ -103,7 +174,7 @@ async function projectSetStageProgress(oid,sid,status) {
 function projectStagesHtml(o,key) {
   const stages=projectStages(o,key),manage=projectCardCanPlan(o),money=orderUserCanSeeMoney(o,currentUser()) && orderUserCanManage(currentUser());
   const approved=projectScopeApproved(o,key);
-  if(!approved&&projectCardInProduction(o))return `<div class="p-3">Дополнительная услуга ожидает подтверждения клиента.${manage?`<button class="btn-ghost" onclick="projectApproveScope('${o.id}','${jsQuote(key)}')">Записать подтверждение</button>`:''}</div>`;
+  if(!approved&&projectCardInProduction(o))return projectScopePendingHtml(o,key);
   if(!stages.length&&!manage)return '';
   return `<section data-production-stages class="p-3" style="min-width:0;grid-column:1/-1"><h4 class="font-bold">Этапы услуги</h4>${stages.map(s=>{
     const edit=manage&&s.status!=='done';const disabled=edit?'':'disabled';
@@ -856,6 +927,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
       </div>
       ${!selected && tracking && (edit || plan) && !projectStages(o,line.key).length ? `<label class="project-service-progress-inline">Ход работ<div class="flex flex-wrap items-center gap-1">${projectServiceProgressCell(o, line)}</div></label>` : ''}
       ${!selected && tracking ? projectStagesCompactHtml(o,line.key) : ''}
+      ${!selected && production && !projectScopeApproved(o,line.key) ? projectScopePendingHtml(o,line.key) : ''}
       ${selected ? projectStagesHtml(o,line.key) : ''}
       ${selected && (edit || plan) ? `<div class="project-service-edit">
         ${sizedOffering && typeof projectServiceMeasurementModeHtml === 'function' ? `<div class="project-card-service-measurement">${projectServiceMeasurementModeHtml(o, sizedOffering, projectLineDirectionInfo(line).key, edit)}</div>` : ''}
@@ -1002,6 +1074,17 @@ async function cloudPersist(options = {}) {
         for (const [field,value] of Object.entries(fields)) {
           if (local) local[field]=mergeCloudWorkspaceSnapshots(saved[field],local[field],value);
           saved[field]=cloneCloudWorkspaceValue(value);
+        }
+        // P0, 2026-12-06: a field act signature — the server's result replaces the browser's copy
+        // for this project only (accepted and stamped, or dropped).
+        if ('actSignature' in update) {
+          for (const field of ['actSignature','actSignedAt']) {
+            const value = update[field] ?? null;
+            for (const target of [saved, local]) {
+              if (!target) continue;
+              if (value === null) delete target[field]; else target[field]=cloneCloudWorkspaceValue(value);
+            }
+          }
         }
         const expenses=(saved.extraExpenses||[]).filter(e=>!e.stageDerived).concat(update.stageExpenses||[]);
         if(local && JSON.stringify(local.extraExpenses)===JSON.stringify(saved.extraExpenses))local.extraExpenses=cloneCloudWorkspaceValue(expenses);
@@ -2289,11 +2372,20 @@ function premiumApplyServerProposalState(oid, server) {
   if (kp.signedAt && ['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent'].includes(o.status)) {
     o.timeline.push({ at: kp.signedAt, key: 'proposal_signed_online', by: null, note: `Клиент подписал КП онлайн${kp.signer ? ' · ' + kp.signer : ''}` });
     // The client's signature is the acceptance; no manager confirmation is asked.
-    changeStatus(oid, 'proposal_accepted', null, { skipWorkflowGuard: true, openWorkspace: false, openMeasurement: false, openPayment: false });
+    // P0, 2026-12-06: it is already the server's acceptance — no extra /approve.
+    changeStatus(oid, 'proposal_accepted', null, { skipWorkflowGuard: true, openWorkspace: false, openMeasurement: false, openPayment: false, proposalSignedOnline: true });
     changed = true;
   }
-  // A deposit marked in the CRM before the server could take it is sent again.
-  if (o.depositReceived && dep?.deposit_id && dep.status !== 'paid' && typeof syncServerDepositPaid === 'function') setTimeout(() => syncServerDepositPaid(o), 0);
+  // The server's own word on the KP: signed online or approved.
+  const serverStatus = String(server.status || '').toLowerCase();
+  const serverAccepted = !!kp.signedAt || ['approved', 'agreement_signed'].includes(serverStatus);
+  if (serverAccepted && prop.canonicalProposalId && prop.serverApproval?.status !== 'confirmed') {
+    prop.serverApproval = { status: 'confirmed', serverStatus: serverStatus || 'agreement_signed', at: new Date().toISOString() };
+    changed = true;
+  }
+  // A deposit marked in the CRM before the server could take it is sent again — only
+  // once the server has the KP approved or signed (otherwise /pay answers 409 again).
+  if (serverAccepted && o.depositReceived && dep?.deposit_id && dep.status !== 'paid' && typeof syncServerDepositPaid === 'function') setTimeout(() => syncServerDepositPaid(o), 0);
   if (dep?.status === 'paid' && !o.depositReceived) {
     const amount = Number(dep.amount) || 0;
     const date = String(dep.paid_at || new Date().toISOString()).slice(0, 10);
@@ -2400,6 +2492,14 @@ function projectReapproveEstimate(o, note) {
 function projectReapproveEstimateFromProduction(oid) {
   const o = getOrder(oid);
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
+  // P0, 2026-12-06: «Расчёт подтверждён при подготовке производства: $0». While a changed
+  // volume waits for the client, the estimate is not approved (no snapshot, no fingerprint).
+  const pending = projectScopePendingLines(o);
+  if (pending.length) {
+    alert(`Сначала запишите подтверждение клиента для изменённых услуг: ${pending.map(line => line.name).join(', ')}.`);
+    openProjectProductionWorkspace(oid);
+    return;
+  }
   projectReapproveEstimate(o, 'Расчёт подтверждён при подготовке производства');
   save();
   openProjectProductionWorkspace(oid);
@@ -2489,6 +2589,7 @@ function projectFeedHtml(o, c, u, ctx) {
   return `<div class="project-feed">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}${projectInstallShortcutHtml(o, primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
+    ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${lines.length || projectPendingSizedServices(o).length || canManage ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoney(orderRevenue(o))}</b>` : ''}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
     <div class="project-feed-docs">${docs}</div>
@@ -4019,9 +4120,12 @@ function projectTotalIsManual(o) {
 }
 function projectTotalEditHtml(o) {
   const total = Math.round(orderRevenue(o) * 100) / 100;
-  if (currentUser()?.role !== 'owner') return `<strong>Клиенту ${fmtMoney(total)}</strong>`;
+  // P0, 2026-12-06 (#3d): the line total and the part waiting for the client are shown too.
+  const pendingNote = typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '';
+  if (currentUser()?.role !== 'owner') return `<strong>Клиенту ${fmtMoney(total)}</strong>${pendingNote}`;
   const manual = projectTotalIsManual(o);
   return `<span class="project-total-edit" data-project-total style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;justify-content:flex-end">
+    ${pendingNote}
     ${manual ? `<span class="rp-price-manual">итог вручную</span><button type="button" class="rp-price-reset" onclick="projectCardResetTotal('${o.id}')">↺ вернуть цены</button>` : ''}
     <label style="display:flex;align-items:center;gap:.4rem;font-weight:800;font-size:.85rem;color:#0f172a">Итог проекта, $<input type="number" min="0" step="1" inputmode="decimal" value="${total}" aria-label="Итог проекта" title="Поменяйте сумму — цены услуг подстроятся пропорционально" style="width:7.5rem;min-height:40px;font-weight:900;text-align:right" onchange="projectCardSetTotal('${o.id}',this.value)"></label>
   </span>`;

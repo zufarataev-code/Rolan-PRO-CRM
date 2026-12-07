@@ -26,6 +26,10 @@ function sandbox(users: any[], current: string) {
   ctx.prompt = () => ctx.promptAnswer;
   ctx.promptAnswer = "поменять адрес";
   ctx.confirm = () => true;
+  ctx.alerts = [] as string[];
+  ctx.alert = (message: string) => ctx.alerts.push(message);
+  ctx.statuses = [] as string[];
+  ctx.cloudStatus = (message: string) => ctx.statuses.push(message);
   ctx.jsQuote = (v: string) => v;
   ctx.academyEsc = (v: string) => v;
   ctx.fmtDateTime = (v: string) => v;
@@ -101,4 +105,73 @@ test("every mutating handler of a locked project is guarded", () => {
     assert.match(html, new RegExp(`function ${name}\\([^)]*\\) \\{\\n[^\\n]*projectEditBlocked\\(`), name);
   }
   assert.match(stages, /function openProjectInvoice\(oid\) \{\n[^\n]*projectEditBlocked\(oid\)/);
+});
+
+// P0, 2026-12-06 (#6): after the act the card is locked; the manager's «Отметить оплату»
+// sent the request with only a corner badge that «Сохранено» overwrote at once.
+function serverSandbox(mode: "confirm" | "refuse" | "offline") {
+  const ctx = sandbox(users, "mgr");
+  ctx.cloudBaseSnapshot = null;
+  ctx.cloudPersistConfirmed = async () => {
+    if (mode === "offline") return false;
+    const saved = JSON.parse(JSON.stringify(ctx.orders));
+    // A refused project is set aside: the server copy has no new request.
+    if (mode === "refuse") saved.forEach((order: any) => { order.editRequests = (order.editRequests || []).filter((r: any) => r.status !== "pending"); });
+    ctx.cloudBaseSnapshot = { orders: saved };
+    return true;
+  };
+  return ctx;
+}
+
+test("a new request says «Запрос ушёл владельцу» only after the server holds it", async () => {
+  const ctx = serverSandbox("confirm");
+  const order: any = { id: "p1", number: "R-1", status: "act_signed" };
+  ctx.orders.push(order);
+  await ctx.projectEditRequest("p1");
+  assert.equal(order.editRequests.length, 1);
+  assert.equal(ctx.alerts.length, 1);
+  assert.match(ctx.alerts[0], /^Запрос ушёл владельцу/);
+});
+
+test("an already pending request is announced clearly and no second request is made", async () => {
+  const ctx = serverSandbox("confirm");
+  const order: any = { id: "p2", status: "act_signed", editRequests: [{ id: "r", by: "mgr", status: "pending", at: "x" }], paid: 0 };
+  ctx.orders.push(order);
+  assert.equal(ctx.projectEditBlocked("p2"), true);
+  assert.deepEqual(ctx.alerts, ["Запрос уже ушёл владельцу. Изменить проект можно после его разрешения."]);
+  await ctx.projectEditRequest("p2");
+  assert.equal(order.editRequests.length, 1, "one request record");
+  assert.equal(order.paid, 0, "payment untouched");
+});
+
+test("a refused or unconfirmed save does not claim the request reached the owner", async () => {
+  for (const mode of ["refuse", "offline"] as const) {
+    const ctx = serverSandbox(mode);
+    const order: any = { id: "p3", status: "act_signed" };
+    ctx.orders.push(order);
+    await ctx.projectEditRequest("p3");
+    assert.equal(ctx.alerts.length, 1, mode);
+    assert.match(ctx.alerts[0], /сервер его ещё не подтвердил/, mode);
+    assert.doesNotMatch(ctx.alerts[0], /^Запрос ушёл владельцу/, mode);
+  }
+});
+
+test("cancelling the confirm on a locked card sends nothing; owner, granted manager and testing mode pass", () => {
+  const ctx = serverSandbox("confirm");
+  ctx.confirm = () => false;
+  const order: any = { id: "p4", status: "payment_received" };
+  ctx.orders.push(order);
+  assert.equal(ctx.projectEditBlocked("p4"), true);
+  assert.equal(order.editRequests, undefined);
+  assert.equal(ctx.alerts.length, 0);
+
+  ctx.state.currentUserId = "own";
+  assert.equal(ctx.projectEditBlocked("p4"), false, "owner");
+  ctx.state.currentUserId = "mgr";
+  order.editAccess = { userId: "mgr", until: new Date(Date.now() + 3600_000).toISOString() };
+  assert.equal(ctx.projectEditBlocked("p4"), false, "manager with a live grant");
+  delete order.editAccess;
+  ctx.crmTestingMode = () => true;
+  assert.equal(ctx.projectEditBlocked("p4"), false, "testing mode");
+  assert.equal(ctx.alerts.length, 0);
 });

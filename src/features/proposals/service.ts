@@ -1619,7 +1619,9 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
     return null;
   }
 
-  if (proposal.project?.project_id || isProposalApproved(proposal.status)) {
+  // P0, 2026-12-06: a KP the client already signed online (AGREEMENT_SIGNED) is
+  // approved as it is — the manager's «КП принято» must not overwrite the signature.
+  if (proposal.project?.project_id || isProposalPublicLocked(proposal.status)) {
     return getProposalById(session, proposalId);
   }
 
@@ -1627,15 +1629,21 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
     return "missing_selection" as const;
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.proposal.update({
+  const approved = await prisma.$transaction(async (tx) => {
+    // Conditional update: if the client signs online at the same moment, the
+    // signature (AGREEMENT_SIGNED) stays and this approval changes nothing.
+    const changed = await tx.proposal.updateMany({
       where: {
         proposal_id: proposalId,
+        status: {
+          notIn: [PROPOSAL_STATUSES.AGREEMENT_SIGNED, PROPOSAL_STATUSES.APPROVED],
+        },
       },
       data: {
         status: PROPOSAL_STATUSES.APPROVED,
       },
     });
+    if (changed.count !== 1) return false;
 
     await onProposalApproved(tx, {
       actorUserId: session.user.user_id,
@@ -1654,7 +1662,12 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
         selected_total_amount: toNumber(proposal.selected_total_amount),
       },
     });
+    return true;
   });
+
+  if (!approved) {
+    return getProposalById(session, proposalId);
+  }
 
   await logSalesActivity({
     actorUserId: session.user.user_id,

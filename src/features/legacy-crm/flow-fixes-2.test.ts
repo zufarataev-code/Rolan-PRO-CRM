@@ -67,7 +67,7 @@ test('a published KP is «Отправлено» only after the manager shares i
   const prop: Row = { token: 't', orderId: 'o', status: 'Draft', version: 1, publishedAt: '2026-10-23T10:00:00Z' };
   const order: Row = { id: 'o', status: 'measurement_done' };
   const db: Row = { proposals: [prop] };
-  const c = run(slice('function premiumMarkLatestProposalAccepted(order)', 'async function premiumSendCanonicalProposal(token)'), {
+  const c = run(slice('function premiumMarkLatestProposalAccepted(order, opts = {})', 'async function premiumSendCanonicalProposal(token)'), {
     db,
     state: { currentUserId: 'u', modal: '' },
     getPremiumProposalByToken: () => prop,
@@ -88,14 +88,14 @@ test('a published KP is «Отправлено» only after the manager shares i
   c.premiumMarkLatestProposalAccepted(order);
   assert.equal(prop.status, 'Accepted', 'accepted outside the portal: the proposal says so too');
 
-  const generator = slice('async function generatePremiumProposal(orderId)', 'function premiumMarkLatestProposalAccepted(order)');
+  const generator = slice('async function generatePremiumProposal(orderId)', 'function premiumMarkLatestProposalAccepted(order, opts = {})');
   assert.doesNotMatch(generator, /prop\.status = 'Sent'/);
   const modal = slice('function openPremiumProposalManagerModal(token)', 'async function newPremiumProposalVersion(orderId)');
   assert.match(modal, /premiumMarkProposalSent\('\$\{prop\.token\}','WhatsApp'\)/);
   assert.match(modal, /Скопировать ссылку/);
   assert.match(modal, /Помещений/);
   assert.doesNotMatch(modal, /navigator\.clipboard\.writeText\(url\)/, 'opening the studio no longer overwrites the clipboard');
-  assert.match(slice('function changeStatus(orderId, newStatus, by, opts = {})', 'o.timeline.push({ at: new Date().toISOString(), key: newStatus'), /if \(newStatus === 'proposal_accepted'\) premiumMarkLatestProposalAccepted\(o\);/);
+  assert.match(slice('function changeStatus(orderId, newStatus, by, opts = {})', 'o.timeline.push({ at: new Date().toISOString(), key: newStatus'), /if \(newStatus === 'proposal_accepted'\) premiumMarkLatestProposalAccepted\(o, \{ signedOnline: opts\.proposalSignedOnline === true \}\);/);
 });
 
 test('the next step says «Отправить КП клиенту» while the link waits to be shared', () => {

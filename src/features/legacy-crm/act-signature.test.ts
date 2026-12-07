@@ -16,7 +16,7 @@ function slice(from: string, to: string) {
   return html.slice(start, end);
 }
 
-function signatureContext(order: Row) {
+function signatureContext(order: Row, extra: Row = {}) {
   const calls: string[] = [];
   const fields: Record<string, any> = { 'act-sign-name': { value: 'Michael Brown' }, 'act-sign-accept': { checked: true } };
   const canvas = { dataset: { strokes: '12' }, width: 600, height: 220, toDataURL: () => 'data:image/png;base64,AAAA', getContext: () => ({ clearRect: () => calls.push('clear') }) };
@@ -40,6 +40,11 @@ function signatureContext(order: Row) {
     setTimeout: () => 0,
     actSignaturePadInit: () => undefined,
     document: { getElementById: (id: string) => (id === 'act-sign-pad' ? canvas : fields[id] || null) },
+    // The owner/manager flow (unchanged by P0 2026-12-06); the installer's flow is tested below.
+    ROLANPRO_CLOUD: true,
+    orderUserCanManage: () => true,
+    currentUser: () => ({ id: 'u_mgr', role: 'manager' }),
+    ...extra,
   });
   vm.runInContext(slice('function actSignatureWorkLines(o)', 'function actSignaturePadInit()'), c);
   vm.runInContext(slice('function actSignaturePadClear()', 'function openSignedActDocument(oid)'), c);
@@ -71,6 +76,59 @@ test('the client signs the act on screen: name, signature, acceptance, then «А
   assert.match(order.actSignature.image, /^data:image\/png/);
   assert.equal(order.actSignature.work.length, 2);
   assert.equal(order.timeline[0].key, 'act_signature');
+});
+
+// P0, 2026-12-06 (#1): the installer's signature is one save, shown signed only after the server stamps it.
+function fieldContext(server: 'accept' | 'refuse' | 'offline') {
+  const order: Row = { id: 'o', number: 'R-2', status: 'installation_done', timeline: [{ key: 'installation_done' }] };
+  const statuses: string[] = [];
+  let saves = 0;
+  const ctx = signatureContext(order, {
+    orderUserCanManage: () => false,
+    currentUser: () => ({ id: 'u_inst', role: 'installer' }),
+    cloudStatus: (m: string) => statuses.push(m),
+    notifyStatusChange: () => statuses.push('notify'),
+    autoNotifyClient: () => statuses.push('client'),
+    cloudPersistConfirmed: async () => {
+      saves += 1;
+      if (server === 'offline') return false;
+      // The server's answer replaces the browser's copy (production_stage_updates).
+      if (server === 'accept') { order.actSignature = { ...order.actSignature, signedAt: '2026-12-06T20:00:00.000Z', collectedBy: 'u_inst' }; order.status = 'act_signed'; order.actSignedAt = '2026-12-06T20:00:00.000Z'; }
+      else { delete order.actSignature; delete order.actSignedAt; order.status = 'installation_done'; }
+      return true;
+    },
+  });
+  return { ...ctx, order, statuses, saves: () => saves };
+}
+
+test('an installer signs in one save; the act counts as signed only after the server confirms', async () => {
+  const ok = fieldContext('accept');
+  assert.equal(await ok.c.confirmActSignature('o'), true);
+  assert.equal(ok.saves(), 1, 'one save');
+  assert.ok(!ok.calls.some(call => call.startsWith('status:')), 'no second save through changeStatus');
+  assert.equal(ok.order.status, 'act_signed');
+  assert.equal(ok.order.actSignature.signedAt, '2026-12-06T20:00:00.000Z', 'the server stamp');
+  assert.ok(ok.calls.includes('alert:Акт подписан клиентом: Michael Brown.'));
+  assert.ok(ok.statuses.includes('notify'));
+  // A repeated tap after the act is signed does not offer a second signature.
+  assert.equal(await ok.c.confirmActSignature('o'), false);
+  assert.equal(ok.saves(), 1);
+
+  for (const mode of ['refuse', 'offline'] as const) {
+    const ctx = fieldContext(mode);
+    assert.equal(await ctx.c.confirmActSignature('o'), false, mode);
+    assert.equal(ctx.order.status, 'installation_done', mode);
+    assert.equal(ctx.order.actSignature, undefined, `${mode}: no signature the server did not take`);
+    assert.equal(ctx.order.actSignedAt, undefined, mode);
+    assert.ok(ctx.calls.some(call => call.startsWith('alert:') && /подпис/i.test(call)), mode);
+    assert.ok(!ctx.statuses.includes('notify'), mode);
+  }
+
+  const early = fieldContext('accept');
+  early.order.status = 'installation_in_progress';
+  assert.equal(await early.c.confirmActSignature('o'), false);
+  assert.equal(early.saves(), 0);
+  assert.ok(early.calls.includes('alert:Акт подписывается после завершения монтажа.'));
 });
 
 test('both the installer and the manager reach the act through the signature; the card shows it', () => {

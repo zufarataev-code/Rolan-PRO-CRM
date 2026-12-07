@@ -352,7 +352,9 @@ function projectEditBlocked(oid) {
   const u = currentUser();
   if (!projectEditLocked(o, u)) return false;
   if (projectEditPendingRequest(o, u.id)) {
+    // P0, 2026-12-06: the corner badge alone was overwritten by «Сохранено» at once.
     if (typeof cloudStatus === 'function') cloudStatus('Проект закрыт — запрос владельцу уже отправлен', 'red');
+    alert('Запрос уже ушёл владельцу. Изменить проект можно после его разрешения.');
   } else if (confirm('Проект закрыт. Изменить его можно только с разрешения владельца. Отправить запрос?')) {
     projectEditRequest(oid);
   }
@@ -387,20 +389,22 @@ function projectEditStart(oid) {
   render();
 }
 
-function projectEditRequest(oid) {
+async function projectEditRequest(oid) {
   const o = getOrder(oid);
   const u = currentUser();
   if (!o || !u || u.role !== 'manager') return;
   if (projectEditPendingRequest(o, u.id)) {
     if (typeof cloudStatus === 'function') cloudStatus('Запрос уже отправлен владельцу', 'blue');
+    alert('Запрос уже ушёл владельцу. Изменить проект можно после его разрешения.');
     return;
   }
   const answer = prompt('Что нужно изменить в проекте? Владелец увидит это в запросе.', '');
   if (answer === null) return; // cancelled: no request
   const reason = String(answer).trim().slice(0, 300);
   const now = new Date().toISOString();
+  const requestId = uid();
   o.editRequests = o.editRequests || [];
-  o.editRequests.push({ id: uid(), by: u.id, at: now, reason, status: 'pending' });
+  o.editRequests.push({ id: requestId, by: u.id, at: now, reason, status: 'pending' });
   o.timeline = o.timeline || [];
   o.timeline.push({ at: now, key: 'edit_requested', by: u.id, note: reason ? `Запрос на редактирование: ${reason}` : 'Запрос на редактирование' });
   (db.users || []).filter(x => x.role === 'owner' && x.active !== false).forEach(owner => {
@@ -409,7 +413,25 @@ function projectEditRequest(oid) {
   });
   save();
   render();
-  if (typeof cloudStatus === 'function') cloudStatus('Запрос отправлен владельцу', 'green');
+  // P0, 2026-12-06: «Запрос ушёл владельцу» only once the server holds this very request.
+  const confirmed = await projectEditRequestConfirmed(oid, requestId);
+  if (confirmed) {
+    if (typeof cloudStatus === 'function') cloudStatus('Запрос отправлен владельцу', 'green');
+    alert('Запрос ушёл владельцу. Изменить проект можно после его разрешения.');
+  } else {
+    if (typeof cloudStatus === 'function') cloudStatus('Запрос записан на устройстве, сервер его ещё не подтвердил', 'red');
+    alert('Запрос записан на этом устройстве, но сервер его ещё не подтвердил. CRM повторит сохранение; проверьте связь.');
+  }
+}
+
+/** The saved server copy (cloudBaseSnapshot after a confirmed save) has this request. */
+async function projectEditRequestConfirmed(oid, requestId) {
+  if (typeof cloudPersistConfirmed !== 'function') return false;
+  let ok = false;
+  try { ok = await cloudPersistConfirmed(); } catch (_) { ok = false; }
+  if (!ok || typeof cloudBaseSnapshot === 'undefined' || !cloudBaseSnapshot) return false;
+  const saved = (cloudBaseSnapshot.orders || []).find(order => order?.id === oid);
+  return !!(saved?.editRequests || []).some(request => request?.id === requestId && request.status === 'pending');
 }
 
 function projectEditDecide(oid, requestId, allow) {

@@ -19070,13 +19070,57 @@ function paymentCoversDeposit(o, amount) {
   return before <= 0.01 && (Number(amount) || 0) + 0.01 >= Math.min(kp > 0 ? kp : deposit, orderRevenue(o));
 }
 /** The client page stops asking for the deposit once the CRM has it. */
+// P0, 2026-12-06: the payment stays in the CRM journal whatever the server says; the KP
+// deposit is shown paid only when the server confirms this same deposit. A refusal (409
+// proposal_not_approved, another error, no connection) is written to o.kpDepositSync and
+// shown in the card — it never calls /approve by itself.
+const kpDepositSyncInFlight = new Map();
+// canonicalProposalId → the running POST /approve (premiumApproveCanonicalProposal).
+const premiumApproveInFlight = new Map();
 async function syncServerDepositPaid(o) {
   const depositId = o?.kpOnline?.depositId;
-  if (!depositId || o.kpOnline.depositStatus === 'paid' || typeof fetch !== 'function') return;
-  try {
-    const response = await fetch(`/api/v1/deposits/${encodeURIComponent(depositId)}/pay`, { method: 'POST', credentials: 'include' });
-    if (response.ok) { o.kpOnline.depositStatus = 'paid'; save(); }
-  } catch (_) { /* the CRM keeps its own record; the next sync retries */ }
+  if (!depositId || o.kpOnline.depositStatus === 'paid' || typeof fetch !== 'function') return null;
+  if (kpDepositSyncInFlight.has(depositId)) return kpDepositSyncInFlight.get(depositId);
+  const run = (async () => {
+    // A «КП принято» sent a moment ago is answered first: /approve, then /pay.
+    const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+    const approving = prop?.canonicalProposalId ? premiumApproveInFlight.get(prop.canonicalProposalId) : null;
+    if (approving) {
+      const approval = await approving;
+      if (!approval?.ok) {
+        o.kpDepositSync = { status: 'failed', depositId, code: 'proposal_not_approved', message: 'Сервер не подтвердил согласие по КП', at: new Date().toISOString() };
+        save();
+        if (typeof cloudStatus === 'function') cloudStatus('Поступление записано, но аванс в КП ещё не подтверждён', 'red');
+        if (typeof render === 'function') render();
+        return { ok: false, code: 'proposal_not_approved' };
+      }
+    }
+    let result;
+    try {
+      const response = await fetch(`/api/v1/deposits/${encodeURIComponent(depositId)}/pay`, { method: 'POST', credentials: 'include' });
+      const payload = await response.json().catch(() => null);
+      const deposit = payload?.data?.deposit;
+      if (response.ok && deposit?.deposit_id === depositId && deposit?.status === 'paid') {
+        result = { ok: true };
+      } else {
+        result = { ok: false, code: payload?.errors?.[0]?.code || `http_${response.status}`, message: payload?.errors?.[0]?.message || '' };
+      }
+    } catch (error) {
+      result = { ok: false, code: 'network', message: String(error?.message || '') };
+    }
+    if (result.ok) {
+      if (o.kpOnline?.depositId === depositId) o.kpOnline.depositStatus = 'paid';
+      delete o.kpDepositSync;
+    } else {
+      o.kpDepositSync = { status: 'failed', depositId, code: result.code, message: result.message || '', at: new Date().toISOString() };
+      if (typeof cloudStatus === 'function') cloudStatus('Поступление записано, но аванс в КП ещё не подтверждён', 'red');
+    }
+    save();
+    if (typeof render === 'function') render();
+    return result;
+  })();
+  kpDepositSyncInFlight.set(depositId, run);
+  try { return await run; } finally { kpDepositSyncInFlight.delete(depositId); }
 }
 /*
  * «Приход из банка» (Owner, 2026-12-04: «интегрированы карты бизнес-счет. Это Бима и Chase Bank…
@@ -19796,7 +19840,8 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   o.status = newStatus;
   if (entersInstallation) refreshManualFilmNeededBy(o);
   // «КП принято» from the card: the latest open proposal says so too (Owner's user test, 2026-10-23).
-  if (newStatus === 'proposal_accepted') premiumMarkLatestProposalAccepted(o);
+  // The client's online signature (premiumApplyServerProposalState) is not sent to /approve again.
+  if (newStatus === 'proposal_accepted') premiumMarkLatestProposalAccepted(o, { signedOnline: opts.proposalSignedOnline === true });
   o.timeline = o.timeline || [];
   o.timeline.push({ at: new Date().toISOString(), key: newStatus, by: by || state.currentUserId });
   // milestone fields
@@ -35010,6 +35055,10 @@ function openProjectProductionWorkspace(oid) {
   const o = getOrder(oid);
   if (!o || !orderUserCanManage(currentUser())) return;
   const blockingIssues = projectProductionReadiness(o, { requireReady: false });
+  // P0, 2026-12-06 (#3c/#3d): a changed volume waiting for the client is approved here first;
+  // «Подтвердить расчёт» appears only after that, with the recalculated total.
+  const scopePending = typeof projectScopePendingLines === 'function' ? projectScopePendingLines(o) : [];
+  const scopePendingHtml = scopePending.length ? `<div class="order-clean-note mt-3" data-production-scope-pending style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Ждёт подтверждения клиента:</b> ${typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : ''}${scopePending.map(line => `<div class="mt-2"><b>${academyEsc(line.name)}</b> · ${fmtMoney(Number(line.price) || 0)}${typeof projectScopePendingHtml === 'function' ? projectScopePendingHtml(o, line.key, 'production') : ''}</div>`).join('')}</div>` : '';
   const plan = calcFilmPlan(o);
   const usage = filmPlanUsageByCatalog(o, plan);
   const materialRows = Object.entries(usage).map(([catalogId, material]) => {
@@ -35034,7 +35083,8 @@ function openProjectProductionWorkspace(oid) {
           <div class="order-clean-note"><b>Этап перед монтажом.</b> Здесь проверяются принятое КП, аванс, точные размеры, раскрой и наличие материала.</div>
           ${materialRows ? `<div class="order-clean-list mt-3">${materialRows}</div>` : projectLines(o).length ? '' : '<div class="order-clean-note mt-3">Сначала внесите помещения, окна, размеры и материал.</div>'}
           ${projectLines(o).length ? `<div class="mt-3"><div class="text-xs font-black uppercase text-gray-500 mb-2">Услуги проекта</div><div class="space-y-2">${projectLineScopeRows(o)}</div></div>` : ''}
-          ${blockingIssues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не готово:</b> ${blockingIssues.map(academyEsc).join(', ')}.${!projectEstimateIsApproved(o) && projectProposalAccepted(o) ? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction('${o.id}')">Подтвердить расчёт ${fmtMoney(orderRevenue(o))}</button>` : ''}</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Проверка пройдена.</b> Можно подтвердить готовность производства.${Object.keys(usage).some(id => id !== '__no_catalog' && activeProjectFilmPurchaseRequest(o.id, id) && !filmPlanInventoryStatus(id, usage[id]).enough) ? ' Плёнка под заказ — дату монтажа ставьте после её поступления.' : ''}</div>`}
+          ${scopePendingHtml}
+          ${blockingIssues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не готово:</b> ${blockingIssues.map(academyEsc).join(', ')}.${!projectEstimateIsApproved(o) && projectProposalAccepted(o) && !scopePending.length ? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction('${o.id}')">Подтвердить расчёт ${fmtMoney(orderRevenue(o))}</button>` : ''}</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Проверка пройдена.</b> Можно подтвердить готовность производства.${Object.keys(usage).some(id => id !== '__no_catalog' && activeProjectFilmPurchaseRequest(o.id, id) && !filmPlanInventoryStatus(id, usage[id]).enough) ? ' Плёнка под заказ — дату монтажа ставьте после её поступления.' : ''}</div>`}
           <div class="order-clean-actions mt-3">
             ${!o.clientSizesAcceptedAt && orderMeasurementVerificationIssues(o).length ? renderOrderActionCard({ icon: '✅', title: 'Продолжить по размерам клиента', sub: 'замерщик уточнит позже — не блокирует', onclick: `projectAcceptClientSizes('${o.id}')` }) : ''}
             ${renderOrderActionCard({ icon: '📐', title: 'Проверить точные размеры', sub: `${measureAllWindows(o).length} окон`, onclick: `openManagerMeasureModal('${o.id}')` })}
@@ -37067,6 +37117,9 @@ function confirmActSignature(oid) {
   if (!name) { alert('Введите имя клиента.'); return; }
   if (Number(canvas.dataset.strokes || 0) < 5) { alert('Попросите клиента расписаться в поле подписи.'); return; }
   if (!document.getElementById('act-sign-accept')?.checked) { alert('Клиент должен отметить, что работы приняты.'); return; }
+  // P0, 2026-12-06: an installer's signature goes to the server in one save and is shown
+  // as signed only after the server stamps it. The owner/manager flow below is unchanged.
+  if (ROLANPRO_CLOUD && !orderUserCanManage(currentUser())) return confirmFieldActSignature(oid, name, canvas);
   const signedAt = new Date().toISOString();
   o.actSignature = {
     name: name.slice(0, 120),
@@ -37081,6 +37134,50 @@ function confirmActSignature(oid) {
   save();
   closeModal();
   changeStatus(oid, 'act_signed');
+}
+const actSignatureInFlight = new Set();
+async function confirmFieldActSignature(oid, name, canvas) {
+  const o = getOrder(oid);
+  if (!o || actSignatureInFlight.has(oid)) return false;
+  if (o.actSignature) { alert('Акт по этому проекту уже подписан.'); closeModal(); render(); return false; }
+  if (o.status !== 'installation_done') { alert('Акт подписывается после завершения монтажа.'); return false; }
+  const before = { status: o.status, actSignedAt: o.actSignedAt, timeline: (o.timeline || []).slice() };
+  const at = new Date().toISOString();
+  // The server stamps the date, the collector and the history record itself.
+  o.actSignature = { name: name.slice(0, 120), signedAt: at, collectedBy: state.currentUserId || null, image: canvas.toDataURL('image/png'), work: actSignatureWorkLines(o).slice(0, 40) };
+  o.status = 'act_signed';
+  o.actSignedAt = at;
+  actSignatureInFlight.add(oid);
+  closeModal();
+  cloudStatus('Сохраняем подпись акта…');
+  save();
+  let ok = false;
+  try { ok = await cloudPersistConfirmed(); } catch (_) { ok = false; } finally { actSignatureInFlight.delete(oid); }
+  const fresh = getOrder(oid);
+  // After a confirmed save the project carries the server's answer for this attempt
+  // (production_stage_updates): its stamped signature, or none.
+  const signed = ok && !!fresh?.actSignature;
+  if (signed) {
+    cloudStatus('Акт подписан', 'green');
+    notifyStatusChange(fresh);
+    autoNotifyClient(fresh, 'act_signed');
+    alert(`Акт подписан клиентом: ${fresh.actSignature.name}.`);
+  } else if (fresh) {
+    // Not confirmed: the device does not keep a signature the server has not taken.
+    delete fresh.actSignature;
+    if (!ok) {
+      fresh.status = before.status;
+      if (before.actSignedAt) fresh.actSignedAt = before.actSignedAt; else delete fresh.actSignedAt;
+      fresh.timeline = before.timeline;
+    }
+    save();
+    cloudStatus('Подпись акта не подтверждена сервером', 'red');
+    alert(ok
+      ? 'Сервер не принял подпись акта. Проверьте, что монтаж завершён и вы в бригаде проекта, затем попросите клиента подписать ещё раз.'
+      : 'Подпись акта не сохранена: нет ответа сервера. Проверьте связь и попросите клиента подписать ещё раз.');
+  }
+  render();
+  return signed;
 }
 /** Printable certificate with the client's signature (opens in a new tab). */
 function openSignedActDocument(oid) {
@@ -40603,15 +40700,95 @@ async function generatePremiumProposal(orderId) {
 }
 /** The manager shared the KP (WhatsApp, SMS, copied link): from now on it is «Отправлено». */
 /** «КП принято» set by the manager: the latest open proposal of the project becomes «Accepted». */
-function premiumMarkLatestProposalAccepted(order) {
+function premiumMarkLatestProposalAccepted(order, opts = {}) {
   const props = (db.proposals || []).filter(prop => prop.orderId === order?.id && ['Draft', 'Sent', 'Viewed'].includes(prop.status));
   const prop = props.sort((a, b) => (Number(b.version) || 0) - (Number(a.version) || 0))[0];
   if (!prop) return;
   prop.status = 'Accepted';
   prop.acceptedAt = prop.acceptedAt || new Date().toISOString();
-  prop.acceptedBy = prop.acceptedBy || 'manager';
+  prop.acceptedBy = prop.acceptedBy || (opts.signedOnline ? 'client' : 'manager');
   // What the client ticked on his KP page comes into the project with the acceptance.
   if (prop.canonicalProposalId && typeof premiumApplyClientOptions === 'function') setTimeout(() => premiumApplyClientOptions(order.id, { quiet: true }), 0);
+  // P0, 2026-12-06: the client's online signature is already the server's acceptance
+  // (AGREEMENT_SIGNED). A manual «КП принято» is sent to the server's own approval.
+  if (opts.signedOnline) {
+    if (prop.canonicalProposalId) prop.serverApproval = { status: 'confirmed', serverStatus: 'agreement_signed', at: new Date().toISOString() };
+    return;
+  }
+  if (prop.canonicalProposalId) premiumConfirmManualAcceptance(order, prop);
+}
+/** POST /api/v1/proposals/{id}/approve once at a time per KP; the answer is kept on the KP. */
+function premiumApproveCanonicalProposal(prop) {
+  const id = prop?.canonicalProposalId;
+  if (!id || typeof fetch !== 'function') return Promise.resolve({ ok: false, code: 'no_canonical_proposal' });
+  if (premiumApproveInFlight.has(id)) return premiumApproveInFlight.get(id);
+  prop.serverApproval = { status: 'pending', at: new Date().toISOString() };
+  const run = (async () => {
+    let result;
+    try {
+      const response = await fetch(`/api/v1/proposals/${encodeURIComponent(id)}/approve`, { method: 'POST', credentials: 'include' });
+      const payload = await response.json().catch(() => null);
+      const serverStatus = String(payload?.data?.proposal?.status || '');
+      result = response.ok && ['approved', 'agreement_signed'].includes(serverStatus)
+        ? { ok: true, serverStatus }
+        : { ok: false, code: payload?.errors?.[0]?.code || `http_${response.status}`, message: payload?.errors?.[0]?.message || '' };
+    } catch (error) {
+      result = { ok: false, code: 'network', message: String(error?.message || '') };
+    }
+    prop.serverApproval = result.ok
+      ? { status: 'confirmed', serverStatus: result.serverStatus, at: new Date().toISOString() }
+      : { status: 'failed', code: result.code, message: result.message || '', at: new Date().toISOString() };
+    return result;
+  })();
+  premiumApproveInFlight.set(id, run);
+  run.finally(() => premiumApproveInFlight.delete(id));
+  return run;
+}
+function premiumApprovalErrorText(result) {
+  if (result?.code === 'missing_selection') return 'В КП на сервере не выбрана ни одна позиция (missing_selection). Откройте КП, проверьте выбор клиента и нажмите «Подтвердить согласие на сервере».';
+  if (result?.code === 'network') return 'Нет связи с сервером. Согласие записано только в CRM — повторите из окна КП.';
+  if (result?.code === 'no_canonical_proposal') return 'У этого КП нет версии на сервере.';
+  return `Сервер не принял согласие по КП${result?.message ? ': ' + result.message : result?.code ? ' (' + result.code + ')' : ''}.`;
+}
+/**
+ * The manual acceptance reaches the server. A refusal is shown with its reason and the
+ * KP window keeps «Подтвердить согласие на сервере»; after the server confirms, a deposit
+ * already recorded in the CRM is sent once.
+ */
+async function premiumConfirmManualAcceptance(order, prop, opts = {}) {
+  const result = await premiumApproveCanonicalProposal(prop);
+  save();
+  if (!result.ok) {
+    if (typeof cloudStatus === 'function') cloudStatus('Согласие по КП записано в CRM, сервер его не подтвердил', 'red');
+    alert(premiumApprovalErrorText(result));
+    if (typeof render === 'function') render();
+    return result;
+  }
+  let deposit = null;
+  if (order?.depositReceived && order.kpOnline?.depositId && order.kpOnline.depositStatus !== 'paid') deposit = await syncServerDepositPaid(order);
+  if (opts.explicit) alert(deposit && !deposit.ok
+    ? 'Согласие по КП подтверждено сервером, но аванс в КП ещё не подтверждён. Поступление в CRM записано.'
+    : 'Согласие по КП подтверждено сервером.');
+  if (typeof render === 'function') render();
+  return result;
+}
+/** «Подтвердить согласие на сервере» in the KP window — also for a project already on «КП принято». */
+function premiumResyncProposalApproval(token) {
+  const prop = getPremiumProposalByToken(token);
+  const order = getOrder(prop?.orderId);
+  if (!prop || !order || !orderUserCanViewProposal(order)) return null;
+  if (!prop.canonicalProposalId) { alert(premiumApprovalErrorText({ code: 'no_canonical_proposal' })); return null; }
+  if (prop.status !== 'Accepted' && order.status !== 'proposal_accepted') { alert('Сначала отметьте «КП принято».'); return null; }
+  return premiumConfirmManualAcceptance(order, prop, { explicit: true });
+}
+/** The card says when the CRM and the server KP disagree (P0, 2026-12-06). */
+function premiumKpSyncNoticeHtml(order, prop) {
+  const notes = [];
+  if (prop?.canonicalProposalId && prop.serverApproval?.status === 'failed') notes.push(`Согласие по КП записано только в CRM: ${academyEsc(premiumApprovalErrorText(prop.serverApproval))}`);
+  if (prop?.canonicalProposalId && prop.serverApproval?.status === 'pending') notes.push('Согласие по КП отправляется на сервер…');
+  if (order?.kpDepositSync?.status === 'failed' && order.kpOnline?.depositStatus !== 'paid') notes.push(`Поступление записано в CRM, но аванс в КП ещё не подтверждён сервером${order.kpDepositSync.code ? ' (' + academyEsc(order.kpDepositSync.code) + ')' : ''}.`);
+  if (!notes.length) return '';
+  return `<div class="mt-2 p-3 rounded-lg border text-sm" data-kp-sync-notice style="background:#fef2f2;border-color:#fecaca;color:#991b1b">${notes.map(note => `<div>${note}</div>`).join('')}${prop?.token ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="openPremiumProposalManagerModal('${prop.token}')">Открыть КП</button>` : ''}</div>`;
 }
 function premiumMarkProposalSent(token, channel = '') {
   const prop = getPremiumProposalByToken(token);
@@ -40693,6 +40870,8 @@ function openPremiumProposalManagerModal(token) {
 	          <button class="btn-ghost" onclick="closeModal()">✕</button>
 	        </div>
 	        ${prop.status === 'Draft' ? `<div class="mt-3 p-3 rounded-lg border text-sm" style="background:#fffbeb;border-color:#fcd34d;color:#92400e">КП ещё не отправлено. Отправьте клиенту через WhatsApp, SMS или email — или скопируйте ссылку.</div>` : ''}
+	        ${prop.canonicalProposalId && (prop.status === 'Accepted' || order.status === 'proposal_accepted') && prop.serverApproval?.status !== 'confirmed' ? `<div class="mt-3 p-3 rounded-lg border text-sm" data-kp-server-approval style="background:#fef2f2;border-color:#fecaca;color:#991b1b"><div>${prop.serverApproval?.status === 'pending' ? 'Согласие отправляется на сервер…' : prop.serverApproval?.status === 'failed' ? premiumEsc(premiumApprovalErrorText(prop.serverApproval)) : 'Согласие клиента записано в CRM, сервер КП его ещё не подтвердил.'}</div><button type="button" class="btn-ghost text-sm mt-2" onclick="premiumResyncProposalApproval('${prop.token}')">Подтвердить согласие на сервере</button></div>` : ''}
+	        ${typeof premiumKpSyncNoticeHtml === 'function' && order.kpDepositSync?.status === 'failed' ? premiumKpSyncNoticeHtml(order, null) : ''}
 	        <label class="mt-4">Ссылка для клиента</label>
 	        <input readonly value="${premiumEsc(url)}" onclick="this.select()">
         <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mt-4">

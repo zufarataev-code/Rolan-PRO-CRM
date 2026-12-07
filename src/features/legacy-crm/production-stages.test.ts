@@ -2,7 +2,7 @@ import { composeProductionHtml } from './production-ui';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prepareProductionStages, mergeFieldProductionStages, stagePayroll, serviceLaborBudget, settleProductionProject } from './production-stages';
-import { prepareServiceSolutions, projectServicesFinished, serviceSolutionsForViewer } from './service-solutions';
+import { prepareServiceSolutions, projectServicesFinished, serviceSolutionsForViewer, serviceGroupIds, serviceGroupScope } from './service-solutions';
 import { createFieldWorkspace } from './field-workspace';
 import { ROLE_CODES } from '@/lib/auth/constants';
 import { prepareServiceScopeApprovals, serviceScopeApproved } from './service-scope-approvals';
@@ -116,7 +116,7 @@ test('a new service requires recorded client approval before it enters productio
   assert.equal(serviceScopeApproved(next.orders[0],'offering:film'),true);
   assert.equal(serviceScopeApproved(next.orders[0],'line:new'),false);
   const approved=structuredClone(next);
-  approved.orders[0].serviceScopeApprovals.push({serviceId:'line:new',requestApproval:true,note:'Client confirmed by email on October 12'});
+  approved.orders[0].serviceScopeApprovals.push({serviceId:'line:new',requestApproval:true,expectedScope:serviceGroupScope(approved.orders[0],'line:new'),note:'Client confirmed by email on October 12'});
   assert.equal(prepareServiceScopeApprovals(next,approved,false,['m'],'manager-session'),null);
   assert.equal(serviceScopeApproved(approved.orders[0],'line:new'),true);
   assert.equal(approved.orders[0].serviceScopeApprovals.at(-1).approvedBy,'manager-session');
@@ -319,4 +319,172 @@ test('stages that are not a list are rejected even when the project had none',()
     const next=structuredClone(before);next.orders[0].productionStages=bad;
     assert.equal(prepareProductionStages(before,next,true,[]),'Некорректные этапы проекта.');
   }
+});
+
+// ---------- P0, 2026-12-06: #3 change after «КП принято», #4 one service row ----------
+function accepted(): Row {
+  const sent=fixture('proposal_sent'),acc=structuredClone(sent);acc.orders[0].status='proposal_accepted';
+  assert.equal(prepareServiceScopeApprovals(sent,acc,false,['m'],'m'),null);
+  return acc;
+}
+function request(order: Row, serviceId: string, expectedScope?: string, note='06.12, клиент согласовал по SMS'): Row {
+  return {serviceId,requestApproval:true,note,...(expectedScope===undefined?{}:{expectedScope})};
+}
+test('#3 server: only the volume the manager saw is approved, once', ()=>{
+  const before=accepted();before.orders[0].measurements.rooms[0].windows[0].width=3500;
+  assert.equal(serviceScopeApproved(before.orders[0],'offering:film'),false,'a resize after acceptance waits for the client');
+  // The volume changed again while the approval was being written: nothing is approved.
+  const stale=structuredClone(before),seen=serviceGroupScope(stale.orders[0],'offering:film');
+  stale.orders[0].measurements.rooms[0].windows[0].height=3600;
+  stale.orders[0].serviceScopeApprovals.push(request(stale.orders[0],'offering:film',seen));
+  assert.equal(prepareServiceScopeApprovals(before,stale,false,['m'],'m'),null);
+  assert.equal(serviceScopeApproved(stale.orders[0],'offering:film'),false);
+  assert.equal(stale.orders[0].serviceScopeApprovals.some((a:Row)=>a.requestApproval),false,'the request is not stored');
+  assert.equal((stale.orders[0].timeline||[]).length,0);
+  // A request without the expected volume is not an approval either.
+  const blind=structuredClone(before);blind.orders[0].serviceScopeApprovals.push(request(blind.orders[0],'offering:film'));
+  assert.equal(prepareServiceScopeApprovals(before,blind,false,['m'],'m'),null);
+  assert.equal(serviceScopeApproved(blind.orders[0],'offering:film'),false);
+  // Another manager cannot approve.
+  const foreign=structuredClone(before);foreign.orders[0].serviceScopeApprovals.push(request(foreign.orders[0],'offering:film',serviceGroupScope(foreign.orders[0],'offering:film')));
+  assert.match(prepareServiceScopeApprovals(before,foreign,false,['other'],'other')!,/ответственный менеджер/);
+  // The responsible manager approves the volume they saw; a repeat adds no second record.
+  const ok=structuredClone(before);ok.orders[0].serviceScopeApprovals.push(request(ok.orders[0],'offering:film',serviceGroupScope(ok.orders[0],'offering:film')));
+  assert.equal(prepareServiceScopeApprovals(before,ok,false,['m'],'m'),null);
+  assert.equal(serviceScopeApproved(ok.orders[0],'offering:film'),true);
+  assert.equal(ok.orders[0].serviceScopeApprovals.filter((a:Row)=>a.serviceId==='offering:film').length,1);
+  assert.equal(ok.orders[0].serviceScopeApprovals[0].source,'client_change_order');
+  const repeat=structuredClone(ok);repeat.orders[0].serviceScopeApprovals.push(request(repeat.orders[0],'offering:film',serviceGroupScope(repeat.orders[0],'offering:film')));
+  assert.equal(prepareServiceScopeApprovals(ok,repeat,false,['m'],'m'),null);
+  assert.equal(repeat.orders[0].serviceScopeApprovals.filter((a:Row)=>a.serviceId==='offering:film').length,1);
+  assert.equal(repeat.orders[0].timeline.filter((e:Row)=>e.key==='service_change_approved').length,1);
+});
+test('#4 server: accepting or confirming the same sizes needs no approval; a real change keeps one service', ()=>{
+  const base=accepted(),order=base.orders[0];
+  // The surveyor accepts the task: no size change, nothing to approve.
+  const acceptedTask=structuredClone(base);acceptedTask.orders[0].measurementAcceptedAt='2026-12-06T18:00:00Z';
+  acceptedTask.orders[0].timeline=[{at:'2026-12-06T18:00:00Z',key:'measurement_accepted',by:'z'}];
+  assert.equal(prepareServiceScopeApprovals(base,acceptedTask,false,['m'],'m'),null);
+  assert.equal(serviceScopeApproved(acceptedTask.orders[0],'offering:film'),true);
+  // The surveyor confirms the same sizes as actual ones.
+  const same=structuredClone(base),w=same.orders[0].measurements.rooms[0].windows[0];w.actualWidth=w.width;w.actualHeight=w.height;w.actualQty=w.qty;
+  assert.equal(prepareServiceScopeApprovals(base,same,false,['m'],'m'),null);
+  assert.equal(serviceScopeApproved(same.orders[0],'offering:film'),true);
+  // Real actual sizes: the same one service, waiting for the client.
+  const changed=structuredClone(same);changed.orders[0].measurements.rooms[0].windows[0].actualWidth=3300;
+  assert.equal(prepareServiceScopeApprovals(same,changed,false,['m'],'m'),null);
+  assert.deepEqual(serviceGroupIds(changed.orders[0]),['offering:film'],'one service row, not a second one');
+  assert.equal(serviceScopeApproved(changed.orders[0],'offering:film'),false);
+  // Quick line → windows of the same offering: a new key that is not approved by itself.
+  const quick=fixture('proposal_sent');quick.orders[0].measurements={rooms:[]};quick.orders[0].extraServices=[{id:'q',offeringId:'film',quickProjectLine:true,qty:100,unit:'sqft',price:1400}];
+  const quickAcc=structuredClone(quick);quickAcc.orders[0].status='proposal_accepted';
+  assert.equal(prepareServiceScopeApprovals(quick,quickAcc,false,['m'],'m'),null);
+  const windows=structuredClone(quickAcc);windows.orders[0].extraServices=[];windows.orders[0].measurements=structuredClone(order.measurements);
+  assert.equal(prepareServiceScopeApprovals(quickAcc,windows,false,['m'],'m'),null);
+  assert.deepEqual(serviceGroupIds(windows.orders[0]),['offering:film'],'the windows replace the quick line: one service');
+  assert.equal(serviceScopeApproved(windows.orders[0],'offering:film'),false,'no automatic carry-over of the old approval');
+  // A really new service stays a separate service.
+  const added=structuredClone(base);added.orders[0].extraServices.push({id:'extra',type:'other',unit:'fixed',qty:1,price:200});
+  assert.equal(prepareServiceScopeApprovals(base,added,false,['m'],'m'),null);
+  assert.deepEqual(serviceGroupIds(added.orders[0]).sort(),['line:extra','offering:film']);
+  assert.equal(serviceScopeApproved(added.orders[0],'offering:film'),true);
+  assert.equal(serviceScopeApproved(added.orders[0],'line:extra'),false);
+});
+
+type ScopeServer = 'accept' | 'refuse' | 'offline' | 'resize';
+function scopeWorld(server: ScopeServer = 'accept', role = 'owner') {
+  const win1:Row={id:'w1',width:100,height:100,price:750},win2:Row={id:'w2',width:50,height:50,price:400};
+  const order:Row={id:'o',number:'R-261206-004',status:'proposal_accepted',managerId:'m',timeline:[],rooms:[win1,win2]};
+  const groups=()=>[{id:'offering:film',name:'Black Silver',windows:[win1],lines:[]},{id:'offering:tint',name:'Tint',windows:[win2],lines:[]}];
+  const scope=(g:Row)=>JSON.stringify(g.windows.map((w:Row)=>[w.id,w.width,w.height]));
+  order.serviceScopeApprovals=groups().map(g=>({serviceId:g.id,scope:scope(g),source:'accepted_proposal'}));
+  const calls:string[]=[],alerts:string[]=[];
+  const html=composeProductionHtml(readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8'), readFileSync('private/legacy/production-stages.js','utf8'));
+  const source=(name:string)=>{const start=html.indexOf(`function ${name}(`);assert.ok(start>=0,name);const head=html.lastIndexOf('\n',start)+1;return html.slice(head,html.indexOf('\n}',start)+2);};
+  const ctx:Row={db:{orders:[order]},state:{currentUserId:'m'},order,win1,win2,calls,alerts,
+    getOrder:(id:string)=>ctx.db.orders.find((o:Row)=>o.id===id),currentUser:()=>({id:'m',role}),
+    projectCardCanPlan:()=>true,projectCardInProduction:(o:Row)=>o.status==='proposal_accepted',
+    projectServiceGroups:()=>groups(),projectServiceScope:(_o:Row,g:Row)=>scope(g),
+    projectLines:()=>groups().map(g=>({key:g.id,name:g.name,kind:'windows',price:g.windows.reduce((s:number,w:Row)=>s+w.price,0)})),
+    orderUserCanSeeMoney:()=>true,orderUserCanSeeInternalEconomics:()=>true,
+    projectEstimateApprovalSnapshot:(o:Row)=>({total:ctx.orderRevenue(o)}),projectEstimatePriceFingerprint:()=>'fp',
+    openProjectProductionWorkspace:()=>calls.push('production'),fmtMoney:(n:number)=>`$${n}`,academyEsc:String,jsQuote:String,
+    prompt:()=>ctx.answer,answer:'06.12, клиент согласовал по SMS',alert:(m:string)=>alerts.push(m),save:()=>calls.push('save'),render:()=>{},cloudStatus:()=>{},
+    projectTotalIsManual:()=>false,
+    cloudPersistConfirmed:async()=>{
+      calls.push('persist');
+      if(server==='offline')return false;
+      if(server==='resize')win1.height=120; // another browser changed the size meanwhile
+      order.serviceScopeApprovals=(order.serviceScopeApprovals||[]).flatMap((a:Row)=>{
+        if(a.requestApproval!==true)return [a];
+        const g=groups().find(x=>x.id===a.serviceId);
+        if(server==='refuse'||!g||a.expectedScope!==scope(g))return [];
+        return [{serviceId:a.serviceId,scope:scope(g),source:'client_change_order',note:a.note}];
+      }).filter((a:Row,i:number,all:Row[])=>!all.slice(i+1).some(b=>b.serviceId===a.serviceId&&b.source==='client_change_order'&&a.source!=='client_change_order'));
+      return true;
+    },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['projectScopeApproved','projectScopeApprovalsGateMoney','projectApproveScope','projectScopeApprovalResult','projectScopePendingLines','projectPendingTotalNoteHtml','projectScopePendingHtml','projectReapproveEstimate','projectReapproveEstimateFromProduction','projectTotalEditHtml'].map(source).join('\n'),ctx);
+  ctx.orderRevenue=(o:Row)=>ctx.projectLines(o).filter((l:Row)=>!ctx.projectScopeApprovalsGateMoney(o)||ctx.projectScopeApproved(o,l.key)).reduce((s:number,l:Row)=>s+l.price,0);
+  return ctx;
+}
+test('#3 client: a changed volume is shown by its lines, kept out of revenue, and «Подтвердить расчёт» does not write $0', async ()=>{
+  const ctx=scopeWorld('accept');
+  ctx.win1.width=120; // the manager changed the window after «КП принято»
+  assert.equal(ctx.orderRevenue(ctx.order),400,'only the approved service counts in the financial total');
+  assert.match(ctx.projectPendingTotalNoteHtml(ctx.order),/По текущему расчёту \$1150 · ждёт согласования \$750/);
+  assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:film'),/data-scope-pending="offering:film"[^>]*>Изменённый объём ждёт подтверждения клиента/);
+  ctx.projectReapproveEstimateFromProduction('o');
+  assert.equal(ctx.order.projectEstimateSnapshot,undefined,'no snapshot while the volume waits');
+  assert.equal(ctx.order.projectEstimateFingerprint,undefined);
+  assert.equal(ctx.order.timeline.length,0,'no «Расчёт подтверждён … $0» in the history');
+  assert.match(ctx.alerts[0],/Сначала запишите подтверждение клиента для изменённых услуг: Black Silver/);
+  // The server approves the volume the manager saw.
+  assert.equal(await ctx.projectApproveScope('o','offering:film'),true);
+  assert.equal(ctx.projectScopeApproved(ctx.order,'offering:film'),true);
+  assert.equal(ctx.order.serviceScopeApprovals.filter((a:Row)=>a.serviceId==='offering:film').length,1);
+  assert.equal(ctx.orderRevenue(ctx.order),1150,'the new total enters orderRevenue');
+  assert.equal(ctx.projectPendingTotalNoteHtml(ctx.order),'');
+  ctx.projectReapproveEstimateFromProduction('o');
+  assert.equal(ctx.order.projectEstimateSnapshot.total,1150);
+  assert.match(ctx.order.timeline.at(-1).note,/Расчёт подтверждён при подготовке производства: \$1150/);
+});
+test('#3 client: cancel, a bad note, a refusal, a concurrent resize or no connection approve nothing', async ()=>{
+  const cancel=scopeWorld();cancel.win1.width=120;cancel.answer=null;
+  assert.equal(await cancel.projectApproveScope('o','offering:film'),false);
+  assert.equal(cancel.calls.length,0,'cancelled: nothing written');
+  assert.equal(cancel.order.serviceScopeApprovals.some((a:Row)=>a.requestApproval),false);
+  for(const note of ['ok','x'.repeat(501)]){
+    const bad=scopeWorld();bad.win1.width=120;bad.answer=note;
+    assert.equal(await bad.projectApproveScope('o','offering:film'),false);
+    assert.match(bad.alerts[0],/от 3 до 500 символов/);
+    assert.equal(bad.calls.length,0);
+  }
+  const expected:Record<string,RegExp>={refuse:/Сервер не принял подтверждение/,resize:/Объём услуги изменился/,offline:/нет ответа сервера/};
+  for(const mode of ['refuse','resize','offline'] as ScopeServer[]){
+    const ctx=scopeWorld(mode);ctx.win1.width=120;
+    assert.equal(await ctx.projectApproveScope('o','offering:film'),false,mode);
+    assert.equal(ctx.projectScopeApproved(ctx.order,'offering:film'),false,mode);
+    assert.equal(ctx.order.serviceScopeApprovals.some((a:Row)=>a.requestApproval),false,`${mode}: no request left behind`);
+    assert.equal(ctx.orderRevenue(ctx.order),400,mode);
+    assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:film'),expected[mode],mode);
+  }
+});
+test('#3/#4 client: mixed approved and waiting services; a new key gets the neutral text', ()=>{
+  const ctx=scopeWorld();
+  ctx.win2.width=70;
+  assert.equal(ctx.orderRevenue(ctx.order),750);
+  assert.deepEqual(ctx.projectScopePendingLines(ctx.order).map((l:Row)=>l.key),['offering:tint']);
+  assert.match(ctx.projectPendingTotalNoteHtml(ctx.order),/По текущему расчёту \$1150 · ждёт согласования \$400/);
+  ctx.order.serviceScopeApprovals=ctx.order.serviceScopeApprovals.filter((a:Row)=>a.serviceId!=='offering:tint');
+  assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:tint'),/>Объём услуги ждёт подтверждения клиента/);
+  assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:tint'),/projectApproveScope\('o','offering:tint'\)/,'the same approval handler');
+  // The warning is inside the service's own row (same line.key), not a separate service row.
+  const card=readFileSync('private/legacy/production-stages.js','utf8');
+  assert.match(card,/\$\{!selected && production && !projectScopeApproved\(o,line\.key\) \? projectScopePendingHtml\(o,line\.key\) : ''\}/);
+  assert.match(card,/if\(!approved&&projectCardInProduction\(o\)\)return projectScopePendingHtml\(o,key\);/);
+  assert.doesNotMatch(card,/Дополнительная услуга ожидает подтверждения клиента/);
+  const html=readFileSync('private/legacy/rolanpro-crm-cloud.html','utf8');
+  assert.match(html,/projectProposalAccepted\(o\) && !scopePending\.length \? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction/);
 });

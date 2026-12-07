@@ -20,7 +20,14 @@ export function prepareServiceScopeApprovals(current: Row, next: Row, owner: boo
     if (requests.length && !owner && !managerIds.includes(before.managerId)) return 'Дополнительные услуги согласует ответственный менеджер.';
     for (const request of requests) {
       if (!serviceGroupIds(order).includes(request.serviceId) || typeof request.note !== 'string' || request.note.trim().length < 3 || request.note.length > 500) return 'Запишите подтверждение клиента для дополнительной услуги.';
-      const entry = { serviceId:request.serviceId, scope:serviceGroupScope(order,request.serviceId), approvedAt:new Date().toISOString(), approvedBy:actor, note:request.note.trim(), source:'client_change_order' };
+      const scope = serviceGroupScope(order, request.serviceId);
+      // P0, 2026-12-06: the client approved the volume the manager saw. If the sizes
+      // changed meanwhile (another browser, a measurer), nothing is approved: the
+      // request is dropped and the service keeps waiting for the client.
+      if (typeof request.expectedScope !== 'string' || request.expectedScope !== scope) continue;
+      // A repeated request for the volume already approved adds no second record.
+      if (baseline.some((item: Row) => item.serviceId === request.serviceId && item.scope === scope)) continue;
+      const entry = { serviceId:request.serviceId, scope, approvedAt:new Date().toISOString(), approvedBy:actor, note:request.note.trim(), source:'client_change_order' };
       const index = baseline.findIndex((item:Row) => item.serviceId === request.serviceId);
       if(index < 0) baseline.push(entry); else baseline[index]=entry;
       order.timeline ||= [];order.timeline.push({at:entry.approvedAt,key:'service_change_approved',by:actor,serviceId:entry.serviceId,note:entry.note});

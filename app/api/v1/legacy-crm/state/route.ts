@@ -313,8 +313,22 @@ export async function PUT(request: NextRequest) {
   const stagePayload = serviceSolutionsForViewer(isPrivileged ? nextPayload as Record<string, any>
     : createFieldWorkspace(nextPayload as Record<string, unknown>, auth.session.roles, auth.session.user.legacy_user_ids) as Record<string, any>,
     auth.session.roles.includes(ROLE_CODES.OWNER)) as Record<string, any>;
+  // P0, 2026-12-06: a field act signature is answered with the server's own result
+  // (accepted and stamped, or not) — only for the visible project the browser tried to sign.
+  const actSignatureAttempts = new Set<string>();
+  if (!isPrivileged) {
+    const previousOrders = ((currentWorkspace.payload as Record<string, any>).orders || []) as Record<string, any>[];
+    for (const submitted of ((body.payload as Record<string, any>).orders || []) as Record<string, any>[]) {
+      if (!submitted || typeof submitted !== "object") continue;
+      const previous = previousOrders.find((order) => order?.id === submitted.id) || {};
+      if (JSON.stringify(submitted.actSignature ?? null) !== JSON.stringify(previous.actSignature ?? null)
+        || (submitted.status === "act_signed" && previous.status !== "act_signed")) actSignatureAttempts.add(String(submitted.id));
+    }
+  }
   return apiSuccess({ ...workspace, production_stage_updates: (stagePayload.orders || [])
-    .filter((order: Record<string, any>) => Array.isArray(order.serviceScopeApprovals) || Array.isArray(order.productionStages))
-    .map((order: Record<string, any>) => ({ id: order.id, productionStages: order.productionStages || [], serviceScopeApprovals: order.serviceScopeApprovals, status: order.status, installationDoneAt: order.installationDoneAt, serviceProgress: order.serviceProgress, serviceSchedules: order.serviceSchedules, installerIds: order.installerIds, installationAt: order.installationAt, servicesClosedNotice: order.servicesClosedNotice, timeline: order.timeline,
+    .filter((order: Record<string, any>) => Array.isArray(order.serviceScopeApprovals) || Array.isArray(order.productionStages) || actSignatureAttempts.has(String(order.id)))
+    .map((order: Record<string, any>) => ({ id: order.id,
+      productionStages: order.productionStages || (Array.isArray(order.serviceScopeApprovals) ? [] : undefined), serviceScopeApprovals: order.serviceScopeApprovals, status: order.status, installationDoneAt: order.installationDoneAt, serviceProgress: order.serviceProgress, serviceSchedules: order.serviceSchedules, installerIds: order.installerIds, installationAt: order.installationAt, servicesClosedNotice: order.servicesClosedNotice, timeline: order.timeline,
+      ...(actSignatureAttempts.has(String(order.id)) ? { actSignature: order.actSignature ?? null, actSignedAt: order.actSignedAt ?? null } : {}),
       stageExpenses: (order.extraExpenses || []).filter((expense: Record<string, any>) => expense.stageDerived === true) })) });
 }
