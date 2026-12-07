@@ -2812,6 +2812,33 @@ function addProjectTag(oid, label) {
   save();
   openProjectTags(oid);
 }
+/**
+ * Owner, 2026-12-06: «нажал на тег — у меня открывается страница старой версии». The new interface (/crm)
+ * sets a client's tags right in its own list: it hands over the whole set (and, if typed, an own tag) and
+ * no window of this CRM opens. Returns what is now on the project and the shared list of tags.
+ */
+function projectTagsSet(oid, ids, newLabel) {
+  const o = getOrder(oid);
+  if (!o || !projectTagsEditable()) return null;
+  let dictionary = projectTagDictionary();
+  const next = new Set((Array.isArray(ids) ? ids : []).map(String).filter(id => dictionary.some(tag => tag.id === id)));
+  const text = String(newLabel || '').trim().slice(0, 40);
+  if (text) {
+    let tag = dictionary.find(item => item.label.toLowerCase() === text.toLowerCase());
+    if (!tag) {
+      const palette = ['#0891b2', '#be185d', '#4d7c0f', '#9333ea', '#ea580c'];
+      tag = { id: 'tag_' + uid(), label: text, color: palette[dictionary.length % palette.length] };
+      dictionary = [...dictionary, tag];
+      db.settings.projectTags = dictionary;
+    }
+    next.add(tag.id);
+  }
+  o.statusTags = [...next];
+  o.statusTagsUpdatedAt = new Date().toISOString();
+  save();
+  const plain = tag => ({ id: String(tag.id), label: String(tag.label || ''), color: String(tag.color || '') });
+  return { tagIds: [...o.statusTags], tags: o.statusTags.map(projectTagInfo).map(plain), tagList: dictionary.map(plain) };
+}
 
 // ---------- БЫСТРЫЙ КАЛЬКУЛЯТОР (Owner, 2026-11-28) ----------
 // «Калькулятор переделать в единый шаблон с CRM; по смарту нет зон и блока — это

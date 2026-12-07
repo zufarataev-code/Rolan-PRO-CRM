@@ -20741,6 +20741,12 @@ function parseHash() {
   if (/^#\/ai\/?$/.test(h)) { state.aiSidebarOpen = true; if (!state.aiSidebarTab) state.aiSidebarTab = 'pulse'; }
   const section = h.match(/^#\/section\/([A-Za-z]+)\/?$/);
   if (section && crmSectionOpenAllowed(section[1])) { state.view = section[1]; state.openOrderId = null; state.modal = null; }
+  // Owner, 2026-12-06: «в проектах жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать
+  // „Новый проект“». The button of the new interface opens the window itself: #/new-project.
+  if (/^#\/new-project\/?$/.test(h) && crmSectionOpenAllowed('orders')) {
+    state.view = 'orders'; state.openOrderId = null;
+    try { openOrderModal(); } catch (error) { console.warn('[CRM] new project window', error); }
+  }
 }
 /** Sections the /crm menu may open by address: office roles only, owner-only ones for the owner. */
 function crmSectionOpenAllowed(key) {
