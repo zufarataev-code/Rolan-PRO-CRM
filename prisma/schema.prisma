@@ -1621,6 +1621,11 @@ model ZadarmaCall {
   answered_at      DateTime? @db.Timestamptz(6)
   ended_at         DateTime? @db.Timestamptz(6)
   raw_payload      Json?
+  /// Speech-to-text of the recording, made only when the owner asks for a call review.
+  transcript       String?  @db.Text
+  /// Russian review of the call: summary, manager mistakes, suggested tag, next step.
+  analysis         Json?
+  analyzed_at      DateTime? @db.Timestamptz(6)
   created_at       DateTime @default(now()) @db.Timestamptz(6)
   updated_at       DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 

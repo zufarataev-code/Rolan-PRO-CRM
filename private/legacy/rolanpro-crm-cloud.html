@@ -8977,6 +8977,12 @@ let state = {
   coldSearch: '',
   coldStatusFilter: 'all',
   coldAssigneeFilter: 'all',
+  coldTagFilter: 'all',
+  coldTab: 'base',
+  coldStatsPeriod: '7',
+  coldStatsFrom: '',
+  coldStatsTo: '',
+  coldStatsUser: 'all',
   pendingColdProspectId: null,
   statusFilter: '',
   managerFilter: '',
@@ -10213,6 +10219,16 @@ function migrateSchema() {
     if (p.attempts == null) p.attempts = p.calls.length;
     if (p.doNotCall == null) p.doNotCall = p.status === 'do_not_call';
   });
+  db.coldProspects.forEach(p => { if (p && !['phone','visit','email'].includes(p.contactMethod)) p.contactMethod = 'phone'; });
+  // Теги звонков (горячий / тёплый / холодный…) — список редактирует владелец.
+  // В истории звонка хранится и id, и название тега, поэтому переименование не ломает старую статистику.
+  if (!Array.isArray(db.settings.coldCallTags) || !db.settings.coldCallTags.length) {
+    db.settings.coldCallTags = [
+      { id:'hot', label:'Горячий', color:'red', active:true },
+      { id:'warm', label:'Тёплый', color:'orange', active:true },
+      { id:'cold', label:'Холодный', color:'blue', active:true },
+    ];
+  }
   // ---- CALL LOG (журнал звонков: клик-звонок через Google Voice + фиксация результата) ----
   if (!db.calls) {
     db.calls = [];
@@ -24898,7 +24914,11 @@ function coldVisibleProspects() {
   if (query) rows = rows.filter(p => [p.companyName,p.contactName,p.phone,p.email,p.website,p.city,p.businessType,p.notes].some(v => String(v||'').toLowerCase().includes(query)));
   if (state.coldStatusFilter && state.coldStatusFilter !== 'all') rows = rows.filter(p => p.status === state.coldStatusFilter);
   if (state.coldAssigneeFilter && state.coldAssigneeFilter !== 'all') rows = rows.filter(p => (p.assignedTo || 'unassigned') === state.coldAssigneeFilter);
+  if (state.coldTagFilter && state.coldTagFilter !== 'all') rows = rows.filter(p => state.coldTagFilter === 'none' ? !p.tagId : p.tagId === state.coldTagFilter);
   return rows.sort((a,b) => {
+    const aTop = a.priority === 'top5' ? 0 : 1;
+    const bTop = b.priority === 'top5' ? 0 : 1;
+    if (aTop !== bTop) return aTop - bTop;
     const aTime = a.nextCallAt || '9999';
     const bTime = b.nextCallAt || '9999';
     if (aTime !== bTime) return aTime.localeCompare(bTime);
@@ -24911,7 +24931,49 @@ function coldDateTimeLocal(hoursAhead = 24) {
   return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const COLD_TAG_COLORS = {
+  red: 'bg-red-100 text-red-700', orange: 'bg-orange-100 text-orange-700', blue: 'bg-blue-100 text-blue-700',
+  green: 'bg-green-100 text-green-700', violet: 'bg-violet-100 text-violet-700', gray: 'bg-gray-100 text-gray-600',
+};
+const COLD_TAG_COLOR_LABELS = { red:'Красный', orange:'Оранжевый', blue:'Синий', green:'Зелёный', violet:'Фиолетовый', gray:'Серый' };
+// Для этих результатов менеджер обязан поставить тег — иначе статистика по горячим/холодным пустая.
+const COLD_TAG_REQUIRED_OUTCOMES = ['callback','thinking','interested','appointment','not_interested'];
+const COLD_NOT_REACHED_OUTCOMES = ['no_answer','busy','wrong_number'];
+const COLD_CONTACT_METHODS = { phone: 'Звонок', visit: 'Личный визит', email: 'Письмо' };
+const COLD_CHANNEL_LABELS = { call: 'звонок', visit: 'визит', email: 'письмо' };
+function coldContactMethod(value) { return COLD_CONTACT_METHODS[value] ? value : 'phone'; }
+const COLD_OUTCOME_LABELS = {
+  ...Object.fromEntries(Object.entries(COLD_STATUS_META).map(([k,m]) => [k, m.label])),
+  answered: 'Разговор (Zadarma)', busy: 'Занято', visit: 'Визит',
+};
+function coldCallTags(activeOnly = false) {
+  const list = Array.isArray(db.settings.coldCallTags) ? db.settings.coldCallTags : [];
+  return activeOnly ? list.filter(t => t.active !== false) : list;
+}
+function coldTag(id) { return coldCallTags().find(t => t.id === id) || null; }
+function coldTagBadge(tagId, fallbackLabel = '') {
+  const tag = coldTag(tagId);
+  const label = tag?.label || fallbackLabel;
+  if (!label) return '';
+  return `<span class="tag ${COLD_TAG_COLORS[tag?.color] || COLD_TAG_COLORS.gray}">${academyEsc(label)}</span>`;
+}
+function coldIsOwner() { return currentUser()?.role === 'owner'; }
+function coldSafeCallId(id) { return String(id || '').replace(/[^\w.\-:]/g, ''); }
+
+function renderColdTabs() {
+  const tabs = [['base','📋 База'],['calls','📞 Звонки'],['stats','📊 Статистика']];
+  const active = ['base','calls','stats'].includes(state.coldTab) ? state.coldTab : 'base';
+  return `<div class="flex gap-2 mb-4 flex-wrap">${tabs.map(([key,label]) => `<button class="${active===key?'btn-primary':'btn-ghost'}" onclick="state.coldTab='${key}'; render()">${label}</button>`).join('')}</div>`;
+}
+
 function renderColdCallsView() {
+  const tab = ['base','calls','stats'].includes(state.coldTab) ? state.coldTab : 'base';
+  if (tab === 'calls') return renderColdTabs() + renderColdCallsLogTab();
+  if (tab === 'stats') return renderColdTabs() + renderColdStatsTab();
+  return renderColdTabs() + renderColdBaseTab();
+}
+
+function renderColdBaseTab() {
   const allVisible = currentUser().role === 'owner' ? db.coldProspects : db.coldProspects.filter(p => !p.assignedTo || p.assignedTo === currentUser().id);
   const rows = coldVisibleProspects();
   const now = new Date().toISOString();
@@ -24928,6 +24990,8 @@ function renderColdCallsView() {
         <div class="text-xs text-gray-500 mt-2">Счёт создаём только после согласования объёма и цены. До интереса компания остаётся в холодной базе и не портит список клиентов.</div>
       </div>
       <div class="flex gap-2 flex-wrap">
+        ${coldIsOwner() ? `<button class="btn-ghost" onclick="openColdTagsModal()">🏷 Теги звонков</button>` : ''}
+        <button class="btn-ghost" onclick="openColdImportModal()">⬆️ Загрузить список</button>
         <button class="btn-ghost" onclick="openColdCompanySearch()">🔎 Найти компании</button>
         <button class="btn-primary" onclick="openColdProspectModal()">+ Добавить компанию</button>
       </div>
@@ -24940,16 +25004,21 @@ function renderColdCallsView() {
     <div class="card"><div class="text-xs text-gray-500">Переведены в B2B</div><div class="text-2xl font-black text-blue-600">${converted}</div></div>
   </div>
   <div class="card mb-4">
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
       <input placeholder="Поиск: компания, телефон, город..." value="${academyEsc(state.coldSearch||'')}" oninput="state.coldSearch=this.value; render()">
       <select onchange="state.coldStatusFilter=this.value; render()">
         <option value="all">Все статусы</option>
         ${Object.entries(COLD_STATUS_META).map(([key,m]) => `<option value="${key}" ${state.coldStatusFilter===key?'selected':''}>${m.label}</option>`).join('')}
       </select>
+      <select onchange="state.coldTagFilter=this.value; render()">
+        <option value="all">Все теги</option>
+        <option value="none" ${state.coldTagFilter==='none'?'selected':''}>Без тега</option>
+        ${coldCallTags().map(t => `<option value="${academyEsc(t.id)}" ${state.coldTagFilter===t.id?'selected':''}>${academyEsc(t.label)}</option>`).join('')}
+      </select>
       ${currentUser().role === 'owner' ? `<select onchange="state.coldAssigneeFilter=this.value; render()"><option value="all">Все ответственные</option><option value="unassigned" ${state.coldAssigneeFilter==='unassigned'?'selected':''}>Не назначено</option>${coldManagers().map(u=>`<option value="${u.id}" ${state.coldAssigneeFilter===u.id?'selected':''}>${academyEsc(u.name)}</option>`).join('')}</select>` : `<div class="text-sm text-gray-500 flex items-center">Показаны ваши и неназначенные компании</div>`}
     </div>
   </div>
-  ${rows.length ? `<div class="space-y-3">${rows.map(renderColdProspectCard).join('')}</div>` : `<div class="card text-center py-10 text-gray-500">Компаний по выбранному фильтру нет. Добавьте первую компанию или найдите её через Google Maps.</div>`}
+  ${rows.length ? `<div class="space-y-3">${rows.map(renderColdProspectCard).join('')}</div>` : `<div class="card text-center py-10 text-gray-500">Компаний по выбранному фильтру нет. Загрузите список, добавьте компанию вручную или найдите её через Google Maps.</div>`}
   `;
 }
 
@@ -24964,7 +25033,10 @@ function renderColdProspectCard(p) {
       <div class="flex-1 min-w-[250px]">
         <div class="flex flex-wrap items-center gap-2">
           <span class="font-black text-lg text-slate-900">${academyEsc(p.companyName || 'Без названия')}</span>
+          ${p.priority === 'top5' ? `<span class="tag bg-yellow-100 text-yellow-800">⭐ Топ-5</span>` : ''}
           ${coldStatusBadge(p.status)}
+          ${p.tagId ? coldTagBadge(p.tagId, p.tagLabel) : ''}
+          ${p.contactMethod === 'visit' ? `<span class="tag bg-slate-100 text-slate-700">🚶 Визит</span>` : p.contactMethod === 'email' ? `<span class="tag bg-slate-100 text-slate-700">✉️ Письмо</span>` : ''}
           ${p.serviceInterest && p.serviceInterest !== 'unknown' ? `<span class="tag bg-blue-50 text-blue-700">${COLD_SERVICE_META[p.serviceInterest]}</span>` : ''}
         </div>
         <div class="text-sm text-gray-600 mt-1">${academyEsc(p.contactName || 'Контакт не указан')} ${p.businessType?' • '+academyEsc(p.businessType):''} ${p.city?' • '+academyEsc(p.city):''}</div>
@@ -24982,7 +25054,7 @@ function renderColdProspectCard(p) {
         </div>
       </div>
       <div class="flex gap-2 flex-wrap justify-end">
-        ${p.doNotCall || p.status==='do_not_call' ? `<span class="btn-ghost text-red-700 cursor-not-allowed">🚫 Звонки запрещены</span>` : `<button class="btn-primary" onclick="coldStartCall('${p.id}')">📞 Позвонить</button>`}
+        ${p.doNotCall || p.status==='do_not_call' ? `<span class="btn-ghost text-red-700 cursor-not-allowed">🚫 Звонки запрещены</span>` : `${p.phone ? `<button class="btn-primary" onclick="coldStartCall('${p.id}')">📞 Позвонить</button>` : ''}${p.contactMethod === 'email' ? `<button class="${p.phone?'btn-ghost':'btn-primary'}" onclick="coldLogVisit('${p.id}','email')">✉️ Отметить письмо</button>` : p.contactMethod === 'visit' || !p.phone ? `<button class="${p.phone?'btn-ghost':'btn-primary'}" onclick="coldLogVisit('${p.id}')">📍 Отметить визит</button>` : ''}`}
         <button class="btn-ghost" onclick="openColdHistory('${p.id}')">История (${(p.calls||[]).length})</button>
         <button class="btn-ghost" onclick="openColdProspectModal('${p.id}')">Изменить</button>
         ${!p.clientId ? `<button class="btn-ghost text-emerald-700" onclick="coldConvertToB2B('${p.id}',false)">Создать B2B-клиента</button>` : ''}
@@ -25004,7 +25076,9 @@ function openColdProspectModal(id = '') {
       <div><label>Компания *</label><input id="cp-company" value="${academyEsc(p?.companyName||'')}" placeholder="Название компании"></div>
       <div><label>Представитель: имя и фамилия</label><input id="cp-contact" value="${academyEsc(p?.contactName||'')}" placeholder="John Smith"></div>
       <div><label>Должность представителя</label><input id="cp-contact-title" value="${academyEsc(p?.contactTitle||'')}" placeholder="Office manager, owner…"></div>
-      <div><label>Телефон *</label><input id="cp-phone" value="${academyEsc(p?.phone||'')}" placeholder="+1 ..."></div>
+      <div><label>Телефон * <span class="text-xs text-gray-400">(не нужен для визита и письма)</span></label><input id="cp-phone" value="${academyEsc(p?.phone||'')}" placeholder="+1 ..."></div>
+      <div><label>Как выходим на связь</label><select id="cp-contact-method">${Object.entries(COLD_CONTACT_METHODS).map(([k,v]) => `<option value="${k}" ${coldContactMethod(p?.contactMethod)===k?'selected':''}>${v}</option>`).join('')}</select></div>
+      <div><label>Приоритет</label><select id="cp-priority"><option value="" ${!p?.priority?'selected':''}>Обычный</option><option value="top5" ${p?.priority==='top5'?'selected':''}>⭐ Топ-5 — звонить первыми</option></select></div>
       <div><label>Email</label><input id="cp-email" value="${academyEsc(p?.email||'')}" type="email"></div>
       <div><label>Сайт</label><input id="cp-website" value="${academyEsc(p?.website||'')}" placeholder="company.com"></div>
       <div><label>Город</label><input id="cp-city" value="${academyEsc(p?.city||'')}" placeholder="Los Angeles"></div>
@@ -25023,9 +25097,11 @@ function openColdProspectModal(id = '') {
 function saveColdProspect(id = '') {
   const companyName = (document.getElementById('cp-company')?.value || '').trim();
   const phone = (document.getElementById('cp-phone')?.value || '').trim();
-  if (!companyName || !phone) { alert('Укажите название компании и телефон'); return; }
+  const contactMethod = coldContactMethod(document.getElementById('cp-contact-method')?.value);
+  if (!companyName) { alert('Укажите название компании'); return; }
+  if (!phone && contactMethod === 'phone') { alert('Укажите телефон или выберите «Личный визит» / «Письмо»'); return; }
   const phoneKey = phone.replace(/\D/g,'').slice(-10);
-  const duplicate = db.coldProspects.find(x => x.id !== id && x.phone && x.phone.replace(/\D/g,'').slice(-10) === phoneKey);
+  const duplicate = phoneKey ? db.coldProspects.find(x => x.id !== id && x.phone && x.phone.replace(/\D/g,'').slice(-10) === phoneKey) : null;
   if (duplicate) { alert(`Этот телефон уже есть у компании «${duplicate.companyName}»`); return; }
   const now = new Date().toISOString();
   const p = id ? coldProspect(id) : { id: 'cp_'+uid(), calls: [], status: 'new', attempts: 0, createdAt: now };
@@ -25043,6 +25119,8 @@ function saveColdProspect(id = '') {
     assignedTo: document.getElementById('cp-assignee')?.value || currentUser().id,
     address: (document.getElementById('cp-address')?.value || '').trim(),
     notes: (document.getElementById('cp-notes')?.value || '').trim(),
+    contactMethod,
+    priority: document.getElementById('cp-priority')?.value === 'top5' ? 'top5' : '',
     updatedAt: now,
   });
   if (!id) db.coldProspects.push(p);
@@ -25074,13 +25152,34 @@ function coldStartCall(id) {
   if (!p) return;
   if (p.doNotCall || p.status === 'do_not_call') { alert('Эта компания попросила не звонить. Запрет сохранён в CRM.'); return; }
   startManagedCall(p.phone);
+  openColdOutcomeModal(id, 'call');
+}
+function coldLogVisit(id, channel = 'visit') {
+  const p = coldProspect(id);
+  if (!p) return;
+  if (p.doNotCall || p.status === 'do_not_call') { alert('Эта компания попросила с ней не связываться. Запрет сохранён в CRM.'); return; }
+  openColdOutcomeModal(id, channel === 'email' ? 'email' : 'visit');
+}
+function openColdOutcomeModal(id, channel = 'call') {
+  const p = coldProspect(id);
+  if (!p) return;
+  const isVisit = channel === 'visit' || channel === 'email';
+  const isEmail = channel === 'email';
+  const tags = coldCallTags(true);
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:560px">
-    <h3 class="font-black text-xl">📞 ${academyEsc(p.companyName)}</h3>
-    <div class="text-sm text-gray-500 mb-4">${academyEsc(p.phone)}. После звонка обязательно сохраните результат.</div>
-    <label>Результат звонка</label>
+    <h3 class="font-black text-xl">${isEmail ? '✉️' : isVisit ? '📍' : '📞'} ${academyEsc(p.companyName)}</h3>
+    <div class="text-sm text-gray-500 mb-4">${isEmail ? academyEsc(p.email || 'Письмо') : isVisit ? academyEsc(p.address || p.city || 'Личный визит') : academyEsc(p.phone)}. Обязательно сохраните результат и тег.</div>
+    <input type="hidden" id="cold-channel" value="${isEmail ? 'email' : isVisit ? 'visit' : 'call'}">
+    <label>Результат</label>
     <select id="cold-outcome" onchange="coldOutcomeChanged()">
-      <option value="no_answer">Не дозвонились</option><option value="callback">Попросили перезвонить</option><option value="thinking">Думает / отправили информацию</option><option value="interested">Есть интерес</option><option value="appointment">Назначен замер</option><option value="not_interested">Не интересно</option><option value="wrong_number">Неверный номер</option><option value="do_not_call">Просит больше не звонить</option>
+      <option value="no_answer">${isEmail ? 'Нет ответа' : isVisit ? 'Не застали' : 'Не дозвонились'}</option><option value="callback">Попросили перезвонить</option><option value="thinking">Думает / отправили информацию</option><option value="interested">Есть интерес</option><option value="appointment">Назначен замер</option><option value="not_interested">Не интересно</option><option value="wrong_number">Неверный номер</option><option value="do_not_call">Просит больше не звонить</option>
     </select>
+    <label class="mt-3">Тег <span id="cold-tag-required" class="text-red-600"></span></label>
+    <select id="cold-tag">
+      <option value="">— без тега —</option>
+      ${tags.map(t => `<option value="${academyEsc(t.id)}" ${p.tagId===t.id?'selected':''}>${academyEsc(t.label)}</option>`).join('')}
+    </select>
+    <div class="text-xs text-gray-500 mt-1">Тег нужен для статистики: насколько клиент горячий после разговора.</div>
     <label class="mt-3">Что обсудили</label><textarea id="cold-call-note" rows="4" placeholder="С кем говорили, потребность, возражения, следующий шаг..."></textarea>
     <div id="cold-next-wrap" class="mt-3"><label>Когда позвонить снова</label><input id="cold-next-at" type="datetime-local" value="${coldDateTimeLocal(24)}"><div class="text-xs text-gray-500 mt-1">Для «перезвонить» и «думает» дата обязательна — задача появится в разделе «Задачи».</div></div>
     <div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="closeModal()">Закрыть без записи</button><button class="btn-primary" onclick="saveColdCallOutcome('${id}')">Сохранить результат</button></div>
@@ -25092,6 +25191,8 @@ function coldOutcomeChanged() {
   const status = document.getElementById('cold-outcome')?.value;
   const wrap = document.getElementById('cold-next-wrap');
   if (wrap) wrap.style.display = ['no_answer','callback','thinking','interested'].includes(status) ? '' : 'none';
+  const required = document.getElementById('cold-tag-required');
+  if (required) required.textContent = COLD_TAG_REQUIRED_OUTCOMES.includes(status) ? '* обязательно' : '';
 }
 function saveColdCallOutcome(id) {
   const p = coldProspect(id); if (!p) return;
@@ -25099,22 +25200,452 @@ function saveColdCallOutcome(id) {
   const note = (document.getElementById('cold-call-note')?.value || '').trim();
   const nextRaw = ['no_answer','callback','thinking','interested'].includes(status) ? (document.getElementById('cold-next-at')?.value || '') : '';
   if (['callback','thinking'].includes(status) && !nextRaw) { alert('Укажите дату повторного звонка'); return; }
+  const tagId = document.getElementById('cold-tag')?.value || '';
+  if (COLD_TAG_REQUIRED_OUTCOMES.includes(status) && !tagId) { alert('Поставьте тег звонка: горячий, тёплый или холодный'); return; }
+  const tag = tagId ? coldTag(tagId) : null;
+  const channelRaw = document.getElementById('cold-channel')?.value;
+  const channel = channelRaw === 'visit' || channelRaw === 'email' ? channelRaw : 'call';
   const nextAt = nextRaw ? new Date(nextRaw).toISOString() : '';
   const at = new Date().toISOString();
-  const record = { id:'cc_'+uid(), at, outcome:status, note, nextCallAt:nextAt || null, by:currentUser().id };
+  const record = { id:'cc_'+uid(), at, outcome:status, note, nextCallAt:nextAt || null, by:currentUser().id, channel, tagId:tag?.id||null, tagLabel:tag?.label||null };
+  if (channel === 'call') coldLinkManualToZadarma(p, record);
+  if (tag) { p.tagId = tag.id; p.tagLabel = tag.label; }
   p.calls = p.calls || []; p.calls.push(record);
   p.status = status; p.lastCallAt = at; p.nextCallAt = nextAt || null; p.attempts = (Number(p.attempts)||0) + 1;
   p.doNotCall = status === 'do_not_call'; p.updatedAt = at;
-  db.calls.push({ id:record.id, phone:p.phone, clientId:p.clientId||null, orderId:p.orderId||null, prospectId:p.id, outcome:status, note, at, by:currentUser().id });
+  db.calls.push({ id:record.id, phone:p.phone, clientId:p.clientId||null, orderId:p.orderId||null, prospectId:p.id, outcome:status, note, at, by:currentUser().id, channel, tagId:record.tagId, tagLabel:record.tagLabel, providerCallId:record.providerCallId||null });
   db.tasks.filter(t => t.prospectId === p.id && t.status !== 'done').forEach(t => { t.status='done'; t.doneAt=at; });
   if (nextAt) db.tasks.push({ id:'t_'+uid(), title:`Перезвонить: ${p.companyName}`, dueAt:nextAt, teamIds:p.assignedTo?[p.assignedTo]:[], responsibleId:p.assignedTo||currentUser().id, clientId:p.clientId||null, prospectId:p.id, notes:`Холодный B2B-контакт${note?' • '+note:''}`, status:'open', createdAt:at, createdBy:currentUser().id, doneAt:null });
   save(); closeModal();
 }
 
+// ---------- COLD CALLS: Zadarma link, call log, stats, tags, import ----------
+// Разбор звонка видит только владелец: текст разбора не сохраняется в общей базе CRM (её читают и менеджеры),
+// а держится в памяти страницы владельца и загружается с сервера по запросу.
+const coldAnalysisCache = {};
+function coldZadarmaCall(providerCallId) {
+  return providerCallId ? db.calls.find(c => c.provider === 'zadarma' && c.providerCallId === providerCallId) : null;
+}
+// Ручной результат и звонок Zadarma на тот же номер в пределах 30 минут — это один звонок.
+function coldLinkManualToZadarma(p, record) {
+  const key = zadarmaPhoneKey(p.phone);
+  if (!key) return;
+  const at = new Date(record.at).getTime();
+  const match = db.calls
+    .filter(c => c.provider === 'zadarma' && !c.manualCallId && zadarmaPhoneKey(c.phone) === key && Math.abs(new Date(c.at).getTime() - at) <= 30 * 60000)
+    .sort((a,b) => Math.abs(new Date(a.at).getTime() - at) - Math.abs(new Date(b.at).getTime() - at))[0];
+  if (!match) return;
+  match.manualCallId = record.id;
+  match.tagId = record.tagId; match.tagLabel = record.tagLabel;
+  match.manualOutcome = record.outcome;
+  if (!match.by) match.by = record.by;
+  record.providerCallId = match.providerCallId;
+  record.duration = Number(match.duration) || 0;
+  p.calls = (p.calls || []).filter(c => !(c.provider === 'zadarma' && c.providerCallId === match.providerCallId));
+}
+function coldCallLog() {
+  const me = currentUser();
+  const rows = [];
+  db.coldProspects.forEach(p => (p.calls || []).forEach(c => {
+    const z = coldZadarmaCall(c.providerCallId);
+    rows.push({
+      ...c, prospect: p,
+      by: c.by || z?.by || null,
+      channel: c.channel || 'call',
+      duration: Number(c.duration ?? z?.duration) || 0,
+      recorded: Boolean(z?.recorded || z?.recordingId),
+      analyzed: Boolean(c.analyzedAt || z?.analyzedAt),
+      analysis: c.providerCallId ? coldAnalysisCache[c.providerCallId] || null : null,
+    });
+  }));
+  const visible = me.role === 'owner' ? rows : rows.filter(c => c.by === me.id);
+  return visible.sort((a,b) => (b.at||'').localeCompare(a.at||''));
+}
+function coldLocalDay(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+}
+function coldPeriodRange() {
+  const period = state.coldStatsPeriod || '7';
+  const start = new Date(); start.setHours(0,0,0,0);
+  if (period === 'today') return { from: start, to: null };
+  if (period === 'custom') {
+    return {
+      from: state.coldStatsFrom ? new Date(state.coldStatsFrom + 'T00:00:00') : null,
+      to: state.coldStatsTo ? new Date(state.coldStatsTo + 'T23:59:59.999') : null,
+    };
+  }
+  const days = Math.max(1, Number(period) || 7);
+  start.setDate(start.getDate() - (days - 1));
+  return { from: start, to: null };
+}
+function coldInPeriod(iso) {
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  const { from, to } = coldPeriodRange();
+  return (!from || t >= from.getTime()) && (!to || t <= to.getTime());
+}
+function coldCallsInPeriod() {
+  const user = coldIsOwner() ? (state.coldStatsUser || 'all') : currentUser().id;
+  return coldCallLog().filter(c => coldInPeriod(c.at) && (user === 'all' || (user === 'none' ? !c.by : c.by === user)));
+}
+function coldIsReached(c) {
+  if (c.outcome === 'answered') return true;
+  return !COLD_NOT_REACHED_OUTCOMES.includes(c.outcome) && Boolean(c.outcome);
+}
+function coldAggregate(rows) {
+  const out = { calls: rows.length, reached: 0, seconds: 0, appointments: 0, interested: 0, tags: {}, outcomes: {} };
+  rows.forEach(c => {
+    if (coldIsReached(c)) out.reached++;
+    out.seconds += Number(c.duration) || 0;
+    if (c.outcome === 'appointment') out.appointments++;
+    if (['interested','appointment'].includes(c.outcome)) out.interested++;
+    if (c.tagId) out.tags[c.tagId] = (out.tags[c.tagId] || 0) + 1;
+    out.outcomes[c.outcome] = (out.outcomes[c.outcome] || 0) + 1;
+  });
+  return out;
+}
+function coldMinutes(seconds) { return Math.round((Number(seconds) || 0) / 60); }
+function coldDuration(seconds) {
+  const s = Number(seconds) || 0;
+  if (!s) return '—';
+  return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+}
+
+function renderColdPeriodFilters() {
+  const periods = [['today','Сегодня'],['7','7 дней'],['30','30 дней'],['custom','Свои даты']];
+  return `<div class="card mb-4"><div class="flex flex-wrap gap-2 items-end">
+    ${periods.map(([key,label]) => `<button class="${(state.coldStatsPeriod||'7')===key?'btn-primary':'btn-ghost'}" onclick="state.coldStatsPeriod='${key}'; render()">${label}</button>`).join('')}
+    ${state.coldStatsPeriod === 'custom' ? `<div><label class="text-xs">С</label><input type="date" value="${academyEsc(state.coldStatsFrom||'')}" onchange="state.coldStatsFrom=this.value; render()"></div><div><label class="text-xs">По</label><input type="date" value="${academyEsc(state.coldStatsTo||'')}" onchange="state.coldStatsTo=this.value; render()"></div>` : ''}
+    ${coldIsOwner() ? `<select onchange="state.coldStatsUser=this.value; render()" style="max-width:220px"><option value="all">Все менеджеры</option>${coldManagers().map(u => `<option value="${u.id}" ${state.coldStatsUser===u.id?'selected':''}>${academyEsc(u.name)}</option>`).join('')}<option value="none" ${state.coldStatsUser==='none'?'selected':''}>Без менеджера (Zadarma)</option></select>` : `<span class="text-sm text-gray-500">Показаны ваши звонки</span>`}
+  </div></div>`;
+}
+function renderColdZadarmaNotice() {
+  if (zadarmaServerStatus?.connected) return '';
+  return `<div class="card mb-4 border-l-4 border-amber-500 text-sm text-amber-900">Zadarma не подключена: ключи на сервере. Пока звонки и теги записываются вручную, записи разговоров появятся после подключения.</div>`;
+}
+
+function renderColdCallsLogTab() {
+  const rows = coldCallsInPeriod();
+  const owner = coldIsOwner();
+  return `${renderColdZadarmaNotice()}${renderColdPeriodFilters()}
+  <div class="card">
+    <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+      <div class="font-black">Звонки и визиты: ${rows.length}</div>
+      <button class="btn-ghost" onclick="exportColdCallsCsv()" ${rows.length?'':'disabled'}>⬇️ Выгрузить CSV</button>
+    </div>
+    ${rows.length ? `<div class="overflow-x-auto"><table class="w-full text-sm">
+      <thead><tr class="text-left text-xs text-gray-500"><th class="p-2">Когда</th><th class="p-2">Компания</th><th class="p-2">Менеджер</th><th class="p-2">Результат</th><th class="p-2">Тег</th><th class="p-2">Длит.</th><th class="p-2">Заметка</th><th class="p-2"></th></tr></thead>
+      <tbody>${rows.slice(0,300).map(c => {
+        const pbx = coldSafeCallId(c.providerCallId);
+        return `<tr class="border-t align-top">
+        <td class="p-2 whitespace-nowrap">${fmtDateTime(c.at)}${c.channel && c.channel!=='call'?`<div class="text-xs text-gray-500">${COLD_CHANNEL_LABELS[c.channel]||''}</div>`:''}</td>
+        <td class="p-2">${academyEsc(c.prospect.companyName)}<div class="text-xs text-gray-500">${academyEsc(c.prospect.phone||'')}</div></td>
+        <td class="p-2">${academyEsc(getUser(c.by)?.name || '—')}</td>
+        <td class="p-2">${academyEsc(COLD_OUTCOME_LABELS[c.outcome] || c.outcome || '—')}</td>
+        <td class="p-2">${coldTagBadge(c.tagId, c.tagLabel) || (c.analysis?.tagLabel ? `<span class="text-xs text-gray-500">AI: ${academyEsc(c.analysis.tagLabel)}</span>` : '<span class="text-xs text-red-600">нет</span>')}</td>
+        <td class="p-2 whitespace-nowrap">${coldDuration(c.duration)}</td>
+        <td class="p-2 text-xs" style="max-width:260px">${academyEsc(c.note||'')}</td>
+        <td class="p-2 whitespace-nowrap">${pbx ? `<button class="btn-ghost" title="Слушать запись" onclick="coldPlayRecording('${pbx}')">▶</button>` : ''}${pbx && owner ? (c.analyzed || c.analysis ? `<button class="btn-ghost" onclick="coldOpenAnalysis('${pbx}')">🧠 Разбор ✓</button>` : `<button class="btn-ghost" onclick="coldAnalyzeCall('${pbx}')">🧠 Разбор</button>`) : ''}</td>
+      </tr>`; }).join('')}</tbody>
+    </table></div>${rows.length > 300 ? `<div class="text-xs text-gray-500 mt-2">Показаны последние 300. Полный список — в CSV.</div>` : ''}` : `<div class="text-center text-gray-500 py-8">За выбранный период звонков нет.</div>`}
+  </div>`;
+}
+
+function exportColdCallsCsv() {
+  const rows = coldCallsInPeriod();
+  const headers = ['date','company','phone','manager','channel','outcome','tag','duration_sec','note','zadarma_call_id'];
+  const esc = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = rows.map(c => [
+    fmtDateTime(c.at), c.prospect.companyName, c.prospect.phone || '', getUser(c.by)?.name || '', COLD_CHANNEL_LABELS[c.channel] || 'звонок',
+    COLD_OUTCOME_LABELS[c.outcome] || c.outcome || '', c.tagLabel || coldTag(c.tagId)?.label || '', Number(c.duration) || 0,
+    c.note || '', c.providerCallId || '',
+  ]);
+  const csv = '\uFEFF' + [headers, ...lines].map(r => r.map(esc).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'rolanpro-cold-calls-' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderColdStatsTable(title, groups, keyLabel) {
+  const tags = coldCallTags();
+  if (!groups.length) return '';
+  return `<div class="card mb-4"><div class="font-black mb-2">${title}</div><div class="overflow-x-auto"><table class="w-full text-sm">
+    <thead><tr class="text-left text-xs text-gray-500"><th class="p-2">${keyLabel}</th><th class="p-2">Звонков</th><th class="p-2">Дозвон</th><th class="p-2">Минут</th>${tags.map(t => `<th class="p-2">${academyEsc(t.label)}</th>`).join('')}<th class="p-2">Интерес</th><th class="p-2">Замеры</th></tr></thead>
+    <tbody>${groups.map(([label, a]) => `<tr class="border-t"><td class="p-2 font-bold">${academyEsc(label)}</td><td class="p-2">${a.calls}</td><td class="p-2">${a.reached}</td><td class="p-2">${coldMinutes(a.seconds)}</td>${tags.map(t => `<td class="p-2">${a.tags[t.id] || 0}</td>`).join('')}<td class="p-2">${a.interested}</td><td class="p-2">${a.appointments}</td></tr>`).join('')}</tbody>
+  </table></div></div>`;
+}
+
+function renderColdStatsTab() {
+  const rows = coldCallsInPeriod();
+  const total = coldAggregate(rows);
+  const userFilter = coldIsOwner() ? (state.coldStatsUser || 'all') : currentUser().id;
+  const converted = db.coldProspects.filter(p => p.status === 'converted' && coldInPeriod(p.convertedAt) && (userFilter === 'all' || p.assignedTo === userFilter)).length;
+  const byUser = {};
+  rows.forEach(c => { const k = c.by || 'none'; (byUser[k] = byUser[k] || []).push(c); });
+  const userGroups = Object.entries(byUser).map(([id, list]) => [getUser(id)?.name || 'Без менеджера (Zadarma)', coldAggregate(list)]).sort((a,b) => b[1].calls - a[1].calls);
+  const byDay = {};
+  rows.forEach(c => { const k = coldLocalDay(c.at); (byDay[k] = byDay[k] || []).push(c); });
+  const dayGroups = Object.entries(byDay).sort((a,b) => b[0].localeCompare(a[0])).map(([day, list]) => [fmtDate(day + 'T12:00:00'), coldAggregate(list)]);
+  const untagged = rows.filter(c => COLD_TAG_REQUIRED_OUTCOMES.includes(c.outcome) && !c.tagId).length;
+  const reachRate = total.calls ? Math.round(total.reached / total.calls * 100) : 0;
+  return `${renderColdZadarmaNotice()}${renderColdPeriodFilters()}
+  <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+    <div class="card"><div class="text-xs text-gray-500">Звонков и визитов</div><div class="text-2xl font-black">${total.calls}</div></div>
+    <div class="card"><div class="text-xs text-gray-500">Дозвонились</div><div class="text-2xl font-black">${total.reached}<span class="text-sm text-gray-500"> · ${reachRate}%</span></div></div>
+    <div class="card"><div class="text-xs text-gray-500">Минут разговора</div><div class="text-2xl font-black">${coldMinutes(total.seconds)}</div></div>
+    <div class="card"><div class="text-xs text-gray-500">Назначено замеров</div><div class="text-2xl font-black text-cyan-700">${total.appointments}</div></div>
+    <div class="card"><div class="text-xs text-gray-500">Переведены в B2B</div><div class="text-2xl font-black text-blue-600">${converted}</div></div>
+  </div>
+  <div class="card mb-4"><div class="font-black mb-2">По тегам</div><div class="flex flex-wrap gap-3">
+    ${coldCallTags().map(t => `<div class="flex items-center gap-2">${coldTagBadge(t.id)}<b>${total.tags[t.id] || 0}</b></div>`).join('')}
+    ${untagged ? `<div class="text-sm text-red-600">Без тега, хотя нужен: <b>${untagged}</b></div>` : ''}
+  </div></div>
+  ${coldIsOwner() && userFilter === 'all' ? renderColdStatsTable('По менеджерам', userGroups, 'Менеджер') : ''}
+  ${renderColdStatsTable('По дням', dayGroups, 'День')}
+  <div class="card"><div class="font-black mb-2">По результатам</div>${Object.keys(total.outcomes).length ? `<div class="flex flex-wrap gap-2">${Object.entries(total.outcomes).sort((a,b)=>b[1]-a[1]).map(([k,n]) => `<span class="tag bg-gray-100 text-gray-700">${academyEsc(COLD_OUTCOME_LABELS[k] || k)}: <b>${n}</b></span>`).join('')}</div>` : '<div class="text-gray-500 text-sm">За выбранный период звонков нет.</div>'}</div>`;
+}
+
+// ---- Теги: список редактирует владелец ----
+function openColdTagsModal(draft = null) {
+  if (!coldIsOwner()) { alert('Теги меняет только владелец'); return; }
+  state.coldTagsDraft = draft || coldCallTags().map(t => ({ ...t }));
+  const colors = Object.keys(COLD_TAG_COLORS);
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:620px">
+    <h3 class="font-black text-xl">Теги звонков</h3>
+    <p class="text-sm text-gray-500 mb-4">Менеджер ставит тег после каждого разговора. Старые звонки сохраняют название тега, даже если его переименовать или выключить.</p>
+    <div class="space-y-2">${state.coldTagsDraft.map((t, i) => `<div class="grid grid-cols-12 gap-2 items-center">
+      <input class="col-span-6" id="cold-tag-label-${i}" value="${academyEsc(t.label||'')}" placeholder="Название тега">
+      <select class="col-span-4" id="cold-tag-color-${i}">${colors.map(c => `<option value="${c}" ${t.color===c?'selected':''}>${COLD_TAG_COLOR_LABELS[c]}</option>`).join('')}</select>
+      <label class="col-span-2 text-sm flex items-center gap-1"><input type="checkbox" id="cold-tag-active-${i}" ${t.active!==false?'checked':''}> вкл.</label>
+    </div>`).join('')}</div>
+    <button class="btn-ghost mt-3" onclick="addColdTagRow()">+ Добавить тег</button>
+    <div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="saveColdTags()">Сохранить</button></div>
+  </div></div>`;
+  render();
+}
+function readColdTagsDraft() {
+  return (state.coldTagsDraft || []).map((t, i) => ({
+    ...t,
+    label: (document.getElementById(`cold-tag-label-${i}`)?.value || '').trim(),
+    color: document.getElementById(`cold-tag-color-${i}`)?.value || t.color || 'gray',
+    active: document.getElementById(`cold-tag-active-${i}`)?.checked !== false,
+  }));
+}
+function addColdTagRow() {
+  const draft = readColdTagsDraft();
+  draft.push({ id: 'tag_' + uid(), label: '', color: 'gray', active: true });
+  openColdTagsModal(draft);
+}
+function saveColdTags() {
+  const tags = readColdTagsDraft().filter(t => t.label);
+  if (!tags.some(t => t.active !== false)) { alert('Нужен хотя бы один включённый тег'); return; }
+  const labels = tags.map(t => t.label.toLowerCase());
+  if (new Set(labels).size !== labels.length) { alert('Названия тегов не должны повторяться'); return; }
+  db.settings.coldCallTags = tags.map(t => ({ id: t.id || 'tag_' + uid(), label: t.label.slice(0, 40), color: COLD_TAG_COLORS[t.color] ? t.color : 'gray', active: t.active !== false }));
+  state.coldTagsDraft = null;
+  save(); closeModal();
+}
+
+// ---- Загрузка списка компаний (CSV): объединяем по телефону, иначе по названию и городу ----
+const COLD_IMPORT_ALIASES = {
+  companyName: ['companyname','company','компания','название','name'],
+  contactName: ['contactname','contact','контакт','представитель'],
+  contactTitle: ['contacttitle','title','должность'],
+  phone: ['phone','телефон','tel'],
+  email: ['email','e-mail','почта'],
+  website: ['website','site','сайт','url'],
+  city: ['city','город'],
+  address: ['address','адрес'],
+  businessType: ['businesstype','type','тип'],
+  serviceInterest: ['serviceinterest','service','направление'],
+  priority: ['priority','приоритет'],
+  contactMethod: ['contactmethod','method','способ'],
+  notes: ['notes','note','заметка','комментарий'],
+  source: ['source','источник'],
+};
+function coldImportField(row, field) {
+  const keys = Object.keys(row);
+  const aliases = COLD_IMPORT_ALIASES[field] || [field.toLowerCase()];
+  const key = keys.find(k => aliases.includes(String(k).toLowerCase().replace(/[\s_]/g, '')));
+  return key ? String(row[key] || '').trim() : '';
+}
+function coldImportKey(p) {
+  const phone = zadarmaPhoneKey(p.phone);
+  if (phone.length >= 7) return 'p:' + phone;
+  return 'n:' + String(p.companyName || '').trim().toLowerCase() + '|' + String(p.city || '').trim().toLowerCase();
+}
+function coldImportRows(rows, assignedTo = '') {
+  const result = { added: 0, updated: 0, skipped: 0, problems: [] };
+  const now = new Date().toISOString();
+  const byKey = new Map();
+  db.coldProspects.forEach(p => {
+    byKey.set(coldImportKey(p), p);
+    if (zadarmaPhoneKey(p.phone)) byKey.set(coldImportKey({ companyName: p.companyName, city: p.city }), p);
+  });
+  rows.forEach((row, index) => {
+    const item = {};
+    Object.keys(COLD_IMPORT_ALIASES).forEach(field => { item[field] = coldImportField(row, field); });
+    if (!item.companyName) { result.skipped++; result.problems.push(`Строка ${index + 2}: нет названия компании`); return; }
+    item.serviceInterest = COLD_SERVICE_META[item.serviceInterest] ? item.serviceInterest : '';
+    item.priority = /top\s*5|топ/i.test(item.priority) ? 'top5' : '';
+    item.contactMethod = /visit|визит/i.test(item.contactMethod) ? 'visit' : /mail|почт|письм/i.test(item.contactMethod) ? 'email' : 'phone';
+    item.email = item.email.toLowerCase();
+    const existing = byKey.get(coldImportKey(item)) || byKey.get(coldImportKey({ companyName: item.companyName, city: item.city }));
+    if (existing) {
+      // Заполняем только пустые поля: статус, звонки, теги и ответственного не трогаем.
+      let changed = false;
+      ['phone','contactName','contactTitle','email','website','city','address','businessType','notes'].forEach(field => {
+        if (item[field] && !String(existing[field] || '').trim()) { existing[field] = item[field]; changed = true; }
+      });
+      if (item.serviceInterest && (!existing.serviceInterest || existing.serviceInterest === 'unknown')) { existing.serviceInterest = item.serviceInterest; changed = true; }
+      if (item.priority && !existing.priority) { existing.priority = item.priority; changed = true; }
+      if (changed) {
+        existing.updatedAt = now; result.updated++;
+        // Новый телефон или город меняют ключ — регистрируем компанию заново, чтобы следующие строки не создали дубль.
+        byKey.set(coldImportKey(existing), existing);
+        byKey.set(coldImportKey({ companyName: existing.companyName, city: existing.city }), existing);
+      } else result.skipped++;
+      return;
+    }
+    if (!item.phone && item.contactMethod === 'phone') { result.skipped++; result.problems.push(`${item.companyName}: нет телефона (для визита или письма укажите contactMethod = visit / email)`); return; }
+    const p = {
+      id: 'cp_' + uid(), calls: [], status: 'new', attempts: 0, createdAt: now, updatedAt: now, doNotCall: false,
+      companyName: item.companyName, phone: item.phone, contactName: item.contactName, contactTitle: item.contactTitle,
+      email: item.email, website: item.website, city: item.city, address: item.address, businessType: item.businessType,
+      serviceInterest: item.serviceInterest || 'unknown', priority: item.priority, contactMethod: item.contactMethod,
+      notes: item.notes, source: item.source || 'csv', assignedTo: assignedTo || null,
+    };
+    db.coldProspects.push(p);
+    byKey.set(coldImportKey(p), p);
+    byKey.set(coldImportKey({ companyName: p.companyName, city: p.city }), p);
+    result.added++;
+  });
+  return result;
+}
+function openColdImportModal() {
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:680px">
+    <h3 class="font-black text-xl">Загрузить список компаний</h3>
+    <p class="text-sm text-gray-500 mt-1 mb-4">CSV-файл с колонками companyName, phone, contactName, city, notes и т.д. Компания с тем же телефоном (или названием и городом) не дублируется: у неё заполнятся только пустые поля, статус и история звонков останутся.</p>
+    <label>Файл CSV</label><input type="file" id="cold-import-file" accept=".csv,text/csv">
+    <label class="mt-3">…или вставьте текст CSV</label><textarea id="cold-import-text" rows="5" placeholder="companyName,phone,city&#10;Acme Offices,(818) 555-1234,Los Angeles"></textarea>
+    <label class="mt-3">Ответственный за новые компании</label>
+    <select id="cold-import-assignee"><option value="">Не назначать (видят все менеджеры)</option>${coldManagers().map(u => `<option value="${u.id}">${academyEsc(u.name)}</option>`).join('')}</select>
+    <div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="runColdImport()">Загрузить</button></div>
+  </div></div>`;
+  render();
+}
+async function runColdImport() {
+  const file = document.getElementById('cold-import-file')?.files?.[0];
+  const pasted = (document.getElementById('cold-import-text')?.value || '').trim();
+  const assignedTo = document.getElementById('cold-import-assignee')?.value || '';
+  let text = pasted;
+  if (file) text = await file.text();
+  if (!text) { alert('Выберите файл или вставьте текст CSV'); return; }
+  const rows = parseCsv(text.replace(/^\uFEFF/, ''));
+  if (!rows.length) { alert('В файле нет строк с компаниями'); return; }
+  const result = coldImportRows(rows, assignedTo);
+  save();
+  state.coldTab = 'base';
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:560px">
+    <h3 class="font-black text-xl">Список загружен</h3>
+    <div class="grid grid-cols-3 gap-3 my-4">
+      <div class="card"><div class="text-xs text-gray-500">Добавлено</div><div class="text-2xl font-black text-emerald-600">${result.added}</div></div>
+      <div class="card"><div class="text-xs text-gray-500">Обновлено</div><div class="text-2xl font-black text-blue-600">${result.updated}</div></div>
+      <div class="card"><div class="text-xs text-gray-500">Пропущено</div><div class="text-2xl font-black">${result.skipped}</div></div>
+    </div>
+    ${result.problems.length ? `<div class="text-sm text-gray-600 space-y-1">${result.problems.slice(0,20).map(x => `<div>• ${academyEsc(x)}</div>`).join('')}</div>` : ''}
+    <button class="btn-primary w-full mt-4" onclick="closeModal()">Готово</button>
+  </div></div>`;
+  render();
+}
+
+// ---- Запись разговора и разбор звонка по-русски ----
+async function coldPlayRecording(pbxCallId) {
+  try {
+    const data = await zadarmaApi('/recording/' + encodeURIComponent(pbxCallId));
+    if (!data?.url || !/^https:\/\//i.test(data.url)) throw new Error('Zadarma не вернула ссылку на запись');
+    state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:520px">
+      <h3 class="font-black text-xl mb-3">▶ Запись разговора</h3>
+      <audio controls autoplay preload="none" src="${academyEsc(data.url)}" style="width:100%"></audio>
+      <div class="text-xs text-gray-500 mt-2">Ссылка временная, её выдаёт Zadarma. CRM запись не хранит.</div>
+      <button class="btn-ghost w-full mt-4" onclick="closeModal()">Закрыть</button>
+    </div></div>`;
+    render();
+  } catch (e) {
+    alert('Запись недоступна: ' + e.message);
+  }
+}
+function coldStoreAnalysis(pbxCallId, analysis, analyzedAt) {
+  coldAnalysisCache[pbxCallId] = analysis;
+  // В общую базу пишем только отметку «разобран», без текста разбора.
+  const z = coldZadarmaCall(pbxCallId);
+  if (z) z.analyzedAt = analyzedAt;
+  db.coldProspects.forEach(p => (p.calls || []).forEach(c => { if (c.providerCallId === pbxCallId) c.analyzedAt = analyzedAt; }));
+}
+async function coldOpenAnalysis(pbxCallId) {
+  if (!coldIsOwner()) { alert('Разбор звонков доступен владельцу'); return; }
+  if (coldAnalysisCache[pbxCallId]) { coldShowAnalysis(pbxCallId); return; }
+  try {
+    const data = await zadarmaApi('/analyze/' + encodeURIComponent(pbxCallId));
+    if (!data?.analysis) { coldAnalyzeCall(pbxCallId); return; }
+    coldAnalysisCache[pbxCallId] = data.analysis;
+    coldShowAnalysis(pbxCallId, data.transcript || '');
+  } catch (e) { alert('Разбор недоступен: ' + e.message); }
+}
+async function coldAnalyzeCall(pbxCallId, force = false) {
+  if (!coldIsOwner()) { alert('Разбор звонков доступен владельцу'); return; }
+  state.modal = `<div class="modal-backdrop"><div class="modal-content workspace-modal p-6 text-center" style="max-width:460px"><div class="font-black text-lg">🧠 Слушаю и разбираю звонок…</div><div class="text-sm text-gray-500 mt-2">Расшифровка и разбор занимают до минуты.</div></div></div>`;
+  render();
+  try {
+    const data = await zadarmaApi('/analyze/' + encodeURIComponent(pbxCallId), {
+      method: 'POST',
+      body: JSON.stringify({ force, tags: coldCallTags(true).map(t => ({ id: t.id, label: t.label })) }),
+    });
+    if (!data?.analysis) throw new Error('пустой ответ');
+    coldStoreAnalysis(pbxCallId, data.analysis, data.analyzedAt);
+    save();
+    coldShowAnalysis(pbxCallId, data.transcript || '');
+  } catch (e) {
+    closeModal();
+    alert('Не получилось разобрать звонок: ' + e.message);
+  }
+}
+async function coldLoadTranscript(pbxCallId) {
+  try {
+    const data = await zadarmaApi('/analyze/' + encodeURIComponent(pbxCallId));
+    if (data?.analysis) coldAnalysisCache[pbxCallId] = data.analysis;
+    coldShowAnalysis(pbxCallId, data?.transcript || '(расшифровки нет)');
+  } catch (e) { alert('Расшифровка недоступна: ' + e.message); }
+}
+function coldShowAnalysis(pbxCallId, transcript = '') {
+  const record = coldCallLog().find(c => c.providerCallId === pbxCallId);
+  const a = coldAnalysisCache[pbxCallId];
+  if (!a) { coldOpenAnalysis(pbxCallId); return; }
+  const id = coldSafeCallId(pbxCallId);
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:680px">
+    <h3 class="font-black text-xl">🧠 Разбор звонка${record ? ': ' + academyEsc(record.prospect.companyName) : ''}</h3>
+    <div class="text-sm text-gray-500 mb-3">${record ? `${fmtDateTime(record.at)} • ${academyEsc(getUser(record.by)?.name || 'менеджер не определён')} • ${coldDuration(record.duration)}` : ''}</div>
+    <div class="flex flex-wrap gap-2 mb-3">${a.tagLabel ? `<span class="text-sm">AI считает клиента:</span> ${coldTagBadge(a.tagId, a.tagLabel)}` : ''}${a.score ? `<span class="tag bg-slate-100 text-slate-700">Оценка менеджера: ${Number(a.score)}/10</span>` : ''}${record?.tagId ? `<span class="text-sm">Тег менеджера:</span> ${coldTagBadge(record.tagId, record.tagLabel)}` : ''}</div>
+    <div class="font-bold">Коротко</div><div class="text-sm mb-3">${academyEsc(a.summary || '')}</div>
+    <div class="font-bold">Ошибки менеджера</div>${(a.mistakes||[]).length ? `<ul class="text-sm list-disc pl-5 mb-3">${a.mistakes.map(m => `<li>${academyEsc(m)}</li>`).join('')}</ul>` : '<div class="text-sm text-gray-500 mb-3">Ошибок не нашёл</div>'}
+    ${(a.strengths||[]).length ? `<div class="font-bold">Что хорошо</div><ul class="text-sm list-disc pl-5 mb-3">${a.strengths.map(m => `<li>${academyEsc(m)}</li>`).join('')}</ul>` : ''}
+    ${a.nextStep ? `<div class="font-bold">Следующий шаг</div><div class="text-sm mb-3">${academyEsc(a.nextStep)}</div>` : ''}
+    ${transcript ? `<details class="mt-2"><summary class="cursor-pointer text-sm text-blue-700">Расшифровка (как говорили в звонке)</summary><div class="text-xs whitespace-pre-wrap bg-gray-50 p-2 mt-2" style="max-height:260px;overflow:auto">${academyEsc(transcript)}</div></details>` : `<button class="btn-ghost mt-2" onclick="coldLoadTranscript('${id}')">Показать расшифровку</button>`}
+    <div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="coldPlayRecording('${id}')">▶ Запись</button><button class="btn-ghost" onclick="coldAnalyzeCall('${id}', true)">Разобрать заново</button><button class="btn-primary" onclick="closeModal()">Закрыть</button></div>
+  </div></div>`;
+  render();
+}
+
 function openColdHistory(id) {
   const p = coldProspect(id); if (!p) return;
   const calls = (p.calls||[]).slice().sort((a,b)=>(b.at||'').localeCompare(a.at||''));
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:680px"><h3 class="font-black text-xl">История: ${academyEsc(p.companyName)}</h3><div class="text-sm text-gray-500 mb-4">${academyEsc(p.phone)}</div>${calls.length?`<div class="space-y-2">${calls.map(c=>`<div class="border p-3"><div class="flex justify-between gap-2"><b>${COLD_STATUS_META[c.outcome]?.label||c.outcome}</b><span class="text-xs text-gray-500">${fmtDateTime(c.at)}</span></div>${c.note?`<div class="text-sm mt-1">${academyEsc(c.note)}</div>`:''}${c.nextCallAt?`<div class="text-xs text-blue-700 mt-1">Следующий звонок: ${fmtDateTime(c.nextCallAt)}</div>`:''}</div>`).join('')}</div>`:`<div class="text-gray-500 py-6 text-center">Звонков ещё не было</div>`}<button class="btn-ghost w-full mt-4" onclick="closeModal()">Закрыть</button></div></div>`;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:680px"><h3 class="font-black text-xl">История: ${academyEsc(p.companyName)}</h3><div class="text-sm text-gray-500 mb-4">${academyEsc(p.phone || p.email || p.address || '')}</div>${calls.length?`<div class="space-y-2">${calls.map(c=>`<div class="border p-3"><div class="flex justify-between gap-2"><span class="flex flex-wrap gap-2 items-center"><b>${COLD_OUTCOME_LABELS[c.outcome]||c.outcome}</b>${c.channel && c.channel!=='call'?`<span class="text-xs text-gray-500">${COLD_CHANNEL_LABELS[c.channel]||''}</span>`:''}${coldTagBadge(c.tagId, c.tagLabel)}${c.duration?`<span class="text-xs text-gray-500">${coldDuration(c.duration)}</span>`:''}</span><span class="text-xs text-gray-500">${fmtDateTime(c.at)}</span></div>${c.analyzedAt && coldIsOwner() && c.providerCallId?`<button class="btn-ghost text-xs mt-1" onclick="coldOpenAnalysis('${coldSafeCallId(c.providerCallId)}')">🧠 Разбор</button>`:''}${c.note?`<div class="text-sm mt-1">${academyEsc(c.note)}</div>`:''}${c.nextCallAt?`<div class="text-xs text-blue-700 mt-1">Следующий звонок: ${fmtDateTime(c.nextCallAt)}</div>`:''}</div>`).join('')}</div>`:`<div class="text-gray-500 py-6 text-center">Звонков ещё не было</div>`}<button class="btn-ghost w-full mt-4" onclick="closeModal()">Закрыть</button></div></div>`;
   render();
 }
 
@@ -43617,26 +44148,38 @@ async function syncZadarmaCalls() {
     let changed = false;
     calls.slice().reverse().forEach(call => {
       const externalId = String(call.pbx_call_id || '');
-      if (!externalId || processed.has(externalId) || !call.ended_at) return;
+      if (externalId && processed.has(externalId)) {
+        // Запись (NOTIFY_RECORD) может прийти после окончания звонка — обновляем флаг.
+        const known = db.calls.find(c => c.provider === 'zadarma' && c.providerCallId === externalId);
+        if (known && call.is_recorded === true && !known.recorded) { known.recorded = true; known.recordingId = call.recording_id || known.recordingId || null; changed = true; }
+        return;
+      }
+      if (!externalId || !call.ended_at) return;
       const key = zadarmaPhoneKey(call.phone_number);
       const prospect = db.coldProspects.find(p=>zadarmaPhoneKey(p.phone)===key);
       const client = db.clients.find(c=>zadarmaPhoneKey(c.phone)===key);
       const order = client ? db.orders.filter(o=>o.clientId===client.id).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''))[0] : null;
       const disposition = String(call.disposition||'').toLowerCase();
       const outcome = disposition === 'answered' ? 'answered' : disposition.includes('busy') ? 'busy' : 'no_answer';
+      const caller = call.internal_number ? db.users.find(u => String(u.zadarmaExtension||'') === String(call.internal_number)) : null;
+      const callAt = new Date(call.started_at).getTime();
+      const manual = prospect ? (prospect.calls || []).filter(c => !c.provider && !c.providerCallId && (c.channel || 'call') === 'call' && Math.abs(new Date(c.at).getTime() - callAt) <= 30 * 60000)
+        .sort((a,b) => Math.abs(new Date(a.at).getTime() - callAt) - Math.abs(new Date(b.at).getTime() - callAt))[0] : null;
       db.calls.push({
         id:'zadarma_'+externalId, provider:'zadarma', providerCallId:externalId,
         phone:call.phone_number, clientId:client?.id||prospect?.clientId||null, orderId:order?.id||prospect?.orderId||null,
         prospectId:prospect?.id||null, direction:call.direction, internal:call.internal_number||null,
         outcome, disposition, duration:Number(call.duration_seconds)||0, recorded:call.is_recorded===true,
         recordingId:call.recording_id||null, at:call.started_at, endedAt:call.ended_at,
+        by:caller?.id||manual?.by||null, manualCallId:manual?.id||null, tagId:manual?.tagId||null, tagLabel:manual?.tagLabel||null, manualOutcome:manual?.outcome||null,
       });
+      if (manual) { manual.providerCallId = externalId; manual.duration = Number(call.duration_seconds)||0; }
       if (prospect) {
         prospect.calls = prospect.calls || [];
-        if (!prospect.calls.some(x=>x.providerCallId===externalId)) prospect.calls.push({id:'cc_'+uid(),provider:'zadarma',providerCallId:externalId,at:call.started_at,outcome,note:'',nextCallAt:null,by:null,duration:Number(call.duration_seconds)||0});
+        if (!manual && !prospect.calls.some(x=>x.providerCallId===externalId)) prospect.calls.push({id:'cc_'+uid(),provider:'zadarma',providerCallId:externalId,at:call.started_at,outcome,note:'',nextCallAt:null,by:caller?.id||null,duration:Number(call.duration_seconds)||0});
         prospect.lastCallAt = call.started_at;
         prospect.attempts = Math.max(Number(prospect.attempts)||0, prospect.calls.length);
-        if (outcome==='no_answer' && !['converted','do_not_call','not_interested'].includes(prospect.status)) prospect.status='no_answer';
+        if (!manual && outcome==='no_answer' && !['converted','do_not_call','not_interested'].includes(prospect.status)) prospect.status='no_answer';
       }
       const missed = call.direction==='incoming' && outcome!=='answered';
       if (missed) {
