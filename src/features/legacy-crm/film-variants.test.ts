@@ -75,8 +75,44 @@ test("2–3 film variants become one client choice in the KP, recommended pre-se
   assert.equal(variants[0].line_price, 450, "recommended keeps the approved estimate");
   assert.equal(variants[1].line_price, 540, "MP50: 50 sq ft × $12 with the same 10% discount");
   assert.match(variants[0].title_en, /^Option A \(recommended\)/);
-  assert.match(variants[1].description_en, /58% visible light/);
+  // Review r2: VLT comes only from the checked film_specs, never repeated raw in the description.
+  assert.equal(variants[1].description_en, "2 openings · 50 sq ft");
   assert.ok(variants.every((item) => item.is_optional));
+});
+
+// UI stage 1, Codex review r2 (MINOR b3): a blank or non-numeric VLT never reaches the client as «0%» or «NaN%».
+test("a film variant with a blank or text VLT shows no VLT in its description or specs", () => {
+  const { context, order } = makeContext();
+  const pick = (name: string) => { const a = legacy.indexOf(`function ${name}(`); return legacy.slice(a, legacy.indexOf("\n}\n", a) + 3); };
+  vm.runInContext(pick("premiumSpecNumber") + pick("premiumFilmSpecsEntry") + pick("premiumFilmSpecsList"), context);
+  context.getCatalogItem("mp50").vlt = "   ";
+  context.getCatalogItem("mp20").vlt = "dark";
+  const items: any[] = [{ service_code: "SOLAR_FILM", room_name: "Living", item_kind: "film", quantity: 50, line_price: 500, measurement_snapshot: { windows: [{ window_id: "w1" }, { window_id: "w2" }] } }];
+  assert.equal(context.projectFilmVariantsApply(order, items, { byWindow: {} }, { selections: { products: {} } }), true);
+  for (const item of items) {
+    assert.doesNotMatch(item.description_en, /visible light|0%|NaN/);
+    assert.equal(item.description_en, "2 openings · 50 sq ft");
+  }
+  assert.equal(items[0].dynamic_fields.vlt, 35.5, "a real VLT comes from the checked specs");
+  assert.equal(items[1].dynamic_fields.vlt, null);
+  assert.equal(items[2].dynamic_fields.vlt, null);
+  assert.equal(JSON.stringify(items[1].dynamic_fields.film_specs || []).includes("vlt"), false);
+  assert.equal(JSON.stringify(items[2].dynamic_fields.film_specs || []).includes("vlt"), false);
+});
+
+// UI stage 1 (b3, 2026-12-06): each alternative carries its own film's catalog specs.
+test("every film variant carries its own film's real specs", () => {
+  const { context, order } = makeContext();
+  const pick = (name: string) => { const a = legacy.indexOf(`function ${name}(`); return legacy.slice(a, legacy.indexOf("\n}\n", a) + 3); };
+  vm.runInContext(pick("premiumSpecNumber") + pick("premiumFilmSpecsEntry") + pick("premiumFilmSpecsList"), context);
+  context.getCatalogItem("mp50").warranty = "10 years";
+  const items: any[] = [{ service_code: "SOLAR_FILM", room_name: "Living", item_kind: "film", quantity: 50, line_price: 500, measurement_snapshot: { windows: [{ window_id: "w1" }, { window_id: "w2" }] } }];
+  assert.equal(context.projectFilmVariantsApply(order, items, { byWindow: {} }, { selections: { products: {} } }), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(items.map((item) => item.dynamic_fields.film_specs))), [
+    [{ model: "MAGNITRONIC MP35", vlt: 35.5 }],
+    [{ model: "MAGNITRONIC MP50", vlt: 58.1, warranty: "10 years" }],
+    [{ model: "MAGNITRONIC MP20", vlt: 23.5 }],
+  ]);
 });
 
 test("the client's film choice goes onto the same windows and re-approves the estimate", () => {

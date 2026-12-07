@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   createZadarmaApiSignature,
   normalizeZadarmaPhone,
+  pickZadarmaRecordingLink,
   validateZadarmaWebhook,
 } from "./service";
 
@@ -34,4 +35,11 @@ test("validates signed incoming and outgoing webhooks", () => {
     if (previous === undefined) delete process.env.ZADARMA_API_SECRET;
     else process.env.ZADARMA_API_SECRET = previous;
   }
+});
+
+test("picks a recording link from Zadarma's single or list response", () => {
+  assert.equal(pickZadarmaRecordingLink({ link: "https://api.zadarma.com/rec/1.mp3" })?.url, "https://api.zadarma.com/rec/1.mp3");
+  assert.equal(pickZadarmaRecordingLink({ links: ["https://api.zadarma.com/rec/2.mp3"], lifetime_till: "2026-12-07 10:00:00" })?.url, "https://api.zadarma.com/rec/2.mp3");
+  assert.equal(pickZadarmaRecordingLink({ link: "http://insecure.example/rec.mp3" }), null);
+  assert.equal(pickZadarmaRecordingLink({ status: "success" }), null);
 });

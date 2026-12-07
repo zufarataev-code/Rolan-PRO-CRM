@@ -35,7 +35,7 @@ function load(project: Row, role = 'manager') {
     orderMeasureScope: (o: Row) => o.primaryScope || 'solar_film',
     measureScopeCardDesc: () => '',
     academyEsc: (value: unknown) => String(value ?? ''),
-    orderRevenue: (o: Row) => o.revenue || 0, orderPaidTotal: () => 0, fmtMoney: (v: number) => `$${v}`, fmtDateTime: (v: string) => String(v), orderActualAreaSqft: () => 0, projectWindowsWord: () => 'окон',
+    orderRevenue: (o: Row) => o.revenue || 0, orderPaidTotal: () => 0, fmtMoney: (v: number) => `$${v}`, fmtMoneyCents: (v: number) => `$${v}`, projectAreaSqftTotal: (a: number[]) => Math.round(a.reduce((s, v) => s + v, 0) * 100) / 100, fmtDateTime: (v: string) => String(v), orderActualAreaSqft: () => 0, projectWindowsWord: () => 'окон',
     db: { proposals: [] },
     MEASURE_SCOPES: ['solar_film', 'smart_film', 'protective_film', 'decorative_film', 'privacy_film'].map(key => ({ key, short: key, icon: '', accent: '#000' })),
     customerMeasureScopes: () => ['solar_film', 'smart_film', 'protective_film', 'decorative_film', 'privacy_film'].map(key => ({ key, short: key, icon: '', accent: '#000' })),
@@ -166,4 +166,45 @@ test('measurement has one entry with two paths: a measurer visit or sizes right 
   // the stage buttons open each step and carry its summary on their second line.
   assert.doesNotMatch(feed, /projectFeedSection\('Замер'|projectFeedSection\('КП и оплата'|projectFeedSection\('Монтаж'|projectFeedSection\('Документы и история'/);
   assert.match(html, /const hint = metas\[i\] \? academyEsc\(metas\[i\]\) :/);
+});
+
+// UI stage 1 (a1, 2026-12-06): the stage strip is the project's one status. The header keeps
+// the project number above the client name; no second status there or in the money-less facts.
+test('the project header carries no second status; the stage strip keeps its buttons for /crm', () => {
+  const header = slice('function renderProjectCommandHeader(', 'function projectLineScopeRows(');
+  const stagesSrc = readFileSync('private/legacy/production-stages.js', 'utf8');
+  const fnOf = (src: string, name: string) => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
+  const ctx: any = vm.createContext({
+    orderAddress: () => '1 Main St', getUser: () => ({ name: 'Анна' }), academyEsc: (v: unknown) => String(v ?? ''),
+    projectCommandContactsHtml: () => '<contacts>', renderOrderActionCard: () => '<cta>',
+    renderOrderCleanProgress: () => '<div class="order-clean-progress"><button class="order-clean-stage-btn current">Производство</button></div>',
+    T: (key: string) => ({ proposal_accepted: 'КП ПРИНЯТО' } as Row)[key] || key,
+    fmtMoney: (n: number) => `$${n}`, fmtMoneyCents: (n: number) => `$${n}`, fmtDateTime: String, orderPaidTotal: () => 0, orderDebt: () => 0, orderRevenue: () => 0,
+    projectLines: () => [{ key: 'line:x', kind: 'quantity', price: 750 }],
+    projectScopeApprovalsGateMoney: () => true, projectScopeApproved: () => false,
+    // Merged P0 helpers: no removed service, no frozen price.
+    projectScopeRemovedServices: () => [], projectEstimateIsApproved: () => false, projectServiceGroups: () => [], projectFrozenOverride: () => null,
+  });
+  vm.runInContext(header + ['projectScopePendingLines', 'projectCardLineTotals', 'projectCardPendingTotalHtml', 'projectCardDebtLabel', 'projectScopeNewTotal', 'projectPendingTotalNoteHtml', 'projectCardTotalView'].map(n => fnOf(stagesSrc, n)).join(''), ctx);
+  const order = { id: 'o', number: 'R-261206-004', status: 'proposal_accepted' };
+  for (const money of [true, false]) {
+    const out = ctx.renderProjectCommandHeader(order, { name: 'Kenya' }, { title: 'Подготовить производство и назначить монтаж' }, { money });
+    assert.match(out, /<div class="project-command-kicker">Проект R-261206-004<\/div>/, `money=${money}`);
+    assert.doesNotMatch(out, /КП ПРИНЯТО/, `money=${money}: no status beside the stage strip`);
+    assert.doesNotMatch(out, /<span>Статус<\/span>/, `money=${money}`);
+    assert.doesNotMatch(out, /<cta>/, `money=${money}: the next step lives in the feed, not hidden in the header`);
+    assert.match(out, /order-clean-stage-btn current">Производство/);
+  }
+  // a3 in the header, merged with P0 (Codex merge review, MAJOR 1): a $750 service waits and
+  // nothing is approved yet → «Сумма по строкам $750 · Ждёт согласования $750», no false $0 as the
+  // total and no «Утверждено $0»; the debt is the agreed volume's ($0).
+  const withMoney = ctx.renderProjectCommandHeader(order, { name: 'Kenya' }, null, { money: true });
+  assert.match(withMoney, /data-project-total-waiting><span>Сумма по строкам<\/span><strong>\$750<\/strong><span[^>]*data-project-pending-total[^>]*>Ждёт согласования \$750<\/span><\/div>/);
+  assert.doesNotMatch(withMoney, /<strong>\$0<\/strong><span[^>]*data-project-pending-total/, 'the total is never a false $0 while the lines carry $750');
+  assert.doesNotMatch(withMoney, /Утверждено \$0/, 'nothing approved yet: no «Утверждено $0»');
+  assert.match(withMoney, /<span>Остаток по согласованному объёму<\/span><strong>\$0<\/strong>/);
+  // The strip itself is untouched: same buttons the /crm shell parses, same «Производство» rule.
+  const bar = slice('function renderOrderCleanProgress(o)', 'function clientSocialHandle(');
+  assert.match(bar, /class="order-clean-stage-btn \$\{state\}"/);
+  assert.match(bar, /if \(o\.status === 'proposal_accepted' && !projectProductionPrepared\(o\)\) activeStep = 4;/);
 });

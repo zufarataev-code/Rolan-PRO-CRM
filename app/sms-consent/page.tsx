@@ -27,7 +27,7 @@ export default function SmsConsentPage() {
         <div className="sms-optin-contact">
           <strong>RolanPRO</strong>
           <span>5320 Derry Ave Ste N, Agoura Hills, CA 91301</span>
-          <a href="tel:+14243250512">+1 (424) 325-0512</a>
+          <a href="tel:+14246221735">+1 (424) 622-1735</a>
           <a href="mailto:info@rolan-pro.com">info@rolan-pro.com</a>
         </div>
       </section>

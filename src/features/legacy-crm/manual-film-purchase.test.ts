@@ -12,7 +12,7 @@ function block() {
   return html.slice(start, end);
 }
 
-function load(fields: Record<string, string>, role = "manager") {
+function load(fields: Record<string, string>, role = "owner") {
   const order: { id: string; number: string; extraServices: Array<{ id: string; quickProjectLine: boolean; serviceType: string; qty: number; unit: string; startDate: string; catalogId?: string; manualFilmName?: string }> } = {
     id: "o1",
     number: "R-1",
@@ -186,4 +186,28 @@ test("an archived film with the same name is not reused for a manual purchase", 
   assert.notEqual(order.extraServices[0].catalogId, "film_archived");
   assert.equal(db.settings.catalog[0].pendingPurchase, undefined, "the archived film is untouched");
   assert.equal(db.settings.catalog.length, 2, "a new manual film is created");
+});
+
+// Round 10 (Codex review 9, blocker 6): the server stores films from the owner only — a manager is
+// told so before anything is created (no film, no purchase request, the project line unchanged).
+test("round 10: a manager cannot add a new film; an existing one is still picked", () => {
+  const { context, db, order } = load({ "mf-type": "Керамическая", "mf-name": "Ceramic 40", "mf-width": "1524" }, "manager");
+  assert.throws(() => context.saveManualProjectFilm("o1", "l1"), /добавляет владелец/);
+  assert.equal(db.settings.catalog.length, 0);
+  assert.equal(db.purchaseRequests.length, 0);
+  assert.equal(order.extraServices[0].catalogId, undefined);
+  db.settings.catalog.push({ id: "film_known", category: "solar", model: "Ceramic 40", archived: false });
+  context.saveManualProjectFilm("o1", "l1");
+  assert.equal(order.extraServices[0].catalogId, "film_known");
+  assert.equal(db.settings.catalog.length, 1);
+});
+
+test("round 10: the quick-entry and measurement film receipts are the owner's", () => {
+  for (const name of ["saveQuickProjectFilm", "saveManagerFilmReceipt"]) {
+    const a = html.indexOf(`\nasync function ${name}(`);
+    const body = html.slice(a, html.indexOf("\n}\n", a));
+    const guard = body.indexOf("if (currentUser()?.role !== 'owner') return fail(CATALOG_FILM_OWNER_ONLY);");
+    assert.ok(guard > 0 && guard < body.indexOf("db.settings.catalog.push("), name);
+    assert.ok(guard < body.indexOf("reserveRollCodeOnce("), `${name}: before a roll code is reserved`);
+  }
 });

@@ -105,6 +105,43 @@ export function serviceGroupIds(order: Row): string[] {
   return [...new Set(ids)];
 }
 /**
+ * P0 review #7 (2026-12-06): a quick line is a service of the project by the same rule as
+ * the CRM card (projectQuickLineIsActive): in a mixed project a quick line of a direction
+ * no window carries stays active.
+ */
+export function quickLineIsActive(order: Row, line: Row): boolean {
+  if (line?.quickProjectLine !== true) return false;
+  if (order.quickEntry || order.quickProjectImportedCompleted) return true;
+  const key = line.offeringId || line.serviceType || '';
+  const modes = order.offeringMeasurementModes && typeof order.offeringMeasurementModes === 'object' ? order.offeringMeasurementModes : {};
+  const explicit = modes[key] || line.measurementMode || '';
+  if (explicit === 'detailed') return false;
+  const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
+  const measuredSameService = windows.some(win => line.offeringId
+    ? win.offeringId === line.offeringId
+    : (win.measureScope || order.serviceType) === line.serviceType);
+  if (measuredSameService) return false;
+  if (explicit === 'quick') return true;
+  return windows.length === 0;
+}
+/** The services the client approves (projectServiceGroups): window groups, other lines, active quick lines. */
+export function scopeApprovalServiceIds(order: Row): string[] {
+  const ids = serviceGroupIds(order).filter(id => {
+    if (!id.startsWith('line:')) return true;
+    const line = rows(order.extraServices).find(item => `line:${item.id}` === id);
+    return !line || line.quickProjectLine !== true || quickLineIsActive(order, line);
+  });
+  for (const line of rows(order.extraServices)) if (quickLineIsActive(order, line)) ids.push(`line:${line.id}`);
+  return [...new Set(ids)];
+}
+/**
+ * The services whose progress a project keeps: the older rule (serviceGroupIds) plus the
+ * card's active quick lines (round 4, #7), so an accepted quick-line stage keeps its progress.
+ */
+function progressServiceIds(order: Row): Set<string> {
+  return new Set([...serviceGroupIds(order), ...scopeApprovalServiceIds(order)]);
+}
+/**
  * Per-sq-ft services the project chose that no window carries yet
  * (projectPendingSizedServices): they wait for the measurement. The unit is
  * the one saved when the project chose the service (older choices: sq ft); a
@@ -346,25 +383,43 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
   const importing = object(object(current.settings).importMode).on === true || (owner && object(settings.importMode).on === true);
   if (!owner && stableJson(object(current.settings).importMode) !== stableJson(settings.importMode)) settings.importMode = object(current.settings).importMode;
   if (!owner) {
-    // Restore server-owned rates before comparing. Redacted reads must round-trip.
-    const submitted = rows(settings.serviceOfferings).map(offering => {
-      const original = currentOfferings.find(item => item.id === offering.id);
-      const copy = {...offering};
-      for (const field of OWNER_OFFERING_FIELDS) {
-        if (original && field in original) copy[field] = original[field];
-        else delete copy[field];
-      }
-      return copy;
-    });
-    const normalize = (values: Row[]) => JSON.stringify(values.map(item => Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b)))).sort((a,b)=>String(a.id).localeCompare(String(b.id))));
-    if (normalize(submitted) !== normalize(currentOfferings)) return 'Только владелец может менять справочник услуг.';
-    if ('serviceOfferings' in object(current.settings)) settings.serviceOfferings = structuredClone(currentOfferings);
+    // P0, 2026-12-06 (test run, item A): a manager's browser sends the directory as its own
+    // migrateSchema() normalised it (defaults added, fields reordered), so it rarely matches the
+    // stored copy byte for byte. Refusing the whole save for that lost the manager's new project
+    // until the owner had opened the CRM once. The directory is the owner's: whatever a manager
+    // sends is ignored and the stored directory is kept (nothing is seeded when none is stored),
+    // and the save of the projects goes on — validated below against the stored directory.
+    const storedSettings = object(current.settings);
+    if ('serviceOfferings' in storedSettings) settings.serviceOfferings = structuredClone(currentOfferings);
+    else delete settings.serviceOfferings;
     // The removal price per sq ft is part of the directory (Owner, 2026-10-08).
-    if (settings.removalPricePerSqft !== object(current.settings).removalPricePerSqft) return 'Только владелец может менять справочник услуг.';
+    if ('removalPricePerSqft' in storedSettings) settings.removalPricePerSqft = storedSettings.removalPricePerSqft;
+    else delete settings.removalPricePerSqft;
+    // Round 10 (Codex review 9, blocker 6): the installers' rates are the owner's payroll settings —
+    // a non-owner's save keeps the stored copy (nothing is seeded when none is stored).
+    if ('installerRates' in storedSettings) settings.installerRates = structuredClone(storedSettings.installerRates);
+    else delete settings.installerRates;
   }
   if (settings.removalPricePerSqft !== undefined && (typeof settings.removalPricePerSqft !== 'number' || !Number.isFinite(settings.removalPricePerSqft) || settings.removalPricePerSqft <= 0 || settings.removalPricePerSqft > 1000)) return 'Цена снятия плёнки должна быть положительным числом.';
   const offerings = rows(settings.serviceOfferings);
   const ids = new Set<string>();
+  // P0 round 8 (blocker 5): a non-owner's project lines are checked against the stored film
+  // records (a film's category or presence cannot be edited in the same save to pass the check);
+  // a film the browser adds in this save is known by its submitted record. Only for validation:
+  // the submitted catalog is saved as before.
+  // Round 9 (Codex review 8, blocker 6): a non-owner's save no longer replaces the stored film
+  // records — a film missing from the manager's catalog stays (its links are not cleared on the
+  // owner's next save), and an edited film record keeps its stored value. A film the browser adds
+  // in this save (a manager's film receipt from a measurement, a new film from a project line) is
+  // appended. The saved catalog and the row validation use the same list.
+  // Round 10 (Codex review 9, blocker 6): the owner alone adds films to the catalog. A non-owner's
+  // save keeps the stored catalog exactly (a film the manager's browser added is not stored), and
+  // the project rows are validated against it — a row with a film the server does not know is
+  // refused like any unknown film. Nothing is seeded when no catalog is stored.
+  if (!owner) {
+    if (Array.isArray(object(current.settings).catalog)) settings.catalog = structuredClone(rows(object(current.settings).catalog));
+    else delete settings.catalog;
+  }
   const films = rows(settings.catalog);
   // Owner, 2026-11-05: a service may link a film from ANY catalog category
   // (frost lives in Decorative and is sold in Privacy too). The direction only
@@ -437,6 +492,11 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // за услугой» — because of an old service record. The service's film list is put right here
     // (a film no longer in the catalog drops out, the main film joins its list) instead of
     // refusing every save of the CRM.
+    // P0 round 8 (Codex review 7, blocker 5): a non-owner's save carries the stored directory
+    // (above), and its film links are not recomputed from the catalog the browser sent — a
+    // manager's catalog without a linked film must not clear the service's filmIds or
+    // defaultFilmId. Only the owner's save puts the links right against the catalog.
+    if (!owner) continue;
     if (offering.filmIds !== undefined) {
       if (!Array.isArray(offering.filmIds)) return 'Материалы услуги должны быть из каталога плёнок.';
       offering.filmIds = offering.filmIds.filter((id: unknown) => typeof id === 'string' && films.some(film => film.id === id));
@@ -871,7 +931,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       const open = SCHEDULED_PROJECT_STATUSES.includes(String(order.status))
         || (CLOSED_PROJECT_STATUSES.includes(String(order.status)) && SCHEDULED_PROJECT_STATUSES.includes(String(oldOrder.status)));
       if (!open) return 'Ход работ отмечают после «Монтаж назначен».';
-      const services = new Set(serviceGroupIds(order));
+      const services = progressServiceIds(order);
       const progress: Row = {};
       for (const [id, value] of Object.entries(object(order.serviceProgress))) {
         if (!services.has(id)) continue; // a service that left the project
@@ -888,7 +948,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // The progress of a service that left the project goes with it, whatever
     // else this save changed, so a remeasured service starts afresh.
     if (order.serviceProgress && typeof order.serviceProgress === 'object' && !Array.isArray(order.serviceProgress)) {
-      const services = new Set(serviceGroupIds(order));
+      const services = progressServiceIds(order);
       order.serviceProgress = Object.fromEntries(Object.entries(object(order.serviceProgress)).filter(([id]) => services.has(id)));
     }
     // A plan made at «КП принято» is a draft: the project crew and date (what
