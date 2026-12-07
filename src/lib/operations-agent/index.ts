@@ -21,6 +21,7 @@ import { buildOperationsRequestFingerprint } from "@/lib/operations-agent/idempo
 import { listColdProspects, upsertColdProspects, type ColdScope } from "@/lib/operations-agent/cold-prospects";
 import { findLegacyClients, findLegacyProjects } from "@/lib/operations-agent/legacy-read";
 import { listProposalViews } from "@/lib/operations-agent/proposals-read";
+import { bankSummary, listCalls, listClientMessages, listServices } from "@/lib/operations-agent/services-read";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
 const EXPENSE_ACTION_KEY = "finance.expense.recorded";
@@ -623,6 +624,26 @@ async function executeRead(
       total,
       items,
     };
+  }
+
+  // The services the company works with (Owner, 2026-12-07). They cover the whole company, so a key
+  // narrowed to one manager's records does not get them.
+  if (action === "list_services" || action === "list_calls" || action === "list_client_messages" || action === "bank_summary") {
+    if (actor.cold_scope) return invalidResult(action, "This key sees one manager's records only; company services need the owner's key.", "forbidden");
+    if (action === "list_services") {
+      const found = await listServices();
+      return { ok: true, action, summary: "Listed " + found.total + " service(s) with their live status.", ...found };
+    }
+    if (action === "list_calls") {
+      const found = await listCalls(args);
+      return { ok: true, action, summary: "Found " + found.total + " call(s); showing " + found.items.length + ".", ...found };
+    }
+    if (action === "list_client_messages") {
+      const found = await listClientMessages(args);
+      return { ok: true, action, summary: "Found " + found.total + " client message(s); showing " + found.items.length + ".", ...found };
+    }
+    const found = await bankSummary(args);
+    return { ok: true, action, summary: "Loaded " + found.accounts.length + " bank account(s) and " + found.items.length + " operation(s).", ...found };
   }
 
   if (action === "find_lead_or_deal") {

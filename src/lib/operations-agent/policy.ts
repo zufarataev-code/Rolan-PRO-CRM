@@ -8,6 +8,10 @@ export const OPERATIONS_AGENT_READ_ACTIONS = [
   "find_crm_projects",
   "find_crm_clients",
   "list_proposals",
+  "list_services",
+  "list_calls",
+  "list_client_messages",
+  "bank_summary",
 ] as const;
 
 export const OPERATIONS_AGENT_WRITE_ACTIONS = [

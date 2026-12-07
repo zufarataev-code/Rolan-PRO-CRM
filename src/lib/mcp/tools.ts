@@ -123,6 +123,63 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "list_services",
+    action: "list_services",
+    write: false,
+    description:
+      "Every service RolanPRO works with (server, database, OpenAI, Twilio, Zadarma, Gmail, Stripe, Plaid/banks, ads, sites…): what it is for, whose account it is, where it opens and whether it is working right now. Never returns keys or passwords.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "list_calls",
+    action: "list_calls",
+    write: false,
+    description: "Latest company phone calls (Zadarma), newest first: direction, client phone, extension, result, seconds, recorded or not.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        phone: { type: "string", description: "Client phone (any format) or an extension like 100." },
+        direction: { type: "string", description: "in or out" },
+        since: { type: "string", description: "ISO date-time: only calls updated after it." },
+        ...paging,
+      },
+    },
+  },
+  {
+    name: "list_client_messages",
+    action: "list_client_messages",
+    write: false,
+    description: "SMS and WhatsApp with clients (Twilio), newest first: text, from, to, delivery status, linked CRM project. Read only — does not send.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Text, phone, CRM project id or client id." },
+        direction: { type: "string", description: "in or out" },
+        channel: { type: "string", description: "sms or whatsapp" },
+        since: { type: "string", description: "ISO date-time." },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Default 30." },
+        offset: { type: "integer", minimum: 0 },
+      },
+    },
+  },
+  {
+    name: "bank_summary",
+    action: "bank_summary",
+    write: false,
+    description:
+      "Bank accounts and cards connected to the CRM (BMO, Chase…): balances, last 4 digits, and operations with category. Filter by account, month (YYYY-MM) and direction. Read only — cannot move money.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        account_id: { type: "string", description: "From accounts[].account_id; empty = all accounts." },
+        month: { type: "string", description: "YYYY-MM" },
+        direction: { type: "string", description: "in (money received) or out (money spent)" },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Default 50." },
+        offset: { type: "integer", minimum: 0 },
+      },
+    },
+  },
+  {
     name: "add_cold_prospects",
     action: "upsert_cold_prospects",
     write: true,
