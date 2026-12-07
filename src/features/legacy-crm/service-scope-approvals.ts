@@ -7,7 +7,11 @@ export { quickLineIsActive, scopeApprovalServiceIds };
 const approvedStatuses = ['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'];
 export function serviceScopeApproved(order: Row, id: string): boolean {
   if (!Array.isArray(order.serviceScopeApprovals)) return approvedStatuses.includes(order.status);
-  return order.serviceScopeApprovals.some((entry: Row) => entry.serviceId === id && entry.scope === serviceGroupScope(order,id));
+  // Round 10 (Codex review 9, blocker 1): the old quick line is active again after the windows
+  // approved later were deleted — the browser counts the windows' amount and the line waits for
+  // the client's new confirmation; the server waits too (no install stage before it).
+  return order.serviceScopeApprovals.some((entry: Row) => entry.serviceId === id && entry.scope === serviceGroupScope(order,id))
+    && !scopeApprovalStaleBySibling(order, id, order.serviceScopeApprovals);
 }
 export const SCOPE_APPROVAL_STALE_TAB = 'Подтверждение клиента отправлено со старой вкладки CRM. Обновите вкладку и запишите подтверждение ещё раз.';
 export type ScopeApprovalRefusal = { id: string; serviceId: string; reason: 'scope_changed' | 'stale_tab' };

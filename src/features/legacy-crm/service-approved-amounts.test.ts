@@ -135,6 +135,36 @@ test('round 9: re-confirming the old quick line after its windows were removed r
   assert.equal(scopeApprovalStaleBySibling(order, 'line:q1', order.serviceScopeApprovals), false);
 });
 
+// Round 10 (Codex review 9, blocker 1): the reactivated quick line is not approved on the server
+// either — no install stage moves before the client's new confirmation.
+test('round 10: the old quick line active again after its windows were removed waits for the client on the server too', async () => {
+  const { prepareServiceScopeApprovals, serviceScopeApproved } = await import('./service-scope-approvals');
+  const { prepareProductionStages } = await import('./production-stages');
+  const { serviceGroupScope } = await import('./service-solutions');
+  const line = { id: 'q1', quickProjectLine: true, measurementMode: 'quick', serviceType: 'solar_film', offeringId: 'black', qty: 30, unit: 'sqft', price: 300 };
+  const order: Row = { id: 'o', status: 'installation_scheduled', managerId: 'm1', serviceType: 'solar_film', measurements: { rooms: [{ id: 'r', windows: [] }] }, extraServices: [line] };
+  const scope = serviceGroupScope(order, 'line:q1');
+  order.serviceScopeApprovals = [
+    { serviceId: 'line:q1', scope, approvedAt: '2026-12-01T10:00:00.000Z', source: 'accepted_proposal' },
+    { serviceId: 'offering:black', scope: '[{"id":"w1","roomId":"r"}]', approvedAt: '2026-12-06T10:00:00.000Z', source: 'client_change_order' },
+  ];
+  order.serviceApprovedAmounts = { 'line:q1': { amount: 300, scope }, 'offering:black': { amount: 400, scope: '[{"id":"w1","roomId":"r"}]' } };
+  assert.equal(serviceScopeApproved(order, 'line:q1'), false, 'the windows approved later are what the client agreed to');
+  const payload = (o: Row) => ({ users: [{ id: 'm1', role: 'manager' }, { id: 'i1', role: 'installer' }], orders: [o] });
+  const stage = { id: 's1', serviceId: 'line:q1', title: 'Монтаж', startsAt: '2026-12-08T16:00:00Z', endsAt: '2026-12-08T22:00:00Z', installerIds: ['i1'], responsibleId: 'i1', contractors: [], laborSharePct: 100, status: 'planned' };
+  const before = payload(structuredClone(order));
+  const started = payload({ ...structuredClone(order), productionStages: [{ ...stage, status: 'in_progress' }] });
+  assert.match(prepareProductionStages(before, started, false, ['m1']) || '', /Сначала согласуйте/);
+  // The client's new confirmation (with the agreed amount) refreshes the record: the line is approved.
+  const next = { orders: [structuredClone(order)] };
+  next.orders[0].serviceScopeApprovals.push({ serviceId: 'line:q1', requestApproval: true, expectedScope: scope, note: '07.12 клиент согласовал' });
+  assert.equal(prepareServiceScopeApprovals({ orders: [order] }, next, false, ['m1'], 'm1'), null);
+  assert.equal(serviceScopeApproved(next.orders[0], 'line:q1'), true);
+  const after = payload(structuredClone(next.orders[0]));
+  const startedAfter = payload({ ...structuredClone(next.orders[0]), productionStages: [{ ...stage, status: 'in_progress' }] });
+  assert.equal(prepareProductionStages(after, startedAfter, false, ['m1']), null);
+});
+
 // Round 9 (Codex review 8, blocker 5): the volume and its agreed amount arrive in one save.
 test('round 9: a manager\'s scope approval is accepted only together with the amount of that volume', async () => {
   const { prepareServiceScopeApprovals } = await import('./service-scope-approvals');
