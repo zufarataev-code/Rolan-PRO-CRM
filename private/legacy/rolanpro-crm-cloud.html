@@ -20905,6 +20905,16 @@ function parseHash() {
   if (section && crmSectionOpenAllowed(section[1])) { state.view = section[1]; state.openOrderId = null; state.modal = null; }
   // Owner, 2026-12-06: «в проектах жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать
   // „Новый проект“». The button of the new interface opens the window itself: #/new-project.
+  // Owner, 2026-12-07: «ты убрала колокольчик и сообщения сверху — где им читать сообщения?». The bell and the
+  // client messages of the new interface (/crm) open the same two screens the old top bar opened.
+  if (/^#\/notifications\/?$/.test(h) && crmSectionOpenAllowed('orders')) {
+    state.view = 'notifications'; state.openOrderId = null; state.modal = null;
+    try { markAllRead(); } catch (error) { console.warn('[CRM] notifications', error); }
+  }
+  if (/^#\/inbox\/?$/.test(h) && crmSectionOpenAllowed('orders')) {
+    state.view = 'notifications'; state.openOrderId = null;
+    try { openInboundMessagesInbox(); } catch (error) { console.warn('[CRM] client messages', error); }
+  }
   if (/^#\/new-project\/?$/.test(h) && crmSectionOpenAllowed('orders')) {
     state.view = 'orders'; state.openOrderId = null;
     try { openOrderModal(); } catch (error) { console.warn('[CRM] new project window', error); }
@@ -47967,6 +47977,11 @@ const cloudLiveUpdate = { timer: null, inFlight: false, release: window.__ROLANP
  */
 function cloudWorkspaceReady() {
   return !ROLANPRO_CLOUD || cloudReady;
+}
+/** How many notices and client messages (SMS, WhatsApp) the signed-in person has not read: the bell of /crm. */
+function crmUnreadCounts() {
+  if (!currentUser()) return { notices: 0, messages: 0 };
+  return { notices: unreadCount(), messages: unreadInboundClientMessages().length };
 }
 function cloudHasPendingChanges() {
   return !!cloudSaveTimer || cloudSaveInFlight || cloudSaveQueued || !!cloudRetryTimer || cloudRetryAttempt > 0;

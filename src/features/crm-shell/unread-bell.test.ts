@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+import { crmSectionSrc } from "./nav";
+
+const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+
+// Owner, 2026-12-07: «ты убрала колокольчик и сообщения сверху — как они должны читать сообщения?»
+test("every /crm screen has the bell and the client messages, on a computer and on a phone", () => {
+  const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
+  assert.equal(shell.match(/<UnreadBell /g)?.length, 2, "the side menu of a computer and the top bar of a phone");
+  const bell = readFileSync("src/features/crm-shell/unread-bell.tsx", "utf8");
+  assert.match(bell, /href="\/crm\/section\/inbox"/);
+  assert.match(bell, /href="\/crm\/section\/notifications"/);
+  assert.match(bell, /win\.crmUnreadCounts\?\.\(\)/);
+  for (const role of ["owner", "manager"] as const) {
+    assert.deepEqual(crmSectionSrc("notifications", role), { title: "Уведомления", src: "/legacy-crm#/notifications" });
+    assert.deepEqual(crmSectionSrc("inbox", role), { title: "Сообщения клиентов", src: "/legacy-crm#/inbox" });
+  }
+});
+
+test("the working CRM opens notices (marking them read) and client messages by their addresses", () => {
+  const start = html.indexOf("function parseHash() {");
+  const body = html.slice(start, html.indexOf("\n}\n", start) + 3);
+  const allowed = html.slice(html.indexOf("function crmSectionOpenAllowed(key) {"), html.indexOf("window.addEventListener('hashchange'"));
+  const run = (hash: string, role: string) => {
+    const ctx: Record<string, any> = { location: { hash }, state: { modal: "x" }, read: 0, inbox: 0, console, decodeURIComponent, currentUser: () => ({ role }) };
+    ctx.markAllRead = () => { ctx.read += 1; };
+    ctx.openInboundMessagesInbox = () => { ctx.inbox += 1; };
+    ctx.openOrderModal = () => {};
+    vm.createContext(ctx);
+    vm.runInContext(`${body}\n${allowed}\nparseHash();`, ctx);
+    return ctx;
+  };
+  const notices = run("#/notifications", "manager");
+  assert.equal(notices.state.view, "notifications");
+  assert.equal(notices.read, 1);
+  assert.equal(notices.inbox, 0);
+  const inbox = run("#/inbox", "owner");
+  assert.equal(inbox.inbox, 1);
+  assert.equal(inbox.read, 0);
+  assert.equal(run("#/inbox", "installer").inbox, 0);
+  assert.match(html, /function crmUnreadCounts\(\) \{\n  if \(!currentUser\(\)\) return \{ notices: 0, messages: 0 \};\n  return \{ notices: unreadCount\(\), messages: unreadInboundClientMessages\(\)\.length \};\n\}/);
+});
