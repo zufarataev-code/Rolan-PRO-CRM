@@ -415,6 +415,36 @@ test('round 9 (blocker 3): an older project deletes its only approved quick line
   assert.equal(ctx.orderRevenue(order), 0);
 });
 
+// Round 10 (Codex review 9, blocker 3): the deletion itself reopens the calculation
+// (invalidateProjectEstimate) and cleared the snapshot the removed line was priced from.
+test('round 10 (blocker 3): deleting the only line of an older project reopens the calculation but keeps $300, not $0', () => {
+  const { order } = quickOrder('total');
+  order.status = 'installation_scheduled';
+  const ctx = loadMoney(order);
+  vm.runInContext(['projectScopePendingLines'].map(name => fn(stages, name)).join('\n'), ctx);
+  ctx.approveAll(); // no frozen amounts, no directory rate: an older project
+  order.projectEstimateApprovedAt = '2026-12-06';
+  order.projectEstimateFingerprint = 'before';
+  order.projectEstimateSnapshot = { lines: [{ key: 'line:q1', clientPrice: 300 }] };
+  Object.assign(ctx, { state: { currentUserId: 'm' }, projectEstimatePriceFingerprint: () => 'after', projectProductionFingerprint: () => '', projectIsHistory: () => false });
+  vm.runInContext(fn(html, 'invalidateProjectEstimate'), ctx);
+  order.extraServices = []; // the only line deleted
+  ctx.invalidateProjectEstimate(order);
+  assert.equal(order.projectEstimateApprovedAt, null, 'the calculation is reopened as before');
+  assert.equal(order.projectEstimateSnapshot, null);
+  const money = ctx.money();
+  assert.deepEqual([money.revenue, money.due, money.invoice], [300, 200, 200], 'not $0 before the deletion is confirmed');
+  const pending = ctx.projectScopePendingLines(order);
+  assert.deepEqual(JSON.parse(JSON.stringify(pending.map((item: Row) => [item.key, item.approvedAmount, !!item.unpriced]))), [['line:q1', 300, false]]);
+  // A second reopen (nothing confirmed in between) keeps the last confirmed calculation.
+  order.projectEstimateApprovedAt = null;
+  ctx.invalidateProjectEstimate(order);
+  assert.equal(ctx.orderRevenue(order), 300);
+  // The removal confirmed with the client: $0 now.
+  order.serviceScopeApprovals.push({ serviceId: 'line:q1', scope: '[]', source: 'client_change_order' });
+  assert.equal(ctx.orderRevenue(order), 0);
+});
+
 test('round 9 (blocker 4): the real orderExpectedDeposit asks 10% of the approved $300 ($30), not of the rebuilt KP $400', () => {
   const { line, order } = quickOrder('unit');
   order.paid = 0;

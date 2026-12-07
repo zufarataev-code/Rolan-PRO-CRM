@@ -1571,7 +1571,8 @@ function projectScopeApprovedAmount(o, group) {
 function projectLegacyRemovedAmount(o, serviceId, entry) {
   let items;
   try { items = JSON.parse(entry?.scope || '[]'); } catch (_) { return 0; }
-  if (!Array.isArray(items)) return 0;
+  // Round 10: a removal the client confirmed («[]») counts nothing — not the snapshot's price.
+  if (!Array.isArray(items) || !items.length) return 0;
   const cx = o.complexity || 'standard';
   let total = 0;
   items.forEach(item => {
@@ -1604,7 +1605,11 @@ function projectLegacyRemovedAmount(o, serviceId, entry) {
   if (total > 0) return total;
   // Round 9 (blocker 3): nothing of it can be priced (a deleted quick line without a directory
   // rate) — the service's price in the last confirmed calculation (projectEstimateSnapshot).
-  const snap = (Array.isArray(o.projectEstimateSnapshot?.lines) ? o.projectEstimateSnapshot.lines : []).find(row => row?.key === serviceId);
+  // Round 10 (Codex review 9, blocker 3): the deletion itself reopens the calculation and clears
+  // the snapshot; the last confirmed one (projectEstimateLastSnapshot) is used then.
+  const confirmed = Array.isArray(o.projectEstimateSnapshot?.lines) ? o.projectEstimateSnapshot
+    : Array.isArray(o.projectEstimateLastSnapshot?.lines) ? o.projectEstimateLastSnapshot : null;
+  const snap = (confirmed ? confirmed.lines : []).find(row => row?.key === serviceId);
   const snapPrice = Number(snap?.clientPrice) || 0;
   return snapPrice > 0 ? Math.round(snapPrice * 100) / 100 : 0;
 }

@@ -18826,6 +18826,10 @@ function invalidateProjectEstimate(o, reason = '') {
   if (o.projectEstimateApprovedAt) {
     o.projectEstimateApprovedAt = null;
     o.projectEstimateApprovedBy = null;
+    // Round 10 (Codex review 9, blocker 3): the last confirmed calculation is kept aside — the
+    // only line of an older project deleted and not yet confirmed with the client keeps its
+    // price from it (projectLegacyRemovedAmount), not $0.
+    if (Array.isArray(o.projectEstimateSnapshot?.lines)) o.projectEstimateLastSnapshot = o.projectEstimateSnapshot;
     o.projectEstimateSnapshot = null;
     o.projectEstimateFingerprint = null;
     o.timeline = o.timeline || [];
