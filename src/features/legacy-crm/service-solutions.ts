@@ -403,11 +403,18 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
   // records (a film's category or presence cannot be edited in the same save to pass the check);
   // a film the browser adds in this save is known by its submitted record. Only for validation:
   // the submitted catalog is saved as before.
+  // Round 9 (Codex review 8, blocker 6): a non-owner's save no longer replaces the stored film
+  // records — a film missing from the manager's catalog stays (its links are not cleared on the
+  // owner's next save), and an edited film record keeps its stored value. A film the browser adds
+  // in this save (a manager's film receipt from a measurement, a new film from a project line) is
+  // appended. The saved catalog and the row validation use the same list.
   const storedFilms = rows(object(current.settings).catalog);
-  const films = owner ? rows(settings.catalog) : [
-    ...storedFilms,
-    ...rows(settings.catalog).filter(film => !storedFilms.some(stored => stored.id === film.id)),
-  ];
+  if (!owner && Array.isArray(object(current.settings).catalog)) {
+    const storedIds = new Set(storedFilms.map(film => film?.id));
+    const added = rows(settings.catalog).filter(film => film && typeof film === 'object' && !storedIds.has(film.id));
+    settings.catalog = [...structuredClone(storedFilms), ...added];
+  }
+  const films = rows(settings.catalog);
   // Owner, 2026-11-05: a service may link a film from ANY catalog category
   // (frost lives in Decorative and is sold in Privacy too). The direction only
   // defines the default pool of a service that has no explicit links.

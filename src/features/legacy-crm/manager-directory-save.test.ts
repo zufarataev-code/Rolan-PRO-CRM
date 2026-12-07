@@ -104,5 +104,28 @@ test('round 8: a manager\'s catalog cannot move a film into a service\'s directi
   const owner = structuredClone(next);
   owner.settings.serviceOfferings = structuredClone(current.settings.serviceOfferings);
   owner.settings.removalPricePerSqft = 3;
+  // Round 9: the manager's re-labelled record was not saved; the owner re-labels it.
+  assert.equal(next.settings.catalog[0].category, 'solar');
+  owner.settings.catalog = [{ id: 's1', name: 'Solar 20', category: 'protective' }];
   assert.equal(prepareServiceSolutions(current, owner, true, []), null);
+});
+
+// Round 9 (Codex review 8, blocker 6): the stored film records are kept on a manager's save.
+test('round 9: a manager\'s catalog cannot drop or edit a stored film; the owner\'s next save keeps the links', () => {
+  const current = stored();
+  current.settings.catalog = [{ id: 'f1', name: 'Safety 4 mil', category: 'protective', retailPerSqft: 9 }, { id: 'f2', name: 'Safety 8 mil', category: 'protective' }];
+  current.settings.serviceOfferings[0].filmIds = ['f1', 'f2'];
+  current.settings.serviceOfferings[0].defaultFilmId = 'f1';
+  const next = managerSave(current);
+  next.settings.catalog = [{ id: 'f2', name: 'Renamed', category: 'solar' }, { id: 'n1', name: 'New from receipt', category: 'protective' }];
+  assert.equal(prepareServiceSolutions(current, next, false, ['m']), null);
+  assert.deepEqual(next.settings.catalog.map((film: Row) => [film.id, film.name, film.category]), [
+    ['f1', 'Safety 4 mil', 'protective'], ['f2', 'Safety 8 mil', 'protective'], ['n1', 'New from receipt', 'protective'],
+  ], 'stored films kept as stored; a film added by the manager (film receipt) is appended');
+  // The owner's next save, from the state the server stored: the links are still valid.
+  const saved = structuredClone(next);
+  const owner = structuredClone(saved);
+  assert.equal(prepareServiceSolutions(saved, owner, true, []), null);
+  assert.deepEqual(owner.settings.serviceOfferings[0].filmIds, ['f1', 'f2']);
+  assert.equal(owner.settings.serviceOfferings[0].defaultFilmId, 'f1');
 });
