@@ -456,7 +456,7 @@ function scopeWorld(server: ScopeServer = 'accept', role = 'owner') {
     projectLines:()=>groups().map(g=>({key:g.id,name:g.name,kind:'windows',price:g.windows.reduce((s:number,w:Row)=>s+w.price,0)})),
     orderUserCanSeeMoney:()=>true,orderUserCanSeeInternalEconomics:()=>true,
     projectEstimateApprovalSnapshot:(o:Row)=>({total:ctx.orderRevenue(o)}),projectEstimatePriceFingerprint:()=>'fp',
-    openProjectProductionWorkspace:()=>calls.push('production'),fmtMoney:(n:number)=>`$${n}`,academyEsc:String,jsQuote:String,
+    openProjectProductionWorkspace:()=>calls.push('production'),fmtMoney:(n:number)=>`$${n}`,fmtMoneyCents:(n:number)=>`$${n}`,academyEsc:String,jsQuote:String,
     prompt:()=>ctx.answer,answer:'06.12, клиент согласовал по SMS',alert:(m:string)=>alerts.push(m),save:()=>calls.push('save'),render:()=>{},cloudStatus:()=>{},
     projectTotalIsManual:()=>false,
     projectServiceGroupAmount:(_o:Row,g:Row)=>g.windows.reduce((s:number,w:Row)=>s+w.price,0),windowRetailPrice:()=>0,
@@ -527,7 +527,7 @@ test('#3 client: cancel, a bad note, a refusal, a concurrent resize or no connec
     assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:film'),expected[mode],mode);
   }
 });
-test('C: the calculation is not confirmed with the client while another service waits or the total differs', async ()=>{
+test('C:the calculation is not confirmed with the client while another service waits or the total differs', async ()=>{
   const ctx=scopeWorld();
   ctx.win1.width=120; ctx.win2.width=70; // both services changed
   assert.equal(await ctx.projectApproveScope('o','offering:film'),true);
@@ -540,6 +540,28 @@ test('C: the calculation is not confirmed with the client while another service 
   const real=manual.orderRevenue;manual.orderRevenue=(o:Row)=>real(o)-50;
   assert.equal(await manual.projectApproveScope('o','offering:film'),true);
   assert.equal(manual.order.projectEstimateApprovedAt,undefined);
+});
+// UI stage 1 (a4, 2026-12-06): «Записать подтверждение» never stays silent.
+test('UI stage 1: no rights, a second tap while sending and an approved volume all say what happened', async ()=>{
+  const denied=scopeWorld();denied.win1.width=120;denied.projectCardCanPlan=()=>false;
+  assert.equal(await denied.projectApproveScope('o','offering:film'),false);
+  assert.match(denied.alerts[0],/владелец или ответственный менеджер/);
+  assert.equal(denied.calls.length,0,'nothing written');
+  const busy=scopeWorld();busy.win1.width=120;const statuses:string[]=[];busy.cloudStatus=(m:string)=>statuses.push(m);
+  const persist=busy.cloudPersistConfirmed;let release:()=>void=()=>{};
+  busy.cloudPersistConfirmed=()=>new Promise(resolve=>{release=()=>resolve(persist());});
+  const first=busy.projectApproveScope('o','offering:film');
+  assert.equal(await busy.projectApproveScope('o','offering:film'),false);
+  assert.ok(statuses.includes('Подтверждение уже отправляется — дождитесь ответа сервера'));
+  release();
+  assert.equal(await first,true);
+  assert.equal(busy.calls.filter((c:string)=>c==='persist').length,1,'one request');
+  const approved=scopeWorld();
+  assert.equal(await approved.projectApproveScope('o','offering:film'),true);
+  assert.match(approved.projectScopePendingHtml(approved.order,'offering:film'),/data-scope-approval-result="ok"[^>]*>Объём уже подтверждён/);
+  const missing=scopeWorld();
+  assert.equal(await missing.projectApproveScope('nope','offering:film'),false);
+  assert.match(missing.alerts[0],/Проект не найден/);
 });
 test('#3/#4 client: mixed approved and waiting services; a new key gets the neutral text', ()=>{
   const ctx=scopeWorld();
@@ -605,6 +627,17 @@ test('round 7: a price changed after the display is not auto-confirmed; the show
   assert.equal(ctx.order.serviceApprovedAmounts['offering:film'].amount,750,'the amount the client agreed to');
   assert.equal(ctx.order.serviceApprovedAmounts['offering:film'].scope,ctx.projectServiceScope(ctx.order,ctx.projectServiceGroups()[0]));
   assert.ok(ctx.calls.includes('save'),'the frozen amount is saved');
+});
+// Merge P0 + UI stage 1: the amount the client confirms (and that is frozen) is named to the cent.
+test('merge: «Записать подтверждение» names the confirmed amount to the cent', async ()=>{
+  const ctx=scopeWorld();
+  ctx.fmtMoney=(n:number)=>`$${Math.round(n)}`;ctx.fmtMoneyCents=(n:number)=>`$${n.toFixed(2)}`;
+  ctx.win1.width=120;ctx.win1.price=749.67;
+  let asked='';ctx.prompt=(q:string)=>{asked=q;return null;};
+  assert.equal(await ctx.projectApproveScope('o','offering:film'),false);
+  assert.match(asked,/за \$749\.67 \(итог проекта \$1149\.67\)/);
+  assert.equal(await ctx.projectApproveScope('o','offering:film','',750,1150),false);
+  assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:film'),/Расчёт изменился: теперь \$749\.67 за услугу, новый итог \$1149\.67/);
 });
 test('round 7: the amount shown on the row must still be the calculation when «Записать подтверждение» is clicked', async ()=>{
   const ctx=scopeWorld();

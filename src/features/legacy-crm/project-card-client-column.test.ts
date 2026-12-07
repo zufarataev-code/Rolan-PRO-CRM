@@ -8,7 +8,9 @@ const cabinet = readFileSync("private/legacy/project-cabinet.js", "utf8");
 
 test("the left column is the client card: phone, WhatsApp, email and edit under the address", () => {
   assert.match(html, /function projectCommandContactsHtml\(o, c\)/);
-  assert.match(html, /\$\{projectCommandContactsHtml\(o, c\)\}<\/div><div class="project-command-hero-actions">/);
+  // UI stage 1 (a2): the hidden copy of the next-step button is gone from the header.
+  assert.match(html, /\$\{projectCommandContactsHtml\(o, c\)\}<\/div><\/div>/);
+  assert.doesNotMatch(html.slice(html.indexOf('function renderProjectCommandHeader('), html.indexOf('function projectLineScopeRows(')), /project-command-hero-actions|renderOrderActionCard\(primary\)/);
   assert.match(html, /href="tel:/);
   assert.match(html, /openClientConversation\('\$\{o\.id\}','whatsapp'\)/);
   assert.match(html, /href="mailto:/);

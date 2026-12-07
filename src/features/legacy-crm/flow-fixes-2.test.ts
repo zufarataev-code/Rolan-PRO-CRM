@@ -90,7 +90,7 @@ test('a published KP is «Отправлено» only after the manager shares i
 
   const generator = slice('async function generatePremiumProposal(orderId)', 'function premiumMarkLatestProposalAccepted(order, opts = {})');
   assert.doesNotMatch(generator, /prop\.status = 'Sent'/);
-  const modal = slice('function openPremiumProposalManagerModal(token)', 'async function newPremiumProposalVersion(orderId)');
+  const modal = slice('function openPremiumProposalManagerModal(token)', 'async function newPremiumProposalVersion(orderId, opts = {})');
   assert.match(modal, /premiumMarkProposalSent\('\$\{prop\.token\}','WhatsApp'\)/);
   assert.match(modal, /Скопировать ссылку/);
   assert.match(modal, /Помещений/);

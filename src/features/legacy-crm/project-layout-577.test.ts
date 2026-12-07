@@ -34,10 +34,48 @@ test('the object type is a compact segmented switch, and «+ Услуга» is a
   assert.match(fn(html, 'renderNewOrderOfferings'), /class="btn-ghost text-sm mt-2 rp-intake-add" data-intake-offering="add" onclick="openServiceCashier\('', 'intake'\)">\+ Услуга</);
 });
 
-test('an empty project shows no big «Добавить услуги проекта» bar; other next steps stay one compact row', () => {
+test('an empty project shows no big «Добавить услуги проекта» bar; the next step is one button with its whole text', () => {
   assert.match(html, /if \(!projectHasServices\(o\)\) return \{ key: 'add_services', icon: '🧩', title: 'Добавить услуги проекта'/);
-  assert.match(fn(stages, 'projectFeedHtml'), /const primary = ctx\.primary\?\.key === 'add_services' \? null : ctx\.primary;/);
-  assert.match(html, /\.project-feed-next \.order-action-card \{ max-height:44px; overflow:hidden; \}/);
+  const feed = fn(stages, 'projectFeedHtml');
+  assert.match(feed, /const primary = ctx\.primary\?\.key === 'add_services' \? null : ctx\.primary;/);
+  // UI stage 1 (a2, 2026-12-06): one CTA; title and hint wrap and are never cut, desktop and phone.
+  assert.match(feed, /<div class="project-feed-next-kicker">Следующий шаг<\/div>\$\{renderOrderActionCard\(primary\)\}<\/div>/);
+  assert.equal((feed.match(/renderOrderActionCard\(/g) || []).length, 1, 'one next-step button in the feed');
+  assert.doesNotMatch(feed, /projectInstallShortcutHtml/, 'no second button beside the next step');
+  assert.doesNotMatch(html, /\.project-feed-next \.order-action-card \{ max-height:44px/);
+  assert.match(html, /\.project-feed-next \.order-action-card \{ max-height:none; overflow:visible; height:auto; \}/);
+  assert.match(html, /\.project-feed-next \.order-action-card \.order-action-title \{ display:block; white-space:normal;/);
+  assert.match(html, /\.project-feed-next \.order-action-card \.order-action-sub \{ display:block; min-width:0; white-space:normal; overflow:visible; text-overflow:clip;/);
+  const css = html.slice(0, html.indexOf('</style>'));
+  for (const rule of css.match(/\.project-feed-next[^{]*\{[^}]*\}/g) || []) assert.doesNotMatch(rule, /nowrap|ellipsis|max-height:\s*\d/, rule);
+});
+
+// UI stage 1, Codex review r4 (follow-up): the hint under the blue «Следующий шаг» button was slate on
+// blue (its selector was nested into itself and never matched). WCAG AA for small text: ≥ 4.5:1.
+test('the subtitle on the blue next-step button is light and passes WCAG AA', () => {
+  const css = html.slice(0, html.indexOf('</style>'));
+  const rule = (selector: string) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return css.match(new RegExp(`(?:^|[\\n,}])\\s*${escaped}\\s*(?:,[^{]*)?\\{([^}]*)\\}`))?.[1] || '';
+  };
+  assert.doesNotMatch(css, /\.order-action-card\.primary \.order-action-card\.primary/, 'no self-nested selector');
+  const primary = rule('.order-action-card.primary');
+  // border-color, then the gradient's two stops.
+  const [from, to] = [...primary.matchAll(/#([0-9a-f]{6})/gi)].map((m) => m[1]).slice(1, 3);
+  assert.equal(from?.toLowerCase(), '2563eb');
+  assert.equal(to?.toLowerCase(), '1d4ed8');
+  const sub = rule('.order-action-card.primary .order-action-sub');
+  assert.match(sub, /color:\s*#fff;/);
+  assert.match(sub, /opacity:\s*1;/);
+  assert.match(css, /\.project-feed-next \.order-action-card\.primary \.order-action-sub \{ color:#fff; opacity:1; \}/, 'the feed rule with opacity:.9 does not dim it');
+  assert.ok(css.indexOf('.project-feed-next .order-action-card.primary .order-action-sub') > css.indexOf('.project-feed-next .order-action-card .order-action-sub { font-size:11.5px; opacity:.9; }'));
+  const lum = (hex: string) => {
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const bg of [from, to]) assert.ok(ratio('ffffff', bg) >= 4.5, `white on #${bg}: ${ratio('ffffff', bg).toFixed(2)}:1`);
+  assert.ok(ratio('64748b', '2563eb') < 4.5, 'the old slate subtitle failed');
 });
 
 test('from 1600px the project card is two columns with «Состав проекта» on the right', () => {

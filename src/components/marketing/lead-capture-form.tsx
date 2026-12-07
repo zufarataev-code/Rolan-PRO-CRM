@@ -6,8 +6,8 @@ import { useState, useTransition, type FormEvent } from "react";
 
 import styles from "@/components/marketing/landing.module.css";
 
-const phoneHref = "tel:+14243250512";
-const phoneLabel = "+1 (424) 325-0512";
+const phoneHref = "tel:+14246221735";
+const phoneLabel = "+1 (424) 622-1735";
 
 export type LeadCaptureFormCopy = {
   kicker: string;

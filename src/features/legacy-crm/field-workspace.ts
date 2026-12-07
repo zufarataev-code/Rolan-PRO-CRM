@@ -14,6 +14,13 @@ const FINANCIAL_TIMELINE_KEYS = new Set([
   "stripe_link_created",
   "invoice_sent",
   "premium_proposal_accepted",
+  // UI stage 1 review r1 (b1): «расчёт изменён» lines are commercial — older ones carry the new
+  // price or total. Field roles do not see them; a field save keeps them as saved.
+  "project_estimate_reopened",
+  // UI stage 1 review r2 (a4/b1): «расчёт подтверждён» carries the total and margin; «принят
+  // оплатой» carries the paid sum. Same rule: hidden from field roles, kept on a field save.
+  "project_estimate_approved",
+  "accepted_by_payment",
 ]);
 
 const CLOSED_STATUSES = new Set(["installation_done", "act_signed", "payment_received", "completed", "review_received"]);

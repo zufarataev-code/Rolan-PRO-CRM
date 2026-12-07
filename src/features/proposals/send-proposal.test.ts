@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { describeProposalSendChannels, proposalSendMode } from "./send-outcome";
+
+// UI stage 1 review r4: POST /send never takes a signed or approved KP back to «sent».
+// The service runs against an in-memory stand-in for Prisma (set before the service loads)
+// and stand-in delivery channels — no database, Gmail or Twilio.
+
+type Call = { model: string; method: string; args: any };
+
+function fakeWorld(initialStatus: string, opts: { signDuringSend?: boolean } = {}) {
+  const row: any = {
+    proposal_id: "p1",
+    proposal_code: "KP-1",
+    title: "Smart film",
+    status: initialStatus,
+    access_token: "proposal_tok",
+    sent_at: initialStatus === "draft" ? null : new Date("2026-12-01T00:00:00Z"),
+    deal_id: "d1",
+    deal: { deal_id: "d1", title: "Deal", lead_id: null, assigned_manager_id: "u1" },
+    client: { client_id: "c1", name: "Client", email: "client@example.com", phone: null },
+    agreement: initialStatus === "agreement_signed" ? { agreement_id: "a1", status: "signed", signer_name: "Client", signed_at: new Date() } : null,
+  };
+  const calls: Call[] = [];
+  const handler = (model: string): any => new Proxy({}, {
+    get(_t, method: string) {
+      return async (args: any) => {
+        calls.push({ model, method, args });
+        if (model === "proposal" && method === "findFirst") return { ...row };
+        if (model === "proposal" && method === "findUnique") return { ...row };
+        if (model === "proposal" && method === "updateMany") {
+          const protectedStatuses: string[] = args?.where?.status?.notIn ?? [];
+          if (protectedStatuses.includes(row.status)) return { count: 0 };
+          Object.assign(row, args.data);
+          return { count: 1 };
+        }
+        if (model === "proposal" && method === "update") {
+          Object.assign(row, args.data);
+          return { ...row };
+        }
+        if (method === "findMany") return [];
+        if (method === "count") return 0;
+        return null;
+      };
+    },
+  });
+  const client: any = new Proxy({}, {
+    get(_t, key: string) {
+      if (key === "$transaction") {
+        return async (fn: any) => fn(client);
+      }
+      if (key === "then") return undefined;
+      return handler(key);
+    },
+  });
+  const delivery = {
+    sendPrimaryGmail: async () => {
+      if (opts.signDuringSend) {
+        row.status = "agreement_signed";
+      }
+      return { id: "gmail-1" };
+    },
+    sendWhatsApp: async () => ({ sid: "wa-1" }),
+    sendSms: async () => ({ sid: "sms-1" }),
+    getTwilioConfig: () => ({ ready: false, whatsappReady: false }),
+  };
+  return { row, calls, client, delivery };
+}
+
+// The service keeps the Prisma client it found at load time; this forwarder lets each test swap the world.
+let currentClient: any = null;
+(globalThis as any).prisma = new Proxy({}, { get: (_t, key) => currentClient?.[key] });
+
+async function loadService(client: unknown) {
+  currentClient = client;
+  return import("./service");
+}
+
+const owner = { user: { user_id: "u1" }, roles: ["owner"] };
+
+test("send mode: approved stays locked (409), signed resends the link, others are sent", () => {
+  assert.equal(proposalSendMode("approved"), "locked");
+  assert.equal(proposalSendMode("agreement_signed"), "resend_link");
+  for (const status of ["draft", "sent", "client_updated"]) assert.equal(proposalSendMode(status), "send");
+});
+
+test("/send on a signed KP resends the link and keeps agreement_signed, the signature and the pipeline", async () => {
+  const world = fakeWorld("agreement_signed");
+  const service = await loadService(world.client);
+  const result: any = await service.sendProposal(owner, "p1", world.delivery as any);
+  assert.equal(world.row.status, "agreement_signed");
+  assert.equal(result.status, "agreement_signed");
+  assert.equal(result.agreement.status, "signed");
+  assert.ok(!world.calls.some((c) => c.model === "proposal" && (c.method === "update" || c.method === "updateMany")), "no status write");
+  assert.ok(!world.calls.some((c) => c.model === "deal" || c.model === "followUp"), "no pipeline downgrade or follow-up");
+  const event = world.calls.find((c) => c.model === "proposalEvent" && c.method === "create");
+  assert.equal(event?.args.data.event_key, "proposal.link_resent");
+  // /pay accepts a signed KP (isProposalPublicLocked) — the status it reads is unchanged.
+  assert.ok(["agreement_signed", "approved"].includes(world.row.status));
+});
+
+test("/send on an approved KP still answers locked and sends nothing", async () => {
+  const world = fakeWorld("approved");
+  let sent = false;
+  world.delivery.sendPrimaryGmail = async () => { sent = true; return { id: "x" }; };
+  const service = await loadService(world.client);
+  const result = await service.sendProposal(owner, "p1", world.delivery as any);
+  assert.equal(result, "locked");
+  assert.equal(sent, false);
+  assert.equal(world.row.status, "approved");
+});
+
+test("a client signing while the message goes out keeps agreement_signed (conditional update)", async () => {
+  const world = fakeWorld("sent", { signDuringSend: true });
+  const service = await loadService(world.client);
+  const result: any = await service.sendProposal(owner, "p1", world.delivery as any);
+  assert.equal(world.row.status, "agreement_signed");
+  assert.equal(result.status, "agreement_signed");
+  const event = world.calls.find((c) => c.model === "proposalEvent" && c.method === "create");
+  assert.equal(event?.args.data.event_key, "proposal.link_resent");
+});
+
+test("the delivery report names only the channels that really went out", async () => {
+  assert.deepEqual(
+    describeProposalSendChannels([
+      { channel: "email", to: "c@example.com", ok: false, error: "Gmail is not connected." },
+      { channel: "whatsapp", to: "+18185550100", ok: false, error: "outside 24h" },
+      { channel: "sms", to: "+18185550100", ok: true, id: "s1" },
+    ]),
+    { delivered: [{ channel: "sms", to: "+18185550100" }], failed: ["email", "whatsapp"], summary: "SMS (+18185550100) (не ушло: email, WhatsApp)" },
+  );
+  assert.equal(describeProposalSendChannels([{ channel: "email", to: "c@example.com", ok: true }]).summary, "email (c@example.com)");
+
+  // The service answer carries the report: email failed, SMS delivered → no «email» in the delivered list.
+  const world = fakeWorld("draft");
+  world.row.client.phone = "+1 818 555 0100";
+  world.delivery.sendPrimaryGmail = async () => { throw new Error("Gmail is not connected."); };
+  world.delivery.getTwilioConfig = () => ({ ready: true, whatsappReady: false });
+  const service = await loadService(world.client);
+  const result: any = await service.sendProposal(owner, "p1", world.delivery as any);
+  assert.deepEqual(result.delivery.delivered.map((d: any) => d.channel), ["sms"]);
+  assert.deepEqual(result.delivery.failed, ["email"]);
+  assert.match(result.delivery.summary, /^SMS \(\+18185550100\) \(не ушло: email\)$/);
+  const event = world.calls.find((c) => c.model === "proposalEvent" && c.method === "create");
+  assert.match(event?.args.data.message, /КП отправлено клиенту: SMS/);
+});
+
+test("/send on an unsigned KP still moves it to sent", async () => {
+  const world = fakeWorld("draft");
+  const service = await loadService(world.client);
+  const result: any = await service.sendProposal(owner, "p1", world.delivery as any);
+  assert.equal(world.row.status, "sent");
+  assert.equal(result.status, "sent");
+  const update = world.calls.find((c) => c.model === "proposal" && c.method === "updateMany");
+  assert.deepEqual(update?.args.where.status.notIn, ["agreement_signed", "approved"]);
+  const event = world.calls.find((c) => c.model === "proposalEvent" && c.method === "create");
+  assert.equal(event?.args.data.event_key, "proposal.sent");
+});

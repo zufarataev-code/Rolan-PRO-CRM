@@ -1733,7 +1733,7 @@
   .project-feed-next .order-action-card { width:auto; flex:1; min-height:44px; padding:.45rem .75rem; grid-template-columns:26px minmax(0,1fr); align-items:center; gap:.5rem; }
   .project-feed-next .order-action-card .order-action-title { font-size:14px; }
   .project-feed-next .order-action-card .order-action-sub { font-size:11.5px; opacity:.9; }
-  .project-feed-next .project-feed-install { flex:0 0 auto; white-space:nowrap; }
+  .project-feed-next .order-action-card.primary .order-action-sub { color:#fff; opacity:1; }
   @media (max-width:720px) { .project-feed-top { grid-template-columns:1fr; } .project-feed-top > .project-feed-gate { max-width:none; } .project-feed-next { flex-wrap:wrap; } }
   /* Чек-лист «до монтажа» + разблокировка владельцу (Owner, 2026-10-26) */
   .project-feed-gate { background:#fff; border:1px solid #D9DEE6; border-radius:6px; padding:12px 14px; } details.project-feed-gate > summary { cursor:pointer; list-style:none; } details.project-feed-gate > summary::-webkit-details-marker { display:none; } details.project-feed-gate[open] > summary { margin-bottom:8px; } details.project-feed-gate .project-feed-gate-list { margin-top:4px; }
@@ -1784,14 +1784,21 @@
   .project-command-contact.wa { border-color:#bbf7d0; background:#f0fdf4; color:#15803d; }
   .project-command-contact.edit { color:#475569; font-weight:600; }
   .project-command-contact.muted { color:#94a3b8; font-weight:600; border-style:dashed; cursor:default; }
-  /* «Следующий шаг» stays one compact row, at most 44px. */
-  .project-feed-next .order-action-card { max-height:44px; overflow:hidden; }
+  /* UI stage 1 (2026-12-06): «Следующий шаг» is one button whose title and hint wrap and are
+     never cut — in a narrow desktop column and on a phone alike. */
+  .project-feed-next .order-action-card { max-height:none; overflow:visible; height:auto; }
   .project-service-progress-inline { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.35rem .9rem .55rem; font-size:.66rem; font-weight:700; color:#526176; }
   .project-service-progress-inline .flex { margin-top:0 !important; }
-  .project-feed-next .order-action-card > span:last-child { display:flex; align-items:baseline; gap:.5rem; min-width:0; }
-  .project-feed-next .order-action-card .order-action-title { flex:none; white-space:nowrap; }
-  .project-feed-next .order-action-card .order-action-sub { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  @media (max-width:720px) { .project-feed-next .order-action-card { max-height:none; } .project-feed-next .order-action-card > span:last-child { display:block; } .project-feed-next .order-action-card .order-action-sub { white-space:normal; } }
+  /* UI stage 1 (b1): the price is typed right in the collapsed service row. */
+  .project-service-price-edit { display:flex; align-items:center; gap:.35rem; flex-wrap:wrap; justify-content:flex-end; }
+  .project-service-price-edit .project-service-price-input { width:6.5rem; min-height:40px; text-align:right; font-weight:800; }
+  .rp-kpwin-price { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; justify-content:flex-end; }
+  .rp-kpwin-price label { display:flex; align-items:center; gap:.3rem; margin:0; }
+  .rp-kpwin-price small { color:#64748b; font-size:.68rem; }
+  .rp-kpwin-price input { width:6.5rem; min-height:40px; text-align:right; font-weight:800; }
+  .project-feed-next .order-action-card > span:last-child { display:block; min-width:0; }
+  .project-feed-next .order-action-card .order-action-title { display:block; white-space:normal; overflow-wrap:anywhere; }
+  .project-feed-next .order-action-card .order-action-sub { display:block; min-width:0; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
   /* #577: from 1600px the card is two columns — header, sums, stage strip, next step and
      documents on the left; «Состав проекта» on the right — so 1–3 services fit 1920×1080. */
   @media (min-width:1600px) {
@@ -4609,7 +4616,7 @@
     background: rgba(37,99,235,.10);
     font-size: 1rem;
   }
-  .order-action-card.primary .order-action-card.primary .order-action-icon,
+  .order-action-card.primary .order-action-icon,
   .order-action-card.success .order-action-icon {
     background: rgba(255,255,255,.18);
   }
@@ -4630,9 +4637,13 @@
     color: #64748b;
     overflow-wrap: anywhere;
   }
-  .order-action-card.primary .order-action-card.primary .order-action-sub,
+  /* UI stage 1 review r4: the selector was nested into itself and never matched, so the subtitle stayed
+     slate #64748b on blue (~2:1). Solid white on #2563eb→#1d4ed8 is 5.2:1–6.7:1 (WCAG AA for small text);
+     a translucent white (.82) would be ~3.7:1. */
+  .order-action-card.primary .order-action-sub,
   .order-action-card.success .order-action-sub {
-    color: rgba(255,255,255,.82);
+    color: #fff;
+    opacity: 1;
   }
   .event-chip {
     display: inline-flex;
@@ -19449,6 +19460,20 @@ function fmtMoney(n) {
   if (cur === '$' || cur === '€' || cur === '£') return cur + num;
   return num + ' ' + cur;
 }
+/**
+ * UI stage 1 review r4: a sum the client sees to the cent in the KP ($749.67, deposit $74.97) is shown
+ * the same in the project card and the «Следующий шаг» hint — cents only when there are any.
+ */
+function fmtMoneyCents(n) {
+  if (n == null) return '—';
+  const cents = Math.round(Number(n) * 100);
+  if (!Number.isFinite(cents)) return fmtMoney(n);
+  if (cents % 100 === 0) return fmtMoney(cents / 100);
+  const cur = (db && db.settings && db.settings.currency) || T('currency');
+  const num = new Intl.NumberFormat(state.lang === 'ru' ? 'ru-RU' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);
+  if (cur === '$' || cur === '€' || cur === '£') return cur + num;
+  return num + ' ' + cur;
+}
 
 // ---------- SEED DEMO DATA ----------
 function seedDemo() {
@@ -19723,6 +19748,10 @@ function visibleClientsForUser(user = currentUser()) {
 const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
   'deposit_received', 'payment_received', 'stripe_paid', 'payout_paid',
   'stripe_link_created', 'invoice_sent', 'premium_proposal_accepted',
+  // UI stage 1 review r1 (b1): «расчёт изменён» lines may carry a price or a total.
+  'project_estimate_reopened',
+  // UI stage 1 review r2 (a4/b1): «расчёт подтверждён» (total, margin) and «принят оплатой» (paid sum).
+  'project_estimate_approved', 'accepted_by_payment',
 ]);
 function orderTimelineForUser(order, user = currentUser()) {
   const items = order?.timeline || [];
@@ -19781,6 +19810,9 @@ function orderInstallationBlockingTechnicalIssues(o) {
 
 function publishedPremiumProposalForOrder(orderId) {
   const proposal = getPremiumProposalByOrder(orderId);
+  // UI stage 1 review r2 (b4): the one «КП сформировано» test of the KP window (premiumProposalFormed),
+  // so an old local «Draft» with publishedAt is not refused here after the window accepted it.
+  if (typeof premiumProposalFormed === 'function') return premiumProposalFormed(proposal) ? proposal : null;
   return proposal && (proposal.canonicalPublicUrl || ['Sent', 'Viewed', 'Accepted', 'Payment Pending', 'Deposit Paid', 'Paid in Full'].includes(proposal.status))
     ? proposal
     : null;
@@ -19895,6 +19927,9 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
       }
     } else projectFinishOpenServices(o, by || state.currentUserId);
   }
+  // UI stage 1 (b4, 2026-12-06): a caller's own marks (the manual «Клиент уже согласен»: KP «Sent»,
+  // proposalSentAt, its history line) are written only after every check above has passed.
+  if (typeof opts.beforeCommit === 'function') opts.beforeCommit(o);
   o.status = newStatus;
   if (entersInstallation) refreshManualFilmNeededBy(o);
   // «КП принято» from the card: the latest open proposal says so too (Owner's user test, 2026-10-23).
@@ -20465,17 +20500,21 @@ function orderPrimaryNextAction(o) {
   if (o.status === 'measurement_done' && !projectEstimateIsApproved(o)) return { icon: '🧮', title: 'Рассчитать проект', sub: orderUserCanSeeInternalEconomics(o, currentUser()) ? 'Проверьте цену, расходы и маржу до формирования КП.' : 'Проверьте размеры, услуги и цену клиенту до формирования КП.', variant: 'primary', onclick: `openProjectEstimateWorkspace('${o.id}')` };
   if (['measurement_done', 'proposal_sent'].includes(o.status) && typeof projectPaidShortcutReady === 'function' && projectPaidShortcutReady(o)) return projectPaidWithoutProposalAction(o);
   if (o.status === 'measurement_done') return projectProposalNextAction(o);
-  if (o.status === 'proposal_sent') return { icon: '✅', title: 'Отметить КП принятым', sub: 'Используйте, если клиент подтвердил предложение вне портала.', variant: 'primary', onclick: `if (confirm('Клиент подтвердил КП (по телефону, в переписке)? Подписанное КП нельзя будет изменить — только новой версией.')) changeStatus('${o.id}','proposal_accepted')` };
+  if (o.status === 'proposal_sent') return { icon: '✅', title: 'Отметить КП принятым', sub: 'Используйте, если клиент подтвердил предложение вне портала.', variant: 'primary', onclick: `projectAcceptProposalOffline('${o.id}')` };
+  // UI stage 1 review r1 (b4): no «аванс» button while the manual consent waits for /approve.
+  if (o.status === 'proposal_accepted' && typeof projectOfflineAcceptPending === 'function' && projectOfflineAcceptPending(o.id)) return { icon: '⏳', title: 'Ждём подтверждения сервера', sub: 'Согласие по КП отправлено. Форма аванса откроется сама после ответа сервера.', variant: 'soft', disabled: true };
   if (o.status === 'proposal_accepted' && !orderPaymentReadyForProduction(o)) return { icon: '💰', title: 'Отметить аванс', sub: 'Либо подтвердите в расчёте согласованную оплату после выполнения.', variant: 'warning', onclick: `markDepositReceived('${o.id}')` };
   // The deposit is asked for right after acceptance (Owner, 2026-10-23); it
   // never blocks the work — «Без аванса» records who decided and why.
-  if (o.status === 'proposal_accepted' && projectDepositExpected(o)) return { icon: '💰', title: 'Получить аванс', sub: o.kpOnline?.method ? `Клиент подписал КП и выбрал ${paymentMethodLabel(kpOnlinePaymentMethod(o.kpOnline.method))}. Проверьте поступление ${fmtMoney(orderExpectedDeposit(o))} и отметьте.` : `По КП аванс ${fmtMoney(orderExpectedDeposit(o))}. Отметьте поступление — или «Без аванса», если договорились иначе.`, variant: 'warning', onclick: `markDepositReceived('${o.id}')` };
+  if (o.status === 'proposal_accepted' && projectDepositExpected(o)) return { icon: '💰', title: 'Получить аванс', sub: o.kpOnline?.method ? `Клиент подписал КП и выбрал ${paymentMethodLabel(kpOnlinePaymentMethod(o.kpOnline.method))}. Проверьте поступление ${fmtMoneyCents(orderExpectedDeposit(o))} и отметьте.` : `По КП аванс ${fmtMoneyCents(orderExpectedDeposit(o))}. Отметьте поступление — или «Без аванса», если договорились иначе.`, variant: 'warning', onclick: `markDepositReceived('${o.id}')` };
   // Owner, 2026-10-26: client sizes do not stop the project — the measurer gets this step, the manager goes on to production.
   if (o.status === 'proposal_accepted' && currentUser()?.role === 'measurer' && orderMeasurementVerificationIssues(o).length) return { icon: '📐', title: 'Внести точные размеры', sub: 'КП рассчитано по данным клиента. До монтажа подтвердите каждое окно.', variant: 'warning', onclick: `openManagerMeasureModal('${o.id}')` };
   if (o.status === 'proposal_accepted' && !projectProductionPrepared(o)) {
     const planned = projectLines(o).some(line => line.installationAt && line.installerIds.length);
-    if (!planned) return { icon: '👷', title: 'Запланировать монтаж', sub: 'Выберите исполнителей и даты по услугам. План сохранится; в календарь он попадёт после проверки производства.', variant: 'primary', onclick: `scheduleInstallationPrompt('${o.id}')` };
-    return { icon: '🏭', title: 'Подготовить производство', sub: 'План монтажа сохранён. Проверьте раскрой, материал и склад, затем опубликуйте даты.', variant: 'primary', onclick: `openProjectProductionWorkspace('${o.id}')` };
+    // UI stage 1 (2026-12-06): one step with the whole sequence in its name; the handlers stay
+    // (draft plan first, then production, then the dates are published).
+    if (!planned) return { icon: '👷', title: 'Подготовить производство и назначить монтаж', sub: 'Шаг 1 из 2: выберите исполнителей и даты по услугам — план сохранится. Шаг 2: проверьте раскрой, материал и склад; даты попадут в календарь после этого.', variant: 'primary', onclick: `scheduleInstallationPrompt('${o.id}')` };
+    return { icon: '🏭', title: 'Подготовить производство и назначить монтаж', sub: 'Шаг 2 из 2: план монтажа сохранён. Проверьте раскрой, материал и склад, затем опубликуйте даты.', variant: 'primary', onclick: `openProjectProductionWorkspace('${o.id}')` };
   }
   // The crew and date are chosen in each row of «Услуги проекта»; then the plan is confirmed there.
   if (o.status === 'proposal_accepted') {
@@ -20500,7 +20539,7 @@ function orderPrimaryNextAction(o) {
   }
   if (o.status === 'installation_done') return { icon: '✍️', title: 'Подпись клиента под актом', sub: 'Клиент расписывается на экране — на месте или при встрече. Акт с подписью сохраняется в проекте.', variant: 'primary', onclick: `openActSignature('${o.id}')` };
   if (o.status === 'act_signed') return orderAmountDue(o) > 0.01
-    ? { icon: '💳', title: 'Получить оплату', sub: `Клиент должен ${fmtMoney(orderAmountDue(o))}. Укажите сумму и способ — проект станет «Оплачен», когда сумма будет полной.`, variant: 'primary', onclick: `openPaymentModal('${o.id}',{kind:'final',thenStatus:'payment_received'})` }
+    ? { icon: '💳', title: 'Получить оплату', sub: `Клиент должен ${fmtMoneyCents(orderAmountDue(o))}. Укажите сумму и способ — проект станет «Оплачен», когда сумма будет полной.`, variant: 'primary', onclick: `openPaymentModal('${o.id}',{kind:'final',thenStatus:'payment_received'})` }
     : { icon: '💳', title: 'Отметить оплату', sub: 'Вся сумма получена — фиксируем оплату по заказу.', variant: 'primary', onclick: `changeStatus('${o.id}','payment_received')` };
   if (o.status === 'payment_received') return { icon: '⭐', title: 'Закрыть и запросить отзыв', sub: 'Финальный шаг: заказ закрыт, клиенту отправляем отзыв.', variant: 'success', onclick: `if (changeStatus('${o.id}','completed')) askForReview('${o.id}');` };
   return { icon: '📌', title: 'Заказ под контролем', sub: 'Проверьте календарь, документы и связь с клиентом.', variant: 'soft', onclick: `openOrder('${o.id}')` };
@@ -27714,17 +27753,17 @@ function renderOrderCleanProgress(o) {
   const windowsCount = typeof measureAllWindows === 'function' ? measureAllWindows(o).length : 0;
   const money = typeof orderUserCanSeeMoney === 'function' ? orderUserCanSeeMoney(o, u) : canManage;
   const proposal = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
-  const proposalMeta = !proposal ? '' : ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(proposal.status) ? 'подписано' : proposal.status === 'Viewed' ? 'клиент смотрел' : proposal.status === 'Sent' ? 'отправлено' : 'черновик';
+  const proposalMeta = !proposal ? '' : ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(proposal.status) ? 'подписано' : proposal.status === 'Viewed' ? 'клиент смотрел' : proposal.status === 'Sent' ? 'отправлено' : proposal.publishedAt ? 'ссылка готова · не отправлено' : 'черновик';
   const paidTotal = typeof orderPaidTotal === 'function' ? Math.max(orderPaidTotal(o), Number(o.paid) || 0) : Number(o.paid) || 0;
   const metas = [
     '',
     o.consultationAt ? fmtDateTime(o.consultationAt) : '',
-    windowsCount ? `${windowsCount} ${typeof projectWindowsWord === 'function' ? projectWindowsWord(windowsCount) : 'окон'} · ${orderActualAreaSqft(o).toFixed(0)} sq ft` : o.measurementAt ? fmtDateTime(o.measurementAt) : '',
+    windowsCount ? `${windowsCount} ${typeof projectWindowsWord === 'function' ? projectWindowsWord(windowsCount) : 'окон'} · ${projectAreaSqftTotal([orderActualAreaSqft(o)])} sq ft` : o.measurementAt ? fmtDateTime(o.measurementAt) : '',
     proposalMeta,
     '',
     o.installationAt ? fmtDateTime(o.installationAt) : '',
     o.actSignature ? 'подписан' : '',
-    money && orderRevenue(o) > 0 ? `${fmtMoney(paidTotal)} из ${fmtMoney(orderRevenue(o))}` : '',
+    money && orderRevenue(o) > 0 ? `${fmtMoneyCents(paidTotal)} из ${fmtMoneyCents(orderRevenue(o))}` : '',
     '',
   ];
   const stages = [
@@ -29784,6 +29823,15 @@ const PROJECT_LINE_KIND_LABELS = {
 };
 
 /** The project's lines: what is done, how much, for how much, by whom and when. */
+/**
+ * UI stage 1 review r4: one area rule for the card, the KP and the hints — the exact window areas
+ * (mm → sq ft, unrounded) are added first and the total is rounded once to 0.01 sq ft. Rounding each
+ * window and then adding gave the KP 74.96 sq ft against the card's 74.97.
+ */
+function projectAreaSqftTotal(areas) {
+  const total = (areas || []).reduce((sum, area) => sum + (Number(area) || 0), 0);
+  return Math.round(total * 100) / 100;
+}
 function projectLines(o) {
   if (!o) return [];
   const offeringLines = projectOfferingLines(o);
@@ -29809,7 +29857,7 @@ function projectLines(o) {
         direction: first.measureScope || o.serviceType || '',
         unit: 'sqft',
         unitShort: 'sq ft',
-        qty: Math.round(sum(win => windowActualAreaSqft(win)) * 100) / 100,
+        qty: projectAreaSqftTotal(group.windows.map(win => windowActualAreaSqft(win))),
         price: sum(win => windowRetailPrice(win, complexity, o.priceOverridePerSqft)),
         materialCost: sum(win => windowFilmCost(win)),
         installerPay: sum(win => windowInstallerPayout(win)) * (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1),
@@ -29977,7 +30025,7 @@ function projectLinesTableHtml(o, { money = false, economics = false } = {}) {
     return `<tr data-project-line="${academyEsc(line.key)}" ${line.excluded?'style="opacity:.55"':''}>
       <td data-label="Услуга"><b>${academyEsc(line.name)}</b><div class="text-xs text-gray-500">${academyEsc(projectLineNote(line))}</div>${projectLineMaterialNames(line).length ? `<div class="text-xs text-blue-700">${projectLineMaterialNames(line).map(academyEsc).join(', ')}</div>` : ''}</td>
       <td data-label="Объём" class="money">${academyEsc(projectLineQtyText(line))}</td>
-      ${money ? `<td data-label="Клиенту" class="money">${line.kind === 'included' ? 'в пакете · $0' : fmtMoney(line.price)}</td>` : ''}
+      ${money ? `<td data-label="Клиенту" class="money">${line.kind === 'included' ? 'в пакете · $0' : fmtMoneyCents(line.price)}</td>` : ''}
       ${economics ? `<td data-label="Материал" class="money">${fmtMoney(line.materialCost)}</td><td data-label="Специалисту" class="money">${fmtMoney(line.installerPay)}</td><td data-label="Прямая маржа" class="money ${directMargin >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(directMargin)}</td>` : ''}
       <td data-label="Исполнитель">${academyEsc(crew.people)}</td>
       <td data-label="Дата">${academyEsc(crew.date)}</td>
@@ -29985,7 +30033,7 @@ function projectLinesTableHtml(o, { money = false, economics = false } = {}) {
   }).join('');
   const total = field => lines.filter(line => !line.excluded).reduce((sum, line) => sum + (Number(line[field]) || 0), 0);
   const directMarginTotal = total('price') - total('materialCost') - total('installerPay');
-  const footer = money ? `<tr class="font-black"><td>Итого по услугам</td><td></td><td class="money">${fmtMoney(total('price'))}</td>${economics ? `<td class="money">${fmtMoney(total('materialCost'))}</td><td class="money">${fmtMoney(total('installerPay'))}</td><td class="money ${directMarginTotal >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(directMarginTotal)}</td>` : ''}<td colspan="2"></td></tr>` : '';
+  const footer = money ? `<tr class="font-black"><td>Итого по услугам</td><td></td><td class="money">${fmtMoneyCents(total('price'))}</td>${economics ? `<td class="money">${fmtMoney(total('materialCost'))}</td><td class="money">${fmtMoney(total('installerPay'))}</td><td class="money ${directMarginTotal >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(directMarginTotal)}</td>` : ''}<td colspan="2"></td></tr>` : '';
   return `<div class="overflow-x-auto project-estimate-table-wrap"><table class="project-estimate-table project-lines-table"><thead><tr><th>Услуга</th><th class="money">Объём</th>${money ? '<th class="money">Клиенту</th>' : ''}${economics ? '<th class="money">Материал</th><th class="money">Специалисту</th><th class="money">Прямая маржа</th>' : ''}<th>Исполнитель</th><th>Дата</th></tr></thead><tbody>${rows}${footer}</tbody></table></div>${economics ? '<div class="text-xs text-gray-500 mt-2">«Материал» в строках — плёнка по площади окон. Отход раскроя, доставка, бензин, расходники и прямые расходы входят в себестоимость проекта выше; поэтому она больше суммы строк.</div>' : ''}`;
 }
 
@@ -31024,9 +31072,16 @@ function projectCommandContactsHtml(o, c) {
 function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null } = {}) {
   const address = orderAddress(o, c) || 'адрес объекта не указан';
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
+  // UI stage 1, a3: «Сумма по строкам» is the card's lines; revenue, debt and deposit keep their P0 rules.
+  // Merge with P0 rounds 6–10 (2026-12-06; Codex merge review, MAJOR 1): the fact is always
+  // «Сумма по строкам»; an approved amount that differs is named beside it (P0's note «Утверждено … ·
+  // новый расчёт … ждёт …» or «Утверждено $A») with «Ждёт согласования $Y» (projectCardTotalView).
+  const totals = money && typeof projectCardLineTotals === 'function' ? projectCardLineTotals(o) : { lines: money ? orderRevenue(o) : 0, pending: 0, revenue: money ? orderRevenue(o) : 0, differs: false };
+  const view = !money ? null : typeof projectCardTotalView === 'function' ? projectCardTotalView(o, totals)
+    : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
-    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)} · ${academyEsc(T(o.status))}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client')">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${academyEsc(address)} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div><div class="project-command-hero-actions">${renderOrderActionCard(primary)}</div></div>
-    <div class="project-command-facts">${money ? `<div class="project-command-fact"><span>Сумма</span><strong>${fmtMoney(orderRevenue(o))}</strong>${typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : ''}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoney(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>Остаток</span><strong>${fmtMoney(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div><div class="project-command-fact"><span>Статус</span><strong>${academyEsc(T(o.status))}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
+    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client')">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${academyEsc(address)} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
 }
@@ -32474,7 +32529,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderOrderActionCard({ icon: '🧮', title: estimateApproved ? 'Расчёт проекта подтверждён' : 'Расчёт проекта', sub: estimateReady ? (canSeeInternalEconomics ? `цена, расходы и маржа ${(orderMarginPct(o)*100).toFixed(1)}%` : `цена клиенту ${fmtMoney(orderRevenue(o))}`) : 'сначала внесите помещения и размеры', onclick: `openProjectEstimateWorkspace('${o.id}')`, disabled: !canManage || !estimateReady, variant: !estimateApproved && estimateReady ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '📄', title: 'Единое КП', sub: estimateApproved ? 'позиции проекта и оплата' : 'сначала подтвердите расчёт по замеру', onclick: `openProfessionalKP('${o.id}')`, disabled: !canManage || !estimateApproved, variant: estimateApproved ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '🔗', title: 'Ссылка клиенту', sub: clientPortalUrl(o.id) ? 'скопировать портал' : 'public URL не настроен', onclick: `copyPortalLink('${o.id}')`, disabled: !clientPortalUrl(o.id) })}
-      ${renderOrderActionCard({ icon: '✅', title: 'КП принято', sub: 'перевести этап', onclick: `changeStatus('${o.id}','proposal_accepted')`, disabled: !canManage || !['proposal_sent','proposal_accepted'].includes(o.status) || o.status === 'proposal_accepted' })}
+      ${renderOrderActionCard({ icon: '✅', title: 'КП принято', sub: 'перевести этап', onclick: `projectAcceptProposalOffline('${o.id}')`, disabled: !canManage || !['proposal_sent','proposal_accepted'].includes(o.status) || o.status === 'proposal_accepted' })}
       ${renderOrderActionCard({ icon: '💳', title: 'Аванс / оплата', sub: orderDebt(o) > 0 ? `долг ${fmtMoney(orderDebt(o))}` : 'без долга', onclick: o.depositReceived ? `openProfessionalKP('${o.id}')` : `markDepositReceived('${o.id}')`, disabled: !canManage || !['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'].includes(o.status) })}
     </div>`;
 
@@ -32493,6 +32548,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? fmtDateTime(o.measurementAt) : 'назначить', onclick: `scheduleMeasurementPrompt('${o.id}')`, disabled: !canManage })}
       ${renderOrderActionCard({ icon: '🏭', title: o.productionReadyAt ? 'Производство готово' : projectProductionPrepared(o) ? 'Производство не нужно' : 'Подготовка производства', sub: o.productionReadyAt ? fmtDateTime(o.productionReadyAt) : projectProductionPrepared(o) ? 'нет плёнки для раскроя' : 'раскрой, материал и склад', onclick: `openProjectProductionWorkspace('${o.id}')`, disabled: !canManage || !['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'].includes(o.status), variant: projectProductionPrepared(o) ? 'success' : 'warning' })}
       ${renderOrderActionCard({ icon: '🔧', title: 'Монтаж', sub: o.installationAt ? fmtDateTime(o.installationAt) : !projectProposalAccepted(o) ? 'сначала примите КП' : unverifiedMeasurements.length ? `можно запланировать · уточнить на объекте: ${unverifiedMeasurements.length}` : projectProductionPrepared(o) ? 'назначить исполнителей и даты' : 'можно запланировать · публикация после производства', onclick: `scheduleInstallationPrompt('${o.id}')`, disabled: !canManage || !projectProposalAccepted(o), variant: !projectProposalAccepted(o) || unverifiedMeasurements.length || !projectProductionPrepared(o) ? 'warning' : 'soft' })}
+      ${o.status !== 'proposal_accepted' && typeof projectInstallShortcutHtml === 'function' ? projectInstallShortcutHtml(o, primary) : ''}
       ${renderOrderActionCard({ icon: '👷', title: 'Команда', sub: installers.length ? installers.join(', ') : 'назначить', onclick: `openAssignTeam('${o.id}')`, disabled: !canManage })}
       `}
     </div>`;
@@ -35859,11 +35915,18 @@ function renderClientPortal() {
   </div>`;
 }
 
-function markDepositReceived(orderId) {
+function markDepositReceived(orderId, opts = {}) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(orderId)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   // The deposit is a payment like any other: amount, method and date are
   // recorded, so «получено» and «долг» agree everywhere (Owner, 2026-10-23).
   if (!getOrder(orderId)) return;
+  // UI stage 1 review r1 (b4): while the manual consent waits for /approve the form is not
+  // opened by hand — it opens once, after the server's answer; an open form is never reset.
+  if (!opts.afterApproval && typeof projectOfflineAcceptPending === 'function' && projectOfflineAcceptPending(orderId)) {
+    if (typeof cloudStatus === 'function') cloudStatus('Ждём ответ сервера по согласию КП — форма аванса откроется сама', 'blue');
+    return;
+  }
+  if (typeof projectDepositFormOpen === 'function' && projectDepositFormOpen(orderId)) return;
   openPaymentModal(orderId, { kind: 'deposit' });
 }
 
@@ -39423,6 +39486,24 @@ function premiumStatusLabel(status) {
 function premiumProposalLocked(prop) {
   return !!prop?.lockedSnapshot || ['Accepted', 'Payment Pending', 'Deposit Paid', 'Paid in Full', 'Financing Submitted', 'Financing Approved'].includes(prop?.status);
 }
+/**
+ * UI stage 1 review r1 (b1/b3): the client already has this KP version — it was sent (any status
+ * past «Draft») or signed — and the project's estimate was approved again after the version was
+ * last published, i.e. a price or the scope changed since. Such a change goes out as a new version
+ * (newPremiumProposalVersion), never by rewriting the link the client holds.
+ */
+/** UI stage 1 review r2 (b1/b3): the client already has this KP version (sent, viewed or signed). */
+function premiumProposalShared(prop) {
+  if (!prop || prop.status === 'Cancelled') return false;
+  return premiumProposalLocked(prop) || (!!prop.status && prop.status !== 'Draft');
+}
+function premiumProposalNeedsNewVersion(order, prop) {
+  if (!order || !premiumProposalShared(prop)) return false;
+  const time = value => { const t = Date.parse(value || ''); return Number.isFinite(t) ? t : 0; };
+  const approvedAt = time(order.projectEstimateApprovedAt);
+  const lastPublished = Math.max(time(prop.lastPublishedAt), time(prop.sentAt), time(prop.publishedAt), time(prop.createdAt));
+  return approvedAt > lastPublished;
+}
 function premiumRequireEditable(prop) {
   if (!premiumProposalLocked(prop)) return true;
   alert('Это предложение уже подписано. Для изменений создайте новую версию.');
@@ -39558,7 +39639,9 @@ function premiumWindowPrice(prop, order, window) {
     else if (order.priceOverridePerSqft != null && order.priceOverridePerSqft !== '') perSqft = premiumNum(order.priceOverridePerSqft);
     else if (selectedCat) perSqft = premiumNum(selectedCat.retailPerSqft);
   }
-  if (!perSqft) perSqft = selectedCat?.retailPerSqft || 10;
+  // UI stage 1 review r2 (b1): a saved $0 rate is a price, not a gap — the project bills $0, so the
+  // KP does too. The catalog rate fills in only a missing value (same rule as windowRetailPrice).
+  if (perSqft == null || perSqft === '' || !Number.isFinite(Number(perSqft))) perSqft = selectedCat?.retailPerSqft || 10;
   const area = windowActualAreaSqft(window);
   const coef = db.settings.complexityCoefs?.[order.complexity || 'standard'] ?? 1;
   const price = area * perSqft * coef;
@@ -39683,28 +39766,73 @@ function premiumFinancingMonthly(total) {
  * Пустые пропускаются, чтобы в КП не было «VLT — · UV —».
  */
 function premiumSpecLine(spec, extra = []) {
+  // UI stage 1 (b3): a real 0 is kept («VLT 0%»); IR is shown too.
+  const known = value => value != null && value !== '' && value !== '—';
   const parts = [
-    spec.vlt && spec.vlt !== '—' ? `VLT ${spec.vlt}` : '',
-    spec.uv && spec.uv !== '—' ? `UV ${spec.uv}` : '',
-    spec.heat && spec.heat !== '—' ? `Heat ${spec.heat}` : '',
-    spec.warranty && spec.warranty !== '—' ? `Warranty ${spec.warranty}` : '',
+    known(spec.vlt) ? `VLT ${spec.vlt}` : '',
+    known(spec.heat) ? `TSER ${spec.heat}` : '',
+    known(spec.uv) ? `UV ${spec.uv}` : '',
+    known(spec.ir) ? `IR ${spec.ir}` : '',
+    known(spec.warranty) ? `Warranty ${spec.warranty}` : '',
     ...extra,
   ].filter(Boolean);
   return parts.join(' · ');
 }
 
+/**
+ * UI stage 1 review r1 (b3): a film card's spec as a number — a number, or a string holding one
+ * (« 70 » → 70). Blank, whitespace-only, non-numeric or another type: no value, never «0%».
+ */
+function premiumSpecNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (!text) return null;
+  const number = Number(text);
+  return Number.isFinite(number) ? number : null;
+}
 function premiumProductSpec(catalog) {
   const unknown = '—';
   if (!catalog) {
-    return { vlt: unknown, uv: unknown, heat: unknown, warranty: unknown, category: 'Custom' };
+    return { vlt: unknown, uv: unknown, heat: unknown, ir: unknown, warranty: unknown, category: 'Custom' };
   }
+  // Only what the film card holds, as a percent; nothing is filled in for a missing value.
+  const pct = value => { const number = premiumSpecNumber(value); return number == null ? unknown : `${number}%`; };
   return {
-    vlt: catalog.vlt ? String(catalog.vlt) : (catalog.category === 'smart' ? 'Clear / Private' : unknown),
-    uv: catalog.uvBlock ? String(catalog.uvBlock) : unknown,
-    heat: catalog.tser ? String(catalog.tser) : unknown,
-    warranty: catalog.warranty ? String(catalog.warranty) : unknown,
+    vlt: pct(catalog.vlt),
+    uv: pct(catalog.uvBlock),
+    heat: pct(catalog.tser),
+    ir: pct(catalog.irBlock),
+    warranty: String(catalog.warranty ?? '').trim() || unknown,
     category: catLabel(catalog.category),
   };
+}
+/**
+ * UI stage 1 (b3, 2026-12-06): the specs a KP line carries in dynamic_fields.film_specs — one
+ * entry per film model actually chosen, with only the fields its catalog card holds (vlt, tser,
+ * uvBlock, irBlock as numbers in %, warranty as text). No card, or a card without specs: nothing.
+ */
+function premiumFilmSpecsEntry(catalog) {
+  if (!catalog) return null;
+  const entry = {};
+  ['vlt', 'tser', 'uvBlock', 'irBlock'].forEach(key => {
+    const number = premiumSpecNumber(catalog[key]);
+    if (number != null) entry[key] = number;
+  });
+  const warranty = String(catalog.warranty ?? '').trim();
+  if (warranty) entry.warranty = warranty;
+  if (!Object.keys(entry).length) return null;
+  return { model: premiumCatalogTitleEn(catalog), ...entry };
+}
+function premiumFilmSpecsList(catalogs) {
+  const seen = new Set();
+  return (catalogs || []).filter(catalog => {
+    if (!catalog) return false;
+    const key = catalog.id || premiumCatalogTitleEn(catalog);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map(premiumFilmSpecsEntry).filter(Boolean);
 }
 function premiumProductOptions(selectedId) {
   const catalog = (db.settings.catalog || []).slice().sort((a, b) => {
@@ -40627,23 +40755,28 @@ function projectProposalItemsFromEstimate(order, prop, calc) {
           ...premiumWindowDrawingData(win),
         };
       });
-      const materials = [...new Set(includedWindows.map(win => {
-        const catalog = calc.byWindow?.[win.id]?.catalog || premiumSelectedCatalog(prop, win) || windowCatalog(win);
+      const windowCatalogs = includedWindows.map(win => calc.byWindow?.[win.id]?.catalog || premiumSelectedCatalog(prop, win) || windowCatalog(win));
+      const materials = [...new Set(includedWindows.map((win, index) => {
+        const catalog = windowCatalogs[index];
         return catalog ? premiumCatalogTitleEn(catalog) : String(win.filmType || '').trim();
       }).filter(Boolean))];
+      // UI stage 1 (b3): the chosen films' real specs; a hand-typed film without a card adds nothing.
+      const filmSpecs = premiumFilmSpecsList(windowCatalogs);
       const rooms = [...new Set(measurements.map(item => item.room_name).filter(Boolean))];
-      const quantity = measurements.reduce((sum, item) => sum + premiumNum(item.sqft), 0);
+      // Review r4: the line's area follows projectAreaSqftTotal (exact areas added, rounded once) —
+      // the same number as the card; each window's own sqft stays rounded for its drawing only.
+      const quantity = projectAreaSqftTotal(includedWindows.map(win => premiumNum((calc.byWindow?.[win.id] || premiumWindowPrice(prop, order, win)).area)));
       const linePrice = includedWindows.reduce((sum, win) => sum + premiumNum(calc.byWindow?.[win.id]?.price ?? premiumWindowPrice(prop, order, win).price), 0);
       items.push({
         service_code: canonicalServiceCodeForOrderService(line.direction) || 'SOLAR_FILM',
         room_name: rooms.join(', ') || null,
         title_en: [projectProposalDirectionTitle(line.direction), materials.join(', ')].filter(Boolean).join(' — '),
-        description_en: `${includedWindows.length} opening${includedWindows.length === 1 ? '' : 's'} · ${Math.round(premiumNum(quantity) * 100) / 100} sq ft`,
-        quantity: Math.round((premiumNum(quantity) || 1) * 100) / 100,
+        description_en: `${includedWindows.length} opening${includedWindows.length === 1 ? '' : 's'} · ${quantity} sq ft`,
+        quantity: quantity || 1,
         unit_label: 'sq ft',
         line_price: premiumNum(linePrice),
         measurement_snapshot: { windows: measurements },
-        dynamic_fields: { project_line_key: line.key, offering_id: line.offeringId || null, materials },
+        dynamic_fields: { project_line_key: line.key, offering_id: line.offeringId || null, materials, ...(filmSpecs.length ? { film_specs: filmSpecs } : {}) },
         item_kind: 'film',
       });
       return;
@@ -40652,6 +40785,8 @@ function projectProposalItemsFromEstimate(order, prop, calc) {
     const materialNames = projectLineMaterialNames(line);
     const servicePeriod = [projectQuickDateValue(source.startDate), projectQuickDateValue(source.endDate)].filter(Boolean).join(' — ');
     const included = line.kind === 'included';
+    // UI stage 1 (b3): a quick film row with a catalog film carries that film's specs.
+    const quickFilmSpecs = line.kind === 'quick' ? premiumFilmSpecsList((line.sources || []).map(row => row?.catalogId ? getCatalogItem(row.catalogId) : null)) : [];
     const details = [
       materialNames.length ? `Material: ${projectLineMaterialNames(line, { en: true }).join(', ')}` : '',
       included ? `Included with ${serviceOffering(line.includedBy)?.nameEn || serviceOffering(line.includedBy)?.name || 'the main service'}` : '',
@@ -40664,7 +40799,7 @@ function projectProposalItemsFromEstimate(order, prop, calc) {
       unit_label: line.unitShort || line.unit || 'service',
       line_price: included ? 0 : premiumNum(line.price),
       description_en: details.join(' · ') || null,
-      dynamic_fields: { project_line_key: line.key, offering_id: line.offeringId || null, included_by: line.includedBy || null, materials: materialNames },
+      dynamic_fields: { project_line_key: line.key, offering_id: line.offeringId || null, included_by: line.includedBy || null, materials: materialNames, ...(quickFilmSpecs.length ? { film_specs: quickFilmSpecs } : {}) },
       item_kind: line.kind === 'quick' && materialNames.length ? 'film' : 'service',
     });
   });
@@ -40747,6 +40882,8 @@ async function premiumPublishCanonicalProposal(prop, chosenClientId = '') {
   prop.canonicalProposalId = payload.data.proposal.proposal_id;
   prop.proposalCode = payload.data.proposal.proposal_code || prop.proposalCode || null;
   prop.canonicalPublicUrl = payload.data.proposal.public_url;
+  // UI stage 1 review r1: when this version's content last reached the client link.
+  prop.lastPublishedAt = new Date().toISOString();
   save();
   return payload.data.proposal;
 }
@@ -40775,6 +40912,20 @@ async function generatePremiumProposal(orderId) {
     openProjectEstimateWorkspace(orderId);
     return;
   }
+  // UI stage 1 review r1 (b1/b3): a KP the client already has (sent or signed) is never
+  // rewritten under the same link. When the estimate was re-approved after that KP was last
+  // published (a price or the scope changed), the existing version mechanism makes a new one.
+  const latest = getPremiumProposalByOrder(orderId);
+  if (premiumProposalNeedsNewVersion(order, latest)) {
+    if (typeof cloudStatus === 'function') cloudStatus(`КП v${latest.version || 1} уже у клиента — изменения выйдут новой версией`, 'blue');
+    return newPremiumProposalVersion(orderId);
+  }
+  // A signed KP without changes is only opened: the server refuses to overwrite it.
+  if (latest && premiumProposalLocked(latest)) { openPremiumProposalManagerModal(latest.token); return; }
+  // UI stage 1 review r2 (b1/b3): a sent or viewed KP without changes is only opened too. Publishing
+  // the same token again rebuilds the server lines and resets what the client ticked; the saved
+  // version is used as it is.
+  if (latest && latest.canonicalProposalId && premiumProposalShared(latest)) { openPremiumProposalManagerModal(latest.token); return; }
   const prop = ensurePremiumProposal(orderId);
   if (!prop) return;
   try {
@@ -40811,8 +40962,14 @@ function premiumMarkLatestProposalAccepted(order, opts = {}) {
   }
   // P0 review #4: only the project's current KP version is sent to /approve (an older open
   // version, when the newer one is already accepted, is not approved on the server).
-  if (prop.canonicalProposalId && premiumIsCurrentProposal(order, prop)) premiumConfirmManualAcceptance(order, prop);
+  if (prop.canonicalProposalId && premiumIsCurrentProposal(order, prop)) {
+    const run = premiumConfirmManualAcceptance(order, prop);
+    // UI stage 1 (b4): the button that accepted the KP reads this very /approve run (no second request).
+    if (typeof premiumManualApprovalRuns !== 'undefined') premiumManualApprovalRuns.set(order.id, { proposalId: prop.canonicalProposalId, run });
+  }
 }
+/** UI stage 1 (b4): order id → the manual /approve run started by premiumMarkLatestProposalAccepted. */
+const premiumManualApprovalRuns = new Map();
 /** The KP version is the project's current one (the latest non-cancelled version). */
 function premiumIsCurrentProposal(order, prop) {
   const current = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(order?.id) : null;
@@ -40932,24 +41089,56 @@ function premiumStatusLabelRu(status, prop = {}) {
   if (status === 'Draft') return prop.publishedAt ? 'ссылка готова · ещё не отправлено' : 'черновик';
   return ({ Sent: 'отправлено', Viewed: 'клиент открыл', Accepted: 'принято', 'Payment Pending': 'ожидает оплату', 'Deposit Paid': 'аванс оплачен', 'Paid in Full': 'оплачено полностью', 'Financing Submitted': 'заявка на рассрочку', 'Financing Approved': 'рассрочка одобрена', 'Financing Declined': 'рассрочка отклонена', Expired: 'истекло' })[status] || premiumStatusLabel(status);
 }
+/** UI stage 1 review r3: the client signed this KP, or the CRM approved it (or is approving it) on the server. */
+function premiumProposalSignedOrApproved(order, prop) {
+  if (!prop) return false;
+  if (premiumProposalLocked(prop)) return true;
+  if (['confirmed', 'pending'].includes(prop.serverApproval?.status)) return true;
+  return order?.status === 'proposal_accepted' && getPremiumProposalByOrder(order.id)?.token === prop.token;
+}
+/** UI stage 1 review r4: the confirmation names the channels the server really used (email / WhatsApp / SMS). */
+function premiumSendDeliveryText(payload, version) {
+  const delivery = payload?.data?.proposal?.delivery || {};
+  const head = delivery.link_resent ? 'Ссылка на подписанное КП отправлена клиенту повторно' : `КП${version ? ' v' + version : ''} отправлено клиенту`;
+  return `${head}: ${delivery.summary || 'сервер не сообщил, по каким каналам'}.`;
+}
 async function premiumSendCanonicalProposal(token) {
   const prop = getPremiumProposalByToken(token);
   const order = getOrder(prop?.orderId);
   const client = getClient(order?.clientId) || {};
   if (!prop || !order) return;
   if (!client.email) { alert('Добавьте email клиента перед отправкой.'); return; }
+  // UI stage 1 review r2 (b1/b3): the client already has this version. A changed estimate goes out
+  // only as a new version; an unchanged one is e-mailed as saved, without publishing the same token
+  // again (that rebuilds the server lines and resets the client's choice).
+  const shared = premiumProposalShared(prop) && !!prop.canonicalProposalId;
+  if (shared && premiumProposalNeedsNewVersion(order, prop) && getPremiumProposalByOrder(order.id)?.token === prop.token) {
+    if (typeof cloudStatus === 'function') cloudStatus(`КП v${prop.version || 1} уже у клиента — изменения выйдут новой версией`, 'blue');
+    // Review r3 (minor): one click — the new version is published and e-mailed; «Sent» only after /send.
+    return newPremiumProposalVersion(order.id, { email: true });
+  }
+  // Review r3 (blocker): POST /send writes «sent» over «agreement_signed» on the server, and /pay then
+  // answers 409 proposal_not_approved. A signed or approved KP is resent as its link only — no /send,
+  // no status change here or on the server.
+  if (shared && premiumProposalSignedOrApproved(order, prop)) {
+    const url = premiumProposalUrl(prop);
+    const link = emailLink(client.email, `ROLANPRO proposal ${prop.proposalCode || order.number || ''}`.trim(), `Hi ${client.name || ''}, your ROLANPRO proposal: ${url}`);
+    if (/^mailto:/i.test(link)) window.location.href = link; else window.open(link, '_blank');
+    return;
+  }
   try {
-    const published = await premiumPublishCanonicalProposal(prop);
+    const published = shared ? { proposal_id: prop.canonicalProposalId } : await premiumPublishCanonicalProposal(prop);
     const response = await fetch(`/api/v1/proposals/${encodeURIComponent(published.proposal_id)}/send`, { method: 'POST' });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Email could not be sent.');
-    prop.status = 'Sent';
+    // Review r2: a resend never takes a viewed or signed KP back to «Sent».
+    if (!premiumProposalShared(prop)) prop.status = 'Sent';
     prop.sentAt = prop.sentAt || new Date().toISOString();
     order.proposalSentAt = order.proposalSentAt || prop.sentAt;
     if (['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done'].includes(order.status)) order.status = 'proposal_sent';
     save();
     openPremiumProposalManagerModal(token);
-    alert(`КП отправлено клиенту с корпоративной почты на ${client.email}.`);
+    alert(premiumSendDeliveryText(payload));
   } catch (error) {
     alert('Ошибка отправки КП:\n' + (error?.message || error));
   }
@@ -41032,11 +41221,40 @@ function openPremiumProposalManagerModal(token) {
     </div>`;
   render();
 }
-async function newPremiumProposalVersion(orderId) {
+async function newPremiumProposalVersion(orderId, opts = {}) {
   const prop = ensurePremiumProposal(orderId, { newVersion: true });
   if (!prop) return;
   try {
-    await premiumPublishCanonicalProposal(prop);
+    const published = await premiumPublishCanonicalProposal(prop);
+    // Review r4 (minor): the published version has its client link — if /send fails below it reads
+    // «ссылка готова · ещё не отправлено», not «черновик».
+    if (prop.status === 'Draft' && !prop.publishedAt) prop.publishedAt = new Date().toISOString();
+    let sendPayload = null;
+    if (opts.email) {
+      // Review r3 (minor): Email sends the new version in the same click; if /send fails the version
+      // stays a published draft («ссылка готова · ещё не отправлено»), never a false «Sent».
+      // Codex merge review (MINOR 4): a network failure on /send comes after the version is
+      // published — it keeps publishedAt and says «ссылка готова, но не отправлено», never
+      // «Новая версия КП не опубликована».
+      const notSent = reason => {
+        save();
+        openPremiumProposalManagerModal(prop.token);
+        alert(`КП v${prop.version || 1}: ссылка готова, но клиенту не отправлено:\n` + reason);
+      };
+      let response = null;
+      try {
+        response = await fetch(`/api/v1/proposals/${encodeURIComponent(published?.proposal_id || prop.canonicalProposalId)}/send`, { method: 'POST' });
+      } catch (networkError) {
+        notSent('нет связи с сервером' + (networkError?.message ? ` (${networkError.message})` : '') + '. Отправьте ещё раз из КП.');
+        return;
+      }
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        notSent(payload?.errors?.[0]?.message || 'Email could not be sent.');
+        return;
+      }
+      sendPayload = payload;
+    }
     prop.status = 'Sent';
     prop.sentAt = new Date().toISOString();
     const order = getOrder(orderId);
@@ -41046,6 +41264,7 @@ async function newPremiumProposalVersion(orderId) {
     order.timeline.push({ at: prop.sentAt, key: 'premium_proposal_new_version', by: state.currentUserId, note: `Premium proposal v${prop.version || 1}` });
     save();
     openPremiumProposalManagerModal(prop.token);
+    if (opts.email) alert(premiumSendDeliveryText(sendPayload, prop.version || 1));
   } catch (error) {
     alert('Новая версия КП не опубликована:\n' + (error?.message || error));
   }
