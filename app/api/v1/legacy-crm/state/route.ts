@@ -31,9 +31,12 @@ import { findRefusedProject, refusalNamingProject } from "@/features/legacy-crm/
 import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy-crm/project-edit-requests";
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
-import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
+import { etagBody, respondWithEtag, type EtagBody } from "@/features/legacy-crm/json-etag";
+import { loadWorkspaceView, sharedCache } from "@/features/legacy-crm/workspace-view";
 
 const WORKSPACE_ID = "primary";
+// A few viewers at the current revision; each entry is one serialized workspace.
+const stateBodies = sharedCache<EtagBody>("legacyStateBodies", 6, 10 * 60_000);
 
 function workspaceClients(payload: unknown) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
@@ -68,43 +71,25 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const workspace = await prisma.legacyWorkspace.findUnique({
-    where: { workspace_id: WORKSPACE_ID },
-  });
+  const view = await loadWorkspaceView(auth.session);
 
-  if (!workspace) {
+  if (!view) {
     return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
   }
 
-  // Employee cards always come from PostgreSQL (one employee directory).
-  // During "view as employee" this read must not write anything.
-  const members = await loadDirectoryMembers((workspace.payload as { users?: unknown }).users ?? [], {
-    persist: !auth.session.preview,
-  });
-  // A manager may also have a field role but normally has one manager card.
-  // In a role preview, derive this employee's cards from the isolated session
-  // roles, in memory only; the directory and production assignments stay intact.
-  const viewerMembers = auth.session.preview ? members.map(member => member.userId === auth.session.user.user_id
-    ? { ...member, roles: auth.session.roles } : member) : members;
-  const payload = applyEmployeeDirectory(workspace.payload as Record<string, unknown>, viewerMembers);
-  const legacyUserIds =
-    members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds ??
-    auth.session.user.legacy_user_ids;
-  const responsePayload = isPrivilegedLegacyWorkspaceRole(auth.session.roles)
-    ? payload
-    : createFieldWorkspace(payload, auth.session.roles, legacyUserIds);
-
-  const data = {
-    payload: serviceSolutionsForViewer(responsePayload, auth.session.roles.includes(ROLE_CODES.OWNER),
-      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : []),
-    revision: workspace.revision,
-    updated_at: workspace.updated_at,
-  };
+  const { data } = view;
   // The browser's own request for the workspace may be answered «not modified»
-  // (304). Server-side readers (the new interface, the field screens) call this
-  // handler with their own request and always get the full body.
+  // (304). Server-side readers (the field screens) call this handler with their
+  // own request and always get the full body.
   if (request.nextUrl.pathname === "/api/v1/legacy-crm/state") {
-    return jsonWithEtag({ data, meta: {}, errors: [] }, request.headers.get("if-none-match"));
+    // The same viewer at the same revision gets the same bytes: they are
+    // serialized and fingerprinted once, not on every open of the CRM.
+    let body = stateBodies.get(view.key);
+    if (!body) {
+      body = etagBody({ data, meta: {}, errors: [] });
+      stateBodies.set(view.key, body);
+    }
+    return respondWithEtag(body, request.headers.get("if-none-match"));
   }
   return apiSuccess(data);
 }

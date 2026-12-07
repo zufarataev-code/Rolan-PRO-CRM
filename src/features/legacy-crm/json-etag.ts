@@ -12,12 +12,22 @@ import { NextResponse } from "next/server";
  * different roles, a role preview and directory changes can never share a copy.
  * Sign-in and role checks run before this; `private` keeps shared caches out.
  */
-export function jsonWithEtag(body: unknown, ifNoneMatch: string | null) {
+export type EtagBody = { text: string; etag: string };
+
+/** The bytes a viewer would receive and their fingerprint (kept per revision by the state route). */
+export function etagBody(body: unknown): EtagBody {
   const text = JSON.stringify(body);
-  const etag = `"${createHash("sha1").update(text).digest("base64url")}"`;
+  return { text, etag: `"${createHash("sha1").update(text).digest("base64url")}"` };
+}
+
+export function respondWithEtag({ text, etag }: EtagBody, ifNoneMatch: string | null) {
   const headers = { "Cache-Control": "private, no-cache", ETag: etag };
   if (ifNoneMatch && ifNoneMatch.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag)) {
     return new NextResponse(null, { status: 304, headers });
   }
   return new NextResponse(text, { headers: { ...headers, "Content-Type": "application/json" } });
+}
+
+export function jsonWithEtag(body: unknown, ifNoneMatch: string | null) {
+  return respondWithEtag(etagBody(body), ifNoneMatch);
 }

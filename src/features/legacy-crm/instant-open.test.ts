@@ -37,8 +37,10 @@ test("an unchanged workspace is answered «not modified» instead of the whole f
 });
 
 test("only the browser's own request may get «not modified»; server-side readers get the body", () => {
-  assert.match(stateRoute, /if \(request\.nextUrl\.pathname === "\/api\/v1\/legacy-crm\/state"\) \{\n\s*return jsonWithEtag\(\{ data, meta: \{\}, errors: \[\] \}, request\.headers\.get\("if-none-match"\)\);\n\s*\}\n\s*return apiSuccess\(data\);/);
-  assert.ok(stateRoute.indexOf("requireRequestSession(request, LEGACY_WORKSPACE_VIEW_ROLES)") < stateRoute.indexOf("jsonWithEtag("), "sign-in is checked first");
+  const browserOnly = stateRoute.slice(stateRoute.indexOf('if (request.nextUrl.pathname === "/api/v1/legacy-crm/state") {'));
+  assert.match(browserOnly, /^if \(request\.nextUrl\.pathname === "\/api\/v1\/legacy-crm\/state"\) \{[\s\S]*?return respondWithEtag\(body, request\.headers\.get\("if-none-match"\)\);\n\s*\}\n\s*return apiSuccess\(data\);/);
+  assert.match(browserOnly, /body = etagBody\(\{ data, meta: \{\}, errors: \[\] \}\);/);
+  assert.ok(stateRoute.indexOf("requireRequestSession(request, LEGACY_WORKSPACE_VIEW_ROLES)") < stateRoute.indexOf("respondWithEtag("), "sign-in is checked first");
   // The browser now revalidates its copy instead of skipping its cache.
   assert.doesNotMatch(html, /fetch\('\/api\/v1\/legacy-crm\/state', \{ cache: 'no-store' \}\)/);
   assert.equal(html.split("fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' })").length - 1, 4);
