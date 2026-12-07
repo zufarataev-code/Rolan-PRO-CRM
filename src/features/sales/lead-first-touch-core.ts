@@ -1,6 +1,6 @@
 export const LEAD_WELCOME_SMS_ACTION = "lead.welcome_sms";
 export const LEAD_SMS_REPLY_ACTION = "lead.sms_reply";
-export const COMPANY_PHONE_DISPLAY = "(424) 325-0512";
+export const COMPANY_PHONE_DISPLAY = "(424) 622-1735";
 const TIME_ZONE = "America/Los_Angeles";
 
 export type LeadFirstTouchChannel = "meta_lead_ads" | "facebook_messenger" | "website";
