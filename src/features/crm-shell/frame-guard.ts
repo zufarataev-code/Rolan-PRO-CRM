@@ -11,15 +11,21 @@
  * new interface, and after signing in there the frame went on to /crm: a whole
  * second CRM, menu and all, inside the first one.
  *
- * Every page of the Next.js app (sign-in, password pages, /crm and the rest) is
- * a whole-window page; only /legacy-crm, which does not use this layout, lives
- * in a frame. So a page of this app that finds itself in a frame of the same
- * site takes the whole window instead. A frame on another site (a proposal shown
- * on the company website) cannot be read and is left alone.
+ * Only the pages that this chain lands on take the whole window: the sign-in and
+ * password pages and the shells that sign-in leads to (/crm, /manager). Pages
+ * the CRM shows in a frame on purpose stay in their frame: the proposal preview
+ * in the proposal wizard (/proposal/...), and «Сотрудники», «Счета и карты» and
+ * the calculator (/legacy-crm/team|bank|calculator?embed=1). Anything opened
+ * with embed=1 stays too. A frame on another site (a proposal shown on the
+ * company website) cannot be read and is left alone.
  */
+export const WHOLE_WINDOW_PATH = /^\/(login|forgot-password|change-password|crm|manager)(\/|$)/;
+
 export const FRAME_GUARD_SCRIPT = `(() => {
   try {
     if (window.top === window.self) return;
+    if (!${WHOLE_WINDOW_PATH}.test(window.location.pathname)) return;
+    if (/[?&]embed=1(&|$)/.test(window.location.search)) return;
     const top = window.top;
     if (!top || top.location.origin !== window.location.origin) return;
     document.documentElement.style.visibility = 'hidden';
