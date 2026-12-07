@@ -3880,6 +3880,96 @@ async function assistantKeyRevoke() {
   loadAssistantKey(true);
 }
 
+// ---------- ШЛЮЗ ДЛЯ CLAUDE И CHATGPT (Owner, 2026-12-07) ----------
+// «Давай так сделаем, чтобы тебе CRM была доступна… ты просто даёшь ему
+// информацию, и он загружает». Each assistant gets its own connector address
+// (MCP) with its own key. Reading is always on; writing (only: add companies to
+// the cold-call base) is a separate switch. The key is shown once, never stored
+// in the browser, and can be switched off here.
+function aiGatewayAssistants() {
+  return [
+    { id: 'claude', title: 'Claude', where: 'claude.ai → Настройки → Коннекторы → «Добавить свой коннектор»' },
+    { id: 'chatgpt', title: 'ChatGPT', where: 'ChatGPT → Настройки → Приложения и коннекторы → «Создать» (режим разработчика)' },
+  ];
+}
+async function loadAiGatewayKeys(force = false) {
+  if (currentUser()?.role !== 'owner') return;
+  const s = state.aiGateway || {};
+  if (s.loading || (!force && s.loadedAt)) return;
+  state.aiGateway = { ...s, loading: true };
+  const results = await Promise.all(aiGatewayAssistants().map(async a => {
+    const response = await fetch(`/api/v1/settings/integration-keys?integration=${a.id}`, { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+    const payload = response?.ok ? await response.json().catch(() => null) : null;
+    return [a.id, { key: payload?.data || null, error: response?.ok ? '' : `Сервер ответил ${response?.status || 'нет ответа'}` }];
+  }));
+  state.aiGateway = { ...Object.fromEntries(results), loadedAt: Date.now(), loading: false };
+  render();
+}
+function aiGatewayPanelHtml() {
+  if (currentUser()?.role !== 'owner') return '';
+  const g = state.aiGateway;
+  if (!g || (!g.loadedAt && !g.loading)) setTimeout(() => loadAiGatewayKeys(), 0);
+  const rows = aiGatewayAssistants().map(a => {
+    const entry = g?.[a.id] || {};
+    const key = entry.key;
+    const used = key?.last_used_at ? ` · обращался ${academyEsc(new Date(key.last_used_at).toLocaleString('ru-RU'))}` : ' · ещё не обращался';
+    const actorWarning = key?.active && key.service_actor_ready === false
+      ? '<p class="text-xs text-red-700 mt-1">Служебный пользователь шлюза не найден: коннектор ответит ошибкой, пока его не создаст установка обновления.</p>' : '';
+    return `<div class="flex flex-wrap items-start justify-between gap-3 py-2 border-t first:border-t-0 border-slate-200">
+      <div>
+        <div class="font-semibold text-sm">${a.title}</div>
+        <p class="text-xs text-gray-600">${key?.active ? `Подключён (${academyEsc(key.key_prefix || '')}…)${used}. ${key.allow_writes ? '<b>Может добавлять компании в холодную базу.</b>' : 'Только чтение.'}` : 'Не подключён.'}</p>
+        ${entry.error ? `<p class="text-xs text-red-700 mt-1">${academyEsc(entry.error)}</p>` : ''}${actorWarning}
+      </div>
+      <div class="flex gap-2 flex-wrap items-center">
+        ${key?.active ? `<label class="text-xs flex items-center gap-1"><input type="checkbox" ${key.allow_writes ? 'checked' : ''} onchange="aiGatewaySetWrites('${a.id}', this.checked)"> Разрешить запись</label>` : ''}
+        <button class="btn-primary text-sm" onclick="aiGatewayCreate('${a.id}')">${key?.active ? 'Новый адрес' : 'Подключить'}</button>
+        ${key?.active ? `<button class="btn-ghost text-sm text-red-600" onclick="aiGatewayRevoke('${a.id}')">Отключить</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="p-4 border border-slate-200 bg-white" data-ai-gateway>
+    <div class="font-semibold text-sm mb-1">🧠 Шлюз для Claude и ChatGPT</div>
+    <p class="text-xs text-gray-600 mb-2">Ассистент видит проекты, клиентов, заявки с сайта и холодную базу. Запись — только добавление компаний в холодную базу, без дублей, и только если вы её разрешили. Удалять, платить, писать клиентам, менять цены и зарплаты шлюз не может. Каждое обращение записывается в журнал.</p>
+    ${rows}
+  </div>`;
+}
+async function aiGatewayCreate(integration) {
+  if (currentUser()?.role !== 'owner') return;
+  const assistant = aiGatewayAssistants().find(a => a.id === integration);
+  if (!assistant) return;
+  const current = state.aiGateway?.[integration]?.key;
+  if (current?.active && !confirm(`Создать новый адрес для ${assistant.title}? Старый сразу перестанет работать.`)) return;
+  const allowWrites = current?.active ? Boolean(current.allow_writes) : confirm(`Разрешить ${assistant.title} добавлять компании в холодную базу?\n\nОК — чтение и добавление компаний.\nОтмена — только чтение (можно включить позже).`);
+  try {
+    const response = await fetch('/api/v1/settings/integration-keys', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ integration, allow_writes: allowWrites }) });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.data?.key) throw new Error(payload?.errors?.[0]?.message || `Сервер ответил ${response.status}`);
+    const url = `${location.origin}/api/mcp/${payload.data.key}`;
+    state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:42rem">
+      <h3 class="font-semibold text-lg mb-1">Адрес коннектора для ${assistant.title}</h3>
+      <p class="text-sm text-gray-600 mb-3">Показан один раз. Адрес — это и есть ключ: не пересылайте его и не вставляйте в чаты. Вставьте его в ${academyEsc(assistant.where)}, поле «URL», без авторизации (OAuth не нужен).</p>
+      <textarea id="ai-gateway-url" readonly style="width:100%;height:5rem;font-family:monospace;font-size:13px">${academyEsc(url)}</textarea>
+      <div class="flex gap-2 mt-3 justify-end"><button class="btn-primary" onclick="navigator.clipboard.writeText(document.getElementById('ai-gateway-url').value); this.textContent='Скопировано'">Скопировать адрес</button><button class="btn-ghost" onclick="closeModal()">Готово</button></div>
+    </div></div>`;
+    loadAiGatewayKeys(true);
+  } catch (error) {
+    alert('Не удалось подключить: ' + (error?.message || error));
+  }
+}
+async function aiGatewaySetWrites(integration, allowWrites) {
+  if (currentUser()?.role !== 'owner') return;
+  const response = await fetch('/api/v1/settings/integration-keys', { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ integration, allow_writes: allowWrites }) }).catch(() => null);
+  if (!response?.ok) alert('Не удалось сохранить: сервер ответил ' + (response?.status || 'нет ответа'));
+  loadAiGatewayKeys(true);
+}
+async function aiGatewayRevoke(integration) {
+  const assistant = aiGatewayAssistants().find(a => a.id === integration);
+  if (currentUser()?.role !== 'owner' || !assistant || !confirm(`Отключить ${assistant.title}? Он сразу потеряет доступ к CRM.`)) return;
+  await fetch(`/api/v1/settings/integration-keys?integration=${integration}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
+  loadAiGatewayKeys(true);
+}
+
 // ---------- GOOGLE ADS: КОНВЕРСИИ ИЗ CRM (Owner, 2026-10-25, спецификация) ----------
 // «Вот что нужно делать» (Google Ads CRM integration spec): qualified leads and
 // sales with their value go from the CRM to Google Ads through Data Manager

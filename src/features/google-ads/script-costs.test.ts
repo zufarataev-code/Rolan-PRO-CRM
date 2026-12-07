@@ -41,7 +41,7 @@ test('the endpoint is public but needs the key; key management and spend are own
   const route = readFileSync('app/api/public/google-ads/costs/route.ts', 'utf8');
   assert.match(route, /verifyIntegrationKey\("google_ads", key\)/);
   const keys = readFileSync('app/api/v1/settings/integration-keys/route.ts', 'utf8');
-  assert.equal((keys.match(/requireRequestSession\(request, \[ROLE_CODES\.OWNER\]\)/g) || []).length, 3);
+  assert.equal((keys.match(/requireRequestSession\(request, \[ROLE_CODES\.OWNER\]\)/g) || []).length, 4);
   const service = readFileSync('src/features/integrations/api-keys.ts', 'utf8');
   assert.match(service, /key_hash: hashIntegrationKey\(key\)/);
   assert.doesNotMatch(service, /key: key,|plaintext/);
