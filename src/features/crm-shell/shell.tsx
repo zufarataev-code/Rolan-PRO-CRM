@@ -13,6 +13,7 @@ import { crmNavActive, crmNavFor, crmSectionSrc, type CrmNavItem } from "@/featu
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { PushToggle } from "@/features/crm-shell/push-toggle";
+import { UnreadBell } from "@/features/crm-shell/unread-bell";
 
 type Role = "owner" | "manager";
 
@@ -160,6 +161,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           <Link href="/crm" aria-label="На главную">
             <Logo />
           </Link>
+          <UnreadBell className="ml-auto" />
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-4">
           <NavGroups role={role} pathname={pathname} />
@@ -185,6 +187,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           <Logo />
         </Link>
         <span className="text-muted-foreground ml-auto truncate text-xs">{userName}</span>
+        <UnreadBell />
       </header>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
