@@ -14,6 +14,7 @@ import { enforceProjectArchive, legacyProjectsIncludingArchive } from "@/feature
 import { applyEmployeeDirectory, loadDirectoryMembers } from "@/features/team/directory";
 import {
   createFieldWorkspace,
+  fieldActSignatureResults,
   hasFieldWorkspaceRole,
   isPrivilegedLegacyWorkspaceRole,
   mergeFieldWorkspace,
@@ -25,8 +26,9 @@ import {
 import { prepareServiceSolutions, serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
-import { prepareServiceScopeApprovals } from "@/features/legacy-crm/service-scope-approvals";
+import { prepareServiceScopeApprovals, protectServiceApprovedAmounts, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
 import { findRefusedProject, refusalNamingProject } from "@/features/legacy-crm/refused-project";
+import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy-crm/project-edit-requests";
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
 import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
@@ -173,6 +175,12 @@ export async function PUT(request: NextRequest) {
     });
   }
 
+  // P0 review #2: the field employee's cards are resolved by the server directory, as GET does
+  // (a shared legacy id in the session is not the employee's own card). Read-only here. The
+  // same ids decide the act signature, project access in the merge and the result visibility.
+  const actSignerLegacyIds = isPrivileged ? [] : (
+    (await loadDirectoryMembers((currentWorkspace.payload as { users?: unknown }).users ?? [], { persist: false }))
+      .find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds ?? auth.session.user.legacy_user_ids);
   const mergedPayload = isPrivileged
     ? enforceProjectArchive(
         currentWorkspace.payload as Record<string, unknown>,
@@ -184,15 +192,22 @@ export async function PUT(request: NextRequest) {
           currentWorkspace.payload as Record<string, unknown>,
           body.payload,
           auth.session.roles,
-          auth.session.user.legacy_user_ids,
+          actSignerLegacyIds,
+          { actSignerLegacyIds },
         ),
       );
+  // A browser's signing attempt is a request, never stored data.
+  for (const order of ((mergedPayload as Record<string, any>).orders || []) as Record<string, any>[]) {
+    if (order && typeof order === "object" && "actSignatureAttempt" in order) delete order.actSignatureAttempt;
+  }
   // A browser can edit phone, photo or pay settings on a card, but never the
   // employee's name, email, role or access — those are re-applied from PostgreSQL.
   const nextPayload = applyEmployeeDirectory(
     mergedPayload as Record<string, unknown>,
     await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []),
   ) as typeof mergedPayload;
+  // P0 review #8: one waiting owner request per project and manager.
+  dedupePendingEditRequests(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
 
   // Owner, 2026-11-27: «пока тестируем — сними все ограничения». Only the owner turns
   // the testing mode on or off; while it is on (as saved before this request), a save is
@@ -232,9 +247,14 @@ export async function PUT(request: NextRequest) {
       project ? { refused_project_id: project.id, refused_project_number: project.number } : {});
   };
 
+  const service_approval_refusals: ScopeApprovalRefusal[] = [];
   const scopeError = prepareServiceScopeApprovals(currentWorkspace.payload as Record<string, unknown>,nextPayload as Record<string, unknown>,
-    isOwner, managerLegacyIds, sessionUserId);
+    isOwner, managerLegacyIds, sessionUserId, service_approval_refusals);
   if (rule(scopeError)) return refuseSave("invalid_service_approval", scopeError as string);
+  // P0 round 8: the frozen approved amounts keep the server's value unless the owner or the
+  // responsible manager records an approval or a confirmed calculation (not a business rule:
+  // applied in the testing mode too).
+  protectServiceApprovedAmounts(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner, managerLegacyIds);
   const stageError = prepareProductionStages(currentWorkspace.payload as Record<string, unknown>,
     nextPayload as Record<string, unknown>, isOwner, managerLegacyIds, !isPrivileged, sessionUserId);
   if (rule(stageError)) return refuseSave("invalid_production_stage", stageError as string);
@@ -311,10 +331,25 @@ export async function PUT(request: NextRequest) {
   });
 
   const stagePayload = serviceSolutionsForViewer(isPrivileged ? nextPayload as Record<string, any>
-    : createFieldWorkspace(nextPayload as Record<string, unknown>, auth.session.roles, auth.session.user.legacy_user_ids) as Record<string, any>,
+    : createFieldWorkspace(nextPayload as Record<string, unknown>, auth.session.roles, actSignerLegacyIds) as Record<string, any>,
     auth.session.roles.includes(ROLE_CODES.OWNER)) as Record<string, any>;
-  return apiSuccess({ ...workspace, production_stage_updates: (stagePayload.orders || [])
-    .filter((order: Record<string, any>) => Array.isArray(order.serviceScopeApprovals) || Array.isArray(order.productionStages))
-    .map((order: Record<string, any>) => ({ id: order.id, productionStages: order.productionStages || [], serviceScopeApprovals: order.serviceScopeApprovals, status: order.status, installationDoneAt: order.installationDoneAt, serviceProgress: order.serviceProgress, serviceSchedules: order.serviceSchedules, installerIds: order.installerIds, installationAt: order.installationAt, servicesClosedNotice: order.servicesClosedNotice, timeline: order.timeline,
+  // P0, 2026-12-06 (review #1): each field signing attempt gets the server's explicit answer
+  // for that project and attempt id (accepted, or refused with a reason). The saved act is
+  // returned only for a project this employee still sees.
+  const act_signature_results = isPrivileged ? [] : fieldActSignatureResults(body.payload,
+    nextPayload as Record<string, unknown>,
+    new Set(((stagePayload.orders || []) as Record<string, any>[]).map((order) => String(order?.id ?? ""))));
+  const actSignatureAttempts = new Set(act_signature_results.filter((result) => result.accepted || result.reason === "already_signed").map((result) => result.id));
+  // P0 review #8 (round 5): the stored edit requests (owner and manager only — field roles do
+  // not make them), so the browser confirms a request from the server's answer.
+  const edit_request_updates = isPrivileged
+    ? editRequestUpdates(body.payload as Record<string, unknown>, nextPayload as Record<string, unknown>)
+    : [];
+  return apiSuccess({ ...workspace, act_signature_results, service_approval_refusals, edit_request_updates, production_stage_updates: (stagePayload.orders || [])
+    .filter((order: Record<string, any>) => Array.isArray(order.serviceScopeApprovals) || Array.isArray(order.productionStages) || actSignatureAttempts.has(String(order.id)))
+    .map((order: Record<string, any>) => ({ id: order.id,
+      productionStages: order.productionStages || (Array.isArray(order.serviceScopeApprovals) ? [] : undefined), serviceScopeApprovals: order.serviceScopeApprovals,
+      // Round 10 (Codex review 9, blocker 5): the amounts the server stored beside the approvals.
+      ...(isPrivileged ? { serviceApprovedAmounts: order.serviceApprovedAmounts ?? null } : {}), status: order.status, installationDoneAt: order.installationDoneAt, serviceProgress: order.serviceProgress, serviceSchedules: order.serviceSchedules, installerIds: order.installerIds, installationAt: order.installationAt, servicesClosedNotice: order.servicesClosedNotice, timeline: order.timeline,
       stageExpenses: (order.extraExpenses || []).filter((expense: Record<string, any>) => expense.stageDerived === true) })) });
 }

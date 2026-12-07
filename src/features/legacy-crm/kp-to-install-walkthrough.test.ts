@@ -52,5 +52,6 @@ test('the cashier hides options without a price; the estimate opens the KP windo
 
 test('a paid deposit thanks the client instead of asking again; a missed server mark is retried', () => {
   assert.match(payUi, /Deposit received: /);
-  assert.match(fn(stages, 'premiumApplyServerProposalState'), /if \(o\.depositReceived && dep\?\.deposit_id && dep\.status !== 'paid' && typeof syncServerDepositPaid === 'function'\)/);
+  // P0, 2026-12-06: retried only once the server has the KP approved or signed (no repeated 409).
+  assert.match(fn(stages, 'premiumApplyServerProposalState'), /if \(serverAccepted && o\.depositReceived && dep\?\.deposit_id && dep\.status !== 'paid' && typeof syncServerDepositPaid === 'function'\)/);
 });

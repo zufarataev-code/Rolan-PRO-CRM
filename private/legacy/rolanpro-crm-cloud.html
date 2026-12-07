@@ -9000,6 +9000,8 @@ let cloudSaveQueued = false;
 let cloudRetryTimer = null;
 let cloudRetryAttempt = 0;
 let cloudBaseSnapshot = null;
+// P0 review #8 (round 5): orderId → editRequests from the last confirmed save's server answer.
+let cloudServerEditRequests = null;
 let cloudAllowedLegacyIds = [];
 let cloudCurrentUser = null;
 let canonicalConsultations = [];
@@ -18824,6 +18826,10 @@ function invalidateProjectEstimate(o, reason = '') {
   if (o.projectEstimateApprovedAt) {
     o.projectEstimateApprovedAt = null;
     o.projectEstimateApprovedBy = null;
+    // Round 10 (Codex review 9, blocker 3): the last confirmed calculation is kept aside — the
+    // only line of an older project deleted and not yet confirmed with the client keeps its
+    // price from it (projectLegacyRemovedAmount), not $0.
+    if (Array.isArray(o.projectEstimateSnapshot?.lines)) o.projectEstimateLastSnapshot = o.projectEstimateSnapshot;
     o.projectEstimateSnapshot = null;
     o.projectEstimateFingerprint = null;
     o.timeline = o.timeline || [];
@@ -18936,12 +18942,28 @@ function companyDepositLabel() {
 function orderExpectedDeposit(o) {
   // The KP tells the client what to pay at signing; the CRM asks for the same sum
   // (Owner's user test, 2026-10-23: KP $90 at signing, CRM asked for $270).
-  let fromProposal = 0;
+  let fromProposal = 0, proposalTotal = 0, prop = null, calc = null;
   try {
-    const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
-    if (prop && typeof premiumProposalCalc === 'function') fromProposal = Number(premiumProposalCalc(prop)?.paymentDue) || 0;
-  } catch (_) { fromProposal = 0; }
-  const advance = fromProposal > 0 ? Math.round(fromProposal * 100) / 100 : companyDepositFor(orderRevenue(o));
+    prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+    if (prop && typeof premiumProposalCalc === 'function') { calc = premiumProposalCalc(prop); fromProposal = Number(calc?.paymentDue) || 0; proposalTotal = Number(calc?.total) || 0; }
+  } catch (_) { fromProposal = 0; proposalTotal = 0; calc = null; }
+  // P0 round 9 (Codex review 8, blocker 4): the KP is rebuilt from the card's current prices. While
+  // a changed volume or price waits (approved $300, new calculation $400), the project's money is
+  // the approved amount.
+  // Round 10 (Codex review 9, blocker 4): the KP's own payment rule is applied to the approved
+  // amount (approved $15 000 → the capped $1 000), not its share of the new total ($750); the
+  // deposit changes only after the client's approval.
+  const revenue = orderRevenue(o);
+  const waiting = typeof projectScopeApprovalsGateMoney === 'function' && projectScopeApprovalsGateMoney(o)
+    && ((typeof projectScopePendingLines === 'function' && projectScopePendingLines(o).length > 0)
+      || (typeof projectScopeNewTotal === 'function' && Math.abs(projectScopeNewTotal(o) - revenue) >= 0.01));
+  if (waiting && fromProposal > 0) {
+    if (calc && prop?.selections && typeof premiumPaymentDue === 'function' && typeof premiumDepositFor === 'function') {
+      const paid = Number(calc.currentPaid) || 0;
+      fromProposal = Number(premiumPaymentDue(prop, { ...calc, total: revenue, deposit50: premiumDepositFor(o, revenue), balanceDue: Math.max(0, revenue - paid) })) || 0;
+    } else fromProposal = proposalTotal > 0 ? revenue * Math.min(1, fromProposal / proposalTotal) : 0;
+  }
+  const advance = fromProposal > 0 ? Math.round(fromProposal * 100) / 100 : companyDepositFor(revenue);
   return Math.min(advance, orderAmountDue(o));
 }
 // Statuses that say «the money is in» (Owner's user test, 2026-10-23: one
@@ -19070,13 +19092,92 @@ function paymentCoversDeposit(o, amount) {
   return before <= 0.01 && (Number(amount) || 0) + 0.01 >= Math.min(kp > 0 ? kp : deposit, orderRevenue(o));
 }
 /** The client page stops asking for the deposit once the CRM has it. */
+// P0, 2026-12-06: the payment stays in the CRM journal whatever the server says; the KP
+// deposit is shown paid only when the server confirms this same deposit. A refusal (409
+// proposal_not_approved, another error, no connection) is written to o.kpDepositSync and
+// shown in the card — it never calls /approve by itself.
+const kpDepositSyncInFlight = new Map();
+// canonicalProposalId → the running POST /approve (premiumApproveCanonicalProposal).
+const premiumApproveInFlight = new Map();
 async function syncServerDepositPaid(o) {
   const depositId = o?.kpOnline?.depositId;
-  if (!depositId || o.kpOnline.depositStatus === 'paid' || typeof fetch !== 'function') return;
-  try {
-    const response = await fetch(`/api/v1/deposits/${encodeURIComponent(depositId)}/pay`, { method: 'POST', credentials: 'include' });
-    if (response.ok) { o.kpOnline.depositStatus = 'paid'; save(); }
-  } catch (_) { /* the CRM keeps its own record; the next sync retries */ }
+  if (!depositId || o.kpOnline.depositStatus === 'paid' || typeof fetch !== 'function') return null;
+  // P0 review #4: only the deposit the server linked to the project's current KP version is
+  // sent (kpOnline.proposalId comes from the GET of that version). A record without the
+  // link (older data, historical input) keeps its previous path.
+  const current = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+  if (o.kpOnline.proposalId && current?.canonicalProposalId && o.kpOnline.proposalId !== current.canonicalProposalId) return { ok: false, code: 'proposal_superseded' };
+  if (kpDepositSyncInFlight.has(depositId)) return kpDepositSyncInFlight.get(depositId);
+  // P0 review #4 (round 4): a sync or a reload may replace the project object while a request
+  // is running, so after every await the project is looked up again by its id in the live
+  // state; the checks and the writes go to that object, never to the one captured at the call.
+  const orderId = o.id;
+  const liveOrder = () => (typeof getOrder === 'function' ? getOrder(orderId) : o) || null;
+  // P0 review #4 (round 5): a late answer for an older deposit must not overwrite the state of
+  // the project's current deposit. A refusal is written only while the live project still waits
+  // for this same deposit (same id, not paid) — for a /pay refusal also on the same KP version.
+  const pinnedProposalId = o.kpOnline.proposalId || '';
+  const pinnedCanonicalId = current?.canonicalProposalId || '';
+  const waitsForThisDeposit = (live) => !!live && live.kpOnline?.depositId === depositId && live.kpOnline.depositStatus !== 'paid';
+  const sameDepositAndVersion = (live) => {
+    if (!waitsForThisDeposit(live) || (live.kpOnline.proposalId || '') !== pinnedProposalId) return false;
+    if (!pinnedCanonicalId || typeof getPremiumProposalByOrder !== 'function') return true;
+    return getPremiumProposalByOrder(orderId)?.canonicalProposalId === pinnedCanonicalId;
+  };
+  const run = (async () => {
+    // A «КП принято» sent a moment ago is answered first: /approve, then /pay.
+    const prop = current;
+    const approving = prop?.canonicalProposalId ? premiumApproveInFlight.get(prop.canonicalProposalId) : null;
+    if (approving) {
+      const approval = await approving;
+      const live = liveOrder();
+      if (!approval?.ok) {
+        if (waitsForThisDeposit(live)) live.kpDepositSync = { status: 'failed', depositId, code: 'proposal_not_approved', message: 'Сервер не подтвердил согласие по КП', at: new Date().toISOString() };
+        save();
+        if (typeof cloudStatus === 'function') cloudStatus('Поступление записано, но аванс в КП ещё не подтверждён', 'red');
+        if (typeof render === 'function') render();
+        return { ok: false, code: 'proposal_not_approved' };
+      }
+      // P0 review #4 (round 3): while /approve was running the project may have got a newer
+      // KP version or another deposit. Nothing is paid then; the card shows why.
+      const now = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(orderId) : null;
+      if (!live || now?.canonicalProposalId !== prop.canonicalProposalId || live.kpOnline?.depositId !== depositId
+        || live.kpOnline?.depositStatus === 'paid'
+        || (live.kpOnline?.proposalId && live.kpOnline.proposalId !== prop.canonicalProposalId)) {
+        if (live?.kpOnline?.depositId === depositId && live.kpOnline.depositStatus === 'paid') return { ok: true };
+        if (waitsForThisDeposit(live)) live.kpDepositSync = { status: 'failed', depositId, code: 'proposal_superseded', message: 'Это не текущая версия КП: у проекта есть более новое КП. Откройте актуальную версию.', at: new Date().toISOString() };
+        save();
+        if (typeof cloudStatus === 'function') cloudStatus('Версия КП изменилась: аванс по старому КП не отправлен', 'red');
+        if (typeof render === 'function') render();
+        return { ok: false, code: 'proposal_superseded' };
+      }
+    }
+    let result;
+    try {
+      const response = await fetch(`/api/v1/deposits/${encodeURIComponent(depositId)}/pay`, { method: 'POST', credentials: 'include' });
+      const payload = await response.json().catch(() => null);
+      const deposit = payload?.data?.deposit;
+      if (response.ok && deposit?.deposit_id === depositId && deposit?.status === 'paid') {
+        result = { ok: true };
+      } else {
+        result = { ok: false, code: payload?.errors?.[0]?.code || `http_${response.status}`, message: payload?.errors?.[0]?.message || '' };
+      }
+    } catch (error) {
+      result = { ok: false, code: 'network', message: String(error?.message || '') };
+    }
+    const target = liveOrder();
+    if (result.ok) {
+      if (target?.kpOnline?.depositId === depositId) { target.kpOnline.depositStatus = 'paid'; delete target.kpDepositSync; }
+    } else if (sameDepositAndVersion(target)) {
+      target.kpDepositSync = { status: 'failed', depositId, code: result.code, message: result.message || '', at: new Date().toISOString() };
+      if (typeof cloudStatus === 'function') cloudStatus('Поступление записано, но аванс в КП ещё не подтверждён', 'red');
+    }
+    save();
+    if (typeof render === 'function') render();
+    return result;
+  })();
+  kpDepositSyncInFlight.set(depositId, run);
+  try { return await run; } finally { kpDepositSyncInFlight.delete(depositId); }
 }
 /*
  * «Приход из банка» (Owner, 2026-12-04: «интегрированы карты бизнес-счет. Это Бима и Chase Bank…
@@ -19735,6 +19836,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   if (!opts?.system && typeof projectEditBlocked === 'function' && projectEditBlocked(orderId)) return false; // Owner, 2026-11-22: closed project needs the owner's approval.
   const o = getOrder(orderId);
   if (!o) return false;
+  const statusBefore = o.status;
   if (o?.quickEntryDraft === true && o?.quickProjectImportedCompleted !== true) {
     alert('Это черновик переноса старого проекта. Сначала завершите его в разделе «Выполненные проекты».');
     openQuickProjectEntry(o.id);
@@ -19796,7 +19898,10 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   o.status = newStatus;
   if (entersInstallation) refreshManualFilmNeededBy(o);
   // «КП принято» from the card: the latest open proposal says so too (Owner's user test, 2026-10-23).
-  if (newStatus === 'proposal_accepted') premiumMarkLatestProposalAccepted(o);
+  // The client's online signature (premiumApplyServerProposalState) is not sent to /approve again.
+  if (newStatus === 'proposal_accepted') premiumMarkLatestProposalAccepted(o, { signedOnline: opts.proposalSignedOnline === true });
+  // P0 round 7: the server approves every service's volume at «КП принято»; the amounts are frozen beside it.
+  if (newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(o, opts.signedProposalItems || null);
   o.timeline = o.timeline || [];
   o.timeline.push({ at: new Date().toISOString(), key: newStatus, by: by || state.currentUserId });
   // milestone fields
@@ -20414,6 +20519,8 @@ function installerOrderPrimaryAction(o) {
   if (o.status === 'installation_accepted') return { icon: '🚗', title: 'Выехал на объект', sub: 'Зафиксировать начало поездки.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_en_route')` };
   if (o.status === 'installation_en_route') return { icon: '▶', title: 'Начать монтаж', sub: 'Перед началом заполните приёмку и сделайте фото.', variant: 'primary', onclick: `changeStatus('${o.id}','installation_in_progress')` };
   if (o.status === 'installation_in_progress') return { icon: '✓', title: 'Отметить мои услуги выполненными', sub: 'Сначала фото после работы. Можно отмечать и по одной услуге — ниже, в «Мои услуги».', variant: 'success', onclick: `projectMarkMyServicesDone('${o.id}')` };
+  // P0 review #1: a signature the server has not confirmed yet is sent again, not signed again.
+  if (o.status === 'installation_done' && o.actSignatureAttempt && !o.actSignature) return { icon: '⏳', title: 'Отправить подпись ещё раз', sub: 'Подпись клиента записана на устройстве, сервер её ещё не подтвердил.', variant: 'primary', onclick: `sendFieldActSignature('${o.id}')` };
   if (o.status === 'installation_done') return { icon: '✍️', title: 'Подпись клиента под актом', sub: 'Дайте клиенту телефон: он проверит работы и распишется пальцем на экране.', variant: 'primary', onclick: `openActSignature('${o.id}')` };
   return { icon: '🧰', title: 'Открыть ТЗ-лист', sub: 'Схема, размеры, материалы и лист раскроя.', variant: 'soft', onclick: `openTechnicalSheet('${o.id}')` };
 }
@@ -30919,7 +31026,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
   return `<section class="project-command-hero">
     <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)} · ${academyEsc(T(o.status))}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client')">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${academyEsc(address)} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div><div class="project-command-hero-actions">${renderOrderActionCard(primary)}</div></div>
-    <div class="project-command-facts">${money ? `<div class="project-command-fact"><span>Сумма</span><strong>${fmtMoney(orderRevenue(o))}</strong></div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoney(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>Остаток</span><strong>${fmtMoney(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div><div class="project-command-fact"><span>Статус</span><strong>${academyEsc(T(o.status))}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
+    <div class="project-command-facts">${money ? `<div class="project-command-fact"><span>Сумма</span><strong>${fmtMoney(orderRevenue(o))}</strong>${typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : ''}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoney(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>Остаток</span><strong>${fmtMoney(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div><div class="project-command-fact"><span>Статус</span><strong>${academyEsc(T(o.status))}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
 }
@@ -31347,6 +31454,8 @@ async function saveQuickProjectFilm(oid, lineId, category) {
   if (length <= 0 || costTotal <= 0) return fail('Укажите длину и закупочную стоимость рулона.');
   const duplicate = (db.settings.catalog || []).some(item => item.category === category && String(item.brand || '').toLowerCase() === brand.toLowerCase() && String(item.productName || '').toLowerCase() === productName.toLowerCase() && String(item.modelCode || '').toLowerCase() === modelCode.toLowerCase());
   if (duplicate) return fail('Такая плёнка уже есть в каталоге. Выберите её из списка.');
+  // Round 10 (Codex review 9, blocker 6): the server stores a film only from the owner.
+  if (currentUser()?.role !== 'owner') return fail(CATALOG_FILM_OWNER_ONLY);
   const lotNumber = document.getElementById('qf-lot')?.value.trim() || '';
   const widthMm = Number(document.getElementById('qf-width')?.value) || 1524;
   const retailPerSqft = Math.max(0, Number(document.getElementById('qf-retail')?.value) || 0);
@@ -31372,6 +31481,8 @@ async function saveQuickProjectFilm(oid, lineId, category) {
 }
 
 // ---------- ПЛЁНКА, ВПИСАННАЯ ВРУЧНУЮ (Owner, 2026-10-01) ----------
+// Round 10 (Codex review 9, blocker 6): films are added to the catalog by the owner only.
+const CATALOG_FILM_OWNER_ONLY = 'Новую плёнку в каталог добавляет владелец. Выберите плёнку из каталога или попросите владельца добавить её.';
 // The manager writes in a film that is not in the warehouse list. It is fixed
 // in the project (a catalog film «ожидает закупки» on this line) and a draft
 // purchase request for this project is created at once. Receiving the roll
@@ -31539,6 +31650,7 @@ function saveManualProjectFilm(oid, lineId) {
     if (filmType && !catalog.filmCategory) catalog.filmCategory = filmType;
     if (vendorId && !catalog.vendorId) catalog.vendorId = vendorId;
   }
+  if (!catalog && currentUser()?.role !== 'owner') return fail(CATALOG_FILM_OWNER_ONLY); // Round 10: owner only
   if (!catalog) {
     const now = new Date().toISOString();
     catalog = {
@@ -31732,6 +31844,8 @@ function approveProjectEstimateAndOpenProposal(oid) {
   o.projectEstimateUpdatedAt = approvedAt;
   o.projectEstimateSnapshot = projectEstimateApprovalSnapshot(o, approvedAt, canSeeInternalEconomics);
   o.projectEstimateFingerprint = projectEstimatePriceFingerprint(o);
+  // P0 round 8: the confirmed prices become the approved amounts of the volumes the client approved.
+  if (typeof projectRefreezeConfirmedAmounts === 'function') projectRefreezeConfirmedAmounts(o);
   o.timeline = o.timeline || [];
   o.timeline.push({ at: approvedAt, key: 'project_estimate_approved', by: state.currentUserId, note: canSeeInternalEconomics ? `Расчёт подтверждён: ${fmtMoney(orderRevenue(o))}, маржа ${marginPct.toFixed(1)}%` : `Расчёт подтверждён: ${fmtMoney(orderRevenue(o))}` });
   save();
@@ -32114,7 +32228,7 @@ function renderProjectEstimateWorkspace(o) {
   ];
   return `
     <div class="project-estimate-summary">
-      <div class="project-estimate-kpi"><span>Цена клиенту</span><strong class="text-emerald-700">${fmtMoney(orderRevenue(o))}</strong></div>
+      <div class="project-estimate-kpi"><span>Цена клиенту</span><strong class="text-emerald-700">${fmtMoney(orderRevenue(o))}</strong>${typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : ''}</div>
       <div class="project-estimate-kpi"><span>Общий объём</span><strong>${totalScopeArea.toFixed(2)} sqft</strong><small>${measuredArea.toFixed(2)} подробно · ${quickArea.toFixed(2)} быстро</small></div>
       <div class="project-estimate-kpi"><span>Услуги</span><strong>${projectLines(o).filter(line => line.kind !== 'included').length}</strong></div>
       ${canSeeInternalEconomics ? `<div class="project-estimate-kpi"><span>Себестоимость</span><strong class="text-red-600">${fmtMoney(pss.total)}</strong></div><div class="project-estimate-kpi"><span>Валовая прибыль / маржа</span><strong class="${margin >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(margin)} · ${marginPct.toFixed(1)}%</strong></div>` : ''}
@@ -34731,6 +34845,7 @@ async function saveManagerFilmReceipt(oid, rid, serviceCategory) {
   if (length <= 0 || costTotal <= 0) return fail('Укажите длину и закупочную стоимость рулона.');
   const duplicate = (db.settings.catalog || []).find(item => item.category === serviceCategory && String(item.brand || '').toLowerCase() === brand.toLowerCase() && String(catalogFilmName(item)).toLowerCase() === productName.toLowerCase() && String(catalogFilmModel(item)).toLowerCase() === modelCode.toLowerCase());
   if (duplicate) return fail('Такая модель уже есть в каталоге. Сделайте приход рулона через склад.');
+  if (currentUser()?.role !== 'owner') return fail(CATALOG_FILM_OWNER_ONLY); // Round 10: owner only
   const lotNumber = document.getElementById('mrf-lot')?.value.trim() || '';
   const widthMm = Number(document.getElementById('mrf-width')?.value) || 1524;
   const retailPerSqft = Math.max(0, Number(document.getElementById('mrf-retail')?.value) || 0);
@@ -35010,6 +35125,10 @@ function openProjectProductionWorkspace(oid) {
   const o = getOrder(oid);
   if (!o || !orderUserCanManage(currentUser())) return;
   const blockingIssues = projectProductionReadiness(o, { requireReady: false });
+  // P0, 2026-12-06 (#3c/#3d): a changed volume waiting for the client is approved here first;
+  // «Подтвердить расчёт» appears only after that, with the recalculated total.
+  const scopePending = typeof projectScopePendingLines === 'function' ? projectScopePendingLines(o) : [];
+  const scopePendingHtml = scopePending.length ? `<div class="order-clean-note mt-3" data-production-scope-pending style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Ждёт подтверждения клиента:</b> ${typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : ''}${scopePending.map(line => `<div class="mt-2"><b>${academyEsc(line.name)}</b> · ${fmtMoney(Number(line.price) || 0)}${typeof projectScopePendingHtml === 'function' ? projectScopePendingHtml(o, line.key, 'production') : ''}</div>`).join('')}</div>` : '';
   const plan = calcFilmPlan(o);
   const usage = filmPlanUsageByCatalog(o, plan);
   const materialRows = Object.entries(usage).map(([catalogId, material]) => {
@@ -35034,7 +35153,8 @@ function openProjectProductionWorkspace(oid) {
           <div class="order-clean-note"><b>Этап перед монтажом.</b> Здесь проверяются принятое КП, аванс, точные размеры, раскрой и наличие материала.</div>
           ${materialRows ? `<div class="order-clean-list mt-3">${materialRows}</div>` : projectLines(o).length ? '' : '<div class="order-clean-note mt-3">Сначала внесите помещения, окна, размеры и материал.</div>'}
           ${projectLines(o).length ? `<div class="mt-3"><div class="text-xs font-black uppercase text-gray-500 mb-2">Услуги проекта</div><div class="space-y-2">${projectLineScopeRows(o)}</div></div>` : ''}
-          ${blockingIssues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не готово:</b> ${blockingIssues.map(academyEsc).join(', ')}.${!projectEstimateIsApproved(o) && projectProposalAccepted(o) ? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction('${o.id}')">Подтвердить расчёт ${fmtMoney(orderRevenue(o))}</button>` : ''}</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Проверка пройдена.</b> Можно подтвердить готовность производства.${Object.keys(usage).some(id => id !== '__no_catalog' && activeProjectFilmPurchaseRequest(o.id, id) && !filmPlanInventoryStatus(id, usage[id]).enough) ? ' Плёнка под заказ — дату монтажа ставьте после её поступления.' : ''}</div>`}
+          ${scopePendingHtml}
+          ${blockingIssues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не готово:</b> ${blockingIssues.map(academyEsc).join(', ')}.${!projectEstimateIsApproved(o) && projectProposalAccepted(o) && !scopePending.length ? ` <button type="button" class="btn-primary text-xs" onclick="projectReapproveEstimateFromProduction('${o.id}')">Подтвердить расчёт ${fmtMoney(orderRevenue(o))}</button>` : ''}</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Проверка пройдена.</b> Можно подтвердить готовность производства.${Object.keys(usage).some(id => id !== '__no_catalog' && activeProjectFilmPurchaseRequest(o.id, id) && !filmPlanInventoryStatus(id, usage[id]).enough) ? ' Плёнка под заказ — дату монтажа ставьте после её поступления.' : ''}</div>`}
           <div class="order-clean-actions mt-3">
             ${!o.clientSizesAcceptedAt && orderMeasurementVerificationIssues(o).length ? renderOrderActionCard({ icon: '✅', title: 'Продолжить по размерам клиента', sub: 'замерщик уточнит позже — не блокирует', onclick: `projectAcceptClientSizes('${o.id}')` }) : ''}
             ${renderOrderActionCard({ icon: '📐', title: 'Проверить точные размеры', sub: `${measureAllWindows(o).length} окон`, onclick: `openManagerMeasureModal('${o.id}')` })}
@@ -35761,6 +35881,7 @@ function confirmProposal(orderId) {
   o.status = 'proposal_accepted';
   o.proposalAcceptedAt = new Date().toISOString();
   o.proposalConfirmedByClient = true;
+  if (typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(o);
   o.timeline = o.timeline || [];
   o.timeline.push({
     at: o.proposalAcceptedAt,
@@ -37067,6 +37188,9 @@ function confirmActSignature(oid) {
   if (!name) { alert('Введите имя клиента.'); return; }
   if (Number(canvas.dataset.strokes || 0) < 5) { alert('Попросите клиента расписаться в поле подписи.'); return; }
   if (!document.getElementById('act-sign-accept')?.checked) { alert('Клиент должен отметить, что работы приняты.'); return; }
+  // P0, 2026-12-06: an installer's signature goes to the server in one save and is shown
+  // as signed only after the server stamps it. The owner/manager flow below is unchanged.
+  if (ROLANPRO_CLOUD && !orderUserCanManage(currentUser())) return confirmFieldActSignature(oid, name, canvas);
   const signedAt = new Date().toISOString();
   o.actSignature = {
     name: name.slice(0, 120),
@@ -37081,6 +37205,68 @@ function confirmActSignature(oid) {
   save();
   closeModal();
   changeStatus(oid, 'act_signed');
+}
+// P0 review #1 (2026-12-06): the installer's signing attempt is kept apart from the act
+// (order.actSignatureAttempt, with its own id). The act appears on the device only from the
+// server's explicit answer for this project and attempt (act_signature_results, applied in
+// cloudPersist). An unknown outcome keeps the attempt — nothing is rolled back — and the
+// same attempt can be sent again; the server answers a repeat of an accepted one «accepted».
+// No staff or client messages are sent from the field signing (review #3).
+const actSignatureInFlight = new Set();
+const actSignatureResults = {};
+async function confirmFieldActSignature(oid, name, canvas) {
+  const o = getOrder(oid);
+  if (!o || actSignatureInFlight.has(oid)) return false;
+  if (o.actSignature) { alert('Акт по этому проекту уже подписан.'); closeModal(); render(); return false; }
+  if (o.status !== 'installation_done') { alert('Акт подписывается после завершения монтажа.'); return false; }
+  // The server stamps the date, the collector and the history record itself.
+  o.actSignatureAttempt = { attemptId: `act_${uid()}`, name: name.slice(0, 120), image: canvas.toDataURL('image/png'), work: actSignatureWorkLines(o).slice(0, 40) };
+  closeModal();
+  return sendFieldActSignature(oid);
+}
+/** Sends (or sends again) the waiting signing attempt and shows the server's answer. */
+async function sendFieldActSignature(oid) {
+  const o = getOrder(oid);
+  const attempt = o?.actSignatureAttempt;
+  if (!attempt?.attemptId || actSignatureInFlight.has(oid)) return false;
+  actSignatureInFlight.add(oid);
+  cloudStatus('Сохраняем подпись акта…');
+  save();
+  try { await cloudPersistConfirmed(); } catch (_) { /* the outcome is read below */ } finally { actSignatureInFlight.delete(oid); }
+  let result = actSignatureResults[oid]?.attemptId === attempt.attemptId ? actSignatureResults[oid] : null;
+  if (!result) {
+    // Unknown outcome (no answer): re-read the server's copy — the save may have landed.
+    try { if (typeof cloudPullRemoteChanges === 'function') await cloudPullRemoteChanges(); } catch (_) { /* still unknown */ }
+    const pulled = getOrder(oid);
+    if (pulled?.actSignature?.attemptId === attempt.attemptId) {
+      result = { id: oid, attemptId: attempt.attemptId, accepted: true };
+      delete pulled.actSignatureAttempt;
+      save();
+    }
+  }
+  const fresh = getOrder(oid);
+  if (result?.accepted && fresh?.actSignature) {
+    cloudStatus('Акт подписан', 'green');
+    alert(`Акт подписан клиентом: ${fresh.actSignature.name}.`);
+    render();
+    return true;
+  }
+  if (result?.reason === 'already_signed' && fresh?.actSignature) {
+    cloudStatus('Акт уже подписан', 'green');
+    alert(`Акт по этому проекту уже подписан: ${fresh.actSignature.name}.`);
+  } else if (result) {
+    cloudStatus('Сервер не принял подпись акта', 'red');
+    alert(result.reason === 'not_assigned'
+      ? 'Сервер не принял подпись акта: вы больше не в бригаде этого проекта. Обратитесь к менеджеру.'
+      : result.reason === 'not_ready'
+        ? 'Сервер не принял подпись акта: монтаж по проекту ещё не завершён. Обновите карточку.'
+        : 'Сервер не принял подпись акта. Проверьте, что вы в бригаде проекта, и попросите клиента подписать ещё раз.');
+  } else {
+    cloudStatus('Подпись акта ещё не подтверждена сервером', 'red');
+    alert('Подпись клиента записана на этом устройстве, но сервер её ещё не подтвердил. CRM отправит её повторно; можно нажать «Отправить подпись ещё раз». Клиенту расписываться заново не нужно.');
+  }
+  render();
+  return false;
 }
 /** Printable certificate with the client's signature (opens in a new tab). */
 function openSignedActDocument(oid) {
@@ -39450,14 +39636,18 @@ function premiumProposalCalc(prop) {
   // (Owner, 2026-10-24); the same settings drive both.
   // California home-improvement law keeps a residential deposit at 10% / $1,000 even if
   // the settings are raised later.
-  result.deposit50 = orderSiteType(order) === 'RESIDENTIAL'
-    ? Math.min(companyDepositFor(result.total), Math.min(result.total * 0.10, 1000))
-    : companyDepositFor(result.total);
+  result.deposit50 = premiumDepositFor(order, result.total);
   result.currentPaid = premiumNum(order.paid);
   result.balanceDue = Math.max(0, result.total - result.currentPaid);
   result.paymentDue = premiumPaymentDue(prop, result);
   result.balanceAfterPayment = Math.max(0, result.balanceDue - result.paymentDue);
   return result;
+}
+/** The KP's deposit for a project total: the company rule, a residential one capped at 10% / $1 000. */
+function premiumDepositFor(order, total) {
+  return orderSiteType(order) === 'RESIDENTIAL'
+    ? Math.min(companyDepositFor(total), Math.min(total * 0.10, 1000))
+    : companyDepositFor(total);
 }
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
@@ -40259,6 +40449,7 @@ function premiumAcceptProposal(token) {
     order.timeline.push({ at: prop.acceptedAt, key: 'premium_proposal_accepted', by: null, note: `${prop.selections.signature} accepted v${prop.version || 1}: ${fmtMoney(calc.total)}` });
     if (['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent'].includes(order.status)) {
       order.status = 'proposal_accepted';
+      if (typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(order);
     }
   }
   save();
@@ -40603,15 +40794,125 @@ async function generatePremiumProposal(orderId) {
 }
 /** The manager shared the KP (WhatsApp, SMS, copied link): from now on it is «Отправлено». */
 /** «КП принято» set by the manager: the latest open proposal of the project becomes «Accepted». */
-function premiumMarkLatestProposalAccepted(order) {
+function premiumMarkLatestProposalAccepted(order, opts = {}) {
   const props = (db.proposals || []).filter(prop => prop.orderId === order?.id && ['Draft', 'Sent', 'Viewed'].includes(prop.status));
   const prop = props.sort((a, b) => (Number(b.version) || 0) - (Number(a.version) || 0))[0];
   if (!prop) return;
   prop.status = 'Accepted';
   prop.acceptedAt = prop.acceptedAt || new Date().toISOString();
-  prop.acceptedBy = prop.acceptedBy || 'manager';
+  prop.acceptedBy = prop.acceptedBy || (opts.signedOnline ? 'client' : 'manager');
   // What the client ticked on his KP page comes into the project with the acceptance.
   if (prop.canonicalProposalId && typeof premiumApplyClientOptions === 'function') setTimeout(() => premiumApplyClientOptions(order.id, { quiet: true }), 0);
+  // P0, 2026-12-06: the client's online signature is already the server's acceptance
+  // (AGREEMENT_SIGNED). A manual «КП принято» is sent to the server's own approval.
+  if (opts.signedOnline) {
+    if (prop.canonicalProposalId) prop.serverApproval = { status: 'confirmed', serverStatus: 'agreement_signed', at: new Date().toISOString() };
+    return;
+  }
+  // P0 review #4: only the project's current KP version is sent to /approve (an older open
+  // version, when the newer one is already accepted, is not approved on the server).
+  if (prop.canonicalProposalId && premiumIsCurrentProposal(order, prop)) premiumConfirmManualAcceptance(order, prop);
+}
+/** The KP version is the project's current one (the latest non-cancelled version). */
+function premiumIsCurrentProposal(order, prop) {
+  const current = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(order?.id) : null;
+  return !!prop?.canonicalProposalId && current?.canonicalProposalId === prop.canonicalProposalId;
+}
+/** POST /api/v1/proposals/{id}/approve once at a time per KP; the answer is kept on the KP. */
+function premiumApproveCanonicalProposal(prop) {
+  const id = prop?.canonicalProposalId;
+  if (!id || typeof fetch !== 'function') return Promise.resolve({ ok: false, code: 'no_canonical_proposal' });
+  if (premiumApproveInFlight.has(id)) return premiumApproveInFlight.get(id);
+  prop.serverApproval = { status: 'pending', at: new Date().toISOString() };
+  const run = (async () => {
+    let result;
+    try {
+      const response = await fetch(`/api/v1/proposals/${encodeURIComponent(id)}/approve`, { method: 'POST', credentials: 'include' });
+      const payload = await response.json().catch(() => null);
+      const serverStatus = String(payload?.data?.proposal?.status || '');
+      result = response.ok && ['approved', 'agreement_signed'].includes(serverStatus)
+        ? { ok: true, serverStatus }
+        : { ok: false, code: payload?.errors?.[0]?.code || `http_${response.status}`, message: payload?.errors?.[0]?.message || '' };
+    } catch (error) {
+      result = { ok: false, code: 'network', message: String(error?.message || '') };
+    }
+    prop.serverApproval = result.ok
+      ? { status: 'confirmed', serverStatus: result.serverStatus, at: new Date().toISOString() }
+      : { status: 'failed', code: result.code, message: result.message || '', at: new Date().toISOString() };
+    return result;
+  })();
+  premiumApproveInFlight.set(id, run);
+  run.finally(() => premiumApproveInFlight.delete(id));
+  return run;
+}
+function premiumApprovalErrorText(result) {
+  if (result?.code === 'missing_selection') return 'В КП на сервере не выбрана ни одна позиция (missing_selection). Откройте КП, проверьте выбор клиента и нажмите «Подтвердить согласие на сервере».';
+  if (result?.code === 'network') return 'Нет связи с сервером. Согласие записано только в CRM — повторите из окна КП.';
+  if (result?.code === 'no_canonical_proposal') return 'У этого КП нет версии на сервере.';
+  if (result?.code === 'proposal_superseded') return 'Это не текущая версия КП: у проекта есть более новое КП. Откройте актуальную версию.';
+  return `Сервер не принял согласие по КП${result?.message ? ': ' + result.message : result?.code ? ' (' + result.code + ')' : ''}.`;
+}
+/**
+ * The manual acceptance reaches the server. A refusal is shown with its reason and the
+ * KP window keeps «Подтвердить согласие на сервере»; after the server confirms, a deposit
+ * already recorded in the CRM is sent once.
+ */
+async function premiumConfirmManualAcceptance(order, prop, opts = {}) {
+  // P0 review #4: the action is pinned to this KP version; it is re-checked after each answer.
+  const pinnedId = prop?.canonicalProposalId;
+  const superseded = () => !premiumIsCurrentProposal(order, prop) || prop.canonicalProposalId !== pinnedId;
+  if (!pinnedId || superseded()) {
+    const result = { ok: false, code: 'proposal_superseded' };
+    if (opts.explicit) alert(premiumApprovalErrorText(result));
+    return result;
+  }
+  const result = await premiumApproveCanonicalProposal(prop);
+  save();
+  if (result.ok && superseded()) {
+    // A newer KP version appeared while /approve was running: its deposit is not touched.
+    if (opts.explicit) alert(premiumApprovalErrorText({ code: 'proposal_superseded' }));
+    if (typeof render === 'function') render();
+    return { ok: false, code: 'proposal_superseded' };
+  }
+  if (!result.ok) {
+    if (typeof cloudStatus === 'function') cloudStatus('Согласие по КП записано в CRM, сервер его не подтвердил', 'red');
+    alert(premiumApprovalErrorText(result));
+    if (typeof render === 'function') render();
+    return result;
+  }
+  let deposit = null;
+  // P0 review #4 (round 5): a sync or a reload may have replaced the project object while
+  // /approve was running. The deposit is read from the live project (looked up again by id),
+  // never from the object captured when the button was pressed.
+  const live = typeof getOrder === 'function' ? getOrder(order?.id) || null : order;
+  // Only the deposit the server linked to this KP version (kpOnline.proposalId) is sent.
+  if (live?.depositReceived && live.kpOnline?.depositId && live.kpOnline.depositStatus !== 'paid'
+    && (!live.kpOnline.proposalId || live.kpOnline.proposalId === pinnedId)) deposit = await syncServerDepositPaid(live);
+  if (opts.explicit) alert(deposit && !deposit.ok
+    ? 'Согласие по КП подтверждено сервером, но аванс в КП ещё не подтверждён. Поступление в CRM записано.'
+    : 'Согласие по КП подтверждено сервером.');
+  if (typeof render === 'function') render();
+  return result;
+}
+/** «Подтвердить согласие на сервере» in the KP window — also for a project already on «КП принято». */
+function premiumResyncProposalApproval(token) {
+  const prop = getPremiumProposalByToken(token);
+  const order = getOrder(prop?.orderId);
+  if (!prop || !order || !orderUserCanViewProposal(order)) return null;
+  if (!prop.canonicalProposalId) { alert(premiumApprovalErrorText({ code: 'no_canonical_proposal' })); return null; }
+  // P0 review #4: only the current KP version; on «КП принято» an older version is not resent.
+  if (!premiumIsCurrentProposal(order, prop)) { alert(premiumApprovalErrorText({ code: 'proposal_superseded' })); return null; }
+  if (prop.status !== 'Accepted' && order.status !== 'proposal_accepted') { alert('Сначала отметьте «КП принято».'); return null; }
+  return premiumConfirmManualAcceptance(order, prop, { explicit: true });
+}
+/** The card says when the CRM and the server KP disagree (P0, 2026-12-06). */
+function premiumKpSyncNoticeHtml(order, prop) {
+  const notes = [];
+  if (prop?.canonicalProposalId && prop.serverApproval?.status === 'failed') notes.push(`Согласие по КП записано только в CRM: ${academyEsc(premiumApprovalErrorText(prop.serverApproval))}`);
+  if (prop?.canonicalProposalId && prop.serverApproval?.status === 'pending') notes.push('Согласие по КП отправляется на сервер…');
+  if (order?.kpDepositSync?.status === 'failed' && order.kpOnline?.depositStatus !== 'paid') notes.push(`Поступление записано в CRM, но аванс в КП ещё не подтверждён сервером${order.kpDepositSync.code ? ' (' + academyEsc(order.kpDepositSync.code) + ')' : ''}.`);
+  if (!notes.length) return '';
+  return `<div class="mt-2 p-3 rounded-lg border text-sm" data-kp-sync-notice style="background:#fef2f2;border-color:#fecaca;color:#991b1b">${notes.map(note => `<div>${note}</div>`).join('')}${prop?.token ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="openPremiumProposalManagerModal('${prop.token}')">Открыть КП</button>` : ''}</div>`;
 }
 function premiumMarkProposalSent(token, channel = '') {
   const prop = getPremiumProposalByToken(token);
@@ -40693,6 +40994,8 @@ function openPremiumProposalManagerModal(token) {
 	          <button class="btn-ghost" onclick="closeModal()">✕</button>
 	        </div>
 	        ${prop.status === 'Draft' ? `<div class="mt-3 p-3 rounded-lg border text-sm" style="background:#fffbeb;border-color:#fcd34d;color:#92400e">КП ещё не отправлено. Отправьте клиенту через WhatsApp, SMS или email — или скопируйте ссылку.</div>` : ''}
+	        ${prop.canonicalProposalId && premiumIsCurrentProposal(order, prop) && (prop.status === 'Accepted' || order.status === 'proposal_accepted') && prop.serverApproval?.status !== 'confirmed' ?`<div class="mt-3 p-3 rounded-lg border text-sm" data-kp-server-approval style="background:#fef2f2;border-color:#fecaca;color:#991b1b"><div>${prop.serverApproval?.status === 'pending' ? 'Согласие отправляется на сервер…' : prop.serverApproval?.status === 'failed' ? premiumEsc(premiumApprovalErrorText(prop.serverApproval)) : 'Согласие клиента записано в CRM, сервер КП его ещё не подтвердил.'}</div><button type="button" class="btn-ghost text-sm mt-2" onclick="premiumResyncProposalApproval('${prop.token}')">Подтвердить согласие на сервере</button></div>` : ''}
+	        ${typeof premiumKpSyncNoticeHtml === 'function' && order.kpDepositSync?.status === 'failed' ? premiumKpSyncNoticeHtml(order, null) : ''}
 	        <label class="mt-4">Ссылка для клиента</label>
 	        <input readonly value="${premiumEsc(url)}" onclick="this.select()">
         <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mt-4">

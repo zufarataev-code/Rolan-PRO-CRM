@@ -54,11 +54,16 @@ test('a stale change to a closed import is named, the new measurement on another
 test('nothing is named when no single project is refused on its own', () => {
   const current = workspace();
   const next = structuredClone(current);
-  next.settings = { ...settings, removalPricePerSqft: 9 }; // a directory change, not a project
+  // P0, 2026-12-06 (A): a manager's directory edit is ignored, not refused. A refusal about the
+  // directory itself (an invalid removal price from the owner) still names no project.
+  next.settings = { ...settings, removalPricePerSqft: -1 }; // a directory error, not a project
   next.orders[1].measurements = { rooms: [{ id: 'b', windows: [] }] };
-  const ownerOnlyDirectory = (c: Row, n: Row) => prepareServiceSolutions(c, n, false, [], true);
-  assert.ok(ownerOnlyDirectory(structuredClone(current), structuredClone(next)));
-  assert.equal(findRefusedProject(current, next, ownerOnlyDirectory), null);
+  const directoryError = (c: Row, n: Row) => prepareServiceSolutions(c, n, true, [], false);
+  assert.ok(directoryError(structuredClone(current), structuredClone(next)));
+  assert.equal(findRefusedProject(current, next, directoryError), null);
+  const managerDirectory = structuredClone(next);
+  managerDirectory.settings.removalPricePerSqft = 9;
+  assert.equal(prepareServiceSolutions(structuredClone(current), managerDirectory, false, [], true), null, 'a manager\'s directory change does not refuse the save');
   assert.equal(refusalNamingProject('Только владелец может менять справочник услуг.', null), 'Только владелец может менять справочник услуг.');
 });
 

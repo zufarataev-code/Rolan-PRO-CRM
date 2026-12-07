@@ -285,7 +285,9 @@ test('the price for removing old film is the owner\'s setting', () => {
   const current: Row = { settings: { serviceOfferings: [] }, orders: [] };
   const manager: Row = structuredClone(current);
   manager.settings.removalPricePerSqft = 1;
-  assert.equal(prepareServiceSolutions(current, manager, false), 'Только владелец может менять справочник услуг.');
+  // P0, 2026-12-06 (A): a manager's save is not refused for the directory; the price is not taken.
+  assert.equal(prepareServiceSolutions(current, manager, false), null);
+  assert.equal('removalPricePerSqft' in manager.settings, false, 'a manager does not seed the removal price');
   const owner: Row = structuredClone(current);
   owner.settings.removalPricePerSqft = 3.25;
   assert.equal(prepareServiceSolutions(current, owner, true), null);
@@ -294,6 +296,10 @@ test('the price for removing old film is the owner\'s setting', () => {
   // A manager's save that keeps the owner's price passes.
   const saved: Row = { settings: { serviceOfferings: [], removalPricePerSqft: 3 }, orders: [] };
   assert.equal(prepareServiceSolutions(saved, structuredClone(saved), false), null);
+  const changed: Row = structuredClone(saved);
+  changed.settings.removalPricePerSqft = 1;
+  assert.equal(prepareServiceSolutions(saved, changed, false), null);
+  assert.equal(changed.settings.removalPricePerSqft, 3, 'the stored removal price wins over a manager\'s');
 });
 
 test('the proposal shows the project services by name next to measured rooms', () => {
