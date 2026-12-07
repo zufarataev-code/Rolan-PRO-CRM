@@ -34,3 +34,40 @@ test("converted prospect links to order, proposal and invoice workflow", () => {
   assert.match(html, /prospect\.orderId = o\.id/);
   assert.match(html, /openProfessionalKP\('\$\{order\.id\}'\)/);
 });
+
+test("cold calls have База, Звонки and Статистика tabs", () => {
+  assert.match(html, /\[\['base','📋 База'\],\['calls','📞 Звонки'\],\['stats','📊 Статистика'\]\]/);
+  assert.match(html, /function renderColdBaseTab\(\)/);
+  assert.match(html, /function renderColdCallsLogTab\(\)/);
+  assert.match(html, /function renderColdStatsTab\(\)/);
+});
+
+test("call tags are an editable owner list and required for real conversations", () => {
+  assert.match(html, /db\.settings\.coldCallTags = \[/);
+  assert.match(html, /\{ id:'hot', label:'Горячий', color:'red', active:true \}/);
+  assert.match(html, /function openColdTagsModal\(draft = null\)/);
+  assert.match(html, /if \(!coldIsOwner\(\)\) \{ alert\('Теги меняет только владелец'\)/);
+  assert.match(html, /const COLD_TAG_REQUIRED_OUTCOMES = \['callback','thinking','interested','appointment','not_interested'\]/);
+  assert.match(html, /if \(COLD_TAG_REQUIRED_OUTCOMES\.includes\(status\) && !tagId\)/);
+  assert.match(html, /tagId:tag\?\.id\|\|null, tagLabel:tag\?\.label\|\|null/);
+});
+
+test("CSV import merges by phone and never overwrites call history", () => {
+  assert.match(html, /function coldImportRows\(rows, assignedTo = ''\)/);
+  assert.match(html, /if \(phone\.length >= 7\) return 'p:' \+ phone/);
+  assert.match(html, /Заполняем только пустые поля: статус, звонки, теги и ответственного не трогаем/);
+  assert.match(html, /const rows = parseCsv\(text\.replace\(\/\^\\uFEFF\/, ''\)\)/);
+});
+
+test("visit and email prospects do not need a phone; top-5 goes first", () => {
+  assert.match(html, /if \(!phone && contactMethod === 'phone'\)/);
+  assert.match(html, /function coldLogVisit\(id, channel = 'visit'\)/);
+  assert.match(html, /const aTop = a\.priority === 'top5' \? 0 : 1/);
+});
+
+test("stats split by manager and by day, manager sees only own calls", () => {
+  assert.match(html, /renderColdStatsTable\('По менеджерам', userGroups, 'Менеджер'\)/);
+  assert.match(html, /renderColdStatsTable\('По дням', dayGroups, 'День'\)/);
+  assert.match(html, /me\.role === 'owner' \? rows : rows\.filter\(c => c\.by === me\.id\)/);
+  assert.match(html, /function exportColdCallsCsv\(\)/);
+});
