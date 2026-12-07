@@ -18,6 +18,8 @@ import {
   type OperationsAgentWriteAction,
 } from "@/lib/operations-agent/policy";
 import { buildOperationsRequestFingerprint } from "@/lib/operations-agent/idempotency";
+import { listColdProspects, upsertColdProspects, type ColdScope } from "@/lib/operations-agent/cold-prospects";
+import { findLegacyClients, findLegacyProjects } from "@/lib/operations-agent/legacy-read";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
 const EXPENSE_ACTION_KEY = "finance.expense.recorded";
@@ -44,14 +46,21 @@ export type OperationsAgentResult = {
   measurement_id?: string;
   measurement_ids?: string[];
   items?: unknown[];
+  total?: number;
+  added?: number;
+  updated?: number;
+  skipped?: number;
+  problems?: string[];
   project?: unknown;
 };
 
-type AgentActor = {
+export type AgentActor = {
   user_id: string;
   email: string;
   full_name: string;
   roles: string[];
+  /** CRM workspace visibility: null/undefined = everything; otherwise a manager's legacy ids (own projects, unassigned + own cold companies). */
+  cold_scope?: ColdScope;
 };
 
 type HandleInput = {
@@ -64,6 +73,12 @@ type HandleInput = {
 };
 
 type ReceiptRow = { activity_id: string; metadata: unknown };
+
+/** Who sent the request, for the audit trail: «owner-via-claude» → «claude». */
+export function receiptSource(initiator: string) {
+  const match = /via-([a-z_-]+)$/i.exec(initiator);
+  return match ? match[1].toLowerCase() : "chatgpt";
+}
 
 function asText(value: unknown, max = 500) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -177,7 +192,7 @@ async function reserveReceipt(
           request_id: input.requestId ?? null,
           action: input.action,
           status: "processing",
-          source: "chatgpt",
+          source: receiptSource(input.initiator),
           initiator: input.initiator,
           input_summary: safeValue(input.args),
         } as Prisma.InputJsonValue,
@@ -226,7 +241,7 @@ async function finishReceipt(
         request_id: input.requestId ?? null,
         action: input.action,
         status,
-        source: "chatgpt",
+        source: receiptSource(input.initiator),
         initiator: input.initiator,
         input_summary: safeValue(input.args),
         result,
@@ -574,6 +589,28 @@ async function executeRead(
     };
   }
 
+  if (action === "list_cold_prospects") {
+    const { total, items } = await listColdProspects(args, actor.cold_scope ?? null);
+    return {
+      ok: true,
+      action,
+      summary: "Found " + total + " cold-call compan" + (total === 1 ? "y" : "ies") + "; showing " + items.length + ".",
+      total,
+      items,
+    };
+  }
+
+  if (action === "find_crm_projects") {
+    const { total, items } = await findLegacyProjects(args, actor.cold_scope ?? null);
+    return { ok: true, action, summary: "Found " + total + " CRM project(s); showing " + items.length + ".", total, items };
+  }
+
+  if (action === "find_crm_clients") {
+    const found = await findLegacyClients(args, actor.cold_scope ?? null);
+    if (!found.ok) return invalidResult(action, found.message);
+    return { ok: true, action, summary: "Found " + found.total + " CRM client(s); showing " + found.items.length + ".", total: found.total, items: found.items };
+  }
+
   if (action === "find_lead_or_deal") {
     const query = asText(args.query, 160);
     if (!query) return invalidResult(action, "query is required.");
@@ -671,7 +708,29 @@ async function executeWrite(
   action: OperationsAgentWriteAction,
   args: Record<string, unknown>,
   actor: AgentActor,
+  initiator = "owner-via-chatgpt",
 ): Promise<OperationsAgentResult> {
+  if (action === "upsert_cold_prospects") {
+    const outcome = await upsertColdProspects(args, {
+      actorUserId: actor.user_id,
+      scope: actor.cold_scope ?? null,
+      source: receiptSource(initiator),
+    });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    return {
+      ok: true,
+      action,
+      summary:
+        "Cold-call base: added " + outcome.added + ", filled " + outcome.updated + ", unchanged " + outcome.skipped + ".",
+      entity_type: "cold_prospect",
+      added: outcome.added,
+      updated: outcome.updated,
+      skipped: outcome.skipped,
+      problems: outcome.problems.slice(0, 50),
+      items: [...outcome.added_ids, ...outcome.updated_ids],
+    };
+  }
+
   if (action === "create_client") {
     const name = asText(args.name, 160);
     if (!name) return invalidResult(action, "name is required.");
@@ -1257,6 +1316,6 @@ export async function handleOperationsAgentAction(input: HandleInput): Promise<O
 
   return runIdempotentOperation(
     { ...input, action, idempotencyKey },
-    () => executeWrite(typedAction, input.args, input.actor),
+    () => executeWrite(typedAction, input.args, input.actor, input.initiator),
   );
 }

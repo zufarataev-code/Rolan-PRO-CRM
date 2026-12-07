@@ -1689,6 +1689,8 @@ model IntegrationApiKey {
   created_at   DateTime  @default(now()) @db.Timestamptz(6)
   last_used_at DateTime? @db.Timestamptz(6)
   revoked_at   DateTime? @db.Timestamptz(6)
+  /// AI gateway keys (claude / chatgpt): may this key write into the CRM. Reading is always allowed.
+  allow_writes Boolean   @default(false)
 
   @@index([integration])
   @@map("integration_api_keys")

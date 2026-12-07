@@ -946,3 +946,13 @@ Owner requires Claude and Codex to work as one team: same repository and project
 ## 2026-11-22 — Направление из заявки удаляется из проекта как любое другое
 
 Owner, Zakaz #908: «удалил направление, а оно сидит в замерах». Прежнее правило «входящую заявку нельзя убрать из её проекта» отменено. Направление, у которого в проекте не осталось услуги, окна и строки работ, уходит из проекта и из замера; если оно было главным, главным становится следующее используемое. Единственное направление проекта и главное направление закрытого проекта остаются. `leadIntentServiceType` не меняется — это история заявки.
+
+## 2026-12-07 — Claude and ChatGPT reach the CRM through one MCP connector with owner-made keys (Owner)
+
+Owner: «давай так сделаем, чтобы тебе CRM была доступна… ты просто даёшь ему информацию, и он загружает»; «поставь… чтобы ты подключился и талисман… GPT».
+
+- One MCP endpoint `/api/mcp/<key>` inside the app serves Claude and ChatGPT. Each assistant has its own revocable key (`integration_api_keys`, integrations `claude` / `chatgpt`), made by the Owner in «Настройки → Интеграции»; no environment secret is needed.
+- Every tool call goes through `handleOperationsAgentAction` (allowlist, receipts, idempotency). Writes are off per key until the Owner ticks «Разрешить запись».
+- Reads come from the CRM workspace the team actually uses (projects, clients, cold-call base) and website leads. The only write is adding companies to the cold-call base with the browser's own CSV rule; status, calls, tags and assignee are never changed.
+- No deletes, payments, client messages, price or payroll changes, and no generic SQL through the gateway.
+- The in-CRM mascot uses the same actions with the signed-in user's rights and writes only after that user's «Да» (follow-up PR).
