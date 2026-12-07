@@ -29,7 +29,13 @@ function keyFrom(request: NextRequest, token: string) {
 
 export async function POST(request: NextRequest, context: RouteContext) {
   const { token } = await context.params;
-  const key = await verifyAiGatewayKey(keyFrom(request, decodeURIComponent(token || "")));
+  let segment = "";
+  try {
+    segment = decodeURIComponent(token || "");
+  } catch {
+    return notFound();
+  }
+  const key = await verifyAiGatewayKey(keyFrom(request, segment));
   if (!key) return notFound();
   if (!allowMcpCall(key.integration)) {
     return NextResponse.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Too many requests; slow down." } }, { status: 429 });
