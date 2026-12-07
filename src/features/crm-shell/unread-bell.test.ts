@@ -42,5 +42,10 @@ test("the working CRM opens notices (marking them read) and client messages by t
   assert.equal(inbox.inbox, 1);
   assert.equal(inbox.read, 0);
   assert.equal(run("#/inbox", "installer").inbox, 0);
+  // Review of PR 686: the window opened before the first sync is rebuilt when messages arrive,
+  // and a second tap on the bell returns from a project the notice had opened.
+  assert.match(html, /data-inbound-inbox/);
+  assert.match(html, /else if \(typeof state\.modal === 'string' && state\.modal\.includes\('data-inbound-inbox'\)\) openInboundMessagesInbox\(\);/);
+  assert.match(readFileSync("src/features/crm-shell/unread-bell.tsx", "utf8"), /if \(win\.location\.hash !== hash\) \{\n\s+win\.location\.hash = hash;/);
   assert.match(html, /function crmUnreadCounts\(\) \{\n  if \(!currentUser\(\)\) return \{ notices: 0, messages: 0 \};\n  return \{ notices: unreadCount\(\), messages: unreadInboundClientMessages\(\)\.length \};\n\}/);
 });

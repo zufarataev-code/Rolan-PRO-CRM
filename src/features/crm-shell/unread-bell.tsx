@@ -43,9 +43,14 @@ export function UnreadBell({ className }: { className?: string }) {
 
   // Already on that screen (the window of messages was closed): the same tap opens it again.
   const pathname = usePathname() ?? "";
-  const reopen = (href: string) => () => {
+  // The working CRM may have gone elsewhere meanwhile (a notice opens its project), so its address is set back.
+  const reopen = (href: string, hash: string) => () => {
     if (pathname !== href) return;
     readWorkingCrm<CountsWindow, void>((win) => {
+      if (win.location.hash !== hash) {
+        win.location.hash = hash;
+        return;
+      }
       win.parseHash?.();
       win.render?.();
     });
@@ -56,7 +61,7 @@ export function UnreadBell({ className }: { className?: string }) {
     <div className={cn("flex items-center gap-2", className)} data-crm-unread>
       <Link
         href="/crm/section/inbox"
-        onClick={reopen("/crm/section/inbox")}
+        onClick={reopen("/crm/section/inbox", "#/inbox")}
         className={cn(button, counts.messages ? "border-destructive text-destructive" : "")}
         title="Сообщения клиентов: SMS и WhatsApp"
         aria-label={`Сообщения клиентов${counts.messages ? `: непрочитанных ${counts.messages}` : ""}`}
@@ -64,7 +69,7 @@ export function UnreadBell({ className }: { className?: string }) {
         <MessageSquareIcon className="size-[18px]" />
         <Badge count={counts.messages} />
       </Link>
-      <Link href="/crm/section/notifications" onClick={reopen("/crm/section/notifications")} className={button} title="Уведомления" aria-label={`Уведомления${counts.notices ? `: непрочитанных ${counts.notices}` : ""}`}>
+      <Link href="/crm/section/notifications" onClick={reopen("/crm/section/notifications", "#/notifications")} className={button} title="Уведомления" aria-label={`Уведомления${counts.notices ? `: непрочитанных ${counts.notices}` : ""}`}>
         <BellIcon className="size-[18px]" />
         <Badge count={counts.notices} />
       </Link>

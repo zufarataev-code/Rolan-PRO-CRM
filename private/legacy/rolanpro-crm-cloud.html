@@ -15988,7 +15988,7 @@ function openInboundMessagesInbox() {
   save();
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-      <div class="modal-content workspace-modal overflow-hidden p-0" style="max-width:50rem;height:min(760px,92vh);display:flex;flex-direction:column;">
+      <div class="modal-content workspace-modal overflow-hidden p-0" data-inbound-inbox style="max-width:50rem;height:min(760px,92vh);display:flex;flex-direction:column;">
         <div class="flex items-start justify-between gap-3 px-5 py-4 border-b bg-white">
           <div><div class="text-xs font-black text-blue-700 uppercase">SMS и WhatsApp</div><h3 class="text-xl font-black">Входящие сообщения</h3><div class="text-xs text-slate-500 mt-1">Сообщения по доступным вам заказам</div></div>
           <button class="btn-ghost" onclick="closeModal()">✕</button>
@@ -44265,6 +44265,9 @@ async function syncTwilioMessages() {
     if (before !== after) {
       if (state.clientConversationOrderId) refreshClientConversationDialog();
       else if (state.whatsappThreadPhone) refreshWhatsAppPhoneThread();
+      // The window of incoming messages is a snapshot: opened before the first sync (by the address #/inbox)
+      // it would stay empty, so it is rebuilt when messages arrive.
+      else if (typeof state.modal === 'string' && state.modal.includes('data-inbound-inbox')) openInboundMessagesInbox();
       else renderBackground();
     }
   } catch (e) {
