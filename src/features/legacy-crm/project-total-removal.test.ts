@@ -324,13 +324,14 @@ test('the total shows the lines’ own sum and the part waiting for approval; re
     ctx.order.status = 'installation_scheduled';
     ctx.order.serviceScopeApprovals = ['q', 'r']; // the windows service changed after «КП принято»
     ctx.orderRevenue = () => ctx.projectLines().filter((line: Row) => ctx.order.serviceScopeApprovals.includes(line.key)).reduce((sum: number, line: Row) => sum + line.price, 0);
-    vm.runInContext(['projectScopePendingLines', 'projectPendingTotalNoteHtml', 'projectTotalEditHtml'].map(name => fn(stages, name)).join(''), ctx);
+    ctx.projectServiceGroups = () => ctx.projectLines().map((line: Row) => ({ id: line.key, name: line.name, windows: [], lines: [] }));
+    vm.runInContext(['projectScopePendingLines', 'projectScopeNewTotal', 'projectScopeRemovedServices', 'projectLatestScopeApproval', 'projectFrozenApprovedAmount', 'projectPendingTotalNoteHtml', 'projectTotalEditHtml'].map(name => fn(stages, name)).join(''), ctx);
     const view = vm.runInContext('projectTotalEditHtml(order)', ctx);
     assert.equal(ctx.orderRevenue(), 175, 'the waiting $450 is not in the financial total');
-    assert.match(view, /По текущему расчёту \$625 · ждёт согласования \$450/, role);
+    assert.match(view, /Утверждено \$175 · новый расчёт \$625 ждёт подтверждения клиента/, role);
     assert.match(view, role === 'owner' ? /value="175"/ : /<strong>Клиенту \$175<\/strong>/, role);
     ctx.order.serviceScopeApprovals = ['w', 'q', 'r'];
-    assert.doesNotMatch(vm.runInContext('projectTotalEditHtml(order)', ctx), /ждёт согласования/, 'nothing waits — no note');
+    assert.doesNotMatch(vm.runInContext('projectTotalEditHtml(order)', ctx), /ждёт подтверждения клиента/, 'nothing waits — no note');
   }
 });
 

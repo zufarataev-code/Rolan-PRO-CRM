@@ -71,3 +71,41 @@ test('the price step has the inputs; the KP preview starts with what the client 
   const summary = fn(stages, 'proposalWizardSummaryHtml');
   for (const text of ['Проверьте перед отправкой — это получит клиент', 'нет телефона', 'нет email', 'цена вручную', 'Аванс при подписи', 'Условия']) assert.ok(summary.includes(text), text);
 });
+
+// P0, 2026-12-06 (test run, B): the KP preview read «30 sq ft · $300 / sq ft» for a quick line at $10 / sq ft.
+test('B: the KP preview shows a quick line\'s rate per sq ft and its total separately', () => {
+  const html = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
+  const ctx: any = {
+    db: { settings: { complexityCoefs: { standard: 1 } } },
+    fmtMoney: (n: number) => `$${Math.round(n * 100) / 100}`, academyEsc: String,
+    projectLinePriceIsManual: () => false,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fn(html, 'fmtSqftPrice') + fn(html, 'projectLineQtyText') + fn(stages, 'projectLineUnitPrice') + fn(stages, 'proposalWizardSummaryHtml'), ctx);
+  const quick = { key: 'line:q1', kind: 'quick', name: 'Black Silver', qty: 30, unitShort: 'sq ft', price: 300, sources: [{ id: 'q1', qty: 30, unitPrice: 10, price: 300 }] };
+  const win = { key: 'w', kind: 'windows', name: 'Ceramic', qty: 42, unitShort: 'sq ft', price: 630, windows: [{ pricePerSqft: 15 }], sources: [] };
+  ctx.groups = [{ key: 'solar', title: 'Солнцезащитная', lines: [quick, win], pending: [] }];
+  const view = vm.runInContext(`proposalWizardSummaryHtml({ complexity: 'standard' }, groups, 930, 465, { name: 'Client' })`, ctx);
+  assert.match(view, /Black Silver<\/b><small>Солнцезащитная · 30 sq ft · \$10\.00 \/ sq ft<\/small><\/span>\s*<b>\$300<\/b>/);
+  assert.doesNotMatch(view, /\$300(\.00)? \/ sq ft/);
+  assert.match(view, /42 sq ft · \$15\.00 \/ sq ft/);
+  // The «Цена» step still edits a quick line's total (its «unit price» there is the total).
+  assert.equal(vm.runInContext('projectLineUnitPrice({}, groups[0].lines[0])', ctx), 300);
+});
+
+// P0 round 7 (Codex review 6, minor): a measured line with a difficulty coefficient (x1.2) read
+// «30 sq ft · $10 / sq ft» for $360 — the rate shown is the line's total per sq ft ($12).
+test('round 7: the KP preview rate of a measured line includes the difficulty coefficient', () => {
+  const html = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
+  const ctx: any = {
+    db: { settings: { complexityCoefs: { standard: 1, hard: 1.2 } } },
+    fmtMoney: (n: number) => `$${Math.round(n * 100) / 100}`, academyEsc: String,
+    projectLinePriceIsManual: () => false,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fn(html, 'fmtSqftPrice') + fn(html, 'projectLineQtyText') + fn(stages, 'projectLineUnitPrice') + fn(stages, 'proposalWizardSummaryHtml'), ctx);
+  ctx.groups = [{ key: 'solar', title: 'Солнцезащитная', lines: [{ key: 'w', kind: 'windows', name: 'Ceramic', qty: 30, unitShort: 'sq ft', price: 360, windows: [{ pricePerSqft: 10 }], sources: [] }], pending: [] }];
+  const view = vm.runInContext(`proposalWizardSummaryHtml({ complexity: 'hard' }, groups, 360, 180, { name: 'Client' })`, ctx);
+  assert.match(view, /30 sq ft · \$12\.00 \/ sq ft/);
+  assert.doesNotMatch(view, /\$10\.00 \/ sq ft/);
+});

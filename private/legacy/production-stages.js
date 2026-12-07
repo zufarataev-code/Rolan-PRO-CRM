@@ -31,14 +31,29 @@ function projectScopeApproved(o, key) {
 // note, and showed nothing after a refused save. The request now carries the volume the
 // manager saw (expectedScope); the server approves only that volume, and the card shows
 // the server's answer for this very service.
-async function projectApproveScope(oid, key, from = '') {
+// Round 7 (Codex review 6): the row passes the amount and the new project total it showed
+// (shownAmount, shownTotal). If the calculation changed since, nothing is sent. After the
+// server's approval that amount is frozen as the service's approved amount, and the
+// calculation is confirmed only when it is still exactly what the client was told.
+// A service removed after its approval («удалена из проекта») is confirmed the same way.
+async function projectApproveScope(oid, key, from = '', shownAmount = null, shownTotal = null) {
   const o = getOrder(oid); if (!o || !projectCardCanPlan(o)) return false;
-  const group = projectServiceGroups(o).find(g => g.id === key);
+  const removed = projectScopeRemovedServices(o).find(item => item.key === key) || null;
+  const group = projectServiceGroups(o).find(g => g.id === key) || (removed ? { id: key, name: removed.name, windows: [], lines: [] } : null);
   if (!group) { projectScopeApprovalResult(oid, key, 'error', 'Услуга не найдена. Обновите карточку.'); render(); return false; }
-  if (projectScopeApproved(o, key)) return true;
+  if (!removed && projectScopeApproved(o, key)) return true;
   state._scopeApprovalBusy ||= {};
   if (state._scopeApprovalBusy[`${oid}|${key}`]) return false;
-  const answer = prompt('Подтверждение клиента: дата и способ согласования изменённого объёма (от 3 до 500 символов)');
+  const amount = removed ? 0 : projectScopeServiceAmount(o, key);
+  const total = projectScopeNewTotal(o);
+  const differs = (shown, now) => shown !== null && shown !== undefined && shown !== '' && Math.abs((Number(shown) || 0) - now) >= 0.01;
+  if (differs(shownAmount, amount) || differs(shownTotal, total)) {
+    projectScopeApprovalResult(oid, key, 'error', `Расчёт изменился: теперь ${fmtMoney(amount)} за услугу, новый итог ${fmtMoney(total)}. Сверьте сумму с клиентом и запишите подтверждение ещё раз.`);
+    render();
+    return false;
+  }
+  const what = removed ? `удаление услуги «${group.name}» из проекта` : `новый объём «${group.name}» за ${fmtMoney(amount)} (итог проекта ${fmtMoney(total)})`;
+  const answer = prompt(`Подтверждение клиента: ${what}. Дата и способ согласования изменённого объёма (от 3 до 500 символов)`);
   if (answer === null) return false; // cancelled: nothing is written
   const note = String(answer).trim();
   if (note.length < 3 || note.length > 500) {
@@ -61,10 +76,17 @@ async function projectApproveScope(oid, key, from = '') {
   const refusal = state._scopeApprovalRefusals?.[`${oid}|${key}`] || '';
   // Success only when the server's approval matches the volume the row shows now.
   const approved = !!fresh && (fresh.serviceScopeApprovals || []).some(a => a.serviceId === key && a.requestApproval !== true && a.scope === expectedScope)
-    && projectScopeApproved(fresh, key);
+    && (removed ? projectLatestScopeApproval(fresh, key)?.scope === expectedScope && !projectServiceGroups(fresh).some(g => g.id === key) : projectScopeApproved(fresh, key));
   if (approved) {
-    projectScopeApprovalResult(oid, key, 'ok', 'Подтверждение клиента записано сервером. Объём входит в итог проекта.');
+    projectScopeApprovalResult(oid, key, 'ok', removed ? 'Подтверждение клиента записано сервером. Услуга убрана из итога проекта.' : 'Подтверждение клиента записано сервером. Объём входит в итог проекта.');
     if (typeof cloudStatus === 'function') cloudStatus('Подтверждение клиента записано', 'green');
+    // The amount the client agreed to for this volume (round 7, blocker 1).
+    projectFreezeApprovedAmount(fresh, key, expectedScope, amount, 'client_change_order', group.name);
+    // P0, 2026-12-06 (test run, C): after the client confirmed the changed volume the installation
+    // step still said «расчёт проекта не подтверждён» and asked for a separate «Подтвердить
+    // расчёт $400». The client's confirmation confirms the calculation too — only when nothing
+    // else waits and the calculation is still the amount and total the client was told.
+    if (!projectConfirmEstimateAfterScopeApproval(fresh, { serviceId: key, amount, total })) save();
   }
   else {
     // A request the server did not turn into an approval is not left behind on the device.
@@ -84,33 +106,76 @@ async function projectApproveScope(oid, key, from = '') {
   else render();
   return approved;
 }
+/**
+ * After a recorded client confirmation: the estimate is approved again at the confirmed total
+ * (the same record «Подтвердить расчёт» writes). Nothing happens while another service still
+ * waits, when the estimate is already approved at this price, or when the financial total
+ * differs from the services' own sum (a manual total, an excluded direction) — then the manager
+ * confirms the calculation with the button, as before.
+ */
+function projectConfirmEstimateAfterScopeApproval(o, expected = null) {
+  if (!o || projectScopePendingLines(o).length) return false;
+  const fingerprint = projectEstimatePriceFingerprint(o);
+  if (o.projectEstimateApprovedAt && o.projectEstimateFingerprint && o.projectEstimateFingerprint === fingerprint) return false;
+  const confirmed = Math.round((Number(orderRevenue(o)) || 0) * 100) / 100;
+  const current = projectScopeNewTotal(o);
+  if (!(confirmed > 0) || Math.abs(confirmed - current) >= 0.01) return false;
+  // Round 7 (Codex review 6, blocker 2): the server approves the volume, not the price. The
+  // calculation is confirmed only at the service amount and project total the client was told
+  // (e.g. 40 sq ft for $400); a price changed meanwhile ($500) is left to «Подтвердить расчёт».
+  if (!expected || typeof expected.serviceId !== 'string') return false;
+  const removedNow = !projectServiceGroups(o).some(g => g.id === expected.serviceId);
+  const amountNow = removedNow ? 0 : projectScopeServiceAmount(o, expected.serviceId);
+  if (Math.abs(amountNow - (Number(expected.amount) || 0)) >= 0.01 || Math.abs(current - (Number(expected.total) || 0)) >= 0.01) return false;
+  projectReapproveEstimate(o, 'Расчёт подтверждён вместе с подтверждением клиента');
+  save();
+  return true;
+}
 /** The last answer for one service's approval, shown inside that service's row. */
 function projectScopeApprovalResult(oid, key, status, message) {
   state._scopeApprovalResults ||= {};
   if (status) state._scopeApprovalResults[`${oid}|${key}`] = { status, message, at: Date.now() };
   return state._scopeApprovalResults[`${oid}|${key}`] || null;
 }
-/** Active services of an accepted project still waiting for the client's approval of their volume. */
+/** Active services of an accepted project still waiting for the client's approval of their volume
+ * (round 7: also an approved service removed from the project since — its removal waits). */
 function projectScopePendingLines(o) {
   if (!projectScopeApprovalsGateMoney(o)) return [];
-  return projectLines(o).filter(line => !line.excluded && line.kind !== 'included' && !projectScopeApproved(o, line.key));
+  return projectLines(o).filter(line => !line.excluded && line.kind !== 'included' && !projectScopeApproved(o, line.key))
+    .concat(projectScopeRemovedServices(o));
 }
-/** The lines' own total next to the part still waiting for approval (display only; revenue stays orderRevenue). */
+/** The current customer amount of one service, as its row in «Состав проекта» shows it. */
+function projectScopeServiceAmount(o, key) {
+  const line = projectLines(o).find(item => item.key === key && !item.excluded);
+  return Math.round((Number(line?.price) || 0) * 100) / 100;
+}
+/** «Новый расчёт»: the services' own sum by the current volumes and prices. */
+function projectScopeNewTotal(o) {
+  return Math.round(projectLines(o).filter(line => !line.excluded && line.kind !== 'included').reduce((total, line) => total + (Number(line.price) || 0), 0) * 100) / 100;
+}
+/**
+ * The approved total next to the new calculation still waiting for the client (display only;
+ * revenue stays orderRevenue, which keeps the last approved volume of a waiting service).
+ * P0, 2026-12-06 (bug 2): «Утверждено $300 · новый расчёт $400 ждёт подтверждения клиента».
+ */
 function projectPendingTotalNoteHtml(o) {
   const pending = projectScopePendingLines(o);
   if (!pending.length) return '';
-  const sum = list => Math.round(list.reduce((total, line) => total + (Number(line.price) || 0), 0) * 100) / 100;
-  const current = sum(projectLines(o).filter(line => !line.excluded && line.kind !== 'included'));
-  return `<span class="text-xs" data-project-pending-total style="display:block;color:#92400e;font-weight:600">По текущему расчёту ${fmtMoney(current)} · ждёт согласования ${fmtMoney(sum(pending))}</span>`;
+  const current = projectScopeNewTotal(o);
+  const approved = Math.round((Number(orderRevenue(o)) || 0) * 100) / 100;
+  return `<span class="text-xs" data-project-pending-total style="display:block;color:#92400e;font-weight:600">Утверждено ${fmtMoney(approved)} · новый расчёт ${fmtMoney(current)} ждёт подтверждения клиента</span>`;
 }
 /** #4: the warning sits inside the service's own row (same line.key), with the same approval button. */
 function projectScopePendingHtml(o, key, from = '') {
   const manage = projectCardCanPlan(o);
   const known = (o.serviceScopeApprovals || []).some(a => a.serviceId === key && a.requestApproval !== true);
-  const text = known ? 'Изменённый объём ждёт подтверждения клиента' : 'Объём услуги ждёт подтверждения клиента';
+  const removed = projectScopeRemovedServices(o).some(item => item.key === key);
+  const text = removed ? 'Услуга удалена из проекта — удаление ждёт подтверждения клиента' : known ? 'Изменённый объём ждёт подтверждения клиента' : 'Объём услуги ждёт подтверждения клиента';
   const result = projectScopeApprovalResult(o.id, key);
   const tone = result?.status === 'error' ? '#991b1b' : result?.status === 'ok' ? '#166534' : '#92400e';
-  return `<div class="p-3" data-scope-pending="${academyEsc(key)}" style="grid-column:1/-1;color:#92400e">${text}.${manage ? ` <button class="btn-ghost" onclick="projectApproveScope('${o.id}','${jsQuote(key)}'${from ? `,'${from}'` : ''})">Записать подтверждение</button>` : ''}${result?.message ? `<div class="text-xs mt-1" data-scope-approval-result="${academyEsc(result.status)}" style="color:${tone}">${academyEsc(result.message)}</div>` : ''}</div>`;
+  // The amount and the new total shown now go with the click (round 7, blocker 2).
+  const shown = `${removed ? 0 : projectScopeServiceAmount(o, key)},${projectScopeNewTotal(o)}`;
+  return `<div class="p-3" data-scope-pending="${academyEsc(key)}" style="grid-column:1/-1;color:#92400e">${text}.${manage ? ` <button class="btn-ghost" onclick="projectApproveScope('${o.id}','${jsQuote(key)}','${from ? jsQuote(from) : ''}',${shown})">Записать подтверждение</button>` : ''}${result?.message ? `<div class="text-xs mt-1" data-scope-approval-result="${academyEsc(result.status)}" style="color:${tone}">${academyEsc(result.message)}</div>` : ''}</div>`;
 }
 function projectStageSave(o, redraw = true) {
   const services = [...new Set(projectStages(o).map(s => s.serviceId))];
@@ -976,6 +1041,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     ${money && typeof projectWizDirectionNoticeHtml === 'function' ? projectWizDirectionNoticeHtml(o) : ''}
     ${typeof projectCashierMapHtml === 'function' ? projectCashierMapHtml(o, directions, { money, edit }) : ''}
     <div class="project-service-list">${directionCards || '<div class="p-4 text-sm text-gray-500">В проекте пока нет услуг.</div>'}</div>
+    ${production && typeof projectScopeRemovedServices === 'function' ? projectScopeRemovedServices(o).map(item => `<div class="project-service-row" data-scope-removed="${academyEsc(item.key)}"><b>${academyEsc(item.name)}</b>${money ? ` · утверждено ${fmtMoney(item.approvedAmount)}` : ''}${projectScopePendingHtml(o, item.key)}</div>`).join('') : ''}
     <div class="project-service-footer"><span>${economics ? `Материал ${fmtMoney(total('materialCost'))} · работа ${fmtMoney(total('installerPay'))}` : `${lines.length} позиций`}</span>${money ? (edit && lines.length ? projectTotalEditHtml(o) : `<strong>Клиенту ${fmtMoney(orderRevenue(o))}</strong>`) : ''}</div>
     ${manage ? projectRecommendationsHtml(o) : ''}
     ${manage && money ? projectDirectExpensesHtml(o) : ''}
@@ -1249,12 +1315,158 @@ function projectDropSetAside(key) {
 function projectScopeApprovalsGateMoney(o) {
   return Array.isArray(o?.serviceScopeApprovals) && projectCardInProduction(o);
 }
+/**
+ * P0, 2026-12-06 (test run, bug 2): after «КП принято» the manager changed a quick line from
+ * 30 to 40 sq ft, and while the client had not confirmed it the project showed $0 everywhere
+ * (header, «Состав проекта», the estimate, «сумма проекта равна нулю»). A service whose volume
+ * waits keeps counting the amount the client last approved.
+ * Round 7 (Codex review 6, blocker 1): that amount is frozen when the volume is approved —
+ * at «КП принято» (projectFreezeAcceptedAmounts) and after the server records the client's
+ * confirmation (projectApproveScope) — in o.serviceApprovedAmounts[serviceId] = { amount,
+ * scope, at, source }. It is valid only for the approval of the same volume (scope). It is not
+ * recomputed from the new volume: a fixed total, a paid part, a percent deposit, a zero area or
+ * a deleted last window do not change it before the client agrees.
+ * A project accepted before this change has no frozen amount: the approved volume is priced at
+ * the current rate only when that is provably the same thing (no manual total, every approved
+ * window and line still there, no fixed-sum line, quantity above 0); otherwise the service keeps
+ * its current amount, and an approved service never falls to $0 while anything of it is priced.
+ * A service the client never approved counts 0, as before.
+ */
+function projectServicesOnlyOrder(o, ids) {
+  return {...o,measurements:{...o.measurements,rooms:(o.measurements?.rooms||[]).map(r=>({...r,windows:(r.windows||[]).filter(w=>ids.has(w.offeringId?'offering:'+w.offeringId:'direction:'+(w.measureScope||o.serviceType||'solar_film')))}))},extraServices:(o.extraServices||[]).filter(l=>ids.has('line:'+l.id))};
+}
+/** The current customer amount of one service of the project (the same sum orderRevenue adds). */
+function projectServiceGroupAmount(o, group) {
+  const only = projectServicesOnlyOrder(o, new Set([group?.id]));
+  return Math.round(((Number(orderFilmRevenue(only)) || 0) + (Number(orderExtraServicesRevenue(only)) || 0)) * 100) / 100;
+}
+/** The server's latest approval of one service's volume. */
+function projectLatestScopeApproval(o, serviceId) {
+  return [...(o?.serviceScopeApprovals || [])].reverse().find(a => a?.serviceId === serviceId && a.requestApproval !== true && typeof a.scope === 'string') || null;
+}
+/** Freezes the amount the client approved for this service at this volume. */
+function projectFreezeApprovedAmount(o, serviceId, scope, amount, source, name = '') {
+  const value = Math.round((Number(amount) || 0) * 100) / 100;
+  if (!o || !serviceId || typeof scope !== 'string' || !(value >= 0)) return false;
+  const saved = o.serviceApprovedAmounts && typeof o.serviceApprovedAmounts === 'object' && !Array.isArray(o.serviceApprovedAmounts) ? o.serviceApprovedAmounts : {};
+  o.serviceApprovedAmounts = { ...saved, [serviceId]: { amount: value, scope, name: String(name || saved[serviceId]?.name || '').slice(0, 160), at: new Date().toISOString(), source: source || '' } };
+  return true;
+}
+/**
+ * «КП принято» (by the manager, the client's link, the portal or the offline agreement): the
+ * server approves every service at its current volume; the browser freezes the same services'
+ * current amounts beside it. Earlier frozen amounts are replaced: the accepted proposal is the new base.
+ */
+function projectFreezeAcceptedAmounts(o) {
+  if (!o) return false;
+  const at = new Date().toISOString();
+  o.serviceApprovedAmounts = Object.fromEntries(projectServiceGroups(o).map(group => [group.id, { amount: projectServiceGroupAmount(o, group), scope: projectServiceScope(o, group), name: String(group.name || '').slice(0, 160), at, source: 'accepted_proposal' }]));
+  return true;
+}
+/** The frozen amount of the service's latest approval, or null when there is none for that volume. */
+function projectFrozenApprovedAmount(o, serviceId) {
+  const entry = projectLatestScopeApproval(o, serviceId);
+  const frozen = o?.serviceApprovedAmounts?.[serviceId];
+  if (!entry || !frozen || typeof frozen !== 'object' || frozen.scope !== entry.scope) return null;
+  const amount = Number(frozen.amount);
+  return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) / 100 : null;
+}
+/** The volume of the service's latest approval (sq ft of its windows, or its lines' quantity); null when it cannot be told. */
+function projectScopeApprovedQty(o, group) {
+  const entry = projectLatestScopeApproval(o, group?.id);
+  let items;
+  try { items = entry ? JSON.parse(entry.scope) : null; } catch (_) { return null; }
+  if (!Array.isArray(items)) return null;
+  const windowsNow = new Map((group.windows || []).map(win => [String(win.id ?? ''), win]));
+  let qty = 0;
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    if (Object.prototype.hasOwnProperty.call(item, 'roomId')) {
+      const win = windowsNow.get(String(item.id ?? ''));
+      if (!win) return null;
+      const sized = { ...win };
+      PROJECT_SCOPE_WINDOW_FIELDS.forEach(field => { delete sized[field]; });
+      Object.entries(item).forEach(([field, value]) => { if (field !== 'roomId') sized[field] = value; });
+      qty += Number(windowActualAreaSqft(sized)) || 0;
+    } else qty += Number(item.qty) || 0;
+  }
+  return qty;
+}
+function projectScopeApprovedAmount(o, group) {
+  const entry = projectLatestScopeApproval(o, group?.id);
+  if (!entry) return 0;
+  const frozen = projectFrozenApprovedAmount(o, group.id);
+  if (frozen !== null) return frozen;
+  // Legacy project (accepted before the amount was frozen).
+  const current = projectServiceGroupAmount(o, group);
+  let items;
+  try { items = JSON.parse(entry.scope); } catch (_) { return current; }
+  if (!Array.isArray(items)) return current;
+  const approvedWindows = new Map(), approvedLines = new Map();
+  items.forEach(item => {
+    if (!item || typeof item !== 'object') return;
+    (Object.prototype.hasOwnProperty.call(item, 'roomId') ? approvedWindows : approvedLines).set(String(item.id ?? ''), item);
+  });
+  const windowsNow = new Map((group.windows || []).map(win => [String(win.id ?? ''), win]));
+  const linesNow = new Map((group.lines || []).map(line => [String(line.id ?? ''), line]));
+  let safe = !(Number(o.manualProjectTotal) > 0);
+  const cx = o.complexity || 'standard';
+  let total = 0;
+  approvedWindows.forEach((approved, id) => {
+    const win = windowsNow.get(id);
+    if (!win) { safe = false; return; }
+    const sized = { ...win };
+    PROJECT_SCOPE_WINDOW_FIELDS.forEach(field => { delete sized[field]; });
+    Object.entries(approved).forEach(([field, value]) => { if (field !== 'roomId') sized[field] = value; });
+    total += windowRetailPrice(sized, cx, o.priceOverridePerSqft) || 0;
+  });
+  approvedLines.forEach((approved, id) => {
+    const line = linesNow.get(id);
+    if (!line) { safe = false; return; }
+    const price = Number(line.price) || 0;
+    const qtyNow = Number(line.qty) || 0;
+    const qtyApproved = Number(approved.qty) || 0;
+    if (qtyNow === qtyApproved) { total += price; return; }
+    // A fixed sum has no rate the approved quantity could be priced at; a zero quantity only
+    // its unit price.
+    if (line.pricingMode === 'total') { safe = false; return; }
+    const rate = qtyNow > 0 ? price / qtyNow : Number(line.unitPrice) || 0;
+    if (!(rate > 0)) { safe = false; return; }
+    total += qtyApproved * rate;
+  });
+  total = Math.round(total * 100) / 100;
+  if (safe) return total;
+  return current > 0 ? current : total;
+}
+/**
+ * Services the client approved with a frozen amount and that are gone from the project since
+ * (the last window deleted, the line removed): their amount still counts until the client's
+ * confirmation of the removal is recorded (projectApproveScope, the volume «[]»). Approvals without a frozen amount (older projects) count
+ * nothing once gone, as before.
+ */
+function projectScopeRemovedServices(o) {
+  if (!projectScopeApprovalsGateMoney(o)) return [];
+  // The whole project: a service of an excluded direction is still there, not removed.
+  const present = new Set(projectServiceGroups(o).map(g => g.id));
+  return [...new Set((o.serviceScopeApprovals || []).filter(a => a?.requestApproval !== true && typeof a?.serviceId === 'string' && !present.has(a.serviceId)).map(a => a.serviceId))]
+    .map(serviceId => {
+      const frozen = projectFrozenApprovedAmount(o, serviceId);
+      const saved = o.serviceApprovedAmounts?.[serviceId] || {};
+      if (!(frozen > 0)) return null;
+      return { key: serviceId, name: saved.name || 'Удалённая услуга', price: 0, approvedAmount: frozen, kind: 'removed', removed: true };
+    })
+    .filter(Boolean);
+}
 function orderRevenue(o) {
+  const whole=o;
   o=projectIncludedDirectionOrder(o);
   if (projectScopeApprovalsGateMoney(o)) {
-    const approved = new Set(projectServiceGroups(o).filter(g=>projectScopeApproved(o,g.id)).map(g=>g.id));
-    const filtered = {...o,measurements:{...o.measurements,rooms:(o.measurements?.rooms||[]).map(r=>({...r,windows:(r.windows||[]).filter(w=>approved.has(w.offeringId?'offering:'+w.offeringId:'direction:'+(w.measureScope||o.serviceType||'solar_film')))}))},extraServices:(o.extraServices||[]).filter(l=>approved.has('line:'+l.id))};
-    return orderFilmRevenue(filtered)+orderExtraServicesRevenue(filtered);
+    const groups = projectServiceGroups(o);
+    const approved = new Set(groups.filter(g=>projectScopeApproved(o,g.id)).map(g=>g.id));
+    const filtered = projectServicesOnlyOrder(o, approved);
+    const waiting = groups.filter(g=>!approved.has(g.id)).reduce((sum,g)=>sum+projectScopeApprovedAmount(o,g),0);
+    const removed = projectScopeRemovedServices(whole).reduce((sum,item)=>sum+item.approvedAmount,0);
+    return orderFilmRevenue(filtered)+orderExtraServicesRevenue(filtered)+waiting+removed;
   }
   return orderFilmRevenue(o) + orderExtraServicesRevenue(o);
 }
@@ -2044,12 +2256,22 @@ function invoicePaymentMethods() {
 }
 function invoiceDraft(o, form = {}) {
   const c = getClient(o.clientId) || {};
-  const lines = projectLines(o).filter(line => !line.excluded).map(line => ({
-    title: (typeof projectProposalLineTitle === 'function' && projectProposalLineTitle(line)) || line.name || 'Service',
-    qty: Math.round((Number(line.qty) || 0) * 100) / 100,
-    unit: line.unitShort || line.unit || '',
-    amount: Math.round((Number(line.price) || 0) * 100) / 100,
-  }));
+  // P0 round 7 (Codex review 6, minor): a service whose new volume still waits for the client is
+  // invoiced at its approved volume and amount (not the new volume with a fake «Discount»);
+  // a service never approved is not invoiced; an approved service removed since stays until
+  // the client confirms the removal.
+  const gate = typeof projectScopeApprovalsGateMoney === 'function' && projectScopeApprovalsGateMoney(o);
+  const lines = projectLines(o).filter(line => !line.excluded).flatMap(line => {
+    const title = (typeof projectProposalLineTitle === 'function' && projectProposalLineTitle(line)) || line.name || 'Service';
+    const unit = line.unitShort || line.unit || '';
+    if (gate && line.kind !== 'included' && !projectScopeApproved(o, line.key)) {
+      if (!projectLatestScopeApproval(o, line.key)) return [];
+      const group = { id: line.key, name: line.name, windows: line.windows || [], lines: line.sources || [] };
+      const qty = projectScopeApprovedQty(o, group);
+      return [{ title, qty: qty === null ? 0 : Math.round(qty * 100) / 100, unit: qty === null ? '' : unit, amount: Math.round(projectScopeApprovedAmount(projectIncludedDirectionOrder(o), group) * 100) / 100 }];
+    }
+    return [{ title, qty: Math.round((Number(line.qty) || 0) * 100) / 100, unit, amount: Math.round((Number(line.price) || 0) * 100) / 100 }];
+  }).concat(gate ? projectScopeRemovedServices(o).map(item => ({ title: item.name, qty: 0, unit: '', amount: item.approvedAmount })) : []);
   const total = Math.round(orderRevenue(o) * 100) / 100;
   const linesSum = lines.reduce((sum, line) => sum + line.amount, 0);
   if (Math.abs(total - linesSum) >= 0.01) lines.push({ title: total < linesSum ? 'Discount' : 'Adjustment', qty: 0, unit: '', amount: Math.round((total - linesSum) * 100) / 100 });
@@ -4294,7 +4516,16 @@ function proposalWizardSummaryHtml(o, groups, total, deposit, client) {
   const unitText = line => {
     if (line.kind === 'included') return 'в пакете';
     const unit = line.kind === 'windows' ? 'sq ft' : line.kind === 'work' && !line.unitPriced ? '' : line.unitShort;
-    return unit ? `${fmtMoney(projectLineUnitPrice(o, line))} / ${unit}` : 'сумма';
+    // P0, 2026-12-06 (test run, B): a quick line read «30 sq ft · $300 / sq ft» — for a quick
+    // row projectLineUnitPrice() is its total (the «Цена» step edits the total). The rate shown
+    // is the total per sq ft; the total stays on the right.
+    // Round 7 (Codex review 6, minor): a measured line's rate is its total per sq ft too —
+    // projectLineUnitPrice() leaves out the difficulty coefficient (×1.2: $360 / 30 sq ft is $12, not $10).
+    const rate = line.kind === 'quick'
+      ? (Number(line.qty) > 0 ? (Number(line.price) || 0) / Number(line.qty) : Number(line.sources?.[0]?.unitPrice) || 0)
+      : line.kind === 'windows' && Number(line.qty) > 0 ? (Number(line.price) || 0) / Number(line.qty)
+      : projectLineUnitPrice(o, line);
+    return unit ? `${typeof fmtSqftPrice === 'function' ? fmtSqftPrice(rate) : fmtMoney(rate)} / ${unit}` : 'сумма';
   };
   const lines = groups.flatMap(direction => direction.lines.filter(line => !line.excluded).map(line => `<div class="rp-kpsum-line">
       <span><b>${line.kind === 'included' ? '↳ ' : ''}${academyEsc(line.name)}</b><small>${academyEsc(direction.title)} · ${academyEsc(projectLineQtyText(line))} · ${academyEsc(unitText(line))}${projectLinePriceIsManual(o, line) ? ' · <em class="rp-price-manual">цена вручную</em>' : ''}</small></span>

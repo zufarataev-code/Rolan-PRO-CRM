@@ -19816,6 +19816,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   if (!opts?.system && typeof projectEditBlocked === 'function' && projectEditBlocked(orderId)) return false; // Owner, 2026-11-22: closed project needs the owner's approval.
   const o = getOrder(orderId);
   if (!o) return false;
+  const statusBefore = o.status;
   if (o?.quickEntryDraft === true && o?.quickProjectImportedCompleted !== true) {
     alert('Это черновик переноса старого проекта. Сначала завершите его в разделе «Выполненные проекты».');
     openQuickProjectEntry(o.id);
@@ -19879,6 +19880,8 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   // «КП принято» from the card: the latest open proposal says so too (Owner's user test, 2026-10-23).
   // The client's online signature (premiumApplyServerProposalState) is not sent to /approve again.
   if (newStatus === 'proposal_accepted') premiumMarkLatestProposalAccepted(o, { signedOnline: opts.proposalSignedOnline === true });
+  // P0 round 7: the server approves every service's volume at «КП принято»; the amounts are frozen beside it.
+  if (newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(o);
   o.timeline = o.timeline || [];
   o.timeline.push({ at: new Date().toISOString(), key: newStatus, by: by || state.currentUserId });
   // milestone fields
@@ -31003,7 +31006,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
   return `<section class="project-command-hero">
     <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)} · ${academyEsc(T(o.status))}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client')">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${academyEsc(address)} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div><div class="project-command-hero-actions">${renderOrderActionCard(primary)}</div></div>
-    <div class="project-command-facts">${money ? `<div class="project-command-fact"><span>Сумма</span><strong>${fmtMoney(orderRevenue(o))}</strong></div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoney(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>Остаток</span><strong>${fmtMoney(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div><div class="project-command-fact"><span>Статус</span><strong>${academyEsc(T(o.status))}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
+    <div class="project-command-facts">${money ? `<div class="project-command-fact"><span>Сумма</span><strong>${fmtMoney(orderRevenue(o))}</strong>${typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : ''}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoney(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>Остаток</span><strong>${fmtMoney(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div><div class="project-command-fact"><span>Статус</span><strong>${academyEsc(T(o.status))}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
 }
@@ -32198,7 +32201,7 @@ function renderProjectEstimateWorkspace(o) {
   ];
   return `
     <div class="project-estimate-summary">
-      <div class="project-estimate-kpi"><span>Цена клиенту</span><strong class="text-emerald-700">${fmtMoney(orderRevenue(o))}</strong></div>
+      <div class="project-estimate-kpi"><span>Цена клиенту</span><strong class="text-emerald-700">${fmtMoney(orderRevenue(o))}</strong>${typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : ''}</div>
       <div class="project-estimate-kpi"><span>Общий объём</span><strong>${totalScopeArea.toFixed(2)} sqft</strong><small>${measuredArea.toFixed(2)} подробно · ${quickArea.toFixed(2)} быстро</small></div>
       <div class="project-estimate-kpi"><span>Услуги</span><strong>${projectLines(o).filter(line => line.kind !== 'included').length}</strong></div>
       ${canSeeInternalEconomics ? `<div class="project-estimate-kpi"><span>Себестоимость</span><strong class="text-red-600">${fmtMoney(pss.total)}</strong></div><div class="project-estimate-kpi"><span>Валовая прибыль / маржа</span><strong class="${margin >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(margin)} · ${marginPct.toFixed(1)}%</strong></div>` : ''}
@@ -35850,6 +35853,7 @@ function confirmProposal(orderId) {
   o.status = 'proposal_accepted';
   o.proposalAcceptedAt = new Date().toISOString();
   o.proposalConfirmedByClient = true;
+  if (typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(o);
   o.timeline = o.timeline || [];
   o.timeline.push({
     at: o.proposalAcceptedAt,
@@ -40413,6 +40417,7 @@ function premiumAcceptProposal(token) {
     order.timeline.push({ at: prop.acceptedAt, key: 'premium_proposal_accepted', by: null, note: `${prop.selections.signature} accepted v${prop.version || 1}: ${fmtMoney(calc.total)}` });
     if (['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done', 'proposal_sent'].includes(order.status)) {
       order.status = 'proposal_accepted';
+      if (typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(order);
     }
   }
   save();

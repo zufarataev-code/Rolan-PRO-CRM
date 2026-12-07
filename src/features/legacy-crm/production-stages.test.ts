@@ -473,7 +473,7 @@ function scopeWorld(server: ScopeServer = 'accept', role = 'owner') {
     },
   };
   vm.createContext(ctx);
-  vm.runInContext(['projectScopeApproved','projectScopeApprovalsGateMoney','projectApproveScope','projectScopeApprovalResult','projectScopePendingLines','projectPendingTotalNoteHtml','projectScopePendingHtml','projectReapproveEstimate','projectReapproveEstimateFromProduction','projectTotalEditHtml'].map(source).join('\n'),ctx);
+  vm.runInContext(['projectScopeApproved','projectScopeApprovalsGateMoney','projectApproveScope','projectScopeApprovalResult','projectScopePendingLines','projectPendingTotalNoteHtml','projectScopePendingHtml','projectReapproveEstimate','projectReapproveEstimateFromProduction','projectTotalEditHtml','projectConfirmEstimateAfterScopeApproval','projectScopeRemovedServices','projectLatestScopeApproval','projectFrozenApprovedAmount','projectFreezeApprovedAmount','projectScopeServiceAmount','projectScopeNewTotal'].map(source).join('\n'),ctx);
   ctx.orderRevenue=(o:Row)=>ctx.projectLines(o).filter((l:Row)=>!ctx.projectScopeApprovalsGateMoney(o)||ctx.projectScopeApproved(o,l.key)).reduce((s:number,l:Row)=>s+l.price,0);
   return ctx;
 }
@@ -481,7 +481,7 @@ test('#3 client: a changed volume is shown by its lines, kept out of revenue, an
   const ctx=scopeWorld('accept');
   ctx.win1.width=120; // the manager changed the window after «КП принято»
   assert.equal(ctx.orderRevenue(ctx.order),400,'only the approved service counts in the financial total');
-  assert.match(ctx.projectPendingTotalNoteHtml(ctx.order),/По текущему расчёту \$1150 · ждёт согласования \$750/);
+  assert.match(ctx.projectPendingTotalNoteHtml(ctx.order),/Утверждено \$400 · новый расчёт \$1150 ждёт подтверждения клиента/);
   assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:film'),/data-scope-pending="offering:film"[^>]*>Изменённый объём ждёт подтверждения клиента/);
   ctx.projectReapproveEstimateFromProduction('o');
   assert.equal(ctx.order.projectEstimateSnapshot,undefined,'no snapshot while the volume waits');
@@ -494,6 +494,10 @@ test('#3 client: a changed volume is shown by its lines, kept out of revenue, an
   assert.equal(ctx.order.serviceScopeApprovals.filter((a:Row)=>a.serviceId==='offering:film').length,1);
   assert.equal(ctx.orderRevenue(ctx.order),1150,'the new total enters orderRevenue');
   assert.equal(ctx.projectPendingTotalNoteHtml(ctx.order),'');
+  // P0, 2026-12-06 (C): the client's confirmation confirms the calculation at the same total.
+  assert.ok(ctx.order.projectEstimateApprovedAt,'no separate «Подтвердить расчёт» after the client confirmed');
+  assert.equal(ctx.order.projectEstimateSnapshot.total,1150);
+  assert.match(ctx.order.timeline.at(-1).note,/Расчёт подтверждён вместе с подтверждением клиента: \$1150/);
   ctx.projectReapproveEstimateFromProduction('o');
   assert.equal(ctx.order.projectEstimateSnapshot.total,1150);
   assert.match(ctx.order.timeline.at(-1).note,/Расчёт подтверждён при подготовке производства: \$1150/);
@@ -519,15 +523,29 @@ test('#3 client: cancel, a bad note, a refusal, a concurrent resize or no connec
     assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:film'),expected[mode],mode);
   }
 });
+test('C: the calculation is not confirmed with the client while another service waits or the total differs', async ()=>{
+  const ctx=scopeWorld();
+  ctx.win1.width=120; ctx.win2.width=70; // both services changed
+  assert.equal(await ctx.projectApproveScope('o','offering:film'),true);
+  assert.equal(ctx.order.projectEstimateApprovedAt,undefined,'Tint still waits: no approval of the calculation');
+  assert.equal(await ctx.projectApproveScope('o','offering:tint'),true);
+  assert.ok(ctx.order.projectEstimateApprovedAt,'the last confirmation approves it');
+  assert.equal(ctx.order.projectEstimateSnapshot.total,1150);
+  // A financial total that is not the services' own sum (e.g. a manual total) is left to the button.
+  const manual=scopeWorld();manual.win1.width=120;
+  const real=manual.orderRevenue;manual.orderRevenue=(o:Row)=>real(o)-50;
+  assert.equal(await manual.projectApproveScope('o','offering:film'),true);
+  assert.equal(manual.order.projectEstimateApprovedAt,undefined);
+});
 test('#3/#4 client: mixed approved and waiting services; a new key gets the neutral text', ()=>{
   const ctx=scopeWorld();
   ctx.win2.width=70;
   assert.equal(ctx.orderRevenue(ctx.order),750);
   assert.deepEqual(ctx.projectScopePendingLines(ctx.order).map((l:Row)=>l.key),['offering:tint']);
-  assert.match(ctx.projectPendingTotalNoteHtml(ctx.order),/По текущему расчёту \$1150 · ждёт согласования \$400/);
+  assert.match(ctx.projectPendingTotalNoteHtml(ctx.order),/Утверждено \$750 · новый расчёт \$1150 ждёт подтверждения клиента/);
   ctx.order.serviceScopeApprovals=ctx.order.serviceScopeApprovals.filter((a:Row)=>a.serviceId!=='offering:tint');
   assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:tint'),/>Объём услуги ждёт подтверждения клиента/);
-  assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:tint'),/projectApproveScope\('o','offering:tint'\)/,'the same approval handler');
+  assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:tint'),/projectApproveScope\('o','offering:tint','',400,1150\)/,'the same approval handler, with the amount and total shown');
   // The warning is inside the service's own row (same line.key), not a separate service row.
   const card=readFileSync('private/legacy/production-stages.js','utf8');
   assert.match(card,/\$\{!selected && production && !projectScopeApproved\(o,line\.key\) \? projectScopePendingHtml\(o,line\.key\) : ''\}/);
@@ -568,4 +586,64 @@ test('#10 client: cloudPersist stores the server refusal for that project and se
   const js=readFileSync('private/legacy/production-stages.js','utf8');
   assert.match(js,/for \(const refusal of result\.data\.service_approval_refusals \|\| \[\]\) \{\s*state\._scopeApprovalRefusals \|\|= \{\};\s*state\._scopeApprovalRefusals\[`\$\{refusal\.id\}\|\$\{refusal\.serviceId\}`\] = refusal\.reason;/);
   assert.match(js,/const changed = refusal === 'scope_changed' \|\|/);
+});
+
+// Round 7 (Codex review 6, blocker 2): the server approves the volume only. The calculation is
+// confirmed with the client's confirmation only at the amount and total the client was told.
+test('round 7: a price changed after the display is not auto-confirmed; the shown amount is frozen', async ()=>{
+  const ctx=scopeWorld();
+  ctx.win1.width=120; // 40 sq ft for $750 shown to the client (the new project total $1150)
+  const persist=ctx.cloudPersistConfirmed;
+  ctx.cloudPersistConfirmed=async()=>{const ok=await persist();ctx.win1.price=850;return ok;}; // the price changed meanwhile
+  assert.equal(await ctx.projectApproveScope('o','offering:film','',750,1150),true,'the volume is approved');
+  assert.equal(ctx.order.projectEstimateApprovedAt,undefined,'not confirmed at $1250 the client was never told');
+  assert.equal(ctx.order.timeline.some((t:Row)=>/вместе с подтверждением клиента/.test(t.note||'')),false);
+  assert.equal(ctx.order.serviceApprovedAmounts['offering:film'].amount,750,'the amount the client agreed to');
+  assert.equal(ctx.order.serviceApprovedAmounts['offering:film'].scope,ctx.projectServiceScope(ctx.order,ctx.projectServiceGroups()[0]));
+  assert.ok(ctx.calls.includes('save'),'the frozen amount is saved');
+});
+test('round 7: the amount shown on the row must still be the calculation when «Записать подтверждение» is clicked', async ()=>{
+  const ctx=scopeWorld();
+  ctx.win1.width=120;
+  const button=ctx.projectScopePendingHtml(ctx.order,'offering:film');
+  assert.match(button,/projectApproveScope\('o','offering:film','',750,1150\)/);
+  ctx.win1.price=850; // changed after the row was drawn
+  assert.equal(await ctx.projectApproveScope('o','offering:film','',750,1150),false);
+  assert.equal(ctx.calls.includes('persist'),false,'nothing sent');
+  assert.match(ctx.projectScopePendingHtml(ctx.order,'offering:film'),/Расчёт изменился: теперь \$850 за услугу, новый итог \$1250/);
+  // Unchanged amount and total: approved and confirmed at once.
+  assert.equal(await ctx.projectApproveScope('o','offering:film','',850,1250),true);
+  assert.ok(ctx.order.projectEstimateApprovedAt);
+  assert.match(ctx.order.timeline.at(-1).note,/Расчёт подтверждён вместе с подтверждением клиента: \$1250/);
+  assert.equal(ctx.order.serviceApprovedAmounts['offering:film'].amount,850);
+});
+test('round 7: the prompt names the amount the client confirms', async ()=>{
+  const ctx=scopeWorld();
+  const asked:string[]=[];ctx.prompt=(m:string)=>{asked.push(m);return ctx.answer;};
+  ctx.win1.width=120;
+  await ctx.projectApproveScope('o','offering:film');
+  assert.match(asked[0],/новый объём «Black Silver» за \$750 \(итог проекта \$1150\)/);
+});
+
+// P0 round 7: an approved service removed from the project since (its last window deleted) is
+// confirmed by the client like any other change — the server approves its empty volume «[]».
+test('round 7 server: the removal of an approved service is confirmed with the empty volume', ()=>{
+  const before=accepted();
+  const next=structuredClone(before);next.orders[0].measurements.rooms[0].windows=[];
+  assert.equal(prepareServiceScopeApprovals(before,next,false,['m'],'m'),null);
+  const removing=structuredClone(next);
+  removing.orders[0].serviceScopeApprovals.push(request(removing.orders[0],'offering:film','[]'));
+  assert.equal(prepareServiceScopeApprovals(next,removing,false,['m'],'m'),null);
+  const latest=removing.orders[0].serviceScopeApprovals.filter((a:Row)=>a.serviceId==='offering:film').at(-1);
+  assert.equal(latest.scope,'[]');
+  assert.equal(latest.source,'client_change_order');
+  assert.equal(removing.orders[0].serviceScopeApprovals.some((a:Row)=>a.requestApproval),false);
+  // A service the project never had is still refused.
+  const unknown=structuredClone(next);
+  unknown.orders[0].serviceScopeApprovals.push(request(unknown.orders[0],'offering:ghost','[]'));
+  assert.match(String(prepareServiceScopeApprovals(next,unknown,false,['m'],'m')),/Запишите подтверждение клиента/);
+  // Someone else's project: only its responsible manager or the owner records it.
+  const foreign=structuredClone(next);
+  foreign.orders[0].serviceScopeApprovals.push(request(foreign.orders[0],'offering:film','[]'));
+  assert.match(String(prepareServiceScopeApprovals(next,foreign,false,['x'],'x')),/ответственный менеджер/);
 });

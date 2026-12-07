@@ -36,7 +36,12 @@ export function prepareServiceScopeApprovals(current: Row, next: Row, owner: boo
     });
     if (requests.length && !owner && !managerIds.includes(before.managerId)) return 'Дополнительные услуги согласует ответственный менеджер.';
     for (const request of requests) {
-      if (!scopeApprovalServiceIds(order).includes(request.serviceId) || typeof request.note !== 'string' || request.note.trim().length < 3 || request.note.length > 500) return 'Запишите подтверждение клиента для дополнительной услуги.';
+      // P0 round 7: a service approved before and since removed from the project (its last
+      // window deleted) is confirmed too — its volume is then empty («[]»), and the browser
+      // stops counting its frozen amount.
+      const known = scopeApprovalServiceIds(order).includes(request.serviceId)
+        || baseline.some((item: Row) => item.serviceId === request.serviceId);
+      if (!known || typeof request.note !== 'string' || request.note.trim().length < 3 || request.note.length > 500) return 'Запишите подтверждение клиента для дополнительной услуги.';
       const scope = serviceGroupScope(order, request.serviceId);
       // P0, 2026-12-06: the client approved the volume the manager saw. If the sizes
       // changed meanwhile (another browser, a measurer), nothing is approved: the

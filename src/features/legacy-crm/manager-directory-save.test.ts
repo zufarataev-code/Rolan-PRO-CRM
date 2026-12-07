@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { prepareServiceSolutions } from './service-solutions';
+
+// P0, 2026-12-06 (test run, item A): every PUT from a manager's first session was refused with
+// «Только владелец может менять справочник услуг» — the browser sends the directory as its
+// migrateSchema() normalised it. A manager's save now ignores the submitted directory and keeps
+// the stored one; the projects are saved and validated against the stored directory.
+type Row = Record<string, any>;
+const offering = (): Row => ({ id: 'film', name: 'Защитная A1', direction: 'protective', unit: 'sqft', pricePerSqft: 14, minPricePerUnit: 10, maxPricePerUnit: 20, installerRatePerSqft: 3 });
+function stored(): Row {
+  return {
+    settings: { catalog: [], serviceOfferings: [offering()], removalPricePerSqft: 3, complexityCoefs: { standard: 1 } },
+    users: [{ id: 'm', role: 'manager' }],
+    orders: [],
+  };
+}
+function newProject(price = 14): Row {
+  return { id: 'o1', number: 'R-261206-501', managerId: 'm', serviceType: 'protective_film', status: 'new', extraExpenses: [], extraServices: [],
+    measurements: { rooms: [{ id: 'r', windows: [{ id: 'w', offeringId: 'film', pricePerSqft: price, width: 3048, height: 3048, qty: 1 }] }] } };
+}
+/** What a manager's browser sends: a redacted, normalised copy with defaults added. */
+function managerSave(current: Row, project = newProject()): Row {
+  const next = structuredClone(current);
+  next.settings.serviceOfferings = [{ ...offering(), installerRatePerSqft: undefined, active: true, includes: [], sortOrder: 0, name: 'Защитная A1 ' }];
+  delete next.settings.serviceOfferings[0].installerRatePerSqft;
+  next.settings.serviceOfferings.push({ id: 'seeded', name: 'Default solar', direction: 'solar', unit: 'sqft', pricePerSqft: 1 });
+  next.settings.removalPricePerSqft = 1;
+  next.orders.push(project);
+  return next;
+}
+
+test('A: a manager\'s save with a differently normalised directory succeeds; the stored directory stays', () => {
+  const current = stored();
+  const next = managerSave(current);
+  assert.equal(prepareServiceSolutions(current, next, false, ['m']), null);
+  assert.deepEqual(next.settings.serviceOfferings, current.settings.serviceOfferings, 'the stored directory wins');
+  assert.equal(next.settings.serviceOfferings[0].installerRatePerSqft, 3, 'the owner\'s rate is kept');
+  assert.equal(next.settings.removalPricePerSqft, 3, 'the stored removal price wins');
+  assert.equal(next.orders.length, 1, 'the manager\'s new project is in the save');
+  assert.equal(next.orders[0].measurements.rooms[0].windows[0].offeringInstallerRate, 3, 'the rate is stamped from the stored directory');
+});
+
+test('A: the manager\'s project lines are still checked against the stored directory', () => {
+  const current = stored();
+  // Above the owner's corridor of the stored service ($10–$20): refused as before.
+  assert.match(prepareServiceSolutions(current, managerSave(current, newProject(25)), false, ['m'])!, /выше разрешённого максимума 20\.00/);
+  // A service only the manager's browser knows is not in the stored directory.
+  const unknown = newProject();
+  unknown.measurements.rooms[0].windows[0].offeringId = 'seeded';
+  unknown.serviceType = 'solar_film';
+  assert.ok(prepareServiceSolutions(current, managerSave(current, unknown), false, ['m']), 'a service missing from the stored directory is not accepted');
+});
+
+test('A: with no stored directory a manager seeds nothing', () => {
+  const current: Row = { settings: { catalog: [] }, users: [], orders: [] };
+  const next = structuredClone(current);
+  next.settings.serviceOfferings = [offering()];
+  next.settings.removalPricePerSqft = 2;
+  assert.equal(prepareServiceSolutions(current, next, false, ['m']), null);
+  assert.equal('serviceOfferings' in next.settings, false);
+  assert.equal('removalPricePerSqft' in next.settings, false);
+});
+
+test('A: the owner still changes the directory', () => {
+  const current = stored();
+  const next = structuredClone(current);
+  next.settings.serviceOfferings[0].pricePerSqft = 15;
+  next.settings.serviceOfferings.push({ id: 'new', name: 'Новая', direction: 'solar', unit: 'sqft', pricePerSqft: 9 });
+  next.settings.removalPricePerSqft = 4;
+  assert.equal(prepareServiceSolutions(current, next, true), null);
+  assert.equal(next.settings.serviceOfferings.length, 2);
+  assert.equal(next.settings.serviceOfferings[0].pricePerSqft, 15);
+  assert.equal(next.settings.removalPricePerSqft, 4);
+});

@@ -383,21 +383,18 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
   const importing = object(object(current.settings).importMode).on === true || (owner && object(settings.importMode).on === true);
   if (!owner && stableJson(object(current.settings).importMode) !== stableJson(settings.importMode)) settings.importMode = object(current.settings).importMode;
   if (!owner) {
-    // Restore server-owned rates before comparing. Redacted reads must round-trip.
-    const submitted = rows(settings.serviceOfferings).map(offering => {
-      const original = currentOfferings.find(item => item.id === offering.id);
-      const copy = {...offering};
-      for (const field of OWNER_OFFERING_FIELDS) {
-        if (original && field in original) copy[field] = original[field];
-        else delete copy[field];
-      }
-      return copy;
-    });
-    const normalize = (values: Row[]) => JSON.stringify(values.map(item => Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b)))).sort((a,b)=>String(a.id).localeCompare(String(b.id))));
-    if (normalize(submitted) !== normalize(currentOfferings)) return 'Только владелец может менять справочник услуг.';
-    if ('serviceOfferings' in object(current.settings)) settings.serviceOfferings = structuredClone(currentOfferings);
+    // P0, 2026-12-06 (test run, item A): a manager's browser sends the directory as its own
+    // migrateSchema() normalised it (defaults added, fields reordered), so it rarely matches the
+    // stored copy byte for byte. Refusing the whole save for that lost the manager's new project
+    // until the owner had opened the CRM once. The directory is the owner's: whatever a manager
+    // sends is ignored and the stored directory is kept (nothing is seeded when none is stored),
+    // and the save of the projects goes on — validated below against the stored directory.
+    const storedSettings = object(current.settings);
+    if ('serviceOfferings' in storedSettings) settings.serviceOfferings = structuredClone(currentOfferings);
+    else delete settings.serviceOfferings;
     // The removal price per sq ft is part of the directory (Owner, 2026-10-08).
-    if (settings.removalPricePerSqft !== object(current.settings).removalPricePerSqft) return 'Только владелец может менять справочник услуг.';
+    if ('removalPricePerSqft' in storedSettings) settings.removalPricePerSqft = storedSettings.removalPricePerSqft;
+    else delete settings.removalPricePerSqft;
   }
   if (settings.removalPricePerSqft !== undefined && (typeof settings.removalPricePerSqft !== 'number' || !Number.isFinite(settings.removalPricePerSqft) || settings.removalPricePerSqft <= 0 || settings.removalPricePerSqft > 1000)) return 'Цена снятия плёнки должна быть положительным числом.';
   const offerings = rows(settings.serviceOfferings);

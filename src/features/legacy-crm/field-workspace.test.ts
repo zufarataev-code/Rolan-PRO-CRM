@@ -425,3 +425,16 @@ test("the field save returns the explicit act results; the browser applies them 
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   assert.match(html, /if \(ROLANPRO_CLOUD && !orderUserCanManage\(currentUser\(\)\)\) return confirmFieldActSignature\(oid, name, canvas\);/);
 });
+
+// P0 round 7: the frozen approved amounts are the manager's record; a field save never writes them.
+test("an installer's save cannot change a project's frozen approved amounts", () => {
+  const frozen = { "offering:film": { amount: 300, scope: "[]", at: "2026-12-06T10:00:00Z", source: "accepted_proposal" } };
+  const workspace = {
+    users: [{ id: "install", name: "Installer", role: "installer" }],
+    orders: [{ id: "o1", status: "installation_scheduled", installerIds: ["install"], serviceApprovedAmounts: frozen }],
+  };
+  const submitted = structuredClone(workspace) as Record<string, any>;
+  submitted.orders[0].serviceApprovedAmounts = { "offering:film": { amount: 1, scope: "[]" } };
+  const merged = mergeFieldWorkspace(workspace, submitted, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  assert.deepEqual(merged.orders[0].serviceApprovedAmounts, frozen);
+});
