@@ -325,7 +325,7 @@ test('the total shows the lines’ own sum and the part waiting for approval; re
     ctx.order.serviceScopeApprovals = ['q', 'r']; // the windows service changed after «КП принято»
     ctx.orderRevenue = () => ctx.projectLines().filter((line: Row) => ctx.order.serviceScopeApprovals.includes(line.key)).reduce((sum: number, line: Row) => sum + line.price, 0);
     ctx.projectServiceGroups = () => ctx.projectLines().map((line: Row) => ({ id: line.key, name: line.name, windows: [], lines: [] }));
-    vm.runInContext(['projectScopePendingLines', 'projectScopeNewTotal', 'projectScopeRemovedServices', 'projectLatestScopeApproval', 'projectFrozenApprovedAmount', 'projectPendingTotalNoteHtml', 'projectTotalEditHtml', 'projectServiceIdentity', 'projectLegacyRemovedAmount', 'projectScopeReplacement', 'projectFrozenOverride'].map(name => fn(stages, name)).join('') + 'function projectEstimateIsApproved(o){return !!o?.projectEstimateApprovedAt;}', ctx);
+    vm.runInContext(['projectScopePendingLines', 'projectScopeNewTotal', 'projectScopeRemovedServices', 'projectLatestScopeApproval', 'projectFrozenApprovedAmount', 'projectPendingTotalNoteHtml', 'projectTotalEditHtml', 'projectServiceIdentity', 'projectLegacyRemovedAmount', 'projectScopeReplacement', 'projectFrozenOverride', 'projectSignedFrozenAmount'].map(name => fn(stages, name)).join('') + 'function projectEstimateIsApproved(o){return !!o?.projectEstimateApprovedAt;}', ctx);
     const view = vm.runInContext('projectTotalEditHtml(order)', ctx);
     assert.equal(ctx.orderRevenue(), 175, 'the waiting $450 is not in the financial total');
     assert.match(view, /Утверждено \$175 · новый расчёт \$625 ждёт подтверждения клиента/, role);

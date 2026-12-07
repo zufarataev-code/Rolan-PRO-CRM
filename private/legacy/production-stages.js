@@ -190,6 +190,10 @@ function projectPendingTotalNoteHtml(o) {
   if (pending.length) return `<span class="text-xs" data-project-pending-total style="display:block;color:#92400e;font-weight:600">Утверждено ${fmtMoney(approved)} · новый расчёт ${fmtMoney(current)} ждёт подтверждения клиента</span>`;
   // Round 8 (blocker 3): the client approved the volume, the price changed since — the new price
   // waits for «Подтвердить расчёт».
+  // Round 9 (blocker 2): a signed KP amount is not changed by «Подтвердить расчёт».
+  if (projectScopeApprovalsGateMoney(o) && projectEstimateIsApproved(o) && projectServiceGroups(o).some(group => projectFrozenOverride(o, group) !== null) && Math.abs(approved - current) >= 0.01) {
+    return `<span class="text-xs" data-project-pending-total="signed" style="display:block;color:#92400e;font-weight:600">По подписанному КП ${fmtMoney(approved)} · расчёт карточки ${fmtMoney(current)}</span>`;
+  }
   if (projectScopeApprovalsGateMoney(o) && projectServiceGroups(o).some(group => projectFrozenOverride(o, group) !== null) && Math.abs(approved - current) >= 0.01) {
     return `<span class="text-xs" data-project-pending-total="estimate" style="display:block;color:#92400e;font-weight:600">Утверждено ${fmtMoney(approved)} · новый расчёт ${fmtMoney(current)} ждёт «Подтвердить расчёт»</span>`;
   }
@@ -1460,6 +1464,8 @@ function projectRefreezeConfirmedAmounts(o) {
     if (!projectScopeApproved(o, group.id)) return;
     const entry = projectLatestScopeApproval(o, group.id);
     if (!entry) return;
+    // Round 9 (blocker 2): the signed KP amount of the same volume stays — the client signed it.
+    if (projectSignedFrozenAmount(o, group.id) !== null) return;
     changed = projectFreezeApprovedAmount(o, group.id, entry.scope, projectServiceGroupAmount(o, group), 'estimate_confirmed', group.name) || changed;
   });
   return changed;
@@ -1643,9 +1649,20 @@ function projectScopeRemovedServices(o) {
  * null: the current price counts (the calculation is confirmed, or there is no frozen amount).
  */
 function projectFrozenOverride(o, group) {
-  if (!projectScopeApprovalsGateMoney(o) || projectEstimateIsApproved(o)) return null;
+  if (!projectScopeApprovalsGateMoney(o)) return null;
   if (!group || !projectScopeApproved(o, group.id)) return null;
+  // Round 9 (Codex review 8, blocker 2): the amount of the KP version the client signed online
+  // is money even while the calculation is confirmed (snapshot $280, card $360, paid $100:
+  // balance and invoice $180, not $260). It is valid for the signed volume only.
+  if (projectSignedFrozenAmount(o, group.id) !== null) return projectSignedFrozenAmount(o, group.id);
+  if (projectEstimateIsApproved(o)) return null;
   return projectFrozenApprovedAmount(o, group.id);
+}
+/** The frozen amount of the signed KP version for the service's latest approved volume, or null. */
+function projectSignedFrozenAmount(o, serviceId) {
+  const frozen = o?.serviceApprovedAmounts?.[serviceId];
+  if (!frozen || frozen.source !== 'signed_proposal') return null;
+  return projectFrozenApprovedAmount(o, serviceId);
 }
 function orderRevenue(o) {
   const whole=o;

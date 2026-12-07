@@ -26,7 +26,7 @@ function load(order: Row) {
   vm.runInContext([
     constLine('PROJECT_SCOPE_WINDOW_FIELDS'), constLine('PROJECT_SCOPE_LINE_FIELDS'),
     ...['measureAllWindows', 'windowActualAreaSqft', 'windowRetailPrice', 'orderFilmRevenue', 'orderExtraServicesRevenue', 'projectQuickLineIsActive', 'projectServiceGroups'].map(name => fn(html, name)),
-    ...['projectIncludedDirectionOrder', 'projectScopeApprovalsGateMoney', 'projectScopeApproved', 'projectServiceScope', 'projectServicesOnlyOrder', 'projectServiceGroupAmount', 'projectLatestScopeApproval', 'projectFreezeApprovedAmount', 'projectFreezeAcceptedAmounts', 'projectFrozenApprovedAmount', 'projectScopeApprovedQty', 'projectScopeApprovedAmount', 'projectScopeRemovedServices', 'orderRevenue', 'projectServiceIdentity', 'projectSignedProposalAmounts', 'projectRefreezeConfirmedAmounts', 'projectLegacyRemovedAmount', 'projectScopeReplacement', 'projectFrozenOverride', 'projectScopeStaleBySibling'].map(name => fn(stages, name)),
+    ...['projectIncludedDirectionOrder', 'projectScopeApprovalsGateMoney', 'projectScopeApproved', 'projectServiceScope', 'projectServicesOnlyOrder', 'projectServiceGroupAmount', 'projectLatestScopeApproval', 'projectFreezeApprovedAmount', 'projectFreezeAcceptedAmounts', 'projectFrozenApprovedAmount', 'projectScopeApprovedQty', 'projectScopeApprovedAmount', 'projectScopeRemovedServices', 'orderRevenue', 'projectServiceIdentity', 'projectSignedProposalAmounts', 'projectRefreezeConfirmedAmounts', 'projectLegacyRemovedAmount', 'projectScopeReplacement', 'projectFrozenOverride', 'projectScopeStaleBySibling', 'projectSignedFrozenAmount'].map(name => fn(stages, name)),
     fn(html, 'projectEstimateIsApproved'),
   ].join('\n'), ctx);
   // The server writes the approval with the volume of each service at «КП принято».
@@ -361,4 +361,29 @@ test('round 9 (blocker 1): quick $300 → windows $400 (confirmed) → windows d
   const after = ctx.money();
   assert.deepEqual([after.revenue, after.due, after.invoice], [300, 200, 200]);
   assert.equal(ctx.projectScopeRemovedServices(order).length, 0, 'the windows are superseded');
+});
+
+test('round 9 (blocker 2): the signed KP snapshot $280 counts while the calculation is confirmed: $180 due, not $260', () => {
+  const line: Row = { id: 'q1', quickProjectLine: true, measurementMode: 'quick', serviceType: 'solar_film', offeringId: 'black', qty: 30, unit: 'sqft', unitPrice: 12, price: 360, pricingMode: 'unit' };
+  const order: Row = { id: 'o', status: 'proposal_accepted', serviceType: 'solar_film', paid: 100, projectEstimateApprovedAt: '2026-12-01T10:00:00.000Z', measurements: { rooms: [] }, extraServices: [line] };
+  const ctx = loadMoney(order);
+  vm.runInContext(['projectScopePendingLines', 'projectScopeNewTotal', 'projectPendingTotalNoteHtml'].map(name => fn(stages, name)).join('\n'), ctx);
+  ctx.projectEstimateIsApproved = () => true; // the calculation confirmation is valid
+  ctx.approveAll();
+  ctx.projectFreezeAcceptedAmounts(order, [{ line_price: 280, dynamic_fields: { project_line_key: 'line:q1' } }]);
+  const money = ctx.money();
+  assert.deepEqual([money.revenue, money.due, money.invoice], [280, 180, 180]);
+  assert.deepEqual(JSON.parse(JSON.stringify(money.lines)), [{ title: 'Услуга', qty: 30, unit: 'sq ft', amount: 280 }]);
+  assert.match(ctx.projectPendingTotalNoteHtml(order), /По подписанному КП \$280 · расчёт карточки \$360/);
+  // «Подтвердить расчёт» does not replace what the client signed.
+  ctx.projectRefreezeConfirmedAmounts(order);
+  assert.deepEqual([order.serviceApprovedAmounts['line:q1'].amount, order.serviceApprovedAmounts['line:q1'].source], [280, 'signed_proposal']);
+  assert.equal(ctx.orderRevenue(order), 280);
+  // A new volume confirmed by the client (a change order) replaces the signed amount.
+  line.qty = 40; line.price = 480;
+  assert.equal(ctx.orderRevenue(order), 280, 'waiting: the signed amount');
+  const scope = scopeOf(ctx, order, 'line:q1');
+  order.serviceScopeApprovals = [{ serviceId: 'line:q1', scope, source: 'client_change_order' }];
+  ctx.projectFreezeApprovedAmount(order, 'line:q1', scope, 480, 'client_change_order', 'Black');
+  assert.equal(ctx.orderRevenue(order), 480);
 });
