@@ -26,6 +26,20 @@ test("company services are closed to a key narrowed to one manager, and no key o
   assert.doesNotMatch(source, /\.update\(|\.updateMany\(|\.create\(|\.createMany\(|\.upsert\(|\.delete\(|\.deleteMany\(|\$executeRaw|sendSms|sendWhatsApp/);
 });
 
+// Owner, 2026-12-07: «подключи Zadarma, чтобы агент мог слушать записи».
+test("the gateway reads a call's text and review; making them is a write the owner switches on", () => {
+  const read = MCP_TOOLS.find((item) => item.name === "get_call_review");
+  const make = MCP_TOOLS.find((item) => item.name === "transcribe_call");
+  assert.ok(read && make);
+  assert.equal(read.write, false);
+  assert.equal(make.write, true);
+  assert.equal(isOperationsAgentWriteAction(make.action), true);
+  assert.equal(isOperationsAgentWriteAction(read.action), false);
+  const index = readFileSync("src/lib/operations-agent/index.ts", "utf8");
+  assert.match(index, /await analyzeZadarmaCall\(callId, \{ tags: \[\], force: args\.again === true \}\)/);
+  assert.equal(index.match(/only the owner's key (reads|reviews) them\./g)?.length, 2);
+});
+
 test("paging, dates and phone matching of the service reads", async () => {
   // The module pulls the database client in; only its pure helpers are used here.
   const source = readFileSync("src/lib/operations-agent/services-read.ts", "utf8");
