@@ -2,16 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
+import { CheckIcon, LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
+import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { moneyShort } from "@/features/crm-shell/format";
 import { ProjectCard } from "@/features/crm-shell/project-card";
-import type { CrmProjectCard, CrmProjectsBoard } from "@/features/crm-shell/types";
+import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
-import { saveWorkingFrame, WorkingFrame } from "@/features/crm-shell/working-frame";
+import { runInWorkingCrm, saveWorkingFrame, WorkingFrame } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
 
 type Column = CrmProjectsBoard["columns"][number];
@@ -45,16 +46,51 @@ function ColumnCards({ column }: { column: Column }) {
 
 type WorkingWindow = Window & {
   openArchiveProjectModal?: (id: string) => void;
-  openProjectTags?: (id: string) => void;
   getOrder?: (id: string) => unknown;
 };
 
-/** A change made in the working CRM, shown in a side panel: deleting to the archive or the client's tags. */
-type Panel = { kind: "archive" | "tags"; card: CrmProjectCard };
+/** What the working CRM answers after it has set a client's tags (private/legacy/production-stages.js). */
+type TagsSaved = { tagIds: string[]; tags: CrmProjectTag[]; tagList: CrmProjectTag[] };
+type TagsWindow = { projectTagsSet?: (id: string, ids: string[], newLabel?: string) => TagsSaved | null; getOrder?: (id: string) => unknown; cloudWorkspaceReady?: () => boolean };
 
-/** The client's tags on a project (Owner, 2026-11-28: «напротив каждого проекта тег — не дозвонился…»). */
-function TagChips({ card, onEdit }: { card: CrmProjectCard; onEdit?: (card: CrmProjectCard) => void }) {
+/** Deleting a project to the archive is the working CRM's own window, shown in a side panel. */
+type Panel = { kind: "archive"; card: CrmProjectCard };
+
+type TagsApi = {
+  list: CrmProjectTag[];
+  root: HTMLElement | null;
+  /** The whole new set of the project's tags, plus an own tag typed by hand. False when it was not saved. */
+  save: (card: CrmProjectCard, ids: string[], newLabel?: string) => Promise<boolean>;
+};
+
+/**
+ * The client's tags on a project (Owner, 2026-11-28: «напротив каждого проекта тег — не дозвонился…»).
+ * Owner, 2026-12-06: «нажал на тег — у меня открывается страница старой версии» — the tags are chosen right
+ * here, in a small window beside the project; no screen of the working CRM opens.
+ */
+function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
   const tags = card.tags ?? [];
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [own, setOwn] = useState("");
+  const active = new Set(card.tagIds ?? []);
+
+  const apply = async (ids: string[], newLabel?: string) => {
+    if (!api || busy) return;
+    setBusy(true);
+    setFailed(false);
+    const saved = await api.save(card, ids, newLabel);
+    setBusy(false);
+    setFailed(!saved);
+    if (saved && newLabel) setOwn("");
+  };
+  const toggle = (id: string) => void apply(active.has(id) ? [...active].filter((item) => item !== id) : [...active, id]);
+  const addOwn = () => {
+    const label = own.trim();
+    if (label) void apply([...active], label);
+  };
+
   return (
     <span className="inline-flex flex-wrap items-center gap-1" data-project-tags>
       {tags.map((tag, index) => (
@@ -62,23 +98,79 @@ function TagChips({ card, onEdit }: { card: CrmProjectCard; onEdit?: (card: CrmP
           {tag.label}
         </span>
       ))}
-      {onEdit ? (
-        <button
-          type="button"
-          onClick={() => onEdit(card)}
-          aria-label={`Теги клиента: проект ${card.number}`}
-          className="text-muted-foreground hover:text-primary hover:border-primary inline-flex min-h-6 items-center gap-1 rounded-full border border-dashed px-2 text-[11px]"
-        >
-          <TagIcon className="size-3" />
-          {tags.length ? "изменить" : "тег"}
-        </button>
+      {api ? (
+        <Popover.Root open={open} onOpenChange={setOpen}>
+          <Popover.Trigger asChild>
+            <button
+              type="button"
+              aria-label={`Теги клиента: проект ${card.number}`}
+              className="text-muted-foreground hover:text-primary hover:border-primary inline-flex min-h-6 items-center gap-1 rounded-full border border-dashed px-2 text-[11px]"
+            >
+              <TagIcon className="size-3" />
+              {tags.length ? "изменить" : "тег"}
+            </button>
+          </Popover.Trigger>
+          <Popover.Portal container={api.root}>
+            <Popover.Content align="start" sideOffset={6} collisionPadding={12} className="bg-card text-foreground z-50 w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border p-3 shadow-lg" data-project-tags-editor>
+              <div className="mb-2 text-sm font-semibold">
+                Теги клиента <span className="text-muted-foreground font-normal">· {card.number}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {api.list.map((tag) => {
+                  const on = active.has(tag.id);
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={on}
+                      onClick={() => toggle(tag.id)}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-bold whitespace-nowrap disabled:opacity-60"
+                      style={on ? { background: tag.color, borderColor: tag.color, color: "#fff" } : { color: tag.color, borderColor: tag.color }}
+                    >
+                      {on ? <CheckIcon className="size-3" /> : null}
+                      {tag.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <form
+                className="mt-3 flex gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  addOwn();
+                }}
+              >
+                <input
+                  value={own}
+                  onChange={(event) => setOwn(event.target.value)}
+                  maxLength={40}
+                  placeholder="Свой тег, например «Ремонт до весны»"
+                  aria-label="Свой тег"
+                  className="bg-background placeholder:text-muted-foreground h-9 min-w-0 flex-1 rounded-lg border px-2.5 text-sm outline-none"
+                />
+                <Button type="submit" variant="outline" size="sm" disabled={busy || !own.trim()}>
+                  Добавить
+                </Button>
+              </form>
+              <div className="mt-2 flex min-h-8 items-center justify-between gap-2">
+                <span className={cn("text-xs", failed ? "text-destructive" : "text-muted-foreground")} role="status">
+                  {busy ? "Сохраняю…" : failed ? "Не сохранилось — нажмите ещё раз" : "Сохраняется сразу"}
+                </span>
+                <Button type="button" size="sm" onClick={() => setOpen(false)}>
+                  Готово
+                </Button>
+              </div>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
       ) : null}
     </span>
   );
 }
 
 /** Every project in one table: number, client, the client's tag, stage, money, next step — and «В архив» for the owner. */
-function ProjectList({ columns, canArchive, onArchive, onTags }: { columns: Column[]; canArchive: boolean; onArchive: (card: CrmProjectCard) => void; onTags: (card: CrmProjectCard) => void }) {
+function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column[]; canArchive: boolean; onArchive: (card: CrmProjectCard) => void; tags: TagsApi }) {
   const rows = columns.flatMap((column) => column.cards.map((card) => ({ card, column })));
   if (!rows.length) return <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">Проектов нет.</p>;
   return (
@@ -104,7 +196,7 @@ function ProjectList({ columns, canArchive, onArchive, onTags }: { columns: Colu
             ) : null}
             {card.next ? <div className="text-muted-foreground mt-1 text-xs break-words">{card.next}</div> : null}
           </Link>
-          <div className="mt-2"><TagChips card={card} onEdit={onTags} /></div>
+          <div className="mt-2"><TagChips card={card} api={tags} /></div>
           </div>
           {canArchive ? (
             <Button variant="ghost" size="sm" className="shrink-0" aria-label={`Удалить проект ${card.number} в архив`} onClick={() => onArchive(card)}>
@@ -139,7 +231,7 @@ function ProjectList({ columns, canArchive, onArchive, onTags }: { columns: Colu
                 {card.address ? <div className="text-muted-foreground truncate text-xs" style={{ maxWidth: 320 }}>{card.address}</div> : null}
               </td>
               <td className="px-3 py-2">
-                <TagChips card={card} onEdit={onTags} />
+                <TagChips card={card} api={tags} />
               </td>
               <td className="px-3 py-2 whitespace-nowrap">
                 <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: column.color }} />{column.title}</span>
@@ -174,6 +266,9 @@ export default function CrmProjectsPage() {
   const [closing, setClosing] = useState(false);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
+  // Tags just set here, shown at once; the next answer of the server carries the same.
+  const [tagEdits, setTagEdits] = useState<Record<string, TagsSaved>>({});
+  const [tagList, setTagList] = useState<CrmProjectTag[] | null>(null);
 
   useEffect(() => {
     try {
@@ -192,9 +287,25 @@ export default function CrmProjectsPage() {
     }
   };
 
+  // A fresh answer of the server already carries every tag saved here.
+  useEffect(() => setTagEdits({}), [data]);
+
+  // The client's tags are set in the working CRM that is already open behind this screen (one place that
+  // saves), without showing it: no second copy of the CRM is loaded and no other page opens.
+  const saveTags = async (card: CrmProjectCard, ids: string[], newLabel?: string) => {
+    const saved = await runInWorkingCrm<TagsWindow, TagsSaved | null>(
+      // Not the copy kept on the device: the server's data must be loaded, or the tag would be lost.
+      (win) => typeof win.projectTagsSet === "function" && win.cloudWorkspaceReady?.() === true && Boolean(win.getOrder?.(card.id)),
+      (win) => win.projectTagsSet?.(card.id, ids, newLabel) ?? null,
+    );
+    if (!saved) return false;
+    setTagEdits((current) => ({ ...current, [card.id]: saved }));
+    setTagList(saved.tagList);
+    return true;
+  };
+
   // Deleting is the working CRM's own «Удалить проект в архив» (owner only, with a
-  // reason, restorable), and the client's tags are its own «Теги клиента» window:
-  // both run in the working CRM, shown in a panel, so there is one place that saves.
+  // reason, restorable): it runs in the working CRM, shown in a panel.
   const startPanel = () => {
     const current = panel;
     if (!current) return;
@@ -208,7 +319,7 @@ export default function CrmProjectsPage() {
         win = null;
       }
       try {
-        const open = current.kind === "archive" ? win?.openArchiveProjectModal : win?.openProjectTags;
+        const open = win?.openArchiveProjectModal;
         if (open && win?.getOrder?.(card.id)) return void open(card.id);
       } catch {
         /* the working CRM is still starting */
@@ -236,12 +347,16 @@ export default function CrmProjectsPage() {
   const columns = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!data) return [];
-    if (!needle) return data.columns;
-    return data.columns.map((column) => {
+    const all = data.columns.map((column) => ({
+      ...column,
+      cards: column.cards.map((card) => (tagEdits[card.id] ? { ...card, tagIds: tagEdits[card.id].tagIds, tags: tagEdits[card.id].tags } : card)),
+    }));
+    if (!needle) return all;
+    return all.map((column) => {
       const cards = column.cards.filter((card) => `${card.client} ${card.number} ${card.address}`.toLowerCase().includes(needle));
       return { ...column, cards, count: cards.length, sum: cards.reduce((sum, card) => sum + card.sum, 0), hidden: 0 };
     });
-  }, [data, query]);
+  }, [data, query, tagEdits]);
 
   const selected = columns.find((column) => column.id === stage) ?? columns.find((column) => column.count > 0) ?? columns[0];
   const activeCount = columns.filter((column) => column.id !== "done").reduce((sum, column) => sum + column.count, 0);
@@ -259,8 +374,10 @@ export default function CrmProjectsPage() {
             <ListIcon className="size-4" /> Список
           </button>
         </div>
+        {/* Owner, 2026-12-06: «жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать». The
+            button opens the new-project window itself. */}
         <Button asChild>
-          <Link href="/crm/section/orders">Новый проект</Link>
+          <Link href="/crm/section/newProject">Новый проект</Link>
         </Button>
       </PageHeader>
       <LoadError message={error} />
@@ -280,7 +397,7 @@ export default function CrmProjectsPage() {
           </label>
 
           {view === "list" ? (
-            <ProjectList columns={columns} canArchive={canArchive} onArchive={(card) => setPanel({ kind: "archive", card })} onTags={(card) => setPanel({ kind: "tags", card })} />
+            <ProjectList columns={columns} canArchive={canArchive} onArchive={(card) => setPanel({ kind: "archive", card })} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}
 
           {/* Phone: stages as a row of chips, one stage on the screen at a time. */}
@@ -332,13 +449,13 @@ export default function CrmProjectsPage() {
       <Sheet open={Boolean(panel)} onOpenChange={closePanel}>
         <SheetContent side="right" container={root} className="w-full gap-0 p-0 sm:max-w-none lg:w-[min(1200px,calc(100vw-16rem))]">
           <SheetHeader className="border-b py-3 pr-12">
-            <SheetTitle className="truncate">{panel?.kind === "tags" ? "Теги клиента" : "Удалить проект в архив"}: {panel?.card.number}</SheetTitle>
+            <SheetTitle className="truncate">Удалить проект в архив: {panel?.card.number}</SheetTitle>
             <SheetDescription>
-              {closing ? "Сохраняю изменения…" : panel?.kind === "tags" ? "Отметьте, где сейчас клиент: не дозвонился, думает, дорого… Закройте окно — тег сохранится" : "Проект не стирается — уходит в архив и восстанавливается одной кнопкой"}
+              {closing ? "Сохраняю изменения…" : "Проект не стирается — уходит в архив и восстанавливается одной кнопкой"}
             </SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1">
-            {panel ? <WorkingFrame ref={frame} src="/legacy-crm#/section/orders" title={panel.kind === "tags" ? "Теги клиента" : "Удаление проекта в архив"} onLoad={startPanel} /> : null}
+            {panel ? <WorkingFrame ref={frame} src="/legacy-crm#/section/orders" title="Удаление проекта в архив" onLoad={startPanel} /> : null}
           </div>
         </SheetContent>
       </Sheet>
