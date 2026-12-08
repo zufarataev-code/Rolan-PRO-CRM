@@ -1,6 +1,7 @@
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
 import { prisma } from "@/lib/db";
 import { buildSiteLeadNotes } from "@/features/leads/site-lead-notes";
+import { sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 
 type SiteLeadPayload = {
@@ -98,6 +99,10 @@ export async function POST(request: Request) {
     }
     return created;
   });
+
+  // Owner, 2026-12-08: «thank you, we'll contact you» to the client (SMS only with the consent box ticked)
+  // and a task for the manager. Never throws.
+  await sendLeadFirstTouch({ leadId: lead.lead_id, name, phone, email: email || null, channel: "website", smsConsent });
 
   return apiSuccess({
     lead_id: lead.lead_id,

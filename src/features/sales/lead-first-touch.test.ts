@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { buildLeadWelcomeSms, isLeadBusinessHours } from "./lead-first-touch-core";
+import {
+  LEAD_AUTO_REPLY_DEFAULTS,
+  buildLeadWelcomeSms,
+  isLeadBusinessHours,
+  leadContactWhen,
+  leadTaskDueAt,
+  looksLikeEmail,
+  normalizeLeadAutoReplySettings,
+  renderLeadAutoReply,
+} from "./lead-first-touch-core";
 
 const MONDAY_10AM_PT = new Date("2026-11-09T18:00:00.000Z");
 const MONDAY_11PM_PT = new Date("2026-11-10T07:00:00.000Z");
@@ -41,4 +50,55 @@ test("new leads and SMS replies are wired into the first-touch flow", () => {
   assert.match(readFileSync("src/features/integrations/meta-lead-ads.ts", "utf8"), /sendLeadFirstTouch\(/);
   assert.match(readFileSync("src/features/integrations/facebook-messenger.ts", "utf8"), /sendLeadFirstTouch\(/);
   assert.match(readFileSync("app/api/webhooks/twilio/inbound/route.ts", "utf8"), /handleLeadSmsReply\(/);
+  assert.match(readFileSync("app/api/v1/integrations/website/leads/route.ts", "utf8"), /sendLeadFirstTouch\(/);
+  assert.match(readFileSync("app/api/public/site-leads/route.ts", "utf8"), /sendLeadFirstTouch\(/);
+});
+
+test("auto-reply says when the manager will call: shortly, this morning, tomorrow or on Monday", () => {
+  assert.equal(leadContactWhen(MONDAY_10AM_PT), "shortly");
+  assert.equal(leadContactWhen(MONDAY_11PM_PT), "tomorrow");
+  assert.equal(leadContactWhen(TUESDAY_6AM_PT), "this morning");
+  assert.equal(leadContactWhen(SATURDAY_8PM_PT), "on Monday");
+  assert.equal(leadContactWhen(new Date("2026-11-08T19:00:00.000Z")), "on Monday");
+});
+
+test("auto-reply fills the first name, the time and the company phone", () => {
+  const vars = { name: "Wesley Elsea", now: MONDAY_11PM_PT, companyPhone: "(424) 622-1735" };
+  const sms = renderLeadAutoReply(LEAD_AUTO_REPLY_DEFAULTS.smsText, vars);
+  assert.equal(
+    sms,
+    "Hi Wesley, thank you for reaching out to Rolan PRO! We received your request and our manager will contact you tomorrow. Questions? Call (424) 622-1735. Reply STOP to opt out.",
+  );
+  assert.match(renderLeadAutoReply(LEAD_AUTO_REPLY_DEFAULTS.emailBody, { ...vars, name: "" }), /^Hi there,/);
+  assert.doesNotMatch(renderLeadAutoReply(LEAD_AUTO_REPLY_DEFAULTS.emailBody, vars), /\{(name|when|phone)\}/);
+});
+
+test("empty or broken settings fall back to the default texts", () => {
+  const settings = normalizeLeadAutoReplySettings({ smsText: "  ", emailEnabled: false, emailSubject: 42, taskResponsibleId: "u1" });
+  assert.equal(settings.smsText, LEAD_AUTO_REPLY_DEFAULTS.smsText);
+  assert.equal(settings.emailSubject, LEAD_AUTO_REPLY_DEFAULTS.emailSubject);
+  assert.equal(settings.emailEnabled, false);
+  assert.equal(settings.enabled, true);
+  assert.equal(settings.taskResponsibleId, "u1");
+  assert.deepEqual(normalizeLeadAutoReplySettings(null), LEAD_AUTO_REPLY_DEFAULTS);
+});
+
+test("manager task is due in 15 minutes during office hours, else at 9:00 the next working morning", () => {
+  assert.equal(leadTaskDueAt(MONDAY_10AM_PT).toISOString(), "2026-11-09T18:15:00.000Z");
+  assert.equal(leadTaskDueAt(MONDAY_11PM_PT).toISOString(), "2026-11-10T17:00:00.000Z");
+  assert.equal(leadTaskDueAt(TUESDAY_6AM_PT).toISOString(), "2026-11-10T17:00:00.000Z");
+  assert.equal(leadTaskDueAt(SATURDAY_8PM_PT).toISOString(), "2026-11-09T17:00:00.000Z");
+});
+
+test("only real addresses get the email reply", () => {
+  assert.equal(looksLikeEmail("anna@example.com"), true);
+  assert.equal(looksLikeEmail("anna"), false);
+  assert.equal(looksLikeEmail(null), false);
+});
+
+test("CRM settings show the new-lead auto-reply card", () => {
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  assert.match(html, /\$\{leadAutoReplyCardHtml\(\)\}/);
+  assert.match(html, /function leadAutoReplyCardHtml\(\)/);
+  assert.match(html, /\/api\/v1\/settings\/lead-auto-reply/);
 });

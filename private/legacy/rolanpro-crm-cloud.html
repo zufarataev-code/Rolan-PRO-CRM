@@ -26693,6 +26693,7 @@ function renderSettings() {
         <label class="text-xs mt-2">Follow-up дни после лида</label>
         <input value="${academyEsc(comm.agent?.followUpDays||'1,3,7')}" onchange="db.settings.communication.agent.followUpDays=this.value; save();">
       </div>
+      ${leadAutoReplyCardHtml()}
     </div>
 
     <div ${settingsPanelAttrs('integrations')}>
@@ -44333,6 +44334,95 @@ async function aiTestConnection() {
   }
 }
 
+// ---------- NEW LEAD AUTO-REPLY ----------
+// Owner, 2026-12-08: «Лид прошёл — ответить спасибо что написали, мы завтра с
+// вами свяжемся, и послать задачу менеджеру, автоматически». The server sends
+// the reply (email from the company mailbox, SMS only with the client's consent)
+// and puts a task in «Задачи». Texts and switches live in db.settings.leadAutoReply;
+// an empty field means the default text.
+let leadAutoReplyServer = null;
+let leadAutoReplyPending = null;
+let leadAutoReplyRefreshTimer = null;
+function refreshLeadAutoReplyServer(rerender = true) {
+  if (ROLANPRO_LOCAL_FILE) { leadAutoReplyServer = { error: 'работает только в рабочей CRM' }; return Promise.resolve(leadAutoReplyServer); }
+  if (leadAutoReplyPending) return leadAutoReplyPending;
+  leadAutoReplyPending = fetch('/api/v1/settings/lead-auto-reply', { credentials: 'same-origin', cache: 'no-store' })
+    .then(async r => {
+      const payload = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(payload?.errors?.[0]?.message || `server ${r.status}`);
+      leadAutoReplyServer = payload?.data || {};
+    })
+    .catch(e => { leadAutoReplyServer = { error: e.message }; })
+    .then(() => { leadAutoReplyPending = null; if (rerender) render(); return leadAutoReplyServer; });
+  return leadAutoReplyPending;
+}
+function setLeadAutoReply(key, value) {
+  db.settings = db.settings || {};
+  db.settings.leadAutoReply = { ...(db.settings.leadAutoReply || {}), [key]: value };
+  save();
+  clearTimeout(leadAutoReplyRefreshTimer);
+  leadAutoReplyRefreshTimer = setTimeout(() => refreshLeadAutoReplyServer(), 2500);
+  render();
+}
+function leadAutoReplyCardHtml() {
+  if (!leadAutoReplyServer) setTimeout(() => refreshLeadAutoReplyServer(), 0);
+  const srv = leadAutoReplyServer || {};
+  const def = srv.defaults || {};
+  const cfg = db.settings?.leadAutoReply || {};
+  const on = key => cfg[key] !== undefined ? cfg[key] !== false : def[key] !== false;
+  const txt = key => typeof cfg[key] === 'string' ? cfg[key] : '';
+  const box = (key, label, hint) => `
+    <label class="flex items-center gap-2 cursor-pointer">
+      <input type="checkbox" ${on(key)?'checked':''} onchange="setLeadAutoReply('${key}', this.checked)" style="width:16px;height:16px">
+      <span><b>${label}</b>${hint ? `<br><span class="text-xs text-gray-500">${hint}</span>` : ''}</span>
+    </label>`;
+  const area = (key, rows) => `<textarea rows="${rows}" placeholder="${academyEsc(def[key] || '')}" onchange="setLeadAutoReply('${key}', this.value.trim())">${academyEsc(txt(key))}</textarea>`;
+  const ch = srv.channels || {};
+  const prev = srv.preview || {};
+  const people = activeUsers(['manager', 'owner']);
+  const chosen = txt('taskResponsibleId');
+  const channelLine = srv.error
+    ? `<span class="text-amber-700">Не удалось проверить каналы: ${academyEsc(srv.error)}</span>`
+    : !leadAutoReplyServer ? 'Проверяем каналы…'
+    : `Email уходит с ${ch.email_ready ? `<b>${academyEsc(ch.email_from || '')}</b>` : '<b class="text-amber-700">— почта компании не подключена</b>'} · SMS с ${ch.sms_ready ? `<b>${academyEsc(ch.sms_sender || '')}</b>` : '<b class="text-amber-700">— Twilio не подключён</b>'}`;
+  const sample = (label, p) => p ? `
+    <div class="p-2 rounded border bg-white text-xs">
+      <div class="font-medium mb-1">${label}</div>
+      <div class="text-gray-500">SMS:</div><div class="whitespace-pre-wrap mb-1">${academyEsc(p.sms || '')}</div>
+      <div class="text-gray-500">Письмо: ${academyEsc(p.email_subject || '')}</div><div class="whitespace-pre-wrap">${academyEsc(p.email_body || '')}</div>
+    </div>` : '';
+  return `
+    <div class="mt-4 p-3 rounded-lg border bg-emerald-50">
+      <div class="font-medium text-sm mb-1">📩 Ответ новому лиду и задача менеджеру</div>
+      <p class="text-xs text-gray-600 mb-2">Когда приходит новый лид (сайт, форма Facebook), CRM сама благодарит клиента и ставит менеджеру задачу «Связаться с новым лидом». Пустое поле — стандартный текст. Подстановки: {name} — имя, {when} — когда свяжемся (shortly / tomorrow / on Monday), {phone} — телефон компании.</p>
+      <div class="text-xs mb-3">${channelLine}</div>
+      ${box('enabled', 'Включено', 'Главный выключатель для всего блока')}
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+        <div class="p-2 rounded border bg-white">
+          ${box('emailEnabled', 'Письмо клиенту', 'С почты компании, если клиент оставил email')}
+          <label class="text-xs mt-2">Тема</label>
+          <input value="${academyEsc(txt('emailSubject'))}" placeholder="${academyEsc(def.emailSubject || '')}" onchange="setLeadAutoReply('emailSubject', this.value.trim())">
+          <label class="text-xs mt-2">Текст письма</label>
+          ${area('emailBody', 7)}
+        </div>
+        <div class="p-2 rounded border bg-white">
+          ${box('smsEnabled', 'SMS клиенту', 'Только если клиент дал согласие на SMS в форме')}
+          <label class="text-xs mt-2">Текст SMS</label>
+          ${area('smsText', 4)}
+          <div class="mt-3">${box('taskEnabled', 'Задача менеджеру', 'В рабочее время — через 15 минут, иначе на 9:00 следующего рабочего утра')}</div>
+          <label class="text-xs mt-2">Кому ставить задачу</label>
+          <select onchange="setLeadAutoReply('taskResponsibleId', this.value)">
+            <option value="" ${!chosen?'selected':''}>Автоматически: первый менеджер</option>
+            ${people.map(u => `<option value="${academyEsc(u.id)}" ${chosen===u.id?'selected':''}>${academyEsc(u.name || u.login || u.id)}</option>`).join('')}
+          </select>
+          <label class="text-xs mt-2">Телефон компании в тексте ({phone})</label>
+          <input value="${academyEsc(txt('companyPhone'))}" placeholder="${academyEsc(def.companyPhone || '')}" onchange="setLeadAutoReply('companyPhone', this.value.trim())">
+        </div>
+      </div>
+      ${prev.office_hours || prev.after_hours ? `<div class="font-medium text-xs mt-3 mb-1">Так увидит клиент (пример для имени Anna):</div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${sample('В рабочее время', prev.office_hours)}${sample('Вечером / ночью', prev.after_hours)}</div>` : ''}
+    </div>`;
+}
 // ---------- STRIPE PAYMENTS ----------
 // Owner, 2026-10-24: the key lives on the server (encrypted), never in the
 // browser or the shared workspace. The browser asks the server for links and
