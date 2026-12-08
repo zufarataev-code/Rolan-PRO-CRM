@@ -106,6 +106,132 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "list_services",
+    action: "list_services",
+    write: false,
+    description:
+      "Every service RolanPRO works with (server, database, OpenAI, Twilio, Zadarma, Gmail, Stripe, Plaid/banks, ads, sites…): what it is for, whose account it is, where it opens and whether it is working right now. Never returns keys or passwords.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "list_calls",
+    action: "list_calls",
+    write: false,
+    description: "Latest company phone calls (Zadarma), newest first: direction, client phone, extension, result, seconds, recorded or not.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        phone: { type: "string", description: "Client phone (any format) or an extension like 100." },
+        direction: { type: "string", description: "in or out" },
+        since: { type: "string", description: "ISO date-time: only calls updated after it." },
+        ...paging,
+      },
+    },
+  },
+  {
+    name: "list_client_messages",
+    action: "list_client_messages",
+    write: false,
+    description: "SMS and WhatsApp with clients (Twilio), newest first: text, from, to, delivery status, linked CRM project. Read only — does not send.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Text, phone, CRM project id or client id." },
+        direction: { type: "string", description: "in or out" },
+        channel: { type: "string", description: "sms or whatsapp" },
+        since: { type: "string", description: "ISO date-time." },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Default 30." },
+        offset: { type: "integer", minimum: 0 },
+      },
+    },
+  },
+  {
+    name: "bank_summary",
+    action: "bank_summary",
+    write: false,
+    description:
+      "Bank accounts and cards connected to the CRM (BMO, Chase…): balances, last 4 digits, and operations with category. Filter by account, month (YYYY-MM) and direction. Read only — cannot move money.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        account_id: { type: "string", description: "From accounts[].account_id; empty = all accounts." },
+        month: { type: "string", description: "YYYY-MM" },
+        direction: { type: "string", description: "in (money received) or out (money spent)" },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Default 50." },
+        offset: { type: "integer", minimum: 0 },
+      },
+    },
+  },
+  {
+    name: "get_call_review",
+    action: "get_call_review",
+    write: false,
+    description:
+      "The text of a phone call (speech-to-text of the Zadarma recording) and its Russian review: summary, manager mistakes, next step. Works for calls already turned into text; otherwise says so.",
+    inputSchema: {
+      type: "object",
+      properties: { call_id: { type: "string", description: "call_id from list_calls." } },
+      required: ["call_id"],
+    },
+  },
+  {
+    name: "transcribe_call",
+    action: "transcribe_call",
+    write: true,
+    description:
+      "Turn a recorded call into text and a review, and store it on the call (same as «Разобрать звонок» in the CRM). Uses the server's speech-recognition and AI balance once per call; a call already done is returned at no cost. Only for calls with recorded = true.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        call_id: { type: "string", description: "call_id from list_calls." },
+        again: { type: "boolean", description: "Redo a call that already has text (costs again)." },
+        idempotency_key: { type: "string", description: "Optional. Pass a new value to retry after a failure the same day." },
+      },
+      required: ["call_id"],
+    },
+  },
+  {
+    name: "list_crm_team",
+    action: "list_crm_team",
+    write: false,
+    description: "People of the RolanPRO team in the CRM: id, name, role (owner, manager, measurer, installer…). Use the id or name to set a task.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "list_crm_tasks",
+    action: "list_crm_tasks",
+    write: false,
+    description: "Tasks of the CRM («Задачи»), nearest deadline first: title, who is responsible, due date, notes. status: open (default), overdue, done or all.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string", description: "open, overdue, done or all" },
+        responsible: { type: "string", description: "CRM user id or name." },
+        query: { type: "string", description: "Text in the title or notes." },
+        ...paging,
+      },
+    },
+  },
+  {
+    name: "add_crm_task",
+    action: "add_crm_task",
+    write: true,
+    description:
+      "Set a task for a person of the team; it appears in the CRM's «Задачи» for them, marked as set through the gateway. The same title for the same person at the same time is never added twice. Cannot close, change or delete tasks.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "What to do, in Russian, up to 160 characters." },
+        responsible: { type: "string", description: "CRM user id or name (see list_crm_team)." },
+        due_at: { type: "string", description: "ISO date-time with offset, e.g. 2026-12-08T10:00:00-08:00. Default: in 24 hours." },
+        project: { type: "string", description: "Optional project number (R-…) or id: links the task to that project's client." },
+        notes: { type: "string", description: "Details for the person." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["title", "responsible"],
+    },
+  },
+  {
     name: "add_cold_prospects",
     action: "upsert_cold_prospects",
     write: true,

@@ -57,3 +57,20 @@ test("the working CRM opens notices (marking them read) and client messages by t
   assert.match(readFileSync("src/features/crm-shell/unread-bell.tsx", "utf8"), /if \(win\.location\.hash !== hash\) \{\n\s+win\.location\.hash = hash;/);
   assert.match(html, /function crmUnreadCounts\(\) \{\n  if \(!currentUser\(\)\) return \{ notices: 0, messages: 0 \};\n  return \{ notices: unreadCount\(\), messages: unreadInboundClientMessages\(\)\.length \};\n\}/);
 });
+
+// Owner, 2026-12-07: «зелёная чёрточка большая на пол-экрана — замени на что-нибудь полезное».
+test("the main screen shows who owes money instead of the one-bar chart", () => {
+  const page = readFileSync("app/crm/page.tsx", "utf8");
+  assert.doesNotMatch(page, /MonthBars|bg-primary w-full rounded-md/);
+  assert.match(page, /<Owed rows=\{data\.owed \?\? \[\]\} total=\{data\.owedTotal \?\? 0\} count=\{data\.owedCount \?\? 0\} \/>/);
+  assert.match(page, /С кого получить деньги/);
+});
+
+// Owner, 2026-12-07: «в настройках их теперь два… ты всё дублируешь».
+test("inside /crm the working CRM hides its own bell and client messages: one of each on a screen", () => {
+  const css = readFileSync("src/features/legacy-crm/embed-frame.ts", "utf8");
+  assert.match(css, /\$\{ON\} \.app-topbar button\[onclick="openInboundMessagesInbox\(\)"\],/);
+  assert.match(css, /\$\{ON\} \.app-topbar button\[onclick\*="state\.view='notifications'"\],/);
+  assert.match(html, /<button class="topbar-icon-btn relative" onclick="state\.view='notifications'; markAllRead\(\);">/);
+  assert.match(html, /onclick="openInboundMessagesInbox\(\)" title="Открыть входящие SMS и WhatsApp"/);
+});

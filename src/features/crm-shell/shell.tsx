@@ -12,7 +12,6 @@ import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
 import { crmNavActive, crmNavFor, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
-import { PushToggle } from "@/features/crm-shell/push-toggle";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
 
 type Role = "owner" | "manager";
@@ -170,10 +169,8 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <div className="truncate text-sm font-semibold">{userName || "Сотрудник"}</div>
             <div className="text-muted-foreground text-xs">{role === "owner" ? "Владелец" : "Менеджер"}</div>
           </div>
-          <Button asChild variant="outline" size="sm">
-            <a href="/legacy-crm?classic=1">Прежний интерфейс</a>
-          </Button>
-          <PushToggle />
+          {/* Owner, 2026-12-07: «зачем „Прежний интерфейс“, „Проверить пуш“ — они не имеют отношения к CRM как к
+              функционалу». The menu keeps only the person and «Выйти»; phone pushes are switched on under the bell. */}
           <LogoutButton />
         </div>
       </aside>
@@ -203,10 +200,6 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           </div>
           <div className="flex flex-col gap-2 border-t p-3">
             <InstallAppButton onOpen={() => setMenuOpen(false)} />
-            <Button asChild variant="outline" className="w-full">
-              <a href="/legacy-crm?classic=1">Прежний интерфейс</a>
-            </Button>
-            <PushToggle />
             <LogoutButton className="w-full" />
           </div>
         </SheetContent>
