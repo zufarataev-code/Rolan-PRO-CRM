@@ -66,13 +66,13 @@ test("the working CRM inside the new frame is never moved", () => {
   assert.equal(open({ hash: "#/order/o1", framed: true }).moved, null);
 });
 
-test("«Прежний интерфейс» still opens the previous look and keeps it for that tab", () => {
+test("the previous look still opens by its address and keeps for that tab, without a button in the menu", () => {
   const first = open({ search: "?classic=1" });
   assert.equal(first.moved, null);
   assert.equal(first.store["rolanpro-classic"], "1");
   assert.equal(open({ hash: "#/order/o1", stored: first.store }).moved, null);
-  assert.equal(shell.match(/href="\/legacy-crm\?classic=1">Прежний интерфейс/g)?.length, 2);
-  assert.doesNotMatch(shell, /href="\/legacy-crm">Прежний интерфейс/);
+  // Owner, 2026-12-07: the menu of /crm no longer carries «Прежний интерфейс» or the push button.
+  assert.doesNotMatch(shell, />Прежний интерфейс<|<PushToggle/);
 });
 
 test("only the owner and managers are moved, first thing in <head>, never while viewing as an employee", () => {

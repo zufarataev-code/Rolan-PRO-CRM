@@ -225,9 +225,9 @@ async function main() {
         }
         await page.getByRole('button', {name: 'Закрыть агента'}).click();
       }
-      // The new menu still has a way back to the previous interface and a way out.
+      // The menu has a way out, and no button of the previous interface (Owner, 2026-12-07).
       if (phone) await page.getByRole('button', {name: 'Открыть меню'}).click();
-      if (!(await page.getByRole('link', {name: 'Прежний интерфейс'}).first().isVisible())) failures.push(`${label}: no link to the previous interface`);
+      if (await page.getByRole('link', {name: 'Прежний интерфейс'}).count()) failures.push(`${label}: the previous interface button is back`);
       if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible())) failures.push(`${label}: no «Выйти»`);
       if (errors.length) failures.push(`${label}: ${errors.join('; ')}`);
       await context.close();
