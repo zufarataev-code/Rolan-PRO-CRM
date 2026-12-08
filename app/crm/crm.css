@@ -310,3 +310,50 @@
     box-shadow: 0 22px 36px -24px rgba(8, 46, 46, .7), inset 0 1px 0 rgba(255, 255, 255, .8) !important;
   }
 }
+
+/*
+ * Owner, 2026-12-07 23:29: «я имею в виду не только шапку» — the whole CRM in that look. The room with
+ * the glass wall stands softly behind every screen, every block is a pane of frosted glass over it,
+ * and the menu is the emerald side of the banner with the mint marker. The softness is in the picture
+ * itself (public/brand/room-soft.jpg), so no screen pays for a live blur — a phone on site included.
+ */
+.rp-crm { isolation: isolate; }
+.rp-crm::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(232, 244, 238, .42), rgba(232, 244, 238, .62)),
+    #dfeee8 url("/brand/room-soft.jpg") 60% 40% / cover no-repeat;
+}
+.rp-crm .rp-main-brand { background: none; }
+
+.rp-crm .rp-side-brand {
+  color: #eaf7f1;
+  background-image:
+    radial-gradient(560px 560px at -70% 104%, rgba(142, 240, 196, 0) 0 62%, rgba(142, 240, 196, .24) 62.3% 63.1%, rgba(142, 240, 196, .07) 63.3% 82%, rgba(142, 240, 196, 0) 82.2%),
+    linear-gradient(170deg, #082e2e 0%, #0b3a38 45%, #0f5a4f 100%);
+  box-shadow: 14px 0 40px -26px rgba(4, 30, 30, .9);
+}
+.rp-crm .rp-side-brand::after { opacity: 0; }
+.rp-crm .rp-side-brand .rp-nav-link:not([aria-current="page"]) .rp-nav-icon { color: #8ef0c4; }
+
+@layer utilities {
+  .rp-crm .rp-main-brand [data-slot="card"] {
+    border-color: rgba(255, 255, 255, .82);
+    box-shadow: 0 22px 40px -28px rgba(8, 46, 46, .6), inset 0 1px 0 rgba(255, 255, 255, .85) !important;
+  }
+  .rp-crm .rp-main-brand [data-slot="card"],
+  .rp-crm .rp-main-brand .bg-card { background-color: rgba(255, 255, 255, .72) !important; }
+  .rp-crm .rp-main-brand .bg-muted { background-color: rgba(16, 60, 38, .08) !important; }
+
+  .rp-crm .rp-side-brand,
+  .rp-crm .rp-side-brand > * { border-color: rgba(255, 255, 255, .14) !important; }
+  .rp-crm .rp-side-brand .text-muted-foreground { color: rgba(230, 245, 238, .62) !important; }
+  .rp-crm .rp-side-brand .rp-nav-link:not([aria-current="page"]) { color: #e9f6f0 !important; }
+  .rp-crm .rp-side-brand .rp-nav-link:not([aria-current="page"]):hover { background-color: rgba(255, 255, 255, .10) !important; color: #fff !important; }
+  .rp-crm .rp-side-brand .rp-nav-link[aria-current="page"] {
+    background-image: linear-gradient(#8ef0c4, #8ef0c4) !important;
+    color: #0b3a38 !important; font-weight: 700 !important;
+    box-shadow: 0 12px 24px -14px rgba(142, 240, 196, .95) !important;
+  }
+  .rp-crm .rp-side-brand [data-slot="button"][data-variant="ghost"]:hover { background-color: rgba(255, 255, 255, .10) !important; color: #fff !important; }
+}

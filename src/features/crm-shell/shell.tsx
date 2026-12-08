@@ -126,10 +126,10 @@ function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: strin
   );
 }
 
-function Logo() {
+function Logo({ onDark }: { onDark?: boolean }) {
   // eslint-disable-next-line @next/next/no-img-element
-  // Owner, 2026-11-30: the logo of the ROLAN PRO brand book 2026 (dark version on a light field).
-  return <img src="/brand/rolan-pro-logo-dark.svg" alt="ROLAN PRO" className="h-9 w-auto" />;
+  // Owner, 2026-11-30: the logo of the ROLAN PRO brand book 2026; the white version stands on the emerald menu.
+  return <img src={onDark ? "/brand/rolanpro-logo-on-dark.svg" : "/brand/rolan-pro-logo-dark.svg"} alt="ROLAN PRO" className="h-9 w-auto" />;
 }
 
 /**
@@ -158,7 +158,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       <aside className="rp-side-brand bg-sidebar fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r lg:flex">
         <div className="flex h-16 shrink-0 items-center border-b px-5">
           <Link href="/crm" aria-label="На главную">
-            <Logo />
+            <Logo onDark />
           </Link>
           <UnreadBell className="ml-auto" />
         </div>
