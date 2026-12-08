@@ -24,6 +24,7 @@ import { listProposalViews } from "@/lib/operations-agent/proposals-read";
 import { bankSummary, listCalls, listClientMessages, listServices } from "@/lib/operations-agent/services-read";
 import { CallAnalysisError, analyzeZadarmaCall, getStoredCallAnalysis } from "@/features/zadarma/call-analysis";
 import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
+import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
 const EXPENSE_ACTION_KEY = "finance.expense.recorded";
@@ -630,6 +631,16 @@ async function executeRead(
 
   // Owner, 2026-12-07: «подключи Zadarma, чтобы агент мог слушать записи». The assistant cannot hear audio:
   // it reads the text of the call and its review, once they have been made (transcribe_call makes them).
+  // Owner, 2026-12-07: «чтобы ты и GPT могли ими управлять» — who is in the team and what is assigned.
+  if (action === "list_crm_team") {
+    const found = await listCrmTeam();
+    return { ok: true, action, summary: "The CRM team: " + found.total + " active user(s).", total: found.total, items: found.items };
+  }
+  if (action === "list_crm_tasks") {
+    const found = await listCrmTasks(args, actor.cold_scope ?? null);
+    return { ok: true, action, summary: "Found " + found.total + " task(s); showing " + found.items.length + ".", total: found.total, items: found.items };
+  }
+
   if (action === "get_call_review") {
     if (actor.cold_scope) return invalidResult(action, "Call recordings show how a manager talks: only the owner's key reads them.", "forbidden");
     const callId = asText(args.call_id, 100);
@@ -790,6 +801,22 @@ async function executeWrite(
   // Turns the Zadarma recording into text and a Russian review, stored on the call (same as «Разобрать звонок»
   // in the CRM). It spends the server's speech-recognition and AI balance, so it is a write: off until the owner
   // allows writes for the key. A call already reviewed is returned as is, at no cost.
+  // A task for a person of the team, the same record «Задачи» shows. Never closes, edits or deletes one.
+  if (action === "add_crm_task") {
+    const outcome = await addCrmTask(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    return {
+      ok: true,
+      action,
+      summary: outcome.added ? "Task set for " + (outcome.task.responsible || "the person") + "." : "The same open task already exists; nothing added.",
+      entity_type: "crm_task",
+      entity_id: outcome.task.id,
+      task_id: outcome.task.id,
+      added: outcome.added ? 1 : 0,
+      items: [outcome.task],
+    };
+  }
+
   if (action === "transcribe_call") {
     if (actor.cold_scope) return invalidResult(action, "Call recordings show how a manager talks: only the owner's key reviews them.", "forbidden");
     const callId = asText(args.call_id, 100);
