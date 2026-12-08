@@ -9,6 +9,8 @@ import { AGREEMENT_STATUSES, DEPOSIT_STATUSES, PROPOSAL_STATUSES } from "@/featu
 import { onDepositPaid, onProposalApproved, onProposalSent } from "@/features/core/events";
 import { getServiceCalculatorBootstrap } from "@/features/calculator/bootstrap";
 import { calculateLineEconomics, calculateLineTotal, getServiceAddonById, getServiceTypeById } from "@/features/calculator/logic";
+import { holidayGreetingLine } from "@/features/holidays/holiday-calendar";
+import { getActiveHolidayDecor } from "@/features/holidays/holiday-settings";
 import { buildProposalEmail, buildProposalSms } from "@/features/proposals/email";
 import {
   describeProposalSendChannels,
@@ -1498,6 +1500,7 @@ export async function sendProposal(
     proposalCode: proposal.proposal_code,
     proposalTitle: proposal.title,
     publicUrl,
+    holidayLine: holidayGreetingLine(await getActiveHolidayDecor()),
   });
   const sms = buildProposalSms({
     clientName: proposal.client.name,

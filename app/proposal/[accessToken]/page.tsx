@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { PublicProposalPackage } from "@/components/public-proposal-package";
+import { getActiveHolidayDecor } from "@/features/holidays/holiday-settings";
 import { getPublicPaymentOptions } from "@/features/payments/public-options";
 import { getPublicProposal } from "@/features/proposals/service";
 
@@ -14,9 +15,10 @@ type PageProps = {
 export default async function PublicProposalPage({ params, searchParams }: PageProps) {
   const { accessToken } = await params;
   const { lang } = await searchParams;
-  const [proposal, paymentOptions] = await Promise.all([
+  const [proposal, paymentOptions, holiday] = await Promise.all([
     getPublicProposal(accessToken),
     getPublicPaymentOptions(accessToken),
+    getActiveHolidayDecor(),
   ]);
 
   if (!proposal || !paymentOptions) {
@@ -30,6 +32,7 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
         paymentOptions={paymentOptions}
         accessToken={accessToken}
         initialLanguage={lang === "ru" ? "ru" : "en"}
+        holiday={holiday}
       />
     </main>
   );

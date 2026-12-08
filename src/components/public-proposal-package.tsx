@@ -6,6 +6,7 @@ import { ClientProposalView } from "@/components/client-proposal-view";
 import { PublicPaymentOptions } from "@/components/public-payment-options";
 import { PublicVisitCard } from "@/components/public-visit-card";
 import { PublicWarrantySummary } from "@/components/public-warranty-summary";
+import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
 type Language = "en" | "ru";
 
@@ -14,11 +15,13 @@ export function PublicProposalPackage({
   paymentOptions,
   accessToken,
   initialLanguage = "en",
+  holiday = null,
 }: {
   proposal: any;
   paymentOptions: any;
   accessToken: string;
   initialLanguage?: Language;
+  holiday?: HolidayDecor | null;
 }) {
   const [language, setLanguage] = useState<Language>(initialLanguage);
   const [paymentRefreshKey, setPaymentRefreshKey] = useState(0);
@@ -53,6 +56,7 @@ export function PublicProposalPackage({
         key={language}
         initialProposal={proposal}
         language={language}
+        holiday={holiday}
         onAgreementSigned={() => {
           setPaymentRefreshKey((value) => value + 1);
           // Owner, 2026-10-25: «КП само по себе не позволяет произвести оплату» —

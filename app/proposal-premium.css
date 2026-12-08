@@ -1014,3 +1014,69 @@
     transition: none;
   }
 }
+
+/* Holiday decor (owner, 2026-12-08): the icon of the season sits on the logo and a greeting chip
+   opens the hero. Turned on and off in Настройки → «Праздничное оформление». */
+.holiday-logo-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+.holiday-logo-accent {
+  position: absolute;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.28));
+}
+
+/* The hat sits on the «R» of ROLAN, tilted like it was put on in a hurry. */
+.holiday-logo-accent--santa_hat {
+  left: -2%;
+  top: -27%;
+  width: 19%;
+  transform: rotate(-16deg);
+  transform-origin: 40% 90%;
+}
+
+/* Smaller icons go in the logo's top right corner. */
+.holiday-logo-accent--heart,
+.holiday-logo-accent--firework,
+.holiday-logo-accent--pumpkin,
+.holiday-logo-accent--autumn_leaf {
+  right: -5%;
+  top: -22%;
+  width: 13%;
+  transform: rotate(12deg);
+}
+
+.holiday-greeting-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  margin-bottom: 18px;
+  padding: 8px 16px 8px 10px;
+  border: 1px solid rgba(143, 208, 180, 0.55);
+  border-radius: 999px;
+  background: rgba(0, 46, 50, 0.72);
+  color: #f7f8f9;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.01em;
+  backdrop-filter: blur(6px);
+}
+
+.holiday-greeting-chip__icon {
+  width: 26px;
+  height: 22px;
+  flex: none;
+}
+
+@media print {
+  .holiday-logo-accent {
+    filter: none;
+  }
+  .holiday-greeting-chip {
+    display: none;
+  }
+}

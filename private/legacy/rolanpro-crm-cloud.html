@@ -26441,6 +26441,7 @@ function settingsSections() {
     { key: 'office', icon: '📍', title: 'Офис и карта', description: 'Адрес компании, центр карты и Google Reviews' },
     { key: 'stripe', icon: '💳', title: 'Stripe', description: 'Приём платежей картой и платёжные ссылки' },
     { key: 'proposal-payments', icon: '🏦', title: 'Оплата из КП', description: 'Chase, Zelle, ACH и карта в предложении' },
+    { key: 'holiday-decor', icon: '🎄', title: 'Праздничное оформление', description: 'Шапка Санты, сердечко, тыква: иконка праздника в КП и приветствие клиенту' },
     { key: 'public-url', icon: '🌐', title: 'Публичный URL CRM', description: 'Внешняя ссылка для кабинета клиента' },
     { key: 'followups', icon: '⏰', title: 'Автоматические follow-ups', description: 'Повторные касания после сделки и монтажа' },
     { key: 'ai', icon: '✨', title: 'AI-ассистент', description: 'Модель, API-ключ и тон помощника' },
@@ -26493,6 +26494,49 @@ function renderSettingsHub() {
         `).join('')}
       </div>
     </div>`;
+}
+
+// Holiday decor (owner, 2026-12-08): the icon of the season in the KP and a greeting line to the client.
+// Read on the server from settings.holidayDecor; empty means everything on.
+const HOLIDAY_DECOR_LIST = [
+  { key: 'new_year', icon: '🎅', title: 'Новый год и Рождество', when: '1 декабря – 7 января', what: 'красная шапка Санты' },
+  { key: 'valentines', icon: '💝', title: 'День святого Валентина', when: '7–14 февраля', what: 'сердечко' },
+  { key: 'independence_day', icon: '🎆', title: '4 июля', when: '28 июня – 4 июля', what: 'салют' },
+  { key: 'halloween', icon: '🎃', title: 'Хэллоуин', when: '24–31 октября', what: 'тыква' },
+  { key: 'thanksgiving', icon: '🍂', title: 'День благодарения', when: 'неделя до четвёртого четверга ноября', what: 'осенний лист' },
+];
+function holidayDecorSettings() {
+  const raw = db.settings.holidayDecor && typeof db.settings.holidayDecor === 'object' ? db.settings.holidayDecor : {};
+  return { enabled: raw.enabled !== false, disabled: Array.isArray(raw.disabled) ? raw.disabled.slice() : [] };
+}
+function setHolidayDecorEnabled(on) {
+  const cur = holidayDecorSettings();
+  db.settings.holidayDecor = { ...cur, enabled: !!on };
+  save(); render();
+}
+function setHolidayDecorHoliday(key, on) {
+  const cur = holidayDecorSettings();
+  const disabled = cur.disabled.filter(k => k !== key);
+  if (!on) disabled.push(key);
+  db.settings.holidayDecor = { ...cur, disabled };
+  save(); render();
+}
+function holidayDecorPanelHtml() {
+  const cfg = holidayDecorSettings();
+  return `
+      <h3 class="font-semibold mb-1">🎄 Праздничное оформление</h3>
+      <p class="text-sm text-gray-600 mb-3">К праздникам CRM сама ставит иконку на логотип в КП клиента (на странице и в PDF) и добавляет поздравление в письмо с КП. После праздника всё убирается само.</p>
+      <label class="flex items-center gap-2 cursor-pointer p-3 rounded-lg border mb-3">
+        <input type="checkbox" ${cfg.enabled ? 'checked' : ''} onchange="setHolidayDecorEnabled(this.checked)" style="width:18px;height:18px">
+        <span><b>Включено</b><br><span class="text-xs text-gray-500">Выключите, чтобы КП и сообщения были без праздничных иконок</span></span>
+      </label>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2 ${cfg.enabled ? '' : 'opacity-50'}">
+        ${HOLIDAY_DECOR_LIST.map(h => `
+          <label class="flex items-center gap-2 cursor-pointer p-3 rounded-lg border">
+            <input type="checkbox" ${cfg.disabled.includes(h.key) ? '' : 'checked'} ${cfg.enabled ? '' : 'disabled'} onchange="setHolidayDecorHoliday('${h.key}', this.checked)" style="width:16px;height:16px">
+            <span><b>${h.icon} ${h.title}</b><br><span class="text-xs text-gray-500">${h.when} · ${h.what}</span></span>
+          </label>`).join('')}
+      </div>`;
 }
 
 function settingsPanelAttrs(key) {
@@ -27013,6 +27057,8 @@ function renderSettings() {
       </div>` : `<button class="btn-ghost text-sm" onclick="checkStripePayments()">🔄 Проверить новые оплаты</button>`}
       <p class="text-xs text-gray-500 mt-2">Кнопку «🔄 Проверить» жмите когда клиент оплатил — CRM спросит у Stripe и автоматически отметит «Аванс получен».</p>
     </div>
+
+    <div ${settingsPanelAttrs('holiday-decor')}>${holidayDecorPanelHtml()}</div>
 
     <div ${settingsPanelAttrs('proposal-payments')}>
       <h3 class="font-semibold mb-3">🏦 Оплата из КП · Chase, Zelle и карта</h3>

@@ -25,3 +25,10 @@ test("the SMS / WhatsApp text carries the link, the approve step and the office 
   assert.ok(ru.startsWith("Здравствуйте! Ваше предложение Rolan PRO Смарт: https://crm.example/proposal/pp_y"));
   assert.ok(ru.length < 320);
 });
+
+test("proposal email carries the holiday line only when one is given", () => {
+  const base = { clientName: "Ann", proposalCode: "PRP-1", proposalTitle: "Film", publicUrl: "https://x/proposal/t" };
+  assert.doesNotMatch(buildProposalEmail(base).body, /Happy Holidays/);
+  const festive = buildProposalEmail({ ...base, holidayLine: "🎄 Happy Holidays from Rolan PRO!" }).body;
+  assert.match(festive, /🎄 Happy Holidays from Rolan PRO!\n\nROLANPRO$/);
+});
