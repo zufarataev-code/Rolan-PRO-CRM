@@ -11,7 +11,7 @@ async function rules() {
   const pure = source.slice(source.indexOf("type Row ="), source.indexOf("export async function listCrmTeam")) + source.slice(source.indexOf("export type AddTaskResult"), source.indexOf("export async function addCrmTask"));
   const body = pure.slice(0, pure.indexOf("async function readWorkspace")) + pure.slice(pure.indexOf("export function teamOf"));
   const ts = await import("typescript");
-  const js = ts.transpileModule(`${body}\nexports.api = { teamOf, findPerson, filterTasks, planTask };`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const js = ts.transpileModule(`${body}\nexports.api = { teamOf, findPerson, filterTasks, planTask, wallClock, instantOf, plainText };`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const box: { api?: any } = {};
   new Function("exports", js)(box);
   return box.api;
@@ -71,7 +71,7 @@ test("a task is planned for the person with the project's client, and never twic
   assert.equal(plan.ok && plan.added, true);
   assert.equal(plan.task.responsibleId, "u_m1");
   assert.equal(plan.task.clientId, "c1");
-  assert.equal(plan.task.dueAt, "2026-12-08T18:00:00.000Z");
+  assert.equal(plan.task.dueAt, "2026-12-08T10:00:00", "the CRM's own format: Los Angeles wall clock");
   assert.equal(plan.task.createdBy, "u_o1");
   assert.match(plan.task.notes, /Проект R-261204-419\.\nСпросить про шторы\nПоставил Claude через шлюз CRM\./);
   data.tasks.push(plan.task);
@@ -80,5 +80,26 @@ test("a task is planned for the person with the project's client, and never twic
   assert.equal(planTask(data, { title: "X", responsible: "Zufar" }, { scope: ["u_m1"], source: "claude" }, now).code, "forbidden");
   assert.equal(planTask(data, { title: "X", responsible: "Zufar", project: "R-000" }, { scope: null, source: "claude" }, now).code, "not_found");
   assert.equal(planTask(data, { title: "", responsible: "Zufar" }, { scope: null, source: "claude" }, now).code, "invalid_payload");
-  assert.equal(planTask(data, { title: "X", responsible: "Zufar" }, { scope: null, source: "claude" }, now).task.dueAt, "2026-12-08T20:00:00.000Z");
+  assert.equal(planTask(data, { title: "X", responsible: "Zufar" }, { scope: null, source: "claude" }, now).task.dueAt, "2026-12-08T12:00:00");
+});
+
+// Review of PR 692.
+test("text from outside cannot become markup in the CRM, and deadlines are compared in the CRM's time zone", async () => {
+  const { planTask, filterTasks, instantOf, wallClock, plainText } = await rules();
+  assert.equal(plainText(`<img src=x onerror="alert(1)">`), "‹img src=x onerror=”alert(1)”›");
+  const data = payload();
+  const plan = planTask(data, { title: "<b>Срочно</b>", responsible: "Zufar", notes: "<script>alert('x')</script>" }, { scope: null, source: "claude" }, now);
+  assert.doesNotMatch(`${plan.task.title}${plan.task.notes}`, /[<>"'`]/);
+  // 10:00 in Los Angeles, written by the browser without an offset, is 18:00 UTC in December and 17:00 UTC in July.
+  assert.equal(new Date(instantOf("2026-12-08T10:00:00")).toISOString(), "2026-12-08T18:00:00.000Z");
+  assert.equal(new Date(instantOf("2026-07-08T10:00:00")).toISOString(), "2026-07-08T17:00:00.000Z");
+  assert.equal(new Date(instantOf("2026-12-08T18:00:00.000Z")).toISOString(), "2026-12-08T18:00:00.000Z");
+  assert.equal(wallClock(new Date("2026-12-08T18:00:00Z")), "2026-12-08T10:00:00");
+  // A browser task for 10:00 is not overdue at 07:00 Los Angeles, and is at 11:00.
+  const one = { ...payload(), tasks: [{ id: "b1", title: "Замер", responsibleId: "u_m1", teamIds: ["u_m1"], status: "open", dueAt: "2026-12-08T10:00:00" }] };
+  assert.equal(filterTasks(one, { status: "overdue" }, null, new Date("2026-12-08T15:00:00Z")).total, 0);
+  assert.equal(filterTasks(one, { status: "overdue" }, null, new Date("2026-12-08T19:00:00Z")).total, 1);
+  // The same task for the same moment, made in the browser, is not added again.
+  const again = planTask(one, { title: "Замер", responsible: "u_m1", due_at: "2026-12-08T10:00:00-08:00" }, { scope: null, source: "chatgpt" }, now);
+  assert.equal(again.added, false);
 });

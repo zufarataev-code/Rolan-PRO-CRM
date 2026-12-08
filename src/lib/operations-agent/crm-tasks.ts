@@ -17,6 +17,37 @@ export type TaskScope = string[] | null;
 const WORKSPACE_ID = "primary";
 const MAX_ATTEMPTS = 4;
 
+/** The CRM keeps a task's deadline as the wall clock of the company's time zone, without an offset. */
+const CRM_TIME_ZONE = "America/Los_Angeles";
+
+/** `2026-12-08T10:00:00` in the CRM's time zone for an instant. */
+export function wallClock(date: Date, timeZone = CRM_TIME_ZONE) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(date);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:${get("second")}`;
+}
+
+/** The instant a stored deadline means: with an offset as written, without one as the CRM's wall clock. */
+export function instantOf(value: string, timeZone = CRM_TIME_ZONE) {
+  const raw = value.trim();
+  if (!raw) return NaN;
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(raw)) return new Date(raw).getTime();
+  const asUtc = new Date(`${raw.length <= 10 ? `${raw}T00:00:00` : raw}Z`).getTime();
+  if (Number.isNaN(asUtc)) return NaN;
+  let guess = asUtc;
+  for (let pass = 0; pass < 2; pass++) guess = asUtc - (new Date(`${wallClock(new Date(guess), timeZone)}Z`).getTime() - guess);
+  return guess;
+}
+
+/**
+ * The working CRM draws a task's title and notes as markup. Text that comes from outside must stay text:
+ * angle brackets, quotes and backticks are replaced with look-alike characters that cannot start a tag
+ * or leave an attribute.
+ */
+export function plainText(value: string) {
+  return value.replace(/</g, "‹").replace(/>/g, "›").replace(/"/g, "”").replace(/'/g, "’").replace(/`/g, "’");
+}
+
 const text = (value: unknown, max = 200) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 const rows = (value: unknown): Row[] =>
   Array.isArray(value) ? value.filter((item): item is Row => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : [];
@@ -70,7 +101,7 @@ export function filterTasks(payload: Row, args: Row, scope: TaskScope, now = new
   const person = who ? findPerson(team, who).person : null;
   let list = rows(payload.tasks);
   if (scope) list = list.filter((task) => scope.includes(text(task.responsibleId, 80)) || (Array.isArray(task.teamIds) && task.teamIds.some((id) => scope.includes(String(id)))));
-  if (status === "overdue") list = list.filter((task) => text(task.status, 20) !== "done" && text(task.dueAt, 40) && new Date(text(task.dueAt, 40)).getTime() < now.getTime());
+  if (status === "overdue") list = list.filter((task) => text(task.status, 20) !== "done" && instantOf(text(task.dueAt, 40)) < now.getTime());
   else if (status !== "all") list = list.filter((task) => (status === "done" ? text(task.status, 20) === "done" : text(task.status, 20) !== "done"));
   if (who) list = person ? list.filter((task) => text(task.responsibleId, 80) === person.id) : [];
   if (query) list = list.filter((task) => `${text(task.title, 200)} ${text(task.notes, 600)}`.toLowerCase().includes(query));
@@ -97,7 +128,7 @@ export type AddTaskResult = { ok: true; added: boolean; task: ReturnType<typeof 
 
 /** The task to add, or why not. The same title for the same person at the same time is one task, never two. */
 export function planTask(payload: Row, args: Row, input: { scope: TaskScope; source: string }, now = new Date()) {
-  const title = text(args.title, 160);
+  const title = plainText(text(args.title, 160));
   if (!title) return { ok: false as const, code: "invalid_payload", message: "title is required." };
   const team = teamOf(payload);
   const found = findPerson(team, text(args.responsible, 120));
@@ -118,15 +149,17 @@ export function planTask(payload: Row, args: Row, input: { scope: TaskScope; sou
   if (projectRef && !project) return { ok: false as const, code: "not_found", message: `Project «${text(args.project, 80)}» is not among the open CRM projects.` };
 
   const names = new Map(team.map((user) => [user.id, user.name]));
-  const dueAt = due.toISOString();
+  // Stored the way the CRM's own «Задачи» stores it; compared as an instant, so a task made in the browser
+  // for the same moment is recognized.
+  const dueAt = wallClock(due);
   const same = rows(payload.tasks).find(
-    (task) => text(task.status, 20) !== "done" && text(task.title, 200) === title && text(task.responsibleId, 80) === person.id && text(task.dueAt, 40) === dueAt,
+    (task) => text(task.status, 20) !== "done" && text(task.title, 200) === title && text(task.responsibleId, 80) === person.id && instantOf(text(task.dueAt, 40)) === instantOf(dueAt),
   );
   if (same) return { ok: true as const, added: false, task: same, names };
 
   const owner = team.find((user) => user.role === "owner");
   const who = input.source === "claude" ? "Claude" : input.source === "chatgpt" ? "ChatGPT" : "ИИ-ассистент";
-  const notes = [project ? `Проект ${text(project.number, 80)}.` : "", text(args.notes, 2000), `Поставил ${who} через шлюз CRM.`].filter(Boolean).join("\n");
+  const notes = [project ? `Проект ${text(project.number, 80)}.` : "", plainText(text(args.notes, 2000)), `Поставил ${who} через шлюз CRM.`].filter(Boolean).join("\n");
   const task: Row = {
     id: `t_ai_${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
     title,
