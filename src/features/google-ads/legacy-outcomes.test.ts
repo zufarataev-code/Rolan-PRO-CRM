@@ -287,7 +287,9 @@ test("a signed website lead with granted consent and a contact qualifies its pro
   assert.equal(fx.leadQueries.length, 1, "one bounded lead query, not one per project");
   const [query] = fx.leadQueries;
   assert.deepEqual(query.where.lead_id, { in: [WEB_LEAD] });
-  assert.ok(Math.abs(Date.now() - query.where.created_at.gte.getTime() - 63 * 86_400_000) < 60_000, "the lead query is bounded to the upload window");
+  const since = query.where.created_at.gte, asOf = query.select.consent_snapshots.where.effective_at.lte;
+  assert.equal(asOf.getTime() - since.getTime(), 63 * 86_400_000, "the window and the consent are judged at one reconciliation time");
+  assert.ok(Math.abs(Date.now() - asOf.getTime()) < 60_000);
   assert.deepEqual(query.select.consent_snapshots.orderBy, [{ effective_at: "desc" }, { created_at: "desc" }]);
   assert.equal(query.select.consent_snapshots.take, 1);
   const saved = structuredClone({ events: fx.events, outboxes: fx.outboxes });
@@ -317,16 +319,44 @@ test("a paid website project records one sale with its original date and value, 
   assert.equal(fx.meta.calls, 0);
 });
 
-test("the newest recorded consent decides, and one not yet effective does not count", async t => {
+test("consent is judged as of the reconciliation time: the newest record already in force decides", async t => {
   const fx = contactOnly(t);
   const lead = (consents: any[]) => webLead({ consents });
   await fx.run({ orders: [webOrder()], leads: [lead([consent("DENIED", 5), consent("GRANTED", 1)])] });
   assert.equal(fx.events.length, 1, "a later grant replaces an earlier refusal");
-  for (const consents of [[consent("GRANTED", 5), consent("DENIED", 1)], [consent("GRANTED", 5), consent("UNKNOWN", 1)], [consent("GRANTED", -1)], []]) {
+  await fx.run({ orders: [webOrder()], leads: [lead([consent("GRANTED", 5), consent("DENIED", -2)])] });
+  assert.equal(fx.events.length, 1, "a withdrawal dated in the future is not yet in force");
+  const unusable = [
+    [consent("GRANTED", 5), consent("DENIED", 1)],
+    [consent("GRANTED", 5), consent("UNKNOWN", 1)],
+    [consent("DENIED", 5), consent("GRANTED", -2)],
+    [consent("GRANTED", -1)],
+    [],
+  ];
+  for (const consents of unusable) {
     assert.deepEqual(await fx.run({ orders: [webOrder()], leads: [lead(consents)] }), { recorded: 0, failed: 0 });
-    assert.equal(fx.events.length, 0, "withdrawn, unknown, future-dated or missing consent records nothing");
+    assert.equal(fx.events.length, 0, "withdrawn, unknown, future-granted or missing consent records nothing");
     assert.equal(fx.outboxes.length, 0);
   }
+  // The query itself, not only the stand-in, must ask for consent in force at this pass's reconciliation time.
+  const before = Date.now();
+  await fx.run({ orders: [webOrder()], leads: [lead([consent("GRANTED", 5)])] });
+  const asOf = fx.leadQueries[0].select.consent_snapshots.where.effective_at.lte.getTime();
+  assert.ok(asOf >= before && asOf <= Date.now());
+});
+
+test("only facts already dated by the reconciliation time count, so a mixed timeline records its past half", async t => {
+  const fx = contactOnly(t);
+  const inDays = (days: number) => daysAgo(-days).toISOString();
+  const early = paidOrder({ timeline: [{ key: "proposal_sent", at: daysAgo(2).toISOString() }, { key: "accepted_by_payment", at: inDays(2) }] });
+  assert.deepEqual(await fx.run({ orders: [early], leads: [webLead()] }), { recorded: 0, failed: 0 });
+  assert.deepEqual(fx.events.map(event => event.event_type), ["qualified_lead"], "the past proposal records; a future acceptance waits");
+  assert.equal(fx.events[0].occurred_at.toISOString(), early.timeline[0].at);
+  const late = paidOrder({ timeline: [{ key: "proposal_sent", at: inDays(2) }, { key: "accepted_by_payment", at: daysAgo(3).toISOString() }] });
+  assert.deepEqual(await fx.run({ orders: [late], leads: [webLead()] }), { recorded: 1, failed: 0 });
+  assert.deepEqual(fx.events.map(event => event.event_type), ["converted_lead"], "the past sale records; a future proposal waits");
+  assert.equal(fx.events[0].occurred_at.toISOString(), late.timeline[1].at);
+  assert.equal(fx.meta.calls, 0);
 });
 
 test("a project is ineligible unless its own lead is current, unshared, consented and contactable", async t => {
@@ -342,6 +372,8 @@ test("a project is ineligible unless its own lead is current, unshared, consente
     ["no usable email or phone", { orders: [webOrder()], leads: [webLead({ email: "not-an-email", phone: "12" })] }, 1],
     ["a lead outside the upload window", { orders: [webOrder()], leads: [webLead({ created_at: daysAgo(64), consents: [consent("GRANTED", 64)] })] }, 1],
     ["outcomes outside the upload window", { orders: [paidOrder({ timeline: [{ key: "proposal_sent", at: daysAgo(70).toISOString() }, { key: "accepted_by_payment", at: daysAgo(69).toISOString() }] })], leads: [webLead()] }, 0],
+    ["only a stage dated in the future", { orders: [webOrder({ timeline: [{ key: "proposal_sent", at: daysAgo(-2).toISOString() }] })], leads: [webLead()] }, 0],
+    ["only a sale dated in the future", { orders: [paidOrder({ timeline: [{ key: "accepted_by_payment", at: daysAgo(-2).toISOString() }] })], leads: [webLead()] }, 0],
     ["an outcome that predates the lead", { orders: [paidOrder({ timeline: [{ key: "proposal_sent", at: daysAgo(10).toISOString() }, { key: "accepted_by_payment", at: daysAgo(9).toISOString() }] })], leads: [webLead()] }, 1],
     ["a project with a long legacy id", { orders: [webOrder({ id: "x".repeat(121) })], leads: [webLead()] }, 0],
   ];
