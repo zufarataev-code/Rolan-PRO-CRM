@@ -27,7 +27,7 @@ test("office hours are Monday–Saturday 8:00–18:00 Los Angeles time", () => {
 test("daytime form lead is told the manager will call shortly", () => {
   const sms = buildLeadWelcomeSms({ name: "Wesley Elsea", channel: "meta_lead_ads", now: MONDAY_10AM_PT });
   assert.match(sms, /^Hi Wesley, thank you for your interest in Rolan PRO/);
-  assert.match(sms, /call you shortly from \(424\) 622-1735/);
+  assert.match(sms, /call you shortly from \(424\) 325-0512/);
   assert.match(sms, /Reply STOP to opt out\.$/);
   assert.ok(sms.length <= 320);
 });
@@ -63,11 +63,11 @@ test("auto-reply says when the manager will call: shortly, this morning, tomorro
 });
 
 test("auto-reply fills the first name, the time and the company phone", () => {
-  const vars = { name: "Wesley Elsea", now: MONDAY_11PM_PT, companyPhone: "(424) 622-1735" };
+  const vars = { name: "Wesley Elsea", now: MONDAY_11PM_PT, companyPhone: "(424) 325-0512" };
   const sms = renderLeadAutoReply(LEAD_AUTO_REPLY_DEFAULTS.smsText, vars);
   assert.equal(
     sms,
-    "Hi Wesley, thank you for reaching out to Rolan PRO! We received your request and our manager will contact you tomorrow. Questions? Call (424) 622-1735. Reply STOP to opt out.",
+    "Hi Wesley, thank you for reaching out to Rolan PRO! We received your request and our manager will contact you tomorrow. Questions? Call (424) 325-0512. Reply STOP to opt out.",
   );
   assert.match(renderLeadAutoReply(LEAD_AUTO_REPLY_DEFAULTS.emailBody, { ...vars, name: "" }), /^Hi there,/);
   assert.doesNotMatch(renderLeadAutoReply(LEAD_AUTO_REPLY_DEFAULTS.emailBody, vars), /\{(name|when|phone)\}/);
