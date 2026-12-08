@@ -6,6 +6,10 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 
 
 
+## 2026-12-08 — Google Ads consented outcomes for website leads
+
+Branch `codex/consented-offline-leads` adds Google-only reconciliation for a recent proposal or paid sale tied to one canonical lead with usable contact and granted advertising-data consent. The normal business-stage and deduplication rules still apply. The 48 focused Google tests, TypeScript and the production build passed locally. The macOS full run failed in the existing Linux-oriented watcher supervision test. Verify the Linux PR checks, then check the deployed revision and reconcile the next real eligible outcome with Google Ads. No customer test event was sent.
+
 ## 2026-12-08 — Новый лид: автоответ клиенту и задача менеджеру (Claude)
 
 - Owner, 2026-12-08 (голосом): «Лид прошёл — ответ „спасибо, что написали, мы завтра с вами свяжемся“ и послать задачу менеджеру, это автоматически должно быть»; «Лид на почте».
