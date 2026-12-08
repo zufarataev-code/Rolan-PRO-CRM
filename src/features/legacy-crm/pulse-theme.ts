@@ -108,4 +108,26 @@ html body .pulse-operations { margin-top: 32px; border-top: 1px solid #DFE7EE; }
 }
 @media (prefers-reduced-motion: reduce) { .pulse-bar-track i { transition: none; } }
 `;
-export const PULSE_THEME_HTML = `<style id="rolanpro-pulse-theme">${PULSE_THEME_CSS}</style>`;
+export const PULSE_THEME_HTML = `<style id="rolanpro-pulse-theme">${PULSE_THEME_CSS}</style>
+/* Living Glass: keep legacy layout and interactions, align visual surfaces with /crm. */
+html body .app-shell:is(.role-owner,.role-manager) {
+  --radius: 12px; --radius-sm: 8px; --radius-lg: 16px;
+  --rp-ground: linear-gradient(135deg,#eaf5ef,#c4e0da);
+  --rp-input: #f4faf7; --rp-line: #bcd8cf;
+  --rp-gradient: linear-gradient(135deg,#086a60,#168b7c);
+  --rp-blue: #086a60; --brand-blue: #086a60; --brand-blue-dark: #124c45;
+  --text: #102f32; --text-muted: #46665f;
+}
+html body .app-shell:is(.role-owner,.role-manager) :is(.card,.pw-panel,.pw-funnel,.orders-command-panel,.orders-kpi-card,.kanban-column,.kanban-card,.dispatch-workspace,.calendar-toolbar,.calendar-month-workspace) {
+  border-radius: 12px !important; background: rgba(250,255,253,.92);
+  border-color: #bcd8cf; box-shadow: 0 8px 26px rgba(15,68,61,.09);
+}
+html body .app-shell:is(.role-owner,.role-manager) :is(.btn-primary,.btn-ghost,input,select,textarea,.nav-item) { border-radius: 8px !important; }
+html body .app-shell:is(.role-owner,.role-manager) .app-sidebar { background: linear-gradient(160deg,#102f32,#124c45); }
+html body .app-shell:is(.role-owner,.role-manager) .app-topbar { background: rgba(248,252,250,.96); }
+html body .app-shell:is(.role-owner,.role-manager) .btn-primary,
+html body:has(.app-shell:is(.role-owner,.role-manager)) .modal-content .btn-primary { background: #086a60 !important; }
+html body:has(.app-shell:is(.role-owner,.role-manager)) .modal-content { border-radius: 16px !important; }
+html body .app-shell:is(.role-owner,.role-manager) .mobile-primary-nav { background: #f8fcfa; border-color: #bcd8cf; }
+html body .app-shell:is(.role-owner,.role-manager) .mobile-primary-nav button.active { background: #d9ebe5; color: #086a60; box-shadow: inset 0 3px #086a60; }
+`;
