@@ -6,6 +6,14 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 
 
 
+## 2026-12-08 — Сборка CRM переехала в GitHub; сервер берёт готовую версию (Claude)
+
+- Owner, 2026-12-08: «Почему приложение на телефоне не открывается» (сервер 2 ядра, нагрузка 4.5 во время `next build` релиза 816b532); на вопрос «Писать PR, чтобы CRM собиралась в GitHub?» — «Да, пиши».
+- Branch `claude/project-thread-7ojsej`, based on `origin/main` `816b532`.
+- `deploy-production.yml`: новые задания `release-env` (по SSH читает версию Node на сервере и строки `NEXT_PUBLIC_*` из env-файла — они и так уходят в браузер) и `build` (без секретов: `npm ci`, `prisma generate`, `next build`, архив `.next` без `cache`/`trace` + `ROLANPRO_COMMIT` + sha256). Задание `deploy` скачивает архив и до шага «Advance production» кладёт его на сервер в `/home/runcloud/rolanpro-crm-prebuilt/<sha>.tar.gz` (+ `.sha256`), проверяя контрольную сумму на сервере. Эти два шага `continue-on-error`; `deploy` идёт и при упавшей сборке в GitHub.
+- `watch-production.sh`: `use_prebuilt_release` распаковывает архив вместо `npm run build`, если сумма совпала, есть `BUILD_ID` и `ROLANPRO_COMMIT` = sha; иначе — прежняя сборка на сервере. `npm ci`, `prisma generate`, бэкап, миграции, seed и переключение портов без паузы остаются на сервере. Использованный архив и архивы старше 2 суток удаляются.
+- Проверка: `npm test` 1792 pass (новый `watch-production-prebuilt.test.ts`: архив используется; нет архива / неверная сумма / другой коммит → сборка на сервере; в задании `build` нет секретов; загрузка до «Advance production»). Сам выкат на сервер проверится первым релизом после слияния (в логе watcher: «Using release … built by GitHub»).
+
 ## 2026-12-08 — Новый лид: автоответ клиенту и задача менеджеру (Claude)
 
 - Owner, 2026-12-08 (голосом): «Лид прошёл — ответ „спасибо, что написали, мы завтра с вами свяжемся“ и послать задачу менеджеру, это автоматически должно быть»; «Лид на почте».
