@@ -34,6 +34,8 @@ type FirstTouchInput = {
    * so those leads get the email reply only.
    */
   smsConsent?: boolean;
+  /** false: no SMS or email to the client (e.g. a public form that looks abused); the task and bell stay. */
+  clientReply?: boolean;
   managerUserId?: string | null;
   now?: Date;
 };
@@ -171,10 +173,11 @@ export async function sendLeadFirstTouch(input: FirstTouchInput) {
     const { settings } = await readLeadAutoReplySettings();
     const on = settings.enabled;
 
-    const sms = on && settings.smsEnabled && input.smsConsent !== false
+    const reply = on && input.clientReply !== false;
+    const sms = reply && settings.smsEnabled && input.smsConsent !== false
       ? await sendWelcomeSms(input, settings, { now, managerUserId, afterHours })
       : { status: "disabled" as const };
-    const email = on && settings.emailEnabled && input.channel !== "facebook_messenger"
+    const email = reply && settings.emailEnabled && input.channel !== "facebook_messenger"
       ? await sendWelcomeEmail(input, settings, now)
       : { status: "disabled" as const };
 

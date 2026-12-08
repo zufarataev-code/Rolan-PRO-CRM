@@ -51,7 +51,12 @@ test("new leads and SMS replies are wired into the first-touch flow", () => {
   assert.match(readFileSync("src/features/integrations/facebook-messenger.ts", "utf8"), /sendLeadFirstTouch\(/);
   assert.match(readFileSync("app/api/webhooks/twilio/inbound/route.ts", "utf8"), /handleLeadSmsReply\(/);
   assert.match(readFileSync("app/api/v1/integrations/website/leads/route.ts", "utf8"), /sendLeadFirstTouch\(/);
-  assert.match(readFileSync("app/api/public/site-leads/route.ts", "utf8"), /sendLeadFirstTouch\(/);
+  const publicForm = readFileSync("app/api/public/site-leads/route.ts", "utf8");
+  assert.match(publicForm, /sendLeadFirstTouch\(/);
+  // The public form may not be used to send company SMS or email to anyone, over and over.
+  assert.match(publicForm, /clientReply = await publicFormMayReply\(/);
+  assert.match(publicForm, /PUBLIC_FORM_FLOOD_LIMIT/);
+  assert.match(readFileSync("src/features/sales/lead-first-touch.ts", "utf8"), /input\.clientReply !== false/);
 });
 
 test("auto-reply says when the manager will call: shortly, this morning, tomorrow or on Monday", () => {
