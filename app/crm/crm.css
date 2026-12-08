@@ -167,3 +167,29 @@
 .rp-logo-web { position: absolute; top: -5px; left: -5px; width: 25px; height: 25px; color: #52645e; }
 .rp-pumpkin { position: absolute; right: -9px; bottom: -4px; font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .rp-snowflake { display: none; } }
+
+/* Living Glass dashboard: dark architectural glass, scoped to overview content. */
+.rp-crm .rp-glass-dashboard {
+  --foreground:#eefaf6; --card-foreground:#eefaf6; --muted-foreground:#b6d7cf;
+  --primary:#8ee8c6; --muted:#315953; --accent:#28544e; --border:#527b72;
+  --info:#7ac8ff; --warning:#ffd08a; --success:#8ee8c6;
+  color:var(--foreground);
+  padding:12px; border-radius:20px;
+  background:linear-gradient(145deg,rgba(8,35,39,.91),rgba(12,66,59,.82)),url("/brand/side-forest.jpg") center / cover;
+}
+.rp-crm .rp-glass-dashboard [data-slot="card"] {
+  color:var(--foreground);
+  background:linear-gradient(145deg,rgba(76,129,117,.34),rgba(15,46,47,.76)) !important;
+  border-color:rgba(173,235,214,.27) !important;
+  box-shadow:0 10px 24px rgba(0,15,20,.24),inset 0 1px 0 rgba(255,255,255,.13);
+  backdrop-filter:blur(14px);
+}
+.rp-crm .rp-glass-kpis {grid-template-columns:repeat(2,minmax(0,1fr)) !important;}
+.rp-crm .rp-glass-kpis [data-slot="card-content"] {min-width:0;}
+@media(max-width:639px){
+  .rp-crm .rp-glass-dashboard {padding:8px;gap:10px;}
+  .rp-crm .rp-glass-kpis {gap:8px;}
+  .rp-crm .rp-glass-kpis [data-slot="card-content"] {flex-direction:column;align-items:flex-start;padding:0 10px;gap:8px;}
+  .rp-crm .rp-glass-kpis .truncate {white-space:normal;overflow:visible;font-size:1rem;}
+}
+@media(min-width:1280px){.rp-crm .rp-glass-kpis {grid-template-columns:repeat(4,minmax(0,1fr)) !important;}}
