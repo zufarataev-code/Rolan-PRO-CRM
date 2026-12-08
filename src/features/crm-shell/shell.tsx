@@ -127,9 +127,26 @@ function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: strin
 }
 
 function Logo() {
-  // eslint-disable-next-line @next/next/no-img-element
-  // Owner, 2026-11-30: the logo of the ROLAN PRO brand book 2026 (dark version on a light field).
-  return <img src="/brand/rolan-pro-logo-dark.svg" alt="ROLAN PRO" className="h-9 w-auto" />;
+  const [season, setSeason] = useState("");
+  useEffect(() => {
+    const refresh = () => {
+      const date = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "numeric", day: "numeric" }).format(new Date());
+      const [month, day] = date.split("/").map(Number);
+      setSeason(month === 12 || (month === 1 && day <= 7) ? "winter" : month === 10 && day >= 24 ? "halloween" : month === 7 && day === 4 ? "independence" : "");
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <span className={cn("rp-living-logo", season && "rp-season-" + season)}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/rolan-pro-logo-dark.svg" alt="ROLAN PRO" className="h-9 w-auto" />
+      {season && <span className="rp-logo-decoration" aria-hidden="true">
+        {season === "winter" ? <><svg className="rp-santa-hat" viewBox="0 0 48 36"><path d="M5 26 Q10 0 34 5 L44 20 L35 22 Q30 12 25 17 L23 28Z" fill="#d93b45"/><rect x="3" y="24" width="28" height="8" rx="4" fill="#fff"/><circle cx="43" cy="20" r="5" fill="#fff"/></svg>{[0,1,2,3,4,5].map(i => <i key={i} className="rp-snowflake" style={{left: (i * 17 + 5) + "%", animationDelay: (-i * .7) + "s"}}>❄</i>)}</> : season === "halloween" ? <><svg className="rp-logo-web" viewBox="0 0 40 40" fill="none" stroke="currentColor"><path d="M0 0H40M0 0V40M0 0L32 32M0 0L16 40M0 0L40 16M0 12Q12 12 12 0M0 24Q24 24 24 0M0 36Q36 36 36 0"/></svg><span className="rp-pumpkin">🎃</span></> : <span className="rp-pumpkin">🇺🇸</span>}
+      </span>}
+    </span>
+  );
 }
 
 /**
