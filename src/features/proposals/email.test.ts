@@ -20,7 +20,7 @@ test("proposal email uses the public client URL and explains PDF download", () =
 
 test("the SMS / WhatsApp text carries the link, the approve step and the office phone", () => {
   const en = buildProposalSms({ clientName: "Trace Newport", proposalCode: "PRC-75", proposalTitle: "Smart film", publicUrl: "https://crm.example/proposal/pp_x" });
-  assert.equal(en, "Hi Trace, your Rolan PRO proposal PRC-75 is ready: https://crm.example/proposal/pp_x — pick the services and tap Approve. Questions? Call (424) 622-1735.");
+  assert.equal(en, "Hi Trace, your Rolan PRO proposal PRC-75 is ready: https://crm.example/proposal/pp_x — pick the services and tap Approve. Questions? Call (424) 325-0512.");
   const ru = buildProposalSms({ clientName: null, proposalCode: null, proposalTitle: "Смарт", publicUrl: "https://crm.example/proposal/pp_y", language: "ru" });
   assert.ok(ru.startsWith("Здравствуйте! Ваше предложение Rolan PRO Смарт: https://crm.example/proposal/pp_y"));
   assert.ok(ru.length < 320);

@@ -38,7 +38,7 @@ export async function importMetaLead(notification: MetaLeadNotification, token: 
   });
   // First touch happens after commit; it never throws, so a failed SMS cannot make Meta retry.
   if (!result.duplicate) {
-    await sendLeadFirstTouch({ leadId: result.lead_id, name: lead.name, phone: lead.phone, channel: "meta_lead_ads" });
+    await sendLeadFirstTouch({ leadId: result.lead_id, name: lead.name, phone: lead.phone, email: lead.email, channel: "meta_lead_ads" });
   }
   return result;
 }

@@ -15,9 +15,9 @@ export function buildProposalSms(input: ProposalEmailInput & { language?: "en" |
   const name = input.clientName?.trim().split(/\s+/)[0] || "";
   const reference = input.proposalCode?.trim() || input.proposalTitle.trim();
   if (input.language === "ru") {
-    return `${name ? `Здравствуйте, ${name}! ` : "Здравствуйте! "}Ваше предложение Rolan PRO${reference ? ` ${reference}` : ""}: ${input.publicUrl} — выберите услуги и нажмите «Согласовать». Вопросы: (424) 622-1735.`;
+    return `${name ? `Здравствуйте, ${name}! ` : "Здравствуйте! "}Ваше предложение Rolan PRO${reference ? ` ${reference}` : ""}: ${input.publicUrl} — выберите услуги и нажмите «Согласовать». Вопросы: (424) 325-0512.`;
   }
-  return `${name ? `Hi ${name}, ` : "Hi, "}your Rolan PRO proposal${reference ? ` ${reference}` : ""} is ready: ${input.publicUrl} — pick the services and tap Approve. Questions? Call (424) 622-1735.`;
+  return `${name ? `Hi ${name}, ` : "Hi, "}your Rolan PRO proposal${reference ? ` ${reference}` : ""} is ready: ${input.publicUrl} — pick the services and tap Approve. Questions? Call (424) 325-0512.`;
 }
 
 export function buildProposalEmail(input: ProposalEmailInput) {

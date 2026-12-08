@@ -1101,7 +1101,7 @@ export function ClientProposalView({
             <div className="proposal-trust-note">
               <strong>Rolan PRO</strong>
               <span>Westlake Village, California</span>
-              <a href="tel:+14246221735">(424) 622-1735</a>
+              <a href="tel:+14243250512">(424) 325-0512</a>
               <a href="https://rolan-pro.com" target="_blank" rel="noreferrer">rolan-pro.com</a>
             </div>
           </section>
