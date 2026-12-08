@@ -161,7 +161,6 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           <Link href="/crm" aria-label="На главную">
             <Logo />
           </Link>
-          <UnreadBell className="ml-auto" />
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-4">
           <NavGroups role={role} pathname={pathname} />
@@ -187,7 +186,8 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           <Logo />
         </Link>
         <span className="text-muted-foreground ml-auto truncate text-xs">{userName}</span>
-        <UnreadBell />
+        {/* A section of the working CRM shows its own top bar with 💬 and 🔔 — one pair on the screen, not two. */}
+        {section ? null : <UnreadBell />}
       </header>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
@@ -216,6 +216,13 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       <CrmAiAgent hidden={Boolean(section)} />
 
       <div className="rp-main-brand lg:pl-64">
+        {/* Owner, 2026-12-08: the bell and the messages are one pair, top right, as in the working CRM's top bar.
+            On a section of the working CRM that bar is its own, so the new screens draw theirs only elsewhere. */}
+        {section ? null : (
+          <div className="bg-card/95 sticky top-0 z-20 hidden h-16 items-center justify-end border-b px-8 backdrop-blur lg:flex">
+            <UnreadBell />
+          </div>
+        )}
         <div className="mx-auto w-full max-w-[1400px] px-3 pt-4 pb-24 sm:px-5 lg:px-8 lg:pt-6 lg:pb-10">{children}</div>
       </div>
 

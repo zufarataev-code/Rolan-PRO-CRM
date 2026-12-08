@@ -10,11 +10,19 @@ const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 // Owner, 2026-12-07: «ты убрала колокольчик и сообщения сверху — как они должны читать сообщения?»
 test("every /crm screen has the bell and the client messages, on a computer and on a phone", () => {
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
-  assert.equal(shell.match(/<UnreadBell /g)?.length, 2, "the side menu of a computer and the top bar of a phone");
-  const bell = readFileSync("src/features/crm-shell/unread-bell.tsx", "utf8");
-  assert.match(bell, /href="\/crm\/section\/inbox"/);
-  assert.match(bell, /href="\/crm\/section\/notifications"/);
-  assert.match(bell, /win\.crmUnreadCounts\?\.\(\)/);
+  assert.equal(shell.match(/<UnreadBell /g)?.length, 2, "the top bar of a computer and the top bar of a phone");
+  // Owner, 2026-12-08: one pair, top right — none next to the logo in the side menu.
+  const aside = shell.slice(shell.indexOf("<aside"), shell.indexOf("</aside>"));
+  assert.doesNotMatch(aside, /UnreadBell/);
+  // A section of the working CRM shows its own top bar with 💬 and 🔔, so the new screens draw no second pair there.
+  assert.equal(shell.match(/\{section \? null : <UnreadBell \/>\}/g)?.length, 1, "the phone's top bar");
+  assert.match(shell, /\{section \? null : \(\s*<div className="bg-card\/95 sticky top-0 z-20 hidden h-16 items-center justify-end[^"]*lg:flex">\s*<UnreadBell \/>/);
+  const bell = () => readFileSync("src/features/crm-shell/unread-bell.tsx", "utf8");
+  // Every office role sees the pair: the counts come from the working CRM's own visibility rules, no role check here.
+  assert.doesNotMatch(bell(), /role/);
+  assert.match(bell(), /href="\/crm\/section\/inbox"/);
+  assert.match(bell(), /href="\/crm\/section\/notifications"/);
+  assert.match(bell(), /win\.crmUnreadCounts\?\.\(\)/);
   for (const role of ["owner", "manager"] as const) {
     assert.deepEqual(crmSectionSrc("notifications", role), { title: "Уведомления", src: "/legacy-crm#/notifications" });
     assert.deepEqual(crmSectionSrc("inbox", role), { title: "Сообщения клиентов", src: "/legacy-crm#/inbox" });
