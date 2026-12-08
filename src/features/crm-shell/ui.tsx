@@ -10,9 +10,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 /** The same heading on every screen: title, one line of context, actions on the right. */
-export function PageHeader({ title, sub, loading, onReload, children }: { title: string; sub?: string; loading?: boolean; onReload?: () => void; children?: ReactNode }) {
+export function PageHeader({ title, sub, loading, onReload, overlap, children }: { title: string; sub?: string; loading?: boolean; onReload?: () => void; overlap?: boolean; children?: ReactNode }) {
+  // Owner, 2026-12-07: «вот в таком всю CRM» — every screen opens with the same photo banner; on the
+  // home screen (`overlap`) the ring cards sit on its lower edge as glass.
   return (
-    <header className="mb-4 flex flex-wrap items-center gap-3 lg:mb-6">
+    <header data-overlap={overlap ? "" : undefined} className="rp-hero mb-4 flex flex-wrap items-center gap-3 lg:mb-6">
       <div className="mr-auto min-w-0">
         <h1 className="rp-title truncate text-xl font-bold tracking-tight lg:text-2xl">{title}</h1>
         {sub ? <p className="text-muted-foreground mt-0.5 text-sm">{sub}</p> : null}

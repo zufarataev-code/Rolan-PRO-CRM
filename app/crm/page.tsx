@@ -85,7 +85,7 @@ export default function CrmOverviewPage() {
 
   return (
     <>
-      <PageHeader title="Главная" sub={hello} loading={loading} onReload={() => void reload()}>
+      <PageHeader overlap title="Главная" sub={hello} loading={loading} onReload={() => void reload()}>
         <Button asChild>
           <Link href="/crm/projects">
             Проекты <ArrowRightIcon />

@@ -24,7 +24,7 @@ test("the colour layer moves only what a phone moves for free", () => {
 
 test("the screens carry the hooks the layer paints", () => {
   const hooks: Record<string, string[]> = {
-    "src/features/crm-shell/ui.tsx": ["rp-title", "rp-ring-card", "rp-ring-arc", "rp-live"],
+    "src/features/crm-shell/ui.tsx": ["rp-title", "rp-ring-card", "rp-ring-arc", "rp-live", "rp-hero"],
     "src/features/crm-shell/shell.tsx": ["rp-nav-link", "rp-nav-icon", "rp-dock-link", "rp-main-brand"],
     "src/features/crm-shell/project-card.tsx": ["rp-project-card", "rp-bar"],
     "app/crm/page.tsx": ["rp-row", "rp-tile", "rp-donut"],
