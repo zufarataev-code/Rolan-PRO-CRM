@@ -357,3 +357,114 @@
   }
   .rp-crm .rp-side-brand [data-slot="button"][data-variant="ghost"]:hover { background-color: rgba(255, 255, 255, .10) !important; color: #fff !important; }
 }
+
+/*
+ * Owner, 2026-12-07 23:32: «и кнопки тоже в таких цветах, дай фантазии ход». Everything a hand touches
+ * speaks the banner's language: emerald glass with a mint edge for the main action, clear glass for the
+ * second one, a mint light that crosses on hover; switches, search fields, the phone bar and dock too.
+ */
+.rp-crm {
+  --primary: #0e6f60;
+  --ring: #3fcf98;
+  --accent: #dcf6ea;
+  --accent-foreground: #0b4a41;
+  --secondary: #e2f3ec;
+  --rp-vivid: linear-gradient(135deg, #17806c 0%, #0e5a50 48%, #0a3836 100%);
+  --rp-mint: #8ef0c4;
+}
+
+/* Phone bar, dock and slide-out menu: the same emerald as the menu on a computer. */
+.rp-crm :is(.rp-top-brand, .rp-dock, .rp-menu-sheet) {
+  color: #eaf7f1;
+  background-image: linear-gradient(120deg, rgba(8, 46, 46, .96), rgba(13, 84, 74, .94));
+}
+.rp-crm .rp-menu-sheet {
+  background-image:
+    radial-gradient(560px 560px at -70% 104%, rgba(142, 240, 196, 0) 0 62%, rgba(142, 240, 196, .24) 62.3% 63.1%, rgba(142, 240, 196, .07) 63.3% 82%, rgba(142, 240, 196, 0) 82.2%),
+    linear-gradient(170deg, #082e2e 0%, #0b3a38 45%, #0f5a4f 100%);
+}
+.rp-crm .rp-menu-sheet .rp-nav-link:not([aria-current="page"]) .rp-nav-icon { color: #8ef0c4; }
+.rp-crm .rp-dock .rp-dock-link[aria-current="page"]::before { background: #8ef0c4; box-shadow: 0 0 14px 2px rgba(142, 240, 196, .8); }
+
+/* The round arrow of «Обновить» turns when the hand comes near. */
+.rp-crm [data-slot="button"][data-size="icon"] svg { transition: transform .5s var(--rp-ease); }
+
+@layer utilities {
+  /* Main action: emerald glass, mint edge, mint light underneath. */
+  .rp-crm [data-slot="button"][data-variant="default"] {
+    background-image: linear-gradient(110deg, rgba(142, 240, 196, 0) 36%, rgba(142, 240, 196, .55) 50%, rgba(142, 240, 196, 0) 64%), var(--rp-vivid) !important;
+    border-radius: 12px !important;
+    box-shadow: inset 0 0 0 1px rgba(142, 240, 196, .55), inset 0 1px 0 rgba(255, 255, 255, .28), 0 10px 22px -12px rgba(14, 111, 96, .95) !important;
+    letter-spacing: .01em;
+  }
+  /* Second action: clear glass with an emerald word. */
+  .rp-crm [data-slot="button"][data-variant="outline"] {
+    background-color: rgba(255, 255, 255, .62) !important;
+    border-color: rgba(14, 111, 96, .28) !important;
+    color: #0b4a41 !important;
+    border-radius: 12px !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 8px 18px -14px rgba(8, 46, 46, .6) !important;
+  }
+  .rp-crm [data-slot="button"][data-variant="destructive"] { border-radius: 12px !important; }
+  /* On the banner the main action is the mint plate, the second one is glass on a dark field. */
+  .rp-crm .rp-hero [data-slot="button"][data-variant="default"] {
+    border-radius: 999px !important;
+    box-shadow: 0 10px 22px -12px rgba(142, 240, 196, .95), inset 0 1px 0 rgba(255, 255, 255, .6) !important;
+  }
+  .rp-crm .rp-hero [data-slot="button"][data-variant="outline"] {
+    background-color: rgba(255, 255, 255, .14) !important;
+    border-color: rgba(255, 255, 255, .45) !important;
+    color: #fff !important;
+    border-radius: 999px !important;
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35) !important;
+  }
+
+  /* Switches «Доска / Список», «Все / Мои»: a glass track, the chosen one in emerald. */
+  .rp-crm .rp-main-brand [role="tablist"].bg-muted { background-color: rgba(255, 255, 255, .5) !important; box-shadow: inset 0 0 0 1px rgba(14, 111, 96, .16); }
+  .rp-crm .rp-hero [role="tablist"].bg-muted { background-color: rgba(255, 255, 255, .16) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }
+  .rp-crm .rp-hero [role="tab"] { color: #eaf7f1 !important; }
+  .rp-crm .rp-main-brand [role="tab"][aria-selected="true"] {
+    background-color: #0e6f60 !important; background-image: var(--rp-vivid);
+    color: #fff !important;
+    box-shadow: inset 0 0 0 1px rgba(142, 240, 196, .5), 0 8px 16px -10px rgba(14, 111, 96, .9) !important;
+  }
+  .rp-crm .rp-hero [role="tab"][aria-selected="true"] { background-color: #8ef0c4 !important; background-image: none; color: #0b3a38 !important; box-shadow: none !important; }
+
+  /* Search and other fields: glass that lights up mint when you type. */
+  .rp-crm .rp-main-brand label.bg-card:focus-within { border-color: #3fcf98 !important; box-shadow: 0 0 0 3px rgba(142, 240, 196, .45), 0 10px 22px -16px rgba(14, 111, 96, .8) !important; }
+
+  /* Emerald zones on a phone. */
+  .rp-crm :is(.rp-top-brand, .rp-dock, .rp-menu-sheet),
+  .rp-crm :is(.rp-top-brand, .rp-dock, .rp-menu-sheet) > * { border-color: rgba(255, 255, 255, .14) !important; }
+  .rp-crm :is(.rp-top-brand, .rp-dock, .rp-menu-sheet) .text-muted-foreground,
+  .rp-crm .rp-menu-sheet [data-slot="sheet-description"] { color: rgba(230, 245, 238, .68) !important; }
+  .rp-crm .rp-dock .rp-dock-link[aria-current="page"] { color: #8ef0c4 !important; }
+  .rp-crm .rp-menu-sheet .rp-nav-link:not([aria-current="page"]) { color: #e9f6f0 !important; }
+  .rp-crm .rp-menu-sheet .rp-nav-link:not([aria-current="page"]):hover { background-color: rgba(255, 255, 255, .10) !important; color: #fff !important; }
+  .rp-crm .rp-menu-sheet .rp-nav-link[aria-current="page"] {
+    background-image: linear-gradient(#8ef0c4, #8ef0c4) !important;
+    color: #0b3a38 !important; font-weight: 700 !important;
+    box-shadow: 0 12px 24px -14px rgba(142, 240, 196, .95) !important;
+  }
+  .rp-crm .rp-menu-sheet [data-slot="sheet-close"],
+  .rp-crm :is(.rp-top-brand, .rp-menu-sheet) [data-slot="button"][data-variant="ghost"] { color: #eaf7f1 !important; }
+  .rp-crm :is(.rp-top-brand, .rp-menu-sheet, .rp-side-brand) [data-slot="button"][data-variant="ghost"]:hover { background-color: rgba(255, 255, 255, .12) !important; color: #fff !important; }
+  .rp-crm .rp-menu-sheet [data-slot="button"][data-variant="outline"] { background-color: rgba(255, 255, 255, .12) !important; border-color: rgba(255, 255, 255, .4) !important; color: #fff !important; }
+  /* 💬 and 🔔 on emerald: glass rounds; unread keeps its warning colour, lighter so it reads. */
+  .rp-crm :is(.rp-top-brand, .rp-side-brand) [data-crm-unread] a { color: #eaf7f1 !important; border-color: rgba(255, 255, 255, .28) !important; background-color: rgba(255, 255, 255, .08) !important; border-radius: 12px !important; }
+  .rp-crm :is(.rp-top-brand, .rp-side-brand) [data-crm-unread] a.text-destructive { color: #ffb4a8 !important; border-color: #ffb4a8 !important; }
+
+  @media (hover: hover) {
+    .rp-crm [data-slot="button"][data-variant="outline"]:hover {
+      background-color: rgba(220, 246, 234, .9) !important; border-color: #3fcf98 !important;
+      transform: translateY(-1px) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 0 0 3px rgba(142, 240, 196, .28), 0 12px 20px -14px rgba(14, 111, 96, .8) !important;
+    }
+    .rp-crm .rp-hero [data-slot="button"][data-variant="outline"]:hover { background-color: rgba(255, 255, 255, .26) !important; border-color: #8ef0c4 !important; box-shadow: 0 0 0 3px rgba(142, 240, 196, .3) !important; }
+    .rp-crm [data-slot="button"][data-variant="default"]:hover {
+      box-shadow: inset 0 0 0 1px rgba(142, 240, 196, .9), inset 0 1px 0 rgba(255, 255, 255, .28), 0 0 0 3px rgba(142, 240, 196, .25), 0 14px 24px -12px rgba(14, 111, 96, .95) !important;
+    }
+    .rp-crm [data-slot="button"][data-size="icon"]:hover svg { transform: rotate(180deg); }
+  }
+}

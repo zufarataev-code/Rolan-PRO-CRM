@@ -176,22 +176,22 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
         </div>
       </aside>
 
-      <header className="bg-card/95 sticky top-0 z-20 flex h-14 items-center gap-3 border-b px-3 backdrop-blur lg:hidden">
+      <header className="rp-top-brand bg-card/95 sticky top-0 z-20 flex h-14 items-center gap-3 border-b px-3 backdrop-blur lg:hidden">
         <Button variant="ghost" size="icon" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
           <MenuIcon className="size-5" />
         </Button>
         <Link href="/crm" aria-label="На главную">
-          <Logo />
+          <Logo onDark />
         </Link>
         <span className="text-muted-foreground ml-auto truncate text-xs">{userName}</span>
         <UnreadBell />
       </header>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" container={root} className="w-[86%] max-w-xs gap-0 p-0">
+        <SheetContent side="left" container={root} className="rp-menu-sheet w-[86%] max-w-xs gap-0 p-0">
           <SheetHeader className="border-b">
             <SheetTitle>
-              <Logo />
+              <Logo onDark />
             </SheetTitle>
             <SheetDescription>{userName ? `${userName} · ` : ""}{role === "owner" ? "Владелец" : "Менеджер"}</SheetDescription>
           </SheetHeader>
@@ -213,7 +213,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       </div>
 
       <nav
-        className="bg-card/95 fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="rp-dock bg-card/95 fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
         aria-label="Быстрый переход"
       >
         {dock.map((item) => {
