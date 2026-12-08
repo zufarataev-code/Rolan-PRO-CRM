@@ -57,3 +57,12 @@ test("the main screen shows who owes money instead of the one-bar chart", () => 
   assert.match(page, /<Owed rows=\{data\.owed \?\? \[\]\} total=\{data\.owedTotal \?\? 0\} count=\{data\.owedCount \?\? 0\} \/>/);
   assert.match(page, /С кого получить деньги/);
 });
+
+// Owner, 2026-12-07: «в настройках их теперь два… ты всё дублируешь».
+test("inside /crm the working CRM hides its own bell and client messages: one of each on a screen", () => {
+  const css = readFileSync("src/features/legacy-crm/embed-frame.ts", "utf8");
+  assert.match(css, /\$\{ON\} \.app-topbar button\[onclick="openInboundMessagesInbox\(\)"\],/);
+  assert.match(css, /\$\{ON\} \.app-topbar button\[onclick\*="state\.view='notifications'"\],/);
+  assert.match(html, /<button class="topbar-icon-btn relative" onclick="state\.view='notifications'; markAllRead\(\);">/);
+  assert.match(html, /onclick="openInboundMessagesInbox\(\)" title="Открыть входящие SMS и WhatsApp"/);
+});

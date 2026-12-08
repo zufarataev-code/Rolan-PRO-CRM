@@ -6,7 +6,8 @@
  * in the new template, the new interface shows the working section inside its
  * own frame: one menu, one phone dock, one way to open every screen. Here the
  * working CRM only steps aside — its own menu, phone dock and account buttons
- * are hidden while it is shown inside /crm. Nothing else changes: the same
+ * are hidden while it is shown inside /crm — and its own bell and client messages too, because the frame of
+ * /crm already has them on every screen (Owner, 2026-12-07: «в настройках их теперь два»). Nothing else changes: the same
  * page, the same data, the same actions.
  *
  * Opened directly (not inside /crm) the working CRM is exactly as before.
@@ -23,6 +24,8 @@ ${ON} .mobile-primary-nav,
 ${ON} .pulse-mobile-header,
 ${ON} .app-topbar > .topbar-icon-btn:first-child,
 ${ON} .app-topbar .topbar-user-pill,
+${ON} .app-topbar button[onclick="openInboundMessagesInbox()"],
+${ON} .app-topbar button[onclick*="state.view='notifications'"],
 ${ON} .app-topbar button[onclick="logout()"],
 ${ON} .app-topbar button[onclick="openRoleTesting()"] { display: none !important; }
 ${AI} body * { visibility: hidden !important; }
