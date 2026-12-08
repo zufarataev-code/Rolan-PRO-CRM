@@ -88,11 +88,11 @@ test("empty or broken settings fall back to the default texts", () => {
   assert.deepEqual(normalizeLeadAutoReplySettings(null), LEAD_AUTO_REPLY_DEFAULTS);
 });
 
-test("manager task is due in 15 minutes during office hours, else at 9:00 the next working morning", () => {
+test("manager task is due in 15 minutes during office hours, else at 8:00 the next working morning", () => {
   assert.equal(leadTaskDueAt(MONDAY_10AM_PT).toISOString(), "2026-11-09T18:15:00.000Z");
-  assert.equal(leadTaskDueAt(MONDAY_11PM_PT).toISOString(), "2026-11-10T17:00:00.000Z");
-  assert.equal(leadTaskDueAt(TUESDAY_6AM_PT).toISOString(), "2026-11-10T17:00:00.000Z");
-  assert.equal(leadTaskDueAt(SATURDAY_8PM_PT).toISOString(), "2026-11-09T17:00:00.000Z");
+  assert.equal(leadTaskDueAt(MONDAY_11PM_PT).toISOString(), "2026-11-10T16:00:00.000Z");
+  assert.equal(leadTaskDueAt(TUESDAY_6AM_PT).toISOString(), "2026-11-10T16:00:00.000Z");
+  assert.equal(leadTaskDueAt(SATURDAY_8PM_PT).toISOString(), "2026-11-09T16:00:00.000Z");
 });
 
 test("only real addresses get the email reply", () => {
@@ -106,4 +106,25 @@ test("CRM settings show the new-lead auto-reply card", () => {
   assert.match(html, /\$\{leadAutoReplyCardHtml\(\)\}/);
   assert.match(html, /function leadAutoReplyCardHtml\(\)/);
   assert.match(html, /\/api\/v1\/settings\/lead-auto-reply/);
+});
+
+test("the night task goes to every active manager, with one responsible", async () => {
+  const { pickTaskTeam } = await import("./lead-first-touch");
+  const payload = {
+    users: [
+      { id: "u_owner", name: "Зуфар", role: "owner" },
+      { id: "u_misha", name: "Миша", role: "manager" },
+      { id: "u_danil", name: "Данил", role: "manager" },
+      { id: "u_old", name: "Бывший", role: "manager", active: false },
+      { id: "u_inst", name: "Монтажник", role: "installer" },
+    ],
+  };
+  const auto = pickTaskTeam(payload, "");
+  assert.equal(auto.responsible?.id, "u_misha");
+  assert.deepEqual(auto.team.map((user) => user.id), ["u_misha", "u_danil"]);
+  const chosen = pickTaskTeam(payload, "u_danil");
+  assert.equal(chosen.responsible?.id, "u_danil");
+  assert.deepEqual(chosen.team.map((user) => user.id), ["u_danil", "u_misha"]);
+  const owner = pickTaskTeam(payload, "u_owner");
+  assert.deepEqual(owner.team.map((user) => user.id), ["u_owner", "u_misha", "u_danil"]);
 });

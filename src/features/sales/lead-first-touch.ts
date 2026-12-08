@@ -74,6 +74,15 @@ export function pickTaskResponsible(payload: Row, chosenId: string) {
   );
 }
 
+/** Everyone who sees the task: every active manager (the owner asked for «обоим» — both managers), plus the responsible person. */
+export function pickTaskTeam(payload: Row, chosenId: string) {
+  const responsible = pickTaskResponsible(payload, chosenId);
+  if (!responsible) return { responsible: null, team: [] as ReturnType<typeof teamOf> };
+  const managers = teamOf(payload).filter((user) => user.role === "manager");
+  const team = [responsible, ...managers.filter((user) => user.id !== responsible.id)];
+  return { responsible, team };
+}
+
 /**
  * The manager's task «Связаться с новым лидом» in the working CRM's «Задачи» (the same record the team sees),
  * written with the workspace revision check so nobody's save is lost.
@@ -84,10 +93,10 @@ async function addLeadTask(input: { leadId: string; name: string; phone?: string
     const raw = workspace?.payload;
     if (!workspace || !raw || typeof raw !== "object" || Array.isArray(raw)) return { status: "no_workspace" as const };
     const payload = structuredClone(raw) as Row;
-    const person = pickTaskResponsible(payload, input.responsibleId);
+    const { responsible: person, team } = pickTaskTeam(payload, input.responsibleId);
     if (!person) return { status: "no_responsible" as const };
     const tasks = Array.isArray(payload.tasks) ? (payload.tasks as Row[]) : [];
-    if (tasks.some((task) => task && task.leadId === input.leadId && task.source === "lead_auto_task")) return { status: "already" as const, responsible: person };
+    if (tasks.some((task) => task && task.leadId === input.leadId && task.source === "lead_auto_task")) return { status: "already" as const, responsible: person, team };
     const owner = teamOf(payload).find((user) => user.role === "owner");
     const notes = [
       `Новый лид (${CHANNEL_LABEL[input.channel]}): ${input.name}.`,
@@ -100,7 +109,7 @@ async function addLeadTask(input: { leadId: string; name: string; phone?: string
       id: `t_lead_${input.now.getTime().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
       title: plainText(`Связаться с новым лидом: ${input.name}`.slice(0, 160)),
       dueAt: wallClock(leadTaskDueAt(input.now)),
-      teamIds: [person.id],
+      teamIds: team.map((user) => user.id),
       responsibleId: person.id,
       clientId: null,
       leadId: input.leadId,
@@ -116,7 +125,7 @@ async function addLeadTask(input: { leadId: string; name: string; phone?: string
       where: { workspace_id: WORKSPACE_ID, revision: workspace.revision },
       data: { payload: payload as Prisma.InputJsonValue, revision: { increment: 1 }, ...(input.actorUserId ? { updated_by: input.actorUserId } : {}) },
     });
-    if (updated.count === 1) return { status: "added" as const, responsible: person, taskId: String(task.id), dueAt: String(task.dueAt) };
+    if (updated.count === 1) return { status: "added" as const, responsible: person, team, taskId: String(task.id), dueAt: String(task.dueAt) };
   }
   return { status: "conflict" as const };
 }
@@ -194,7 +203,7 @@ export async function sendLeadFirstTouch(input: FirstTouchInput) {
 
     if (input.channel !== "facebook_messenger") {
       const sent = replies.length ? `Клиенту ушло: ${replies.join(" и ")} «спасибо, свяжемся».` : "Автоответ клиенту не уходил — свяжитесь первым.";
-      const taskLine = task.status === "added" ? ` Задача в «Задачах»: ${task.responsible.name}.` : "";
+      const taskLine = task.status === "added" ? ` Задача в «Задачах»: ${task.team.map((user) => user.name).join(", ")}.` : "";
       await notify(
         managerUserId,
         input.leadId,

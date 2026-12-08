@@ -44409,8 +44409,8 @@ function leadAutoReplyCardHtml() {
           ${box('smsEnabled', 'SMS клиенту', 'Только если клиент дал согласие на SMS в форме')}
           <label class="text-xs mt-2">Текст SMS</label>
           ${area('smsText', 4)}
-          <div class="mt-3">${box('taskEnabled', 'Задача менеджеру', 'В рабочее время — через 15 минут, иначе на 9:00 следующего рабочего утра')}</div>
-          <label class="text-xs mt-2">Кому ставить задачу</label>
+          <div class="mt-3">${box('taskEnabled', 'Задача менеджерам', 'Видят все менеджеры. В рабочее время — через 15 минут, иначе на 8:00 следующего рабочего утра')}</div>
+          <label class="text-xs mt-2">Ответственный за задачу (видят все менеджеры)</label>
           <select onchange="setLeadAutoReply('taskResponsibleId', this.value)">
             <option value="" ${!chosen?'selected':''}>Автоматически: первый менеджер</option>
             ${people.map(u => `<option value="${academyEsc(u.id)}" ${chosen===u.id?'selected':''}>${academyEsc(u.name || u.login || u.id)}</option>`).join('')}

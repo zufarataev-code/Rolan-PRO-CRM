@@ -170,7 +170,7 @@ function laInstant(y: number, m: number, d: number, hour: number, minute = 0) {
 
 /**
  * When the manager's task is due: 15 minutes from now in office hours (first answer within minutes),
- * otherwise 9:00 of the next working morning (Mon–Sat).
+ * otherwise 8:00 of the next working morning (Mon–Sat), when the managers come in.
  */
 export function leadTaskDueAt(now = new Date()) {
   if (isLeadBusinessHours(now)) return new Date(now.getTime() + 15 * 60 * 1000);
@@ -180,7 +180,7 @@ export function leadTaskDueAt(now = new Date()) {
   // Skip Sunday.
   if (new Date(day).getUTCDay() === 0) day += 24 * 3600 * 1000;
   const date = new Date(day);
-  return laInstant(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), 9, 0);
+  return laInstant(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), 8, 0);
 }
 
 export function looksLikeEmail(value: string | null | undefined) {
