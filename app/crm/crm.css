@@ -125,3 +125,45 @@
     background-attachment: scroll, fixed, fixed;
   }
 }
+
+/* Living Glass: scoped office theme, preserving existing layout and routes. */
+.rp-crm {
+  --radius: 1rem;
+  --background: #e4f0ec;
+  --foreground: #102f32;
+  --card: #f8fcfa;
+  --card-foreground: #102f32;
+  --primary: #086a60;
+  --primary-foreground: #fff;
+  --secondary: #d9ebe5;
+  --muted: #e1eee9;
+  --muted-foreground: #46665f;
+  --accent: #cce9df;
+  --accent-foreground: #124c45;
+  --border: #bcd8cf;
+  --input: #bcd8cf;
+  --ring: #087d71;
+  --sidebar: #e3f1eb;
+}
+.rp-crm .rp-main-brand {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #eaf5efdd, #b8dcd6c9), url("/brand/side-forest.jpg") center / cover no-repeat;
+}
+.rp-crm .rp-side-brand {
+  background: linear-gradient(160deg, #effaf2eb, #b7d9d2e8), url("/brand/side-forest.jpg") center / cover no-repeat;
+}
+.rp-crm [data-slot="card"] {
+  background: rgba(250,255,253,.88) !important;
+  border-color: rgba(83,142,129,.28) !important;
+  box-shadow: 0 8px 26px rgba(15,68,61,.09), inset 0 1px 0 #fff;
+}
+.rp-crm a[aria-current="page"] { font-weight: 650; }
+.rp-crm :focus-visible { outline: 2px solid #087d71; outline-offset: 2px; }
+.rp-living-logo { position: relative; display: inline-flex; align-items: center; isolation: isolate; }
+.rp-logo-decoration { position: absolute; inset: 0; pointer-events: none; }
+.rp-santa-hat { position: absolute; width: 30px; height: 24px; left: -5px; top: -10px; transform: rotate(-12deg); }
+.rp-snowflake { position: absolute; top: -5px; color: #fff; text-shadow: 0 0 3px #246e83; font-size: 10px; font-style: normal; animation: rp-logo-snow 4s linear infinite; }
+@keyframes rp-logo-snow { 0% { transform: translateY(0); opacity: 0; } 20%,75% { opacity: .9; } 100% { transform: translate(5px,32px); opacity: 0; } }
+.rp-logo-web { position: absolute; top: -5px; left: -5px; width: 25px; height: 25px; color: #52645e; }
+.rp-pumpkin { position: absolute; right: -9px; bottom: -4px; font-size: 15px; }
+@media (prefers-reduced-motion: reduce) { .rp-snowflake { display: none; } }
