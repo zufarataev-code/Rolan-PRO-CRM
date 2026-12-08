@@ -10,7 +10,6 @@ import {
   buildLeadWelcomeSms,
   isLeadBusinessHours,
   LEAD_AUTO_EMAIL_ACTION,
-  LEAD_AUTO_TASK_ACTION,
   LEAD_SMS_REPLY_ACTION,
   LEAD_WELCOME_SMS_ACTION,
   leadTaskDueAt,
@@ -181,20 +180,13 @@ export async function sendLeadFirstTouch(input: FirstTouchInput) {
 
     const replies = [sms.status === "sent" ? "SMS" : "", email.status === "sent" ? "письмо" : ""].filter(Boolean);
     let task: Awaited<ReturnType<typeof addLeadTask>> | { status: "disabled" } = { status: "disabled" };
-    if (on && settings.taskEnabled && !(await alreadyLogged(input.leadId, LEAD_AUTO_TASK_ACTION))) {
+    // The task itself is the record: addLeadTask skips a lead that already has its «lead_auto_task» in
+    // `tasks` (re-read on every revision retry), so no extra activity row is written for it.
+    if (on && settings.taskEnabled) {
       task = await addLeadTask({
         leadId: input.leadId, name: input.name, phone: input.phone, email: input.email, channel: input.channel,
         responsibleId: settings.taskResponsibleId, actorUserId: managerUserId, replies, now,
       });
-      if (task.status === "added") {
-        await prisma.activityLog.create({
-          data: {
-            entity_type: "lead", entity_id: input.leadId, action_key: LEAD_AUTO_TASK_ACTION,
-            message: `Task «Связаться с новым лидом» set for ${task.responsible.name}.`,
-            metadata: { task_id: task.taskId, responsible_id: task.responsible.id, due_at: task.dueAt },
-          },
-        });
-      }
     }
 
     if (input.channel !== "facebook_messenger") {
