@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CheckIcon, LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { Popover } from "radix-ui";
 
@@ -20,7 +20,7 @@ type Column = CrmProjectsBoard["columns"][number];
 function ColumnHead({ column }: { column: Column }) {
   return (
     <div className="flex items-center gap-2 px-1 pb-2">
-      <i className="size-2.5 shrink-0 rounded-full" style={{ background: column.color }} />
+      <i className="rp-stage-dot size-2.5 shrink-0 rounded-full" style={{ background: column.color, "--tone": column.color } as CSSProperties} />
       <b className="truncate text-sm">{column.title}</b>
       <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-xs font-semibold tabular-nums">{column.count}</span>
       <span className="text-muted-foreground ml-auto text-xs font-semibold tabular-nums">{column.sum > 0 ? moneyShort(column.sum) : ""}</span>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { ArrowRightIcon, CalendarClockIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,7 @@ function Owed({ rows, total, count }: { rows: NonNullable<CrmOverview["owed"]>; 
         </span>
       </div>
       {rows.map((row) => (
-        <Link key={row.id} href={`/crm/projects/${encodeURIComponent(row.id)}`} className="hover:bg-accent grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border p-3 transition-colors">
+        <Link key={row.id} href={`/crm/projects/${encodeURIComponent(row.id)}`} className="rp-row hover:bg-accent grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border p-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <b className="truncate">{row.client}</b>
@@ -57,7 +58,7 @@ function Directions({ rows }: { rows: CrmOverview["directions"] }) {
   let offset = 0;
   return (
     <div className="flex flex-wrap items-center gap-5">
-      <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Доли направлений в сумме активных проектов" className="shrink-0">
+      <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Доли направлений в сумме активных проектов" className="rp-donut shrink-0">
         {rows.map((row) => {
           const part = (length * row.sum) / total;
           const arc = <circle key={row.title} cx="60" cy="60" r="42" fill="none" stroke={row.color} strokeWidth="16" strokeDasharray={`${part} ${length - part}`} strokeDashoffset={-offset} transform="rotate(-90 60 60)" />;
@@ -137,7 +138,7 @@ export default function CrmOverviewPage() {
             <CardContent className="px-5">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
                 {data.funnel.map((stage) => (
-                  <Link key={stage.id} href={`/crm/projects#${stage.id}`} className="hover:bg-accent rounded-lg border p-3 transition-colors" style={{ borderTopColor: stage.color, borderTopWidth: 3 }}>
+                  <Link key={stage.id} href={`/crm/projects#${stage.id}`} className="rp-tile hover:bg-accent rounded-lg border p-3" style={{ borderTopColor: stage.color, borderTopWidth: 3, "--tone": stage.color } as CSSProperties}>
                     <div className="text-muted-foreground truncate text-xs font-medium">{stage.title}</div>
                     <div className="mt-1 text-2xl leading-none font-bold tabular-nums">{stage.count}</div>
                     <div className="text-muted-foreground mt-1 text-xs tabular-nums">{stage.sum > 0 ? money(stage.sum) : "—"}</div>
@@ -155,7 +156,7 @@ export default function CrmOverviewPage() {
               <CardContent className="grid gap-2 px-5">
                 {data.attention.length ? (
                   data.attention.map((card) => (
-                    <Link key={card.id} href={`/crm/projects/${encodeURIComponent(card.id)}`} className="hover:bg-accent grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border p-3 transition-colors">
+                    <Link key={card.id} href={`/crm/projects/${encodeURIComponent(card.id)}`} className="rp-row hover:bg-accent grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border p-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <b className="truncate">{card.client}</b>
@@ -181,7 +182,7 @@ export default function CrmOverviewPage() {
               <CardContent className="grid gap-2 px-5">
                 {data.installs.length ? (
                   data.installs.map((visit) => (
-                    <Link key={visit.id} href={`/crm/projects/${encodeURIComponent(visit.id)}`} className="hover:bg-accent flex items-start gap-3 rounded-lg border p-3 transition-colors">
+                    <Link key={visit.id} href={`/crm/projects/${encodeURIComponent(visit.id)}`} className="rp-row hover:bg-accent flex items-start gap-3 rounded-lg border p-3">
                       <CalendarClockIcon className="text-primary mt-0.5 size-4 shrink-0" />
                       <div className="min-w-0">
                         <div className="text-sm font-semibold">{dateTime(visit.at)}</div>

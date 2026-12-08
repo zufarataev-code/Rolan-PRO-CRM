@@ -101,11 +101,11 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}
       className={cn(
-        "flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+        "rp-nav-link relative flex min-h-10 items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-sm font-medium transition-colors",
         active ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
       )}
     >
-      <Icon className="size-4 shrink-0" />
+      <Icon className="rp-nav-icon size-4 shrink-0" />
       <span className="truncate">{item.title}</span>
     </Link>
   );
@@ -224,9 +224,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={cn("flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-primary" : "text-muted-foreground")}
+              className={cn("rp-dock-link relative flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-primary" : "text-muted-foreground")}
             >
-              <Icon className="size-5" />
+              <Icon className="rp-nav-icon size-5" />
               {item.title}
             </Link>
           );

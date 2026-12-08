@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -14,7 +14,7 @@ export function PageHeader({ title, sub, loading, onReload, children }: { title:
   return (
     <header className="mb-4 flex flex-wrap items-center gap-3 lg:mb-6">
       <div className="mr-auto min-w-0">
-        <h1 className="truncate text-xl font-bold tracking-tight lg:text-2xl">{title}</h1>
+        <h1 className="rp-title truncate text-xl font-bold tracking-tight lg:text-2xl">{title}</h1>
         {sub ? <p className="text-muted-foreground mt-0.5 text-sm">{sub}</p> : null}
       </div>
       {children}
@@ -55,12 +55,12 @@ export function RingCard({ pct, title, sub, color = "var(--primary)" }: { pct: n
   const value = Math.max(0, Math.min(100, Number(pct) || 0));
   const length = 2 * Math.PI * 27;
   return (
-    <Card className="py-4">
+    <Card className="rp-ring-card py-4" style={{ "--tone": color } as CSSProperties}>
       <CardContent className="flex items-center gap-3 px-4">
         <div className="relative size-[66px] shrink-0">
           <svg width="66" height="66" viewBox="0 0 66 66" aria-hidden="true">
             <circle cx="33" cy="33" r="27" fill="none" stroke="var(--muted)" strokeWidth="6" />
-            <circle cx="33" cy="33" r="27" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(length * value) / 100} ${length}`} transform="rotate(-90 33 33)" />
+            <circle className="rp-ring-arc" cx="33" cy="33" r="27" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(length * value) / 100} ${length}`} transform="rotate(-90 33 33)" />
           </svg>
           <span className="absolute inset-0 flex items-center justify-center text-[13px] font-bold tabular-nums">{value}%</span>
         </div>
@@ -87,5 +87,11 @@ export function Pill({ tone = "muted", children }: { tone?: "muted" | "ok" | "wa
 /** «Ближайший монтаж» is a reminder, the rest (overdue, debt) is a problem. */
 export function UrgencyPill({ label }: { label: string }) {
   if (!label) return null;
-  return <Pill tone={label.startsWith("Ближайший") ? "warn" : "danger"}>{label}</Pill>;
+  const soon = label.startsWith("Ближайший");
+  return (
+    <Pill tone={soon ? "warn" : "danger"}>
+      {soon ? null : <i className="rp-live" aria-hidden="true" />}
+      {label}
+    </Pill>
+  );
 }
