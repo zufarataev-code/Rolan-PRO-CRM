@@ -12,7 +12,7 @@ export function ProjectCard({ card }: { card: CrmProjectCard }) {
   return (
     <Link
       href={`/crm/projects/${encodeURIComponent(card.id)}`}
-      className="bg-card hover:border-primary/50 block rounded-lg border p-3 shadow-xs transition-colors"
+      className="rp-project-card bg-card hover:border-primary/50 block rounded-lg border p-3"
       style={card.accent?.color ? { borderLeftColor: card.accent.color, borderLeftWidth: 3 } : undefined}
     >
       <div className="flex items-start justify-between gap-2">
@@ -41,7 +41,7 @@ export function ProjectCard({ card }: { card: CrmProjectCard }) {
       {card.services > 0 ? (
         <div className="mt-2 flex items-center gap-2">
           <div className="bg-muted h-1.5 flex-1 overflow-hidden rounded-full">
-            <div className="bg-primary h-full rounded-full" style={{ width: `${servicePct}%` }} />
+            <div className="rp-bar bg-primary h-full rounded-full" style={{ width: `${servicePct}%` }} />
           </div>
           <span className="text-muted-foreground text-[11px] tabular-nums">
             {card.servicesDone}/{card.services}
