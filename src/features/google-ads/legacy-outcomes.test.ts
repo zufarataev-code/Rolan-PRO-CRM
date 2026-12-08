@@ -192,3 +192,210 @@ test("a backdated owner retraction behind a later legacy restatement prevents re
   assert.equal(outboxes.length, 0);
   assert.equal(original.conversion_value.toFixed(2), "1000.00");
 });
+
+const WEB_LEAD = "22222222-2222-4222-8222-222222222222";
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+const consent = (state: string, days: number) => ({ ad_user_data: state, effective_at: daysAgo(days), created_at: daysAgo(days) });
+const webOrder = (over: any = {}) => ({ id: "web-project", canonicalLeadId: WEB_LEAD, timeline: [{ key: "proposal_sent", at: daysAgo(2).toISOString() }], ...over });
+const paidOrder = (over: any = {}) => webOrder({ depositReceived: true, paid: 100, projectEstimateSnapshot: { revenue: 2500 }, timeline: [{ key: "proposal_sent", at: daysAgo(4).toISOString() }, { key: "accepted_by_payment", at: daysAgo(3).toISOString() }], ...over });
+const webLead = (over: any = {}) => ({ lead_id: WEB_LEAD, email: "fixture@example.invalid", phone: null, created_at: daysAgo(5), deals: [], consents: [consent("GRANTED", 5)], ...over });
+
+/** Offline stand-ins for the database, Google and Meta: `meta.calls` counts any Meta producer reached. */
+function contactOnly(t: TestContext) {
+  const replace = (model: any, method: string, implementation: any) => {
+    const original = model[method];
+    model[method] = implementation;
+    t.after(() => { model[method] = original; });
+  };
+  const state: any = { orders: [], points: [], leads: [], deal: null };
+  const events: any[] = [], outboxes: any[] = [], leadQueries: any[] = [], pointQueries: any[] = [], meta = { calls: 0 };
+  const tx = {
+    $executeRaw: async () => 1,
+    deal: { findFirst: async () => state.deal },
+    acquisitionTouchpoint: { findFirst: async () => null, findUnique: async () => state.points[0] ?? null },
+    googleAdsIntegrationSetting: { findUnique: async () => ({
+      conversion_owner_customer_id: "1234567890", qualified_lead_action_id: "123", converted_lead_action_id: "456",
+      qualification_rules: { pipeline_status_code: "PROPOSAL_SENT" }, rule_version: "v1",
+    }) },
+    conversionEvent: {
+      findFirst: async ({ where }: any) => events.find(event => event.event_type === where.event_type) ?? null,
+      findUnique: async () => { meta.calls += 1; return null; },
+      upsert: async ({ create, update }: any) => {
+        assert.deepEqual(update, {}, "existing outcome facts stay immutable");
+        const existing = events.find(event => event.transaction_id === create.transaction_id);
+        if (existing) return existing;
+        const event = { ...create, conversion_event_id: `event-${events.length + 1}` };
+        events.push(event);
+        return event;
+      },
+    },
+    conversionUploadOutbox: { upsert: async ({ create, update }: any) => {
+      assert.deepEqual(update, {}, "existing delivery history stays immutable");
+      const existing = outboxes.find(row => row.transaction_id === create.transaction_id);
+      if (existing) return existing;
+      outboxes.push(create);
+      return create;
+    } },
+    conversionAdjustment: { findFirst: async () => null },
+    lead: { findUnique: async () => { meta.calls += 1; return null; } },
+    metaCapiOutbox: { createMany: async () => { meta.calls += 1; return { count: 0 }; } },
+  };
+  replace(prisma.legacyWorkspace, "findUnique", async () => ({ payload: { orders: state.orders } }));
+  replace(prisma.acquisitionTouchpoint, "findMany", async (args: any) => { pointQueries.push(args); return state.points; });
+  // Applies the query's own filters, newest-consent ordering and limit, so the tests exercise what was asked of the database.
+  replace(prisma.lead, "findMany", async (args: any) => {
+    leadQueries.push(args);
+    const consents = args.select.consent_snapshots;
+    return state.leads
+      .filter((lead: any) => args.where.lead_id.in.includes(lead.lead_id) && lead.created_at >= args.where.created_at.gte)
+      .map((lead: any) => ({ ...lead, consent_snapshots: lead.consents
+        .filter((row: any) => row.effective_at <= consents.where.effective_at.lte)
+        .sort((a: any, b: any) => b.effective_at - a.effective_at || b.created_at - a.created_at)
+        .slice(0, consents.take).map((row: any) => ({ ad_user_data: row.ad_user_data })) }));
+  });
+  replace(prisma, "$transaction", async (callback: any) => callback(tx));
+  const network = t.mock.method(globalThis, "fetch", async () => { throw new Error("This test must stay offline."); });
+  t.after(() => assert.equal(network.mock.callCount(), 0));
+  return {
+    events, outboxes, leadQueries, pointQueries, meta,
+    again: () => reconcileLegacyGoogleAdsOutcomes(),
+    run: (setup: any) => {
+      Object.assign(state, { points: [], leads: [], deal: null }, setup);
+      events.length = outboxes.length = leadQueries.length = pointQueries.length = meta.calls = 0;
+      return reconcileLegacyGoogleAdsOutcomes();
+    },
+  };
+}
+
+test("a signed website lead with granted consent and a contact qualifies its project once, without Meta", async t => {
+  const fx = contactOnly(t);
+  const order = webOrder();
+  assert.deepEqual(await fx.run({ orders: [order], leads: [webLead()] }), { recorded: 0, failed: 0 });
+  const [event] = fx.events;
+  assert.equal(fx.events.length, 1);
+  assert.equal(event.event_type, "qualified_lead");
+  assert.equal(event.transaction_id, `crm-lead-${WEB_LEAD}-qualified`);
+  assert.equal(event.lead_id, WEB_LEAD);
+  assert.equal(event.client_id, null, "a client's other jobs and contact are never borrowed");
+  assert.equal(event.attribution_touchpoint_id, null, "no paid attribution is invented");
+  assert.equal(event.occurred_at.toISOString(), order.timeline[0].at);
+  assert.equal(event.event_source, "OTHER");
+  assert.equal(fx.outboxes.length, 1);
+  assert.equal(fx.outboxes[0].transaction_id, event.transaction_id);
+  assert.equal(fx.outboxes[0].action_id, "123");
+  assert.equal(fx.meta.calls, 0, "a Google-only outcome must not start feeding Meta");
+  assert.equal(fx.leadQueries.length, 1, "one bounded lead query, not one per project");
+  const [query] = fx.leadQueries;
+  assert.deepEqual(query.where.lead_id, { in: [WEB_LEAD] });
+  const since = query.where.created_at.gte, asOf = query.select.consent_snapshots.where.effective_at.lte;
+  assert.equal(asOf.getTime() - since.getTime(), 63 * 86_400_000, "the window and the consent are judged at one reconciliation time");
+  assert.ok(Math.abs(Date.now() - asOf.getTime()) < 60_000);
+  assert.deepEqual(query.select.consent_snapshots.orderBy, [{ effective_at: "desc" }, { created_at: "desc" }]);
+  assert.equal(query.select.consent_snapshots.take, 1);
+  const saved = structuredClone({ events: fx.events, outboxes: fx.outboxes });
+  assert.deepEqual(await fx.again(), { recorded: 0, failed: 0 });
+  assert.deepEqual({ events: fx.events, outboxes: fx.outboxes }, saved, "repeated sync neither duplicates nor rewrites the outcome");
+  assert.equal(fx.meta.calls, 0);
+});
+
+test("a paid website project records one sale with its original date and value, without Meta", async t => {
+  const fx = contactOnly(t);
+  const order = paidOrder();
+  assert.deepEqual(await fx.run({ orders: [order], leads: [webLead()] }), { recorded: 1, failed: 0 });
+  const sale = fx.events.find(event => event.event_type === "converted_lead");
+  assert.equal(fx.events.length, 2, "the proposal and the sale");
+  assert.equal(sale.transaction_id, "crm-project-web-project-sale");
+  assert.equal(sale.lead_id, WEB_LEAD);
+  assert.equal(sale.client_id, null);
+  assert.equal(sale.attribution_touchpoint_id, null);
+  assert.equal(sale.occurred_at.toISOString(), order.timeline[1].at);
+  assert.equal(sale.conversion_value.toFixed(2), "2500.00");
+  assert.equal(sale.currency, "USD");
+  assert.equal(fx.outboxes.find(row => row.transaction_id === sale.transaction_id).action_id, "456");
+  assert.equal(fx.meta.calls, 0, "neither the stage nor the sale reaches Meta");
+  assert.deepEqual(await fx.again(), { recorded: 1, failed: 0 });
+  assert.equal(fx.events.length, 2);
+  assert.equal(fx.outboxes.length, 2);
+  assert.equal(fx.meta.calls, 0);
+});
+
+test("consent is judged as of the reconciliation time: the newest record already in force decides", async t => {
+  const fx = contactOnly(t);
+  const lead = (consents: any[]) => webLead({ consents });
+  await fx.run({ orders: [webOrder()], leads: [lead([consent("DENIED", 5), consent("GRANTED", 1)])] });
+  assert.equal(fx.events.length, 1, "a later grant replaces an earlier refusal");
+  await fx.run({ orders: [webOrder()], leads: [lead([consent("GRANTED", 5), consent("DENIED", -2)])] });
+  assert.equal(fx.events.length, 1, "a withdrawal dated in the future is not yet in force");
+  const unusable = [
+    [consent("GRANTED", 5), consent("DENIED", 1)],
+    [consent("GRANTED", 5), consent("UNKNOWN", 1)],
+    [consent("DENIED", 5), consent("GRANTED", -2)],
+    [consent("GRANTED", -1)],
+    [],
+  ];
+  for (const consents of unusable) {
+    assert.deepEqual(await fx.run({ orders: [webOrder()], leads: [lead(consents)] }), { recorded: 0, failed: 0 });
+    assert.equal(fx.events.length, 0, "withdrawn, unknown, future-granted or missing consent records nothing");
+    assert.equal(fx.outboxes.length, 0);
+  }
+  // The query itself, not only the stand-in, must ask for consent in force at this pass's reconciliation time.
+  const before = Date.now();
+  await fx.run({ orders: [webOrder()], leads: [lead([consent("GRANTED", 5)])] });
+  const asOf = fx.leadQueries[0].select.consent_snapshots.where.effective_at.lte.getTime();
+  assert.ok(asOf >= before && asOf <= Date.now());
+});
+
+test("only facts already dated by the reconciliation time count, so a mixed timeline records its past half", async t => {
+  const fx = contactOnly(t);
+  const inDays = (days: number) => daysAgo(-days).toISOString();
+  const early = paidOrder({ timeline: [{ key: "proposal_sent", at: daysAgo(2).toISOString() }, { key: "accepted_by_payment", at: inDays(2) }] });
+  assert.deepEqual(await fx.run({ orders: [early], leads: [webLead()] }), { recorded: 0, failed: 0 });
+  assert.deepEqual(fx.events.map(event => event.event_type), ["qualified_lead"], "the past proposal records; a future acceptance waits");
+  assert.equal(fx.events[0].occurred_at.toISOString(), early.timeline[0].at);
+  const late = paidOrder({ timeline: [{ key: "proposal_sent", at: inDays(2) }, { key: "accepted_by_payment", at: daysAgo(3).toISOString() }] });
+  assert.deepEqual(await fx.run({ orders: [late], leads: [webLead()] }), { recorded: 1, failed: 0 });
+  assert.deepEqual(fx.events.map(event => event.event_type), ["converted_lead"], "the past sale records; a future proposal waits");
+  assert.equal(fx.events[0].occurred_at.toISOString(), late.timeline[1].at);
+  assert.equal(fx.meta.calls, 0);
+});
+
+test("a project is ineligible unless its own lead is current, unshared, consented and contactable", async t => {
+  const fx = contactOnly(t);
+  const click = { legacy_order_id: "other-project", lead_id: WEB_LEAD, client_id: null, acquisition_touchpoint_id: "other-click", session_attributes: null };
+  const cases: Array<[string, any, number]> = [
+    ["no lead link", { orders: [webOrder({ canonicalLeadId: undefined })], leads: [webLead()] }, 0],
+    ["a dangling lead id", { orders: [webOrder()], leads: [] }, 1],
+    ["acquisition recorded for another project", { orders: [webOrder()], points: [click], leads: [webLead()] }, 0],
+    ["a lead claimed by two projects", { orders: [webOrder(), webOrder({ id: "copied-project" })], leads: [webLead()] }, 0],
+    ["a lead bound to another project's deal", { orders: [webOrder()], leads: [webLead({ deals: [{ legacy_order_id: "other-project" }] })] }, 1],
+    ["a deal of this project owned by another lead", { orders: [webOrder()], deal: { deal_id: "deal-1", lead_id: "33333333-3333-4333-8333-333333333333" }, leads: [webLead()] }, 1],
+    ["no usable email or phone", { orders: [webOrder()], leads: [webLead({ email: "not-an-email", phone: "12" })] }, 1],
+    ["a lead outside the upload window", { orders: [webOrder()], leads: [webLead({ created_at: daysAgo(64), consents: [consent("GRANTED", 64)] })] }, 1],
+    ["outcomes outside the upload window", { orders: [paidOrder({ timeline: [{ key: "proposal_sent", at: daysAgo(70).toISOString() }, { key: "accepted_by_payment", at: daysAgo(69).toISOString() }] })], leads: [webLead()] }, 0],
+    ["only a stage dated in the future", { orders: [webOrder({ timeline: [{ key: "proposal_sent", at: daysAgo(-2).toISOString() }] })], leads: [webLead()] }, 0],
+    ["only a sale dated in the future", { orders: [paidOrder({ timeline: [{ key: "accepted_by_payment", at: daysAgo(-2).toISOString() }] })], leads: [webLead()] }, 0],
+    ["an outcome that predates the lead", { orders: [paidOrder({ timeline: [{ key: "proposal_sent", at: daysAgo(10).toISOString() }, { key: "accepted_by_payment", at: daysAgo(9).toISOString() }] })], leads: [webLead()] }, 1],
+    ["a project with a long legacy id", { orders: [webOrder({ id: "x".repeat(121) })], leads: [webLead()] }, 0],
+  ];
+  for (const [name, setup, queries] of cases) {
+    assert.deepEqual(await fx.run(setup), { recorded: 0, failed: 0 }, name);
+    assert.equal(fx.events.length, 0, name);
+    assert.equal(fx.outboxes.length, 0, name);
+    assert.equal(fx.leadQueries.length, queries, name);
+    assert.equal(fx.meta.calls, 0, name);
+  }
+  // Loose-looking text must never reach the uuid column, where it would fail the whole pass.
+  await fx.run({ orders: [webOrder({ canonicalLeadId: `11111111-${"-".repeat(27)}` })], leads: [webLead()] });
+  assert.deepEqual(fx.pointQueries[0].where.OR[1], { lead_id: { in: [] } });
+  assert.equal(fx.leadQueries.length, 0);
+});
+
+test("click-based projects still feed Google and Meta as before", async t => {
+  const fx = contactOnly(t);
+  const click = { legacy_order_id: "web-project", lead_id: WEB_LEAD, client_id: "client-1", acquisition_touchpoint_id: "click-1", session_attributes: null };
+  assert.deepEqual(await fx.run({ orders: [paidOrder()], points: [click] }), { recorded: 1, failed: 0 });
+  assert.equal(fx.leadQueries.length, 0, "the contact-only lookup never runs for an attributed project");
+  assert.equal(fx.events.length, 2);
+  assert.ok(fx.events.every(event => event.attribution_touchpoint_id === "click-1" && event.client_id === "client-1"));
+  assert.ok(fx.meta.calls >= 2, "the stage and the sale are still offered to Meta");
+});
