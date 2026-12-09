@@ -88,3 +88,13 @@
     transition: none !important;
   }
 }
+
+/* Ocean Light: preserve the coastal photograph, tint the glass rather than the canvas. */
+.rp-crm {
+ --lg-panel-color: rgb(207 242 239 / .87);
+ --lg-input: #e2f6f3;
+ --lg-canvas: linear-gradient(180deg, rgb(223 247 245 / .28), rgb(219 245 242 / .40)), url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+}
+.rp-crm:has(.crm-overview) { --lg-canvas: linear-gradient(180deg, rgb(223 247 245 / .28), rgb(219 245 242 / .40)), url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat; }
+.rp-crm .rp-side-brand, .rp-crm .rp-crm-topbar, .rp-crm .rp-crm-dock { background: rgb(207 242 239 / .92); }
+.rp-crm [data-slot="card"] { backdrop-filter: blur(12px) saturate(115%); }

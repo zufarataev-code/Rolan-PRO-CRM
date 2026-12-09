@@ -23783,7 +23783,14 @@ function archivedOrders() {
 
 /** Next project number: archived projects keep their numbers, so they count too. */
 function projectNumberSequence() {
-  return (db.orders || []).length + (Array.isArray(db.archivedOrders) ? db.archivedOrders.length : 0) + 1;
+  // Next number after the highest one in use, so a removed or merged project never makes a new one repeat a number.
+  const all = [...(db.orders || []), ...(Array.isArray(db.archivedOrders) ? db.archivedOrders : [])];
+  let top = all.length;
+  for (const o of all) {
+    const m = /-(\d+)$/.exec(String(o?.number || ''));
+    if (m) top = Math.max(top, Number(m[1]));
+  }
+  return top + 1;
 }
 
 function projectArchiveOwnerOnly() {
@@ -36324,7 +36331,7 @@ function submitClientPortalRequest(clientId) {
   const relationship = clientRelationshipType(c) === 'regular' ? 'regular' : 'one_time';
   const o = {
     id: 'o' + uid(),
-    number: 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(db.orders.length + 1).padStart(3, '0'),
+    number: 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(projectNumberSequence()).padStart(3, '0'),
     clientId: c.id,
     status: 'new',
     managerId,
