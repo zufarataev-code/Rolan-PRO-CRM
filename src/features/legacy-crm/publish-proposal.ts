@@ -174,30 +174,40 @@ export async function updateLegacyProposalDeposit(session: SessionLike, input: {
       status: "draft",
       deal: { legacy_order_id: { not: null } },
     };
-    if (managerId) {
-      const draft = await tx.proposal.findFirst({
-        where: filter,
-        select: { deal: { select: { legacy_order_id: true, assigned_manager_id: true } } },
-      });
-      if (!draft?.deal?.legacy_order_id) throw new Error("Этот черновик недоступен для редактирования. Откройте актуальное КП.");
-      const [assignment] = await tx.$queryRaw<{ orderExists: boolean; managerId: string | null; testingMode: boolean | null }[]>`
-        SELECT assigned.project IS NOT NULL AS "orderExists",
-               assigned.project ->> 'managerId' AS "managerId",
-               payload #>> '{settings,testingMode,on}' = 'true' AS "testingMode"
-        FROM legacy_workspaces
-        LEFT JOIN LATERAL (
-          SELECT project FROM jsonb_array_elements(payload -> 'orders') AS orders(project)
-          WHERE project ->> 'id' = ${draft.deal.legacy_order_id}
-          LIMIT 1
-        ) assigned ON true
-        WHERE workspace_id = 'primary'
-      `;
-      const responsible = assignment?.orderExists ? assignment.managerId : draft.deal.assigned_manager_id;
+    const draft = await tx.proposal.findFirst({
+      where: filter,
+      select: { deal: { select: { legacy_order_id: true, assigned_manager_id: true } } },
+    });
+    if (!draft?.deal?.legacy_order_id) throw new Error("Этот черновик недоступен для редактирования. Откройте актуальное КП.");
+    const [scope] = await tx.$queryRaw<{
+      orderExists: boolean;
+      managerId: string | null;
+      testingMode: boolean | null;
+      shared: boolean;
+    }[]>`
+      SELECT assigned.project IS NOT NULL AS "orderExists",
+             assigned.project ->> 'managerId' AS "managerId",
+             payload #>> '{settings,testingMode,on}' = 'true' AS "testingMode",
+             EXISTS (
+               SELECT 1 FROM jsonb_array_elements(payload -> 'proposals') AS proposals(proposal)
+               WHERE proposal ->> 'token' = ${token} AND proposal ->> 'status' <> 'Draft'
+             ) AS "shared"
+      FROM legacy_workspaces
+      LEFT JOIN LATERAL (
+        SELECT project FROM jsonb_array_elements(payload -> 'orders') AS orders(project)
+        WHERE project ->> 'id' = ${draft.deal.legacy_order_id}
+        LIMIT 1
+      ) assigned ON true
+      WHERE workspace_id = 'primary'
+    `;
+    if (managerId && !scope?.testingMode) {
+      const responsible = scope?.orderExists ? scope.managerId : draft.deal.assigned_manager_id;
       const managerIds = [managerId, ...(session.user.legacy_user_ids || [])];
-      if (!assignment?.testingMode && (!responsible || !managerIds.includes(responsible))) {
+      if (!responsible || !managerIds.includes(responsible)) {
         throw new Error("Менять аванс может владелец или ответственный менеджер проекта.");
       }
     }
+    if (scope?.shared) throw new Error("КП уже открыто или отправлено. Откройте проект заново, чтобы сохранить аванс новой версией.");
     // Claim the draft row before reading its total or touching its deposit.
     const claimed = await tx.proposal.updateMany({ where: filter, data: { updated_at: new Date() } });
     if (!claimed.count) throw new Error("Этот черновик недоступен для редактирования. Откройте актуальное КП.");

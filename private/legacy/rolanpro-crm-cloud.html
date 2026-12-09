@@ -19078,18 +19078,19 @@ function confirmPayment(orderId) {
     return;
   }
   const flow = state._paymentModal?.orderId === orderId ? state._paymentModal : {};
+  const o = getOrder(orderId);
+  const takingDeposit = flow.kind === 'deposit' && o && orderExpectedDeposit(o) > 0;
   state._paymentModal = null;
   addOrderPayment(orderId, {
     amount,
     method: document.getElementById('pay-method')?.value,
     date: document.getElementById('pay-date')?.value,
-    note: document.getElementById('pay-note')?.value || (flow.kind === 'deposit' ? 'Аванс' : ''),
+    note: document.getElementById('pay-note')?.value || (takingDeposit ? 'Аванс' : ''),
     accountId: document.getElementById('pay-account')?.value || null,
   });
-  const o = getOrder(orderId);
   // A payment that covers the KP deposit is the deposit, whichever button
   // recorded it (Owner, 2026-10-24: $3 416 by Zelle, the project still «ждёт аванс»).
-  if (o && !o.depositReceived && (flow.kind === 'deposit' || paymentCoversDeposit(o, amount))) {
+  if (o && !o.depositReceived && (takingDeposit || paymentCoversDeposit(o, amount))) {
     markOrderDepositReceived(o, amount);
     save();
     syncServerDepositPaid(o);
@@ -20670,7 +20671,7 @@ function renderOrderCommandCenter(o, c) {
         <a href="${proposalStripeUrl}" target="_blank" class="text-blue-600 underline break-all">${proposalStripeUrl}</a>
         <div class="mt-1">${proposal?.stripe?.paid || o.stripe?.paid ? 'Оплачено' : `Ожидает оплату ${fmtMoney(proposalCalc.paymentDue)}`}</div>
       </div>` : renderOrderActionCard({ icon: '💳', title: 'Оплата через КП', sub: hasDrawings ? 'Zelle / ACH / Chase / карта после подписания' : 'Сначала внесите размеры, потом CRM соберет КП с оплатой', onclick: `openProfessionalKP('${o.id}')`, disabled: !hasDrawings, variant: hasDrawings ? 'primary' : 'soft' })}
-    ${!o.depositReceived ? renderOrderActionCard({ icon: '💰', title: 'Отметить аванс', sub: `Ожидаемый аванс ${fmtMoney(companyDepositFor(orderRevenue(o)))}`, onclick: `markDepositReceived('${o.id}')`, variant: 'warning' }) : renderOrderActionCard({ icon: '✅', title: 'Аванс получен', sub: fmtDateTime(o.depositReceivedAt), onclick: `openOrder('${o.id}')`, variant: 'success' })}
+    ${!o.depositReceived ? renderOrderActionCard({ icon: '💰', title: 'Отметить аванс', sub: `Ожидаемый аванс ${fmtMoneyCents(orderExpectedDeposit(o))}`, onclick: `markDepositReceived('${o.id}')`, variant: 'warning' }) : renderOrderActionCard({ icon: '✅', title: 'Аванс получен', sub: fmtDateTime(o.depositReceivedAt), onclick: `openOrder('${o.id}')`, variant: 'success' })}
     ${['completed','payment_received'].includes(o.status) ? renderOrderActionCard({ icon: '⭐', title: 'Запросить отзыв', sub: 'Отправить клиенту ссылку на отзыв', onclick: `askForReview('${o.id}')` }) : ''}
   `;
   return `
@@ -33113,7 +33114,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${canSeeInternalEconomics ? renderOrderCleanMini('Рентабельность', `${(orderMarginPct(o)*100).toFixed(1)}%`) : ''}
     </div>
     <div class="order-clean-actions mt-3">
-      ${renderOrderActionCard({ icon: '💰', title: o.depositReceived ? 'Аванс получен' : 'Отметить аванс', sub: o.depositReceived ? fmtDateTime(o.depositReceivedAt) : `ожидаемый ${fmtMoney(companyDepositFor(orderRevenue(o)))}`, onclick: o.depositReceived ? `openOrder('${o.id}')` : `markDepositReceived('${o.id}')`, variant: o.depositReceived ? 'success' : 'warning' })}
+      ${renderOrderActionCard({ icon: '💰', title: o.depositReceived ? 'Аванс получен' : 'Отметить аванс', sub: o.depositReceived ? fmtDateTime(o.depositReceivedAt) : `ожидаемый ${fmtMoneyCents(orderExpectedDeposit(o))}`, onclick: o.depositReceived ? `openOrder('${o.id}')` : `markDepositReceived('${o.id}')`, variant: o.depositReceived ? 'success' : 'warning' })}
       ${renderOrderActionCard({ icon: '🧮', title: 'Расчёт проекта', sub: estimateReady ? (!hasMeasurements ? 'услуги без размеров и цена клиенту' : canSeeInternalEconomics ? 'замер, цена, расходы и маржа' : 'замер, услуги и цена клиенту') : 'сначала внесите помещения и размеры', onclick: `openProjectEstimateWorkspace('${o.id}')`, disabled: !estimateReady, variant: !estimateApproved && estimateReady ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '🧾', title: 'Счёт (Invoice)', sub: (o.invoices || []).length ? `${o.invoices[o.invoices.length - 1].number} · ${fmtMoney(o.invoices[o.invoices.length - 1].amount)}` : 'оплата по счёту: перевод, Zelle или чек', onclick: `openProjectInvoice('${o.id}')`, disabled: !projectLines(o).length })}
     </div>` : `<div class="order-clean-note">Финансы скрыты для роли ${academyEsc(u?.role || '')}. В рабочем режиме видны только клиент, адрес, замер, техлист и задача.</div>`;
