@@ -126,11 +126,14 @@
 
 .crm-overview-stage-name::before,
 .crm-overview-dot {
-  content: "";
   flex: 0 0 auto;
   width: 0.4375rem;
   height: 0.4375rem;
   border-radius: 50%;
+}
+
+.crm-overview-stage-name::before {
+  content: "";
   background: var(--crm-overview-stage-color);
 }
 

@@ -256,19 +256,18 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
     } finally { setSending(false); }
   }
 
-  if (loading && !status) return <div className={styles.loading}><span className={styles.spinner} />Загружаем почту…</div>;
+  if (loading && !status) return <div className={`rp-glass-route ${styles.loading}`} role="status"><span className={styles.spinner} />Загружаем почту…</div>;
 
   if (!status?.connected) {
     return (
-      <main className={styles.connectPage}>
-        <Image src="/landing/rolan-logo.webp" alt="ROLANPRO" width={220} height={72} priority />
+      <main className={`rp-glass-route ${styles.connectPage}`}>
         <section className={styles.connectPanel}>
-          <Mail size={42} strokeWidth={1.5} />
+          <Image src="/brand/rolanpro-logo-on-dark.svg" alt="ROLANPRO" width={148} height={44} priority />
           <h1>Рабочая почта не подключена</h1>
           <p>Подключение выполняется через Google. Пароль Gmail в CRM не сохраняется.</p>
           {error ? <p className={styles.connectError}>{error}</p> : null}
           {canConnect ? <a href="/api/v1/integrations/gmail/connect" className={styles.connectButton}>Подключить Google Mail</a> : <p>Подключить почту может владелец CRM.</p>}
-          <Link href={homeHref}>← Вернуться в CRM</Link>
+          <Link href={homeHref} className={styles.backLink}><ArrowLeft size={16} />Вернуться в CRM</Link>
         </section>
       </main>
     );
@@ -279,18 +278,19 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
   };
 
   return (
-    <main className={`${styles.gmailApp} ${sidebarOpen ? "" : styles.sidebarCompact}`}>
+    <main className={`rp-glass-route ${styles.gmailApp} ${sidebarOpen ? "" : styles.sidebarCompact}`}>
       <header className={styles.topbar}>
         <div className={styles.brandArea}>
-          <button type="button" className={styles.roundButton} onClick={() => setSidebarOpen((value) => !value)} aria-label="Главное меню"><Menu /></button>
+          <button type="button" className={`${styles.roundButton} ${styles.menuToggle}`} onClick={() => setSidebarOpen((value) => !value)} aria-label="Свернуть или развернуть папки" aria-expanded={sidebarOpen}><Menu /></button>
           <Link href={homeHref} className={styles.brand} aria-label="Вернуться в ROLANPRO CRM">
-            <Image src="/landing/rolan-logo.webp" alt="ROLANPRO" width={112} height={38} priority />
+            <ArrowLeft className={styles.compactBack} />
+            <Image src="/brand/rolanpro-logo-on-dark.svg" alt="" width={108} height={32} priority />
             <span>Почта</span>
           </Link>
         </div>
         <label className={styles.searchBox}>
           <Search />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск в почте" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Поиск в почте" placeholder="Поиск в почте" />
           {query ? <button type="button" onClick={() => setQuery("")} aria-label="Очистить поиск"><X /></button> : <SlidersHorizontal />}
         </label>
         <div className={styles.topActions}>
@@ -302,18 +302,18 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
         </div>
       </header>
 
-      {error ? <div className={styles.errorBanner}>{error}<button type="button" onClick={() => setError("")}><X /></button></div> : null}
+      {error ? <div className={styles.errorBanner} role="alert">{error}<button type="button" onClick={() => setError("")} aria-label="Закрыть ошибку"><X /></button></div> : null}
 
       <div className={styles.appBody}>
         <aside className={styles.sidebar}>
-          <button type="button" className={styles.composeButton} onClick={() => setCompose({ to: "", subject: "", body: "" })}><Pencil /><span>Написать</span></button>
+          <button type="button" className={styles.composeButton} aria-label="Написать письмо" onClick={() => setCompose({ to: "", subject: "", body: "" })}><Pencil /><span>Написать</span></button>
           <nav aria-label="Папки почты">
-            <button type="button" className={folder === "inbox" ? styles.folderActive : styles.folder} onClick={() => changeFolder("inbox")}><Inbox /><span>Входящие</span><strong>{unreadCount || ""}</strong></button>
-            <button type="button" className={folder === "starred" ? styles.folderActive : styles.folder} onClick={() => changeFolder("starred")}><Star /><span>Помеченные</span></button>
-            <button type="button" className={folder === "snoozed" ? styles.folderActive : styles.folder} onClick={() => changeFolder("snoozed")}><Clock3 /><span>Отложенные</span></button>
-            <button type="button" className={folder === "sent" ? styles.folderActive : styles.folder} onClick={() => changeFolder("sent")}><Send /><span>Отправленные</span></button>
-            <button type="button" className={folder === "drafts" ? styles.folderActive : styles.folder} onClick={() => changeFolder("drafts")}><FileText /><span>Черновики</span><strong>0</strong></button>
-            <button type="button" className={folder === "all" ? styles.folderActive : styles.folder} onClick={() => changeFolder("all")}><Archive /><span>Вся почта</span></button>
+            <button type="button" className={folder === "inbox" ? styles.folderActive : styles.folder} aria-label="Входящие" aria-pressed={folder === "inbox"} onClick={() => changeFolder("inbox")}><Inbox /><span>Входящие</span><strong>{unreadCount || ""}</strong></button>
+            <button type="button" className={folder === "starred" ? styles.folderActive : styles.folder} aria-label="Помеченные" aria-pressed={folder === "starred"} onClick={() => changeFolder("starred")}><Star /><span>Помеченные</span></button>
+            <button type="button" className={folder === "snoozed" ? styles.folderActive : styles.folder} aria-label="Отложенные" aria-pressed={folder === "snoozed"} onClick={() => changeFolder("snoozed")}><Clock3 /><span>Отложенные</span></button>
+            <button type="button" className={folder === "sent" ? styles.folderActive : styles.folder} aria-label="Отправленные" aria-pressed={folder === "sent"} onClick={() => changeFolder("sent")}><Send /><span>Отправленные</span></button>
+            <button type="button" className={folder === "drafts" ? styles.folderActive : styles.folder} aria-label="Черновики" aria-pressed={folder === "drafts"} onClick={() => changeFolder("drafts")}><FileText /><span>Черновики</span><strong>0</strong></button>
+            <button type="button" className={folder === "all" ? styles.folderActive : styles.folder} aria-label="Вся почта" aria-pressed={folder === "all"} onClick={() => changeFolder("all")}><Archive /><span>Вся почта</span></button>
             <button type="button" className={styles.folder}><ChevronDown /><span>Ещё</span></button>
           </nav>
           <div className={styles.labelsTitle}><strong>Ярлыки</strong><button type="button" aria-label="Добавить ярлык">+</button></div>
@@ -363,20 +363,20 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
               </div>
 
               {folder === "inbox" ? <div className={styles.categories}>
-                <button type="button" className={category === "primary" ? styles.categoryActive : styles.category} onClick={() => setCategory("primary")}><Inbox /><span><strong>Основные</strong><small>{inboxCount} писем</small></span></button>
-                <button type="button" className={category === "clients" ? styles.categoryActive : styles.category} onClick={() => setCategory("clients")}><Users /><span><strong>Клиенты</strong><small>{clientCount} писем</small></span></button>
-                <button type="button" className={category === "updates" ? styles.categoryActive : styles.category} onClick={() => setCategory("updates")}><CheckSquare /><span><strong>Оповещения</strong><small>{updateCount} писем</small></span></button>
-                <button type="button" className={category === "unread" ? styles.categoryActive : styles.category} onClick={() => setCategory("unread")}><Mail /><span><strong>Непрочитанные</strong><small>{unreadCount} новых</small></span></button>
+                <button type="button" className={category === "primary" ? styles.categoryActive : styles.category} aria-label="Основные" aria-pressed={category === "primary"} onClick={() => setCategory("primary")}><Inbox /><span><strong>Основные</strong><small>{inboxCount} писем</small></span></button>
+                <button type="button" className={category === "clients" ? styles.categoryActive : styles.category} aria-label="Клиенты" aria-pressed={category === "clients"} onClick={() => setCategory("clients")}><Users /><span><strong>Клиенты</strong><small>{clientCount} писем</small></span></button>
+                <button type="button" className={category === "updates" ? styles.categoryActive : styles.category} aria-label="Оповещения" aria-pressed={category === "updates"} onClick={() => setCategory("updates")}><CheckSquare /><span><strong>Оповещения</strong><small>{updateCount} писем</small></span></button>
+                <button type="button" className={category === "unread" ? styles.categoryActive : styles.category} aria-label="Непрочитанные" aria-pressed={category === "unread"} onClick={() => setCategory("unread")}><Mail /><span><strong>Непрочитанные</strong><small>{unreadCount} новых</small></span></button>
               </div> : <div className={styles.folderHeading}>{folderTitle[folder]}</div>}
 
               <div className={styles.messageList}>
                 {filtered.length ? filtered.map((message) => (
-                  <div key={message.id} className={message.is_unread ? styles.messageUnread : styles.messageRow} role="button" tabIndex={0} onClick={() => void selectMessage(message)} onKeyDown={(event) => { if (event.key === "Enter") void selectMessage(message); }}>
+                  <div key={message.id} className={message.is_unread ? styles.messageUnread : styles.messageRow} role="button" tabIndex={0} onClick={() => void selectMessage(message)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); void selectMessage(message); } }}>
                     <input type="checkbox" checked={selectedIds.has(message.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggleSelected(message.id)} aria-label={`Выбрать письмо от ${displayContact(message)}`} />
                     <button type="button" onClick={(event) => { event.stopPropagation(); toggleStar(message.id); }} aria-label={starredIds.has(message.id) ? "Снять пометку" : "Пометить"}><Star className={starredIds.has(message.id) ? styles.starred : ""} /></button>
                     <strong className={styles.contact}>{displayContact(message)}</strong>
                     <span className={styles.subject}><strong>{message.subject || "(без темы)"}</strong><span> — {message.snippet || message.body}</span></span>
-                    {message.attachments?.length ? <Paperclip className={styles.paperclip} aria-label="Есть вложение" /> : <span />}
+                    <span className={styles.attachmentMarker}>{message.attachments?.length ? <Paperclip aria-label="Есть вложение" /> : null}</span>
                     <time>{displayDate(message.sent_at, true)}</time>
                   </div>
                 )) : <div className={styles.emptyState}><Mail /><strong>В папке нет писем</strong><span>{query ? "Измените запрос поиска." : "Письма появятся после синхронизации."}</span></div>}
