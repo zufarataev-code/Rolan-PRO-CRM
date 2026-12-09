@@ -40,6 +40,10 @@ export type CrmOverview = {
   directions: { title: string; sum: number; color: string }[];
   funnel: { id: string; title: string; color: string; count: number; sum: number }[];
   month: { revenue: number; paid: number; created: number; clients: number; bars: { label: string; value: number }[] };
+  /** Agreed projects that are not fully paid: finished installs first, then the largest debt. */
+  owed?: { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean }[];
+  owedTotal?: number;
+  owedCount?: number;
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[] }[];
 };

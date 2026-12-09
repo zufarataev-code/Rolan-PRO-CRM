@@ -60,7 +60,7 @@ test('a payment that covers the deposit counts as the deposit; a small one does 
   order.payments = [{ amount: 50 }];
   assert.equal(vm.runInContext('paymentCoversDeposit(getOrder(), 50)', ctx), false);
   const confirm = fn(html, 'confirmPayment');
-  assert.match(confirm, /flow\.kind === 'deposit' \|\| paymentCoversDeposit\(o, amount\)/);
+  assert.match(confirm, /takingDeposit \|\| paymentCoversDeposit\(o, amount\)/);
   assert.match(confirm, /syncServerDepositPaid\(o\);/);
   assert.match(fn(html, 'syncServerDepositPaid'), /\/api\/v1\/deposits\/\$\{encodeURIComponent\(depositId\)\}\/pay/);
 });

@@ -133,8 +133,8 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
 
   if (!first) return null;
   return (
-    <div className={cn("fixed inset-x-0 top-14 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 lg:top-0 lg:bottom-0 lg:left-64", !visible && "hidden")}>
-      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={show} />
+    <div className={cn("rp-crm-working-section fixed z-10", !visible && "hidden")}>
+      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={show} className="bg-transparent" />
     </div>
   );
 }

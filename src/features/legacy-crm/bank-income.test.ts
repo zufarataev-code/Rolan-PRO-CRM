@@ -41,6 +41,7 @@ function world(orders: any[], proposals: any[] = [], selected = "") {
     orderRevenue: (o: any) => o.total,
     financeData: () => ctx.db.finance,
     companyDepositFor: (total: number) => Math.min(total * 0.1, 1000),
+    getPremiumProposalByOrder: (id: string) => proposals.find((p) => p.orderId === id),
     premiumProposalsForOrder: (id: string) => proposals.filter((p) => p.orderId === id),
     syncServerDepositPaid: () => {},
   };

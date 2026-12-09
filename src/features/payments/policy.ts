@@ -23,6 +23,12 @@ export function calculateSuggestedDeposit(total: number, _propertyType?: string 
   return Math.round(Math.min(normalizedTotal * (DEPOSIT_PERCENT / 100), DEPOSIT_CAP_USD) * 100) / 100;
 }
 
+/** Maximum deposit in whole cents for the current scope. */
+export function customDepositLimit(total: number, propertyType: string | null | undefined) {
+  if (propertyType !== "residential") return Math.max(0, total);
+  return Math.max(0, Math.floor(Math.min(total * DEPOSIT_PERCENT, DEPOSIT_CAP_USD * 100) + 1e-8) / 100);
+}
+
 function roundMoney(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
