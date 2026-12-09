@@ -19455,8 +19455,6 @@ function cacheCrmWorkspace() {
   } catch (error) {
     if (!ROLANPRO_CLOUD) throw error;
     console.warn('[Cloud CRM] device cache unavailable', error?.name);
-    // An older copy must not open for the current sign-in.
-    try { localStorage.removeItem('rolanpro_crm_view'); } catch (_) {}
     return false;
   }
 }
