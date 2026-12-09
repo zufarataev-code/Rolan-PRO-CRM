@@ -94,7 +94,7 @@ export const CRM_NAV: CrmNavGroup[] = [
   {
     title: "Компания",
     items: [
-      { title: "Сотрудники", href: "/crm/team", icon: UsersRoundIcon, ownerOnly: true },
+      { title: "Команда", href: "/crm/team", icon: UsersRoundIcon, ownerOnly: true },
       section("Академия", "academy", GraduationCapIcon),
       section("Рефералы", "referrals", GiftIcon),
       section("Отзывы", "reviews", StarIcon),
@@ -106,7 +106,7 @@ export const CRM_NAV: CrmNavGroup[] = [
 const ALL_ITEMS = CRM_NAV.flatMap((group) => group.items);
 
 /** Working screens that stay reachable by address after their section was redrawn. */
-const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад", newProject: "Новый проект", notifications: "Уведомления", inbox: "Сообщения клиентов", team: "Сотрудники" };
+const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад", newProject: "Новый проект", notifications: "Уведомления", inbox: "Сообщения клиентов", team: "Команда" };
 /** Of those, the ones the working CRM opens to the owner only. */
 const KEPT_OWNER_ONLY = new Set(["team"]);
 

@@ -73,7 +73,7 @@ export default function CrmTeamPage() {
 
   return (
     <>
-      <PageHeader title="Сотрудники" sub={data ? `${data.total} в команде` : "Команда компании"} loading={loading} onReload={() => void reload()}>
+      <PageHeader title="Команда" sub={data ? `${data.total} в команде` : "Команда компании"} loading={loading} onReload={() => void reload()}>
         <Button asChild size="sm">
           <Link href={LEGACY_TEAM}>
             <PlusIcon />
