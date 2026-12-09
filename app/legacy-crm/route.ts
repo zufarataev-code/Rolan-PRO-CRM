@@ -15,6 +15,7 @@ import { currentReleaseId } from "@/features/legacy-crm/release";
 import { isPrivilegedLegacyWorkspaceRole } from "@/features/legacy-crm/field-workspace";
 import { singleEntryHtml } from "@/features/legacy-crm/single-entry";
 import { CRM_LEGACY_SECTIONS } from "@/features/crm-shell/nav";
+import { CRM_THEME_HTML } from "@/features/crm-shell/theme-preference";
 
 export const dynamic = "force-dynamic";
 
@@ -575,7 +576,7 @@ ${BEFORE_PAINT_SCRIPT}
   // Read by the CRM as it starts (the additions above run after it started):
   // which sign-in may see the workspace copy kept on this device.
   const deviceViewUi = `<script>window.__ROLANPRO_DEVICE_VIEW__ = ${JSON.stringify(deviceViewKey(session))};</script>`;
-  const headUi = `${singleEntry}${deviceViewUi}`;
+  const headUi = `${singleEntry}${CRM_THEME_HTML}${deviceViewUi}`;
   const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi, headUi);
 
   // The page holds code, not CRM data (that comes from /api/v1/legacy-crm/state).

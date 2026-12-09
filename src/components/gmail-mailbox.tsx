@@ -9,14 +9,11 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleHelp,
   Clock3,
   FileText,
-  Grid3X3,
   Inbox,
   Mail,
   Menu,
-  MoreVertical,
   Paperclip,
   Pencil,
   RefreshCw,
@@ -24,15 +21,14 @@ import {
   Search,
   Send,
   Settings,
-  SlidersHorizontal,
-  Sparkles,
   Star,
   Tag,
-  Trash2,
   Users,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { cleanGmailLabelName, type GmailUserLabel } from "@/features/gmail/labels";
 
 import styles from "./gmail-mailbox.module.css";
 
@@ -56,6 +52,7 @@ type GmailMessage = {
   snippet: string;
   body: string;
   is_unread: boolean;
+  label_ids: string[];
   sent_at: string;
   legacy_order_id: string | null;
   attachments: GmailAttachment[] | null;
@@ -63,6 +60,8 @@ type GmailMessage = {
 
 type ComposeState = { to: string; subject: string; body: string; threadId?: string; orderId?: string | null };
 type MailFolder = "inbox" | "starred" | "snoozed" | "sent" | "drafts" | "all";
+type GmailMutation = { action: "read" } | { action: "star"; starred: boolean } | { action: "label"; label_id: string; add: boolean };
+type MutationResult = { message_id: string; label_ids: string[]; is_unread: boolean };
 type InboxCategory = "primary" | "clients" | "updates" | "unread";
 
 async function gmailApi<T>(path: string, init?: RequestInit): Promise<T> {
@@ -112,7 +111,13 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
   const [messages, setMessages] = useState<GmailMessage[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [starredIds, setStarredIds] = useState<Set<string>>(new Set());
+  const [labels, setLabels] = useState<GmailUserLabel[]>([]);
+  const [activeLabel, setActiveLabel] = useState<GmailUserLabel | null>(null);
+  const [labelName, setLabelName] = useState<string | null>(null);
+  const [creatingLabel, setCreatingLabel] = useState(false);
+  const [scoped, setScoped] = useState<{ key: string; messages: GmailMessage[] } | null>(null);
+  const pendingIds = useRef(new Set<string>());
+  const [pending, setPending] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState<MailFolder>("inbox");
   const [category, setCategory] = useState<InboxCategory>("primary");
@@ -135,7 +140,16 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
       if (nextStatus.connected) {
         const result = await gmailApi<{ messages: GmailMessage[] }>("/messages");
         setMessages(result.messages || []);
-      } else setMessages([]);
+        try {
+          const catalog = await gmailApi<{ labels: GmailUserLabel[] }>("/labels");
+          setLabels(catalog.labels || []);
+        } catch (caught) {
+          setError(caught instanceof Error ? caught.message : "Не удалось загрузить ярлыки Gmail.");
+        }
+      } else {
+        setMessages([]);
+        setLabels([]);
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Не удалось загрузить почту.");
     } finally {
@@ -157,42 +171,114 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
     window.history.replaceState(null, "", "/mail");
   }, []);
 
-  const inboxCount = messages.filter((message) => message.direction === "inbound").length;
-  const unreadCount = messages.filter((message) => message.direction === "inbound" && message.is_unread).length;
-  const clientCount = messages.filter(isClientMessage).length;
-  const updateCount = messages.filter(isUpdateMessage).length;
+  const normalizedQuery = query.trim();
+  const statusConnected = status?.connected === true;
+  const labelId = activeLabel?.id || "";
+  const viewKey = JSON.stringify([labelId, normalizedQuery]);
+  const isScoped = Boolean(labelId || normalizedQuery);
+  const scopeLoading = isScoped && scoped?.key !== viewKey;
+  const viewMessages = isScoped ? (scoped?.key === viewKey ? scoped.messages : []) : messages;
+  useEffect(() => {
+    if (!statusConnected || !isScoped || loading) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (labelId) params.set("label_id", labelId);
+    if (normalizedQuery) params.set("q", normalizedQuery);
+    const timer = window.setTimeout(() => {
+      void gmailApi<{ messages: GmailMessage[] }>(`/messages?${params}`, { signal: controller.signal })
+        .then((result) => { if (!controller.signal.aborted) setScoped({ key: viewKey, messages: result.messages || [] }); })
+        .catch((caught) => {
+          if (controller.signal.aborted) return;
+          setScoped({ key: viewKey, messages: [] });
+          setError(caught instanceof Error ? caught.message : "Не удалось загрузить письма.");
+        });
+    }, normalizedQuery ? 200 : 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [isScoped, labelId, loading, normalizedQuery, statusConnected, viewKey]);
 
-  const filtered = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    return messages.filter((message) => {
-      if (folder === "inbox" && message.direction !== "inbound") return false;
-      if (folder === "sent" && message.direction !== "outbound") return false;
-      if (folder === "starred" && !starredIds.has(message.id)) return false;
-      if (folder === "snoozed" || folder === "drafts") return false;
-      if (folder === "inbox" && category === "clients" && !isClientMessage(message)) return false;
-      if (folder === "inbox" && category === "updates" && !isUpdateMessage(message)) return false;
-      if (folder === "inbox" && category === "unread" && !message.is_unread) return false;
-      if (!normalized) return true;
-      return [message.subject, message.sender_email, message.sender_name, message.body, ...message.recipient_emails]
-        .join(" ").toLowerCase().includes(normalized);
-    });
-  }, [category, folder, messages, query, starredIds]);
+  const inboxCount = messages.filter((message) => message.label_ids.includes("INBOX")).length;
+  const unreadCount = messages.filter((message) => message.label_ids.includes("INBOX") && message.is_unread).length;
+  const clientCount = messages.filter(message => message.label_ids.includes("INBOX") && isClientMessage(message)).length;
+  const updateCount = messages.filter(message => message.label_ids.includes("INBOX") && isUpdateMessage(message)).length;
 
-  const selected = messages.find((message) => message.id === selectedId) || null;
+  const searchingAll = Boolean(normalizedQuery) && !activeLabel && folder === "inbox" && category === "primary";
+  const filtered = useMemo(() => viewMessages.filter((message) => {
+    const ids = message.label_ids;
+    if (activeLabel) return ids.includes(activeLabel.id);
+    if (searchingAll) return !ids.includes("SPAM") && !ids.includes("TRASH");
+    if (folder === "inbox" && !ids.includes("INBOX")) return false;
+    if (folder === "sent" && !ids.includes("SENT")) return false;
+    if (folder === "starred" && !ids.includes("STARRED")) return false;
+    if (folder === "snoozed" && !ids.includes("SNOOZED")) return false;
+    if (folder === "drafts" && !ids.includes("DRAFT")) return false;
+    if (folder === "all" && (ids.includes("SPAM") || ids.includes("TRASH"))) return false;
+    if (folder === "inbox" && category === "clients" && !isClientMessage(message)) return false;
+    if (folder === "inbox" && category === "updates" && !isUpdateMessage(message)) return false;
+    if (folder === "inbox" && category === "unread" && !message.is_unread) return false;
+    return true;
+  }), [activeLabel, category, folder, searchingAll, viewMessages]);
+
+  const selected = viewMessages.find((message) => message.id === selectedId) || null;
   const allVisibleSelected = filtered.length > 0 && filtered.every((message) => selectedIds.has(message.id));
+
+  async function mutateMessage(id: string, mutation: GmailMutation) {
+    if (pendingIds.current.has(id)) return;
+    pendingIds.current.add(id);
+    setPending(new Set(pendingIds.current));
+    try {
+      const result = await gmailApi<MutationResult>(`/messages/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(mutation),
+      });
+      const update = (items: GmailMessage[]) => items.map(item => item.id === result.message_id
+        ? { ...item, label_ids: result.label_ids, is_unread: result.is_unread } : item);
+      setMessages(update);
+      setScoped(current => current && { ...current, messages: update(current.messages) });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Не удалось обновить письмо в Gmail.");
+    } finally {
+      pendingIds.current.delete(id);
+      setPending(new Set(pendingIds.current));
+    }
+  }
 
   async function selectMessage(message: GmailMessage) {
     setSelectedId(message.id);
-    if (!message.is_unread) return;
-    setMessages((current) => current.map((item) => item.id === message.id ? { ...item, is_unread: false } : item));
-    await gmailApi(`/messages/${encodeURIComponent(message.id)}`, { method: "PATCH", body: "{}" }).catch(() => undefined);
+    if (message.is_unread) await mutateMessage(message.id, { action: "read" });
   }
 
   function changeFolder(nextFolder: MailFolder) {
+    setActiveLabel(null);
     setFolder(nextFolder);
     setSelectedId(null);
     setSelectedIds(new Set());
     if (nextFolder !== "inbox") setCategory("primary");
+  }
+
+  function selectLabel(label: GmailUserLabel) {
+    setActiveLabel(label);
+    setSelectedId(null);
+    setSelectedIds(new Set());
+  }
+
+  async function createLabel() {
+    const name = cleanGmailLabelName(labelName);
+    if (!name || creatingLabel) return;
+    setCreatingLabel(true);
+    setError("");
+    try {
+      const result = await gmailApi<{ label: GmailUserLabel }>("/labels", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+      setLabels((current) => [...current.filter(item => item.id !== result.label.id), result.label]
+        .sort((a, b) => a.name.localeCompare(b.name)));
+      setLabelName(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Не удалось создать ярлык в Gmail.");
+    } finally {
+      setCreatingLabel(false);
+    }
   }
 
   function toggleSelected(id: string) {
@@ -212,12 +298,44 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
     });
   }
 
-  function toggleStar(id: string) {
-    setStarredIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
+  function starred(message: GmailMessage) {
+    return message.label_ids.includes("STARRED");
+  }
+
+  function moveSelection(step: number) {
+    const index = filtered.findIndex(message => message.id === selectedId);
+    const next = index < 0 ? null : filtered[index + step];
+    if (next) void selectMessage(next);
+  }
+
+  function renderLabelActions(targets: GmailMessage[]) {
+    if (!targets.length) return null;
+    return (
+      <details className={styles.labelActions}>
+        <summary aria-label="Назначить или снять ярлык" title="Назначить или снять ярлык"><Tag /></summary>
+        <div className={styles.labelActionsMenu}>
+          <strong>Ярлыки Gmail</strong>
+          {labels.length ? labels.map(label => {
+            const applied = targets.every(message => message.label_ids.includes(label.id));
+            return (
+              <button key={label.id} type="button" disabled={targets.some(message => pending.has(message.id))}
+                aria-pressed={applied} onClick={async (event) => {
+                  const details = event.currentTarget.closest("details");
+                  details?.removeAttribute("open");
+                  for (const message of targets) {
+                    if (message.label_ids.includes(label.id) === applied) {
+                      await mutateMessage(message.id, { action: "label", label_id: label.id, add: !applied });
+                    }
+                  }
+                }}>
+                <span aria-hidden="true">{applied ? "✓" : "+"}</span>
+                {applied ? "Снять" : "Назначить"}: {label.name}
+              </button>
+            );
+          }) : <span>Пользовательских ярлыков пока нет.</span>}
+        </div>
+      </details>
+    );
   }
 
   function reply(message: GmailMessage) {
@@ -273,6 +391,7 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
     );
   }
 
+  const selectedIndex = filtered.findIndex(message => message.id === selectedId);
   const folderTitle: Record<MailFolder, string> = {
     inbox: "Входящие", starred: "Помеченные", snoozed: "Отложенные", sent: "Отправленные", drafts: "Черновики", all: "Вся почта",
   };
@@ -284,20 +403,17 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
           <button type="button" className={`${styles.roundButton} ${styles.menuToggle}`} onClick={() => setSidebarOpen((value) => !value)} aria-label="Свернуть или развернуть папки" aria-expanded={sidebarOpen}><Menu /></button>
           <Link href={homeHref} className={styles.brand} aria-label="Вернуться в ROLANPRO CRM">
             <ArrowLeft className={styles.compactBack} />
-            <Image src="/brand/rolanpro-logo-on-dark.svg" alt="" width={108} height={32} priority />
+            <Image src="/brand/rolan-pro-logo-dark.svg" alt="" width={108} height={32} priority />
             <span>Почта</span>
           </Link>
         </div>
         <div className={styles.searchBox}>
           <Search />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Поиск в почте" placeholder="Поиск в почте" />
-          {query ? <button type="button" onClick={() => setQuery("")} aria-label="Очистить поиск"><X /></button> : <SlidersHorizontal />}
+          <input value={query} onChange={(event) => { setQuery(event.target.value); setSelectedId(null); setSelectedIds(new Set()); }} aria-label="Поиск в почте" placeholder="Поиск в почте" maxLength={200} />
+          {query ? <button type="button" onClick={() => { setQuery(""); setSelectedId(null); setSelectedIds(new Set()); }} aria-label="Очистить поиск"><X /></button> : null}
         </div>
         <div className={styles.topActions}>
-          <button type="button" className={styles.roundButton} title="Помощь"><CircleHelp /></button>
           <Link href={settingsHref} className={styles.roundButton} title="Настройки"><Settings /></Link>
-          <button type="button" className={`${styles.roundButton} ${styles.geminiButton}`} title="AI-помощник"><Sparkles /></button>
-          <Link href={homeHref} className={styles.roundButton} title="Приложения ROLANPRO"><Grid3X3 /></Link>
           <div className={styles.avatar} title={status.email_address || "Google Mail"}>{(status.email_address || "R").charAt(0).toUpperCase()}</div>
         </div>
       </header>
@@ -308,17 +424,21 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
         <aside className={styles.sidebar}>
           <button type="button" className={styles.composeButton} aria-label="Написать письмо" onClick={() => setCompose({ to: "", subject: "", body: "" })}><Pencil /><span>Написать</span></button>
           <nav aria-label="Папки почты">
-            <button type="button" className={folder === "inbox" ? styles.folderActive : styles.folder} aria-label="Входящие" aria-pressed={folder === "inbox"} onClick={() => changeFolder("inbox")}><Inbox /><span>Входящие</span><strong>{unreadCount || ""}</strong></button>
-            <button type="button" className={folder === "starred" ? styles.folderActive : styles.folder} aria-label="Помеченные" aria-pressed={folder === "starred"} onClick={() => changeFolder("starred")}><Star /><span>Помеченные</span></button>
-            <button type="button" className={folder === "snoozed" ? styles.folderActive : styles.folder} aria-label="Отложенные" aria-pressed={folder === "snoozed"} onClick={() => changeFolder("snoozed")}><Clock3 /><span>Отложенные</span></button>
-            <button type="button" className={folder === "sent" ? styles.folderActive : styles.folder} aria-label="Отправленные" aria-pressed={folder === "sent"} onClick={() => changeFolder("sent")}><Send /><span>Отправленные</span></button>
-            <button type="button" className={folder === "drafts" ? styles.folderActive : styles.folder} aria-label="Черновики" aria-pressed={folder === "drafts"} onClick={() => changeFolder("drafts")}><FileText /><span>Черновики</span><strong>0</strong></button>
-            <button type="button" className={folder === "all" ? styles.folderActive : styles.folder} aria-label="Вся почта" aria-pressed={folder === "all"} onClick={() => changeFolder("all")}><Archive /><span>Вся почта</span></button>
-            <button type="button" className={styles.folder}><ChevronDown /><span>Ещё</span></button>
+            <button type="button" className={!activeLabel && folder === "inbox" ? styles.folderActive : styles.folder} aria-label="Входящие" aria-pressed={!activeLabel && folder === "inbox"} onClick={() => changeFolder("inbox")}><Inbox /><span>Входящие</span><strong>{unreadCount || ""}</strong></button>
+            <button type="button" className={!activeLabel && folder === "starred" ? styles.folderActive : styles.folder} aria-label="Помеченные" aria-pressed={!activeLabel && folder === "starred"} onClick={() => changeFolder("starred")}><Star /><span>Помеченные</span></button>
+            <button type="button" className={!activeLabel && folder === "snoozed" ? styles.folderActive : styles.folder} aria-label="Отложенные" aria-pressed={!activeLabel && folder === "snoozed"} onClick={() => changeFolder("snoozed")}><Clock3 /><span>Отложенные</span></button>
+            <button type="button" className={!activeLabel && folder === "sent" ? styles.folderActive : styles.folder} aria-label="Отправленные" aria-pressed={!activeLabel && folder === "sent"} onClick={() => changeFolder("sent")}><Send /><span>Отправленные</span></button>
+            <button type="button" className={!activeLabel && folder === "drafts" ? styles.folderActive : styles.folder} aria-label="Черновики" aria-pressed={!activeLabel && folder === "drafts"} onClick={() => changeFolder("drafts")}><FileText /><span>Черновики</span></button>
+            <button type="button" className={!activeLabel && folder === "all" ? styles.folderActive : styles.folder} aria-label="Вся почта" aria-pressed={!activeLabel && folder === "all"} onClick={() => changeFolder("all")}><Archive /><span>Вся почта</span></button>
           </nav>
-          <div className={styles.labelsTitle}><strong>Ярлыки</strong><button type="button" aria-label="Добавить ярлык">+</button></div>
-          <div className={styles.labelItem}><Tag /><span>Клиенты CRM</span><strong>{clientCount}</strong></div>
-          <div className={styles.labelItem}><Tag /><span>Заказы</span><strong>{messages.filter((message) => message.legacy_order_id).length}</strong></div>
+          <div className={styles.labelsArea}>
+            <div className={styles.labelsTitle}><strong>Ярлыки</strong><button type="button" onClick={() => setLabelName("")} aria-label="Добавить ярлык">+</button></div>
+            <nav className={styles.labelList} aria-label="Ярлыки Gmail">
+              {labels.map(label => <button key={label.id} type="button" title={label.name} aria-pressed={label.id === activeLabel?.id}
+                className={label.id === activeLabel?.id ? styles.folderActive : styles.labelItem}
+                onClick={() => selectLabel(label)}><Tag /><span>{label.name}</span></button>)}
+            </nav>
+          </div>
           <div className={styles.accountMeta}><strong>{status.email_address}</strong><span>{messages.length} писем синхронизировано</span></div>
         </aside>
 
@@ -327,23 +447,24 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
             <article className={styles.reader}>
               <div className={styles.toolbar}>
                 <button type="button" onClick={() => setSelectedId(null)} aria-label="Назад"><ArrowLeft /></button>
-                <button type="button" aria-label="Архивировать"><Archive /></button>
-                <button type="button" aria-label="Удалить"><Trash2 /></button>
-                <button type="button" onClick={() => toggleStar(selected.id)} aria-label="Пометить"><Star className={starredIds.has(selected.id) ? styles.starred : ""} /></button>
-                <button type="button" aria-label="Другие действия"><MoreVertical /></button>
+                {renderLabelActions([selected])}
                 <div className={styles.toolbarSpacer} />
-                <button type="button" aria-label="Предыдущее письмо"><ChevronLeft /></button>
-                <button type="button" aria-label="Следующее письмо"><ChevronRight /></button>
+                <button type="button" onClick={() => moveSelection(-1)} disabled={selectedIndex <= 0} aria-label="Предыдущее письмо"><ChevronLeft /></button>
+                <button type="button" onClick={() => moveSelection(1)} disabled={selectedIndex < 0 || selectedIndex + 1 >= filtered.length} aria-label="Следующее письмо"><ChevronRight /></button>
               </div>
               <div className={styles.readerContent}>
-                <div className={styles.readerTitleRow}><h1>{selected.subject || "(без темы)"}</h1>{selected.legacy_order_id ? <span>Заказ {selected.legacy_order_id}</span> : null}</div>
+                <div className={styles.readerTitleRow}>
+                  <h1>{selected.subject || "(без темы)"}</h1>
+                  {selected.legacy_order_id ? <span>Заказ {selected.legacy_order_id}</span> : null}
+                  {labels.filter(label => selected.label_ids.includes(label.id)).map(label => <span key={label.id}>{label.name}</span>)}
+                </div>
                 <div className={styles.senderRow}>
                   <div className={styles.senderAvatar}>{displayContact(selected).charAt(0).toUpperCase()}</div>
                   <div className={styles.senderDetails}><strong>{displayContact(selected)}</strong><span>{selected.direction === "inbound" ? "кому: мне" : `кому: ${displayAddress(selected)}`}</span></div>
                   <time>{displayDate(selected.sent_at)}</time>
-                  <button type="button" onClick={() => toggleStar(selected.id)} aria-label="Пометить"><Star className={starredIds.has(selected.id) ? styles.starred : ""} /></button>
+                  <button type="button" disabled={pending.has(selected.id)} onClick={() => void mutateMessage(selected.id, { action: "star", starred: !starred(selected) })}
+                    aria-label={starred(selected) ? "Снять пометку" : "Пометить"} aria-pressed={starred(selected)}><Star className={starred(selected) ? styles.starred : ""} /></button>
                   <button type="button" onClick={() => reply(selected)} aria-label="Ответить"><Reply /></button>
-                  <button type="button" aria-label="Ещё"><MoreVertical /></button>
                 </div>
                 <div className={styles.messageBody}>{selected.body || selected.snippet}</div>
                 {selected.attachments?.length ? <div className={styles.attachments}>{selected.attachments.map((file, index) => file.attachment_id ? <a key={`${file.attachment_id}-${index}`} href={`/api/v1/integrations/gmail/messages/${encodeURIComponent(selected.id)}/attachments/${encodeURIComponent(file.attachment_id)}`}><Paperclip />{file.name || "Файл"}</a> : null)}</div> : null}
@@ -355,27 +476,28 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
               <div className={styles.toolbar}>
                 <label className={styles.selectAll}><input type="checkbox" checked={allVisibleSelected} onChange={toggleAllVisible} aria-label="Выбрать все письма" /><ChevronDown /></label>
                 <button type="button" onClick={() => void loadMailbox(true)} disabled={loading} aria-label="Обновить"><RefreshCw className={loading ? styles.spinning : ""} /></button>
-                <button type="button" aria-label="Другие действия"><MoreVertical /></button>
+                {renderLabelActions(filtered.filter(message => selectedIds.has(message.id)))}
                 <div className={styles.toolbarSpacer} />
-                <span className={styles.range}>{filtered.length ? `1–${filtered.length} из ${filtered.length}` : "0 из 0"}</span>
-                <button type="button" aria-label="Предыдущая страница" disabled><ChevronLeft /></button>
-                <button type="button" aria-label="Следующая страница"><ChevronRight /></button>
+                <span className={styles.range}>{filtered.length ? `Показано: ${filtered.length}` : ""}</span>
               </div>
 
-              {folder === "inbox" ? <div className={styles.categories}>
+              {!activeLabel && !searchingAll && folder === "inbox" ? <div className={styles.categories}>
                 <button type="button" className={category === "primary" ? styles.categoryActive : styles.category} aria-label="Основные" aria-pressed={category === "primary"} onClick={() => setCategory("primary")}><Inbox /><span><strong>Основные</strong><small>{inboxCount} писем</small></span></button>
                 <button type="button" className={category === "clients" ? styles.categoryActive : styles.category} aria-label="Клиенты" aria-pressed={category === "clients"} onClick={() => setCategory("clients")}><Users /><span><strong>Клиенты</strong><small>{clientCount} писем</small></span></button>
                 <button type="button" className={category === "updates" ? styles.categoryActive : styles.category} aria-label="Оповещения" aria-pressed={category === "updates"} onClick={() => setCategory("updates")}><CheckSquare /><span><strong>Оповещения</strong><small>{updateCount} писем</small></span></button>
                 <button type="button" className={category === "unread" ? styles.categoryActive : styles.category} aria-label="Непрочитанные" aria-pressed={category === "unread"} onClick={() => setCategory("unread")}><Mail /><span><strong>Непрочитанные</strong><small>{unreadCount} новых</small></span></button>
-              </div> : <div className={styles.folderHeading}>{folderTitle[folder]}</div>}
+              </div> : <div className={styles.folderHeading}>{activeLabel?.name || (searchingAll ? "Результаты поиска" : folderTitle[folder])}</div>}
 
-              <div className={styles.messageList}>
-                {filtered.length ? filtered.map((message) => (
+              <div className={styles.messageList} aria-busy={scopeLoading}>
+                {scopeLoading ? <div className={styles.emptyState} role="status">Загружаем письма…</div> : filtered.length ? filtered.map((message) => (
                   <div key={message.id} className={message.is_unread ? styles.messageUnread : styles.messageRow} role="button" tabIndex={0} onClick={() => void selectMessage(message)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); void selectMessage(message); } }}>
                     <input type="checkbox" checked={selectedIds.has(message.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggleSelected(message.id)} aria-label={`Выбрать письмо от ${displayContact(message)}`} />
-                    <button type="button" onClick={(event) => { event.stopPropagation(); toggleStar(message.id); }} aria-label={starredIds.has(message.id) ? "Снять пометку" : "Пометить"}><Star className={starredIds.has(message.id) ? styles.starred : ""} /></button>
+                    <button type="button" disabled={pending.has(message.id)} onClick={(event) => {
+                      event.stopPropagation();
+                      void mutateMessage(message.id, { action: "star", starred: !starred(message) });
+                    }} aria-label={starred(message) ? "Снять пометку" : "Пометить"} aria-pressed={starred(message)}><Star className={starred(message) ? styles.starred : ""} /></button>
                     <strong className={styles.contact}>{displayContact(message)}</strong>
-                    <span className={styles.subject}><strong>{message.subject || "(без темы)"}</strong><span> — {message.snippet || message.body}</span></span>
+                    <span className={styles.subject}>{labels.filter(label => message.label_ids.includes(label.id)).map(label => <span className={styles.rowLabel} key={label.id}>{label.name}</span>)}<strong>{message.subject || "(без темы)"}</strong><span> — {message.snippet || message.body}</span></span>
                     <span className={styles.attachmentMarker}>{message.attachments?.length ? <Paperclip aria-label="Есть вложение" /> : null}</span>
                     <time>{displayDate(message.sent_at, true)}</time>
                   </div>
@@ -385,6 +507,20 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
           )}
         </section>
       </div>
+
+      {labelName !== null ? <div className={styles.labelDialogShade} onKeyDown={event => {
+        if (event.key === "Escape" && !creatingLabel) setLabelName(null);
+      }}>
+        <form className={styles.labelDialog} role="dialog" aria-modal="true" aria-labelledby="new-gmail-label-title"
+          onSubmit={event => { event.preventDefault(); void createLabel(); }}>
+          <h2 id="new-gmail-label-title">Новый ярлык Gmail</h2>
+          <label>Название<input value={labelName} onChange={event => setLabelName(event.target.value)} maxLength={225} autoFocus required /></label>
+          <div>
+            <button type="button" onClick={() => setLabelName(null)} disabled={creatingLabel}>Отмена</button>
+            <button type="submit" disabled={!cleanGmailLabelName(labelName) || creatingLabel}>{creatingLabel ? "Создаём…" : "Создать"}</button>
+          </div>
+        </form>
+      </div> : null}
 
       {compose ? <section className={styles.composeWindow} role="dialog" aria-label="Новое письмо">
         <header><strong>{compose.threadId ? "Ответ" : "Новое сообщение"}</strong><button type="button" onClick={() => setCompose(null)} aria-label="Закрыть"><X /></button></header>
