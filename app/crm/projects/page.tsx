@@ -19,11 +19,11 @@ type Column = CrmProjectsBoard["columns"][number];
 
 function ColumnHead({ column }: { column: Column }) {
   return (
-    <div className="flex items-center gap-2 px-1 pb-2">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 pb-2">
       <i className="size-2.5 shrink-0 rounded-full" style={{ background: column.color }} />
-      <b className="truncate text-sm">{column.title}</b>
+      <b className="min-w-0 text-sm">{column.title}</b>
       <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-xs font-semibold tabular-nums">{column.count}</span>
-      <span className="text-muted-foreground ml-auto text-xs font-semibold tabular-nums">{column.sum > 0 ? moneyShort(column.sum) : ""}</span>
+      {column.sum > 0 ? <span className="text-muted-foreground ml-auto text-xs font-semibold tabular-nums">{moneyShort(column.sum)}</span> : null}
     </div>
   );
 }
@@ -384,7 +384,7 @@ export default function CrmProjectsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <label className="bg-card focus-within:ring-ring/40 mb-3 flex h-10 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
+          <label className="rp-crm-surface focus-within:ring-ring/40 mb-4 flex h-11 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
             <SearchIcon className="text-muted-foreground size-4 shrink-0" />
             <input
               type="search"
@@ -425,19 +425,17 @@ export default function CrmProjectsPage() {
               })}
             </div>
             {selected ? (
-              <section>
+              <section className="rp-crm-surface rounded-xl border p-3">
                 <ColumnHead column={selected} />
                 <ColumnCards column={selected} />
               </section>
             ) : null}
           </div>
 
-          {/* Computer: the whole funnel side by side. Columns share the width so every stage stays on screen.
-              With the sidebar a 1440–1920px screen leaves ~1265–1600px for the board: seven columns fit from 164px,
-              so that is the minimum; narrower than that the row scrolls with a visible scrollbar. */}
+          {/* On narrower desktop windows only the board scrolls horizontally. */}
           <div className={cn("flex gap-2 overflow-x-auto pb-3 [scrollbar-width:thin] max-lg:hidden", view === "list" && "lg:hidden")}>
             {columns.map((column) => (
-              <section key={column.id} id={column.id} className="bg-muted/60 min-w-[164px] flex-1 basis-0 rounded-xl p-1.5" style={{ borderTop: `3px solid ${column.color}` }}>
+              <section key={column.id} id={column.id} className="rp-crm-surface min-w-[164px] flex-1 basis-0 rounded-xl border p-2" style={{ borderTop: `3px solid ${column.color}` }}>
                 <ColumnHead column={column} />
                 <ColumnCards column={column} />
               </section>

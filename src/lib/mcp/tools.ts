@@ -191,6 +191,47 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "list_crm_team",
+    action: "list_crm_team",
+    write: false,
+    description: "People of the RolanPRO team in the CRM: id, name, role (owner, manager, measurer, installer…). Use the id or name to set a task.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "list_crm_tasks",
+    action: "list_crm_tasks",
+    write: false,
+    description: "Tasks of the CRM («Задачи»), nearest deadline first: title, who is responsible, due date, notes. status: open (default), overdue, done or all.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string", description: "open, overdue, done or all" },
+        responsible: { type: "string", description: "CRM user id or name." },
+        query: { type: "string", description: "Text in the title or notes." },
+        ...paging,
+      },
+    },
+  },
+  {
+    name: "add_crm_task",
+    action: "add_crm_task",
+    write: true,
+    description:
+      "Set a task for a person of the team; it appears in the CRM's «Задачи» for them, marked as set through the gateway. The same title for the same person at the same time is never added twice. Cannot close, change or delete tasks.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "What to do, in Russian, up to 160 characters." },
+        responsible: { type: "string", description: "CRM user id or name (see list_crm_team)." },
+        due_at: { type: "string", description: "ISO date-time with offset, e.g. 2026-12-08T10:00:00-08:00. Default: in 24 hours." },
+        project: { type: "string", description: "Optional project number (R-…) or id: links the task to that project's client." },
+        notes: { type: "string", description: "Details for the person." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["title", "responsible"],
+    },
+  },
+  {
     name: "add_cold_prospects",
     action: "upsert_cold_prospects",
     write: true,

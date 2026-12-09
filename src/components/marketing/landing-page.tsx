@@ -12,8 +12,8 @@ type ThemeStyle = CSSProperties & Record<`--${string}`, string>;
 
 const LOCALE_STORAGE_KEY = "rolan-pro-landing-locale-v1";
 
-const phoneHref = "tel:+14246221735";
-const phoneLabel = "+1 (424) 622-1735";
+const phoneHref = "tel:+14243250512";
+const phoneLabel = "+1 (424) 325-0512";
 const emailHref = "mailto:info@rolan-pro.com";
 const emailLabel = "info@rolan-pro.com";
 const mapsHref =
@@ -532,7 +532,7 @@ const landingContent = {
       nameLabel: "Name *",
       namePlaceholder: "Your name",
       phoneLabel: "Phone *",
-      phonePlaceholder: "(424) 622-1735",
+      phonePlaceholder: "(424) 325-0512",
       propertyTypeLabel: "Property type",
       propertyTypeOptions: [
         { value: "Home", label: "Home" },
@@ -818,7 +818,7 @@ const landingContent = {
       nameLabel: "Имя *",
       namePlaceholder: "Ваше имя",
       phoneLabel: "Телефон *",
-      phonePlaceholder: "+1 (424) 622-1735",
+      phonePlaceholder: "+1 (424) 325-0512",
       propertyTypeLabel: "Тип объекта",
       propertyTypeOptions: [
         { value: "Home", label: "Дом" },

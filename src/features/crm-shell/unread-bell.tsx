@@ -14,7 +14,7 @@ type CountsWindow = { crmUnreadCounts?: () => Counts; parseHash?: () => void; re
 function Badge({ count }: { count: number }) {
   if (!count) return null;
   return (
-    <span className="bg-destructive absolute -top-1 -right-1 flex min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] leading-[18px] font-bold text-white">
+    <span data-crm-unread-count className="bg-destructive absolute -top-1 -right-1 flex min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] leading-[18px] font-bold text-white">
       {count > 99 ? "99+" : count}
     </span>
   );
@@ -56,20 +56,21 @@ export function UnreadBell({ className }: { className?: string }) {
     });
   };
 
-  const button = "text-foreground hover:bg-accent relative inline-flex size-9 items-center justify-center rounded-md border";
+  const button = "rp-crm-surface text-foreground hover:bg-accent relative inline-flex size-10 items-center justify-center rounded-lg border transition-colors";
   return (
     <div className={cn("flex items-center gap-2", className)} data-crm-unread>
       <Link
         href="/crm/section/inbox"
         onClick={reopen("/crm/section/inbox", "#/inbox")}
         className={cn(button, counts.messages ? "border-destructive text-destructive" : "")}
+        aria-current={pathname === "/crm/section/inbox" ? "page" : undefined}
         title="Сообщения клиентов: SMS и WhatsApp"
         aria-label={`Сообщения клиентов${counts.messages ? `: непрочитанных ${counts.messages}` : ""}`}
       >
         <MessageSquareIcon className="size-[18px]" />
         <Badge count={counts.messages} />
       </Link>
-      <Link href="/crm/section/notifications" onClick={reopen("/crm/section/notifications", "#/notifications")} className={button} title="Уведомления" aria-label={`Уведомления${counts.notices ? `: непрочитанных ${counts.notices}` : ""}`}>
+      <Link href="/crm/section/notifications" onClick={reopen("/crm/section/notifications", "#/notifications")} className={button} title="Уведомления" aria-label={`Уведомления${counts.notices ? `: непрочитанных ${counts.notices}` : ""}`} aria-current={pathname === "/crm/section/notifications" ? "page" : undefined}>
         <BellIcon className="size-[18px]" />
         <Badge count={counts.notices} />
       </Link>
