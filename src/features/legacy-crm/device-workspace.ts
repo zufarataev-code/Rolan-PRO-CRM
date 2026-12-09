@@ -1,19 +1,16 @@
 /** Apply to the assembled CRM so the overrides use the same device cache as the main script. */
 export function withOptionalDeviceWorkspace(html: string): string {
   return html
-    .replace(/localStorage\.setItem\('rolanpro_crm',\s*JSON\.stringify\(db\)\)/g, "cloudCacheWorkspaceOnDevice()")
+    .replace(/localStorage\.setItem\('rolanpro_crm',\s*JSON\.stringify\(db\)\)/g, "cacheCrmWorkspace()")
+    .replace("function cacheCrmWorkspace() {", "function tryCacheCrmWorkspace() {")
     .replace("function cloudRememberDeviceView() {", `let cloudWorkspaceCacheWritten = false;
-function cloudCacheWorkspaceOnDevice() {
-  const snapshot = JSON.stringify(db);
-  try {
-    localStorage.setItem('rolanpro_crm', snapshot);
-    cloudWorkspaceCacheWritten = true;
-  } catch (error) {
-    if (!ROLANPRO_CLOUD) throw error;
-    cloudWorkspaceCacheWritten = false;
+function cacheCrmWorkspace() {
+  cloudWorkspaceCacheWritten = tryCacheCrmWorkspace();
+  if (!cloudWorkspaceCacheWritten) {
     // A previous copy must not be associated with the current sign-in.
     try { localStorage.removeItem(CLOUD_DEVICE_VIEW_STORE); } catch (_) {}
   }
+  return cloudWorkspaceCacheWritten;
 }
 function cloudRememberDeviceView() {
   if (!cloudWorkspaceCacheWritten) return;`)

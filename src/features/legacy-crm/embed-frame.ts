@@ -15,6 +15,9 @@
 const ON = 'html[data-rp-embed="1"]';
 // The agent panel of /crm: the working CRM shows only its agent (Owner, 2026-11-27).
 const AI = `${ON}[data-rp-embed-ai="1"]`;
+// The project card (Owner, 2026-12-08: «карточка в карточке — недопустимо»): one heading, one stage line, and
+// no second search or «+ Проект» of the working CRM above the card.
+const CARD = `${ON} .app-shell[data-view="orderDetails"]`;
 
 export const EMBED_FRAME_CSS = `
 ${ON} .app-shell, ${ON} .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr) !important; }
@@ -28,6 +31,8 @@ ${ON} .app-topbar button[onclick="openInboundMessagesInbox()"],
 ${ON} .app-topbar button[onclick*="state.view='notifications'"],
 ${ON} .app-topbar button[onclick="logout()"],
 ${ON} .app-topbar button[onclick="openRoleTesting()"] { display: none !important; }
+${CARD} .app-topbar .topbar-search,
+${CARD} .app-topbar button[onclick="openOrderModal()"] { display: none !important; }
 ${AI} body * { visibility: hidden !important; }
 ${AI} .ai-agent-panel, ${AI} .ai-agent-panel * { visibility: visible !important; }
 ${AI} .ai-agent-panel { width: 100% !important; inset: 0 !important; }
@@ -43,6 +48,46 @@ export const EMBED_FRAME_SCRIPT = `
         let hash = '';
         try { hash = String(window.location && window.location.hash || ''); } catch (error) { hash = ''; }
         if (embedded && /^#\\/ai\\/?$/.test(hash)) document.documentElement.setAttribute('data-rp-embed-ai', '1');
+        // One project, one address: a project opened here (from a client, the calendar, a lead…) moves the
+        // new interface to /crm/projects/<id>, and leaving the card returns it to the list of projects, so a
+        // card never opens inside another screen as a second card (Owner, 2026-12-08).
+        if (embedded && typeof window.addEventListener === 'function') {
+          let sent = '', sentAt = 0;
+          const go = (href) => {
+            // Leaving the card can be seen twice (its address and its screen): one move is enough.
+            if (href === sent && Date.now() - sentAt < 1500) return;
+            sent = href; sentAt = Date.now();
+            try { window.parent.postMessage({ type: 'rp-crm-navigate', href }, window.location.origin); } catch (error) { /* the frame is leaving */ }
+          };
+          const onProjectPage = () => { try { return /^\\/crm\\/projects\\/[^/]+\\/?$/.test(String(window.parent.location.pathname || '')); } catch (error) { return false; } };
+          window.addEventListener('hashchange', () => {
+            let path = '';
+            try { path = String(window.parent.location.pathname || ''); } catch (error) { return; }
+            const now = String(window.location.hash || '');
+            const order = now.match(/^#\\/order\\/([^/]+)(\\/edit)?\\/?$/);
+            if (order) {
+              if (order[2]) return;
+              let id = '';
+              try { id = decodeURIComponent(order[1]); } catch (error) { return; }
+              const href = '/crm/projects/' + encodeURIComponent(id);
+              if (path !== href) go(href);
+              return;
+            }
+            if (/^\\/crm\\/projects\\/[^/]+\\/?$/.test(path) && /^#?\\/?$/.test(now)) go('/crm/projects');
+          });
+          // Some ways out of the card change no address (the plain edit's «Закрыть» clears it with
+          // replaceState and draws the list). The screen itself tells: the card was open and now is not.
+          if (typeof MutationObserver === 'function' && document.body) {
+            let wasCard = false;
+            new MutationObserver(() => {
+              const view = document.querySelector('.app-shell')?.getAttribute('data-view') || '';
+              if (view === 'orderDetails') { wasCard = true; return; }
+              if (!wasCard || !view) return;
+              wasCard = false;
+              if (onProjectPage()) go('/crm/projects');
+            }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-view'] });
+          }
+        }
       })();
     </script>`;
 

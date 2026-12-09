@@ -130,3 +130,32 @@ export function crmNavActive(pathname: string, href: string) {
   if (href === "/crm") return pathname === "/crm";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
+
+/**
+ * /crm/projects/<id>: the project's card is the working CRM's own card, shown in the same frame as a section.
+ * Owner, 2026-12-08: «карточка в карточке — недопустимо». There is no second copy of the project drawn on top.
+ */
+export function crmProjectFrame(pathname: string) {
+  const match = pathname.match(/^\/crm\/projects\/([^/]+)\/?$/);
+  if (!match) return null;
+  let id = "";
+  try {
+    id = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  if (!id) return null;
+  return { title: "Проекты", src: `/legacy-crm#/order/${encodeURIComponent(id)}` };
+}
+
+/** The message the working CRM sends to move this frame to another screen (src/features/legacy-crm/embed-frame.ts). */
+export const CRM_NAVIGATE_MESSAGE = "rp-crm-navigate";
+
+/** Only an address inside /crm is followed, whatever else a message says. */
+export function crmNavigateTarget(data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const { type, href } = data as { type?: unknown; href?: unknown };
+  if (type !== CRM_NAVIGATE_MESSAGE || typeof href !== "string") return null;
+  if (!/^\/crm(\/[A-Za-z0-9_%-]+)*\/?$/.test(href)) return null;
+  return href;
+}
