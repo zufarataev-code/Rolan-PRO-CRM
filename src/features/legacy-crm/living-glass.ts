@@ -219,7 +219,11 @@ ${OFFICE} :is(.kanban-fullscreen, .ai-agent-panel, .modal-content) {
 }
 
 ${OFFICE} .ai-agent-panel { border-color: var(--lg-line) !important; }
-${OFFICE} .ai-agent-header { background: var(--lg-chrome) !important; }
+${OFFICE} .ai-agent-header {
+  background: var(--lg-chrome) !important;
+  color: var(--lg-text) !important;
+}
+${OFFICE} .ai-agent-header .ai-agent-close { color: inherit; }
 ${OFFICE} .ai-agent-panel .space-y-3 > section[style] {
   background: var(--lg-panel) !important;
   border-inline-start-width: 3px;
