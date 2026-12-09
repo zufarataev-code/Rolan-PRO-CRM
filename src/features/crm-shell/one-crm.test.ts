@@ -94,3 +94,38 @@ test("«Удалить в архив» opens over the project's own card, in the
   assert.match(page, /\(win\) => win\.openArchiveProjectModal\?\.\(card\.id\)/);
   assert.match(page, /onArchive=\{archive\}/);
 });
+
+// Review of PR 709: the archive is saved a moment after the click; the list must not open before it is on the server.
+test("leaving a card with a change not yet saved returns to the list only once the server has it", async () => {
+  const posted: unknown[] = [];
+  let onHash: (() => void) | null = null;
+  let saved: (value: boolean) => void = () => undefined;
+  let pending = true;
+  const win: Record<string, unknown> = {
+    location: { hash: "#/order/o77", origin: "https://crm.test" },
+    parent: { location: { pathname: "/crm/projects/o77" }, postMessage: (data: unknown) => posted.push(data) },
+    addEventListener: (name: string, fn: () => void) => {
+      if (name === "hashchange") onHash = fn;
+    },
+    cloudHasPendingChanges: () => pending,
+    cloudPersistConfirmed: () => new Promise<boolean>((resolve) => { saved = resolve; }),
+  };
+  win.self = win;
+  win.top = {};
+  vm.runInNewContext(EMBED_FRAME_SCRIPT.replace(/<\/?script>/g, ""), {
+    window: win,
+    document: { documentElement: { setAttribute: () => undefined } },
+    setTimeout: () => 0,
+    decodeURIComponent,
+    encodeURIComponent,
+    String,
+  });
+  (win.location as { hash: string }).hash = ""; // archiveProject: the card closes, the save is scheduled
+  onHash?.();
+  assert.equal(posted.length, 0, "the list waits for the save");
+  pending = false;
+  saved(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(posted.length, 1);
+  assert.equal(JSON.parse(JSON.stringify(posted[0])).href, "/crm/projects");
+});

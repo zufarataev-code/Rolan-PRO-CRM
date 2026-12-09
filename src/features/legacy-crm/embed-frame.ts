@@ -59,6 +59,19 @@ export const EMBED_FRAME_SCRIPT = `
             sent = href; sentAt = Date.now();
             try { window.parent.postMessage({ type: 'rp-crm-navigate', href }, window.location.origin); } catch (error) { /* the frame is leaving */ }
           };
+          // Back to the list only once the change made in the card is on the server: the list reads the server, so
+          // a project just archived would otherwise still be shown there (review of PR 709). Never waits forever.
+          const goSaved = (href) => {
+            let wait = null;
+            try {
+              if (typeof window.cloudHasPendingChanges === 'function' && window.cloudHasPendingChanges() && typeof window.cloudPersistConfirmed === 'function') wait = window.cloudPersistConfirmed();
+            } catch (error) { wait = null; }
+            if (!wait || typeof wait.then !== 'function') return go(href);
+            let done = false;
+            const once = () => { if (!done) { done = true; go(href); } };
+            wait.then(once, once);
+            setTimeout(once, 8000);
+          };
           const onProjectPage = () => { try { return /^\\/crm\\/projects\\/[^/]+\\/?$/.test(String(window.parent.location.pathname || '')); } catch (error) { return false; } };
           window.addEventListener('hashchange', () => {
             // The agent has its own address in the one frame (/crm/agent → #/ai): alone on the page while there,
@@ -81,7 +94,7 @@ export const EMBED_FRAME_SCRIPT = `
               if (path !== href) go(href);
               return;
             }
-            if (/^\\/crm\\/projects\\/[^/]+\\/?$/.test(path) && /^#?\\/?$/.test(now)) go('/crm/projects');
+            if (/^\\/crm\\/projects\\/[^/]+\\/?$/.test(path) && /^#?\\/?$/.test(now)) goSaved('/crm/projects');
           });
           // Some ways out of the card change no address (the plain edit's «Закрыть» clears it with
           // replaceState and draws the list). The screen itself tells: the card was open and now is not.
@@ -97,7 +110,7 @@ export const EMBED_FRAME_SCRIPT = `
               if (view === 'orderDetails') { wasCard = true; return; }
               if (!wasCard || !view) return;
               wasCard = false;
-              if (onProjectPage()) go('/crm/projects');
+              if (onProjectPage()) goSaved('/crm/projects');
             }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-view'] });
           }
         }
