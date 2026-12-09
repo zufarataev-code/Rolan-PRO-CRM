@@ -1,6 +1,6 @@
 .crm-overview {
   --crm-overview-inset: clamp(0.875rem, 2vw, 1.25rem);
-  --crm-overview-violet: #c6a9ff;
+  --crm-overview-violet: #7442aa;
   container: crm-overview / inline-size;
 }
 

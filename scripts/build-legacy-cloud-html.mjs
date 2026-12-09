@@ -162,7 +162,9 @@ async function cloudBoot() {
     state.currentUserId = firstAllowed?.id || null;
     state.lang = firstAllowed?.lang || state.lang;
     cloudReady = true;
-    localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+    try { localStorage.setItem('rolanpro_crm', JSON.stringify(db)); } catch (storageError) {
+      console.warn('[Cloud CRM] device cache unavailable', storageError?.name);
+    }
     parseHash();
     render();
     cloudStatus('Сохранено', 'green');
