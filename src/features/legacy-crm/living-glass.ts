@@ -3,7 +3,8 @@
  * /crm. The authenticated workspace is the boundary for this theme.
  */
 const THEME = 'html:not([data-rp-classic-entry]):is([data-rp-embed="1"], :not([data-rp-style="classic"]))';
-const WORKSPACE = "body:has(#app > .app-shell:is(.role-owner, .role-manager))";
+const OFFICE_SHELL = "#app > .app-shell:is(.role-owner, .role-manager)";
+const WORKSPACE = `body:has(> ${OFFICE_SHELL})`;
 const OFFICE = `${THEME} ${WORKSPACE}`;
 const EMBEDDED = `${THEME}[data-rp-embed="1"] ${WORKSPACE}`;
 const SHELL = `${OFFICE} .app-shell`;
@@ -64,6 +65,12 @@ ${EMBEDDED},
 ${SHELL} :is(.app-main, .app-content),
 ${SHELL} { background: transparent; }
 
+/* A mismatched iframe color scheme gives its root an opaque browser canvas. */
+${THEME}[data-rp-embed="1"]:has(> body > ${OFFICE_SHELL}) {
+  background: transparent;
+  color-scheme: dark;
+}
+
 ${SHELL} {
   --radius: 16px;
   --radius-sm: 10px;
@@ -118,6 +125,20 @@ ${SHELL} .topbar-title h1 {
   color: var(--text);
   font: 650 clamp(1.05rem, 2.3vw, 1.45rem)/1.2 var(--lg-font);
   letter-spacing: -.025em;
+}
+
+${EMBEDDED} .app-topbar {
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 1fr) auto;
+}
+
+${EMBEDDED} .topbar-actions > select {
+  min-inline-size: 3.5rem;
+}
+
+@media (max-width: 1180px) {
+  ${EMBEDDED} .app-topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 
 ${SHELL} .mobile-fab {

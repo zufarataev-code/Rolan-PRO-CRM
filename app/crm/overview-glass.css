@@ -271,13 +271,13 @@
   .crm-overview-workspace {
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
   }
-
-  .crm-overview-stages {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
 }
 
 @container crm-overview (min-width: 52rem) {
+  .crm-overview-stages {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
   .crm-overview-metrics {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
