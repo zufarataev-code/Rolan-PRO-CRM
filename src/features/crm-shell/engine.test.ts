@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 
-import { composeEngineSource, resolveTimeZone, runCrmEngine } from "./engine";
+import { composeEngineSource, resolveTimeZone, runCrmEngine, type EngineViewer } from "./engine";
 import { CRM_LEGACY_SECTIONS, crmNavFor, crmSectionSrc } from "./nav";
 import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
@@ -223,7 +223,7 @@ test("the owner opens «Счета и карты» (BMO, Chase) from the new men
 test("the same question about the same data is answered from memory, briefly, and only for the same viewer", (t) => {
   const counter = new vm.Script("var crmShellRun = function (input) { return JSON.stringify({ input: JSON.parse(input), run: Math.random() }); };");
   type Answer = { input: { viewer: { role: string } }; run: number; extra?: string };
-  const ask = (data: unknown, viewer = owner, request: Parameters<typeof runCrmEngine>[2] = { model: "overview" }) =>
+  const ask = (data: unknown, viewer: EngineViewer = owner, request: Parameters<typeof runCrmEngine>[2] = { model: "overview" }) =>
     runCrmEngine<Answer>(data, viewer, request, counter);
   const first = ask({ orders: [1] });
   first.extra = "changed by a caller";
