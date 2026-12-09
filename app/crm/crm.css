@@ -41,28 +41,28 @@
 
 .rp-crm {
   --radius: var(--lg-radius);
-  --background: #0c211d;
+  --background: #edf6f6;
   --foreground: var(--lg-text);
   --card: var(--lg-panel-color);
   --card-foreground: var(--foreground);
   --popover: var(--lg-input);
   --popover-foreground: var(--foreground);
   --primary: var(--lg-accent);
-  --primary-foreground: var(--lg-action-text);
-  --secondary: #21483e;
+  --primary-foreground: #ffffff;
+  --secondary: #dceeea;
   --secondary-foreground: var(--foreground);
-  --muted: #1c3d35;
+  --muted: #e5f1ef;
   --muted-foreground: var(--lg-muted);
-  --accent: #27564a;
-  --accent-foreground: #f1fff8;
+  --accent: #d4ebe7;
+  --accent-foreground: #154743;
   --destructive: var(--lg-danger);
   --border: var(--lg-line);
-  --input: #537a70;
+  --input: #8eafab;
   --ring: var(--lg-accent);
   --success: var(--lg-success);
   --warning: var(--lg-warning);
   --info: var(--lg-info);
-  --sidebar: rgb(9 29 24 / .88);
+  --sidebar: rgb(246 252 252 / .96);
   --crm-gutter: clamp(.75rem, 2.2vw, 2rem);
   --crm-sidebar-width: 0px;
   --crm-header-height: calc(3.5rem + env(safe-area-inset-top));
@@ -75,7 +75,7 @@
 
 .rp-crm:has(.crm-overview) {
   --lg-canvas:
-    linear-gradient(180deg, rgb(7 25 21 / .68) 5%, rgb(7 25 21 / .57) 18%, rgb(7 25 21 / .08) 40%, rgb(7 25 21 / .08) 77%, rgb(7 25 21 / .23)),
+    linear-gradient(180deg, rgb(243 250 251 / .94) 0%, rgb(243 250 251 / .85) 14%, rgb(233 248 250 / .20) 47%, rgb(233 248 250 / .25) 76%, rgb(232 245 247 / .65)),
     url("/brand/crm-coastal-glass.webp") 54% center / cover no-repeat;
 }
 
@@ -137,7 +137,7 @@
 }
 
 .rp-crm .rp-crm-dock [aria-current="page"] {
-  background-image: radial-gradient(ellipse at top, rgb(133 239 201 / .17), transparent 75%);
+  background-image: radial-gradient(ellipse at top, rgb(36 139 119 / .18), transparent 75%);
   text-decoration: underline;
   text-underline-offset: .22em;
 }
@@ -147,10 +147,10 @@
 }
 
 .rp-crm .rp-crm-nav-link[aria-current="page"] {
-  border-color: rgb(142 232 199 / .44);
-  background: linear-gradient(110deg, rgb(124 226 187 / .28), rgb(124 226 187 / .08));
+  border-color: rgb(32 133 117 / .32);
+  background: linear-gradient(110deg, rgb(36 139 119 / .17), rgb(36 139 119 / .08));
   box-shadow: inset 0 1px 0 rgb(239 255 244 / .1);
-  color: #e5fff2;
+  color: #145954;
 }
 
 .rp-crm [data-slot="card"],
@@ -205,7 +205,7 @@
 }
 
 .rp-crm :is(input:not([type="checkbox"], [type="radio"], .bg-transparent), select, textarea) {
-  box-shadow: inset 0 1px 2px rgb(0 14 10 / .24);
+  box-shadow: inset 0 1px 2px rgb(25 75 81 / .08);
 }
 
 .rp-crm :is(input[type="checkbox"], input[type="radio"], input[type="range"]) {
