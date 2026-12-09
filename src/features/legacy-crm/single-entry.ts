@@ -45,8 +45,13 @@ export function singleEntryHtml(sections: readonly string[]) {
   try {
     if (window.top !== window.self) return;
     const KEY = 'rolanpro-classic';
-    if (new URLSearchParams(window.location.search).get('classic') === '1') { try { sessionStorage.setItem(KEY, '1'); } catch (error) {} return; }
-    try { if (sessionStorage.getItem(KEY) === '1') return; } catch (error) {}
+    const showClassic = () => document.documentElement.setAttribute('data-rp-classic-entry', '1');
+    if (new URLSearchParams(window.location.search).get('classic') === '1') {
+      try { sessionStorage.setItem(KEY, '1'); } catch (error) {}
+      showClassic();
+      return;
+    }
+    try { if (sessionStorage.getItem(KEY) === '1') { showClassic(); return; } } catch (error) {}
     const REDRAWN = ${JSON.stringify(REDRAWN)};
     const OWN = ${JSON.stringify(OWN)};
     const sections = ${JSON.stringify(sections)};

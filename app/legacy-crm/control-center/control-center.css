@@ -1,0 +1,352 @@
+.cc {
+  --ok: var(--lg-success);
+  --warn: var(--lg-warning);
+  --down: var(--lg-danger);
+  --unknown: var(--lg-muted);
+  --cc-gap: clamp(0.625rem, 1.4vw, 1rem);
+  --cc-inset: clamp(0.875rem, 1.8vw, 1.25rem);
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(0.75rem, 3vw, 2.25rem) 4rem;
+  overflow-wrap: anywhere;
+}
+
+.cc-wrap {
+  display: grid;
+  gap: clamp(1.125rem, 2.1vw, 1.75rem);
+  width: 100%;
+  max-width: 82.5rem;
+  margin-inline: auto;
+}
+
+.cc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cc-gap);
+}
+
+.cc h1 {
+  margin: 0;
+  font-size: clamp(1.625rem, 4vw, 2.5rem);
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+
+.cc h2 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1rem, 2vw, 1.125rem);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.cc .cc-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-inline: 0.875rem;
+  border-radius: 0.75rem;
+  color: var(--lg-action-text);
+  background: var(--lg-action);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.cc-back svg {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+}
+
+.cc-sub,
+.cc-note,
+.cc-more {
+  margin: 0.375rem 0 0;
+  color: var(--lg-muted);
+  font-size: 0.8125rem;
+}
+
+.cc-sum,
+.cc-money,
+.cc-two,
+.cc-grid,
+.cc-projects,
+.cc-board,
+.cc-agents {
+  display: grid;
+  gap: var(--cc-gap);
+  min-width: 0;
+}
+
+.cc-sum,
+.cc-money {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cc-two,
+.cc-board,
+.cc-agents {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cc-grid,
+.cc-projects {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.cc-panel,
+.cc-alert,
+.cc-card,
+.cc-proj,
+.cc-agent,
+.cc-sum > div,
+.cc-money > div {
+  min-width: 0;
+  padding: var(--cc-inset);
+  border: 1px solid var(--lg-line);
+  border-radius: 0.875rem;
+  background: var(--lg-panel);
+  box-shadow: var(--lg-shadow);
+}
+
+.cc-sum > div,
+.cc-agent,
+.cc-card {
+  border-top-color: color-mix(in srgb, var(--c) 65%, var(--lg-line));
+}
+
+.cc-sum b,
+.cc-money b {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: clamp(1.375rem, 3.2vw, 1.875rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.cc-sum span,
+.cc-money span {
+  color: var(--lg-muted);
+  font-size: 0.8125rem;
+}
+
+.cc-money > .cc-hot,
+.cc-alert {
+  border-color: color-mix(in srgb, var(--down) 55%, var(--lg-line));
+  background: linear-gradient(135deg, rgb(236 123 134 / .08), transparent 60%), var(--lg-panel);
+}
+
+.cc-alert {
+  border-inline-start: 3px solid var(--down);
+}
+
+.cc-alert ul {
+  display: grid;
+  gap: 0.375rem;
+  margin-block: 0;
+  padding-inline-start: 1.25rem;
+  font-size: 0.875rem;
+}
+
+.cc-col {
+  min-width: 0;
+  padding: 0.625rem;
+  border: 1px solid var(--lg-line);
+  border-radius: 0.75rem;
+  background: var(--lg-input);
+}
+
+.cc h3,
+.cc-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.375rem 0.625rem;
+  margin: 0 0 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 625;
+}
+
+.cc-col h3 {
+  margin: 0.125rem 0.25rem 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.cc-col h3 b,
+.cc-agent h3 span:last-child {
+  color: var(--lg-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-pc {
+  display: block;
+  padding: 0.625rem;
+  border: 1px solid var(--lg-line);
+  border-inline-start: 2px solid var(--c, var(--lg-info));
+  border-radius: 0.5rem;
+  color: var(--lg-text);
+  background: var(--lg-panel);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+.cc-pc + .cc-pc {
+  margin-top: 0.5rem;
+}
+
+.cc-pc small,
+.cc-pc em {
+  display: block;
+  margin-top: 0.1875rem;
+  font-size: 0.75rem;
+  font-style: normal;
+}
+
+.cc-pc small,
+.cc-list p,
+.cc-proj p,
+.cc-meta {
+  color: var(--lg-muted);
+}
+
+.cc-list a,
+.cc-agent a {
+  border-top: 1px solid var(--lg-line);
+  color: var(--lg-text);
+  text-decoration: none;
+}
+
+.cc-list a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(44%);
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.cc-list a b {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-list p,
+.cc-proj p {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.cc-card {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+}
+
+.cc-name {
+  font-size: 0.9375rem;
+}
+
+.cc-pill {
+  flex: 0 0 auto;
+  padding: 0.1875rem 0.5rem;
+  border-radius: 999px;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 12%, transparent);
+  font-size: 0.6875rem;
+  font-weight: 650;
+}
+
+.cc-detail {
+  font-size: 0.8125rem;
+}
+
+.cc-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.625rem;
+  font-size: 0.75rem;
+}
+
+.cc .cc-service-link,
+.cc-more a {
+  color: var(--lg-accent);
+}
+
+.cc-service-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  font-weight: 650;
+}
+
+.cc-agent a {
+  display: block;
+  padding-block: 0.4375rem;
+  font-size: 0.8125rem;
+}
+
+.cc-agent a.cc-agent-stale {
+  color: var(--lg-muted);
+}
+
+.cc-agent i {
+  display: inline-block;
+  margin-inline-start: 0.25rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+  color: var(--lg-ground);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.cc-proj b {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.cc-proj small {
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.cc :is(.cc-back, .cc-pc, .cc-list a, .cc-agent a, .cc-service-link):hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+@media (min-width: 38rem) {
+  .cc-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 47rem) {
+  .cc-sum,
+  .cc-money {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .cc-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cc-agents,
+  .cc-board {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 68rem) {
+  .cc-board {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

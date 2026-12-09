@@ -6,6 +6,7 @@
 @import "tailwindcss" important;
 @import "tw-animate-css";
 @import "../field/shadcn-variants.css";
+@import "../../styles/living-glass.css";
 @import "./living-logo.css";
 
 @theme inline {
@@ -38,60 +39,38 @@
   --color-sidebar: var(--sidebar);
 }
 
-@font-face {
-  font-family: Inter;
-  src: url("/fonts/brand/InterVariable.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
 .rp-crm {
-  --radius: 0.875rem;
+  --radius: var(--lg-radius);
   --background: #0c211d;
-  --foreground: #eef8f3;
-  --card: rgb(14 44 37 / .86);
+  --foreground: var(--lg-text);
+  --card: var(--lg-panel-color);
   --card-foreground: var(--foreground);
-  --popover: #142f29;
+  --popover: var(--lg-input);
   --popover-foreground: var(--foreground);
-  --primary: #91e9c8;
-  --primary-foreground: #092b20;
+  --primary: var(--lg-accent);
+  --primary-foreground: var(--lg-action-text);
   --secondary: #21483e;
   --secondary-foreground: var(--foreground);
   --muted: #1c3d35;
-  --muted-foreground: #b5cdc3;
+  --muted-foreground: var(--lg-muted);
   --accent: #27564a;
   --accent-foreground: #f1fff8;
-  --destructive: #ff9d9f;
-  --border: rgb(174 231 209 / .26);
+  --destructive: var(--lg-danger);
+  --border: var(--lg-line);
   --input: #537a70;
-  --ring: #91e9c8;
-  --success: #92e8b8;
-  --warning: #ffd297;
-  --info: #a8d6ff;
+  --ring: var(--lg-accent);
+  --success: var(--lg-success);
+  --warning: var(--lg-warning);
+  --info: var(--lg-info);
   --sidebar: rgb(9 29 24 / .88);
   --crm-gutter: clamp(.75rem, 2.2vw, 2rem);
   --crm-sidebar-width: 0px;
   --crm-header-height: calc(3.5rem + env(safe-area-inset-top));
   --crm-dock-height: calc(3.5rem + env(safe-area-inset-bottom));
-  --crm-panel-shadow: 0 16px 38px rgb(0 14 10 / .24), inset 0 1px 0 rgb(225 255 242 / .08);
-  color-scheme: dark;
   color: var(--foreground);
-  background: #081916;
+  background: var(--lg-ground);
   isolation: isolate;
   overflow-wrap: anywhere;
-}
-
-.rp-crm::before {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  inset: 0;
-  background:
-    linear-gradient(180deg, rgb(7 30 25 / .23), rgb(7 25 21 / .68) 57%, #081916 100%),
-    linear-gradient(110deg, rgb(4 29 25 / .8), rgb(8 52 43 / .24)),
-    url("/landing/hero-window-film.jpg") center 28% / cover no-repeat;
-  pointer-events: none;
 }
 
 @layer base {
@@ -170,8 +149,8 @@
 
 .rp-crm [data-slot="card"],
 .rp-crm .rp-crm-surface {
-  background-image: linear-gradient(135deg, rgb(198 255 229 / .09), transparent 55%);
-  box-shadow: var(--crm-panel-shadow);
+  background-image: var(--lg-reflection);
+  box-shadow: var(--lg-shadow);
 }
 
 .rp-crm .rp-crm-surface {
@@ -194,7 +173,7 @@
 .rp-crm [data-slot="sheet-content"],
 .rp-crm [data-crm-ai-panel] {
   background-image: linear-gradient(145deg, rgb(165 245 212 / .11), transparent 65%);
-  box-shadow: var(--crm-panel-shadow);
+  box-shadow: var(--lg-shadow);
 }
 
 .rp-crm [data-crm-ai-panel] {
@@ -219,7 +198,7 @@
   --destructive: #a62e43;
 }
 
-.rp-crm :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+.rp-crm :is(input:not([type="checkbox"], [type="radio"], .bg-transparent), select, textarea) {
   box-shadow: inset 0 1px 2px rgb(0 14 10 / .24);
 }
 
