@@ -98,14 +98,14 @@ test("«Удалить в архив» opens over the project's own card, in the
 // Review of PR 709: the archive is saved a moment after the click; the list must not open before it is on the server.
 test("leaving a card with a change not yet saved returns to the list only once the server has it", async () => {
   const posted: unknown[] = [];
-  let onHash: (() => void) | null = null;
+  const hooks: { onHash?: () => void } = {};
   let saved: (value: boolean) => void = () => undefined;
   let pending = true;
   const win: Record<string, unknown> = {
     location: { hash: "#/order/o77", origin: "https://crm.test" },
     parent: { location: { pathname: "/crm/projects/o77" }, postMessage: (data: unknown) => posted.push(data) },
     addEventListener: (name: string, fn: () => void) => {
-      if (name === "hashchange") onHash = fn;
+      if (name === "hashchange") hooks.onHash = fn;
     },
     cloudHasPendingChanges: () => pending,
     cloudPersistConfirmed: () => new Promise<boolean>((resolve) => { saved = resolve; }),
@@ -121,7 +121,7 @@ test("leaving a card with a change not yet saved returns to the list only once t
     String,
   });
   (win.location as { hash: string }).hash = ""; // archiveProject: the card closes, the save is scheduled
-  onHash?.();
+  hooks.onHash?.();
   assert.equal(posted.length, 0, "the list waits for the save");
   pending = false;
   saved(true);
