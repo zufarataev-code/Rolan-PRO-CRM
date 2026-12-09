@@ -267,7 +267,9 @@ export default function CrmLeadsPage() {
   const convert = (lead: LeadRow) => {
     router.push("/crm/section/leads");
     void runInWorkingCrm<WorkingWindow, void>(
-      (win) => Boolean(win.convertLead && win.canonicalLeadRow?.(lead.id)),
+      // Only once the frame stands on the leads section: switching to it closes any open window, so a
+      // client choice opened earlier would vanish and leave the conversion hanging.
+      (win) => win.document.querySelector(".app-shell")?.getAttribute("data-view") === "leads" && Boolean(win.convertLead && win.canonicalLeadRow?.(lead.id)),
       (win) => void win.convertLead?.(lead.id),
       60000,
     ).then((done) => {

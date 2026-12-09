@@ -78,6 +78,36 @@ test("a project opened inside the working CRM moves the address to its card; lea
   assert.deepEqual(plain(card.posted.map((item) => item.data)), [{ type: "rp-crm-navigate", href: "/crm/projects" }], "«← Проекты» returns to the list");
 });
 
+test("closing the plain edit, which changes no address, still returns the address to the list", () => {
+  const posted: unknown[] = [];
+  let view = "dashboard";
+  let watch: (() => void) | null = null;
+  const parent = { location: { pathname: "/crm/projects/o77" }, postMessage: (data: unknown) => posted.push(data) };
+  const win = { location: { hash: "#/order/o77/edit", origin: "https://crm.test" }, parent, addEventListener: () => undefined, top: {} };
+  vm.runInNewContext(EMBED_FRAME_SCRIPT.replace(/<\/?script>/g, ""), {
+    window: Object.assign(win, { self: win }),
+    document: {
+      documentElement: { setAttribute: () => undefined },
+      body: {},
+      querySelector: () => ({ getAttribute: () => view }),
+    },
+    MutationObserver: class {
+      constructor(fn: () => void) { watch = fn; }
+      observe() {}
+    },
+  });
+  const show = (next: string) => { view = next; watch?.(); };
+  show("dashboard");
+  assert.equal(posted.length, 0, "the frame starting up is not leaving a card");
+  show("orderDetails");
+  show("orders");
+  assert.deepEqual(plain(posted), [{ type: "rp-crm-navigate", href: "/crm/projects" }]);
+  parent.location.pathname = "/crm/section/leads";
+  show("orderDetails");
+  show("leads");
+  assert.equal(posted.length, 1, "the shell moving to another section is not a move back to the list");
+});
+
 test("the card shows no second search and no second «+ Проект» above it", () => {
   assert.ok(EMBED_FRAME_CSS.includes('html[data-rp-embed="1"] .app-shell[data-view="orderDetails"] .app-topbar .topbar-search'));
   assert.ok(EMBED_FRAME_CSS.includes('html[data-rp-embed="1"] .app-shell[data-view="orderDetails"] .app-topbar button[onclick="openOrderModal()"]'));
@@ -87,4 +117,5 @@ test("a lead becomes a project in the one working CRM, not in a second CRM insid
   const leads = readFileSync("app/crm/leads/page.tsx", "utf8");
   assert.doesNotMatch(leads, /<Sheet|WorkingFrame/);
   assert.match(leads, /router\.push\("\/crm\/section\/leads"\);\s*void runInWorkingCrm/);
+  assert.match(leads, /getAttribute\("data-view"\) === "leads" && Boolean\(win\.convertLead/, "conversion waits for the leads section, which closes open windows");
 });

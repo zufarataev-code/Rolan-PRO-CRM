@@ -52,7 +52,14 @@ export const EMBED_FRAME_SCRIPT = `
         // new interface to /crm/projects/<id>, and leaving the card returns it to the list of projects, so a
         // card never opens inside another screen as a second card (Owner, 2026-12-08).
         if (embedded && typeof window.addEventListener === 'function') {
-          const go = (href) => { try { window.parent.postMessage({ type: 'rp-crm-navigate', href }, window.location.origin); } catch (error) { /* the frame is leaving */ } };
+          let sent = '', sentAt = 0;
+          const go = (href) => {
+            // Leaving the card can be seen twice (its address and its screen): one move is enough.
+            if (href === sent && Date.now() - sentAt < 1500) return;
+            sent = href; sentAt = Date.now();
+            try { window.parent.postMessage({ type: 'rp-crm-navigate', href }, window.location.origin); } catch (error) { /* the frame is leaving */ }
+          };
+          const onProjectPage = () => { try { return /^\\/crm\\/projects\\/[^/]+\\/?$/.test(String(window.parent.location.pathname || '')); } catch (error) { return false; } };
           window.addEventListener('hashchange', () => {
             let path = '';
             try { path = String(window.parent.location.pathname || ''); } catch (error) { return; }
@@ -68,6 +75,18 @@ export const EMBED_FRAME_SCRIPT = `
             }
             if (/^\\/crm\\/projects\\/[^/]+\\/?$/.test(path) && /^#?\\/?$/.test(now)) go('/crm/projects');
           });
+          // Some ways out of the card change no address (the plain edit's «Закрыть» clears it with
+          // replaceState and draws the list). The screen itself tells: the card was open and now is not.
+          if (typeof MutationObserver === 'function' && document.body) {
+            let wasCard = false;
+            new MutationObserver(() => {
+              const view = document.querySelector('.app-shell')?.getAttribute('data-view') || '';
+              if (view === 'orderDetails') { wasCard = true; return; }
+              if (!wasCard || !view) return;
+              wasCard = false;
+              if (onProjectPage()) go('/crm/projects');
+            }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-view'] });
+          }
         }
       })();
     </script>`;
