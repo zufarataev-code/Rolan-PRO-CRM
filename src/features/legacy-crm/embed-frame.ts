@@ -61,6 +61,14 @@ export const EMBED_FRAME_SCRIPT = `
           };
           const onProjectPage = () => { try { return /^\\/crm\\/projects\\/[^/]+\\/?$/.test(String(window.parent.location.pathname || '')); } catch (error) { return false; } };
           window.addEventListener('hashchange', () => {
+            // The agent has its own address in the one frame (/crm/agent → #/ai): alone on the page while there,
+            // closed again when the frame moves on, so a section never opens with the agent over it.
+            const root = document.documentElement;
+            if (/^#\\/ai\\/?$/.test(String(window.location.hash || ''))) root.setAttribute('data-rp-embed-ai', '1');
+            else if (typeof root.hasAttribute === 'function' && root.hasAttribute('data-rp-embed-ai')) {
+              root.removeAttribute('data-rp-embed-ai');
+              try { if (typeof state !== 'undefined' && state.aiSidebarOpen && typeof toggleAiSidebar === 'function') toggleAiSidebar(); } catch (error) { /* the CRM is still starting */ }
+            }
             let path = '';
             try { path = String(window.parent.location.pathname || ''); } catch (error) { return; }
             const now = String(window.location.hash || '');
@@ -80,6 +88,11 @@ export const EMBED_FRAME_SCRIPT = `
           if (typeof MutationObserver === 'function' && document.body) {
             let wasCard = false;
             new MutationObserver(() => {
+              // The agent itself moved on (its «open the tasks», «open the order»): show that screen, not an empty page.
+              const root = document.documentElement;
+              try {
+                if (root.hasAttribute('data-rp-embed-ai') && typeof state !== 'undefined' && state.aiSidebarOpen === false) root.removeAttribute('data-rp-embed-ai');
+              } catch (error) { /* the CRM is still starting */ }
               const view = document.querySelector('.app-shell')?.getAttribute('data-view') || '';
               if (view === 'orderDetails') { wasCard = true; return; }
               if (!wasCard || !view) return;
