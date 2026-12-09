@@ -288,11 +288,11 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
             <span>Почта</span>
           </Link>
         </div>
-        <label className={styles.searchBox}>
+        <div className={styles.searchBox}>
           <Search />
           <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Поиск в почте" placeholder="Поиск в почте" />
           {query ? <button type="button" onClick={() => setQuery("")} aria-label="Очистить поиск"><X /></button> : <SlidersHorizontal />}
-        </label>
+        </div>
         <div className={styles.topActions}>
           <button type="button" className={styles.roundButton} title="Помощь"><CircleHelp /></button>
           <Link href={settingsHref} className={styles.roundButton} title="Настройки"><Settings /></Link>
