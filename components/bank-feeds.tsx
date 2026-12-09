@@ -337,7 +337,7 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
   }, [overview]);
 
   return (
-    <div className={styles.shell}><main className={styles.page}>
+    <div className="rp-glass-route"><main className={styles.page}>
       <header className={styles.header}>
         <div>
           <button type="button" className={styles.back} onClick={closePanel}>← В CRM</button>

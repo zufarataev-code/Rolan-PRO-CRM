@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { LEGACY_WORKSPACE_ROLES } from "@/features/legacy-crm/api";
-import { publishLegacyProposal, type LegacyProposalSnapshot } from "@/features/legacy-crm/publish-proposal";
+import { publishLegacyProposal, updateLegacyProposalDeposit, type LegacyProposalSnapshot } from "@/features/legacy-crm/publish-proposal";
 import { ClientIdentityConflictError } from "@/features/sales/client-identity";
 import { prisma } from "@/lib/db";
 import { requireRequestSession } from "@/lib/auth/server";
@@ -25,5 +25,19 @@ export async function POST(request: NextRequest) {
     }
     const message = error instanceof Error ? error.message : "Proposal could not be published.";
     return apiError(message.includes("signed proposal") ? 409 : 400, "proposal_publish_failed", message);
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  const auth = await requireRequestSession(request, LEGACY_WORKSPACE_ROLES);
+  if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Proposal editing denied.");
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return apiError(400, "invalid_payload", "Введите сумму аванса.");
+  try {
+    return apiSuccess({ deposit: await updateLegacyProposalDeposit(auth.session, body) });
+  } catch (error) {
+    const message = error instanceof Error && error.message.match(/[А-Яа-я]/)
+      ? error.message : "Не удалось сохранить аванс.";
+    return apiError(400, "proposal_deposit_update_failed", message);
   }
 }

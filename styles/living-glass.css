@@ -1,0 +1,68 @@
+@font-face {
+  font-family: Inter;
+  src: url("/fonts/brand/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+.rp-crm,
+.rp-glass-route {
+  --lg-ground: #081916;
+  --lg-text: #eef8f3;
+  --lg-muted: #b5cdc3;
+  --lg-accent: #91e9c8;
+  --lg-action-text: #092b20;
+  --lg-input: #142f29;
+  --lg-line: rgb(174 231 209 / .26);
+  --lg-panel-color: rgb(14 44 37 / .86);
+  --lg-reflection: linear-gradient(135deg, rgb(198 255 229 / .09), transparent 55%);
+  --lg-panel: var(--lg-reflection), var(--lg-panel-color);
+  --lg-shadow: 0 16px 38px rgb(0 14 10 / .24), inset 0 1px 0 rgb(225 255 242 / .08);
+  --lg-action: linear-gradient(145deg, #cef8e9, var(--lg-accent));
+  --lg-danger: #ff9d9f;
+  --lg-warning: #ffd297;
+  --lg-info: #a8d6ff;
+  --lg-success: #92e8b8;
+  --lg-radius: .875rem;
+  --lg-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --lg-canvas:
+    linear-gradient(180deg, rgb(7 30 25 / .07), rgb(7 25 21 / .25) 42%, rgb(8 25 22 / .75) 84%, #081916),
+    linear-gradient(110deg, rgb(4 29 25 / .28), transparent 72%),
+    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+  color-scheme: dark;
+}
+
+.rp-glass-route {
+  min-height: 100dvh;
+  position: relative;
+  isolation: isolate;
+  background-color: var(--lg-ground);
+  color: var(--lg-text);
+  font-family: var(--lg-font);
+  overflow-wrap: anywhere;
+}
+
+:is(.rp-crm, .rp-glass-route)::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: var(--lg-canvas);
+  pointer-events: none;
+}
+
+.rp-glass-route :focus-visible {
+  outline: 2px solid var(--lg-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-glass-route *,
+  .rp-glass-route *::before,
+  .rp-glass-route *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}

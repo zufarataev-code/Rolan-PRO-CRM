@@ -22,19 +22,19 @@ export function CrmAiAgent({ hidden }: { hidden: boolean }) {
           data-crm-ai-launcher
           aria-label="Агент Rolan PRO"
           onClick={() => { setOpen(true); setLoaded(true); }}
-          className="fixed right-4 bottom-20 z-40 size-14 overflow-hidden rounded-full border-2 border-emerald-500 bg-white shadow-2xl transition-transform hover:scale-105 lg:bottom-6"
+          className="fixed right-4 z-40 size-14 overflow-hidden rounded-full border-2 transition-transform hover:scale-105"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/landing/rolan-mascot.webp" alt="" className="size-full object-cover" />
         </button>
       ) : null}
       {loaded ? (
-        <div data-crm-ai-panel className={open ? "fixed inset-y-0 right-0 z-50 flex w-full max-w-[26rem] flex-col border-l bg-white shadow-2xl" : "hidden"}>
+        <div data-crm-ai-panel className={open ? "fixed inset-y-0 right-0 z-50 flex w-full max-w-[26rem] flex-col border-l" : "hidden"}>
           <div className="flex h-12 shrink-0 items-center justify-between border-b px-3">
             <span className="font-semibold">Агент Rolan PRO</span>
             <button type="button" aria-label="Закрыть агента" className="text-2xl leading-none opacity-70 hover:opacity-100" onClick={() => setOpen(false)}>×</button>
           </div>
-          <WorkingFrame src="/legacy-crm#/ai" title="Агент Rolan PRO" className="flex-1" />
+          <WorkingFrame src="/legacy-crm#/ai" title="Агент Rolan PRO" className="min-h-0 flex-1 bg-transparent" />
         </div>
       ) : null}
     </>

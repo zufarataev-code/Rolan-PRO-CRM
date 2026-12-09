@@ -66,7 +66,7 @@ export function TeamDirectory({
 
   if (previewName) {
     return (
-      <div className={styles.shell}><main className={styles.page}>
+      <div className="rp-glass-route"><main className={styles.page}>
         <section className={styles.card}>
           <h1>Режим просмотра</h1>
           <p>Сейчас вы смотрите CRM глазами сотрудника: {previewName}.</p>
@@ -123,7 +123,7 @@ export function TeamDirectory({
   const inactive = members.filter((member) => !member.isActive);
 
   return (
-    <div className={styles.shell}><main className={styles.page}>
+    <div className="rp-glass-route"><main className={styles.page}>
       <header className={styles.header}>
         <div>
           <button type="button" className={styles.back} onClick={closePanel}>← В CRM</button>

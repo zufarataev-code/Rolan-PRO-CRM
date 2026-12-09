@@ -18990,7 +18990,8 @@ function orderExpectedDeposit(o) {
       fromProposal = Number(premiumPaymentDue(prop, { ...calc, total: revenue, deposit50: premiumDepositFor(o, revenue), balanceDue: Math.max(0, revenue - paid) })) || 0;
     } else fromProposal = proposalTotal > 0 ? revenue * Math.min(1, fromProposal / proposalTotal) : 0;
   }
-  const advance = fromProposal > 0 ? Math.round(fromProposal * 100) / 100 : companyDepositFor(revenue);
+  const advance = fromProposal > 0 || (calc && prop?.selections?.paymentMode === 'custom')
+    ? Math.round(fromProposal * 100) / 100 : companyDepositFor(revenue);
   return Math.min(advance, orderAmountDue(o));
 }
 // Statuses that say «the money is in» (Owner's user test, 2026-10-23: one
@@ -19077,18 +19078,19 @@ function confirmPayment(orderId) {
     return;
   }
   const flow = state._paymentModal?.orderId === orderId ? state._paymentModal : {};
+  const o = getOrder(orderId);
+  const takingDeposit = flow.kind === 'deposit' && o && orderExpectedDeposit(o) > 0;
   state._paymentModal = null;
   addOrderPayment(orderId, {
     amount,
     method: document.getElementById('pay-method')?.value,
     date: document.getElementById('pay-date')?.value,
-    note: document.getElementById('pay-note')?.value || (flow.kind === 'deposit' ? 'Аванс' : ''),
+    note: document.getElementById('pay-note')?.value || (takingDeposit ? 'Аванс' : ''),
     accountId: document.getElementById('pay-account')?.value || null,
   });
-  const o = getOrder(orderId);
   // A payment that covers the KP deposit is the deposit, whichever button
   // recorded it (Owner, 2026-10-24: $3 416 by Zelle, the project still «ждёт аванс»).
-  if (o && !o.depositReceived && (flow.kind === 'deposit' || paymentCoversDeposit(o, amount))) {
+  if (o && !o.depositReceived && (takingDeposit || paymentCoversDeposit(o, amount))) {
     markOrderDepositReceived(o, amount);
     save();
     syncServerDepositPaid(o);
@@ -19114,9 +19116,15 @@ function markOrderDepositReceived(o, amount) {
 function paymentCoversDeposit(o, amount) {
   if (!o || o.paymentTerms === 'after_completion') return false;
   const before = orderPaidTotal(o) - (Number(amount) || 0);
-  const deposit = companyDepositFor(orderRevenue(o));
-  const kp = Number(o.kpOnline?.amount) || 0;
-  return before <= 0.01 && (Number(amount) || 0) + 0.01 >= Math.min(kp > 0 ? kp : deposit, orderRevenue(o));
+  const prop = getPremiumProposalByOrder(o.id);
+  const custom = prop?.selections?.paymentMode === 'custom';
+  const online = o.kpOnline;
+  const currentOnline = !online?.proposalId || online.proposalId === prop?.canonicalProposalId;
+  const kp = currentOnline ? Number(online?.amount) || 0 : 0;
+  const deposit = custom
+    ? (currentOnline && online?.depositId ? kp : Number(prop.selections.customDeposit) || 0)
+    : (kp > 0 ? kp : companyDepositFor(orderRevenue(o)));
+  return deposit > 0 && before <= 0.01 && (Number(amount) || 0) + 0.01 >= Math.min(deposit, orderRevenue(o));
 }
 /** The client page stops asking for the deposit once the CRM has it. */
 // P0, 2026-12-06: the payment stays in the CRM journal whatever the server says; the KP
@@ -19438,6 +19446,19 @@ function orderDebt(o) {
   return Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
 }
 let wizCleanupRunning = false;
+// On the hosted CRM this is only the startup cache, not the server save.
+function cacheCrmWorkspace() {
+  const serialized = JSON.stringify(db);
+  try {
+    localStorage.setItem('rolanpro_crm', serialized);
+    return true;
+  } catch (error) {
+    if (!ROLANPRO_CLOUD) throw error;
+    console.warn('[Cloud CRM] device cache unavailable', error?.name);
+    return false;
+  }
+}
+
 function save() {
   if (db?.purchaseRequests && db?.vendors && db?.settings?.catalog) ensureAutoDraftPurchaseRequests();
   projectMonthRevenueCache = null;
@@ -19448,7 +19469,7 @@ function save() {
   }
   // Owner, 2026-10-25: salaries live in the employee; fixed costs mirror them.
   if (typeof syncTeamSalaryPlans === 'function') syncTeamSalaryPlans();
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   if (ROLANPRO_CLOUD && cloudReady) {
     cloudScheduleSave();
     setTimeout(() => projectSettleChangedServices(), 0);
@@ -20663,7 +20684,7 @@ function renderOrderCommandCenter(o, c) {
         <a href="${proposalStripeUrl}" target="_blank" class="text-blue-600 underline break-all">${proposalStripeUrl}</a>
         <div class="mt-1">${proposal?.stripe?.paid || o.stripe?.paid ? 'Оплачено' : `Ожидает оплату ${fmtMoney(proposalCalc.paymentDue)}`}</div>
       </div>` : renderOrderActionCard({ icon: '💳', title: 'Оплата через КП', sub: hasDrawings ? 'Zelle / ACH / Chase / карта после подписания' : 'Сначала внесите размеры, потом CRM соберет КП с оплатой', onclick: `openProfessionalKP('${o.id}')`, disabled: !hasDrawings, variant: hasDrawings ? 'primary' : 'soft' })}
-    ${!o.depositReceived ? renderOrderActionCard({ icon: '💰', title: 'Отметить аванс', sub: `Ожидаемый аванс ${fmtMoney(companyDepositFor(orderRevenue(o)))}`, onclick: `markDepositReceived('${o.id}')`, variant: 'warning' }) : renderOrderActionCard({ icon: '✅', title: 'Аванс получен', sub: fmtDateTime(o.depositReceivedAt), onclick: `openOrder('${o.id}')`, variant: 'success' })}
+    ${!o.depositReceived ? renderOrderActionCard({ icon: '💰', title: 'Отметить аванс', sub: `Ожидаемый аванс ${fmtMoneyCents(orderExpectedDeposit(o))}`, onclick: `markDepositReceived('${o.id}')`, variant: 'warning' }) : renderOrderActionCard({ icon: '✅', title: 'Аванс получен', sub: fmtDateTime(o.depositReceivedAt), onclick: `openOrder('${o.id}')`, variant: 'success' })}
     ${['completed','payment_received'].includes(o.status) ? renderOrderActionCard({ icon: '⭐', title: 'Запросить отзыв', sub: 'Отправить клиенту ссылку на отзыв', onclick: `askForReview('${o.id}')` }) : ''}
   `;
   return `
@@ -26305,7 +26326,7 @@ async function convertLeadOnce(leadId, options = {}) {
     if (!(await cloudPersistConfirmed())) {
       db.orders = db.orders.filter(order => order.id !== o.id);
       if (createdClient) db.clients = db.clients.filter(item => item.id !== client.id);
-      localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+      cacheCrmWorkspace();
       await claimCanonicalLead(leadId, 'release');
       fetchCanonicalLeads({ renderIfVisible: true });
       render();
@@ -33103,7 +33124,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${canSeeInternalEconomics ? renderOrderCleanMini('Рентабельность', `${(orderMarginPct(o)*100).toFixed(1)}%`) : ''}
     </div>
     <div class="order-clean-actions mt-3">
-      ${renderOrderActionCard({ icon: '💰', title: o.depositReceived ? 'Аванс получен' : 'Отметить аванс', sub: o.depositReceived ? fmtDateTime(o.depositReceivedAt) : `ожидаемый ${fmtMoney(companyDepositFor(orderRevenue(o)))}`, onclick: o.depositReceived ? `openOrder('${o.id}')` : `markDepositReceived('${o.id}')`, variant: o.depositReceived ? 'success' : 'warning' })}
+      ${renderOrderActionCard({ icon: '💰', title: o.depositReceived ? 'Аванс получен' : 'Отметить аванс', sub: o.depositReceived ? fmtDateTime(o.depositReceivedAt) : `ожидаемый ${fmtMoneyCents(orderExpectedDeposit(o))}`, onclick: o.depositReceived ? `openOrder('${o.id}')` : `markDepositReceived('${o.id}')`, variant: o.depositReceived ? 'success' : 'warning' })}
       ${renderOrderActionCard({ icon: '🧮', title: 'Расчёт проекта', sub: estimateReady ? (!hasMeasurements ? 'услуги без размеров и цена клиенту' : canSeeInternalEconomics ? 'замер, цена, расходы и маржа' : 'замер, услуги и цена клиенту') : 'сначала внесите помещения и размеры', onclick: `openProjectEstimateWorkspace('${o.id}')`, disabled: !estimateReady, variant: !estimateApproved && estimateReady ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '🧾', title: 'Счёт (Invoice)', sub: (o.invoices || []).length ? `${o.invoices[o.invoices.length - 1].number} · ${fmtMoney(o.invoices[o.invoices.length - 1].amount)}` : 'оплата по счёту: перевод, Zelle или чек', onclick: `openProjectInvoice('${o.id}')`, disabled: !projectLines(o).length })}
     </div>` : `<div class="order-clean-note">Финансы скрыты для роли ${academyEsc(u?.role || '')}. В рабочем режиме видны только клиент, адрес, замер, техлист и задача.</div>`;
@@ -40272,10 +40293,16 @@ function premiumDepositFor(order, total) {
     ? Math.min(companyDepositFor(total), Math.min(total * 0.10, 1000))
     : companyDepositFor(total);
 }
+function premiumCustomDepositLimit(order, calc) {
+  const limit = orderSiteType(order) !== 'COMMERCIAL'
+    ? Math.min(calc.balanceDue, calc.total * 0.1, 1000)
+    : calc.balanceDue;
+  return Math.max(0, Math.floor(limit * 100 + 1e-8) / 100);
+}
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
   if (mode === 'full') return calc.balanceDue;
-  if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, calc.balanceDue);
+  if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, premiumCustomDepositLimit(calc.order, calc));
   if (mode === 'financing' || mode === 'after_completion') return 0;
   return Math.min(calc.deposit50, calc.balanceDue);
 }
@@ -40795,7 +40822,7 @@ function premiumRenderPayment(prop, calc) {
 	        <div class="grid md:grid-cols-2 gap-3 mt-4">
           <div>
             <label>Custom deposit amount</label>
-            <input type="number" min="0" step="10" value="${premiumEsc(prop.selections.customDeposit || '')}" oninput="premiumSetCustomDeposit('${prop.token}',this.value)">
+            <input type="number" min="0" step="10" value="${premiumEsc(prop.selections.customDeposit ?? '')}" oninput="premiumSetCustomDeposit('${prop.token}',this.value)">
           </div>
           <div class="text-sm text-slate-400 flex items-end">Balance after deposit: <span class="ml-1" id="pp-custom-balance">${fmtMoney(calc.balanceAfterPayment)}</span></div>
         </div>
@@ -41250,6 +41277,7 @@ function serviceOfferingEnglishGuess(offering) {
   const n = name.toLowerCase();
   const known = [
     [/силикон|герметик/, 'Structural Silicone'], [/мойк|очистк|чистк/, 'Glass Cleaning'], [/снят|демонтаж|удален/, 'Existing Film Removal'],
+    [/установка блока питания/, 'Power Supply Installation'], [/блок питания мультизона/, 'Multi-Zone Power Supply'], [/блок питания/, 'Power Supply'],
     [/электр|проводк/, 'Electrical Work'], [/подключ/, 'Smart Film Zone Connection'], [/гарант/, 'Extended Warranty'],
     [/выезд|доставк/, 'Trip Charge'], [/замер/, 'Site Measurement'], [/леса|подъ[её]мник|вышк/, 'Lift / Scaffolding'],
   ].find(([re]) => re.test(n));
@@ -46220,7 +46248,7 @@ async function sendPurchaseRequest(id) {
     p.status='requested';p.responsibleId=p.responsibleId||state.currentUserId;p.sentAt=new Date().toISOString();p.sentBy=state.currentUserId;p.providerMessageId=sent?.message_id||null;p.updatedAt=p.sentAt;
     vendor.requestHistory=vendor.requestHistory||[];vendor.requestHistory.unshift({purchaseRequestId:p.id,number:p.number,at:p.sentAt,by:state.currentUserId,to:vendor.email,status:'sent'});
     if (Number.isInteger(sent?.workspace_revision)) cloudRevision=sent.workspace_revision;
-    localStorage.setItem('rolanpro_crm',JSON.stringify(db));
+    cacheCrmWorkspace();
     render();alert(`Заявка ${p.number} отправлена ${vendor.name}.`);
   } catch(error) { alert(delivered?`Письмо принято поставщиком, но CRM не сохранила статус. Повторная отправка защищена idempotency key. Обновите CRM и повторите сохранение статуса. Ошибка: ${error.message||String(error)}`:`Не удалось отправить: ${error.message||String(error)}`); }
   finally { purchaseRequestSendsInFlight.delete(id);render(); }
@@ -47744,7 +47772,7 @@ function resolveRejectedDuplicateClient(meta) {
       });
     });
     if (state.selectedClientId === added) state.selectedClientId = keep;
-    localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+    cacheCrmWorkspace();
     return 'merged';
   }
 
@@ -47758,7 +47786,7 @@ function resolveRejectedDuplicateClient(meta) {
     const before = saved(id);
     fields.forEach(field => { local(id)[field] = before[field] ?? ''; });
   });
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   return 'reverted';
 }
 
@@ -47820,7 +47848,7 @@ async function cloudPersist(options = {}) {
         if (projectCloseFinishedProjects().length + projectClaimServiceFollowUps()) snapshot = JSON.parse(JSON.stringify(db));
         cloudRevision = latestResult.data.revision;
         cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
-        localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+        cacheCrmWorkspace();
         continue;
       }
       if (!response.ok) {
@@ -47999,8 +48027,7 @@ async function cloudBoot() {
     cloudReady = true;
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
-    localStorage.setItem('rolanpro_crm', JSON.stringify(db));
-    cloudRememberDeviceView();
+    if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.
     const claimedFollowUps = projectClaimServiceFollowUps();
@@ -48095,7 +48122,7 @@ async function cloudPullRemoteChanges() {
   cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
   migrateSchema();
   projectSettleChangedServices(false);
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   renderBackground();
   cloudStatus('Обновлено с сервера', 'green');
   return true;

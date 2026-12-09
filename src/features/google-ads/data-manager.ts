@@ -149,8 +149,9 @@ async function loadLatestConsent(leadId: string | null, clientId: string | null)
   if (clientId) filters.push({ client_id: clientId });
   if (!filters.length) return null;
 
+  // A grant or withdrawal dated in the future is not yet in force, so it must not decide today's upload.
   return prisma.consentSnapshot.findFirst({
-    where: { OR: filters },
+    where: { OR: filters, effective_at: { lte: new Date() } },
     orderBy: [{ effective_at: "desc" }, { created_at: "desc" }],
     select: {
       ad_user_data: true,

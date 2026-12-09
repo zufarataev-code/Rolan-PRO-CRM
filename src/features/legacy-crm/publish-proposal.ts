@@ -1,6 +1,7 @@
 import { findAcquisitionTouchpoint } from "@/features/google-ads/attribution";
 import { Prisma } from "@prisma/client";
 
+import { customDepositLimit } from "@/features/payments/policy";
 import { prisma } from "@/lib/db";
 import { buildClientReuseWhere, buildLeadScopeWhere, getRecordManagerScope } from "@/features/sales/access";
 import { getEnv } from "@/lib/env";
@@ -22,6 +23,7 @@ type LegacyProposalLine = {
   window_id?: string;
   title_en?: string;
   description_en?: string;
+  description_ru?: string;
   quantity?: number;
   unit_label?: string;
   line_price?: number;
@@ -102,6 +104,7 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     windowId: cleanText(item.window_id, 80) || null,
     titleEn: cleanText(item.title_en, 180) || `Proposal item ${index + 1}`,
     descriptionEn: cleanText(item.description_en, 2_000) || null,
+    descriptionRu: cleanText(item.description_ru, 2_000) || null,
     quantity: Math.max(0.01, cleanMoney(item.quantity) || 1),
     unitLabel: cleanText(item.unit_label, 50) || "item",
     linePrice: cleanMoney(item.line_price),
@@ -157,6 +160,76 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     paymentMode,
     items,
   };
+}
+
+export async function updateLegacyProposalDeposit(session: SessionLike, input: { token?: unknown; amount?: unknown }) {
+  const token = cleanText(input.token, 120);
+  const amount = input.amount;
+  if (!/^pp_[a-z0-9]+$/i.test(token) || typeof amount !== "number" || !Number.isFinite(amount)
+    || amount < 0 || cleanMoney(amount) !== amount) throw new Error("Введите сумму аванса в долларах и центах.");
+  const managerId = session.roles ? getRecordManagerScope({ user: session.user, roles: session.roles }) : undefined;
+  return prisma.$transaction(async (tx) => {
+    const filter: Prisma.ProposalWhereInput = {
+      access_token: token,
+      status: "draft",
+      deal: { legacy_order_id: { not: null } },
+    };
+    const draft = await tx.proposal.findFirst({
+      where: filter,
+      select: { deal: { select: { legacy_order_id: true, assigned_manager_id: true } } },
+    });
+    if (!draft?.deal?.legacy_order_id) throw new Error("Этот черновик недоступен для редактирования. Откройте актуальное КП.");
+    const [scope] = await tx.$queryRaw<{
+      orderExists: boolean;
+      managerId: string | null;
+      testingMode: boolean | null;
+      shared: boolean;
+    }[]>`
+      SELECT assigned.project IS NOT NULL AS "orderExists",
+             assigned.project ->> 'managerId' AS "managerId",
+             payload #>> '{settings,testingMode,on}' = 'true' AS "testingMode",
+             EXISTS (
+               SELECT 1 FROM jsonb_array_elements(payload -> 'proposals') AS proposals(proposal)
+               WHERE proposal ->> 'token' = ${token} AND proposal ->> 'status' <> 'Draft'
+             ) AS "shared"
+      FROM legacy_workspaces
+      LEFT JOIN LATERAL (
+        SELECT project FROM jsonb_array_elements(payload -> 'orders') AS orders(project)
+        WHERE project ->> 'id' = ${draft.deal.legacy_order_id}
+        LIMIT 1
+      ) assigned ON true
+      WHERE workspace_id = 'primary'
+    `;
+    if (managerId && !scope?.testingMode) {
+      const responsible = scope?.orderExists ? scope.managerId : draft.deal.assigned_manager_id;
+      const managerIds = [managerId, ...(session.user.legacy_user_ids || [])];
+      if (!responsible || !managerIds.includes(responsible)) {
+        throw new Error("Менять аванс может владелец или ответственный менеджер проекта.");
+      }
+    }
+    if (scope?.shared) throw new Error("КП уже открыто или отправлено. Откройте проект заново, чтобы сохранить аванс новой версией.");
+    // Claim the draft row before reading its total or touching its deposit.
+    const claimed = await tx.proposal.updateMany({ where: filter, data: { updated_at: new Date() } });
+    if (!claimed.count) throw new Error("Этот черновик недоступен для редактирования. Откройте актуальное КП.");
+    const proposal = await tx.proposal.findUniqueOrThrow({
+      where: { access_token: token },
+      select: { proposal_id: true, selected_total_amount: true, property_type: true, deposit: { select: { status: true } } },
+    });
+    if (proposal.deposit?.status === "paid") throw new Error("Аванс по этому КП уже оплачен.");
+    const limit = customDepositLimit(Number(proposal.selected_total_amount), proposal.property_type);
+    if (amount > limit) throw new Error(`Максимальный аванс по этому КП — $${limit.toFixed(2)}.`);
+    const values = {
+      amount,
+      payment_reference: "custom",
+      legal_cap_amount: proposal.property_type === "residential" ? limit : null,
+    };
+    return tx.deposit.upsert({
+      where: { proposal_id: proposal.proposal_id },
+      update: values,
+      create: { ...values, proposal_id: proposal.proposal_id, status: "pending" },
+      select: { deposit_id: true },
+    });
+  });
 }
 
 export async function publishLegacyProposal(session: SessionLike, input: LegacyProposalSnapshot) {
@@ -280,7 +353,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
     const selectedTotal = snapshot.items.filter((item) => item.clientSelected).reduce((sum, item) => sum + item.linePrice, 0);
     const proposal = existing
       ? await tx.proposal.update({
-          where: { proposal_id: existing.proposal_id },
+          where: { proposal_id: existing.proposal_id, status: existing.status },
           data: {
             title: snapshot.title,
             status: existing.status,
@@ -320,7 +393,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
         window_id: item.windowId,
         title_ru: item.titleEn,
         title_en: item.titleEn,
-        description_ru: item.descriptionEn,
+        description_ru: item.descriptionRu || item.descriptionEn,
         description_en: item.descriptionEn,
         measurement_snapshot: item.measurementSnapshot,
         dynamic_fields: item.dynamicFields,
@@ -338,17 +411,21 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
       select: { deposit_id: true, status: true },
     });
     const legalCap = snapshot.siteType === "RESIDENTIAL" ? Math.min(total * 0.1, 1_000) : null;
-    if (snapshot.paymentDue > 0 && existingDeposit?.status !== "paid") {
+    const custom = snapshot.paymentMode === "custom";
+    const amount = custom
+      ? Math.min(snapshot.paymentDue, customDepositLimit(selectedTotal, snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential"))
+      : snapshot.paymentDue;
+    if ((amount > 0 || custom) && existingDeposit?.status !== "paid") {
       await tx.deposit.upsert({
         where: { proposal_id: proposal.proposal_id },
         update: {
-          amount: snapshot.paymentDue,
+          amount,
           legal_cap_amount: legalCap,
           payment_reference: snapshot.paymentMode,
         },
         create: {
           proposal_id: proposal.proposal_id,
-          amount: snapshot.paymentDue,
+          amount,
           status: "pending",
           legal_cap_amount: legalCap,
           payment_reference: snapshot.paymentMode,

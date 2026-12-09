@@ -1,0 +1,71 @@
+.legacy-calculator-page.rp-glass-route {
+  background: var(--lg-ground);
+  color: var(--lg-text);
+}
+
+.legacy-calculator-page .legacy-calculator-header {
+  flex-wrap: wrap;
+}
+
+.legacy-calculator-page .surface,
+.legacy-calculator-page .quick-calculator-results .card {
+  background: var(--lg-panel);
+  border: 1px solid var(--lg-line);
+  border-radius: var(--lg-radius);
+  box-shadow: var(--lg-shadow);
+}
+
+.legacy-calculator-page .quick-calculator-hero {
+  border: 1px solid var(--lg-line) !important;
+}
+
+.legacy-calculator-page :is(.detail-heading, .quick-calculator-results .card strong) {
+  color: var(--lg-text);
+}
+
+.legacy-calculator-page :is(.page-kicker, .quick-calculator-hero .page-kicker) {
+  color: var(--lg-accent);
+}
+
+.legacy-calculator-page :is(.detail-meta, .row-meta, .calculator-field > span, .calculator-field > small) {
+  color: var(--lg-muted);
+}
+
+.legacy-calculator-page .quick-calculator .calculator-field :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--lg-input);
+  border: 1px solid var(--lg-line);
+  border-radius: .625rem;
+  color: var(--lg-text);
+}
+
+.legacy-calculator-page .quick-calculator .calculator-field :is(input, select):focus {
+  border-color: var(--lg-accent);
+  box-shadow: none;
+}
+
+.legacy-calculator-page .soft-button {
+  min-height: 2.5rem;
+  border-radius: .625rem;
+  background: var(--lg-input);
+  border: 1px solid var(--lg-line);
+  color: var(--lg-text);
+}
+
+.legacy-calculator-page .soft-button:hover {
+  border-color: var(--lg-accent);
+}
+
+.legacy-calculator-page .accent-button {
+  min-height: 2.5rem;
+  border-radius: .625rem;
+  background: var(--lg-action);
+  color: var(--lg-action-text);
+}
+
+@media (max-width: 639px) {
+  .legacy-calculator-page .quick-calculator .calculator-field :is(input, select) {
+    font-size: 1rem;
+  }
+}

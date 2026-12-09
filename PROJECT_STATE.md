@@ -10,9 +10,30 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Кнопка «←» в карточке проекта тоже по названию раздела: монтажник «← Работы» (было «Мои задачи» — теперь это другой раздел), замерщик «← Замеры». Так же кнопка «← Работы» в рабочем экране монтажника (`renderInstallerTechnicalWorkspace`, замечание Codex) и «📐 Замеры» на экране «Нет доступа к этому заказу» у замерщика.
 - Проверка: `nav-names.test.ts` (новый), обновлены `mobile-parity.test.ts`, `surveyor-mobile-v4.test.ts`; `npx tsc --noEmit` чисто; `npm test` 1534/1534. На живой CRM не проверено.
 
+## 2026-12-09 — Living Glass для рабочей CRM
+
+- Ветка `codex/living-glass-crm`, [черновик PR #702](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/702). Обновлены оболочка, главная, проекты, лиды и календарь. Общий стиль применяется к адресам рабочих разделов во встроенной CRM, включая КП, заказы, производство в карточке проекта, финансы, аналитику, маркетинговые настройки, AI, сообщения и уведомления. Отдельные страницы почты, команды, банка и центра управления подключены к той же теме. Праздничная версия логотипа следует календарю Калифорнии.
+- На изолированной базе прошли 1 797 тестов, TypeScript, production build и 25 HTTP E2E. Проверены авторизованные страницы на 390, 834 и 1440 px. По скриншотам уточнены сетка воронки для iPad и прозрачность canvas вложенных разделов. Ветка в `main` не влита и на рабочий сервер не выкладывалась.
+- Утверждённые изображения из исходного чата отсутствуют. Для проверки ветки используется существующая фотография `public/landing/hero-window-film.jpg`. После получения оригиналов нужно сверить компоновку и фон, затем повторить проверку после штатного деплоя из `main` с авторизованной сессией.
+- Для следующей задачи воспроизведён сбой открытия сообщений при переполненном локальном хранилище в изолированном тесте. Требуется подтвердить причину на рабочей CRM. Изменения авторизации и исправление сбоя в этот PR не входят.
 
 
 
+
+
+## 2026-12-09 — Редактирование аванса и английская версия КП
+
+- Ветка `codex/proposal-deposit-and-english`, PR #701. В КП на шаге «Как увидит» владелец или ответственный менеджер вводит сумму аванса в долларах, включая $0. В черновике меняется только аванс. Для уже отправленного предложения CRM готовит новую ссылку, которую менеджер отправляет отдельно. Подписанные предложения заблокированы.
+- Английское КП и его печатная версия переводят стандартные названия услуг Smart Film, используют сохранённый английский текст и показывают английскую подпись, если у позиции есть только русское описание. Добавлены проверки редактирования аванса и обеих языковых версий на сохранённых данных.
+- Публикация через стандартный CI и деплой из `main`. После деплоя проверить поле аванса на живом неоплаченном черновике при очередном обычном использовании.
+
+## 2026-12-08 — Google Ads consented outcomes for website leads
+
+[PR #700](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/700), branch `codex/consented-offline-leads`, adds Google-only reconciliation for a recent proposal or paid sale tied to one canonical lead with usable contact and effective advertising-data consent. It preserves the existing stage and deduplication rules. Verify the exact production revision and use the next genuine eligible outcome to check Google’s match diagnostics. Customer records and the account-level diagnostic counts are kept outside Git. The final candidate passed all 129 Google Ads unit tests, TypeScript and a production build locally. The repository runs full Linux CI and clean-database end-to-end tests on the PR and main.
+
+- Production eligibility was checked read-only. The new path still requires a genuine shared proposal or paid acceptance before it can be verified through Google’s match diagnostics.
+- WordPress production [MR !2](https://gitlab.taila64eb.ts.net/rolanpro/rolan-pro-production/-/merge_requests/2) includes the deployment and rollback receipt for Gmail alias normalization. The live site served GTM version 11 with the consent-gated Google Ads user-provided data tag on successful leads.
+- Verified the existing CallRail account connection, enhanced-conversion setting and call-duration filter separately. No synthetic conversion was sent.
 
 ## 2026-12-08 — Новый лид: автоответ клиенту и задача менеджеру (Claude)
 

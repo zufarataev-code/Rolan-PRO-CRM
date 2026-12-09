@@ -29,6 +29,7 @@ function paymentContext(order: Row, revenue = 800) {
     console,
     getOrder: (id: string) => db.orders.find((o: Row) => o.id === id),
     getClient: () => ({ name: 'Иван' }),
+    getPremiumProposalByOrder: () => null,
     orderRevenue: () => revenue,
     uid: () => Math.random().toString(36).slice(2),
     save: () => calls.push('save'),
