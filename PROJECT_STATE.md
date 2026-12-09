@@ -16,6 +16,14 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Автоответ новому лиду (PR 693 слит, `main` подтянут в эту ветку): в письмо-автоответ над подписью «Rolan PRO Window Film» встаёт строка «🎄 Happy Holidays from Rolan PRO!» (`withHolidayLine` в `lead-first-touch-core.ts`; свой текст без подписи — строка в конце). SMS-автоответ без эмодзи: иначе UCS-2 и дороже. Тот же выключатель «Праздничное оформление».
 - Проверка: `npm test` pass, `tsc --noEmit` ok, `next build` ok. На живой CRM не проверено.
 
+## 2026-12-08 — Google Ads consented outcomes for website leads
+
+[PR #700](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/700), branch `codex/consented-offline-leads`, adds Google-only reconciliation for a recent proposal or paid sale tied to one canonical lead with usable contact and effective advertising-data consent. It preserves the existing stage and deduplication rules. Verify the exact production revision and use the next genuine eligible outcome to check Google’s match diagnostics. Customer records and the account-level diagnostic counts are kept outside Git. The final candidate passed all 129 Google Ads unit tests, TypeScript and a production build locally. The repository runs full Linux CI and clean-database end-to-end tests on the PR and main.
+
+- Production eligibility was checked read-only. The new path still requires a genuine shared proposal or paid acceptance before it can be verified through Google’s match diagnostics.
+- WordPress production [MR !2](https://gitlab.taila64eb.ts.net/rolanpro/rolan-pro-production/-/merge_requests/2) includes the deployment and rollback receipt for Gmail alias normalization. The live site served GTM version 11 with the consent-gated Google Ads user-provided data tag on successful leads.
+- Verified the existing CallRail account connection, enhanced-conversion setting and call-duration filter separately. No synthetic conversion was sent.
+
 ## 2026-12-08 — Новый лид: автоответ клиенту и задача менеджеру (Claude)
 
 - Owner, 2026-12-08 (голосом): «Лид прошёл — ответ „спасибо, что написали, мы завтра с вами свяжемся“ и послать задачу менеджеру, это автоматически должно быть»; «Лид на почте».

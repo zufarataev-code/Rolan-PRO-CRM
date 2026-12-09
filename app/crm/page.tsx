@@ -94,8 +94,8 @@ export default function CrmOverviewPage() {
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
-        <div className="grid gap-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rp-glass-dashboard grid gap-4">
+          <div className="rp-glass-kpis grid grid-cols-2 gap-3 xl:grid-cols-4">
             <RingCard pct={data.paidPct} title={money(data.activePaid)} sub={`оплачено из ${money(data.activeRevenue)} в работе`} />
             <RingCard pct={data.reachedPct} title={`${data.reachedCount} из ${data.activeCount}`} sub="проектов дошли до монтажа" color="var(--info)" />
             <RingCard pct={data.linePct} title={`${data.lineDone} из ${data.lineTotal}`} sub="услуг выполнено в активных проектах" color="var(--warning)" />
