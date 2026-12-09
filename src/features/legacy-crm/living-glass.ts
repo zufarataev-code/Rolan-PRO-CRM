@@ -139,6 +139,11 @@ ${EMBEDDED} .topbar-actions > select {
   ${EMBEDDED} .app-topbar {
     grid-template-columns: minmax(0, 1fr) auto;
   }
+
+  ${EMBEDDED} .topbar-title h1 {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 ${SHELL} .mobile-fab {
@@ -173,6 +178,28 @@ ${UI} :is(
   background: var(--lg-input);
   border-color: var(--lg-line);
   color: var(--text);
+}
+
+${UI} .project-command-contact {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--lg-input);
+  border-color: var(--lg-line);
+  color: var(--text);
+}
+
+${UI} a.project-command-contact[href^="mailto:"] {
+  display: inline-block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+${UI} .project-command-contact.wa {
+  color: var(--lg-accent);
+}
+
+${UI} .project-command-contact:is(.edit, .muted) {
+  color: var(--lg-muted);
 }
 
 ${UI} :is(.card, .kanban-card, .pulse-metric, .orders-kpi-card) {
