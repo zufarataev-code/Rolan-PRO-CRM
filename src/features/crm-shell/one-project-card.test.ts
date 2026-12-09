@@ -59,10 +59,13 @@ function frame(parentPath: string) {
   return { posted, hash };
 }
 
+// The script runs in its own vm realm; its objects are compared by value, not by prototype.
+const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
+
 test("a project opened inside the working CRM moves the address to its card; leaving the card goes to the list", () => {
   const fromClients = frame("/crm/section/clients");
   fromClients.hash("#/order/o77");
-  assert.deepEqual(fromClients.posted, [{ data: { type: "rp-crm-navigate", href: "/crm/projects/o77" }, origin: "https://crm.test" }]);
+  assert.deepEqual(plain(fromClients.posted), [{ data: { type: "rp-crm-navigate", href: "/crm/projects/o77" }, origin: "https://crm.test" }]);
 
   const card = frame("/crm/projects/o77");
   card.hash("#/order/o77");
@@ -72,7 +75,7 @@ test("a project opened inside the working CRM moves the address to its card; lea
   card.hash("#/section/leads");
   assert.equal(card.posted.length, 0, "the frame itself switching sections is not a move");
   card.hash("");
-  assert.deepEqual(card.posted.map((item) => item.data), [{ type: "rp-crm-navigate", href: "/crm/projects" }], "«← Проекты» returns to the list");
+  assert.deepEqual(plain(card.posted.map((item) => item.data)), [{ type: "rp-crm-navigate", href: "/crm/projects" }], "«← Проекты» returns to the list");
 });
 
 test("the card shows no second search and no second «+ Проект» above it", () => {
