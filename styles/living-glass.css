@@ -29,7 +29,7 @@
   --lg-canvas:
     linear-gradient(180deg, rgb(7 30 25 / .23), rgb(7 25 21 / .68) 57%, #081916),
     linear-gradient(110deg, rgb(4 29 25 / .8), rgb(8 52 43 / .24)),
-    url("/landing/hero-window-film.jpg") center 28% / cover no-repeat;
+    url("/brand/crm-coastal-glass.webp") center 28% / cover no-repeat;
   color-scheme: dark;
 }
 
