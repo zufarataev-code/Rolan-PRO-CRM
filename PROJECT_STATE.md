@@ -2,6 +2,120 @@
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-09 — Номера проектов больше не повторяются (Claude)
+
+- Живая CRM 9 дек: два разных проекта (Luc Maranto и Emily Kopp) получили один номер R-261209-448, у Eva Sobesky два проекта с R-261203-414. Причина: номер был «количество проектов + 1», после удалённого или слитого проекта он повторялся; одна ветка создания вообще не считала архив.
+- `projectNumberSequence()` в `private/legacy/rolanpro-crm-cloud.html` теперь берёт наибольший номер среди рабочих и архивных проектов + 1 (не меньше прежнего), и все три места создания проекта берут номер из него.
+- Тест: `src/features/legacy-crm/project-archive.test.ts` («a new project number follows the highest one in use, never repeats»).
+- Уже выданные повторные номера и пустые дубли в базе этим не меняются.
+
+## 2026-12-09 — Одна CRM: агент и «Удалить в архив» без второй копии, сервер быстрее (Claude)
+
+- Owner, 2026-12-09: «Сливай и делай дальше». PR 706 (одна карточка проекта) влит. Этот шаг ничего не удаляет из данных и не трогает мёртвые экраны /manager и /owner. Branch `claude/project-thread-t94w20`.
+- Агент Rolan PRO: маскот на экранах нового интерфейса больше не грузит вторую копию старой CRM в боковую панель. Он ведёт на свой адрес `/crm/agent`, где оболочка (`crmAgentFrame`) показывает агента той же одной рабочей CRM. При уходе в раздел агент в рамке закрывается (`embed-frame.ts`). Если агент сам открывает задачи или заказ, показывается этот экран, а не пустая страница.
+- «Удалить в архив» в списке проектов: окно архива открывается поверх карточки самого проекта в одной рабочей CRM (`/crm/projects/<id>`), а не в третьей копии CRM в боковой панели. После архивации карточка возвращает к списку.
+- Сервер: ответ движка (`runCrmEngine`) хранится 15 секунд, до 50 ответов. Ключ — хеш данных, сотрудника, вопроса и часового пояса. Изменение данных или другой сотрудник дают новый расчёт. Раньше каждый запрос заново загружал весь скрипт старой CRM (около 4 МБ).
+- Тесты: `src/features/crm-shell/one-crm.test.ts`, новый тест кэша в `engine.test.ts`, обновлены `ai-agent`, `one-project-card`, `project-tags`, e2e `crm-shell.browser.ts`. Локально прогнаны затронутые unit-тесты без полной установки зависимостей; typecheck, build и e2e — в CI на PR.
+- Дальше по плану: мёртвые экраны (только с «да» владельца), затем одна база по таблицам, ключи сервисов на сервер, один вход.
+
+## 2026-12-09 — Одна карточка проекта, без «карточки в карточке» (Claude)
+
+- Owner, 2026-12-08: «карточка в карточке — недопустимо»; «в карточке клиента нажимаю „КП“ — открывается другая карточка клиента, где снова выбор КП». Требует одну CRM. Branch `claude/project-thread-t94w20`.
+- `/crm/projects/<id>` больше не рисует свою копию проекта (кольца, линия этапов, «следующий шаг») с рабочей карточкой в боковой панели поверх. Оболочка (`shell.tsx`, `crmProjectFrame`) показывает по этому адресу саму рабочую карточку проекта в той же одной рабочей CRM, что уже запущена за кадром: открывается сразу, без второй загрузки старой CRM. Каждый этап, включая «КП», открывает своё окно прямо в карточке.
+- Над карточкой во встроенном режиме скрыты второй поиск и второй «+ Проект» (`embed-frame.ts`, только для `data-view="orderDetails"`).
+- Один проект — один адрес: проект, открытый внутри рабочей CRM (из клиента, календаря, лида), переводит адрес на `/crm/projects/<id>`; «← Проекты» в карточке возвращает к списку. Сообщение `rp-crm-navigate`, оболочка принимает только адрес внутри `/crm` (`crmNavigateTarget`).
+- «Создать проект» из лида: больше не открывает вторую старую CRM в боковой панели — конверсия идёт в той же одной рабочей CRM (раздел лидов), новый проект открывается по своему адресу.
+- Переход оболочки между разделами меняет адрес внутри рамки заменой, а не новой записью истории (`working-frame.tsx`).
+- Тесты: `src/features/crm-shell/one-project-card.test.ts`, обновлены `stage-line-opens`, `plain-project-edit`, e2e `crm-shell.browser.ts`. Локально зависимости не ставились — проверка в CI на PR. Живая CRM не проверена.
+- Дальше по задаче: обзор, где старая CRM пишет мимо PostgreSQL и что грузится при старте; план свести всё в одну CRM.
+
+## 2026-12-02 — Одинаковые названия разделов в боковом и нижнем меню (Claude)
+
+- Аудит 2026-11-17: на телефоне нижнее меню называло разделы по-своему («Обзор» вместо «Пульс бизнеса», «Продажи» вместо «Проекты»; у замерщика сбоку «Главная», снизу «Сегодня»; «Мои замеры»/«Замеры», «Мои задачи»/«Работы» для одного экрана).
+- Branch `claude/project-thread-npw261`, based on `origin/main` `64552c5` (после #617).
+- `renderAppShell()` (`private/legacy/rolanpro-crm-cloud.html`): нижнее меню больше не хранит своих названий — `mobileNavShortcuts` перечисляет разделы и берёт подпись из бокового меню той же роли. Замерщик: «Сегодня», «Замеры», «Календарь», «Мои задачи». Монтажник: «Сегодня», «Работы», «Рабочий день», «Календарь», «Мои задачи». Владелец и менеджер: «Пульс бизнеса», «Проекты», «Задачи». Дизайн, иконки и порядок не менялись.
+- Кнопка «←» в карточке проекта тоже по названию раздела: монтажник «← Работы» (было «Мои задачи» — теперь это другой раздел), замерщик «← Замеры». Так же кнопка «← Работы» в рабочем экране монтажника (`renderInstallerTechnicalWorkspace`, замечание Codex) и «📐 Замеры» на экране «Нет доступа к этому заказу» у замерщика.
+- Проверка: `nav-names.test.ts` (новый), обновлены `mobile-parity.test.ts`, `surveyor-mobile-v4.test.ts`; `npx tsc --noEmit` чисто; `npm test` 1534/1534. На живой CRM не проверено.
+
+## 2026-12-09 — Living Glass для рабочей CRM
+
+- Ветка `codex/living-glass-crm`, [черновик PR #702](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/702). Обновлены оболочка, главная, проекты, лиды и календарь. Общий стиль применяется к адресам рабочих разделов во встроенной CRM, включая КП, заказы, производство в карточке проекта, финансы, аналитику, маркетинговые настройки, AI, сообщения и уведомления. Отдельные страницы почты, команды, банка и центра управления подключены к той же теме. Праздничная версия логотипа следует календарю Калифорнии.
+- На изолированной базе прошли 1 797 тестов, TypeScript, production build и 25 HTTP E2E. Проверены авторизованные страницы на 390, 834 и 1440 px. По скриншотам уточнены сетка воронки для iPad и прозрачность canvas вложенных разделов. Ветка в `main` не влита и на рабочий сервер не выкладывалась.
+- Утверждённые изображения из исходного чата отсутствуют. Для проверки ветки используется существующая фотография `public/landing/hero-window-film.jpg`. После получения оригиналов нужно сверить компоновку и фон, затем повторить проверку после штатного деплоя из `main` с авторизованной сессией.
+- Для следующей задачи воспроизведён сбой открытия сообщений при переполненном локальном хранилище в изолированном тесте. Требуется подтвердить причину на рабочей CRM. Изменения авторизации и исправление сбоя в этот PR не входят.
+
+
+
+
+
+## 2026-12-09 — Редактирование аванса и английская версия КП
+
+- Ветка `codex/proposal-deposit-and-english`, PR #701. В КП на шаге «Как увидит» владелец или ответственный менеджер вводит сумму аванса в долларах, включая $0. В черновике меняется только аванс. Для уже отправленного предложения CRM готовит новую ссылку, которую менеджер отправляет отдельно. Подписанные предложения заблокированы.
+- Английское КП и его печатная версия переводят стандартные названия услуг Smart Film, используют сохранённый английский текст и показывают английскую подпись, если у позиции есть только русское описание. Добавлены проверки редактирования аванса и обеих языковых версий на сохранённых данных.
+- Публикация через стандартный CI и деплой из `main`. После деплоя проверить поле аванса на живом неоплаченном черновике при очередном обычном использовании.
+
+## 2026-12-08 — Google Ads consented outcomes for website leads
+
+[PR #700](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/700), branch `codex/consented-offline-leads`, adds Google-only reconciliation for a recent proposal or paid sale tied to one canonical lead with usable contact and effective advertising-data consent. It preserves the existing stage and deduplication rules. Verify the exact production revision and use the next genuine eligible outcome to check Google’s match diagnostics. Customer records and the account-level diagnostic counts are kept outside Git. The final candidate passed all 129 Google Ads unit tests, TypeScript and a production build locally. The repository runs full Linux CI and clean-database end-to-end tests on the PR and main.
+
+- Production eligibility was checked read-only. The new path still requires a genuine shared proposal or paid acceptance before it can be verified through Google’s match diagnostics.
+- WordPress production [MR !2](https://gitlab.taila64eb.ts.net/rolanpro/rolan-pro-production/-/merge_requests/2) includes the deployment and rollback receipt for Gmail alias normalization. The live site served GTM version 11 with the consent-gated Google Ads user-provided data tag on successful leads.
+- Verified the existing CallRail account connection, enhanced-conversion setting and call-duration filter separately. No synthetic conversion was sent.
+
+## 2026-12-08 — Новый лид: автоответ клиенту и задача менеджеру (Claude)
+
+- Owner, 2026-12-08 (голосом): «Лид прошёл — ответ „спасибо, что написали, мы завтра с вами свяжемся“ и послать задачу менеджеру, это автоматически должно быть»; «Лид на почте».
+- Branch `claude/project-thread-3ku436`, based on `origin/main` `a5aba7f`.
+- `sendLeadFirstTouch` теперь для каждого нового лида (сайт rolan-pro.com, форма CRM `/api/public/site-leads`, форма Facebook; Messenger — как раньше): письмо клиенту с подключённой почты компании (если есть email), SMS через Twilio (только при согласии на SMS; внешняя форма сайта согласия не собирает — там только письмо), и задача «Связаться с новым лидом» в `db.tasks` (в рабочее время — через 15 минут, иначе 8:00 следующего рабочего утра; задачу видят все активные менеджеры, ответственный — выбранный, иначе первый менеджер, иначе владелец). Каждый шаг один раз на лид (ActivityLog).
+- Тексты и выключатели — `db.settings.leadAutoReply`, карточка «📩 Ответ новому лиду и задача менеджеру» в Настройки → Автосвязь с клиентами; пустое поле = стандартный текст; `{name}`, `{when}` (shortly / this morning / tomorrow / on Monday), `{phone}` (по умолчанию (424) 325-0512 — так сказал владелец 2026-12-08; этот же номер теперь в КП, SMS с КП, лендинге и форме; страницы privacy, terms и sms-consent пока с 622-1735 — они привязаны к регистрации SMS в Twilio). GET `/api/v1/settings/lead-auto-reply` (только владелец): тексты, пример, с какой почты и номера уходит.
+- Не сделано: звонки CallRail и WhatsApp-бот — без автоответа.
+- Проверка: `npm test` 1786 pass, `tsc --noEmit` чисто, `next build` ок. Живая CRM не проверена.
+
+## 2026-12-07 — Шлюз ИИ: команда, задачи и постановка задачи сотруднику (Claude)
+
+- Owner, 2026-12-07 16:31: «настрой шлюз нашего агента CRM, чтобы ты и GPT могли ими управлять».
+- Branch `claude/gateway-tasks-20261207`, based on `origin/main` `00c9038`.
+- Понято так: Claude и ChatGPT через шлюз управляют работой команды задачами. Новые инструменты: `list_crm_team` (чтение), `list_crm_tasks` (чтение: открытые/просроченные/выполненные), `add_crm_task` (запись, только при «Разрешить запись»): задача в `db.tasks` рабочего пространства с проверкой `revision`, с пометкой «Поставил Claude/ChatGPT через шлюз CRM»; та же задача тому же человеку на то же время не дублируется; ключ одного менеджера ставит задачи только себе. Закрывать, менять и удалять задачи шлюз не умеет.
+- Встроенный агент CRM (панель с маскотом) — это чат в браузере, внешнего входа у него нет; шлюз даёт внешним ассистентам те же данные и постановку задач напрямую.
+- Проверка: operations-agent + mcp — 33 pass; типы — CI.
+## 2026-12-07 — Без дублей: один колокольчик, в меню нет «Прежний интерфейс» и кнопки пушей (Claude)
+
+- Owner, 2026-12-07 16:14: «ты всё дублируешь… в настройках их теперь два [колокольчика]… зачем „Прежний интерфейс“, „Проверить пуш“ — эти иконки на CRM для чего, если они не имеют отношения к CRM как к функционалу… у нас две CRM живут, они наложены друг на друга, и это тормозит работу».
+- Branch `claude/no-duplicates-20261207`, based on `origin/main` `2f48945`.
+- Причина дубля: PR 686 поставил 🔔 и 💬 в рамку `/crm` на всех экранах, а разделы, которые ещё показываются рабочей CRM внутри рамки (Настройки и др.), рисовали свои 🔔 и 💬 в верхней полосе.
+- Исправление: `EMBED_FRAME_CSS` прячет 🔔 и 💬 рабочей CRM, когда она показана внутри `/crm` (открытая напрямую — без изменений). Из меню `/crm` (компьютер и телефон) убраны «Прежний интерфейс» и кнопка пушей; пуши на телефон включаются на экране «Уведомления» (карточка `renderPushCard`), прежний вид по-прежнему открывается адресом `/legacy-crm?classic=1`. Файл `push-toggle.tsx` оставлен, но больше нигде не используется.
+- НЕ решено (главная претензия владельца): в `/crm` по-прежнему живут две CRM — новая рамка и рабочая CRM во фрейме для неперерисованных разделов. Это отдельная большая работа: перерисовать оставшиеся разделы и убрать фрейм.
+- Проверка: single-entry, crm-shell, embed-frame — pass. e2e `crm-shell.browser.ts` обновлён (кнопки «Прежний интерфейс» быть не должно) — прогон на CI.
+## 2026-12-07 — Шлюз ИИ: текст и разбор звонка Zadarma (Claude)
+
+- Owner, 2026-12-07 15:25: «подключи Zadarma, чтобы агент мог слушать записи… давай это сделаем».
+- Branch `claude/gateway-call-review-20261207`, based on `origin/main` `e58cec6`.
+- Ассистент не слышит аудио — он читает расшифровку. Два инструмента шлюза: `get_call_review` (чтение: текст звонка и разбор, если уже сделаны) и `transcribe_call` (запись: расшифровать запись и сделать разбор через тот же `analyzeZadarmaCall`, что кнопка «Разобрать звонок»; тратит баланс OpenAI/Anthropic сервера один раз на звонок; виден только при «Разрешить запись» у ключа). Оба закрыты для ключа одного менеджера.
+- Проверка: operations-agent + mcp — 29 pass. Типы проверяет CI (локально нет Prisma client).
+
+## 2026-12-07 — Главная: вместо зелёной полосы — «С кого получить деньги» (Claude)
+
+- Owner, 2026-12-07 (звонок): «что за зелёная чёрточка на главном экране, большая на пол-экрана… замени её на что-нибудь полезное».
+- Branch `claude/home-money-20261207`, based on `origin/main` `e58cec6`.
+- Причина: блок «Оплаченные проекты за месяц» рисовал столбики по неделям с оплатой; при одной оплате за месяц это один столбик во всю ширину карточки.
+- Исправление: `/crm` → карточка «Деньги за месяц» сохраняет сумму месяца, а вместо графика — список «С кого получить деньги»: согласованные проекты (КП принято … акт подписан) с неоплаченным остатком, сначала те, где монтаж уже сделан, затем по размеру долга; до 6 строк, каждая открывает проект. Данные — `owed`, `owedTotal`, `owedCount` в `crmShellOverview`.
+- Проверка: crm-shell тесты — 38 pass. Живая CRM не проверена.
+## 2026-12-07 — Шлюз ИИ читает сервисы компании: статусы, звонки, сообщения, банк (Claude)
+
+- Owner, 2026-12-07 (звонок): «ко всем сервисам, которые мы привлекаем в работе проекта, у тебя должен быть доступ — OpenAI, ключи, Twilio, карты BMO, Chase… я ехал в машине, а ты не могла получить доступ к Zadarma». Пароли и паспорта в CRM не храним (сказано владельцу): ключи остаются на сервере, ассистент читает данные через шлюз.
+- Branch `claude/gateway-services-20261207`, based on `origin/main` `a9a886b`. По слову владельца — без Codex-сборщика, напрямую.
+- Новые read-действия Operations Agent и инструменты MCP: `list_services` (снимок «Центра управления»), `list_calls` (Zadarma), `list_client_messages` (Twilio SMS/WhatsApp), `bank_summary` (Plaid: счета и операции). Код — `src/lib/operations-agent/services-read.ts`. Только чтение; ключ с `cold_scope` (один менеджер) получает `forbidden`.
+- Чтобы шлюз заработал у Claude, владелец один раз нажимает «Подключить» в «Настройки → Интеграции → Шлюз для Claude и ChatGPT» и добавляет адрес как свой коннектор в claude.ai (docs/CLAUDE_MCP_CONNECTOR.md). На 7 дек это не сделано — поэтому доступа с телефона не было.
+- Проверка: operations-agent + mcp тесты — 28 pass. Локально `tsc` эти файлы не проверяет (Prisma client не генерируется без engine) — типы проверяет CI.
+
+## 2026-12-07 — Колокольчик и сообщения клиентов на всех экранах /crm (Claude)
+
+- Owner, 2026-12-07 (звонок): «ты сделала пуш-уведомления, но когда рабочие сидят с компьютера, ты убрала колокольчик и сообщения сверху. Как они должны читать сообщения? Где?»
+- Branch `claude/bell-messages-20261207`, based on `origin/main` `a9a886b`.
+- **Причина:** не пуши. После единого входа (#663) офис работает в `/crm`, а 🔔 и 💬 были только в верхней полосе рабочей CRM, которую перерисованные экраны (Главная, Проекты, Лиды, Календарь…) не показывают. В оболочке `/crm` остался только выключатель пушей.
+- Исправление: `UnreadBell` (`src/features/crm-shell/unread-bell.tsx`) — 💬 «Сообщения клиентов» и 🔔 «Уведомления» со счётчиками непрочитанного: на компьютере в шапке бокового меню рядом с логотипом, на телефоне в верхней полосе. Счётчики читаются из рабочей CRM, открытой за экранами (`crmUnreadCounts()`, раз в 4 с). Нажатие открывает `/crm/section/inbox` (`#/inbox` → окно входящих SMS/WhatsApp) и `/crm/section/notifications` (`#/notifications` → список уведомлений, отмечает прочитанным — как прежний колокольчик).
+- Проверка: `unread-bell.test.ts` (2 новых); legacy-crm + crm-shell — 1195 pass, 1 fail тот же, что на `main` в этой среде (`film-variants`, Prisma engine). Живая CRM и `next build` локально не проверены.
+
 ## 2026-12-07 — Вход с планшета открывал вторую CRM внутри первой (Claude)
 
 - Owner, 2026-12-07 (голосом): «с планшета при каждом входе в личный кабинет в CRM он дублировал окна». Его скриншоты от 6 декабря в загрузки проекта не попали (там только PDF-прайс), поэтому причина найдена по коду.
@@ -2931,3 +3045,12 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - New Privacy services link only Privacy catalog films; Decorative services no longer receive Privacy films. A saved Decorative-to-Privacy link from the temporary four-direction period remains valid only unchanged so ordinary workspace writes do not break old projects.
 - Historical payroll follows each imported service date for per-sq-ft specialists, while a fixed-per-job installer receives exactly one project accrual on the last completed service date. Packaged services are materialized with the parent's date and crew before closure.
 - Final local verification after review hardening: full suite 1056/1056, `pnpm typecheck`, production build with 134 routes and `git diff --check` pass. A new historical import can be created only as an unpaid draft; neither the initial workspace write nor a later manager save can forge client payment, employee payout, closure or server-owned warehouse cost. A manager can create and edit only a historical draft assigned to one of their authenticated CRM identities; unchanged rows assigned to colleagues still round-trip safely. Once an import is closed, its protected markers cannot be changed to reopen or hide it, its financial/service/production facts are immutable to managers, and only the owner has an explicit correction path; ordinary projects cannot be relabelled as imports. Draft imports are excluded from every installer and surveyor task, route, analytics and payroll screen, as well as manager workbenches, the calendar scheduler and agent insights. All historical imports, including completed records, are excluded from automatic customer follow-up SMS and email. Historical services priced by piece, zone, custom unit or fixed sum share the same service/date/crew/supply editor as film rows, and their supply cost enters project economics. Repeated packaged services keep separate components; changing the parent service removes the old package component before adding the new package. Every included job has its own real unit quantity (for example lin ft of silicone is never copied from sqft of film), while its date and crew follow the exact parent service. The minimum and road for every actual historical visit now accrue in that visit's payroll period instead of being moved to the project's latest service; long services retain every day instead of truncating after fourteen visits. A surveyor's fixed-per-job payroll uses the explicitly recorded historical survey date instead of the first installation date. Depleted-roll cost evidence is available only to historical imports and can no longer give current unpriced stock a false margin. Privacy Proposal lines use their specific English direction name. Old Decorative → Privacy directory links remain removable for compatibility, but cannot become a default or new project selection; only the exact material already saved on an old project remains readable. The Owner explicitly authorized publication; PR/CI review and protected production deployment remain the release gates.
+
+## 2026-12-07 handoff — AI gateway: MCP connector for Claude and ChatGPT, cold-call base (Claude)
+
+- Branch `claude/project-thread-4h7gxe` from `origin/main` `32ea9f5`; issue #680 (Codex could not run: OpenAI API out of credits; Owner: «возьми на себя полностью»).
+- `/api/mcp/<key>` (stateless MCP, JSON-RPC): tools `find_crm_projects`, `find_crm_clients`, `find_lead_or_deal`, `list_cold_prospects`, and `add_cold_prospects` only for a key with writes allowed. Keys: `claude` / `chatgpt` integration keys with new column `allow_writes` (migration `20261207200000_integration_key_allow_writes`), owner panel «🧠 Шлюз для Claude и ChatGPT» in Settings → Integrations, PATCH to toggle writes.
+- `upsert_cold_prospects` (new Operations Agent write) = server port of browser `coldImportRows` (`src/features/legacy-crm/cold-import.ts`), parity test against the HTML function; revision-checked workspace write with retry.
+- Receipts now record `source: claude|chatgpt` from the initiator.
+- Not in this PR: mascot tools with «Да» confirmation (next PR); Prisma-table Operations Agent actions are not exposed to the connector.
+- Deploy only after the Owner's «сливай»; then the Owner creates the connector address in the CRM and pastes it into Claude/ChatGPT.

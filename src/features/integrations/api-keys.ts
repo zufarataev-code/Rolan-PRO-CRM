@@ -10,8 +10,16 @@ import { prisma } from "@/lib/db";
 export const INTEGRATION_KEY_PREFIX = "rpk_";
 // Owner, 2026-11-22 21:55: «дай API ключ нашей CRM для бота-ассистента… полный доступ».
 // The assistant key acts as the owner who issued it, on every /api/v1 route.
-export const INTEGRATIONS = ["google_ads", "assistant"] as const;
+// Owner, 2026-12-07: «чтобы тебе CRM была доступна… и талисман… GPT». One key per AI
+// connector of the CRM gateway (/api/mcp); each reads, and writes only when the owner allows.
+export const INTEGRATIONS = ["google_ads", "assistant", "claude", "chatgpt"] as const;
 export type IntegrationName = (typeof INTEGRATIONS)[number];
+export const AI_GATEWAY_INTEGRATIONS = ["claude", "chatgpt"] as const;
+export type AiGatewayIntegration = (typeof AI_GATEWAY_INTEGRATIONS)[number];
+
+export function isAiGatewayIntegration(value: unknown): value is AiGatewayIntegration {
+  return typeof value === "string" && (AI_GATEWAY_INTEGRATIONS as readonly string[]).includes(value);
+}
 
 export function isIntegrationName(value: unknown): value is IntegrationName {
   return typeof value === "string" && (INTEGRATIONS as readonly string[]).includes(value);
@@ -32,17 +40,28 @@ export function integrationKeyFromHeaders(headers: Headers) {
   return headers.get("x-api-key")?.trim() ?? "";
 }
 
-export async function createIntegrationKey(integration: IntegrationName, actorUserId: string | null) {
+export async function createIntegrationKey(
+  integration: IntegrationName,
+  actorUserId: string | null,
+  options: { allowWrites?: boolean } = {},
+) {
   const key = generateIntegrationKey();
+  const allowWrites = isAiGatewayIntegration(integration) && options.allowWrites === true;
   const now = new Date();
   // A new key replaces the old one: the old script stops working at once.
   await prisma.$transaction([
     prisma.integrationApiKey.updateMany({ where: { integration, revoked_at: null }, data: { revoked_at: now } }),
     prisma.integrationApiKey.create({
-      data: { integration, key_hash: hashIntegrationKey(key), key_prefix: key.slice(0, 10), created_by: actorUserId },
+      data: {
+        integration,
+        key_hash: hashIntegrationKey(key),
+        key_prefix: key.slice(0, 10),
+        created_by: actorUserId,
+        allow_writes: allowWrites,
+      },
     }),
   ]);
-  return { key, key_prefix: key.slice(0, 10), created_at: now.toISOString() };
+  return { key, key_prefix: key.slice(0, 10), created_at: now.toISOString(), allow_writes: allowWrites };
 }
 
 export async function revokeIntegrationKeys(integration: IntegrationName) {
@@ -54,11 +73,34 @@ export async function integrationKeySummary(integration: IntegrationName) {
   const active = await prisma.integrationApiKey.findFirst({
     where: { integration, revoked_at: null },
     orderBy: { created_at: "desc" },
-    select: { key_prefix: true, created_at: true, last_used_at: true },
+    select: { key_prefix: true, created_at: true, last_used_at: true, allow_writes: true },
   });
   return active
-    ? { active: true, key_prefix: active.key_prefix, created_at: active.created_at, last_used_at: active.last_used_at }
-    : { active: false, key_prefix: null, created_at: null, last_used_at: null };
+    ? { active: true, key_prefix: active.key_prefix, created_at: active.created_at, last_used_at: active.last_used_at, allow_writes: active.allow_writes }
+    : { active: false, key_prefix: null, created_at: null, last_used_at: null, allow_writes: false };
+}
+
+/** Owner only: let the active AI gateway key write into the CRM, or take that back. */
+export async function setAiGatewayWrites(integration: AiGatewayIntegration, allowWrites: boolean) {
+  const result = await prisma.integrationApiKey.updateMany({
+    where: { integration, revoked_at: null },
+    data: { allow_writes: allowWrites },
+  });
+  return { updated: result.count, allow_writes: allowWrites };
+}
+
+/** The active AI gateway key behind `key`: which connector it is and whether it may write. */
+export async function verifyAiGatewayKey(key: string) {
+  if (!key.startsWith(INTEGRATION_KEY_PREFIX) || key.length < 30 || key.length > 120) return null;
+  const hash = hashIntegrationKey(key);
+  const row = await prisma.integrationApiKey.findUnique({
+    where: { key_hash: hash },
+    select: { key_id: true, key_hash: true, integration: true, revoked_at: true, allow_writes: true },
+  });
+  if (!row || row.revoked_at || !isAiGatewayIntegration(row.integration)) return null;
+  if (!timingSafeEqual(Buffer.from(row.key_hash, "utf8"), Buffer.from(hash, "utf8"))) return null;
+  await prisma.integrationApiKey.update({ where: { key_id: row.key_id }, data: { last_used_at: new Date() } });
+  return { integration: row.integration, allowWrites: row.allow_writes };
 }
 
 /** The key is valid for this integration and not revoked; marks it used. */

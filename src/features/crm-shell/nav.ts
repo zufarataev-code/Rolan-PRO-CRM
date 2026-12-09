@@ -42,7 +42,7 @@ export type CrmNavGroup = { title: string; items: CrmNavItem[] };
 const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false): CrmNavItem => ({ title, href: `/crm/section/${key}`, icon, section: key, ownerOnly });
 
 /** Sections the working CRM opens by an address of their own rather than #/section/<key>. */
-const OWN_ADDRESS: Record<string, string> = { servicePricing: "#/service-pricing", installerOps: "#/installer-operations", newProject: "#/new-project" };
+const OWN_ADDRESS: Record<string, string> = { servicePricing: "#/service-pricing", installerOps: "#/installer-operations", newProject: "#/new-project", notifications: "#/notifications", inbox: "#/inbox" };
 
 /** One menu for every screen — the same sections the working CRM has, in the same order. */
 export const CRM_NAV: CrmNavGroup[] = [
@@ -106,7 +106,7 @@ export const CRM_NAV: CrmNavGroup[] = [
 const ALL_ITEMS = CRM_NAV.flatMap((group) => group.items);
 
 /** Working screens that stay reachable by address after their section was redrawn. */
-const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад", newProject: "Новый проект" };
+const KEPT: Record<string, string> = { orders: "Проекты", leads: "Новые лиды", calendar: "Календарь", clients: "Клиенты", tasks: "Задачи", inventory: "Склад", newProject: "Новый проект", notifications: "Уведомления", inbox: "Сообщения клиентов" };
 
 /** Sections the new interface asks the working CRM to open by #/section/<key>, and who may open them. */
 export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section), ...Object.keys(KEPT).map((key) => ({ section: key, ownerOnly: false }))]
@@ -129,4 +129,40 @@ export function crmNavFor(role: "owner" | "manager" | undefined): CrmNavGroup[] 
 export function crmNavActive(pathname: string, href: string) {
   if (href === "/crm") return pathname === "/crm";
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * /crm/projects/<id>: the project's card is the working CRM's own card, shown in the same frame as a section.
+ * Owner, 2026-12-08: «карточка в карточке — недопустимо». There is no second copy of the project drawn on top.
+ */
+export function crmProjectFrame(pathname: string) {
+  const match = pathname.match(/^\/crm\/projects\/([^/]+)\/?$/);
+  if (!match) return null;
+  let id = "";
+  try {
+    id = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  if (!id) return null;
+  return { title: "Проекты", src: `/legacy-crm#/order/${encodeURIComponent(id)}` };
+}
+
+/** The message the working CRM sends to move this frame to another screen (src/features/legacy-crm/embed-frame.ts). */
+export const CRM_NAVIGATE_MESSAGE = "rp-crm-navigate";
+
+/** Only an address inside /crm is followed, whatever else a message says. */
+export function crmNavigateTarget(data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const { type, href } = data as { type?: unknown; href?: unknown };
+  if (type !== CRM_NAVIGATE_MESSAGE || typeof href !== "string") return null;
+  if (!/^\/crm(\/[A-Za-z0-9_%-]+)*\/?$/.test(href)) return null;
+  return href;
+}
+
+/** The agent's own address. Owner, 2026-12-08: one CRM — the agent opens in the one working CRM of the visit,
+ * not in a second copy of it loaded into a side panel. */
+export const CRM_AGENT_PATH = "/crm/agent";
+export function crmAgentFrame(pathname: string) {
+  return /^\/crm\/agent\/?$/.test(pathname) ? { title: "Агент Rolan PRO", src: "/legacy-crm#/ai" } : null;
 }

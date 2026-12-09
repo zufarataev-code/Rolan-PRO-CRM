@@ -1,0 +1,268 @@
+import type { OperationsAgentAction } from "@/lib/operations-agent/policy";
+
+/**
+ * The tools a Claude or ChatGPT connector sees. Each one is an allowlisted
+ * Operations Agent action, so the same rules, receipts and idempotency apply
+ * as for the HMAC gateway. Nothing here deletes, pays, messages a client or
+ * changes prices or payroll. Write tools appear only for a key whose owner
+ * turned writes on.
+ */
+
+export type McpTool = {
+  name: string;
+  action: OperationsAgentAction;
+  write: boolean;
+  description: string;
+  inputSchema: Record<string, unknown>;
+};
+
+const paging = {
+  limit: { type: "integer", minimum: 1, maximum: 100, description: "How many to return (default 20)." },
+  offset: { type: "integer", minimum: 0, description: "Skip this many (for the next page)." },
+};
+
+const COLD_COMPANY = {
+  type: "object",
+  description: "One company. Any of these columns; extra keys are ignored.",
+  properties: {
+    companyName: { type: "string", description: "Company name (required)." },
+    phone: { type: "string" },
+    contactName: { type: "string" },
+    contactTitle: { type: "string" },
+    email: { type: "string" },
+    website: { type: "string" },
+    city: { type: "string" },
+    address: { type: "string" },
+    businessType: { type: "string", description: "e.g. restaurant, office, retail" },
+    serviceInterest: { type: "string", description: "smart, protective, solar, decorative or unknown" },
+    priority: { type: "string", description: "top5 for the most promising, else empty" },
+    contactMethod: { type: "string", description: "phone (default) or visit/email" },
+    notes: { type: "string" },
+    source: { type: "string", description: "Where the row came from, e.g. google_maps" },
+  },
+  required: ["companyName"],
+};
+
+export const MCP_TOOLS: McpTool[] = [
+  {
+    name: "find_crm_projects",
+    action: "find_crm_projects",
+    write: false,
+    description:
+      "Search RolanPRO CRM projects (orders) by number (R-…), client name, phone, email or address. Returns status, client, address, approved total, paid, last event. Newest first.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Text or phone to search. Empty = latest projects." },
+        status: {
+          type: "string",
+          description:
+            "new, consultation_scheduled, measurement_scheduled, measurement_done, proposal_sent, proposal_accepted, installation_scheduled, installation_done, act_signed, payment_received, completed, review_received",
+        },
+        include_archived: { type: "boolean", description: "Also search projects the owner archived." },
+        ...paging,
+      },
+    },
+  },
+  {
+    name: "find_crm_clients",
+    action: "find_crm_clients",
+    write: false,
+    description: "Search RolanPRO CRM clients by name, company, phone, email or address. Shows how many projects each has.",
+    inputSchema: {
+      type: "object",
+      properties: { query: { type: "string", description: "Text or phone to search." }, ...paging },
+      required: ["query"],
+    },
+  },
+  {
+    name: "find_lead_or_deal",
+    action: "find_lead_or_deal",
+    write: false,
+    description: "Search incoming website leads and deals by code, name, phone or email.",
+    inputSchema: {
+      type: "object",
+      properties: { query: { type: "string" } },
+      required: ["query"],
+    },
+  },
+  {
+    name: "list_cold_prospects",
+    action: "list_cold_prospects",
+    write: false,
+    description:
+      "List companies in the cold-call base («Холодные звонки → База»): status, last call, tag, notes. Filter by text, status, city, tag or date added.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        status: { type: "string", description: "new, called, callback, interested, not_interested, …" },
+        city: { type: "string" },
+        tag: { type: "string" },
+        added_since: { type: "string", description: "ISO date, e.g. 2026-12-01" },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Default 50." },
+        offset: { type: "integer", minimum: 0 },
+      },
+    },
+  },
+  {
+    name: "list_services",
+    action: "list_services",
+    write: false,
+    description:
+      "Every service RolanPRO works with (server, database, OpenAI, Twilio, Zadarma, Gmail, Stripe, Plaid/banks, ads, sites…): what it is for, whose account it is, where it opens and whether it is working right now. Never returns keys or passwords.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "list_calls",
+    action: "list_calls",
+    write: false,
+    description: "Latest company phone calls (Zadarma), newest first: direction, client phone, extension, result, seconds, recorded or not.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        phone: { type: "string", description: "Client phone (any format) or an extension like 100." },
+        direction: { type: "string", description: "in or out" },
+        since: { type: "string", description: "ISO date-time: only calls updated after it." },
+        ...paging,
+      },
+    },
+  },
+  {
+    name: "list_client_messages",
+    action: "list_client_messages",
+    write: false,
+    description: "SMS and WhatsApp with clients (Twilio), newest first: text, from, to, delivery status, linked CRM project. Read only — does not send.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Text, phone, CRM project id or client id." },
+        direction: { type: "string", description: "in or out" },
+        channel: { type: "string", description: "sms or whatsapp" },
+        since: { type: "string", description: "ISO date-time." },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Default 30." },
+        offset: { type: "integer", minimum: 0 },
+      },
+    },
+  },
+  {
+    name: "bank_summary",
+    action: "bank_summary",
+    write: false,
+    description:
+      "Bank accounts and cards connected to the CRM (BMO, Chase…): balances, last 4 digits, and operations with category. Filter by account, month (YYYY-MM) and direction. Read only — cannot move money.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        account_id: { type: "string", description: "From accounts[].account_id; empty = all accounts." },
+        month: { type: "string", description: "YYYY-MM" },
+        direction: { type: "string", description: "in (money received) or out (money spent)" },
+        limit: { type: "integer", minimum: 1, maximum: 200, description: "Default 50." },
+        offset: { type: "integer", minimum: 0 },
+      },
+    },
+  },
+  {
+    name: "get_call_review",
+    action: "get_call_review",
+    write: false,
+    description:
+      "The text of a phone call (speech-to-text of the Zadarma recording) and its Russian review: summary, manager mistakes, next step. Works for calls already turned into text; otherwise says so.",
+    inputSchema: {
+      type: "object",
+      properties: { call_id: { type: "string", description: "call_id from list_calls." } },
+      required: ["call_id"],
+    },
+  },
+  {
+    name: "transcribe_call",
+    action: "transcribe_call",
+    write: true,
+    description:
+      "Turn a recorded call into text and a review, and store it on the call (same as «Разобрать звонок» in the CRM). Uses the server's speech-recognition and AI balance once per call; a call already done is returned at no cost. Only for calls with recorded = true.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        call_id: { type: "string", description: "call_id from list_calls." },
+        again: { type: "boolean", description: "Redo a call that already has text (costs again)." },
+        idempotency_key: { type: "string", description: "Optional. Pass a new value to retry after a failure the same day." },
+      },
+      required: ["call_id"],
+    },
+  },
+  {
+    name: "list_crm_team",
+    action: "list_crm_team",
+    write: false,
+    description: "People of the RolanPRO team in the CRM: id, name, role (owner, manager, measurer, installer…). Use the id or name to set a task.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "list_crm_tasks",
+    action: "list_crm_tasks",
+    write: false,
+    description: "Tasks of the CRM («Задачи»), nearest deadline first: title, who is responsible, due date, notes. status: open (default), overdue, done or all.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string", description: "open, overdue, done or all" },
+        responsible: { type: "string", description: "CRM user id or name." },
+        query: { type: "string", description: "Text in the title or notes." },
+        ...paging,
+      },
+    },
+  },
+  {
+    name: "add_crm_task",
+    action: "add_crm_task",
+    write: true,
+    description:
+      "Set a task for a person of the team; it appears in the CRM's «Задачи» for them, marked as set through the gateway. The same title for the same person at the same time is never added twice. Cannot close, change or delete tasks.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "What to do, in Russian, up to 160 characters." },
+        responsible: { type: "string", description: "CRM user id or name (see list_crm_team)." },
+        due_at: { type: "string", description: "ISO date-time with offset, e.g. 2026-12-08T10:00:00-08:00. Default: in 24 hours." },
+        project: { type: "string", description: "Optional project number (R-…) or id: links the task to that project's client." },
+        notes: { type: "string", description: "Details for the person." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["title", "responsible"],
+    },
+  },
+  {
+    name: "add_cold_prospects",
+    action: "upsert_cold_prospects",
+    write: true,
+    description:
+      "Add companies to the cold-call base, up to 500 per call, with the same rule as the CRM's CSV upload: a company already in the base (same phone, or same name and city) is not duplicated, only its empty fields are filled. Never changes status, calls, tags or who it is assigned to. Safe to repeat.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        companies: { type: "array", minItems: 1, maxItems: 500, items: COLD_COMPANY },
+        assigned_to: { type: "string", description: "Optional CRM user id to assign new companies to. Empty = shared base." },
+        idempotency_key: { type: "string", description: "Optional. Same key + same companies = same result, no second write." },
+      },
+      required: ["companies"],
+    },
+  },
+];
+
+export function toolsFor(allowWrites: boolean) {
+  return MCP_TOOLS.filter((tool) => allowWrites || !tool.write);
+}
+
+export function mcpToolListing(allowWrites: boolean) {
+  return toolsFor(allowWrites).map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.inputSchema,
+    annotations: {
+      readOnlyHint: !tool.write,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  }));
+}

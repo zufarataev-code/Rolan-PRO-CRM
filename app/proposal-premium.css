@@ -831,7 +831,7 @@
   .proposal-print-footer { justify-content: space-between; gap: 18px; margin-top: 18px; padding-top: 8px; border-top: 1px solid var(--rp-line); color: var(--rp-muted); font-size: 6.8pt; break-inside: avoid; }
   .proposal-print-footer strong { color: var(--rp-navy); }
   .proposal-print-footer span { font-size: 0; }
-  .proposal-print-footer span::after { content: "(424) 622-1735  •  rolan-pro.com  •  Westlake Village, CA"; font-size: 6.8pt; }
+  .proposal-print-footer span::after { content: "(424) 325-0512  •  rolan-pro.com  •  Westlake Village, CA"; font-size: 6.8pt; }
 }
 
 /* ---------- Responsive ---------- */

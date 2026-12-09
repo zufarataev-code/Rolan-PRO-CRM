@@ -168,7 +168,15 @@ async function main() {
       if (firstProject) screens.push(['project', `/crm/projects/${encodeURIComponent(firstProject)}`]);
       for (const [name, path] of screens) {
         await page.goto(base + path, {waitUntil: 'networkidle'});
-        await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
+        if (name === 'project') {
+          // One card (Owner, 2026-12-08): the project's address is the working card itself, in the frame, with
+          // no screen of its own above it.
+          const card = await visibleFrame(page).catch(() => null);
+          const open = await card?.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          if (!open) failures.push(`${name}@${label}: the working card did not show`);
+        } else {
+          await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
+        }
         const broken = await page.getByText(/Не удалось|Ошибка загрузки/).count();
         if (broken) failures.push(`${name}@${label}: the screen shows a load error`);
         if (phone) {
@@ -204,7 +212,7 @@ async function main() {
         // The project's working card, where windows are measured and the project is run.
         if (firstProject) {
           await page.goto(base + `/crm/projects/${encodeURIComponent(firstProject)}`, {waitUntil: 'networkidle'});
-          await page.getByRole('button', {name: /Рабочая карточка/}).click();
+          // One card (Owner, 2026-12-08): the address shows the working card itself, with no button to open it.
           const frame = await visibleFrame(page).catch(() => null);
           if (!frame) failures.push(`project-card@${label}: the working card did not show`);
           else {
@@ -213,21 +221,24 @@ async function main() {
             await shot(page, `project-card-${label}`);
           }
         }
-        // The agent panel opened from a new screen.
+        // The agent opened from a new screen: its own address in the one working CRM, not a second copy in a panel.
         await page.goto(base + '/crm', {waitUntil: 'networkidle'});
-        await page.getByRole('button', {name: 'Агент Rolan PRO'}).click();
+        await page.getByRole('link', {name: 'Агент Rolan PRO'}).click();
+        await page.waitForURL(/\/crm\/agent\/?$/, {timeout: 30_000}).catch(() => failures.push(`agent@${label}: the mascot did not open /crm/agent`));
         const agent = await visibleFrame(page).catch(() => null);
-        if (!agent) failures.push(`agent@${label}: the agent panel did not show`);
+        if (!agent) failures.push(`agent@${label}: the agent did not show`);
         else {
+          if (!(await agent.locator('.ai-agent-panel').first().isVisible().catch(() => false))) failures.push(`agent@${label}: no agent panel in the working CRM`);
           const inside = await sideways(agent, viewport.width);
           if (inside.scroll > inside.inner + 1 || inside.offenders.length) failures.push(`agent@${label} inside the frame: ${JSON.stringify(inside)}`);
           await shot(page, `agent-${label}`);
         }
-        await page.getByRole('button', {name: 'Закрыть агента'}).click();
+        const frames = await page.locator('iframe[src^="/legacy-crm"]').count();
+        if (frames > 1) failures.push(`agent@${label}: ${frames} copies of the working CRM on the page`);
       }
-      // The new menu still has a way back to the previous interface and a way out.
+      // The menu has a way out, and no button of the previous interface (Owner, 2026-12-07).
       if (phone) await page.getByRole('button', {name: 'Открыть меню'}).click();
-      if (!(await page.getByRole('link', {name: 'Прежний интерфейс'}).first().isVisible())) failures.push(`${label}: no link to the previous interface`);
+      if (await page.getByRole('link', {name: 'Прежний интерфейс'}).count()) failures.push(`${label}: the previous interface button is back`);
       if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible())) failures.push(`${label}: no «Выйти»`);
       if (errors.length) failures.push(`${label}: ${errors.join('; ')}`);
       await context.close();

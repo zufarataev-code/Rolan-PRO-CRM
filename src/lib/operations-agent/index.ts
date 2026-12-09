@@ -18,6 +18,12 @@ import {
   type OperationsAgentWriteAction,
 } from "@/lib/operations-agent/policy";
 import { buildOperationsRequestFingerprint } from "@/lib/operations-agent/idempotency";
+import { listColdProspects, upsertColdProspects, type ColdScope } from "@/lib/operations-agent/cold-prospects";
+import { findLegacyClients, findLegacyProjects } from "@/lib/operations-agent/legacy-read";
+import { bankSummary, listCalls, listClientMessages, listServices } from "@/lib/operations-agent/services-read";
+import { CallAnalysisError, analyzeZadarmaCall, getStoredCallAnalysis } from "@/features/zadarma/call-analysis";
+import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
+import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
 const EXPENSE_ACTION_KEY = "finance.expense.recorded";
@@ -44,14 +50,21 @@ export type OperationsAgentResult = {
   measurement_id?: string;
   measurement_ids?: string[];
   items?: unknown[];
+  total?: number;
+  added?: number;
+  updated?: number;
+  skipped?: number;
+  problems?: string[];
   project?: unknown;
 };
 
-type AgentActor = {
+export type AgentActor = {
   user_id: string;
   email: string;
   full_name: string;
   roles: string[];
+  /** CRM workspace visibility: null/undefined = everything; otherwise a manager's legacy ids (own projects, unassigned + own cold companies). */
+  cold_scope?: ColdScope;
 };
 
 type HandleInput = {
@@ -64,6 +77,12 @@ type HandleInput = {
 };
 
 type ReceiptRow = { activity_id: string; metadata: unknown };
+
+/** Who sent the request, for the audit trail: «owner-via-claude» → «claude». */
+export function receiptSource(initiator: string) {
+  const match = /via-([a-z_-]+)$/i.exec(initiator);
+  return match ? match[1].toLowerCase() : "chatgpt";
+}
 
 function asText(value: unknown, max = 500) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -177,7 +196,7 @@ async function reserveReceipt(
           request_id: input.requestId ?? null,
           action: input.action,
           status: "processing",
-          source: "chatgpt",
+          source: receiptSource(input.initiator),
           initiator: input.initiator,
           input_summary: safeValue(input.args),
         } as Prisma.InputJsonValue,
@@ -226,7 +245,7 @@ async function finishReceipt(
         request_id: input.requestId ?? null,
         action: input.action,
         status,
-        source: "chatgpt",
+        source: receiptSource(input.initiator),
         initiator: input.initiator,
         input_summary: safeValue(input.args),
         result,
@@ -574,6 +593,77 @@ async function executeRead(
     };
   }
 
+  if (action === "list_cold_prospects") {
+    const { total, items } = await listColdProspects(args, actor.cold_scope ?? null);
+    return {
+      ok: true,
+      action,
+      summary: "Found " + total + " cold-call compan" + (total === 1 ? "y" : "ies") + "; showing " + items.length + ".",
+      total,
+      items,
+    };
+  }
+
+  if (action === "find_crm_projects") {
+    const { total, items } = await findLegacyProjects(args, actor.cold_scope ?? null);
+    return { ok: true, action, summary: "Found " + total + " CRM project(s); showing " + items.length + ".", total, items };
+  }
+
+  if (action === "find_crm_clients") {
+    const found = await findLegacyClients(args, actor.cold_scope ?? null);
+    if (!found.ok) return invalidResult(action, found.message);
+    return { ok: true, action, summary: "Found " + found.total + " CRM client(s); showing " + found.items.length + ".", total: found.total, items: found.items };
+  }
+
+  // Owner, 2026-12-07: «подключи Zadarma, чтобы агент мог слушать записи». The assistant cannot hear audio:
+  // it reads the text of the call and its review, once they have been made (transcribe_call makes them).
+  // Owner, 2026-12-07: «чтобы ты и GPT могли ими управлять» — who is in the team and what is assigned.
+  if (action === "list_crm_team") {
+    const found = await listCrmTeam();
+    return { ok: true, action, summary: "The CRM team: " + found.total + " active user(s).", total: found.total, items: found.items };
+  }
+  if (action === "list_crm_tasks") {
+    const found = await listCrmTasks(args, actor.cold_scope ?? null);
+    return { ok: true, action, summary: "Found " + found.total + " task(s); showing " + found.items.length + ".", total: found.total, items: found.items };
+  }
+
+  if (action === "get_call_review") {
+    if (actor.cold_scope) return invalidResult(action, "Call recordings show how a manager talks: only the owner's key reads them.", "forbidden");
+    const callId = asText(args.call_id, 100);
+    if (!callId) return invalidResult(action, "call_id is required (from list_calls).");
+    const stored = await getStoredCallAnalysis(callId);
+    if (!stored) return invalidResult(action, "This call is not in the CRM.", "not_found");
+    const ready = Boolean(stored.transcript);
+    return {
+      ok: true,
+      action,
+      summary: ready ? "Loaded the text of the call and its review." : "This call has no text yet: run transcribe_call first.",
+      entity_type: "zadarma_call",
+      entity_id: stored.pbxCallId,
+      items: [{ call_id: stored.pbxCallId, transcribed: ready, reviewed_at: stored.analyzedAt, transcript: stored.transcript, review: stored.analysis }],
+    };
+  }
+
+  // The services the company works with (Owner, 2026-12-07). They cover the whole company, so a key
+  // narrowed to one manager's records does not get them.
+  if (action === "list_services" || action === "list_calls" || action === "list_client_messages" || action === "bank_summary") {
+    if (actor.cold_scope) return invalidResult(action, "This key sees one manager's records only; company services need the owner's key.", "forbidden");
+    if (action === "list_services") {
+      const found = await listServices();
+      return { ok: true, action, summary: "Listed " + found.total + " service(s) with their live status.", ...found };
+    }
+    if (action === "list_calls") {
+      const found = await listCalls(args);
+      return { ok: true, action, summary: "Found " + found.total + " call(s); showing " + found.items.length + ".", ...found };
+    }
+    if (action === "list_client_messages") {
+      const found = await listClientMessages(args);
+      return { ok: true, action, summary: "Found " + found.total + " client message(s); showing " + found.items.length + ".", ...found };
+    }
+    const found = await bankSummary(args);
+    return { ok: true, action, summary: "Loaded " + found.accounts.length + " bank account(s) and " + found.items.length + " operation(s).", ...found };
+  }
+
   if (action === "find_lead_or_deal") {
     const query = asText(args.query, 160);
     if (!query) return invalidResult(action, "query is required.");
@@ -671,7 +761,69 @@ async function executeWrite(
   action: OperationsAgentWriteAction,
   args: Record<string, unknown>,
   actor: AgentActor,
+  initiator = "owner-via-chatgpt",
 ): Promise<OperationsAgentResult> {
+  if (action === "upsert_cold_prospects") {
+    const outcome = await upsertColdProspects(args, {
+      actorUserId: actor.user_id,
+      scope: actor.cold_scope ?? null,
+      source: receiptSource(initiator),
+    });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    return {
+      ok: true,
+      action,
+      summary:
+        "Cold-call base: added " + outcome.added + ", filled " + outcome.updated + ", unchanged " + outcome.skipped + ".",
+      entity_type: "cold_prospect",
+      added: outcome.added,
+      updated: outcome.updated,
+      skipped: outcome.skipped,
+      problems: outcome.problems.slice(0, 50),
+      items: [...outcome.added_ids, ...outcome.updated_ids],
+    };
+  }
+
+  // Turns the Zadarma recording into text and a Russian review, stored on the call (same as «Разобрать звонок»
+  // in the CRM). It spends the server's speech-recognition and AI balance, so it is a write: off until the owner
+  // allows writes for the key. A call already reviewed is returned as is, at no cost.
+  // A task for a person of the team, the same record «Задачи» shows. Never closes, edits or deletes one.
+  if (action === "add_crm_task") {
+    const outcome = await addCrmTask(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    return {
+      ok: true,
+      action,
+      summary: outcome.added ? "Task set for " + (outcome.task.responsible || "the person") + "." : "The same open task already exists; nothing added.",
+      entity_type: "crm_task",
+      entity_id: outcome.task.id,
+      task_id: outcome.task.id,
+      added: outcome.added ? 1 : 0,
+      items: [outcome.task],
+    };
+  }
+
+  if (action === "transcribe_call") {
+    if (actor.cold_scope) return invalidResult(action, "Call recordings show how a manager talks: only the owner's key reviews them.", "forbidden");
+    const callId = asText(args.call_id, 100);
+    if (!callId) return invalidResult(action, "call_id is required (from list_calls).");
+    try {
+      // The same client-temperature tags as «Разобрать звонок», or the saved review loses «AI считает клиента».
+      const stored = await analyzeZadarmaCall(callId, { tags: normalizeAnalysisTags(args.tags), force: args.again === true });
+      return {
+        ok: true,
+        action,
+        summary: "The call is in text with a review.",
+        entity_type: "zadarma_call",
+        entity_id: stored.pbxCallId,
+        items: [{ call_id: stored.pbxCallId, reviewed_at: stored.analyzedAt, transcript: stored.transcript, review: stored.analysis }],
+      };
+    } catch (error) {
+      if (error instanceof CallAnalysisError) return invalidResult(action, error.message, error.code);
+      return invalidResult(action, "The call could not be turned into text. Try again later.", "analysis_failed");
+    }
+  }
+
   if (action === "create_client") {
     const name = asText(args.name, 160);
     if (!name) return invalidResult(action, "name is required.");
@@ -1257,6 +1409,6 @@ export async function handleOperationsAgentAction(input: HandleInput): Promise<O
 
   return runIdempotentOperation(
     { ...input, action, idempotencyKey },
-    () => executeWrite(typedAction, input.args, input.actor),
+    () => executeWrite(typedAction, input.args, input.actor, input.initiator),
   );
 }

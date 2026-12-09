@@ -6,7 +6,8 @@
  * in the new template, the new interface shows the working section inside its
  * own frame: one menu, one phone dock, one way to open every screen. Here the
  * working CRM only steps aside — its own menu, phone dock and account buttons
- * are hidden while it is shown inside /crm. Nothing else changes: the same
+ * are hidden while it is shown inside /crm — and its own bell and client messages too, because the frame of
+ * /crm already has them on every screen (Owner, 2026-12-07: «в настройках их теперь два»). Nothing else changes: the same
  * page, the same data, the same actions.
  *
  * Opened directly (not inside /crm) the working CRM is exactly as before.
@@ -14,6 +15,9 @@
 const ON = 'html[data-rp-embed="1"]';
 // The agent panel of /crm: the working CRM shows only its agent (Owner, 2026-11-27).
 const AI = `${ON}[data-rp-embed-ai="1"]`;
+// The project card (Owner, 2026-12-08: «карточка в карточке — недопустимо»): one heading, one stage line, and
+// no second search or «+ Проект» of the working CRM above the card.
+const CARD = `${ON} .app-shell[data-view="orderDetails"]`;
 
 export const EMBED_FRAME_CSS = `
 ${ON} .app-shell, ${ON} .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr) !important; }
@@ -23,8 +27,12 @@ ${ON} .mobile-primary-nav,
 ${ON} .pulse-mobile-header,
 ${ON} .app-topbar > .topbar-icon-btn:first-child,
 ${ON} .app-topbar .topbar-user-pill,
+${ON} .app-topbar button[onclick="openInboundMessagesInbox()"],
+${ON} .app-topbar button[onclick*="state.view='notifications'"],
 ${ON} .app-topbar button[onclick="logout()"],
 ${ON} .app-topbar button[onclick="openRoleTesting()"] { display: none !important; }
+${CARD} .app-topbar .topbar-search,
+${CARD} .app-topbar button[onclick="openOrderModal()"] { display: none !important; }
 ${AI} body * { visibility: hidden !important; }
 ${AI} .ai-agent-panel, ${AI} .ai-agent-panel * { visibility: visible !important; }
 ${AI} .ai-agent-panel { width: 100% !important; inset: 0 !important; }
@@ -40,6 +48,72 @@ export const EMBED_FRAME_SCRIPT = `
         let hash = '';
         try { hash = String(window.location && window.location.hash || ''); } catch (error) { hash = ''; }
         if (embedded && /^#\\/ai\\/?$/.test(hash)) document.documentElement.setAttribute('data-rp-embed-ai', '1');
+        // One project, one address: a project opened here (from a client, the calendar, a lead…) moves the
+        // new interface to /crm/projects/<id>, and leaving the card returns it to the list of projects, so a
+        // card never opens inside another screen as a second card (Owner, 2026-12-08).
+        if (embedded && typeof window.addEventListener === 'function') {
+          let sent = '', sentAt = 0;
+          const go = (href) => {
+            // Leaving the card can be seen twice (its address and its screen): one move is enough.
+            if (href === sent && Date.now() - sentAt < 1500) return;
+            sent = href; sentAt = Date.now();
+            try { window.parent.postMessage({ type: 'rp-crm-navigate', href }, window.location.origin); } catch (error) { /* the frame is leaving */ }
+          };
+          // Back to the list only once the change made in the card is on the server: the list reads the server, so
+          // a project just archived would otherwise still be shown there (review of PR 709). Never waits forever.
+          const goSaved = (href) => {
+            let wait = null;
+            try {
+              if (typeof window.cloudHasPendingChanges === 'function' && window.cloudHasPendingChanges() && typeof window.cloudPersistConfirmed === 'function') wait = window.cloudPersistConfirmed();
+            } catch (error) { wait = null; }
+            if (!wait || typeof wait.then !== 'function') return go(href);
+            let done = false;
+            const once = () => { if (!done) { done = true; go(href); } };
+            wait.then(once, once);
+            setTimeout(once, 8000);
+          };
+          const onProjectPage = () => { try { return /^\\/crm\\/projects\\/[^/]+\\/?$/.test(String(window.parent.location.pathname || '')); } catch (error) { return false; } };
+          window.addEventListener('hashchange', () => {
+            // The agent has its own address in the one frame (/crm/agent → #/ai): alone on the page while there,
+            // closed again when the frame moves on, so a section never opens with the agent over it.
+            const root = document.documentElement;
+            if (/^#\\/ai\\/?$/.test(String(window.location.hash || ''))) root.setAttribute('data-rp-embed-ai', '1');
+            else if (typeof root.hasAttribute === 'function' && root.hasAttribute('data-rp-embed-ai')) {
+              root.removeAttribute('data-rp-embed-ai');
+              try { if (typeof state !== 'undefined' && state.aiSidebarOpen && typeof toggleAiSidebar === 'function') toggleAiSidebar(); } catch (error) { /* the CRM is still starting */ }
+            }
+            let path = '';
+            try { path = String(window.parent.location.pathname || ''); } catch (error) { return; }
+            const now = String(window.location.hash || '');
+            const order = now.match(/^#\\/order\\/([^/]+)(\\/edit)?\\/?$/);
+            if (order) {
+              if (order[2]) return;
+              let id = '';
+              try { id = decodeURIComponent(order[1]); } catch (error) { return; }
+              const href = '/crm/projects/' + encodeURIComponent(id);
+              if (path !== href) go(href);
+              return;
+            }
+            if (/^\\/crm\\/projects\\/[^/]+\\/?$/.test(path) && /^#?\\/?$/.test(now)) goSaved('/crm/projects');
+          });
+          // Some ways out of the card change no address (the plain edit's «Закрыть» clears it with
+          // replaceState and draws the list). The screen itself tells: the card was open and now is not.
+          if (typeof MutationObserver === 'function' && document.body) {
+            let wasCard = false;
+            new MutationObserver(() => {
+              // The agent itself moved on (its «open the tasks», «open the order»): show that screen, not an empty page.
+              const root = document.documentElement;
+              try {
+                if (root.hasAttribute('data-rp-embed-ai') && typeof state !== 'undefined' && state.aiSidebarOpen === false) root.removeAttribute('data-rp-embed-ai');
+              } catch (error) { /* the CRM is still starting */ }
+              const view = document.querySelector('.app-shell')?.getAttribute('data-view') || '';
+              if (view === 'orderDetails') { wasCard = true; return; }
+              if (!wasCard || !view) return;
+              wasCard = false;
+              if (onProjectPage()) goSaved('/crm/projects');
+            }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-view'] });
+          }
+        }
       })();
     </script>`;
 

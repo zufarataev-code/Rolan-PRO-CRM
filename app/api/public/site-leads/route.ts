@@ -1,6 +1,7 @@
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
 import { prisma } from "@/lib/db";
 import { buildSiteLeadNotes } from "@/features/leads/site-lead-notes";
+import { sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 
 type SiteLeadPayload = {
@@ -99,8 +100,42 @@ export async function POST(request: Request) {
     return created;
   });
 
+  // Owner, 2026-12-08: «thank you, we'll contact you» to the client (SMS only with the consent box ticked)
+  // and a task for the manager. Never throws. This form is public, so the reply to the client is held back
+  // when the same phone or email already sent a form today, or the form is being flooded — the lead, the
+  // manager's task and the bell still happen.
+  const clientReply = await publicFormMayReply({ leadId: lead.lead_id, phone, email: email || null });
+  await sendLeadFirstTouch({ leadId: lead.lead_id, name, phone, email: email || null, channel: "website", smsConsent, clientReply });
+
   return apiSuccess({
     lead_id: lead.lead_id,
     sms_consent: smsConsent,
   });
+}
+
+const PUBLIC_FORM_REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const PUBLIC_FORM_FLOOD_WINDOW_MS = 60 * 60 * 1000;
+const PUBLIC_FORM_FLOOD_LIMIT = 20;
+
+async function publicFormMayReply(input: { leadId: string; phone: string; email: string | null }) {
+  try {
+    const now = Date.now();
+    const sameRecipient = await prisma.lead.count({
+      where: {
+        lead_id: { not: input.leadId },
+        created_at: { gte: new Date(now - PUBLIC_FORM_REPLY_WINDOW_MS) },
+        OR: [{ phone: input.phone }, ...(input.email ? [{ email: input.email }] : [])],
+      },
+    });
+    if (sameRecipient > 0) return false;
+    const recentForms = await prisma.lead.count({
+      where: {
+        source: { in: ["website_landing", "sms_consent_page"] },
+        created_at: { gte: new Date(now - PUBLIC_FORM_FLOOD_WINDOW_MS) },
+      },
+    });
+    return recentForms <= PUBLIC_FORM_FLOOD_LIMIT;
+  } catch {
+    return false;
+  }
 }

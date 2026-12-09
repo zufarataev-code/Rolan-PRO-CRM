@@ -2434,7 +2434,7 @@ function proposalWizardActive(oid) {
 }
 function openProposalWizard(oid, step = 'compose') {
   const o = getOrder(oid);
-  if (!o) return;
+  if (!o || (step === 'send' && state._proposalWizardDepositSaves?.has(oid))) return;
   if (!orderUserCanViewProposal(o)) { alert('КП доступно только владельцу и назначенному менеджеру'); return; }
   if (typeof projectFilmVariantsEnsureWindows === 'function' && projectFilmVariantsEnsureWindows(o)) save();
   const prop = getPremiumProposalByOrder(oid);
@@ -2501,6 +2501,7 @@ function proposalWizardHtml(o, step) {
   if (step === 'preview' && ready) {
     const url = premiumProposalUrl(prop);
     body = `${proposalWizardSummaryHtml(o, groups, total, deposit, client, totals)}
+      ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
       <p class="rp-dirwin-hint">Так клиент увидит КП на телефоне. Язык и всё содержимое — как у клиента.</p>
       <div class="rp-kpwin-frame"><iframe src="${academyEsc(url)}" title="КП глазами клиента" loading="lazy"></iframe></div>
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
@@ -2629,7 +2630,7 @@ function invoiceDraft(o, form = {}) {
   const paid = Math.round(Math.max(orderPaidTotal(o), Number(o.paid) || 0) * 100) / 100;
   const balance = Math.max(0, Math.round((total - paid) * 100) / 100);
   const mode = form.mode || 'balance';
-  const deposit = Math.min(balance, companyDepositFor(total));
+  const deposit = Math.min(balance, orderExpectedDeposit(o));
   const amount = mode === 'deposit' ? deposit : mode === 'custom' ? Math.min(balance, Math.max(0, Number(form.custom) || 0)) : balance;
   const issued = form.issued || localDateKey();
   const term = invoiceTerm(form.terms || (orderSiteType(o) === 'COMMERCIAL' ? 'net15' : 'receipt'));
@@ -3185,7 +3186,7 @@ function projectFeedHtml(o, c, u, ctx) {
   const proposalChip = !proposal ? projectFeedChip('не собрано') : ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(proposalStatus) ? projectFeedChip('подписано', 'good') : ['Sent', 'Viewed'].includes(proposalStatus) ? projectFeedChip(proposalStatus === 'Viewed' ? 'клиент смотрел' : 'отправлено', 'info') : projectFeedChip('черновик');
   const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
   const proposalBody = (proposal ? projectFeedRow(`КП ${academyEsc(proposal.number || '')}`, fmtMoney(premiumProposalCalc(proposal)?.total || orderRevenue(o))) : '<div class="project-feed-empty">КП ещё не собрано</div>') + (projectProposalOptionalOfferings(o).length ? projectFeedRow(`<span class="quiet">Опции для клиента: ${projectProposalOptionalOfferings(o).map(item => academyEsc(item.offering.name)).join(', ')}</span>`) : '') + ((o.kpClientOptions || []).length ? projectFeedRow(`Клиент выбрал: ${o.kpClientOptions.map(item => academyEsc(item.title)).join(', ')}`, '') : '');
-  const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o) || companyDepositFor(orderRevenue(o))))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow('Остаток', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
+  const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o)))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow('Остаток', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
   const installBody = groups.length
     ? groups.map(group => { const plan = projectServiceAssignment(o, group); const crew = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', '); return projectFeedRow(academyEsc(group.name), plan?.installationAt ? `${fmtDateTime(plan.installationAt)}${crew ? ' · ' + academyEsc(crew) : ''}` : '<span class="quiet">не назначено</span>'); }).join('')
     : '<div class="project-feed-empty">Сначала добавьте услуги</div>';
@@ -3231,12 +3232,14 @@ function projectInstallGateSteps(o) {
   const proposal = getPremiumProposalByOrder(o.id);
   const status = proposal ? (proposal.status || 'Draft') : '';
   const kpSigned = ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(status);
-  const deposit = !!o.depositReceived || (orderPaidTotal(o) > 0 && orderPaidTotal(o) >= (orderExpectedDeposit(o) || 0));
+  const expectedDeposit = orderExpectedDeposit(o);
+  const noDeposit = o.paymentTerms === 'after_completion' || (proposal?.selections?.paymentMode === 'custom' && expectedDeposit === 0);
+  const deposit = noDeposit || !!o.depositReceived || (orderPaidTotal(o) > 0 && orderPaidTotal(o) >= expectedDeposit);
   const sizesOk = !orderMeasurementVerificationIssues(o).length || !!o.clientSizesAcceptedAt;
   return [
     { k: 'services', t: 'Услуги и замер добавлены', done: projectLines(o).length > 0, sub: '' },
     { k: 'kp', t: 'КП собрано и принято клиентом', done: kpSigned, sub: 'клиент подтверждает онлайн' },
-    { k: 'deposit', t: 'Аванс получен', done: deposit, sub: 'после принятия КП' },
+    { k: 'deposit', t: noDeposit ? 'Аванс не требуется' : 'Аванс получен', done: deposit, sub: noDeposit ? '' : 'после принятия КП' },
     { k: 'sizes', t: 'Точные размеры подтверждены', done: sizesOk, sub: 'или «по размерам клиента»' },
   ];
 }
@@ -3319,7 +3322,9 @@ function projectProposalOptionItems(o) {
     return {
       service_code: canonicalServiceCodeForOrderService(direction) || 'SOLAR_FILM',
       title_en: offering.monthly ? `${title} — $${price}/month` : title,
-      description_en: offering.description || (offering.monthly ? 'Monthly subscription, billed separately.' : 'Optional upgrade.'),
+      description_ru: offering.description || null,
+      description_en: offering.descriptionEn || (/\p{Script=Cyrillic}/u.test(offering.description || '') ? '' : offering.description)
+        || (offering.monthly ? 'Monthly subscription, billed separately.' : 'Optional upgrade.'),
       quantity: 1,
       unit_label: offering.monthly ? 'month' : (serviceOfferingUnitShort(offering) || 'item'),
       line_price: offering.monthly ? 0 : price,
@@ -3878,6 +3883,96 @@ async function assistantKeyRevoke() {
   if (currentUser()?.role !== 'owner' || !confirm('Отключить ключ? Бот-ассистент сразу потеряет доступ к CRM.')) return;
   await fetch('/api/v1/settings/integration-keys?integration=assistant', { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
   loadAssistantKey(true);
+}
+
+// ---------- ШЛЮЗ ДЛЯ CLAUDE И CHATGPT (Owner, 2026-12-07) ----------
+// «Давай так сделаем, чтобы тебе CRM была доступна… ты просто даёшь ему
+// информацию, и он загружает». Each assistant gets its own connector address
+// (MCP) with its own key. Reading is always on; writing (only: add companies to
+// the cold-call base) is a separate switch. The key is shown once, never stored
+// in the browser, and can be switched off here.
+function aiGatewayAssistants() {
+  return [
+    { id: 'claude', title: 'Claude', where: 'claude.ai → Настройки → Коннекторы → «Добавить свой коннектор»' },
+    { id: 'chatgpt', title: 'ChatGPT', where: 'ChatGPT → Настройки → Приложения и коннекторы → «Создать» (режим разработчика)' },
+  ];
+}
+async function loadAiGatewayKeys(force = false) {
+  if (currentUser()?.role !== 'owner') return;
+  const s = state.aiGateway || {};
+  if (s.loading || (!force && s.loadedAt)) return;
+  state.aiGateway = { ...s, loading: true };
+  const results = await Promise.all(aiGatewayAssistants().map(async a => {
+    const response = await fetch(`/api/v1/settings/integration-keys?integration=${a.id}`, { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+    const payload = response?.ok ? await response.json().catch(() => null) : null;
+    return [a.id, { key: payload?.data || null, error: response?.ok ? '' : `Сервер ответил ${response?.status || 'нет ответа'}` }];
+  }));
+  state.aiGateway = { ...Object.fromEntries(results), loadedAt: Date.now(), loading: false };
+  render();
+}
+function aiGatewayPanelHtml() {
+  if (currentUser()?.role !== 'owner') return '';
+  const g = state.aiGateway;
+  if (!g || (!g.loadedAt && !g.loading)) setTimeout(() => loadAiGatewayKeys(), 0);
+  const rows = aiGatewayAssistants().map(a => {
+    const entry = g?.[a.id] || {};
+    const key = entry.key;
+    const used = key?.last_used_at ? ` · обращался ${academyEsc(new Date(key.last_used_at).toLocaleString('ru-RU'))}` : ' · ещё не обращался';
+    const actorWarning = key?.active && key.service_actor_ready === false
+      ? '<p class="text-xs text-red-700 mt-1">Служебный пользователь шлюза не найден: коннектор ответит ошибкой, пока его не создаст установка обновления.</p>' : '';
+    return `<div class="flex flex-wrap items-start justify-between gap-3 py-2 border-t first:border-t-0 border-slate-200">
+      <div>
+        <div class="font-semibold text-sm">${a.title}</div>
+        <p class="text-xs text-gray-600">${key?.active ? `Подключён (${academyEsc(key.key_prefix || '')}…)${used}. ${key.allow_writes ? '<b>Может добавлять компании в холодную базу.</b>' : 'Только чтение.'}` : 'Не подключён.'}</p>
+        ${entry.error ? `<p class="text-xs text-red-700 mt-1">${academyEsc(entry.error)}</p>` : ''}${actorWarning}
+      </div>
+      <div class="flex gap-2 flex-wrap items-center">
+        ${key?.active ? `<label class="text-xs flex items-center gap-1"><input type="checkbox" ${key.allow_writes ? 'checked' : ''} onchange="aiGatewaySetWrites('${a.id}', this.checked)"> Разрешить запись</label>` : ''}
+        <button class="btn-primary text-sm" onclick="aiGatewayCreate('${a.id}')">${key?.active ? 'Новый адрес' : 'Подключить'}</button>
+        ${key?.active ? `<button class="btn-ghost text-sm text-red-600" onclick="aiGatewayRevoke('${a.id}')">Отключить</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="p-4 border border-slate-200 bg-white" data-ai-gateway>
+    <div class="font-semibold text-sm mb-1">🧠 Шлюз для Claude и ChatGPT</div>
+    <p class="text-xs text-gray-600 mb-2">Ассистент видит проекты, клиентов, заявки с сайта и холодную базу. Запись — только добавление компаний в холодную базу, без дублей, и только если вы её разрешили. Удалять, платить, писать клиентам, менять цены и зарплаты шлюз не может. Каждое обращение записывается в журнал.</p>
+    ${rows}
+  </div>`;
+}
+async function aiGatewayCreate(integration) {
+  if (currentUser()?.role !== 'owner') return;
+  const assistant = aiGatewayAssistants().find(a => a.id === integration);
+  if (!assistant) return;
+  const current = state.aiGateway?.[integration]?.key;
+  if (current?.active && !confirm(`Создать новый адрес для ${assistant.title}? Старый сразу перестанет работать.`)) return;
+  const allowWrites = current?.active ? Boolean(current.allow_writes) : confirm(`Разрешить ${assistant.title} добавлять компании в холодную базу?\n\nОК — чтение и добавление компаний.\nОтмена — только чтение (можно включить позже).`);
+  try {
+    const response = await fetch('/api/v1/settings/integration-keys', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ integration, allow_writes: allowWrites }) });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.data?.key) throw new Error(payload?.errors?.[0]?.message || `Сервер ответил ${response.status}`);
+    const url = `${location.origin}/api/mcp/${payload.data.key}`;
+    state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:42rem">
+      <h3 class="font-semibold text-lg mb-1">Адрес коннектора для ${assistant.title}</h3>
+      <p class="text-sm text-gray-600 mb-3">Показан один раз. Адрес — это и есть ключ: не пересылайте его и не вставляйте в чаты. Вставьте его в ${academyEsc(assistant.where)}, поле «URL», без авторизации (OAuth не нужен).</p>
+      <textarea id="ai-gateway-url" readonly style="width:100%;height:5rem;font-family:monospace;font-size:13px">${academyEsc(url)}</textarea>
+      <div class="flex gap-2 mt-3 justify-end"><button class="btn-primary" onclick="navigator.clipboard.writeText(document.getElementById('ai-gateway-url').value); this.textContent='Скопировано'">Скопировать адрес</button><button class="btn-ghost" onclick="closeModal()">Готово</button></div>
+    </div></div>`;
+    loadAiGatewayKeys(true);
+  } catch (error) {
+    alert('Не удалось подключить: ' + (error?.message || error));
+  }
+}
+async function aiGatewaySetWrites(integration, allowWrites) {
+  if (currentUser()?.role !== 'owner') return;
+  const response = await fetch('/api/v1/settings/integration-keys', { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ integration, allow_writes: allowWrites }) }).catch(() => null);
+  if (!response?.ok) alert('Не удалось сохранить: сервер ответил ' + (response?.status || 'нет ответа'));
+  loadAiGatewayKeys(true);
+}
+async function aiGatewayRevoke(integration) {
+  const assistant = aiGatewayAssistants().find(a => a.id === integration);
+  if (currentUser()?.role !== 'owner' || !assistant || !confirm(`Отключить ${assistant.title}? Он сразу потеряет доступ к CRM.`)) return;
+  await fetch(`/api/v1/settings/integration-keys?integration=${integration}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
+  loadAiGatewayKeys(true);
 }
 
 // ---------- GOOGLE ADS: КОНВЕРСИИ ИЗ CRM (Owner, 2026-10-25, спецификация) ----------
@@ -4930,6 +5025,81 @@ function proposalWizardSetPrice(oid, key, value) {
   state.modal = proposalWizardHtml(o, 'compose');
   render();
   return saved;
+}
+
+function proposalWizardCanEditDeposit(o, prop) {
+  return !!prop?.canonicalProposalId && !premiumProposalLocked(prop)
+    && orderUserCanSeeMoney(o, currentUser()) && !CLOSED_PROJECT_STATUSES.includes(o.status)
+    && o.paymentTerms !== 'after_completion'
+    && ['deposit50', 'custom'].includes(prop.selections?.paymentMode || 'deposit50');
+}
+
+function proposalWizardDepositEditor(o, prop, calc, deposit) {
+  if (!proposalWizardCanEditDeposit(o, prop)) return '';
+  const max = premiumCustomDepositLimit(o, calc);
+  const shared = premiumProposalShared(prop);
+  return `<form class="rp-kpwin-price" onsubmit="event.preventDefault(); proposalWizardSaveDeposit('${jsQuote(o.id)}','${jsQuote(prop.token)}',this)">
+    <label>Аванс, $ <input name="amount" type="number" min="0" max="${max}" step="0.01" inputmode="decimal" required value="${Math.min(deposit, max).toFixed(2)}"></label>
+    <button class="btn-ghost" type="submit">${shared ? 'Сохранить новой версией' : 'Сохранить аванс'}</button>
+  </form>`;
+}
+
+async function proposalWizardSaveDeposit(oid, token, form) {
+  const o = getOrder(oid);
+  const prop = getPremiumProposalByOrder(oid);
+  if (!o || prop?.token !== token || !proposalWizardCanEditDeposit(o, prop) || state._proposalWizardDepositSaves?.has(oid)) return;
+  const calc = premiumProposalCalc(prop);
+  if (Math.abs(calc.total - orderRevenue(o)) >= 0.01) {
+    alert('Сначала подтвердите изменившийся расчёт проекта.');
+    return;
+  }
+  const amount = form.elements.amount.valueAsNumber;
+  const max = premiumCustomDepositLimit(o, calc);
+  if (!Number.isFinite(amount) || amount < 0 || amount > max) {
+    alert(`Укажите сумму аванса от $0 до ${fmtMoneyCents(max)}.`);
+    return;
+  }
+  const shared = premiumProposalShared(prop);
+  // Keep a failed revision out of the workspace and keep a shared version intact.
+  const updated = shared
+    ? { id: 'pp_' + uid(), token: 'pp_' + uid() + uid(), orderId: oid, version: (prop.version || 1) + 1,
+        previousProposalId: prop.id, status: 'Draft', createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), taxPct: prop.taxPct, discount: prop.discount }
+    : { ...prop };
+  updated.selections = {
+    ...prop.selections,
+    ...(shared ? { signature: '', drawnSignature: '', agreements: {} } : {}),
+    paymentMode: 'custom', customDeposit: amount,
+  };
+  const pending = state._proposalWizardDepositSaves ||= new Set();
+  pending.add(oid);
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    if (shared) {
+      await premiumPublishCanonicalProposal(updated);
+      updated.publishedAt = updated.lastPublishedAt;
+      db.proposals.push(updated);
+    } else {
+      const response = await fetch('/api/v1/legacy-crm/proposals/publish', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, amount }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Сервер не сохранил аванс.');
+      prop.selections = updated.selections;
+      if (payload?.data?.deposit?.deposit_id) {
+        o.kpOnline = { ...o.kpOnline, proposalId: prop.canonicalProposalId, depositId: payload.data.deposit.deposit_id, depositStatus: 'pending', amount };
+      }
+    }
+    save();
+    if (state._proposalWizard?.oid === oid && state._proposalWizard.step === 'preview') openProposalWizard(oid, 'preview');
+    if (typeof cloudStatus === 'function') cloudStatus('Аванс сохранён', 'green');
+  } catch (error) {
+    alert('Аванс не сохранён: ' + (error?.message || error));
+  } finally {
+    button.disabled = false;
+    pending.delete(oid);
+  }
 }
 
 /** Owner, 2026-10-26: before sending, the manager sees everything the client gets — to whom, every line with its price, total, deposit and terms. */
