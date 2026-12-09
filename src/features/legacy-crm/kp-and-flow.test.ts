@@ -154,6 +154,9 @@ test('the deposit the CRM asks for is the one the KP asks the client to pay', ()
   });
   vm.runInContext(slice(html, 'function orderPayments(o)', 'function renderPaymentsDue('), c);
   assert.equal(c.orderExpectedDeposit(order), 90.02);
+  c.getPremiumProposalByOrder = () => ({ token: 't', selections: { paymentMode: 'custom' } });
+  c.premiumProposalCalc = () => ({ paymentDue: 0 });
+  assert.equal(c.orderExpectedDeposit(order), 0, 'a saved zero is an intentional amount');
   c.getPremiumProposalByOrder = () => null;
   assert.equal(c.orderExpectedDeposit(order), 270, 'no KP yet: the advance % from settings');
 });
