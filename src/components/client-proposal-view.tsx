@@ -13,6 +13,7 @@ type ClientProposalViewProps = {
   onAgreementSigned?: () => void;
   /** Today's holiday decor (Santa hat in December…), already filtered by the owner's switch. */
   holiday?: HolidayDecor | null;
+  depositRequired?: boolean;
 };
 
 function formatCurrency(value: number) {
@@ -269,6 +270,10 @@ function localizeItemText(text: unknown, language: "en" | "ru" = "en"): string {
         [/(?<!\p{L})pcs\.?(?!\p{L})/giu, "шт."],
       ]
     : [
+        [/установка блока питания/giu, "Power Supply Installation"],
+        [/подключение зоны/giu, "Smart Film Zone Connection"],
+        [/блок питания мультизона/giu, "Multi-Zone Power Supply"],
+        [/блок питания/giu, "Power Supply"],
         [/(?<!\p{L})Окно(?!\p{L})/gu, "Window"],
         [/(?<!\p{L})Дверь(?!\p{L})/gu, "Door"],
         [/(?<!\p{L})Перегородка(?!\p{L})/gu, "Partition"],
@@ -293,6 +298,11 @@ function localizeItemText(text: unknown, language: "en" | "ru" = "en"): string {
   }
 
   return result;
+}
+
+function proposalLineText(text: unknown, language: "en" | "ru", fallback = "") {
+  const localized = localizeItemText(text, language);
+  return language === "en" && /\p{Script=Cyrillic}/u.test(localized) ? fallback : localized || fallback;
 }
 
 /**
@@ -425,7 +435,7 @@ function getDynamicFieldSummary(item: any, language: "en" | "ru" = "en") {
     record.zones_qty ? `${parseNumber(record.zones_qty)} ${language === "ru" ? "зон" : "zones"}` : null,
     record.blocks_qty ? `${parseNumber(record.blocks_qty)} ${language === "ru" ? "блоков" : "blocks"}` : null,
     record.windows_qty ? `${parseNumber(record.windows_qty)} ${language === "ru" ? "окон" : "windows"}` : null,
-    typeof record.block_type === "string" && record.block_type.trim() ? `${language === "ru" ? "Тип блока" : "Block type"}: ${record.block_type}` : null,
+    proposalLineText(record.block_type, language) ? `${language === "ru" ? "Тип блока" : "Block type"}: ${proposalLineText(record.block_type, language)}` : null,
     typeof record.thickness === "string" && record.thickness.trim() ? `${language === "ru" ? "Толщина" : "Thickness"}: ${record.thickness}` : null,
   ];
 
@@ -470,11 +480,10 @@ function getAddonSummary(addonsSnapshot: unknown, language: "en" | "ru" = "en") 
       }
 
       const record = entry as Record<string, unknown>;
-      const name =
-        (typeof record.manual_label === "string" && record.manual_label.trim()) ||
-        (typeof record.name_en === "string" && record.name_en.trim()) ||
-        (typeof record.addon_code === "string" && record.addon_code.trim()) ||
-        (language === "ru" ? "Дополнительная услуга" : "Add-on");
+      const manual = proposalLineText(record.manual_label, language);
+      const english = proposalLineText(record.name_en, language);
+      const name = (language === "en" ? english || manual : manual || english)
+        || proposalLineText(record.addon_code, language, language === "ru" ? "Дополнительная услуга" : "Add-on");
       const quantity =
         typeof record.quantity === "number"
           ? record.quantity
@@ -524,6 +533,7 @@ export function ClientProposalView({
   language = "en",
   onAgreementSigned,
   holiday = null,
+  depositRequired = true,
 }: ClientProposalViewProps) {
   const ru = language === "ru";
   const [proposal, setProposal] = useState(initialProposal);
@@ -678,8 +688,8 @@ export function ClientProposalView({
             {printableItems.map((item: any, index: number) => {
               const fieldSummary = [...new Set([...getMeasurementSummary(item, language), ...getDynamicFieldSummary(item, language)])];
               const addonSummary = getAddonSummary(item.addons_snapshot, language);
-              const itemTitle = localizeItemText(ru ? item.title_ru || item.title : item.title_en || item.title, language);
-              const itemDescription = localizeItemText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
+              const itemTitle = proposalLineText(ru ? item.title_ru || item.title : item.title_en || item.title, language, ru ? "Услуга" : "Project Service");
+              const itemDescription = proposalLineText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
               const serviceName = ru ? item.service_type?.name_ru || item.service_type?.name : item.service_type?.name_en || item.service_type?.name;
               const filmName = item.film
                 ? `${ru ? item.film.brand_name_ru || item.film.brand_name : item.film.brand_name_en || item.film.brand_name} ${ru ? item.film.model_name_ru || item.film.model_name : item.film.model_name_en || item.film.model_name} - ${ru ? item.film.category_name_ru || item.film.category_name : item.film.category_name_en || item.film.category_name}`
@@ -697,7 +707,7 @@ export function ClientProposalView({
                       <strong>{itemPriceLabel(item, language)}</strong>
                     </div>
                     <p className="proposal-print-description">
-                      {(filmName ?? itemDescription) || (ru ? "Индивидуальная услуга проекта" : "Custom project service")}
+                      {(proposalLineText(filmName, language) || itemDescription) || (ru ? "Индивидуальная услуга проекта" : "Custom project service")}
                     </p>
                     {itemSpecChips(item, language).length > 0 && (
                       <p className="proposal-print-description" data-item-specs>
@@ -829,8 +839,8 @@ export function ClientProposalView({
               {group.items.map((item: any) => {
                 const fieldSummary = [...new Set([...getMeasurementSummary(item, language), ...getDynamicFieldSummary(item, language)])];
                 const addonSummary = getAddonSummary(item.addons_snapshot, language);
-                const itemTitle = localizeItemText(ru ? item.title_ru || item.title : item.title_en || item.title, language);
-                const itemDescription = localizeItemText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
+                const itemTitle = proposalLineText(ru ? item.title_ru || item.title : item.title_en || item.title, language, ru ? "Услуга" : "Project Service");
+                const itemDescription = proposalLineText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
                 const serviceName = ru ? item.service_type?.name_ru || item.service_type?.name : item.service_type?.name_en || item.service_type?.name;
                 const filmName = item.film
                   ? `${ru ? item.film.brand_name_ru || item.film.brand_name : item.film.brand_name_en || item.film.brand_name} ${ru ? item.film.model_name_ru || item.film.model_name : item.film.model_name_en || item.film.model_name} · ${ru ? item.film.category_name_ru || item.film.category_name : item.film.category_name_en || item.film.category_name}`
@@ -849,7 +859,7 @@ export function ClientProposalView({
                     </div>
 
                     <div className="row-meta">
-                      {(filmName ?? itemDescription) || (ru ? "Индивидуальная позиция" : "Custom line item")}
+                      {(proposalLineText(filmName, language) || itemDescription) || (ru ? "Индивидуальная позиция" : "Custom line item")}
                     </div>
 
                     {itemSpecChips(item, language).length > 0 && (
@@ -1026,7 +1036,9 @@ export function ClientProposalView({
             <div className="proposal-section-label">05 / {ru ? "Согласование" : "Approval"}</div>
             <h2 className="surface-title">{ru ? "Согласовать коммерческое предложение" : "Approve your proposal"}</h2>
             <p className="surface-subtitle">
-              {ru ? "Согласование подтверждает выбранные услуги. Следующий шаг — аванс по проекту, после него мы назначим дату работ." : "Approval confirms the selected services. Next comes the project deposit; once it is in, we schedule the work."}
+              {depositRequired
+                ? (ru ? "Согласование подтверждает выбранные услуги. Следующий шаг — аванс по проекту, после него мы назначим дату работ." : "Approval confirms the selected services. Next comes the project deposit; once it is in, we schedule the work.")
+                : (ru ? "Согласование подтверждает выбранные услуги. Менеджер свяжется с вами для назначения даты работ." : "Approval confirms the selected services. Your project manager will contact you to schedule the work.")}
             </p>
 
             <div className="proposal-item-grid">

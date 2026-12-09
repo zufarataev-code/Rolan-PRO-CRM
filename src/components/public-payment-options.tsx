@@ -89,6 +89,12 @@ export function PublicPaymentOptions({
     }
   }
 
+  if (!paid && baseAmount <= 0) {
+    return <section className="proposal-section proposal-payment-section">
+      <h2>{ru ? "Аванс не требуется" : "No deposit required"}</h2>
+    </section>;
+  }
+
   return (
     <section id="proposal-payment" className="proposal-section proposal-payment-section">
       <div className="proposal-section-kicker">{ru ? "Шаг 2 · Аванс" : "Step 2 · Deposit"}</div>

@@ -94,9 +94,9 @@ test("money to the cent: card total, KP line and the deposit hint name the same 
   assert.match(html, /line\.kind === 'included' \? 'в пакете · \$0' : fmtMoneyCents\(line\.price\)/);
   assert.match(stages, /<h3>Состав проекта<\/h3>\$\{money \? `<b>\$\{fmtMoneyCents\(totalView\.amount\)\}<\/b>/);
   assert.match(stages, /'Аванс при подписи \(от утверждённой суммы\)' : 'Аванс при подписи'\}<\/span><b>\$\{fmtMoneyCents\(deposit\)\}<\/b>/);
-  // The P0 deposit formula is untouched.
+  // The approved amount still defines the standard deposit, while custom $0 is explicit.
   // (Merged: P0 round 10 #3 moved orderRevenue(o) into `revenue` — the approved amount while a change waits.)
   const depositFn = fnOf(html, "orderExpectedDeposit");
   assert.match(depositFn, /const revenue = orderRevenue\(o\);/);
-  assert.match(depositFn, /const advance = fromProposal > 0 \? Math\.round\(fromProposal \* 100\) \/ 100 : companyDepositFor\(revenue\);/);
+  assert.match(depositFn, /paymentMode === 'custom'\)\s*\? Math\.round\(fromProposal \* 100\) \/ 100 : companyDepositFor\(revenue\);/);
 });

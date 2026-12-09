@@ -57,6 +57,7 @@ export function PublicProposalPackage({
         initialProposal={proposal}
         language={language}
         holiday={holiday}
+        depositRequired={(paymentOptions.deposit?.base_amount ?? paymentOptions.suggested_base_amount) > 0}
         onAgreementSigned={() => {
           setPaymentRefreshKey((value) => value + 1);
           // Owner, 2026-10-25: «КП само по себе не позволяет произвести оплату» —

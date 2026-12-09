@@ -467,7 +467,7 @@ test('the header, «Состав проекта» and «Чек проекта» 
   assert.match(feed, /<h3>Состав проекта<\/h3>\$\{money \? `<b>\$\{fmtMoneyCents\(totalView\.amount\)\}<\/b>\$\{totalView\.noteHtml\}` : ''\}/);
   assert.match(fn(stages, 'projectFeedCheckHtml'), /const view = projectCardTotalView\(o, totals\);[\s\S]*fmtMoneyCents\(view\.amount\)/);
   // The deposit rows and the revenue formula are untouched.
-  assert.match(feed, /projectFeedRow\('Аванс', o\.depositReceived \? `✓ \$\{fmtMoneyCents\(orderExpectedDeposit\(o\) \|\| 0\)\}` : fmtMoneyCents\(orderExpectedDeposit\(o\) \|\| companyDepositFor\(orderRevenue\(o\)\)\)\)/);
+  assert.match(feed, /projectFeedRow\('Аванс', o\.depositReceived \? `✓ \$\{fmtMoneyCents\(orderExpectedDeposit\(o\) \|\| 0\)\}` : fmtMoneyCents\(orderExpectedDeposit\(o\)\)\)/);
   // (Merged: P0 rounds 7–10 add the frozen approved amounts, the waiting and removed services' last approved prices.)
   assert.match(fn(stages, 'orderRevenue'), /return orderFilmRevenue\(filtered\)\+orderExtraServicesRevenue\(filtered\)\+frozen\+waiting\+removed;/);
 });
