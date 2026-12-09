@@ -308,7 +308,7 @@ export default function CrmLeadsPage() {
       {!leads.data && leads.loading ? <LoadingBlock /> : null}
       {leads.data ? (
         <>
-          <label className="bg-card focus-within:ring-ring/40 mb-3 flex h-10 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
+          <label className="rp-crm-surface focus-within:ring-ring/40 mb-3 flex h-11 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
             <SearchIcon className="text-muted-foreground size-4 shrink-0" />
             <input
               type="search"
@@ -338,7 +338,7 @@ export default function CrmLeadsPage() {
             })}
           </div>
           {sources.length ? (
-            <details className="bg-card mb-4 rounded-lg border px-3 py-2 text-sm">
+            <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
               <summary className="cursor-pointer font-semibold">Дозвон по источникам · {rows.filter((row) => row.contactTag).length} из {rows.length} отмечено</summary>
               {/* Phone: one line per source instead of a table wider than the screen. */}
               <ul className="mt-2 grid gap-2 text-xs md:hidden">

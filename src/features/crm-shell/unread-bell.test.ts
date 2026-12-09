@@ -10,7 +10,8 @@ const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 // Owner, 2026-12-07: «ты убрала колокольчик и сообщения сверху — как они должны читать сообщения?»
 test("every /crm screen has the bell and the client messages, on a computer and on a phone", () => {
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
-  assert.equal(shell.match(/<UnreadBell /g)?.length, 2, "the side menu of a computer and the top bar of a phone");
+  assert.equal(shell.match(/<UnreadBell /g)?.length, 1, "one pair of controls shared by desktop and mobile");
+  assert.match(shell, /<header className="rp-crm-topbar[^"]*">[\s\S]*?<UnreadBell [^>]*\/>[\s\S]*?<\/header>/);
   const bell = readFileSync("src/features/crm-shell/unread-bell.tsx", "utf8");
   assert.match(bell, /href="\/crm\/section\/inbox"/);
   assert.match(bell, /href="\/crm\/section\/notifications"/);
