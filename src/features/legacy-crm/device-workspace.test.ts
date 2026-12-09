@@ -13,14 +13,17 @@ test("a full device cache allows the owner and manager to open and save the shar
   };
   const code = `
     let cloudWorkspaceCacheWritten = false;
-    ${["cloudCacheWorkspaceOnDevice", "cloudRememberDeviceView", "cloudBoot", "save"].map(func).join("\n")}
+    ${["tryCacheCrmWorkspace", "cacheCrmWorkspace", "cloudRememberDeviceView", "cloudBoot", "save"].map(func).join("\n")}
     this.api = { cloudBoot, save };
   `;
+  assert.match(func("cloudPersist"), /cacheCrmWorkspace\(\)/);
   for (const role of ["owner", "manager"]) {
     const card = { id: `u_${role}`, role };
     const root = { dataset: { deviceCopy: "1" }, innerHTML: "" };
     const calls: string[] = [];
     const saved: unknown[] = [];
+    const device = new Map<string, string>();
+    let storageFull = true;
     const noop = () => {};
     const payload = { users: [card], orders: [] as unknown[], proposals: [] as unknown[], _clientStageNotificationsV1: true, _officialSupplierCatalogV1: true };
     const context = {
@@ -28,9 +31,12 @@ test("a full device cache allows the owner and manager to open and save the shar
       CLOUD_DEVICE_VIEW_STORE: "rolanpro_crm_view",
       window: { __ROLANPRO_DEVICE_VIEW__: role },
       localStorage: {
-        getItem: () => null,
-        setItem: () => { throw new DOMException("Quota exceeded", "QuotaExceededError"); },
-        removeItem: (key: string) => calls.push(`removed:${key}`),
+        getItem: (key: string) => device.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          if (storageFull) throw new DOMException("Quota exceeded", "QuotaExceededError");
+          device.set(key, value);
+        },
+        removeItem: (key: string) => { calls.push(`removed:${key}`); device.delete(key); },
       },
       cloudShowDeviceView: noop,
       cloudStatus: (message: string) => calls.push(message),
@@ -63,7 +69,7 @@ test("a full device cache allows the owner and manager to open and save the shar
       projectMonthRevenueCache: null, wizCleanupRunning: false,
       cloudScheduleSave: () => saved.push(structuredClone(context.db)),
       setTimeout: noop,
-      console,
+      console: { ...console, warn: noop },
       api: undefined as { cloudBoot(): Promise<void>; save(): void } | undefined,
     };
     vm.runInNewContext(code, context);
@@ -75,5 +81,10 @@ test("a full device cache allows the owner and manager to open and save the shar
     payload[collection].push({ id: "draft" });
     context.api!.save();
     assert.deepEqual(saved, [payload]);
+
+    storageFull = false;
+    await context.api!.cloudBoot();
+    assert.deepEqual(JSON.parse(device.get("rolanpro_crm")!), payload);
+    assert.equal(JSON.parse(device.get("rolanpro_crm_view")!).currentUserId, card.id);
   }
 });
