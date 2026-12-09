@@ -232,6 +232,24 @@ ${OFFICE} .modal-content .pdf-document {
   background: white;
 }
 
+${OFFICE} :is(#rolanpro-calculator-panel, #rolanpro-calculator-bar) {
+  background: var(--lg-chrome);
+  border-color: var(--lg-line);
+  color: var(--lg-text);
+  font-family: var(--lg-font);
+}
+
+${OFFICE} #rolanpro-calculator-close {
+  background: var(--lg-input);
+  border-color: var(--lg-line);
+  border-radius: 10px;
+  color: var(--lg-text);
+}
+
+${OFFICE} #rolanpro-calculator-frame {
+  background: var(--lg-ground);
+}
+
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) ${FORM_FIELD}${NON_DOCUMENT},
 ${SHELL} .topbar-search input {
   min-width: 0;
