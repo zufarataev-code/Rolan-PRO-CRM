@@ -193,6 +193,10 @@ ${OFFICE} :is(.kanban-fullscreen, .ai-agent-panel, .modal-content) {
 
 ${OFFICE} .ai-agent-panel { border-color: var(--lg-line) !important; }
 ${OFFICE} .ai-agent-header { background: var(--lg-chrome) !important; }
+${OFFICE} .ai-agent-panel .space-y-3 > section[style] {
+  background: var(--lg-panel) !important;
+  border-inline-start-width: 3px;
+}
 ${EMBEDDED} .ai-agent-panel { box-shadow: none; }
 ${OFFICE} .modal-backdrop { background: rgba(4, 16, 12, .66); }
 ${OFFICE} .modal-content .pdf-document {
