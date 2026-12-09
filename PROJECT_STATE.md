@@ -2,6 +2,13 @@
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-09 — Номера проектов больше не повторяются (Claude)
+
+- Живая CRM 9 дек: два разных проекта (Luc Maranto и Emily Kopp) получили один номер R-261209-448, у Eva Sobesky два проекта с R-261203-414. Причина: номер был «количество проектов + 1», после удалённого или слитого проекта он повторялся; одна ветка создания вообще не считала архив.
+- `projectNumberSequence()` в `private/legacy/rolanpro-crm-cloud.html` теперь берёт наибольший номер среди рабочих и архивных проектов + 1 (не меньше прежнего), и все три места создания проекта берут номер из него.
+- Тест: `src/features/legacy-crm/project-archive.test.ts` («a new project number follows the highest one in use, never repeats»).
+- Уже выданные повторные номера и пустые дубли в базе этим не меняются.
+
 ## 2026-12-09 — Одна CRM: агент и «Удалить в архив» без второй копии, сервер быстрее (Claude)
 
 - Owner, 2026-12-09: «Сливай и делай дальше». PR 706 (одна карточка проекта) влит. Этот шаг ничего не удаляет из данных и не трогает мёртвые экраны /manager и /owner. Branch `claude/project-thread-t94w20`.
