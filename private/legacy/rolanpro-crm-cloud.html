@@ -41253,6 +41253,7 @@ function serviceOfferingEnglishGuess(offering) {
   const n = name.toLowerCase();
   const known = [
     [/силикон|герметик/, 'Structural Silicone'], [/мойк|очистк|чистк/, 'Glass Cleaning'], [/снят|демонтаж|удален/, 'Existing Film Removal'],
+    [/установка блока питания/, 'Power Supply Installation'], [/блок питания мультизона/, 'Multi-Zone Power Supply'], [/блок питания/, 'Power Supply'],
     [/электр|проводк/, 'Electrical Work'], [/подключ/, 'Smart Film Zone Connection'], [/гарант/, 'Extended Warranty'],
     [/выезд|доставк/, 'Trip Charge'], [/замер/, 'Site Measurement'], [/леса|подъ[её]мник|вышк/, 'Lift / Scaffolding'],
   ].find(([re]) => re.test(n));

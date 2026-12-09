@@ -264,6 +264,10 @@ function localizeItemText(text: unknown, language: "en" | "ru" = "en"): string {
         [/(?<!\p{L})pcs\.?(?!\p{L})/giu, "шт."],
       ]
     : [
+        [/установка блока питания/giu, "Power Supply Installation"],
+        [/подключение зоны/giu, "Smart Film Zone Connection"],
+        [/блок питания мультизона/giu, "Multi-Zone Power Supply"],
+        [/блок питания/giu, "Power Supply"],
         [/(?<!\p{L})Окно(?!\p{L})/gu, "Window"],
         [/(?<!\p{L})Дверь(?!\p{L})/gu, "Door"],
         [/(?<!\p{L})Перегородка(?!\p{L})/gu, "Partition"],
@@ -288,6 +292,11 @@ function localizeItemText(text: unknown, language: "en" | "ru" = "en"): string {
   }
 
   return result;
+}
+
+function proposalLineText(text: unknown, language: "en" | "ru", fallback = "") {
+  const localized = localizeItemText(text, language);
+  return language === "en" && /\p{Script=Cyrillic}/u.test(localized) ? fallback : localized || fallback;
 }
 
 /**
@@ -669,8 +678,8 @@ export function ClientProposalView({
             {printableItems.map((item: any, index: number) => {
               const fieldSummary = [...new Set([...getMeasurementSummary(item, language), ...getDynamicFieldSummary(item, language)])];
               const addonSummary = getAddonSummary(item.addons_snapshot, language);
-              const itemTitle = localizeItemText(ru ? item.title_ru || item.title : item.title_en || item.title, language);
-              const itemDescription = localizeItemText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
+              const itemTitle = proposalLineText(ru ? item.title_ru || item.title : item.title_en || item.title, language, ru ? "Услуга" : "Project Service");
+              const itemDescription = proposalLineText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
               const serviceName = ru ? item.service_type?.name_ru || item.service_type?.name : item.service_type?.name_en || item.service_type?.name;
               const filmName = item.film
                 ? `${ru ? item.film.brand_name_ru || item.film.brand_name : item.film.brand_name_en || item.film.brand_name} ${ru ? item.film.model_name_ru || item.film.model_name : item.film.model_name_en || item.film.model_name} - ${ru ? item.film.category_name_ru || item.film.category_name : item.film.category_name_en || item.film.category_name}`
@@ -816,8 +825,8 @@ export function ClientProposalView({
               {group.items.map((item: any) => {
                 const fieldSummary = [...new Set([...getMeasurementSummary(item, language), ...getDynamicFieldSummary(item, language)])];
                 const addonSummary = getAddonSummary(item.addons_snapshot, language);
-                const itemTitle = localizeItemText(ru ? item.title_ru || item.title : item.title_en || item.title, language);
-                const itemDescription = localizeItemText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
+                const itemTitle = proposalLineText(ru ? item.title_ru || item.title : item.title_en || item.title, language, ru ? "Услуга" : "Project Service");
+                const itemDescription = proposalLineText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
                 const serviceName = ru ? item.service_type?.name_ru || item.service_type?.name : item.service_type?.name_en || item.service_type?.name;
                 const filmName = item.film
                   ? `${ru ? item.film.brand_name_ru || item.film.brand_name : item.film.brand_name_en || item.film.brand_name} ${ru ? item.film.model_name_ru || item.film.model_name : item.film.model_name_en || item.film.model_name} · ${ru ? item.film.category_name_ru || item.film.category_name : item.film.category_name_en || item.film.category_name}`
