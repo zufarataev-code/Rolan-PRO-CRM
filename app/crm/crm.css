@@ -73,6 +73,12 @@
   overflow-wrap: anywhere;
 }
 
+.rp-crm:has(.crm-overview) {
+  --lg-canvas:
+    linear-gradient(180deg, rgb(7 25 21 / .68) 5%, rgb(7 25 21 / .57) 18%, rgb(7 25 21 / .08) 40%, rgb(7 25 21 / .08) 77%, rgb(7 25 21 / .23)),
+    url("/brand/crm-coastal-glass.webp") 54% center / cover no-repeat;
+}
+
 @layer base {
   .rp-crm,
   .rp-crm * {
