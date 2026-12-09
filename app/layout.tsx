@@ -5,6 +5,7 @@ import "./globals.css";
 import "./proposal-premium.css";
 import { PwaRegistration } from "@/components/pwa-registration";
 import { FRAME_GUARD_SCRIPT } from "@/features/crm-shell/frame-guard";
+import { CRM_THEME_SCRIPT } from "@/features/crm-shell/theme-preference";
 
 export const metadata: Metadata = {
   title: "Rolan PRO CRM",
@@ -38,10 +39,11 @@ type RootLayoutProps = {
 
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
-    <html lang="ru">
+    <html lang="ru" suppressHydrationWarning>
       <head>
         {/* First in <head>: a page of this app opened inside a CRM frame takes the whole window (frame-guard.ts). */}
         <script id="rolanpro-frame-guard" dangerouslySetInnerHTML={{ __html: FRAME_GUARD_SCRIPT }} />
+        <script id="rolanpro-crm-theme" dangerouslySetInnerHTML={{ __html: CRM_THEME_SCRIPT }} />
       </head>
       <body><PwaRegistration />{children}</body>
     </html>

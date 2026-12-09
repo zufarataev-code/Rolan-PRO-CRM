@@ -14,6 +14,7 @@ import { crmNavActive, crmNavFor, crmAgentFrame, crmNavigateTarget, crmProjectFr
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
+import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
 type Role = "owner" | "manager";
 
@@ -196,7 +197,8 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <LivingLogo season={logoSeason} />
           </Link>
           <span className="text-muted-foreground hidden truncate text-xs font-semibold lg:block">{sectionTitle}</span>
-          <UnreadBell className="ml-auto shrink-0" />
+          <CrmThemeToggle className="ml-auto shrink-0" />
+          <UnreadBell className="shrink-0" />
         </div>
       </header>
 

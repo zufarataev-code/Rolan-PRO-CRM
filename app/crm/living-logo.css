@@ -14,6 +14,10 @@
   object-fit: contain;
 }
 
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-living-logo img {
+  content: url("/brand/rolanpro-logo-on-dark.svg");
+}
+
 .rp-living-logo__decoration {
   position: absolute;
   inset: 0;
