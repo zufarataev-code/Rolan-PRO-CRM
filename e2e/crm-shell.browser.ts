@@ -168,7 +168,15 @@ async function main() {
       if (firstProject) screens.push(['project', `/crm/projects/${encodeURIComponent(firstProject)}`]);
       for (const [name, path] of screens) {
         await page.goto(base + path, {waitUntil: 'networkidle'});
-        await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
+        if (name === 'project') {
+          // One card (Owner, 2026-12-08): the project's address is the working card itself, in the frame, with
+          // no screen of its own above it.
+          const card = await visibleFrame(page).catch(() => null);
+          const open = await card?.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          if (!open) failures.push(`${name}@${label}: the working card did not show`);
+        } else {
+          await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
+        }
         const broken = await page.getByText(/Не удалось|Ошибка загрузки/).count();
         if (broken) failures.push(`${name}@${label}: the screen shows a load error`);
         if (phone) {
