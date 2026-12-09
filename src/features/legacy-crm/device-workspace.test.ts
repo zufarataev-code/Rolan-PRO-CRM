@@ -12,8 +12,7 @@ test("a full device cache allows the owner and manager to open and save the shar
     return html.slice(start, html.indexOf("\n}\n", start) + 3);
   };
   const code = `
-    let cloudWorkspaceCacheWritten = false;
-    ${["cloudCacheWorkspaceOnDevice", "cloudRememberDeviceView", "cloudBoot", "save"].map(func).join("\n")}
+    ${["cacheCrmWorkspace", "cloudRememberDeviceView", "cloudBoot", "save"].map(func).join("\n")}
     this.api = { cloudBoot, save };
   `;
   for (const role of ["owner", "manager"]) {

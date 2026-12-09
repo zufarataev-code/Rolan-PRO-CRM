@@ -2,6 +2,13 @@
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-09 — Быстрое открытие CRM снова запоминает копию на устройстве (Claude)
+
+- После #705 тест `device-workspace.test.ts` падал на `main` (`cacheCrmWorkspace is not defined`), из-за этого «Test, typecheck, and build» красный и выкладка на сервер пропущена.
+- Причина глубже теста: #705 заменил `localStorage.setItem('rolanpro_crm', …)` на `cacheCrmWorkspace()`, и старая подмена в `src/features/legacy-crm/device-workspace.ts` перестала находить эту строку. Её флаг `cloudWorkspaceCacheWritten` больше никогда не становился `true`, поэтому `cloudRememberDeviceView()` молча ничего не запоминал (мгновенное открытие из копии не работало), а при переполненном хранилище старая копия входа не стиралась.
+- Исправление: устаревшие подмены убраны из `device-workspace.ts` (проверка уже в `cacheCrmWorkspace()` и в `cloudBoot`: `if (cacheCrmWorkspace()) cloudRememberDeviceView();`). В `cacheCrmWorkspace()` при ошибке хранилища в облачной CRM стирается `rolanpro_crm_view`, как раньше. Тест грузит `cacheCrmWorkspace` вместо удалённой функции.
+- Вошло в PR #665 (ветка `claude/project-thread-npw261`), потому что этот тест блокировал и его проверки. На живой CRM не проверено.
+
 ## 2026-12-02 — Одинаковые названия разделов в боковом и нижнем меню (Claude)
 
 - Аудит 2026-11-17: на телефоне нижнее меню называло разделы по-своему («Обзор» вместо «Пульс бизнеса», «Продажи» вместо «Проекты»; у замерщика сбоку «Главная», снизу «Сегодня»; «Мои замеры»/«Замеры», «Мои задачи»/«Работы» для одного экрана).
