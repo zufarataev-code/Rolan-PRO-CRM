@@ -79,7 +79,20 @@ test("only the owner can delete or restore projects", () => {
   // The archive button lives in the owner's «⋯» menu of the project card (2026-10-24).
   assert.match(html, /\$\{u\?\.role === 'owner' \? `<details class="project-more-menu">[\s\S]{0,400}onclick="openArchiveProjectModal\('\$\{o\.id\}'\)">🗑 Удалить в архив/);
   assert.match(html, /currentUser\(\)\?\.role === 'owner' \? `<button class="btn-ghost" onclick="openProjectArchive\(\)">🗄 Архив/);
-  assert.equal(html.match(/String\(projectNumberSequence\(\)\)\.padStart\(3, '0'\)/g)?.length, 2);
+  assert.equal(html.match(/String\(projectNumberSequence\(\)\)\.padStart\(3, '0'\)/g)?.length, 3);
+  assert.doesNotMatch(html, /String\(db\.orders\.length \+ 1\)/, "every new project takes its number from one place");
+});
+
+// Dec 9: two projects got R-261209-448 because the number was the count + 1.
+test("a new project number follows the highest one in use, never repeats", () => {
+  const { crm, db } = load();
+  db.orders = [{ id: "a", number: "R-261208-447" }, { id: "b", number: "R-261209-448" }] as typeof db.orders;
+  db.archivedOrders = [];
+  assert.equal(crm.projectNumberSequence(), 449);
+  db.orders = [{ id: "a", number: "R-261209-448" }] as typeof db.orders; // one was removed
+  assert.equal(crm.projectNumberSequence(), 449);
+  db.archivedOrders = [{ id: "z", number: "R-261210-450" }] as typeof db.archivedOrders;
+  assert.equal(crm.projectNumberSequence(), 451, "archived numbers stay taken");
 });
 
 test("the server keeps the archive: owner decides, a stale or non-owner save cannot undo it", () => {

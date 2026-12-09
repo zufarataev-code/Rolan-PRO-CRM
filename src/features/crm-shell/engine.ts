@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -175,17 +176,50 @@ export function runCrmEngine<T>(
   /** Records the working CRM loads beside the workspace (consultations booked from leads). */
   extras: { consultations?: unknown[] } = {},
 ): T {
+  const input = JSON.stringify({ payload, viewer: { legacyUserIds: viewer.legacyUserIds, role: viewer.role }, request, consultations: extras.consultations });
+  const timeZone = resolveTimeZone(viewer.timeZone);
+  const cache = engineCache(script);
+  const key = createHash("sha256").update(timeZone).update("\0").update(input).digest("hex");
+  const now = Date.now();
+  const kept = cache.get(key);
+  // A fresh copy every time: callers may add to the model they get back.
+  if (kept && now - kept.at < ENGINE_CACHE_MS) return JSON.parse(kept.output) as T;
+
   const sandbox = createSandbox();
-  sandbox.__crmShellInput = JSON.stringify({ payload, viewer: { legacyUserIds: viewer.legacyUserIds, role: viewer.role }, request, consultations: extras.consultations });
+  sandbox.__crmShellInput = input;
   const context = vm.createContext(sandbox);
   const previousZone = process.env.TZ;
-  process.env.TZ = resolveTimeZone(viewer.timeZone);
+  process.env.TZ = timeZone;
   try {
     script.runInContext(context);
     const output = vm.runInContext("crmShellRun(__crmShellInput)", context, { timeout: 5000 }) as string;
-    return JSON.parse(output) as T;
+    const result = JSON.parse(output) as T;
+    cache.delete(key);
+    cache.set(key, { at: now, output });
+    for (const [old, entry] of cache) {
+      if (cache.size <= ENGINE_CACHE_SIZE && now - entry.at < ENGINE_CACHE_MS) break;
+      cache.delete(old);
+    }
+    return result;
   } finally {
     if (previousZone === undefined) delete process.env.TZ;
     else process.env.TZ = previousZone;
   }
+}
+
+/**
+ * Server speed (Owner, 2026-12-09: «делай дальше»). Every screen of the new interface asks the engine, and each
+ * answer used to load the whole working CRM script (about 4 MB) again — the same screen opened twice, or by two
+ * of its parts at once, paid for it twice. The same workspace, viewer, question and time zone get the same answer
+ * for a few seconds: the key is a hash of exactly what the engine is given, so a change in the data, another
+ * employee or another question is a new key and is calculated again. Kept per script, so a rebuilt script in
+ * development starts empty; only the text of the answer is kept, never a live object.
+ */
+export const ENGINE_CACHE_MS = 15_000;
+export const ENGINE_CACHE_SIZE = 50;
+const engineCaches = new WeakMap<vm.Script, Map<string, { at: number; output: string }>>();
+function engineCache(script: vm.Script) {
+  let cache = engineCaches.get(script);
+  if (!cache) engineCaches.set(script, (cache = new Map()));
+  return cache;
 }

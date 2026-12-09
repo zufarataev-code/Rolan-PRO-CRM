@@ -1,13 +1,16 @@
 /**
- * Office screens still rendered by the working CRM, including those inside
+ * Signed-in screens still rendered by the working CRM, including those inside
  * /crm. The authenticated workspace is the boundary for this theme.
  */
 const THEME = 'html:not([data-rp-classic-entry]):is([data-rp-embed="1"], :not([data-rp-style="classic"]))';
-const OFFICE_SHELL = "#app > .app-shell:is(.role-owner, .role-manager)";
-const WORKSPACE = `body:has(> ${OFFICE_SHELL})`;
+const ROLE_SHELL = "#app > .app-shell:is(.role-owner, .role-manager, .role-measurer, .role-installer)";
+const WORKSPACE = `body:has(> ${ROLE_SHELL})`;
 const OFFICE = `${THEME} ${WORKSPACE}`;
 const EMBEDDED = `${THEME}[data-rp-embed="1"] ${WORKSPACE}`;
 const SHELL = `${OFFICE} .app-shell`;
+const OFFICE_LAYOUT = `${SHELL}:is(.role-owner, .role-manager)`;
+const FIELD_SHELL = `${SHELL}:is(.role-measurer, .role-installer)`;
+const EMERALD = `${THEME}[data-rp-crm-theme="emerald"]`;
 const UI = `${OFFICE} :is(.app-content, .modal-content, .ai-agent-panel, .kanban-fullscreen)`;
 const NON_DOCUMENT = ":not(.pdf-document, .pdf-document *, .gm-style, .gm-style *)";
 const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea)';
@@ -30,18 +33,20 @@ ${OFFICE} {
   --lg-success-text: #20664c;
   --lg-warning-text: #805012;
   --lg-danger-text: #9a282d;
-  --lg-input: #f3fafa;
-  --lg-elevated: #e5f1ef;
+  --lg-input: #e2f6f3;
+  --lg-elevated: #e1f0ee;
   --lg-line: rgba(38, 98, 104, .27);
   --lg-divider: rgba(38, 98, 104, .16);
   --lg-reflection: linear-gradient(152deg, rgba(255, 255, 255, .44), transparent 52%);
-  --lg-panel: var(--lg-reflection), rgba(248, 253, 253, .94);
-  --lg-chrome: var(--lg-reflection), rgba(246, 252, 252, .96);
+  --lg-panel: var(--lg-reflection), rgba(207, 242, 239, .91);
+  --lg-chrome: var(--lg-reflection), rgba(220, 247, 244, .95);
   --lg-shadow: 0 14px 34px rgba(16, 66, 80, .12), inset 0 1px rgba(255, 255, 255, .8);
-  --lg-action: linear-gradient(160deg, #14675d, #0f594f);
+  --lg-action: linear-gradient(160deg, #19796d, #115a51);
+  --lg-action-text: #fff;
+  --lg-logo: url("/brand/rolan-pro-logo-dark.svg");
   --lg-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --lg-canvas: linear-gradient(180deg, rgba(244, 251, 253, .92), #edf6f6 88%),
-    url("/brand/crm-coastal-glass.webp") center top / max(1200px, 100vw) auto no-repeat;
+  --lg-canvas: linear-gradient(180deg, rgb(223 247 245 / .28), rgb(219 245 242 / .45)),
+    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
   --text: var(--lg-text);
   --text-muted: var(--lg-muted);
   --bg: var(--lg-ground);
@@ -61,15 +66,44 @@ ${OFFICE} {
   color-scheme: only light;
 }
 
+${EMERALD} ${WORKSPACE} {
+  --lg-ground: #0d2821;
+  --lg-text: #effbf5;
+  --lg-muted: #bad8ce;
+  --lg-accent: #a0ecd0;
+  --lg-info-text: #acd9ff;
+  --lg-success-text: #9ff0c6;
+  --lg-warning-text: #ffdc9f;
+  --lg-danger-text: #ffb3b8;
+  --lg-input: #1c4236;
+  --lg-elevated: #204d40;
+  --lg-line: rgb(179 235 215 / .38);
+  --lg-divider: rgb(179 235 215 / .22);
+  --lg-reflection: linear-gradient(152deg, rgb(199 255 232 / .09), transparent 52%);
+  --lg-panel: var(--lg-reflection), rgb(23 65 52 / .92);
+  --lg-chrome: var(--lg-reflection), rgb(18 54 43 / .96);
+  --lg-shadow: 0 14px 34px rgb(0 20 12 / .28), inset 0 1px 0 rgb(229 255 242 / .15);
+  --lg-action: linear-gradient(145deg, #c1fadf, #81d7b7);
+  --lg-action-text: #122e24;
+  --lg-logo: url("/brand/rolanpro-logo-on-dark.svg");
+  --lg-canvas: linear-gradient(180deg, rgb(14 49 41 / .54), rgb(12 39 31 / .73)),
+    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+  --rpx-sunk: rgb(160 236 208 / .12);
+  --brand-light: rgb(160 236 208 / .14);
+  color-scheme: dark;
+}
+
 ${EMBEDDED},
 ${SHELL} :is(.app-main, .app-content),
 ${SHELL} { background: transparent; }
 
-/* A mismatched iframe color scheme gives its root an opaque browser canvas. */
-${THEME}[data-rp-embed="1"]:has(> body > ${OFFICE_SHELL}) {
+/* Match the iframe canvas to its parent; a different color-scheme paints it opaque. */
+${THEME}[data-rp-embed="1"]:has(> body > ${ROLE_SHELL}) {
   background: transparent;
   color-scheme: only light;
 }
+
+${EMERALD}[data-rp-embed="1"]:has(> body > ${ROLE_SHELL}) { color-scheme: dark; }
 
 ${SHELL} {
   --radius: 16px;
@@ -88,7 +122,7 @@ ${OFFICE} :is(.money, .mono, .font-mono, .kpi-value, .orders-kpi-value, .pulse-t
   font-variant-numeric: tabular-nums;
 }
 
-${SHELL} .app-content {
+${OFFICE_LAYOUT} .app-content {
   padding-inline: clamp(12px, 2.4vw, 34px);
   padding-top: clamp(14px, 2.4vw, 28px);
 }
@@ -105,7 +139,7 @@ ${SHELL} :is(.app-topbar, .app-sidebar, .pulse-mobile-header, .mobile-primary-na
 }
 
 ${SHELL} .pulse-mobile-header { background: var(--lg-chrome) !important; }
-${SHELL} :is(.brand-logo-sidebar, .pulse-logo) { content: url("/brand/rolan-pro-logo-dark.svg"); }
+${SHELL} :is(.brand-logo-sidebar, .pulse-logo) { content: var(--lg-logo); }
 ${SHELL} .mobile-primary-nav button.active,
 ${SHELL} .app-sidebar .nav-item.active {
   background: rgba(32, 133, 117, .14);
@@ -148,9 +182,46 @@ ${EMBEDDED} .topbar-actions > select {
 
 ${SHELL} .mobile-fab {
   background: var(--lg-action);
-  color: #fff;
+  color: var(--lg-action-text);
   box-shadow: 0 8px 26px rgba(16, 66, 80, .23);
 }
+
+/* Mobile staff already have their own navigation and geometry; recolor only. */
+${FIELD_SHELL} :is(.field-task-card, .field-metric-strip, .field-calendar-toggle,
+  .field-task-compose, .field-task-row, .field-day-hero, .field-day-next) {
+  background: var(--lg-panel);
+  border-color: var(--lg-line);
+  color: var(--text);
+  box-shadow: var(--lg-shadow);
+}
+${FIELD_SHELL} :is(.field-day-hero, .field-day-next) :is(p, span, small) { color: var(--text-muted); }
+${FIELD_SHELL} :is(.field-day-time, .field-task-kicker, .field-section-head button, .topbar-eyebrow) { color: var(--lg-accent); }
+${FIELD_SHELL} :is(.field-task-card h3, .field-metric-strip strong, .field-task-compose > summary) { color: var(--text); }
+${FIELD_SHELL} :is(.field-task-card .field-task-meta, .field-metric-strip small, .mobile-primary-nav button) { color: var(--text-muted); }
+${FIELD_SHELL} .mobile-primary-nav button.active {
+  background: var(--rpx-sunk);
+  color: var(--lg-accent);
+}
+${FIELD_SHELL} :is(.field-task-actions, .field-task-actions > *, .field-metric-strip > div) {
+  background: var(--lg-input);
+  border-color: var(--lg-divider);
+  color: var(--text);
+}
+${FIELD_SHELL} :is(.field-task-actions .field-primary-action, .field-day-next button, .field-calendar-toggle button.active) {
+  background: var(--lg-action);
+  color: var(--lg-action-text);
+}
+${FIELD_SHELL} .field-calendar-toggle button:not(.active) { color: var(--text-muted); }
+
+${SHELL} .rp-crm-theme-toggle {
+  min-height: 36px;
+  border: 1px solid var(--lg-line);
+  border-radius: .625rem;
+  background: var(--rpx-sunk);
+  opacity: 1;
+  color: var(--text);
+}
+${SHELL} .rp-crm-theme-toggle:hover { border-color: var(--lg-accent); }
 
 /* Panels shared by registries, command views and the agent. */
 ${UI} :is(
@@ -282,7 +353,7 @@ ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) ${FORM_FIELD}:focus {
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) :is(.btn-primary, .pulse-report-link),
 ${SHELL} :is(.pulse-period, .orders-view-toggle, .orders-period-toggle, .calendar-mode-switch) button.active {
   background: var(--lg-action) !important;
-  color: #fff !important;
+  color: var(--lg-action-text) !important;
   box-shadow: inset 0 1px rgba(255,255,255,.4), 0 6px 18px rgba(4, 24, 17, .19);
 }
 

@@ -41,28 +41,28 @@
 
 .rp-crm {
   --radius: var(--lg-radius);
-  --background: #edf6f6;
+  --background: var(--lg-ground);
   --foreground: var(--lg-text);
   --card: var(--lg-panel-color);
   --card-foreground: var(--foreground);
   --popover: var(--lg-input);
   --popover-foreground: var(--foreground);
   --primary: var(--lg-accent);
-  --primary-foreground: #ffffff;
-  --secondary: #dceeea;
+  --primary-foreground: var(--lg-action-text);
+  --secondary: var(--lg-subtle);
   --secondary-foreground: var(--foreground);
-  --muted: #e5f1ef;
+  --muted: var(--lg-subtle);
   --muted-foreground: var(--lg-muted);
-  --accent: #d4ebe7;
-  --accent-foreground: #154743;
+  --accent: var(--lg-hover);
+  --accent-foreground: var(--foreground);
   --destructive: var(--lg-danger);
   --border: var(--lg-line);
-  --input: #8eafab;
+  --input: var(--lg-focus);
   --ring: var(--lg-accent);
   --success: var(--lg-success);
   --warning: var(--lg-warning);
   --info: var(--lg-info);
-  --sidebar: rgb(246 252 252 / .96);
+  --sidebar: var(--lg-chrome);
   --crm-gutter: clamp(.75rem, 2.2vw, 2rem);
   --crm-sidebar-width: 0px;
   --crm-header-height: calc(3.5rem + env(safe-area-inset-top));
@@ -71,12 +71,6 @@
   background: var(--lg-ground);
   isolation: isolate;
   overflow-wrap: anywhere;
-}
-
-.rp-crm:has(.crm-overview) {
-  --lg-canvas:
-    linear-gradient(180deg, rgb(243 250 251 / .94) 0%, rgb(243 250 251 / .85) 14%, rgb(233 248 250 / .20) 47%, rgb(233 248 250 / .25) 76%, rgb(232 245 247 / .65)),
-    url("/brand/crm-coastal-glass.webp") 54% center / cover no-repeat;
 }
 
 @layer base {
@@ -150,7 +144,7 @@
   border-color: rgb(32 133 117 / .32);
   background: linear-gradient(110deg, rgb(36 139 119 / .17), rgb(36 139 119 / .08));
   box-shadow: inset 0 1px 0 rgb(239 255 244 / .1);
-  color: #145954;
+  color: var(--lg-accent);
 }
 
 .rp-crm [data-slot="card"],
@@ -170,27 +164,20 @@
 }
 
 .rp-crm .rp-crm-surface,
-.rp-crm [data-slot="sheet-content"],
-.rp-crm [data-crm-ai-panel] {
+.rp-crm [data-slot="sheet-content"] {
   backdrop-filter: blur(16px) saturate(118%);
   -webkit-backdrop-filter: blur(16px) saturate(118%);
 }
 
-.rp-crm [data-slot="sheet-content"],
-.rp-crm [data-crm-ai-panel] {
+.rp-crm [data-slot="sheet-content"] {
   background-image: linear-gradient(145deg, rgb(165 245 212 / .11), transparent 65%);
   box-shadow: var(--lg-shadow);
-}
-
-.rp-crm [data-crm-ai-panel] {
-  background-color: var(--popover);
-  color: var(--popover-foreground);
 }
 
 .rp-crm [data-crm-ai-launcher] {
   bottom: calc(var(--crm-dock-height) + 1.25rem);
   border-color: rgb(145 233 200 / .65);
-  background-color: #dcece7;
+  background-color: var(--lg-input);
   box-shadow: 0 8px 24px rgb(0 15 10 / .45);
 }
 
@@ -199,9 +186,11 @@
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .26);
 }
 
+/* Red badges need light text in either palette, separate from semantic red text. */
 .rp-crm [data-slot="button"][data-variant="destructive"],
 .rp-crm [data-crm-unread-count] {
   --destructive: #a62e43;
+  color: #fff;
 }
 
 .rp-crm :is(input:not([type="checkbox"], [type="radio"], .bg-transparent), select, textarea) {
@@ -248,6 +237,12 @@
 @media (max-width: 639px) {
   .rp-crm :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
     font-size: max(1em, 16px) !important;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .rp-crm :is(.rp-crm-nav-link, [data-crm-theme-toggle]) {
+    transition: background-color 180ms ease, box-shadow 180ms ease;
   }
 }
 
