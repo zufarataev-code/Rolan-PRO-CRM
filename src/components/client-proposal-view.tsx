@@ -8,6 +8,7 @@ type ClientProposalViewProps = {
   initialProposal: any;
   language?: "en" | "ru";
   onAgreementSigned?: () => void;
+  depositRequired?: boolean;
 };
 
 function formatCurrency(value: number) {
@@ -429,7 +430,7 @@ function getDynamicFieldSummary(item: any, language: "en" | "ru" = "en") {
     record.zones_qty ? `${parseNumber(record.zones_qty)} ${language === "ru" ? "зон" : "zones"}` : null,
     record.blocks_qty ? `${parseNumber(record.blocks_qty)} ${language === "ru" ? "блоков" : "blocks"}` : null,
     record.windows_qty ? `${parseNumber(record.windows_qty)} ${language === "ru" ? "окон" : "windows"}` : null,
-    typeof record.block_type === "string" && record.block_type.trim() ? `${language === "ru" ? "Тип блока" : "Block type"}: ${record.block_type}` : null,
+    proposalLineText(record.block_type, language) ? `${language === "ru" ? "Тип блока" : "Block type"}: ${proposalLineText(record.block_type, language)}` : null,
     typeof record.thickness === "string" && record.thickness.trim() ? `${language === "ru" ? "Толщина" : "Thickness"}: ${record.thickness}` : null,
   ];
 
@@ -474,11 +475,10 @@ function getAddonSummary(addonsSnapshot: unknown, language: "en" | "ru" = "en") 
       }
 
       const record = entry as Record<string, unknown>;
-      const name =
-        (typeof record.manual_label === "string" && record.manual_label.trim()) ||
-        (typeof record.name_en === "string" && record.name_en.trim()) ||
-        (typeof record.addon_code === "string" && record.addon_code.trim()) ||
-        (language === "ru" ? "Дополнительная услуга" : "Add-on");
+      const manual = proposalLineText(record.manual_label, language);
+      const english = proposalLineText(record.name_en, language);
+      const name = (language === "en" ? english || manual : manual || english)
+        || proposalLineText(record.addon_code, language, language === "ru" ? "Дополнительная услуга" : "Add-on");
       const quantity =
         typeof record.quantity === "number"
           ? record.quantity
@@ -527,6 +527,7 @@ export function ClientProposalView({
   initialProposal,
   language = "en",
   onAgreementSigned,
+  depositRequired = true,
 }: ClientProposalViewProps) {
   const ru = language === "ru";
   const [proposal, setProposal] = useState(initialProposal);
@@ -697,7 +698,7 @@ export function ClientProposalView({
                       <strong>{itemPriceLabel(item, language)}</strong>
                     </div>
                     <p className="proposal-print-description">
-                      {(filmName ?? itemDescription) || (ru ? "Индивидуальная услуга проекта" : "Custom project service")}
+                      {(proposalLineText(filmName, language) || itemDescription) || (ru ? "Индивидуальная услуга проекта" : "Custom project service")}
                     </p>
                     {itemSpecChips(item, language).length > 0 && (
                       <p className="proposal-print-description" data-item-specs>
@@ -845,7 +846,7 @@ export function ClientProposalView({
                     </div>
 
                     <div className="row-meta">
-                      {(filmName ?? itemDescription) || (ru ? "Индивидуальная позиция" : "Custom line item")}
+                      {(proposalLineText(filmName, language) || itemDescription) || (ru ? "Индивидуальная позиция" : "Custom line item")}
                     </div>
 
                     {itemSpecChips(item, language).length > 0 && (
@@ -1022,7 +1023,9 @@ export function ClientProposalView({
             <div className="proposal-section-label">05 / {ru ? "Согласование" : "Approval"}</div>
             <h2 className="surface-title">{ru ? "Согласовать коммерческое предложение" : "Approve your proposal"}</h2>
             <p className="surface-subtitle">
-              {ru ? "Согласование подтверждает выбранные услуги. Следующий шаг — аванс по проекту, после него мы назначим дату работ." : "Approval confirms the selected services. Next comes the project deposit; once it is in, we schedule the work."}
+              {depositRequired
+                ? (ru ? "Согласование подтверждает выбранные услуги. Следующий шаг — аванс по проекту, после него мы назначим дату работ." : "Approval confirms the selected services. Next comes the project deposit; once it is in, we schedule the work.")
+                : (ru ? "Согласование подтверждает выбранные услуги. Менеджер свяжется с вами для назначения даты работ." : "Approval confirms the selected services. Your project manager will contact you to schedule the work.")}
             </p>
 
             <div className="proposal-item-grid">

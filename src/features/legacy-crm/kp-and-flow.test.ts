@@ -77,6 +77,72 @@ test('the client KP draws the windows and counts openings, not square feet', asy
   assert.doesNotMatch(markup, /Гостиная/);
 });
 
+test('saved Russian line text does not leak into the English customer proposal or print view', async () => {
+  (globalThis as any).React = React;
+  const { ClientProposalView } = await import('../../components/client-proposal-view');
+  const initialProposal = { status: 'draft', items: [
+    { proposal_item_id: 'power', client_selected: true, title_en: 'Установка Блока Питания', description_en: 'Подключение зоны', line_price: 700 },
+    { proposal_item_id: 'zone', client_selected: true, title_en: 'Zone setup', description_en: 'Старое описание из прайса', description_ru: 'Старое описание из прайса', line_price: 200 },
+  ] };
+  const render = (language: 'en' | 'ru') => renderToStaticMarkup(React.createElement(ClientProposalView, { initialProposal, language }));
+  assert.equal((render('en').match(/Power Supply Installation/g) || []).length, 2);
+  assert.equal((render('en').match(/Smart Film Zone Connection/g) || []).length, 2);
+  assert.doesNotMatch(render('en'), /Старое описание|Установка Блока Питания|Подключение зоны/);
+  assert.match(render('ru'), /Старое описание из прайса/);
+});
+
+test('deposit editor saves a fixed amount, preserves a shared version and leaves a failed revision alone', async () => {
+  const order = { id: 'o', status: 'measurement_done' };
+  const prop: Row = { id: 'p', orderId: 'o', token: 'pp_original', canonicalProposalId: 'server', status: 'Draft', selections: { paymentMode: 'deposit50', windows: { w: false } } };
+  const proposals = [prop];
+  const alerts: string[] = [];
+  const button = { disabled: false };
+  const form = { elements: { amount: { valueAsNumber: 125.50 } }, querySelector: () => button };
+  let online = true;
+  let saved = 0;
+  let id = 0;
+  const c: any = vm.createContext({
+    db: { proposals }, state: {}, CLOSED_PROJECT_STATUSES: [], currentUser: () => ({}),
+    getOrder: () => order, getPremiumProposalByOrder: () => proposals.at(-1), orderUserCanSeeMoney: () => true,
+    premiumProposalLocked: (p: Row) => p.status === 'Accepted', premiumProposalShared: (p: Row) => p.status !== 'Draft',
+    premiumProposalCalc: () => ({ total: 2000, balanceDue: 2000 }), orderRevenue: () => 2000, orderSiteType: () => 'RESIDENTIAL',
+    jsQuote: (s: string) => s, fmtMoneyCents: (n: number) => n.toFixed(2), save: () => { saved++; }, uid: () => String(++id),
+    alert: (message: string) => alerts.push(message),
+    fetch: async (_url: string, options: { method: string; body: string }) => {
+      assert.equal(options.method, 'PATCH');
+      assert.deepEqual(JSON.parse(options.body), { token: prop.token, amount: 125.50 });
+      return { ok: true, json: async () => ({ data: { deposit: {} } }) };
+    },
+    premiumPublishCanonicalProposal: async (candidate: Row) => {
+      if (!online) throw new Error('offline');
+      candidate.canonicalProposalId ||= 'next';
+      candidate.lastPublishedAt = '2026-12-09T00:00:00Z';
+    },
+  });
+  vm.runInContext(slice(html, 'function premiumCustomDepositLimit(', 'function premiumPaymentDue('), c);
+  vm.runInContext(slice(stages, 'function proposalWizardCanEditDeposit(', '/** Owner, 2026-10-26: before sending'), c);
+  assert.match(c.proposalWizardDepositEditor(order, prop, { total: 2000, balanceDue: 2000 }, 200), /max="200".*step="0.01"/);
+  await c.proposalWizardSaveDeposit(order.id, prop.token, form);
+  assert.equal(prop.selections.customDeposit, 125.50);
+  assert.equal(saved, 1);
+  prop.status = 'Sent';
+  online = false;
+  form.elements.amount.valueAsNumber = 0;
+  await c.proposalWizardSaveDeposit(order.id, prop.token, form);
+  assert.equal(proposals.length, 1);
+  assert.equal(button.disabled, false);
+  assert.match(alerts.at(-1) || '', /offline/);
+  online = true;
+  await c.proposalWizardSaveDeposit(order.id, prop.token, form);
+  assert.equal(proposals.length, 2);
+  assert.equal(prop.selections.customDeposit, 125.50);
+  assert.equal(proposals[1].status, 'Draft');
+  assert.equal(proposals[1].selections.customDeposit, 0);
+  assert.equal(proposals[1].selections.windows.w, false);
+  prop.status = 'Accepted';
+  assert.equal(c.proposalWizardDepositEditor(order, prop, {}, 200), '');
+});
+
 test('the deposit the CRM asks for is the one the KP asks the client to pay', () => {
   const order: Row = { id: 'o', payments: [] };
   const c: any = vm.createContext({

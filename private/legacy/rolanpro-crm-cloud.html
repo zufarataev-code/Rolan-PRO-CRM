@@ -18990,7 +18990,8 @@ function orderExpectedDeposit(o) {
       fromProposal = Number(premiumPaymentDue(prop, { ...calc, total: revenue, deposit50: premiumDepositFor(o, revenue), balanceDue: Math.max(0, revenue - paid) })) || 0;
     } else fromProposal = proposalTotal > 0 ? revenue * Math.min(1, fromProposal / proposalTotal) : 0;
   }
-  const advance = fromProposal > 0 ? Math.round(fromProposal * 100) / 100 : companyDepositFor(revenue);
+  const advance = fromProposal > 0 || (calc && prop?.selections?.paymentMode === 'custom')
+    ? Math.round(fromProposal * 100) / 100 : companyDepositFor(revenue);
   return Math.min(advance, orderAmountDue(o));
 }
 // Statuses that say «the money is in» (Owner's user test, 2026-10-23: one
@@ -19114,9 +19115,15 @@ function markOrderDepositReceived(o, amount) {
 function paymentCoversDeposit(o, amount) {
   if (!o || o.paymentTerms === 'after_completion') return false;
   const before = orderPaidTotal(o) - (Number(amount) || 0);
-  const deposit = companyDepositFor(orderRevenue(o));
-  const kp = Number(o.kpOnline?.amount) || 0;
-  return before <= 0.01 && (Number(amount) || 0) + 0.01 >= Math.min(kp > 0 ? kp : deposit, orderRevenue(o));
+  const prop = getPremiumProposalByOrder(o.id);
+  const custom = prop?.selections?.paymentMode === 'custom';
+  const online = o.kpOnline;
+  const currentOnline = !online?.proposalId || online.proposalId === prop?.canonicalProposalId;
+  const kp = currentOnline ? Number(online?.amount) || 0 : 0;
+  const deposit = custom
+    ? (currentOnline && online?.depositId ? kp : Number(prop.selections.customDeposit) || 0)
+    : (kp > 0 ? kp : companyDepositFor(orderRevenue(o)));
+  return deposit > 0 && before <= 0.01 && (Number(amount) || 0) + 0.01 >= Math.min(deposit, orderRevenue(o));
 }
 /** The client page stops asking for the deposit once the CRM has it. */
 // P0, 2026-12-06: the payment stays in the CRM journal whatever the server says; the KP
@@ -40275,10 +40282,16 @@ function premiumDepositFor(order, total) {
     ? Math.min(companyDepositFor(total), Math.min(total * 0.10, 1000))
     : companyDepositFor(total);
 }
+function premiumCustomDepositLimit(order, calc) {
+  const limit = orderSiteType(order) !== 'COMMERCIAL'
+    ? Math.min(calc.balanceDue, calc.total * 0.1, 1000)
+    : calc.balanceDue;
+  return Math.max(0, Math.floor(limit * 100 + 1e-8) / 100);
+}
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
   if (mode === 'full') return calc.balanceDue;
-  if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, calc.balanceDue);
+  if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, premiumCustomDepositLimit(calc.order, calc));
   if (mode === 'financing' || mode === 'after_completion') return 0;
   return Math.min(calc.deposit50, calc.balanceDue);
 }
@@ -40798,7 +40811,7 @@ function premiumRenderPayment(prop, calc) {
 	        <div class="grid md:grid-cols-2 gap-3 mt-4">
           <div>
             <label>Custom deposit amount</label>
-            <input type="number" min="0" step="10" value="${premiumEsc(prop.selections.customDeposit || '')}" oninput="premiumSetCustomDeposit('${prop.token}',this.value)">
+            <input type="number" min="0" step="10" value="${premiumEsc(prop.selections.customDeposit ?? '')}" oninput="premiumSetCustomDeposit('${prop.token}',this.value)">
           </div>
           <div class="text-sm text-slate-400 flex items-end">Balance after deposit: <span class="ml-1" id="pp-custom-balance">${fmtMoney(calc.balanceAfterPayment)}</span></div>
         </div>
