@@ -490,7 +490,10 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
 
               <div className={styles.messageList} aria-busy={scopeLoading}>
                 {scopeLoading ? <div className={styles.emptyState} role="status">Загружаем письма…</div> : filtered.length ? filtered.map((message) => (
-                  <div key={message.id} className={message.is_unread ? styles.messageUnread : styles.messageRow} role="button" tabIndex={0} onClick={() => void selectMessage(message)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); void selectMessage(message); } }}>
+                  <div key={message.id} className={message.is_unread ? styles.messageUnread : styles.messageRow}
+                    data-mail-direction={message.direction === "inbound" && !message.label_ids.includes("SENT") && !message.label_ids.includes("DRAFT") ? "inbound" : undefined}
+                    data-mail-selected={selectedIds.has(message.id) ? "true" : undefined}
+                    role="button" tabIndex={0} onClick={() => void selectMessage(message)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); void selectMessage(message); } }}>
                     <input type="checkbox" checked={selectedIds.has(message.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggleSelected(message.id)} aria-label={`Выбрать письмо от ${displayContact(message)}`} />
                     <button type="button" disabled={pending.has(message.id)} onClick={(event) => {
                       event.stopPropagation();

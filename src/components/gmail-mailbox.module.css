@@ -546,6 +546,21 @@
 .gmailApp .messageRow { background: var(--lg-ground); }
 .gmailApp .messageUnread { background: var(--lg-panel); }
 .gmailApp :is(.messageRow, .messageUnread):hover { background: var(--mail-selected); }
+:global(html:not([data-rp-crm-theme="emerald"])) .gmailApp .messageRow[data-mail-direction="inbound"]:not([data-mail-selected="true"]) {
+  background: #e7f6f4;
+  box-shadow: inset 3px 0 #5aa7a2;
+}
+:global(html:not([data-rp-crm-theme="emerald"])) .gmailApp .messageUnread[data-mail-direction="inbound"]:not([data-mail-selected="true"]) {
+  background: #d8f1ed;
+  box-shadow: inset 3px 0 #428d87;
+}
+:global(html:not([data-rp-crm-theme="emerald"])) .gmailApp :is(.messageRow, .messageUnread)[data-mail-direction="inbound"]:not([data-mail-selected="true"]):hover {
+  background: #ccebe6;
+}
+.gmailApp :is(.messageRow, .messageUnread)[data-mail-selected="true"] {
+  background: var(--mail-selected);
+  box-shadow: none;
+}
 .gmailApp .subject > .rowLabel {
   display: inline-block;
   padding-inline: .35rem;
@@ -644,11 +659,11 @@
   .gmailApp:global(.rp-glass-route) { --mail-gap: .25rem; }
   .gmailApp .topbar { min-height: 48px; }
   .gmailApp .sidebar { overflow: hidden; padding-bottom: .125rem; }
-  .gmailApp .sidebar > nav { grid-column: 2; }
-  .gmailApp .sidebar .composeButton { min-width: 0; width: 100%; }
+  .gmailApp .sidebar > nav { grid-area: 2 / 2; }
+  .gmailApp .sidebar .composeButton { grid-area: 2 / 1; min-width: 0; width: 100%; }
   .gmailApp .sidebar :is(.folder, .folderActive) { border-radius: .75rem; min-height: 40px; }
   .gmailApp .labelsArea, .gmailApp.sidebarCompact .labelsArea {
-    grid-column: 1 / -1;
+    grid-area: 1 / 1 / 2 / -1;
     display: flex;
     align-items: center;
     gap: .3rem;
@@ -656,7 +671,7 @@
   }
   .gmailApp .labelsTitle, .gmailApp.sidebarCompact .labelsTitle { display: flex; gap: .25rem; padding: 0 .125rem; flex: none; font-size: .75rem; }
   .gmailApp .labelsTitle button { width: 29px; }
-  .gmailApp .labelList { display: flex; overflow: auto; scrollbar-width: thin; min-width: 0; }
+  .gmailApp .labelList { display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; scrollbar-width: thin; min-width: 0; }
   .gmailApp .labelList :is(.labelItem, .folderActive),
   .gmailApp.sidebarCompact .labelList :is(.labelItem, .folderActive) { display: flex; flex: none; gap: .25rem; padding: .25rem .45rem; border-radius: .5rem; min-height: 32px; }
   .gmailApp .labelList :is(.labelItem, .folderActive) > span,
