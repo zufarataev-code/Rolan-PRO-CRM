@@ -69,7 +69,7 @@ function invoiceContext(order: Row, client: Row, settings: Row) {
     projectProposalLineTitle: (line: Row) => line.en,
     orderRevenue: () => order.total,
     orderPaidTotal: () => order.paid,
-    companyDepositFor: (total: number) => Math.min(total * 0.1, 1000),
+    orderExpectedDeposit: () => 1000,
     orderSiteType: () => order.siteType,
     orderAddress: () => '100 Main St, Los Angeles, CA',
     academyEsc: (v: unknown) => String(v ?? ''),

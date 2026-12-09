@@ -2434,7 +2434,7 @@ function proposalWizardActive(oid) {
 }
 function openProposalWizard(oid, step = 'compose') {
   const o = getOrder(oid);
-  if (!o) return;
+  if (!o || (step === 'send' && state._proposalWizardDepositSaves?.has(oid))) return;
   if (!orderUserCanViewProposal(o)) { alert('КП доступно только владельцу и назначенному менеджеру'); return; }
   if (typeof projectFilmVariantsEnsureWindows === 'function' && projectFilmVariantsEnsureWindows(o)) save();
   const prop = getPremiumProposalByOrder(oid);
@@ -2501,6 +2501,7 @@ function proposalWizardHtml(o, step) {
   if (step === 'preview' && ready) {
     const url = premiumProposalUrl(prop);
     body = `${proposalWizardSummaryHtml(o, groups, total, deposit, client, totals)}
+      ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
       <p class="rp-dirwin-hint">Так клиент увидит КП на телефоне. Язык и всё содержимое — как у клиента.</p>
       <div class="rp-kpwin-frame"><iframe src="${academyEsc(url)}" title="КП глазами клиента" loading="lazy"></iframe></div>
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
@@ -2629,7 +2630,7 @@ function invoiceDraft(o, form = {}) {
   const paid = Math.round(Math.max(orderPaidTotal(o), Number(o.paid) || 0) * 100) / 100;
   const balance = Math.max(0, Math.round((total - paid) * 100) / 100);
   const mode = form.mode || 'balance';
-  const deposit = Math.min(balance, companyDepositFor(total));
+  const deposit = Math.min(balance, orderExpectedDeposit(o));
   const amount = mode === 'deposit' ? deposit : mode === 'custom' ? Math.min(balance, Math.max(0, Number(form.custom) || 0)) : balance;
   const issued = form.issued || localDateKey();
   const term = invoiceTerm(form.terms || (orderSiteType(o) === 'COMMERCIAL' ? 'net15' : 'receipt'));
@@ -3185,7 +3186,7 @@ function projectFeedHtml(o, c, u, ctx) {
   const proposalChip = !proposal ? projectFeedChip('не собрано') : ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(proposalStatus) ? projectFeedChip('подписано', 'good') : ['Sent', 'Viewed'].includes(proposalStatus) ? projectFeedChip(proposalStatus === 'Viewed' ? 'клиент смотрел' : 'отправлено', 'info') : projectFeedChip('черновик');
   const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
   const proposalBody = (proposal ? projectFeedRow(`КП ${academyEsc(proposal.number || '')}`, fmtMoney(premiumProposalCalc(proposal)?.total || orderRevenue(o))) : '<div class="project-feed-empty">КП ещё не собрано</div>') + (projectProposalOptionalOfferings(o).length ? projectFeedRow(`<span class="quiet">Опции для клиента: ${projectProposalOptionalOfferings(o).map(item => academyEsc(item.offering.name)).join(', ')}</span>`) : '') + ((o.kpClientOptions || []).length ? projectFeedRow(`Клиент выбрал: ${o.kpClientOptions.map(item => academyEsc(item.title)).join(', ')}`, '') : '');
-  const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o) || companyDepositFor(orderRevenue(o))))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow('Остаток', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
+  const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o)))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow('Остаток', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
   const installBody = groups.length
     ? groups.map(group => { const plan = projectServiceAssignment(o, group); const crew = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', '); return projectFeedRow(academyEsc(group.name), plan?.installationAt ? `${fmtDateTime(plan.installationAt)}${crew ? ' · ' + academyEsc(crew) : ''}` : '<span class="quiet">не назначено</span>'); }).join('')
     : '<div class="project-feed-empty">Сначала добавьте услуги</div>';
@@ -3231,12 +3232,14 @@ function projectInstallGateSteps(o) {
   const proposal = getPremiumProposalByOrder(o.id);
   const status = proposal ? (proposal.status || 'Draft') : '';
   const kpSigned = ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(status);
-  const deposit = !!o.depositReceived || (orderPaidTotal(o) > 0 && orderPaidTotal(o) >= (orderExpectedDeposit(o) || 0));
+  const expectedDeposit = orderExpectedDeposit(o);
+  const noDeposit = o.paymentTerms === 'after_completion' || (proposal?.selections?.paymentMode === 'custom' && expectedDeposit === 0);
+  const deposit = noDeposit || !!o.depositReceived || (orderPaidTotal(o) > 0 && orderPaidTotal(o) >= expectedDeposit);
   const sizesOk = !orderMeasurementVerificationIssues(o).length || !!o.clientSizesAcceptedAt;
   return [
     { k: 'services', t: 'Услуги и замер добавлены', done: projectLines(o).length > 0, sub: '' },
     { k: 'kp', t: 'КП собрано и принято клиентом', done: kpSigned, sub: 'клиент подтверждает онлайн' },
-    { k: 'deposit', t: 'Аванс получен', done: deposit, sub: 'после принятия КП' },
+    { k: 'deposit', t: noDeposit ? 'Аванс не требуется' : 'Аванс получен', done: deposit, sub: noDeposit ? '' : 'после принятия КП' },
     { k: 'sizes', t: 'Точные размеры подтверждены', done: sizesOk, sub: 'или «по размерам клиента»' },
   ];
 }
@@ -3319,7 +3322,9 @@ function projectProposalOptionItems(o) {
     return {
       service_code: canonicalServiceCodeForOrderService(direction) || 'SOLAR_FILM',
       title_en: offering.monthly ? `${title} — $${price}/month` : title,
-      description_en: offering.description || (offering.monthly ? 'Monthly subscription, billed separately.' : 'Optional upgrade.'),
+      description_ru: offering.description || null,
+      description_en: offering.descriptionEn || (/\p{Script=Cyrillic}/u.test(offering.description || '') ? '' : offering.description)
+        || (offering.monthly ? 'Monthly subscription, billed separately.' : 'Optional upgrade.'),
       quantity: 1,
       unit_label: offering.monthly ? 'month' : (serviceOfferingUnitShort(offering) || 'item'),
       line_price: offering.monthly ? 0 : price,
@@ -5020,6 +5025,81 @@ function proposalWizardSetPrice(oid, key, value) {
   state.modal = proposalWizardHtml(o, 'compose');
   render();
   return saved;
+}
+
+function proposalWizardCanEditDeposit(o, prop) {
+  return !!prop?.canonicalProposalId && !premiumProposalLocked(prop)
+    && orderUserCanSeeMoney(o, currentUser()) && !CLOSED_PROJECT_STATUSES.includes(o.status)
+    && o.paymentTerms !== 'after_completion'
+    && ['deposit50', 'custom'].includes(prop.selections?.paymentMode || 'deposit50');
+}
+
+function proposalWizardDepositEditor(o, prop, calc, deposit) {
+  if (!proposalWizardCanEditDeposit(o, prop)) return '';
+  const max = premiumCustomDepositLimit(o, calc);
+  const shared = premiumProposalShared(prop);
+  return `<form class="rp-kpwin-price" onsubmit="event.preventDefault(); proposalWizardSaveDeposit('${jsQuote(o.id)}','${jsQuote(prop.token)}',this)">
+    <label>Аванс, $ <input name="amount" type="number" min="0" max="${max}" step="0.01" inputmode="decimal" required value="${Math.min(deposit, max).toFixed(2)}"></label>
+    <button class="btn-ghost" type="submit">${shared ? 'Сохранить новой версией' : 'Сохранить аванс'}</button>
+  </form>`;
+}
+
+async function proposalWizardSaveDeposit(oid, token, form) {
+  const o = getOrder(oid);
+  const prop = getPremiumProposalByOrder(oid);
+  if (!o || prop?.token !== token || !proposalWizardCanEditDeposit(o, prop) || state._proposalWizardDepositSaves?.has(oid)) return;
+  const calc = premiumProposalCalc(prop);
+  if (Math.abs(calc.total - orderRevenue(o)) >= 0.01) {
+    alert('Сначала подтвердите изменившийся расчёт проекта.');
+    return;
+  }
+  const amount = form.elements.amount.valueAsNumber;
+  const max = premiumCustomDepositLimit(o, calc);
+  if (!Number.isFinite(amount) || amount < 0 || amount > max) {
+    alert(`Укажите сумму аванса от $0 до ${fmtMoneyCents(max)}.`);
+    return;
+  }
+  const shared = premiumProposalShared(prop);
+  // Keep a failed revision out of the workspace and keep a shared version intact.
+  const updated = shared
+    ? { id: 'pp_' + uid(), token: 'pp_' + uid() + uid(), orderId: oid, version: (prop.version || 1) + 1,
+        previousProposalId: prop.id, status: 'Draft', createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), taxPct: prop.taxPct, discount: prop.discount }
+    : { ...prop };
+  updated.selections = {
+    ...prop.selections,
+    ...(shared ? { signature: '', drawnSignature: '', agreements: {} } : {}),
+    paymentMode: 'custom', customDeposit: amount,
+  };
+  const pending = state._proposalWizardDepositSaves ||= new Set();
+  pending.add(oid);
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    if (shared) {
+      await premiumPublishCanonicalProposal(updated);
+      updated.publishedAt = updated.lastPublishedAt;
+      db.proposals.push(updated);
+    } else {
+      const response = await fetch('/api/v1/legacy-crm/proposals/publish', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, amount }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Сервер не сохранил аванс.');
+      prop.selections = updated.selections;
+      if (payload?.data?.deposit?.deposit_id) {
+        o.kpOnline = { ...o.kpOnline, proposalId: prop.canonicalProposalId, depositId: payload.data.deposit.deposit_id, depositStatus: 'pending', amount };
+      }
+    }
+    save();
+    if (state._proposalWizard?.oid === oid && state._proposalWizard.step === 'preview') openProposalWizard(oid, 'preview');
+    if (typeof cloudStatus === 'function') cloudStatus('Аванс сохранён', 'green');
+  } catch (error) {
+    alert('Аванс не сохранён: ' + (error?.message || error));
+  } finally {
+    button.disabled = false;
+    pending.delete(oid);
+  }
 }
 
 /** Owner, 2026-10-26: before sending, the manager sees everything the client gets — to whom, every line with its price, total, deposit and terms. */
