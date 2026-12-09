@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
+import { LivingLogo, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
 import { crmNavActive, crmNavFor, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
@@ -101,8 +102,8 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}
       className={cn(
-        "flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-        active ? "bg-primary text-primary-foreground shadow-sm" : "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
+        "rp-crm-nav-link flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+        !active && "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
       )}
     >
       <Icon className="size-4 shrink-0" />
@@ -126,35 +127,13 @@ function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: strin
   );
 }
 
-function Logo() {
-  const [season, setSeason] = useState("");
-  useEffect(() => {
-    const refresh = () => {
-      const date = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "numeric", day: "numeric" }).format(new Date());
-      const [month, day] = date.split("/").map(Number);
-      setSeason(month === 12 || (month === 1 && day <= 7) ? "winter" : month === 10 && day >= 24 ? "halloween" : month === 7 && day === 4 ? "independence" : "");
-    };
-    refresh();
-    const timer = window.setInterval(refresh, 60000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return (
-    <span className={cn("rp-living-logo", season && "rp-season-" + season)}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/rolan-pro-logo-dark.svg" alt="ROLAN PRO" className="h-9 w-auto" />
-      {season && <span className="rp-logo-decoration" aria-hidden="true">
-        {season === "winter" ? <><svg className="rp-santa-hat" viewBox="0 0 48 36"><path d="M5 26 Q10 0 34 5 L44 20 L35 22 Q30 12 25 17 L23 28Z" fill="#d93b45"/><rect x="3" y="24" width="28" height="8" rx="4" fill="#fff"/><circle cx="43" cy="20" r="5" fill="#fff"/></svg>{[0,1,2,3,4,5].map(i => <i key={i} className="rp-snowflake" style={{left: (i * 17 + 5) + "%", animationDelay: (-i * .7) + "s"}}>❄</i>)}</> : season === "halloween" ? <><svg className="rp-logo-web" viewBox="0 0 40 40" fill="none" stroke="currentColor"><path d="M0 0H40M0 0V40M0 0L32 32M0 0L16 40M0 0L40 16M0 12Q12 12 12 0M0 24Q24 24 24 0M0 36Q36 36 36 0"/></svg><span className="rp-pumpkin">🎃</span></> : <span className="rp-pumpkin">🇺🇸</span>}
-      </span>}
-    </span>
-  );
-}
-
 /**
  * One frame for every screen of the new interface: the menu on the left on a
  * computer, a top bar with a bottom dock and a slide-out menu on a phone.
  */
 export function CrmShell({ role, userName, children }: { role: Role; userName: string; children: ReactNode }) {
   const pathname = usePathname() ?? "/crm";
+  const logoSeason = useLivingLogoSeason();
   const [menuOpen, setMenuOpen] = useState(false);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
 
@@ -162,6 +141,8 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
 
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
   const section = sectionKey ? crmSectionSrc(sectionKey, role) : null;
+  const currentItem = crmNavFor(role).flatMap(({ items }) => items).find(({ href }) => crmNavActive(pathname, href));
+  const sectionTitle = section?.title ?? currentItem?.title;
 
   const dock = [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
@@ -171,13 +152,12 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
 
   return (
     <RoleContext.Provider value={role}>
-    <div ref={setRoot} className="rp-crm bg-background text-foreground min-h-screen font-sans text-sm antialiased">
-      <aside className="rp-side-brand bg-sidebar fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r lg:flex">
-        <div className="flex h-16 shrink-0 items-center border-b px-5">
+    <div ref={setRoot} className="rp-crm min-h-dvh font-sans text-sm antialiased">
+      <aside className="rp-side-brand fixed inset-y-0 left-0 z-30 hidden flex-col border-r lg:flex">
+        <div className="flex h-15 shrink-0 items-center border-b px-5">
           <Link href="/crm" aria-label="На главную">
-            <Logo />
+            <LivingLogo season={logoSeason} />
           </Link>
-          <UnreadBell className="ml-auto" />
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-4">
           <NavGroups role={role} pathname={pathname} />
@@ -193,22 +173,24 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
         </div>
       </aside>
 
-      <header className="bg-card/95 sticky top-0 z-20 flex h-14 items-center gap-3 border-b px-3 backdrop-blur lg:hidden">
-        <Button variant="ghost" size="icon" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
-          <MenuIcon className="size-5" />
-        </Button>
-        <Link href="/crm" aria-label="На главную">
-          <Logo />
-        </Link>
-        <span className="text-muted-foreground ml-auto truncate text-xs">{userName}</span>
-        <UnreadBell />
+      <header className="rp-crm-topbar sticky top-0 z-20 flex items-center border-b">
+        <div className="rp-crm-topbar-inner flex min-w-0 items-center gap-2 sm:gap-3">
+          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
+            <MenuIcon className="size-5" />
+          </Button>
+          <Link href="/crm" className="inline-flex min-w-0 items-center lg:hidden" aria-label="На главную">
+            <LivingLogo season={logoSeason} />
+          </Link>
+          <span className="text-muted-foreground hidden truncate text-xs font-semibold lg:block">{sectionTitle}</span>
+          <UnreadBell className="ml-auto shrink-0" />
+        </div>
       </header>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" container={root} className="w-[86%] max-w-xs gap-0 p-0">
           <SheetHeader className="border-b">
             <SheetTitle>
-              <Logo />
+              <LivingLogo season={logoSeason} />
             </SheetTitle>
             <SheetDescription>{userName ? `${userName} · ` : ""}{role === "owner" ? "Владелец" : "Менеджер"}</SheetDescription>
           </SheetHeader>
@@ -225,12 +207,12 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       <WorkingSections src={section?.src ?? null} title={section?.title ?? "Раздел CRM"} visible={Boolean(section)} />
       <CrmAiAgent hidden={Boolean(section)} />
 
-      <div className="rp-main-brand lg:pl-64">
-        <div className="mx-auto w-full max-w-[1400px] px-3 pt-4 pb-24 sm:px-5 lg:px-8 lg:pt-6 lg:pb-10">{children}</div>
+      <div className="rp-main-brand">
+        {section ? children : <main className="rp-crm-content">{children}</main>}
       </div>
 
       <nav
-        className="bg-card/95 fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="rp-crm-dock fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t pb-[env(safe-area-inset-bottom)] lg:hidden"
         aria-label="Быстрый переход"
       >
         {dock.map((item) => {

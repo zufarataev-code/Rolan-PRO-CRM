@@ -6,6 +6,7 @@
 @import "tailwindcss" important;
 @import "tw-animate-css";
 @import "../field/shadcn-variants.css";
+@import "./living-logo.css";
 
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -37,31 +38,60 @@
   --color-sidebar: var(--sidebar);
 }
 
-/* The light green look of the approved demo, scoped to the new interface. */
+@font-face {
+  font-family: Inter;
+  src: url("/fonts/brand/InterVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 .rp-crm {
-  --radius: 0.75rem;
-  --background: #f2f6f3;
-  --foreground: #11261b;
-  --card: #ffffff;
-  --card-foreground: #11261b;
-  --popover: #ffffff;
-  --popover-foreground: #11261b;
-  --primary: #178a52;
-  --primary-foreground: #ffffff;
-  --secondary: #e8f1ec;
-  --secondary-foreground: #11261b;
-  --muted: #eaf1ed;
-  --muted-foreground: #5f7468;
-  --accent: #e3f2ea;
-  --accent-foreground: #0f5c37;
-  --destructive: #b23a3a;
-  --border: #dbe6df;
-  --input: #dbe6df;
-  --ring: #178a52;
-  --success: #17834e;
-  --warning: #a96a10;
-  --info: #2f62b8;
-  --sidebar: #ffffff;
+  --radius: 0.875rem;
+  --background: #0c211d;
+  --foreground: #eef8f3;
+  --card: rgb(14 44 37 / .86);
+  --card-foreground: var(--foreground);
+  --popover: #142f29;
+  --popover-foreground: var(--foreground);
+  --primary: #91e9c8;
+  --primary-foreground: #092b20;
+  --secondary: #21483e;
+  --secondary-foreground: var(--foreground);
+  --muted: #1c3d35;
+  --muted-foreground: #b5cdc3;
+  --accent: #27564a;
+  --accent-foreground: #f1fff8;
+  --destructive: #ff9d9f;
+  --border: rgb(174 231 209 / .26);
+  --input: #537a70;
+  --ring: #91e9c8;
+  --success: #92e8b8;
+  --warning: #ffd297;
+  --info: #a8d6ff;
+  --sidebar: rgb(9 29 24 / .88);
+  --crm-gutter: clamp(.75rem, 2.2vw, 2rem);
+  --crm-sidebar-width: 0px;
+  --crm-header-height: calc(3.5rem + env(safe-area-inset-top));
+  --crm-dock-height: calc(3.5rem + env(safe-area-inset-bottom));
+  --crm-panel-shadow: 0 16px 38px rgb(0 14 10 / .24), inset 0 1px 0 rgb(225 255 242 / .08);
+  color-scheme: dark;
+  color: var(--foreground);
+  background: #081916;
+  isolation: isolate;
+  overflow-wrap: anywhere;
+}
+
+.rp-crm::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgb(7 30 25 / .23), rgb(7 25 21 / .68) 57%, #081916 100%),
+    linear-gradient(110deg, rgb(4 29 25 / .8), rgb(8 52 43 / .24)),
+    url("/landing/hero-window-film.jpg") center 28% / cover no-repeat;
+  pointer-events: none;
 }
 
 @layer base {
@@ -70,126 +100,178 @@
     border-color: var(--border);
   }
 
-  /*
-   * Owner, 2026-11-28: «нет мобильной версии, снова заезжать за экран». Real
-   * names, addresses and e-mails are long; on a phone none of them may push a
-   * screen wider than the phone:
-   * - a long word or e-mail breaks onto the next line instead of sticking out;
-   * - a one-line text cut with «…» may shrink inside a row;
-   * - a grid without its own columns is one column exactly as wide as the
-   *   screen (an implicit column would grow to the longest one-line text).
-   * Utilities with their own min-width or columns still win.
-   */
-  .rp-crm {
-    overflow-wrap: anywhere;
-  }
+  /* Keep long names, addresses and emails within the small-screen grid. */
   .rp-crm .truncate {
     min-width: 0;
   }
+
   .rp-crm .grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
+.rp-crm .rp-side-brand,
+.rp-crm .rp-crm-topbar,
+.rp-crm .rp-crm-dock {
+  background: var(--sidebar);
+  backdrop-filter: blur(20px) saturate(125%);
+  -webkit-backdrop-filter: blur(20px) saturate(125%);
+  box-shadow: inset 0 1px 0 rgb(233 255 245 / .07);
+}
+
+.rp-crm .rp-side-brand {
+  width: var(--crm-sidebar-width);
+  scrollbar-color: #486b60 transparent;
+}
+
+.rp-crm-topbar {
+  min-height: var(--crm-header-height);
+  margin-inline-start: var(--crm-sidebar-width);
+  padding-block-start: env(safe-area-inset-top);
+}
+
+.rp-crm-topbar-inner {
+  width: min(100%, 90rem);
+  margin-inline: auto;
+  padding-inline: var(--crm-gutter);
+}
+
+.rp-main-brand {
+  margin-inline-start: var(--crm-sidebar-width);
+  min-height: calc(100dvh - var(--crm-header-height));
+}
+
+.rp-crm-content {
+  width: min(100%, 90rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 2.1vw, 2rem) var(--crm-gutter) calc(var(--crm-dock-height) + 2rem);
+}
+
+.rp-crm-working-section {
+  inset: var(--crm-header-height) 0 var(--crm-dock-height) var(--crm-sidebar-width);
+}
+
+.rp-crm .rp-crm-dock [aria-current="page"] {
+  background-image: radial-gradient(ellipse at top, rgb(133 239 201 / .17), transparent 75%);
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+
+.rp-crm .rp-crm-nav-link {
+  border: 1px solid transparent;
+}
+
+.rp-crm .rp-crm-nav-link[aria-current="page"] {
+  border-color: rgb(142 232 199 / .44);
+  background: linear-gradient(110deg, rgb(124 226 187 / .28), rgb(124 226 187 / .08));
+  box-shadow: inset 0 1px 0 rgb(239 255 244 / .1);
+  color: #e5fff2;
+}
+
+.rp-crm [data-slot="card"],
+.rp-crm .rp-crm-surface {
+  background-image: linear-gradient(135deg, rgb(198 255 229 / .09), transparent 55%);
+  box-shadow: var(--crm-panel-shadow);
+}
+
+.rp-crm .rp-crm-surface {
+  background-color: var(--card);
+  color: var(--card-foreground);
+}
+
+.rp-crm [data-crm-unread] [aria-current="page"] {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px rgb(145 233 200 / .18);
+}
+
+.rp-crm .rp-crm-surface,
+.rp-crm [data-slot="sheet-content"],
+.rp-crm [data-crm-ai-panel] {
+  backdrop-filter: blur(16px) saturate(118%);
+  -webkit-backdrop-filter: blur(16px) saturate(118%);
+}
+
+.rp-crm [data-slot="sheet-content"],
+.rp-crm [data-crm-ai-panel] {
+  background-image: linear-gradient(145deg, rgb(165 245 212 / .11), transparent 65%);
+  box-shadow: var(--crm-panel-shadow);
+}
+
+.rp-crm [data-crm-ai-panel] {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+}
+
+.rp-crm [data-crm-ai-launcher] {
+  bottom: calc(var(--crm-dock-height) + 1.25rem);
+  border-color: rgb(145 233 200 / .65);
+  background-color: #dcece7;
+  box-shadow: 0 8px 24px rgb(0 15 10 / .45);
+}
+
+.rp-crm [data-slot="button"][data-variant="default"] {
+  background-image: linear-gradient(150deg, rgb(255 255 255 / .2), transparent 65%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .26);
+}
+
+.rp-crm [data-slot="button"][data-variant="destructive"],
+.rp-crm [data-crm-unread-count] {
+  --destructive: #a62e43;
+}
+
+.rp-crm :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  box-shadow: inset 0 1px 2px rgb(0 14 10 / .24);
+}
+
+.rp-crm :is(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--primary);
+}
+
+.rp-crm thead {
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.rp-crm tbody tr:focus-within {
+  background-color: var(--muted);
+}
+
+@media (hover: hover) {
+  .rp-crm tbody tr:hover {
+    background-color: var(--muted);
+  }
+}
+
+.rp-crm :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  .rp-crm {
+    --crm-header-height: 3.75rem;
+    --crm-sidebar-width: clamp(14rem, 18vw, 17rem);
+    --crm-dock-height: 0px;
+  }
+
+  .rp-crm [data-slot="card"] {
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+}
+
+@media (max-width: 639px) {
+  .rp-crm :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-size: max(1em, 16px) !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rp-crm * {
+  .rp-crm *,
+  .rp-crm *::before,
+  .rp-crm *::after {
     animation: none !important;
+    scroll-behavior: auto !important;
     transition: none !important;
   }
 }
-
-/* Owner, 2026-11-30: «не меняй дизайн… за боковой панелью фон, допустим лес, и линии; не очень тёмные
-   тона, иначе в левом меню теряются названия; иконки должны остаться». Only a light brand-book layer
-   under the existing shell: the misty forest of the cover behind the menu under a pale off-white wash,
-   the three planes at its foot, thin window-sash lines in the gaps of the work area. */
-.rp-crm .rp-side-brand {
-  background:
-    linear-gradient(180deg, rgba(246, 251, 249, .22) 0%, rgba(246, 251, 249, .5) 8%, rgba(246, 251, 249, .74) 20%, rgba(246, 251, 249, .74) 82%, rgba(246, 251, 249, .6) 100%),
-    url("/brand/side-forest.jpg") 30% 50% / cover no-repeat;
-}
-.rp-crm .rp-side-brand::after {
-  content: ""; position: absolute; left: -40px; right: -30px; bottom: 110px; height: 150px; pointer-events: none; opacity: .4;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 200'%3E%3Cg fill='none' stroke='%23004d4f' stroke-width='1'%3E%3Cpolygon points='340,70 180,140 20,70 180,0'/%3E%3Cpolygon points='340,100 180,170 20,100 180,30'/%3E%3Cpolygon points='340,130 180,200 20,130 180,60'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
-}
-.rp-crm .rp-side-brand > * { position: relative; z-index: 1; }
-@media (min-width: 1024px) {
-  .rp-crm .rp-main-brand {
-    background-color: #f2f6f3;
-    background-image:
-      linear-gradient(180deg, rgba(214, 234, 223, .85) 0, rgba(214, 234, 223, 0) 420px),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 300'%3E%3Cg fill='none' stroke='%23004d4f' stroke-opacity='.24' stroke-width='1'%3E%3Cpolygon points='500,110 260,220 20,110 260,0'/%3E%3Cpolygon points='500,150 260,260 20,150 260,40'/%3E%3Cpolygon points='500,190 260,300 20,190 260,80'/%3E%3C/g%3E%3C/svg%3E"),
-      repeating-linear-gradient(90deg, transparent 0 379px, rgba(0, 77, 79, .1) 379px 380px);
-    background-repeat: no-repeat, no-repeat, repeat;
-    background-position: 0 0, right -120px bottom -60px, 256px 0;
-    background-size: 100% 420px, 560px auto, auto;
-    background-attachment: scroll, fixed, fixed;
-  }
-}
-
-/* Living Glass: scoped office theme, preserving existing layout and routes. */
-.rp-crm {
-  --radius: 1rem;
-  --background: #e4f0ec;
-  --foreground: #102f32;
-  --card: #f8fcfa;
-  --card-foreground: #102f32;
-  --primary: #086a60;
-  --primary-foreground: #fff;
-  --secondary: #d9ebe5;
-  --muted: #e1eee9;
-  --muted-foreground: #46665f;
-  --accent: #cce9df;
-  --accent-foreground: #124c45;
-  --border: #bcd8cf;
-  --input: #bcd8cf;
-  --ring: #087d71;
-  --sidebar: #e3f1eb;
-}
-.rp-crm .rp-main-brand {
-  min-height: 100vh;
-  background: linear-gradient(135deg, #eaf5efdd, #b8dcd6c9), url("/brand/side-forest.jpg") center / cover no-repeat;
-}
-.rp-crm .rp-side-brand {
-  background: linear-gradient(160deg, #effaf2eb, #b7d9d2e8), url("/brand/side-forest.jpg") center / cover no-repeat;
-}
-.rp-crm [data-slot="card"] {
-  background: rgba(250,255,253,.88) !important;
-  border-color: rgba(83,142,129,.28) !important;
-  box-shadow: 0 8px 26px rgba(15,68,61,.09), inset 0 1px 0 #fff;
-}
-.rp-crm a[aria-current="page"] { font-weight: 650; }
-.rp-crm :focus-visible { outline: 2px solid #087d71; outline-offset: 2px; }
-.rp-living-logo { position: relative; display: inline-flex; align-items: center; isolation: isolate; }
-.rp-logo-decoration { position: absolute; inset: 0; pointer-events: none; }
-.rp-santa-hat { position: absolute; width: 30px; height: 24px; left: -5px; top: -10px; transform: rotate(-12deg); }
-.rp-snowflake { position: absolute; top: -5px; color: #fff; text-shadow: 0 0 3px #246e83; font-size: 10px; font-style: normal; animation: rp-logo-snow 4s linear infinite; }
-@keyframes rp-logo-snow { 0% { transform: translateY(0); opacity: 0; } 20%,75% { opacity: .9; } 100% { transform: translate(5px,32px); opacity: 0; } }
-.rp-logo-web { position: absolute; top: -5px; left: -5px; width: 25px; height: 25px; color: #52645e; }
-.rp-pumpkin { position: absolute; right: -9px; bottom: -4px; font-size: 15px; }
-@media (prefers-reduced-motion: reduce) { .rp-snowflake { display: none; } }
-
-/* Living Glass dashboard: dark architectural glass, scoped to overview content. */
-.rp-crm .rp-glass-dashboard {
-  --foreground:#eefaf6; --card-foreground:#eefaf6; --muted-foreground:#b6d7cf;
-  --primary:#8ee8c6; --muted:#315953; --accent:#28544e; --border:#527b72;
-  --info:#7ac8ff; --warning:#ffd08a; --success:#8ee8c6;
-  color:var(--foreground);
-  padding:12px; border-radius:20px;
-  background:linear-gradient(145deg,rgba(8,35,39,.91),rgba(12,66,59,.82)),url("/brand/side-forest.jpg") center / cover;
-}
-.rp-crm .rp-glass-dashboard [data-slot="card"] {
-  color:var(--foreground);
-  background:linear-gradient(145deg,rgba(76,129,117,.34),rgba(15,46,47,.76)) !important;
-  border-color:rgba(173,235,214,.27) !important;
-  box-shadow:0 10px 24px rgba(0,15,20,.24),inset 0 1px 0 rgba(255,255,255,.13);
-  backdrop-filter:blur(14px);
-}
-.rp-crm .rp-glass-kpis {grid-template-columns:repeat(2,minmax(0,1fr)) !important;}
-.rp-crm .rp-glass-kpis [data-slot="card-content"] {min-width:0;}
-@media(max-width:639px){
-  .rp-crm .rp-glass-dashboard {padding:8px;gap:10px;}
-  .rp-crm .rp-glass-kpis {gap:8px;}
-  .rp-crm .rp-glass-kpis [data-slot="card-content"] {flex-direction:column;align-items:flex-start;padding:0 10px;gap:8px;}
-  .rp-crm .rp-glass-kpis .truncate {white-space:normal;overflow:visible;font-size:1rem;}
-}
-@media(min-width:1280px){.rp-crm .rp-glass-kpis {grid-template-columns:repeat(4,minmax(0,1fr)) !important;}}

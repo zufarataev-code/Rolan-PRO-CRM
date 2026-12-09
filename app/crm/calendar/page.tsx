@@ -17,7 +17,7 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
   const body = (
     <>
       <div className="flex items-baseline justify-between gap-2">
-        <b className="min-w-0 truncate text-xs" style={{ color: event.color }}>
+        <b className="min-w-0 truncate text-xs">
           {event.title}
         </b>
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
@@ -237,7 +237,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   </span>
                   <span className="hidden gap-0.5 lg:grid">
                     {events.slice(0, 3).map((event) => (
-                      <span key={event.id} className="truncate rounded px-1 text-[11px] font-medium" style={{ background: `color-mix(in srgb, ${event.color} 14%, white)`, color: event.color }}>
+                      <span key={event.id} className="truncate rounded border-s-2 bg-muted px-1 text-[11px] font-medium" style={{ borderInlineStartColor: event.color }}>
                         {event.time} {event.client}
                       </span>
                     ))}
