@@ -28,11 +28,11 @@ function muted(order: Record<string, unknown>, plainEditOrderId: string | null =
   return (ctx.projectClientAutoNotificationsMuted as (o: unknown) => boolean)(order);
 }
 
-test("the new project page has one «Редактировать» that opens the plain card at #/order/<id>/edit", () => {
+test("the edit address of a project stays #/order/<id>/edit; the card itself carries «Редактировать проект»", () => {
   assert.equal(legacyProjectEditHref("ord_1"), "/legacy-crm#/order/ord_1/edit");
-  assert.match(page, /<PencilIcon \/> Редактировать/);
-  assert.match(page, /src=\{editing \? legacyProjectEditHref\(project\.id\) : legacyProjectHref\(project\.id\)\}/);
-  assert.match(page, /клиенту ничего не отправляется/);
+  // Owner, 2026-12-08: one card. /crm/projects/<id> shows the working card itself, whose own button opens the edit.
+  assert.doesNotMatch(page, /Редактировать/);
+  assert.match(cabinet, /onclick="projectEditStart\('\$\{jsQuote\(o\.id\)\}'\)">✏️ Редактировать проект<\/button>/);
 });
 
 test("the edit address opens any project in the entry card instead of the funnel", () => {
