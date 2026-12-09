@@ -2,6 +2,13 @@
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-09 — Living Glass для рабочей CRM
+
+- Ветка `codex/living-glass-crm`, [черновик PR #702](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/702). Обновлены оболочка, главная, проекты, лиды и календарь. Общий стиль применяется к адресам рабочих разделов во встроенной CRM, включая КП, заказы, производство в карточке проекта, финансы, аналитику, маркетинговые настройки, AI, сообщения и уведомления. Отдельные страницы почты, команды, банка и центра управления подключены к той же теме. Праздничная версия логотипа следует календарю Калифорнии.
+- На изолированной базе прошли 1 797 тестов, TypeScript, production build и 25 HTTP E2E. Проверены авторизованные страницы на 390, 834 и 1440 px. По скриншотам уточнены сетка воронки для iPad и прозрачность canvas вложенных разделов. Ветка в `main` не влита и на рабочий сервер не выкладывалась.
+- Утверждённые изображения из исходного чата отсутствуют. Для проверки ветки используется существующая фотография `public/landing/hero-window-film.jpg`. После получения оригиналов нужно сверить компоновку и фон, затем повторить проверку после штатного деплоя из `main` с авторизованной сессией.
+- Для следующей задачи воспроизведён сбой открытия сообщений при переполненном локальном хранилище в изолированном тесте. Требуется подтвердить причину на рабочей CRM. Изменения авторизации и исправление сбоя в этот PR не входят.
+
 ## 2026-12-07 — Пуш «Клиент открыл КП» и список КП с просмотрами в шлюзе ИИ (Claude)
 
 - Owner, 2026-12-07 (голосом): «как посмотреть, КП просмотрено или нет… сделай, что нужно»; «вот просто периодически тогда проверяй».
@@ -11,12 +18,32 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Пуш: `proposal.viewed` добавлен в `PG_TYPE_KINDS` (`kind: proposal_viewed`, без добавления владельцев — у каждого своя строка), ссылка `/legacy-crm`.
 - Сотрудник, открывший ссылку КП в браузере, где вошёл в CRM (`isCrmEmployeeViewing` → `getAppSession`), не считается клиентом: просмотр не отмечается, уведомления нет. Так проверка ссылки менеджером больше не съедает первый просмотр клиента.
 - Шлюз ИИ: новое чтение `list_proposals` (MCP-инструмент и действие Operations Agent): КП, клиент, менеджер, сумма, когда отправлено, открыл ли клиент и когда; фильтры `viewed=yes|no`, текст, `sent_since`, `include_drafts`. Ключ менеджера видит только свои КП. Ничего не пишет.
-- Не сделано: чтения входящих SMS/WhatsApp (значок 💬) в шлюзе нет — предложено отдельно.
+- Входящие SMS/WhatsApp (значок 💬) шлюз читает через `list_client_messages` из PR 687, отдельный инструмент не нужен.
 - Проверка: `viewed-notice.test.ts` (8) + весь `npm test` 1775/1775, `tsc --noEmit` чисто, `next build` проходит. Живая CRM не проверялась.
 - Следующий шаг: слить по слову владельца «сливай».
 
+## 2026-12-09 — Редактирование аванса и английская версия КП
 
+- Ветка `codex/proposal-deposit-and-english`, PR #701. В КП на шаге «Как увидит» владелец или ответственный менеджер вводит сумму аванса в долларах, включая $0. В черновике меняется только аванс. Для уже отправленного предложения CRM готовит новую ссылку, которую менеджер отправляет отдельно. Подписанные предложения заблокированы.
+- Английское КП и его печатная версия переводят стандартные названия услуг Smart Film, используют сохранённый английский текст и показывают английскую подпись, если у позиции есть только русское описание. Добавлены проверки редактирования аванса и обеих языковых версий на сохранённых данных.
+- Публикация через стандартный CI и деплой из `main`. После деплоя проверить поле аванса на живом неоплаченном черновике при очередном обычном использовании.
 
+## 2026-12-08 — Google Ads consented outcomes for website leads
+
+[PR #700](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/700), branch `codex/consented-offline-leads`, adds Google-only reconciliation for a recent proposal or paid sale tied to one canonical lead with usable contact and effective advertising-data consent. It preserves the existing stage and deduplication rules. Verify the exact production revision and use the next genuine eligible outcome to check Google’s match diagnostics. Customer records and the account-level diagnostic counts are kept outside Git. The final candidate passed all 129 Google Ads unit tests, TypeScript and a production build locally. The repository runs full Linux CI and clean-database end-to-end tests on the PR and main.
+
+- Production eligibility was checked read-only. The new path still requires a genuine shared proposal or paid acceptance before it can be verified through Google’s match diagnostics.
+- WordPress production [MR !2](https://gitlab.taila64eb.ts.net/rolanpro/rolan-pro-production/-/merge_requests/2) includes the deployment and rollback receipt for Gmail alias normalization. The live site served GTM version 11 with the consent-gated Google Ads user-provided data tag on successful leads.
+- Verified the existing CallRail account connection, enhanced-conversion setting and call-duration filter separately. No synthetic conversion was sent.
+
+## 2026-12-08 — Новый лид: автоответ клиенту и задача менеджеру (Claude)
+
+- Owner, 2026-12-08 (голосом): «Лид прошёл — ответ „спасибо, что написали, мы завтра с вами свяжемся“ и послать задачу менеджеру, это автоматически должно быть»; «Лид на почте».
+- Branch `claude/project-thread-3ku436`, based on `origin/main` `a5aba7f`.
+- `sendLeadFirstTouch` теперь для каждого нового лида (сайт rolan-pro.com, форма CRM `/api/public/site-leads`, форма Facebook; Messenger — как раньше): письмо клиенту с подключённой почты компании (если есть email), SMS через Twilio (только при согласии на SMS; внешняя форма сайта согласия не собирает — там только письмо), и задача «Связаться с новым лидом» в `db.tasks` (в рабочее время — через 15 минут, иначе 8:00 следующего рабочего утра; задачу видят все активные менеджеры, ответственный — выбранный, иначе первый менеджер, иначе владелец). Каждый шаг один раз на лид (ActivityLog).
+- Тексты и выключатели — `db.settings.leadAutoReply`, карточка «📩 Ответ новому лиду и задача менеджеру» в Настройки → Автосвязь с клиентами; пустое поле = стандартный текст; `{name}`, `{when}` (shortly / this morning / tomorrow / on Monday), `{phone}` (по умолчанию (424) 325-0512 — так сказал владелец 2026-12-08; этот же номер теперь в КП, SMS с КП, лендинге и форме; страницы privacy, terms и sms-consent пока с 622-1735 — они привязаны к регистрации SMS в Twilio). GET `/api/v1/settings/lead-auto-reply` (только владелец): тексты, пример, с какой почты и номера уходит.
+- Не сделано: звонки CallRail и WhatsApp-бот — без автоответа.
+- Проверка: `npm test` 1786 pass, `tsc --noEmit` чисто, `next build` ок. Живая CRM не проверена.
 
 ## 2026-12-07 — Шлюз ИИ: команда, задачи и постановка задачи сотруднику (Claude)
 
