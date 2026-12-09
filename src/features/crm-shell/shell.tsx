@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { cn } from "@/lib/utils";
 import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
 import { LivingLogo, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
-import { crmNavActive, crmNavFor, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
+import { crmNavActive, crmNavFor, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
@@ -154,7 +154,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
 
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
   // A project's card is the working CRM's own card, shown in the same frame as a section (Owner, 2026-12-08).
-  const section = sectionKey ? crmSectionSrc(sectionKey, role) : crmProjectFrame(pathname);
+  const section = sectionKey ? crmSectionSrc(sectionKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
   const currentItem = crmNavFor(role).flatMap(({ items }) => items).find(({ href }) => crmNavActive(pathname, href));
   const sectionTitle = section?.title ?? currentItem?.title;
 

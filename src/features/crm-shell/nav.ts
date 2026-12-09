@@ -161,3 +161,10 @@ export function crmNavigateTarget(data: unknown): string | null {
   if (!/^\/crm(\/[A-Za-z0-9_%-]+)*\/?$/.test(href)) return null;
   return href;
 }
+
+/** The agent's own address. Owner, 2026-12-08: one CRM — the agent opens in the one working CRM of the visit,
+ * not in a second copy of it loaded into a side panel. */
+export const CRM_AGENT_PATH = "/crm/agent";
+export function crmAgentFrame(pathname: string) {
+  return /^\/crm\/agent\/?$/.test(pathname) ? { title: "Агент Rolan PRO", src: "/legacy-crm#/ai" } : null;
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 
-import { composeEngineSource, resolveTimeZone, runCrmEngine } from "./engine";
+import { composeEngineSource, resolveTimeZone, runCrmEngine, type EngineViewer } from "./engine";
 import { CRM_LEGACY_SECTIONS, crmNavFor, crmSectionSrc } from "./nav";
 import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmTeam, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
@@ -240,4 +240,25 @@ test("the owner opens «Счета и карты» (BMO, Chase) from the new men
   const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
   assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/legacy-crm/bank");
   assert.ok(!items("manager").some((item) => item.href === "/legacy-crm/bank"));
+});
+
+// Server speed (Owner, 2026-12-09): the same question about the same data is calculated once for a few seconds.
+test("the same question about the same data is answered from memory, briefly, and only for the same viewer", (t) => {
+  const counter = new vm.Script("var crmShellRun = function (input) { return JSON.stringify({ input: JSON.parse(input), run: Math.random() }); };");
+  type Answer = { input: { viewer: { role: string } }; run: number; extra?: string };
+  const ask = (data: unknown, viewer: EngineViewer = owner, request: Parameters<typeof runCrmEngine>[2] = { model: "overview" }) =>
+    runCrmEngine<Answer>(data, viewer, request, counter);
+  const first = ask({ orders: [1] });
+  first.extra = "changed by a caller";
+  const again = ask({ orders: [1] });
+  assert.equal(again.run, first.run, "not calculated again");
+  assert.equal(again.extra, undefined, "every caller gets its own copy");
+  assert.notEqual(ask({ orders: [2] }).run, first.run, "other data is calculated");
+  assert.notEqual(ask({ orders: [1] }, { legacyUserIds: ["u_m1"], role: "manager" }).run, first.run, "another employee is calculated for");
+  assert.notEqual(ask({ orders: [1] }, { ...owner, timeZone: "America/New_York" }).run, first.run, "another time zone is calculated");
+  assert.notEqual(ask({ orders: [1] }, owner, { model: "projects" }).run, first.run, "another question is calculated");
+  assert.equal(runCrmEngine<Answer>({ orders: [1] }, owner, { model: "overview" }, new vm.Script("var crmShellRun = function () { return JSON.stringify({ run: -1 }); };")).run, -1, "a rebuilt script starts empty");
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 16_000);
+  assert.notEqual(ask({ orders: [1] }).run, first.run, "after a few seconds it is calculated again");
 });

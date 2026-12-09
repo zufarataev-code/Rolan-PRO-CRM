@@ -16,7 +16,7 @@ test("/crm/projects/<id> shows the working card itself in the one frame of the v
   assert.equal(crmProjectFrame("/crm/projects/o1/edit"), null);
   assert.equal(crmProjectFrame("/crm/clients"), null);
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
-  assert.match(shell, /const section = sectionKey \? crmSectionSrc\(sectionKey, role\) : crmProjectFrame\(pathname\);/);
+  assert.match(shell, /const section = sectionKey \? crmSectionSrc\(sectionKey, role\) : \(crmProjectFrame\(pathname\) \?\? crmAgentFrame\(pathname\)\);/);
 });
 
 test("the frame follows only an address inside /crm", () => {

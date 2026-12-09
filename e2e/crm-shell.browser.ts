@@ -221,17 +221,20 @@ async function main() {
             await shot(page, `project-card-${label}`);
           }
         }
-        // The agent panel opened from a new screen.
+        // The agent opened from a new screen: its own address in the one working CRM, not a second copy in a panel.
         await page.goto(base + '/crm', {waitUntil: 'networkidle'});
-        await page.getByRole('button', {name: 'Агент Rolan PRO'}).click();
+        await page.getByRole('link', {name: 'Агент Rolan PRO'}).click();
+        await page.waitForURL(/\/crm\/agent\/?$/, {timeout: 30_000}).catch(() => failures.push(`agent@${label}: the mascot did not open /crm/agent`));
         const agent = await visibleFrame(page).catch(() => null);
-        if (!agent) failures.push(`agent@${label}: the agent panel did not show`);
+        if (!agent) failures.push(`agent@${label}: the agent did not show`);
         else {
+          if (!(await agent.locator('.ai-agent-panel').first().isVisible().catch(() => false))) failures.push(`agent@${label}: no agent panel in the working CRM`);
           const inside = await sideways(agent, viewport.width);
           if (inside.scroll > inside.inner + 1 || inside.offenders.length) failures.push(`agent@${label} inside the frame: ${JSON.stringify(inside)}`);
           await shot(page, `agent-${label}`);
         }
-        await page.getByRole('button', {name: 'Закрыть агента'}).click();
+        const frames = await page.locator('iframe[src^="/legacy-crm"]').count();
+        if (frames > 1) failures.push(`agent@${label}: ${frames} copies of the working CRM on the page`);
       }
       // The menu has a way out, and no button of the previous interface (Owner, 2026-12-07).
       if (phone) await page.getByRole('button', {name: 'Открыть меню'}).click();

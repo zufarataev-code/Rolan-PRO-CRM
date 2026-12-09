@@ -16,9 +16,9 @@ test("phone and desktop use the same complete CRM document", () => {
 test("mobile navigation is a shortcut layer over the full role navigation", () => {
   assert.match(legacy, /const mobileNavItems =/);
   assert.match(legacy, /\['dashboard', 'Сегодня'/);
-  assert.match(legacy, /\['dashboard', 'Обзор'/);
-  assert.match(legacy, /\['orders', 'Продажи'/);
-  assert.match(legacy, /\['calendar', 'Календарь'/);
+  assert.match(legacy, /\['dashboard', 'Пульс бизнеса'/);
+  assert.match(legacy, /navItems\.find\(\(\[navKey\]\) => navKey === key\)/);
+  assert.doesNotMatch(legacy, /\['orders', 'Продажи'/);
   assert.match(legacy, /onclick="selectAppView\('\$\{key\}'\)"/);
   assert.match(legacy, /onclick="toggleSidebar\(\)" aria-label="Открыть все разделы"/);
 });
