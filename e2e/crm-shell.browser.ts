@@ -204,7 +204,7 @@ async function main() {
         // The project's working card, where windows are measured and the project is run.
         if (firstProject) {
           await page.goto(base + `/crm/projects/${encodeURIComponent(firstProject)}`, {waitUntil: 'networkidle'});
-          await page.getByRole('button', {name: /Рабочая карточка/}).click();
+          // One card (Owner, 2026-12-08): the address shows the working card itself, with no button to open it.
           const frame = await visibleFrame(page).catch(() => null);
           if (!frame) failures.push(`project-card@${label}: the working card did not show`);
           else {

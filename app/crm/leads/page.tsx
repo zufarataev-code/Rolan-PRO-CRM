@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { MailIcon, PhoneIcon, PlusIcon, SearchIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { deliveryEventLabel } from "@/features/sales/lead-delivery";
 import { dateTime } from "@/features/crm-shell/format";
@@ -14,7 +14,7 @@ import { filterLeads, LEAD_CONTACT_TAGS, leadFilters, leadRows, leadSourceSummar
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
-import { saveWorkingFrame, WorkingFrame } from "@/features/crm-shell/working-frame";
+import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
 
 type LeadsData = { items: ApiLead[]; stages: LeadStage[] };
@@ -249,10 +249,7 @@ export default function CrmLeadsPage() {
   const links = useCrmData<CrmLeadLinks>("/api/v1/crm-ui/lead-links", { pollMs: 60000 });
   const [filter, setFilter] = useState("active");
   const [query, setQuery] = useState("");
-  const [converting, setConverting] = useState<LeadRow | null>(null);
-  const [closing, setClosing] = useState(false);
-  const [root, setRoot] = useState<HTMLElement | null>(null);
-  const frame = useRef<HTMLIFrameElement>(null);
+  const router = useRouter();
 
   const stages = leads.data?.stages ?? [];
   const rows = useMemo(() => leadRows(leads.data?.items ?? [], leads.data?.stages ?? []), [leads.data]);
@@ -264,41 +261,23 @@ export default function CrmLeadsPage() {
     void links.reload();
   };
 
-  // «Создать проект» is the working CRM's own conversion (client match, project
-  // number, reservation of the lead): it runs in the working CRM, shown in a panel.
-  const startConversion = () => {
-    const lead = converting;
-    if (!lead) return;
-    let tries = 0;
-    const attempt = () => {
-      let win: WorkingWindow | null = null;
-      try {
-        win = frame.current?.contentWindow as WorkingWindow | null;
-      } catch {
-        win = null;
-      }
-      try {
-        if (win?.convertLead && win.canonicalLeadRow?.(lead.id)) return void win.convertLead(lead.id);
-      } catch {
-        /* the working CRM is still starting */
-      }
-      if ((tries += 1) < 40) window.setTimeout(attempt, 500);
-    };
-    attempt();
-  };
-
-  const closePanel = (open: boolean) => {
-    if (open || closing) return;
-    setClosing(true);
-    void saveWorkingFrame(frame.current).finally(() => {
-      setClosing(false);
-      setConverting(null);
-      reload();
+  // «Создать проект» is the working CRM's own conversion (client match, project number, reservation of the lead).
+  // It runs in the ONE working CRM of this visit, shown as the leads section, and the new project then opens at
+  // its own address /crm/projects/<id> — not a second CRM in a side panel with a card inside it (Owner, 2026-12-08).
+  const convert = (lead: LeadRow) => {
+    router.push("/crm/section/leads");
+    void runInWorkingCrm<WorkingWindow, void>(
+      (win) => Boolean(win.convertLead && win.canonicalLeadRow?.(lead.id)),
+      (win) => void win.convertLead?.(lead.id),
+      60000,
+    ).then((done) => {
+      // This screen has already given way to the leads section, so the person is told there.
+      if (done === null) window.alert("Рабочая CRM не успела открыться. Нажмите «Создать проект» ещё раз.");
     });
   };
 
   return (
-    <div ref={(node) => setRoot(node?.closest<HTMLElement>(".rp-crm") ?? null)}>
+    <div>
       <PageHeader title="Новые лиды" sub={leads.data ? `Активных: ${rows.filter((row) => !row.stageClosed).length} · всего ${rows.length}` : "Заявки с сайта, звонков и рекламы"} loading={leads.loading} onReload={reload}>
         <Button asChild variant="outline">
           <Link href="/crm/section/leads">Прежний экран</Link>
@@ -386,7 +365,7 @@ export default function CrmLeadsPage() {
           {shown.length ? (
             <div className="grid gap-3">
               {shown.map((row) => (
-                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} onChanged={reload} onConvert={setConverting} />
+                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} onChanged={reload} onConvert={convert} />
               ))}
             </div>
           ) : (
@@ -395,15 +374,6 @@ export default function CrmLeadsPage() {
         </>
       ) : null}
 
-      <Sheet open={Boolean(converting)} onOpenChange={closePanel}>
-        <SheetContent side="right" container={root} className="w-full gap-0 p-0 sm:max-w-none lg:w-[min(1200px,calc(100vw-16rem))]">
-          <SheetHeader className="border-b py-3 pr-12">
-            <SheetTitle className="truncate">Проект из лида: {converting?.name}</SheetTitle>
-            <SheetDescription>{closing ? "Сохраняю изменения…" : "Рабочая CRM создаёт проект и открывает его карточку"}</SheetDescription>
-          </SheetHeader>
-          <div className="min-h-0 flex-1">{converting ? <WorkingFrame ref={frame} src="/legacy-crm#/section/leads" title="Создание проекта из лида" onLoad={startConversion} /> : null}</div>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }
