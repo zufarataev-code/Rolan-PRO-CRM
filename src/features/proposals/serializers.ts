@@ -85,8 +85,11 @@ function serializeDepositInternal(deposit: any) {
     deposit_id: deposit.deposit_id,
     amount: toNumber(deposit.amount),
     status: deposit.status,
-    // What the client chose on his page (zelle, bank_transfer, payment_system).
+    // What the client chose on his page (zelle, bank_transfer, payment_system, chase_link).
     payment_method: deposit.payment_method ?? null,
+    // Chase QuickAccept link the manager pasted, and the exact sum it was made for.
+    chase_payment_link: deposit.chase_payment_link ?? null,
+    chase_payment_amount: deposit.chase_payment_amount == null ? null : toNumber(deposit.chase_payment_amount),
     paid_at: deposit.paid_at,
     created_at: deposit.created_at,
     updated_at: deposit.updated_at,

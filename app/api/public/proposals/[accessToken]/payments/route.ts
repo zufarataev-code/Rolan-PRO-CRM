@@ -43,6 +43,10 @@ export async function POST(request: Request, context: RouteContext) {
     return apiError(409, "deposit_already_paid", "Deposit is already paid.");
   }
 
+  if (result === "chase_link_not_ready") {
+    return apiError(409, "chase_link_not_ready", "The Chase payment link is not ready yet. Please use another payment method or contact ROLANPRO.");
+  }
+
   if (result === "payment_processor_not_configured") {
     return apiError(503, "payment_processor_not_configured", "Secure online payment is temporarily unavailable. Please use Zelle or bank transfer.");
   }

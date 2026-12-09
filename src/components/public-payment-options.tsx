@@ -139,11 +139,13 @@ export function PublicPaymentOptions({
             >
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
                 <div>
-                  <strong>{ru && option.method === "bank_transfer" ? "Банковский перевод" : ru && option.method === "payment_system" ? "Оплата картой" : option.label}</strong>
+                  <strong>{ru && option.method === "bank_transfer" ? "Банковский перевод" : ru && option.method === "payment_system" ? "Оплата картой" : ru && option.method === "chase_link" ? "Оплата картой через Chase" : option.label}</strong>
                   <div style={{ opacity: 0.72, marginTop: 4 }}>
                     {ru
                       ? option.method === "payment_system"
                         ? "Безопасная онлайн-оплата; комиссия включается в итоговую сумму."
+                        : option.method === "chase_link"
+                          ? "Оплата картой на защищённой странице Chase; комиссия включается в итоговую сумму."
                         : "Предпочтительный способ — без комиссии."
                       : option.description}
                   </div>
@@ -184,6 +186,13 @@ export function PublicPaymentOptions({
                 </a>
               ) : null}
 
+              {selected && option.method === "chase_link" && option.payment_link ? (
+                // Owner, 2026-12-08: Chase QuickAccept link the manager made for this exact sum.
+                <a href={option.payment_link} target="_blank" rel="noopener noreferrer" className="proposal-pay-link" style={{ display: "inline-block", marginTop: 14 }}>
+                  {ru ? `Оплатить ${formatMoney(option.payable_amount, data.currency)} картой через Chase →` : `Pay ${formatMoney(option.payable_amount, data.currency)} by card with Chase →`}
+                </a>
+              ) : null}
+
               {selected && option.method === "payment_system" && option.available && !option.payment_link ? (
                 <div style={{ marginTop: 12, opacity: 0.72 }}>
                   {ru
@@ -196,7 +205,7 @@ export function PublicPaymentOptions({
                 <div style={{ marginTop: 12, opacity: 0.72 }}>{ru ? "Этот способ оплаты пока не настроен." : "This payment method is not configured yet."}</div>
               ) : null}
 
-              {!paid && !(selected && option.method === "payment_system" && option.payment_link) ? (
+              {!paid && !(selected && (option.method === "payment_system" || option.method === "chase_link") && option.payment_link) ? (
                 <button
                   type="button"
                   onClick={() => selectMethod(option)}
@@ -212,7 +221,7 @@ export function PublicPaymentOptions({
                       : selected
                         ? (ru ? "Выбрано" : "Selected")
                         : ru
-                          ? option.method === "payment_system" ? "Оплатить картой" : option.method === "bank_transfer" ? "Выбрать банковский перевод" : "Выбрать Zelle"
+                          ? option.method === "payment_system" ? "Оплатить картой" : option.method === "chase_link" ? "Оплатить картой через Chase" : option.method === "bank_transfer" ? "Выбрать банковский перевод" : "Выбрать Zelle"
                           : `Choose ${option.label}`}
                 </button>
               ) : null}

@@ -43,6 +43,30 @@ function asRecord(value: unknown) {
   return value as Record<string, unknown>;
 }
 
+type DepositBaseInput = {
+  selected_total_amount: { toString(): string } | null;
+  property_type: string | null;
+  deposit: { amount: { toString(): string } | null; payment_reference: string | null; status: string } | null;
+};
+
+/** The deposit the client owes now, before any card fee (one rule for Zelle, Stripe and Chase). */
+export function depositBaseAmount(proposal: DepositBaseInput) {
+  const suggested = calculateSuggestedDeposit(money(proposal.selected_total_amount), proposal.property_type);
+  if (proposal.deposit?.payment_reference === "custom" && proposal.deposit.status !== "paid") {
+    return Math.min(money(proposal.deposit.amount), customDepositLimit(money(proposal.selected_total_amount), proposal.property_type));
+  }
+  return proposal.deposit ? money(proposal.deposit.amount) : suggested;
+}
+
+/**
+ * A Chase link is offered only while it was made for exactly today's amount
+ * (deposit + card fee): a changed deposit never sends the client to a link
+ * for the old sum.
+ */
+export function chaseLinkReady(link: string | null | undefined, linkAmount: { toString(): string } | null | undefined, payableAmount: number) {
+  return Boolean(link) && Math.abs(money(linkAmount) - payableAmount) < 0.005;
+}
+
 function isVerifiedFeeAwareCheckout(
   eventMetadata: unknown,
   depositId: string | undefined,
@@ -82,6 +106,8 @@ export async function getPublicPaymentOptions(accessToken: string) {
           paid_at: true,
           payment_method: true,
           payment_link: true,
+          chase_payment_link: true,
+          chase_payment_amount: true,
         },
       },
       proposal_events: {
@@ -101,13 +127,13 @@ export async function getPublicPaymentOptions(accessToken: string) {
     money(proposal.selected_total_amount),
     proposal.property_type,
   );
-  const baseAmount = proposal.deposit?.payment_reference === "custom" && proposal.deposit.status !== "paid"
-    ? Math.min(money(proposal.deposit.amount), customDepositLimit(money(proposal.selected_total_amount), proposal.property_type))
-    : proposal.deposit ? money(proposal.deposit.amount) : suggestedBaseAmount;
+  const baseAmount = depositBaseAmount(proposal);
   const selectedMethod = isPaymentMethod(proposal.deposit?.payment_method)
     ? proposal.deposit?.payment_method
     : null;
   const onlineAmount = calculatePaymentAmount(baseAmount, PAYMENT_METHODS.PAYMENT_SYSTEM);
+  const chaseAmount = calculatePaymentAmount(baseAmount, PAYMENT_METHODS.CHASE_LINK);
+  const chaseReady = chaseLinkReady(proposal.deposit?.chase_payment_link, proposal.deposit?.chase_payment_amount, chaseAmount.payable_amount);
   const verifiedOnlineCheckout =
     selectedMethod === PAYMENT_METHODS.PAYMENT_SYSTEM &&
     cardReady &&
@@ -160,6 +186,17 @@ export async function getPublicPaymentOptions(accessToken: string) {
         available: cardReady,
         payment_link: verifiedOnlineCheckout ? proposal.deposit?.payment_link ?? null : null,
       },
+      // Shown only when the manager pasted a Chase link for this exact amount.
+      ...(chaseReady
+        ? [{
+            ...chaseAmount,
+            label: "Card via Chase",
+            description: `Pay by card on the secure Chase page — a ${PAYMENT_SYSTEM_FEE_PERCENT}% card processing fee is added. Zelle and bank transfer have no fee.`,
+            instructions: null,
+            available: true,
+            payment_link: proposal.deposit?.chase_payment_link ?? null,
+          }]
+        : []),
     ],
   };
 }
@@ -184,6 +221,8 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
           amount: true,
           payment_reference: true,
           status: true,
+          chase_payment_link: true,
+          chase_payment_amount: true,
         },
       },
     },
@@ -202,6 +241,11 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
     ? Math.min(money(proposal.deposit.amount), customDepositLimit(money(proposal.selected_total_amount), proposal.property_type))
     : proposal.deposit ? money(proposal.deposit.amount) : suggestedAmount;
   if (baseAmount <= 0) return "deposit_not_ready" as const;
+  if (method === PAYMENT_METHODS.CHASE_LINK && !chaseLinkReady(
+    proposal.deposit?.chase_payment_link,
+    proposal.deposit?.chase_payment_amount,
+    calculatePaymentAmount(baseAmount, PAYMENT_METHODS.CHASE_LINK).payable_amount,
+  )) return "chase_link_not_ready" as const;
 
   const deposit = proposal.deposit ?? await prisma.deposit.upsert({
     where: { proposal_id: proposal.proposal_id },

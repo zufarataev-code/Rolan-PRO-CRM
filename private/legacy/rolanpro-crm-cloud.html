@@ -19255,6 +19255,22 @@ function bankIncomeOpenOrders() {
     .filter(x => x.due > 0.01);
 }
 /** Projects this bank payment may be, best first, each with why. */
+// Owner, 2026-12-08 («Давай подключим чейз»): the client pays the КП's Chase QuickAccept link
+// for deposit + 3%. Chase may deposit the full sum or the sum less its fee (3.5% + 10¢), so a
+// bank payment between those two is this deposit. The owner still confirms with one press.
+function bankIncomeChaseMatch(o, amount) {
+  const fee = { percent: 3.5, fixed: 0.10 }; // Chase QuickAccept, payment link or invoice
+  const online = o?.kpOnline;
+  const gross = Number(online?.chaseAmount) || 0;
+  const base = Number(online?.amount) || 0;
+  if (!online?.chaseLink || gross <= 0 || base <= 0 || o.depositReceived) return null;
+  const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+  if (online.proposalId && prop?.canonicalProposalId && online.proposalId !== prop.canonicalProposalId) return null;
+  const value = Number(amount) || 0;
+  const lowest = gross - (gross * fee.percent / 100 + fee.fixed) - 0.02;
+  if (value < lowest || value > gross + 0.01) return null;
+  return { gross, base, net: value === gross ? null : value };
+}
 function bankIncomeSuggestions(tx, open = bankIncomeOpenOrders()) {
   const amount = Number(tx?.amount) || 0;
   const text = String(tx?.name || '').toLowerCase();
@@ -19267,6 +19283,10 @@ function bankIncomeSuggestions(tx, open = bankIncomeOpenOrders()) {
     if (same(due)) { score += 80; reasons.push('ровно остаток'); }
     const deposit = Number(o.kpOnline?.amount) || companyDepositFor(orderRevenue(o));
     if (!o.depositReceived && same(deposit)) { score += 70; reasons.push('аванс'); }
+    else if (bankIncomeChaseMatch(o, amount)) {
+      score += /quickaccept|paymentech|chase pay|merchant|card dep/i.test(text) ? 85 : 70;
+      reasons.push('аванс по ссылке Chase');
+    }
     const client = getClient(o.clientId);
     const words = String(client?.name || '').toLowerCase().split(/[^a-zа-яё0-9]+/i).filter(w => w.length >= 3);
     if (words.some(w => text.includes(w))) { score += 40; reasons.push('имя клиента в платеже'); }
@@ -19293,13 +19313,18 @@ async function bankIncomeRecord(txId) {
   if (!tx || !o) { alert('Выберите проект, к которому относится этот платёж.'); return; }
   if (bankIncomeLinkedIds().has(txId)) { alert('Этот платёж уже записан в проект.'); return; }
   const due = orderAmountDue(o);
-  if (tx.amount > due + 0.01 && !confirm(`Платёж ${fmtMoney(tx.amount)} больше остатка по проекту ${o.number || ''} (${fmtMoney(due)}). Всё равно записать?`)) return;
+  // A Chase link payment: the project is credited with the deposit itself; the card fee the
+  // client paid on top (and what Chase kept) stays out of the project's money.
+  const exactDeposit = Math.abs((Number(o.kpOnline?.amount) || 0) - tx.amount) <= 0.01;
+  const chase = exactDeposit ? null : bankIncomeChaseMatch(o, tx.amount);
+  if (chase && !confirm(`Это оплата аванса по ссылке Chase: клиент заплатил ${fmtMoney(chase.gross)} (аванс ${fmtMoney(chase.base)} + комиссия карты), в банк пришло ${fmtMoney(tx.amount)}.\nВ проект ${o.number || ''} запишется аванс ${fmtMoney(chase.base)}. Записать?`)) return;
+  if (!chase && tx.amount > due + 0.01 && !confirm(`Платёж ${fmtMoney(tx.amount)} больше остатка по проекту ${o.number || ''} (${fmtMoney(due)}). Всё равно записать?`)) return;
   const account = bankIncomeFinanceAccount(tx);
   addOrderPayment(o.id, {
-    amount: tx.amount,
+    amount: chase ? chase.base : tx.amount,
     date: tx.date,
-    method: /zelle/i.test(String(tx.name || '')) ? 'zelle' : (/check|cheque|mobile deposit/i.test(String(tx.name || '')) ? 'check' : 'wire'),
-    note: `${tx.institution}${tx.mask ? ' ••' + tx.mask : ''}: ${tx.name}`.slice(0, 200),
+    method: chase ? 'card' : /zelle/i.test(String(tx.name || '')) ? 'zelle' : (/check|cheque|mobile deposit/i.test(String(tx.name || '')) ? 'check' : 'wire'),
+    note: `${chase ? `Chase QuickAccept: клиент оплатил ${fmtMoney(chase.gross)}, в банк ${fmtMoney(tx.amount)} · ` : ''}${tx.institution}${tx.mask ? ' ••' + tx.mask : ''}: ${tx.name}`.slice(0, 200),
     accountId: account?.id || null,
     bankTransactionId: tx.transactionId,
   });
@@ -19309,7 +19334,10 @@ async function bankIncomeRecord(txId) {
   }
   o.timeline = o.timeline || [];
   o.timeline.push({ at: new Date().toISOString(), key: 'payment_bank_matched', by: state.currentUserId || null, note: `Оплата ${fmtMoney(tx.amount)} из банка (${tx.institution}${tx.mask ? ' ••' + tx.mask : ''}, ${tx.date})` });
-  if (!o.depositReceived && paymentCoversDeposit(o, tx.amount)) {
+  if (chase) {
+    markOrderDepositReceived(o, chase.base);
+    syncServerDepositPaid(o);
+  } else if (!o.depositReceived && paymentCoversDeposit(o, tx.amount)) {
     markOrderDepositReceived(o, tx.amount);
     syncServerDepositPaid(o);
   }
@@ -19365,7 +19393,7 @@ function renderBankIncomeCard() {
 }
 /** What the client chose on his KP page, in the CRM's words. */
 function kpOnlinePaymentMethod(method) {
-  return ({ zelle: 'zelle', bank_transfer: 'wire', payment_system: 'card' })[method] || '';
+  return ({ zelle: 'zelle', bank_transfer: 'wire', payment_system: 'card', chase_link: 'card' })[method] || '';
 }
 
 /**
@@ -41769,6 +41797,7 @@ function openPremiumProposalManagerModal(token) {
 	            </div>
 	          </div>
 	        </div>
+	        ${prop.canonicalProposalId ? premiumChaseLinkBlockHtml(prop, order) : ''}
 	        <div class="flex gap-2 mt-5 justify-end flex-wrap">
 	          ${premiumProposalLocked(prop) ? `<button class="btn-ghost" onclick="newPremiumProposalVersion('${order.id}')">+ Новая версия</button>` : ''}
 	          <button class="btn-ghost" onclick="openWorkOrder('${order.id}')">Заказ-наряд</button>
@@ -41827,6 +41856,89 @@ async function newPremiumProposalVersion(orderId, opts = {}) {
     alert('Новая версия КП не опубликована:\n' + (error?.message || error));
   }
 }
+// ---------- CHASE QUICKACCEPT LINK (Owner, 2026-12-08: «Давай подключим чейз для приема платежей») ----------
+// Chase has no API for QuickAccept: the manager makes a payment link in the Chase app for the
+// exact sum shown here (deposit + 3% card fee) and pastes it. The client then sees «Оплатить
+// картой через Chase» on the KP page next to Zelle and Stripe. The server keeps the link only
+// while the deposit is still that sum.
+function premiumChaseLinkCache() {
+  return (state._chaseLink ||= {});
+}
+function premiumChaseLinkBlockHtml(prop, order) {
+  const token = prop.token;
+  const info = premiumChaseLinkCache()[token];
+  if (!info || Date.now() - (info.at || 0) > 30000) setTimeout(() => premiumLoadChaseLink(token), 0);
+  const chase = info?.chase || null;
+  const link = chase ? chase.chase_payment_link || '' : (order.kpOnline?.chaseLink || '');
+  const paid = chase?.deposit_status === 'paid' || order.kpOnline?.depositStatus === 'paid';
+  let line = info?.error ? `<span class="text-red-600">${premiumEsc(info.error)}</span>` : 'Загружаю сумму для Chase…';
+  if (chase && paid) line = 'Аванс по этому КП уже оплачен.';
+  else if (chase && chase.payable_amount <= 0) line = 'Сначала укажите сумму аванса в КП.';
+  else if (chase && link && chase.ready) line = `✅ Клиент видит кнопку «Оплатить картой через Chase» на <b>${fmtMoney(chase.chase_payment_amount)}</b>.`;
+  else if (chase && link) line = `<span style="color:#92400e">⚠️ Ссылка сделана на ${fmtMoney(chase.chase_payment_amount)}, а сейчас нужно ${fmtMoney(chase.payable_amount)}. Клиент её не видит — создайте в Chase новую ссылку на <b>${fmtMoney(chase.payable_amount)}</b> и сохраните.</span>`;
+  else if (chase) line = `Создайте в Chase ссылку на оплату на <b>${fmtMoney(chase.payable_amount)}</b> (аванс ${fmtMoney(chase.base_amount)} + ${chase.fee_percent}% комиссия карты) и вставьте её сюда.`;
+  return `<div class="mt-3 p-4 rounded-xl bg-white border border-slate-200" data-chase-link="${premiumEsc(token)}">
+	  <div class="font-black text-slate-900">Ссылка Chase · QuickAccept</div>
+	  <p class="text-sm text-slate-600 mt-1">${line}</p>
+	  <div class="flex gap-2 mt-2 flex-wrap">
+	    <input data-chase-input placeholder="Ссылка на оплату из приложения Chase" value="${premiumEsc(link)}" ${paid ? 'disabled' : ''} style="flex:1;min-width:14rem">
+	    <button type="button" class="btn-primary text-sm" ${paid ? 'disabled' : ''} onclick="premiumSaveChaseLink('${premiumEsc(token)}')">Сохранить</button>
+	    ${link && !paid ? `<button type="button" class="btn-ghost text-sm" onclick="premiumSaveChaseLink('${premiumEsc(token)}', true)">Убрать</button>` : ''}
+	  </div>
+	  <p class="text-xs text-gray-500 mt-2">Chase: приложение → QuickAccept → Payment link. Комиссия Chase за оплату по ссылке — 3,5% + 10¢; оплату по выписке сверяем в «Деньги → Приход из банка».</p>
+	</div>`;
+}
+function premiumChaseModalOpen(token) {
+  return typeof document !== 'undefined' && !!document.querySelector(`[data-chase-link="${token}"]`);
+}
+function premiumStoreChaseLink(token, chase) {
+  premiumChaseLinkCache()[token] = { chase, at: Date.now() };
+  const prop = getPremiumProposalByToken(token);
+  const order = getOrder(prop?.orderId);
+  if (order && chase) {
+    const online = { ...(order.kpOnline || {}) };
+    if (chase.chase_payment_link) { online.chaseLink = chase.chase_payment_link; online.chaseAmount = Number(chase.chase_payment_amount) || 0; }
+    else { delete online.chaseLink; delete online.chaseAmount; }
+    order.kpOnline = online;
+    save();
+  }
+}
+async function premiumLoadChaseLink(token) {
+  const pending = state._chaseLinkLoading ||= new Set();
+  if (pending.has(token) || typeof fetch !== 'function') return;
+  pending.add(token);
+  try {
+    const response = await fetch(`/api/v1/legacy-crm/proposals/chase-link?token=${encodeURIComponent(token)}`, { credentials: 'include' });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Не удалось загрузить ссылку Chase.');
+    premiumStoreChaseLink(token, payload?.data?.chase || null);
+  } catch (error) {
+    premiumChaseLinkCache()[token] = { error: error?.message || String(error), at: Date.now() };
+  } finally {
+    pending.delete(token);
+  }
+  if (premiumChaseModalOpen(token)) openPremiumProposalManagerModal(token);
+}
+async function premiumSaveChaseLink(token, remove = false) {
+  const box = document.querySelector(`[data-chase-link="${token}"]`);
+  const url = remove ? null : String(box?.querySelector('[data-chase-input]')?.value || '').trim();
+  if (!remove && !url) { alert('Вставьте ссылку на оплату из приложения Chase.'); return; }
+  if (remove && !confirm('Убрать ссылку Chase из КП? Клиент перестанет видеть оплату через Chase.')) return;
+  box?.querySelectorAll('button').forEach(button => { button.disabled = true; });
+  try {
+    const response = await fetch('/api/v1/legacy-crm/proposals/chase-link', {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, url }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Сервер не сохранил ссылку Chase.');
+    premiumStoreChaseLink(token, payload?.data?.chase || null);
+    if (typeof cloudStatus === 'function') cloudStatus(remove ? 'Ссылка Chase убрана' : 'Ссылка Chase сохранена', 'green');
+  } catch (error) {
+    alert('Ссылка Chase не сохранена: ' + (error?.message || error));
+  }
+  if (premiumChaseModalOpen(token)) openPremiumProposalManagerModal(token);
+}
+
 async function premiumCreateStripePaymentLink(token) {
   const prop = getPremiumProposalByToken(token);
   const order = getOrder(prop?.orderId);

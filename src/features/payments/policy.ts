@@ -2,6 +2,8 @@ export const PAYMENT_METHODS = {
   ZELLE: "zelle",
   BANK_TRANSFER: "bank_transfer",
   PAYMENT_SYSTEM: "payment_system",
+  // Owner, 2026-12-08: card payment through a Chase QuickAccept link the manager pastes in.
+  CHASE_LINK: "chase_link",
 } as const;
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[keyof typeof PAYMENT_METHODS];
@@ -35,7 +37,7 @@ function roundMoney(value: number) {
 
 export function calculatePaymentAmount(baseAmount: number, method: PaymentMethod) {
   const normalizedBase = roundMoney(Math.max(0, Number.isFinite(baseAmount) ? baseAmount : 0));
-  const feePercent = method === PAYMENT_METHODS.PAYMENT_SYSTEM ? PAYMENT_SYSTEM_FEE_PERCENT : 0;
+  const feePercent = isCardMethod(method) ? PAYMENT_SYSTEM_FEE_PERCENT : 0;
   const processingFee = roundMoney(normalizedBase * (feePercent / 100));
 
   return {
@@ -45,6 +47,11 @@ export function calculatePaymentAmount(baseAmount: number, method: PaymentMethod
     processing_fee: processingFee,
     payable_amount: roundMoney(normalizedBase + processingFee),
   };
+}
+
+/** Card methods carry the same 3% card fee for the client, Stripe or Chase alike. */
+export function isCardMethod(method: PaymentMethod) {
+  return method === PAYMENT_METHODS.PAYMENT_SYSTEM || method === PAYMENT_METHODS.CHASE_LINK;
 }
 
 export function isPaymentMethod(value: unknown): value is PaymentMethod {

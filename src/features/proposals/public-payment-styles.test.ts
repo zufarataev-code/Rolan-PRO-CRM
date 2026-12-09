@@ -20,6 +20,8 @@ test('a selected card payment shows one main «Pay $X by card» button into Stri
   const ui = readFileSync('src/components/public-payment-options.tsx', 'utf8');
   assert.match(ui, /className="proposal-pay-link"/);
   assert.match(ui, /`Pay \$\{formatMoney\(option\.payable_amount, data\.currency\)\} by card →`/);
-  assert.match(ui, /!paid && !\(selected && option\.method === "payment_system" && option\.payment_link\) \?/);
+  assert.match(ui, /!paid && !\(selected && \(option\.method === "payment_system" \|\| option\.method === "chase_link"\) && option\.payment_link\) \?/);
+  // Owner, 2026-12-08: the Chase link is the same kind of main button, opened in a new tab.
+  assert.match(ui, /target="_blank" rel="noopener noreferrer" className="proposal-pay-link"/);
   assert.match(css, /\.proposal-payment-section \.proposal-pay-link \{[^}]*background: var\(--rp-navy\);/);
 });

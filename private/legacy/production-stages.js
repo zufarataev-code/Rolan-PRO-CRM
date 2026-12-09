@@ -2968,6 +2968,8 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
     method: dep?.payment_method || '',
     signedAt: agreement?.status === 'signed' ? agreement.signed_at || '' : '',
     signer: agreement?.signer_name || '',
+    // Owner, 2026-12-08: the Chase QuickAccept link pasted for this KP, and the sum it was made for.
+    ...(dep?.chase_payment_link ? { chaseLink: dep.chase_payment_link, chaseAmount: Number(dep.chase_payment_amount) || 0 } : {}),
   };
   let changed = JSON.stringify(o.kpOnline || {}) !== JSON.stringify(kp);
   o.kpOnline = kp;

@@ -48,7 +48,7 @@ function world(orders: any[], proposals: any[] = [], selected = "") {
   vm.createContext(ctx);
   for (const name of [
     "orderPayments", "orderPaidTotal", "syncOrderPaid", "addOrderPayment", "orderAmountDue", "markOrderDepositReceived", "paymentCoversDeposit",
-    "bankIncomeLinkedIds", "bankIncomeOpenOrders", "bankIncomeSuggestions", "bankIncomeFinanceAccount", "bankIncomeMarkBank", "bankIncomeRecord",
+    "bankIncomeLinkedIds", "bankIncomeOpenOrders", "bankIncomeChaseMatch", "bankIncomeSuggestions", "bankIncomeFinanceAccount", "bankIncomeMarkBank", "bankIncomeRecord",
   ]) vm.runInContext(fn(name), ctx);
   return ctx;
 }
@@ -98,4 +98,37 @@ test("client money from the bank is never also written as a finance operation (i
   assert.match(html, /\$\{renderBankIncomeCard\(\)\}/, "the list stands on «Деньги → Обзор»");
   assert.match(html, /fetch\('\/api\/v1\/finance\/bank\/income'/);
   assert.match(html, /\.\.\.\(data\.bankTransactionId \? \{ bankTransactionId: data\.bankTransactionId, confirmed: true \} : \{\}\)/);
+});
+
+// Owner, 2026-12-08: «Давай подключим чейз для приема платежей».
+test("a Chase link payment is found net of the Chase fee and credits the project with the deposit itself", async () => {
+  const kpOnline = { proposalId: "p1", depositId: "d1", depositStatus: "pending", amount: 500, chaseLink: "https://pay.chase.com/x", chaseAmount: 515 };
+  const orders = [{ id: "o1", number: "R-1", clientId: "c1", total: 5_000, payments: [], timeline: [], kpOnline }];
+  const ctx = world(orders, [{ orderId: "o1", canonicalProposalId: "p1" }], "o1");
+  const net = +(515 - (515 * 0.035 + 0.10)).toFixed(2); // what Chase deposits after its fee
+  const tx = { transactionId: "tx9", date: "2026-12-09", amount: net, name: "CHASE QUICKACCEPT DEPOSIT", institution: "Chase", mask: "4321" };
+  const found = ctx.bankIncomeSuggestions(tx);
+  assert.equal(found[0]?.o.id, "o1");
+  assert.ok(found[0].reasons.includes("аванс по ссылке Chase"));
+  assert.ok(found[0].score >= 70, "a sure match comes chosen; the owner still presses");
+  assert.equal(ctx.bankIncomeChaseMatch(orders[0], 515)?.base, 500, "Chase may also deposit the full sum");
+  assert.equal(ctx.bankIncomeChaseMatch(orders[0], net - 1), null, "less than the fee allows is not this payment");
+  assert.equal(ctx.bankIncomeChaseMatch(orders[0], 515.5), null);
+
+  ctx.bankIncomeRows = [tx];
+  await ctx.bankIncomeRecord("tx9");
+  const payment = orders[0].payments[0] as any;
+  assert.equal(payment.amount, 500, "the project gets the deposit, not the card fee");
+  assert.equal(payment.method, "card");
+  assert.equal(payment.bankTransactionId, "tx9");
+  assert.match(payment.note, /Chase QuickAccept/);
+  assert.equal((orders[0] as any).depositReceived, true);
+});
+
+test("a Chase match never fires without a saved link, for another KP version or after the deposit came", () => {
+  const base = { proposalId: "p1", depositId: "d1", amount: 500, chaseLink: "https://pay.chase.com/x", chaseAmount: 515 };
+  const ctx = world([], [{ orderId: "o1", canonicalProposalId: "p2" }]);
+  assert.equal(ctx.bankIncomeChaseMatch({ id: "o1", kpOnline: { ...base } }, 515), null, "the link belongs to an older KP");
+  assert.equal(ctx.bankIncomeChaseMatch({ id: "o9", kpOnline: { ...base, chaseLink: "" } }, 515), null);
+  assert.equal(ctx.bankIncomeChaseMatch({ id: "o9", depositReceived: true, kpOnline: { ...base } }, 515), null);
 });
