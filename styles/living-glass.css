@@ -27,9 +27,9 @@
   --lg-radius: .875rem;
   --lg-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --lg-canvas:
-    linear-gradient(180deg, rgb(7 30 25 / .23), rgb(7 25 21 / .68) 57%, #081916),
-    linear-gradient(110deg, rgb(4 29 25 / .8), rgb(8 52 43 / .24)),
-    url("/brand/crm-coastal-glass.webp") center 28% / cover no-repeat;
+    linear-gradient(180deg, rgb(7 30 25 / .07), rgb(7 25 21 / .25) 42%, rgb(8 25 22 / .75) 84%, #081916),
+    linear-gradient(110deg, rgb(4 29 25 / .28), transparent 72%),
+    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
   color-scheme: dark;
 }
 
