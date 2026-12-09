@@ -22,26 +22,26 @@ export const LIVING_GLASS_CSS = `
 }
 
 ${OFFICE} {
-  --lg-ground: #081916;
-  --lg-text: #eef8f3;
-  --lg-muted: #b5cdc3;
-  --lg-accent: #91e9c8;
-  --lg-info-text: #a4d5ff;
-  --lg-success-text: #91e9c8;
-  --lg-warning-text: #ffcc88;
-  --lg-danger-text: #ffaaa6;
-  --lg-input: #122c25;
-  --lg-elevated: #16352c;
-  --lg-line: rgba(205, 246, 230, .22);
-  --lg-divider: rgba(205, 246, 230, .12);
-  --lg-reflection: linear-gradient(152deg, rgba(213, 255, 238, .11), transparent 52%);
-  --lg-panel: var(--lg-reflection), rgba(12, 34, 28, .88);
-  --lg-chrome: var(--lg-reflection), rgba(8, 25, 22, .93);
-  --lg-shadow: 0 14px 34px rgba(1, 12, 8, .28), inset 0 1px rgba(219, 255, 241, .08);
-  --lg-action: linear-gradient(160deg, #a8f1d5, #73d7b4);
+  --lg-ground: #edf6f6;
+  --lg-text: #153339;
+  --lg-muted: #405f65;
+  --lg-accent: #14675d;
+  --lg-info-text: #205c8d;
+  --lg-success-text: #20664c;
+  --lg-warning-text: #805012;
+  --lg-danger-text: #9a282d;
+  --lg-input: #f3fafa;
+  --lg-elevated: #e5f1ef;
+  --lg-line: rgba(38, 98, 104, .27);
+  --lg-divider: rgba(38, 98, 104, .16);
+  --lg-reflection: linear-gradient(152deg, rgba(255, 255, 255, .44), transparent 52%);
+  --lg-panel: var(--lg-reflection), rgba(248, 253, 253, .94);
+  --lg-chrome: var(--lg-reflection), rgba(246, 252, 252, .96);
+  --lg-shadow: 0 14px 34px rgba(16, 66, 80, .12), inset 0 1px rgba(255, 255, 255, .8);
+  --lg-action: linear-gradient(160deg, #14675d, #0f594f);
   --lg-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --lg-canvas: linear-gradient(180deg, rgba(8, 25, 22, .58), #081916 54%),
-    url("/landing/hero-window-film.jpg") center top / max(1200px, 100vw) auto no-repeat;
+  --lg-canvas: linear-gradient(180deg, rgba(244, 251, 253, .92), #edf6f6 88%),
+    url("/brand/crm-coastal-glass.webp") center top / max(1200px, 100vw) auto no-repeat;
   --text: var(--lg-text);
   --text-muted: var(--lg-muted);
   --bg: var(--lg-ground);
@@ -51,14 +51,14 @@ ${OFFICE} {
   --rp-input: var(--lg-input);
   --rp-hero: var(--lg-panel);
   --rp-card-shadow: var(--lg-shadow);
-  --brand-light: rgba(145, 233, 200, .14);
+  --brand-light: rgba(32, 133, 117, .14);
   --rpx-display: var(--lg-font);
-  --rpx-sunk: rgba(145, 233, 200, .08);
+  --rpx-sunk: rgba(32, 133, 117, .08);
   font-family: var(--lg-font);
   color: var(--text);
   background: var(--lg-canvas) var(--lg-ground);
   background-attachment: fixed;
-  color-scheme: dark;
+  color-scheme: only light;
 }
 
 ${EMBEDDED},
@@ -68,7 +68,7 @@ ${SHELL} { background: transparent; }
 /* A mismatched iframe color scheme gives its root an opaque browser canvas. */
 ${THEME}[data-rp-embed="1"]:has(> body > ${OFFICE_SHELL}) {
   background: transparent;
-  color-scheme: dark;
+  color-scheme: only light;
 }
 
 ${SHELL} {
@@ -105,10 +105,10 @@ ${SHELL} :is(.app-topbar, .app-sidebar, .pulse-mobile-header, .mobile-primary-na
 }
 
 ${SHELL} .pulse-mobile-header { background: var(--lg-chrome) !important; }
-${SHELL} :is(.brand-logo-sidebar, .pulse-logo) { content: url("/brand/rolanpro-logo-on-dark.svg"); }
+${SHELL} :is(.brand-logo-sidebar, .pulse-logo) { content: url("/brand/rolan-pro-logo-dark.svg"); }
 ${SHELL} .mobile-primary-nav button.active,
 ${SHELL} .app-sidebar .nav-item.active {
-  background: rgba(145, 233, 200, .14);
+  background: rgba(32, 133, 117, .14);
   color: var(--lg-accent);
   box-shadow: inset 3px 0 var(--lg-accent);
 }
@@ -148,8 +148,8 @@ ${EMBEDDED} .topbar-actions > select {
 
 ${SHELL} .mobile-fab {
   background: var(--lg-action);
-  color: var(--lg-ground);
-  box-shadow: 0 8px 26px rgba(6, 27, 20, .65);
+  color: #fff;
+  box-shadow: 0 8px 26px rgba(16, 66, 80, .23);
 }
 
 /* Panels shared by registries, command views and the agent. */
@@ -207,7 +207,7 @@ ${UI} :is(.card, .kanban-card, .pulse-metric, .orders-kpi-card) {
 }
 
 ${UI} :is(button.card, .kanban-card, .pulse-metric):hover {
-  border-color: rgba(145, 233, 200, .45);
+  border-color: rgba(32, 133, 117, .45);
   box-shadow: var(--lg-shadow);
 }
 
@@ -219,7 +219,11 @@ ${OFFICE} :is(.kanban-fullscreen, .ai-agent-panel, .modal-content) {
 }
 
 ${OFFICE} .ai-agent-panel { border-color: var(--lg-line) !important; }
-${OFFICE} .ai-agent-header { background: var(--lg-chrome) !important; }
+${OFFICE} .ai-agent-header {
+  background: var(--lg-chrome) !important;
+  color: var(--lg-text) !important;
+}
+${OFFICE} .ai-agent-header .ai-agent-close { color: inherit; }
 ${OFFICE} .ai-agent-panel .space-y-3 > section[style] {
   background: var(--lg-panel) !important;
   border-inline-start-width: 3px;
@@ -272,13 +276,13 @@ ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) :focus-visible {
 
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) ${FORM_FIELD}:focus {
   border-color: var(--lg-accent);
-  box-shadow: 0 0 0 2px rgba(145, 233, 200, .25);
+  box-shadow: 0 0 0 2px rgba(32, 133, 117, .25);
 }
 
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) :is(.btn-primary, .pulse-report-link),
 ${SHELL} :is(.pulse-period, .orders-view-toggle, .orders-period-toggle, .calendar-mode-switch) button.active {
   background: var(--lg-action) !important;
-  color: var(--lg-ground) !important;
+  color: #fff !important;
   box-shadow: inset 0 1px rgba(255,255,255,.4), 0 6px 18px rgba(4, 24, 17, .19);
 }
 
@@ -289,8 +293,8 @@ ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost {
 }
 
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost:hover {
-  background: rgba(145, 233, 200, .16);
-  border-color: rgba(145, 233, 200, .42);
+  background: rgba(32, 133, 117, .16);
+  border-color: rgba(32, 133, 117, .42);
 }
 
 ${SHELL} :is(.pulse-period, .orders-view-toggle, .orders-period-toggle, .calendar-mode-switch) button:not(.active) {
@@ -306,7 +310,7 @@ ${UI} :is(.border, .border-b, .border-t, .border-slate-100, .border-slate-200, .
 }
 
 ${UI} :is(.hover\\:bg-slate-50, .hover\\:bg-gray-50, .hover\\:bg-blue-50):hover${NON_DOCUMENT} {
-  background-color: rgba(145, 233, 200, .11);
+  background-color: rgba(32, 133, 117, .11);
 }
 
 ${UI} :is(.text-slate-950, .text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800)${NON_DOCUMENT} {
@@ -350,7 +354,7 @@ ${UI} table${NON_DOCUMENT} {
 }
 ${UI} th${NON_DOCUMENT} { color: var(--text-muted); font-weight: 650; }
 ${UI} :is(th, td)${NON_DOCUMENT} { border-color: var(--lg-divider); }
-${UI} :is(.table-row, tr[onclick]):hover${NON_DOCUMENT} { background: rgba(145, 233, 200, .1); }
+${UI} :is(.table-row, tr[onclick]):hover${NON_DOCUMENT} { background: rgba(32, 133, 117, .1); }
 ${UI} :is(.empty-state, .orders-command-subtitle, .orders-kpi-label, .orders-filter-field label, .orders-summary-line,
   .pulse-scope, .pulse-footnote, .pulse-empty, .pulse-bar-col small, .pulse-metric-copy small,
   .project-command-meta, .project-command-fact span, .project-command-card-sub, .project-command-visit-main span) {
@@ -373,9 +377,9 @@ ${UI} .dispatch-day-column {
 }
 ${UI} :is(.calendar-event-title, .calendar-event-time) { color: var(--text); }
 ${UI} :is(.calendar-event-meta, .calendar-legend, .dispatch-hour-label) { color: var(--text-muted); }
-${UI} :is(.calendar-nav-button, .calendar-month-cell):hover { background: rgba(145, 233, 200, .12); }
+${UI} :is(.calendar-nav-button, .calendar-month-cell):hover { background: rgba(32, 133, 117, .12); }
 ${UI} :is(.calendar-month-cell.today, .dispatch-week-head .today) {
-  background: rgba(145, 233, 200, .15);
+  background: rgba(32, 133, 117, .15);
   color: var(--lg-accent);
 }
 ${UI} :is(.dispatch-day-column.today, .calendar-month-cell, .dispatch-day-column) { border-color: var(--lg-divider); }

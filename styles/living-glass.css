@@ -27,10 +27,32 @@
   --lg-radius: .875rem;
   --lg-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --lg-canvas:
-    linear-gradient(180deg, rgb(7 30 25 / .23), rgb(7 25 21 / .68) 57%, #081916),
-    linear-gradient(110deg, rgb(4 29 25 / .8), rgb(8 52 43 / .24)),
-    url("/brand/crm-coastal-glass.webp") center 28% / cover no-repeat;
+    linear-gradient(180deg, rgb(7 30 25 / .07), rgb(7 25 21 / .25) 42%, rgb(8 25 22 / .75) 84%, #081916),
+    linear-gradient(110deg, rgb(4 29 25 / .28), transparent 72%),
+    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
   color-scheme: dark;
+}
+
+/* The office's approved coastal surface is daylight across the CRM shell.
+ * Keep the separate staff utilities on their existing route palette. */
+.rp-crm {
+  --lg-ground: #edf6f6;
+  --lg-text: #153339;
+  --lg-muted: #405f65;
+  --lg-accent: #14675d;
+  --lg-input: #f3fafa;
+  --lg-line: rgb(38 98 104 / .27);
+  --lg-panel-color: rgb(248 253 253 / .94);
+  --lg-reflection: linear-gradient(135deg, rgb(255 255 255 / .44), transparent 64%);
+  --lg-shadow: 0 12px 30px rgb(16 66 80 / .12), inset 0 1px 0 rgb(255 255 255 / .8);
+  --lg-danger: #9b273d;
+  --lg-warning: #8b5211;
+  --lg-info: #205c8d;
+  --lg-success: #20664c;
+  --lg-canvas:
+    linear-gradient(180deg, rgb(244 251 253 / .94), rgb(238 249 250 / .77) 54%, #edf6f6),
+    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+  color-scheme: only light;
 }
 
 .rp-glass-route {

@@ -79,7 +79,7 @@ export function LivingLogo({ season }: { season: LivingLogoSeason }) {
   return (
     <span className="rp-living-logo">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/rolanpro-logo-on-dark.svg" alt="ROLAN PRO" width={122} height={36} />
+      <img src="/brand/rolan-pro-logo-dark.svg" alt="ROLAN PRO" width={122} height={36} />
       {season !== "regular" && (
         <span className="rp-living-logo__decoration" aria-hidden="true">
           {season === "winter" && <WinterDecoration />}

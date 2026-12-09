@@ -19446,6 +19446,19 @@ function orderDebt(o) {
   return Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
 }
 let wizCleanupRunning = false;
+// On the hosted CRM this is only the startup cache, not the server save.
+function cacheCrmWorkspace() {
+  const serialized = JSON.stringify(db);
+  try {
+    localStorage.setItem('rolanpro_crm', serialized);
+    return true;
+  } catch (error) {
+    if (!ROLANPRO_CLOUD) throw error;
+    console.warn('[Cloud CRM] device cache unavailable', error?.name);
+    return false;
+  }
+}
+
 function save() {
   if (db?.purchaseRequests && db?.vendors && db?.settings?.catalog) ensureAutoDraftPurchaseRequests();
   projectMonthRevenueCache = null;
@@ -19456,7 +19469,7 @@ function save() {
   }
   // Owner, 2026-10-25: salaries live in the employee; fixed costs mirror them.
   if (typeof syncTeamSalaryPlans === 'function') syncTeamSalaryPlans();
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   if (ROLANPRO_CLOUD && cloudReady) {
     cloudScheduleSave();
     setTimeout(() => projectSettleChangedServices(), 0);
@@ -26316,7 +26329,7 @@ async function convertLeadOnce(leadId, options = {}) {
     if (!(await cloudPersistConfirmed())) {
       db.orders = db.orders.filter(order => order.id !== o.id);
       if (createdClient) db.clients = db.clients.filter(item => item.id !== client.id);
-      localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+      cacheCrmWorkspace();
       await claimCanonicalLead(leadId, 'release');
       fetchCanonicalLeads({ renderIfVisible: true });
       render();
@@ -46238,7 +46251,7 @@ async function sendPurchaseRequest(id) {
     p.status='requested';p.responsibleId=p.responsibleId||state.currentUserId;p.sentAt=new Date().toISOString();p.sentBy=state.currentUserId;p.providerMessageId=sent?.message_id||null;p.updatedAt=p.sentAt;
     vendor.requestHistory=vendor.requestHistory||[];vendor.requestHistory.unshift({purchaseRequestId:p.id,number:p.number,at:p.sentAt,by:state.currentUserId,to:vendor.email,status:'sent'});
     if (Number.isInteger(sent?.workspace_revision)) cloudRevision=sent.workspace_revision;
-    localStorage.setItem('rolanpro_crm',JSON.stringify(db));
+    cacheCrmWorkspace();
     render();alert(`Заявка ${p.number} отправлена ${vendor.name}.`);
   } catch(error) { alert(delivered?`Письмо принято поставщиком, но CRM не сохранила статус. Повторная отправка защищена idempotency key. Обновите CRM и повторите сохранение статуса. Ошибка: ${error.message||String(error)}`:`Не удалось отправить: ${error.message||String(error)}`); }
   finally { purchaseRequestSendsInFlight.delete(id);render(); }
@@ -47762,7 +47775,7 @@ function resolveRejectedDuplicateClient(meta) {
       });
     });
     if (state.selectedClientId === added) state.selectedClientId = keep;
-    localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+    cacheCrmWorkspace();
     return 'merged';
   }
 
@@ -47776,7 +47789,7 @@ function resolveRejectedDuplicateClient(meta) {
     const before = saved(id);
     fields.forEach(field => { local(id)[field] = before[field] ?? ''; });
   });
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   return 'reverted';
 }
 
@@ -47838,7 +47851,7 @@ async function cloudPersist(options = {}) {
         if (projectCloseFinishedProjects().length + projectClaimServiceFollowUps()) snapshot = JSON.parse(JSON.stringify(db));
         cloudRevision = latestResult.data.revision;
         cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
-        localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+        cacheCrmWorkspace();
         continue;
       }
       if (!response.ok) {
@@ -48017,8 +48030,7 @@ async function cloudBoot() {
     cloudReady = true;
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
-    localStorage.setItem('rolanpro_crm', JSON.stringify(db));
-    cloudRememberDeviceView();
+    if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.
     const claimedFollowUps = projectClaimServiceFollowUps();
@@ -48113,7 +48125,7 @@ async function cloudPullRemoteChanges() {
   cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
   migrateSchema();
   projectSettleChangedServices(false);
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   renderBackground();
   cloudStatus('Обновлено с сервера', 'green');
   return true;
