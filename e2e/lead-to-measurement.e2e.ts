@@ -118,22 +118,25 @@ test("manager lead stages are audited, concurrent-safe and cannot forge a sale",
     const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" } });
     try {
       assert.equal((await patch("CONTACTED", "QUALIFIED")).status, 200);
-      const claims = await Promise.all([1, 2].map(() => call(manager, "POST", `${path}/claim`, { action: "claim" })));
+      const stale = await call(manager, "POST", `${path}/claim`, { action: "claim" });
+      assert.equal(stale.status, 409);
+      assert.match(JSON.stringify(stale.json), /lead_conversion_confirmation_required/);
+      const claims = await Promise.all([1, 2].map(() => call(manager, "POST", `${path}/claim`, { action: "claim", confirmed_by_manager: true })));
       assert.deepEqual(claims.map(item => item.status).sort(), [200, 409], "two tabs of the same manager cannot both reserve a lead");
-      assert.equal((await call(manager, "POST", `${path}/claim`, { action: "claim" })).status, 409, "a fresh reservation cannot be reacquired by its owner");
+      assert.equal((await call(manager, "POST", `${path}/claim`, { action: "claim", confirmed_by_manager: true })).status, 409, "a fresh reservation cannot be reacquired by its owner");
       assert.equal((await patch("CONTACTING", "CONTACTED")).status, 200, "the claimant can still edit the lead stage");
       assert.equal((await patch("CONTACTED", "CONTACTING")).status, 200);
       assert.equal((await call(manager, "POST", `${path}/claim`, { action: "release" })).status, 200);
-      assert.equal((await call(manager, "POST", `${path}/claim`, { action: "claim" })).status, 200, "a failed save can release and retry");
+      assert.equal((await call(manager, "POST", `${path}/claim`, { action: "claim", confirmed_by_manager: true })).status, 200, "a failed save can release and retry");
       await prisma.lead.update({ where: { lead_id: id }, data: { claimed_at: new Date(Date.now() - 11 * 60 * 1000) } });
-      assert.equal((await call(manager, "POST", `${path}/claim`, { action: "claim" })).status, 200, "an abandoned reservation can be recovered");
+      assert.equal((await call(manager, "POST", `${path}/claim`, { action: "claim", confirmed_by_manager: true })).status, 200, "an abandoned reservation can be recovered");
       assert.equal((await call(manager, "POST", `${path}/claim`, { action: "complete" })).status, 409, "a stage label cannot substitute for a saved project");
       const originalPayload = (workspace?.payload ?? {}) as Record<string, any>;
       for (const key of ["orders", "archivedOrders"]) {
         const payload = structuredClone(originalPayload);
         payload[key] = [...(Array.isArray(payload[key]) ? payload[key] : []), { id: `existing-${id}`, canonicalLeadId: id }];
         await prisma.legacyWorkspace.upsert({ where: { workspace_id: "primary" }, update: { payload }, create: { workspace_id: "primary", payload } });
-        const claim = await call(manager, "POST", `${path}/claim`, { action: "claim" });
+        const claim = await call(manager, "POST", `${path}/claim`, { action: "claim", confirmed_by_manager: true });
         assert.equal(claim.status, 409, `existing ${key} project must block a duplicate`);
         assert.match(JSON.stringify(claim.json), /lead_project_exists/);
       }
