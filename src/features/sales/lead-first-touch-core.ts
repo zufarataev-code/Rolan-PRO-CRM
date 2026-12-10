@@ -171,7 +171,7 @@ export function renderLeadAutoReply(template: string, input: { name: string; now
 function laWall(date: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "short" }).formatToParts(date);
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return { y: Number(get("year")), m: Number(get("month")), d: Number(get("day")), hour: Number(get("hour")), weekday: get("weekday") };
+  return { y: Number(get("year")), m: Number(get("month")), d: Number(get("day")), hour: Number(get("hour")), minute: Number(get("minute")), weekday: get("weekday") };
 }
 
 /** The instant of a Los Angeles wall-clock time (handles daylight saving). */
@@ -300,6 +300,88 @@ export function parseLeadCallbackTime(body: string, now = new Date()): LeadCallb
 }
 
 const COUNTED_THINGS = /^\s*(-\s*)?(windows?|doors?|rooms?|panels?|panes?|glass|pieces?|pcs|sq|sqft|ft|feet|foot|inch|inches|in|x|by|units?|offices?|floors?|stories|story|bedrooms?|cars?|%|k|years?|months?|weeks?|days?|hours?|minutes?|mins?|окон|окна|стекол|стёкол|комнат)(?=\s)/;
+
+// ---------------------------------------------------------------------------
+// The site form's own field «When should we call you?». Owner, 2026-12-10: «клиент написал время для звонка,
+// а CRM не передала это, а заявка пришла» — the time must arrive as a time, not as words in a comment.
+// ---------------------------------------------------------------------------
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The form offers calls Mon–Sat, 8:00 AM – 5:30 PM Los Angeles, every half hour. */
+const FORM_FIRST_HOUR = 8;
+const FORM_LAST_HOUR = 17;
+const FORM_DAYS_AHEAD = 7;
+
+function describeCallTime(at: Date, now: Date): LeadCallbackTime {
+  const wall = laWall(at);
+  const today = laWall(now);
+  const dayOffset = Math.round((Date.UTC(wall.y, wall.m - 1, wall.d) - Date.UTC(today.y, today.m - 1, today.d)) / (24 * 3600 * 1000));
+  const weekday = WEEKDAYS[new Date(Date.UTC(wall.y, wall.m - 1, wall.d)).getUTCDay()];
+  const dayLabel = dayOffset === 0 ? "today" : dayOffset === 1 ? "tomorrow" : `on ${weekday[0].toUpperCase()}${weekday.slice(1)}`;
+  const shown = wall.hour % 12 === 0 ? 12 : wall.hour % 12;
+  return { at, dayLabel, timeLabel: `${shown}:${String(wall.minute).padStart(2, "0")} ${wall.hour < 12 ? "AM" : "PM"}` };
+}
+
+/**
+ * The days and half-hour slots the form shows, on the Los Angeles clock: from today (slots at least half an
+ * hour ahead) for a week, without Sundays. `value` of a day + «T» + `value` of a slot is what the form sends.
+ */
+export function leadCallTimeOptions(now = new Date()) {
+  const wall = laWall(now);
+  const start = Date.UTC(wall.y, wall.m - 1, wall.d);
+  const days: { value: string; label: string; times: { value: string; label: string }[] }[] = [];
+  for (let offset = 0; offset < FORM_DAYS_AHEAD; offset++) {
+    const day = new Date(start + offset * 24 * 3600 * 1000);
+    if (day.getUTCDay() === 0) continue;
+    const times: { value: string; label: string }[] = [];
+    for (let hour = FORM_FIRST_HOUR; hour <= FORM_LAST_HOUR; hour++) {
+      for (const minute of [0, 30]) {
+        if (offset === 0 && hour * 60 + minute < wall.hour * 60 + wall.minute + 30) continue;
+        const shown = hour % 12 === 0 ? 12 : hour % 12;
+        times.push({ value: `${String(hour).padStart(2, "0")}:${minute ? "30" : "00"}`, label: `${shown}:${minute ? "30" : "00"} ${hour < 12 ? "AM" : "PM"}` });
+      }
+    }
+    if (!times.length) continue;
+    const weekday = WEEKDAYS[day.getUTCDay()];
+    const date = `${MONTHS[day.getUTCMonth()]} ${day.getUTCDate()}`;
+    const label = offset === 0 ? `Today, ${date}` : offset === 1 ? `Tomorrow, ${date}` : `${weekday[0].toUpperCase()}${weekday.slice(1)}, ${date}`;
+    days.push({ value: `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, "0")}-${String(day.getUTCDate()).padStart(2, "0")}`, label, times });
+  }
+  return days;
+}
+
+/**
+ * The time the site form sent — «2026-12-11T10:00» on the Los Angeles clock. Only what the form itself can
+ * offer is accepted (a working day, 8:00–17:30, on the half hour, ahead of now, within two weeks); anything
+ * else is no time, and the lead goes the usual way.
+ */
+export function leadCallTimeFromForm(value: unknown, now = new Date()): LeadCallbackTime | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(typeof value === "string" ? value.trim() : "");
+  if (!match) return null;
+  const [y, m, d, hour, minute] = match.slice(1).map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31 || hour < FORM_FIRST_HOUR || hour > FORM_LAST_HOUR || (minute !== 0 && minute !== 30)) return null;
+  const day = new Date(Date.UTC(y, m - 1, d));
+  if (day.getUTCMonth() !== m - 1 || day.getUTCDay() === 0) return null;
+  const at = laInstant(y, m, d, hour, minute);
+  if (at.getTime() <= now.getTime() || at.getTime() - now.getTime() > 14 * 24 * 3600 * 1000) return null;
+  return describeCallTime(at, now);
+}
+
+/**
+ * A time written in the free text of a request («please call me tomorrow at 10»). The text is about the
+ * windows, not about the call, so a time is taken only from a text that asks for a call.
+ */
+export function leadCallTimeFromMessage(message: unknown, now = new Date()): LeadCallbackTime | null {
+  const text = typeof message === "string" ? message : "";
+  if (!/(^|[^a-zа-яё])(call|phone|ring|позвон|перезвон|звон|набер)/i.test(text)) return null;
+  return parseLeadCallbackTime(text, now);
+}
+
+/** The first SMS to a lead who chose a time in the form: the time comes back, so he knows it was read. */
+export function buildLeadCallTimeSms(input: { name: string; time: Pick<LeadCallbackTime, "dayLabel" | "timeLabel"> }) {
+  const first = input.name.trim().split(/\s+/)[0] || "there";
+  return `Hi ${first}, thank you for your interest in Rolan PRO window film! We got your request and will call you ${input.time.dayLabel} at ${input.time.timeLabel}. If another time is better, just reply here. Reply STOP to opt out.`;
+}
 
 /** «Great, Anna! We'll call you tomorrow at 10:00 AM.» — the client sees that the time was understood. */
 export function buildCallbackConfirmSms(input: { name: string; time: Pick<LeadCallbackTime, "dayLabel" | "timeLabel"> }) {

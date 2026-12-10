@@ -9,6 +9,7 @@ import type { AttributionCaptureInput, ConsentState } from "@/features/google-ad
 import { prisma } from "@/lib/db";
 import { applyWebsiteUpdate, WebsiteUpdateError } from "@/features/integrations/website-lead-updates";
 import { sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
+import { leadCallTimeFromForm, leadCallTimeFromMessage } from "@/features/sales/lead-first-touch-core";
 
 const EXTERNAL_SOURCE = "rolanpro.com";
 const SIGNATURE_HEADER = "x-rolan-signature";
@@ -50,6 +51,8 @@ type WebsiteLeadPayload = {
    * Only then the greeting goes by SMS; without it the reply goes by email, as before.
    */
   sms_consent?: boolean | null;
+  /** «2026-12-11T10:00» (Los Angeles) when the form has its own «when to call» field. */
+  preferred_call_time?: string | null;
   attribution?: {
     google_ads_customer_id?: string | null;
     google_ads_campaign_id?: string | null;
@@ -240,6 +243,9 @@ export async function POST(request: NextRequest) {
     await sendLeadFirstTouch({
       leadId: lead.lead_id, name: [identity.first_name, identity.last_name].filter(Boolean).join(" ") || identity.name || "",
       phone, email, channel: "website", smsConsent: body.sms_consent !== false,
+      // Owner, 2026-12-10: «клиент написал время для звонка, а CRM не передала это, а заявка пришла». The time
+      // from the form's own field, or from a message that asks for a call, becomes the consultation task.
+      callTime: leadCallTimeFromForm(body.preferred_call_time) ?? leadCallTimeFromMessage(body.notes),
     });
     return NextResponse.json({ ok: true, lead_id: lead.lead_id, duplicate: false });
   } catch (cause) {

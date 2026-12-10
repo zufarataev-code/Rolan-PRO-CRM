@@ -8,9 +8,13 @@ import {
   isLeadBusinessHours,
   leadContactWhen,
   buildCallbackConfirmSms,
+  buildLeadCallTimeSms,
   buildMissedCallSms,
   isLeadContactHours,
   isLeadStopReply,
+  leadCallTimeFromForm,
+  leadCallTimeFromMessage,
+  leadCallTimeOptions,
   leadTaskDueAt,
   leadWelcomeSmsBody,
   missedCallRetryAt,
@@ -162,7 +166,7 @@ test("the first SMS asks for a call time when the request came outside office ho
 
 test("the first SMS is what is sent and what Настройки shows; the website form passes SMS consent", () => {
   const service = readFileSync("src/features/sales/lead-first-touch.ts", "utf8");
-  assert.match(service, /const body = leadWelcomeSmsBody\(settings, \{ name: input\.name, channel: input\.channel, now: ctx\.now \}\);/);
+  assert.match(service, /: leadWelcomeSmsBody\(settings, \{ name: input\.name, channel: input\.channel, now: ctx\.now \}\);/);
   assert.match(readFileSync("app/api/v1/settings/lead-auto-reply/route.ts", "utf8"), /sms: leadWelcomeSmsBody\(settings, \{ name: vars\.name, channel: "website", now \}\),/);
   const website = readFileSync("app/api/v1/integrations/website/leads/route.ts", "utf8");
   assert.match(website, /sms_consent\?: boolean \| null;/);
@@ -239,4 +243,59 @@ test("a reply with a time puts a consultation task and confirms; «Не дозв
   // Owner, 2026-12-10: a site lead that left a phone is texted unless the form said no.
   const site = await readFile(new URL("../../../app/api/v1/integrations/website/leads/route.ts", import.meta.url), "utf8");
   assert.match(site, /smsConsent: body\.sms_consent !== false/);
+});
+
+// Owner, 2026-12-10: «сгенерируй форму из CRM, чтобы внедрить её на сайт: клиент написал время для звонка, а CRM
+// не передала это, а заявка пришла».
+test("the site form offers working half-hour slots in Los Angeles and its choice comes back as a time", () => {
+  // Monday 10:00: today from 10:30, a week ahead without Sunday.
+  const days = leadCallTimeOptions(MONDAY_10AM_PT);
+  assert.equal(days.map((day) => day.label).join(" | "), "Today, Nov 9 | Tomorrow, Nov 10 | Wednesday, Nov 11 | Thursday, Nov 12 | Friday, Nov 13 | Saturday, Nov 14");
+  assert.equal(days[0].times[0].label, "10:30 AM");
+  assert.equal(days[0].times.at(-1)?.label, "5:30 PM");
+  assert.equal(days[1].value, "2026-11-10");
+  assert.equal(days[1].times[0].value, "08:00");
+  assert.equal(days[1].times.length, 20);
+  // Monday 23:00: today has no slots left, so the list starts with tomorrow.
+  assert.equal(leadCallTimeOptions(MONDAY_11PM_PT)[0].label, "Tomorrow, Nov 10");
+
+  const chosen = leadCallTimeFromForm("2026-11-10T10:00", MONDAY_11PM_PT);
+  assert.equal(chosen?.at.toISOString(), "2026-11-10T18:00:00.000Z");
+  assert.equal(`${chosen?.dayLabel} at ${chosen?.timeLabel}`, "tomorrow at 10:00 AM");
+  assert.equal(leadCallTimeFromForm("2026-11-12T15:30", MONDAY_10AM_PT)?.dayLabel, "on Thursday");
+  assert.equal(leadCallTimeFromForm("2026-11-09T14:00", MONDAY_10AM_PT)?.dayLabel, "today");
+  // Every slot the form offers is accepted back.
+  for (const day of days) for (const slot of day.times) assert.ok(leadCallTimeFromForm(`${day.value}T${slot.value}`, MONDAY_10AM_PT), `${day.value}T${slot.value}`);
+  // Not a slot of the form: the past, a Sunday, night, a quarter hour, far ahead, rubbish.
+  for (const value of ["2026-11-09T09:00", "2026-11-15T10:00", "2026-11-10T07:30", "2026-11-10T18:00", "2026-11-10T10:15", "2026-12-25T10:00", "2026-02-31T10:00", "tomorrow", "", null, 10]) {
+    assert.equal(leadCallTimeFromForm(value, MONDAY_10AM_PT), null, String(value));
+  }
+});
+
+test("a time in the text of a request counts only when the text asks for a call", () => {
+  assert.equal(leadCallTimeFromMessage("Please call me tomorrow at 10", MONDAY_11PM_PT)?.at.toISOString(), "2026-11-10T18:00:00.000Z");
+  assert.equal(leadCallTimeFromMessage("Позвоните мне завтра в 10", MONDAY_11PM_PT)?.at.toISOString(), "2026-11-10T18:00:00.000Z");
+  for (const text of ["The sun hits the living room at 3 pm", "12 windows, need it done before 5pm friday", "", null, "call me"]) assert.equal(leadCallTimeFromMessage(text, MONDAY_11PM_PT), null, String(text));
+  assert.equal(
+    buildLeadCallTimeSms({ name: "Andrii Kaprii", time: { dayLabel: "tomorrow", timeLabel: "10:00 AM" } }),
+    "Hi Andrii, thank you for your interest in Rolan PRO window film! We got your request and will call you tomorrow at 10:00 AM. If another time is better, just reply here. Reply STOP to opt out.",
+  );
+});
+
+test("the form's time reaches the first touch from both site routes", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
+  const server = await read("./lead-first-touch.ts");
+  assert.match(server, /input\.callTime\s+\? buildLeadCallTimeSms\(\{ name: input\.name, time: input\.callTime \}\)/);
+  assert.match(server, /task = callTime\s+\? await addLeadFollowUpTask\(\{\s+leadId: input\.leadId, source: "lead_callback_task"/);
+  assert.match(server, /dueAt: callTime\.at, responsibleId: settings\.taskResponsibleId/);
+  const form = await read("../../../app/api/public/site-leads/route.ts");
+  assert.match(form, /leadCallTimeFromForm\(body\?\.callTime, requestedAt\) \?\? leadCallTimeFromMessage\(message, requestedAt\)/);
+  assert.match(form, /channel: "website", smsConsent, clientReply, callTime \}/);
+  assert.match(form, /if \(body\?\.company\?\.trim\(\)\) return apiSuccess\(\{ lead_id: null/);
+  const site = await read("../../../app/api/v1/integrations/website/leads/route.ts");
+  assert.match(site, /callTime: leadCallTimeFromForm\(body\.preferred_call_time\) \?\? leadCallTimeFromMessage\(body\.notes\)/);
+  const page = await read("../../../app/lead-form/lead-form.tsx");
+  assert.match(page, /callTime: day && chosenTime \? `\$\{day\}T\$\{chosenTime\}` : ""/);
+  assert.match(page, /consentSource: "website_form"/);
 });

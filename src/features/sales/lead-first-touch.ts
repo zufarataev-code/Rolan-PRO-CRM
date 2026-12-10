@@ -8,6 +8,7 @@ import { plainText, teamOf, wallClock } from "@/lib/operations-agent/crm-tasks";
 
 import {
   buildCallbackConfirmSms,
+  buildLeadCallTimeSms,
   buildMissedCallSms,
   isLeadBusinessHours,
   isLeadContactHours,
@@ -27,6 +28,7 @@ import {
   normalizeLeadAutoReplySettings,
   renderLeadAutoReply,
   type LeadAutoReplySettings,
+  type LeadCallbackTime,
   type LeadFirstTouchChannel,
 } from "./lead-first-touch-core";
 
@@ -38,6 +40,11 @@ type FirstTouchInput = {
   phone: string | null | undefined;
   email?: string | null;
   channel: LeadFirstTouchChannel;
+  /**
+   * The time the visitor chose in the form for the call («When should we call you?»). Then the manager's task
+   * is «Консультация» at exactly that time, and the first SMS gives the time back.
+   */
+  callTime?: LeadCallbackTime | null;
   /**
    * May the client get an SMS: true when the form collected SMS consent (Meta lead form, our landing page
    * with the box ticked, Messenger where the client gave the number). The rolan-pro.com form sends no consent,
@@ -65,6 +72,13 @@ export async function readLeadAutoReplySettings(): Promise<{ settings: LeadAutoR
   const payload = workspace?.payload && typeof workspace.payload === "object" && !Array.isArray(workspace.payload) ? (workspace.payload as Row) : null;
   const settings = payload?.settings && typeof payload.settings === "object" ? (payload.settings as Row).leadAutoReply : undefined;
   return { settings: normalizeLeadAutoReplySettings(settings), payload };
+}
+
+/** «завтра в 10:00» — a call time for the team, on the CRM clock. */
+function whenRu(time: LeadCallbackTime) {
+  const wall = wallClock(time.at);
+  const day = time.dayLabel === "today" ? "сегодня" : time.dayLabel === "tomorrow" ? "завтра" : `${wall.slice(8, 10)}.${wall.slice(5, 7)}`;
+  return `${day} в ${wall.slice(11, 16)}`;
 }
 
 async function alreadyLogged(leadId: string, actionKey: string) {
@@ -262,25 +276,46 @@ export async function sendLeadFirstTouch(input: FirstTouchInput) {
       : { status: "disabled" as const };
 
     const replies = [sms.status === "sent" ? "SMS" : "", email.status === "sent" ? "письмо" : ""].filter(Boolean);
-    let task: Awaited<ReturnType<typeof addLeadTask>> | { status: "disabled" } = { status: "disabled" };
+    let task: Awaited<ReturnType<typeof addLeadTask>> | Awaited<ReturnType<typeof addLeadFollowUpTask>> | { status: "disabled" } = { status: "disabled" };
     // The task itself is the record: addLeadTask skips a lead that already has its «lead_auto_task» in
     // `tasks` (re-read on every revision retry), so no extra activity row is written for it.
+    const callTime = input.callTime ?? null;
     if (on && settings.taskEnabled) {
-      task = await addLeadTask({
-        leadId: input.leadId, name: input.name, phone: input.phone, email: input.email, channel: input.channel,
-        responsibleId: settings.taskResponsibleId, actorUserId: managerUserId, replies, now,
+      // The visitor chose the time of the call in the form: the task is the consultation at that time,
+      // not «call within 15 minutes».
+      task = callTime
+        ? await addLeadFollowUpTask({
+            leadId: input.leadId, source: "lead_callback_task", title: `Консультация: позвонить ${input.name} ${whenRu(callTime)}`,
+            notes: [
+              `Новый лид (${CHANNEL_LABEL[input.channel]}): ${input.name}. Время звонка клиент выбрал сам в форме заявки.`,
+              input.phone ? `Телефон: ${input.phone}.` : "",
+              input.email ? `Почта: ${input.email}.` : "",
+              replies.length ? `Клиенту уже ушло: ${replies.join(", ")} — с подтверждением времени.` : "Подтверждение клиенту не уходило.",
+              "Позвоните точно в это время: проконсультируйте, договоритесь о замере или запишите размеры со слов клиента. Поставлено автоматически.",
+            ],
+            dueAt: callTime.at, responsibleId: settings.taskResponsibleId, actorUserId: managerUserId, now,
+          })
+        : await addLeadTask({
+            leadId: input.leadId, name: input.name, phone: input.phone, email: input.email, channel: input.channel,
+            responsibleId: settings.taskResponsibleId, actorUserId: managerUserId, replies, now,
+          });
+    }
+    const placed = task.status === "added" || task.status === "moved";
+    if (callTime && placed) {
+      await prisma.activityLog.create({
+        data: { entity_type: "lead", entity_id: input.leadId, action_key: LEAD_CALLBACK_TASK_ACTION, message: `Консультация выбрана клиентом в форме: ${whenRu(callTime)}.`, metadata: { call_at: callTime.at.toISOString(), source: "form" } },
       });
     }
 
     if (input.channel !== "facebook_messenger") {
       const sent = replies.length ? `Клиенту ушло: ${replies.join(" и ")} «спасибо, свяжемся».` : "Автоответ клиенту не уходил — свяжитесь первым.";
-      const taskLine = task.status === "added" ? ` Задача в «Задачах»: ${task.team.map((user) => user.name).join(", ")}.` : "";
+      const taskLine = (task.status === "added" || task.status === "moved") ? ` Задача в «Задачах»: ${task.team.map((user) => user.name).join(", ")}.` : "";
       await notify(
         managerUserId,
         input.leadId,
         "lead.first_touch",
-        afterHours ? "Новый лид (нерабочее время)" : "Новый лид — позвонить сейчас",
-        `${input.name}${input.phone ? `, ${input.phone}` : ""}. ${sent}${taskLine}${afterHours ? "" : " Перезвоните в течение 5 минут."}`,
+        callTime ? `Новый лид — консультация ${whenRu(callTime)}` : afterHours ? "Новый лид (нерабочее время)" : "Новый лид — позвонить сейчас",
+        `${input.name}${input.phone ? `, ${input.phone}` : ""}. ${sent}${taskLine}${callTime ? ` Клиент сам выбрал время звонка: ${whenRu(callTime)}.` : afterHours ? "" : " Перезвоните в течение 5 минут."}`,
       );
     }
     return { status: sms.status, sms: sms.status, email: email.status, task: task.status };
@@ -305,7 +340,9 @@ async function sendWelcomeSms(
 
   // Messenger keeps its own wording: the bot is already arranging the visit in the chat. The rest get the
   // standard greeting — outside office hours it asks what time to call — or the owner's own text.
-  const body = leadWelcomeSmsBody(settings, { name: input.name, channel: input.channel, now: ctx.now });
+  const body = input.callTime
+    ? buildLeadCallTimeSms({ name: input.name, time: input.callTime })
+    : leadWelcomeSmsBody(settings, { name: input.name, channel: input.channel, now: ctx.now });
   try {
     const sms = await sendSms({
       to: input.phone,
@@ -421,7 +458,7 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
     const time = isLeadStopReply(body) ? null : parseLeadCallbackTime(body, now);
     if (time) {
       const { settings } = await readLeadAutoReplySettings();
-      const when = `${time.dayLabel === "today" ? "сегодня" : time.dayLabel === "tomorrow" ? "завтра" : wallClock(time.at).slice(0, 10)} в ${wallClock(time.at).slice(11, 16)}`;
+      const when = whenRu(time);
       const task = await addLeadFollowUpTask({
         leadId: lead.lead_id, source: "lead_callback_task", title: `Консультация: позвонить ${lead.name} ${when}`,
         notes: [
