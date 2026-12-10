@@ -58,7 +58,7 @@ export default async function LegacyCrmCalculatorPage({ searchParams }: PageProp
       <div className={`legacy-calculator-frame${isEmbedded ? " legacy-calculator-frame-embedded" : ""}`}>
         {!isEmbedded ? (
           <header
-            className="surface legacy-calculator-header"
+            className="surface legacy-calculator-header rp-coastal-page-header"
             style={{
               display: "flex",
               alignItems: "center",
@@ -68,7 +68,7 @@ export default async function LegacyCrmCalculatorPage({ searchParams }: PageProp
               padding: "12px 14px",
             }}
           >
-            <div>
+            <div className="rp-coastal-page-header-copy">
               <div className="page-kicker">ROLANPRO CRM</div>
               <h1 className="detail-heading" style={{ margin: "4px 0" }}>Быстрый калькулятор</h1>
             </div>

@@ -398,13 +398,13 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
 
   return (
     <main className={`rp-glass-route ${styles.gmailApp} ${sidebarOpen ? "" : styles.sidebarCompact}`}>
-      <header className={styles.topbar}>
+      <header className={`${styles.topbar} rp-coastal-utility-ribbon`}>
         <div className={styles.brandArea}>
           <button type="button" className={`${styles.roundButton} ${styles.menuToggle}`} onClick={() => setSidebarOpen((value) => !value)} aria-label="Свернуть или развернуть папки" aria-expanded={sidebarOpen}><Menu /></button>
           <Link href={homeHref} className={styles.brand} aria-label="Вернуться в ROLANPRO CRM">
             <ArrowLeft className={styles.compactBack} />
             <Image src="/brand/rolan-pro-logo-dark.svg" alt="" width={108} height={32} priority />
-            <span>Почта</span>
+            <span>CRM</span>
           </Link>
         </div>
         <div className={styles.searchBox}>
@@ -490,14 +490,14 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
 
               <div className={styles.messageList} aria-busy={scopeLoading}>
                 {scopeLoading ? <div className={styles.emptyState} role="status">Загружаем письма…</div> : filtered.length ? filtered.map((message) => (
-                  <div key={message.id} className={message.is_unread ? styles.messageUnread : styles.messageRow} role="button" tabIndex={0} onClick={() => void selectMessage(message)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); void selectMessage(message); } }}>
+                  <div key={message.id} className={styles.messageRow} data-mail-unread-incoming={message.is_unread && message.direction === "inbound" ? "true" : undefined} role="button" tabIndex={0} onClick={() => void selectMessage(message)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); void selectMessage(message); } }}>
                     <input type="checkbox" checked={selectedIds.has(message.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggleSelected(message.id)} aria-label={`Выбрать письмо от ${displayContact(message)}`} />
                     <button type="button" disabled={pending.has(message.id)} onClick={(event) => {
                       event.stopPropagation();
                       void mutateMessage(message.id, { action: "star", starred: !starred(message) });
                     }} aria-label={starred(message) ? "Снять пометку" : "Пометить"} aria-pressed={starred(message)}><Star className={starred(message) ? styles.starred : ""} /></button>
                     <strong className={styles.contact}>{displayContact(message)}</strong>
-                    <span className={styles.subject}>{labels.filter(label => message.label_ids.includes(label.id)).map(label => <span className={styles.rowLabel} key={label.id}>{label.name}</span>)}<strong>{message.subject || "(без темы)"}</strong><span> — {message.snippet || message.body}</span></span>
+                    <span className={styles.subject}>{labels.filter(label => message.label_ids.includes(label.id)).map(label => <span className={styles.rowLabel} data-mail-label-tone={label.id.split("").reduce((tone, character) => (tone + character.charCodeAt(0)) % 4, 0)} key={label.id}>{label.name}</span>)}<strong>{message.subject || "(без темы)"}</strong><span> — {message.snippet || message.body}</span></span>
                     <span className={styles.attachmentMarker}>{message.attachments?.length ? <Paperclip aria-label="Есть вложение" /> : null}</span>
                     <time>{displayDate(message.sent_at, true)}</time>
                   </div>
