@@ -26181,7 +26181,7 @@ async function claimCanonicalLead(leadId, action) {
     const response = await fetch('/api/v1/leads/' + encodeURIComponent(leadId) + '/claim', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, ...(action === 'claim' ? { confirmed_by_manager: true } : {}) }),
     });
     const result = await response.json().catch(() => null);
     if (!response.ok) return { ok: false, message: result?.errors?.[0]?.message || 'Не удалось обновить заявку на сервере.' };
@@ -26235,56 +26235,23 @@ function orderDirectionFields(directionId, note) {
     tags: [service.tag].filter(Boolean),
   };
 }
-// Leads with a phone and a recognised direction become projects on their own
-// while an owner/manager has the CRM open. The server-side claim guarantees one
-// project per lead even with several open tabs; anything ambiguous (several
-// matching clients, no direction) stays in «Новые лиды» for a person.
-const autoProjectLeadIds = new Set();
-const AUTO_PROJECT_SOURCES = new Set(['meta_lead_ads', 'facebook_messenger', 'website']);
-async function autoCreateDirectionProjects() {
-  if (!cloudReady || !['owner', 'manager'].includes(currentUser()?.role)) return;
-  for (const lead of canonicalMessengerLeadRows()) {
-    if (autoProjectLeadIds.has(lead.id) || convertingLeadIds.has(lead.id)) continue;
-    // Режим наладки shows other managers' leads too; only a click takes them.
-    if (lead.otherManagerLead) continue;
-    if (!AUTO_PROJECT_SOURCES.has(lead.source) || lead.statusCode !== 'NEW_LEAD' || lead.claimedAt || !lead.phone) continue;
-    if (!leadServiceDirectionId(lead) || clientsMatchingContact(lead.phone, lead.email).length > 1) continue;
-    if (db.orders.some(order => order.canonicalLeadId === lead.id)) continue;
-    autoProjectLeadIds.add(lead.id);
-    convertingLeadIds.add(lead.id);
-    try { await convertLeadOnce(lead.id, { silent: true }); }
-    catch (error) { console.warn('[CRM] auto project from lead failed', error); }
-    finally { convertingLeadIds.delete(lead.id); }
-  }
-}
-let leadAutoProjectTimer = null;
-function startLeadAutoProjects() {
-  if (leadAutoProjectTimer) clearInterval(leadAutoProjectTimer);
-  const tick = async () => {
-    if (!['owner', 'manager'].includes(currentUser()?.role)) return;
-    await fetchCanonicalLeads({ renderIfVisible: true, background: true });
-    await autoCreateDirectionProjects();
-  };
-  setTimeout(tick, 4000);
-  leadAutoProjectTimer = setInterval(tick, 60000);
-}
-
+// Incoming leads stay in the inbox until a manager confirms conversion.
 async function convertLead(leadId) {
   // A double click while the first conversion runs is ignored.
   if (convertingLeadIds.has(leadId)) return;
+  if (!confirm('Клиент подтвердил следующий шаг, и вы готовы оформить проект? Если ждёте ответ, оставьте заявку в лидах.')) return;
   convertingLeadIds.add(leadId);
   try { await convertLeadOnce(leadId); }
   finally { convertingLeadIds.delete(leadId); }
 }
-async function convertLeadOnce(leadId, options = {}) {
-  const silent = Boolean(options.silent);
+async function convertLeadOnce(leadId) {
   const l = (state.leadsCache || []).find(x => x.id === leadId) || canonicalLeadRow(leadId);
   if (!l) return;
   const src = LEAD_SOURCES[l.source] || { crmSource: 'other' };
   const canonical = Boolean(canonicalLeadRow(leadId));
   if (canonical) {
     if ((db.archivedOrders || []).some(order => order.canonicalLeadId === leadId)) {
-      if (!silent) alert('Проект по этой заявке уже находится в архиве. Откройте существующий проект в архиве.');
+      alert('Проект по этой заявке уже находится в архиве. Откройте существующий проект в архиве.');
       return;
     }
     // A project already saved for this lead (its closing was interrupted last
@@ -26292,13 +26259,12 @@ async function convertLeadOnce(leadId, options = {}) {
     const existingOrder = db.orders.find(order => order.canonicalLeadId === leadId);
     if (existingOrder) {
       await closeCanonicalLead(leadId);
-      if (!silent) openOrder(existingOrder.id);
+      openOrder(existingOrder.id);
       return;
     }
   }
   // Клиент: всегда переиспользуем существующую карточку по телефону или email.
   const matches = clientsMatchingContact(l.phone, l.email);
-  if (silent && matches.length > 1) return;
   let client = matches.length > 1
     ? await chooseLegacyClient(matches, 'Для кого создать проект?')
     : (matches[0] || null);
@@ -26308,7 +26274,6 @@ async function convertLeadOnce(leadId, options = {}) {
     // Reserve the lead; it stays open and visible until the project is saved.
     const claim = await claimCanonicalLead(leadId, 'claim');
     if (!claim.ok) {
-      if (silent) return;
       alert(claim.message);
       fetchCanonicalLeads({ renderIfVisible: true });
       return;
@@ -26348,10 +26313,10 @@ async function convertLeadOnce(leadId, options = {}) {
     complexity: 'standard', distanceKm: 0, marketing: 0, paid: 0,
     measurements: { rooms: [] },
     extraServices: [], extraExpenses: [],
-    timeline: [{ at: new Date().toISOString(), key: 'orderCreated', by: state.currentUserId, note: `${silent ? 'Создан автоматически из' : 'Из'} лида (${l.source})${leadDirection ? ` · направление: ${leadDirection.title}, плёнку выберет замерщик` : ''}${l.message ? ': ' + l.message.slice(0,100) : ''}` }],
+    timeline: [{ at: new Date().toISOString(), key: 'orderCreated', by: state.currentUserId, note: `Из лида (${l.source})${leadDirection ? ` · направление: ${leadDirection.title}, плёнку выберет замерщик` : ''}${l.message ? ': ' + l.message.slice(0,100) : ''}` }],
     notes: l.message || '',
     serviceType: 'film', tags: [], priceOverridePerSqft: null,
-    ...(leadDirection ? orderDirectionFields(leadDirection.id, silent ? 'auto_from_ad' : 'from_lead') : {}),
+    ...(leadDirection ? orderDirectionFields(leadDirection.id, 'from_lead') : {}),
   };
   const leadAddress = leadSiteAddress(l);
   if (leadAddress) {
@@ -26372,7 +26337,7 @@ async function convertLeadOnce(leadId, options = {}) {
       await claimCanonicalLead(leadId, 'release');
       fetchCanonicalLeads({ renderIfVisible: true });
       render();
-      if (!silent) alert('Проект не сохранился на сервере — заявка осталась в «Новых лидах». Проверьте связь и попробуйте ещё раз.');
+      alert('Проект не сохранился на сервере — заявка осталась в «Новых лидах». Проверьте связь и попробуйте ещё раз.');
       return;
     }
     const closed = await claimCanonicalLead(leadId, 'complete');
@@ -26383,7 +26348,6 @@ async function convertLeadOnce(leadId, options = {}) {
   } else {
     await markLeadProcessed(leadId);
   }
-  if (silent) { if (state.view === 'orders' || state.view === 'leads' || state.view === 'dashboard') render(); return; }
   openOrder(o.id);
 }
 async function dismissLead(leadId) {
@@ -48111,7 +48075,6 @@ async function cloudBoot() {
     state.lang = firstAllowed?.lang || state.lang;
     cloudReady = true;
     startCanonicalLeadsPolling();
-    startLeadAutoProjects();
     if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.

@@ -187,6 +187,16 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
             ) : null}
           </div>
           {row.company || row.person ? <div className="mt-1 text-sm">{[row.company, row.person].filter(Boolean).join(" · ")}</div> : null}
+          {!row.stageClosed && row.callbackPreference ? (
+            <p className="bg-muted mt-2 border-l-2 border-primary p-2.5 text-sm break-words" data-lead-callback>
+              <b>Когда позвонить:</b> {row.callbackPreference}
+            </p>
+          ) : null}
+          {!row.stageClosed && row.isNew && row.inboxChannel !== "other" ? (
+            <p className="text-muted-foreground mt-2 text-xs">{row.inboxChannel === "meta"
+              ? "Сначала уточните объект, задачу и удобное время связи."
+              : "Перезвоните в выбранное время. Уточните адрес, услугу и сроки."}</p>
+          ) : null}
           {row.message ? <p className="bg-muted mt-2 rounded-lg p-2.5 text-sm whitespace-pre-wrap">{row.message}</p> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}
           <details className="text-muted-foreground mt-2 text-xs">

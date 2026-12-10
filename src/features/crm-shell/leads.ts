@@ -5,6 +5,7 @@
  * screen, the way the working screen does (canonicalMessengerLeadRows).
  */
 
+import { leadInboxChannel, latestCallbackPreference, withoutDisplayedCallback, type InboxChannel } from "@/features/sales/lead-inbox-routing";
 import { LEAD_CONTACT_TAGS, type LeadContactTagCode } from "@/features/sales/lead-stages";
 
 export type LeadStage = { code: string; name: string; closed: boolean; manual: boolean };
@@ -23,6 +24,8 @@ export type ApiLead = {
   email: string | null;
   source: string | null;
   notes: string | null;
+  inbox_channel?: InboxChannel;
+  website_updates?: Array<{ kind?: string; revision?: number; request_message?: string }>;
   contact_tag?: LeadContactTagCode | null;
   city?: { name_ru: string } | null;
   assigned_manager?: { full_name: string } | null;
@@ -43,6 +46,8 @@ export type LeadRow = {
   email: string;
   source: string;
   sourceLabel: string;
+  inboxChannel: InboxChannel;
+  callbackPreference: string;
   city: string;
   manager: string;
   message: string;
@@ -85,6 +90,7 @@ export function leadRows(leads: ApiLead[], stages: LeadStage[], now = Date.now()
     .map((lead) => {
       const status = lead.pipeline_status!;
       const stageCode = lead.outcome_stage || status.status_code;
+      const callbackPreference = latestCallbackPreference(lead.notes || "", lead.website_updates);
       const claimedAt = lead.claimed_at ? new Date(lead.claimed_at).getTime() : NaN;
       return {
         id: lead.lead_id,
@@ -94,10 +100,12 @@ export function leadRows(leads: ApiLead[], stages: LeadStage[], now = Date.now()
         phone: lead.phone || "",
         email: lead.email || "",
         source: lead.source || "",
-        sourceLabel: LEAD_SOURCE_LABELS[lead.source || ""] ?? (lead.source || "Заявка"),
+        sourceLabel: lead.inbox_channel === "google_ads" ? "Google Ads" : LEAD_SOURCE_LABELS[lead.source || ""] ?? (lead.source || "Заявка"),
+        inboxChannel: lead.inbox_channel ?? leadInboxChannel(lead.source, []),
+        callbackPreference,
         city: lead.city?.name_ru || "",
         manager: lead.assigned_manager?.full_name || "",
-        message: lead.notes || "",
+        message: withoutDisplayedCallback(lead.notes || "", callbackPreference),
         receivedAt: lead.created_at,
         isNew: Boolean(lead.status_flags?.is_new),
         contactTag: LEAD_CONTACT_TAGS.some((tag) => tag.code === lead.contact_tag) ? (lead.contact_tag as LeadContactTagCode) : null,
@@ -123,11 +131,13 @@ export function filterLeads(rows: LeadRow[], filter: string, query: string) {
       ? !row.stageClosed
       : filter === "closed"
         ? row.stageClosed
-        : filter.startsWith(TAG_FILTER_PREFIX)
+        : filter.startsWith("channel:")
+          ? !row.stageClosed && row.inboxChannel === filter.slice("channel:".length)
+          : filter.startsWith(TAG_FILTER_PREFIX)
           ? (filter === `${TAG_FILTER_PREFIX}none` ? !row.contactTag && !row.stageClosed : row.contactTag === filter.slice(TAG_FILTER_PREFIX.length))
           : row.stageCode === filter;
     if (!inStage) return false;
-    return !needle || `${row.name} ${row.person} ${row.company} ${row.phone} ${row.email} ${row.message}`.toLowerCase().includes(needle);
+    return !needle || `${row.name} ${row.person} ${row.company} ${row.phone} ${row.email} ${row.callbackPreference} ${row.message}`.toLowerCase().includes(needle);
   });
 }
 
@@ -142,6 +152,10 @@ export function leadFilters(rows: LeadRow[], stages: LeadStage[]) {
     .filter((chip) => chip.count > 0);
   return [
     { id: "active", title: "Активные", count: rows.filter((row) => !row.stageClosed).length },
+    ...([{ id: "google_ads", title: "Google Ads" }, { id: "meta", title: "Facebook / Instagram" }] as const)
+      .map(source => ({ id: "channel:" + source.id, title: source.title,
+        count: rows.filter(row => !row.stageClosed && row.inboxChannel === source.id).length }))
+      .filter(source => source.count > 0),
     { id: `${TAG_FILTER_PREFIX}none`, title: "Не звонили", count: rows.filter((row) => !row.stageClosed && !row.contactTag).length },
     ...tags,
     ...open,
@@ -158,10 +172,10 @@ export type LeadSourceSummary = { source: string; label: string; total: number; 
 export function leadSourceSummary(rows: LeadRow[]): LeadSourceSummary[] {
   const bySource = new Map<string, LeadSourceSummary>();
   for (const row of rows) {
-    const key = row.source || "unknown";
+    const key = row.inboxChannel === "google_ads" ? "google_ads" : row.source || "unknown";
     let item = bySource.get(key);
     if (!item) {
-      item = { source: key, label: row.source ? row.sourceLabel : "Без источника", total: 0, byTag: { REACHED: 0, NOT_REACHED: 0, WRONG_PHONE: 0 }, untagged: 0 };
+      item = { source: key, label: row.source || key === "google_ads" ? row.sourceLabel : "Без источника", total: 0, byTag: { REACHED: 0, NOT_REACHED: 0, WRONG_PHONE: 0 }, untagged: 0 };
       bySource.set(key, item);
     }
     item.total += 1;

@@ -1,3 +1,4 @@
+import { normalizeCallbackPreference } from "@/features/sales/lead-inbox-routing";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { Prisma } from "@prisma/client";
@@ -44,6 +45,7 @@ type WebsiteLeadPayload = {
   phone?: string | null;
   email?: string | null;
   notes?: string | null;
+  callback_time?: string | null;
   attribution?: {
     google_ads_customer_id?: string | null;
     google_ads_campaign_id?: string | null;
@@ -217,7 +219,10 @@ export async function POST(request: NextRequest) {
           source: "website",
           external_source: EXTERNAL_SOURCE,
           external_submission_id: submissionId,
-          notes: body.notes?.trim() || null,
+          notes: [
+            normalizeCallbackPreference(body.callback_time) ? "Preferred callback time: " + normalizeCallbackPreference(body.callback_time) : "",
+            body.notes?.trim(),
+          ].filter(Boolean).join("\n") || null,
           pipeline_status_id: pipelineStatus.pipeline_status_id,
         },
         select: { lead_id: true },

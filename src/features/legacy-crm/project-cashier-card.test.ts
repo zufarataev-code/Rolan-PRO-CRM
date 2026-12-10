@@ -31,7 +31,7 @@ test('only the directions in the project are cards; one small «+ Направл
   assert.match(map, /const leadService = empty && money && edit && directionOrder\.includes\(leadKey\)/);
   assert.match(map, /\$\{leadHtml \|\| addHtml \? `<div class="project-cashier-add-row compact">\$\{leadHtml\}\$\{addHtml\}<\/div>` : ''\}/);
   assert.match(html, /leadIntentConfidence: note \|\| 'captured'/);
-  assert.match(html, /orderDirectionFields\(leadDirection\.id, silent \? 'auto_from_ad' : 'from_lead'\)/);
+  assert.match(html, /orderDirectionFields\(leadDirection\.id, 'from_lead'\)/);
   assert.match(map, /class="project-cashier-lead" onclick="openProjectDirectionWindow\('\$\{o\.id\}','\$\{jsQuote\(leadKey\)\}','services'\)"/);
   assert.match(map, /из заявки\$\{leadSource/);
   assert.match(fn(stages, 'projectCashierToggleAdd'), /state\.projectCashierAdding = /);

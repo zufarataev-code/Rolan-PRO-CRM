@@ -8,6 +8,7 @@ type SiteLeadNotesInput = {
   propertyType?: string;
   city?: string;
   message?: string;
+  callbackWindow?: string;
 };
 
 export function buildSiteLeadNotes(input: SiteLeadNotesInput, capturedAt = new Date()) {
@@ -23,6 +24,7 @@ export function buildSiteLeadNotes(input: SiteLeadNotesInput, capturedAt = new D
     input.serviceType ? `Service: ${input.serviceType}` : null,
     input.propertyType ? `Property: ${input.propertyType}` : null,
     input.city ? `City / Area: ${input.city}` : null,
+    input.callbackWindow ? `Preferred callback time: ${input.callbackWindow}` : null,
     input.message ? `Message: ${input.message}` : null,
     `SMS consent: ${input.smsConsent ? "yes" : "no"}`,
     input.smsConsent ? `SMS consent captured at: ${capturedAt.toISOString()}` : null,

@@ -34,16 +34,15 @@ test("lead projects carry the direction and wait for the measurer's film choice"
   assert.match(legacyCrm, /направление: \$\{leadDirection\.title\}, плёнку выберет замерщик/);
 });
 
-test("auto projects only for clear, unclaimed ad leads and never on ambiguous clients", () => {
-  const auto = legacyCrm.match(/async function autoCreateDirectionProjects[\s\S]*?\n}/)?.[0] || "";
-  assert.match(auto, /\['owner', 'manager'\]\.includes\(currentUser\(\)\?\.role\)/);
-  assert.match(auto, /lead\.statusCode !== 'NEW_LEAD' \|\| lead\.claimedAt \|\| !lead\.phone/);
-  assert.match(auto, /!leadServiceDirectionId\(lead\) \|\| clientsMatchingContact\(lead\.phone, lead\.email\)\.length > 1/);
-  assert.match(auto, /convertLeadOnce\(lead\.id, \{ silent: true \}\)/);
-  const convert = legacyCrm.match(/async function convertLeadOnce[\s\S]*?\n}/)?.[0] || "";
-  assert.match(convert, /if \(silent && matches\.length > 1\) return;/);
-  assert.match(convert, /if \(silent\) return;\s*alert\(claim\.message\)/);
-  assert.match(legacyCrm, /startCanonicalLeadsPolling\(\);\s*startLeadAutoProjects\(\);/);
+test("incoming leads cannot reserve a project from a background tab", () => {
+  assert.doesNotMatch(legacyCrm, /autoCreateDirectionProjects|startLeadAutoProjects/);
+  const manual = legacyCrm.match(/async function convertLead\(leadId\)[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(manual, /confirm\(/);
+  assert.ok(manual.indexOf("confirm(") < manual.indexOf("await convertLeadOnce("));
+  assert.match(legacyCrm, /confirmed_by_manager: true/);
+  const route = readFileSync("app/api/v1/leads/[leadId]/claim/route.ts", "utf8");
+  assert.match(route, /action === "claim" && body\?\.confirmed_by_manager !== true/);
+  assert.ok(route.indexOf("lead_conversion_confirmation_required") < route.indexOf("tx.lead.updateMany"));
 });
 
 test("manager can create a project with only a direction — film is chosen on site", () => {
