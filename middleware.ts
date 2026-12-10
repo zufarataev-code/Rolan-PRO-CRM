@@ -4,6 +4,7 @@ import { getEnv } from "@/lib/env";
 import { canonicalRolePath } from "@/lib/auth/canonical-route";
 import { PREVIEW_COOKIE, isPreviewWriteAllowed } from "@/lib/auth/preview-edge";
 import { getRolesForPath, hasAnyRole } from "@/lib/auth/rbac";
+import { directCrmWorkspaceEnabled, workingUiAddress } from "@/features/legacy-crm/working-ui-address";
 
 type EdgeSessionPayload = {
   roles: string[];
@@ -151,6 +152,23 @@ export async function middleware(request: NextRequest) {
   // by middleware/runtime mismatches while preserving route protection.
   if (!sessionToken) {
     return NextResponse.next();
+  }
+
+  // Known office screen URLs go straight to the working renderer, never to a
+  // second document inside the CRM. API and field-role gates remain unchanged.
+  if (directCrmWorkspaceEnabled() && ["GET", "HEAD"].includes(request.method) &&
+      !previewCookie && (pathname === "/crm" || pathname.startsWith("/crm/"))) {
+    const session = await verifyEdgeSession(sessionToken);
+    const owner = session?.roles.includes("OWNER") === true;
+    if (owner || session?.roles.includes("MANAGER")) {
+      const address = workingUiAddress(pathname, owner);
+      if (address) {
+        const url = new URL(address, getEnv().appUrl);
+        const response = NextResponse.redirect(url, 307);
+        response.headers.set("Cache-Control", "private, no-store");
+        return response;
+      }
+    }
   }
 
   if (isApiV1) {
