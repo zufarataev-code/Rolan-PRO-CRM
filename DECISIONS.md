@@ -4,7 +4,7 @@ This file records durable decisions. Current activity, blockers, and next steps 
 
 ## 2026-12-10 — Website service-text consent belongs to a request and phone
 
-Store a signed receipt for the approved service SMS disclosure on the original website lead. The website grant applies to that request and number. General client communication permissions, marketing, automated calls, and advertising matching have independent purposes. An edit, duplicate or note cannot change the receipt. A new checkbox selection never overrides the sender’s recorded STOP.
+Store a signed receipt for the approved service SMS disclosure on the original website lead. The website grant applies to that request and number. General client communication permissions, marketing, automated calls, and advertising matching have independent purposes. An edit, duplicate or note cannot change the receipt. A new checkbox selection never overrides the sender’s recorded STOP. A separate pair of normalized phone hashes maintains the advertising exclusion through CRM contact deletion or merging.
 
 ## 2026-11-29 — Production releases switch behind a port switch, not by stop-then-start
 

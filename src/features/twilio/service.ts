@@ -330,8 +330,8 @@ export async function websiteServiceSmsBlocked(phone: string) {
       SELECT sent_at, message_sid, ${sender} AS known_sender,
         CASE
           WHEN raw_payload->>'optOutType' IN ('STOP','START','HELP') THEN raw_payload->>'optOutType'
-          WHEN upper(trim(body)) IN ('STOP','STOPALL','CANCEL','END','QUIT','UNSUBSCRIBE','REVOKE','OPTOUT') THEN 'STOP'
-          WHEN upper(trim(body)) IN ('START','UNSTOP') THEN 'START'
+          WHEN upper(regexp_replace(body, '^[[:space:]]+|[[:space:]]+$', '', 'g')) IN ('STOP','STOPALL','CANCEL','END','QUIT','UNSUBSCRIBE','REVOKE','OPTOUT') THEN 'STOP'
+          WHEN upper(regexp_replace(body, '^[[:space:]]+|[[:space:]]+$', '', 'g')) IN ('START','UNSTOP') THEN 'START'
         END AS command
       FROM twilio_messages
       WHERE direction = 'in' AND from_number = ${normalizePhone(phone)}

@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { before, after, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
-import { WEBSITE_SERVICE_SMS_TEXT, advertisingPhone } from "../src/features/integrations/website-service-sms";
+import { WEBSITE_SERVICE_SMS_TEXT, advertisingPhone, serviceSmsAdExclusion } from "../src/features/integrations/website-service-sms";
 import { sendLeadFirstTouch } from "../src/features/sales/lead-first-touch";
 import { websiteServiceSmsBlocked } from "../src/features/twilio/service";
+import { setCustomerMatchMembershipDesiredState } from "../src/features/google-ads/customer-match";
+import { processNextCustomerMatchUpload } from "../src/features/google-ads/customer-match-uploader";
 import { enqueueLeadStage } from "../src/features/meta-capi/events";
 import { assertSafeE2eTarget, assertServerUsesTestDatabase } from "./guard";
 
@@ -119,6 +121,8 @@ test("signed acquisition carries only a complete consented click into one propos
 });
 
 test("signed service SMS proof is immutable, survives follow-up and protects only its number from matching", async () => {
+  const sentinel = await (await fetch(base + "/api/v1/e2e/sentinel")).json();
+  assert.equal(sentinel.data.externalSmsEnabled, false, "the signed HTTP fixture must use a server with outbound Twilio disabled");
   const source = { submission_id: randomUUID(), name: "Service fixture", phone: "+18055550137" };
   const accepted_at = new Date(Date.now() - 86400000).toISOString();
   const sms_consent = { version: "service-sms-v1", source_path: "/quote/", phone: source.phone, text: WEBSITE_SERVICE_SMS_TEXT, accepted_at };
@@ -165,6 +169,9 @@ test("signed service SMS proof is immutable, survives follow-up and protects onl
       await db.activityLog.deleteMany({ where: { entity_id: id } });
       await db.lead.delete({ where: { lead_id: id } });
     }
+    const where = serviceSmsAdExclusion(source.phone);
+    try { assert.equal(await advertisingPhone(db, source.phone), null, "removing the lead must not re-enable advertising use"); }
+    finally { await db.serviceSmsAdExclusion.deleteMany({ where }); }
   }
 });
 
@@ -182,7 +189,7 @@ test("sender-scoped SMS STOP persists across a new checkbox and only a later STA
   };
   try {
     assert.equal(await websiteServiceSmsBlocked(from), false);
-    await add(" STOP ", 100);
+    await add("\r\n STOP \t", 100);
     assert.equal(await websiteServiceSmsBlocked(from), true);
     await add("start", 200, "whatsapp");
     await add("start", 300, "sms", "+18055550143");
@@ -236,5 +243,41 @@ test("verified website welcome honors STOP and existing settings, confirms the p
     await db.twilioMessage.deleteMany({ where: { message_sid: { in: [sid, inbound] } } });
     await db.activityLog.deleteMany({ where: { entity_id: leadId } });
     await db.notification.deleteMany({ where: { entity_id: leadId } });
+  }
+});
+
+test("queued Customer Match ADD is rebuilt with eligible email when its phone becomes service-only", async () => {
+  const key = { setting_key: "default" }, phone = "+18055550149";
+  const fields = { upload_enabled: true, validate_only: true, customer_match_enabled: true, customer_match_terms_accepted: true, customer_match_user_list_id: true, conversion_owner_customer_id: true } as const;
+  const original = await db.googleAdsIntegrationSetting.findUnique({ where: key, select: fields });
+  const settings = { upload_enabled: true, validate_only: true, customer_match_enabled: true, customer_match_terms_accepted: true, customer_match_user_list_id: "10001", conversion_owner_customer_id: "1000000001" };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw Error("No Google request is permitted in this fixture"); };
+  let leadId: string | undefined;
+  try {
+    await db.googleAdsIntegrationSetting.upsert({ where: key, create: { ...key, ...settings }, update: settings });
+    const stage = await db.pipelineStatus.findUniqueOrThrow({ where: { status_code: "NEW_LEAD" } });
+    const lead = await db.lead.create({ data: { name: "Audience fixture", email: "service@example.invalid", phone, pipeline_status_id: stage.pipeline_status_id } });
+    leadId = lead.lead_id;
+    await db.consentSnapshot.create({ data: { lead_id: leadId, ad_user_data: "GRANTED", ad_personalization: "GRANTED", audience_marketing_eligible: true } });
+    const { membership } = await db.$transaction(tx => setCustomerMatchMembershipDesiredState(tx, { subjectType: "lead", subjectId: lead.lead_id, desiredState: "ACTIVE" }));
+    await db.serviceSmsAdExclusion.create({ data: serviceSmsAdExclusion(phone) });
+    assert.equal((await processNextCustomerMatchUpload()).status, "suppressed");
+    const jobs = await db.customerMatchOutbox.findMany({ where: { customer_match_membership_id: membership.customer_match_membership_id } });
+    assert.equal(jobs.length, 2);
+    const replacement = jobs.find(job => job.processing_status === "queued");
+    assert.ok(replacement);
+    assert.deepEqual(Object.keys((replacement.identifier_snapshot as any[])[0]), ["emailAddress"]);
+    assert.equal((replacement.identifier_snapshot as any[]).length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (leadId) {
+      await db.customerMatchMembership.deleteMany({ where: { subject_id: leadId } });
+      await db.consentSnapshot.deleteMany({ where: { lead_id: leadId } });
+      await db.lead.delete({ where: { lead_id: leadId } });
+    }
+    await db.serviceSmsAdExclusion.deleteMany({ where: serviceSmsAdExclusion(phone) });
+    if (original) await db.googleAdsIntegrationSetting.update({ where: key, data: original });
+    else await db.googleAdsIntegrationSetting.deleteMany({ where: key });
   }
 });

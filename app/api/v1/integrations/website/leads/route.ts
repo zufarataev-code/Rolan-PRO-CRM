@@ -4,14 +4,13 @@ import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
-import { parseWebsiteServiceSms } from "@/features/integrations/website-service-sms";
+import { parseWebsiteServiceSms, SIGNED_WEBSITE_SOURCE, serviceSmsAdExclusion } from "@/features/integrations/website-service-sms";
 import { normalizeLeadIdentity } from "@/features/sales/lead-identity";
 import type { AttributionCaptureInput, ConsentState } from "@/features/google-ads/types";
 import { prisma } from "@/lib/db";
 import { applyWebsiteUpdate, WebsiteUpdateError } from "@/features/integrations/website-lead-updates";
 import { sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
 
-const EXTERNAL_SOURCE = "rolanpro.com";
 const SIGNATURE_HEADER = "x-rolan-signature";
 const TIMESTAMP_HEADER = "x-rolan-timestamp";
 const MAX_CLOCK_SKEW_SECONDS = 300;
@@ -153,7 +152,7 @@ async function findExistingLead(submissionId: string) {
   return prisma.lead.findUnique({
     where: {
       external_source_external_submission_id: {
-        external_source: EXTERNAL_SOURCE,
+        external_source: SIGNED_WEBSITE_SOURCE,
         external_submission_id: submissionId,
       },
     },
@@ -218,7 +217,7 @@ export async function POST(request: NextRequest) {
           phone,
           email,
           source: "website",
-          external_source: EXTERNAL_SOURCE,
+          external_source: SIGNED_WEBSITE_SOURCE,
           external_submission_id: submissionId,
           ...(receipt ? { website_service_sms_consent: { create: receipt } } : {}),
           notes: body.notes?.trim() || null,
@@ -227,6 +226,7 @@ export async function POST(request: NextRequest) {
         select: { lead_id: true },
       });
 
+      if (receipt) await tx.serviceSmsAdExclusion.createMany({ data: serviceSmsAdExclusion(receipt.phone), skipDuplicates: true });
       await persistLeadAttribution(tx, created.lead_id, attribution);
       return created;
     });
@@ -247,7 +247,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    console.error("website_lead_ingest_failed");
+    console.error("website_lead_ingest_failed", cause instanceof Prisma.PrismaClientKnownRequestError ? { code: cause.code } : {});
     return error(500, "lead_ingest_failed", "Lead could not be accepted by CRM.");
   }
 }
