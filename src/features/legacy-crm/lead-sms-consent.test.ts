@@ -26,7 +26,8 @@ test('lead SMS consent follows the server first-touch rule', () => {
 test('a project made from a lead carries the lead consent to the client', () => {
   const convert = fn(html, 'convertLeadOnce');
   assert.match(convert, /smsConsent: leadSmsConsent\(l\),/);
-  assert.match(convert, /else if \(client\.smsConsent !== true && client\.phone && leadSmsConsent\(l\)\) \{\s*\/\/[^\n]*\n\s*client\.smsConsent = true;/);
+  // Codex review on #714: a lead matched by email with another number never turns texts on for the old number.
+  assert.match(convert, /else if \(client\.smsConsent !== true && client\.phone && leadSmsConsent\(l\)\s*&& String\(l\.phone \|\| ''\)\.replace\(\/\\D\/g, ''\)\.slice\(-10\) === String\(client\.phone\)\.replace\(\/\\D\/g, ''\)\.slice\(-10\)\) \{(?:\s*\/\/[^\n]*\n)+\s*client\.smsConsent = true;/);
 });
 
 test('an automatic notice that reached nobody tells the team instead of «Автосвязь»', () => {

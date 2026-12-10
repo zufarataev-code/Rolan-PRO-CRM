@@ -26328,8 +26328,10 @@ async function convertLeadOnce(leadId, options = {}) {
       referredBy: null, createdAt: new Date().toISOString(), tags: [],
     };
     db.clients.push(client);
-  } else if (client.smsConsent !== true && client.phone && leadSmsConsent(l)) {
-    // The same person wrote again and agreed to texts in this request: the newest request counts.
+  } else if (client.smsConsent !== true && client.phone && leadSmsConsent(l)
+    && String(l.phone || '').replace(/\D/g, '').slice(-10) === String(client.phone).replace(/\D/g, '').slice(-10)) {
+    // The same person wrote again from the same number and agreed to texts in this request: the newest
+    // request counts. A lead matched by email with another number never turns texts on for the old number.
     client.smsConsent = true;
   }
   const num = 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(projectNumberSequence()).padStart(3, '0');
