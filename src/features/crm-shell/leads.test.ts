@@ -54,7 +54,7 @@ test("call outcome tags: row field, filter chips and the per-source summary", ()
     lead("e", "SPAM", { source: "website", contact_tag: "BOGUS" as never }),
   ], stages, now);
   assert.deepEqual(tagged.map((row) => row.contactTag), ["REACHED", "NOT_REACHED", null, "WRONG_PHONE", null]);
-  assert.deepEqual(leadFilters(tagged, stages).map((chip) => `${chip.id}:${chip.count}`), ["active:4", "tag:none:1", "tag:REACHED:1", "tag:NOT_REACHED:1", "tag:WRONG_PHONE:1", "NEW_LEAD:3", "CONTACTING:1", "closed:1"]);
+  assert.deepEqual(leadFilters(tagged, stages).map((chip) => `${chip.id}:${chip.count}`), ["active:4", "channel:meta:3", "tag:none:1", "tag:REACHED:1", "tag:NOT_REACHED:1", "tag:WRONG_PHONE:1", "NEW_LEAD:3", "CONTACTING:1", "closed:1"]);
   assert.deepEqual(filterLeads(tagged, "tag:REACHED", "").map((row) => row.id), ["a"]);
   assert.deepEqual(filterLeads(tagged, "tag:none", "").map((row) => row.id), ["c"]);
   const summary = leadSourceSummary(tagged);
@@ -62,4 +62,17 @@ test("call outcome tags: row field, filter chips and the per-source summary", ()
     ["Meta · Lead Ads", 3, 1, 1, 0, 1],
     ["Сайт", 2, 0, 0, 1, 1],
   ]);
+});
+
+test("paid channels filter the same leads; a real callback request appears without creating any project", () => {
+  const rows = leadRows([
+    { ...lead("fixture","NEW_LEAD"), lead_id: "meta-example", source: "meta_lead_ads", inbox_channel: "meta" },
+    { ...lead("fixture","NEW_LEAD"), lead_id: "google-example", source: "website", inbox_channel: "google_ads",
+      website_updates: [{ kind: "callback_requested", revision: 3, request_message: "Tomorrow, 3–4 pm PT" }] },
+    { ...lead("fixture","NEW_LEAD"), lead_id: "organic-example", source: "website" },
+  ], stages);
+  assert.deepEqual(filterLeads(rows,"channel:meta","").map(r=>r.id),["meta-example"]);
+  assert.deepEqual(filterLeads(rows,"channel:google_ads","").map(r=>r.id),["google-example"]);
+  assert.equal(rows.find(r=>r.id==="google-example")?.callbackPreference,"Tomorrow, 3–4 pm PT");
+  assert.ok(leadSourceSummary(rows).some(s=>s.source==="google_ads" && s.total===1));
 });

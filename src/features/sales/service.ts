@@ -1,3 +1,4 @@
+import { leadInboxChannel } from "@/features/sales/lead-inbox-routing";
 import { prisma } from "@/lib/db";
 import { serializeClient, serializeDealCard, serializeFollowUp, serializeLead, serializeTask } from "@/features/sales/serializers";
 import { getAllowedStageTransitions, isValidStageTransition } from "@/features/sales/pipeline";
@@ -575,6 +576,11 @@ export async function listLeads(managerId?: string) {
     where: managerId ? buildLeadScopeWhere(managerId) : undefined,
     include: {
       pipeline_status: true,
+      acquisition_touchpoints: {
+        take: 10,
+        orderBy: { captured_at: "desc" },
+        select: { google_ads_campaign_id: true, gclid: true, gbraid: true, wbraid: true, utm_source: true, utm_medium: true },
+      },
       conversion_events: {
         where: { event_type: { in: ["qualified_lead", "converted_lead"] } },
         select: {
@@ -622,6 +628,7 @@ export async function listLeads(managerId?: string) {
     ]).sort((a, b) => b.updated_at.getTime() - a.updated_at.getTime() || a.event_name.localeCompare(b.event_name));
     return {
       ...serializeLead(lead),
+      inbox_channel: leadInboxChannel(lead.source, lead.acquisition_touchpoints),
       delivery: { google, facebook: lead.meta_capi_outboxes.map(({ last_error_code, ...receipt }) => ({
         ...receipt, status_label: deliveryLabel("facebook", receipt.processing_status, last_error_code, lead.external_source || lead.source),
       })) },

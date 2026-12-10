@@ -1,3 +1,4 @@
+import { normalizeCallbackPreference } from "@/features/sales/lead-inbox-routing";
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
 import { prisma } from "@/lib/db";
 import { buildSiteLeadNotes } from "@/features/leads/site-lead-notes";
@@ -15,6 +16,7 @@ type SiteLeadPayload = {
   message?: string;
   smsConsent?: boolean;
   consentSource?: string;
+  callbackWindow?: string;
 };
 
 export async function POST(request: Request) {
@@ -71,6 +73,7 @@ export async function POST(request: Request) {
     propertyType,
     city,
     message,
+    callbackWindow: normalizeCallbackPreference(body?.callbackWindow),
   });
 
   const lead = await prisma.$transaction(async tx => {

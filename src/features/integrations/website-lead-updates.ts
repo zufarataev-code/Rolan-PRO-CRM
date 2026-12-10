@@ -87,7 +87,7 @@ export async function applyWebsiteUpdate(input: unknown) {
     await tx.activityLog.create({ data: {
       entity_type: "lead", entity_id: lead.lead_id, action_key: WEBSITE_UPDATE_ACTION,
       message: [title, contactText, update.follow_up.message].filter(Boolean).join("\n"),
-      metadata: { provider: "website", external_source: SOURCE, submission_id: update.submission_id, event_key: eventKey, event_id: update.event_id, payload_hash: hash, revision: update.revision, occurred_at: update.occurred_at, kind: update.follow_up.kind, before_image_source: "observed_before_update", before_contact: { name: lead.name, first_name: lead.first_name, last_name: lead.last_name, phone: lead.phone, email: lead.email }, contact: update.contact } as Prisma.InputJsonValue,
+      metadata: { provider: "website", external_source: SOURCE, submission_id: update.submission_id, event_key: eventKey, event_id: update.event_id, payload_hash: hash, revision: update.revision, occurred_at: update.occurred_at, kind: update.follow_up.kind, request_message: update.follow_up.message, before_image_source: "observed_before_update", before_contact: { name: lead.name, first_name: lead.first_name, last_name: lead.last_name, phone: lead.phone, email: lead.email }, contact: update.contact } as Prisma.InputJsonValue,
     } });
     return { ok: true, lead_id: lead.lead_id, event_id: update.event_id, revision: update.revision, current_revision: update.revision, duplicate: false, applied: true };
   });
@@ -95,13 +95,17 @@ export async function applyWebsiteUpdate(input: unknown) {
 
 /** Call only with lead IDs already authorized by the normal lead scope. */
 export async function websiteUpdateHistory(leadIds: string[]) {
-  if (!leadIds.length) return new Map<string, Array<{ revision: number; occurred_at: string; received_at: string; message: string }>>();
+  if (!leadIds.length) return new Map<string, Array<{ revision: number; occurred_at: string; received_at: string; message: string; kind: string; request_message: string }>>();
   const rows = await prisma.activityLog.findMany({ where: { action_key: WEBSITE_UPDATE_ACTION, entity_type: "lead", entity_id: { in: leadIds } }, orderBy: { created_at: "asc" }, select: { entity_id: true, created_at: true, message: true, metadata: true } });
-  const history = new Map<string, Array<{ revision: number; occurred_at: string; received_at: string; message: string }>>();
+  const history = new Map<string, Array<{ revision: number; occurred_at: string; received_at: string; message: string; kind: string; request_message: string }>>();
   for (const row of rows) {
     const meta = row.metadata as Record<string, unknown>;
     const items = history.get(row.entity_id!) || [];
-    items.push({ revision: Number(meta.revision), occurred_at: String(meta.occurred_at), received_at: row.created_at.toISOString(), message: row.message });
+    items.push({ revision: Number(meta.revision), occurred_at: String(meta.occurred_at), received_at: row.created_at.toISOString(), message: row.message,
+      kind: typeof meta.kind === "string" ? meta.kind : "",
+      request_message: typeof meta.request_message === "string" ? meta.request_message
+        : row.message.split("\n").slice(1).filter(line => !/^(name|email|phone):/i.test(line.trim())).join("\n"),
+    });
     history.set(row.entity_id!, items);
   }
   for (const items of history.values()) items.sort((a, b) => a.revision - b.revision);

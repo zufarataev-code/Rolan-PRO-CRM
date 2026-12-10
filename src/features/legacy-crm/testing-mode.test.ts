@@ -62,8 +62,8 @@ test("while it is on, the server takes a repeated contact and any lead", () => {
   // Another manager's lead is shown but never converted automatically by this browser.
   assert.match(leads, /other_manager_lead: Boolean\(lead\.assigned_manager && lead\.assigned_manager\.user_id !== ownScope\)/);
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
-  const auto = html.slice(html.indexOf("async function autoCreateDirectionProjects()"), html.indexOf("let leadAutoProjectTimer"));
-  assert.match(auto, /if \(lead\.otherManagerLead\) continue;/);
+  assert.doesNotMatch(html, /autoCreateDirectionProjects|startLeadAutoProjects/);
+  assert.match(claim, /confirmed_by_manager !== true/);
   assert.match(html, /otherManagerLead: lead\.other_manager_lead === true,/);
   // Stage and «Спам / дубль» on such a lead work too.
   const patch = readFileSync("app/api/v1/leads/[leadId]/route.ts", "utf8");
