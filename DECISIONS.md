@@ -2,6 +2,11 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-10 — The Telegram bot token lives on the server
+
+- The team's bot token is entered once by the owner in CRM settings and stored encrypted in `telegram_settings`; it never reaches a browser. The working CRM sends Telegram messages through `/api/v1/telegram/send`, which writes only to chats linked to employee cards.
+- An employee links himself in the bot with «Отправить мой номер»: the phone Telegram vouches for is matched to the phone in his CRM card. A forwarded contact or a group chat links nobody.
+
 ## 2026-11-29 — Production releases switch behind a port switch, not by stop-then-start
 
 - nginx keeps proxying to port 3000, which is now held by `deploy/port-switch.mjs`; Next.js releases listen on 127.0.0.1:3001/3002. A new release must be healthy on its own port before traffic moves; the old one stops after a 10 s drain. No nginx change.

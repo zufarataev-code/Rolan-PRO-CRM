@@ -1643,6 +1643,19 @@ model RollCodeCounter {
   @@map("roll_code_counters")
 }
 
+/// The team's Telegram bot token, entered by the owner in CRM settings (Owner, 2026-12-10).
+/// Encrypted at rest; the browser only ever sees the bot's name.
+model TelegramSettings {
+  settings_id     String   @id @default("primary") @db.VarChar(20)
+  token_encrypted String   @db.Text
+  bot_username    String   @default("") @db.VarChar(64)
+  webhook_secret  String   @default("") @db.VarChar(64)
+  updated_by      String?  @db.Uuid
+  updated_at      DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("telegram_settings")
+}
+
 /// Plaid API keys entered by the owner in the CRM. The secret is encrypted.
 model PlaidSettings {
   settings_id      String   @id @default("primary") @db.VarChar(20)
