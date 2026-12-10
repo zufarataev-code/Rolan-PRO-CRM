@@ -94,3 +94,106 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
     transition: none !important;
   }
 }
+
+/* Shared ROLANPRO card language for authenticated company surfaces.
+ * The scenic image belongs in a header, not under dense operational data. */
+:is(.rp-crm, .rp-field, .rp-glass-route) {
+  --ccs-ocean: url("/brand/crm-client/ocean.webp");
+  --ccs-paper: #ffffff;
+  --ccs-shell: #eff5f6;
+  --ccs-mint: #008253;
+  --ccs-blue: #2358d9;
+  --ccs-violet: #7540cb;
+  --ccs-amber: #a35d00;
+  --ccs-cyan: #007b8a;
+  --ccs-icon-ink: #ffffff;
+  --ccs-ribbon: linear-gradient(90deg,#062d35fa 0%,#082e35ed 38%,#0a34399e 54%,transparent 84%);
+}
+html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
+  --ccs-paper: #102832;
+  --ccs-shell: #0a1824;
+  --ccs-mint: #70eab8;
+  --ccs-blue: #82b4ff;
+  --ccs-violet: #c3a4ff;
+  --ccs-amber: #ffcf77;
+  --ccs-cyan: #55d9e0;
+  --ccs-icon-ink: #0a2331;
+  --ccs-ribbon: linear-gradient(90deg,#061d29fc 0%,#082734ee 38%,#0b3043a4 54%,transparent 84%);
+}
+:is(.rp-crm, .rp-field, .rp-glass-route)::before {
+  background: var(--ccs-shell);
+}
+:is(.rp-crm, .rp-field, .rp-glass-route) .rp-coastal-page-header {
+  --ccs-heading: #f1fdf8;
+  position: relative;
+  min-height: 124px;
+  padding: clamp(12px, 2vw, 25px);
+  color: var(--ccs-heading);
+  isolation: isolate;
+  border: 1px solid #3d777b;
+  border-radius: 14px;
+  background: var(--ccs-ribbon),var(--ccs-ocean) center 51% / cover #064e53;
+  box-shadow: var(--lg-shadow);
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header::before {
+  content: "";
+  position: absolute;
+  inset: 0 12px auto;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg,transparent,#73e2c0 32%,#57b7ee 70%,transparent);
+  pointer-events: none;
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy {
+  flex-basis: auto;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background-color: rgb(7 43 51 / .76);
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy :is(h1,p) { color: #f0faf8 !important; }
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header :is(a,button):focus-visible {
+  outline: 2px solid #b9f8d1;
+  outline-offset: 3px;
+}
+:is(.rp-crm,.rp-field) [data-slot="card"] {
+  background-color: var(--ccs-paper) !important;
+  border-block-start-width: 2px;
+  border-block-start-color: color-mix(in srgb,var(--ccs-mint) 50%,var(--lg-line));
+}
+.rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a) { --ccs-nav: var(--ccs-mint); }
+.rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a):is([href="/crm/leads"],[href="/crm/clients"],[href="/mail"],[href="/crm/section/coldcalls"]) { --ccs-nav: var(--ccs-blue); }
+.rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a):is([href="/crm/projects"],[href="/crm/section/proposals"],[href="/crm/section/quickEntry"]) { --ccs-nav: var(--ccs-violet); }
+.rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a):is([href="/crm/inventory"],[href="/crm/calendar"],[href="/crm/tasks"],[href="/crm/section/installerOps"]) { --ccs-nav: var(--ccs-cyan); }
+.rp-crm .rp-crm-nav-link:is([href="/legacy-crm/bank"],[href="/crm/section/accounting"],[href="/crm/section/payroll"],[href="/crm/section/paymentsdue"],[href="/crm/section/ratesCosts"]) { --ccs-nav: var(--ccs-amber); }
+.rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a) > svg { color: var(--ccs-nav) !important; }
+@media(max-width: 639px){
+  :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header { min-height: 105px; padding: 10px; background-position: 67% 52%; }
+  :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy { min-width: 0; max-width: 100%; }
+}
+
+/* A short band for utility-heavy surfaces such as the mailbox; no layout shifts. */
+.rp-glass-route .rp-coastal-utility-ribbon {
+  border-block-end: 2px solid color-mix(in srgb,var(--ccs-cyan) 60%,var(--lg-line));
+  background-image: linear-gradient(90deg,var(--lg-ground) 0%,var(--lg-ground) 79%,transparent 100%),var(--ccs-ocean);
+  background-position: center,right 50%;
+  background-size: auto,auto 19rem;
+  background-repeat: no-repeat;
+}
+.rp-glass-route .rp-coastal-utility-ribbon :is(button,a) > svg { color: var(--ccs-cyan); }
+.rp-glass-route .rp-coastal-utility-ribbon :is(button,a):focus-visible { outline: 2px solid var(--ccs-cyan); }
+.rp-glass-route .rp-coastal-page-header-copy .cc-sub { color:#f0faf8; }
+/* Keep headings readable over the photo regardless of the route's muted token. */
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy {
+  --lg-muted: #d6eee9;
+  --muted-foreground: #d6eee9;
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy .rp-coastal-subtitle {
+  color: #d6eee9 !important;
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy :is(a,button) {
+  color: #d6eee9 !important;
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy :is(a,button):hover {
+  color: #fff !important;
+  text-decoration: underline;
+}

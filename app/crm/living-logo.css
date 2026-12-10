@@ -87,3 +87,19 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-living-logo img {
 @media (prefers-reduced-motion: reduce) {
   .rp-living-logo__snow { display: none; }
 }
+
+/* Keep the existing festive logo, with the outline visible on pale headers. */
+.rp-living-logo__flake {
+  width: 5px;
+  height: 5px;
+  box-shadow: 0 0 0 1px #436778, 0 0 4px #9ed7d9;
+}
+.rp-living-logo__flake:nth-child(even) { width: 4px; height: 4px; }
+html[data-rp-crm-theme="emerald"] .rp-living-logo__flake {
+  box-shadow: 0 0 0 1px #1c4b5a, 0 0 4px #c5ffef;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-living-logo__snow { display: block; }
+  .rp-living-logo__flake { animation: none; transform: translateY(7px); }
+  .rp-living-logo__flake:nth-child(even) { transform: translateY(16px); }
+}

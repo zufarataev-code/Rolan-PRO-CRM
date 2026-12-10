@@ -14,6 +14,7 @@ import { BACK_FORWARD_RELOAD_HTML, browserHasPage, legacyPageForSession, loadLeg
 import { currentReleaseId } from "@/features/legacy-crm/release";
 import { isPrivilegedLegacyWorkspaceRole } from "@/features/legacy-crm/field-workspace";
 import { singleEntryHtml } from "@/features/legacy-crm/single-entry";
+import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-address";
 import { CRM_LEGACY_SECTIONS } from "@/features/crm-shell/nav";
 import { CRM_THEME_HTML } from "@/features/crm-shell/theme-preference";
 
@@ -567,10 +568,10 @@ ${BEFORE_PAINT_SCRIPT}
   const privilegedUi = privilegedWorkspace ? `${teamAccessPatch}${calculatorPatch}` : "";
   // The owner's design canvas as one visual layer for every role (2026-10-04).
   const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}`;
-  // One entrance for the office: /legacy-crm opened as its own page lands in /crm
-  // (src/features/legacy-crm/single-entry.ts). Never while the owner views as an employee.
-  // It goes first in <head>, before the entity tokens (page-cache.ts).
-  const singleEntry = privilegedWorkspace && !session.preview
+  // A direct project is already the working card. Other office entrances keep
+  // the existing dedicated views, including leads and their contact labels.
+  const directProject = directCrmWorkspaceEnabled() && request.nextUrl.searchParams.get("workspace") === "project";
+  const singleEntry = privilegedWorkspace && !session.preview && !directProject
     ? singleEntryHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
     : "";
   // Read by the CRM as it starts (the additions above run after it started):

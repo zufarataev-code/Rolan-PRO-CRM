@@ -1,3 +1,4 @@
+import { servicePhoneHashes } from "@/features/integrations/website-service-sms";
 import { effectiveGoogleAdsUploadEnabled, effectiveGoogleAdsValidateOnly } from "./delivery-mode";
 import { Prisma } from "@prisma/client";
 
@@ -251,7 +252,9 @@ export async function processNextConversionUpload() {
     ...buildHashedUserIdentifiers(event.lead?.email ?? touchpoint?.lead?.email, event.lead?.phone ?? touchpoint?.lead?.phone),
     ...buildHashedUserIdentifiers(event.client?.email ?? touchpoint?.client?.email, event.client?.phone ?? touchpoint?.client?.phone),
   ]);
-  const userIdentifiers = consentSnapshot?.ad_user_data === "GRANTED" ? rawIdentifiers : [];
+  const consented = consentSnapshot?.ad_user_data === "GRANTED" ? rawIdentifiers : [];
+  const protectedPhones = await servicePhoneHashes(prisma, "google", consented.flatMap(id => id.phoneNumber ? [id.phoneNumber] : []));
+  const userIdentifiers = consented.filter(id => !id.phoneNumber || !protectedPhones.has(id.phoneNumber));
 
   const clickTooOld = Boolean(touchpoint && Date.now() - touchpoint.captured_at.getTime() > 90 * 86_400_000);
   const adIdentifiers = {
