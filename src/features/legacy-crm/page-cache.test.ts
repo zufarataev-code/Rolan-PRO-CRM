@@ -8,6 +8,7 @@ import { withOptionalDeviceWorkspace } from "./device-workspace";
 import { ENTITY_TOKENS_HTML } from "./entity-tokens";
 import { replaceLegacyBootstrapLogin } from "./html-shell";
 import { composeProductionHtml } from "./production-ui";
+import { workingLeadIntakeHtml } from "./working-lead-intake";
 import { LEGACY_PAGE_FILES, browserHasPage, legacyPageForSession, loadLegacyPage } from "./page-cache";
 
 const legacyDir = path.join(process.cwd(), "private", "legacy");
@@ -15,8 +16,8 @@ const route = readFileSync("app/legacy-crm/route.ts", "utf8");
 
 test("the cached page includes the current CRM modules and bootstrap adaptations", async () => {
   const read = (file: string) => readFileSync(path.join(legacyDir, file), "utf8");
-  const cloudHtml = withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(composeProductionHtml(composeProductionHtml(composeProductionHtml(
-    read("rolanpro-crm-cloud.html"), read("production-stages.js")), read("project-cabinet.js")), read("owner-board.js"))));
+  const cloudHtml = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(composeProductionHtml(composeProductionHtml(composeProductionHtml(
+    read("rolanpro-crm-cloud.html"), read("production-stages.js")), read("project-cabinet.js")), read("owner-board.js")))));
   const headIndex = cloudHtml.toLowerCase().indexOf("<head>");
   const withTokens = `${cloudHtml.slice(0, headIndex + 6)}${ENTITY_TOKENS_HTML}${cloudHtml.slice(headIndex + 6)}`;
   const bodyEnd = withTokens.toLowerCase().lastIndexOf("</body>");

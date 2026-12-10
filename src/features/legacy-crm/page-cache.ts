@@ -6,6 +6,7 @@ import { ENTITY_TOKENS_HTML } from "@/features/legacy-crm/entity-tokens";
 import { replaceLegacyBootstrapLogin } from "@/features/legacy-crm/html-shell";
 import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 import { withOptionalDeviceWorkspace } from "@/features/legacy-crm/device-workspace";
+import { workingLeadIntakeHtml } from "@/features/legacy-crm/working-lead-intake";
 
 /**
  * Owner, 2026-11-28: «почему наша CRM очень долго грузится… чтобы она моментально
@@ -52,12 +53,12 @@ const store: PageStore = ((globalThis as Record<symbol, PageStore | undefined>)[
 });
 
 export function stitchLegacyPage(files: Record<(typeof LEGACY_PAGE_FILES)[number], string>): LegacyPage {
-  const cloudHtml = withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(
+  const cloudHtml = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(
     composeProductionHtml(
       composeProductionHtml(composeProductionHtml(files["rolanpro-crm-cloud.html"], files["production-stages.js"]), files["project-cabinet.js"]),
       files["owner-board.js"],
     ),
-  ));
+  )));
   // Entity colour tokens go first in <head>: the legacy palettes read
   // window.RP_ENTITY at parse time (src/features/legacy-crm/entity-tokens.ts).
   const headIndex = cloudHtml.toLowerCase().indexOf("<head>");
