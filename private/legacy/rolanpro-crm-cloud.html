@@ -16316,15 +16316,8 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
   const emailBody = String(opts.emailBody || body || '').trim();
   o.timeline = o.timeline || [];
   const shouldNotifyManager = cfg.channels?.inapp !== false && o.managerId;
-
-  if (shouldNotifyManager) {
-    pushInAppNotification(
-      o.managerId,
-      'Автосвязь с клиентом',
-      `${c.name || 'Клиент'} · ${o.number}: ${subject}`,
-      `#/order/${o.id}`
-    );
-  }
+  // Owner, 2026-12-09: a visit notice that reached nobody must say so, not «Автосвязь» as if it went.
+  let reachedClient = false;
 
   if (communicationChannelEnabled('sms')) {
     const smsCfg = db.settings.sms || {};
@@ -16337,6 +16330,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
         const status = smsCfg.method === 'twilio' ? (providerResult?.status || 'queued') : 'sent';
         const dispatch = recordCommunicationDispatch(o, 'sms', status, smsBody, status === 'queued' ? `Twilio принял SMS; ждём статус доставки → ${c.phone}` : `SMS → ${c.phone}`, providerResult ? {twilioSid:providerResult.sid} : {});
         if (providerResult?.sid) dispatch.id = `msg_${providerResult.sid}`;
+        reachedClient = true;
         notes.push(status === 'queued' ? `SMS в очереди Twilio → ${c.phone}` : `SMS → ${c.phone}`);
       } catch (e) {
         const err = e.message || String(e);
@@ -16367,6 +16361,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
             }),
           });
           recordCommunicationDispatch(o, 'email', 'sent', emailBody, `Gmail принял письмо → ${c.email}`, { subject });
+          reachedClient = true;
           notes.push(`Email → ${c.email}`);
         } catch (e) {
           const err = e.message || String(e);
@@ -16386,6 +16381,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
               ...emailVars(o),
             });
             recordCommunicationDispatch(o, 'email', 'sent', emailBody, `Email → ${c.email}`, { subject });
+            reachedClient = true;
             notes.push(`Email → ${c.email}`);
           } catch (e) {
             const err = e.text || e.message || String(e);
@@ -16406,6 +16402,15 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
       recordCommunicationDispatch(o, 'email', status, emailBody, reason, status === 'manual_required' ? { subject, url: emailLink(c.email, subject, emailBody) } : { subject });
       notes.push(reason);
     }
+  }
+
+  {
+    const notice = reachedClient || opts.manual === true
+      ? { title: 'Автосвязь с клиентом', body: `${c.name || 'Клиент'} · ${o.number}: ${subject}` }
+      : { title: 'Клиенту ничего не ушло', body: `${c.name || 'Клиент'} · ${o.number}: ${subject}. ${notes.join('; ') || 'нет канала'}. Отметьте «Согласие на SMS» в карточке клиента или напишите ему сами.` };
+    const silent = !reachedClient && opts.manual !== true;
+    const recipients = new Set([shouldNotifyManager ? o.managerId : null, silent ? state.currentUserId : null].filter(Boolean));
+    recipients.forEach(userId => pushInAppNotification(userId, notice.title, notice.body, `#/order/${o.id}`));
   }
 
   if (communicationChannelEnabled('whatsapp') && opts.manual === true) {
@@ -17734,6 +17739,16 @@ function readClientCorrespondenceFields(prefix) {
     legalAddress: accountType === 'b2b' ? read('legal-address') : '',
     mailingAddress: read('mailing-address'),
   };
+}
+// Owner, 2026-12-09 (Gary, R-261209-453): a person who left a phone in Messenger or a
+// Meta form already got our SMS «we'll text your visit details from this number», so the
+// project made from that lead texts the visit too. Same rule as the server's first touch:
+// a website form keeps the box the person ticked («SMS consent: yes/no» in the notes).
+function leadSmsConsent(l = {}) {
+  const notes = String(l.notes || l.message || '');
+  if (/SMS consent:\s*no\b/i.test(notes)) return false;
+  if (/SMS consent:\s*yes\b/i.test(notes)) return true;
+  return ['facebook_messenger', 'meta_lead_ads'].includes(l.source);
 }
 /** Identity fields from a website/backend lead (snake_case or camelCase). */
 function clientIdentityFromLead(l = {}) {
@@ -26298,11 +26313,15 @@ async function convertLeadOnce(leadId, options = {}) {
       ...identity,
       name: identity.name || l.phone || l.email || 'Лид ' + fmtDate(l.receivedAt),
       phone: l.phone || '', email: l.email || '', address: l.address || '',
+      smsConsent: leadSmsConsent(l),
       source: src.crmSource,
       referralCode: (l.name || 'LEAD').substring(0,3).toUpperCase() + '-' + Math.floor(Math.random()*9000+1000),
       referredBy: null, createdAt: new Date().toISOString(), tags: [],
     };
     db.clients.push(client);
+  } else if (client.smsConsent !== true && client.phone && leadSmsConsent(l)) {
+    // The same person wrote again and agreed to texts in this request: the newest request counts.
+    client.smsConsent = true;
   }
   const num = 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(projectNumberSequence()).padStart(3, '0');
   const leadDirectionId = leadServiceDirectionId(l);
