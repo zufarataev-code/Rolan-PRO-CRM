@@ -6077,7 +6077,9 @@ function setCrmImportMode(on) {
   render();
 }
 function crmImportBannerHtml() {
-  if (crmTestingMode()) return `<div class="crm-import-banner" role="status"><span>🧪 <b>Режим наладки:</b> ограничения сняты — любой сотрудник меняет любой проект.</span>${currentUser()?.role === 'owner' ? '<button type="button" onclick="setCrmTestingMode(false)">Выключить</button>' : ''}</div>`;
+  // Owner, 2026-12-10: «сверху написано „ограничения сняты“ — убери это, они [сотрудники] видят всё; оставь
+  // где-нибудь у меня как у овнера, это мешает». Режим наладки no longer puts a stripe over every screen:
+  // it is switched on and off by the owner in «Настройки» (crmImportModePanelHtml), where its state is shown.
   if (!crmImportMode()) return '';
   const owner = currentUser()?.role === 'owner';
   return `<div class="crm-import-banner" role="status"><span>🗂 <b>Режим внедрения:</b> этапы без проверок, клиентам ничего не отправляется, склад не списывается.</span>${owner ? '<button type="button" onclick="setCrmImportMode(false)">Выключить</button>' : ''}</div>`;
