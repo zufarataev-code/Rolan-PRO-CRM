@@ -81,7 +81,7 @@ export function Pill({ tone = "muted", children }: { tone?: "muted" | "ok" | "wa
     info: "bg-info/10 text-info",
     danger: "bg-destructive/10 text-destructive",
   } as const;
-  return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", tones[tone])}>{children}</span>;
+  return <span data-rp-tag={tone} className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", tones[tone])}>{children}</span>;
 }
 
 /** «Ближайший монтаж» is a reminder, the rest (overdue, debt) is a problem. */

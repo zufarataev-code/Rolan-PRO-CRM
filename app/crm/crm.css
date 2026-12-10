@@ -103,7 +103,11 @@
   scrollbar-color: #486b60 transparent;
 }
 
+.rp-home-brand { height: 60px; }
+
 .rp-crm-topbar {
+  position: sticky;
+  inset-block-start: 0;
   min-height: var(--crm-header-height);
   margin-inline-start: var(--crm-sidebar-width);
   padding-block-start: env(safe-area-inset-top);
@@ -254,4 +258,24 @@
     scroll-behavior: auto !important;
     transition: none !important;
   }
+}
+
+/* Only working cards adopt the reference shape; preserve dialogs, form controls and hit targets. */
+.rp-crm .rp-reference-card {
+  border-radius: 0 !important;
+  background-color: var(--rp-workspace-card,var(--card));
+  background-image: linear-gradient(to top, rgb(28 129 117 / .13), transparent 47%);
+  box-shadow: var(--lg-shadow);
+}
+.rp-crm .rp-reference-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* One profile, only in the top bar on every native CRM page. */
+.rp-crm .rp-topbar-account {
+  display:flex; align-items:center; gap:.5rem; min-width:0; max-width:12rem;
+  padding:4px 8px 4px 4px; border:1px solid var(--lg-line); border-radius:7px;
+  background:var(--lg-chrome); font-size:.75rem; font-weight:680;
+}
+@media (max-width: 639px) {
+  .rp-crm .rp-topbar-account { flex-shrink:1; max-width:28vw; gap:.25rem; padding:2px 4px 2px 2px; }
+  .rp-crm .rp-topbar-account .truncate { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }

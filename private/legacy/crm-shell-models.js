@@ -100,21 +100,36 @@ function crmShellUser(user) {
   return { id: user.id, name: user.name || '', role: user.role, roleLabel: user.role === 'owner' ? 'Владелец' : 'Менеджер' };
 }
 
+/** Employee photos already in the authorized directory; never include other profile data. */
+function crmShellPortrait(user) {
+  const src = user && user.photo;
+  return typeof src === 'string' && src.length <= 150000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(src) ? src : null;
+}
+
 /** Main screen: the owner board's own model plus what needs attention first. */
 function crmShellOverview(user) {
   const board = ownerBoardModel(user);
   // In work = standing in a funnel stage before «Закрыто»; a status the funnel does not know is not work in progress.
   const open = ORDER_KANBAN_FUNNEL.filter(stage => stage.id !== 'done').flatMap(stage => stage.statuses);
-  const active = crmShellOrders(user).filter(order => open.includes(order.status));
+  const allOrders = crmShellOrders(user);
+  const active = allOrders.filter(order => open.includes(order.status));
   const time = value => { const at = value ? new Date(value).getTime() : NaN; return Number.isFinite(at) ? at : Infinity; };
   const attention = active.map(crmShellCard)
     .sort((a, b) => Number(!!b.urgency) - Number(!!a.urgency) || time(a.installationAt) - time(b.installationAt))
     .slice(0, 6);
   const now = Date.now();
+  const installStaffPhotos = Object.create(null);
   const installs = active.filter(order => order.installationAt && time(order.installationAt) >= now - 12 * 36e5 && time(order.installationAt) <= now + 7 * 864e5)
     .sort((a, b) => time(a.installationAt) - time(b.installationAt)).slice(0, 6)
-    .map(order => ({ id: order.id, number: order.number || '', client: (getClient(order.clientId) || {}).name || 'Клиент', at: order.installationAt,
-      crew: (order.installerIds || []).map(id => (getUser(id) || {}).name).filter(Boolean) }));
+    .map(order => {
+      const crewIds = [...new Set((order.installerIds || []).map(String))].filter(id => getUser(id)?.name);
+      for (const id of crewIds) if (!Object.hasOwn(installStaffPhotos, id)) {
+        const person = getUser(id);
+        installStaffPhotos[id] = { name: String(person.name), photo: crmShellPortrait(person) };
+      }
+      return { id: order.id, number: order.number || '', client: (getClient(order.clientId) || {}).name || 'Клиент',
+        at: order.installationAt, crew: crewIds.map(id => installStaffPhotos[id].name), crewIds };
+    });
   // Owner, 2026-12-07: «зелёная чёрточка на пол-экрана… замени на что-нибудь полезное». Instead of the chart of
   // paid weeks (one payment in a month is one bar across the whole card) the main screen names who still
   // owes money on a project the client has agreed to: finished installs first, then the largest debt.
@@ -133,10 +148,15 @@ function crmShellOverview(user) {
     reachedCount: board.reachedCount, lineTotal: board.lineTotal, lineDone: board.lineDone,
     paidPct: board.paidPct, reachedPct: board.reachedPct, linePct: board.linePct, awaitingPct: board.awaitingPct,
     directions: board.directionRows,
-    funnel: board.columns.map(column => ({ id: column.id, title: column.title, color: column.color, count: column.count, sum: column.sum })),
+    funnel: [...board.columns.map(({ id, title, color, count, sum }) => ({ id, title, color, count, sum })), ...ORDER_KANBAN_FUNNEL.filter(stage => stage.id === 'done').map(stage => ({ id: stage.id, title: stage.title, color: stage.color, count: allOrders.filter(order => stage.statuses.includes(order.status)).length, sum: 0 }))],
+    team: user.role === 'owner' ? (Array.isArray(db.users) ? db.users : [])
+      .filter(person => person?.active !== false && person?.id !== user.id && ['manager', 'measurer', 'installer'].includes(person?.role))
+      .slice(0, 6)
+      .map(person => ({ id: String(person.id), name: String(person.name || ''), role: String(person.role), photo: crmShellPortrait(person) }))
+      : [],
     month: { revenue: board.month.revenue, paid: board.month.paid, created: board.month.created, clients: board.month.clients,
       bars: board.month.bars.map(bar => ({ label: bar.label, value: bar.value })) },
-    attention, installs,
+    attention, installs, installStaffPhotos,
   };
 }
 
@@ -227,10 +247,18 @@ function crmShellCalendar(user, from, to) {
   end = new Date(end.getFullYear(), end.getMonth(), end.getDate(), 23, 59, 59, 999);
   const key = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const visible = new Set(visibleOrdersForUser(user).map(order => order.id));
+  const staffPhotos = Object.create(null);
   const events = calItemsInRange(start, end).map(ev => {
     const o = ev.o || {};
     const client = calendarClientForOrder(o) || {};
     const palette = calendarEventPalette(ev.kind);
+    const assigned = o._canonicalConsultationId ? [] : ev.kind === 'measure' ? [o.measurerId]
+      : ev.kind === 'install' ? o.installerIds || [] : ev.kind === 'complaint' ? [o.complaintOwnerId || o.managerId] : [o.managerId];
+    const staffIds = [...new Set(assigned)].filter(id => id && getUser(id)?.name).map(String);
+    for (const id of staffIds) if (!Object.hasOwn(staffPhotos,id)) {
+      const person = getUser(id);
+      staffPhotos[id] = { name: String(person.name), photo: crmShellPortrait(person) };
+    }
     return {
       id: String(ev.id),
       kind: ev.kind,
@@ -241,6 +269,7 @@ function crmShellCalendar(user, from, to) {
       time: calendarTimeLabel(ev.dt),
       client: client.name || 'Без клиента',
       people: calendarEventPeople(ev),
+      staffIds,
       address: crmShellAddress(o, client),
       ...crmShellGeo(crmShellAddress(o, client)),
       note: ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || ''),
@@ -249,7 +278,7 @@ function crmShellCalendar(user, from, to) {
       projectId: o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id,
     };
   });
-  return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
+  return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, staffPhotos, map: crmShellMapCenter() };
 }
 
 /** Coordinates the working calendar's map already found for this address (db.geocache), if any. */
@@ -371,6 +400,7 @@ function crmShellInventory(user) {
 /** Entry point of the server calculation: one workspace in, one JSON model out. */
 /** Tasks: the working «Задачи» section's own list (renderTasksView), with each due day in the viewer's time zone. */
 function crmShellTasks(user) {
+  const staffPhotos = Object.create(null);
   const text = value => String(value || '').trim();
   const all = Array.isArray(db.tasks) ? db.tasks : [];
   const name = id => { const u = id ? getUser(id) : null; return u ? text(u.name) : ''; };
@@ -391,6 +421,8 @@ function crmShellTasks(user) {
     }
     const team = (t.teamIds || []).map(name).filter(Boolean);
     const client = t.clientId ? getClient(t.clientId) : null;
+    const responsibleId = t.responsibleId ? String(t.responsibleId) : '';
+    if (responsibleId && !Object.hasOwn(staffPhotos, responsibleId)) staffPhotos[responsibleId] = crmShellPortrait(getUser(responsibleId));
     return {
       id: String(t.id),
       title: text(t.title) || 'Задача',
@@ -398,6 +430,7 @@ function crmShellTasks(user) {
       time,
       team,
       responsible: name(t.responsibleId),
+      responsibleId,
       mine: t.responsibleId === user.id || (t.teamIds || []).includes(user.id),
       client: client ? text(clientDisplayName(client) || client.name) : '',
       clientId: client ? client.id : '',
@@ -411,7 +444,7 @@ function crmShellTasks(user) {
     .sort((a, b) => (a.dueKey || '9999').localeCompare(b.dueKey || '9999') || (a.time || '99').localeCompare(b.time || '99'));
   const done = all.filter(t => t && t.status === 'done').map(row)
     .sort((a, b) => b.doneAt.localeCompare(a.doneAt)).slice(0, 20);
-  return { user: crmShellUser(user), open, done, doneTotal: all.filter(t => t && t.status === 'done').length };
+  return { user: crmShellUser(user), open, done, staffPhotos, doneTotal: all.filter(t => t && t.status === 'done').length };
 }
 
 function crmShellRun(input) {

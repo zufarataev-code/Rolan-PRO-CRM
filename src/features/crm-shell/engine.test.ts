@@ -18,13 +18,25 @@ test("the overview is the CRM's own numbers for the signed-in owner", () => {
   assert.equal(overview.user.id, "u_o1");
   assert.equal(overview.activeCount, 2);
   assert.equal(Math.round(overview.activeRevenue), 3236);
-  assert.deepEqual(overview.funnel.map((stage) => stage.id), ["lead", "consult", "measure", "proposal", "install", "payment"]);
+  assert.deepEqual(overview.funnel.map((stage) => stage.id), ["lead", "consult", "measure", "proposal", "install", "payment", "done"]);
   assert.equal(overview.attention[0]?.next, "Монтаж назначен");
   // Owner, 2026-12-07: the main screen names who owes money instead of the green chart of paid weeks.
   assert.ok(Array.isArray(overview.owed));
   assert.equal(Math.round((overview.owed ?? []).reduce((sum, row) => sum + row.debt, 0) * 100), Math.round((overview.owedTotal ?? 0) * 100));
   for (const row of overview.owed ?? []) assert.ok(row.debt > 0 && row.debt <= row.sum, row.number);
   assert.equal(overview.owedCount, overview.owed?.length);
+});
+
+test("the dashboard uses real profile photos for owners only and ignores remote image values", () => {
+  const changed = structuredClone(payload) as { users: Array<{id:string; photo?:string}> };
+  const photo = "data:image/jpeg;base64,VGhpcyBpcyBhIHRlc3QgZml4dHVyZQ==";
+  changed.users.find(user => user.id === "u_m1")!.photo = photo;
+  const read = () => runCrmEngine<CrmOverview>(changed, owner, { model: "overview" }, script);
+  assert.equal(read().team.find(user => user.id === "u_m1")?.photo, photo);
+  const manager = { ...owner, legacyUserIds:["u_m1"], role:"manager" as const };
+  assert.deepEqual(runCrmEngine<CrmOverview>(changed, manager, { model: "overview" }, script).team, []);
+  changed.users.find(user => user.id === "u_m1")!.photo = "https://third-party.invalid/avatar";
+  assert.equal(read().team.find(user => user.id === "u_m1")?.photo, null);
 });
 
 test("the funnel has the CRM kanban's columns and each card carries its next step", () => {

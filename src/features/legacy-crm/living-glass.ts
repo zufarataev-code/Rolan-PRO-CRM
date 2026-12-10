@@ -16,6 +16,7 @@ const NON_DOCUMENT = ":not(.pdf-document, .pdf-document *, .gm-style, .gm-style 
 const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea)';
 
 export const LIVING_GLASS_CSS = `
+@import url("/brand/crm-workspace-theme.css");
 @font-face {
   font-family: Inter;
   src: url("/fonts/brand/InterVariable.woff2") format("woff2");
@@ -778,6 +779,23 @@ ${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip) {
 ${FIELD_SHELL} .app-content .field-task-kicker { color: var(--coast-blue); }
 ${FIELD_SHELL} .app-content .field-task-meta { border-inline-start: 2px solid var(--coast-blue); padding-inline-start: 8px; }
 ${FIELD_SHELL} .app-content .field-section-head button { color: var(--coast-amber); }
+
+/* The embedded CRM shares the parent's panorama; standalone field roles get it here. */
+${OFFICE}, ${EMERALD} ${WORKSPACE} {
+  --lg-chrome: var(--rp-workspace-chrome, #e9f7f0);
+  --lg-panel: var(--lg-reflection), var(--rp-workspace-card, #f6fcf8);
+  background: var(--rp-workspace-canvas, var(--lg-canvas)) var(--lg-ground);
+  background-attachment: fixed;
+}
+${EMBEDDED}, ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} { background: transparent; }
+${UI} .orders-command-head, ${FIELD_SHELL} :is(.field-day-hero,.field-day-next) {
+  background: var(--lg-panel);
+  border-color: var(--rp-workspace-edge, var(--lg-line));
+}
+${UI} .orders-command-head :is(h1,h2,h3,p,small,.orders-command-subtitle,.orders-command-title),
+${FIELD_SHELL} .field-day-hero > :is(h2,p,.field-day-overline) {
+  color: var(--rp-workspace-title, var(--lg-text));
+}
 
 `;
 

@@ -10,7 +10,7 @@
   --cc-focus: #14675d;
   min-width: 0;
   border: 1px solid var(--cc-divider);
-  border-radius: 12px;
+  border-radius: 0;
   color: var(--cc-ink);
   background: var(--cc-surface);
   box-shadow: 0 5px 15px rgb(7 42 44 / 9%);
@@ -33,7 +33,7 @@
   justify-content: space-between;
   gap: 9px;
   padding: 15px 15px 14px;
-  border-radius: 11px 11px 0 0;
+  border-radius: 0;
   color: var(--cc-banner-ink);
   background: var(--cc-deep);
 }

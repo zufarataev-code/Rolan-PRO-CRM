@@ -1,3 +1,5 @@
+@import "../public/brand/crm-workspace-theme.css";
+
 @font-face {
   font-family: Inter;
   src: url("/fonts/brand/InterVariable.woff2") format("woff2");
@@ -95,8 +97,7 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
   }
 }
 
-/* Shared ROLANPRO card language for authenticated company surfaces.
- * The scenic image belongs in a header, not under dense operational data. */
+/* Shared ROLANPRO card language for authenticated company surfaces. */
 :is(.rp-crm, .rp-field, .rp-glass-route) {
   --ccs-ocean: url("/brand/crm-client/ocean.webp");
   --ccs-paper: #ffffff;
@@ -121,7 +122,7 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
   --ccs-ribbon: linear-gradient(90deg,#061d29fc 0%,#082734ee 38%,#0b3043a4 54%,transparent 84%);
 }
 :is(.rp-crm, .rp-field, .rp-glass-route)::before {
-  background: var(--ccs-shell);
+  background: var(--rp-workspace-canvas, var(--ccs-shell));
 }
 :is(.rp-crm, .rp-field, .rp-glass-route) .rp-coastal-page-header {
   --ccs-heading: #f1fdf8;
@@ -196,4 +197,85 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
 :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy :is(a,button):hover {
   color: #fff !important;
   text-decoration: underline;
+}
+
+/* Keep existing cards and click targets. Adapt their surfaces, not their layout. */
+:is(.rp-crm,.rp-field,.rp-glass-route),
+html[data-rp-crm-theme="emerald"] :is(.rp-crm,.rp-field,.rp-glass-route) {
+  --lg-panel-color: var(--rp-workspace-card);
+  --lg-chrome: var(--rp-workspace-chrome);
+  --ccs-paper: var(--rp-workspace-card);
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header {
+  background: color-mix(in srgb, var(--rp-workspace-card) 90%, transparent);
+  color: var(--rp-workspace-title);
+  border-color: var(--rp-workspace-edge);
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header::before {
+  background: linear-gradient(90deg, transparent, #8fd0b4 42%, #4b8a77 78%, transparent);
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy {
+  background: transparent;
+  --lg-muted: #315d52;
+  --muted-foreground: #315d52;
+}
+html[data-rp-crm-theme="emerald"] :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy {
+  --lg-muted: #bad8ce;
+  --muted-foreground: #bad8ce;
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy h1 { color: var(--rp-workspace-title) !important; }
+:is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header-copy :is(p,a,button,.rp-coastal-subtitle,.cc-sub) {
+  color: var(--lg-muted) !important;
+}
+.rp-crm :is(.rp-crm-topbar,.rp-side-brand) a:has(> .rp-living-logo) {
+  display: inline-flex;
+  padding: .22rem .5rem;
+  background: linear-gradient(140deg,#f7f8f9,#d2e3da);
+  border: 1px solid #8fd0b4;
+}
+html[data-rp-crm-theme] .rp-crm :is(.rp-crm-topbar,.rp-side-brand) .rp-living-logo img { content: url("/brand/rolan-pro-logo-dark.svg"); }
+html .rp-crm :is(.rp-crm-topbar,.rp-side-brand) .rp-living-logo__flake {
+  box-shadow: 0 0 0 1px #004d4f, 0 0 5px #8fd0b4;
+}
+
+/* The photo is one backdrop through the panes, not a separate header image. */
+html[data-rp-crm-theme="emerald"] :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header {
+  background: linear-gradient(90deg, rgb(0 24 31 / .93) 0%, rgb(0 34 41 / .81) 48%, rgb(0 37 44 / .52) 100%);
+  box-shadow: none;
+}
+html[data-rp-crm-theme="emerald"] :is(.rp-crm,.rp-field) [data-slot="card"] {
+  --lg-reflection: linear-gradient(145deg, rgb(128 232 207 / .15), transparent 43%, rgb(0 20 28 / .23));
+  border-color: rgb(130 209 200 / .36);
+  box-shadow: 0 5px 22px rgb(0 19 28 / .19), inset 0 1px 0 rgb(183 247 224 / .10);
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-nav-link[aria-current="page"] {
+  background: linear-gradient(90deg, rgb(21 120 97 / .70), rgb(5 81 78 / .42));
+  border-color: rgb(136 241 209 / .55);
+  color: #effff8;
+}
+:is(.rp-crm,.rp-field,.rp-glass-route) [data-rp-tag]:not([data-rp-tag="muted"]) {
+  background-color: var(--rp-tag-fill);
+  color: var(--rp-tag-ink);
+}
+[data-rp-tag="ok"] { --rp-tag-fill: var(--rp-tag-ok); --rp-tag-ink: var(--rp-tag-ok-ink); }
+[data-rp-tag="warn"] { --rp-tag-fill: var(--rp-tag-warn); --rp-tag-ink: var(--rp-tag-warn-ink); }
+[data-rp-tag="info"] { --rp-tag-fill: var(--rp-tag-info); --rp-tag-ink: var(--rp-tag-info-ink); }
+[data-rp-tag="danger"] { --rp-tag-fill: var(--rp-tag-danger); --rp-tag-ink: var(--rp-tag-danger-ink); }
+
+.rp-crm [data-project-tag-chip] {
+  color: color-mix(in srgb, var(--rp-custom-tag, #047857) 48%, #082e28);
+  background-color: color-mix(in srgb, var(--rp-custom-tag, #047857) 24%, #fbfffc);
+  border-color: color-mix(in srgb, var(--rp-custom-tag, #047857) 65%, #004d4f);
+}
+html[data-rp-crm-theme="emerald"] .rp-crm [data-project-tag-chip] {
+  color: color-mix(in srgb, var(--rp-custom-tag, #4ade80) 36%, #f1fff9);
+  background-color: color-mix(in srgb, var(--rp-custom-tag, #4ade80) 29%, #093938);
+  border-color: color-mix(in srgb, var(--rp-custom-tag, #4ade80) 70%, #c5fff3);
+}
+
+.rp-crm [data-color-icon]{overflow:visible}
+@media(prefers-reduced-motion:no-preference){
+.rp-crm .rp-ink-icon{transition:transform 150ms ease}
+.rp-crm :is(a,button):is(:hover,:focus-visible)>.rp-ink-icon{transform:translateY(-2px)}
+.rp-crm :is(a,button):active>.rp-ink-icon{transform:translateY(0) scale(.94)}
 }

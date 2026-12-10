@@ -99,6 +99,7 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
   }, []);
   const [first, setFirst] = useState<string | null>(src);
   const wanted = useRef<string | null>(null);
+  const [renderedTarget, setRenderedTarget] = useState<string | null>(null);
   if (src && !first) setFirst(src);
   if (src) wanted.current = src;
 
@@ -109,7 +110,7 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
     return () => window.clearTimeout(timer);
   }, [first]);
 
-  // Same page, another section: only the address after # changes, nothing reloads.
+  // Keep the current frame warm but do not reveal the prior page while its hash changes.
   const show = useCallback(() => {
     const win = workingWindow(frame.current);
     const target = wanted.current;
@@ -117,11 +118,17 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
     try {
       // Until the working CRM has loaded there is nothing to steer; onLoad calls this again.
       if (typeof win.parseHash !== "function") return;
-      const hash = target.slice(target.indexOf("#"));
-      if (win.location.hash === hash) {
-        win.parseHash();
+      const hash = new URL(target, window.location.origin).hash;
+      const ready = () => {
+        if (wanted.current !== target || win.location.hash !== hash) return;
+        win.parseHash?.();
         win.render?.();
+        setRenderedTarget(target);
+      };
+      if (win.location.hash === hash) {
+        ready();
       } else {
+        win.addEventListener("hashchange", ready, { once:true });
         // Replaced, not added: the person's «Назад» walks the screens of /crm, not the frame's inner steps.
         win.location.replace(`${win.location.pathname}${win.location.search}${hash}`);
       }
@@ -135,9 +142,11 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
   }, [src, visible, show]);
 
   if (!first) return null;
+  const ready = visible && src === renderedTarget;
   return (
     <div className={cn("rp-crm-working-section fixed z-10", !visible && "hidden")}>
-      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={show} className="bg-transparent" />
+      {visible && !ready && <div role="status" className="text-muted-foreground px-4 py-3 text-sm">Открываю раздел…</div>}
+      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={show} className={cn("bg-transparent", !ready && "invisible pointer-events-none")} />
     </div>
   );
 }

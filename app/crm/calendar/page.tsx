@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
+import { EmployeeAvatar } from "@/features/crm-shell/employee-avatar";
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, calendarDays, dayParts, rangeLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
@@ -13,7 +14,8 @@ import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import { cn } from "@/lib/utils";
 
-function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: boolean }) {
+function EventCard({ event, compact, staff }: { event: CrmCalendarEvent; compact?: boolean; staff?: CrmCalendar["staffPhotos"] }) {
+  const faces = (event.staffIds??[]).map(id=>staff?.[id]).filter(person=>Boolean(person)).slice(0,4);
   const body = (
     <>
       <div className="flex items-baseline justify-between gap-2">
@@ -25,7 +27,7 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
       <div className="mt-0.5 truncate text-sm font-semibold">{event.client}</div>
       {event.note ? <div className="text-muted-foreground truncate text-xs">{event.note}</div> : null}
       <div className="text-muted-foreground mt-1 flex items-start gap-1 text-xs">
-        <UsersIcon className="mt-0.5 size-3 shrink-0" />
+        {faces.length ? <span aria-hidden="true" className="flex shrink-0 -space-x-1">{faces.map((face,i)=>face ? <EmployeeAvatar key={i} name={face.name} photo={face.photo} size={15}/> : null)}</span> : <UsersIcon className="mt-0.5 size-3 shrink-0" />}
         <span className={cn(compact && "line-clamp-2")}>{event.people}</span>
       </div>
       {event.address ? (
@@ -47,12 +49,12 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
   );
 }
 
-function DayList({ events, empty }: { events: CrmCalendarEvent[]; empty: string }) {
+function DayList({ events, empty, staff }: { events: CrmCalendarEvent[]; empty: string; staff?: CrmCalendar["staffPhotos"] }) {
   if (!events.length) return <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">{empty}</p>;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {events.map((event) => (
-        <EventCard key={event.id} event={event} compact />
+        <EventCard key={event.id} event={event} compact staff={staff} />
       ))}
     </div>
   );
@@ -250,7 +252,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
           <section className={cn(mode === "week" && "lg:hidden")}>
             <h2 className="mb-2 text-sm font-bold first-letter:uppercase">{dayParts(selectedDay).long}</h2>
-            <DayList events={byDay.get(selectedDay) ?? []} empty="На этот день ничего не назначено." />
+            <DayList staff={data?.staffPhotos} events={byDay.get(selectedDay) ?? []} empty="На этот день ничего не назначено." />
           </section>
 
           {mode === "week" ? (
@@ -271,7 +273,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                         <span className="text-muted-foreground text-xs uppercase">{parts.weekday}</span>
                       </button>
                     </h2>
-                    <DayList events={byDay.get(day) ?? []} empty="—" />
+                    <DayList staff={data?.staffPhotos} events={byDay.get(day) ?? []} empty="—" />
                   </section>
                 );
               })}
