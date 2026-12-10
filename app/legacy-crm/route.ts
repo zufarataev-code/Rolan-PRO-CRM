@@ -9,7 +9,7 @@ import { ROLE_TESTING_HTML } from "@/features/legacy-crm/role-testing";
 import { PULSE_THEME_HTML } from "@/features/legacy-crm/pulse-theme";
 import { DESIGN_THEME_HTML } from "@/features/legacy-crm/design-theme";
 import { INTERFACE_LAYER_HTML } from "@/features/legacy-crm/interface-layer";
-import { EMBED_FRAME_HTML } from "@/features/legacy-crm/embed-frame";
+import { EMBED_FRAME_HEAD_HTML, EMBED_FRAME_HTML } from "@/features/legacy-crm/embed-frame";
 import { BACK_FORWARD_RELOAD_HTML, browserHasPage, legacyPageForSession, loadLegacyPage } from "@/features/legacy-crm/page-cache";
 import { currentReleaseId } from "@/features/legacy-crm/release";
 import { isPrivilegedLegacyWorkspaceRole } from "@/features/legacy-crm/field-workspace";
@@ -576,7 +576,7 @@ ${BEFORE_PAINT_SCRIPT}
   // Read by the CRM as it starts (the additions above run after it started):
   // which sign-in may see the workspace copy kept on this device.
   const deviceViewUi = `<script>window.__ROLANPRO_DEVICE_VIEW__ = ${JSON.stringify(deviceViewKey(session))};</script>`;
-  const headUi = `${singleEntry}${CRM_THEME_HTML}${deviceViewUi}`;
+  const headUi = `${singleEntry}${EMBED_FRAME_HEAD_HTML}${CRM_THEME_HTML}${deviceViewUi}`;
   const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi, headUi);
 
   // The page holds code, not CRM data (that comes from /api/v1/legacy-crm/state).

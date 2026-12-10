@@ -118,3 +118,35 @@ export const EMBED_FRAME_SCRIPT = `
     </script>`;
 
 export const EMBED_FRAME_HTML = `<style id="rolanpro-embed-frame">${EMBED_FRAME_CSS}</style>${EMBED_FRAME_SCRIPT}`;
+
+/**
+ * The same embed mode, set before the first paint (Owner, 2026-12-10: «бывает подгружается старый … на всех
+ * периодически, на всех это выкидывает»).
+ *
+ * The working CRM draws its last copy saved on this device the moment its own script runs, and that script is
+ * far above the end of the page where EMBED_FRAME_HTML and the new look are added. So each time the frame loaded
+ * (a new release reloads it, «Назад» brings it back, a slow connection) the old menu, the old phone dock and the
+ * previous look were on screen until the end of the page arrived. Now the frame knows it is inside /crm from the
+ * first line of <head>: its own menu is hidden from the start, and the page shows nothing until the whole of it —
+ * with the new look — is there. Opened directly (not inside /crm) nothing changes.
+ */
+export const EMBED_FRAME_HEAD_HTML = `<style id="rolanpro-embed-frame-early">${EMBED_FRAME_CSS}
+html[data-rp-embed-boot="1"] body { visibility: hidden !important; }
+</style>
+<script id="rolanpro-embed-frame-early-script">
+(() => {
+  let embedded = false;
+  try { embedded = window.self !== window.top && /^\\/crm(\\/|$)/.test(window.parent.location.pathname); } catch (error) { embedded = false; }
+  if (!embedded) return;
+  const root = document.documentElement;
+  root.setAttribute('data-rp-embed', '1');
+  let hash = '';
+  try { hash = String(window.location && window.location.hash || ''); } catch (error) { hash = ''; }
+  if (/^#\\/ai\\/?$/.test(hash)) root.setAttribute('data-rp-embed-ai', '1');
+  root.setAttribute('data-rp-embed-boot', '1');
+  // Shown once the whole page, its new look included, has been read; never hidden for good if something fails.
+  const show = () => root.removeAttribute('data-rp-embed-boot');
+  if (typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', show, { once: true });
+  setTimeout(show, 10000);
+})();
+</script>`;

@@ -80,7 +80,7 @@ test("bfcache and a browser with blocked storage retain a working switch", () =>
 
 test("React and legacy use the same pre-paint runner and preserve the explicit legacy escape hatch", () => {
   assert.match(readFileSync("app/layout.tsx", "utf8"), /<head><script id="rolanpro-crm-theme"[^>]+CRM_THEME_SCRIPT/);
-  assert.match(readFileSync("app/legacy-crm/route.ts", "utf8"), /const headUi = `\$\{singleEntry\}\$\{CRM_THEME_HTML\}/);
+  assert.match(readFileSync("app/legacy-crm/route.ts", "utf8"), /const headUi = `\$\{singleEntry\}\$\{EMBED_FRAME_HEAD_HTML\}\$\{CRM_THEME_HTML\}/);
   assert.match(LIVING_GLASS_CSS, /html:not\(\[data-rp-classic-entry\]\):is\(\[data-rp-embed="1"\], :not\(\[data-rp-style="classic"\]\)\)/);
 });
 
