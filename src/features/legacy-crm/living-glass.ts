@@ -762,11 +762,13 @@ ${EMERALD} ${WORKSPACE} {
   background: #0a1824;
 }
 ${EMBEDDED}, ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} { background: transparent; }
-${UI} :is(.orders-command-head, .field-day-hero, .field-day-next) {
+${UI} .orders-command-head,
+${FIELD_SHELL} .field-day-hero {
   background: var(--coast-shade),url("/brand/crm-client/ocean.webp") center 49% / cover #083540;
   border-block-start-color: #68d9b9;
 }
-${UI} :is(.orders-command-head, .field-day-hero, .field-day-next) :is(h1,h2,h3,p,small,.field-day-time,.orders-command-subtitle, .orders-command-title) {
+${UI} .orders-command-head :is(h1,h2,h3,p,small,.orders-command-subtitle,.orders-command-title),
+${FIELD_SHELL} .field-day-hero > :is(h2,p,.field-day-overline) {
   color: #effcf9;
 }
 ${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip) {
