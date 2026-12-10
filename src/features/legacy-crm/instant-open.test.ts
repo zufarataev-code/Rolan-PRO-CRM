@@ -51,7 +51,7 @@ test("the sign-in key reaches the page before the CRM starts", async () => {
   assert.ok(key > 0 && key < served.indexOf("else if (ROLANPRO_CLOUD) cloudBoot();"), "set before cloudBoot runs");
   assert.ok(served.indexOf("<!--late-->") > served.indexOf("else if (ROLANPRO_CLOUD) cloudBoot();"));
   assert.notEqual(legacyPageForSession(page, "<!--late-->", "<script>window.__ROLANPRO_DEVICE_VIEW__ = \"k2\";</script>").etag, etag, "another sign-in, another page tag");
-  assert.match(pageRoute, /const headUi = `\$\{singleEntry\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
+  assert.match(pageRoute, /const headUi = `\$\{singleEntry\}\$\{CRM_THEME_HTML\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
   // A field employee's workspace depends on today's assignments: no copy for them.
   assert.match(pageRoute, /const owner = session\.roles\.includes\(ROLE_CODES\.OWNER\);\n\s*if \(!owner && \(!isPrivilegedLegacyWorkspaceRole\(session\.roles\) \|\| session\.roles\.includes\(ROLE_CODES\.INSTALLER\)\)\) return "";\n\s*const identity/);
   assert.match(pageRoute, /session\.user\.user_id,\n\s*\[\.\.\.session\.roles\]\.sort\(\)\.join\(","\),[\s\S]*session\.preview \? "preview" : "own"/);
@@ -120,9 +120,25 @@ test("the CRM shows the copy before asking the server, and works on the server's
   assert.ok(boot.indexOf("cloudShowDeviceView();") < boot.indexOf("fetch('/api/v1/auth/me'"));
   assert.match(boot, /db = stateResult\.data\.payload;[\s\S]*cloudReady = true;[\s\S]*parseHash\(\);[\s\S]*if \(document\.getElementById\('app'\)\?\.dataset\.deviceCopy\) renderNow\(\);\n\s*else render\(\);\n\s*cloudLeaveDeviceView\(\);/, "taps work again only once the server's data is drawn");
   assert.equal(boot.split("cloudLeaveDeviceView();").length - 1, 2, "unlocked only after the fresh render, or on the error screen");
-  assert.match(boot, /localStorage\.setItem\('rolanpro_crm', JSON\.stringify\(db\)\);\n\s*cloudRememberDeviceView\(\);/);
+  assert.match(boot, /if \(cacheCrmWorkspace\(\)\) cloudRememberDeviceView\(\);/);
   assert.match(boot, /cloudStatus\('CRM временно недоступна', 'red'\);\n\s*cloudLeaveDeviceView\(\);/);
   assert.match(html, /\['click', 'input', 'change', 'submit', 'keydown'\]\.forEach\(type => document\.addEventListener\(type, event => \{\n\s*const root = document\.getElementById\('app'\);\n\s*if \(root\?\.dataset\.deviceCopy && root\.contains\(event\.target\)\) \{ event\.preventDefault\(\); event\.stopPropagation\(\); \}/, "browsers without inert ignore taps on the copy too");
   assert.match(fn("cloudServerLogout"), /cloudForgetDeviceView\(\);\n\s*await fetch\('\/api\/v1\/auth\/logout'/);
   assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /removeItem\("rolanpro_crm_view"\);\n\s*window\.localStorage\.removeItem\("rolanpro_crm"\);[\s\S]*window\.location\.assign\("\/login"\)/);
+});
+
+
+test("hosted cache storage failure cannot prevent CRM from saving to the server", () => {
+  const error = new Error("storage denied");
+  const context = {
+    ROLANPRO_CLOUD: true,
+    db: { users: [] },
+    localStorage: { setItem() { throw error; } },
+    console: { warn() {} },
+  };
+  const cache = vm.runInNewContext(fn("cacheCrmWorkspace") + "; cacheCrmWorkspace", context);
+  assert.equal(cache(), false);
+  context.ROLANPRO_CLOUD = false;
+  assert.throws(cache, error);
+  assert.match(fn("save"), /cacheCrmWorkspace\(\);\s*if \(ROLANPRO_CLOUD && cloudReady\) \{\s*cloudScheduleSave\(\);/);
 });

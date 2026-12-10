@@ -1,10 +1,11 @@
+import { servicePhoneHashes } from "@/features/integrations/website-service-sms";
 import { effectiveGoogleAdsUploadEnabled, effectiveGoogleAdsValidateOnly } from "./delivery-mode";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 
 import { GOOGLE_ADS_DEFAULT_SETTING_KEY } from "./conversion-events";
-import { isAudienceConsentEligible } from "./customer-match";
+import { CustomerMatchValidationError, isAudienceConsentEligible, setCustomerMatchMembershipDesiredState } from "./customer-match";
 import { getGoogleAccessToken } from "./oauth";
 
 const DATA_MANAGER_AUDIENCE_INGEST_ENDPOINT =
@@ -330,6 +331,30 @@ export async function processNextCustomerMatchUpload() {
           processing_status: "suppressed",
           last_error: { code: "stale_add", message: "Customer Match ADD no longer matches desired state." },
         },
+      });
+      return { status: "suppressed" as const, outboxId: job.customer_match_outbox_id };
+    }
+    const protectedPhones = await servicePhoneHashes(prisma, "google", identifiers.flatMap(id => id.phoneNumber ? [id.phoneNumber] : []));
+    if (protectedPhones.size) {
+      await prisma.$transaction(async tx => {
+        const claimed = await tx.customerMatchOutbox.updateMany({
+          where: { customer_match_outbox_id: job.customer_match_outbox_id, processing_status: "submitting", attempts: job.attempts },
+          data: { processing_status: "suppressed", last_error: { code: "service_only_phone" } },
+        });
+        if (!claimed.count) return;
+        // Lock and recheck the desired membership so a concurrent withdrawal is respected.
+        const membership = await tx.customerMatchMembership.updateMany({
+          where: { customer_match_membership_id: job.customer_match_membership_id, desired_state: "ACTIVE", desired_identifier_version: job.identifier_version },
+          data: { desired_state: "ACTIVE" },
+        });
+        if (!membership.count) return;
+        const subject = { subjectType: job.membership.subject_type, subjectId: job.membership.subject_id };
+        try {
+          await setCustomerMatchMembershipDesiredState(tx, { ...subject, desiredState: "ACTIVE" });
+        } catch (error) {
+          if (!(error instanceof CustomerMatchValidationError)) throw error;
+          await setCustomerMatchMembershipDesiredState(tx, { ...subject, desiredState: "REMOVED" });
+        }
       });
       return { status: "suppressed" as const, outboxId: job.customer_match_outbox_id };
     }

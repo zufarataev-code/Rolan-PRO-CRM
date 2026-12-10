@@ -22,7 +22,7 @@ test('the project card is one compact feed without duplicate stages', () => {
   // client name in the command header links to the client card instead.
   assert.doesNotMatch(feed, /data-project-feed="context"/);
   assert.doesNotMatch(feed, /projectCardOpenWorkspace\('site'\)/);
-  assert.match(html, /class="project-command-client" onclick="projectCardOpenWorkspace\('client'\)"/);
+  assert.match(html, /class="project-command-client" onclick="projectCardOpenWorkspace\('client'\) \|\| openClientContactProfile/);
   assert.match(html, /\$\{projectFeedHtml\(o, c, u, \{ canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline \}\)\}/);
   assert.doesNotMatch(html.slice(html.indexOf('function renderOrderCleanDetails('), html.indexOf('function renderInstallerTechnicalWorkspace(')), /\$\{renderProjectCommandNav\(|<div class="project-command-mobile-action">/);
   assert.doesNotMatch(html.slice(html.indexOf('function renderOrderCleanDetails('), html.indexOf('function renderInstallerTechnicalWorkspace(')), />Последние события</);

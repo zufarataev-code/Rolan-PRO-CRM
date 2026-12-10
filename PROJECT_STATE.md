@@ -1,6 +1,56 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-10 — Signed website service-text consent
+
+PR #725 (`codex/website-service-sms`) adds request-scoped proof for voluntary quote/contact service texts. An HMAC-authenticated CREATE persists the exact disclosure, version, original phone, source path and original acceptance time in the lead transaction. Duplicate CREATE and subsequent edits cannot grant or transfer permission. Existing customer-wide consent stays independent. The office can see the accepted number and date in Leads.
+
+The program uses the configured Twilio sender and existing welcome settings. The customer-care confirmation identifies Rolan Pro, message frequency, rates, STOP and HELP. A recorded inbound SMS STOP for the sender suppresses a new welcome. The reviewed sender was confirmed approved for CUSTOMER_CARE by the website release owner. Google and Meta matching exclude the service number even when ad consent is independently granted. Rollback of the app can leave the additive receipt table intact.
+
+Local verification used a disposable PostgreSQL 17 database and intercepted Twilio. Production activation follows the protected CI and deployment workflow. Align the website release to the live CRM version before enabling the new checkbox.
+
 This file is the canonical live handoff for every device, chat, agent, and contributor.
+
+## 2026-12-09 — Номера проектов больше не повторяются (Claude)
+
+- Живая CRM 9 дек: два разных проекта (Luc Maranto и Emily Kopp) получили один номер R-261209-448, у Eva Sobesky два проекта с R-261203-414. Причина: номер был «количество проектов + 1», после удалённого или слитого проекта он повторялся; одна ветка создания вообще не считала архив.
+- `projectNumberSequence()` в `private/legacy/rolanpro-crm-cloud.html` теперь берёт наибольший номер среди рабочих и архивных проектов + 1 (не меньше прежнего), и все три места создания проекта берут номер из него.
+- Тест: `src/features/legacy-crm/project-archive.test.ts` («a new project number follows the highest one in use, never repeats»).
+- Уже выданные повторные номера и пустые дубли в базе этим не меняются.
+
+## 2026-12-09 — Одна CRM: агент и «Удалить в архив» без второй копии, сервер быстрее (Claude)
+
+- Owner, 2026-12-09: «Сливай и делай дальше». PR 706 (одна карточка проекта) влит. Этот шаг ничего не удаляет из данных и не трогает мёртвые экраны /manager и /owner. Branch `claude/project-thread-t94w20`.
+- Агент Rolan PRO: маскот на экранах нового интерфейса больше не грузит вторую копию старой CRM в боковую панель. Он ведёт на свой адрес `/crm/agent`, где оболочка (`crmAgentFrame`) показывает агента той же одной рабочей CRM. При уходе в раздел агент в рамке закрывается (`embed-frame.ts`). Если агент сам открывает задачи или заказ, показывается этот экран, а не пустая страница.
+- «Удалить в архив» в списке проектов: окно архива открывается поверх карточки самого проекта в одной рабочей CRM (`/crm/projects/<id>`), а не в третьей копии CRM в боковой панели. После архивации карточка возвращает к списку.
+- Сервер: ответ движка (`runCrmEngine`) хранится 15 секунд, до 50 ответов. Ключ — хеш данных, сотрудника, вопроса и часового пояса. Изменение данных или другой сотрудник дают новый расчёт. Раньше каждый запрос заново загружал весь скрипт старой CRM (около 4 МБ).
+- Тесты: `src/features/crm-shell/one-crm.test.ts`, новый тест кэша в `engine.test.ts`, обновлены `ai-agent`, `one-project-card`, `project-tags`, e2e `crm-shell.browser.ts`. Локально прогнаны затронутые unit-тесты без полной установки зависимостей; typecheck, build и e2e — в CI на PR.
+- Дальше по плану: мёртвые экраны (только с «да» владельца), затем одна база по таблицам, ключи сервисов на сервер, один вход.
+
+## 2026-12-09 — Одна карточка проекта, без «карточки в карточке» (Claude)
+
+- Owner, 2026-12-08: «карточка в карточке — недопустимо»; «в карточке клиента нажимаю „КП“ — открывается другая карточка клиента, где снова выбор КП». Требует одну CRM. Branch `claude/project-thread-t94w20`.
+- `/crm/projects/<id>` больше не рисует свою копию проекта (кольца, линия этапов, «следующий шаг») с рабочей карточкой в боковой панели поверх. Оболочка (`shell.tsx`, `crmProjectFrame`) показывает по этому адресу саму рабочую карточку проекта в той же одной рабочей CRM, что уже запущена за кадром: открывается сразу, без второй загрузки старой CRM. Каждый этап, включая «КП», открывает своё окно прямо в карточке.
+- Над карточкой во встроенном режиме скрыты второй поиск и второй «+ Проект» (`embed-frame.ts`, только для `data-view="orderDetails"`).
+- Один проект — один адрес: проект, открытый внутри рабочей CRM (из клиента, календаря, лида), переводит адрес на `/crm/projects/<id>`; «← Проекты» в карточке возвращает к списку. Сообщение `rp-crm-navigate`, оболочка принимает только адрес внутри `/crm` (`crmNavigateTarget`).
+- «Создать проект» из лида: больше не открывает вторую старую CRM в боковой панели — конверсия идёт в той же одной рабочей CRM (раздел лидов), новый проект открывается по своему адресу.
+- Переход оболочки между разделами меняет адрес внутри рамки заменой, а не новой записью истории (`working-frame.tsx`).
+- Тесты: `src/features/crm-shell/one-project-card.test.ts`, обновлены `stage-line-opens`, `plain-project-edit`, e2e `crm-shell.browser.ts`. Локально зависимости не ставились — проверка в CI на PR. Живая CRM не проверена.
+- Дальше по задаче: обзор, где старая CRM пишет мимо PostgreSQL и что грузится при старте; план свести всё в одну CRM.
+
+## 2026-12-02 — Одинаковые названия разделов в боковом и нижнем меню (Claude)
+
+- Аудит 2026-11-17: на телефоне нижнее меню называло разделы по-своему («Обзор» вместо «Пульс бизнеса», «Продажи» вместо «Проекты»; у замерщика сбоку «Главная», снизу «Сегодня»; «Мои замеры»/«Замеры», «Мои задачи»/«Работы» для одного экрана).
+- Branch `claude/project-thread-npw261`, based on `origin/main` `64552c5` (после #617).
+- `renderAppShell()` (`private/legacy/rolanpro-crm-cloud.html`): нижнее меню больше не хранит своих названий — `mobileNavShortcuts` перечисляет разделы и берёт подпись из бокового меню той же роли. Замерщик: «Сегодня», «Замеры», «Календарь», «Мои задачи». Монтажник: «Сегодня», «Работы», «Рабочий день», «Календарь», «Мои задачи». Владелец и менеджер: «Пульс бизнеса», «Проекты», «Задачи». Дизайн, иконки и порядок не менялись.
+- Кнопка «←» в карточке проекта тоже по названию раздела: монтажник «← Работы» (было «Мои задачи» — теперь это другой раздел), замерщик «← Замеры». Так же кнопка «← Работы» в рабочем экране монтажника (`renderInstallerTechnicalWorkspace`, замечание Codex) и «📐 Замеры» на экране «Нет доступа к этому заказу» у замерщика.
+- Проверка: `nav-names.test.ts` (новый), обновлены `mobile-parity.test.ts`, `surveyor-mobile-v4.test.ts`; `npx tsc --noEmit` чисто; `npm test` 1534/1534. На живой CRM не проверено.
+
+## 2026-12-09 — Living Glass для рабочей CRM
+
+- Ветка `codex/living-glass-crm`, [черновик PR #702](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/702). Обновлены оболочка, главная, проекты, лиды и календарь. Общий стиль применяется к адресам рабочих разделов во встроенной CRM, включая КП, заказы, производство в карточке проекта, финансы, аналитику, маркетинговые настройки, AI, сообщения и уведомления. Отдельные страницы почты, команды, банка и центра управления подключены к той же теме. Праздничная версия логотипа следует календарю Калифорнии.
+- На изолированной базе прошли 1 797 тестов, TypeScript, production build и 25 HTTP E2E. Проверены авторизованные страницы на 390, 834 и 1440 px. По скриншотам уточнены сетка воронки для iPad и прозрачность canvas вложенных разделов. Ветка в `main` не влита и на рабочий сервер не выкладывалась.
+- Утверждённые изображения из исходного чата отсутствуют. Для проверки ветки используется существующая фотография `public/landing/hero-window-film.jpg`. После получения оригиналов нужно сверить компоновку и фон, затем повторить проверку после штатного деплоя из `main` с авторизованной сессией.
+- Для следующей задачи воспроизведён сбой открытия сообщений при переполненном локальном хранилище в изолированном тесте. Требуется подтвердить причину на рабочей CRM. Изменения авторизации и исправление сбоя в этот PR не входят.
 
 
 

@@ -1,0 +1,784 @@
+/**
+ * Signed-in screens still rendered by the working CRM, including those inside
+ * /crm. The authenticated workspace is the boundary for this theme.
+ */
+const THEME = 'html:not([data-rp-classic-entry]):is([data-rp-embed="1"], :not([data-rp-style="classic"]))';
+const ROLE_SHELL = "#app > .app-shell:is(.role-owner, .role-manager, .role-measurer, .role-installer)";
+const WORKSPACE = `body:has(> ${ROLE_SHELL})`;
+const OFFICE = `${THEME} ${WORKSPACE}`;
+const EMBEDDED = `${THEME}[data-rp-embed="1"] ${WORKSPACE}`;
+const SHELL = `${OFFICE} .app-shell`;
+const OFFICE_LAYOUT = `${SHELL}:is(.role-owner, .role-manager)`;
+const FIELD_SHELL = `${SHELL}:is(.role-measurer, .role-installer)`;
+const EMERALD = `${THEME}[data-rp-crm-theme="emerald"]`;
+const UI = `${OFFICE} :is(.app-content, .modal-content, .ai-agent-panel, .kanban-fullscreen)`;
+const NON_DOCUMENT = ":not(.pdf-document, .pdf-document *, .gm-style, .gm-style *)";
+const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea)';
+
+export const LIVING_GLASS_CSS = `
+@font-face {
+  font-family: Inter;
+  src: url("/fonts/brand/InterVariable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+${OFFICE} {
+  --lg-ground: #edf6f6;
+  --lg-text: #153339;
+  --lg-muted: #405f65;
+  --lg-accent: #14675d;
+  --lg-info-text: #205c8d;
+  --lg-success-text: #20664c;
+  --lg-warning-text: #805012;
+  --lg-danger-text: #9a282d;
+  --lg-input: #e2f6f3;
+  --lg-elevated: #e1f0ee;
+  --lg-line: rgba(38, 98, 104, .27);
+  --lg-divider: rgba(38, 98, 104, .16);
+  --lg-reflection: linear-gradient(152deg, rgba(255, 255, 255, .44), transparent 52%);
+  --lg-panel: var(--lg-reflection), rgba(207, 242, 239, .91);
+  --lg-chrome: var(--lg-reflection), rgba(220, 247, 244, .95);
+  --lg-shadow: 0 14px 34px rgba(16, 66, 80, .12), inset 0 1px rgba(255, 255, 255, .8);
+  --lg-action: linear-gradient(160deg, #19796d, #115a51);
+  --lg-action-text: #fff;
+  --lg-logo: url("/brand/rolan-pro-logo-dark.svg");
+  --lg-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --lg-canvas: linear-gradient(180deg, rgb(223 247 245 / .28), rgb(219 245 242 / .45)),
+    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+  --text: var(--lg-text);
+  --text-muted: var(--lg-muted);
+  --bg: var(--lg-ground);
+  --surface: var(--lg-elevated);
+  --border: var(--lg-line);
+  --rp-line: var(--lg-line);
+  --rp-input: var(--lg-input);
+  --rp-hero: var(--lg-panel);
+  --rp-card-shadow: var(--lg-shadow);
+  --brand-light: rgba(32, 133, 117, .14);
+  --rpx-display: var(--lg-font);
+  --rpx-sunk: rgba(32, 133, 117, .08);
+  font-family: var(--lg-font);
+  color: var(--text);
+  background: var(--lg-canvas) var(--lg-ground);
+  background-attachment: fixed;
+  color-scheme: only light;
+}
+
+${EMERALD} ${WORKSPACE} {
+  --lg-ground: #0d2821;
+  --lg-text: #effbf5;
+  --lg-muted: #bad8ce;
+  --lg-accent: #a0ecd0;
+  --lg-info-text: #acd9ff;
+  --lg-success-text: #9ff0c6;
+  --lg-warning-text: #ffdc9f;
+  --lg-danger-text: #ffb3b8;
+  --lg-input: #1c4236;
+  --lg-elevated: #204d40;
+  --lg-line: rgb(179 235 215 / .38);
+  --lg-divider: rgb(179 235 215 / .22);
+  --lg-reflection: linear-gradient(152deg, rgb(199 255 232 / .09), transparent 52%);
+  --lg-panel: var(--lg-reflection), rgb(23 65 52 / .92);
+  --lg-chrome: var(--lg-reflection), rgb(18 54 43 / .96);
+  --lg-shadow: 0 14px 34px rgb(0 20 12 / .28), inset 0 1px 0 rgb(229 255 242 / .15);
+  --lg-action: linear-gradient(145deg, #c1fadf, #81d7b7);
+  --lg-action-text: #122e24;
+  --lg-logo: url("/brand/rolanpro-logo-on-dark.svg");
+  --lg-canvas: linear-gradient(180deg, rgb(14 49 41 / .54), rgb(12 39 31 / .73)),
+    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+  --rpx-sunk: rgb(160 236 208 / .12);
+  --brand-light: rgb(160 236 208 / .14);
+  color-scheme: dark;
+}
+
+${EMBEDDED},
+${SHELL} :is(.app-main, .app-content),
+${SHELL} { background: transparent; }
+
+/* Match the iframe canvas to its parent; a different color-scheme paints it opaque. */
+${THEME}[data-rp-embed="1"]:has(> body > ${ROLE_SHELL}) {
+  background: transparent;
+  color-scheme: only light;
+}
+
+${EMERALD}[data-rp-embed="1"]:has(> body > ${ROLE_SHELL}) { color-scheme: dark; }
+
+${SHELL} {
+  --radius: 16px;
+  --radius-sm: 10px;
+  --radius-lg: 18px;
+  --rp-gradient: var(--lg-action);
+  --rp-line: var(--lg-line);
+  --rp-input: var(--lg-input);
+}
+
+${OFFICE} :is(h1, h2, h3, h4, .money, .mono, .font-mono, .pulse-total, .pulse-metric > strong)${NON_DOCUMENT} {
+  font-family: var(--lg-font);
+}
+
+${OFFICE} :is(.money, .mono, .font-mono, .kpi-value, .orders-kpi-value, .pulse-total, .pulse-metric > strong)${NON_DOCUMENT} {
+  font-variant-numeric: tabular-nums;
+}
+
+${OFFICE_LAYOUT} .app-content {
+  padding-inline: clamp(12px, 2.4vw, 34px);
+  padding-top: clamp(14px, 2.4vw, 28px);
+}
+
+${EMBEDDED} .app-content { padding-bottom: clamp(16px, 2.4vw, 32px); }
+${EMBEDDED} .project-command-mobile-action { bottom: 0; }
+
+${SHELL} :is(.app-topbar, .app-sidebar, .pulse-mobile-header, .mobile-primary-nav) {
+  background: var(--lg-chrome);
+  border-color: var(--lg-line);
+  backdrop-filter: blur(18px) saturate(125%);
+  box-shadow: var(--lg-shadow);
+  color: var(--text);
+}
+
+${SHELL} .pulse-mobile-header { background: var(--lg-chrome) !important; }
+${SHELL} :is(.brand-logo-sidebar, .pulse-logo) { content: var(--lg-logo); }
+${SHELL} .mobile-primary-nav button.active,
+${SHELL} .app-sidebar .nav-item.active {
+  background: rgba(32, 133, 117, .14);
+  color: var(--lg-accent);
+  box-shadow: inset 3px 0 var(--lg-accent);
+}
+${SHELL} .mobile-primary-nav button.active { box-shadow: inset 0 2px var(--lg-accent); }
+${SHELL} .app-sidebar .nav-item.active .nav-icon { color: currentColor; }
+
+${SHELL} :is(.sidebar-user, .topbar-user-pill, .topbar-icon-btn, .sidebar-toggle-btn) {
+  background: var(--rpx-sunk);
+  border-color: var(--lg-line);
+  color: var(--text);
+}
+
+${SHELL} .topbar-title h1 {
+  color: var(--text);
+  font: 650 clamp(1.05rem, 2.3vw, 1.45rem)/1.2 var(--lg-font);
+  letter-spacing: -.025em;
+}
+
+${EMBEDDED} .app-topbar {
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 1fr) auto;
+}
+
+${EMBEDDED} .topbar-actions > select {
+  min-inline-size: 3.5rem;
+}
+
+@media (max-width: 1180px) {
+  ${EMBEDDED} .app-topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  ${EMBEDDED} .topbar-title h1 {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+${SHELL} .mobile-fab {
+  background: var(--lg-action);
+  color: var(--lg-action-text);
+  box-shadow: 0 8px 26px rgba(16, 66, 80, .23);
+}
+
+/* Mobile staff already have their own navigation and geometry; recolor only. */
+${FIELD_SHELL} :is(.field-task-card, .field-metric-strip, .field-calendar-toggle,
+  .field-task-compose, .field-task-row, .field-day-hero, .field-day-next) {
+  background: var(--lg-panel);
+  border-color: var(--lg-line);
+  color: var(--text);
+  box-shadow: var(--lg-shadow);
+}
+${FIELD_SHELL} :is(.field-day-hero, .field-day-next) :is(p, span, small) { color: var(--text-muted); }
+${FIELD_SHELL} :is(.field-day-time, .field-task-kicker, .field-section-head button, .topbar-eyebrow) { color: var(--lg-accent); }
+${FIELD_SHELL} :is(.field-task-card h3, .field-metric-strip strong, .field-task-compose > summary) { color: var(--text); }
+${FIELD_SHELL} :is(.field-task-card .field-task-meta, .field-metric-strip small, .mobile-primary-nav button) { color: var(--text-muted); }
+${FIELD_SHELL} .mobile-primary-nav button.active {
+  background: var(--rpx-sunk);
+  color: var(--lg-accent);
+}
+${FIELD_SHELL} :is(.field-task-actions, .field-task-actions > *, .field-metric-strip > div) {
+  background: var(--lg-input);
+  border-color: var(--lg-divider);
+  color: var(--text);
+}
+${FIELD_SHELL} :is(.field-task-actions .field-primary-action, .field-day-next button, .field-calendar-toggle button.active) {
+  background: var(--lg-action);
+  color: var(--lg-action-text);
+}
+${FIELD_SHELL} .field-calendar-toggle button:not(.active) { color: var(--text-muted); }
+
+${SHELL} .rp-crm-theme-toggle {
+  min-height: 36px;
+  border: 1px solid var(--lg-line);
+  border-radius: .625rem;
+  background: var(--rpx-sunk);
+  opacity: 1;
+  color: var(--text);
+}
+${SHELL} .rp-crm-theme-toggle:hover { border-color: var(--lg-accent); }
+
+/* Panels shared by registries, command views and the agent. */
+${UI} :is(
+  .card, .pw-panel, .pw-funnel, .orders-command-panel, .orders-kpi-card,
+  .kanban-column, .kanban-fullscreen-bar, .calendar-toolbar, .calendar-month-workspace,
+  .dispatch-workspace, .pulse-revenue, .pulse-metric, .project-command-hero,
+  .project-command-card, .project-command-mobile-action, .erp-intake-card
+)${NON_DOCUMENT} {
+  background: var(--lg-panel);
+  border-color: var(--lg-line);
+  box-shadow: var(--lg-shadow);
+}
+
+${UI} :is(.orders-command-panel, .pulse-revenue, .project-command-hero) {
+  backdrop-filter: blur(10px) saturate(115%);
+}
+
+${UI} :is(
+  .kanban-card, .kanban-col-head, .kanban-drag-handle, .kanban-icon-btn,
+  .project-command-fact, .project-command-status,
+  .dispatch-day-head, .dispatch-week-head, .calendar-mode-switch, .calendar-nav-button,
+  .calendar-event-card, .calendar-sticky-head th, .order-workspace-modal-head, .rp-cashier-foot,
+  .erp-intake-footer, .order-client-panel
+)${NON_DOCUMENT} {
+  background: var(--lg-input);
+  border-color: var(--lg-line);
+  color: var(--text);
+}
+
+${UI} .project-command-contact {
+  min-width: 0;
+  max-width: 100%;
+  background: var(--lg-input);
+  border-color: var(--lg-line);
+  color: var(--text);
+}
+
+${UI} a.project-command-contact[href^="mailto:"] {
+  display: inline-block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+${UI} .project-command-contact.wa {
+  color: var(--lg-accent);
+}
+
+${UI} .project-command-contact:is(.edit, .muted) {
+  color: var(--lg-muted);
+}
+
+${UI} :is(.card, .kanban-card, .pulse-metric, .orders-kpi-card) {
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+${UI} :is(button.card, .kanban-card, .pulse-metric):hover {
+  border-color: rgba(32, 133, 117, .45);
+  box-shadow: var(--lg-shadow);
+}
+
+${OFFICE} :is(.kanban-fullscreen, .ai-agent-panel, .modal-content) {
+  background: var(--lg-chrome);
+  border-color: var(--lg-line);
+  color: var(--text);
+  box-shadow: var(--lg-shadow);
+}
+
+${OFFICE} .ai-agent-panel { border-color: var(--lg-line) !important; }
+${OFFICE} .ai-agent-header {
+  background: var(--lg-chrome) !important;
+  color: var(--lg-text) !important;
+}
+${OFFICE} .ai-agent-header .ai-agent-close { color: inherit; }
+${OFFICE} .ai-agent-panel .space-y-3 > section[style] {
+  background: var(--lg-panel) !important;
+  border-inline-start-width: 3px;
+}
+${EMBEDDED} .ai-agent-panel { box-shadow: none; }
+${OFFICE} .modal-backdrop { background: rgba(4, 16, 12, .66); }
+${OFFICE} .modal-content .pdf-document {
+  color-scheme: light;
+  color: #16212f;
+  background: white;
+}
+
+${OFFICE} :is(#rolanpro-calculator-panel, #rolanpro-calculator-bar) {
+  background: var(--lg-chrome);
+  border-color: var(--lg-line);
+  color: var(--lg-text);
+  font-family: var(--lg-font);
+}
+
+${OFFICE} #rolanpro-calculator-close {
+  background: var(--lg-input);
+  border-color: var(--lg-line);
+  border-radius: 10px;
+  color: var(--lg-text);
+}
+
+${OFFICE} #rolanpro-calculator-frame {
+  background: var(--lg-ground);
+}
+
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) ${FORM_FIELD}${NON_DOCUMENT},
+${SHELL} .topbar-search input {
+  min-width: 0;
+  background-color: var(--lg-input);
+  color: var(--lg-text);
+  border-color: var(--lg-line);
+  border-radius: 10px !important;
+  box-shadow: none;
+}
+
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) ${FORM_FIELD}::placeholder {
+  color: var(--lg-muted);
+  opacity: .8;
+}
+
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) :focus-visible {
+  outline: 2px solid var(--lg-accent);
+  outline-offset: 3px;
+}
+
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) ${FORM_FIELD}:focus {
+  border-color: var(--lg-accent);
+  box-shadow: 0 0 0 2px rgba(32, 133, 117, .25);
+}
+
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) :is(.btn-primary, .pulse-report-link),
+${SHELL} :is(.pulse-period, .orders-view-toggle, .orders-period-toggle, .calendar-mode-switch) button.active {
+  background: var(--lg-action) !important;
+  color: var(--lg-action-text) !important;
+  box-shadow: inset 0 1px rgba(255,255,255,.4), 0 6px 18px rgba(4, 24, 17, .19);
+}
+
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost {
+  background: var(--rpx-sunk);
+  border-color: var(--lg-line);
+  color: var(--text);
+}
+
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost:hover {
+  background: rgba(32, 133, 117, .16);
+  border-color: rgba(32, 133, 117, .42);
+}
+
+${SHELL} :is(.pulse-period, .orders-view-toggle, .orders-period-toggle, .calendar-mode-switch) button:not(.active) {
+  color: var(--text-muted);
+}
+
+${UI} :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-gray-50, .bg-gray-100)${NON_DOCUMENT} {
+  background-color: var(--lg-input);
+}
+
+${UI} :is(.border, .border-b, .border-t, .border-slate-100, .border-slate-200, .border-gray-100, .border-gray-200)${NON_DOCUMENT} {
+  border-color: var(--lg-divider);
+}
+
+${UI} :is(.hover\\:bg-slate-50, .hover\\:bg-gray-50, .hover\\:bg-blue-50):hover${NON_DOCUMENT} {
+  background-color: rgba(32, 133, 117, .11);
+}
+
+${UI} :is(.text-slate-950, .text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800)${NON_DOCUMENT} {
+  color: var(--text);
+}
+
+${UI} :is(.text-slate-700, .text-slate-600, .text-slate-500, .text-slate-400,
+  .text-gray-700, .text-gray-600, .text-gray-500, .text-gray-400)${NON_DOCUMENT} {
+  color: var(--text-muted);
+}
+
+/* Preserve semantic fills. Neutral descendants inside tinted boxes stay dark. */
+${UI} :is(
+  .bg-amber-50, .bg-amber-100, .bg-blue-50, .bg-blue-100, .bg-cyan-50, .bg-emerald-50,
+  .bg-emerald-100, .bg-green-50, .bg-green-100, .bg-indigo-50, .bg-orange-50, .bg-purple-50,
+  .bg-red-50, .bg-red-100, .bg-sky-50, .bg-violet-50, .bg-yellow-50
+)${NON_DOCUMENT} {
+  --text: #152b24;
+  --text-muted: #425a52;
+  --lg-info-text: #1d4e7e;
+  --lg-success-text: #166343;
+  --lg-warning-text: #805012;
+  --lg-danger-text: #9a282d;
+  background: var(--lg-tint);
+}
+
+${UI} :is(.bg-amber-50, .bg-amber-100, .bg-orange-50, .bg-yellow-50) { --lg-tint: #fffbeb; }
+${UI} :is(.bg-blue-50, .bg-blue-100, .bg-sky-50, .bg-cyan-50, .bg-indigo-50) { --lg-tint: #eff6ff; }
+${UI} :is(.bg-emerald-50, .bg-emerald-100, .bg-green-50, .bg-green-100) { --lg-tint: #d1fae5; }
+${UI} :is(.bg-purple-50, .bg-violet-50) { --lg-tint: #f5f3ff; }
+${UI} :is(.bg-red-50, .bg-red-100) { --lg-tint: #fef2f2; }
+
+${UI} :is(.text-blue-600, .text-blue-700, .text-sky-600, .text-sky-700)${NON_DOCUMENT} { color: var(--lg-info-text); }
+${UI} :is(.text-emerald-600, .text-emerald-700, .text-green-600, .text-green-700)${NON_DOCUMENT} { color: var(--lg-success-text); }
+${UI} :is(.text-amber-600, .text-amber-700, .text-orange-600, .text-orange-700)${NON_DOCUMENT} { color: var(--lg-warning-text); }
+${UI} :is(.text-red-600, .text-red-700, .text-rose-600, .text-rose-700)${NON_DOCUMENT} { color: var(--lg-danger-text); }
+
+${UI} table${NON_DOCUMENT} {
+  border-color: var(--lg-line);
+  font-variant-numeric: tabular-nums;
+}
+${UI} th${NON_DOCUMENT} { color: var(--text-muted); font-weight: 650; }
+${UI} :is(th, td)${NON_DOCUMENT} { border-color: var(--lg-divider); }
+${UI} :is(.table-row, tr[onclick]):hover${NON_DOCUMENT} { background: rgba(32, 133, 117, .1); }
+${UI} :is(.empty-state, .orders-command-subtitle, .orders-kpi-label, .orders-filter-field label, .orders-summary-line,
+  .pulse-scope, .pulse-footnote, .pulse-empty, .pulse-bar-col small, .pulse-metric-copy small,
+  .project-command-meta, .project-command-fact span, .project-command-card-sub, .project-command-visit-main span) {
+  color: var(--text-muted);
+}
+${UI} :is(.orders-command-title, .orders-kpi-value, .project-command-title, .project-command-fact strong,
+  .project-command-card-title, .project-command-status b, .pw-today-head h2, .pulse-heading h2) {
+  color: var(--text);
+}
+${UI} :is(.pw-today-kicker, .pulse-total, .calendar-nav-button, .project-command-kicker) { color: var(--lg-accent); }
+
+${UI} :is(.dispatch-calendar-pane, .dispatch-map-pane, .dispatch-time-grid, .dispatch-day-grid, .calendar-month-cell) {
+  background-color: var(--lg-input);
+  color: var(--text);
+}
+${UI} .calendar-month-cell.outside { color: var(--text-muted); }
+${UI} .dispatch-day-column {
+  background-image: repeating-linear-gradient(to bottom, transparent 0 calc(var(--dispatch-hour-height) - 1px),
+    var(--lg-divider) calc(var(--dispatch-hour-height) - 1px) var(--dispatch-hour-height));
+}
+${UI} :is(.calendar-event-title, .calendar-event-time) { color: var(--text); }
+${UI} :is(.calendar-event-meta, .calendar-legend, .dispatch-hour-label) { color: var(--text-muted); }
+${UI} :is(.calendar-nav-button, .calendar-month-cell):hover { background: rgba(32, 133, 117, .12); }
+${UI} :is(.calendar-month-cell.today, .dispatch-week-head .today) {
+  background: rgba(32, 133, 117, .15);
+  color: var(--lg-accent);
+}
+${UI} :is(.dispatch-day-column.today, .calendar-month-cell, .dispatch-day-column) { border-color: var(--lg-divider); }
+${UI} .pulse-chart i { background: var(--lg-action); }
+
+${SHELL} .pulse-layout { gap: clamp(12px, 2vw, 26px); }
+${SHELL} .pulse-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px;
+}
+${SHELL} .pulse-metric {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  min-height: 100%;
+  padding: clamp(10px, 1.5vw, 16px);
+  border: 1px solid var(--lg-line);
+}
+${SHELL} .pulse-metric-icon { width: 36px; height: 36px; border-radius: 10px; }
+${SHELL} .pulse-metric-copy { grid-column: 1 / -1; grid-row: 2; }
+${SHELL} .pulse-metric > strong { justify-self: end; }
+${SHELL} .pulse-metric .pulse-arrow { grid-column: 2; grid-row: 3; justify-self: end; line-height: 1; }
+${SHELL} .pulse-report-link { grid-column: 1 / -1; margin-top: 0; }
+${SHELL} .pulse-operations,
+${SHELL} .pulse-bar-track { border-color: var(--lg-line); }
+
+@media (max-width: 760px) {
+  ${UI} .card:has(> .overflow-x-auto > table) { padding-inline: 12px; }
+  ${SHELL} .pulse-revenue { border: 1px solid var(--lg-line); padding: 14px; }
+  ${UI} .finance-primary-kpi { padding: 12px; }
+  ${UI} .grid:has(> .finance-primary-kpi) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  ${UI} .finance-primary-kpi .kpi-value { font-size: clamp(1rem, 4.4vw, 1.55rem); }
+}
+
+/* Approved customer-card palette. Scope to existing data/field hooks, so this
+   changes appearance only and does not put a second card or action path in CRM. */
+${UI} .card:has(> div > [data-client-projects]),
+${UI}.workspace-modal:has(#client-contact-phone, .client-passport) {
+  --client-card-banner: #064e53;
+  --client-card-white: #f4ffff;
+  --client-card-surface: #edf7f7;
+  --client-card-tile: #e2f1f1;
+  --client-card-rule: #a8c7c8;
+  --client-card-text: #103c42;
+  --client-card-muted: #405e63;
+  --client-card-action: #14675d;
+  min-width: 0;
+  background: var(--client-card-surface);
+  border-color: var(--client-card-rule);
+  color: var(--client-card-text);
+}
+${EMERALD} ${WORKSPACE} :is(.card:has(> div > [data-client-projects]), .workspace-modal:has(#client-contact-phone, .client-passport)) {
+  --client-card-banner: #07504b;
+  --client-card-surface: #112f2a;
+  --client-card-tile: #1b4239;
+  --client-card-rule: #43766f;
+  --client-card-text: #f0fbf5;
+  --client-card-muted: #b8d8cd;
+  --client-card-action: #aaeace;
+}
+
+${UI} .grid:has(> .card > div > [data-client-projects]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+${UI} .card:has(> div > [data-client-projects]) {
+  padding: 0;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+${UI} .card:has(> div > [data-client-projects]) > div { padding-inline: 14px; }
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child,
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 15px 14px 12px;
+  color: var(--client-card-white);
+  background: var(--client-card-banner);
+  border-radius: 11px 11px 0 0;
+}
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child > div { min-width: 0; }
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child > .tag {
+  flex: none;
+  border: 1px solid #8fc9c4;
+  border-radius: 3px;
+  color: var(--client-card-white);
+  background: transparent;
+}
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child .font-semibold,
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child h3 {
+  color: var(--client-card-white);
+  font-size: clamp(1.1rem, 2vw, 1.42rem);
+  line-height: 1.22;
+  letter-spacing: -.025em;
+}
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child :is(a, .text-gray-600, .text-gray-700, .text-blue-700),
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child :is(p, .text-blue-600) {
+  color: #dcf4ef !important;
+}
+${UI} .card:has(> div > [data-client-projects]) > div:has(> [data-client-projects]) {
+  border-color: var(--client-card-rule);
+}
+${UI} .card:has(> div > [data-client-projects]) > div > .grid {
+  /* The older phone stylesheet forces one column and wide spacing. */
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 1px !important;
+  overflow: hidden;
+  border: 1px solid var(--client-card-rule);
+  border-radius: 6px;
+  background: var(--client-card-rule);
+}
+${UI} .card:has(> div > [data-client-projects]) > div > .grid > div {
+  padding: 7px 9px;
+  background: var(--client-card-tile);
+}
+${UI} [data-client-projects] .client-project-row {
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  min-height: 44px;
+  border-color: var(--client-card-rule);
+  border-radius: 6px;
+  color: var(--client-card-text);
+  background: var(--client-card-tile);
+  overflow-wrap: anywhere;
+}
+${UI} [data-client-projects] .client-project-row:hover { border-color: var(--client-card-action); }
+${UI} .card:has(> div > [data-client-projects]) > .flex:has(> .btn-ghost) > :is(.btn-ghost, a) {
+  min-height: 44px;
+  white-space: normal;
+}
+${UI} .card:has(> div > [data-client-projects]) > div:last-child { padding-bottom: 12px; }
+${UI} .card:has(> div > [data-client-projects]) > .border-t:last-child {
+  border-color: var(--client-card-rule);
+  background: var(--client-card-tile);
+  border-radius: 0 0 11px 11px;
+}
+${UI} .card:has(> div > [data-client-projects]) > .border-t:last-child > .flex {
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  padding-block: 5px;
+}
+${UI} .card:has(> div > [data-client-projects]) > .border-t:last-child > .flex + .flex {
+  border-top: 1px solid var(--client-card-rule);
+}
+${UI} .card:has(> div > [data-client-projects]) > .border-t:last-child .truncate {
+  overflow: visible;
+  white-space: normal;
+}
+/* The project title also opens the existing read-only client/contact panel. */
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head {
+  background: var(--client-card-banner);
+  color: var(--client-card-white);
+}
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head :is(h3, .order-workspace-modal-kicker, .order-workspace-close) {
+  color: var(--client-card-white);
+}
+${UI}.order-workspace-modal:has(.client-passport) .client-passport-detail {
+  min-width: 0;
+  border-color: var(--client-card-rule);
+  background: var(--client-card-tile);
+  color: var(--client-card-text);
+  overflow-wrap: anywhere;
+}
+${UI}.order-workspace-modal:has(.client-passport) .client-passport-meta {
+  color: var(--client-card-muted);
+  overflow-wrap: anywhere;
+}
+${UI}.workspace-modal:has(#client-contact-phone) { padding: 0; }
+${UI}.workspace-modal:has(#client-contact-phone) > :not(:first-child) { padding-inline: 14px; }
+${UI}.workspace-modal:has(#client-contact-phone) > .grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px 12px;
+  margin-block-start: 13px;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .grid > :first-child:has(select) {
+  grid-column: 1 / -1;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .grid > div { min-width: 0; }
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:last-child { padding-bottom: 14px; }
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost {
+  min-height: 40px;
+  border-color: #b5d8d3;
+  color: var(--client-card-white);
+  background: transparent;
+}
+@media (max-width: 480px) {
+  ${UI}.workspace-modal:has(#client-contact-phone) > .grid { grid-template-columns: minmax(0, 1fr); }
+  ${UI} .card:has(> div > [data-client-projects]) > .flex:has(> .btn-ghost) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+  ${UI} .card:has(> div > [data-client-projects]) > .flex:has(> .btn-ghost) > * { min-width: 0; }
+}
+
+/* Client card only: original clear ocean, and distinct colours for real channels. */
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head,
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child {
+  min-height: 110px;
+  background: linear-gradient(90deg,#062d35fa 0%,#082e35ec 31%,#0a3439aa 48%,transparent 82%),
+    url("/brand/crm-client/ocean.webp") center 51% / cover no-repeat var(--client-card-banner);
+}
+${EMERALD} ${WORKSPACE} :is(
+  .app-content .card:has(> div > [data-client-projects]) > .flex:first-child,
+  .order-workspace-modal:has(.client-passport) .order-workspace-modal-head,
+  .workspace-modal:has(#client-contact-phone) > .flex:first-child
+) {
+  background: linear-gradient(90deg,#061d29fc 0%,#082734ec 31%,#0b3043b2 48%,transparent 82%),
+    url("/brand/crm-client/ocean.webp") center 51% / cover no-repeat var(--client-card-banner);
+}
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child > div,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-heading,
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child > div {
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: rgb(5 38 44 / .78);
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-close {
+  background: #0b3844;
+}
+${UI} .card:has(> div > [data-client-projects]) { border-block-start: 3px solid #0aac7c; }
+${UI} .card:has(> div > [data-client-projects]) [data-client-projects] .client-project-row {
+  border-inline-start: 3px solid var(--client-card-action);
+}
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link {
+  --cc-channel: var(--client-card-action);
+}
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.phone { --cc-channel:#00764d; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.sms { --cc-channel:#174bc1; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.email { --cc-channel:#6c36b2; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.telegram { --cc-channel:#00658d; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.instagram { --cc-channel:#a6266d; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.whatsapp { --cc-channel:#008452; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.facebook { --cc-channel:#0866ff; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link.phone { --cc-channel:#74eeb4; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) :is(.client-channel-link.sms,.client-channel-link.facebook) { --cc-channel:#93bfff; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link.email { --cc-channel:#d6baff; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link.telegram { --cc-channel:#76d5ff; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link.instagram { --cc-channel:#ffacd2; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link.whatsapp { --cc-channel:#65eea5; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link i {
+  color: var(--cc-channel);
+}
+${UI}.order-workspace-modal:has(.client-passport) :is(.client-channel-link.whatsapp,.client-channel-link.facebook) i {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  background-color: var(--cc-channel);
+  mask: var(--cc-brand) center / contain no-repeat;
+}
+${UI}.order-workspace-modal:has(.client-passport) :is(.client-channel-link.whatsapp,.client-channel-link.facebook) i::before { content: none; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.whatsapp { --cc-brand:url("/brand/crm-client/whatsapp.svg"); }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.facebook { --cc-brand:url("/brand/crm-client/facebook.svg"); }
+
+${UI} .card:has(> div > [data-client-projects]) :is(.cc-call,.cc-whatsapp) { color: #007a50; }
+${UI} .card:has(> div > [data-client-projects]) :is(.cc-sms,.cc-pin) { color: #2358cf; }
+${UI} .card:has(> div > [data-client-projects]) :is(.cc-edit,.cc-portal) { color: #6c36b2; }
+${UI} .card:has(> div > [data-client-projects]) .cc-gift { color: #925400; }
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child .cc-call { color:#87f1b7; }
+${EMERALD} ${WORKSPACE} .card:has(> div > [data-client-projects]) :is(.cc-call,.cc-whatsapp) { color:#73ebb2; }
+${EMERALD} ${WORKSPACE} .card:has(> div > [data-client-projects]) :is(.cc-sms,.cc-pin) { color:#96c4ff; }
+${EMERALD} ${WORKSPACE} .card:has(> div > [data-client-projects]) :is(.cc-edit,.cc-portal) { color:#dbbdff; }
+${UI} .card:has(> div > [data-client-projects]) .cc-whatsapp {
+  display:inline-block;
+  width:1em;
+  height:1em;
+  vertical-align:-.1em;
+  background:currentColor;
+  mask:url("/brand/crm-client/whatsapp.svg") center / contain no-repeat;
+}
+${UI} .card:has(> div > [data-client-projects]) .cc-whatsapp::before { content:none; }
+
+@media (prefers-reduced-motion: reduce) {
+  ${OFFICE} :is(.app-shell, .modal-backdrop, .ai-agent-panel),
+  ${OFFICE} :is(.app-shell, .modal-backdrop, .ai-agent-panel) * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+/* Authenticated chrome only; leave estimate documents and the classic fallback unchanged. */
+${OFFICE} {
+  --coast-panel: #fff;
+  --coast-rule: #079e7e;
+  --coast-blue: #245dce;
+  --coast-amber: #a05213;
+  --coast-shade: linear-gradient(90deg,#063039fc 0%,#063039e8 50%,transparent 96%);
+  background: #eff5f6;
+}
+${EMERALD} ${WORKSPACE} {
+  --coast-panel: #142d37;
+  --coast-rule: #55dfaf;
+  --coast-blue: #8fb6ff;
+  --coast-amber: #ffd086;
+  --coast-shade: linear-gradient(90deg,#081e2afc 0%,#081e2aec 50%,transparent 96%);
+  background: #0a1824;
+}
+${EMBEDDED}, ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} { background: transparent; }
+${UI} .orders-command-head,
+${FIELD_SHELL} .field-day-hero {
+  background: var(--coast-shade),url("/brand/crm-client/ocean.webp") center 49% / cover #083540;
+  border-block-start-color: #68d9b9;
+}
+${UI} .orders-command-head :is(h1,h2,h3,p,small,.orders-command-subtitle,.orders-command-title),
+${FIELD_SHELL} .field-day-hero > :is(h2,p,.field-day-overline) {
+  color: #effcf9;
+}
+${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip) {
+  background: var(--coast-panel);
+  border-block-start: 2px solid var(--coast-rule);
+}
+${FIELD_SHELL} .app-content .field-task-kicker { color: var(--coast-blue); }
+${FIELD_SHELL} .app-content .field-task-meta { border-inline-start: 2px solid var(--coast-blue); padding-inline-start: 8px; }
+${FIELD_SHELL} .app-content .field-section-head button { color: var(--coast-amber); }
+
+`;
+
+export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;

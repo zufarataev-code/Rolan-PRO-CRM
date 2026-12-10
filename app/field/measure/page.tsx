@@ -12,6 +12,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatVisit, useFieldData } from "@/features/field-measure/use-field-data";
+import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 import type { FieldMeasureProject } from "@/features/field-measure/view";
 
 export default function FieldMeasureListPage() {
@@ -25,14 +26,17 @@ export default function FieldMeasureListPage() {
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 p-4 pb-16">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
+      <header className="rp-coastal-page-header flex flex-wrap items-center justify-between gap-3">
+        <div className="rp-coastal-page-header-copy flex min-w-0 flex-col gap-0.5">
           <h1 className="text-xl font-semibold">Замеры</h1>
-          <p className="text-muted-foreground text-sm">Проекты, где нужен или уже сделан замер</p>
+          <p className="rp-coastal-subtitle text-sm">Проекты, где нужен или уже сделан замер</p>
         </div>
-        <Button variant="outline" size="icon" aria-label="Обновить" disabled={loading} onClick={() => void reload()}>
-          {loading ? <Spinner /> : <RefreshCwIcon />}
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          <CrmThemeToggle />
+          <Button variant="outline" size="icon" aria-label="Обновить" disabled={loading} onClick={() => void reload()}>
+            {loading ? <Spinner /> : <RefreshCwIcon />}
+          </Button>
+        </div>
       </header>
 
       {hasOthers && (

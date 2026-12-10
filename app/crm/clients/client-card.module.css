@@ -1,0 +1,146 @@
+/* Colour and hierarchy from the approved client-card reference, not a new view. */
+.card {
+  --cc-deep: #064e53;
+  --cc-banner-ink: #f4ffff;
+  --cc-divider: #a8c7c8;
+  --cc-surface: #edf7f7;
+  --cc-tile: #e2f1f1;
+  --cc-ink: #103c42;
+  --cc-muted: #405e63;
+  --cc-focus: #14675d;
+  min-width: 0;
+  border: 1px solid var(--cc-divider);
+  border-radius: 12px;
+  color: var(--cc-ink);
+  background: var(--cc-surface);
+  box-shadow: 0 5px 15px rgb(7 42 44 / 9%);
+}
+
+:global(html[data-rp-crm-theme="emerald"]) .card {
+  --cc-deep: #07504b;
+  --cc-divider: #43766f;
+  --cc-surface: #112f2a;
+  --cc-tile: #1b4239;
+  --cc-ink: #f0fbf5;
+  --cc-muted: #b8d8cd;
+  --cc-focus: #aaeace;
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 15px 15px 14px;
+  border-radius: 11px 11px 0 0;
+  color: var(--cc-banner-ink);
+  background: var(--cc-deep);
+}
+
+/* The general-purpose badge colors assume a pale card, not the teal hero. */
+.banner > div:last-child > span {
+  border: 1px solid #8fc9c4;
+  border-radius: 3px;
+  color: var(--cc-banner-ink);
+  background: transparent;
+}
+.banner > div:last-child > :global(.text-success) {
+  border-color: #b6e4d4;
+  color: #173c37;
+  background: #cdeae1;
+}
+
+.name {
+  display: block;
+  font-size: clamp(1.1rem, 2vw, 1.4rem);
+  font-weight: 730;
+  line-height: 1.22;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+
+.representative { margin-top: 4px; color: #d1eeea; font-size: .78rem; overflow-wrap: anywhere; }
+
+.contacts, .metrics, .source, .projects {
+  min-width: 0;
+  padding: 9px 14px;
+  border-block-start: 1px solid var(--cc-divider);
+}
+
+.contacts { display: grid; gap: 5px; font-size: .78rem; }
+.contacts a { color: var(--cc-focus); }
+.contacts svg { color: var(--cc-focus); }
+.contacts :global(.truncate) { white-space: normal; overflow-wrap: anywhere; }
+
+.metrics { display: flex; flex-wrap: wrap; gap: 6px; background: var(--cc-tile); }
+.source { color: var(--cc-muted); font-size: .75rem; overflow-wrap: anywhere; }
+.projects { display: grid; gap: 6px; padding-block: 10px 13px; }
+
+.project {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 42px;
+  padding: 7px 9px;
+  border: 1px solid var(--cc-divider);
+  border-radius: 6px;
+  color: var(--cc-ink);
+  background: var(--cc-tile);
+  font-size: .76rem;
+  overflow-wrap: anywhere;
+}
+.project:hover { border-color: var(--cc-focus); }
+.projectName { min-width: 0; font-weight: 650; }
+.projectStatus { color: var(--cc-muted); }
+
+.card :is(a, button):focus-visible {
+  outline: 2px solid var(--cc-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .banner, .contacts, .metrics, .source, .projects { padding-inline: 12px; }
+  .contacts a { min-height: 28px; display: inline-flex; align-items: center; }
+}
+
+/* The right side keeps the original photographic pixels unobscured. */
+.banner {
+  min-height: 116px;
+  background: linear-gradient(90deg,#062d35fa 0%,#082e35e8 40%,#0a343990 60%,transparent 93%),
+    url("/brand/crm-client/ocean.webp") center 51% / cover no-repeat #064e53;
+}
+:global(html[data-rp-crm-theme="emerald"]) .banner {
+  background: linear-gradient(90deg,#061d29fc 0%,#082734ec 40%,#0b304392 60%,transparent 93%),
+    url("/brand/crm-client/ocean.webp") center 51% / cover no-repeat #07504b;
+}
+.banner > div:first-child {
+  max-width: 100%;
+  border-radius: 6px;
+  background: rgb(5 39 45 / .74);
+  padding: 3px 5px;
+}
+.banner > div:last-child > span { background: #0b3a43; }
+.card { border-block-start: 3px solid #08a779; }
+:global(html:not([data-rp-crm-theme="emerald"])) .card {
+  --cc-surface: #fff;
+  --cc-tile: #eaf6f2;
+}
+.source { display: flex; align-items: center; gap: 6px; }
+.whatsappIcon,.facebookIcon {
+  flex: none; display: inline-block; width: 16px; height: 16px;
+  mask-position: center; mask-size: contain; mask-repeat: no-repeat;
+}
+.whatsappIcon { background: #008452; mask-image: url("/brand/crm-client/whatsapp.svg"); }
+.facebookIcon { background: #0866ff; mask-image: url("/brand/crm-client/facebook.svg"); }
+.contacts svg:global(.lucide-phone) { color: #007750; }
+.contacts svg:global(.lucide-mail) { color: #6636ac; }
+.contacts svg:global(.lucide-map-pin) { color: #1a4fc0; }
+:global(html[data-rp-crm-theme="emerald"]) .whatsappIcon,
+:global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-phone) { background-color: transparent; color: #73ecb4; }
+:global(html[data-rp-crm-theme="emerald"]) .whatsappIcon { background-color: #73ecb4; }
+:global(html[data-rp-crm-theme="emerald"]) .facebookIcon { background: #87b9ff; }
+:global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-mail) { color: #d5b7ff; }
+:global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-map-pin) { color: #8cc7ff; }

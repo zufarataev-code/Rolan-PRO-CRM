@@ -16316,15 +16316,8 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
   const emailBody = String(opts.emailBody || body || '').trim();
   o.timeline = o.timeline || [];
   const shouldNotifyManager = cfg.channels?.inapp !== false && o.managerId;
-
-  if (shouldNotifyManager) {
-    pushInAppNotification(
-      o.managerId,
-      'Автосвязь с клиентом',
-      `${c.name || 'Клиент'} · ${o.number}: ${subject}`,
-      `#/order/${o.id}`
-    );
-  }
+  // Owner, 2026-12-09: a visit notice that reached nobody must say so, not «Автосвязь» as if it went.
+  let reachedClient = false;
 
   if (communicationChannelEnabled('sms')) {
     const smsCfg = db.settings.sms || {};
@@ -16337,6 +16330,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
         const status = smsCfg.method === 'twilio' ? (providerResult?.status || 'queued') : 'sent';
         const dispatch = recordCommunicationDispatch(o, 'sms', status, smsBody, status === 'queued' ? `Twilio принял SMS; ждём статус доставки → ${c.phone}` : `SMS → ${c.phone}`, providerResult ? {twilioSid:providerResult.sid} : {});
         if (providerResult?.sid) dispatch.id = `msg_${providerResult.sid}`;
+        reachedClient = true;
         notes.push(status === 'queued' ? `SMS в очереди Twilio → ${c.phone}` : `SMS → ${c.phone}`);
       } catch (e) {
         const err = e.message || String(e);
@@ -16367,6 +16361,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
             }),
           });
           recordCommunicationDispatch(o, 'email', 'sent', emailBody, `Gmail принял письмо → ${c.email}`, { subject });
+          reachedClient = true;
           notes.push(`Email → ${c.email}`);
         } catch (e) {
           const err = e.message || String(e);
@@ -16386,6 +16381,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
               ...emailVars(o),
             });
             recordCommunicationDispatch(o, 'email', 'sent', emailBody, `Email → ${c.email}`, { subject });
+            reachedClient = true;
             notes.push(`Email → ${c.email}`);
           } catch (e) {
             const err = e.text || e.message || String(e);
@@ -16406,6 +16402,15 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
       recordCommunicationDispatch(o, 'email', status, emailBody, reason, status === 'manual_required' ? { subject, url: emailLink(c.email, subject, emailBody) } : { subject });
       notes.push(reason);
     }
+  }
+
+  {
+    const notice = reachedClient || opts.manual === true
+      ? { title: 'Автосвязь с клиентом', body: `${c.name || 'Клиент'} · ${o.number}: ${subject}` }
+      : { title: 'Клиенту ничего не ушло', body: `${c.name || 'Клиент'} · ${o.number}: ${subject}. ${notes.join('; ') || 'нет канала'}. Отметьте «Согласие на SMS» в карточке клиента или напишите ему сами.` };
+    const silent = !reachedClient && opts.manual !== true;
+    const recipients = new Set([shouldNotifyManager ? o.managerId : null, silent ? state.currentUserId : null].filter(Boolean));
+    recipients.forEach(userId => pushInAppNotification(userId, notice.title, notice.body, `#/order/${o.id}`));
   }
 
   if (communicationChannelEnabled('whatsapp') && opts.manual === true) {
@@ -17734,6 +17739,27 @@ function readClientCorrespondenceFields(prefix) {
     legalAddress: accountType === 'b2b' ? read('legal-address') : '',
     mailingAddress: read('mailing-address'),
   };
+}
+// Owner, 2026-12-09 (Gary, R-261209-453): a person who left a phone in Messenger or a
+// Meta form already got our SMS «we'll text your visit details from this number», so the
+// project made from that lead texts the visit too. Same rule as the server's first touch:
+// a website form keeps the box the person ticked («SMS consent: yes/no» in the notes).
+function leadSmsConsent(l = {}) {
+  // Never promote a website request’s service-only consent to the general client SMS flag.
+  if (l.signedWebsiteRequest) return false;
+  const notes = String(l.notes || l.message || '');
+  if (/SMS consent:\s*no\b/i.test(notes)) return false;
+  if (/SMS consent:\s*yes\b/i.test(notes)) return true;
+  return ['facebook_messenger', 'meta_lead_ads'].includes(l.source);
+}
+// Owner, 2026-12-09: «он же написал адрес» — the address the person gave the Messenger bot
+// (or the consultation it booked) becomes the project address, so the project is not left blank.
+function leadSiteAddress(l = {}) {
+  const direct = String(l.address || l.consultation?.location_address || '').trim();
+  if (direct) return direct;
+  const lines = String(l.notes || '').match(/^\s*Address:\s*(.+)$/gim) || [];
+  const last = lines.length ? lines[lines.length - 1].replace(/^\s*Address:\s*/i, '').trim() : '';
+  return last && last !== '—' ? last : '';
 }
 /** Identity fields from a website/backend lead (snake_case or camelCase). */
 function clientIdentityFromLead(l = {}) {
@@ -19446,6 +19472,19 @@ function orderDebt(o) {
   return Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
 }
 let wizCleanupRunning = false;
+// On the hosted CRM this is only the startup cache, not the server save.
+function cacheCrmWorkspace() {
+  const serialized = JSON.stringify(db);
+  try {
+    localStorage.setItem('rolanpro_crm', serialized);
+    return true;
+  } catch (error) {
+    if (!ROLANPRO_CLOUD) throw error;
+    console.warn('[Cloud CRM] device cache unavailable', error?.name);
+    return false;
+  }
+}
+
 function save() {
   if (db?.purchaseRequests && db?.vendors && db?.settings?.catalog) ensureAutoDraftPurchaseRequests();
   projectMonthRevenueCache = null;
@@ -19456,7 +19495,7 @@ function save() {
   }
   // Owner, 2026-10-25: salaries live in the employee; fixed costs mirror them.
   if (typeof syncTeamSalaryPlans === 'function') syncTeamSalaryPlans();
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   if (ROLANPRO_CLOUD && cloudReady) {
     cloudScheduleSave();
     setTimeout(() => projectSettleChangedServices(), 0);
@@ -21418,34 +21457,31 @@ function renderAppShell() {
     ['reviews', T('reviews'), '⭐'],
     ...(role === 'owner' ? [['roleTesting', 'Проверка ролей', '👁'], ['settings', T('settings'), '⚙️']] : []),
   ] : (role === 'measurer') ? [
-    ['dashboard', T('dashboard'), '📊'],
-    ['measurements', 'Мои замеры', '📐'],
+    ['dashboard', 'Сегодня', '📊'],
+    ['measurements', 'Замеры', '📐'],
     ['calendar', T('calendar'), '📅'],
-    ['tasks', 'Задачи', '✅'],
+    ['tasks', 'Мои задачи', '✅'],
   ] : (role === 'installer') ? [
-    ['dashboard', T('dashboard'), '🏠'],
+    ['dashboard', 'Сегодня', '🏠'],
     ['workday', 'Рабочий день', '⏱'],
-    ['installations', T('myTasks'), '🔧'],
+    ['installations', 'Работы', '🔧'],
     ['analytics', 'Аналитика', '📈'],
     ['calendar', T('calendar'), '📅'],
-    ['tasks', 'Задачи', '✅'],
+    ['tasks', 'Мои задачи', '✅'],
   ] : [];
 
-  const mobileNavItems = (role === 'manager' || role === 'owner') ? [
-    ['dashboard', 'Обзор', '⌂'],
-    ['orders', 'Продажи', '▣'],
-    ['tasks', 'Задачи', '✓'],
+  // The phone dock is a shortcut to sidebar sections, so it reads the sidebar's own
+  // names: one section, one name on every screen (audit, 2026-11-17).
+  const mobileNavShortcuts = (role === 'manager' || role === 'owner') ? [
+    ['dashboard', '⌂'], ['orders', '▣'], ['tasks', '✓'],
   ] : (role === 'measurer') ? [
-    ['dashboard', 'Сегодня', '⌂'],
-    ['calendar', 'Календарь', '□'],
-    ['tasks', 'Мои задачи', '✓'],
-    ['measurements', 'Замеры', '⌗'],
+    ['dashboard', '⌂'], ['calendar', '□'], ['tasks', '✓'], ['measurements', '⌗'],
   ] : (role === 'installer') ? [
-    ['dashboard', 'Сегодня', '⌂'],
-    ['installations', 'Работы', '▣'],
-    ['workday', 'Рабочий день', '◷'],
-    ['calendar', 'Календарь', '□'],
+    ['dashboard', '⌂'], ['installations', '▣'], ['workday', '◷'], ['calendar', '□'],
   ] : [];
+  const mobileNavItems = mobileNavShortcuts
+    .map(([key, icon]) => [key, navItems.find(([navKey]) => navKey === key)?.[1], icon])
+    .filter(([, label]) => label);
 
   const compactViewport = isCompactViewport();
   const mobileOpen = compactViewport && !!state.mobileSidebarOpen;
@@ -21591,7 +21627,7 @@ function headerTitle() {
     case 'reviews': return T('reviews');
     case 'settings': return T('settings');
     case 'measurements': return T('measurements');
-    case 'installations': return T('installations');
+    case 'installations': return 'Работы';
     case 'notifications': return T('notifications');
     case 'orderDetails': return T('orderDetails');
     default: return T('appName');
@@ -23773,7 +23809,14 @@ function archivedOrders() {
 
 /** Next project number: archived projects keep their numbers, so they count too. */
 function projectNumberSequence() {
-  return (db.orders || []).length + (Array.isArray(db.archivedOrders) ? db.archivedOrders.length : 0) + 1;
+  // Next number after the highest one in use, so a removed or merged project never makes a new one repeat a number.
+  const all = [...(db.orders || []), ...(Array.isArray(db.archivedOrders) ? db.archivedOrders : [])];
+  let top = all.length;
+  for (const o of all) {
+    const m = /-(\d+)$/.exec(String(o?.number || ''));
+    if (m) top = Math.max(top, Number(m[1]));
+  }
+  return top + 1;
 }
 
 function projectArchiveOwnerOnly() {
@@ -24109,7 +24152,7 @@ function renderClients() {
             <div class="font-semibold text-slate-800">${academyEsc(clientDisplayName(c) || c.name || '')}</div>
             ${isB2B && clientCompanyTypeLabel(c.companyType) ? `<div class="text-xs text-blue-700">${clientCompanyTypeLabel(c.companyType)}</div>` : ''}
             ${clientRepresentativeLine(c) ? `<div class="text-sm text-gray-700 mt-0.5">👤 ${academyEsc(clientRepresentativeLine(c))}</div>` : ''}
-            <div class="text-sm text-gray-600 mt-0.5">${c.phone ? `<a class="text-blue-600 hover:underline cursor-pointer" onclick="event.stopPropagation(); startCall('${academyEsc(jsQuote(c.phone))}','${academyEsc(jsQuote(c.id))}')">📞 ${academyEsc(c.phone)}</a>` : '—'}</div>
+            <div class="text-sm text-gray-600 mt-0.5">${c.phone ? `<a class="text-blue-600 hover:underline cursor-pointer" onclick="event.stopPropagation(); startCall('${academyEsc(jsQuote(c.phone))}','${academyEsc(jsQuote(c.id))}')"><i class="bi bi-telephone-fill cc-call" aria-hidden="true"></i> ${academyEsc(c.phone)}</a>` : '—'}</div>
             ${c.email ? `<div class="text-sm text-gray-600">${emailAnchor(c.email)}</div>` : ''}
           </div>
           <span class="tag ${isB2B?'bg-blue-100 text-blue-800':'bg-emerald-100 text-emerald-800'}">${isB2B?'B2B':'B2C'}</span>
@@ -24117,7 +24160,7 @@ function renderClients() {
         <div class="text-sm text-gray-600 mt-2">${addressAnchor(primary?.address || c.address)}</div>
         <div class="flex items-center gap-2 mt-2 text-xs">
           <span class="tag">${academyEsc(sourceDisplayLabel(c.source))}</span>
-          <span class="tag">🎁 ${c.referralCode}</span>
+          <span class="tag"><i class="bi bi-gift-fill cc-gift" aria-hidden="true"></i> ${c.referralCode}</span>
           <span class="client-account-badge ${relationship === 'regular' ? 'regular' : ''}">${relationshipLabel(relationship)}</span>
         </div>
         ${refBy ? `<div class="text-xs text-blue-600 mt-1">${T('referredBy')}: ${refBy.name}</div>` : ''}
@@ -24135,14 +24178,14 @@ function renderClients() {
           </div>
         </div>
         <div class="mt-3 flex gap-2 flex-wrap">
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientContactProfile('${c.id}')">✏️ Изменить</button>
-          <a class="btn-ghost text-sm flex-1 text-center" href="${whatsappLink(c.phone, '')}" target="_blank">💬 WhatsApp</a>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); smsClientFromCard('${c.id}')">📱 SMS</button>
-          <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}')">📞</button>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); verifyClientPhoneFlow('${c.id}')" title="${c.phoneVerified?'Телефон подтверждён':'Подтвердить телефон через SMS-код'}">${c.phoneVerified?'✅':'📲'}</button>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientAddressOverlay('${c.id}')">📍 Адреса</button>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientPortalAccess('${c.id}')">${clientPortalAccess(c) ? '🔐 Кабинет' : '+ Создать кабинет'}</button>
-          ${clientPortalAccess(c) ? `<button class="btn-ghost text-sm" onclick="event.stopPropagation(); copyClientAccountPortalLink('${c.id}')">Ссылка</button>` : ''}
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientContactProfile('${c.id}')"><i class="bi bi-pencil-square cc-edit" aria-hidden="true"></i> Изменить</button>
+          <a class="btn-ghost text-sm flex-1 text-center" href="${whatsappLink(c.phone, '')}" target="_blank"><i class="bi bi-whatsapp cc-whatsapp" aria-hidden="true"></i> WhatsApp</a>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); smsClientFromCard('${c.id}')"><i class="bi bi-chat-left-text-fill cc-sms" aria-hidden="true"></i> SMS</button>
+          <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}')" aria-label="Позвонить"><i class="bi bi-telephone-fill cc-call" aria-hidden="true"></i></button>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); verifyClientPhoneFlow('${c.id}')" title="${c.phoneVerified?'Телефон подтверждён':'Подтвердить телефон через SMS-код'}"><i class="bi ${c.phoneVerified?'bi-check-circle-fill cc-call':'bi-phone cc-sms'}" aria-hidden="true"></i></button>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientAddressOverlay('${c.id}')"><i class="bi bi-geo-alt-fill cc-pin" aria-hidden="true"></i> Адреса</button>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientPortalAccess('${c.id}')"><i class="bi ${clientPortalAccess(c) ? 'bi-lock-fill' : 'bi-plus-circle'} cc-portal" aria-hidden="true"></i> ${clientPortalAccess(c) ? 'Кабинет' : 'Создать кабинет'}</button>
+          ${clientPortalAccess(c) ? `<button class="btn-ghost text-sm" onclick="event.stopPropagation(); copyClientAccountPortalLink('${c.id}')"><i class="bi bi-link-45deg cc-portal" aria-hidden="true"></i> Ссылка</button>` : ''}
         </div>
         ${callHistoryHtml(c.id)}
       </div>
@@ -25922,6 +25965,8 @@ function canonicalMessengerLeadRows() {
         phone: lead.phone,
         email: lead.email,
         source: lead.source,
+        signedWebsiteRequest: lead.signed_website_request === true,
+        serviceSmsConsent: lead.service_sms_consent || null,
         message: consultation?.location_address || lead.notes || '',
         notes: lead.notes || '',
         receivedAt: lead.created_at,
@@ -26018,6 +26063,7 @@ function renderLeadsView() {
               </div>
               ${l.claimedAt && Date.now() - new Date(l.claimedAt).getTime() < 10 * 60 * 1000 ? `<div class="text-xs text-amber-700 mt-1">⏳ Проект по заявке уже оформляется</div>` : ''}
               ${l.companyName ? `<div class="text-sm text-gray-700 mt-1">🏢 ${academyEsc([clientCompanyTypeLabel(l.companyType), [l.firstName, l.lastName].filter(Boolean).join(' '), l.contactTitle].filter(Boolean).join(' · '))}</div>` : ''}
+              ${l.serviceSmsConsent ? `<div class="text-sm text-gray-600 mt-1">Согласие на сервисные SMS по этой заявке · ${academyEsc(l.serviceSmsConsent.phone)} · ${academyEsc(fmtDate(l.serviceSmsConsent.accepted_at))}</div>` : ''}
               ${l.message ? `<div class="text-sm text-gray-600 mt-1 bg-gray-50 rounded p-2">${academyEsc(l.message)}</div>` : ''}
               ${l.websiteUpdatesHtml || ''}
               ${l.canonical ? leadDeliveryHtml(l.delivery) : '<div class="text-xs text-gray-500 mt-2">Facebook / Google · Нет данных CRM для внешней заявки</div>'}
@@ -26280,12 +26326,18 @@ async function convertLeadOnce(leadId, options = {}) {
       id: 'c' + uid(),
       ...identity,
       name: identity.name || l.phone || l.email || 'Лид ' + fmtDate(l.receivedAt),
-      phone: l.phone || '', email: l.email || '', address: l.address || '',
+      phone: l.phone || '', email: l.email || '', address: leadSiteAddress(l),
+      smsConsent: leadSmsConsent(l),
       source: src.crmSource,
       referralCode: (l.name || 'LEAD').substring(0,3).toUpperCase() + '-' + Math.floor(Math.random()*9000+1000),
       referredBy: null, createdAt: new Date().toISOString(), tags: [],
     };
     db.clients.push(client);
+  } else if (client.smsConsent !== true && client.phone && leadSmsConsent(l)
+    && String(l.phone || '').replace(/\D/g, '').slice(-10) === String(client.phone).replace(/\D/g, '').slice(-10)) {
+    // The same person wrote again from the same number and agreed to texts in this request: the newest
+    // request counts. A lead matched by email with another number never turns texts on for the old number.
+    client.smsConsent = true;
   }
   const num = 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(projectNumberSequence()).padStart(3, '0');
   const leadDirectionId = leadServiceDirectionId(l);
@@ -26306,6 +26358,11 @@ async function convertLeadOnce(leadId, options = {}) {
     serviceType: 'film', tags: [], priceOverridePerSqft: null,
     ...(leadDirection ? orderDirectionFields(leadDirection.id, silent ? 'auto_from_ad' : 'from_lead') : {}),
   };
+  const leadAddress = leadSiteAddress(l);
+  if (leadAddress) {
+    const addr = ensureClientAddress(client, { label: 'Объект из заявки', address: leadAddress }, createdClient);
+    if (addr) stampOrderAddress(o, addr);
+  }
   db.orders.push(o);
   save();
   if (canonical) {
@@ -26316,7 +26373,7 @@ async function convertLeadOnce(leadId, options = {}) {
     if (!(await cloudPersistConfirmed())) {
       db.orders = db.orders.filter(order => order.id !== o.id);
       if (createdClient) db.clients = db.clients.filter(item => item.id !== client.id);
-      localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+      cacheCrmWorkspace();
       await claimCanonicalLead(leadId, 'release');
       fetchCanonicalLeads({ renderIfVisible: true });
       render();
@@ -31662,12 +31719,16 @@ function projectCommandContactsHtml(o, c) {
     phone ? `<a class="project-command-contact" href="tel:${academyEsc(tel)}">📞 ${academyEsc(phone)}</a>` : '<span class="project-command-contact muted">📞 телефон не указан</span>',
     phone ? `<button type="button" class="project-command-contact wa" onclick="openClientConversation('${o.id}','whatsapp')">💬 WhatsApp</button>` : '',
     email ? `<a class="project-command-contact" href="mailto:${academyEsc(email)}">✉️ ${academyEsc(email)}</a>` : '<span class="project-command-contact muted">✉️ почта не указана</span>',
-    `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')">Изменить</button>`,
+    `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')" data-project-client-card>👤 Карточка клиента</button>`,
   ].filter(Boolean);
   return `<div class="project-command-contacts" data-project-contacts>${items.join('')}</div>`;
 }
 function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null } = {}) {
   const address = orderAddress(o, c) || 'адрес объекта не указан';
+  // Owner, 2026-12-09: a project from a lead may come without an address — add it right here.
+  const addressHtml = orderAddress(o, c) || !c || !orderUserCanManage(currentUser())
+    ? academyEsc(address)
+    : `<button type="button" class="project-command-client" data-project-add-address onclick="openProjectAddressPrompt('${o.id}')">📍 Добавить адрес объекта</button>`;
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
   // UI stage 1, a3: «Сумма по строкам» is the card's lines; revenue, debt and deposit keep their P0 rules.
   // Merge with P0 rounds 6–10 (2026-12-06; Codex merge review, MAJOR 1): the fact is always
@@ -31677,7 +31738,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const view = !money ? null : typeof projectCardTotalView === 'function' ? projectCardTotalView(o, totals)
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
-    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client')">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${academyEsc(address)} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${addressHtml} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
@@ -33191,7 +33252,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
 
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Мои задачи' : u?.role === 'measurer' ? 'Мои замеры' : T('orders')}</button>
+      <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button>` : ''}
     </div>
     <div class="order-clean-shell">
@@ -33219,7 +33280,7 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
   const primary = installerOrderPrimaryAction(o);
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Мои задачи</button>
+      <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>
       <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${fmtMoney(orderInstallerPayoutPerPerson(o, u?.id))}</b></span>
     </div>
     <div class="order-clean-shell">
@@ -33270,7 +33331,7 @@ function renderOrderDetails(id) {
       <div class="text-lg font-bold mb-1">Нет доступа к этому заказу</div>
       <div class="text-sm text-gray-500 mb-4">Вы вошли как ${academyEsc(u?.name || 'сотрудник')}. Замерщик видит только те заказы, где он назначен замерщиком.</div>
       <div class="flex gap-2 flex-wrap">
-        <button class="btn-primary" onclick="state.view='measurements'; if(history.replaceState) history.replaceState(null,'',location.pathname+location.search); render();">📐 Мои задачи</button>
+        <button class="btn-primary" onclick="state.view='measurements'; if(history.replaceState) history.replaceState(null,'',location.pathname+location.search); render();">📐 Замеры</button>
         <button class="btn-ghost" onclick="logout()">Войти другим сотрудником</button>
       </div>
     </div>`;
@@ -35564,6 +35625,10 @@ function scheduleMeasurementPrompt(oid) {
         <div class="measure-path on"><b>📐 Выезд замерщика</b><span>Выберите, кто и когда поедет — замерщик увидит задачу у себя.</span></div>
         <button type="button" class="measure-path" onclick="closeModal(); openManagerMeasureModal('${oid}')"><b>📏 Внести размеры сейчас</b><span>Размеры уже есть — с рулетки или от клиента. Выезд не нужен.</span></button>
       </div>
+      ${orderAddress(o) ? '' : `<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 mb-3" data-measure-address-required>
+        <label class="font-semibold text-amber-900">Адрес объекта — без него замер не назначить</label>
+        <input id="msch-address" placeholder="Улица, дом, город, CA, zip" autocomplete="street-address">
+      </div>`}
       <label>${T('measurer')}</label>
       <select id="msch-measurer">${opts}</select>
       ${scheduleDateTimeHtml('msch', o?.measurementAt, 'Когда замер')}
@@ -35576,10 +35641,45 @@ function scheduleMeasurementPrompt(oid) {
   </div>`;
   render();
 }
+// Owner, 2026-12-09: «без адреса замер назначить невозможно» — the dialog asks for the
+// project address and does not book the visit until there is one (Режим наладки included).
+function openProjectAddressPrompt(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content workspace-modal p-6" style="max-width:32rem">
+      <h3 class="font-semibold text-lg mb-1">Адрес объекта · ${academyEsc(o.number)}</h3>
+      <p class="text-sm text-gray-500 mb-3">Адрес сохранится в проекте и в адресной книге клиента.</p>
+      <input id="msch-address" placeholder="Улица, дом, город, CA, zip" autocomplete="street-address">
+      <div class="flex gap-2 mt-4 justify-end">
+        <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
+        <button class="btn-primary" onclick="if (measurementAddressReady(getOrder('${o.id}'))) { save(); closeModal(); }">${T('save')}</button>
+      </div>
+    </div>
+  </div>`;
+  render();
+}
+function measurementAddressReady(o) {
+  if (!o) return false;
+  if (orderAddress(o)) return true;
+  const typed = String(document.getElementById('msch-address')?.value || '').trim();
+  if (!typed) {
+    alert('Добавьте адрес объекта — без адреса замер не назначить.');
+    document.getElementById('msch-address')?.focus();
+    return false;
+  }
+  const c = getClient(o.clientId);
+  const addr = c ? ensureClientAddress(c, { label: 'Объект', address: typed }, !c.address) : null;
+  if (addr) stampOrderAddress(o, addr);
+  else o.address = typed;
+  return true;
+}
 function confirmScheduleMeasurement(oid) {
   const o = getOrder(oid);
   const at = scheduleReadDateTime('msch', 'замера');
   if (!at) return;
+  if (!measurementAddressReady(o)) return;
   o.measurerId = document.getElementById('msch-measurer').value;
   delete o.measurementAcceptedAt;
   // A new date is a new trip: the old «Выехал на замер» must not lock it for the client.
@@ -36328,7 +36428,7 @@ function submitClientPortalRequest(clientId) {
   const relationship = clientRelationshipType(c) === 'regular' ? 'regular' : 'one_time';
   const o = {
     id: 'o' + uid(),
-    number: 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(db.orders.length + 1).padStart(3, '0'),
+    number: 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(projectNumberSequence()).padStart(3, '0'),
     clientId: c.id,
     status: 'new',
     managerId,
@@ -46284,7 +46384,7 @@ async function sendPurchaseRequest(id) {
     p.status='requested';p.responsibleId=p.responsibleId||state.currentUserId;p.sentAt=new Date().toISOString();p.sentBy=state.currentUserId;p.providerMessageId=sent?.message_id||null;p.updatedAt=p.sentAt;
     vendor.requestHistory=vendor.requestHistory||[];vendor.requestHistory.unshift({purchaseRequestId:p.id,number:p.number,at:p.sentAt,by:state.currentUserId,to:vendor.email,status:'sent'});
     if (Number.isInteger(sent?.workspace_revision)) cloudRevision=sent.workspace_revision;
-    localStorage.setItem('rolanpro_crm',JSON.stringify(db));
+    cacheCrmWorkspace();
     render();alert(`Заявка ${p.number} отправлена ${vendor.name}.`);
   } catch(error) { alert(delivered?`Письмо принято поставщиком, но CRM не сохранила статус. Повторная отправка защищена idempotency key. Обновите CRM и повторите сохранение статуса. Ошибка: ${error.message||String(error)}`:`Не удалось отправить: ${error.message||String(error)}`); }
   finally { purchaseRequestSendsInFlight.delete(id);render(); }
@@ -47808,7 +47908,7 @@ function resolveRejectedDuplicateClient(meta) {
       });
     });
     if (state.selectedClientId === added) state.selectedClientId = keep;
-    localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+    cacheCrmWorkspace();
     return 'merged';
   }
 
@@ -47822,7 +47922,7 @@ function resolveRejectedDuplicateClient(meta) {
     const before = saved(id);
     fields.forEach(field => { local(id)[field] = before[field] ?? ''; });
   });
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   return 'reverted';
 }
 
@@ -47884,7 +47984,7 @@ async function cloudPersist(options = {}) {
         if (projectCloseFinishedProjects().length + projectClaimServiceFollowUps()) snapshot = JSON.parse(JSON.stringify(db));
         cloudRevision = latestResult.data.revision;
         cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
-        localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+        cacheCrmWorkspace();
         continue;
       }
       if (!response.ok) {
@@ -48063,8 +48163,7 @@ async function cloudBoot() {
     cloudReady = true;
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
-    localStorage.setItem('rolanpro_crm', JSON.stringify(db));
-    cloudRememberDeviceView();
+    if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.
     const claimedFollowUps = projectClaimServiceFollowUps();
@@ -48159,7 +48258,7 @@ async function cloudPullRemoteChanges() {
   cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
   migrateSchema();
   projectSettleChangedServices(false);
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   renderBackground();
   cloudStatus('Обновлено с сервера', 'green');
   return true;

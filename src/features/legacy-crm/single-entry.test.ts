@@ -15,6 +15,7 @@ function open({ hash = "", search = "", framed = false, stored = {} as Record<st
   const script = /<script id="rolanpro-single-entry">([\s\S]*)<\/script>/.exec(singleEntryHtml(SECTIONS))?.[1] ?? "";
   let moved: string | null = null;
   const store = { ...stored };
+  const attributes: Record<string, string> = {};
   const self = {} as Record<string, unknown>;
   const window = {
     self,
@@ -27,9 +28,10 @@ function open({ hash = "", search = "", framed = false, stored = {} as Record<st
   vm.runInNewContext(script, {
     window,
     URLSearchParams,
+    document: { documentElement: { setAttribute: (name: string, value: string) => { attributes[name] = value; } } },
     sessionStorage: { getItem: (key: string) => store[key] ?? null, setItem: (key: string, value: string) => { store[key] = value; } },
   });
-  return { moved, store };
+  return { moved, store, attributes };
 }
 
 // Owner, 2026-12-02: «куда делось всё … у нас две сущности или что».
@@ -68,14 +70,18 @@ test("the previous look still opens by its address and keeps for that tab, witho
   const first = open({ search: "?classic=1" });
   assert.equal(first.moved, null);
   assert.equal(first.store["rolanpro-classic"], "1");
-  assert.equal(open({ hash: "#/order/o1", stored: first.store }).moved, null);
+  assert.equal(first.attributes["data-rp-classic-entry"], "1");
+  const next = open({ hash: "#/order/o1", stored: first.store });
+  assert.equal(next.moved, null);
+  assert.equal(next.attributes["data-rp-classic-entry"], "1");
+  assert.equal(open({ search: "?classic=1", framed: true }).attributes["data-rp-classic-entry"], undefined);
   // Owner, 2026-12-07: the menu of /crm no longer carries «Прежний интерфейс» or the push button.
   assert.doesNotMatch(shell, />Прежний интерфейс<|<PushToggle/);
 });
 
 test("only the owner and managers are moved, first thing in <head>, never while viewing as an employee", () => {
   assert.match(route, /const singleEntry = privilegedWorkspace && !session\.preview\s*\? singleEntryHtml\(/);
-  assert.match(route, /const headUi = `\$\{singleEntry\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
+  assert.match(route, /const headUi = `\$\{singleEntry\}\$\{CRM_THEME_HTML\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
   const page = { html: "<html><head><!--tokens--></head><body></body></html>", headStart: 12, bodyEnd: 38, hash: "h" };
   assert.equal(legacyPageForSession(page, "", "<!--entry-->").html.indexOf("<head><!--entry--><!--tokens-->"), 6);
 });

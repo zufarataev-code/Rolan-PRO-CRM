@@ -337,9 +337,9 @@ export function BankFeeds({ oauthReturn = false }: { oauthReturn?: boolean } = {
   }, [overview]);
 
   return (
-    <div className={styles.shell}><main className={styles.page}>
-      <header className={styles.header}>
-        <div>
+    <div className="rp-glass-route"><main className={styles.page}>
+      <header className={`${styles.header} rp-coastal-page-header`}>
+        <div className="rp-coastal-page-header-copy">
           <button type="button" className={styles.back} onClick={closePanel}>← В CRM</button>
           <h1>Счета и карты</h1>
           <p className={styles.muted}>Балансы и операции из банков — сами, каждый день. Вход в банк происходит на странице банка, пароли в CRM не попадают.</p>

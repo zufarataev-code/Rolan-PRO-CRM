@@ -1,29 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { CheckIcon, LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { moneyShort } from "@/features/crm-shell/format";
 import { ProjectCard } from "@/features/crm-shell/project-card";
 import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
-import { runInWorkingCrm, saveWorkingFrame, WorkingFrame } from "@/features/crm-shell/working-frame";
+import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
 
 type Column = CrmProjectsBoard["columns"][number];
 
 function ColumnHead({ column }: { column: Column }) {
   return (
-    <div className="flex items-center gap-2 px-1 pb-2">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 pb-2">
       <i className="size-2.5 shrink-0 rounded-full" style={{ background: column.color }} />
-      <b className="truncate text-sm">{column.title}</b>
+      <b className="min-w-0 text-sm">{column.title}</b>
       <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-xs font-semibold tabular-nums">{column.count}</span>
-      <span className="text-muted-foreground ml-auto text-xs font-semibold tabular-nums">{column.sum > 0 ? moneyShort(column.sum) : ""}</span>
+      {column.sum > 0 ? <span className="text-muted-foreground ml-auto text-xs font-semibold tabular-nums">{moneyShort(column.sum)}</span> : null}
     </div>
   );
 }
@@ -52,9 +52,6 @@ type WorkingWindow = Window & {
 /** What the working CRM answers after it has set a client's tags (private/legacy/production-stages.js). */
 type TagsSaved = { tagIds: string[]; tags: CrmProjectTag[]; tagList: CrmProjectTag[] };
 type TagsWindow = { projectTagsSet?: (id: string, ids: string[], newLabel?: string) => TagsSaved | null; getOrder?: (id: string) => unknown; cloudWorkspaceReady?: () => boolean };
-
-/** Deleting a project to the archive is the working CRM's own window, shown in a side panel. */
-type Panel = { kind: "archive"; card: CrmProjectCard };
 
 type TagsApi = {
   list: CrmProjectTag[];
@@ -262,10 +259,8 @@ export default function CrmProjectsPage() {
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
-  const [panel, setPanel] = useState<Panel | null>(null);
-  const [closing, setClosing] = useState(false);
   const [root, setRoot] = useState<HTMLElement | null>(null);
-  const frame = useRef<HTMLIFrameElement>(null);
+  const router = useRouter();
   // Tags just set here, shown at once; the next answer of the server carries the same.
   const [tagEdits, setTagEdits] = useState<Record<string, TagsSaved>>({});
   const [tagList, setTagList] = useState<CrmProjectTag[] | null>(null);
@@ -304,37 +299,23 @@ export default function CrmProjectsPage() {
     return true;
   };
 
-  // Deleting is the working CRM's own «Удалить проект в архив» (owner only, with a
-  // reason, restorable): it runs in the working CRM, shown in a panel.
-  const startPanel = () => {
-    const current = panel;
-    if (!current) return;
-    const { card } = current;
-    let tries = 0;
-    const attempt = () => {
-      let win: WorkingWindow | null = null;
-      try {
-        win = frame.current?.contentWindow as WorkingWindow | null;
-      } catch {
-        win = null;
-      }
-      try {
-        const open = win?.openArchiveProjectModal;
-        if (open && win?.getOrder?.(card.id)) return void open(card.id);
-      } catch {
-        /* the working CRM is still starting */
-      }
-      if ((tries += 1) < 40) window.setTimeout(attempt, 500);
-    };
-    attempt();
-  };
-  const closePanel = (open: boolean) => {
-    if (open || closing) return;
-    setClosing(true);
-    void saveWorkingFrame(frame.current).finally(() => {
-      setClosing(false);
-      setPanel(null);
-      void reload();
+  // Deleting is the working CRM's own «Удалить проект в архив» (owner only, with a reason, restorable). Owner,
+  // 2026-12-08: one CRM — its window opens over the project's own card in the one working CRM of the visit,
+  // not in a second copy of the CRM loaded into a side panel. Once archived, the card returns to this list.
+  const archive = (card: CrmProjectCard) => {
+    router.push(`/crm/projects/${encodeURIComponent(card.id)}`);
+    void runInWorkingCrm<WorkingWindow, void>(
+      (win) => {
+        let shown = "";
+        try { shown = decodeURIComponent(win.location.hash); } catch { return false; }
+        return shown === `#/order/${card.id}` && win.document.querySelector(".app-shell")?.getAttribute("data-view") === "orderDetails"
+          && typeof win.openArchiveProjectModal === "function" && Boolean(win.getOrder?.(card.id));
+      },
+      (win) => win.openArchiveProjectModal?.(card.id),
+      60000,
+    ).then((done) => {
+      // This screen has already given way to the project's card, so the person is told there.
+      if (done === null) window.alert("Рабочая CRM не успела открыться. Нажмите «Удалить в архив» ещё раз.");
     });
   };
 
@@ -384,7 +365,7 @@ export default function CrmProjectsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <label className="bg-card focus-within:ring-ring/40 mb-3 flex h-10 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
+          <label className="rp-crm-surface focus-within:ring-ring/40 mb-4 flex h-11 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
             <SearchIcon className="text-muted-foreground size-4 shrink-0" />
             <input
               type="search"
@@ -397,7 +378,7 @@ export default function CrmProjectsPage() {
           </label>
 
           {view === "list" ? (
-            <ProjectList columns={columns} canArchive={canArchive} onArchive={(card) => setPanel({ kind: "archive", card })} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
+            <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}
 
           {/* Phone: stages as a row of chips, one stage on the screen at a time. */}
@@ -425,19 +406,17 @@ export default function CrmProjectsPage() {
               })}
             </div>
             {selected ? (
-              <section>
+              <section className="rp-crm-surface rounded-xl border p-3">
                 <ColumnHead column={selected} />
                 <ColumnCards column={selected} />
               </section>
             ) : null}
           </div>
 
-          {/* Computer: the whole funnel side by side. Columns share the width so every stage stays on screen.
-              With the sidebar a 1440–1920px screen leaves ~1265–1600px for the board: seven columns fit from 164px,
-              so that is the minimum; narrower than that the row scrolls with a visible scrollbar. */}
+          {/* On narrower desktop windows only the board scrolls horizontally. */}
           <div className={cn("flex gap-2 overflow-x-auto pb-3 [scrollbar-width:thin] max-lg:hidden", view === "list" && "lg:hidden")}>
             {columns.map((column) => (
-              <section key={column.id} id={column.id} className="bg-muted/60 min-w-[164px] flex-1 basis-0 rounded-xl p-1.5" style={{ borderTop: `3px solid ${column.color}` }}>
+              <section key={column.id} id={column.id} className="rp-crm-surface min-w-[164px] flex-1 basis-0 rounded-xl border p-2" style={{ borderTop: `3px solid ${column.color}` }}>
                 <ColumnHead column={column} />
                 <ColumnCards column={column} />
               </section>
@@ -445,20 +424,6 @@ export default function CrmProjectsPage() {
           </div>
         </>
       ) : null}
-
-      <Sheet open={Boolean(panel)} onOpenChange={closePanel}>
-        <SheetContent side="right" container={root} className="w-full gap-0 p-0 sm:max-w-none lg:w-[min(1200px,calc(100vw-16rem))]">
-          <SheetHeader className="border-b py-3 pr-12">
-            <SheetTitle className="truncate">Удалить проект в архив: {panel?.card.number}</SheetTitle>
-            <SheetDescription>
-              {closing ? "Сохраняю изменения…" : "Проект не стирается — уходит в архив и восстанавливается одной кнопкой"}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="min-h-0 flex-1">
-            {panel ? <WorkingFrame ref={frame} src="/legacy-crm#/section/orders" title="Удаление проекта в архив" onLoad={startPanel} /> : null}
-          </div>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }

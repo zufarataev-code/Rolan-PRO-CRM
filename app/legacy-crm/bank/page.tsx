@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { BankFeeds } from "../../../components/bank-feeds";
 import { getAppSession } from "@/lib/auth/app-session";
 import { ROLE_CODES } from "@/lib/auth/constants";
+import "../../../styles/living-glass.css";
 
 export const dynamic = "force-dynamic";
 

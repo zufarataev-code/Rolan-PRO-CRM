@@ -17,7 +17,7 @@ test("every project of the client opens from the card, and the client can be edi
   assert.match(page, /class="client-project-row" onclick="event\.stopPropagation\(\); openOrder\('\$\{o\.id\}'\)"/);
   assert.match(page, /ownOrders\.slice\(0, 5\)\.map\(projectRow\)/);
   assert.match(page, /ownOrders\.slice\(5\)\.map\(projectRow\)/, "the rest are one tap away, none is hidden");
-  assert.match(page, /openClientContactProfile\('\$\{c\.id\}'\)">✏️ Изменить/);
+  assert.match(page, /openClientContactProfile\('\$\{c\.id\}'\)">.*Изменить/);
   assert.match(html, /\.client-project-row \{[^}]*min-height: 40px/);
 });
 

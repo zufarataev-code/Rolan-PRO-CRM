@@ -17,6 +17,8 @@
  * <html data-rp-style="classic"> on that device and switches the layer off.
  */
 import { BEFORE_PAINT_SCRIPT } from "./before-paint";
+import { LIVING_GLASS_HTML } from "./living-glass";
+import { LEGACY_THEME_CONTROLS_HTML } from "./theme-controls";
 
 const ON = 'html:not([data-rp-style="classic"])';
 const SHELL = `${ON} body .app-shell`;
@@ -279,4 +281,4 @@ ${BEFORE_PAINT_SCRIPT}
     </script>
 `;
 
-export const INTERFACE_LAYER_HTML = `${FONTS}<style id="rolanpro-interface-layer">${INTERFACE_LAYER_CSS}</style>${INTERFACE_LAYER_SCRIPT}`;
+export const INTERFACE_LAYER_HTML = `${FONTS}<style id="rolanpro-interface-layer">${INTERFACE_LAYER_CSS}</style>${LIVING_GLASS_HTML}${INTERFACE_LAYER_SCRIPT}${LEGACY_THEME_CONTROLS_HTML}`;

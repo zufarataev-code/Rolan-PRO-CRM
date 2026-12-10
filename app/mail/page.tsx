@@ -5,6 +5,8 @@ import { MAIL_HOME_HREF, getMailSettingsHref } from "@/features/gmail/navigation
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireAppSession } from "@/lib/auth/app-session";
 
+import "../../styles/living-glass.css";
+
 const MAIL_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER] as const;
 
 export default async function MailPage() {
