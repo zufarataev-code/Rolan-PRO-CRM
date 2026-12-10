@@ -44,8 +44,10 @@ export type CrmOverview = {
   owed?: { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean }[];
   owedTotal?: number;
   owedCount?: number;
+  team: { id: string; name: string; role: string; photo: string | null }[];
   attention: CrmProjectCard[];
-  installs: { id: string; number: string; client: string; at: string; crew: string[] }[];
+  installs: { id: string; number: string; client: string; at: string; crew: string[]; crewIds?: string[] }[];
+  installStaffPhotos?: Record<string,{name:string;photo:string|null}>;
 };
 
 export type CrmProjectsBoard = {
@@ -100,6 +102,7 @@ export type CrmCalendarEvent = {
   time: string;
   client: string;
   people: string;
+  staffIds?: string[];
   address: string;
   /** Where the working calendar's map already placed this address; null until it is found. */
   lat: number | null;
@@ -111,7 +114,7 @@ export type CrmCalendarEvent = {
 
 export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string };
 
-export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[]; map?: CrmCalendarMap };
+export type CrmCalendar = { user: CrmShellUser; from: string; to: string; today: string; events: CrmCalendarEvent[]; staffPhotos?: Record<string,{name:string;photo:string|null}>; map?: CrmCalendarMap };
 
 export type CrmClientRow = {
   id: string;
@@ -148,6 +151,7 @@ export type CrmTaskRow = {
   time: string;
   team: string[];
   responsible: string;
+  responsibleId?: string;
   /** The viewer is the one responsible or is on the task's team. */
   mine: boolean;
   client: string;
@@ -158,7 +162,7 @@ export type CrmTaskRow = {
   doneAt: string;
 };
 
-export type CrmTasks = { user: CrmShellUser; open: CrmTaskRow[]; done: CrmTaskRow[]; doneTotal: number };
+export type CrmTasks = { user: CrmShellUser; open: CrmTaskRow[]; done: CrmTaskRow[]; staffPhotos?: Record<string,string|null>; doneTotal: number };
 
 /** `open`: the viewer can see this project, so its card can be linked. */
 export type CrmProjectRef = { id: string; label: string; open: boolean } | null;

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CheckIcon, LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { Popover } from "radix-ui";
 
@@ -91,7 +91,7 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1" data-project-tags>
       {tags.map((tag, index) => (
-        <span key={index} className="rounded-full border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={{ color: tag.color, borderColor: tag.color }}>
+        <span key={index} data-project-tag-chip className="rounded-full border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={{ "--rp-custom-tag": tag.color } as CSSProperties}>
           {tag.label}
         </span>
       ))}
@@ -175,7 +175,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
     {/* Phone (Owner, 2026-11-28: «на телефоне заезжает за экран»): one card per project instead of a wide table. */}
     <ul className="flex flex-col gap-2 md:hidden">
       {rows.map(({ card, column }) => (
-        <li key={card.id} className="bg-card flex items-start gap-2 rounded-xl border p-3">
+        <li key={card.id} className="rp-reference-card bg-card flex items-start gap-2 rounded-xl border p-3">
           <div className="min-w-0 flex-1">
           <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="block">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

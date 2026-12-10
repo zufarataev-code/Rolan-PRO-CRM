@@ -27,7 +27,7 @@ function whatsappHref(phone: string) {
 function ClientCard({ client }: { client: CrmClientRow }) {
   const wa = whatsappHref(client.phone);
   return (
-    <article className={styles.card}>
+    <article className={cn(styles.card,"rp-reference-card")}>
       <div className={styles.banner}>
         <div className="min-w-0">
           <b className={styles.name}>{client.name}</b>

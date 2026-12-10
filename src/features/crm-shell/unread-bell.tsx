@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BellIcon, MessageSquareIcon } from "lucide-react";
+import { CrmColorIcon } from "@/features/crm-shell/color-icon";
 
 import { readWorkingCrm } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
@@ -67,11 +67,11 @@ export function UnreadBell({ className }: { className?: string }) {
         title="Сообщения клиентов: SMS и WhatsApp"
         aria-label={`Сообщения клиентов${counts.messages ? `: непрочитанных ${counts.messages}` : ""}`}
       >
-        <MessageSquareIcon className="size-[18px]" />
+        <CrmColorIcon kind="inbox" size={22} />
         <Badge count={counts.messages} />
       </Link>
       <Link href="/crm/section/notifications" onClick={reopen("/crm/section/notifications", "#/notifications")} className={button} title="Уведомления" aria-label={`Уведомления${counts.notices ? `: непрочитанных ${counts.notices}` : ""}`} aria-current={pathname === "/crm/section/notifications" ? "page" : undefined}>
-        <BellIcon className="size-[18px]" />
+        <CrmColorIcon kind="bell" size={22} />
         <Badge count={counts.notices} />
       </Link>
     </div>

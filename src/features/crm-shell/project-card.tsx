@@ -12,7 +12,7 @@ export function ProjectCard({ card }: { card: CrmProjectCard }) {
   return (
     <Link
       href={`/crm/projects/${encodeURIComponent(card.id)}`}
-      className="bg-card hover:border-primary/50 block rounded-lg border p-3 shadow-xs transition-colors"
+      className="rp-reference-card bg-card hover:border-primary/50 block rounded-lg border p-3 shadow-xs transition-colors"
       style={card.accent?.color ? { borderLeftColor: card.accent.color, borderLeftWidth: 3 } : undefined}
     >
       <div className="flex items-start justify-between gap-2">

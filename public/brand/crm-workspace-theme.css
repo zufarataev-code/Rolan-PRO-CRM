@@ -1,0 +1,39 @@
+/* Presentation tokens for authenticated CRM workspaces only. */
+:where(.rp-crm,.rp-field,.rp-glass-route,body:has(> #app > .app-shell:is(.role-owner,.role-manager,.role-measurer,.role-installer))) {
+  --rp-workspace-canvas: linear-gradient(180deg, rgb(1 37 35 / .03) 0%, rgb(1 58 55 / .12) 33%, rgb(11 50 49 / .51) 100%),
+    url("/brand/crm-client/ocean.webp") center 51% / cover no-repeat;
+  --rp-workspace-chrome: rgb(233 247 240 / .94);
+  --rp-workspace-card: rgb(241 252 247 / .91);
+  --rp-workspace-edge: #4b8a77;
+  --rp-workspace-title: #073b37;
+}
+html[data-rp-crm-theme="emerald"] :where(.rp-crm,.rp-field,.rp-glass-route,body:has(> #app > .app-shell:is(.role-owner,.role-manager,.role-measurer,.role-installer))) {
+  --rp-workspace-canvas: linear-gradient(180deg, rgb(0 24 30 / .05) 0%, rgb(1 37 43 / .28) 24%, #03282ddd 68%, #011b21 100%),
+    url("/brand/crm-client/ocean.webp") center 51% / cover no-repeat;
+  --rp-workspace-chrome: rgb(2 33 40 / .98);
+  --rp-workspace-card: rgb(9 57 63 / .88);
+  --rp-workspace-edge: #39777d;
+  --rp-workspace-title: #f0fff5;
+}
+
+/* Compact semantic colors from the approved reference, never used as full-card fills. */
+:where(.rp-crm,.rp-field,.rp-glass-route) {
+  --rp-tag-ok: #9af4c0;
+  --rp-tag-ok-ink: #06412c;
+  --rp-tag-warn: #ffe184;
+  --rp-tag-warn-ink: #563703;
+  --rp-tag-info: #a4e8ff;
+  --rp-tag-info-ink: #103952;
+  --rp-tag-danger: #ffc1ce;
+  --rp-tag-danger-ink: #631928;
+  --rp-tag-violet: #d9bfff;
+  --rp-tag-violet-ink: #432482;
+}
+
+/* The one working project detail: change its visible cards, not its layout or actions. */
+:where(.rp-glass-route,body:has(> #app > .app-shell:is(.role-owner,.role-manager,.role-measurer,.role-installer))) .order-clean-shell :is(.project-command-hero,.project-command-card,.project-feed-next,.project-feed-services,.order-clean-stage) {
+  border-radius: 0 !important;
+  border-color: var(--rp-workspace-edge);
+  background-color: var(--rp-workspace-card);
+  background-image: linear-gradient(to top, rgb(28 129 117 / .12), transparent 52%);
+}

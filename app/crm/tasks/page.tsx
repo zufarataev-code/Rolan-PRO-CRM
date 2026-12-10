@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { SparklesIcon, UserIcon, UsersIcon } from "lucide-react";
 
+import { EmployeeAvatar } from "@/features/crm-shell/employee-avatar";
 import { Button } from "@/components/ui/button";
 import type { CrmTaskRow, CrmTasks } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
@@ -35,16 +36,16 @@ function dueLabel(task: CrmTaskRow) {
   return `${day}${task.time ? `, ${task.time}` : ""}`;
 }
 
-function TaskRow({ task, overdue }: { task: CrmTaskRow; overdue?: boolean }) {
+function TaskRow({ task, overdue, photo }: { task: CrmTaskRow; overdue?: boolean; photo?: string | null }) {
   return (
-    <article className={cn("bg-card min-w-0 rounded-lg border p-3 shadow-xs", overdue && "border-destructive/40")}>
+    <article className={cn("rp-reference-card bg-card min-w-0 rounded-lg border p-3 shadow-xs", overdue && "border-destructive/40")}>
       <div className="flex items-start justify-between gap-2">
         <b className={cn("min-w-0 text-sm break-words", task.done && "text-muted-foreground line-through")}>{task.title}</b>
         {task.dueKey ? <span className={cn("shrink-0 text-xs font-semibold tabular-nums", overdue ? "text-destructive" : "text-muted-foreground")}>{dueLabel(task)}</span> : null}
       </div>
       <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span className="flex items-center gap-1">
-          <UserIcon className="size-3.5" />
+          {task.responsible ? <EmployeeAvatar name={task.responsible} photo={photo} size={21} /> : <UserIcon className="size-3.5" />}
           {task.responsible || "не назначен"}
         </span>
         {task.team.length ? (
@@ -137,7 +138,7 @@ export default function CrmTasksPage() {
                   </h2>
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
                     {groups[bucket.id].map((task) => (
-                      <TaskRow key={task.id} task={task} overdue={bucket.id === "overdue"} />
+                      <TaskRow key={task.id} task={task} photo={task.responsibleId ? data.staffPhotos?.[task.responsibleId] : null} overdue={bucket.id === "overdue"} />
                     ))}
                   </div>
                 </section>
@@ -155,7 +156,7 @@ export default function CrmTasksPage() {
               {showDone ? (
                 <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2">
                   {data.done.map((task) => (
-                    <TaskRow key={task.id} task={task} />
+                    <TaskRow key={task.id} task={task} photo={task.responsibleId ? data.staffPhotos?.[task.responsibleId] : null} />
                   ))}
                 </div>
               ) : null}
