@@ -157,16 +157,17 @@ export async function middleware(request: NextRequest) {
   // Known office screen URLs go straight to the working renderer, never to a
   // second document inside the CRM. API and field-role gates remain unchanged.
   if (directCrmWorkspaceEnabled() && ["GET", "HEAD"].includes(request.method) &&
-      !previewCookie && (pathname === "/crm" || pathname.startsWith("/crm/"))) {
+      !previewCookie && pathname.startsWith("/crm/projects/")) {
     const session = await verifyEdgeSession(sessionToken);
     const owner = session?.roles.includes("OWNER") === true;
     if (owner || session?.roles.includes("MANAGER")) {
-      const address = workingUiAddress(pathname, owner);
+      const address = workingUiAddress(pathname);
       if (address) {
-        const url = new URL(address, getEnv().appUrl);
-        const response = NextResponse.redirect(url, 307);
-        response.headers.set("Cache-Control", "private, no-store");
-        return response;
+        // Relative location keeps the same signed-in origin and cookie.
+        return new NextResponse(null, {status: 307, headers: {
+          Location: address,
+          "Cache-Control": "private, no-store",
+        }});
       }
     }
   }

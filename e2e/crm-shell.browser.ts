@@ -8,8 +8,10 @@ import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
 import {crmNavFor} from '../src/features/crm-shell/nav';
 
-// The office login still lands at /crm, but one working workspace renders it.
-// A successful check must not depend on an iframe or a second project card.
+// #578 (Owner, 2026-11-21: «Да всю СРМ»): the owner and managers now land in the new
+// /crm interface. This test signs in through the real login form, checks that it opens
+// /crm, opens each new screen on a computer and a phone, and fails if a screen does not
+// load, throws, or scrolls sideways on the phone. Screenshots go into the job log.
 const OUT = 'test-results/crm-shell';
 
 async function shot(page: any, name: string) {
@@ -76,14 +78,18 @@ async function sideways(target: any, phoneWidth: number) {
   }, phoneWidth);
 }
 
-/** Require one top-level working screen and no embedded copy of the workspace. */
-async function directWorkspace(page: any, view?: string) {
-  const shell = page.locator(view ? `.app-shell[data-view="${view}"]` : '.app-shell');
-  await shell.waitFor({state: 'visible', timeout: 20_000});
-  assert.equal(new URL(page.url()).pathname, '/legacy-crm');
-  assert.equal(await page.locator('.app-shell').count(), 1);
-  assert.equal(await page.locator('iframe[src^="/legacy-crm"]:not([src^="/legacy-crm/calculator"])').count(), 0);
-  return page;
+/** The working CRM inside the visible frame, once it has drawn its screen. */
+async function visibleFrame(page: any) {
+  const handle = await page.waitForFunction(() => Array.from(document.querySelectorAll('iframe')).find((frame) => {
+    const box = frame.getBoundingClientRect();
+    if (!box.width || !box.height || getComputedStyle(frame).visibility === 'hidden') return false;
+    for (let node: Element | null = frame; node; node = node.parentElement) if (getComputedStyle(node).display === 'none') return false;
+    try { return frame.contentDocument?.readyState === 'complete' && (frame.contentDocument?.body?.innerText || '').trim().length > 20; } catch { return false; }
+  }) || null, null, {timeout: 30_000});
+  const frame = await handle.asElement()?.contentFrame();
+  await frame?.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForTimeout(1200);
+  return frame;
 }
 
 async function main() {
@@ -121,7 +127,7 @@ async function main() {
       const target = new URL((await sent).url()).pathname;
       if (target !== '/crm') failures.push(`${label}: the login form sends the owner to ${target}, not /crm (navigations ${navigations.join(' > ')})`);
       await page.waitForLoadState('networkidle');
-      if (new URL(page.url()).pathname === '/login') {
+      if (new URL(page.url()).pathname !== '/crm') {
         // Production cookies are Secure; on this plain-HTTP CI server sign in again through the API.
         const login = await context.request.post(base + '/api/v1/auth/login', {data: {email: owner.email, password}});
         assert.equal(login.status(), 200);
@@ -162,10 +168,14 @@ async function main() {
       if (firstProject) screens.push(['project', `/crm/projects/${encodeURIComponent(firstProject)}`]);
       for (const [name, path] of screens) {
         await page.goto(base + path, {waitUntil: 'networkidle'});
-        const views: Record<string, string> = {projects:'orders', leads:'leads', calendar:'calendar', clients:'clients', tasks:'tasks', inventory:'inventory', project:'orderDetails'};
-        const rendered = await directWorkspace(page, views[name]).then(() => true, () => false);
-        if (!rendered) failures.push(`${name}@${label}: no single direct working screen`);
-        if (name === 'project' && (await page.locator('.order-clean-shell').count()) !== 1) failures.push(`${name}@${label}: expected one working card`);
+        if (name === 'project') {
+          // The working card has one renderer at the same origin, with no enclosing CRM frame.
+          const open = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          if (!open || await page.locator('.order-clean-shell').count() !== 1) failures.push(`${name}@${label}: one direct working card is required`);
+          if (await page.locator('iframe[src^="/legacy-crm"]').count()) failures.push(`${name}@${label}: duplicate workspace frame`);
+        } else {
+          await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
+        }
         const broken = await page.getByText(/Не удалось|Ошибка загрузки/).count();
         if (broken) failures.push(`${name}@${label}: the screen shows a load error`);
         if (phone) {
@@ -180,53 +190,61 @@ async function main() {
       if (phone) {
         // «Список» on a phone: one card per project, nothing wider than the screen.
         await page.goto(base + '/crm/projects', {waitUntil: 'networkidle'});
-        await page.getByRole('button', {name: 'Список', exact: true}).click();
+        await page.getByRole('tab', {name: /Список/}).click();
         const list = await sideways(page, viewport.width);
         if (list.scroll > list.inner || list.offenders.length) failures.push(`projects-list@${label} scrolls sideways: ${JSON.stringify(list)}`);
         await shot(page, `projects-list-${label}`);
-        // Every working section of the menu is rendered directly.
+        await page.getByRole('tab', {name: /Доска/}).click();
+        // Every working section of the menu, shown inside the frame.
         const sections = crmNavFor('owner').flatMap((group) => group.items).filter((item) => item.section);
         for (const item of sections) {
           const name = `section-${item.section}`;
           await page.goto(base + item.href, {waitUntil: 'networkidle'});
-          const content = await directWorkspace(page, item.section).catch(() => null);
-          if (!content) { failures.push(`${name}@${label}: the working section did not show`); continue; }
-          const layout = await sideways(content, viewport.width);
-          if (layout.scroll > layout.inner || layout.offenders.length) failures.push(`${name}@${label} scrolls sideways: ${JSON.stringify(layout)}`);
+          const frame = await visibleFrame(page).catch(() => null);
+          if (!frame) { failures.push(`${name}@${label}: the working section did not show`); continue; }
+          const outer = await sideways(page, viewport.width);
+          const inside = await sideways(frame, viewport.width);
+          if (outer.scroll > outer.inner || outer.offenders.length) failures.push(`${name}@${label} scrolls sideways: ${JSON.stringify(outer)}`);
+          if (inside.scroll > inside.inner + 1 || inside.offenders.length) failures.push(`${name}@${label} inside the frame: ${JSON.stringify(inside)}`);
           await shot(page, `${name}-${label}`);
         }
         // The project's working card, where windows are measured and the project is run.
         if (firstProject) {
           await page.goto(base + `/crm/projects/${encodeURIComponent(firstProject)}`, {waitUntil: 'networkidle'});
           // One card (Owner, 2026-12-08): the address shows the working card itself, with no button to open it.
-          const content = await directWorkspace(page, 'orderDetails').catch(() => null);
-          if (!content) failures.push(`project-card@${label}: the working card did not show`);
+          const direct = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          if (!direct) failures.push(`project-card@${label}: the working card did not show directly`);
           else {
-            const layout = await sideways(content, viewport.width);
+            const layout = await sideways(page, viewport.width);
             if (layout.scroll > layout.inner + 1 || layout.offenders.length) failures.push(`project-card@${label}: ${JSON.stringify(layout)}`);
             await shot(page, `project-card-${label}`);
           }
         }
-        // The agent still opens from the single workspace and never loads a second CRM.
-        await page.goto(base + '/crm/agent', {waitUntil: 'networkidle'});
-        await directWorkspace(page).catch(() => failures.push(`agent@${label}: no direct workspace`));
-        if (!(await page.locator('.ai-agent-panel').first().isVisible())) failures.push(`agent@${label}: agent panel not visible`);
-        await shot(page, `agent-${label}`);
+        // The agent opened from a new screen: its own address in the one working CRM, not a second copy in a panel.
+        await page.goto(base + '/crm', {waitUntil: 'networkidle'});
+        await page.getByRole('link', {name: 'Агент Rolan PRO'}).click();
+        await page.waitForURL(/\/crm\/agent\/?$/, {timeout: 30_000}).catch(() => failures.push(`agent@${label}: the mascot did not open /crm/agent`));
+        const agent = await visibleFrame(page).catch(() => null);
+        if (!agent) failures.push(`agent@${label}: the agent did not show`);
+        else {
+          if (!(await agent.locator('.ai-agent-panel').first().isVisible().catch(() => false))) failures.push(`agent@${label}: no agent panel in the working CRM`);
+          const inside = await sideways(agent, viewport.width);
+          if (inside.scroll > inside.inner + 1 || inside.offenders.length) failures.push(`agent@${label} inside the frame: ${JSON.stringify(inside)}`);
+          await shot(page, `agent-${label}`);
+        }
+        const frames = await page.locator('iframe[src^="/legacy-crm"]').count();
+        if (frames > 1) failures.push(`agent@${label}: ${frames} copies of the working CRM on the page`);
       }
-      await page.goto(base + '/crm', {waitUntil: 'networkidle'});
-      await directWorkspace(page);
-      if (phone && !(await page.getByRole('button', {name: 'Выйти', exact: true}).isVisible())) {
-        await page.locator('.app-topbar button[onclick="toggleSidebar()"]:visible').first().click();
-      }
-      if (await page.getByText('Прежний интерфейс', {exact: true}).count()) failures.push(`${label}: previous interface link is back`);
-      if (!(await page.getByRole('button', {name: 'Выйти', exact: true}).first().isVisible())) failures.push(`${label}: no «Выйти»`);
-      if (await page.locator('.sidebar-user:visible').count()) failures.push(`${label}: duplicate profile`);
+      // The menu has a way out, and no button of the previous interface (Owner, 2026-12-07).
+      if (phone) await page.getByRole('button', {name: 'Открыть меню'}).click();
+      if (await page.getByRole('link', {name: 'Прежний интерфейс'}).count()) failures.push(`${label}: the previous interface button is back`);
+      if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible())) failures.push(`${label}: no «Выйти»`);
       if (errors.length) failures.push(`${label}: ${errors.join('; ')}`);
       await context.close();
     }
     for (const failure of failures) console.log(`@@FAIL ${failure}`);
     assert.deepEqual(failures, []);
-    console.log('CRM renders one working workspace on computer and phone: passed');
+    console.log('New /crm interface is the landing page and its screens load on computer and phone: passed');
   } finally {
     await browser?.close();
     if (original) await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: {increment: 1}}});
