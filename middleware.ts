@@ -163,11 +163,10 @@ export async function middleware(request: NextRequest) {
     if (owner || session?.roles.includes("MANAGER")) {
       const address = workingUiAddress(pathname);
       if (address) {
-        // Relative location keeps the same signed-in origin and cookie.
-        return new NextResponse(null, {status: 307, headers: {
-          Location: address,
-          "Cache-Control": "private, no-store",
-        }});
+        // Middleware requires an absolute Location; use the configured CRM origin.
+        const response = NextResponse.redirect(new URL(address, getEnv().appUrl), 307);
+        response.headers.set("Cache-Control", "private, no-store");
+        return response;
       }
     }
   }
