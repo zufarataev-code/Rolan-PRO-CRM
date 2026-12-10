@@ -488,6 +488,255 @@ ${SHELL} .pulse-bar-track { border-color: var(--lg-line); }
   ${UI} .finance-primary-kpi .kpi-value { font-size: clamp(1rem, 4.4vw, 1.55rem); }
 }
 
+/* Approved customer-card palette. Scope to existing data/field hooks, so this
+   changes appearance only and does not put a second card or action path in CRM. */
+${UI} .card:has(> div > [data-client-projects]),
+${UI}.workspace-modal:has(#client-contact-phone, .client-passport) {
+  --client-card-banner: #064e53;
+  --client-card-white: #f4ffff;
+  --client-card-surface: #edf7f7;
+  --client-card-tile: #e2f1f1;
+  --client-card-rule: #a8c7c8;
+  --client-card-text: #103c42;
+  --client-card-muted: #405e63;
+  --client-card-action: #14675d;
+  min-width: 0;
+  background: var(--client-card-surface);
+  border-color: var(--client-card-rule);
+  color: var(--client-card-text);
+}
+${EMERALD} ${WORKSPACE} :is(.card:has(> div > [data-client-projects]), .workspace-modal:has(#client-contact-phone, .client-passport)) {
+  --client-card-banner: #07504b;
+  --client-card-surface: #112f2a;
+  --client-card-tile: #1b4239;
+  --client-card-rule: #43766f;
+  --client-card-text: #f0fbf5;
+  --client-card-muted: #b8d8cd;
+  --client-card-action: #aaeace;
+}
+
+${UI} .grid:has(> .card > div > [data-client-projects]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+${UI} .card:has(> div > [data-client-projects]) {
+  padding: 0;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+${UI} .card:has(> div > [data-client-projects]) > div { padding-inline: 14px; }
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child,
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 15px 14px 12px;
+  color: var(--client-card-white);
+  background: var(--client-card-banner);
+  border-radius: 11px 11px 0 0;
+}
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child > div { min-width: 0; }
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child > .tag {
+  flex: none;
+  border: 1px solid #8fc9c4;
+  border-radius: 3px;
+  color: var(--client-card-white);
+  background: transparent;
+}
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child .font-semibold,
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child h3 {
+  color: var(--client-card-white);
+  font-size: clamp(1.1rem, 2vw, 1.42rem);
+  line-height: 1.22;
+  letter-spacing: -.025em;
+}
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child :is(a, .text-gray-600, .text-gray-700, .text-blue-700),
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child :is(p, .text-blue-600) {
+  color: #dcf4ef !important;
+}
+${UI} .card:has(> div > [data-client-projects]) > div:has(> [data-client-projects]) {
+  border-color: var(--client-card-rule);
+}
+${UI} .card:has(> div > [data-client-projects]) > div > .grid {
+  /* The older phone stylesheet forces one column and wide spacing. */
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 1px !important;
+  overflow: hidden;
+  border: 1px solid var(--client-card-rule);
+  border-radius: 6px;
+  background: var(--client-card-rule);
+}
+${UI} .card:has(> div > [data-client-projects]) > div > .grid > div {
+  padding: 7px 9px;
+  background: var(--client-card-tile);
+}
+${UI} [data-client-projects] .client-project-row {
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  min-height: 44px;
+  border-color: var(--client-card-rule);
+  border-radius: 6px;
+  color: var(--client-card-text);
+  background: var(--client-card-tile);
+  overflow-wrap: anywhere;
+}
+${UI} [data-client-projects] .client-project-row:hover { border-color: var(--client-card-action); }
+${UI} .card:has(> div > [data-client-projects]) > .flex:has(> .btn-ghost) > :is(.btn-ghost, a) {
+  min-height: 44px;
+  white-space: normal;
+}
+${UI} .card:has(> div > [data-client-projects]) > div:last-child { padding-bottom: 12px; }
+${UI} .card:has(> div > [data-client-projects]) > .border-t:last-child {
+  border-color: var(--client-card-rule);
+  background: var(--client-card-tile);
+  border-radius: 0 0 11px 11px;
+}
+${UI} .card:has(> div > [data-client-projects]) > .border-t:last-child > .flex {
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  padding-block: 5px;
+}
+${UI} .card:has(> div > [data-client-projects]) > .border-t:last-child > .flex + .flex {
+  border-top: 1px solid var(--client-card-rule);
+}
+${UI} .card:has(> div > [data-client-projects]) > .border-t:last-child .truncate {
+  overflow: visible;
+  white-space: normal;
+}
+/* The project title also opens the existing read-only client/contact panel. */
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head {
+  background: var(--client-card-banner);
+  color: var(--client-card-white);
+}
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head :is(h3, .order-workspace-modal-kicker, .order-workspace-close) {
+  color: var(--client-card-white);
+}
+${UI}.order-workspace-modal:has(.client-passport) .client-passport-detail {
+  min-width: 0;
+  border-color: var(--client-card-rule);
+  background: var(--client-card-tile);
+  color: var(--client-card-text);
+  overflow-wrap: anywhere;
+}
+${UI}.order-workspace-modal:has(.client-passport) .client-passport-meta {
+  color: var(--client-card-muted);
+  overflow-wrap: anywhere;
+}
+${UI}.workspace-modal:has(#client-contact-phone) { padding: 0; }
+${UI}.workspace-modal:has(#client-contact-phone) > :not(:first-child) { padding-inline: 14px; }
+${UI}.workspace-modal:has(#client-contact-phone) > .grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px 12px;
+  margin-block-start: 13px;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .grid > :first-child:has(select) {
+  grid-column: 1 / -1;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .grid > div { min-width: 0; }
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:last-child { padding-bottom: 14px; }
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost {
+  min-height: 40px;
+  border-color: #b5d8d3;
+  color: var(--client-card-white);
+  background: transparent;
+}
+@media (max-width: 480px) {
+  ${UI}.workspace-modal:has(#client-contact-phone) > .grid { grid-template-columns: minmax(0, 1fr); }
+  ${UI} .card:has(> div > [data-client-projects]) > .flex:has(> .btn-ghost) {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+  ${UI} .card:has(> div > [data-client-projects]) > .flex:has(> .btn-ghost) > * { min-width: 0; }
+}
+
+/* Client card only: original clear ocean, and distinct colours for real channels. */
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head,
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child {
+  min-height: 110px;
+  background: linear-gradient(90deg,#062d35fa 0%,#082e35ec 31%,#0a3439aa 48%,transparent 82%),
+    url("/brand/crm-client/ocean.webp") center 51% / cover no-repeat var(--client-card-banner);
+}
+${EMERALD} ${WORKSPACE} :is(
+  .app-content .card:has(> div > [data-client-projects]) > .flex:first-child,
+  .order-workspace-modal:has(.client-passport) .order-workspace-modal-head,
+  .workspace-modal:has(#client-contact-phone) > .flex:first-child
+) {
+  background: linear-gradient(90deg,#061d29fc 0%,#082734ec 31%,#0b3043b2 48%,transparent 82%),
+    url("/brand/crm-client/ocean.webp") center 51% / cover no-repeat var(--client-card-banner);
+}
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child > div,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-heading,
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child > div {
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: rgb(5 38 44 / .78);
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-close {
+  background: #0b3844;
+}
+${UI} .card:has(> div > [data-client-projects]) { border-block-start: 3px solid #0aac7c; }
+${UI} .card:has(> div > [data-client-projects]) [data-client-projects] .client-project-row {
+  border-inline-start: 3px solid var(--client-card-action);
+}
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link {
+  --cc-channel: var(--client-card-action);
+}
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.phone { --cc-channel:#00764d; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.sms { --cc-channel:#174bc1; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.email { --cc-channel:#6c36b2; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.telegram { --cc-channel:#00658d; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.instagram { --cc-channel:#a6266d; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.whatsapp { --cc-channel:#008452; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.facebook { --cc-channel:#0866ff; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link.phone { --cc-channel:#74eeb4; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) :is(.client-channel-link.sms,.client-channel-link.facebook) { --cc-channel:#93bfff; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link.email { --cc-channel:#d6baff; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link.telegram { --cc-channel:#76d5ff; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link.instagram { --cc-channel:#ffacd2; }
+${EMERALD} ${WORKSPACE} .order-workspace-modal:has(.client-passport) .client-channel-link.whatsapp { --cc-channel:#65eea5; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link i {
+  color: var(--cc-channel);
+}
+${UI}.order-workspace-modal:has(.client-passport) :is(.client-channel-link.whatsapp,.client-channel-link.facebook) i {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  background-color: var(--cc-channel);
+  mask: var(--cc-brand) center / contain no-repeat;
+}
+${UI}.order-workspace-modal:has(.client-passport) :is(.client-channel-link.whatsapp,.client-channel-link.facebook) i::before { content: none; }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.whatsapp { --cc-brand:url("/brand/crm-client/whatsapp.svg"); }
+${UI}.order-workspace-modal:has(.client-passport) .client-channel-link.facebook { --cc-brand:url("/brand/crm-client/facebook.svg"); }
+
+${UI} .card:has(> div > [data-client-projects]) :is(.cc-call,.cc-whatsapp) { color: #007a50; }
+${UI} .card:has(> div > [data-client-projects]) :is(.cc-sms,.cc-pin) { color: #2358cf; }
+${UI} .card:has(> div > [data-client-projects]) :is(.cc-edit,.cc-portal) { color: #6c36b2; }
+${UI} .card:has(> div > [data-client-projects]) .cc-gift { color: #925400; }
+${UI} .card:has(> div > [data-client-projects]) > .flex:first-child .cc-call { color:#87f1b7; }
+${EMERALD} ${WORKSPACE} .card:has(> div > [data-client-projects]) :is(.cc-call,.cc-whatsapp) { color:#73ebb2; }
+${EMERALD} ${WORKSPACE} .card:has(> div > [data-client-projects]) :is(.cc-sms,.cc-pin) { color:#96c4ff; }
+${EMERALD} ${WORKSPACE} .card:has(> div > [data-client-projects]) :is(.cc-edit,.cc-portal) { color:#dbbdff; }
+${UI} .card:has(> div > [data-client-projects]) .cc-whatsapp {
+  display:inline-block;
+  width:1em;
+  height:1em;
+  vertical-align:-.1em;
+  background:currentColor;
+  mask:url("/brand/crm-client/whatsapp.svg") center / contain no-repeat;
+}
+${UI} .card:has(> div > [data-client-projects]) .cc-whatsapp::before { content:none; }
+
 @media (prefers-reduced-motion: reduce) {
   ${OFFICE} :is(.app-shell, .modal-backdrop, .ai-agent-panel),
   ${OFFICE} :is(.app-shell, .modal-backdrop, .ai-agent-panel) * {
