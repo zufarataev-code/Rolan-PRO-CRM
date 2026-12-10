@@ -7,12 +7,12 @@ import { prisma } from "@/lib/db";
 import { plainText, teamOf, wallClock } from "@/lib/operations-agent/crm-tasks";
 
 import {
-  buildLeadWelcomeSms,
   isLeadBusinessHours,
   LEAD_AUTO_EMAIL_ACTION,
   LEAD_SMS_REPLY_ACTION,
   LEAD_WELCOME_SMS_ACTION,
   leadTaskDueAt,
+  leadWelcomeSmsBody,
   looksLikeEmail,
   normalizeLeadAutoReplySettings,
   renderLeadAutoReply,
@@ -232,10 +232,9 @@ async function sendWelcomeSms(
   }
   if (await alreadyLogged(input.leadId, LEAD_WELCOME_SMS_ACTION)) return { status: "already_sent" as const };
 
-  // Messenger keeps its own wording: the bot is already arranging the visit in the chat.
-  const body = input.channel === "facebook_messenger"
-    ? buildLeadWelcomeSms({ name: input.name, channel: input.channel, now: ctx.now })
-    : renderLeadAutoReply(settings.smsText, { name: input.name, now: ctx.now, companyPhone: settings.companyPhone });
+  // Messenger keeps its own wording: the bot is already arranging the visit in the chat. The rest get the
+  // standard greeting — outside office hours it asks what time to call — or the owner's own text.
+  const body = leadWelcomeSmsBody(settings, { name: input.name, channel: input.channel, now: ctx.now });
   try {
     const sms = await sendSms({
       to: input.phone,

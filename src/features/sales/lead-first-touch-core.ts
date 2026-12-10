@@ -36,17 +36,19 @@ export function buildLeadWelcomeSms(input: {
   name: string;
   channel: LeadFirstTouchChannel;
   now?: Date;
+  companyPhone?: string;
 }) {
   const now = input.now ?? new Date();
+  const phone = input.companyPhone || COMPANY_PHONE_DISPLAY;
   const first = input.name.trim().split(/\s+/)[0] || "there";
   const greeting = `Hi ${first}, thank you for your interest in Rolan PRO window film!`;
   const optOut = "Reply STOP to opt out.";
 
   if (input.channel === "facebook_messenger") {
-    return `${greeting} We received your request and will text your visit details from this number. Questions? Call ${COMPANY_PHONE_DISPLAY}. ${optOut}`;
+    return `${greeting} We received your request and will text your visit details from this number. Questions? Call ${phone}. ${optOut}`;
   }
   if (isLeadBusinessHours(now)) {
-    return `${greeting} Our manager will call you shortly from ${COMPANY_PHONE_DISPLAY}. Prefer a specific time? Just reply here. ${optOut}`;
+    return `${greeting} Our manager will call you shortly from ${phone}. Prefer a specific time? Just reply here. ${optOut}`;
   }
   const day = nextBusinessDayLabel(now);
   return `${greeting} Our office is closed right now, but your request is saved. What time ${day} is best for our manager to give you a quick call? Just reply with a time. ${optOut}`;
@@ -140,6 +142,22 @@ export function leadContactWhen(now = new Date()) {
   return hour < 8 ? "this morning" : "tomorrow";
 }
 
+/**
+ * The first SMS to a new lead. Owner, 2026-12-10: «первое касание — автоматическое SMS с приветствием… и там
+ * спрашивать, в какое время вам можно позвонить завтра, если заявка пришла в нерабочее время». The standard
+ * text does exactly that (buildLeadWelcomeSms): in office hours the manager calls shortly, outside them the
+ * client is asked for a time. A text the owner wrote in Настройки replaces the standard one as it is.
+ */
+export function leadWelcomeSmsBody(
+  settings: Pick<LeadAutoReplySettings, "smsText" | "companyPhone">,
+  input: { name: string; channel: LeadFirstTouchChannel; now?: Date },
+) {
+  const own = settings.smsText.trim() && settings.smsText.trim() !== LEAD_AUTO_REPLY_DEFAULTS.smsText;
+  if (input.channel === "facebook_messenger" || !own) {
+    return buildLeadWelcomeSms({ name: input.name, channel: input.channel, now: input.now, companyPhone: settings.companyPhone });
+  }
+  return renderLeadAutoReply(settings.smsText, { name: input.name, now: input.now, companyPhone: settings.companyPhone });
+}
 export function renderLeadAutoReply(template: string, input: { name: string; now?: Date; companyPhone: string }) {
   const first = input.name.trim().split(/\s+/)[0] || "there";
   const when = leadContactWhen(input.now ?? new Date());

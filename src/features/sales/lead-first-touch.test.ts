@@ -8,6 +8,7 @@ import {
   isLeadBusinessHours,
   leadContactWhen,
   leadTaskDueAt,
+  leadWelcomeSmsBody,
   looksLikeEmail,
   normalizeLeadAutoReplySettings,
   renderLeadAutoReply,
@@ -127,4 +128,37 @@ test("the night task goes to every active manager, with one responsible", async 
   assert.deepEqual(chosen.team.map((user) => user.id), ["u_danil", "u_misha"]);
   const owner = pickTaskTeam(payload, "u_owner");
   assert.deepEqual(owner.team.map((user) => user.id), ["u_owner", "u_misha", "u_danil"]);
+});
+
+// Owner, 2026-12-10: «первое касание — автоматическое SMS с приветствием, если есть номер телефона в заявке;
+// если почта — то на почту; и спрашивать в SMS, в какое время вам можно позвонить завтра, если заявка
+// пришла в нерабочее время».
+test("the first SMS asks for a call time when the request came outside office hours", () => {
+  const settings = normalizeLeadAutoReplySettings({});
+  const day = leadWelcomeSmsBody(settings, { name: "Andrii Kaprii", channel: "website", now: MONDAY_10AM_PT });
+  assert.match(day, /^Hi Andrii, thank you for your interest in Rolan PRO window film!/);
+  assert.match(day, /Our manager will call you shortly from \(424\) 325-0512\. Prefer a specific time\? Just reply here\./);
+  const night = leadWelcomeSmsBody(settings, { name: "Andrii Kaprii", channel: "website", now: MONDAY_11PM_PT });
+  assert.match(night, /Our office is closed right now, but your request is saved\. What time tomorrow is best for our manager to give you a quick call\?/);
+  assert.match(leadWelcomeSmsBody(settings, { name: "A", channel: "meta_lead_ads", now: SATURDAY_8PM_PT }), /What time Monday is best/);
+  for (const text of [day, night]) {
+    assert.match(text, /Reply STOP to opt out\.$/);
+    assert.ok(text.length <= 320);
+  }
+  // The company phone from Настройки is the one written into the text.
+  assert.match(leadWelcomeSmsBody({ ...settings, companyPhone: "(805) 555-0100" }, { name: "A", channel: "website", now: MONDAY_10AM_PT }), /from \(805\) 555-0100/);
+  // A text the owner wrote in Настройки replaces the standard one as it is.
+  const own = normalizeLeadAutoReplySettings({ smsText: "Hi {name}, we will call you {when}. Reply STOP to opt out." });
+  assert.equal(leadWelcomeSmsBody(own, { name: "Ann Lee", channel: "website", now: MONDAY_11PM_PT }), "Hi Ann, we will call you tomorrow. Reply STOP to opt out.");
+  // Messenger keeps its own wording.
+  assert.match(leadWelcomeSmsBody(own, { name: "Ann", channel: "facebook_messenger", now: MONDAY_11PM_PT }), /text your visit details/);
+});
+
+test("the first SMS is what is sent and what Настройки shows; the website form passes SMS consent", () => {
+  const service = readFileSync("src/features/sales/lead-first-touch.ts", "utf8");
+  assert.match(service, /const body = leadWelcomeSmsBody\(settings, \{ name: input\.name, channel: input\.channel, now: ctx\.now \}\);/);
+  assert.match(readFileSync("app/api/v1/settings/lead-auto-reply/route.ts", "utf8"), /sms: leadWelcomeSmsBody\(settings, \{ name: vars\.name, channel: "website", now \}\),/);
+  const website = readFileSync("app/api/v1/integrations/website/leads/route.ts", "utf8");
+  assert.match(website, /sms_consent\?: boolean \| null;/);
+  assert.match(website, /channel: "website", smsConsent: body\.sms_consent === true,/);
 });

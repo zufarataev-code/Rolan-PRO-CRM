@@ -44,6 +44,12 @@ type WebsiteLeadPayload = {
   phone?: string | null;
   email?: string | null;
   notes?: string | null;
+  /**
+   * true when the form showed the SMS consent line and the visitor sent it with a phone number. Owner,
+   * 2026-12-10: «первое касание — автоматическое SMS с приветствием, если есть номер телефона в заявке».
+   * Only then the greeting goes by SMS; without it the reply goes by email, as before.
+   */
+  sms_consent?: boolean | null;
   attribution?: {
     google_ads_customer_id?: string | null;
     google_ads_campaign_id?: string | null;
@@ -228,10 +234,11 @@ export async function POST(request: NextRequest) {
     });
 
     // Owner, 2026-12-08: every new lead gets the «thank you, we'll contact you» reply and the manager a task.
-    // The rolan-pro.com form collects no SMS consent, so the reply goes by email only. Never throws.
+    // The greeting goes by SMS only when the form sent `sms_consent: true` (the consent line under the phone
+    // field); a form that does not send it gets the email reply only. Never throws.
     await sendLeadFirstTouch({
       leadId: lead.lead_id, name: [identity.first_name, identity.last_name].filter(Boolean).join(" ") || identity.name || "",
-      phone, email, channel: "website", smsConsent: false,
+      phone, email, channel: "website", smsConsent: body.sms_consent === true,
     });
     return NextResponse.json({ ok: true, lead_id: lead.lead_id, duplicate: false });
   } catch (cause) {
