@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-10 — Website service-text consent belongs to a request and phone
+
+Store a signed receipt for the approved service SMS disclosure on the original website lead. The website grant applies to that request and number. General client communication permissions, marketing, automated calls, and advertising matching have independent purposes. An edit, duplicate or note cannot change the receipt. A new checkbox selection never overrides the sender’s recorded STOP. A separate pair of normalized phone hashes maintains the advertising exclusion through CRM contact deletion or merging.
+
 ## 2026-11-29 — Production releases switch behind a port switch, not by stop-then-start
 
 - nginx keeps proxying to port 3000, which is now held by `deploy/port-switch.mjs`; Next.js releases listen on 127.0.0.1:3001/3002. A new release must be healthy on its own port before traffic moves; the old one stops after a 10 s drain. No nginx change.
