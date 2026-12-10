@@ -171,6 +171,11 @@ async function main() {
         if (name === 'project') {
           // The working card has one renderer at the same origin, with no enclosing CRM frame.
           const open = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          const projectUrl = new URL(page.url());
+          if (projectUrl.origin !== new URL(base).origin || projectUrl.pathname !== '/legacy-crm' ||
+              projectUrl.searchParams.get('workspace') !== 'project' || projectUrl.hash !== `#/order/${firstProject}`) {
+            failures.push(`${name}@${label}: the project did not stay signed in on the same origin (${projectUrl.pathname})`);
+          }
           if (!open || await page.locator('.order-clean-shell').count() !== 1) failures.push(`${name}@${label}: one direct working card is required`);
           if (await page.locator('iframe[src^="/legacy-crm"]').count()) failures.push(`${name}@${label}: duplicate workspace frame`);
         } else {
