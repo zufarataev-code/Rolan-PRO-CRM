@@ -1,3 +1,4 @@
+import { servicePhoneHashes } from "@/features/integrations/website-service-sms";
 import { effectiveGoogleAdsUploadEnabled, effectiveGoogleAdsValidateOnly } from "./delivery-mode";
 import { Prisma } from "@prisma/client";
 
@@ -292,6 +293,15 @@ export async function processNextCustomerMatchUpload() {
   }
 
   if (job.operation === "ADD") {
+    const protectedPhones = await servicePhoneHashes(prisma, "google", identifiers.flatMap(id => id.phoneNumber ? [id.phoneNumber] : []));
+    if (protectedPhones.size) {
+      // Reconciliation rebuilds the desired snapshot with any eligible email.
+      await prisma.customerMatchOutbox.update({
+        where: { customer_match_outbox_id: job.customer_match_outbox_id },
+        data: { processing_status: "suppressed", last_error: { code: "service_only_phone" } },
+      });
+      return { status: "suppressed" as const, outboxId: job.customer_match_outbox_id };
+    }
     const consent = await loadLatestConsent(job.membership.subject_type, job.membership.subject_id);
     if (!isAudienceConsentEligible(consent)) {
       await suppressAddForConsent(job);

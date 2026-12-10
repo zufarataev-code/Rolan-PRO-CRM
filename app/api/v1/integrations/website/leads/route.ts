@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
+import { parseWebsiteServiceSms } from "@/features/integrations/website-service-sms";
 import { normalizeLeadIdentity } from "@/features/sales/lead-identity";
 import type { AttributionCaptureInput, ConsentState } from "@/features/google-ads/types";
 import { prisma } from "@/lib/db";
@@ -33,6 +34,7 @@ export async function PATCH(request: NextRequest) {
 
 type WebsiteLeadPayload = {
   submission_id?: string;
+  sms_consent?: unknown;
   name?: string;
   first_name?: string | null;
   last_name?: string | null;
@@ -208,6 +210,7 @@ export async function POST(request: NextRequest) {
   try {
     const phone = cleanPhone(body.phone);
     const email = cleanEmail(body.email);
+    const receipt = parseWebsiteServiceSms(body.sms_consent, phone);
     const lead = await prisma.$transaction(async (tx) => {
       const created = await tx.lead.create({
         data: {
@@ -217,6 +220,7 @@ export async function POST(request: NextRequest) {
           source: "website",
           external_source: EXTERNAL_SOURCE,
           external_submission_id: submissionId,
+          ...(receipt ? { website_service_sms_consent: { create: receipt } } : {}),
           notes: body.notes?.trim() || null,
           pipeline_status_id: pipelineStatus.pipeline_status_id,
         },
@@ -228,10 +232,11 @@ export async function POST(request: NextRequest) {
     });
 
     // Owner, 2026-12-08: every new lead gets the «thank you, we'll contact you» reply and the manager a task.
-    // The rolan-pro.com form collects no SMS consent, so the reply goes by email only. Never throws.
+    // Existing submissions and unverified receipts continue through the email/task path.
     await sendLeadFirstTouch({
       leadId: lead.lead_id, name: [identity.first_name, identity.last_name].filter(Boolean).join(" ") || identity.name || "",
-      phone, email, channel: "website", smsConsent: false,
+      phone, email, channel: "website", smsConsent: receipt !== null,
+      websiteServiceReceipt: receipt !== null,
     });
     return NextResponse.json({ ok: true, lead_id: lead.lead_id, duplicate: false });
   } catch (cause) {
@@ -242,7 +247,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    console.error("website_lead_ingest_failed", cause);
+    console.error("website_lead_ingest_failed");
     return error(500, "lead_ingest_failed", "Lead could not be accepted by CRM.");
   }
 }

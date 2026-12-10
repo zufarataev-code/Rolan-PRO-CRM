@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { sendPrimaryGmail } from "@/features/gmail/service";
 import { resolveFacebookMessengerActorAndManager } from "@/features/integrations/facebook-messenger-db";
-import { getTwilioConfig, sendSms } from "@/features/twilio/service";
+import { getTwilioConfig, sendSms, websiteServiceSmsBlocked } from "@/features/twilio/service";
 import { prisma } from "@/lib/db";
 import { plainText, teamOf, wallClock } from "@/lib/operations-agent/crm-tasks";
 
@@ -30,10 +30,10 @@ type FirstTouchInput = {
   channel: LeadFirstTouchChannel;
   /**
    * May the client get an SMS: true when the form collected SMS consent (Meta lead form, our landing page
-   * with the box ticked, Messenger where the client gave the number). The rolan-pro.com form sends no consent,
-   * so those leads get the email reply only.
+   * with the box ticked, Messenger where the client gave the number). Signed website leads require a verified receipt.
    */
   smsConsent?: boolean;
+  websiteServiceReceipt?: boolean;
   /** false: no SMS or email to the client (e.g. a public form that looks abused); the task and bell stay. */
   clientReply?: boolean;
   managerUserId?: string | null;
@@ -233,10 +233,14 @@ async function sendWelcomeSms(
   if (await alreadyLogged(input.leadId, LEAD_WELCOME_SMS_ACTION)) return { status: "already_sent" as const };
 
   // Messenger keeps its own wording: the bot is already arranging the visit in the chat.
-  const body = input.channel === "facebook_messenger"
+  const template = input.channel === "facebook_messenger"
     ? buildLeadWelcomeSms({ name: input.name, channel: input.channel, now: ctx.now })
     : renderLeadAutoReply(settings.smsText, { name: input.name, now: ctx.now, companyPhone: settings.companyPhone });
+  const body = input.websiteServiceReceipt
+    ? "Rolan Pro: Thank you for your request. We will follow up about your quote, appointments, or project. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help."
+    : template;
   try {
+    if (input.websiteServiceReceipt && await websiteServiceSmsBlocked(input.phone)) return { status: "opted_out" as const };
     const sms = await sendSms({
       to: input.phone,
       body,

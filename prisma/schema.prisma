@@ -356,7 +356,25 @@ model PipelineStatus {
   @@map("pipeline_statuses")
 }
 
+// A signed, immutable service-text receipt belongs to one original website request.
+model WebsiteServiceSmsConsent {
+  lead_id            String   @id @db.Uuid
+  phone              String   @db.VarChar(16)
+  google_phone_hash  String   @db.Char(64)
+  meta_phone_hash    String   @db.Char(64)
+  version            String   @db.VarChar(40)
+  source_path        String   @db.VarChar(512)
+  accepted_at        DateTime @db.Timestamptz(6)
+  text               String   @db.Text
+  lead               Lead     @relation(fields: [lead_id], references: [lead_id], onDelete: Cascade)
+
+  @@index([google_phone_hash])
+  @@index([meta_phone_hash])
+  @@map("website_service_sms_consents")
+}
+
 model Lead {
+  website_service_sms_consent  WebsiteServiceSmsConsent?
   lead_id                      String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   lead_code                    String?           @unique @db.VarChar(40)
   name                         String            @db.VarChar(160)
