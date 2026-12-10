@@ -2,6 +2,12 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-10 — A lead that left a phone number is texted automatically
+
+- Owner's decision (2026-12-10): leads from the website form and from Facebook lead forms left their number themselves and the forms carry the consent, so the CRM texts them without a separate `sms_consent: true` from the form. The website route sends the SMS unless the form explicitly says `sms_consent: false`; the public form with its own optional checkbox still respects an unticked box.
+- Automatic texts to a lead keep these limits in code: 8:00–20:00 Los Angeles for follow-ups, at most 3 «missed call» texts per lead and not more than one in 20 hours, every follow-up carries «Reply STOP to opt out», and nothing automatic is sent after a STOP reply.
+- A client's SMS reply that names a time is a consultation: the task goes to the first-contact person from «Ответ новому лиду» at exactly that time, and the client gets the time back.
+
 ## 2026-11-29 — Production releases switch behind a port switch, not by stop-then-start
 
 - nginx keeps proxying to port 3000, which is now held by `deploy/port-switch.mjs`; Next.js releases listen on 127.0.0.1:3001/3002. A new release must be healthy on its own port before traffic moves; the old one stops after a 10 s drain. No nginx change.

@@ -201,6 +201,130 @@ export function leadTaskDueAt(now = new Date()) {
   return laInstant(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), 8, 0);
 }
 
+// ---------------------------------------------------------------------------
+// The line of contacts after the first SMS. Owner, 2026-12-10: «если клиент отвечает „позвоните мне завтра
+// в 10“ — это значит консультация, и ставится задача менеджеру, кто на первичке. Если клиент не ответил на
+// звонок, система пишет как человек: „понимаем, что вы могли быть заняты, мы готовы перезвонить в любое
+// другое удобное для вас время“. Мы не должны клиента отпускать».
+// ---------------------------------------------------------------------------
+
+export const LEAD_CALLBACK_TASK_ACTION = "lead.callback_task";
+export const LEAD_CALLBACK_CONFIRM_ACTION = "lead.callback_confirm_sms";
+export const LEAD_MISSED_CALL_SMS_ACTION = "lead.missed_call_sms";
+/** A client is texted about a missed call at most this many times; after that only a person writes. */
+export const LEAD_MISSED_CALL_SMS_LIMIT = 3;
+
+/** «STOP», «unsubscribe», «cancel» — the client asked not to be texted. */
+export function isLeadStopReply(body: string) {
+  return /^\s*(stop|stopall|unsubscribe|cancel|end|quit|стоп)\s*[.!]*\s*$/i.test(String(body || ""));
+}
+
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+export type LeadCallbackTime = {
+  at: Date;
+  /** «today», «tomorrow» or «on Monday» — for the confirmation to the client. */
+  dayLabel: string;
+  /** «10:00 AM» in Los Angeles. */
+  timeLabel: string;
+};
+
+/**
+ * The time a client names in a reply to our SMS — «call me tomorrow at 10», «3pm works», «monday morning» —
+ * as an instant in Los Angeles. Null when the message names no time: a bare number («12 windows») is not one,
+ * so a time needs am/pm, minutes, a word like «at» / «after», or a day next to it. Without am/pm the hour is
+ * read as a working one: 8–11 in the morning, 12–7 in the afternoon.
+ */
+export function parseLeadCallbackTime(body: string, now = new Date()): LeadCallbackTime | null {
+  // Words are matched between spaces, not with \b: \b does not see Cyrillic letters.
+  const text = ` ${String(body || "").toLowerCase().replace(/[,.!?;()]/g, " ").replace(/\s+/g, " ").trim()} `;
+  if (text.length > 400) return null;
+  const has = (words: string) => new RegExp(`(?<=\\s)(?:${words})(?=\\s)`).test(text);
+  const wall = laWall(now);
+  const today = Date.UTC(wall.y, wall.m - 1, wall.d);
+  const nowMinutes = wall.hour * 60 + now.getUTCMinutes();
+
+  let dayOffset: number | null = null;
+  if (has("tomorrow|tmrw|tmr|завтра")) dayOffset = 1;
+  else if (has("today|tonight|сегодня")) dayOffset = 0;
+  else {
+    const named = WEEKDAYS.findIndex((day) => has(`${day}|${day.slice(0, 3)}`));
+    if (named >= 0) {
+      const current = new Date(today).getUTCDay();
+      dayOffset = (named - current + 7) % 7 || 7;
+    }
+  }
+
+  const asksForCall = /(?<=\s)(call|phone|ring|позвон|звон|набер)/.test(text);
+  const shortMessage = text.trim().split(" ").length <= 3;
+  let hour: number | null = null;
+  let minute = 0;
+  const clock = /(?:(?<=\s)(at|@|around|after|before|в|после|до)\s+)?(?<=\s)(\d{1,2})(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)?(?=\s)/g;
+  let match: RegExpExecArray | null;
+  while ((match = clock.exec(text))) {
+    const lead = match[1];
+    const value = Number(match[2]);
+    const meridiem = (match[4] || "").replace(/\./g, "");
+    const hasMinutes = match[3] !== undefined;
+    // «12 windows», «3 rooms», «5 sq ft» are a count, not a time.
+    if (!meridiem && !hasMinutes && COUNTED_THINGS.test(text.slice(clock.lastIndex))) continue;
+    // A bare number is a time only next to «at» / «after», or next to a day in a message about a call.
+    if (!meridiem && !hasMinutes && !lead && (dayOffset === null || !(asksForCall || shortMessage))) continue;
+    if (value > 23 || (meridiem && (value < 1 || value > 12))) continue;
+    let h = value;
+    if (meridiem === "pm" && h < 12) h += 12;
+    else if (meridiem === "am" && h === 12) h = 0;
+    else if (!meridiem && h >= 1 && h <= 7) h += 12;
+    hour = h;
+    minute = hasMinutes ? Number(match[3]) : 0;
+    break;
+  }
+  if (hour === null) {
+    if (has("noon")) hour = 12;
+    else if (has("morning|утром")) hour = 9;
+    else if (has("afternoon|днём|днем")) hour = 14;
+    else if (has("evening|вечером")) hour = 17;
+  }
+  // A call is promised only for a time a manager can keep: 7:00–21:00. Anything else is left to a person.
+  if (hour === null || hour < 7 || hour > 21 || (hour === 21 && minute > 0)) return null;
+
+  if (dayOffset === null) dayOffset = hour * 60 + minute > nowMinutes + 5 ? 0 : 1;
+  const day = new Date(today + dayOffset * 24 * 3600 * 1000);
+  const at = laInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hour, minute);
+  if (at.getTime() <= now.getTime()) return null;
+  const weekday = WEEKDAYS[day.getUTCDay()];
+  const dayLabel = dayOffset === 0 ? "today" : dayOffset === 1 ? "tomorrow" : `on ${weekday[0].toUpperCase()}${weekday.slice(1)}`;
+  const shown = hour % 12 === 0 ? 12 : hour % 12;
+  const timeLabel = `${shown}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+  return { at, dayLabel, timeLabel };
+}
+
+const COUNTED_THINGS = /^\s*(-\s*)?(windows?|doors?|rooms?|panels?|panes?|glass|pieces?|pcs|sq|sqft|ft|feet|foot|inch|inches|in|x|by|units?|offices?|floors?|stories|story|bedrooms?|cars?|%|k|years?|months?|weeks?|days?|hours?|minutes?|mins?|окон|окна|стекол|стёкол|комнат)(?=\s)/;
+
+/** «Great, Anna! We'll call you tomorrow at 10:00 AM.» — the client sees that the time was understood. */
+export function buildCallbackConfirmSms(input: { name: string; time: Pick<LeadCallbackTime, "dayLabel" | "timeLabel"> }) {
+  const first = input.name.trim().split(/\s+/)[0] || "there";
+  return `Great, ${first}! We'll call you ${input.time.dayLabel} at ${input.time.timeLabel}. Talk soon. - Rolan PRO`;
+}
+
+/** After a call nobody answered: written the way a person would, with one question. */
+export function buildMissedCallSms(input: { name: string }) {
+  const first = input.name.trim().split(/\s+/)[0] || "there";
+  return `Hi ${first}, this is Rolan PRO. We just tried to reach you about your window film request. No worries if you were busy. What time works best for a quick call? Just reply here. Reply STOP to opt out.`;
+}
+
+/** Texts to a client go out between 8:00 and 20:00 in Los Angeles, any day. */
+export function isLeadContactHours(now = new Date()) {
+  const hour = laWall(now).hour;
+  return hour >= 8 && hour < 20;
+}
+
+/** The next call after one nobody answered: in two hours, inside office hours — otherwise the next working morning. */
+export function missedCallRetryAt(now = new Date()) {
+  const later = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+  return isLeadBusinessHours(later) ? later : leadTaskDueAt(later);
+}
+
 export function looksLikeEmail(value: string | null | undefined) {
   const email = (value ?? "").trim();
   return /^[^\s@<>"'`,;]+@[^\s@<>"'`,;]+\.[^\s@<>"'`,;]+$/.test(email) && email.length <= 191;

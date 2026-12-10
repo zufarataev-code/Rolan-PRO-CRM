@@ -7,8 +7,14 @@ import {
   buildLeadWelcomeSms,
   isLeadBusinessHours,
   leadContactWhen,
+  buildCallbackConfirmSms,
+  buildMissedCallSms,
+  isLeadContactHours,
+  isLeadStopReply,
   leadTaskDueAt,
   leadWelcomeSmsBody,
+  missedCallRetryAt,
+  parseLeadCallbackTime,
   looksLikeEmail,
   normalizeLeadAutoReplySettings,
   renderLeadAutoReply,
@@ -160,5 +166,77 @@ test("the first SMS is what is sent and what Настройки shows; the websi
   assert.match(readFileSync("app/api/v1/settings/lead-auto-reply/route.ts", "utf8"), /sms: leadWelcomeSmsBody\(settings, \{ name: vars\.name, channel: "website", now \}\),/);
   const website = readFileSync("app/api/v1/integrations/website/leads/route.ts", "utf8");
   assert.match(website, /sms_consent\?: boolean \| null;/);
-  assert.match(website, /channel: "website", smsConsent: body\.sms_consent === true,/);
+  assert.match(website, /channel: "website", smsConsent: body\.sms_consent !== false,/);
+});
+
+// Owner, 2026-12-10: «если клиент отвечает „позвоните мне завтра в 10“ — это значит консультация, и ставится
+// задача менеджеру».
+test("a client's reply with a time becomes the moment of the call", () => {
+  const at = (body: string, now = MONDAY_11PM_PT) => { const time = parseLeadCallbackTime(body, now); return time ? `${time.at.toISOString()} ${time.dayLabel} ${time.timeLabel}` : null; };
+  // Monday 23:00 in Los Angeles (PST, UTC-8).
+  assert.equal(at("Call me tomorrow at 10"), "2026-11-10T18:00:00.000Z tomorrow 10:00 AM");
+  assert.equal(at("tomorrow 10am please"), "2026-11-10T18:00:00.000Z tomorrow 10:00 AM");
+  assert.equal(at("You can call me at 3 pm"), "2026-11-10T23:00:00.000Z tomorrow 3:00 PM");
+  assert.equal(at("3:30"), "2026-11-10T23:30:00.000Z tomorrow 3:30 PM");
+  assert.equal(at("after 5"), "2026-11-11T01:00:00.000Z tomorrow 5:00 PM");
+  assert.equal(at("tomorrow morning"), "2026-11-10T17:00:00.000Z tomorrow 9:00 AM");
+  assert.equal(at("Thursday at noon"), "2026-11-12T20:00:00.000Z on Thursday 12:00 PM");
+  assert.equal(at("позвоните завтра в 10"), "2026-11-10T18:00:00.000Z tomorrow 10:00 AM");
+  // Monday 10:00: a time still ahead is today, one already gone is tomorrow.
+  assert.equal(at("call me at 2pm", MONDAY_10AM_PT), "2026-11-09T22:00:00.000Z today 2:00 PM");
+  assert.equal(at("call me at 9am", MONDAY_10AM_PT), "2026-11-10T17:00:00.000Z tomorrow 9:00 AM");
+  assert.equal(at("today at 4", MONDAY_10AM_PT), "2026-11-10T00:00:00.000Z today 4:00 PM");
+  // No time named: nothing is guessed.
+  assert.equal(at("tomorrow 10"), "2026-11-10T18:00:00.000Z tomorrow 10:00 AM");
+  assert.equal(at("Call me in 2 hours"), null);
+  for (const body of ["I have 12 windows", "Thanks!", "How much for 3 windows?", "STOP", "yes", "", "I need around 20 windows tinted", "call me about 3 windows", "5 windows tomorrow", "I need 5 done tomorrow", "my zip is 91361", "call me at 11pm", "12/15 works"]) assert.equal(at(body), null, body);
+  assert.equal(at("today at 8am", MONDAY_10AM_PT), null, "a time already gone today");
+});
+
+test("the client gets the time back, and a missed call is followed by a human question", () => {
+  const time = parseLeadCallbackTime("tomorrow at 10", MONDAY_11PM_PT);
+  assert.ok(time);
+  assert.equal(buildCallbackConfirmSms({ name: "Andrii Kaprii", time }), "Great, Andrii! We'll call you tomorrow at 10:00 AM. Talk soon. - Rolan PRO");
+  const missed = buildMissedCallSms({ name: "Andrii Kaprii" });
+  assert.match(missed, /^Hi Andrii, this is Rolan PRO\. We just tried to reach you about your window film request\. No worries if you were busy\. What time works best for a quick call\? Just reply here\./);
+  assert.match(missed, /Reply STOP to opt out\.$/);
+  assert.ok(missed.length <= 320);
+});
+
+test("texts go out 8:00–20:00, and the next call after a missed one is in two hours or the next working morning", () => {
+  assert.equal(isLeadContactHours(MONDAY_10AM_PT), true);
+  assert.equal(isLeadContactHours(MONDAY_11PM_PT), false);
+  assert.equal(isLeadContactHours(TUESDAY_6AM_PT), false);
+  assert.equal(isLeadContactHours(new Date("2026-11-10T03:30:00.000Z")), true, "Monday 19:30");
+  assert.equal(missedCallRetryAt(MONDAY_10AM_PT).toISOString(), "2026-11-09T20:00:00.000Z");
+  // Monday 17:00 + 2 h is after the office closes: Tuesday 8:00.
+  assert.equal(missedCallRetryAt(new Date("2026-11-10T01:00:00.000Z")).toISOString(), "2026-11-10T16:00:00.000Z");
+});
+
+test("STOP from a client is not a time and stops the automatic texts", () => {
+  for (const body of ["STOP", "stop", " Stop. ", "UNSUBSCRIBE", "cancel", "стоп"]) assert.equal(isLeadStopReply(body), true, body);
+  for (const body of ["don't stop by before 10", "call me at 10", "stop calling me at 9am", ""]) assert.equal(isLeadStopReply(body), false, body);
+});
+
+// The wiring is on the server (needs the database), so the rule is pinned in the source.
+test("a reply with a time puts a consultation task and confirms; «Не дозвонились» texts the client and sets a call-back", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const server = await readFile(new URL("./lead-first-touch.ts", import.meta.url), "utf8");
+  const reply = server.slice(server.indexOf("export async function handleLeadSmsReply"), server.indexOf("export async function handleLeadMissedCall"));
+  assert.match(reply, /isLeadStopReply\(body\) \? null : parseLeadCallbackTime\(body, now\)/);
+  assert.match(reply, /source: "lead_callback_task"/);
+  assert.match(reply, /dueAt: time\.at, responsibleId: settings\.taskResponsibleId/);
+  assert.match(reply, /buildCallbackConfirmSms\(\{ name: lead\.name, time \}\)/);
+  const missed = server.slice(server.indexOf("export async function handleLeadMissedCall"));
+  assert.match(missed, /!isLeadContactHours\(now\)\) sms = "quiet_hours"/);
+  assert.match(missed, /if \(stopped\) sms = "stopped"/);
+  assert.match(missed, /sent\.length >= LEAD_MISSED_CALL_SMS_LIMIT\) sms = "limit"/);
+  assert.match(missed, /source: "lead_missed_call_task"/);
+  assert.match(missed, /dueAt: retryAt/);
+  const route = await readFile(new URL("../../../app/api/v1/leads/[leadId]/route.ts", import.meta.url), "utf8");
+  assert.match(route, /missedCall: tagChanged && body\.contact_tag === "NOT_REACHED"/);
+  assert.match(route, /if \(lead\.missedCall\) await handleLeadMissedCall\(/);
+  // Owner, 2026-12-10: a site lead that left a phone is texted unless the form said no.
+  const site = await readFile(new URL("../../../app/api/v1/integrations/website/leads/route.ts", import.meta.url), "utf8");
+  assert.match(site, /smsConsent: body\.sms_consent !== false/);
 });

@@ -7,12 +7,22 @@ import { prisma } from "@/lib/db";
 import { plainText, teamOf, wallClock } from "@/lib/operations-agent/crm-tasks";
 
 import {
+  buildCallbackConfirmSms,
+  buildMissedCallSms,
   isLeadBusinessHours,
+  isLeadContactHours,
+  isLeadStopReply,
   LEAD_AUTO_EMAIL_ACTION,
+  LEAD_CALLBACK_CONFIRM_ACTION,
+  LEAD_CALLBACK_TASK_ACTION,
+  LEAD_MISSED_CALL_SMS_ACTION,
+  LEAD_MISSED_CALL_SMS_LIMIT,
   LEAD_SMS_REPLY_ACTION,
   LEAD_WELCOME_SMS_ACTION,
   leadTaskDueAt,
   leadWelcomeSmsBody,
+  missedCallRetryAt,
+  parseLeadCallbackTime,
   looksLikeEmail,
   normalizeLeadAutoReplySettings,
   renderLeadAutoReply,
@@ -128,6 +138,67 @@ async function addLeadTask(input: { leadId: string; name: string; phone?: string
     if (updated.count === 1) return { status: "added" as const, responsible: person, team, taskId: String(task.id), dueAt: String(task.dueAt) };
   }
   return { status: "conflict" as const };
+}
+
+/**
+ * A follow-up task on a lead in «Задачи» — «Консультация: позвонить в 10:00», «Перезвонить: не дозвонились» —
+ * for whoever is on first contact (Настройки → «Ответ новому лиду» → ответственный), seen by every manager.
+ * One open task per lead and kind: a new time moves the open task instead of adding a second one.
+ */
+async function addLeadFollowUpTask(input: { leadId: string; source: "lead_callback_task" | "lead_missed_call_task"; title: string; notes: string[]; dueAt: Date; responsibleId: string; actorUserId: string | null; now: Date }) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true, revision: true } });
+    const raw = workspace?.payload;
+    if (!workspace || !raw || typeof raw !== "object" || Array.isArray(raw)) return { status: "no_workspace" as const };
+    const payload = structuredClone(raw) as Row;
+    const { responsible: person, team } = pickTaskTeam(payload, input.responsibleId);
+    if (!person) return { status: "no_responsible" as const };
+    const tasks = Array.isArray(payload.tasks) ? (payload.tasks as Row[]) : [];
+    const title = plainText(input.title.slice(0, 160));
+    const notes = input.notes.filter(Boolean).map((line) => plainText(line)).join("\n");
+    const dueAt = wallClock(input.dueAt);
+    const open = tasks.find((task) => task && task.leadId === input.leadId && task.source === input.source && task.status === "open");
+    let status: "added" | "moved" = "added";
+    if (open) {
+      Object.assign(open, { title, notes, dueAt });
+      status = "moved";
+    } else {
+      const owner = teamOf(payload).find((user) => user.role === "owner");
+      tasks.push({
+        id: `t_lead_${input.now.getTime().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+        title, dueAt, teamIds: team.map((user) => user.id), responsibleId: person.id, clientId: null, leadId: input.leadId,
+        notes, status: "open", createdAt: input.now.toISOString(), createdBy: owner?.id ?? person.id, doneAt: null, source: input.source,
+      });
+    }
+    payload.tasks = tasks;
+    const updated = await prisma.legacyWorkspace.updateMany({
+      where: { workspace_id: WORKSPACE_ID, revision: workspace.revision },
+      data: { payload: payload as Prisma.InputJsonValue, revision: { increment: 1 }, ...(input.actorUserId ? { updated_by: input.actorUserId } : {}) },
+    });
+    if (updated.count === 1) return { status, responsible: person, team, dueAt };
+  }
+  return { status: "conflict" as const };
+}
+
+/** An automatic SMS to a lead, written to the lead's history under `actionKey`. Never throws. */
+async function sendLeadFollowUpSms(input: { leadId: string; to: string; body: string; actionKey: string; kind: string; actorUserId: string | null; metadata?: Record<string, string | number | boolean | null> }) {
+  try {
+    const sms = await sendSms({ to: input.to, body: input.body, actorUserId: input.actorUserId, rawPayload: { kind: input.kind, lead_id: input.leadId } });
+    await prisma.activityLog.create({
+      data: { entity_type: "lead", entity_id: input.leadId, action_key: input.actionKey, message: `SMS to the client: ${input.body}`, metadata: { status: "sent", twilio_sid: sms.sid, to: sms.to, ...input.metadata } },
+    });
+    return { status: "sent" as const };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Twilio SMS failed.";
+    await prisma.activityLog.create({
+      data: { entity_type: "lead", entity_id: input.leadId, action_key: `${input.actionKey}_failed`, message: "SMS to the client failed.", metadata: { status: "failed", error: message } },
+    });
+    return { status: "failed" as const, error: message };
+  }
+}
+
+function autoSmsOn() {
+  return process.env.LEAD_WELCOME_SMS_ENABLED !== "false" && getTwilioConfig().ready;
 }
 
 async function resolveManagerUserId(preferred?: string | null) {
@@ -319,7 +390,7 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
     const lead = candidates.find((item) => (item.phone || "").replace(/\D/g, "").endsWith(digits));
     if (!lead) return;
     const welcomed = await prisma.activityLog.findFirst({
-      where: { entity_type: "lead", entity_id: lead.lead_id, action_key: LEAD_WELCOME_SMS_ACTION },
+      where: { entity_type: "lead", entity_id: lead.lead_id, action_key: { in: [LEAD_WELCOME_SMS_ACTION, LEAD_MISSED_CALL_SMS_ACTION] } },
       select: { activity_id: true },
     });
     if (!welcomed) return;
@@ -343,8 +414,45 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
         metadata: { message_sid: input.messageSid },
       },
     });
+    const managerUserId = await resolveManagerUserId(lead.assigned_manager_id);
+    // Owner, 2026-12-10: «если клиент отвечает „позвоните мне завтра в 10“ — это значит консультация, и
+    // ставится задача менеджеру, кто на первичке». The client gets the time back, so he knows it was read.
+    const now = new Date();
+    const time = isLeadStopReply(body) ? null : parseLeadCallbackTime(body, now);
+    if (time) {
+      const { settings } = await readLeadAutoReplySettings();
+      const when = `${time.dayLabel === "today" ? "сегодня" : time.dayLabel === "tomorrow" ? "завтра" : wallClock(time.at).slice(0, 10)} в ${wallClock(time.at).slice(11, 16)}`;
+      const task = await addLeadFollowUpTask({
+        leadId: lead.lead_id, source: "lead_callback_task", title: `Консультация: позвонить ${lead.name} ${when}`,
+        notes: [
+          `Клиент сам назвал время в ответ на SMS: «${body}».`,
+          lead.phone ? `Телефон: ${lead.phone}.` : "",
+          "Позвоните точно в это время: проконсультируйте, договоритесь о замере или запишите размеры со слов клиента. Поставлено автоматически.",
+        ],
+        dueAt: time.at, responsibleId: settings.taskResponsibleId, actorUserId: managerUserId, now,
+      });
+      const placed = task.status === "added" || task.status === "moved";
+      let confirmed = false;
+      if (placed && lead.phone && autoSmsOn() && settings.smsEnabled) {
+        const sms = await sendLeadFollowUpSms({
+          leadId: lead.lead_id, to: lead.phone, body: buildCallbackConfirmSms({ name: lead.name, time }),
+          actionKey: LEAD_CALLBACK_CONFIRM_ACTION, kind: "lead_callback_confirm", actorUserId: managerUserId, metadata: { call_at: time.at.toISOString() },
+        });
+        confirmed = sms.status === "sent";
+      }
+      if (placed) {
+        await prisma.activityLog.create({
+          data: { entity_type: "lead", entity_id: lead.lead_id, action_key: LEAD_CALLBACK_TASK_ACTION, message: `Консультация назначена клиентом: ${when}.`, metadata: { call_at: time.at.toISOString(), message_sid: input.messageSid, confirmed } },
+        });
+        await notify(
+          managerUserId, lead.lead_id, "lead.callback_requested", `Консультация ${when}: ${lead.name}`,
+          `Клиент ответил по SMS: «${body}» — ${lead.phone}. Задача в «Задачах»: ${task.team.map((user) => user.name).join(", ")}.${confirmed ? " Клиенту ушло подтверждение времени." : " Подтверждение клиенту не уходило — подтвердите время сами."}`,
+        );
+        return;
+      }
+    }
     await notify(
-      await resolveManagerUserId(lead.assigned_manager_id),
+      managerUserId,
       lead.lead_id,
       "lead.sms_reply",
       `Ответ клиента по SMS: ${lead.name}`,
@@ -352,6 +460,68 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
     );
   } catch (error) {
     console.error("lead_sms_reply_failed", error instanceof Error ? error.message : error);
+  }
+}
+
+/**
+ * The manager marked a call «Не дозвонились». Owner, 2026-12-10: «система пишет как человек: понимаем, что вы
+ * могли быть заняты, мы готовы перезвонить в любое другое удобное для вас время. Мы не должны клиента
+ * отпускать — система напоминает менеджеру позвонить повторно, а если написать, то пишет сама».
+ * The client gets one SMS per missed call (8:00–20:00 Los Angeles, at most LEAD_MISSED_CALL_SMS_LIMIT per lead,
+ * none after «STOP»); the manager gets a task to call again in two hours. Never throws.
+ */
+export async function handleLeadMissedCall(input: { leadId: string; actorUserId: string | null; now?: Date }) {
+  const now = input.now ?? new Date();
+  try {
+    const lead = await prisma.lead.findUnique({ where: { lead_id: input.leadId }, select: { lead_id: true, name: true, phone: true, assigned_manager_id: true } });
+    if (!lead) return { status: "no_lead" as const };
+    const { settings } = await readLeadAutoReplySettings();
+    const managerUserId = await resolveManagerUserId(lead.assigned_manager_id ?? input.actorUserId);
+
+    let sms: "sent" | "failed" | "no_phone" | "off" | "quiet_hours" | "limit" | "stopped" | "recent" = "off";
+    if (!lead.phone) sms = "no_phone";
+    else if (!autoSmsOn() || !settings.smsEnabled) sms = "off";
+    else if (!isLeadContactHours(now)) sms = "quiet_hours";
+    else {
+      const history = await prisma.activityLog.findMany({
+        where: { entity_type: "lead", entity_id: lead.lead_id, action_key: { in: [LEAD_MISSED_CALL_SMS_ACTION, LEAD_SMS_REPLY_ACTION] } },
+        select: { action_key: true, message: true, created_at: true },
+        orderBy: { created_at: "desc" },
+        take: 50,
+      });
+      const sent = history.filter((item) => item.action_key === LEAD_MISSED_CALL_SMS_ACTION);
+      const stopped = history.some((item) => item.action_key === LEAD_SMS_REPLY_ACTION && isLeadStopReply(String(item.message || "").replace(/^Customer replied by SMS:\s*/, "")));
+      if (stopped) sms = "stopped";
+      else if (sent.length >= LEAD_MISSED_CALL_SMS_LIMIT) sms = "limit";
+      else if (sent[0] && now.getTime() - sent[0].created_at.getTime() < 20 * 60 * 60 * 1000) sms = "recent";
+      else {
+        sms = (await sendLeadFollowUpSms({
+          leadId: lead.lead_id, to: lead.phone, body: buildMissedCallSms({ name: lead.name }),
+          actionKey: LEAD_MISSED_CALL_SMS_ACTION, kind: "lead_missed_call", actorUserId: managerUserId,
+        })).status;
+      }
+    }
+
+    const smsLine: Record<typeof sms, string> = {
+      sent: "Клиенту автоматически ушло SMS: «звонили вам, напишите, когда удобно поговорить».",
+      failed: "SMS клиенту не отправилось — напишите ему сами.",
+      no_phone: "Телефона нет — напишите клиенту на почту.",
+      off: "Автоматические SMS выключены — напишите клиенту сами.",
+      quiet_hours: "SMS не ушло: клиентам пишем с 8:00 до 20:00.",
+      limit: `Клиенту уже ушло ${LEAD_MISSED_CALL_SMS_LIMIT} SMS «не дозвонились» — дальше только звонок или личное сообщение.`,
+      stopped: "Клиент ответил STOP — SMS ему больше не отправляем, только звонок.",
+      recent: "SMS «не дозвонились» клиенту сегодня уже уходило — второй раз не пишем.",
+    };
+    const retryAt = missedCallRetryAt(now);
+    const task = await addLeadFollowUpTask({
+      leadId: lead.lead_id, source: "lead_missed_call_task", title: `Перезвонить: ${lead.name} (не дозвонились)`,
+      notes: [lead.phone ? `Телефон: ${lead.phone}.` : "", smsLine[sms], "Позвоните ещё раз. Если клиент ответит временем — задача на консультацию встанет сама. Поставлено автоматически."],
+      dueAt: retryAt, responsibleId: settings.taskResponsibleId, actorUserId: managerUserId, now,
+    });
+    return { status: "ok" as const, sms, task: task.status };
+  } catch (error) {
+    console.error("lead_missed_call_failed", error instanceof Error ? error.message : error);
+    return { status: "failed" as const };
   }
 }
 

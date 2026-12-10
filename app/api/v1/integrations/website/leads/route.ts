@@ -234,11 +234,12 @@ export async function POST(request: NextRequest) {
     });
 
     // Owner, 2026-12-08: every new lead gets the «thank you, we'll contact you» reply and the manager a task.
-    // The greeting goes by SMS only when the form sent `sms_consent: true` (the consent line under the phone
-    // field); a form that does not send it gets the email reply only. Never throws.
+    // Owner, 2026-12-10: «тем лидам, которые пришли с номером, можно смело писать — они сами оставили, в форме
+    // на сайте и в формах Facebook согласие есть». So a site lead with a phone gets the SMS, unless the form
+    // explicitly sent `sms_consent: false`. Never throws.
     await sendLeadFirstTouch({
       leadId: lead.lead_id, name: [identity.first_name, identity.last_name].filter(Boolean).join(" ") || identity.name || "",
-      phone, email, channel: "website", smsConsent: body.sms_consent === true,
+      phone, email, channel: "website", smsConsent: body.sms_consent !== false,
     });
     return NextResponse.json({ ok: true, lead_id: lead.lead_id, duplicate: false });
   } catch (cause) {
