@@ -686,3 +686,24 @@
 }
 :global(html[data-rp-crm-theme="emerald"]) .gmailApp .folderActive { color: var(--lg-text); }
 :global(html[data-rp-crm-theme="emerald"]) .gmailApp .brand img { content: url("/brand/rolanpro-logo-on-dark.svg"); }
+
+/* Unread inbound mail gets a slim marker, not a filled row or a bold weight. */
+.gmailApp [data-mail-unread-incoming="true"] {
+  box-shadow: inset 3px 0 #5fecb6;
+}
+.gmailApp .subject > .rowLabel[data-mail-label-tone="0"] { background: #d5f8e8; color: #07503c; }
+.gmailApp .subject > .rowLabel[data-mail-label-tone="1"] { background: #dceaff; color: #184080; }
+.gmailApp .subject > .rowLabel[data-mail-label-tone="2"] { background: #ede1ff; color: #54278b; }
+.gmailApp .subject > .rowLabel[data-mail-label-tone="3"] { background: #ffedc7; color: #6c4100; }
+
+/* Make the existing CRM return link explicit even on the narrow header. */
+.gmailApp .brand span { display: inline; color: #07503c; background: #d5f8e8; border-radius: .375rem; padding: .125rem .3rem; font-size: .6875rem; }
+@media (max-width: 680px) {
+  .gmailApp .brand { display: inline-flex; gap: .2rem; width: auto; }
+  .gmailApp .brand .compactBack { width: 15px; height: 15px; }
+  .gmailApp .brand span { padding-inline: .2rem; }
+}
+@media (max-width: 680px) {
+  .gmailApp .sidebar .labelsArea { grid-row: 1; }
+  .gmailApp .sidebar > :is(.composeButton, nav) { grid-row: 2; }
+}
