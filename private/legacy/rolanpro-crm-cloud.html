@@ -17750,6 +17750,15 @@ function leadSmsConsent(l = {}) {
   if (/SMS consent:\s*yes\b/i.test(notes)) return true;
   return ['facebook_messenger', 'meta_lead_ads'].includes(l.source);
 }
+// Owner, 2026-12-09: «он же написал адрес» — the address the person gave the Messenger bot
+// (or the consultation it booked) becomes the project address, so the project is not left blank.
+function leadSiteAddress(l = {}) {
+  const direct = String(l.address || l.consultation?.location_address || '').trim();
+  if (direct) return direct;
+  const lines = String(l.notes || '').match(/^\s*Address:\s*(.+)$/gim) || [];
+  const last = lines.length ? lines[lines.length - 1].replace(/^\s*Address:\s*/i, '').trim() : '';
+  return last && last !== '—' ? last : '';
+}
 /** Identity fields from a website/backend lead (snake_case or camelCase). */
 function clientIdentityFromLead(l = {}) {
   const pick = (...keys) => keys.map(key => String(l[key] || '').trim()).find(Boolean) || '';
@@ -26312,7 +26321,7 @@ async function convertLeadOnce(leadId, options = {}) {
       id: 'c' + uid(),
       ...identity,
       name: identity.name || l.phone || l.email || 'Лид ' + fmtDate(l.receivedAt),
-      phone: l.phone || '', email: l.email || '', address: l.address || '',
+      phone: l.phone || '', email: l.email || '', address: leadSiteAddress(l),
       smsConsent: leadSmsConsent(l),
       source: src.crmSource,
       referralCode: (l.name || 'LEAD').substring(0,3).toUpperCase() + '-' + Math.floor(Math.random()*9000+1000),
@@ -26342,6 +26351,11 @@ async function convertLeadOnce(leadId, options = {}) {
     serviceType: 'film', tags: [], priceOverridePerSqft: null,
     ...(leadDirection ? orderDirectionFields(leadDirection.id, silent ? 'auto_from_ad' : 'from_lead') : {}),
   };
+  const leadAddress = leadSiteAddress(l);
+  if (leadAddress) {
+    const addr = ensureClientAddress(client, { label: 'Объект из заявки', address: leadAddress }, createdClient);
+    if (addr) stampOrderAddress(o, addr);
+  }
   db.orders.push(o);
   save();
   if (canonical) {
@@ -31658,6 +31672,10 @@ function projectCommandContactsHtml(o, c) {
 }
 function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null } = {}) {
   const address = orderAddress(o, c) || 'адрес объекта не указан';
+  // Owner, 2026-12-09: a project from a lead may come without an address — add it right here.
+  const addressHtml = orderAddress(o, c) || !c || !orderUserCanManage(currentUser())
+    ? academyEsc(address)
+    : `<button type="button" class="project-command-client" data-project-add-address onclick="openProjectAddressPrompt('${o.id}')">📍 Добавить адрес объекта</button>`;
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
   // UI stage 1, a3: «Сумма по строкам» is the card's lines; revenue, debt and deposit keep their P0 rules.
   // Merge with P0 rounds 6–10 (2026-12-06; Codex merge review, MAJOR 1): the fact is always
@@ -31667,7 +31685,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const view = !money ? null : typeof projectCardTotalView === 'function' ? projectCardTotalView(o, totals)
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
-    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client')">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${academyEsc(address)} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client')">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${addressHtml} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
@@ -35554,6 +35572,10 @@ function scheduleMeasurementPrompt(oid) {
         <div class="measure-path on"><b>📐 Выезд замерщика</b><span>Выберите, кто и когда поедет — замерщик увидит задачу у себя.</span></div>
         <button type="button" class="measure-path" onclick="closeModal(); openManagerMeasureModal('${oid}')"><b>📏 Внести размеры сейчас</b><span>Размеры уже есть — с рулетки или от клиента. Выезд не нужен.</span></button>
       </div>
+      ${orderAddress(o) ? '' : `<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 mb-3" data-measure-address-required>
+        <label class="font-semibold text-amber-900">Адрес объекта — без него замер не назначить</label>
+        <input id="msch-address" placeholder="Улица, дом, город, CA, zip" autocomplete="street-address">
+      </div>`}
       <label>${T('measurer')}</label>
       <select id="msch-measurer">${opts}</select>
       ${scheduleDateTimeHtml('msch', o?.measurementAt, 'Когда замер')}
@@ -35566,10 +35588,45 @@ function scheduleMeasurementPrompt(oid) {
   </div>`;
   render();
 }
+// Owner, 2026-12-09: «без адреса замер назначить невозможно» — the dialog asks for the
+// project address and does not book the visit until there is one (Режим наладки included).
+function openProjectAddressPrompt(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content workspace-modal p-6" style="max-width:32rem">
+      <h3 class="font-semibold text-lg mb-1">Адрес объекта · ${academyEsc(o.number)}</h3>
+      <p class="text-sm text-gray-500 mb-3">Адрес сохранится в проекте и в адресной книге клиента.</p>
+      <input id="msch-address" placeholder="Улица, дом, город, CA, zip" autocomplete="street-address">
+      <div class="flex gap-2 mt-4 justify-end">
+        <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
+        <button class="btn-primary" onclick="if (measurementAddressReady(getOrder('${o.id}'))) { save(); closeModal(); }">${T('save')}</button>
+      </div>
+    </div>
+  </div>`;
+  render();
+}
+function measurementAddressReady(o) {
+  if (!o) return false;
+  if (orderAddress(o)) return true;
+  const typed = String(document.getElementById('msch-address')?.value || '').trim();
+  if (!typed) {
+    alert('Добавьте адрес объекта — без адреса замер не назначить.');
+    document.getElementById('msch-address')?.focus();
+    return false;
+  }
+  const c = getClient(o.clientId);
+  const addr = c ? ensureClientAddress(c, { label: 'Объект', address: typed }, !c.address) : null;
+  if (addr) stampOrderAddress(o, addr);
+  else o.address = typed;
+  return true;
+}
 function confirmScheduleMeasurement(oid) {
   const o = getOrder(oid);
   const at = scheduleReadDateTime('msch', 'замера');
   if (!at) return;
+  if (!measurementAddressReady(o)) return;
   o.measurerId = document.getElementById('msch-measurer').value;
   delete o.measurementAcceptedAt;
   // A new date is a new trip: the old «Выехал на замер» must not lock it for the client.
