@@ -348,9 +348,15 @@ test("a customer who asks for a call gets «yes», and the number and the time r
 
 
 // A mocked Worker run: fake KV, assistant, Graph and CRM. Each webhook delivery is awaited to the end.
-async function runWorker(deliveries: unknown[][], assistant: (call: number) => Record<string, unknown>, gapMs = 0) {
+async function runWorker(
+  deliveries: unknown[][],
+  assistant: (call: number) => Record<string, unknown>,
+  gapMs = 0,
+  options: { kvWritesFail?: boolean } = {},
+) {
   const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
   const kv = new Map<string, string>();
+  let kvWrites = 0;
   const env = {
     ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v",
     ROLANPRO_CRM_URL: "https://crm.test", ROLANPRO_CRM_SHARED_SECRET: "01234567890123456789012345678901",
@@ -359,7 +365,11 @@ async function runWorker(deliveries: unknown[][], assistant: (call: number) => R
         const raw = kv.get(key) ?? null;
         return options?.type === "json" ? (raw ? JSON.parse(raw) : null) : raw;
       },
-      async put(key: string, value: string) { kv.set(key, value); },
+      async put(key: string, value: string) {
+        kvWrites += 1;
+        if (options.kvWritesFail) throw new Error("KV put() limit exceeded for the day.");
+        kv.set(key, value);
+      },
     },
   };
   const crm: Array<Record<string, unknown>> = [];
@@ -393,7 +403,7 @@ async function runWorker(deliveries: unknown[][], assistant: (call: number) => R
   } finally {
     globalThis.fetch = realFetch;
   }
-  return { crm, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls };
+  return { crm, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls, kvWrites };
 }
 
 // Codex review of #728: «Call me tomorrow at 10, my number is 8185550100» from a customer with no name was
@@ -461,4 +471,25 @@ test("Worker keeps the smart-glass ad product when the customer only says privac
     normalizeLeadData({ adTitle: "Switchable privacy glass" }, "actually I need frosted film").serviceType,
     "Decorative Film",
   );
+});
+
+// Dec 11: the Cloudflare account ran out of its 1,000 free KV writes a day and the bot stopped answering,
+// because every reply was saved to KV before it was sent and the failed save threw.
+test("the bot still answers when KV writes fail", async () => {
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Hi, how much is smart film?" } }]],
+    () => ({ reply: "Hi, this is Gene from RolanPRO. Happy to help with smart film.", stage: "qualifying", lead: {} }),
+    0,
+    { kvWritesFail: true },
+  );
+  assert.deepEqual(result.sent, ["Hi, this is Gene from RolanPRO. Happy to help with smart film."]);
+});
+
+test("one customer message costs two KV writes, not three", async () => {
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Hi" } }]],
+    () => ({ reply: "Hi, this is Gene from RolanPRO.", stage: "qualifying", lead: {} }),
+  );
+  assert.equal(result.sent.length, 1);
+  assert.equal(result.kvWrites, 2, "the burst buffer and the conversation, no separate «clear» write");
 });

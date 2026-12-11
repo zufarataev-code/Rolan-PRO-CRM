@@ -409,9 +409,18 @@ async function availableSlots(env: Env) {
   return result.slots;
 }
 
+/**
+ * A failed KV write must never cost the customer a reply. On the free plan KV allows 1,000 writes a day
+ * per account; past that every write fails until the daily reset, and before this guard the bot went
+ * silent. The reply still goes out; only the memory of this turn is lost.
+ */
 async function persistState(env: Env, key: string, state: ConversationState) {
   state.updated = new Date().toISOString();
-  await env.CHAT.put(key, JSON.stringify(state), { expirationTtl: CONVERSATION_TTL_SECONDS });
+  try {
+    await env.CHAT.put(key, JSON.stringify(state), { expirationTtl: CONVERSATION_TTL_SECONDS });
+  } catch (error) {
+    console.error("kv_write", error);
+  }
 }
 
 /**
@@ -772,7 +781,9 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
     try {
       const raw = await env.CHAT.get(bufferKey);
       const items = raw ? JSON.parse(raw) as BurstItem[] : [];
-      return Array.isArray(items) ? items.filter((item) => Date.now() - item.at < 30_000) : [];
+      // Only this burst: an item older than two windows was already answered by its own run. Ageing items
+      // out this way replaces the «clear the buffer» write (one KV write per message instead of two).
+      return Array.isArray(items) ? items.filter((item) => Date.now() - item.at < BURST_WINDOW_MS * 2) : [];
     } catch {
       return [];
     }
@@ -790,11 +801,6 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   const last = latest[latest.length - 1];
   if (last && last.id !== event.eventId) return; // a newer message will answer for both
   const texts = latest.length ? latest.map((item) => item.text) : [event.text];
-  try {
-    await env.CHAT.put(bufferKey, "[]", { expirationTtl: 60 });
-  } catch (error) {
-    console.error("burst_clear", error);
-  }
   // The ad arrives with the first message only; a later message in the same burst must not lose it.
   const ad = latest.map((item) => item.ad).find(Boolean) || event.ad;
   return handleEvent(env, { ...event, ad, text: [...new Set(texts)].join("\n") });
