@@ -11,7 +11,9 @@ import {
   leadReadyForCrm,
   normalizeLeadData,
   normalizeLanguage,
+  detectServiceType,
   parseBookingPayload,
+  referralAdFacts,
   shouldRestartBookedConversation,
   shouldUseQualificationPrompt,
   startsNewBooking,
@@ -53,6 +55,9 @@ type MessengerEvent = {
   eventId: string;
   text: string;
   quickReplyPayload?: string;
+  adId?: string;
+  adTitle?: string;
+  referralOnly?: boolean;
 };
 
 type HistoryMessage = { role: "user" | "assistant"; content: string };
@@ -140,7 +145,7 @@ async function localizeOperationalMessage(
   }
 }
 
-function messengerEvents(body: unknown): MessengerEvent[] {
+export function messengerEvents(body: unknown): MessengerEvent[] {
   if (!body || typeof body !== "object") return [];
   const source = body as { object?: string; entry?: Array<{ messaging?: Array<Record<string, unknown>> }> };
   const platform = source.object === "instagram" ? "instagram" : "messenger";
@@ -156,6 +161,21 @@ function messengerEvents(body: unknown): MessengerEvent[] {
         attachments?: Array<{ type?: string }>;
       } | undefined;
       const sender = raw.sender as { id?: string } | undefined;
+      const ad = referralAdFacts(
+        (raw.referral || (message as { referral?: unknown } | undefined)?.referral || null) as Parameters<typeof referralAdFacts>[0],
+      );
+      if (!message && sender?.id && (ad.adId || ad.adTitle)) {
+        // messaging_referrals: an existing contact clicked an ad; remember it, no reply.
+        events.push({
+          platform,
+          senderId: sender.id,
+          eventId: `${sender.id}:ref:${Date.now()}`,
+          text: "",
+          referralOnly: true,
+          ...ad,
+        });
+        continue;
+      }
       if (!message || message.is_echo || !sender?.id) continue;
       const images = (message.attachments || []).filter((item) => item.type === "image").length;
       const photoNote = images
@@ -169,6 +189,7 @@ function messengerEvents(body: unknown): MessengerEvent[] {
         eventId: message.mid || `${sender.id}:${Date.now()}`,
         text,
         quickReplyPayload: message.quick_reply?.payload,
+        ...ad,
       });
     }
   }
@@ -523,6 +544,26 @@ async function bookSelectedSlot(
   }
 }
 
+/**
+ * Product from the ad: first the ad title (e.g. "Switchable privacy glass" ->
+ * Smart Film), then a one-time KV map `ad:<ad_id>` -> product for ads whose
+ * title does not name the product.
+ */
+async function rememberAd(env: Env, lead: LeadData, event: MessengerEvent) {
+  if (event.adId) lead.adId = event.adId;
+  if (event.adTitle) lead.adTitle = event.adTitle;
+  let product = detectServiceType(lead.adTitle);
+  if (!product && lead.adId) {
+    try {
+      product = detectServiceType((await env.CHAT.get(`ad:${lead.adId}`)) || "");
+    } catch (error) {
+      console.error("kv_ad_map", error);
+    }
+  }
+  if (product) lead.adProduct = product;
+  if (!lead.adTitle && lead.adProduct) lead.adTitle = `${lead.adProduct} ad`;
+}
+
 async function handleEvent(env: Env, event: MessengerEvent) {
   const key = `${event.platform}:${event.senderId}`;
   const endpoint = messagingEndpoint(env, event.platform);
@@ -538,6 +579,15 @@ async function handleEvent(env: Env, event: MessengerEvent) {
     console.error("kv_read", error);
   }
   state.lead = normalizeLeadData(state.lead || {});
+  if (event.adId || event.adTitle) {
+    await rememberAd(env, state.lead, event);
+    state.lead = normalizeLeadData(state.lead);
+    console.log(JSON.stringify({ event: "ad_referral", key, adId: event.adId, adProduct: state.lead.adProduct }));
+  }
+  if (event.referralOnly) {
+    await persistState(env, key, state);
+    return;
+  }
   const formLead = parseLeadFormMessage(event.text);
   if (Object.keys(formLead).length) {
     state.lead = normalizeLeadData(mergeLead(state.lead, formLead));
@@ -662,9 +712,15 @@ export function groupEventsBySender(events: MessengerEvent[]) {
     }
     const key = `${event.platform}:${event.senderId}`;
     const current = grouped.get(key);
+    if (event.referralOnly) {
+      result.push(event);
+      continue;
+    }
     if (current) {
       current.text = `${current.text}\n${event.text}`;
       current.eventId = event.eventId;
+      current.adId ||= event.adId;
+      current.adTitle ||= event.adTitle;
     } else {
       const copy = { ...event };
       grouped.set(key, copy);
@@ -674,7 +730,7 @@ export function groupEventsBySender(events: MessengerEvent[]) {
   return result;
 }
 
-type BurstItem = { id: string; text: string; at: number };
+type BurstItem = { id: string; text: string; at: number; adId?: string; adTitle?: string };
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -682,7 +738,7 @@ function sleep(ms: number) {
 
 /** Debounce separate webhook deliveries that arrive within a couple of seconds. */
 async function handleIncoming(env: Env, event: MessengerEvent) {
-  if (event.quickReplyPayload) return handleEvent(env, event);
+  if (event.quickReplyPayload || event.referralOnly) return handleEvent(env, event);
   const bufferKey = `burst:${event.platform}:${event.senderId}`;
   const read = async (): Promise<BurstItem[]> => {
     try {
@@ -695,7 +751,7 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   };
   try {
     const buffer = await read();
-    buffer.push({ id: event.eventId, text: event.text, at: Date.now() });
+    buffer.push({ id: event.eventId, text: event.text, at: Date.now(), adId: event.adId, adTitle: event.adTitle });
     await env.CHAT.put(bufferKey, JSON.stringify(buffer), { expirationTtl: 60 });
   } catch (error) {
     console.error("burst_write", error);
@@ -711,7 +767,13 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   } catch (error) {
     console.error("burst_clear", error);
   }
-  return handleEvent(env, { ...event, text: [...new Set(texts)].join("\n") });
+  const withAd = latest.find((item) => item.adId || item.adTitle);
+  return handleEvent(env, {
+    ...event,
+    text: [...new Set(texts)].join("\n"),
+    adId: event.adId || withAd?.adId,
+    adTitle: event.adTitle || withAd?.adTitle,
+  });
 }
 
 export default {

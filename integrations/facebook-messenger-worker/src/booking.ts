@@ -15,6 +15,9 @@ export type LeadData = {
   windows?: string;
   zip?: string;
   callbackTime?: string;
+  adId?: string;
+  adTitle?: string;
+  adProduct?: string;
 };
 
 const FORM_FIELD_ALIASES: Array<[RegExp, keyof LeadData]> = [
@@ -67,6 +70,8 @@ const LEAD_FACT_LABELS: Array<[keyof LeadData, string]> = [
   ["city", "City / area"],
   ["address", "Property address"],
   ["callbackTime", "Preferred callback time"],
+  ["adTitle", "Came from ad (the product is known from this ad: never ask which film; talk about it)"],
+  ["adProduct", "Product from the ad"],
 ];
 
 export function knownLeadFacts(lead: LeadData) {
@@ -151,8 +156,19 @@ export function normalizeLeadData(lead: LeadData, latestMessage?: string): LeadD
   if (!normalized.propertyType?.trim() && normalized.objectType?.trim()) {
     normalized.propertyType = normalized.objectType.trim();
   }
-  const detected = detectServiceType(latestMessage) ||
+  let fromMessage = detectServiceType(latestMessage);
+  // "privacy" alone is what the smart-glass ad sells; only an explicit product
+  // word in the customer's message overrides the product known from the ad.
+  if (
+    normalized.adProduct &&
+    fromMessage === "Decorative Film" &&
+    !/\b(?:decorative|frosted)\b|декор|матов/i.test(latestMessage || "")
+  ) {
+    fromMessage = undefined;
+  }
+  const detected = fromMessage ||
     detectServiceType(normalized.serviceType) ||
+    normalized.adProduct ||
     detectServiceType(normalized.goal);
   if (detected) normalized.serviceType = detected;
   return normalized;
@@ -331,8 +347,32 @@ export function crmLeadPayload(
       lead.goal,
       lead.windows ? `Approximate windows: ${lead.windows}` : "",
       lead.callbackTime ? `Preferred callback time: ${lead.callbackTime}` : "",
+      lead.adTitle || lead.adId
+        ? `Came from ad: ${[lead.adTitle, lead.adId ? `ad_id ${lead.adId}` : ""].filter(Boolean).join(", ")}`
+        : "",
     ]
       .filter(Boolean)
       .join("\n") || undefined,
   };
+}
+
+type MessengerReferral = {
+  source?: string;
+  ad_id?: string;
+  ref?: string;
+  ads_context_data?: { ad_title?: string };
+};
+
+/** Ad facts from a Messenger referral (click-to-Messenger ad), if any. */
+export function referralAdFacts(referral?: MessengerReferral | null) {
+  if (!referral || typeof referral !== "object") return {};
+  const adId = typeof referral.ad_id === "string" ? referral.ad_id.trim().slice(0, 64) : "";
+  const adTitle = typeof referral.ads_context_data?.ad_title === "string"
+    ? referral.ads_context_data.ad_title.trim().slice(0, 200)
+    : "";
+  if (!adId && !adTitle) return {};
+  return {
+    ...(adId ? { adId } : {}),
+    ...(adTitle ? { adTitle } : {}),
+  } as Pick<LeadData, "adId" | "adTitle">;
 }

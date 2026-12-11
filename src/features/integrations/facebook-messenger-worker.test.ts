@@ -18,6 +18,7 @@ import {
   normalizeLeadData,
   normalizeLanguage,
   parseBookingPayload,
+  referralAdFacts,
   shouldRestartBookedConversation,
   shouldUseQualificationPrompt,
   startsNewBooking,
@@ -286,4 +287,49 @@ test("Worker answers a same-delivery message burst once and never shows a techni
   assert.doesNotMatch(source, /couldn't load|не загрузилось|No pude cargar/i);
   assert.match(source, /Do not announce or repeat that you are an AI/);
   assert.match(source, /answer honestly/);
+});
+
+test("Worker reads which ad the customer came from and keeps that product", async () => {
+  const { messengerEvents } = await import(
+    "../../../integrations/facebook-messenger-worker/src/index"
+  );
+  const events = messengerEvents({
+    object: "page",
+    entry: [{
+      messaging: [
+        {
+          sender: { id: "42" },
+          message: {
+            mid: "m1",
+            text: "Hi, I'm interested",
+            referral: {
+              source: "ADS",
+              ad_id: "120255924957540230",
+              ads_context_data: { ad_title: "Switchable privacy glass" },
+            },
+          },
+        },
+        {
+          sender: { id: "43" },
+          referral: { source: "ADS", ad_id: "120255924957540230" },
+        },
+      ],
+    }],
+  });
+  assert.equal(events.length, 2);
+  assert.equal(events[0].adId, "120255924957540230");
+  assert.equal(events[0].adTitle, "Switchable privacy glass");
+  assert.equal(events[1].referralOnly, true);
+  assert.deepEqual(referralAdFacts(undefined), {});
+
+  const lead = normalizeLeadData(
+    { adTitle: "Switchable privacy glass", adProduct: detectServiceType("Switchable privacy glass") },
+    "I want privacy for my living room",
+  );
+  assert.equal(lead.serviceType, "Smart Film");
+  assert.equal(
+    normalizeLeadData({ adProduct: "Smart Film" }, "actually I need frosted film").serviceType,
+    "Decorative Film",
+  );
+  assert.match(crmLeadPayload({ ...lead, adId: "120255924957540230" }).message || "", /Came from ad/);
 });
