@@ -3429,6 +3429,10 @@
     font-size: 1.15rem;
     font-weight: 950;
   }
+  .mm-client-sizes-intro { margin-top: 8px; padding: 10px 12px; border: 1px solid #fde68a; background: #fffbeb; color: #78350f; border-radius: 8px; font-size: 13px; line-height: 1.45; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .mm-client-sizes-intro b { color: #451a03; }
+  .mm-client-sizes-intro button { min-height: 40px; }
+  .mm-size-source { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-weight: 700; }
   .manager-measure-progress {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -34786,14 +34790,17 @@ function renderManagerMeasureModal(oid) {
   const windows = allWindows.filter(w => (w.measureScope || orderMeasureScope(o)) === activeScopeKey);
   const activeRoom = managerActiveRoom(o);
   const roomTerms = roomTermsForOrder(o);
+  // Owner, 2026-12-10: the measurer gets the measurement module; a manager or the owner — the short form
+  // «Размеры от клиента» (measureClientSizesForm, production-stages.js).
+  const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
   return `
   <div class="modal-backdrop manager-measure-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal manager-measure-modal ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" role="dialog" aria-modal="true" aria-label="Замер объекта" onclick="event.stopPropagation()">
+    <div class="modal-content workspace-modal manager-measure-modal ${clientSizes ? 'mm-client-sizes' : ''} ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" data-measure-face="${clientSizes ? 'client-sizes' : 'survey'}" role="dialog" aria-modal="true" aria-label="${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}" onclick="event.stopPropagation()">
       <div class="manager-measure-header">
         <div class="manager-measure-titlebar">
           <div>
-            <div class="text-xs font-black text-blue-700">ЗАМЕР ОБЪЕКТА</div>
-            <div class="manager-measure-title text-2xl font-black text-slate-900">${academyEsc(o.number)}<span class="manager-measure-title-suffix"> · замер проекта</span></div>
+            <div class="text-xs font-black text-blue-700">${clientSizes ? 'РАЗМЕРЫ ОТ КЛИЕНТА' : 'ЗАМЕР ОБЪЕКТА'}</div>
+            <div class="manager-measure-title text-2xl font-black text-slate-900">${academyEsc(o.number)}<span class="manager-measure-title-suffix">${clientSizes ? ' · размеры со слов клиента' : ' · замер проекта'}</span></div>
             <div class="manager-measure-address text-sm text-gray-500 mt-1">${academyEsc(c?.name || 'Без клиента')} · ${academyEsc(orderAddress(o, c) || 'адрес не указан')}</div>
           </div>
           <div class="flex gap-2">${state._directionWindow?.oid === oid ? `<button class="workspace-back" onclick="returnToProjectDirectionWindow()">← К направлению</button>` : ''}<button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
@@ -34807,11 +34814,11 @@ function renderManagerMeasureModal(oid) {
         </details>
         <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${item.icon} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
         ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
-        ${managerMeasureProgressHtml(o, activeScopeKey)}
+        ${clientSizes ? measureClientSizesIntroHtml(o) : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
-        ${typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
-        ${typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
+        ${clientSizes ? '' : typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
+        ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
       </div>
       <div class="manager-measure-body" data-scroll-key="measure-body">
         <div class="manager-measure-workspace">
@@ -34883,7 +34890,7 @@ function renderManagerMeasureModal(oid) {
                           <input id="mm-window-name-${w.id}" aria-label="Название элемента" value="${academyEsc(w.name || ('Окно ' + (wi + 1)))}" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','name',this.value)">
                         </div>
                         <div class="manager-window-card-area">${windowActualAreaSqft(w).toFixed(2)} sqft</div>
-                        <button class="btn-ghost text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" aria-pressed="${windowMeasurementIsVerified(w) ? 'true' : 'false'}" onclick="${windowMeasurementIsVerified(w) ? `managerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')` : `openManagerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')`}">${windowMeasurementIsVerified(w) ? '✓ Точные размеры' : 'От клиента · подтвердить точные'}</button>
+                        ${clientSizes ? `<span class="mm-size-source text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" data-size-source="${windowMeasurementIsVerified(w) ? 'survey' : 'client'}">${windowMeasurementIsVerified(w) ? '✓ Замерил замерщик' : 'От клиента'}</span>` : `<button class="btn-ghost text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" aria-pressed="${windowMeasurementIsVerified(w) ? 'true' : 'false'}" onclick="${windowMeasurementIsVerified(w) ? `managerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')` : `openManagerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')`}">${windowMeasurementIsVerified(w) ? '✓ Точные размеры' : 'От клиента · подтвердить точные'}</button>`}
                         <button class="btn-ghost text-red-600 text-xs" aria-label="Удалить элемент" onclick="managerDeleteWin('${oid}','${r.id}','${w.id}')">Удалить окно</button>
                       </div>
                       <div class="manager-window-card-body">
@@ -34928,7 +34935,7 @@ function renderManagerMeasureModal(oid) {
         </div>
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
-        <div class="text-xs text-gray-500">Всё сохраняется само.${managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" style="text-decoration:underline;color:#0F2440" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <div class="text-xs text-gray-500">Всё сохраняется само.${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" style="text-decoration:underline;color:#0F2440" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>
@@ -34993,6 +35000,7 @@ function completeManagerMeasurement(oid) {
     }
     if (!o.measurementAcceptedAt) o.measurementAcceptedAt = new Date().toISOString();
     if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
+    if (typeof measureMarkSurvey === 'function') measureMarkSurvey(o);
     closeModal();
     changeStatus(oid, 'measurement_done');
     state.view = 'measurements';
@@ -35011,7 +35019,11 @@ function completeManagerMeasurement(oid) {
     openProjectEstimateWorkspace(oid);
     return;
   }
-  if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
+  // Owner, 2026-12-10: sizes typed by the manager are the client's own. A visit somebody did start on site is
+  // closed as before and stays a measurement.
+  const visitStarted = typeof measureVisit === 'function' && Boolean(measureVisit(o).startedAt);
+  if (visitStarted && typeof measureVisitFinish === 'function') measureVisitFinish(o);
+  else if (typeof measureMarkClientSizes === 'function') measureMarkClientSizes(o);
   changeStatus(oid, 'measurement_done');
 }
 function projectSyncServicesFromWindows(oid) {
@@ -35044,9 +35056,11 @@ function managerMeasureFooterActionHtml(o) {
   const oid = o.id;
   const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (open) {
-    const label = currentUser()?.role === 'measurer' ? '✓ Закончил — сдать замер' : '✓ Замер готов — рассчитать';
+    // Owner, 2026-12-10: «Выехал» / «Я на объекте» belong to the measurer; the manager confirms the client's sizes.
+    const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
+    const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер';
     // Owner, 2026-11-12: «Начал» on arrival, timer while on site — in the thumb zone.
-    const visit = typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
+    const visit = !clientSizes && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
     return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
   }
   return `<button class="btn-primary manager-measure-exit" style="min-height:48px;flex:1 1 100%" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button>`;

@@ -717,7 +717,8 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     else if (pc.type === 'fixed_per_job') {
       // Assignment is the source of truth: the owner may also perform a survey
       // without creating a duplicate employee card with the measurer role.
-      if (u.id === o.measurerId) { trigger = true; dateField = o.measurementDoneAt; }
+      // Owner, 2026-12-10: paid for a measurement made on site, not for sizes the manager typed from the client's words.
+      if (u.id === o.measurerId) { dateField = typeof orderMeasurerSurveyAt === 'function' ? orderMeasurerSurveyAt(o) : o.measurementDoneAt; trigger = Boolean(dateField); }
       else { trigger = (o.installerIds||[]).includes(u.id); dateField = o.installationDoneAt; }
     } else return;
     if (!trigger || !dateField) return;
@@ -5349,8 +5350,71 @@ function projectOfflineAcceptPending(oid) {
 function measureFieldGroups() {
   return [['direction', 'Направление плёнки'], ['tech', 'Стекло и доступ'], ['notes', 'Примечания и фото'], ['smart', 'Smart: зона и подключение']];
 }
+// ---------- ЗАМЕР: У ЗАМЕРЩИКА — МОДУЛЬ, У ОСТАЛЬНЫХ — «РАЗМЕРЫ ОТ КЛИЕНТА» (Owner, 2026-12-10) ----------
+/**
+ * Owner, 2026-12-10: «вот эта карточка открывается у менеджера, у овнера, а она должна открываться у
+ * замерщика. Менеджер из своей панели нажимает „внести размеры“ — у него своя форма: размеры от клиента,
+ * а полноценный модуль замера открывается у замерщика. Исходя из этого идёт начисление зарплаты».
+ * (Owner, 2026-10-26, the same: «замерщик вносит замеры через модуль замера, а менеджер — только базовые».)
+ *
+ * The window is one piece of code with two faces. The measurer's: the steps, the on-site fields, «Выехал» /
+ * «Я на объекте», confirming exact sizes, handing the measurement in. Everyone else's: rooms, windows, size
+ * and quantity as the client gave them — enough to count the project and send the proposal.
+ */
+function measureClientSizesForm(user = currentUser()) {
+  return !user || user.role !== 'measurer';
+}
+/** What the short form says above the rooms: whose sizes these are and who measures on site. */
+function measureClientSizesIntroHtml(o) {
+  const measurer = o?.measurerId ? getUser(o.measurerId) : null;
+  const canAssign = typeof orderUserCanManage === 'function' && orderUserCanManage() && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o?.status);
+  return `<div class="mm-client-sizes-intro" data-client-sizes-intro>
+    <span><b>Размеры со слов клиента.</b> Комната, окно, ширина, высота, количество — этого хватит для расчёта и КП. Точный замер на объекте делает замерщик в своём кабинете${measurer ? `: <b>${academyEsc(measurer.name || 'замерщик')}</b>` : ' — он ещё не назначен'}.</span>
+    ${canAssign ? `<button type="button" class="btn-ghost text-sm" data-client-sizes-assign onclick="closeModal(); scheduleMeasurementPrompt('${academyEsc(jsQuote(o.id))}')">${measurer ? 'Изменить выезд замерщика' : 'Назначить выезд замерщика'}</button>` : ''}
+  </div>`;
+}
+/** The manager finished typing the client's sizes: the project is counted by them, nobody measured on site. */
+function measureMarkClientSizes(o) {
+  if (!o) return;
+  // A measurement the measurer already handed in stays theirs, whoever opens the form afterwards.
+  if (o.measurementBy === 'survey') return;
+  const at = new Date().toISOString();
+  o.measurementBy = 'client';
+  o.clientSizesEnteredAt = at;
+  o.clientSizesEnteredBy = state.currentUserId;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at, key: 'client_sizes_entered', by: state.currentUserId, note: 'Размеры внесены со слов клиента — замерщик на объекте не был' });
+}
+/** The measurer handed the measurement in. */
+function measureMarkSurvey(o) {
+  if (!o) return;
+  o.measurementBy = 'survey';
+  o.measurementSurveyAt = new Date().toISOString();
+  o.measurementSurveyBy = state.currentUserId;
+}
+/**
+ * When the measurer earned this project's measurement: null while it was not made on site. Sizes the manager
+ * typed from the client's words pay nothing (Owner, 2026-12-10) until the measurer comes: finishes the visit
+ * or confirms exact sizes. A project measured before this rule (no `measurementBy`) is counted as before.
+ */
+function orderMeasurerSurveyAt(o) {
+  if (!o || !o.measurerId || !o.measurementDoneAt) return null;
+  if (o.measurementBy !== 'client') return o.measurementSurveyAt || o.measurementDoneAt;
+  const visit = typeof measureVisit === 'function' ? measureVisit(o) : {};
+  if (visit.finishedAt && visit.finishedBy === o.measurerId) return visit.finishedAt;
+  let confirmed = [];
+  try {
+    confirmed = measureAllWindows(o).map(({ win }) => win)
+      .filter(win => windowMeasurementIsVerified(win) && win.measurementVerifiedBy === o.measurerId && win.measurementVerifiedAt)
+      .map(win => String(win.measurementVerifiedAt)).sort();
+  } catch (_) { confirmed = []; }
+  return confirmed.length ? confirmed[confirmed.length - 1] : null;
+}
+
 function measureFieldPrefsKey() { return 'rp_measure_fields_' + (currentUser()?.id || ''); }
 function measureFieldPrefs() {
+  // The short form «Размеры от клиента» has no on-site fields, whatever was switched on before.
+  if (measureClientSizesForm()) return new Set();
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(measureFieldPrefsKey()) || 'null'); } catch (_) { saved = null; }
   if (Array.isArray(saved)) return new Set(saved);
@@ -5367,6 +5431,7 @@ function measureHiddenClasses() {
   return measureFieldGroups().filter(([key]) => !on.has(key)).map(([key]) => 'mm-hide-' + key).join(' ');
 }
 function measureFieldsBarHtml(oid) {
+  if (measureClientSizesForm()) return '';
   const on = measureFieldPrefs();
   return `<div class="qm-chips mm-fields-bar"><span>Поля:</span><button type="button" class="on" disabled>✓ Размеры и количество</button>${measureFieldGroups().map(([key, label]) => `<button type="button" class="${on.has(key) ? 'on' : ''}" aria-pressed="${on.has(key)}" onclick="measureToggleField('${oid}','${key}')">${on.has(key) ? '✓ ' : '+ '}${label}</button>`).join('')}</div>`;
 }
