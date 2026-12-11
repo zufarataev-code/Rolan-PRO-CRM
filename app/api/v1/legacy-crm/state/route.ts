@@ -32,6 +32,7 @@ import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
 import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
+import { hidesOwnerMoney, keepOwnerMoney, withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
 
 const WORKSPACE_ID = "primary";
 
@@ -91,7 +92,8 @@ export async function GET(request: NextRequest) {
     members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds ??
     auth.session.user.legacy_user_ids;
   const responsePayload = isPrivilegedLegacyWorkspaceRole(auth.session.roles)
-    ? payload
+    // Owner, 2026-12-11: a manager does not see company finances or anyone else's pay.
+    ? (hidesOwnerMoney(auth.session.roles) ? withoutOwnerMoney(payload, legacyUserIds) : payload)
     : createFieldWorkspace(payload, auth.session.roles, legacyUserIds);
 
   const data = {
@@ -196,6 +198,11 @@ export async function PUT(request: NextRequest) {
           { actSignerLegacyIds },
         ),
       );
+  // Owner, 2026-12-11: a manager's browser no longer has company finances or other people's
+  // pay (see GET), so its save keeps the server's values for them.
+  if (isPrivileged && hidesOwnerMoney(auth.session.roles)) {
+    keepOwnerMoney(currentWorkspace.payload as Record<string, unknown>, mergedPayload as Record<string, unknown>);
+  }
   // A browser's signing attempt is a request, never stored data.
   for (const order of ((mergedPayload as Record<string, any>).orders || []) as Record<string, any>[]) {
     if (order && typeof order === "object" && "actSignatureAttempt" in order) delete order.actSignatureAttempt;
