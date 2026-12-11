@@ -22,6 +22,18 @@ UPSTREAM_FILE="/home/runcloud/.rolanpro-crm-upstream-port"
 PROXY_SCRIPT="port-switch.mjs"
 # Requests already sent to the old release get this long to finish.
 SWITCH_DRAIN_SECONDS=10
+# Releases (Dec 10 2026, owner's rule): every deploy is a numbered release and
+# the previous one can come back in one step. Built releases stay on disk (the
+# active one plus the newest others, KEEP_RELEASES in total), so going back is
+# a port switch of seconds, with no rebuild. deploy/rollback.sh writes the
+# wanted commit into SWITCH_REQUEST_FILE; the watcher switches and writes the
+# outcome into SWITCH_RESULT_FILE. While HOLD_FILE names the commit production
+# went back from, that commit is not deployed again; the next merged commit is.
+KEEP_RELEASES="${ROLANPRO_KEEP_RELEASES:-3}"
+HISTORY_FILE="/home/runcloud/.rolanpro-crm-release-history"
+SWITCH_REQUEST_FILE="/home/runcloud/.rolanpro-crm-switch-request"
+SWITCH_RESULT_FILE="/home/runcloud/.rolanpro-crm-switch-result"
+HOLD_FILE="/home/runcloud/.rolanpro-crm-hold"
 HEALTH_FAILURES_BEFORE_RESTART=3
 # Runtime heap cap: when the CRM leaks or a huge payload arrives, Node dies and
 # this watcher restarts it, instead of the kernel OOM-killer picking a victim
@@ -588,13 +600,25 @@ write_state() {
   mv "$temporary_state" "$STATE_FILE"
 }
 
+# Keeps the active release and the newest others (by the time each was last
+# made active), KEEP_RELEASES in total, so a rollback needs no rebuild.
 clean_old_releases() {
   local keep_dir="$1"
-  local old_dir
+  local keep="$KEEP_RELEASES" kept=1 old_dir
 
-  for old_dir in "$RELEASES_DIR"/*; do
+  case "$keep" in
+    ''|*[!0-9]*) keep=3 ;;
+  esac
+  [ "$keep" -ge 2 ] || keep=2
+
+  # Newest first. Release directories are named by commit hash (no spaces).
+  for old_dir in $(ls -1dt "$RELEASES_DIR"/* 2>/dev/null); do
     [ -d "$old_dir" ] || continue
     [ "$old_dir" = "$keep_dir" ] && continue
+    if [ -f "$old_dir/.next/BUILD_ID" ] && [ "$kept" -lt "$keep" ]; then
+      kept=$((kept + 1))
+      continue
+    fi
 
     case "$old_dir" in
       "$RELEASES_DIR"/*) rm -rf -- "$old_dir" ;;
@@ -602,12 +626,17 @@ clean_old_releases() {
   done
 }
 
+# One line per release made active: UTC time, commit, how (deploy|rollback).
+record_release_event() {
+  printf '%s\t%s\t%s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$1" "$2" >>"$HISTORY_FILE" 2>/dev/null || true
+  if [ -f "$HISTORY_FILE" ] && [ "$(wc -l <"$HISTORY_FILE")" -gt 500 ]; then
+    tail -n 300 "$HISTORY_FILE" >"${HISTORY_FILE}.tmp" && mv "${HISTORY_FILE}.tmp" "$HISTORY_FILE"
+  fi
+  return 0
+}
+
 deploy_sha() {
   local sha="$1"
-  local previous_dir="$active_dir"
-  local previous_pid="$child_pid"
-  local release_dir="$RELEASES_DIR/$sha"
-  local new_port new_pid
 
   if ! build_release "$sha"; then
     case "$RELEASES_DIR/.${sha}.tmp" in
@@ -615,6 +644,19 @@ deploy_sha() {
     esac
     return 1
   fi
+
+  serve_release "$sha" "$RELEASES_DIR/$sha" deploy
+}
+
+# Makes a built release the active one: a fresh deploy, or a rollback to a
+# kept release (no build, no migrations: its migrations already ran).
+serve_release() {
+  local sha="$1"
+  local release_dir="$2"
+  local how="${3:-deploy}"
+  local previous_dir="$active_dir"
+  local previous_pid="$child_pid"
+  local new_port new_pid
 
   # The new release starts next to the old one, which keeps serving until the
   # new one is healthy. A release that fails its check changes nothing.
@@ -637,7 +679,7 @@ deploy_sha() {
     child_pid="$new_pid"
     stop_next
     if serve_directly "$release_dir"; then
-      activate_release "$sha" "$release_dir" ""
+      activate_release "$sha" "$release_dir" "" "$how"
       return 0
     fi
     log "Release $sha could not be served"
@@ -649,7 +691,7 @@ deploy_sha() {
   fi
 
   child_pid="$new_pid"
-  activate_release "$sha" "$release_dir" "$new_port"
+  activate_release "$sha" "$release_dir" "$new_port" "$how"
   return 0
 }
 
@@ -657,9 +699,80 @@ activate_release() {
   active_sha="$1"
   active_dir="$2"
   active_port="$3"
+  local how="${4:-deploy}"
   write_state "$active_sha" "$active_dir"
+  # The time a release was last made active orders the kept releases.
+  touch "$active_dir" 2>/dev/null || true
+  record_release_event "$active_sha" "$how"
   clean_old_releases "$active_dir"
-  log "Deployment $active_sha completed"
+  if [ "$how" = rollback ]; then
+    log "Rollback to $active_sha completed"
+  else
+    log "Deployment $active_sha completed"
+  fi
+}
+
+write_switch_result() {
+  printf '%s\n' "$*" >"${SWITCH_RESULT_FILE}.tmp" && mv "${SWITCH_RESULT_FILE}.tmp" "$SWITCH_RESULT_FILE"
+}
+
+# A commit hash: 40 lowercase hex characters (release directory names).
+is_full_sha() {
+  case "$1" in
+    *[!0-9a-f]*|'') return 1 ;;
+  esac
+  [ "${#1}" -eq 40 ]
+}
+
+# deploy/rollback.sh asked for a kept release: switch to it the same way a
+# deploy does (new release healthy first, then traffic moves), without a
+# build and without migrations. The commit production went back from is held,
+# so the watcher does not deploy it again on the next tick.
+handle_switch_request() {
+  local target dir head
+  [ -s "$SWITCH_REQUEST_FILE" ] || return 0
+  target="$(tr -d '[:space:]' <"$SWITCH_REQUEST_FILE" 2>/dev/null)"
+  rm -f "$SWITCH_REQUEST_FILE"
+  dir="$RELEASES_DIR/$target"
+
+  if ! is_full_sha "$target" || [ ! -f "$dir/.next/BUILD_ID" ]; then
+    log "Rollback request ignored: release ${target:-?} is not kept on the server"
+    write_switch_result "failed ${target:-?} not-kept"
+    return 1
+  fi
+
+  head="$(cd "$APP_DIR" && git rev-parse HEAD 2>/dev/null || true)"
+  if [ "$target" != "$active_sha" ]; then
+    log "Rollback requested: switching from $active_sha to kept release $target"
+    if ! serve_release "$target" "$dir" rollback; then
+      log "Rollback to $target failed its health check; $active_sha keeps serving"
+      write_switch_result "failed $target unhealthy"
+      return 1
+    fi
+  fi
+
+  if [ -n "$head" ] && [ "$head" != "$target" ]; then
+    printf '%s\n' "$head" >"${HOLD_FILE}.tmp" && mv "${HOLD_FILE}.tmp" "$HOLD_FILE"
+    log "Holding commit $head: it is not deployed again until a newer commit arrives"
+  else
+    rm -f "$HOLD_FILE"
+  fi
+  write_switch_result "ok $target"
+  return 0
+}
+
+# True while the commit is the one production was rolled back from. A newer
+# commit (a fix) lifts the hold and deploys as usual.
+deploy_is_held() {
+  local held
+  [ -s "$HOLD_FILE" ] || return 1
+  held="$(tr -d '[:space:]' <"$HOLD_FILE" 2>/dev/null)"
+  if [ "$held" = "$1" ]; then
+    return 0
+  fi
+  log "Commit $1 arrived after the rollback hold on $held; deploying it"
+  rm -f "$HOLD_FILE"
+  return 1
 }
 
 # The switch is not running yet (first deploy with it, or it died): whatever
@@ -804,9 +917,13 @@ main() {
     sleep "$TICK_SECONDS"
 
     supervise_next
+    handle_switch_request
 
     current_sha="$(cd "$APP_DIR" && git rev-parse HEAD 2>/dev/null || true)"
     if [ -z "$current_sha" ] || [ "$current_sha" = "$active_sha" ]; then
+      continue
+    fi
+    if deploy_is_held "$current_sha"; then
       continue
     fi
     if deploy_is_backing_off "$current_sha"; then

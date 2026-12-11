@@ -40,6 +40,15 @@ Full rules: `.agents/PROTOCOL.md` → «Совместная работа без
 5. Merge through a pull request or a reviewed fast-forward into `main`.
 6. Production deploys only from `main`.
 
+## Releases and rollback (owner's rule, December 10, 2026)
+
+Every CRM update ships as a numbered release, and the previous release can be brought back in one step. Full description: `docs/RELEASES.md`.
+
+- Every change reaches the live CRM only through a PR merged into `main`. The deploy workflow gives it a release number (`vYYYY.MM.DD-N`, Los Angeles date) and publishes a GitHub Release with the list of changes. Never update production another way (manual edits or `git pull` on the server).
+- The server keeps the last built releases. Rollback: GitHub → Actions → «Rollback production» (empty field = previous release), or `deploy/rollback.sh` on the server. After a rollback, fix forward with a new PR.
+- Keep database migrations additive so a rollback stays safe: add new tables and columns (with defaults) first, remove old ones in a later release. If a migration drops, renames, retypes, or makes a column required, say in the PR that the rollback past it is not safe.
+- Do not break this mechanism (`deploy/watch-production.sh`, `deploy/rollback.sh`, `.github/workflows/deploy-production.yml`, `.github/workflows/rollback-production.yml`) without the owner's word.
+
 ## Safety
 
 - Never commit `.env` files, API keys, OAuth tokens, passwords, database dumps, uploads, or production customer data.
