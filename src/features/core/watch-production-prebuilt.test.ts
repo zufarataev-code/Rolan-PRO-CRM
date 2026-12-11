@@ -23,6 +23,7 @@ source ${SCRIPT}
 set +e
 RELEASES_DIR="$work/releases"; mkdir -p "$RELEASES_DIR" "$PREBUILT_DIR"
 APP_DIR="$work/app"; mkdir -p "$APP_DIR"
+APPLIED_MIGRATIONS_DIR="$work/applied"
 ENV_BACKUP="$work/env"; echo 'NEXT_PUBLIC_X=1' >"$ENV_BACKUP"
 log() { printf 'LOG %s\\n' "$*"; }
 supervise_next() { :; }
