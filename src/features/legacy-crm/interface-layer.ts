@@ -224,7 +224,9 @@ ${ON} body .mobile-fab { border-radius: 14px !important; background: var(--rp-gr
 export const INTERFACE_LAYER_SCRIPT = `
     <script>
       (() => {
-        const KEY = 'rp_style';
+        // Do not silently carry the retired visual mode over to this redesign.
+        // A fresh, explicit fallback choice is still honored on this device.
+        const KEY = 'rp_style_panorama_v1';
         let current = '';
         try { current = localStorage.getItem(KEY) === 'classic' ? 'classic' : ''; } catch (error) { current = ''; }
         const apply = () => {
