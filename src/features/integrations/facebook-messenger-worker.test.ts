@@ -10,16 +10,20 @@ function workerSource() {
 import test from "node:test";
 
 import {
+  applyAdReferral,
   bookingPayload,
   buildBusinessWindows,
   crmLeadPayload,
   detectServiceType,
+  knownLeadFacts,
   leadReadyForBooking,
   normalizeLeadData,
   normalizeLanguage,
   parseBookingPayload,
+  readAdReferral,
   shouldRestartBookedConversation,
   shouldUseQualificationPrompt,
+  splitPhoneAndTime,
   startsNewBooking,
   zonedLocalToUtc,
 } from "../../../integrations/facebook-messenger-worker/src/booking";
@@ -83,6 +87,10 @@ test("Worker maps the qualified conversation to the canonical CRM payload", () =
     property_type: "Commercial",
     city: "Westlake Village",
     address: undefined,
+    ad_id: undefined,
+    ad_title: undefined,
+    ad_ref: undefined,
+    callback_time: undefined,
     message: "Conference-room privacy\nApproximate windows: 6",
   });
 });
@@ -286,4 +294,54 @@ test("Worker answers a same-delivery message burst once and never shows a techni
   assert.doesNotMatch(source, /couldn't load|не загрузилось|No pude cargar/i);
   assert.match(source, /Do not announce or repeat that you are an AI/);
   assert.match(source, /answer honestly/);
+});
+
+// Owner, 2026-11-27: «бот должен определять, с какой рекламы пришёл клиент; если с рекламы смарта — сразу
+// говорит про смарт и не спрашивает „смарт или защита?“».
+test("the bot reads the ad from a Messenger event and takes the film from it", () => {
+  const firstMessage = { sender: { id: "1" }, message: { mid: "m1", text: "Hi", referral: { source: "ADS", type: "OPEN_THREAD", ad_id: "120212345", ads_context_data: { ad_title: "Smart Film — privacy at the touch of a button" } } } };
+  assert.deepEqual(readAdReferral(firstMessage), { adId: "120212345", adTitle: "Smart Film — privacy at the touch of a button" });
+  assert.deepEqual(readAdReferral({ sender: { id: "1" }, referral: { ref: "solar_heat_dec", source: "SHORTLINK" } }), { ref: "solar_heat_dec" });
+  assert.deepEqual(readAdReferral({ sender: { id: "1" }, postback: { title: "Get Started", referral: { ad_id: 77 } } }), { adId: "77" });
+  assert.equal(readAdReferral({ sender: { id: "1" }, message: { text: "Hi" } }), null);
+  assert.equal(readAdReferral({ referral: {} }), null);
+
+  const smart = applyAdReferral({}, readAdReferral(firstMessage));
+  assert.equal(smart.serviceType, "Smart Film");
+  assert.equal(smart.adId, "120212345");
+  assert.equal(applyAdReferral({}, { ref: "solar_heat_dec" }).serviceType, "Solar Film");
+  assert.equal(applyAdReferral({}, { adTitle: "Rolan PRO — free consultation" }).serviceType, undefined, "an ad that names no film decides nothing");
+  assert.equal(applyAdReferral({ serviceType: "Safety Film" }, { adTitle: "Smart Film" }).serviceType, "Safety Film", "what the customer said wins over the ad");
+  assert.equal(applyAdReferral({ adId: "1" }, { adId: "2" }).adId, "1", "the first ad stays");
+
+  const facts = knownLeadFacts(smart);
+  assert.match(facts, /came from the Rolan PRO advertisement «Smart Film — privacy at the touch of a button»/);
+  assert.match(facts, /Talk about Smart Film from your first reply and never ask which film or service they need\./);
+  assert.doesNotMatch(knownLeadFacts({ name: "Anna" }), /advertisement/);
+
+  const payload = crmLeadPayload({ ...smart, name: "Anna", phone: "+18185550100", callbackTime: "tomorrow at 10 AM" }, "e1", "1", "page");
+  assert.equal(payload.ad_id, "120212345");
+  assert.equal(payload.ad_title, "Smart Film — privacy at the touch of a button");
+  assert.equal(payload.service_type, "Smart Film");
+  assert.equal(payload.callback_time, "tomorrow at 10 AM");
+});
+
+// Owner, 2026-11-26: «если клиент просит позвонить, бот НИКОГДА не говорит „не могу“ — отвечает „да, наш
+// коллега позвонит вам в рабочее время“, спрашивает контакт и передаёт менеджеру».
+test("a customer who asks for a call gets «yes», and the number and the time reach the CRM", () => {
+  assert.deepEqual(splitPhoneAndTime("818-555-0100, tomorrow at 10"), { phone: "818-555-0100", time: "tomorrow at 10" });
+  assert.deepEqual(splitPhoneAndTime("call me at +1 (818) 555-0100 after 3pm"), { phone: "+1 (818) 555-0100", time: "call me at after 3pm" });
+  assert.deepEqual(splitPhoneAndTime("tomorrow at 10"), { phone: "", time: "tomorrow at 10" });
+  assert.deepEqual(splitPhoneAndTime("8185550100"), { phone: "8185550100", time: "" });
+
+  const source = workerSource();
+  assert.match(source, /When the customer asks for a phone call, a callback, or to speak with a person, the answer is always yes\. Never say that you cannot call/);
+  assert.match(source, /set wantsCall to true/);
+  assert.match(source, /if \(output\.wantsCall\) \{\s+const namedTime = output\.lead\?\.callbackTime\?\.trim\(\);\s+if \(namedTime && state\.lead\.phone\?\.trim\(\)\) await confirmCallback\(env, event, key, state, namedTime\);\s+else await askForCallback\(env, event, key, state, "customer_asked"\);/);
+  assert.match(source, /customerAsked \? \(name \? `Of course, \$\{name\}!` : "Of course!"\)/);
+  assert.match(source, /Our colleague will call you during business hours \(Mon–Sat, 8 AM–6 PM Pacific\)\./);
+  // Without a name and a number nobody can call: the bot does not say «we will call» until the lead is complete.
+  assert.match(source, /if \(leadReadyForCrm\(state\.lead\)\) \{\s+await confirmCallback\(env, event, key, state\);\s+return;\s+\}/);
+  // The chat opened from an ad with nothing typed: the ad is remembered, nothing is sent.
+  assert.match(source, /if \(!event\.text\) \{\s+\/\/ Only «opened from an ad»: remember the ad for the first real message, say nothing yet\.\s+await persistState\(env, key, state\);/);
 });

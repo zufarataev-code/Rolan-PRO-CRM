@@ -1,5 +1,14 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-10 — Бот в Messenger: узнаёт рекламу, на «позвоните мне» всегда отвечает «да» (Claude)
+
+- Owner, 2026-12-10: «давай обновим бота на ФБ». Branch `claude/messenger-bot-20261210`. Внесены два его правила, которых в коде не было: 27 ноя — «бот должен определять, с какой рекламы пришёл клиент; если с рекламы смарта — сразу говорит про смарт»; 26 ноя — «если клиент просит позвонить, бот никогда не говорит „не могу“».
+- Реклама (`integrations/facebook-messenger-worker/src/booking.ts`): `readAdReferral()` читает `referral` из события Messenger (само событие, первое сообщение, кнопка «Get started»): `ad_id`, заголовок объявления, `ref`. `applyAdReferral()` запоминает рекламу в данных лида и берёт из неё услугу (`detectServiceType` по заголовку и `ref`), если клиент сам услугу не назвал. В подсказке ассистенту: «клиент пришёл с рекламы «…», услуга известна — говори о ней с первого ответа и не спрашивай, какая плёнка нужна». Событие «открыл чат с рекламы» без текста только запоминается, бот молчит до первого сообщения. Нажатие «Get started» теперь получает ответ.
+- В CRM уходит `ad_id`, `ad_title`, `ad_ref` (`facebook-messenger-core.ts`): в заметке лида строка `Ad: …` (как у лидов из мгновенной формы Meta), источник лида записывается через `persistLeadAttribution` (facebook / paid_social / заголовок объявления).
+- Звонок: ассистент возвращает `wantsCall`; на просьбу позвонить бот отвечает «Of course! Our colleague will call you during business hours (Mon–Sat, 8 AM–6 PM Pacific)» и спрашивает номер и время; если время названо сразу и номер есть — подтверждает. В правилах разговора (`knowledge.ts`, общие с ботом WhatsApp): никогда не говорить «не могу позвонить».
+- Исправлено попутно: ответ «818-555-0100, завтра в 10» на вопрос «номер и время?» — номер теперь попадает в лид (`splitPhoneAndTime`), а не теряется; без имени или номера бот не обещает звонок, а доспрашивает; время уходит в CRM полем `callback_time` при любой передаче лида.
+- Тесты: `src/features/integrations/facebook-messenger-worker.test.ts` (+2). `wrangler deploy --dry-run` собирается. **Воркер выкладывается отдельно** (`npx wrangler deploy` из `integrations/facebook-messenger-worker`, нужен вход в Cloudflare под info@rolan-pro.com) — слияние в main бота не обновляет. Не выложено.
+
 ## 2026-12-10 — Signed website service-text consent
 
 PR #725 (`codex/website-service-sms`) adds request-scoped proof for voluntary quote/contact service texts. An HMAC-authenticated CREATE persists the exact disclosure, version, original phone, source path and original acceptance time in the lead transaction. Duplicate CREATE and subsequent edits cannot grant or transfer permission. Existing customer-wide consent stays independent. The office can see the accepted number and date in Leads.
