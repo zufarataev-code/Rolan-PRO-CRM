@@ -87,6 +87,23 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "list_proposals",
+    action: "list_proposals",
+    write: false,
+    description:
+      "List sent proposals (КП, PRC-…) with the client, manager, total, when it was sent and whether and when the client first opened the link. Filter viewed=yes|no, by text (code, title, client name, phone, email) or sent_since. Newest sent first.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        viewed: { type: "string", enum: ["yes", "no", "any"], description: "yes = the client opened it, no = not yet. Default any." },
+        query: { type: "string" },
+        sent_since: { type: "string", description: "ISO date, e.g. 2026-12-01" },
+        include_drafts: { type: "boolean", description: "Also list КП that were never sent." },
+        ...paging,
+      },
+    },
+  },
+  {
     name: "list_cold_prospects",
     action: "list_cold_prospects",
     write: false,
