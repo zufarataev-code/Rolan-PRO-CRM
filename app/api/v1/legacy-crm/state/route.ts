@@ -281,7 +281,7 @@ export async function PUT(request: NextRequest) {
           { refused_project_id: String(order.id ?? ''), refused_project_number: String(order.number ?? '') });
       }
     }
-    settleProductionProject(previous, order, nextPayload as Record<string, any>, auth.session.user.user_id);
+    settleProductionProject(previous, order, nextPayload as Record<string, any>, auth.session.user.user_id, { canAlreadySettle: !isPrivileged });
   }
 
   const expenseError = validateProjectDirectExpenses(
