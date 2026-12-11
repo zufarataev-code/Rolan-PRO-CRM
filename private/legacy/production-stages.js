@@ -9073,3 +9073,301 @@ function historySetLaborHours(oid, userId, value) {
   if (hours > 0) o.laborHours[userId] = hours; else delete o.laborHours[userId];
   save();
 }
+
+// ── Чертёж смарт-плёнки для завода ─────────────────────────────────────────
+// Owner, 2026-12-11: «давай сделаем агента, который будет формировать чертежи на смарт плёнку
+// для заказа на завод… чтобы вы оба [Claude и GPT] делали чертежи в одном стиле… а затем из CRM
+// после внесения замеров сразу формировать такой чертёж для заказа в производство».
+// One standard for everybody: Google Drive «RolanPRO — источник правды» / «Стандарт чертежа
+// смарт-плёнки для завода» (v1). Sizes are the measured glass, W × H as installed, in inches
+// (mm for reference); the factory cuts an order blank = glass + 0.5″ on width and height
+// (as in the 2026-12-01 order); busbar along the connection edge chosen on the measurement.
+// The drawing is kept on the project (o.smartFactoryDrawing, numbered REV): built when the measurement
+// is handed in, and a new REV when it is opened after the smart sizes changed. Nothing is sent anywhere.
+// SMART_FACTORY_ALLOWANCE_IN (0.5 in) and SMART_FACTORY_SIDES are declared in rolanpro-crm-cloud.html:
+// this file is composed into the page as functions only.
+
+function smartFactoryEsc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+function smartFactoryNum(value) {
+  return String(Math.round(Number(value || 0) * 100) / 100);
+}
+function smartFactoryAllowanceIn(o) {
+  const own = Number(o?.smartFactoryAllowanceIn);
+  return Number.isFinite(own) && own >= 0 ? own : SMART_FACTORY_ALLOWANCE_IN;
+}
+
+/** Every smart-film glass of the project as factory pieces: same room, size, edge and film → one ID. */
+function smartFactoryPieces(o) {
+  const groups = [];
+  (o?.measurements?.rooms || []).forEach(room => {
+    const windows = typeof smartWindowsInRoom === 'function'
+      ? smartWindowsInRoom(room)
+      : (room?.windows || []).filter(win => (win.measureScope || '') === 'smart_film');
+    windows.forEach(win => {
+      const panels = typeof measurementPanelSourcesForWindow === 'function'
+        ? measurementPanelSourcesForWindow(win).panels
+        : [{ width: Number(win.actualWidth) || Number(win.width) || 0, height: Number(win.actualHeight) || Number(win.height) || 0 }];
+      const qty = Math.max(1, Number(win.actualQty) > 0 ? Number(win.actualQty) : (parseInt(win.qty) || 1));
+      const side = win.smart?.connectionPointSide || win.smart?.busbarSide || 'top';
+      // Owner, 2026-12-11: the side is required; one the measurer has not picked is drawn TO CONFIRM.
+      const sideConfirmed = win.smart?.connectionPointConfirmed === true;
+      const catalog = typeof windowCatalog === 'function' ? windowCatalog(win) : null;
+      const film = catalog && typeof catalogLabel === 'function' ? catalogLabel(catalog) : (win.filmType || '');
+      panels.forEach(panel => {
+        const w = Math.round((Number(panel.width) || 0) / 25.4 * 100) / 100;
+        const h = Math.round((Number(panel.height) || 0) / 25.4 * 100) / 100;
+        if (!(w > 0 && h > 0)) return;
+        const place = [room?.name || 'Room', win.name || '', panels.length > 1 ? (panel.label || '') : ''].filter(Boolean).join(' · ');
+        const found = groups.find(g => g.place === place && g.w === w && g.h === h && g.side === side && g.sideConfirmed === sideConfirmed && g.film === film);
+        if (found) found.qty += qty;
+        else groups.push({ place, w, h, qty, side, sideConfirmed, film });
+      });
+    });
+  });
+  return groups.map((piece, index) => ({ id: `P${index + 1}`, ...piece }));
+}
+
+/** Owner, 2026-12-11: the drawing also lists the control kit — one power supply, remote and wall switch per room,
+ *  sized like the smart calculator (glass m² × W/m², +20 %, smallest Rolan Control that fits). */
+function smartFactoryKit(o, pieces = smartFactoryPieces(o)) {
+  const supplies = typeof ROLAN_SMART_POWER_SUPPLIES !== 'undefined' ? ROLAN_SMART_POWER_SUPPLIES : ['Rolan Control 50W', 'Rolan Control 100W', 'Rolan Control 200W', 'Rolan Control 300W', 'Rolan Control 500W', 'Rolan Control 1000W'];
+  const watts = model => Number(String(model).match(/(\d+)\s*W/i)?.[1] || 0);
+  return (o?.measurements?.rooms || []).map(room => {
+    const windows = (room?.windows || []).filter(win => (win.measureScope || '') === 'smart_film');
+    const name = room?.name || 'Room';
+    const ids = pieces.filter(p => p.place.split(' · ')[0] === name).map(p => p.id);
+    if (!windows.length || !ids.length) return null;
+    const qty = pieces.filter(p => ids.includes(p.id)).reduce((sum, p) => sum + p.qty, 0);
+    const areaM2 = pieces.filter(p => ids.includes(p.id)).reduce((sum, p) => sum + p.w * p.h * p.qty, 0) * 0.00064516;
+    const wm2 = Number(windows[0]?.smart?.powerWm2) || 6;
+    const loadW = typeof smartRoomMetrics === 'function' ? smartRoomMetrics(room).loadW : areaM2 * wm2;
+    const requiredW = Math.ceil(loadW * 1.2);
+    const chosen = windows.map(win => win.smart?.powerSupplyModel).find(Boolean);
+    const model = chosen || supplies.find(m => watts(m) >= requiredW) || supplies[supplies.length - 1];
+    const smart = windows.map(win => win.smart || {});
+    const wallSwitch = smart.some(s => (s.controlOptions || []).includes('wall_switch') || s.controllerType === 'Wall switch');
+    const remote = smart.some(s => s.controllerType === 'Remote control' || s.signalPlan === 'local_remote');
+    return { room: name, ids, qty, areaM2: Math.round(areaM2 * 100) / 100, loadW: Math.round(loadW * 10) / 10, requiredW, model, modelChosen: !!chosen, remote, wallSwitch };
+  }).filter(Boolean);
+}
+
+/** Rebuilds the project's drawing; a new REV only when the pieces or the allowance changed. */
+function smartFactoryDrawingRefresh(o, reason = '') {
+  if (!o) return null;
+  const pieces = smartFactoryPieces(o);
+  if (!pieces.length) return o.smartFactoryDrawing || null;
+  const allowanceIn = smartFactoryAllowanceIn(o);
+  const kit = smartFactoryKit(o, pieces);
+  const signature = JSON.stringify({ allowanceIn, pieces: pieces.map(p => [p.place, p.w, p.h, p.qty, p.side, p.sideConfirmed, p.film]), kit: kit.map(k => [k.room, k.model, k.remote, k.wallSwitch]) });
+  const prev = o.smartFactoryDrawing;
+  if (prev && prev.signature === signature) return prev;
+  const user = typeof currentUser === 'function' ? currentUser() : null;
+  o.smartFactoryDrawing = {
+    rev: (Number(prev?.rev) || 0) + 1,
+    signature,
+    allowanceIn,
+    pieces,
+    kit,
+    generatedAt: new Date().toISOString(),
+    generatedBy: user?.id || null,
+    reason: reason || 'measurement',
+    sentToFactoryAt: prev?.sentToFactoryAt || null,
+  };
+  return o.smartFactoryDrawing;
+}
+
+function smartFactoryDrawingTotals(drawing) {
+  const a = Number(drawing?.allowanceIn) || 0;
+  return (drawing?.pieces || []).reduce((t, p) => {
+    t.qty += p.qty;
+    t.glass += p.w * p.h / 144 * p.qty;
+    t.blank += (p.w + a) * (p.h + a) / 144 * p.qty;
+    return t;
+  }, { qty: 0, glass: 0, blank: 0 });
+}
+
+/** The sheets of the standard v3 (Letter landscape): order, cutting drawing, control kit, the same look as the drawings Claude/GPT make. */
+function smartFactoryDrawingHtml(o, drawing = o?.smartFactoryDrawing) {
+  if (!drawing?.pieces?.length) return '';
+  const e = smartFactoryEsc, n = smartFactoryNum;
+  const a = Number(drawing.allowanceIn) || 0;
+  const pieces = drawing.pieces;
+  const totals = smartFactoryDrawingTotals(drawing);
+  const date = String(drawing.generatedAt || new Date().toISOString()).slice(0, 10);
+  const rev = String(drawing.rev || 1).padStart(2, '0');
+  const orderNo = o.number || o.id || '';
+  const rooms = [...new Set(pieces.map(p => p.place.split(' · ')[0]))].join(' · ');
+  const films = [...new Set(pieces.map(p => p.film || ''))];
+  const filmFact = films.length === 1 && films[0] ? films[0] : (films.some(f => !f) ? 'PDLC — COLOUR TO CONFIRM' : 'see table');
+  const sides = [...new Set(pieces.map(p => p.side))];
+  const unconfirmed = pieces.filter(p => !p.sideConfirmed).length;
+  const sideFact = unconfirmed ? `TO CONFIRM (${unconfirmed} of ${pieces.length})` : (sides.length === 1 ? `${SMART_FACTORY_SIDES[sides[0]] || 'TOP'} edge` : 'see table');
+  const sideText = p => `${SMART_FACTORY_SIDES[p.side] || 'TOP'}${p.sideConfirmed ? '' : ' ?'}`;
+  const status = drawing.sentToFactoryAt ? `SENT TO FACTORY ${String(drawing.sentToFactoryAt).slice(0, 10)}` : 'FOR REVIEW — NOT SENT TO FACTORY';
+  const mm = v => Math.round(v * 25.4);
+  const ink = '#16201f', mute = '#5b6664', teal = '#004D4F', bus = '#0a8a7a', warn = '#c26a12', fill = '#eef4f3';
+  const kit = Array.isArray(drawing.kit) ? drawing.kit : [];
+  const pages = kit.length ? 3 : 2;
+  const head = (sheet, title) => `
+    <image href="/brand/rolan-pro-logo-dark.svg" x="36" y="30" width="136" height="40" preserveAspectRatio="xMinYMid meet"/>
+    <text x="756" y="52" text-anchor="end" font-size="15" font-weight="700" fill="${ink}">${e(title)}</text>
+    <text x="756" y="66" text-anchor="end" font-size="8.5" fill="${mute}">Order ${e(orderNo)}  ·  ${e(rooms)}  ·  ${e(date)}  ·  REV ${rev}  ·  Sheet ${sheet}/${pages}</text>
+    <line x1="36" y1="80" x2="756" y2="80" stroke="${teal}" stroke-width="1.4"/>
+    <text x="36" y="594" font-size="7.5" fill="${mute}">ROLANPRO  ·  Smart film drawing standard v3  ·  All dimensions in inches, mm in brackets for reference  ·  Scale: NTS</text>
+    <text x="756" y="594" text-anchor="end" font-size="7.5" fill="${mute}">${e(status)}</text>`;
+  // Sheet 1 — the order.
+  const facts = [['Film', filmFact], ['Connection side (busbar + wire)', sideFact], ['Wire exit', 'at the busbar, right end'], ['Order blank', a ? `glass + ${n(a)} in on W and H` : 'exact finished size']];
+  const factW = (720 - 24) / 4;
+  let s1 = facts.map(([k, v], i) => {
+    const x = 36 + i * (factW + 8);
+    const color = /CONFIRM/i.test(v) ? warn : ink;
+    return `<rect x="${x}" y="96" width="${factW}" height="40" rx="4" fill="${fill}"/><text x="${x + 8}" y="110" font-size="7.5" fill="${mute}">${e(k.toUpperCase())}</text><text x="${x + 8}" y="126" font-size="9.5" font-weight="700" fill="${color}">${e(v)}</text>`;
+  }).join('');
+  const cols = [['ID', 36], ['Location', 66], ['Glass W × H, in', 230], ['Order blank W × H, in (mm)', 330], ['Qty', 478], ['Blank ft² / pc', 512], ['Blank ft² total', 590], ['Connection', 668]];
+  let y = 156;
+  s1 += `<rect x="36" y="${y}" width="720" height="20" fill="${teal}"/>` + cols.map(([t, x]) => `<text x="${x + 6}" y="${y + 13.5}" font-size="8.5" font-weight="700" fill="#fff">${e(t)}</text>`).join('');
+  y += 20;
+  pieces.forEach((p, i) => {
+    const bw = p.w + a, bh = p.h + a, per = bw * bh / 144;
+    if (i % 2) s1 += `<rect x="36" y="${y}" width="720" height="20" fill="${fill}"/>`;
+    const ty = y + 13.5;
+    s1 += `<text x="42" y="${ty}" font-size="9.5" font-weight="700" fill="${ink}">${e(p.id)}</text>`
+      + `<text x="72" y="${ty}" font-size="9" fill="${ink}">${e(p.place.length > 30 ? p.place.slice(0, 29) + '…' : p.place)}</text>`
+      + `<text x="236" y="${ty}" font-size="9" fill="${ink}">${n(p.w)} × ${n(p.h)}</text>`
+      + `<text x="336" y="${ty}" font-size="9.5" font-weight="700" fill="${ink}">${n(bw)} × ${n(bh)} <tspan font-size="8.5" font-weight="400" fill="${mute}">(${mm(bw)} × ${mm(bh)})</tspan></text>`
+      + `<text x="484" y="${ty}" font-size="9.5" font-weight="700" fill="${ink}">${p.qty}</text>`
+      + `<text x="518" y="${ty}" font-size="9" fill="${ink}">${per.toFixed(2)}</text>`
+      + `<text x="596" y="${ty}" font-size="9" fill="${ink}">${(per * p.qty).toFixed(2)}</text>`
+      + `<text x="674" y="${ty}" font-size="9" font-weight="${p.sideConfirmed ? 400 : 700}" fill="${p.sideConfirmed ? ink : warn}">${e(sideText(p))}</text>`;
+    y += 20;
+  });
+  s1 += `<line x1="36" y1="${y + 4}" x2="756" y2="${y + 4}" stroke="${ink}" stroke-width="0.8"/>`
+    + `<text x="42" y="${y + 20}" font-size="10" font-weight="700" fill="${ink}">TOTAL</text>`
+    + `<text x="236" y="${y + 20}" font-size="8.5" fill="${mute}">glass ${totals.glass.toFixed(2)} ft²  ·  blanks ${totals.blank.toFixed(2)} ft² (${(totals.blank * 0.092903).toFixed(2)} m²)</text>`
+    + `<text x="484" y="${y + 20}" font-size="10" font-weight="700" fill="${ink}">${totals.qty} pcs</text>`
+    + `<text x="596" y="${y + 20}" font-size="10" font-weight="700" fill="${ink}">${totals.blank.toFixed(2)} ft²</text>`;
+  const notes = [
+    '1. Sizes are W × H as measured on site (visible glass). W = horizontal, H = vertical as installed.',
+    a ? `2. Cut each blank to the ORDER BLANK size: glass + ${n(a)} in on width and height. We trim on site.` : '2. Cut each piece to the exact finished size. No allowance, no edge offset.',
+    `3. Busbar (electrode) along the ${sides.length === 1 ? (SMART_FACTORY_SIDES[sides[0]] || 'TOP') : 'marked'} edge, full length, on every piece. Wire exit at the busbar.`,
+    '4. Self-adhesive PDLC with protective liner. Mark each piece ID (P1, P2 …) on the liner.',
+    '5. Pieces with the same ID are identical. Pack flat or rolled film side out, one roll per ID if possible.',
+    '6. Confirm film grade, colour, voltage and lead time in writing before cutting.',
+  ];
+  y += 56;
+  s1 += `<text x="36" y="${y}" font-size="10" font-weight="700" fill="${ink}">NOTES FOR FACTORY</text>`
+    + notes.map((t, i) => `<text x="36" y="${y + 18 + i * 14}" font-size="9" fill="${ink}">${e(t)}</text>`).join('');
+  s1 += ['Prepared by ROLANPRO', 'Checked (sizes)', 'Factory confirmation'].map((t, i) => `<line x1="${36 + i * 245}" y1="564" x2="${256 + i * 245}" y2="564" stroke="#c9d0ce" stroke-width="0.6"/><text x="${36 + i * 245}" y="574" font-size="7.5" fill="${mute}">${e(t)}</text>`).join('');
+  // Sheet 2 — every blank to one scale, busbar on its edge.
+  const cw = 720 / pieces.length;
+  const maxH = Math.max(...pieces.map(p => p.h + a)), maxW = Math.max(...pieces.map(p => p.w + a));
+  const k = Math.min(300 / maxH, (cw - 44) / maxW, 12);
+  const base = 470;
+  let s2 = pieces.map((p, i) => {
+    const bw = (p.w + a) * k, bh = (p.h + a) * k, gw = p.w * k, gh = p.h * k;
+    const cx = 36 + i * cw + cw / 2 + 6;
+    const x = cx - bw / 2, top = base - bh;
+    const edge = { top: [x + 1, top + 2, x + bw - 1, top + 2], bottom: [x + 1, base - 2, x + bw - 1, base - 2], left: [x + 2, top + 1, x + 2, base - 1], right: [x + bw - 2, top + 1, x + bw - 2, base - 1] }[p.side] || [x + 1, top + 2, x + bw - 1, top + 2];
+    const wire = p.side === 'bottom' ? `M${x + bw - 6} ${base} V${base + 12} H${x + bw + 10}` : p.side === 'left' ? `M${x} ${top + 6} H${x - 8} V${top - 8}` : p.side === 'right' ? `M${x + bw} ${top + 6} H${x + bw + 10} V${top - 8}` : `M${x + bw - 6} ${top} V${top - 14} H${x + bw + 10}`;
+    return `<rect x="${x}" y="${top}" width="${bw}" height="${bh}" fill="${fill}" stroke="${ink}" stroke-width="1.1"/>`
+      + (a ? `<rect x="${x + (bw - gw) / 2}" y="${top + (bh - gh) / 2}" width="${gw}" height="${gh}" fill="none" stroke="${mute}" stroke-width="0.6" stroke-dasharray="3 2"/>` : '')
+      + `<line x1="${edge[0]}" y1="${edge[1]}" x2="${edge[2]}" y2="${edge[3]}" stroke="${bus}" stroke-width="4"/>`
+      + `<path d="${wire}" fill="none" stroke="${warn}" stroke-width="1.6"/>`
+      + `<path d="M${x} ${base + 14} H${x + bw} M${x} ${base + 11} V${base + 17} M${x + bw} ${base + 11} V${base + 17}" stroke="${ink}" stroke-width="0.6"/>`
+      + `<text x="${x + bw / 2}" y="${base + 27}" text-anchor="middle" font-size="9" font-weight="700" fill="${ink}">${n(p.w + a)}″</text>`
+      + `<text x="${x + bw / 2}" y="${base + 36}" text-anchor="middle" font-size="7" fill="${mute}">${mm(p.w + a)} mm</text>`
+      + `<path d="M${x - 12} ${top} V${base} M${x - 15} ${top} H${x - 9} M${x - 15} ${base} H${x - 9}" stroke="${ink}" stroke-width="0.6"/>`
+      + `<text transform="translate(${x - 16} ${top + bh / 2}) rotate(-90)" text-anchor="middle" font-size="9" font-weight="700" fill="${ink}">${n(p.h + a)}″</text>`
+      + `<text transform="translate(${x - 25} ${top + bh / 2}) rotate(-90)" text-anchor="middle" font-size="7" fill="${mute}">${mm(p.h + a)} mm</text>`
+      + `<text x="${x + bw / 2}" y="${top + bh / 2}" text-anchor="middle" font-size="12" font-weight="700" fill="${teal}">${e(p.id)}</text>`
+      + `<text x="${x + bw / 2}" y="${top + bh / 2 + 13}" text-anchor="middle" font-size="9" font-weight="700" fill="${ink}">× ${p.qty}</text>`
+      + `<text x="${cx}" y="${base + 54}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${ink}">${e(p.place.split(' · ')[0].toUpperCase())}</text>`
+      + `<text x="${cx}" y="${base + 65}" text-anchor="middle" font-size="7.5" fill="${mute}">glass ${n(p.w)} × ${n(p.h)}″</text>`
+      + `<text x="${cx}" y="${base + 75}" text-anchor="middle" font-size="7.5" font-weight="700" fill="${p.sideConfirmed ? bus : warn}">CONNECTION: ${e(SMART_FACTORY_SIDES[p.side] || 'TOP')}${p.sideConfirmed ? '' : ' — TO CONFIRM'}</text>`;
+  }).join('');
+  s2 += `<line x1="36" y1="562" x2="60" y2="562" stroke="${bus}" stroke-width="4"/><text x="66" y="565" font-size="8" fill="${ink}">Busbar (electrode), full length</text>`
+    + `<line x1="210" y1="562" x2="234" y2="562" stroke="${warn}" stroke-width="1.6"/><text x="240" y="565" font-size="8" fill="${ink}">Wire exit</text>`
+    + (a ? `<rect x="310" y="557" width="24" height="10" fill="none" stroke="${mute}" stroke-width="0.6" stroke-dasharray="3 2"/><text x="340" y="565" font-size="8" fill="${ink}">Glass size (blank = glass + ${n(a)}″)</text>` : '')
+    + `<text x="520" y="565" font-size="8" fill="${ink}">All pieces drawn to one scale.</text>`;
+  // Sheet 3 — control kit and power, one driver per room.
+  let s3 = '';
+  if (kit.length) {
+    const kc = [['Zone', 36], ['Pieces', 150], ['Qty', 236], ['Glass m²', 276], ['Load W', 346], ['+20 % W', 410], ['Power supply', 480]];
+    let ky = 100;
+    s3 += `<text x="36" y="${ky}" font-size="10" font-weight="700" fill="${ink}">1. POWER SUPPLY SIZING  (one driver per zone, so each room switches on its own)</text>`;
+    ky += 12;
+    s3 += `<rect x="36" y="${ky}" width="720" height="20" fill="${teal}"/>` + kc.map(([t, x]) => `<text x="${x + 6}" y="${ky + 13.5}" font-size="8.5" font-weight="700" fill="#fff">${e(t)}</text>`).join('');
+    ky += 20;
+    let load = 0;
+    kit.forEach((z, i) => {
+      if (i % 2) s3 += `<rect x="36" y="${ky}" width="720" height="20" fill="${fill}"/>`;
+      const ty = ky + 13.5;
+      s3 += `<text x="42" y="${ty}" font-size="9.5" font-weight="700" fill="${ink}">${e(z.room)}</text>`
+        + `<text x="156" y="${ty}" font-size="9" fill="${ink}">${e(z.ids.join(', '))}</text>`
+        + `<text x="242" y="${ty}" font-size="9" fill="${ink}">${z.qty}</text>`
+        + `<text x="282" y="${ty}" font-size="9" fill="${ink}">${Number(z.areaM2).toFixed(2)}</text>`
+        + `<text x="352" y="${ty}" font-size="9" fill="${ink}">${Number(z.loadW).toFixed(1)}</text>`
+        + `<text x="416" y="${ty}" font-size="9" fill="${ink}">${z.requiredW}</text>`
+        + `<text x="486" y="${ty}" font-size="9.5" font-weight="700" fill="${ink}">1 × ${e(z.model)}  ·  48 V AC out</text>`;
+      load += Number(z.loadW) || 0;
+      ky += 20;
+    });
+    s3 += `<line x1="36" y1="${ky + 4}" x2="756" y2="${ky + 4}" stroke="${ink}" stroke-width="0.8"/>`
+      + `<text x="42" y="${ky + 20}" font-size="10" font-weight="700" fill="${ink}">TOTAL</text>`
+      + `<text x="352" y="${ky + 20}" font-size="10" font-weight="700" fill="${ink}">${load.toFixed(1)} W</text>`
+      + `<text x="486" y="${ky + 20}" font-size="10" font-weight="700" fill="${ink}">${kit.length} power supplies</text>`
+      + `<text x="42" y="${ky + 34}" font-size="7.5" fill="${mute}">Load = glass area × W/m² of the film (6 W/m² by default, PDLC 48 V AC). Driver = smallest Rolan Control ≥ load + 20 % reserve.</text>`;
+    ky += 70;
+    const remotes = kit.filter(z => z.remote).length, switches = kit.filter(z => z.wallSwitch).length;
+    const items = [
+      ['Power supply / driver 48 V AC', 'Rolan Control (see table 1)', kit.length, '1 per zone', false],
+      ['Remote control (RF)', 'paired to its own driver', remotes, remotes ? '1 per zone with remote' : 'not in measurement — TO CONFIRM', !remotes],
+      ['Wall switch', 'wired or RF, white', switches, switches ? '1 per zone with wall switch' : 'not in measurement — TO CONFIRM', !switches],
+      ['Busbar + lead wire', 'factory-fitted on every piece', totals.qty, 'on the connection side of each piece', false],
+    ];
+    s3 += `<text x="36" y="${ky}" font-size="10" font-weight="700" fill="${ink}">2. CONTROL KIT TO ORDER WITH THE FILM</text>`;
+    ky += 12;
+    s3 += `<rect x="36" y="${ky}" width="720" height="20" fill="${teal}"/>` + [['Item', 36], ['Model / note', 250], ['Qty', 480], ['Rule', 530]].map(([t, x]) => `<text x="${x + 6}" y="${ky + 13.5}" font-size="8.5" font-weight="700" fill="#fff">${e(t)}</text>`).join('');
+    ky += 20;
+    items.forEach(([item, note, q, rule, open], i) => {
+      if (i % 2) s3 += `<rect x="36" y="${ky}" width="720" height="20" fill="${fill}"/>`;
+      const ty = ky + 13.5;
+      s3 += `<text x="42" y="${ty}" font-size="9.5" font-weight="700" fill="${ink}">${e(item)}</text>`
+        + `<text x="256" y="${ty}" font-size="9" fill="${ink}">${e(note)}</text>`
+        + `<text x="486" y="${ty}" font-size="9.5" font-weight="700" fill="${ink}">${q}</text>`
+        + `<text x="536" y="${ty}" font-size="9" fill="${open ? warn : ink}">${e(rule)}</text>`;
+      ky += 20;
+    });
+  }
+  const sheet = body => `<svg class="sheet" viewBox="0 0 792 612" xmlns="http://www.w3.org/2000/svg" font-family="Inter, 'DejaVu Sans', Arial, sans-serif">${body}</svg>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${e(`${date} — ROLANPRO Smart Film — ${rooms}`)}</title>
+  <style>@page{size:letter landscape;margin:0}html,body{margin:0;background:#e9eeed}.sheet{display:block;width:100%;max-width:1056px;margin:12px auto;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+  @media print{html,body{background:#fff}.sheet{width:11in;height:8.5in;max-width:none;margin:0;box-shadow:none;page-break-after:always;break-after:page}}</style></head>
+  <body>${sheet(head(1, 'PDLC SMART FILM — PRODUCTION ORDER') + s1)}${sheet(head(2, 'CUTTING DRAWING — ORDER BLANKS') + s2)}${kit.length ? sheet(head(3, 'CONTROL KIT & POWER — PER ZONE') + s3) : ''}</body></html>`;
+}
+
+function openSmartFactoryDrawing(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  const before = o.smartFactoryDrawing?.signature;
+  const drawing = smartFactoryDrawingRefresh(o, 'opened');
+  if (!drawing) { alert('В проекте нет смарт-окон с размерами. Сначала внесите замер.'); return; }
+  if (drawing.signature !== before) save();
+  const rooms = [...new Set(drawing.pieces.map(p => p.place.split(' · ')[0]))].join(', ');
+  rpOpenPrintableDocument(`${String(drawing.generatedAt).slice(0, 10)} — ROLANPRO Smart Film — ${rooms} · REV ${drawing.rev}`, smartFactoryDrawingHtml(o, drawing));
+}
+
+/** «КП и документы»: the drawing card, shown only for a project with smart-film glass. */
+function smartFactoryDrawingCardHtml(o) {
+  if (!o || typeof renderOrderActionCard !== 'function') return '';
+  const pieces = smartFactoryPieces(o);
+  if (!pieces.length) return '';
+  const d = o.smartFactoryDrawing;
+  const qty = pieces.reduce((sum, p) => sum + p.qty, 0);
+  const noSide = pieces.filter(p => !p.sideConfirmed).length;
+  const sub = (d ? `REV ${d.rev} · ${qty} шт. · ${String(d.generatedAt).slice(0, 10)} · для завода, PDF через «Печать»` : `${qty} шт. по замеру · откройте, чтобы собрать`)
+    + (noSide ? ` · сторона подключения не указана у ${noSide} поз.` : '');
+  return renderOrderActionCard({ icon: '🏭', title: 'Чертёж смарт-плёнки для завода', sub, onclick: `openSmartFactoryDrawing('${o.id}')` });
+}
