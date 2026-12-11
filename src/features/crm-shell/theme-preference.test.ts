@@ -86,7 +86,7 @@ test("React and legacy use the same pre-paint runner and preserve the explicit l
 
 test("both palettes use the same coastal asset, cover signed-in roles, and leave print and public documents separate", () => {
   const styles = readFileSync("styles/living-glass.css", "utf8");
-  assert.equal((styles.match(/crm-coastal-glass\.webp/g) ?? []).length, 2);
+  assert.equal((styles.match(/crm-panoramic-reference\.webp/g) ?? []).length, 2);
   assert.match(styles, /html\[data-rp-crm-theme="emerald"\] :is\(\.rp-crm, \.rp-field, \.rp-glass-route\)/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(LIVING_GLASS_CSS, /\.role-owner, \.role-manager, \.role-measurer, \.role-installer/);

@@ -17749,6 +17749,8 @@ function readClientCorrespondenceFields(prefix) {
 // project made from that lead texts the visit too. Same rule as the server's first touch:
 // a website form keeps the box the person ticked («SMS consent: yes/no» in the notes).
 function leadSmsConsent(l = {}) {
+  // Never promote a website request’s service-only consent to the general client SMS flag.
+  if (l.signedWebsiteRequest) return false;
   const notes = String(l.notes || l.message || '');
   if (/SMS consent:\s*no\b/i.test(notes)) return false;
   if (/SMS consent:\s*yes\b/i.test(notes)) return true;
@@ -25967,6 +25969,8 @@ function canonicalMessengerLeadRows() {
         phone: lead.phone,
         email: lead.email,
         source: lead.source,
+        signedWebsiteRequest: lead.signed_website_request === true,
+        serviceSmsConsent: lead.service_sms_consent || null,
         message: consultation?.location_address || lead.notes || '',
         notes: lead.notes || '',
         receivedAt: lead.created_at,
@@ -26063,6 +26067,7 @@ function renderLeadsView() {
               </div>
               ${l.claimedAt && Date.now() - new Date(l.claimedAt).getTime() < 10 * 60 * 1000 ? `<div class="text-xs text-amber-700 mt-1">⏳ Проект по заявке уже оформляется</div>` : ''}
               ${l.companyName ? `<div class="text-sm text-gray-700 mt-1">🏢 ${academyEsc([clientCompanyTypeLabel(l.companyType), [l.firstName, l.lastName].filter(Boolean).join(' '), l.contactTitle].filter(Boolean).join(' · '))}</div>` : ''}
+              ${l.serviceSmsConsent ? `<div class="text-sm text-gray-600 mt-1">Согласие на сервисные SMS по этой заявке · ${academyEsc(l.serviceSmsConsent.phone)} · ${academyEsc(fmtDate(l.serviceSmsConsent.accepted_at))}</div>` : ''}
               ${l.message ? `<div class="text-sm text-gray-600 mt-1 bg-gray-50 rounded p-2">${academyEsc(l.message)}</div>` : ''}
               ${l.websiteUpdatesHtml || ''}
               ${l.canonical ? leadDeliveryHtml(l.delivery) : '<div class="text-xs text-gray-500 mt-2">Facebook / Google · Нет данных CRM для внешней заявки</div>'}

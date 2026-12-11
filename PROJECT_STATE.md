@@ -1,5 +1,13 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-10 — Signed website service-text consent
+
+PR #725 (`codex/website-service-sms`) adds request-scoped proof for voluntary quote/contact service texts. An HMAC-authenticated CREATE persists the exact disclosure, version, original phone, source path and original acceptance time in the lead transaction. Duplicate CREATE and subsequent edits cannot grant or transfer permission. Existing customer-wide consent stays independent. The office can see the accepted number and date in Leads.
+
+The program uses the configured Twilio sender and existing welcome settings. The customer-care confirmation identifies Rolan Pro, message frequency, rates, STOP and HELP. A recorded inbound SMS STOP for the sender suppresses a new welcome. The reviewed sender was confirmed approved for CUSTOMER_CARE by the website release owner. Google and Meta matching exclude the service number even when ad consent is independently granted. Rollback of the app can leave the additive receipt table intact.
+
+Local verification used a disposable PostgreSQL 17 database and intercepted Twilio. Production activation follows the protected CI and deployment workflow. Align the website release to the live CRM version before enabling the new checkbox.
+
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
 ## 2026-12-10 — Замер: у замерщика модуль, у менеджера и владельца «Размеры от клиента» (Claude)
