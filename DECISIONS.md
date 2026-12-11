@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-10 — Website service-text consent belongs to a request and phone
+
+Store a signed receipt for the approved service SMS disclosure on the original website lead. The website grant applies to that request and number. General client communication permissions, marketing, automated calls, and advertising matching have independent purposes. An edit, duplicate or note cannot change the receipt. A new checkbox selection never overrides the sender’s recorded STOP. A separate pair of normalized phone hashes maintains the advertising exclusion through CRM contact deletion or merging.
+
 ## 2026-12-10 — The Telegram bot token lives on the server
 
 - The team's bot token is entered once by the owner in CRM settings and stored encrypted in `telegram_settings`; it never reaches a browser. The working CRM sends Telegram messages through `/api/v1/telegram/send`, which writes only to chats linked to employee cards.

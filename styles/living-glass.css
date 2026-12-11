@@ -31,7 +31,7 @@
   --lg-radius: .875rem;
   --lg-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --lg-canvas: linear-gradient(180deg, rgb(223 247 245 / .28), rgb(219 245 242 / .45)),
-    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+    url("/brand/crm-panoramic-reference.webp") center 38% / cover no-repeat;
   color-scheme: only light;
 }
 
@@ -56,7 +56,7 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
   --lg-info: #acd9ff;
   --lg-success: #9ff0c6;
   --lg-canvas: linear-gradient(180deg, rgb(14 49 41 / .54), rgb(12 39 31 / .73)),
-    url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
+    url("/brand/crm-panoramic-reference.webp") center 38% / cover no-repeat;
   color-scheme: dark;
 }
 
@@ -95,8 +95,8 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
   }
 }
 
-/* Shared ROLANPRO card language for authenticated company surfaces.
- * The scenic image belongs in a header, not under dense operational data. */
+/* The shared CRM canvas stays visible beneath the existing screens.
+ * Page cards keep independently contrasting surfaces for operational data. */
 :is(.rp-crm, .rp-field, .rp-glass-route) {
   --ccs-ocean: url("/brand/crm-client/ocean.webp");
   --ccs-paper: #ffffff;
@@ -120,9 +120,6 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
   --ccs-icon-ink: #0a2331;
   --ccs-ribbon: linear-gradient(90deg,#061d29fc 0%,#082734ee 38%,#0b3043a4 54%,transparent 84%);
 }
-:is(.rp-crm, .rp-field, .rp-glass-route)::before {
-  background: var(--ccs-shell);
-}
 :is(.rp-crm, .rp-field, .rp-glass-route) .rp-coastal-page-header {
   --ccs-heading: #f1fdf8;
   position: relative;
@@ -131,7 +128,7 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
   color: var(--ccs-heading);
   isolation: isolate;
   border: 1px solid #3d777b;
-  border-radius: 14px;
+  border-radius: 2px;
   background: var(--ccs-ribbon),var(--ccs-ocean) center 51% / cover #064e53;
   box-shadow: var(--lg-shadow);
 }
@@ -159,6 +156,11 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
   background-color: var(--ccs-paper) !important;
   border-block-start-width: 2px;
   border-block-start-color: color-mix(in srgb,var(--ccs-mint) 50%,var(--lg-line));
+}
+/* Tailwind marks layout utilities important on these routes. Match the layer
+ * and scope to card surfaces so round badges, buttons and controls keep their shape. */
+@layer utilities {
+  :is(.rp-crm,.rp-field) [data-slot="card"] { border-radius: 2px !important; }
 }
 .rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a) { --ccs-nav: var(--ccs-mint); }
 .rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a):is([href="/crm/leads"],[href="/crm/clients"],[href="/mail"],[href="/crm/section/coldcalls"]) { --ccs-nav: var(--ccs-blue); }

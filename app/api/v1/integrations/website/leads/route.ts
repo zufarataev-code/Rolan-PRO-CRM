@@ -4,13 +4,13 @@ import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
+import { parseWebsiteServiceSms, SIGNED_WEBSITE_SOURCE, serviceSmsAdExclusion } from "@/features/integrations/website-service-sms";
 import { normalizeLeadIdentity } from "@/features/sales/lead-identity";
 import type { AttributionCaptureInput, ConsentState } from "@/features/google-ads/types";
 import { prisma } from "@/lib/db";
 import { applyWebsiteUpdate, WebsiteUpdateError } from "@/features/integrations/website-lead-updates";
 import { sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
 
-const EXTERNAL_SOURCE = "rolanpro.com";
 const SIGNATURE_HEADER = "x-rolan-signature";
 const TIMESTAMP_HEADER = "x-rolan-timestamp";
 const MAX_CLOCK_SKEW_SECONDS = 300;
@@ -33,6 +33,7 @@ export async function PATCH(request: NextRequest) {
 
 type WebsiteLeadPayload = {
   submission_id?: string;
+  sms_consent?: unknown;
   name?: string;
   first_name?: string | null;
   last_name?: string | null;
@@ -151,7 +152,7 @@ async function findExistingLead(submissionId: string) {
   return prisma.lead.findUnique({
     where: {
       external_source_external_submission_id: {
-        external_source: EXTERNAL_SOURCE,
+        external_source: SIGNED_WEBSITE_SOURCE,
         external_submission_id: submissionId,
       },
     },
@@ -208,6 +209,7 @@ export async function POST(request: NextRequest) {
   try {
     const phone = cleanPhone(body.phone);
     const email = cleanEmail(body.email);
+    const receipt = parseWebsiteServiceSms(body.sms_consent, phone);
     const lead = await prisma.$transaction(async (tx) => {
       const created = await tx.lead.create({
         data: {
@@ -215,23 +217,26 @@ export async function POST(request: NextRequest) {
           phone,
           email,
           source: "website",
-          external_source: EXTERNAL_SOURCE,
+          external_source: SIGNED_WEBSITE_SOURCE,
           external_submission_id: submissionId,
+          ...(receipt ? { website_service_sms_consent: { create: receipt } } : {}),
           notes: body.notes?.trim() || null,
           pipeline_status_id: pipelineStatus.pipeline_status_id,
         },
         select: { lead_id: true },
       });
 
+      if (receipt) await tx.serviceSmsAdExclusion.createMany({ data: serviceSmsAdExclusion(receipt.phone), skipDuplicates: true });
       await persistLeadAttribution(tx, created.lead_id, attribution);
       return created;
     });
 
     // Owner, 2026-12-08: every new lead gets the «thank you, we'll contact you» reply and the manager a task.
-    // The rolan-pro.com form collects no SMS consent, so the reply goes by email only. Never throws.
+    // Existing submissions and unverified receipts continue through the email/task path.
     await sendLeadFirstTouch({
       leadId: lead.lead_id, name: [identity.first_name, identity.last_name].filter(Boolean).join(" ") || identity.name || "",
-      phone, email, channel: "website", smsConsent: false,
+      phone, email, channel: "website", smsConsent: receipt !== null,
+      websiteServiceReceipt: receipt !== null,
     });
     return NextResponse.json({ ok: true, lead_id: lead.lead_id, duplicate: false });
   } catch (cause) {
@@ -242,7 +247,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    console.error("website_lead_ingest_failed", cause);
+    console.error("website_lead_ingest_failed", cause instanceof Prisma.PrismaClientKnownRequestError ? { code: cause.code } : {});
     return error(500, "lead_ingest_failed", "Lead could not be accepted by CRM.");
   }
 }
