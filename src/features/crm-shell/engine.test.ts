@@ -77,7 +77,8 @@ test("the calendar is the working calendar's events, with consultations booked f
   assert.deepEqual([result.from, result.to], ["2026-04-20", "2026-04-26"]);
   const install = result.events.find((event) => event.kind === "install" && event.projectId === "o1");
   // 09:00 UTC is 02:00 in Los Angeles on the same day.
-  assert.deepEqual([install?.day, install?.time, install?.client, install?.people], ["2026-04-26", "02:00", "Acme Business Tower", "Ринат, Нурик"]);
+  // Demo names: in the cloud CRM the cards are named by the server directory, not by the page (Owner, 2026-12-11).
+  assert.deepEqual([install?.day, install?.time, install?.client, install?.people], ["2026-04-26", "02:00", "Acme Business Tower", "Renat, Nurik"]);
   const booked = result.events.find((event) => event.client === "Lead Nine");
   assert.deepEqual([booked?.kind, booked?.day, booked?.projectId, booked?.address], ["consultation", "2026-04-26", "", "Glendale, CA, 5 Lead St"]);
   const wide = runCrmEngine<CrmCalendar>(payload, owner, { model: "calendar", from: "2026-01-01", to: "2026-12-31" }, script);
