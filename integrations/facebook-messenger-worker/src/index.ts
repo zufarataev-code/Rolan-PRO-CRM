@@ -325,6 +325,10 @@ function callbackQuestion(lead: LeadData, customerAsked = false) {
   if (!lead.phone?.trim()) {
     return `${greeting} ${hours} What is the best phone number and time to call you?`;
   }
+  if (lead.callbackTime?.trim() && !lead.name?.trim()) {
+    // The number and the time are known; without a name the lead cannot reach the CRM, so ask for it.
+    return `${greeting} ${hours} May I have your name, so our manager knows who to ask for?`;
+  }
   return `${greeting} ${hours} What time works best for a quick call to ${lead.phone.trim()}?`;
 }
 
@@ -648,8 +652,13 @@ async function handleEvent(env: Env, event: MessengerEvent) {
   // in business hours»; the bot asks for the number and a convenient time and hands it to the manager.
   if (output.wantsCall) {
     const namedTime = output.lead?.callbackTime?.trim();
-    if (namedTime && state.lead.phone?.trim()) await confirmCallback(env, event, key, state, namedTime);
-    else await askForCallback(env, event, key, state, "customer_asked");
+    // Confirm only a callback the manager will actually see: the CRM takes a lead with a name and a number.
+    // Otherwise keep the time and ask for what is missing; the time reaches the CRM with the complete lead.
+    if (namedTime && leadReadyForCrm(state.lead)) await confirmCallback(env, event, key, state, namedTime);
+    else {
+      if (namedTime) state.lead.callbackTime = namedTime.slice(0, 200);
+      await askForCallback(env, event, key, state, "customer_asked");
+    }
     return;
   }
 
@@ -721,7 +730,7 @@ export function groupEventsBySender(events: MessengerEvent[]) {
   return result;
 }
 
-type BurstItem = { id: string; text: string; at: number };
+type BurstItem = { id: string; text: string; at: number; ad?: MessengerEvent["ad"] };
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -742,7 +751,7 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   };
   try {
     const buffer = await read();
-    buffer.push({ id: event.eventId, text: event.text, at: Date.now() });
+    buffer.push({ id: event.eventId, text: event.text, at: Date.now(), ...(event.ad ? { ad: event.ad } : {}) });
     await env.CHAT.put(bufferKey, JSON.stringify(buffer), { expirationTtl: 60 });
   } catch (error) {
     console.error("burst_write", error);
@@ -758,7 +767,9 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   } catch (error) {
     console.error("burst_clear", error);
   }
-  return handleEvent(env, { ...event, text: [...new Set(texts)].join("\n") });
+  // The ad arrives with the first message only; a later message in the same burst must not lose it.
+  const ad = latest.map((item) => item.ad).find(Boolean) || event.ad;
+  return handleEvent(env, { ...event, ad, text: [...new Set(texts)].join("\n") });
 }
 
 export default {

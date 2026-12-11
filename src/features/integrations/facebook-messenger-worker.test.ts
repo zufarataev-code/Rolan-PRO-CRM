@@ -337,11 +337,104 @@ test("a customer who asks for a call gets «yes», and the number and the time r
   const source = workerSource();
   assert.match(source, /When the customer asks for a phone call, a callback, or to speak with a person, the answer is always yes\. Never say that you cannot call/);
   assert.match(source, /set wantsCall to true/);
-  assert.match(source, /if \(output\.wantsCall\) \{\s+const namedTime = output\.lead\?\.callbackTime\?\.trim\(\);\s+if \(namedTime && state\.lead\.phone\?\.trim\(\)\) await confirmCallback\(env, event, key, state, namedTime\);\s+else await askForCallback\(env, event, key, state, "customer_asked"\);/);
+  assert.match(source, /if \(namedTime && leadReadyForCrm\(state\.lead\)\) await confirmCallback\(env, event, key, state, namedTime\);/);
   assert.match(source, /customerAsked \? \(name \? `Of course, \$\{name\}!` : "Of course!"\)/);
   assert.match(source, /Our colleague will call you during business hours \(Mon–Sat, 8 AM–6 PM Pacific\)\./);
   // Without a name and a number nobody can call: the bot does not say «we will call» until the lead is complete.
   assert.match(source, /if \(leadReadyForCrm\(state\.lead\)\) \{\s+await confirmCallback\(env, event, key, state\);\s+return;\s+\}/);
   // The chat opened from an ad with nothing typed: the ad is remembered, nothing is sent.
   assert.match(source, /if \(!event\.text\) \{\s+\/\/ Only «opened from an ad»: remember the ad for the first real message, say nothing yet\.\s+await persistState\(env, key, state\);/);
+});
+
+
+// A mocked Worker run: fake KV, assistant, Graph and CRM. Each webhook delivery is awaited to the end.
+async function runWorker(deliveries: unknown[][], assistant: (call: number) => Record<string, unknown>, gapMs = 0) {
+  const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
+  const kv = new Map<string, string>();
+  const env = {
+    ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v",
+    ROLANPRO_CRM_URL: "https://crm.test", ROLANPRO_CRM_SHARED_SECRET: "01234567890123456789012345678901",
+    CHAT: {
+      async get(key: string, options?: { type: "json" }) {
+        const raw = kv.get(key) ?? null;
+        return options?.type === "json" ? (raw ? JSON.parse(raw) : null) : raw;
+      },
+      async put(key: string, value: string) { kv.set(key, value); },
+    },
+  };
+  const crm: Array<Record<string, unknown>> = [];
+  const sent: string[] = [];
+  let assistantCalls = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: unknown, init?: { body?: string }) => {
+    const url = String(input);
+    const body = init?.body ? JSON.parse(init.body) : {};
+    if (url.includes("api.anthropic.com")) {
+      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(assistant(assistantCalls++)) }] }), { status: 200 });
+    }
+    if (url.startsWith("https://crm.test")) {
+      crm.push(body);
+      return new Response(JSON.stringify({ data: { id: "lead_1" } }), { status: 200 });
+    }
+    if (body?.message?.text) sent.push(body.message.text);
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch;
+  try {
+    const pending: Promise<unknown>[] = [];
+    for (const messaging of deliveries) {
+      await worker.fetch(
+        new Request("https://bot.test/", { method: "POST", body: JSON.stringify({ object: "page", entry: [{ messaging }] }) }),
+        env as never,
+        { waitUntil: (promise: Promise<unknown>) => { pending.push(promise); } },
+      );
+      if (gapMs) await new Promise((resolve) => setTimeout(resolve, gapMs));
+    }
+    await Promise.all(pending);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  return { crm, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls };
+}
+
+// Codex review of #728: «Call me tomorrow at 10, my number is 8185550100» from a customer with no name was
+// answered «our manager will call you» while nothing reached the CRM — the manager never saw the callback.
+test("a callback is confirmed only when it reaches the CRM; without a name the bot asks for it", async () => {
+  const first = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Call me tomorrow at 10, my number is 8185550100" } }]],
+    () => ({ reply: "", stage: "qualifying", wantsCall: true, lead: { phone: "8185550100", callbackTime: "tomorrow at 10" } }),
+  );
+  assert.equal(first.crm.length, 0);
+  assert.equal(first.state.stage, "callback_requested", "not «callback_set»: nobody has been told to call yet");
+  assert.equal(first.state.lead.callbackTime, "tomorrow at 10", "the time is kept for the CRM");
+  assert.equal(first.sent.length, 1);
+  assert.match(first.sent[0], /^Of course! Our colleague will call you during business hours/);
+  assert.match(first.sent[0], /May I have your name/);
+  assert.doesNotMatch(first.sent[0], /Got it|What time works best/);
+
+  const named = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Call me tomorrow at 10, my number is 8185550100. Anna" } }]],
+    () => ({ reply: "", stage: "qualifying", wantsCall: true, lead: { name: "Anna", phone: "8185550100", callbackTime: "tomorrow at 10" } }),
+  );
+  assert.equal(named.crm.length, 1);
+  assert.equal(named.crm[0].callback_time, "tomorrow at 10");
+  assert.equal(named.state.stage, "callback_set");
+  assert.match(named.sent[0], /^Got it, Anna — our manager will call you tomorrow at 10/);
+});
+
+// Codex review of #728: the ad came with the first message, a second message arrived in its own webhook
+// inside the debounce window, and the answer was built from the second event — the ad was lost.
+test("the ad survives a burst delivered as two webhooks", async () => {
+  const ad = { source: "ADS", type: "OPEN_THREAD", ad_id: "120212345", ads_context_data: { ad_title: "Smart Film — privacy at the touch of a button" } };
+  const result = await runWorker(
+    [
+      [{ sender: { id: "1" }, message: { mid: "m1", text: "Hi", referral: ad } }],
+      [{ sender: { id: "1" }, message: { mid: "m2", text: "How much is it?" } }],
+    ],
+    () => ({ reply: "Happy to help with Smart Film.", stage: "qualifying", lead: {} }),
+    300,
+  );
+  assert.equal(result.assistantCalls, 1, "one answer for the burst");
+  assert.equal(result.state.lead.adId, "120212345");
+  assert.equal(result.state.lead.adTitle, "Smart Film — privacy at the touch of a button");
+  assert.equal(result.state.lead.serviceType, "Smart Film");
 });
