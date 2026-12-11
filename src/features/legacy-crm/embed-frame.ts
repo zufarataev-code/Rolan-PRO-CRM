@@ -120,33 +120,40 @@ export const EMBED_FRAME_SCRIPT = `
 export const EMBED_FRAME_HTML = `<style id="rolanpro-embed-frame">${EMBED_FRAME_CSS}</style>${EMBED_FRAME_SCRIPT}`;
 
 /**
- * The same embed mode, set before the first paint (Owner, 2026-12-10: «бывает подгружается старый … на всех
- * периодически, на всех это выкидывает»).
+ * Nothing of the working CRM is painted until its whole page — the new look included — has been read.
+ *
+ * Owner, 2026-12-10: «бывает подгружается старый … на всех периодически»; 2026-12-11: «новый дизайн наложил
+ * поверх старого … при открытии карты подгружается старый дизайн, а потом новый — убери срочно».
  *
  * The working CRM draws its last copy saved on this device the moment its own script runs, and that script is
- * far above the end of the page where EMBED_FRAME_HTML and the new look are added. So each time the frame loaded
- * (a new release reloads it, «Назад» brings it back, a slow connection) the old menu, the old phone dock and the
- * previous look were on screen until the end of the page arrived. Now the frame knows it is inside /crm from the
- * first line of <head>: its own menu is hidden from the start, and the page shows nothing until the whole of it —
- * with the new look — is there. Opened directly (not inside /crm) nothing changes.
+ * far above the end of the ~3 MB page where the new look (design-theme, pulse-theme, interface-layer) and the
+ * embed mode are added. So every load of the page showed the previous look until the end of the page arrived:
+ * inside the frame of /crm (a new release, «Назад», a slow connection) and opened directly — which is how a
+ * project card opens (/crm/projects/<id> → /legacy-crm?workspace=project).
+ *
+ * From the first line of <head>: the page is kept hidden (`data-rp-boot`) until DOMContentLoaded, on the ground
+ * colour of the new look, in both cases; inside /crm the embed mode and its rules are also set from the start,
+ * so the old menu is never there. A 10 s safety shows the page whatever happens.
  */
 export const EMBED_FRAME_HEAD_HTML = `<style id="rolanpro-embed-frame-early">${EMBED_FRAME_CSS}
-html[data-rp-embed-boot="1"] body { visibility: hidden !important; }
+html[data-rp-boot="1"] body { visibility: hidden !important; }
+html[data-rp-boot="1"]:not([data-rp-embed]) { background: #EDF3EF; }
+html[data-rp-boot="1"][data-rp-crm-theme="emerald"]:not([data-rp-embed]) { background: #0c362f; }
 </style>
 <script id="rolanpro-embed-frame-early-script">
 (() => {
+  const root = document.documentElement;
+  root.setAttribute('data-rp-boot', '1');
+  // Shown once the whole page, its new look included, has been read; never hidden for good if something fails.
+  const show = () => root.removeAttribute('data-rp-boot');
+  if (typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', show, { once: true });
+  setTimeout(show, 10000);
   let embedded = false;
   try { embedded = window.self !== window.top && /^\\/crm(\\/|$)/.test(window.parent.location.pathname); } catch (error) { embedded = false; }
   if (!embedded) return;
-  const root = document.documentElement;
   root.setAttribute('data-rp-embed', '1');
   let hash = '';
   try { hash = String(window.location && window.location.hash || ''); } catch (error) { hash = ''; }
   if (/^#\\/ai\\/?$/.test(hash)) root.setAttribute('data-rp-embed-ai', '1');
-  root.setAttribute('data-rp-embed-boot', '1');
-  // Shown once the whole page, its new look included, has been read; never hidden for good if something fails.
-  const show = () => root.removeAttribute('data-rp-embed-boot');
-  if (typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', show, { once: true });
-  setTimeout(show, 10000);
 })();
 </script>`;

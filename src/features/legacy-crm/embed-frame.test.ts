@@ -56,23 +56,41 @@ function runHead(top: boolean, parentPath: string, hash = "") {
   return { attrs, listeners, timers };
 }
 
-test("inside /crm the old menu and the old look never paint: embed mode is set from the first line of <head>", () => {
+test("the old look never paints: the page is hidden from the first line of <head> until it is read in full", () => {
   const inside = runHead(false, "/crm/projects/abc");
   assert.equal(inside.attrs["data-rp-embed"], "1");
-  assert.equal(inside.attrs["data-rp-embed-boot"], "1", "nothing shows until the whole page, new look included, is read");
+  assert.equal(inside.attrs["data-rp-boot"], "1", "nothing shows until the whole page, new look included, is read");
   inside.listeners.DOMContentLoaded?.();
-  assert.equal(inside.attrs["data-rp-embed-boot"], undefined, "shown once the page is read");
+  assert.equal(inside.attrs["data-rp-boot"], undefined, "shown once the page is read");
   assert.equal(inside.attrs["data-rp-embed"], "1");
 
   const stuck = runHead(false, "/crm");
   for (const fn of stuck.timers) fn();
-  assert.equal(stuck.attrs["data-rp-embed-boot"], undefined, "never hidden for good");
+  assert.equal(stuck.attrs["data-rp-boot"], undefined, "never hidden for good");
 
   assert.equal(runHead(false, "/crm/agent", "#/ai").attrs["data-rp-embed-ai"], "1");
-  assert.deepEqual(runHead(true, "/crm").attrs, {}, "opened directly it stays as it was");
-  assert.deepEqual(runHead(false, "/somewhere").attrs, {});
+
+  // Owner, 2026-12-11: a project card opens the working CRM directly (/legacy-crm?workspace=project), where
+  // the previous look showed first and the new one arrived with the end of the page.
+  const direct = runHead(true, "/legacy-crm");
+  assert.deepEqual(direct.attrs, { "data-rp-boot": "1" }, "opened directly: hidden while loading, and no embed mode");
+  direct.listeners.DOMContentLoaded?.();
+  assert.deepEqual(direct.attrs, {}, "opened directly: shown once read, nothing else changed");
+  const directStuck = runHead(true, "/legacy-crm");
+  for (const fn of directStuck.timers) fn();
+  assert.deepEqual(directStuck.attrs, {});
+  assert.deepEqual(runHead(false, "/somewhere").attrs, { "data-rp-boot": "1" });
+
   assert.ok(EMBED_FRAME_HEAD_HTML.includes(EMBED_FRAME_CSS), "the menu is hidden by the same rules from the start");
-  assert.match(EMBED_FRAME_HEAD_HTML, /html\[data-rp-embed-boot="1"\] body \{ visibility: hidden !important; \}/);
+  assert.match(EMBED_FRAME_HEAD_HTML, /html\[data-rp-boot="1"\] body \{ visibility: hidden !important; \}/);
+});
+
+test("the new look is added before the page is shown: every style layer sits in the page, the reveal waits for its end", () => {
+  const route = readFileSync("app/legacy-crm/route.ts", "utf8");
+  const body = /const injectedUi = `([^`]*)`/.exec(route)?.[1] ?? "";
+  for (const layer of ["${DESIGN_THEME_HTML}", "${PULSE_THEME_HTML}", "${INTERFACE_LAYER_HTML}"]) assert.ok(body.includes(layer), layer);
+  // DOMContentLoaded fires after everything before </body> is parsed, so the layers above are applied by then.
+  assert.match(EMBED_FRAME_HEAD_HTML, /addEventListener\('DOMContentLoaded', show, \{ once: true \}\)/);
 });
 
 test("the early embed part goes into <head>, ahead of the working CRM's own script", () => {
