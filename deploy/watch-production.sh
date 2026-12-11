@@ -4,6 +4,14 @@ set -uo pipefail
 APP_DIR="/home/runcloud/webapps/rolanpro-crm"
 RUNTIME_DIR="/home/runcloud/rolanpro-runtime"
 RELEASES_DIR="/home/runcloud/rolanpro-crm-releases"
+# GitHub Actions builds each release (.next) and uploads it here as
+# <sha>.tar.gz plus <sha>.tar.gz.sha256, before production advances to that
+# commit. The watcher then skips the 10-15 minute on-server Next.js build that
+# pushed the 2-core droplet into overload. A missing or bad archive falls back
+# to the on-server build.
+PREBUILT_DIR="${ROLANPRO_PREBUILT_DIR:-/home/runcloud/rolanpro-crm-prebuilt}"
+# Archives older than this (minutes) are removed after a successful release.
+PREBUILT_KEEP_MINUTES=2880
 STATE_FILE="/home/runcloud/.rolanpro-crm-active-release"
 ENV_BACKUP="/home/runcloud/.rolanpro-crm.env.production.local"
 POLL_SECONDS=15
@@ -512,6 +520,56 @@ backup_database() {
   return 0
 }
 
+# Unpacks the .next built by GitHub Actions for $sha into $target. Returns 1
+# (leaving no .next behind) when the archive is missing, its checksum does not
+# match, or it was built from another commit; the caller then builds locally.
+use_prebuilt_release() {
+  local sha="$1"
+  local target="$2"
+  local archive="$PREBUILT_DIR/$sha.tar.gz"
+  local checksum_file="$archive.sha256"
+  local expected actual built_from
+
+  if [ ! -f "$archive" ] || [ ! -f "$checksum_file" ]; then
+    log "No GitHub-built release for $sha; building on the server"
+    return 1
+  fi
+
+  expected="$(awk '{print $1; exit}' "$checksum_file" 2>/dev/null)"
+  actual="$(sha256sum "$archive" 2>/dev/null | awk '{print $1}')"
+  if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+    log "GitHub-built release for $sha failed its checksum; building on the server"
+    rm -f -- "$archive" "$checksum_file"
+    return 1
+  fi
+
+  rm -rf -- "$target/.next"
+  if ! run_guarded low_priority tar -xzf "$archive" -C "$target" .next; then
+    log "Could not unpack GitHub-built release for $sha; building on the server"
+    rm -rf -- "$target/.next"
+    return 1
+  fi
+
+  built_from="$(cat "$target/.next/ROLANPRO_COMMIT" 2>/dev/null)"
+  if [ ! -f "$target/.next/BUILD_ID" ] || [ "$built_from" != "$sha" ]; then
+    log "GitHub-built release for $sha is incomplete or from another commit; building on the server"
+    rm -rf -- "$target/.next"
+    return 1
+  fi
+
+  return 0
+}
+
+# Removes the archive of a published release and any stale archives.
+clean_prebuilt() {
+  local sha="$1"
+
+  [ -d "$PREBUILT_DIR" ] || return 0
+  rm -f -- "$PREBUILT_DIR/$sha.tar.gz" "$PREBUILT_DIR/$sha.tar.gz.sha256"
+  find "$PREBUILT_DIR" -maxdepth 1 -type f -mmin +"$PREBUILT_KEEP_MINUTES" -delete 2>/dev/null
+  return 0
+}
+
 # Copies each migration of a release (once) into APPLIED_MIGRATIONS_DIR as
 # <name>.sql: the database's own record, as far as rollbacks are concerned.
 record_applied_migrations() {
@@ -570,12 +628,16 @@ build_release() {
     return 1
   fi
 
-  log "Building Next.js release $sha"
-  # The current CRM route graph exceeds a 768 MB V8 heap during Next.js type/build analysis.
-  # Keep this bounded below total server memory while leaving room for the active release.
-  if ! run_guarded in_dir "$temporary_dir" low_priority env NODE_OPTIONS=--max-old-space-size=1024 npm run build; then
-    log "Next.js build failed for $sha"
-    return 1
+  if use_prebuilt_release "$sha" "$temporary_dir"; then
+    log "Using release $sha built by GitHub"
+  else
+    log "Building Next.js release $sha"
+    # The current CRM route graph exceeds a 768 MB V8 heap during Next.js type/build analysis.
+    # Keep this bounded below total server memory while leaving room for the active release.
+    if ! run_guarded in_dir "$temporary_dir" low_priority env NODE_OPTIONS=--max-old-space-size=1024 npm run build; then
+      log "Next.js build failed for $sha"
+      return 1
+    fi
   fi
 
   if ! wait_for_database; then
@@ -614,6 +676,7 @@ build_release() {
     return 1
   fi
 
+  clean_prebuilt "$sha"
   return 0
 }
 
