@@ -10,10 +10,10 @@ import {
   type DirectoryMember,
 } from "./directory";
 
-const alan: DirectoryMember = {
+const timur: DirectoryMember = {
   userId: "11111111-1111-4111-8111-111111111111",
-  email: "alan@example.com",
-  fullName: "Alan",
+  email: "timur@example.com",
+  fullName: "Timur",
   roles: ["CONSULTANT", "INSTALLER"],
   isActive: true,
   legacyUserIds: ["u_z1", "u_i1"],
@@ -35,11 +35,11 @@ test("a stored card cannot override name, email, role or access from PostgreSQL"
     ],
   };
 
-  const result = applyEmployeeDirectory(payload, [alan]);
+  const result = applyEmployeeDirectory(payload, [timur]);
   const card = (result.users as Array<Record<string, unknown>>)[0];
 
-  assert.equal(card.name, "Alan");
-  assert.equal(card.email, "alan@example.com");
+  assert.equal(card.name, "Timur");
+  assert.equal(card.email, "timur@example.com");
   // The card already has a role the employee holds (installer); the other role gets the other card.
   assert.equal(card.role, "installer");
   assert.equal(card.active, true);
@@ -48,11 +48,11 @@ test("a stored card cannot override name, email, role or access from PostgreSQL"
 });
 
 test("an employee without a card gets one per role, so login never depends on a browser sync", () => {
-  const ids = legacyIdsForRoles(alan.userId, [], legacyRolesForServerRoles(alan.roles));
-  const result = applyEmployeeDirectory({ users: [] }, [{ ...alan, legacyUserIds: ids }]);
+  const ids = legacyIdsForRoles(timur.userId, [], legacyRolesForServerRoles(timur.roles));
+  const result = applyEmployeeDirectory({ users: [] }, [{ ...timur, legacyUserIds: ids }]);
   const cards = result.users as Array<Record<string, unknown>>;
 
-  assert.deepEqual(ids, [legacyIdForUser(alan.userId), `${legacyIdForUser(alan.userId)}_installer`]);
+  assert.deepEqual(ids, [legacyIdForUser(timur.userId), `${legacyIdForUser(timur.userId)}_installer`]);
   assert.deepEqual(cards.map((card) => card.role), ["measurer", "installer"]);
 });
 
@@ -63,14 +63,14 @@ test("a surveyor + installer keeps one card per role (production u_z1 / u_i1)", 
       { id: "u_i1", role: "installer", active: true },
     ],
   };
-  const cards = applyEmployeeDirectory(payload, [alan]).users as Array<Record<string, unknown>>;
+  const cards = applyEmployeeDirectory(payload, [timur]).users as Array<Record<string, unknown>>;
   assert.deepEqual(cards.map((card) => [card.id, card.role, card.active]), [
     ["u_z1", "measurer", true],
     ["u_i1", "installer", true],
   ]);
 
   // Installer role removed: the installer card is switched off, not turned into a second surveyor.
-  const surveyorOnly = applyEmployeeDirectory(payload, [{ ...alan, roles: ["CONSULTANT"] }]).users as Array<Record<string, unknown>>;
+  const surveyorOnly = applyEmployeeDirectory(payload, [{ ...timur, roles: ["CONSULTANT"] }]).users as Array<Record<string, unknown>>;
   assert.deepEqual(surveyorOnly.map((card) => [card.id, card.role, card.active]), [
     ["u_z1", "measurer", true],
     ["u_i1", "measurer", false],
@@ -80,7 +80,7 @@ test("a surveyor + installer keeps one card per role (production u_z1 / u_i1)", 
 test("cards not linked to any employee are kept for historical orders, but switched off", () => {
   const result = applyEmployeeDirectory(
     { users: [{ id: "u_old", name: "Former installer", role: "installer", active: true }] },
-    [alan],
+    [timur],
   );
   const cards = result.users as Array<{ id: string; active: boolean }>;
   const ids = cards.map((card) => card.id).sort();
@@ -94,15 +94,15 @@ test("cards not linked to any employee are kept for historical orders, but switc
 
 test("a card re-linked to an employee is switched back on", () => {
   const result = applyEmployeeDirectory(
-    { users: [{ id: "u_z1", name: "Alan", role: "measurer", active: false }] },
-    [alan],
+    { users: [{ id: "u_z1", name: "Timur", role: "measurer", active: false }] },
+    [timur],
   );
   assert.equal((result.users as Array<{ id: string; active: boolean }>).find((card) => card.id === "u_z1")?.active, true);
 });
 
 test("disabling an employee in PostgreSQL disables the card", () => {
   const result = applyEmployeeDirectory({ users: [{ id: "u_z1", role: "measurer", active: true }] }, [
-    { ...alan, isActive: false },
+    { ...timur, isActive: false },
   ]);
 
   assert.ok((result.users as Array<{ active: boolean }>).every((card) => card.active === false));
@@ -125,7 +125,7 @@ test("an unlinked employee reuses their existing card by email, keeping assigned
 });
 
 test("a new role card never reuses an id that already exists", () => {
-  const ids = legacyIdsForRoles(alan.userId, ["u_z1"], ["measurer", "installer"], new Set(["u_z1_installer"]));
+  const ids = legacyIdsForRoles(timur.userId, ["u_z1"], ["measurer", "installer"], new Set(["u_z1_installer"]));
   assert.deepEqual(ids, ["u_z1", "u_z1_installer_2"]);
 });
 
@@ -139,7 +139,7 @@ test("a new employee never takes over an unrelated historical card with the same
 
 test("isolated role preview derives a field card from a manager identity without changing source data", () => {
   const payload = {users:[{id:"manager-card",role:"manager",name:"Manager"}]};
-  const member: DirectoryMember = {...alan, roles:["MANAGER","CONSULTANT"], legacyUserIds:["manager-card"]};
+  const member: DirectoryMember = {...timur, roles:["MANAGER","CONSULTANT"], legacyUserIds:["manager-card"]};
   const normal = applyEmployeeDirectory(payload,[member]);
   assert.equal(normal.users[0].role,"manager");
   const preview = applyEmployeeDirectory(payload,[{...member,roles:["CONSULTANT"]}]);

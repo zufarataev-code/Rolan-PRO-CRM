@@ -35,7 +35,7 @@ function load() {
     },
     orders: [] as Row[],
   };
-  const users: Row = { i1: { id: 'i1', name: 'Алан' }, i2: { id: 'i2', name: 'Рустам' } };
+  const users: Row = { i1: { id: 'i1', name: 'Тимур' }, i2: { id: 'i2', name: 'Рустам' } };
   const context: any = vm.createContext({
     db, console, Math, Number, Set, Map, String, Array, Object,
     ORDER_PRIMARY_SERVICES: services,
@@ -234,7 +234,7 @@ test('the project card table shows money by role; the crew rows carry no prices'
   assert.doesNotMatch(manager, /Материал|Специалисту/);
   const field = c.projectLinesTableHtml(o, { money: false, economics: false });
   assert.doesNotMatch(field, /\$/);
-  assert.match(field, /Алан/);
+  assert.match(field, /Тимур/);
   const crew = c.projectLineScopeRows(o);
   assert.doesNotMatch(crew, /\$/);
   assert.match(crew, /Рустам · 2026-10-12/);

@@ -9048,7 +9048,7 @@ function brandDocumentLogoHtml(className = '') {
 const CORE_LOGIN_ACCESS = {
   'u_o1': { name: 'Зуфар', role: 'owner' },
   'u_m1': { name: 'Данилла', role: 'manager' },
-  'u_z1': { name: 'Алан', role: 'measurer' },
+  'u_z1': { name: 'Замерщик', role: 'measurer' },
   'u_i1': { name: 'Ринат', role: 'installer' },
   'u_i2': { name: 'Нурик', role: 'installer' },
 };
@@ -10702,7 +10702,10 @@ function migrateSchema() {
   }
   // ---- REAL TEAM AUTO-RENAME (one-shot, idempotent) ----
   // Renames demo users to real team names. Only fires if user still has demo name.
-  if (!db._realTeamApplied) {
+  // Offline/local file only (Owner, 2026-12-11: the former surveyor's name kept coming back). In the cloud CRM
+  // names come from the server directory, and a field employee's workspace carries no one-shot flags, so this
+  // block and the next ran on every load of a measurer's or installer's cabinet and renamed the cards there.
+  if (!db._realTeamApplied && !ROLANPRO_CLOUD) {
     const renames = {
       'u_m1': { name: 'Данилла', role: 'manager', title: 'Руководитель отдела продаж' },
       'u_z1': { name: 'Зуфар',   role: 'measurer' },
@@ -10736,7 +10739,7 @@ function migrateSchema() {
   });
   // Legacy employee PINs are no longer authentication credentials.
   (db.users || []).forEach(user => { if (user && 'pin' in user) delete user.pin; });
-  if (!db._teamCompensationModel20260916) {
+  if (!db._teamCompensationModel20260916 && !ROLANPRO_CLOUD) {
     (db.users || []).forEach(user => {
       user.payConfig = user.payConfig || {};
       if (user.role === 'manager') {
@@ -10750,9 +10753,20 @@ function migrateSchema() {
         user.payConfig.monthlySalary = 3000;
       }
       if (user.id === 'u_o1' && user.name === 'Rolan (Owner)') user.name = 'Зуфар';
-      if (user.id === 'u_z1' && user.name === 'Зуфар') user.name = 'Алан';
     });
     db._teamCompensationModel20260916 = true;
+  }
+  // History notes written from a field cabinet while it still carried the former surveyor's name: show the
+  // name of the card that actually did the step (Owner, 2026-12-11).
+  {
+    const former = '\u0410\u043b\u0430\u043d';
+    const formerName = new RegExp('(^|[^А-Яа-яЁё])' + former + '(?![а-яё])', 'g');
+    [db.orders, db.archivedOrders].forEach(list => (list || []).forEach(o => (o && o.timeline || []).forEach(t => {
+      if (!t || typeof t.note !== 'string' || t.note.indexOf(former) < 0) return;
+      const who = (db.users || []).find(u => u && u.id === t.by);
+      const name = who && who.name && who.name !== former ? who.name : 'Замерщик';
+      t.note = t.note.replace(formerName, (match, before) => before + name);
+    })));
   }
 
   // ---- ORDER fields migration ----
