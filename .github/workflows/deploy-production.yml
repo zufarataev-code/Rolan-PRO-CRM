@@ -23,6 +23,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
+    # Each deploy is published as a numbered GitHub release (tag + notes).
+    permissions:
+      contents: write
     steps:
       - name: Configure SSH
         env:
@@ -37,6 +40,31 @@ jobs:
           chmod 600 "$HOME/.ssh/rolanpro_production"
           printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
+
+      # Releases (owner's rule, Dec 10 2026): every CRM update is a numbered
+      # release, vYYYY.MM.DD-N by the Los Angeles date. The number goes to the
+      # server with the commit, and the GitHub release (tag + list of changes)
+      # is published once the server runs it. A re-run keeps its number.
+      - name: Pick the release number
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" \
+            --jq ".[] | select(.target_commitish == \"$EXPECTED_SHA\") | .tag_name" | head -n 1)"
+          if [ -n "$existing" ]; then
+            version="$existing"
+          else
+            day="$(TZ=America/Los_Angeles date +%Y.%m.%d)"
+            last="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$day-" --jq '.[].ref' \
+              | sed -n "s|^refs/tags/v$day-||p" | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)"
+            version="v$day-$(( ${last:-0} + 1 ))"
+          fi
+          [[ "$version" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Release number: $version"
 
       - name: Sync protected OpenAI voice key
         env:
@@ -212,15 +240,21 @@ jobs:
       - name: Advance production to verified main commit
         env:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
           ssh -i "$HOME/.ssh/rolanpro_production" \
             -o BatchMode=yes \
             -o IdentitiesOnly=yes \
             runcloud@143.110.136.211 \
-            "EXPECTED_SHA='$EXPECTED_SHA' bash -s" <<'REMOTE'
+            "EXPECTED_SHA='$EXPECTED_SHA' RELEASE_VERSION='$RELEASE_VERSION' bash -s" <<'REMOTE'
           set -euo pipefail
           app_dir=/home/runcloud/webapps/rolanpro-crm
+          # Release number of this commit, for deploy/rollback.sh (--list, and
+          # going back by number). Last 200 releases.
+          versions_file=/home/runcloud/.rolanpro-crm-release-versions
+          printf '%s\t%s\n' "$EXPECTED_SHA" "$RELEASE_VERSION" >> "$versions_file"
+          tail -n 200 "$versions_file" > "$versions_file.tmp" && mv "$versions_file.tmp" "$versions_file"
           cd "$app_dir"
           test "$(git branch --show-current)" = main
           test -z "$(git status --porcelain)"
@@ -289,6 +323,7 @@ jobs:
           REMOTE
 
       - name: Wait for server deployment
+        id: wait
         env:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
@@ -327,6 +362,47 @@ jobs:
           done
           echo "Production did not activate $EXPECTED_SHA within 10 minutes. The release never became active on the server." >&2
           exit 1
+
+      # Runs even when the public probe above failed (that probe fails from
+      # GitHub's runners while the CRM is up): the release is published only
+      # if the server reports this commit as the active release.
+      - name: Publish the numbered release
+        if: ${{ !cancelled() && steps.wait.outcome != 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          deployed_sha="$(ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes \
+            runcloud@143.110.136.211 "head -n 1 /home/runcloud/.rolanpro-crm-active-release 2>/dev/null | cut -f 1 || true")"
+          if [ "$deployed_sha" != "$EXPECTED_SHA" ]; then
+            echo "Commit $EXPECTED_SHA is not the active release on the server; no release is published." >&2
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_VERSION" --jq .id >/dev/null 2>&1; then
+            echo "Release $RELEASE_VERSION already published."
+            exit 0
+          fi
+          previous="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          if [ -n "$previous" ]; then
+            changes="$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$RELEASE_VERSION" -f target_commitish="$EXPECTED_SHA" \
+              -f previous_tag_name="$previous" --jq .body)"
+          else
+            changes="Первый релиз с номером. Изменения до него — в истории main."
+          fi
+          body="$(printf '%s\n\n%s\n\n%s\n' \
+            "Релиз CRM **$RELEASE_VERSION** работает на сервере (коммит \`${EXPECTED_SHA:0:7}\`)." \
+            "Откат на прошлый релиз: Actions → **Rollback production** → Run workflow (поле пустое = прошлый релиз)." \
+            "$changes")"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$RELEASE_VERSION" -f target_commitish="$EXPECTED_SHA" \
+            -f name="CRM $RELEASE_VERSION" -f body="$body" -f make_latest=true --jq .html_url
+          {
+            echo "### Релиз CRM $RELEASE_VERSION"
+            echo "Коммит \`${EXPECTED_SHA:0:7}\` работает на сервере."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # Free self-hosted speech-to-text for the owner's call review. Installs
       # the Python venv once (re-runs only when requirements change) and a cron
