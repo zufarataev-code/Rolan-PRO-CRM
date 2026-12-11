@@ -218,8 +218,22 @@ export function normalizeLeadData(lead: LeadData, latestMessage?: string): LeadD
   if (!normalized.propertyType?.trim() && normalized.objectType?.trim()) {
     normalized.propertyType = normalized.objectType.trim();
   }
-  const detected = detectServiceType(latestMessage) ||
+  const adProduct = detectServiceType(
+    `${normalized.adTitle || ""} ${(normalized.adRef || "").replace(/[_\-+.]+/g, " ")}`,
+  );
+  let fromMessage = detectServiceType(latestMessage);
+  // "privacy" alone is what the smart-glass ad sells; only an explicit product
+  // word in the customer's message overrides the product known from the ad.
+  if (
+    adProduct &&
+    fromMessage === "Decorative Film" &&
+    !/\b(?:decorative|frosted)\b|декор|матов/i.test(latestMessage || "")
+  ) {
+    fromMessage = undefined;
+  }
+  const detected = fromMessage ||
     detectServiceType(normalized.serviceType) ||
+    adProduct ||
     detectServiceType(normalized.goal);
   if (detected) normalized.serviceType = detected;
   return normalized;
