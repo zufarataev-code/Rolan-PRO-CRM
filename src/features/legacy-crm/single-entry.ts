@@ -12,16 +12,23 @@
  * that section. Nothing else changes:
  *   - inside the new frame the working CRM is an iframe and is never moved;
  *   - measurers and installers keep /legacy-crm as their workspace;
- *   - «Прежний интерфейс» (/legacy-crm?classic=1) still opens the previous
- *     look, and stays open in that tab until it is closed;
+ *   - the old layout is available only to the disposable browser fixtures;
  *   - an address the new frame does not know is left where it is.
  */
 
 /** Sections the new frame has redrawn: their own page, not /crm/section/<key>. */
-const REDRAWN: Record<string, string> = { orders: "/crm/projects", leads: "/crm/leads", calendar: "/crm/calendar", clients: "/crm/clients", tasks: "/crm/tasks" };
+const REDRAWN: Record<string, string> = { orders: "/crm/projects", leads: "/crm/leads", calendar: "/crm/calendar", clients: "/crm/clients", tasks: "/crm/tasks", inventory: "/crm/inventory" };
 
 /** Addresses the working CRM opens without #/section/. */
-const OWN: Record<string, string> = { "#/service-pricing": "/crm/section/servicePricing", "#/installer-operations": "/crm/section/installerOps" };
+const OWN: Record<string, string> = {
+  "#/service-pricing": "/crm/section/servicePricing",
+  "#/installer-operations": "/crm/section/installerOps",
+  "#/new-project": "/crm/section/newProject",
+  "#/notifications": "/crm/section/notifications",
+  "#/inbox": "/crm/section/inbox",
+  "#/overview": "/crm",
+  "#/ai": "/crm/agent",
+};
 
 /** The /crm address for a working-CRM address; null when the new frame has no such screen. */
 export function singleEntryTarget(hash: string, sections: readonly string[]): string | null {
@@ -39,19 +46,16 @@ export function singleEntryTarget(hash: string, sections: readonly string[]): st
 }
 
 /** Goes first in <head>, so the previous look is never painted on the way. */
-export function singleEntryHtml(sections: readonly string[]) {
+export function singleEntryHtml(sections: readonly string[], allowFixtureClassic = false) {
   return `<script id="rolanpro-single-entry">
 (() => {
   try {
     if (window.top !== window.self) return;
-    const KEY = 'rolanpro-classic';
-    const showClassic = () => document.documentElement.setAttribute('data-rp-classic-entry', '1');
-    if (new URLSearchParams(window.location.search).get('classic') === '1') {
-      try { sessionStorage.setItem(KEY, '1'); } catch (error) {}
-      showClassic();
+    if (${allowFixtureClassic} && new URLSearchParams(window.location.search).get('classic') === '1') {
+      document.documentElement.setAttribute('data-rp-classic-entry', '1');
       return;
     }
-    try { if (sessionStorage.getItem(KEY) === '1') { showClassic(); return; } } catch (error) {}
+    try { sessionStorage.removeItem('rolanpro-classic'); } catch (_) {}
     const REDRAWN = ${JSON.stringify(REDRAWN)};
     const OWN = ${JSON.stringify(OWN)};
     const sections = ${JSON.stringify(sections)};

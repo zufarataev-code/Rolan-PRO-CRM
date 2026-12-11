@@ -2897,9 +2897,6 @@
     font-size: .82rem;
     line-height: 1.4;
   }
-  .order-legacy-summary {
-    display: none !important;
-  }
   .address-choice-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -5927,19 +5924,13 @@
     margin: 10px;
     border-radius: 4px;
     border: 1px solid rgba(203,213,225,0.84);
-    background: rgba(255,255,255,0.94);
+    background: #fff;
+    background: color-mix(in srgb, var(--accent, #059669) 29%, #fff);
     overflow: hidden;
     cursor: grab;
     box-shadow: 0 9px 24px rgba(15,23,42,0.08);
     transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
     animation: kanbanRise .22s ease both;
-  }
-  .kanban-card::before {
-    content: '';
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: 4px;
-    background: var(--accent);
   }
   .kanban-card:hover {
     transform: translateY(-3px);
@@ -5956,10 +5947,6 @@
   }
   body.kanban-is-dragging {
     user-select: none;
-  }
-  .kanban-card-top {
-    height: 5px;
-    background: linear-gradient(90deg, var(--accent), var(--accent-soft));
   }
   .kanban-card-body { padding: 0; }
   .kanban-card-main {
@@ -6083,7 +6070,6 @@
   .kanban-funnel.is-compact .kanban-col-head .text-xs.mt-2 { display: none; }
   .kanban-funnel.is-compact .kanban-card { margin: 6px; box-shadow: 0 3px 10px rgba(15,23,42,0.06); animation: none; }
   .kanban-funnel.is-compact .kanban-card:hover { transform: none; }
-  .kanban-funnel.is-compact .kanban-card-top { height: 3px; }
   .kanban-funnel.is-compact .kanban-card-main { padding: 6px 8px 0 10px; }
   .kanban-funnel.is-compact .kanban-title { -webkit-line-clamp: 1; font-size: .86rem; }
   .kanban-funnel.is-compact .kanban-card-main .mt-2 { margin-top: 4px; }
@@ -19758,7 +19744,7 @@ function focusExistingClientCard(client) {
   render();
   alert(`Клиент ${client.name || ''} уже есть в CRM. Открыта существующая карточка; новый дубль не создан.`);
 }
-function getOrder(id) { return db.orders.find(o => o.id === id); }
+function getOrder(id) { return db?.orders?.find(o => o.id === id); }
 function getOrderStatus(order) { return STATUSES.find(s => s.key === order.status) || STATUSES[0]; }
 function usersByRole(role) { return db.users.filter(u => u.role === role && u.active !== false); }
 // Every picker of people offers only working employees: an archived or
@@ -20938,6 +20924,12 @@ function premiumProposalUrl(proposalOrToken) {
 }
 
 // ---------- ROUTING ----------
+function decodeLegacyWorkingRecordId(piece) {
+  try {
+    const id = decodeURIComponent(piece);
+    return id && id !== "." && id !== ".." && id.length <= 160 && !/[\u0000-\u001f\u007f/#?]/.test(id) ? id : null;
+  } catch { return null; }
+}
 function parseHash() {
   const h = location.hash || '';
   const m = h.match(/^#\/(client)\/([^/]+)/);
@@ -20955,13 +20947,29 @@ function parseHash() {
   if (p) { state.premiumProposalToken = p[1]; }
   else { state.premiumProposalToken = null; }
   if (/^#\/overview\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
-  const o = h.match(/^#\/order\/([^/]+)/);
-  if (o) { state.view = 'orderDetails'; state.openOrderId = o[1]; }
+  // A contact owns its editor. Replaying the same URL (iframe readiness or
+  // retry) must not rebuild that editor while the employee is typing.
+  const contact = h.match(/^#\/contact\/([^/]+)\/?$/);
+  const clientId = contact && crmSectionOpenAllowed('clients') ? decodeLegacyWorkingRecordId(contact[1]) : null;
+  const sameContact = Boolean(clientId && state.view === 'clientProfile' && state.openClientProfileId === clientId && state.modal);
+  if (state.openClientProfileId && state.openClientProfileId !== clientId) {
+    state.modal = null;
+    state.openClientProfileId = null;
+  }
+  if (clientId) {
+    state.view = 'clientProfile';
+    state.openOrderId = null;
+    state.openClientProfileId = clientId;
+    if (!visibleClientsForUser().some(client => client.id === clientId)) state.modal = null;
+    else if (!sameContact) openClientContactProfile(clientId);
+  }
+  const o = h.match(/^#\/order\/([^/]+)(\/edit)?\/?$/);
+  const orderId = o ? decodeLegacyWorkingRecordId(o[1]) : null;
+  if (orderId) { state.view = 'orderDetails'; state.openOrderId = orderId; }
   // Owner, 2026-12-04: «я открываю проект, нажимаю кнопку „Редактировать“ и редактирую без воронки…
   // миллион уведомлений повторно приходит клиенту». #/order/<id>/edit opens any project in the plain
   // entry card — no stages, and nothing goes to the client while it is open.
-  const plainEdit = h.match(/^#\/order\/([^/]+)\/edit\/?$/);
-  state.plainEditOrderId = plainEdit ? plainEdit[1] : null;
+  state.plainEditOrderId = o?.[2] ? orderId : null;
   const canonicalProject = h.match(/^#\/projects\/([^/]+)$/);
   if (canonicalProject) { state.view = 'canonicalProjects'; state.canonicalProjectId = canonicalProject[1]; }
   else if (/^#\/projects\/?$/.test(h)) { state.view = 'canonicalProjects'; state.canonicalProjectId = null; }
@@ -20987,7 +20995,9 @@ function parseHash() {
   }
   if (/^#\/new-project\/?$/.test(h) && crmSectionOpenAllowed('orders')) {
     state.view = 'orders'; state.openOrderId = null;
-    try { openOrderModal(); } catch (error) { console.warn('[CRM] new project window', error); }
+    try {
+      if (typeof state.modal !== 'string' || !state.modal.includes('erp-intake-modal')) openOrderModal();
+    } catch (error) { console.warn('[CRM] new project window', error); }
   }
 }
 /** Sections the /crm menu may open by address: office roles only, owner-only ones for the owner. */
@@ -21182,7 +21192,7 @@ function renderNow() {
   //
   // Сравнение строк дешевле, чем перестроение дерева документа:
   // если разметка та же, DOM не трогаем вообще.
-  if (html === __lastRenderedHtml) {
+  if (html === __lastRenderedHtml && !state._intakeDraftInitial) {
     restoreRenderPositionStable(snapshot);
     return;
   }
@@ -21192,8 +21202,18 @@ function renderNow() {
   // not on every save — replaying them made the CRM jump after each action.
   const hadModal = Boolean(root.querySelector('.modal-backdrop'));
   const sameView = __lastRenderedView === state.view;
+  const intakeInitial = state._intakeDraftInitial;
+  const intakeFields = intakeInitial ? null : captureProjectIntakeDraft();
   __lastRenderedHtml = html;
   root.innerHTML = html;
+  if (root.querySelector('.erp-intake-modal')) {
+    restoreProjectIntakeFields(intakeInitial?.draft || intakeFields, Boolean(intakeInitial));
+    state._intakeDraftInitial = null;
+    state._intakeDraftReady = true;
+  } else {
+    state._intakeDraftInitial = null;
+    state._intakeDraftReady = false;
+  }
   document.body.classList.toggle('rp-keep-modal', hadModal);
   document.body.classList.toggle('rp-keep-view', sameView);
   __lastRenderedView = state.view;
@@ -21296,6 +21316,8 @@ function tryLogin() {
 }
 
 function logout() {
+  writeProjectIntakeDraft(projectIntakeKey(), null);
+  state._intakeDraftReady = false;
   state.currentUserId = null;
   if (ROLANPRO_CLOUD) {
     // Several role cards (e.g. surveyor + installer): «Сменить» opens the role chooser.
@@ -21512,7 +21534,7 @@ function renderAppShell() {
   const canSearch = role === 'manager' || role === 'owner';
 
   return `
-  <div class="app-shell role-${academyEsc(role)} view-${academyEsc(state.view)} ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-sidebar-open' : ''}" data-view="${academyEsc(state.view)}" data-role="${academyEsc(role)}">
+  <div class="app-shell role-${academyEsc(role)} view-${academyEsc(state.view)} ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-sidebar-open' : ''}" data-view="${academyEsc(state.view)}" data-role="${academyEsc(role)}" data-rp-order-id="${state.view === 'orderDetails' ? academyEsc(state.openOrderId || '') : ''}" data-rp-contact-id="${state.view === 'clientProfile' ? academyEsc(state.openClientProfileId || '') : ''}">
     <button type="button" class="mobile-sidebar-scrim" onclick="closeMobileSidebar()" aria-label="Закрыть меню"></button>
     <!-- Sidebar -->
     <aside class="app-sidebar">
@@ -21634,6 +21656,7 @@ function headerTitle() {
     case 'workday': return '⏱ Рабочий день';
     case 'analytics': return '📈 Аналитика по объектам';
     case 'calendar': return T('calendar');
+    case 'clientProfile': return 'Карточка клиента';
     case 'clients': return T('clients');
     case 'paymentsdue': return '💵 Ожидают оплаты';
     case 'inventory': return '🎞 Склад плёнок';
@@ -21700,6 +21723,7 @@ function renderView() {
       case 'installerOps': return renderCanonicalInstallerOperations();
       case 'calendar': return renderCalendar();
       case 'academy': return renderAcademy();
+      case 'clientProfile': return state.modal ? '' : `<div class="card" role="status" data-rp-contact-card><b>Карточка клиента недоступна</b><p>Она не найдена или у вас нет к ней доступа.</p><a class="btn-ghost" href="/crm/clients" target="_top">К списку клиентов</a></div>`;
       case 'clients': return renderClients();
       case 'inventory': return renderInventory();
       case 'payroll': return renderPayroll();
@@ -23108,7 +23132,7 @@ function renderPrecisionManagerDashboard() {
         <h2>Что требует внимания сегодня</h2>
         <p>${academyEsc(todayLabel)} · ${actions.length} действий · ${active.length} активных проектов</p>
       </div>
-      <button class="btn-primary" onclick="openOrderModal()">+ Новый проект</button>
+      ${readProjectIntakeDraft() ? '<button class="btn-primary" style="background:#b91c1c;color:#fff" onclick="openOrderModal()">Продолжить заполнение проекта</button>' : '<button class="btn-primary" onclick="openOrderModal()">+ Новый проект</button>'}
     </div>
 
     <div class="pw-funnel" aria-label="Воронка проектов">
@@ -23423,7 +23447,8 @@ function orderKanbanAccent(o) {
     .flatMap(r => r.windows || [])
     .map(w => windowCatalog(w)?.category)
     .find(Boolean);
-  if (rpDirectionKey(firstCat)) { const t = rpDir(firstCat); return { color: t.color, soft: t.tint, label: t.short }; }
+  const direction = rpDirectionKey(firstCat) || rpDirectionKey(o.serviceType);
+  if (direction) { const t = rpDir(direction); return { color: t.color, soft: t.tint, label: t.short }; }
   return { color: '#059669', soft: '#bbf7d0', label: c.type === 'residential' ? 'B2C' : 'Project' };
 }
 function orderKanbanUrgency(o) {
@@ -23755,7 +23780,6 @@ function renderOrderKanbanCard(o) {
     <article class="kanban-card" data-open-order="${o.id}"
       onpointerdown="kanbanPointerStart(event,'${o.id}')"
       style="--accent:${accent.color};--accent-soft:${accent.soft}">
-      <div class="kanban-card-top"></div>
       <div class="kanban-card-body">
         <a class="kanban-card-main" href="#/order/${o.id}" onclick="event.preventDefault(); openOrder('${o.id}')">
         <div class="flex items-start justify-between gap-2">
@@ -28158,10 +28182,10 @@ function openOrder(id) {
     return;
   }
   state.ordersKanbanFullscreen = false;
-  state.orderClassicMode = false;
+  if (state.openOrderId !== id) { state.orderExtendedFieldsId = null; state.orderPhotoTourId = null; }
   state.view = 'orderDetails';
   state.openOrderId = id;
-  location.hash = `#/order/${id}`;
+  location.hash = `#/order/${encodeURIComponent(id)}`;
   render();
 }
 
@@ -28172,85 +28196,6 @@ function renderOrderPassportAction({ icon = '•', title = '', sub = '', onclick
   return `<button type="button" class="${cls}" ${disabled ? 'disabled' : `onclick="${onclick}"`}>${inner}</button>`;
 }
 
-function renderOrderPassport(o, c, u, opts = {}) {
-  const canManage = !!opts.canManage;
-  const canMeasure = !!opts.canMeasure;
-  const canSeeMoney = !!opts.canSeeMoney;
-  const status = getOrderStatus(o);
-  const service = calendarServicePalette(o);
-  const address = orderAddress(o, c);
-  const rooms = (o.measurements?.rooms || []).length;
-  const windows = measureAllWindows(o).length;
-  const installers = (o.installerIds || []).map(id => getUser(id)?.name).filter(Boolean);
-  const measurer = getUser(o.measurerId)?.name || 'не назначен';
-  const hasMeasurements = windows > 0;
-  const estimateApproved = projectEstimateIsApproved(o);
-  const measureAction = canManage
-    ? `openManagerMeasureModal('${o.id}')`
-    : canMeasure
-      ? `openMeasurerV25ForOrder('${o.id}')`
-      : `openWorkOrder('${o.id}')`;
-  const measureSub = hasMeasurements ? `${rooms} комн. · ${windows} окон` : 'добавить комнаты и окна';
-  const proposalDisabled = !canManage || !estimateApproved;
-  const routeHref = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : '';
-  const roleLine = u?.role === 'measurer'
-    ? 'режим замерщика: без денег'
-    : u?.role === 'installer'
-      ? 'режим специалиста по установке: только рабочие данные'
-      : 'паспорт проекта';
-
-  return `
-    <section class="order-passport card">
-      <div class="order-passport-main">
-        <div class="order-passport-hero">
-          <div class="order-passport-eyebrow">
-            <span>${academyEsc(roleLine)}</span>
-            <span>·</span>
-            <span>${academyEsc(o.number)}</span>
-            <span class="status-badge ${status.color}">${T(o.status)}</span>
-          </div>
-          <div class="order-passport-title">
-            <h2>Проект ${academyEsc(o.number)}</h2>
-            <span class="tag" style="background:${service.bg};color:${service.color};border-color:${service.color}33">${academyEsc(orderServiceSummaryLabel(o))}</span>
-          </div>
-          <div class="order-passport-address">${address ? academyEsc(address) : 'Адрес объекта не указан'}</div>
-          <div class="order-passport-facts">
-            <div class="order-passport-fact"><span>Метраж</span><strong>${orderActualAreaSqft(o).toFixed(2)} sqft</strong></div>
-            <div class="order-passport-fact"><span>Комнаты / окна</span><strong>${rooms} / ${windows}</strong></div>
-            <div class="order-passport-fact"><span>Замерщик</span><strong>${academyEsc(measurer)}</strong></div>
-            <div class="order-passport-fact"><span>Монтаж</span><strong>${installers.length ? academyEsc(installers.join(', ')) : 'не назначен'}</strong></div>
-          </div>
-        </div>
-        <div class="order-passport-side">
-          <div class="order-passport-side-title">Быстрые действия по проекту</div>
-          <div class="order-passport-action-grid">
-            ${orderPassportActions(o, { canManage, measureSub, measureAction, hasMeasurements, estimateApproved, proposalDisabled, address, routeHref, isInstaller: u?.role === 'installer' })}
-          </div>
-          ${canSeeMoney ? `
-            <div class="order-passport-money">
-              <div><span>Счёт</span><strong>${fmtMoney(orderRevenue(o))}</strong></div>
-              <div><span>Оплачено</span><strong>${fmtMoney(Number(o.paid) || 0)}</strong></div>
-              <div><span>Долг</span><strong class="${orderDebt(o)>0?'text-red-600':'text-emerald-700'}">${fmtMoney(orderDebt(o))}</strong></div>
-            </div>
-          ` : `<div class="text-xs text-blue-800 bg-blue-50 border border-blue-100 rounded-lg p-2">Финансовые показатели скрыты для этой роли.</div>`}
-        </div>
-      </div>
-    </section>`;
-}
-
-/**
- * Быстрые действия по заказу — в порядке воронки.
- *
- * Консультации здесь намеренно нет. Она происходит ДО создания заказа:
- * клиент оставляет заявку, бот записывает, менеджер перезванивает.
- * Менеджер заводит клиента в CRM только после этого разговора, поэтому
- * к моменту существования заказа консультация уже состоялась.
- *
- * Выезд консультанта и замер — один визит, а не два события.
- *
- * Подсвечивается то действие, которое соответствует текущему этапу,
- * а не всегда одно и то же: пока нет замера — замер, после КП — монтаж.
- */
 function orderPassportActions(o, ctx) {
   if (ctx.isInstaller) {
     return [
@@ -28507,12 +28452,14 @@ function renderClientChannelDock(o, c, canManage) {
 function openClientContactProfile(clientId, orderId = '') {
   const c = getClient(clientId);
   if (!c) return;
+  const routed = state.view === 'clientProfile' && state.openClientProfileId === clientId;
+  const projects = routed ? visibleOrdersForUser().filter(order => order.clientId === clientId) : [];
   const preferred = c.preferredChannel || (c.phone ? 'phone' : c.email ? 'email' : '');
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal p-6" style="max-width:46rem">
+    <div class="modal-content workspace-modal p-6" style="max-width:46rem" role="dialog" aria-modal="true" aria-label="Карточка клиента" ${routed ? 'data-rp-contact-card' : ''}>
       <div class="flex items-start justify-between gap-3">
-        <div><div class="text-xs font-black text-blue-600 uppercase tracking-wide">Паспорт клиента</div><h3 class="text-xl font-black mt-1">Контакты и каналы связи</h3><p class="text-sm text-gray-500 mt-1">Телефон, почта и мессенджеры клиента в одном месте.</p></div>
+        <div><div class="text-xs font-black text-blue-600 uppercase tracking-wide">Паспорт клиента</div><h3 class="text-xl font-black mt-1">${routed ? academyEsc(clientDisplayName(c) || c.name || 'Клиент') : 'Контакты и каналы связи'}</h3><p class="text-sm text-gray-500 mt-1">Телефон, почта и мессенджеры клиента в одном месте.</p></div>
         <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">
@@ -28538,7 +28485,10 @@ function openClientContactProfile(clientId, orderId = '') {
         <label class="flex items-center gap-2 rounded-lg border p-3 text-sm"><input id="client-email-optout" type="checkbox" ${c.emailOptOut===true?'checked':''} style="width:18px;height:18px">Не присылать письма</label>
         <label class="flex items-center gap-2 rounded-lg border p-3 text-sm"><input id="client-consent-whatsapp" type="checkbox" ${c.whatsappConsent?'checked':''} style="width:18px;height:18px">Согласие WhatsApp</label>
       </div>
-      <div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="saveClientContactProfile('${clientId}','${orderId}')">Сохранить контакты</button></div>
+      ${routed ? `<section class="mt-5 border-t pt-3"><h4 class="font-semibold mb-2">Проекты клиента</h4>${projects.length
+        ? projects.map(project => `<a class="client-project-row" href="#/order/${academyEsc(encodeURIComponent(project.id))}" aria-label="Открыть проект ${academyEsc(project.number || project.id)}"><span><b>${academyEsc(project.number || 'Проект')}</b></span><span>${academyEsc(statusLabel(project.status))} →</span></a>`).join('')
+        : '<p>Проектов пока нет</p>'}</section>` : ''}
+      <div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="saveClientContactProfile('${academyEsc(jsQuote(clientId))}','${academyEsc(jsQuote(orderId))}')">Сохранить контакты</button></div>
     </div>
   </div>`;
   render();
@@ -31754,7 +31704,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const view = !money ? null : typeof projectCardTotalView === 'function' ? projectCardTotalView(o, totals)
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
-    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${addressHtml} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${addressHtml} · ${academyEsc(manager)}</div> ${projectCommandContactsHtml(o, c)}${typeof projectTagsHtml === 'function' ? `<div class="mt-1" data-project-header-tags>${projectTagsHtml(o)}</div>` : ''}</div></div>
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
@@ -33269,7 +33219,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
   return `
     <div class="order-clean-topbar">
       <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
-      ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button>` : ''}
+      ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="toggleOrderExtendedFields('${academyEsc(jsQuote(o.id))}')">Дополнительные поля</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button>` : ''}
     </div>
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
@@ -33340,7 +33290,6 @@ function renderOrderDetails(id) {
     </div>`;
   }
   const c = getClient(o.clientId);
-  const projectAddress = orderAddress(o, c);
   const u = currentUser();
   if (!orderUserCanAccess(o, u)) {
     return `<div class="card">
@@ -33374,89 +33323,31 @@ function renderOrderDetails(id) {
   if (u.role === 'installer') {
     return renderInstallerTechnicalWorkspace(o, c, u);
   }
-  // «Кабинет проекта» — пробный вид владельца (private/legacy/project-cabinet.js).
-  if (typeof projectCabinetEnabled === 'function' && projectCabinetEnabled(u) && state.projectCabinetBypass !== o.id) return editBanner + projectCabinetHtml(o, c, u, { canManage, canMeasure, canSeeMoney });
-  if (!state.orderClassicMode || u.role !== 'owner') {
-    return editBanner + (typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : '') + renderOrderCleanDetails(o, c, u, { canManage, canMeasure, canSeeMoney, visibleTimeline });
-  }
+  const cardContext = { canManage, canMeasure, canSeeMoney, visibleTimeline };
+  const entries = typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : '';
+  const tour = typeof renderProjectInlineTour === 'function' ? renderProjectInlineTour(o, c, u, cardContext) : '';
+  const advanced = u.role === 'owner' && state.orderExtendedFieldsId === o.id
+    ? renderOrderExtendedFields(o, c, u, cardContext)
+    : '';
+  return editBanner + entries + renderOrderCleanDetails(o, c, u, cardContext) + tour + advanced;
+}
 
+function toggleOrderExtendedFields(id) {
+  const o = getOrder(id), u = currentUser();
+  if (!o || u?.role !== 'owner' || !orderUserCanAccess(o, u)) return;
+  state.orderExtendedFieldsId = state.orderExtendedFieldsId === id ? null : id;
+  render();
+  if (state.orderExtendedFieldsId) requestAnimationFrame(() => document.querySelector('[data-order-extended-fields]')?.scrollIntoView({ block: 'start' }));
+}
+
+function renderOrderExtendedFields(o, c, u, { canManage, canMeasure, canSeeMoney, visibleTimeline }) {
   return `
-  <div class="mb-4 flex gap-2 flex-wrap">
-    <button class="btn-ghost" onclick="state.view='orders'; location.hash=''; render();">← ${T('orders')}</button>
-    <button class="btn-primary" onclick="state.orderClassicMode=false; render();">Вернуться в чистый вид</button>
-  </div>
-
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-    <!-- Left: main -->
-    <div class="lg:col-span-2 space-y-4">
-      ${renderOrderPassport(o, c, u, { canManage, canMeasure, canSeeMoney })}
-      <div class="card order-legacy-summary">
-        <div class="flex items-start justify-between">
-          <div>
-            <div class="text-xs text-gray-500">${T('orderNo')}</div>
-            <div class="text-2xl font-bold">${o.number}</div>
-            ${o.serviceType ? `<div class="mt-1"><span class="tag bg-blue-100 text-blue-800">${academyEsc(orderServiceSummaryLabel(o))}</span></div>` : ''}
-            ${(o.tags||[]).length ? `<div class="mt-1 flex flex-wrap gap-1">${(o.tags||[]).map(t => { const ti = tagInfo(t); return `<span class="tag bg-amber-100 text-amber-800">${ti.icon} ${ti.label}</span>`; }).join('')}</div>` : ''}
-          </div>
-          <span class="status-badge ${getOrderStatus(o).color} text-sm">${T(o.status)}</span>
-        </div>
-
-        <!-- Progress bar -->
-        <div class="mt-4 flex items-center gap-1">
-          ${['stepNew','stepConsultation','stepMeasurement','stepProposal','stepInstallation','stepAct','stepPayment','stepDone'].map((lbl,i) => {
-            const curStep = getOrderStatus(o).step;
-            const done = i < curStep; const cur = i === curStep;
-            return `<div class="flex-1 text-center">
-              <div class="h-2 rounded-full ${done?'bg-emerald-500':cur?'bg-blue-500':'bg-gray-200'}"></div>
-              <div class="text-xs mt-1 ${done?'text-emerald-700':cur?'text-blue-700':'text-gray-400'}">${T(lbl)}</div>
-            </div>`;
-          }).join('')}
-        </div>
-
-        ${u.role === 'installer' ? `
-        <!-- Installer view: NO finances. Only their payout + areas + films -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-6 text-sm">
-          <div><div class="text-gray-500">${T('plannedArea')}</div><div class="font-semibold text-base">${orderPlannedAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div><div class="text-gray-500">${T('actualArea')}</div><div class="font-semibold text-base ${Math.abs(orderActualAreaSqft(o) - orderPlannedAreaSqft(o))>0.01?'text-amber-600':''}">${orderActualAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div class="bg-emerald-50 rounded-lg p-2"><div class="text-emerald-700 text-xs">💰 Ваша выплата</div><div class="font-bold text-base text-emerald-700">${fmtMoney(orderInstallerPayoutPerPerson(o, u.id))}</div></div>
-          <div><div class="text-gray-500">${T('complexity')}</div><div class="font-semibold text-base">${T('complexity'+ (o.complexity||'standard').charAt(0).toUpperCase()+ (o.complexity||'standard').slice(1))}</div></div>
-        </div>
-        ` : canManage ? `
-        <!-- Manager/Owner view: full finances -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-6 text-sm">
-          <div><div class="text-gray-500">${T('plannedArea')}</div><div class="font-semibold text-base">${orderPlannedAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div><div class="text-gray-500">${T('actualArea')}</div><div class="font-semibold text-base ${Math.abs(orderActualAreaSqft(o) - orderPlannedAreaSqft(o))>0.01?'text-amber-600':''}">${orderActualAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div><div class="text-gray-500">${T('revenue')}</div><div class="font-semibold text-base text-emerald-600">${fmtMoney(orderRevenue(o))}</div></div>
-          <div><div class="text-gray-500">${T('pss')}</div><div class="font-semibold text-base text-red-600">${fmtMoney(orderPSS(o).total)}</div></div>
-        </div>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3 text-sm">
-          <div><div class="text-gray-500">${T('margin')}</div><div class="font-semibold text-base ${orderMargin(o)>0?'text-emerald-600':'text-red-600'}">${fmtMoney(orderMargin(o))}</div></div>
-          <div><div class="text-gray-500">${T('marginPct')}</div><div class="font-semibold text-base ${orderMarginPct(o)>0.3?'text-emerald-600':orderMarginPct(o)>0?'text-amber-600':'text-red-600'}">${(orderMarginPct(o)*100).toFixed(1)}%</div></div>
-          <div><div class="text-gray-500">${T('paid')}</div><div class="font-semibold text-base">${o.paid != null ? fmtMoney(o.paid) : '—'}</div></div>
-          <div><div class="text-gray-500">${T('debt')}</div><div class="font-semibold text-base ${orderDebt(o)>0?'text-red-600':'text-gray-400'}">${fmtMoney(orderDebt(o))}</div></div>
-        </div>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3 text-sm">
-          <div><div class="text-gray-500">${T('manager')}</div><div>${getUser(o.managerId)?.name || '—'}</div></div>
-          <div><div class="text-gray-500">${T('measurer')}</div><div>${getUser(o.measurerId)?.name || '—'}</div></div>
-          <div><div class="text-gray-500">${T('installers')}</div><div>${(o.installerIds||[]).map(id=>getUser(id)?.name).filter(Boolean).join(', ') || '—'}</div></div>
-          <div><div class="text-gray-500">${T('complexity')}</div><div>${T('complexity'+ (o.complexity||'standard').charAt(0).toUpperCase()+ (o.complexity||'standard').slice(1))} ×${(db.settings.complexityCoefs[o.complexity||'standard']).toFixed(2)}</div></div>
-        </div>
-        ` : `
-        <!-- Measurer view: no money, only technical work -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-6 text-sm">
-          <div><div class="text-gray-500">Плановая площадь</div><div class="font-semibold text-base">${orderPlannedAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div><div class="text-gray-500">Фактическая площадь</div><div class="font-semibold text-base">${orderActualAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
-          <div><div class="text-gray-500">Комнат / зон</div><div class="font-semibold text-base">${(o.measurements?.rooms || []).length}</div></div>
-          <div><div class="text-gray-500">Окон / панелей</div><div class="font-semibold text-base">${measureAllWindows(o).length}</div></div>
-        </div>
-        <div class="mt-3 p-3 rounded-lg bg-blue-50 border border-blue-100 text-sm text-blue-900">
-          Режим замерщика: финансы, цены, маржа, оплаты и зарплата скрыты. В заказе видны только клиент, адрес, контакт, задача, замер, фото, чертёж и технический лист.
-        </div>
-        `}
+    <section class="order-clean-shell order-extended-fields space-y-4 mt-4" data-order-extended-fields aria-label="Дополнительные поля проекта">
+      <div class="card flex justify-between gap-2 items-center">
+        <h2 class="font-bold">Дополнительные поля проекта</h2>
+        <button class="btn-ghost" onclick="toggleOrderExtendedFields('${academyEsc(jsQuote(o.id))}')">Свернуть</button>
       </div>
-
       ${renderOrderServiceWorkflow(o)}
-
       <!-- Measurements -->
       <div class="card">
         <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
@@ -33851,73 +33742,9 @@ function renderOrderDetails(id) {
           }).join('')}
         </div>
       </div>
-    </div>
-
-    <!-- Right: sidebar -->
-    <div class="space-y-4">
-      <div class="card">
-        <h3 class="font-semibold mb-2">${T('client')}</h3>
-        <div class="font-medium">${c.name}</div>
-        <div class="text-sm text-gray-600">📞 ${c.phone}</div>
-        ${c.email ? `<div class="text-sm text-gray-600">✉ ${c.email}</div>` : ''}
-        <div class="text-sm text-gray-600 mt-1">${addressAnchor(projectAddress)}</div>
-        ${o.addressLabel ? `<div class="text-xs text-gray-500 mt-1">Объект: ${academyEsc(o.addressLabel)}</div>` : ''}
-	        <div class="flex gap-1 mt-3 flex-wrap">
-	          <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}','${o.id}')">📞</button>
-	          ${canManage ? `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `Здравствуйте, ${c.name}! Заказ ${o.number}, статус: ${T(o.status)}. ${clientPortalUrl(o.id)}`)}" target="_blank">💬 WA</a>` : `<a class="btn-ghost text-sm" href="${whatsappLink(c.phone, `Здравствуйте, ${c.name}! Я замерщик RolanPRO по заказу ${o.number}.`)}" target="_blank">💬 WA</a>`}
-	          ${canManage && c.email ? `<a class="btn-ghost text-sm" href="${emailLink(c.email, `Заказ ${o.number}`, `Статус: ${T(o.status)}. Отслеживание: ${clientPortalUrl(o.id)}`)}">✉</a>` : ''}
-	        </div>
-      </div>
-
-      ${renderOrderCommunicationHub(o, c)}
-
-      ${canManage ? renderOrderCommandCenter(o, c) : ''}
-
-      ${canMeasure && o.status === 'measurement_scheduled' ? `
-      <div class="card">
-        <button class="btn-primary w-full" onclick="changeStatus('${o.id}','measurement_done')">✓ ${T('markMeasurementComplete')}</button>
-      </div>` : ''}
-
-      ${u.role === 'installer' && (o.installerIds||[]).includes(u.id) ? `
-      <div class="card">
-        <h3 class="font-semibold mb-2">📋 Приёмка объекта (до работы)</h3>
-        <p class="text-xs text-gray-500 mb-3">Осмотрите стёкла на наличие царапин, сколов, плёнок до начала работ. Сделайте фото!</p>
-        ${(['noScratches','glassClean','clientPresent','correctSize','photoBefore'].map(k => {
-          const labels = { noScratches: 'Нет царапин/сколов на стёклах', glassClean: 'Стёкла можно вымыть на месте', clientPresent: 'Клиент на месте, подтвердил доступ', correctSize: 'Размеры стёкол совпадают с замером', photoBefore: 'Фото «До» загружены' };
-          const checked = o.acceptanceChecklist?.[k];
-          return `<label class="flex items-center gap-2 py-1 cursor-pointer ${checked?'text-emerald-700':''}"><input type="checkbox" ${checked?'checked':''} onchange="toggleAcceptanceCheck('${o.id}','${k}',this.checked)" style="width:18px;height:18px"> ${labels[k]}</label>`;
-        }).join(''))}
-        <textarea rows="2" placeholder="Заметка по приёмке (если есть проблемы)" onchange="getOrder('${o.id}').acceptanceNote=this.value; save();" class="mt-2">${o.acceptanceNote||''}</textarea>
-        ${['installation_accepted','installation_en_route'].includes(o.status) && Object.values(o.acceptanceChecklist||{}).filter(Boolean).length >= 4 ? `<button class="btn-primary w-full mt-3" onclick="changeStatus('${o.id}','installation_in_progress')">▶ Начать монтаж</button>` : ''}
-      </div>
-
-      ${o.status === 'installation_in_progress' || o.status === 'installation_done' ? `
-      <div class="card">
-        <h3 class="font-semibold mb-2">✅ Сдача работы клиенту</h3>
-        ${(['photoAfter','noBubbles','clientApproved','signed','workspaceClean'].map(k => {
-          const labels = { photoAfter: 'Фото «После» загружены', noBubbles: 'Проверено: пузырей нет', clientApproved: 'Клиент принял работу', signed: 'Акт подписан клиентом', workspaceClean: 'Рабочее место убрано' };
-          const checked = o.handoverChecklist?.[k];
-          return `<label class="flex items-center gap-2 py-1 cursor-pointer ${checked?'text-emerald-700':''}"><input type="checkbox" ${checked?'checked':''} onchange="toggleHandoverCheck('${o.id}','${k}',this.checked)" style="width:18px;height:18px"> ${labels[k]}</label>`;
-        }).join(''))}
-        <textarea rows="2" placeholder="Заметка о сдаче (особые случаи)" onchange="getOrder('${o.id}').handoverNote=this.value; save();" class="mt-2">${o.handoverNote||''}</textarea>
-        ${o.status === 'installation_in_progress' && Object.values(o.handoverChecklist||{}).filter(Boolean).length >= 3 ? `<button class="btn-primary w-full mt-3 bg-emerald-600 hover:bg-emerald-700" onclick="changeStatus('${o.id}','installation_done')">✓ Завершить монтаж</button>` : ''}
-      </div>` : ''}
-
-      <div class="card">
-        <button class="btn-primary w-full" onclick="printWorkOrder('${o.id}')">🖨 Распечатать наряд</button>
-        ${projectAddress ? `<a class="btn-ghost w-full text-center mt-2 block" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(projectAddress)}" target="_blank">🧭 Навигация (Google Maps)</a>` : ''}
-        ${projectAddress ? `<a class="btn-ghost w-full text-center mt-2 block" href="http://maps.apple.com/?daddr=${encodeURIComponent(projectAddress)}" target="_blank">🧭 Навигация (Apple Maps)</a>` : ''}
-      </div>
-      ` : ''}
-
-      <div class="card">
-        <h3 class="font-semibold mb-2">${T('installers')}</h3>
-        ${(o.installerIds||[]).length === 0 ? `<div class="text-sm text-gray-500">—</div>` :
-          (o.installerIds||[]).map(id => `<div class="text-sm py-0.5">${getUser(id)?.name}</div>`).join('')
-        }
-      </div>
-    </div>
-  </div>
+      ${c ? renderOrderCommunicationHub(o, c) : ''}
+      ${c && canManage ? renderOrderCommandCenter(o, c) : ''}
+    </section>
   `;
 }
 
@@ -36828,7 +36655,112 @@ function searchClientsFuzzy(q) {
     .map(x => x.c);
 }
 
+// One unfinished intake per office login on this device. This is not an order.
+const PROJECT_INTAKE_KEY = 'rolanpro.project-intake.v1:';
+const PROJECT_INTAKE_MAX_AGE = 24 * 60 * 60 * 1000;
+function projectIntakeKey(viewer = currentUser()) {
+  if (window.__ROLANPRO_PROJECT_INTAKE_PREVIEW__ || !viewer?.id || !['owner', 'manager'].includes(viewer.role)) return '';
+  return PROJECT_INTAKE_KEY + viewer.id;
+}
+function readProjectIntakeDraft(key = projectIntakeKey()) {
+  if (!key) return null;
+  try {
+    const draft = JSON.parse(localStorage.getItem(key) || 'null');
+    if (draft && Number.isFinite(draft.at) && Date.now() - draft.at < PROJECT_INTAKE_MAX_AGE && draft.state && draft.fields) return draft;
+    if (draft) localStorage.removeItem(key);
+  } catch (_) {}
+  return null;
+}
+function writeProjectIntakeDraft(key, draft) {
+  if (!key) return false;
+  try {
+    if (draft) localStorage.setItem(key, JSON.stringify(draft));
+    else localStorage.removeItem(key);
+    // Same-document project views and their working frame share this origin.
+    window.parent.dispatchEvent(new Event('rolanpro-project-intake-change'));
+    return true;
+  } catch (_) { return false; }
+}
+const PROJECT_INTAKE_STATE = [
+  '_newOrderClient', '_newOrderAddressId', '_newOrderSiteType', '_newOrderService',
+  '_newOrderOfferingId', '_newOrderExtraOfferingIds', '_newOrderServices',
+  '_newOrderMaterialsByService', '_newOrderDirectionsByService', '_newOrderDirectionOnly',
+  '_newOrderFilmVariants', '_newOrderExecution',
+];
+const PROJECT_INTAKE_FIELDS = ['no-client-search','no-mgr','no-complexity','no-notes','no-client-notifications-muted','no-tags'];
+function readIntakeFields(nodes) {
+  return Object.fromEntries(Array.from(nodes).filter(node => node?.id && !['password','file','hidden'].includes(node.type)).map(node => [
+    node.id, node.multiple ? Array.from(node.selectedOptions, o => o.value) : node.type === 'checkbox' ? node.checked : String(node.value || '').slice(0, 12000),
+  ]));
+}
+function applyIntakeFields(fields) {
+  for (const [id, value] of Object.entries(fields || {})) {
+    const node = document.getElementById(id);
+    if (!node) continue;
+    if (node.multiple && Array.isArray(value)) Array.from(node.options).forEach(o => { o.selected = value.includes(o.value); });
+    else if (node.type === 'checkbox' && typeof value === 'boolean') node.checked = value;
+    else if (typeof value === 'string' && (!node.options || Array.from(node.options).some(o => o.value === value))) node.value = value;
+  }
+}
+function captureProjectIntakeDraft() {
+  if (!state._intakeDraftReady || state.pendingColdProspectId || !document.querySelector('.erp-intake-modal')) return null;
+  const fields = readIntakeFields(PROJECT_INTAKE_FIELDS.map(id => document.getElementById(id)));
+  const customer = document.getElementById('order-client-overlay');
+  const address = document.getElementById('client-address-overlay');
+  const overlay = customer || address;
+  const overlayFields = overlay ? readIntakeFields(overlay.querySelectorAll('input[id],select[id],textarea[id]')) : {};
+  const meaningful = Boolean(state._newOrderClient || state._newOrderSiteType || state._newOrderOfferingId || state._newOrderDirectionOnly ||
+    fields['no-client-search']?.trim() || fields['no-notes']?.trim() || fields['no-client-notifications-muted'] || fields['no-tags']?.length || overlay);
+  if (!meaningful) return null;
+  return { at: Date.now(), state: Object.fromEntries(PROJECT_INTAKE_STATE.map(key => [key, state[key]])), fields,
+    overlay: customer ? 'client' : address ? 'address' : '', overlayFields };
+}
+function autosaveProjectIntakeDraft() {
+  const draft = captureProjectIntakeDraft();
+  if (!draft) return false;
+  const key = projectIntakeKey();
+  if (!key) return false;
+  const before = readProjectIntakeDraft(key);
+  if (before && JSON.stringify({ ...before, at: 0 }) === JSON.stringify({ ...draft, at: 0 })) return true;
+  const saved = writeProjectIntakeDraft(key, draft);
+  const notice = document.getElementById('no-draft-status');
+  if (notice) notice.textContent = saved ? 'Черновик сохранён на этом устройстве' : 'Не удалось сохранить черновик на этом устройстве';
+  return saved;
+}
+function resetProjectIntakeDraft() {
+  writeProjectIntakeDraft(projectIntakeKey(), null);
+  state._intakeDraftReady = false;
+  closeOrderClientOverlay();
+  closeClientAddressOverlay();
+  openOrderModal();
+}
+function restoreProjectIntakeFields(draft, restoreOverlay = false) {
+  if (!document.querySelector('.erp-intake-modal')) return;
+  const client = state._newOrderClient ? getClient(state._newOrderClient) : null;
+  if (!client) { state._newOrderClient = null; state._newOrderAddressId = null; }
+  selectOrderSiteType(state._newOrderSiteType);
+  selectOrderExecution(state._newOrderExecution);
+  refreshOrderClientSelection();
+  renderNewOrderOfferings();
+  refreshOrderIntakeGates();
+  applyIntakeFields(draft?.fields);
+  if (restoreOverlay && draft?.overlay === 'client') openOrderClientOverlay();
+  if (restoreOverlay && draft?.overlay === 'address' && client) openClientAddressOverlay(client.id);
+  if (restoreOverlay) applyIntakeFields(draft?.overlayFields);
+  const notice = document.getElementById('no-draft-status');
+  if (notice && draft) notice.textContent = 'Черновик сохранён на этом устройстве';
+}
+document.addEventListener('input', () => { autosaveProjectIntakeDraft(); });
+document.addEventListener('change', () => { autosaveProjectIntakeDraft(); });
+document.addEventListener('click', () => { autosaveProjectIntakeDraft(); });
+window.addEventListener('pagehide', () => { autosaveProjectIntakeDraft(); });
+window.addEventListener('rolanpro-project-intake-signout', () => { state._intakeDraftReady = false; });
+
 function openOrderModal() {
+  const key = state.pendingColdProspectId ? '' : projectIntakeKey();
+  const candidate = readProjectIntakeDraft(key);
+  const draft = candidate?.submittedOrder && getOrder(candidate.submittedOrder) ? null : candidate;
+  state._intakeDraftReady = false;
   state._newOrderClient = null;
   state._newOrderAddressId = null;
   state._newOrderTags = [];
@@ -36842,6 +36774,8 @@ function openOrderModal() {
   state._newOrderDirectionOnly = '';
   state._newOrderFilmVariants = [];
   state._newOrderExecution = 'standard_project';
+  if (draft) PROJECT_INTAKE_STATE.forEach(key => { if (Object.hasOwn(draft.state, key)) state[key] = draft.state[key]; });
+  state._intakeDraftInitial = { draft };
   const viewer = currentUser();
   const allManagers = orderManagerCandidates();
   const managers = viewer?.role === 'manager' ? allManagers.filter(u => u.id === viewer.id) : allManagers;
@@ -36852,7 +36786,9 @@ function openOrderModal() {
       <div class="erp-intake-head">
         <div>
           <div class="erp-intake-kicker">ROLANPRO · Новый проект</div>
-          <div class="erp-intake-title">Новый проект</div>
+          <div class="erp-intake-title">${draft ? 'Продолжить заполнение проекта' : 'Новый проект'}</div>
+          <div id="no-draft-status" role="status" style="font-size:12px;color:#b91c1c;font-weight:700"></div>
+          ${draft ? '<button type="button" class="btn-ghost text-sm" onclick="if(confirm(\'Удалить черновик с этого устройства?\')) resetProjectIntakeDraft()">Начать заново</button>' : ''}
         </div>
         <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
       </div>
@@ -36954,7 +36890,6 @@ function openOrderModal() {
     </div>
   </div>`;
   render();
-  setTimeout(() => { selectOrderExecution('standard_project'); renderNewOrderOfferings(); refreshOrderIntakeGates(); }, 50);
 }
 
 function offeringServiceType(offering) {
@@ -37455,7 +37390,7 @@ function openOrderClientOverlay() {
               <label class="flex items-center gap-2 rounded-lg border p-3 text-sm"><input id="oc-email-optout" type="checkbox" style="width:18px;height:18px">Не присылать письма</label>
               <label class="flex items-center gap-2 rounded-lg border p-3 text-sm"><input id="oc-consent-whatsapp" type="checkbox" style="width:18px;height:18px">Согласие WhatsApp</label>
             </div>
-            <div class="text-xs mt-2" style="color:#92400e">Без согласия клиент не получит SMS и email о замере, монтаже и КП. Отметьте, если клиент согласился.</div>
+            <div class="text-amber-800 text-xs mt-2" data-contact-consent-note>Без согласия клиент не получит SMS и email о замере, монтаже и КП. Отметьте, если клиент согласился.</div>
           </section>
 
           <section class="border-t pt-4">
@@ -37587,6 +37522,11 @@ function createOrderClientFromOverlay() {
 }
 
 function createOrder(nextStep = 'project') {
+  if (nextStep === 'draft') {
+    if (!autosaveProjectIntakeDraft()) { alert('Черновик не сохранён. Заполните хотя бы одно поле и проверьте, что браузер разрешает сохранение.'); return; }
+    closeModal();
+    return;
+  }
   let clientId = state._newOrderClient;
   const selectedOfferings = newOrderSelectedOfferings();
   const directionOnlyId = !selectedOfferings.length && state._newOrderDirectionOnly ? state._newOrderDirectionOnly : '';
@@ -37720,6 +37660,10 @@ function createOrder(nextStep = 'project') {
   stampOrderAddress(o, selectedAddress);
   syncProjectIncludedServices(o);
 
+  const draftKey = state.pendingColdProspectId ? '' : projectIntakeKey();
+  const submittedDraft = captureProjectIntakeDraft();
+  if (submittedDraft && draftKey) writeProjectIntakeDraft(draftKey, { ...submittedDraft, submittedOrder: o.id });
+  state._intakeDraftReady = false;
   db.orders.push(o);
   if (state.pendingColdProspectId) {
     const prospect = coldProspect(state.pendingColdProspectId);
@@ -37733,6 +37677,12 @@ function createOrder(nextStep = 'project') {
   }
   save(); closeModal();
   openOrder(o.id);
+  if (submittedDraft && draftKey) {
+    const confirmSave = ROLANPRO_CLOUD ? cloudPersistConfirmed() : Promise.resolve(true);
+    void confirmSave.then(ok => {
+      if (ok && readProjectIntakeDraft(draftKey)?.submittedOrder === o.id) writeProjectIntakeDraft(draftKey, null);
+    });
+  }
 }
 
 function openClientModal() {
@@ -37845,7 +37795,23 @@ function createClient() {
   save(); closeModal();
 }
 
-function closeModal() { state.modal = null; state.pendingColdProspectId = null; render(); }
+function closeModal() {
+  if (state.view === 'clientProfile' && state.openClientProfileId) {
+    state.openClientProfileId = null;
+    state.view = 'clients';
+    location.replace('#/section/clients');
+  }
+  if (document.querySelector('.erp-intake-modal')) {
+    autosaveProjectIntakeDraft();
+    closeOrderClientOverlay();
+    closeClientAddressOverlay();
+  }
+  state._intakeDraftReady = false;
+  state._intakeDraftInitial = null;
+  state.modal = null;
+  state.pendingColdProspectId = null;
+  render();
+}
 
 // ---------- СООБЩЕНИЯ CRM ВНУТРИ CRM (Owner, 2026-10-23) ----------
 // Every alert() of the CRM used to be the browser's grey system window.

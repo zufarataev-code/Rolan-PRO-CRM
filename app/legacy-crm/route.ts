@@ -9,12 +9,11 @@ import { ROLE_TESTING_HTML } from "@/features/legacy-crm/role-testing";
 import { PULSE_THEME_HTML } from "@/features/legacy-crm/pulse-theme";
 import { DESIGN_THEME_HTML } from "@/features/legacy-crm/design-theme";
 import { INTERFACE_LAYER_HTML } from "@/features/legacy-crm/interface-layer";
-import { EMBED_FRAME_HTML } from "@/features/legacy-crm/embed-frame";
+import { EMBED_FRAME_HEAD, EMBED_FRAME_SCRIPT } from "@/features/legacy-crm/embed-frame";
 import { BACK_FORWARD_RELOAD_HTML, browserHasPage, legacyPageForSession, loadLegacyPage } from "@/features/legacy-crm/page-cache";
 import { currentReleaseId } from "@/features/legacy-crm/release";
 import { isPrivilegedLegacyWorkspaceRole } from "@/features/legacy-crm/field-workspace";
 import { singleEntryHtml } from "@/features/legacy-crm/single-entry";
-import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-address";
 import { CRM_LEGACY_SECTIONS } from "@/features/crm-shell/nav";
 import { CRM_THEME_HTML } from "@/features/crm-shell/theme-preference";
 
@@ -567,17 +566,14 @@ ${BEFORE_PAINT_SCRIPT}
   const privilegedWorkspace = session.roles.includes(ROLE_CODES.OWNER) || session.roles.includes(ROLE_CODES.MANAGER);
   const privilegedUi = privilegedWorkspace ? `${teamAccessPatch}${calculatorPatch}` : "";
   // The owner's design canvas as one visual layer for every role (2026-10-04).
-  const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_HTML}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}`;
-  // A direct project is already the working card. Other office entrances keep
-  // the existing dedicated views, including leads and their contact labels.
-  const directProject = directCrmWorkspaceEnabled() && request.nextUrl.searchParams.get("workspace") === "project";
-  const singleEntry = privilegedWorkspace && !session.preview && !directProject
-    ? singleEntryHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
+  const injectedUi = `${DESIGN_THEME_HTML}${googleMapsBootstrapPatch}${teamDirectoryPatch}${privilegedUi}${previewPatch}${PULSE_THEME_HTML}${roleTestingUi}${EMBED_FRAME_SCRIPT}${BACK_FORWARD_RELOAD_HTML}${INTERFACE_LAYER_HTML}`;
+  const singleEntry = privilegedWorkspace && !session.preview
+    ? singleEntryHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"], process.env.E2E_ALLOW_WRITES === "1")
     : "";
   // Read by the CRM as it starts (the additions above run after it started):
   // which sign-in may see the workspace copy kept on this device.
-  const deviceViewUi = `<script>window.__ROLANPRO_DEVICE_VIEW__ = ${JSON.stringify(deviceViewKey(session))};</script>`;
-  const headUi = `${singleEntry}${CRM_THEME_HTML}${deviceViewUi}`;
+  const deviceViewUi = `<script>window.__ROLANPRO_DEVICE_VIEW__ = ${JSON.stringify(deviceViewKey(session))}; window.__ROLANPRO_PROJECT_INTAKE_PREVIEW__ = ${Boolean(session.preview)};</script>`;
+  const headUi = `${singleEntry}${CRM_THEME_HTML}${EMBED_FRAME_HEAD}${deviceViewUi}`;
   const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi, headUi);
 
   // The page holds code, not CRM data (that comes from /api/v1/legacy-crm/state).

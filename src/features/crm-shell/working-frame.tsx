@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 
+import { workingSectionRendered } from "@/features/crm-shell/working-frame-ready";
 import { cn } from "@/lib/utils";
 
 type WorkingWindow = Window & {
   cloudHasPendingChanges?: () => boolean;
+  cloudWorkspaceReady?: () => boolean;
   cloudPersistConfirmed?: () => Promise<boolean>;
   parseHash?: () => void;
   render?: () => void;
@@ -78,8 +80,8 @@ export async function runInWorkingCrm<W extends object, R>(ready: (win: Window &
  * hides its own menu and phone dock there (src/features/legacy-crm/embed-frame.ts),
  * so the person sees one menu and the same data and actions as always.
  */
-export function WorkingFrame({ src, title, className, ref, onLoad }: { src: string; title: string; className?: string; ref?: Ref<HTMLIFrameElement>; onLoad?: () => void }) {
-  return <iframe ref={ref} src={src} title={title} onLoad={onLoad} className={cn("bg-background block size-full border-0", className)} />;
+export function WorkingFrame({ src, title, className, ref, onLoad, hidden }: { src: string; title: string; className?: string; ref?: Ref<HTMLIFrameElement>; onLoad?: () => void; hidden?: boolean }) {
+  return <iframe ref={ref} src={src} title={title} onLoad={onLoad} aria-hidden={hidden || undefined} tabIndex={hidden ? -1 : undefined} className={cn("bg-background block size-full border-0", className)} />;
 }
 
 /**
@@ -99,6 +101,15 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
   }, []);
   const [first, setFirst] = useState<string | null>(src);
   const wanted = useRef<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [target, setTarget] = useState(src);
+  const [ready, setReady] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  if (target !== src) {
+    setTarget(src);
+    setReady(false);
+    setTimedOut(false);
+  }
   if (src && !first) setFirst(src);
   if (src) wanted.current = src;
 
@@ -116,7 +127,7 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
     if (!win || !target) return;
     try {
       // Until the working CRM has loaded there is nothing to steer; onLoad calls this again.
-      if (typeof win.parseHash !== "function") return;
+      if (!win.cloudWorkspaceReady?.() || typeof win.parseHash !== "function") return;
       const hash = target.slice(target.indexOf("#"));
       if (win.location.hash === hash) {
         win.parseHash();
@@ -134,10 +145,60 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
     if (src && visible) show();
   }, [src, visible, show]);
 
+  useEffect(() => {
+    if (!src || !visible) return;
+    const hash = src.slice(src.indexOf("#"));
+    const until = Date.now() + 25000;
+    const check = () => {
+      const win = workingWindow(frame.current);
+      try {
+        if (win?.cloudWorkspaceReady?.() && win.location.hash !== hash) show();
+        const doc = win?.document;
+        const screen = doc?.querySelector(".app-shell");
+        if (win?.cloudWorkspaceReady?.() && doc && workingSectionRendered(hash, {
+          hash: win.location.hash,
+          themed: doc.documentElement.dataset.rpEmbed === "1" && Boolean(doc.getElementById("rolanpro-interface-layer")),
+          view: screen?.getAttribute("data-view") ?? "",
+          orderId: screen?.getAttribute("data-rp-order-id") ?? "",
+          contactId: screen?.getAttribute("data-rp-contact-id") ?? "",
+          contactPainted: Boolean(doc.querySelector("[data-rp-contact-card]")),
+          newProject: Boolean(doc.querySelector(".erp-intake-modal")),
+          agentOpen: Boolean(doc.querySelector(".ai-agent-panel")),
+        })) {
+          window.clearInterval(interval);
+          setReady(true);
+        } else if (Date.now() >= until) {
+          window.clearInterval(interval);
+          setTimedOut(true);
+        }
+      } catch {
+        // The sign-in or transition document is not a section of CRM.
+        if (Date.now() >= until) {
+          window.clearInterval(interval);
+          setTimedOut(true);
+        }
+      }
+    };
+    const interval = window.setInterval(check, 80);
+    check();
+    return () => window.clearInterval(interval);
+  }, [src, visible, attempt, show]);
+
   if (!first) return null;
+  const reveal = Boolean(visible && ready && src === target);
   return (
     <div className={cn("rp-crm-working-section fixed z-10", !visible && "hidden")}>
-      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={show} className="bg-transparent" />
+      {!reveal && visible ? (
+        <div className="bg-background text-foreground absolute inset-0 grid place-content-center gap-2 p-4 text-center" role="status">
+          <span>{timedOut ? "Раздел не открылся" : "Открывается раздел CRM…"}</span>
+          {timedOut ? <button type="button" className="text-primary underline" onClick={() => {
+            setTimedOut(false);
+            setAttempt((value) => value + 1);
+            show();
+          }}>Попробовать ещё раз</button> : null}
+        </div>
+      ) : null}
+      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={show} hidden={!reveal} className={cn("bg-transparent", !reveal && "invisible")} />
     </div>
   );
 }

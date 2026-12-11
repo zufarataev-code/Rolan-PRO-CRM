@@ -5,9 +5,7 @@ import vm from 'node:vm';
 
 import { composeProductionHtml } from './production-ui';
 
-// Owner, 2026-11-17: «Кабинет проекта» is a trial view of the Project card. It
-// must show what the working card shows — same lines, same totals, same next
-// step — and must stay invisible until the owner turns it on.
+// The photo tour lives in the working card and uses the same data and permissions.
 const legacy = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
 const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
 const cabinet = readFileSync('private/legacy/project-cabinet.js', 'utf8');
@@ -48,6 +46,8 @@ function load(order: Row, role = 'owner', flag = '1') {
     orderPaidTotal: (o: Row) => (o.payments || []).reduce((sum: number, p: Row) => sum + p.amount, 0),
     orderPrimaryNextAction: () => ({ icon: '👷', title: 'Назначить монтаж', sub: 'Выберите исполнителей', onclick: "openInstallPlan('o1')" }),
     orderAddress: () => '1 Main St',
+    orderUserCanAccess: () => true,
+    requestAnimationFrame: () => undefined,
     orderUserCanManage: (user: Row) => ['owner', 'manager'].includes(user?.role),
     statusLabel: (key: string) => key,
     fmtMoney: (value: number) => `$${Number(value).toFixed(0)}`,
@@ -57,7 +57,7 @@ function load(order: Row, role = 'owner', flag = '1') {
     uid: () => 'm1',
     save: () => calls.push('save'), render: () => calls.push('render'), renderNow: () => calls.push('renderNow'), preservePositionForNextRender: () => undefined,
   });
-  const start = html.indexOf('function projectCabinetEnabled(');
+  const start = html.indexOf('function toggleOrderPhotoTour(');
   assert.ok(start > 0, 'cabinet module is composed into the legacy page');
   // The cabinet's functions are appended last, right before the boot anchor.
   vm.runInContext(html.slice(start, html.indexOf('// ---------- BOOT ----------', start)), context);
@@ -77,20 +77,21 @@ function order(): Row {
   };
 }
 
-test('the working card has no second set of rings on top — only a link to the overview (Owner, 2026-11-22)', () => {
+test('the working card stays open when the owner reveals the photo tour', () => {
   const o = order();
-  const { context } = load(o, 'owner', '');
-  assert.equal(context.projectCabinetEnabled({ role: 'owner' }), false, 'the full view replaces the card only by the owner\'s choice');
-  assert.equal(load(o, 'owner', '1').context.projectCabinetEnabled({ role: 'owner' }), true);
-  assert.ok(context.projectCabinetEntryBar(o, { role: 'manager' }).includes('Редактировать проект'), 'a manager gets the edit button');
+  const { context } = load(o, 'owner', '1');
+  const owner = { role: 'owner' };
+  assert.equal(context.renderProjectInlineTour(o, {}, owner, {}), '', 'a saved classic flag cannot open the old screen');
+  assert.ok(context.projectCabinetEntryBar(o, { role: 'manager' }).includes('Редактировать проект'));
   assert.equal(context.projectCabinetEntryBar(o, { role: 'installer' }), '');
-  const strip = context.projectCabinetEntryBar(o, { role: 'owner' });
+  const strip = context.projectCabinetEntryBar(o, owner);
   assert.ok(strip.includes('Редактировать проект'));
-  assert.ok(!strip.includes('этапов пройдено'), 'no rings above the working card');
-  assert.ok(!strip.includes('Фото объекта'), 'no tour above the working card');
-  assert.ok(strip.includes('projectCabinetToggle(true)'), 'one link opens the overview');
+  assert.ok(strip.includes('toggleOrderPhotoTour'));
+  context.toggleOrderPhotoTour(o.id);
+  assert.match(context.renderProjectInlineTour(o, {}, owner, {}), /data-order-photo-tour/);
+  assert.equal(context.renderProjectInlineTour(o, {}, {role:'installer'}, {}), '');
+  assert.doesNotMatch(legacy, /orderClassicMode|projectCabinetHtml\(/);
 });
-
 test('stages, services, windows and money come from the working CRM functions', () => {
   const { context } = load(order());
   const model = context.projectCabinetModel(order(), {}, { role: 'owner' }, { canSeeMoney: true });
@@ -111,20 +112,18 @@ test('an employee without money access gets no sums in the cabinet', () => {
   const model = context.projectCabinetModel(order(), {}, { role: 'owner' }, { canSeeMoney: false });
   assert.equal(model.revenue, 0);
   assert.equal(model.paid, 0);
-  const page = context.projectCabinetHtml(order(), { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: false, canManage: true });
+  context.toggleOrderPhotoTour('o1');
+  const page = context.renderProjectInlineTour(order(), { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: false, canManage: true });
   assert.ok(!page.includes('$'));
 });
 
 test('the page keeps the working next step and marks a window on a photo', () => {
   const o = order();
   const { context, calls } = load(o);
-  const page = context.projectCabinetHtml(o, { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: true, canManage: true });
-  assert.ok(page.includes("openInstallPlan('o1')"));
-  assert.ok(page.includes('stage3()'), 'the full view shows the card\'s stage buttons with their actions');
-  assert.ok(page.includes("projectCabinetOpenWorkspace('payment')") && !page.includes("projectCardOpenWorkspace('payment')"));
-  context.projectCabinetOpenWorkspace('payment');
-  assert.deepEqual(calls.slice(-2), ['renderNow', 'workspace:payment'], 'a card-only window opens on the working card');
-  assert.ok(page.includes('$400'));
+  context.toggleOrderPhotoTour(o.id);
+  const page = context.renderProjectInlineTour(o, { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: true, canManage: true });
+  assert.match(page, /data-order-photo-tour/);
+  assert.doesNotMatch(page, /openInstallPlan|stage3\(\)|projectCardOpenWorkspace|\$400/);
   context.projectCabinetPickWindow('r1|w1');
   context.projectCabinetPhotoTap({ clientX: 150, clientY: 50, currentTarget: { getBoundingClientRect: () => ({ left: 100, top: 0, width: 200, height: 100 }) } }, 'o1', 'p1');
   assert.deepEqual(JSON.parse(JSON.stringify(o.photos[0].marks)), [{ id: 'm1', roomId: 'r1', windowId: 'w1', x: 25, y: 50 }]);

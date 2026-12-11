@@ -10,11 +10,13 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { cn } from "@/lib/utils";
 import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
 import { LivingLogo, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
-import { crmNavActive, crmNavFor, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
+import { crmNavActive, crmNavFor, crmAgentFrame, crmClientFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
+import { clearProjectIntakeDrafts } from "@/features/crm-shell/project-intake-draft";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
+import { StaffIdentity } from "@/features/crm-shell/staff-identity";
 
 type Role = "owner" | "manager";
 
@@ -49,6 +51,10 @@ function LogoutButton({ className }: { className?: string }) {
     try {
       window.localStorage.removeItem("rolanpro_crm_view");
       window.localStorage.removeItem("rolanpro_crm");
+      for (const frame of document.querySelectorAll("iframe")) {
+        try { frame.contentWindow?.dispatchEvent(new Event("rolanpro-project-intake-signout")); } catch {}
+      }
+      clearProjectIntakeDrafts(window.localStorage);
     } catch {}
     window.location.assign("/login");
   };
@@ -107,7 +113,7 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
         !active && "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
       )}
     >
-      <Icon className="size-4 shrink-0" />
+      <span className="rp-crm-nav-icon" aria-hidden="true"><Icon className="size-4" strokeWidth={2.2} /></span>
       <span className="truncate">{item.title}</span>
     </Link>
   );
@@ -132,7 +138,7 @@ function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: strin
  * One frame for every screen of the new interface: the menu on the left on a
  * computer, a top bar with a bottom dock and a slide-out menu on a phone.
  */
-export function CrmShell({ role, userName, children }: { role: Role; userName: string; children: ReactNode }) {
+export function CrmShell({ role, userName, userPhoto, children }: { role: Role; userName: string; userPhoto?: string | null; children: ReactNode }) {
   const pathname = usePathname() ?? "/crm";
   const logoSeason = useLivingLogoSeason();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -155,7 +161,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
 
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
   // A project's card is the working CRM's own card, shown in the same frame as a section (Owner, 2026-12-08).
-  const section = sectionKey ? crmSectionSrc(sectionKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
+  const section = sectionKey ? crmSectionSrc(sectionKey, role) : (crmProjectFrame(pathname) ?? crmClientFrame(pathname) ?? crmAgentFrame(pathname));
   const currentItem = crmNavFor(role).flatMap(({ items }) => items).find(({ href }) => crmNavActive(pathname, href));
   const sectionTitle = section?.title ?? currentItem?.title;
 
@@ -178,10 +184,6 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           <NavGroups role={role} pathname={pathname} />
         </div>
         <div className="flex flex-col gap-2 border-t p-3">
-          <div className="px-2">
-            <div className="truncate text-sm font-semibold">{userName || "Сотрудник"}</div>
-            <div className="text-muted-foreground text-xs">{role === "owner" ? "Владелец" : "Менеджер"}</div>
-          </div>
           {/* Owner, 2026-12-07: «зачем „Прежний интерфейс“, „Проверить пуш“ — они не имеют отношения к CRM как к
               функционалу». The menu keeps only the person and «Выйти»; phone pushes are switched on under the bell. */}
           <LogoutButton />
@@ -189,7 +191,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       </aside>
 
       <header className="rp-crm-topbar sticky top-0 z-20 flex items-center border-b">
-        <div className="rp-crm-topbar-inner flex min-w-0 items-center gap-2 sm:gap-3">
+        <div className="rp-crm-topbar-inner flex min-w-0 items-center gap-1.5 sm:gap-3">
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
             <MenuIcon className="size-5" />
           </Button>
@@ -199,6 +201,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           <span className="text-muted-foreground hidden truncate text-xs font-semibold lg:block">{sectionTitle}</span>
           <CrmThemeToggle className="ml-auto shrink-0" />
           <UnreadBell className="shrink-0" />
+          <StaffIdentity name={userName} role={role} photo={userPhoto} />
         </div>
       </header>
 
@@ -208,7 +211,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <SheetTitle>
               <LivingLogo season={logoSeason} />
             </SheetTitle>
-            <SheetDescription>{userName ? `${userName} · ` : ""}{role === "owner" ? "Владелец" : "Менеджер"}</SheetDescription>
+            <SheetDescription>Разделы CRM</SheetDescription>
           </SheetHeader>
           <div className="flex-1 overflow-y-auto px-3 py-4">
             <NavGroups role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
@@ -241,7 +244,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
               aria-current={active ? "page" : undefined}
               className={cn("flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-primary" : "text-muted-foreground")}
             >
-              <Icon className="size-5" />
+              <span className="rp-crm-nav-icon" aria-hidden="true"><Icon className="size-[18px]" strokeWidth={2.2} /></span>
               {item.title}
             </Link>
           );

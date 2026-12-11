@@ -85,6 +85,10 @@ export const EMBED_FRAME_SCRIPT = `
             let path = '';
             try { path = String(window.parent.location.pathname || ''); } catch (error) { return; }
             const now = String(window.location.hash || '');
+            if (/^\\/crm\\/clients\\/[^/]+\\/?$/.test(path) && now === '#/section/clients') {
+              goSaved('/crm/clients');
+              return;
+            }
             const order = now.match(/^#\\/order\\/([^/]+)(\\/edit)?\\/?$/);
             if (order) {
               if (order[2]) return;
@@ -117,4 +121,11 @@ export const EMBED_FRAME_SCRIPT = `
       })();
     </script>`;
 
-export const EMBED_FRAME_HTML = `<style id="rolanpro-embed-frame">${EMBED_FRAME_CSS}</style>${EMBED_FRAME_SCRIPT}`;
+// Suppress the duplicate menu before the working document can first paint.
+export const EMBED_FRAME_HEAD = `<script>(() => {
+  try {
+    if (window.self !== window.top && /^\\/crm(\\/|$)/.test(window.parent.location.pathname)) {
+      document.documentElement.setAttribute('data-rp-embed', '1');
+    }
+  } catch (_) {}
+})();</script><style id="rolanpro-embed-frame">${EMBED_FRAME_CSS}</style>`;

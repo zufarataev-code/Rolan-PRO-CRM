@@ -158,6 +158,40 @@
   color: var(--card-foreground);
 }
 
+/* A project’s category colours the entire card, on an opaque surface above the backdrop. */
+.rp-crm .rp-kanban-project-card {
+  --rp-project-card-base: #fff;
+  --rp-project-card-weight: 29%;
+  --muted-foreground: #334b50;
+  --primary: #0d5047;
+  background-color: var(--card);
+  background-color: color-mix(in srgb, var(--rp-project-tone, var(--rp-project-card-base)) var(--rp-project-card-weight), var(--rp-project-card-base));
+  border-color: color-mix(in srgb, var(--rp-project-tone, var(--border)) 55%, var(--rp-project-card-base));
+  color: var(--card-foreground);
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-project-card {
+  --rp-project-card-base: #18231f;
+  --rp-project-card-weight: 42%;
+  --muted-foreground: var(--lg-muted);
+  --primary: var(--lg-accent);
+}
+.rp-crm .rp-kanban-project-card:hover {
+  border-color: var(--rp-project-tone, var(--ring));
+}
+.rp-crm .rp-kanban-project-card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.rp-crm .rp-kanban-project-tag {
+  color: color-mix(in srgb, var(--rp-project-tag, var(--rp-project-tone, #475569)) 66%, #17231e);
+  border-color: color-mix(in srgb, var(--rp-project-tag, var(--rp-project-tone, #475569)) 50%, #fff);
+  background-color: #fff;
+}
+
+.rp-crm .rp-kanban-project-dot {
+  background-color: var(--rp-project-tone, #475569);
+}
+
 .rp-crm [data-crm-unread] [aria-current="page"] {
   border-color: var(--ring);
   box-shadow: 0 0 0 1px rgb(145 233 200 / .18);
@@ -254,4 +288,116 @@
     scroll-behavior: auto !important;
     transition: none !important;
   }
+}
+
+/* A sharp, opaque layer for controls; keep the existing panoramic photo behind content. */
+.rp-crm {
+  --crm-control-surface: #f0f8f6;
+  --crm-control-text: #173b34;
+  --crm-icon-bg: #d9f0e8;
+  --crm-icon-fg: #075b44;
+  --crm-action-size: 2rem;
+  --crm-avatar-green: #17624e;
+  --crm-blue-bg: #deefff;
+  --crm-blue-fg: #075083;
+  --crm-amber-bg: #ffedc3;
+  --crm-amber-fg: #714307;
+  --crm-violet-bg: #eee4ff;
+  --crm-violet-fg: #53318b;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm {
+  --crm-control-surface: #173a30;
+  --crm-control-text: #ecfaf4;
+  --crm-icon-bg: #235746;
+  --crm-icon-fg: #baf5d8;
+  --crm-blue-bg: #184b69;
+  --crm-blue-fg: #bfe9ff;
+  --crm-amber-bg: #614114;
+  --crm-amber-fg: #ffe6a7;
+  --crm-violet-bg: #49376d;
+  --crm-violet-fg: #eedcff;
+  --crm-active-lime: #b9f568;
+  --crm-avatar-green: #21795b;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-nav-link[aria-current="page"] {
+  color: var(--crm-active-lime);
+  background: #173a30;
+  border-color: #497a61;
+}
+.rp-crm .rp-crm-topbar,
+.rp-crm [data-slot="sheet-content"] {
+  color: var(--crm-control-text);
+  background: var(--crm-control-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.rp-crm :is(.rp-crm-nav-icon, [data-crm-header-action]) {
+  width: var(--crm-action-size);
+  height: var(--crm-action-size);
+  background: var(--crm-icon-bg);
+  color: var(--crm-icon-fg);
+  border-radius: .4rem;
+  flex: none;
+}
+.rp-crm .rp-crm-nav-icon {
+  display: inline-grid;
+  place-items: center;
+}
+.rp-crm :is([href="/crm/leads"], [href="/mail"], [href="/crm/calendar"], [href="/crm/clients"], [href="/crm/section/coldcalls"], [data-crm-header-action="messages"]) {
+  --crm-icon-bg: var(--crm-blue-bg);
+  --crm-icon-fg: var(--crm-blue-fg);
+}
+.rp-crm :is([href="/legacy-crm/control-center"], [href="/crm/tasks"], [href="/crm/section/payroll"], [href="/crm/section/paymentsdue"], [href="/crm/section/accounting"], [data-crm-header-action="notices"]) {
+  --crm-icon-bg: var(--crm-amber-bg);
+  --crm-icon-fg: var(--crm-amber-fg);
+}
+.rp-crm :is([href="/crm/projects"], [href="/crm/section/proposals"], [href="/crm/section/quickEntry"], [href="/crm/section/reports"]) {
+  --crm-icon-bg: var(--crm-violet-bg);
+  --crm-icon-fg: var(--crm-violet-fg);
+}
+.rp-crm [data-crm-header-action][aria-current="page"] { border-color: var(--crm-icon-fg); }
+.rp-crm .rp-crm-staff {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: .45rem;
+}
+.rp-crm .rp-crm-staff-portrait {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  color: #fff;
+  background: var(--crm-avatar-green);
+  font-weight: 800;
+}
+.rp-crm .rp-crm-staff-portrait img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border: 0;
+  border-radius: 0;
+}
+.rp-crm .rp-crm-staff-label { display: grid; min-width: 0; max-width: 10rem; line-height: 1.15; }
+.rp-crm .rp-crm-staff-label :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-crm .rp-crm-staff-label b { font-size: .78rem; }
+.rp-crm .rp-crm-staff-label small { font-size: .67rem; }
+@media (max-width: 639px) {
+  .rp-crm .rp-crm-staff-label { max-width: min(20vw, 5.5rem); }
+  .rp-crm .rp-crm-staff-label small { display: none; }
+}
+@media (max-width: 360px) {
+  .rp-crm .rp-crm-topbar .rp-living-logo { max-width: 2.5rem; }
+  .rp-crm .rp-crm-staff-label { min-width: 1.5rem; }
 }
