@@ -24,6 +24,7 @@ VERSIONS_FILE="$HOME_DIR/.rolanpro-crm-release-versions"
 SWITCH_REQUEST_FILE="$HOME_DIR/.rolanpro-crm-switch-request"
 SWITCH_RESULT_FILE="$HOME_DIR/.rolanpro-crm-switch-result"
 HOLD_FILE="$HOME_DIR/.rolanpro-crm-hold"
+APPLIED_DIR="${ROLANPRO_APPLIED_MIGRATIONS_DIR:-$HOME_DIR/.rolanpro-crm-applied-migrations}"
 WAIT_SECONDS="${ROLANPRO_ROLLBACK_WAIT_SECONDS:-1500}"
 
 say() { printf '%s\n' "$*"; }
@@ -55,23 +56,45 @@ kept_releases() {
   done
 }
 
-# The release that was active before the current one and is still kept.
-# The commit production already went back from (on hold) is skipped, so a
-# second rollback goes one more release back instead of forward again.
+# The release deployed before the current one that is still kept and that
+# production never went back from. Only releases deployed earlier than the
+# current one count, so repeated rollbacks keep going back, never forward to
+# a release that was already rolled back. With no history for the current
+# release, the newest other kept release.
 previous_release() {
-  local current="$1" held="" sha
+  local current="$1" held="" sha candidates
   [ -s "$HOLD_FILE" ] && held="$(tr -d '[:space:]' <"$HOLD_FILE")"
-  if [ -s "$HISTORY_FILE" ]; then
-    for sha in $(tac "$HISTORY_FILE" | cut -f2 | awk '!seen[$0]++'); do
-      [ "$sha" = "$current" ] || [ "$sha" = "$held" ] && continue
+  if [ -s "$HISTORY_FILE" ] && candidates="$(earlier_releases "$current")"; then
+    for sha in $candidates; do
+      [ "$sha" = "$held" ] && continue
       is_kept "$sha" && { printf '%s\n' "$sha"; return 0; }
     done
+    return 0
   fi
   for sha in $(kept_releases); do
     [ "$sha" = "$current" ] || [ "$sha" = "$held" ] && continue
     printf '%s\n' "$sha"
     return 0
   done
+}
+
+# Releases whose last deploy came before the current release's last deploy,
+# newest first, without those production rolled back from after that deploy.
+# Fails when the history never shows the current release deployed.
+earlier_releases() {
+  awk -F'\t' -v c="$1" '
+    $3 == "deploy" { last[$2] = NR; order[NR] = $2; cur = $2; next }
+    $3 == "rollback" { if (cur != "" && cur != $2) bad[cur] = NR; cur = $2 }
+    END {
+      if (!(c in last)) exit 1
+      for (i = last[c] - 1; i >= 1; i--) {
+        if (!(i in order)) continue
+        s = order[i]
+        if (s == c || last[s] != i) continue
+        if ((s in bad) && bad[s] > i) continue
+        print s
+      }
+    }' "$HISTORY_FILE"
 }
 
 # A release number, a full commit or a commit prefix (7+) -> a kept release.
@@ -113,19 +136,22 @@ list_releases() {
   say "* = serving now"
 }
 
-# Database changes the target release has not seen. Adding tables, columns
-# with a default, or indexes is safe for an older release: it simply does not
-# use them. Dropping or renaming something, making a column required, adding
-# a required column without a default, or changing a column type can break an
-# older release (renaming an index or a constraint is harmless). Prints one
-# line per risky statement and returns 1 if any.
+# Database changes the target release has not seen: the migrations of the
+# release serving now and every migration the watcher ever ran (APPLIED_DIR,
+# <name>.sql), so an earlier forced rollback or a deploy that failed after its
+# migrations is not missed. Adding tables, columns with a default, or indexes
+# is safe for an older release: it simply does not use them. Dropping or
+# renaming something, making a column required, adding a required column
+# without a default, or changing a column type can break an older release
+# (renaming an index or a constraint is harmless). Prints one line per risky
+# statement and returns 1 if any.
 check_migrations() {
-  local from_dir="$1" to_dir="$2" name risky=0 found
-  [ -d "$from_dir/prisma/migrations" ] || return 0
-  for name in $(ls -1 "$from_dir/prisma/migrations"); do
-    [ -f "$from_dir/prisma/migrations/$name/migration.sql" ] || continue
+  local from_dir="$1" to_dir="$2" name sql risky=0 found
+  for name in $(migrations_seen "$from_dir"); do
     [ -d "$to_dir/prisma/migrations/$name" ] && continue
-    found="$(risky_statements "$from_dir/prisma/migrations/$name/migration.sql")"
+    sql="$from_dir/prisma/migrations/$name/migration.sql"
+    [ -f "$sql" ] || sql="$APPLIED_DIR/$name.sql"
+    found="$(risky_statements "$sql")"
     if [ -n "$found" ]; then
       risky=1
       printf '%s\n' "$found" | sed "s|^|  $name: |"
@@ -134,6 +160,19 @@ check_migrations() {
     fi
   done
   return "$risky"
+}
+
+# Names of the migrations the database may have run, sorted.
+migrations_seen() {
+  local sql
+  {
+    for sql in "$1"/prisma/migrations/*/migration.sql; do
+      [ -f "$sql" ] && basename "$(dirname "$sql")"
+    done
+    for sql in "$APPLIED_DIR"/*.sql; do
+      [ -f "$sql" ] && basename "$sql" .sql
+    done
+  } | sort -u
 }
 
 risky_statements() {
@@ -151,7 +190,13 @@ risky_statements() {
 }
 
 main() {
-  local wanted="" force=0 arg current target current_dir target_dir waited result
+  local wanted="" force=0 arg current target current_dir target_dir waited result request
+  if [ "${1:-}" = "--check-migrations" ]; then
+    # Used by the watcher just before it switches: <serving dir> <target dir>.
+    [ "$#" -eq 3 ] || fail "--check-migrations needs the serving and the target release directories"
+    check_migrations "$2" "$3"
+    exit "$?"
+  fi
   for arg in "$@"; do
     case "$arg" in
       --list|list) list_releases; exit 0 ;;
@@ -166,7 +211,7 @@ main() {
 
   if [ -z "$wanted" ]; then
     target="$(previous_release "$current")"
-    [ -n "$target" ] || fail "no earlier release is kept on the server yet"
+    [ -n "$target" ] || fail "no earlier release is kept on the server to go back to"
   else
     target="$(resolve_target "$wanted")" || exit 1
   fi
@@ -189,7 +234,9 @@ main() {
   fi
 
   rm -f "$SWITCH_RESULT_FILE"
-  printf '%s\n' "$target" >"${SWITCH_REQUEST_FILE}.tmp" && mv "${SWITCH_REQUEST_FILE}.tmp" "$SWITCH_REQUEST_FILE" \
+  request="$target"
+  [ "$force" -eq 1 ] && request="$target force"
+  printf '%s\n' "$request" >"${SWITCH_REQUEST_FILE}.tmp" && mv "${SWITCH_REQUEST_FILE}.tmp" "$SWITCH_REQUEST_FILE" \
     || fail "could not write the request for the watcher"
   say "Asked the watcher to switch. Waiting for it..."
 
@@ -202,6 +249,9 @@ main() {
           say "ROLLBACK DONE: $(label "$target") is serving. The newer commit stays on hold until the next merge to main."
           exit 0
           ;;
+        "failed $target risky-migrations")
+          fail "a database change arrived after the check above (a deploy ran in between). The release that was serving keeps serving. Run the rollback again to see the change."
+          ;;
         *) fail "the watcher answered: $result. The release that was serving keeps serving." ;;
       esac
     fi
@@ -212,7 +262,7 @@ main() {
     fi
   done
   # Withdraw the request, so the switch does not happen later by surprise.
-  if [ "$(tr -d '[:space:]' <"$SWITCH_REQUEST_FILE" 2>/dev/null)" = "$target" ]; then
+  if [ "$(head -n 1 "$SWITCH_REQUEST_FILE" 2>/dev/null)" = "$request" ]; then
     rm -f "$SWITCH_REQUEST_FILE"
     fail "the watcher did not answer in $WAIT_SECONDS s; the request was withdrawn and nothing changed. Try again later."
   fi

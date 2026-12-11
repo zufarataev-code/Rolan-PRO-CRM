@@ -54,6 +54,7 @@ HISTORY_FILE="$work/history"
 SWITCH_REQUEST_FILE="$work/request"
 SWITCH_RESULT_FILE="$work/result"
 HOLD_FILE="$work/hold"
+APPLIED_MIGRATIONS_DIR="$work/applied"
 SWITCH_DRAIN_SECONDS=0
 APP_DIR="$work/app"; mkdir -p "$APP_DIR"
 git -C "$APP_DIR" init -q
@@ -140,7 +141,7 @@ echo "RESULT $(cat "$SWITCH_RESULT_FILE")"
   assert.doesNotMatch(out, /START/);
   assert.equal(out.match(/RC=1/g)?.length, 2);
   assert.match(out, /ACTIVE_IS_HEAD yes HOLD no/);
-  assert.match(out, /RESULT failed rm-rf\/ not-kept/);
+  assert.match(out, /RESULT failed rm not-kept/);
 });
 
 test("a kept release that fails its health check leaves the current one serving", () => {
@@ -156,6 +157,44 @@ echo "RESULT $(cat "$SWITCH_RESULT_FILE") HOLD $([ -e "$HOLD_FILE" ] && echo yes
   assert.match(out, /RC=1/);
   assert.match(out, /ACTIVE_IS_HEAD yes port=3001 running_kept=yes/);
   assert.match(out, new RegExp(`RESULT failed ${SHA.a} unhealthy HOLD no`));
+});
+
+test("the watcher checks database changes again before it switches, unless the rollback was forced", () => {
+  const out = watcher(`
+kept ${SHA.a}; kept "$HEAD_SHA"
+mkdir -p "$RELEASES_DIR/$HEAD_SHA/prisma/migrations/20261212000000_drop"
+printf 'ALTER TABLE "Lead" DROP COLUMN "legacy";\\n' >"$RELEASES_DIR/$HEAD_SHA/prisma/migrations/20261212000000_drop/migration.sql"
+active_sha="$HEAD_SHA"; active_dir="$RELEASES_DIR/$HEAD_SHA"
+start_next() { echo "START $1"; sleep 60 & child_pid=$!; return 0; }
+printf '%s\\n' ${SHA.a} >"$SWITCH_REQUEST_FILE"
+handle_switch_request; echo "RC=$?"
+echo "RESULT1 $(cat "$SWITCH_RESULT_FILE") ACTIVE_IS_HEAD $([ "$active_sha" = "$HEAD_SHA" ] && echo yes) HOLD $([ -e "$HOLD_FILE" ] && echo yes || echo no)"
+printf '%s force\\n' ${SHA.a} >"$SWITCH_REQUEST_FILE"
+handle_switch_request; echo "RC=$?"
+echo "RESULT2 $(cat "$SWITCH_RESULT_FILE") ACTIVE $active_sha"
+`);
+  assert.match(out, /20261212000000_drop: ALTER TABLE "Lead" DROP COLUMN "legacy"/);
+  assert.match(out, new RegExp(`RESULT1 failed ${SHA.a} risky-migrations ACTIVE_IS_HEAD yes HOLD no`));
+  assert.match(out, /Rollback requested \(forced\)/);
+  assert.match(out, new RegExp(`RESULT2 ok ${SHA.a} ACTIVE ${SHA.a}`));
+  assert.equal(out.match(/START /g)?.length, 1);
+});
+
+test("the watcher records each migration before it runs, once", () => {
+  const out = watcher(`
+dir="$work/build"
+mkdir -p "$dir/prisma/migrations/20261201000000_a" "$dir/prisma/migrations/20261202000000_b"
+echo 'CREATE TABLE "A" ("id" TEXT);' >"$dir/prisma/migrations/20261201000000_a/migration.sql"
+echo 'CREATE TABLE "B" ("id" TEXT);' >"$dir/prisma/migrations/20261202000000_b/migration.sql"
+record_applied_migrations "$dir"; echo "RC=$?"
+echo 'changed later' >"$dir/prisma/migrations/20261201000000_a/migration.sql"
+record_applied_migrations "$dir"
+ls "$APPLIED_MIGRATIONS_DIR" | tr '\\n' ' '; echo
+echo "A=$(cat "$APPLIED_MIGRATIONS_DIR/20261201000000_a.sql")"
+`);
+  assert.match(out, /RC=0/);
+  assert.match(out, /^20261201000000_a\.sql 20261202000000_b\.sql $/m);
+  assert.match(out, /A=CREATE TABLE "A"/);
 });
 
 // rollback.sh with its files in a temp home.
@@ -184,7 +223,7 @@ rm -rf "$home"
 const FAKE_WATCHER = `
 ( for i in $(seq 1 40); do
     if [ -s "$home/.rolanpro-crm-switch-request" ]; then
-      t=$(cat "$home/.rolanpro-crm-switch-request"); rm -f "$home/.rolanpro-crm-switch-request"
+      t=$(cut -d" " -f1 "$home/.rolanpro-crm-switch-request"); rm -f "$home/.rolanpro-crm-switch-request"
       printf 'ok %s\\n' "$t" >"$home/.rolanpro-crm-switch-result"; break
     fi; sleep 0.2; done ) &
 `;
@@ -212,6 +251,63 @@ ${FAKE_WATCHER}`,
   );
   assert.match(out, /Going back to: no number \(aaaaaaa\)/);
   assert.match(out, /EXIT=0/);
+});
+
+test("rollback never goes forward: after two rollbacks there is no earlier release", () => {
+  const out = rollback(
+    `kept ${SHA.a}; kept ${SHA.b}; kept ${SHA.c}; event 1 ${SHA.a}; event 2 ${SHA.b}; event 3 ${SHA.c}
+printf '2026-12-11T00:00:04Z\\t%s\\trollback\\n2026-12-11T00:00:05Z\\t%s\\trollback\\n' ${SHA.b} ${SHA.a} >>"$home/.rolanpro-crm-release-history"
+active ${SHA.a}; printf '%s\\n' ${SHA.c} >"$home/.rolanpro-crm-hold"`,
+    "",
+  );
+  assert.match(out, /no earlier release is kept[\s\S]*EXIT=1/);
+  assert.match(out, /REQUEST=$/m);
+});
+
+test("rollback skips a release production already went back from", () => {
+  const out = rollback(
+    `kept ${SHA.a}; kept ${SHA.b}; kept ${SHA.d}; event 1 ${SHA.a}; event 2 ${SHA.b}
+printf '2026-12-11T00:00:03Z\\t%s\\trollback\\n' ${SHA.a} >>"$home/.rolanpro-crm-release-history"
+event 4 ${SHA.d}; active ${SHA.d}
+${FAKE_WATCHER}`,
+    "",
+  );
+  assert.match(out, /Going back to: no number \(aaaaaaa\)/);
+  assert.match(out, /EXIT=0/);
+});
+
+test("rollback checks every migration the database has seen, not only the serving release's", () => {
+  // c dropped a column, production was forced back to b; going to a must still stop.
+  const setup = `kept ${SHA.a}; kept ${SHA.b}; active ${SHA.b}
+mkdir -p "$home/.rolanpro-crm-applied-migrations"
+printf 'ALTER TABLE "Lead" DROP COLUMN "legacy";\\n' >"$home/.rolanpro-crm-applied-migrations/20261212000000_drop.sql"
+printf 'CREATE INDEX "i" ON "Lead"("x");\\n' >"$home/.rolanpro-crm-applied-migrations/20261212000001_index.sql"`;
+  const refused = rollback(setup, "aaaaaaa");
+  assert.match(refused, /20261212000000_drop: ALTER TABLE "Lead" DROP COLUMN "legacy"/);
+  assert.match(refused, /20261212000001_index: safe for the older release/);
+  assert.match(refused, /can break the older release[\s\S]*EXIT=1/);
+
+  const forced = rollback(`${setup}
+( for i in $(seq 1 40); do
+    if [ -s "$home/.rolanpro-crm-switch-request" ]; then
+      cp "$home/.rolanpro-crm-switch-request" "$home/seen"; rm -f "$home/.rolanpro-crm-switch-request"
+      printf 'ok %s\\n' ${SHA.a} >"$home/.rolanpro-crm-switch-result"; break
+    fi; sleep 0.2; done ) &`, "aaaaaaa --force; echo \"SEEN=$(cat \"$home/seen\")\"");
+  assert.match(forced, /ROLLBACK DONE/);
+  assert.match(forced, new RegExp(`SEEN=${SHA.a} force`));
+});
+
+test("rollback reports when a deploy brought a risky change after its check", () => {
+  const out = rollback(
+    `kept ${SHA.a}; kept ${SHA.b}; active ${SHA.b}
+( for i in $(seq 1 40); do
+    if [ -s "$home/.rolanpro-crm-switch-request" ]; then
+      rm -f "$home/.rolanpro-crm-switch-request"
+      printf 'failed %s risky-migrations\\n' ${SHA.a} >"$home/.rolanpro-crm-switch-result"; break
+    fi; sleep 0.2; done ) &`,
+    "aaaaaaa",
+  );
+  assert.match(out, /a database change arrived after the check above[\s\S]*EXIT=1/);
 });
 
 test("rollback finds a release by its number or by a commit prefix, and refuses unknown ones", () => {
@@ -336,6 +432,7 @@ HISTORY_FILE="$work/history"
 SWITCH_REQUEST_FILE="$work/request"
 SWITCH_RESULT_FILE="$work/result"
 HOLD_FILE="$work/hold"
+APPLIED_MIGRATIONS_DIR="$work/applied"
 SWITCH_DRAIN_SECONDS=1
 APP_DIR="$work/app"; mkdir -p "$APP_DIR"
 git -C "$APP_DIR" init -q

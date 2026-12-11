@@ -29,11 +29,15 @@ SWITCH_DRAIN_SECONDS=10
 # wanted commit into SWITCH_REQUEST_FILE; the watcher switches and writes the
 # outcome into SWITCH_RESULT_FILE. While HOLD_FILE names the commit production
 # went back from, that commit is not deployed again; the next merged commit is.
+# Every migration is copied into APPLIED_MIGRATIONS_DIR just before it runs, so
+# a rollback is checked against what the database has seen, not only against
+# the release serving now.
 KEEP_RELEASES="${ROLANPRO_KEEP_RELEASES:-3}"
 HISTORY_FILE="/home/runcloud/.rolanpro-crm-release-history"
 SWITCH_REQUEST_FILE="/home/runcloud/.rolanpro-crm-switch-request"
 SWITCH_RESULT_FILE="/home/runcloud/.rolanpro-crm-switch-result"
 HOLD_FILE="/home/runcloud/.rolanpro-crm-hold"
+APPLIED_MIGRATIONS_DIR="/home/runcloud/.rolanpro-crm-applied-migrations"
 HEALTH_FAILURES_BEFORE_RESTART=3
 # Runtime heap cap: when the CRM leaks or a huge payload arrives, Node dies and
 # this watcher restarts it, instead of the kernel OOM-killer picking a victim
@@ -508,6 +512,21 @@ backup_database() {
   return 0
 }
 
+# Copies each migration of a release (once) into APPLIED_MIGRATIONS_DIR as
+# <name>.sql: the database's own record, as far as rollbacks are concerned.
+record_applied_migrations() {
+  local dir="$1" sql name
+  mkdir -p "$APPLIED_MIGRATIONS_DIR" || return 1
+  for sql in "$dir"/prisma/migrations/*/migration.sql; do
+    [ -f "$sql" ] || continue
+    name="$(basename "$(dirname "$sql")")"
+    [ -f "$APPLIED_MIGRATIONS_DIR/$name.sql" ] && continue
+    cp "$sql" "$APPLIED_MIGRATIONS_DIR/.$name.tmp" &&
+      mv "$APPLIED_MIGRATIONS_DIR/.$name.tmp" "$APPLIED_MIGRATIONS_DIR/$name.sql" || return 1
+  done
+  return 0
+}
+
 build_release() {
   local sha="$1"
   local release_dir="$RELEASES_DIR/$sha"
@@ -568,6 +587,13 @@ build_release() {
   # The deploy workflow also takes one before the release starts building.
   if ! backup_database "$sha"; then
     log "Database backup failed for $sha; migrations not applied"
+    return 1
+  fi
+
+  # Recorded before the run, so a migration that applies and then fails is
+  # still known to deploy/rollback.sh.
+  if ! record_applied_migrations "$temporary_dir"; then
+    log "Could not record migrations for rollback checks; migrations not applied for $sha"
     return 1
   fi
 
@@ -729,21 +755,36 @@ is_full_sha() {
 # build and without migrations. The commit production went back from is held,
 # so the watcher does not deploy it again on the next tick.
 handle_switch_request() {
-  local target dir head
+  local request target force dir head checked
   [ -s "$SWITCH_REQUEST_FILE" ] || return 0
-  target="$(tr -d '[:space:]' <"$SWITCH_REQUEST_FILE" 2>/dev/null)"
+  request="$(head -n 1 "$SWITCH_REQUEST_FILE" 2>/dev/null)"
   rm -f "$SWITCH_REQUEST_FILE"
+  target="${request%% *}"
+  force=""
+  [ "$request" = "$target force" ] && force="force"
   dir="$RELEASES_DIR/$target"
 
   if ! is_full_sha "$target" || [ ! -f "$dir/.next/BUILD_ID" ]; then
+    target="$(printf '%s' "$target" | tr -cd '0-9a-zA-Z./-' | cut -c1-40)"
     log "Rollback request ignored: release ${target:-?} is not kept on the server"
     write_switch_result "failed ${target:-?} not-kept"
     return 1
   fi
 
+  # Checked again here: a deploy may have run between deploy/rollback.sh's
+  # check and this switch.
+  if [ -z "$force" ] && [ "$target" != "$active_sha" ]; then
+    if ! checked="$(rollback_migrations_check "$dir")"; then
+      printf '%s\n' "$checked" | while IFS= read -r line; do log "$line"; done
+      log "Rollback to $target refused: database changes it may not read; $active_sha keeps serving"
+      write_switch_result "failed $target risky-migrations"
+      return 1
+    fi
+  fi
+
   head="$(cd "$APP_DIR" && git rev-parse HEAD 2>/dev/null || true)"
   if [ "$target" != "$active_sha" ]; then
-    log "Rollback requested: switching from $active_sha to kept release $target"
+    log "Rollback requested${force:+ (forced)}: switching from $active_sha to kept release $target"
     if ! serve_release "$target" "$dir" rollback; then
       log "Rollback to $target failed its health check; $active_sha keeps serving"
       write_switch_result "failed $target unhealthy"
@@ -759,6 +800,13 @@ handle_switch_request() {
   fi
   write_switch_result "ok $target"
   return 0
+}
+
+# deploy/rollback.sh's migration check, against the serving release and every
+# migration the database has seen.
+rollback_migrations_check() {
+  ROLANPRO_RELEASES_DIR="$RELEASES_DIR" ROLANPRO_APPLIED_MIGRATIONS_DIR="$APPLIED_MIGRATIONS_DIR" \
+    bash "$(dirname "$SELF_PATH")/rollback.sh" --check-migrations "$active_dir" "$1" 2>&1
 }
 
 # True while the commit is the one production was rolled back from. A newer
