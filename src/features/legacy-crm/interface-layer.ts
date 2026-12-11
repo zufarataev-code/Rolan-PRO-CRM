@@ -1,3 +1,5 @@
+import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-address";
+
 /**
  * The owner's «Кабинет проекта» example (2026-11-17) as ONE interface layer for
  * every tab of the CRM: a light green-tinted ground, white rounded cards with a
@@ -18,6 +20,7 @@
  */
 import { BEFORE_PAINT_SCRIPT } from "./before-paint";
 import { LIVING_GLASS_HTML } from "./living-glass";
+import { LEGACY_THEME_CONTROLS_HTML } from "./theme-controls";
 
 const ON = 'html:not([data-rp-style="classic"])';
 const SHELL = `${ON} body .app-shell`;
@@ -221,7 +224,9 @@ ${ON} body .mobile-fab { border-radius: 14px !important; background: var(--rp-gr
 export const INTERFACE_LAYER_SCRIPT = `
     <script>
       (() => {
-        const KEY = 'rp_style';
+        // Do not silently carry the retired visual mode over to this redesign.
+        // A fresh, explicit fallback choice is still honored on this device.
+        const KEY = 'rp_style_panorama_v1';
         let current = '';
         try { current = localStorage.getItem(KEY) === 'classic' ? 'classic' : ''; } catch (error) { current = ''; }
         const apply = () => {
@@ -280,4 +285,71 @@ ${BEFORE_PAINT_SCRIPT}
     </script>
 `;
 
-export const INTERFACE_LAYER_HTML = `${FONTS}<style id="rolanpro-interface-layer">${INTERFACE_LAYER_CSS}</style>${LIVING_GLASS_HTML}${INTERFACE_LAYER_SCRIPT}`;
+const DIRECT_WORKSPACE_HTML = `<style id="rolanpro-direct-workspace">
+html:not([data-rp-style="classic"]) body .app-shell {
+  --rp-single-surface: #0c362f;
+  --rp-single-chrome: #0b2825;
+  --rp-single-text: #f2fff8;
+  --rp-single-line: #3a7b68;
+  background: transparent;
+}
+html[data-rp-crm-theme="light"]:not([data-rp-style="classic"]) body .app-shell {
+  --rp-single-surface: #f2fbf5;
+  --rp-single-chrome: #dcefe3;
+  --rp-single-text: #103a29;
+  --rp-single-line: #6ba591;
+}
+html:not([data-rp-style="classic"]) body:has(#app > .app-shell) {
+  --rp-workspace-canvas: linear-gradient(125deg, rgba(8, 39, 35, .66), rgba(8,39,35,.28)),
+    url('/brand/crm-panoramic-reference.webp') center center / cover no-repeat;
+  background: var(--rp-workspace-canvas) !important;
+  background-attachment: fixed !important;
+}
+html[data-rp-crm-theme="light"]:not([data-rp-style="classic"]) body:has(#app > .app-shell) {
+  --rp-workspace-canvas: linear-gradient(125deg, rgba(229, 245, 232, .44), rgba(244,255,249,.14)),
+    url('/brand/crm-panoramic-reference.webp') center center / cover no-repeat;
+}
+html:not([data-rp-style="classic"]) .app-shell .app-topbar {
+  background: var(--rp-single-chrome);
+  color: var(--rp-single-text);
+  border-bottom: 1px solid var(--rp-single-line);
+  border-radius: 0;
+}
+html:not([data-rp-style="classic"]) .app-shell .app-content :is(.card,.order-clean-shell) {
+  border-radius: 0 !important;
+  --rp-card-shadow: 0 8px 24px rgb(1 34 20 / .22);
+}
+html:not([data-rp-style="classic"]) .app-shell :is(.topbar-icon-btn,.nav-icon) { isolation: isolate; }
+html:not([data-rp-style="classic"]) .app-shell .topbar-icon-btn[aria-label^="Входящие сообщения"],
+html:not([data-rp-style="classic"]) .app-shell .topbar-icon-btn[onclick*="markAllRead"] {
+  color: #664613;
+  border-color: #d8b260;
+  background: #fff1c7;
+}
+html:not([data-rp-style="classic"]) .app-shell .topbar-icon-btn[aria-label^="Входящие сообщения"] {
+  color: #09496b;
+  border-color: #8bbecb;
+  background: #def6ff;
+}
+html:not([data-rp-style="classic"]) .app-shell :is(.nav-item,.topbar-icon-btn) {
+  transition: background-color .14s ease, color .14s ease;
+}
+@media(prefers-reduced-motion: reduce) {
+  html:not([data-rp-style="classic"]) .app-shell :is(.nav-item,.topbar-icon-btn) { transition: none; }
+}
+html:not([data-rp-style="classic"]) .app-shell .sidebar-user { display: none; }
+html:not([data-rp-style="classic"]) .app-shell [data-rolanpro-crm-next],
+html:not([data-rp-style="classic"]) .app-shell .topbar-actions button[onclick="logout()"] { display: none; }
+html:not([data-rp-style="classic"]) .app-shell .topbar-user-pill {
+  display: inline-flex; align-items: center; gap: .45rem; min-width: 0;
+  border-radius: 2px; color: var(--rp-single-text); border-color: var(--rp-single-line);
+}
+html:not([data-rp-style="classic"]) .app-shell .topbar-user-pill img { display: block; width: 24px; height: 24px; object-fit: cover; border-radius: 2px; }
+html:not([data-rp-style="classic"]) .app-shell :is(a,button):focus-visible { outline: 2px solid #33b981; outline-offset: 3px; }
+@media(max-width: 700px) {
+  html:not([data-rp-style="classic"]) body:has(#app > .app-shell) { background-attachment: scroll !important; }
+  html:not([data-rp-style="classic"]) .app-shell .topbar-user-pill { max-width: 120px; }
+}
+</style>`;
+
+export const INTERFACE_LAYER_HTML = `${FONTS}<style id="rolanpro-interface-layer">${INTERFACE_LAYER_CSS}</style>${LIVING_GLASS_HTML}${INTERFACE_LAYER_SCRIPT}${LEGACY_THEME_CONTROLS_HTML}${directCrmWorkspaceEnabled() ? DIRECT_WORKSPACE_HTML : ""}`;

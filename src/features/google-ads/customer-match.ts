@@ -1,3 +1,4 @@
+import { advertisingPhone } from "@/features/integrations/website-service-sms";
 import { Prisma } from "@prisma/client";
 
 import { GOOGLE_ADS_DEFAULT_SETTING_KEY } from "./conversion-events";
@@ -134,8 +135,9 @@ export async function setCustomerMatchMembershipDesiredState(
   }
 
   const subject = await loadSubjectAndConsent(tx, subjectType, subjectId);
-  const currentIdentifiers = buildHashedUserIdentifiers(subject.email, subject.phone);
-  const currentVersion = identifierVersion(subject.email, subject.phone);
+  const phone = desiredState === "ACTIVE" ? await advertisingPhone(tx, subject.phone) : subject.phone;
+  const currentIdentifiers = buildHashedUserIdentifiers(subject.email, phone);
+  const currentVersion = identifierVersion(subject.email, phone);
 
   const membership = await tx.customerMatchMembership.upsert({
     where: {

@@ -438,7 +438,6 @@
 .sidebarCompact .folderActive :is(span, strong),
 .sidebarCompact :is(.labelsTitle, .labelItem, .accountMeta) { display: none; }
 .sidebarCompact :is(.composeButton, .folder, .folderActive) { display: flex; justify-content: center; padding-inline: 0; }
-.sidebarCompact .folder:last-child { display: none; }
 
 .spinning { animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -451,8 +450,7 @@
   .composeButton span,
   .folder :is(span, strong),
   .folderActive :is(span, strong),
-  .labelsTitle, .labelItem, .accountMeta,
-  .folder:last-child { display: none; }
+  .labelsTitle, .labelItem, .accountMeta { display: none; }
   .composeButton, .folder, .folderActive { display: flex; justify-content: center; padding-inline: 0; }
   .categories { gap: .25rem; }
   .category, .categoryActive { gap: .375rem; padding-inline: .4375rem; }
@@ -475,7 +473,6 @@
   .sidebar { grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6fr); gap: .2rem; padding: .25rem; }
   .sidebar nav { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .125rem; }
   .sidebar :is(.composeButton, .folder, .folderActive) { min-height: 44px; margin: 0; }
-  .sidebar .folder:last-child { display: none; }
 
   .toolbar { padding-inline: .25rem; }
   .toolbar button { width: clamp(32px, 10vw, 40px); }
@@ -505,4 +502,208 @@
 
   .composeWindow { right: 0; bottom: 0; width: 100%; height: calc(100dvh - .5rem); padding-bottom: env(safe-area-inset-bottom); border-radius: var(--lg-radius) var(--lg-radius) 0 0; }
   .composeWindow :is(input, textarea), .searchBox input { font-size: 16px; }
+}
+
+/* Classic Gmail-style chrome, separate from the decorative CRM dashboard. */
+.gmailApp:global(.rp-glass-route) {
+  --mail-sidebar: 236px;
+  --mail-gap: .625rem;
+  --lg-ground: #f6f8fc;
+  --lg-text: #202124;
+  --lg-muted: #444746;
+  --lg-accent: #0b57d0;
+  --lg-input: #eaf1fb;
+  --lg-line: #dadee5;
+  --lg-panel: #fff;
+  --lg-shadow: 0 10px 26px rgb(32 45 75 / .12);
+  --lg-action: #c2e7ff;
+  --lg-action-text: #001d35;
+  --lg-warning: #b06000;
+  --lg-danger: #b3261e;
+  --lg-reflection: transparent;
+  --mail-chrome: transparent;
+  --mail-hover: #eaf0f7;
+  --mail-selected: #d3e3fd;
+  color-scheme: light;
+}
+.gmailApp:global(.rp-glass-route)::before { display: none; }
+.gmailApp :is(.topbar, .sidebar) { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; }
+.gmailApp .topbar { min-height: 56px; }
+.gmailApp .sidebar { gap: .25rem; }
+.gmailApp .sidebar nav { gap: .125rem; }
+.gmailApp .mailSurface { border: 0; box-shadow: none; backdrop-filter: none; }
+.gmailApp .composeButton { width: fit-content; min-width: 8.75rem; border-radius: 1rem; color: var(--lg-action-text); }
+.gmailApp .searchBox { border-color: transparent; border-radius: 1.75rem; }
+.gmailApp .searchBox:focus-within { border-color: var(--lg-accent); }
+.gmailApp :is(.folder, .folderActive, .labelItem) { min-height: 34px; border-radius: 0 1.125rem 1.125rem 0; }
+.gmailApp :is(.labelItem, .labelList .folderActive) { grid-template-columns: 20px minmax(0, 1fr); }
+.gmailApp :is(.labelItem, .labelList .folderActive) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gmailApp .labelItem { cursor: pointer; }
+.gmailApp .labelItem:hover { background: var(--mail-hover); color: var(--lg-text); }
+.gmailApp .folderActive { border-color: transparent; color: var(--lg-action-text); }
+.gmailApp .labelsArea { min-width: 0; }
+.gmailApp .labelList { max-height: 32dvh; overflow-y: auto; }
+.gmailApp .messageRow { background: var(--lg-ground); }
+.gmailApp .messageUnread { background: var(--lg-panel); }
+.gmailApp :is(.messageRow, .messageUnread):hover { background: var(--mail-selected); }
+.gmailApp .subject > .rowLabel {
+  display: inline-block;
+  padding-inline: .35rem;
+  margin-right: .4rem;
+  border-radius: .25rem;
+  background: var(--mail-hover);
+  font-size: .6875rem;
+  white-space: nowrap;
+}
+.gmailApp .messageBody { padding-inline: 0; border-color: transparent; }
+.gmailApp .senderRow { grid-template-columns: 38px minmax(0, 1fr) auto repeat(2, 40px); }
+.gmailApp .messageList { background: var(--lg-panel); }
+.gmailApp .composeWindow { background: var(--lg-panel); }
+
+.labelActions { position: relative; z-index: 2; }
+.labelActions summary {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: .625rem;
+  cursor: pointer;
+  list-style: none;
+}
+.labelActions summary::-webkit-details-marker { display: none; }
+.labelActions[open] summary, .labelActions summary:hover { background: var(--mail-selected); color: var(--lg-text); }
+.labelActionsMenu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 3px);
+  display: grid;
+  gap: .25rem;
+  min-width: min(240px, 56vw);
+  max-width: min(300px, 62vw);
+  max-height: min(260px, 45dvh);
+  overflow: auto;
+  padding: .5rem;
+  background: var(--lg-panel);
+  border: 1px solid var(--lg-line);
+  border-radius: .625rem;
+  box-shadow: var(--lg-shadow);
+}
+.labelActionsMenu > :is(strong, span) { padding: .375rem; }
+.toolbar .labelActionsMenu button {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  justify-content: start;
+  width: auto;
+  height: auto;
+  min-height: 36px;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.labelActionsMenu button > span { width: 1rem; text-align: center; flex: none; }
+.labelDialogShade {
+  position: fixed;
+  z-index: 115;
+  inset: 0;
+  padding: 1rem;
+  display: grid;
+  place-items: center;
+  background: rgb(20 28 37 / .36);
+}
+.labelDialog { width: min(100%, 400px); padding: 1.25rem; border-radius: 1rem; box-shadow: var(--lg-shadow); background: var(--lg-panel); }
+.labelDialog h2 { margin: 0 0 1rem; font-size: 1.125rem; }
+.labelDialog label { display: grid; gap: .375rem; }
+.labelDialog input {
+  min-width: 0;
+  width: 100%;
+  padding: .65rem;
+  border: 1px solid var(--lg-line);
+  border-radius: .5rem;
+  background: var(--lg-input);
+  color: var(--lg-text);
+}
+.labelDialog > div { display: flex; justify-content: flex-end; margin-top: 1rem; gap: .5rem; }
+.labelDialog button { padding: .55rem .9rem; border: 0; border-radius: 1rem; background: var(--mail-hover); color: var(--lg-text); cursor: pointer; }
+.labelDialog button[type="submit"] { background: var(--lg-accent); color: var(--mail-solid-button-text, #fff); }
+.labelDialog button:disabled { opacity: .5; cursor: default; }
+.gmailApp.sidebarCompact { --mail-sidebar: 4.25rem; }
+.gmailApp.sidebarCompact .composeButton { min-width: 0; width: 100%; }
+.gmailApp.sidebarCompact .labelsArea { display: none; }
+
+@media (min-width: 681px) and (max-width: 980px) {
+  .gmailApp:global(.rp-glass-route) { --mail-sidebar: 190px; }
+  .gmailApp.sidebarCompact { --mail-sidebar: 4.25rem; }
+  .gmailApp .menuToggle { display: inline-grid; }
+  .gmailApp:not(.sidebarCompact) :is(.folder, .folderActive, .labelItem) { display: grid; justify-content: stretch; padding-inline: .625rem; }
+  .gmailApp:not(.sidebarCompact) :is(.composeButton span, .folder span, .folderActive span, .labelItem, .labelsTitle) { display: revert; }
+  .gmailApp:not(.sidebarCompact) .labelsTitle { display: flex; }
+  .gmailApp:not(.sidebarCompact) .composeButton { width: fit-content; padding-inline: .875rem; }
+}
+@media (max-width: 680px) {
+  .gmailApp:global(.rp-glass-route) { --mail-gap: .25rem; }
+  .gmailApp .topbar { min-height: 48px; }
+  .gmailApp .sidebar { overflow: hidden; padding-bottom: .125rem; }
+  .gmailApp .sidebar > nav { grid-column: 2; }
+  .gmailApp .sidebar .composeButton { min-width: 0; width: 100%; }
+  .gmailApp .sidebar :is(.folder, .folderActive) { border-radius: .75rem; min-height: 40px; }
+  .gmailApp .labelsArea, .gmailApp.sidebarCompact .labelsArea {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+    min-height: 34px;
+  }
+  .gmailApp .labelsTitle, .gmailApp.sidebarCompact .labelsTitle { display: flex; gap: .25rem; padding: 0 .125rem; flex: none; font-size: .75rem; }
+  .gmailApp .labelsTitle button { width: 29px; }
+  .gmailApp .labelList { display: flex; overflow: auto; scrollbar-width: thin; min-width: 0; }
+  .gmailApp .labelList :is(.labelItem, .folderActive),
+  .gmailApp.sidebarCompact .labelList :is(.labelItem, .folderActive) { display: flex; flex: none; gap: .25rem; padding: .25rem .45rem; border-radius: .5rem; min-height: 32px; }
+  .gmailApp .labelList :is(.labelItem, .folderActive) > span,
+  .gmailApp.sidebarCompact .labelList :is(.labelItem, .folderActive) > span { display: block; }
+  .gmailApp .labelList svg { width: 15px; height: 15px; }
+  .gmailApp .senderRow { grid-template-columns: 36px minmax(0, 1fr) repeat(2, 36px); }
+  .gmailApp .senderRow time { grid-area: 2 / 2 / auto / span 3; }
+}
+
+:global(html[data-rp-crm-theme="emerald"]) .gmailApp:global(.rp-glass-route) {
+  --lg-ground: #182420;
+  --lg-text: #e2ebe5;
+  --lg-muted: #b2c9bc;
+  --lg-accent: #92dcd0;
+  --lg-input: #233730;
+  --lg-line: #365047;
+  --lg-panel: #14201c;
+  --lg-shadow: 0 10px 26px rgb(0 15 10 / .34);
+  --lg-action: #b9e8dd;
+  --lg-action-text: #062c24;
+  --lg-warning: #f7bd63;
+  --lg-danger: #ffb1aa;
+  --mail-hover: #243b33;
+  --mail-selected: #326759;
+  --mail-solid-button-text: #062c24;
+  color-scheme: dark;
+}
+:global(html[data-rp-crm-theme="emerald"]) .gmailApp .folderActive { color: var(--lg-text); }
+:global(html[data-rp-crm-theme="emerald"]) .gmailApp .brand img { content: url("/brand/rolanpro-logo-on-dark.svg"); }
+
+/* Unread inbound mail gets a slim marker, not a filled row or a bold weight. */
+.gmailApp [data-mail-unread-incoming="true"] {
+  box-shadow: inset 3px 0 #5fecb6;
+}
+.gmailApp .subject > .rowLabel[data-mail-label-tone="0"] { background: #d5f8e8; color: #07503c; }
+.gmailApp .subject > .rowLabel[data-mail-label-tone="1"] { background: #dceaff; color: #184080; }
+.gmailApp .subject > .rowLabel[data-mail-label-tone="2"] { background: #ede1ff; color: #54278b; }
+.gmailApp .subject > .rowLabel[data-mail-label-tone="3"] { background: #ffedc7; color: #6c4100; }
+
+/* Make the existing CRM return link explicit even on the narrow header. */
+.gmailApp .brand span { display: inline; color: #07503c; background: #d5f8e8; border-radius: .375rem; padding: .125rem .3rem; font-size: .6875rem; }
+@media (max-width: 680px) {
+  .gmailApp .brand { display: inline-flex; gap: .2rem; width: auto; }
+  .gmailApp .brand .compactBack { width: 15px; height: 15px; }
+  .gmailApp .brand span { padding-inline: .2rem; }
+}
+@media (max-width: 680px) {
+  .gmailApp .sidebar .labelsArea { grid-row: 1; }
+  .gmailApp .sidebar > :is(.composeButton, nav) { grid-row: 2; }
 }

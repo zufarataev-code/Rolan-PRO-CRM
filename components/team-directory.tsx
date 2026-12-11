@@ -124,8 +124,8 @@ export function TeamDirectory({
 
   return (
     <div className="rp-glass-route"><main className={styles.page}>
-      <header className={styles.header}>
-        <div>
+      <header className={`${styles.header} rp-coastal-page-header`}>
+        <div className="rp-coastal-page-header-copy">
           <button type="button" className={styles.back} onClick={closePanel}>← В CRM</button>
           <h1>Сотрудники</h1>
           <p className={styles.muted}>Единый список. Роли и доступ меняются здесь и сразу действуют везде.</p>

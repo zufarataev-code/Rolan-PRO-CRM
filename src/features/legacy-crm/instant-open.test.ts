@@ -51,7 +51,7 @@ test("the sign-in key reaches the page before the CRM starts", async () => {
   assert.ok(key > 0 && key < served.indexOf("else if (ROLANPRO_CLOUD) cloudBoot();"), "set before cloudBoot runs");
   assert.ok(served.indexOf("<!--late-->") > served.indexOf("else if (ROLANPRO_CLOUD) cloudBoot();"));
   assert.notEqual(legacyPageForSession(page, "<!--late-->", "<script>window.__ROLANPRO_DEVICE_VIEW__ = \"k2\";</script>").etag, etag, "another sign-in, another page tag");
-  assert.match(pageRoute, /const headUi = `\$\{singleEntry\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
+  assert.match(pageRoute, /const headUi = `\$\{singleEntry\}\$\{CRM_THEME_HTML\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
   // A field employee's workspace depends on today's assignments: no copy for them.
   assert.match(pageRoute, /const owner = session\.roles\.includes\(ROLE_CODES\.OWNER\);\n\s*if \(!owner && \(!isPrivilegedLegacyWorkspaceRole\(session\.roles\) \|\| session\.roles\.includes\(ROLE_CODES\.INSTALLER\)\)\) return "";\n\s*const identity/);
   assert.match(pageRoute, /session\.user\.user_id,\n\s*\[\.\.\.session\.roles\]\.sort\(\)\.join\(","\),[\s\S]*session\.preview \? "preview" : "own"/);

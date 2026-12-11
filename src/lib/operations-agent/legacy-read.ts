@@ -93,6 +93,11 @@ export function legacyProjectSummary(order: Row, client: Row | undefined, archiv
     manager_id: str(order.managerId, 80),
     measurer_id: str(order.measurerId, 80),
     installer_ids: Array.isArray(order.installerIds) ? order.installerIds.map((id) => str(id, 80)).filter(Boolean) : [],
+    // Coordinator, 2026-12-09: the booked visits, so an assistant can say when someone is coming.
+    consultation_at: str(order.consultationAt, 40) || null,
+    measurement_at: str(order.measurementAt, 40) || null,
+    installation_at: str(order.installationAt, 40) || null,
+    client_sms_consent: client?.smsConsent === true,
     created_at: str(order.createdAt, 40),
     approved_total: projectRevenue(order),
     paid: paidTotal(order),
