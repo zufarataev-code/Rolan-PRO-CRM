@@ -2,12 +2,14 @@ import { NextRequest } from "next/server";
 
 import { fetchTwilioMessageMedia } from "@/features/twilio/service";
 import { requireRequestSession } from "@/lib/auth/server";
+import { CLIENT_MESSAGE_READER_ROLES } from "@/features/twilio/access";
 import { apiError } from "@/lib/http/api-response";
 
-/** Staff-only: a photo or PDF the customer sent in WhatsApp, fetched from Twilio with server credentials. */
+/** Owner, managers and the measurer: a photo or PDF the customer sent in WhatsApp, fetched from Twilio with server credentials. */
 export async function GET(request: NextRequest) {
-  const auth = await requireRequestSession(request);
-  if (!auth.ok) return apiError(401, "unauthorized", "Authentication is required.");
+  // Same people as the message history (see src/features/twilio/access.ts).
+  const auth = await requireRequestSession(request, CLIENT_MESSAGE_READER_ROLES);
+  if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Client message files access denied.");
   const sid = request.nextUrl.searchParams.get("sid") || "";
   const index = Number(request.nextUrl.searchParams.get("i") ?? "0");
   if (!/^[A-Za-z0-9]{10,64}$/.test(sid) || !Number.isInteger(index) || index < 0 || index > 9) {

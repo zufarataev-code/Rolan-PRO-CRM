@@ -1,12 +1,14 @@
 import { NextRequest } from "next/server";
 
 import { listSmsMessages, sendSms, sendWhatsApp } from "@/features/twilio/service";
+import { CLIENT_MESSAGE_READER_ROLES } from "@/features/twilio/access";
 import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 
+// Reading the history: owner, managers, measurer (see src/features/twilio/access.ts).
 export async function GET(request: NextRequest) {
-  const auth = await requireRequestSession(request);
-  if (!auth.ok) return apiError(401, "unauthorized", "Authentication is required.");
+  const auth = await requireRequestSession(request, CLIENT_MESSAGE_READER_ROLES);
+  if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Client message history access denied.");
   return apiSuccess({ messages: await listSmsMessages() });
 }
 
