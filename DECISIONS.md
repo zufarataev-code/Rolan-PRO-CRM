@@ -6,6 +6,11 @@ This file records durable decisions. Current activity, blockers, and next steps 
 
 Store a signed receipt for the approved service SMS disclosure on the original website lead. The website grant applies to that request and number. General client communication permissions, marketing, automated calls, and advertising matching have independent purposes. An edit, duplicate or note cannot change the receipt. A new checkbox selection never overrides the sender’s recorded STOP. A separate pair of normalized phone hashes maintains the advertising exclusion through CRM contact deletion or merging.
 
+## 2026-12-10 — The measurement module is the measurer's; everyone else types the client's sizes
+
+- Owner, 2026-12-10. Replaces «one measurement window for every role» (Owner, 2026-10-24) in what people see: the code stays one window, but only the `measurer` role gets the module (steps, on-site fields, visit buttons, confirming exact sizes). A manager and the owner get the short form «Размеры от клиента».
+- Who made the measurement is recorded on the project (`measurementBy`: `survey` | `client`) and payroll follows it: a measurer on «фикс за заказ» earns the measurement only when it was made on site. Projects measured before this decision are counted as before.
+
 ## 2026-12-10 — Automatic follow-up texts to a lead and their limits
 
 - Owner's position (2026-12-10): leads from the website form and from Facebook lead forms left their number themselves and the forms carry the consent. In code the first SMS to a website lead follows the signed consent receipt of the request (the entry above); Facebook lead-form and Messenger leads are texted as before.
