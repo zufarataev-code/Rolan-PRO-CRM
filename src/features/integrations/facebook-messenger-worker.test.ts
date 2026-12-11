@@ -333,3 +333,18 @@ test("Worker reads which ad the customer came from and keeps that product", asyn
   );
   assert.match(crmLeadPayload({ ...lead, adId: "120255924957540230" }).message || "", /Came from ad/);
 });
+
+test("Worker sends the model's plain-words answer instead of a canned fallback", async () => {
+  const { parseAssistantOutput } = await import(
+    "../../../integrations/facebook-messenger-worker/src/index"
+  );
+  assert.equal(
+    parseAssistantOutput('{"reply":"Hi","stage":"qualifying","escalate":false}').reply,
+    "Hi",
+  );
+  assert.equal(
+    parseAssistantOutput("Smart glass is a great fit for a living room.", "new").reply,
+    "Smart glass is a great fit for a living room.",
+  );
+  assert.throws(() => parseAssistantOutput('{"reply": "cut off'));
+});

@@ -253,7 +253,7 @@ async function askAssistant(
     },
     body: JSON.stringify({
       model: ANTHROPIC_MODEL,
-      max_tokens: 500,
+      max_tokens: 800,
       system: `${storedPrompt || env.SYS_PROMPT || FALLBACK_PROMPT}\n\n${ROLANPRO_KNOWLEDGE}\n\n${CRM_BOOKING_PROMPT}\n\n${CONVERSATION_RULES}\n\n${knownLeadFacts(lead)}\n\n${stateInstruction}`,
       messages: history,
     }),
@@ -265,15 +265,43 @@ async function askAssistant(
     status: response.status,
   }));
   if (!response.ok) throw new Error(`Anthropic HTTP ${response.status}`);
-  const data = await response.json() as { content?: Array<{ type: string; text?: string }> };
+  const data = await response.json() as {
+    content?: Array<{ type: string; text?: string }>;
+    stop_reason?: string;
+  };
   const raw = (data.content || [])
     .filter((item) => item.type === "text")
     .map((item) => item.text || "")
     .join("");
+  return parseAssistantOutput(raw, applicationStage, data.stop_reason);
+}
+
+/**
+ * The model is asked for JSON. If it answers in plain words instead, send those
+ * words (a real reply beats a canned fallback); only broken JSON is an error.
+ */
+export function parseAssistantOutput(raw: string, applicationStage?: string, stopReason?: string): AssistantOutput {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("Assistant returned invalid JSON.");
-  return JSON.parse(raw.slice(start, end + 1)) as AssistantOutput;
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = JSON.parse(raw.slice(start, end + 1)) as AssistantOutput;
+      if (typeof parsed.reply === "string") return parsed;
+    } catch {
+      // fall through
+    }
+  }
+  const text = raw.replace(/```[a-z]*|```/gi, "").trim();
+  console.log(JSON.stringify({
+    event: "assistant_non_json",
+    stop_reason: stopReason,
+    length: raw.length,
+    head: raw.slice(0, 200),
+  }));
+  if (text && start < 0 && !/"reply"\s*:/.test(text) && text.length <= 1200) {
+    return { reply: text, stage: applicationStage || "qualifying", escalate: false };
+  }
+  throw new Error("Assistant returned invalid JSON.");
 }
 
 function mergeLead(current: LeadData, update?: LeadData) {
