@@ -810,6 +810,22 @@ async function executeWrite(
     try {
       // The same client-temperature tags as «Разобрать звонок», or the saved review loses «AI считает клиента».
       const stored = await analyzeZadarmaCall(callId, { tags: normalizeAnalysisTags(args.tags), force: args.again === true });
+      if (stored.status === "queued") {
+        // The self-hosted transcriber turns the recording into text in the background; the agent asks again later.
+        const when = stored.waitsForNight
+          ? "It is a long call, so it is transcribed tonight (22:00–07:00)."
+          : stored.workerInstalled
+            ? "About " + Math.max(1, Math.round(stored.etaSeconds / 60)) + " min."
+            : "The transcriber on the server is not installed yet.";
+        return {
+          ok: true,
+          action,
+          summary: "The recording is queued for transcription. " + when + " Run transcribe_call again for the text and review.",
+          entity_type: "zadarma_call",
+          entity_id: stored.pbxCallId,
+          items: [{ call_id: stored.pbxCallId, status: stored.stage, waits_for_night: stored.waitsForNight, eta_seconds: stored.etaSeconds }],
+        };
+      }
       return {
         ok: true,
         action,
