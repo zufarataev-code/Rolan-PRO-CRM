@@ -1,0 +1,124 @@
+name: Nightly database backup
+
+# Owner's step 1 (2026-12-11): a copy of the CRM database every night that
+# lives OFF the production server, for free. Until now the only dumps were
+# taken by deploy/watch-production.sh before migrations, on the same disk.
+#
+# How it works:
+#   1. On the server: pg_dump of the live database, checked with pg_restore --list,
+#      kept 14 nights in /home/runcloud/backups/crm-db-nightly (a separate folder,
+#      so the pre-migration rotation in crm-db never touches it).
+#   2. The dump is streamed to the GitHub runner and encrypted there with age to
+#      the public key in deploy/backup-recipient.txt. Only the owner's private key
+#      opens it. The repository is public, so nothing unencrypted ever leaves the server.
+#   3. The encrypted file is kept as a workflow artifact for 90 days.
+# Restore steps: docs/BACKUPS.md. This workflow only reads the database.
+on:
+  schedule:
+    # 11:17 UTC = 3:17 AM in Los Angeles (4:17 AM in summer): the quietest hour.
+    - cron: "17 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: deploy/backup-recipient.txt
+          sparse-checkout-cone-mode: false
+
+      - name: Install age
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          age --version
+
+      - name: Configure SSH
+        env:
+          PRODUCTION_SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          PRODUCTION_SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$PRODUCTION_SSH_KEY" > "$HOME/.ssh/rolanpro_production"
+          chmod 600 "$HOME/.ssh/rolanpro_production"
+          printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Dump on the server
+        id: dump
+        run: |
+          set -euo pipefail
+          name="rolanpro-$(date -u +%Y%m%dT%H%M%SZ)-nightly.dump"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 "NAME='$name' bash -s" <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          ENV_FILE=/home/runcloud/.rolanpro-crm.env.production.local
+          DIR=/home/runcloud/backups/crm-db-nightly
+          install -d -m 700 "$DIR"
+          rm -f "$DIR"/.partial-*
+          partial="$DIR/.partial-$NAME"
+          (
+            set -a; . "$ENV_FILE"; set +a
+            eval "$(python3 -c '
+          import os, shlex, urllib.parse as u
+          p = u.urlsplit(os.environ["DATABASE_URL"])
+          q = dict(u.parse_qsl(p.query))
+          vals = {"PGHOST": p.hostname or q.get("host", ""), "PGPORT": str(p.port or ""), "PGUSER": u.unquote(p.username or ""), "PGPASSWORD": u.unquote(p.password or ""), "PGDATABASE": u.unquote(p.path.lstrip("/"))}
+          for k, v in vals.items():
+              if v: print("export %s=%s" % (k, shlex.quote(v)))
+          ')"
+            unset DATABASE_URL
+            [ -n "${PGHOST:-}" ] && [ -n "${PGDATABASE:-}" ]
+            nice -n 10 pg_dump --format=custom --no-owner --no-privileges --file="$partial"
+          ) || { rm -f "$partial"; echo "pg_dump failed"; exit 1; }
+          test -s "$partial" || { rm -f "$partial"; echo "empty dump"; exit 1; }
+          pg_restore --list "$partial" > /dev/null || { rm -f "$partial"; echo "dump does not read back"; exit 1; }
+          mv "$partial" "$DIR/$NAME"
+          ls -1t "$DIR"/rolanpro-*-nightly.dump | tail -n +15 | xargs -r rm -f
+          echo "Server copy: $DIR/$NAME ($(du -h "$DIR/$NAME" | cut -f1)); nights kept: $(ls -1 "$DIR"/rolanpro-*-nightly.dump | wc -l)"
+          REMOTE
+
+      - name: Copy off the server, encrypted
+        env:
+          NAME: ${{ steps.dump.outputs.name }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p out
+          # The plain dump never touches the runner's disk: it is encrypted as it streams in.
+          ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 \
+            "cat /home/runcloud/backups/crm-db-nightly/$NAME" \
+            | age --encrypt --recipients-file deploy/backup-recipient.txt --output "out/$NAME.age"
+          test -s "out/$NAME.age"
+          remote_size=$(ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 \
+            "stat -c %s /home/runcloud/backups/crm-db-nightly/$NAME")
+          local_size=$(stat -c %s "out/$NAME.age")
+          # age adds a small header and per-chunk tags, so the encrypted file is a bit larger.
+          [ "$local_size" -gt "$remote_size" ] || { echo "Encrypted copy is smaller than the dump"; exit 1; }
+          echo "Encrypted copy: $NAME.age ($local_size bytes, dump $remote_size bytes)"
+
+      - name: Keep the encrypted copy (90 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.name }}.age
+          path: out/${{ steps.dump.outputs.name }}.age
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Clean up
+        if: always()
+        run: rm -rf out "$HOME/.ssh/rolanpro_production"
