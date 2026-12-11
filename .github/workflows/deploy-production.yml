@@ -52,14 +52,22 @@ jobs:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          # Numbers already given: GitHub releases and the server's own list
+          # (a number is on the server even when its GitHub release is missing).
+          server_versions="$(ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes \
+            runcloud@143.110.136.211 "cat /home/runcloud/.rolanpro-crm-release-versions 2>/dev/null || true")" || server_versions=""
           existing="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" \
             --jq ".[] | select(.target_commitish == \"$EXPECTED_SHA\") | .tag_name" | head -n 1)"
-          if [ -n "$existing" ]; then
+          [ -n "$existing" ] || existing="$(printf '%s\n' "$server_versions" \
+            | awk -F'\t' -v sha="$EXPECTED_SHA" '$1 == sha { v = $2 } END { if (v) print v }')"
+          if [[ "$existing" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]]; then
             version="$existing"
           else
             day="$(TZ=America/Los_Angeles date +%Y.%m.%d)"
-            last="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$day-" --jq '.[].ref' \
-              | sed -n "s|^refs/tags/v$day-||p" | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)"
+            last="$( { gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$day-" --jq '.[].ref' \
+                | sed -n "s|^refs/tags/v$day-||p"
+              printf '%s\n' "$server_versions" | cut -f2 | sed -n "s|^v$day-||p"
+            } | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)"
             version="v$day-$(( ${last:-0} + 1 ))"
           fi
           [[ "$version" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]]
@@ -384,7 +392,10 @@ jobs:
             echo "Release $RELEASE_VERSION already published."
             exit 0
           fi
-          previous="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          # No release yet answers 404, and gh prints that error body on
+          # stdout: only a real release number counts as the previous one.
+          previous="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null)" || previous=""
+          [[ "$previous" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]] || previous=""
           if [ -n "$previous" ]; then
             changes="$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
               -f tag_name="$RELEASE_VERSION" -f target_commitish="$EXPECTED_SHA" \
