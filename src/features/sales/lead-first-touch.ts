@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { sendPrimaryGmail } from "@/features/gmail/service";
 import { resolveFacebookMessengerActorAndManager } from "@/features/integrations/facebook-messenger-db";
-import { getTwilioConfig, sendSms } from "@/features/twilio/service";
+import { getTwilioConfig, sendSms, websiteServiceSmsBlocked } from "@/features/twilio/service";
 import { prisma } from "@/lib/db";
 import { plainText, teamOf, wallClock } from "@/lib/operations-agent/crm-tasks";
 
@@ -47,10 +47,10 @@ type FirstTouchInput = {
   callTime?: LeadCallbackTime | null;
   /**
    * May the client get an SMS: true when the form collected SMS consent (Meta lead form, our landing page
-   * with the box ticked, Messenger where the client gave the number). The rolan-pro.com form sends no consent,
-   * so those leads get the email reply only.
+   * with the box ticked, Messenger where the client gave the number). Signed website leads require a verified receipt.
    */
   smsConsent?: boolean;
+  websiteServiceReceipt?: boolean;
   /** false: no SMS or email to the client (e.g. a public form that looks abused); the task and bell stay. */
   clientReply?: boolean;
   managerUserId?: string | null;
@@ -339,11 +339,16 @@ async function sendWelcomeSms(
   if (await alreadyLogged(input.leadId, LEAD_WELCOME_SMS_ACTION)) return { status: "already_sent" as const };
 
   // Messenger keeps its own wording: the bot is already arranging the visit in the chat. The rest get the
-  // standard greeting — outside office hours it asks what time to call — or the owner's own text.
-  const body = input.callTime
+  // standard greeting — outside office hours it asks what time to call — or the owner's own text. A lead who
+  // chose the time of the call in the form gets that time back.
+  const template = input.callTime
     ? buildLeadCallTimeSms({ name: input.name, time: input.callTime })
     : leadWelcomeSmsBody(settings, { name: input.name, channel: input.channel, now: ctx.now });
+  const body = input.websiteServiceReceipt
+    ? "Rolan Pro: Thank you for your request. We will follow up about your quote, appointments, or project. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help."
+    : template;
   try {
+    if (input.websiteServiceReceipt && await websiteServiceSmsBlocked(input.phone)) return { status: "opted_out" as const };
     const sms = await sendSms({
       to: input.phone,
       body,
@@ -515,20 +520,26 @@ export async function handleLeadMissedCall(input: { leadId: string; actorUserId:
     const { settings } = await readLeadAutoReplySettings();
     const managerUserId = await resolveManagerUserId(lead.assigned_manager_id ?? input.actorUserId);
 
-    let sms: "sent" | "failed" | "no_phone" | "off" | "quiet_hours" | "limit" | "stopped" | "recent" = "off";
+    let sms: "sent" | "failed" | "no_phone" | "off" | "quiet_hours" | "limit" | "stopped" | "recent" | "no_consent" = "off";
     if (!lead.phone) sms = "no_phone";
     else if (!autoSmsOn() || !settings.smsEnabled) sms = "off";
     else if (!isLeadContactHours(now)) sms = "quiet_hours";
+    // A STOP from this number (PR #725 keeps the record) ends every automatic text.
+    else if (await websiteServiceSmsBlocked(lead.phone)) sms = "stopped";
     else {
       const history = await prisma.activityLog.findMany({
-        where: { entity_type: "lead", entity_id: lead.lead_id, action_key: { in: [LEAD_MISSED_CALL_SMS_ACTION, LEAD_SMS_REPLY_ACTION] } },
+        where: { entity_type: "lead", entity_id: lead.lead_id, action_key: { in: [LEAD_MISSED_CALL_SMS_ACTION, LEAD_SMS_REPLY_ACTION, LEAD_WELCOME_SMS_ACTION] } },
         select: { action_key: true, message: true, created_at: true },
         orderBy: { created_at: "desc" },
         take: 50,
       });
       const sent = history.filter((item) => item.action_key === LEAD_MISSED_CALL_SMS_ACTION);
       const stopped = history.some((item) => item.action_key === LEAD_SMS_REPLY_ACTION && isLeadStopReply(String(item.message || "").replace(/^Customer replied by SMS:\s*/, "")));
+      // A follow-up text goes only where the first SMS went (the lead's request carried the consent) or where
+      // the client has texted us himself; a website lead without the consent receipt gets a call, not a text.
+      const texted = history.some((item) => item.action_key === LEAD_WELCOME_SMS_ACTION || item.action_key === LEAD_SMS_REPLY_ACTION);
       if (stopped) sms = "stopped";
+      else if (!texted) sms = "no_consent";
       else if (sent.length >= LEAD_MISSED_CALL_SMS_LIMIT) sms = "limit";
       else if (sent[0] && now.getTime() - sent[0].created_at.getTime() < 20 * 60 * 60 * 1000) sms = "recent";
       else {
@@ -548,6 +559,7 @@ export async function handleLeadMissedCall(input: { leadId: string; actorUserId:
       limit: `Клиенту уже ушло ${LEAD_MISSED_CALL_SMS_LIMIT} SMS «не дозвонились» — дальше только звонок или личное сообщение.`,
       stopped: "Клиент ответил STOP — SMS ему больше не отправляем, только звонок.",
       recent: "SMS «не дозвонились» клиенту сегодня уже уходило — второй раз не пишем.",
+      no_consent: "SMS не ушло: в заявке этого клиента нет согласия на SMS, первое SMS ему не отправлялось. Позвоните ещё раз или напишите сами.",
     };
     const retryAt = missedCallRetryAt(now);
     const task = await addLeadFollowUpTask({
@@ -562,21 +574,47 @@ export async function handleLeadMissedCall(input: { leadId: string; actorUserId:
   }
 }
 
-/** The Messenger bot reports the customer's preferred callback time. */
+/**
+ * The Messenger bot reports when the customer wants the call. Owner, 2026-12-10: «если клиент отвечает
+ * „позвоните мне завтра в 10“ — это значит консультация, и ставится задача менеджеру, кто на первичке».
+ * A time the CRM can read puts the consultation at that time; words it cannot read («any time», «after work»)
+ * still put a task — for the next working moment, with the customer's words in it — so the call is not lost.
+ */
 export async function notifyLeadCallbackRequest(input: {
   leadId: string;
   name: string;
   phone: string;
   callbackTime: string;
   managerUserId: string | null;
+  now?: Date;
 }) {
   try {
+    const now = input.now ?? new Date();
+    const said = input.callbackTime.slice(0, 200);
+    const time = parseLeadCallbackTime(said, now);
+    const { settings } = await readLeadAutoReplySettings();
+    const task = await addLeadFollowUpTask({
+      leadId: input.leadId, source: "lead_callback_task",
+      title: time ? `Консультация: позвонить ${input.name} ${whenRu(time)}` : `Перезвонить: ${input.name} (Messenger)`,
+      notes: [
+        `Клиент в Messenger попросил позвонить и назвал время: «${said}».`,
+        input.phone ? `Телефон: ${input.phone}.` : "",
+        time ? "Позвоните точно в это время: проконсультируйте, договоритесь о замере или запишите размеры со слов клиента. Поставлено автоматически." : "Время записано словами клиента — уточните и позвоните. Поставлено автоматически.",
+      ],
+      dueAt: time ? time.at : leadTaskDueAt(now), responsibleId: settings.taskResponsibleId, actorUserId: input.managerUserId, now,
+    });
+    const placed = task.status === "added" || task.status === "moved";
+    if (placed) {
+      await prisma.activityLog.create({
+        data: { entity_type: "lead", entity_id: input.leadId, action_key: LEAD_CALLBACK_TASK_ACTION, message: `Клиент в Messenger попросил позвонить: «${said}».`, metadata: { call_at: time ? time.at.toISOString() : null, source: "messenger" } },
+      });
+    }
     await notify(
       input.managerUserId,
       input.leadId,
       "lead.callback_requested",
-      `Перезвонить: ${input.name}`,
-      `Клиент из Messenger просит позвонить: «${input.callbackTime.slice(0, 200)}» — ${input.phone}.`,
+      time ? `Консультация ${whenRu(time)}: ${input.name}` : `Перезвонить: ${input.name}`,
+      `Клиент из Messenger просит позвонить: «${said}» — ${input.phone}.${placed ? ` Задача в «Задачах»: ${task.team.map((user) => user.name).join(", ")}.` : ""}`,
     );
   } catch (error) {
     console.error("lead_callback_notify_failed", error instanceof Error ? error.message : error);

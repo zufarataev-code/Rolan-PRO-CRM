@@ -356,7 +356,29 @@ model PipelineStatus {
   @@map("pipeline_statuses")
 }
 
+// A signed, immutable service-text receipt belongs to one original website request.
+model WebsiteServiceSmsConsent {
+  lead_id            String   @id @db.Uuid
+  phone              String   @db.VarChar(16)
+  version            String   @db.VarChar(40)
+  source_path        String   @db.VarChar(512)
+  accepted_at        DateTime @db.Timestamptz(6)
+  text               String   @db.Text
+  lead               Lead     @relation(fields: [lead_id], references: [lead_id], onDelete: Cascade)
+
+  @@map("website_service_sms_consents")
+}
+
+// Keep ads exclusions when CRM contacts are merged, removed or recreated. No raw phone here.
+model ServiceSmsAdExclusion {
+  google_phone_hash String @id @db.Char(64)
+  meta_phone_hash   String @unique @db.Char(64)
+
+  @@map("service_sms_ad_exclusions")
+}
+
 model Lead {
+  website_service_sms_consent  WebsiteServiceSmsConsent?
   lead_id                      String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   lead_code                    String?           @unique @db.VarChar(40)
   name                         String            @db.VarChar(160)

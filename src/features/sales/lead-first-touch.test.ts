@@ -169,8 +169,8 @@ test("the first SMS is what is sent and what Настройки shows; the websi
   assert.match(service, /: leadWelcomeSmsBody\(settings, \{ name: input\.name, channel: input\.channel, now: ctx\.now \}\);/);
   assert.match(readFileSync("app/api/v1/settings/lead-auto-reply/route.ts", "utf8"), /sms: leadWelcomeSmsBody\(settings, \{ name: vars\.name, channel: "website", now \}\),/);
   const website = readFileSync("app/api/v1/integrations/website/leads/route.ts", "utf8");
-  assert.match(website, /sms_consent\?: boolean \| null;/);
-  assert.match(website, /channel: "website", smsConsent: body\.sms_consent !== false,/);
+  // The SMS to a site lead goes by the signed consent receipt of the request (PR #725).
+  assert.match(website, /channel: "website", smsConsent: receipt !== null,/);
 });
 
 // Owner, 2026-12-10: «если клиент отвечает „позвоните мне завтра в 10“ — это значит консультация, и ставится
@@ -233,16 +233,18 @@ test("a reply with a time puts a consultation task and confirms; «Не дозв
   assert.match(reply, /buildCallbackConfirmSms\(\{ name: lead\.name, time \}\)/);
   const missed = server.slice(server.indexOf("export async function handleLeadMissedCall"));
   assert.match(missed, /!isLeadContactHours\(now\)\) sms = "quiet_hours"/);
-  assert.match(missed, /if \(stopped\) sms = "stopped"/);
+  assert.match(missed, /else if \(await websiteServiceSmsBlocked\(lead\.phone\)\) sms = "stopped";/);
+  assert.match(missed, /if \(stopped\) sms = "stopped";\s+else if \(!texted\) sms = "no_consent";/);
   assert.match(missed, /sent\.length >= LEAD_MISSED_CALL_SMS_LIMIT\) sms = "limit"/);
   assert.match(missed, /source: "lead_missed_call_task"/);
   assert.match(missed, /dueAt: retryAt/);
   const route = await readFile(new URL("../../../app/api/v1/leads/[leadId]/route.ts", import.meta.url), "utf8");
   assert.match(route, /missedCall: tagChanged && body\.contact_tag === "NOT_REACHED"/);
   assert.match(route, /if \(lead\.missedCall\) await handleLeadMissedCall\(/);
-  // Owner, 2026-12-10: a site lead that left a phone is texted unless the form said no.
-  const site = await readFile(new URL("../../../app/api/v1/integrations/website/leads/route.ts", import.meta.url), "utf8");
-  assert.match(site, /smsConsent: body\.sms_consent !== false/);
+  // The Messenger bot's «call me tomorrow at 10» is a consultation task too.
+  const callback = server.slice(server.indexOf("export async function notifyLeadCallbackRequest"));
+  assert.match(callback, /const time = parseLeadCallbackTime\(said, now\);/);
+  assert.match(callback, /dueAt: time \? time\.at : leadTaskDueAt\(now\), responsibleId: settings\.taskResponsibleId/);
 });
 
 // Owner, 2026-12-10: «сгенерируй форму из CRM, чтобы внедрить её на сайт: клиент написал время для звонка, а CRM

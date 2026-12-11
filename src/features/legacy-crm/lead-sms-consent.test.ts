@@ -16,6 +16,9 @@ test('lead SMS consent follows the server first-touch rule', () => {
   const context: any = vm.createContext({});
   vm.runInContext(fn(html, 'leadSmsConsent'), context);
 
+  for (const serviceSmsConsent of [null, { phone: '+18055550100' }]) {
+    assert.equal(context.leadSmsConsent({ signedWebsiteRequest: true, source: 'website', serviceSmsConsent, notes: 'SMS consent: yes' }), false);
+  }
   assert.equal(context.leadSmsConsent({ source: 'facebook_messenger' }), true);
   assert.equal(context.leadSmsConsent({ source: 'meta_lead_ads' }), true);
   assert.equal(context.leadSmsConsent({ source: 'website' }), false, 'a website form without a ticked box stays no');
