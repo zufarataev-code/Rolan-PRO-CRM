@@ -4,6 +4,7 @@ import { primaryGmailConnection } from "@/features/gmail/service";
 import {
   LEAD_AUTO_REPLY_DEFAULTS,
   leadContactWhen,
+  leadWelcomeSmsBody,
   renderLeadAutoReply,
 } from "@/features/sales/lead-first-touch-core";
 import { pickTaskResponsible, readLeadAutoReplySettings } from "@/features/sales/lead-first-touch";
@@ -26,7 +27,8 @@ export async function GET(request: NextRequest) {
     const vars = { name: "Anna", now, companyPhone: settings.companyPhone };
     return {
       when: leadContactWhen(now),
-      sms: renderLeadAutoReply(settings.smsText, vars),
+      // What really goes out: the standard greeting asks for a call time outside office hours.
+      sms: leadWelcomeSmsBody(settings, { name: vars.name, channel: "website", now }),
       email_subject: renderLeadAutoReply(settings.emailSubject, vars),
       email_body: renderLeadAutoReply(settings.emailBody, vars),
     };
