@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { hidesOwnerMoney, keepOwnerMoney, withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
+
+// Owner, 2026-12-11 (step 1 of the CRM review): managers must not see company money or other people's pay.
+const workspace = () => ({
+  orders: [{ id: "o1" }],
+  finance: { version: 1, accounts: [{ id: "chase", balance: 628 }], transactions: [{ id: "t1", amount: 5000 }], importedSources: ["x"] },
+  opex: [{ id: "rent", amount: 3000 }, { id: "salary-renat", amount: 5000 }],
+  payrollPayments: [{ id: "p1", userId: "manager-1", amount: 900 }, { id: "p2", userId: "installer-1", amount: 1200 }],
+  payrollBonuses: [{ id: "b1", userId: "installer-1", amount: 300 }, { id: "b2", userId: "manager-1", amount: 100 }],
+  users: [
+    { id: "owner-1", name: "Owner", payConfig: { base: 1 } },
+    { id: "manager-1", name: "Manager", payConfig: { commissionPct: 5 }, commissionPct: 5 },
+    { id: "installer-1", name: "Installer", payConfig: { perSqft: 2 }, hourlyRate: 30 },
+  ],
+});
+
+test("only a manager without the owner role has company money hidden", () => {
+  assert.equal(hidesOwnerMoney(["MANAGER"]), true);
+  assert.equal(hidesOwnerMoney(["OWNER"]), false);
+  assert.equal(hidesOwnerMoney(["OWNER", "MANAGER"]), false);
+  assert.equal(hidesOwnerMoney(["INSTALLER"]), false);
+});
+
+test("a manager gets the workspace without company money, with their own pay", () => {
+  const source = workspace();
+  const seen = withoutOwnerMoney(source, ["manager-1"]);
+  assert.deepEqual(seen.finance, { version: 1, accounts: [], transactions: [], importedSources: [] });
+  assert.deepEqual(seen.opex, []);
+  assert.deepEqual(seen.payrollPayments, [{ id: "p1", userId: "manager-1", amount: 900 }]);
+  assert.deepEqual(seen.payrollBonuses, [{ id: "b2", userId: "manager-1", amount: 100 }]);
+  const cards = Object.fromEntries((seen.users as Array<Record<string, unknown>>).map((card) => [card.id, card]));
+  assert.deepEqual(cards["manager-1"].payConfig, { commissionPct: 5 });
+  assert.equal(cards["manager-1"].commissionPct, 5);
+  assert.equal("payConfig" in cards["installer-1"], false);
+  assert.equal("hourlyRate" in cards["installer-1"], false);
+  assert.equal(cards["installer-1"].name, "Installer");
+  assert.equal("payConfig" in cards["owner-1"], false);
+  assert.deepEqual(seen.orders, [{ id: "o1" }]);
+  // The stored workspace itself is untouched.
+  assert.equal(source.finance.accounts.length, 1);
+  assert.equal(source.users[2].hourlyRate, 30);
+});
+
+test("a manager's save keeps company money and every pay setting as stored", () => {
+  const current = workspace();
+  const next: Record<string, unknown> = {
+    ...withoutOwnerMoney(workspace(), ["manager-1"]),
+    orders: [{ id: "o1" }, { id: "o2" }],
+  };
+  (next.users as Array<Record<string, unknown>>).push({ id: "new-1", name: "New installer", payConfig: { perSqft: 1.5 } });
+  (next.users as Array<Record<string, unknown>>)[1].payConfig = { commissionPct: 50 };
+  keepOwnerMoney(current, next);
+  assert.deepEqual(next.finance, current.finance);
+  assert.deepEqual(next.opex, current.opex);
+  assert.deepEqual(next.payrollPayments, current.payrollPayments);
+  assert.deepEqual(next.payrollBonuses, current.payrollBonuses);
+  const cards = Object.fromEntries((next.users as Array<Record<string, unknown>>).map((card) => [card.id, card]));
+  assert.deepEqual(cards["manager-1"].payConfig, { commissionPct: 5 }, "a manager cannot raise their own commission");
+  assert.deepEqual(cards["installer-1"].payConfig, { perSqft: 2 });
+  assert.equal(cards["installer-1"].hourlyRate, 30);
+  assert.deepEqual(cards["new-1"].payConfig, { perSqft: 1.5 }, "a new card keeps its defaults");
+  assert.deepEqual(next.orders, [{ id: "o1" }, { id: "o2" }], "the manager's own work is saved");
+});
+
+test("the state route hides money on read and keeps it on a manager's save", () => {
+  const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
+  assert.match(route, /hidesOwnerMoney\(auth\.session\.roles\) \? withoutOwnerMoney\(payload, legacyUserIds\)/);
+  assert.match(route, /isPrivileged && hidesOwnerMoney\(auth\.session\.roles\)\) \{\s*keepOwnerMoney\(currentWorkspace\.payload/);
+});
