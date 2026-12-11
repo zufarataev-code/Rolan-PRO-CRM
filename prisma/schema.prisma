@@ -356,7 +356,29 @@ model PipelineStatus {
   @@map("pipeline_statuses")
 }
 
+// A signed, immutable service-text receipt belongs to one original website request.
+model WebsiteServiceSmsConsent {
+  lead_id            String   @id @db.Uuid
+  phone              String   @db.VarChar(16)
+  version            String   @db.VarChar(40)
+  source_path        String   @db.VarChar(512)
+  accepted_at        DateTime @db.Timestamptz(6)
+  text               String   @db.Text
+  lead               Lead     @relation(fields: [lead_id], references: [lead_id], onDelete: Cascade)
+
+  @@map("website_service_sms_consents")
+}
+
+// Keep ads exclusions when CRM contacts are merged, removed or recreated. No raw phone here.
+model ServiceSmsAdExclusion {
+  google_phone_hash String @id @db.Char(64)
+  meta_phone_hash   String @unique @db.Char(64)
+
+  @@map("service_sms_ad_exclusions")
+}
+
 model Lead {
+  website_service_sms_consent  WebsiteServiceSmsConsent?
   lead_id                      String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   lead_code                    String?           @unique @db.VarChar(40)
   name                         String            @db.VarChar(160)
@@ -1641,6 +1663,19 @@ model RollCodeCounter {
   last_value Int
 
   @@map("roll_code_counters")
+}
+
+/// The team's Telegram bot token, entered by the owner in CRM settings (Owner, 2026-12-10).
+/// Encrypted at rest; the browser only ever sees the bot's name.
+model TelegramSettings {
+  settings_id     String   @id @default("primary") @db.VarChar(20)
+  token_encrypted String   @db.Text
+  bot_username    String   @default("") @db.VarChar(64)
+  webhook_secret  String   @default("") @db.VarChar(64)
+  updated_by      String?  @db.Uuid
+  updated_at      DateTime @updatedAt @db.Timestamptz(6)
+
+  @@map("telegram_settings")
 }
 
 /// Plaid API keys entered by the owner in the CRM. The secret is encrypted.

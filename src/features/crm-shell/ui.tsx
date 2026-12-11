@@ -12,10 +12,10 @@ import { cn } from "@/lib/utils";
 /** The same heading on every screen: title, one line of context, actions on the right. */
 export function PageHeader({ title, sub, loading, onReload, children }: { title: string; sub?: string; loading?: boolean; onReload?: () => void; children?: ReactNode }) {
   return (
-    <header className="mb-4 flex flex-wrap items-center gap-3 lg:mb-6">
-      <div className="mr-auto min-w-0">
-        <h1 className="truncate text-xl font-bold tracking-tight lg:text-2xl">{title}</h1>
-        {sub ? <p className="text-muted-foreground mt-0.5 text-sm">{sub}</p> : null}
+    <header className="rp-coastal-page-header mb-4 flex flex-wrap items-end gap-x-3 gap-y-2 lg:mb-6">
+      <div className="rp-coastal-page-header-copy mr-auto min-w-0 basis-full sm:flex-1">
+        <h1 className="text-2xl leading-tight font-semibold tracking-tight lg:text-3xl">{title}</h1>
+        {sub ? <p className="rp-coastal-subtitle mt-0.5 text-sm">{sub}</p> : null}
       </div>
       {children}
       {onReload ? (

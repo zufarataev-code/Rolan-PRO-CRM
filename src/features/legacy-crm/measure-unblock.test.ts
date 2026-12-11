@@ -18,13 +18,14 @@ function slice(src: string, from: string, to: string) {
   return src.slice(start, end);
 }
 
-test('one measurement window for every role: next window, save and back, the measurer hands in without a film', () => {
+test('one measurement window, two faces: next window, save and back, the measurer hands in without a film', () => {
   assert.doesNotMatch(slice(html, 'function openManagerMeasureModal(oid) {', '\n}\n'), /openEngineeringMeasureStudio/);
   assert.match(slice(html, 'function openMeasurerV25ForOrder(oid) {', '\n}\n'), /openManagerMeasureModal\(oid\);/);
   // Owner, 2026-10-24: one button in the footer, not five.
   const footer = slice(html, 'function managerMeasureFooterActionHtml(o) {', '\n}\n');
   // 2026-11-12: the measurer's hand-in is also «Закончил» (stamps the visit end).
-  assert.match(footer, /'✓ Закончил — сдать замер' : '✓ Замер готов — рассчитать'/);
+  // Owner, 2026-12-10: the manager's face of the window confirms the client's sizes, the measurer hands in.
+  assert.match(footer, /clientSizes \? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер'/);
   assert.match(footer, /onclick="managerMeasureSaveAndExit\('\$\{oid\}'\)">Готово<\/button>/);
   assert.match(html, /\$\{managerMeasureFooterActionHtml\(o\)\}/);
   assert.doesNotMatch(html, />Сохранить и назад<\/button>|>Сохранить и следующее окно<\/button>/);

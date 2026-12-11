@@ -1,0 +1,105 @@
+.rp-living-logo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  isolation: isolate;
+  vertical-align: middle;
+}
+
+.rp-living-logo img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 36px;
+  object-fit: contain;
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-living-logo img {
+  content: url("/brand/rolanpro-logo-on-dark.svg");
+}
+
+.rp-living-logo__decoration {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rp-living-logo__hat {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: -9px;
+  inset-inline-start: -5px;
+  width: 34px;
+  transform: rotate(-12deg);
+  filter: drop-shadow(0 2px 2px #03171299);
+}
+
+.rp-living-logo__snow {
+  position: absolute;
+  inset: -5px 0 -3px;
+  overflow: hidden;
+}
+
+.rp-living-logo__flake {
+  position: absolute;
+  inset-block-start: 0;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #f2fff9;
+  box-shadow: 0 0 5px #d3fff6be;
+  animation: rp-living-logo-snow 4.8s linear infinite;
+}
+
+.rp-living-logo__flake:nth-child(even) {
+  width: 2px;
+  height: 2px;
+}
+
+@keyframes rp-living-logo-snow {
+  0% { transform: translate(0, -4px); opacity: 0; }
+  18%, 76% { opacity: 0.9; }
+  100% { transform: translate(8px, 45px); opacity: 0; }
+}
+
+.rp-living-logo__web {
+  position: absolute;
+  inset-block-start: -3px;
+  inset-inline-start: -6px;
+  width: 23px;
+  color: #b6d2c8;
+  filter: drop-shadow(0 1px 1px #031712);
+}
+
+.rp-living-logo__pumpkin,
+.rp-living-logo__flag {
+  position: absolute;
+  inset-inline-end: -4px;
+  inset-block-end: -3px;
+  width: 25px;
+  filter: drop-shadow(0 2px 2px #031712);
+}
+
+.rp-living-logo__flag {
+  transform: rotate(-8deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-living-logo__snow { display: none; }
+}
+
+/* Keep the existing festive logo, with the outline visible on pale headers. */
+.rp-living-logo__flake {
+  width: 5px;
+  height: 5px;
+  box-shadow: 0 0 0 1px #436778, 0 0 4px #9ed7d9;
+}
+.rp-living-logo__flake:nth-child(even) { width: 4px; height: 4px; }
+html[data-rp-crm-theme="emerald"] .rp-living-logo__flake {
+  box-shadow: 0 0 0 1px #1c4b5a, 0 0 4px #c5ffef;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-living-logo__snow { display: block; }
+  .rp-living-logo__flake { animation: none; transform: translateY(7px); }
+  .rp-living-logo__flake:nth-child(even) { transform: translateY(16px); }
+}

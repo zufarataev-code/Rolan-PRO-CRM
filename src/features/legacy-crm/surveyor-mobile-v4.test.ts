@@ -6,13 +6,16 @@ const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
 test("surveyor mobile dock exposes today, calendar, personal tasks and measurements", () => {
   const mobileNav = legacy.slice(
-    legacy.indexOf("const mobileNavItems ="),
+    legacy.indexOf("const mobileNavShortcuts ="),
     legacy.indexOf("const compactViewport ="),
   );
+  const sidebar = legacy.slice(legacy.indexOf("const navItems ="), legacy.indexOf("const mobileNavShortcuts ="));
 
+  // The dock lists the sections; their names come from the sidebar (nav-names.test.ts).
+  assert.match(mobileNav, /role === 'measurer'\) \? \[\s*\['dashboard', '⌂'\], \['calendar', '□'\], \['tasks', '✓'\], \['measurements', '⌗'\]/);
   assert.match(
-    mobileNav,
-    /role === 'measurer'[\s\S]*?\['dashboard', 'Сегодня'[\s\S]*?\['calendar', 'Календарь'[\s\S]*?\['tasks', 'Мои задачи'[\s\S]*?\['measurements', 'Замеры'/,
+    sidebar,
+    /role === 'measurer'[\s\S]*?\['dashboard', 'Сегодня'[\s\S]*?\['measurements', 'Замеры'[\s\S]*?\['tasks', 'Мои задачи'/,
   );
   assert.match(legacy, /onclick="toggleSidebar\(\)" aria-label="Открыть все разделы"/);
 });

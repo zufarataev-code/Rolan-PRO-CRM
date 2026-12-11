@@ -717,7 +717,8 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     else if (pc.type === 'fixed_per_job') {
       // Assignment is the source of truth: the owner may also perform a survey
       // without creating a duplicate employee card with the measurer role.
-      if (u.id === o.measurerId) { trigger = true; dateField = o.measurementDoneAt; }
+      // Owner, 2026-12-10: paid for a measurement made on site, not for sizes the manager typed from the client's words.
+      if (u.id === o.measurerId) { dateField = typeof orderMeasurerSurveyAt === 'function' ? orderMeasurerSurveyAt(o) : o.measurementDoneAt; trigger = Boolean(dateField); }
       else { trigger = (o.installerIds||[]).includes(u.id); dateField = o.installationDoneAt; }
     } else return;
     if (!trigger || !dateField) return;
@@ -2434,7 +2435,7 @@ function proposalWizardActive(oid) {
 }
 function openProposalWizard(oid, step = 'compose') {
   const o = getOrder(oid);
-  if (!o) return;
+  if (!o || (step === 'send' && state._proposalWizardDepositSaves?.has(oid))) return;
   if (!orderUserCanViewProposal(o)) { alert('КП доступно только владельцу и назначенному менеджеру'); return; }
   if (typeof projectFilmVariantsEnsureWindows === 'function' && projectFilmVariantsEnsureWindows(o)) save();
   const prop = getPremiumProposalByOrder(oid);
@@ -2501,6 +2502,7 @@ function proposalWizardHtml(o, step) {
   if (step === 'preview' && ready) {
     const url = premiumProposalUrl(prop);
     body = `${proposalWizardSummaryHtml(o, groups, total, deposit, client, totals)}
+      ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
       <p class="rp-dirwin-hint">Так клиент увидит КП на телефоне. Язык и всё содержимое — как у клиента.</p>
       <div class="rp-kpwin-frame"><iframe src="${academyEsc(url)}" title="КП глазами клиента" loading="lazy"></iframe></div>
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
@@ -2629,7 +2631,7 @@ function invoiceDraft(o, form = {}) {
   const paid = Math.round(Math.max(orderPaidTotal(o), Number(o.paid) || 0) * 100) / 100;
   const balance = Math.max(0, Math.round((total - paid) * 100) / 100);
   const mode = form.mode || 'balance';
-  const deposit = Math.min(balance, companyDepositFor(total));
+  const deposit = Math.min(balance, orderExpectedDeposit(o));
   const amount = mode === 'deposit' ? deposit : mode === 'custom' ? Math.min(balance, Math.max(0, Number(form.custom) || 0)) : balance;
   const issued = form.issued || localDateKey();
   const term = invoiceTerm(form.terms || (orderSiteType(o) === 'COMMERCIAL' ? 'net15' : 'receipt'));
@@ -3185,7 +3187,7 @@ function projectFeedHtml(o, c, u, ctx) {
   const proposalChip = !proposal ? projectFeedChip('не собрано') : ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(proposalStatus) ? projectFeedChip('подписано', 'good') : ['Sent', 'Viewed'].includes(proposalStatus) ? projectFeedChip(proposalStatus === 'Viewed' ? 'клиент смотрел' : 'отправлено', 'info') : projectFeedChip('черновик');
   const paid = Math.max(orderPaidTotal(o), Number(o.paid) || 0);
   const proposalBody = (proposal ? projectFeedRow(`КП ${academyEsc(proposal.number || '')}`, fmtMoney(premiumProposalCalc(proposal)?.total || orderRevenue(o))) : '<div class="project-feed-empty">КП ещё не собрано</div>') + (projectProposalOptionalOfferings(o).length ? projectFeedRow(`<span class="quiet">Опции для клиента: ${projectProposalOptionalOfferings(o).map(item => academyEsc(item.offering.name)).join(', ')}</span>`) : '') + ((o.kpClientOptions || []).length ? projectFeedRow(`Клиент выбрал: ${o.kpClientOptions.map(item => academyEsc(item.title)).join(', ')}`, '') : '');
-  const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o) || companyDepositFor(orderRevenue(o))))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow('Остаток', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
+  const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o)))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow('Остаток', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
   const installBody = groups.length
     ? groups.map(group => { const plan = projectServiceAssignment(o, group); const crew = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', '); return projectFeedRow(academyEsc(group.name), plan?.installationAt ? `${fmtDateTime(plan.installationAt)}${crew ? ' · ' + academyEsc(crew) : ''}` : '<span class="quiet">не назначено</span>'); }).join('')
     : '<div class="project-feed-empty">Сначала добавьте услуги</div>';
@@ -3231,12 +3233,14 @@ function projectInstallGateSteps(o) {
   const proposal = getPremiumProposalByOrder(o.id);
   const status = proposal ? (proposal.status || 'Draft') : '';
   const kpSigned = ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(status);
-  const deposit = !!o.depositReceived || (orderPaidTotal(o) > 0 && orderPaidTotal(o) >= (orderExpectedDeposit(o) || 0));
+  const expectedDeposit = orderExpectedDeposit(o);
+  const noDeposit = o.paymentTerms === 'after_completion' || (proposal?.selections?.paymentMode === 'custom' && expectedDeposit === 0);
+  const deposit = noDeposit || !!o.depositReceived || (orderPaidTotal(o) > 0 && orderPaidTotal(o) >= expectedDeposit);
   const sizesOk = !orderMeasurementVerificationIssues(o).length || !!o.clientSizesAcceptedAt;
   return [
     { k: 'services', t: 'Услуги и замер добавлены', done: projectLines(o).length > 0, sub: '' },
     { k: 'kp', t: 'КП собрано и принято клиентом', done: kpSigned, sub: 'клиент подтверждает онлайн' },
-    { k: 'deposit', t: 'Аванс получен', done: deposit, sub: 'после принятия КП' },
+    { k: 'deposit', t: noDeposit ? 'Аванс не требуется' : 'Аванс получен', done: deposit, sub: noDeposit ? '' : 'после принятия КП' },
     { k: 'sizes', t: 'Точные размеры подтверждены', done: sizesOk, sub: 'или «по размерам клиента»' },
   ];
 }
@@ -3319,7 +3323,9 @@ function projectProposalOptionItems(o) {
     return {
       service_code: canonicalServiceCodeForOrderService(direction) || 'SOLAR_FILM',
       title_en: offering.monthly ? `${title} — $${price}/month` : title,
-      description_en: offering.description || (offering.monthly ? 'Monthly subscription, billed separately.' : 'Optional upgrade.'),
+      description_ru: offering.description || null,
+      description_en: offering.descriptionEn || (/\p{Script=Cyrillic}/u.test(offering.description || '') ? '' : offering.description)
+        || (offering.monthly ? 'Monthly subscription, billed separately.' : 'Optional upgrade.'),
       quantity: 1,
       unit_label: offering.monthly ? 'month' : (serviceOfferingUnitShort(offering) || 'item'),
       line_price: offering.monthly ? 0 : price,
@@ -5022,6 +5028,81 @@ function proposalWizardSetPrice(oid, key, value) {
   return saved;
 }
 
+function proposalWizardCanEditDeposit(o, prop) {
+  return !!prop?.canonicalProposalId && !premiumProposalLocked(prop)
+    && orderUserCanSeeMoney(o, currentUser()) && !CLOSED_PROJECT_STATUSES.includes(o.status)
+    && o.paymentTerms !== 'after_completion'
+    && ['deposit50', 'custom'].includes(prop.selections?.paymentMode || 'deposit50');
+}
+
+function proposalWizardDepositEditor(o, prop, calc, deposit) {
+  if (!proposalWizardCanEditDeposit(o, prop)) return '';
+  const max = premiumCustomDepositLimit(o, calc);
+  const shared = premiumProposalShared(prop);
+  return `<form class="rp-kpwin-price" onsubmit="event.preventDefault(); proposalWizardSaveDeposit('${jsQuote(o.id)}','${jsQuote(prop.token)}',this)">
+    <label>Аванс, $ <input name="amount" type="number" min="0" max="${max}" step="0.01" inputmode="decimal" required value="${Math.min(deposit, max).toFixed(2)}"></label>
+    <button class="btn-ghost" type="submit">${shared ? 'Сохранить новой версией' : 'Сохранить аванс'}</button>
+  </form>`;
+}
+
+async function proposalWizardSaveDeposit(oid, token, form) {
+  const o = getOrder(oid);
+  const prop = getPremiumProposalByOrder(oid);
+  if (!o || prop?.token !== token || !proposalWizardCanEditDeposit(o, prop) || state._proposalWizardDepositSaves?.has(oid)) return;
+  const calc = premiumProposalCalc(prop);
+  if (Math.abs(calc.total - orderRevenue(o)) >= 0.01) {
+    alert('Сначала подтвердите изменившийся расчёт проекта.');
+    return;
+  }
+  const amount = form.elements.amount.valueAsNumber;
+  const max = premiumCustomDepositLimit(o, calc);
+  if (!Number.isFinite(amount) || amount < 0 || amount > max) {
+    alert(`Укажите сумму аванса от $0 до ${fmtMoneyCents(max)}.`);
+    return;
+  }
+  const shared = premiumProposalShared(prop);
+  // Keep a failed revision out of the workspace and keep a shared version intact.
+  const updated = shared
+    ? { id: 'pp_' + uid(), token: 'pp_' + uid() + uid(), orderId: oid, version: (prop.version || 1) + 1,
+        previousProposalId: prop.id, status: 'Draft', createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), taxPct: prop.taxPct, discount: prop.discount }
+    : { ...prop };
+  updated.selections = {
+    ...prop.selections,
+    ...(shared ? { signature: '', drawnSignature: '', agreements: {} } : {}),
+    paymentMode: 'custom', customDeposit: amount,
+  };
+  const pending = state._proposalWizardDepositSaves ||= new Set();
+  pending.add(oid);
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    if (shared) {
+      await premiumPublishCanonicalProposal(updated);
+      updated.publishedAt = updated.lastPublishedAt;
+      db.proposals.push(updated);
+    } else {
+      const response = await fetch('/api/v1/legacy-crm/proposals/publish', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, amount }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Сервер не сохранил аванс.');
+      prop.selections = updated.selections;
+      if (payload?.data?.deposit?.deposit_id) {
+        o.kpOnline = { ...o.kpOnline, proposalId: prop.canonicalProposalId, depositId: payload.data.deposit.deposit_id, depositStatus: 'pending', amount };
+      }
+    }
+    save();
+    if (state._proposalWizard?.oid === oid && state._proposalWizard.step === 'preview') openProposalWizard(oid, 'preview');
+    if (typeof cloudStatus === 'function') cloudStatus('Аванс сохранён', 'green');
+  } catch (error) {
+    alert('Аванс не сохранён: ' + (error?.message || error));
+  } finally {
+    button.disabled = false;
+    pending.delete(oid);
+  }
+}
+
 /** Owner, 2026-10-26: before sending, the manager sees everything the client gets — to whom, every line with its price, total, deposit and terms. */
 function proposalWizardSummaryHtml(o, groups, total, deposit, client, { newTotal = null } = {}) {
   const unitText = line => {
@@ -5269,8 +5350,71 @@ function projectOfflineAcceptPending(oid) {
 function measureFieldGroups() {
   return [['direction', 'Направление плёнки'], ['tech', 'Стекло и доступ'], ['notes', 'Примечания и фото'], ['smart', 'Smart: зона и подключение']];
 }
+// ---------- ЗАМЕР: У ЗАМЕРЩИКА — МОДУЛЬ, У ОСТАЛЬНЫХ — «РАЗМЕРЫ ОТ КЛИЕНТА» (Owner, 2026-12-10) ----------
+/**
+ * Owner, 2026-12-10: «вот эта карточка открывается у менеджера, у овнера, а она должна открываться у
+ * замерщика. Менеджер из своей панели нажимает „внести размеры“ — у него своя форма: размеры от клиента,
+ * а полноценный модуль замера открывается у замерщика. Исходя из этого идёт начисление зарплаты».
+ * (Owner, 2026-10-26, the same: «замерщик вносит замеры через модуль замера, а менеджер — только базовые».)
+ *
+ * The window is one piece of code with two faces. The measurer's: the steps, the on-site fields, «Выехал» /
+ * «Я на объекте», confirming exact sizes, handing the measurement in. Everyone else's: rooms, windows, size
+ * and quantity as the client gave them — enough to count the project and send the proposal.
+ */
+function measureClientSizesForm(user = currentUser()) {
+  return !user || user.role !== 'measurer';
+}
+/** What the short form says above the rooms: whose sizes these are and who measures on site. */
+function measureClientSizesIntroHtml(o) {
+  const measurer = o?.measurerId ? getUser(o.measurerId) : null;
+  const canAssign = typeof orderUserCanManage === 'function' && orderUserCanManage() && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o?.status);
+  return `<div class="mm-client-sizes-intro" data-client-sizes-intro>
+    <span><b>Размеры со слов клиента.</b> Комната, окно, ширина, высота, количество — этого хватит для расчёта и КП. Точный замер на объекте делает замерщик в своём кабинете${measurer ? `: <b>${academyEsc(measurer.name || 'замерщик')}</b>` : ' — он ещё не назначен'}.</span>
+    ${canAssign ? `<button type="button" class="btn-ghost text-sm" data-client-sizes-assign onclick="closeModal(); scheduleMeasurementPrompt('${academyEsc(jsQuote(o.id))}')">${measurer ? 'Изменить выезд замерщика' : 'Назначить выезд замерщика'}</button>` : ''}
+  </div>`;
+}
+/** The manager finished typing the client's sizes: the project is counted by them, nobody measured on site. */
+function measureMarkClientSizes(o) {
+  if (!o) return;
+  // A measurement the measurer already handed in stays theirs, whoever opens the form afterwards.
+  if (o.measurementBy === 'survey') return;
+  const at = new Date().toISOString();
+  o.measurementBy = 'client';
+  o.clientSizesEnteredAt = at;
+  o.clientSizesEnteredBy = state.currentUserId;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at, key: 'client_sizes_entered', by: state.currentUserId, note: 'Размеры внесены со слов клиента — замерщик на объекте не был' });
+}
+/** The measurer handed the measurement in. */
+function measureMarkSurvey(o) {
+  if (!o) return;
+  o.measurementBy = 'survey';
+  o.measurementSurveyAt = new Date().toISOString();
+  o.measurementSurveyBy = state.currentUserId;
+}
+/**
+ * When the measurer earned this project's measurement: null while it was not made on site. Sizes the manager
+ * typed from the client's words pay nothing (Owner, 2026-12-10) until the measurer comes: finishes the visit
+ * or confirms exact sizes. A project measured before this rule (no `measurementBy`) is counted as before.
+ */
+function orderMeasurerSurveyAt(o) {
+  if (!o || !o.measurerId || !o.measurementDoneAt) return null;
+  if (o.measurementBy !== 'client') return o.measurementSurveyAt || o.measurementDoneAt;
+  const visit = typeof measureVisit === 'function' ? measureVisit(o) : {};
+  if (visit.finishedAt && visit.finishedBy === o.measurerId) return visit.finishedAt;
+  let confirmed = [];
+  try {
+    confirmed = measureAllWindows(o).map(({ win }) => win)
+      .filter(win => windowMeasurementIsVerified(win) && win.measurementVerifiedBy === o.measurerId && win.measurementVerifiedAt)
+      .map(win => String(win.measurementVerifiedAt)).sort();
+  } catch (_) { confirmed = []; }
+  return confirmed.length ? confirmed[confirmed.length - 1] : null;
+}
+
 function measureFieldPrefsKey() { return 'rp_measure_fields_' + (currentUser()?.id || ''); }
 function measureFieldPrefs() {
+  // The short form «Размеры от клиента» has no on-site fields, whatever was switched on before.
+  if (measureClientSizesForm()) return new Set();
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(measureFieldPrefsKey()) || 'null'); } catch (_) { saved = null; }
   if (Array.isArray(saved)) return new Set(saved);
@@ -5287,6 +5431,7 @@ function measureHiddenClasses() {
   return measureFieldGroups().filter(([key]) => !on.has(key)).map(([key]) => 'mm-hide-' + key).join(' ');
 }
 function measureFieldsBarHtml(oid) {
+  if (measureClientSizesForm()) return '';
   const on = measureFieldPrefs();
   return `<div class="qm-chips mm-fields-bar"><span>Поля:</span><button type="button" class="on" disabled>✓ Размеры и количество</button>${measureFieldGroups().map(([key, label]) => `<button type="button" class="${on.has(key) ? 'on' : ''}" aria-pressed="${on.has(key)}" onclick="measureToggleField('${oid}','${key}')">${on.has(key) ? '✓ ' : '+ '}${label}</button>`).join('')}</div>`;
 }
@@ -5997,7 +6142,9 @@ function setCrmImportMode(on) {
   render();
 }
 function crmImportBannerHtml() {
-  if (crmTestingMode()) return `<div class="crm-import-banner" role="status"><span>🧪 <b>Режим наладки:</b> ограничения сняты — любой сотрудник меняет любой проект.</span>${currentUser()?.role === 'owner' ? '<button type="button" onclick="setCrmTestingMode(false)">Выключить</button>' : ''}</div>`;
+  // Owner, 2026-12-10: «сверху написано „ограничения сняты“ — убери это, они [сотрудники] видят всё; оставь
+  // где-нибудь у меня как у овнера, это мешает». Режим наладки no longer puts a stripe over every screen:
+  // it is switched on and off by the owner in «Настройки» (crmImportModePanelHtml), where its state is shown.
   if (!crmImportMode()) return '';
   const owner = currentUser()?.role === 'owner';
   return `<div class="crm-import-banner" role="status"><span>🗂 <b>Режим внедрения:</b> этапы без проверок, клиентам ничего не отправляется, склад не списывается.</span>${owner ? '<button type="button" onclick="setCrmImportMode(false)">Выключить</button>' : ''}</div>`;

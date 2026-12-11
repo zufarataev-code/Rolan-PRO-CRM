@@ -4,6 +4,8 @@ import test from "node:test";
 import vm from "node:vm";
 
 import { INTERFACE_LAYER_CSS, INTERFACE_LAYER_HTML, INTERFACE_LAYER_SCRIPT } from "./interface-layer";
+import { LIVING_GLASS_HTML } from "./living-glass";
+import { PULSE_THEME_CSS, PULSE_THEME_HTML } from "./pulse-theme";
 
 const route = readFileSync("app/legacy-crm/route.ts", "utf8");
 
@@ -13,6 +15,8 @@ test("the interface layer is injected last, after the canvas and «Пульс» 
   assert.match(route, /import \{ INTERFACE_LAYER_HTML \} from "@\/features\/legacy-crm\/interface-layer";/);
   assert.match(route, /const injectedUi = `\$\{DESIGN_THEME_HTML\}\$\{googleMapsBootstrapPatch\}[^`]*\$\{PULSE_THEME_HTML\}[^`]*\$\{INTERFACE_LAYER_HTML\}`;/);
   assert.match(INTERFACE_LAYER_HTML, /<style id="rolanpro-interface-layer">/);
+  assert.ok(INTERFACE_LAYER_HTML.includes(`</style>${LIVING_GLASS_HTML}`));
+  assert.equal(PULSE_THEME_HTML, `<style id="rolanpro-pulse-theme">${PULSE_THEME_CSS}</style>`);
 });
 
 test("it is presentation only: nothing is hidden and layout grids are not touched", () => {
@@ -39,7 +43,7 @@ test("every look rule switches off with «Прежний стиль»; meaning c
 test("the switch lives in the menu, keeps the choice on the device and is not duplicated", () => {
   const code = INTERFACE_LAYER_SCRIPT.replace(/<\/?script>/g, "");
   const attrs: Record<string, string> = {};
-  const store: Record<string, string> = {};
+  const store: Record<string, string> = { rp_style: "classic" };
   const buttons: any[] = [];
   const links: any[] = [];
   const host = {
@@ -61,7 +65,7 @@ test("the switch lives in the menu, keeps the choice on the device and is not du
     currentUser: () => ({ role: "owner" }),
   });
   vm.runInContext(code, context);
-  assert.equal(attrs["data-rp-style"], undefined, "the new look is on by default");
+  assert.equal(attrs["data-rp-style"], undefined, "an earlier classic setting does not hide the released theme");
   assert.equal(buttons.length, 1);
   assert.equal(buttons[0].textContent, "Прежний стиль");
   assert.equal(links.length, 1);
@@ -69,11 +73,11 @@ test("the switch lives in the menu, keeps the choice on the device and is not du
   assert.equal(links[0].textContent, "Новый интерфейс");
   (context as any).window.rolanproToggleStyle();
   assert.equal(attrs["data-rp-style"], "classic");
-  assert.equal(store.rp_style, "classic");
+  assert.equal(store.rp_style_panorama_v1, "classic");
   assert.equal(buttons[0].textContent, "Новый стиль");
   assert.equal(buttons.length, 1);
   (context as any).window.rolanproToggleStyle();
   assert.equal(attrs["data-rp-style"], undefined);
-  assert.equal(store.rp_style, undefined);
+  assert.equal(store.rp_style_panorama_v1, undefined);
   assert.equal(links.length, 1, "the entry is not duplicated");
 });

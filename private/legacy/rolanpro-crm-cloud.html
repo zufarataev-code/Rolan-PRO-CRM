@@ -3429,6 +3429,10 @@
     font-size: 1.15rem;
     font-weight: 950;
   }
+  .mm-client-sizes-intro { margin-top: 8px; padding: 10px 12px; border: 1px solid #fde68a; background: #fffbeb; color: #78350f; border-radius: 8px; font-size: 13px; line-height: 1.45; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .mm-client-sizes-intro b { color: #451a03; }
+  .mm-client-sizes-intro button { min-height: 40px; }
+  .mm-size-source { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-weight: 700; }
   .manager-measure-progress {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -8289,7 +8293,7 @@ const I18N = {
     telegramToken: 'Telegram Bot Token',
     telegramChatId: 'Telegram Chat ID',
     telegramConfigure: 'Настройка Telegram',
-    telegramHint: 'Создайте бота через @BotFather, вставьте токен. Каждый сотрудник отправляет боту /start и его chat_id заполняется автоматически.',
+    telegramHint: 'Создайте бота в Telegram через @BotFather и вставьте его токен сюда один раз. Каждый сотрудник открывает бота, нажимает «Start» и «Отправить мой номер» — его Chat ID заполняется сам.',
     testNotification: 'Тест уведомления',
     notifyClient: 'Уведомить клиента',
     notifyInstaller: 'Уведомить специалистов по установке',
@@ -8719,7 +8723,7 @@ const I18N = {
     telegramToken: 'Telegram Bot Token',
     telegramChatId: 'Telegram Chat ID',
     telegramConfigure: 'Telegram configuration',
-    telegramHint: 'Create a bot via @BotFather, paste the token. Each team member sends /start to the bot and their chat_id will auto-fill.',
+    telegramHint: 'Create a bot in Telegram via @BotFather and paste its token here once. Each team member opens the bot, taps Start and «Send my number» — the Chat ID fills in by itself.',
     testNotification: 'Test notification',
     notifyClient: 'Notify client',
     notifyInstaller: 'Notify installers',
@@ -16316,15 +16320,8 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
   const emailBody = String(opts.emailBody || body || '').trim();
   o.timeline = o.timeline || [];
   const shouldNotifyManager = cfg.channels?.inapp !== false && o.managerId;
-
-  if (shouldNotifyManager) {
-    pushInAppNotification(
-      o.managerId,
-      'Автосвязь с клиентом',
-      `${c.name || 'Клиент'} · ${o.number}: ${subject}`,
-      `#/order/${o.id}`
-    );
-  }
+  // Owner, 2026-12-09: a visit notice that reached nobody must say so, not «Автосвязь» as if it went.
+  let reachedClient = false;
 
   if (communicationChannelEnabled('sms')) {
     const smsCfg = db.settings.sms || {};
@@ -16337,6 +16334,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
         const status = smsCfg.method === 'twilio' ? (providerResult?.status || 'queued') : 'sent';
         const dispatch = recordCommunicationDispatch(o, 'sms', status, smsBody, status === 'queued' ? `Twilio принял SMS; ждём статус доставки → ${c.phone}` : `SMS → ${c.phone}`, providerResult ? {twilioSid:providerResult.sid} : {});
         if (providerResult?.sid) dispatch.id = `msg_${providerResult.sid}`;
+        reachedClient = true;
         notes.push(status === 'queued' ? `SMS в очереди Twilio → ${c.phone}` : `SMS → ${c.phone}`);
       } catch (e) {
         const err = e.message || String(e);
@@ -16367,6 +16365,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
             }),
           });
           recordCommunicationDispatch(o, 'email', 'sent', emailBody, `Gmail принял письмо → ${c.email}`, { subject });
+          reachedClient = true;
           notes.push(`Email → ${c.email}`);
         } catch (e) {
           const err = e.message || String(e);
@@ -16386,6 +16385,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
               ...emailVars(o),
             });
             recordCommunicationDispatch(o, 'email', 'sent', emailBody, `Email → ${c.email}`, { subject });
+            reachedClient = true;
             notes.push(`Email → ${c.email}`);
           } catch (e) {
             const err = e.text || e.message || String(e);
@@ -16406,6 +16406,15 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
       recordCommunicationDispatch(o, 'email', status, emailBody, reason, status === 'manual_required' ? { subject, url: emailLink(c.email, subject, emailBody) } : { subject });
       notes.push(reason);
     }
+  }
+
+  {
+    const notice = reachedClient || opts.manual === true
+      ? { title: 'Автосвязь с клиентом', body: `${c.name || 'Клиент'} · ${o.number}: ${subject}` }
+      : { title: 'Клиенту ничего не ушло', body: `${c.name || 'Клиент'} · ${o.number}: ${subject}. ${notes.join('; ') || 'нет канала'}. Отметьте «Согласие на SMS» в карточке клиента или напишите ему сами.` };
+    const silent = !reachedClient && opts.manual !== true;
+    const recipients = new Set([shouldNotifyManager ? o.managerId : null, silent ? state.currentUserId : null].filter(Boolean));
+    recipients.forEach(userId => pushInAppNotification(userId, notice.title, notice.body, `#/order/${o.id}`));
   }
 
   if (communicationChannelEnabled('whatsapp') && opts.manual === true) {
@@ -16441,8 +16450,8 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
 
   if (communicationChannelEnabled('telegram') && (opts.manual || opts.teamTelegram)) {
     const recipients = orderCommunicationTeamIds(o).map(getUser).filter(u => u?.telegramChatId);
-    if (!db.settings.telegramBotToken) {
-      recordCommunicationDispatch(o, 'telegram', 'skipped', body, 'Telegram Bot Token не указан');
+    if (!telegramConnected()) {
+      recordCommunicationDispatch(o, 'telegram', 'skipped', body, 'Telegram-бот не подключён');
       notes.push('Telegram не настроен');
     } else if (!recipients.length) {
       recordCommunicationDispatch(o, 'telegram', 'skipped', body, 'нет Chat ID у команды заказа');
@@ -17735,6 +17744,27 @@ function readClientCorrespondenceFields(prefix) {
     mailingAddress: read('mailing-address'),
   };
 }
+// Owner, 2026-12-09 (Gary, R-261209-453): a person who left a phone in Messenger or a
+// Meta form already got our SMS «we'll text your visit details from this number», so the
+// project made from that lead texts the visit too. Same rule as the server's first touch:
+// a website form keeps the box the person ticked («SMS consent: yes/no» in the notes).
+function leadSmsConsent(l = {}) {
+  // Never promote a website request’s service-only consent to the general client SMS flag.
+  if (l.signedWebsiteRequest) return false;
+  const notes = String(l.notes || l.message || '');
+  if (/SMS consent:\s*no\b/i.test(notes)) return false;
+  if (/SMS consent:\s*yes\b/i.test(notes)) return true;
+  return ['facebook_messenger', 'meta_lead_ads'].includes(l.source);
+}
+// Owner, 2026-12-09: «он же написал адрес» — the address the person gave the Messenger bot
+// (or the consultation it booked) becomes the project address, so the project is not left blank.
+function leadSiteAddress(l = {}) {
+  const direct = String(l.address || l.consultation?.location_address || '').trim();
+  if (direct) return direct;
+  const lines = String(l.notes || '').match(/^\s*Address:\s*(.+)$/gim) || [];
+  const last = lines.length ? lines[lines.length - 1].replace(/^\s*Address:\s*/i, '').trim() : '';
+  return last && last !== '—' ? last : '';
+}
 /** Identity fields from a website/backend lead (snake_case or camelCase). */
 function clientIdentityFromLead(l = {}) {
   const pick = (...keys) => keys.map(key => String(l[key] || '').trim()).find(Boolean) || '';
@@ -18990,7 +19020,8 @@ function orderExpectedDeposit(o) {
       fromProposal = Number(premiumPaymentDue(prop, { ...calc, total: revenue, deposit50: premiumDepositFor(o, revenue), balanceDue: Math.max(0, revenue - paid) })) || 0;
     } else fromProposal = proposalTotal > 0 ? revenue * Math.min(1, fromProposal / proposalTotal) : 0;
   }
-  const advance = fromProposal > 0 ? Math.round(fromProposal * 100) / 100 : companyDepositFor(revenue);
+  const advance = fromProposal > 0 || (calc && prop?.selections?.paymentMode === 'custom')
+    ? Math.round(fromProposal * 100) / 100 : companyDepositFor(revenue);
   return Math.min(advance, orderAmountDue(o));
 }
 // Statuses that say «the money is in» (Owner's user test, 2026-10-23: one
@@ -19077,18 +19108,19 @@ function confirmPayment(orderId) {
     return;
   }
   const flow = state._paymentModal?.orderId === orderId ? state._paymentModal : {};
+  const o = getOrder(orderId);
+  const takingDeposit = flow.kind === 'deposit' && o && orderExpectedDeposit(o) > 0;
   state._paymentModal = null;
   addOrderPayment(orderId, {
     amount,
     method: document.getElementById('pay-method')?.value,
     date: document.getElementById('pay-date')?.value,
-    note: document.getElementById('pay-note')?.value || (flow.kind === 'deposit' ? 'Аванс' : ''),
+    note: document.getElementById('pay-note')?.value || (takingDeposit ? 'Аванс' : ''),
     accountId: document.getElementById('pay-account')?.value || null,
   });
-  const o = getOrder(orderId);
   // A payment that covers the KP deposit is the deposit, whichever button
   // recorded it (Owner, 2026-10-24: $3 416 by Zelle, the project still «ждёт аванс»).
-  if (o && !o.depositReceived && (flow.kind === 'deposit' || paymentCoversDeposit(o, amount))) {
+  if (o && !o.depositReceived && (takingDeposit || paymentCoversDeposit(o, amount))) {
     markOrderDepositReceived(o, amount);
     save();
     syncServerDepositPaid(o);
@@ -19114,9 +19146,15 @@ function markOrderDepositReceived(o, amount) {
 function paymentCoversDeposit(o, amount) {
   if (!o || o.paymentTerms === 'after_completion') return false;
   const before = orderPaidTotal(o) - (Number(amount) || 0);
-  const deposit = companyDepositFor(orderRevenue(o));
-  const kp = Number(o.kpOnline?.amount) || 0;
-  return before <= 0.01 && (Number(amount) || 0) + 0.01 >= Math.min(kp > 0 ? kp : deposit, orderRevenue(o));
+  const prop = getPremiumProposalByOrder(o.id);
+  const custom = prop?.selections?.paymentMode === 'custom';
+  const online = o.kpOnline;
+  const currentOnline = !online?.proposalId || online.proposalId === prop?.canonicalProposalId;
+  const kp = currentOnline ? Number(online?.amount) || 0 : 0;
+  const deposit = custom
+    ? (currentOnline && online?.depositId ? kp : Number(prop.selections.customDeposit) || 0)
+    : (kp > 0 ? kp : companyDepositFor(orderRevenue(o)));
+  return deposit > 0 && before <= 0.01 && (Number(amount) || 0) + 0.01 >= Math.min(deposit, orderRevenue(o));
 }
 /** The client page stops asking for the deposit once the CRM has it. */
 // P0, 2026-12-06: the payment stays in the CRM journal whatever the server says; the KP
@@ -19438,6 +19476,19 @@ function orderDebt(o) {
   return Math.max(0, orderRevenue(o) - (Number(o.paid) || 0));
 }
 let wizCleanupRunning = false;
+// On the hosted CRM this is only the startup cache, not the server save.
+function cacheCrmWorkspace() {
+  const serialized = JSON.stringify(db);
+  try {
+    localStorage.setItem('rolanpro_crm', serialized);
+    return true;
+  } catch (error) {
+    if (!ROLANPRO_CLOUD) throw error;
+    console.warn('[Cloud CRM] device cache unavailable', error?.name);
+    return false;
+  }
+}
+
 function save() {
   if (db?.purchaseRequests && db?.vendors && db?.settings?.catalog) ensureAutoDraftPurchaseRequests();
   projectMonthRevenueCache = null;
@@ -19448,7 +19499,7 @@ function save() {
   }
   // Owner, 2026-10-25: salaries live in the employee; fixed costs mirror them.
   if (typeof syncTeamSalaryPlans === 'function') syncTeamSalaryPlans();
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   if (ROLANPRO_CLOUD && cloudReady) {
     cloudScheduleSave();
     setTimeout(() => projectSettleChangedServices(), 0);
@@ -20138,22 +20189,41 @@ setInterval(checkNotifySound, 3000);
 // for it (a claimed project close) does not hold the ones after it.
 const TELEGRAM_TIMEOUT_MS = 15000;
 async function sendTelegram(chatId, text) {
-  const token = db.settings.telegramBotToken;
-  if (!token || !chatId) return { ok: false, error: 'Telegram not configured' };
+  // Owner, 2026-12-10: the bot's token lives on the server only (Настройки → Telegram); the server sends
+  // the message and only to a chat linked to an employee card.
+  if (!chatId) return { ok: false, error: 'Telegram not configured' };
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS) : null;
   try {
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const r = await fetch('/api/v1/telegram/send', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' }),
+      body: JSON.stringify({ chat_id: String(chatId), text }),
       ...(controller ? { signal: controller.signal } : {}),
     });
-    const j = await r.json();
-    return j;
+    const j = await r.json().catch(() => null);
+    if (!r.ok) return { ok: false, error: j?.errors?.[0]?.message || 'Telegram: HTTP ' + r.status };
+    return j?.data || { ok: false, error: 'Telegram: пустой ответ' };
   } catch (e) { return { ok: false, error: String(e) }; }
   finally { if (timer) clearTimeout(timer); }
 }
+// Is the team's bot connected (server status; the token itself never reaches the browser).
+let telegramStatus = { configured: false, source: null, bot: null, webhook: false, linked: 0 };
+let telegramStatusPending = null;
+function telegramConnected() { return telegramStatus.configured === true; }
+function loadTelegramStatus(force) {
+  if (telegramStatusPending && !force) return telegramStatusPending;
+  // Also runs where there is no browser (the server reads this page for its models): never throws.
+  try {
+    telegramStatusPending = Promise.resolve(fetch('/api/v1/telegram/status', { credentials: 'same-origin', cache: 'no-store' }))
+      .then(r => r && r.ok ? r.json() : null)
+      .then(j => { if (j?.data) telegramStatus = j.data; return telegramStatus; })
+      .catch(() => telegramStatus);
+  } catch (e) { telegramStatusPending = Promise.resolve(telegramStatus); }
+  return telegramStatusPending;
+}
+if (typeof window !== 'undefined' && typeof fetch === 'function') loadTelegramStatus();
 function whatsappLink(phone, text) {
   const p = (phone || '').replace(/[^0-9]/g, '');
   return `https://wa.me/${p}?text=${encodeURIComponent(text)}`;
@@ -20190,8 +20260,8 @@ async function notifyStatusChange(order, options = {}) {
   const deliveries = [];
   if (skipTelegram) {
     // In-app-only pass used by durable completion follow-ups.
-  } else if (!db.settings.telegramBotToken) {
-    skipReasons.push('Telegram Bot Token не указан');
+  } else if (!telegramConnected()) {
+    skipReasons.push('Telegram-бот не подключён');
   } else {
     recipientIds.forEach(uid => {
       const recipientId = String(uid);
@@ -20663,7 +20733,7 @@ function renderOrderCommandCenter(o, c) {
         <a href="${proposalStripeUrl}" target="_blank" class="text-blue-600 underline break-all">${proposalStripeUrl}</a>
         <div class="mt-1">${proposal?.stripe?.paid || o.stripe?.paid ? 'Оплачено' : `Ожидает оплату ${fmtMoney(proposalCalc.paymentDue)}`}</div>
       </div>` : renderOrderActionCard({ icon: '💳', title: 'Оплата через КП', sub: hasDrawings ? 'Zelle / ACH / Chase / карта после подписания' : 'Сначала внесите размеры, потом CRM соберет КП с оплатой', onclick: `openProfessionalKP('${o.id}')`, disabled: !hasDrawings, variant: hasDrawings ? 'primary' : 'soft' })}
-    ${!o.depositReceived ? renderOrderActionCard({ icon: '💰', title: 'Отметить аванс', sub: `Ожидаемый аванс ${fmtMoney(companyDepositFor(orderRevenue(o)))}`, onclick: `markDepositReceived('${o.id}')`, variant: 'warning' }) : renderOrderActionCard({ icon: '✅', title: 'Аванс получен', sub: fmtDateTime(o.depositReceivedAt), onclick: `openOrder('${o.id}')`, variant: 'success' })}
+    ${!o.depositReceived ? renderOrderActionCard({ icon: '💰', title: 'Отметить аванс', sub: `Ожидаемый аванс ${fmtMoneyCents(orderExpectedDeposit(o))}`, onclick: `markDepositReceived('${o.id}')`, variant: 'warning' }) : renderOrderActionCard({ icon: '✅', title: 'Аванс получен', sub: fmtDateTime(o.depositReceivedAt), onclick: `openOrder('${o.id}')`, variant: 'success' })}
     ${['completed','payment_received'].includes(o.status) ? renderOrderActionCard({ icon: '⭐', title: 'Запросить отзыв', sub: 'Отправить клиенту ссылку на отзыв', onclick: `askForReview('${o.id}')` }) : ''}
   `;
   return `
@@ -21410,34 +21480,31 @@ function renderAppShell() {
     ['reviews', T('reviews'), '⭐'],
     ...(role === 'owner' ? [['roleTesting', 'Проверка ролей', '👁'], ['settings', T('settings'), '⚙️']] : []),
   ] : (role === 'measurer') ? [
-    ['dashboard', T('dashboard'), '📊'],
-    ['measurements', 'Мои замеры', '📐'],
+    ['dashboard', 'Сегодня', '📊'],
+    ['measurements', 'Замеры', '📐'],
     ['calendar', T('calendar'), '📅'],
-    ['tasks', 'Задачи', '✅'],
+    ['tasks', 'Мои задачи', '✅'],
   ] : (role === 'installer') ? [
-    ['dashboard', T('dashboard'), '🏠'],
+    ['dashboard', 'Сегодня', '🏠'],
     ['workday', 'Рабочий день', '⏱'],
-    ['installations', T('myTasks'), '🔧'],
+    ['installations', 'Работы', '🔧'],
     ['analytics', 'Аналитика', '📈'],
     ['calendar', T('calendar'), '📅'],
-    ['tasks', 'Задачи', '✅'],
+    ['tasks', 'Мои задачи', '✅'],
   ] : [];
 
-  const mobileNavItems = (role === 'manager' || role === 'owner') ? [
-    ['dashboard', 'Обзор', '⌂'],
-    ['orders', 'Продажи', '▣'],
-    ['tasks', 'Задачи', '✓'],
+  // The phone dock is a shortcut to sidebar sections, so it reads the sidebar's own
+  // names: one section, one name on every screen (audit, 2026-11-17).
+  const mobileNavShortcuts = (role === 'manager' || role === 'owner') ? [
+    ['dashboard', '⌂'], ['orders', '▣'], ['tasks', '✓'],
   ] : (role === 'measurer') ? [
-    ['dashboard', 'Сегодня', '⌂'],
-    ['calendar', 'Календарь', '□'],
-    ['tasks', 'Мои задачи', '✓'],
-    ['measurements', 'Замеры', '⌗'],
+    ['dashboard', '⌂'], ['calendar', '□'], ['tasks', '✓'], ['measurements', '⌗'],
   ] : (role === 'installer') ? [
-    ['dashboard', 'Сегодня', '⌂'],
-    ['installations', 'Работы', '▣'],
-    ['workday', 'Рабочий день', '◷'],
-    ['calendar', 'Календарь', '□'],
+    ['dashboard', '⌂'], ['installations', '▣'], ['workday', '◷'], ['calendar', '□'],
   ] : [];
+  const mobileNavItems = mobileNavShortcuts
+    .map(([key, icon]) => [key, navItems.find(([navKey]) => navKey === key)?.[1], icon])
+    .filter(([, label]) => label);
 
   const compactViewport = isCompactViewport();
   const mobileOpen = compactViewport && !!state.mobileSidebarOpen;
@@ -21583,7 +21650,7 @@ function headerTitle() {
     case 'reviews': return T('reviews');
     case 'settings': return T('settings');
     case 'measurements': return T('measurements');
-    case 'installations': return T('installations');
+    case 'installations': return 'Работы';
     case 'notifications': return T('notifications');
     case 'orderDetails': return T('orderDetails');
     default: return T('appName');
@@ -23765,7 +23832,14 @@ function archivedOrders() {
 
 /** Next project number: archived projects keep their numbers, so they count too. */
 function projectNumberSequence() {
-  return (db.orders || []).length + (Array.isArray(db.archivedOrders) ? db.archivedOrders.length : 0) + 1;
+  // Next number after the highest one in use, so a removed or merged project never makes a new one repeat a number.
+  const all = [...(db.orders || []), ...(Array.isArray(db.archivedOrders) ? db.archivedOrders : [])];
+  let top = all.length;
+  for (const o of all) {
+    const m = /-(\d+)$/.exec(String(o?.number || ''));
+    if (m) top = Math.max(top, Number(m[1]));
+  }
+  return top + 1;
 }
 
 function projectArchiveOwnerOnly() {
@@ -24101,7 +24175,7 @@ function renderClients() {
             <div class="font-semibold text-slate-800">${academyEsc(clientDisplayName(c) || c.name || '')}</div>
             ${isB2B && clientCompanyTypeLabel(c.companyType) ? `<div class="text-xs text-blue-700">${clientCompanyTypeLabel(c.companyType)}</div>` : ''}
             ${clientRepresentativeLine(c) ? `<div class="text-sm text-gray-700 mt-0.5">👤 ${academyEsc(clientRepresentativeLine(c))}</div>` : ''}
-            <div class="text-sm text-gray-600 mt-0.5">${c.phone ? `<a class="text-blue-600 hover:underline cursor-pointer" onclick="event.stopPropagation(); startCall('${academyEsc(jsQuote(c.phone))}','${academyEsc(jsQuote(c.id))}')">📞 ${academyEsc(c.phone)}</a>` : '—'}</div>
+            <div class="text-sm text-gray-600 mt-0.5">${c.phone ? `<a class="text-blue-600 hover:underline cursor-pointer" onclick="event.stopPropagation(); startCall('${academyEsc(jsQuote(c.phone))}','${academyEsc(jsQuote(c.id))}')"><i class="bi bi-telephone-fill cc-call" aria-hidden="true"></i> ${academyEsc(c.phone)}</a>` : '—'}</div>
             ${c.email ? `<div class="text-sm text-gray-600">${emailAnchor(c.email)}</div>` : ''}
           </div>
           <span class="tag ${isB2B?'bg-blue-100 text-blue-800':'bg-emerald-100 text-emerald-800'}">${isB2B?'B2B':'B2C'}</span>
@@ -24109,7 +24183,7 @@ function renderClients() {
         <div class="text-sm text-gray-600 mt-2">${addressAnchor(primary?.address || c.address)}</div>
         <div class="flex items-center gap-2 mt-2 text-xs">
           <span class="tag">${academyEsc(sourceDisplayLabel(c.source))}</span>
-          <span class="tag">🎁 ${c.referralCode}</span>
+          <span class="tag"><i class="bi bi-gift-fill cc-gift" aria-hidden="true"></i> ${c.referralCode}</span>
           <span class="client-account-badge ${relationship === 'regular' ? 'regular' : ''}">${relationshipLabel(relationship)}</span>
         </div>
         ${refBy ? `<div class="text-xs text-blue-600 mt-1">${T('referredBy')}: ${refBy.name}</div>` : ''}
@@ -24127,14 +24201,14 @@ function renderClients() {
           </div>
         </div>
         <div class="mt-3 flex gap-2 flex-wrap">
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientContactProfile('${c.id}')">✏️ Изменить</button>
-          <a class="btn-ghost text-sm flex-1 text-center" href="${whatsappLink(c.phone, '')}" target="_blank">💬 WhatsApp</a>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); smsClientFromCard('${c.id}')">📱 SMS</button>
-          <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}')">📞</button>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); verifyClientPhoneFlow('${c.id}')" title="${c.phoneVerified?'Телефон подтверждён':'Подтвердить телефон через SMS-код'}">${c.phoneVerified?'✅':'📲'}</button>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientAddressOverlay('${c.id}')">📍 Адреса</button>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientPortalAccess('${c.id}')">${clientPortalAccess(c) ? '🔐 Кабинет' : '+ Создать кабинет'}</button>
-          ${clientPortalAccess(c) ? `<button class="btn-ghost text-sm" onclick="event.stopPropagation(); copyClientAccountPortalLink('${c.id}')">Ссылка</button>` : ''}
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientContactProfile('${c.id}')"><i class="bi bi-pencil-square cc-edit" aria-hidden="true"></i> Изменить</button>
+          <a class="btn-ghost text-sm flex-1 text-center" href="${whatsappLink(c.phone, '')}" target="_blank"><i class="bi bi-whatsapp cc-whatsapp" aria-hidden="true"></i> WhatsApp</a>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); smsClientFromCard('${c.id}')"><i class="bi bi-chat-left-text-fill cc-sms" aria-hidden="true"></i> SMS</button>
+          <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}')" aria-label="Позвонить"><i class="bi bi-telephone-fill cc-call" aria-hidden="true"></i></button>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); verifyClientPhoneFlow('${c.id}')" title="${c.phoneVerified?'Телефон подтверждён':'Подтвердить телефон через SMS-код'}"><i class="bi ${c.phoneVerified?'bi-check-circle-fill cc-call':'bi-phone cc-sms'}" aria-hidden="true"></i></button>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientAddressOverlay('${c.id}')"><i class="bi bi-geo-alt-fill cc-pin" aria-hidden="true"></i> Адреса</button>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientPortalAccess('${c.id}')"><i class="bi ${clientPortalAccess(c) ? 'bi-lock-fill' : 'bi-plus-circle'} cc-portal" aria-hidden="true"></i> ${clientPortalAccess(c) ? 'Кабинет' : 'Создать кабинет'}</button>
+          ${clientPortalAccess(c) ? `<button class="btn-ghost text-sm" onclick="event.stopPropagation(); copyClientAccountPortalLink('${c.id}')"><i class="bi bi-link-45deg cc-portal" aria-hidden="true"></i> Ссылка</button>` : ''}
         </div>
         ${callHistoryHtml(c.id)}
       </div>
@@ -24462,7 +24536,7 @@ function openTeamMemberEdit(userId) {
       <input id="tm-edit-phone" value="${academyEsc(u.phone || '')}" placeholder="+1 818...">
       <!-- Owner, 2026-11-06: у каждого сотрудника телефон в карточке, и на него приходят уведомления CRM. -->
       <label class="text-sm mt-2" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="tm-edit-sms" style="width:auto" ${u.notifySms === false ? '' : 'checked'}> SMS-уведомления на этот номер</label>
-      <div class="text-xs text-gray-400 mt-1">Новый проект, замер, монтаж, оплата — коротким SMS, как и в приложении${db.settings?.telegramBotToken ? ' и в Telegram' : ''}.</div>
+      <div class="text-xs text-gray-400 mt-1">Новый проект, замер, монтаж, оплата — коротким SMS, как и в приложении${telegramConnected() ? ' и в Telegram' : ''}.</div>
 
       <label class="mt-3">Почта для входа</label>
       <input id="tm-edit-email" type="email" value="${academyEsc(u.email || '')}" oninput="this.dataset.touched = '1'"
@@ -25914,6 +25988,8 @@ function canonicalMessengerLeadRows() {
         phone: lead.phone,
         email: lead.email,
         source: lead.source,
+        signedWebsiteRequest: lead.signed_website_request === true,
+        serviceSmsConsent: lead.service_sms_consent || null,
         message: consultation?.location_address || lead.notes || '',
         notes: lead.notes || '',
         receivedAt: lead.created_at,
@@ -26010,6 +26086,7 @@ function renderLeadsView() {
               </div>
               ${l.claimedAt && Date.now() - new Date(l.claimedAt).getTime() < 10 * 60 * 1000 ? `<div class="text-xs text-amber-700 mt-1">⏳ Проект по заявке уже оформляется</div>` : ''}
               ${l.companyName ? `<div class="text-sm text-gray-700 mt-1">🏢 ${academyEsc([clientCompanyTypeLabel(l.companyType), [l.firstName, l.lastName].filter(Boolean).join(' '), l.contactTitle].filter(Boolean).join(' · '))}</div>` : ''}
+              ${l.serviceSmsConsent ? `<div class="text-sm text-gray-600 mt-1">Согласие на сервисные SMS по этой заявке · ${academyEsc(l.serviceSmsConsent.phone)} · ${academyEsc(fmtDate(l.serviceSmsConsent.accepted_at))}</div>` : ''}
               ${l.message ? `<div class="text-sm text-gray-600 mt-1 bg-gray-50 rounded p-2">${academyEsc(l.message)}</div>` : ''}
               ${l.websiteUpdatesHtml || ''}
               ${l.canonical ? leadDeliveryHtml(l.delivery) : '<div class="text-xs text-gray-500 mt-2">Facebook / Google · Нет данных CRM для внешней заявки</div>'}
@@ -26272,12 +26349,18 @@ async function convertLeadOnce(leadId, options = {}) {
       id: 'c' + uid(),
       ...identity,
       name: identity.name || l.phone || l.email || 'Лид ' + fmtDate(l.receivedAt),
-      phone: l.phone || '', email: l.email || '', address: l.address || '',
+      phone: l.phone || '', email: l.email || '', address: leadSiteAddress(l),
+      smsConsent: leadSmsConsent(l),
       source: src.crmSource,
       referralCode: (l.name || 'LEAD').substring(0,3).toUpperCase() + '-' + Math.floor(Math.random()*9000+1000),
       referredBy: null, createdAt: new Date().toISOString(), tags: [],
     };
     db.clients.push(client);
+  } else if (client.smsConsent !== true && client.phone && leadSmsConsent(l)
+    && String(l.phone || '').replace(/\D/g, '').slice(-10) === String(client.phone).replace(/\D/g, '').slice(-10)) {
+    // The same person wrote again from the same number and agreed to texts in this request: the newest
+    // request counts. A lead matched by email with another number never turns texts on for the old number.
+    client.smsConsent = true;
   }
   const num = 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(projectNumberSequence()).padStart(3, '0');
   const leadDirectionId = leadServiceDirectionId(l);
@@ -26298,6 +26381,11 @@ async function convertLeadOnce(leadId, options = {}) {
     serviceType: 'film', tags: [], priceOverridePerSqft: null,
     ...(leadDirection ? orderDirectionFields(leadDirection.id, silent ? 'auto_from_ad' : 'from_lead') : {}),
   };
+  const leadAddress = leadSiteAddress(l);
+  if (leadAddress) {
+    const addr = ensureClientAddress(client, { label: 'Объект из заявки', address: leadAddress }, createdClient);
+    if (addr) stampOrderAddress(o, addr);
+  }
   db.orders.push(o);
   save();
   if (canonical) {
@@ -26308,7 +26396,7 @@ async function convertLeadOnce(leadId, options = {}) {
     if (!(await cloudPersistConfirmed())) {
       db.orders = db.orders.filter(order => order.id !== o.id);
       if (createdClient) db.clients = db.clients.filter(item => item.id !== client.id);
-      localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+      cacheCrmWorkspace();
       await claimCanonicalLead(leadId, 'release');
       fetchCanonicalLeads({ renderIfVisible: true });
       render();
@@ -26623,13 +26711,19 @@ function renderSettings() {
     <div ${settingsPanelAttrs('telegram')}>
       <h3 class="font-semibold mb-1">${T('telegramConfigure')}</h3>
       <p class="text-sm text-gray-600 mb-3">${T('telegramHint')}</p>
+      <div id="tg-status" class="text-sm mb-3">${telegramStatusHtml()}</div>
+      ${currentUser()?.role === 'owner' ? `
       <label>${T('telegramToken')}</label>
-      <input id="set-tg" value="${s.telegramBotToken}" placeholder="123456:ABC-DEF...">
-      <div class="flex gap-2 mt-3">
-        <button class="btn-primary" onclick="saveTelegramToken()">${T('save')}</button>
+      <input id="set-tg" type="password" autocomplete="off" value="" placeholder="${telegramConnected() ? 'Бот подключён. Новый токен — чтобы заменить' : '123456789:AA… из @BotFather'}">
+      <div class="text-xs text-gray-500 mt-1">Токен хранится на сервере в зашифрованном виде и в CRM больше не показывается.</div>` : ''}
+      <div class="flex gap-2 mt-3" style="flex-wrap:wrap">
+        ${currentUser()?.role === 'owner' ? `<button class="btn-primary" onclick="saveTelegramToken()">Подключить бота</button>` : ''}
         <button class="btn-ghost" onclick="testTelegram()">${T('testNotification')}</button>
+        ${currentUser()?.role === 'owner' && telegramStatus.source === 'crm' ? `<button class="btn-ghost" onclick="removeTelegramBot()">Отключить бота</button>` : ''}
       </div>
       <div class="mt-4 pt-4 border-t">
+        <div class="text-sm font-medium mb-1">Как сотруднику подключиться</div>
+        <div class="text-sm text-gray-600 mb-3">${telegramStatus.bot ? `Открыть бота <a href="https://t.me/${academyEsc(telegramStatus.bot)}" target="_blank" rel="noopener">@${academyEsc(telegramStatus.bot)}</a>, нажать «Start» и кнопку «📱 Отправить мой номер». Номер должен совпадать с телефоном в карточке сотрудника — Chat ID впишется сам.` : 'Сначала подключите бота. Потом сотрудник открывает бота, нажимает «Start» и «📱 Отправить мой номер» — Chat ID впишется сам.'}</div>
         <div class="text-sm font-medium mb-2">Chat ID сотрудников</div>
         <div class="space-y-2">
           ${activeUsers().map(u => `
@@ -27238,13 +27332,46 @@ function saveCompanySettings() {
   db.settings.referralReward = parseFloat(document.getElementById('set-ref').value) || 0;
   save(); render();
 }
-function saveTelegramToken() {
-  db.settings.telegramBotToken = document.getElementById('set-tg').value.trim();
-  save(); alert('OK');
+let telegramStatusAt = 0;
+function telegramStatusHtml() {
+  // The panel shows what the server knows now (an employee may have just linked his chat).
+  if (Date.now() - telegramStatusAt > 30000) {
+    telegramStatusAt = Date.now();
+    loadTelegramStatus(true).then(() => { const el = document.getElementById('tg-status'); if (el) el.innerHTML = telegramStatusText(); });
+  }
+  return telegramStatusText();
+}
+function telegramStatusText() {
+  if (!telegramConnected()) return '<span style="color:#b45309">Бот не подключён — уведомления в Telegram не уходят.</span>';
+  const name = telegramStatus.bot ? '@' + academyEsc(telegramStatus.bot) : 'бот';
+  const hook = telegramStatus.webhook || telegramStatus.source === 'server' ? '' : ' Кнопка «Отправить мой номер» в боте не работает (у CRM нет публичного адреса) — Chat ID вписывайте вручную.';
+  return `<span style="color:#15803d">Бот ${name} подключён.</span> Привязано сотрудников: ${Number(telegramStatus.linked) || 0}.${hook}`;
+}
+async function saveTelegramToken() {
+  const input = document.getElementById('set-tg');
+  const token = (input?.value || '').trim();
+  if (!token) { alert('Вставьте токен бота из @BotFather'); return; }
+  try {
+    const r = await fetch('/api/v1/settings/telegram', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) { alert(j?.errors?.[0]?.message || 'Не удалось подключить бота'); return; }
+    telegramStatus = j.data;
+    if (input) input.value = '';
+    alert('Бот ' + (telegramStatus.bot ? '@' + telegramStatus.bot : '') + ' подключён. Теперь каждый сотрудник открывает бота и нажимает «Отправить мой номер».');
+    render();
+  } catch (e) { alert('Нет связи с сервером: ' + e); }
+}
+async function removeTelegramBot() {
+  if (!confirm('Отключить Telegram-бота? Уведомления в Telegram перестанут уходить.')) return;
+  const r = await fetch('/api/v1/settings/telegram', { method: 'DELETE', credentials: 'same-origin' });
+  const j = await r.json().catch(() => null);
+  if (r.ok && j?.data) telegramStatus = j.data;
+  render();
 }
 async function testTelegram() {
   const u = currentUser();
-  if (!u.telegramChatId) { alert('Укажите ваш Chat ID сначала'); return; }
+  if (!telegramConnected()) { alert('Сначала подключите бота'); return; }
+  if (!u.telegramChatId) { alert('Ваш Telegram ещё не привязан: откройте бота и нажмите «Отправить мой номер»'); return; }
   const r = await sendTelegram(u.telegramChatId, '✅ RolanPRO CRM — тест уведомления');
   alert(r.ok ? 'Отправлено!' : 'Ошибка: ' + (r.description || r.error));
 }
@@ -31608,12 +31735,16 @@ function projectCommandContactsHtml(o, c) {
     phone ? `<a class="project-command-contact" href="tel:${academyEsc(tel)}">📞 ${academyEsc(phone)}</a>` : '<span class="project-command-contact muted">📞 телефон не указан</span>',
     phone ? `<button type="button" class="project-command-contact wa" onclick="openClientConversation('${o.id}','whatsapp')">💬 WhatsApp</button>` : '',
     email ? `<a class="project-command-contact" href="mailto:${academyEsc(email)}">✉️ ${academyEsc(email)}</a>` : '<span class="project-command-contact muted">✉️ почта не указана</span>',
-    `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')">Изменить</button>`,
+    `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')" data-project-client-card>👤 Карточка клиента</button>`,
   ].filter(Boolean);
   return `<div class="project-command-contacts" data-project-contacts>${items.join('')}</div>`;
 }
 function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null } = {}) {
   const address = orderAddress(o, c) || 'адрес объекта не указан';
+  // Owner, 2026-12-09: a project from a lead may come without an address — add it right here.
+  const addressHtml = orderAddress(o, c) || !c || !orderUserCanManage(currentUser())
+    ? academyEsc(address)
+    : `<button type="button" class="project-command-client" data-project-add-address onclick="openProjectAddressPrompt('${o.id}')">📍 Добавить адрес объекта</button>`;
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
   // UI stage 1, a3: «Сумма по строкам» is the card's lines; revenue, debt and deposit keep their P0 rules.
   // Merge with P0 rounds 6–10 (2026-12-06; Codex merge review, MAJOR 1): the fact is always
@@ -31623,7 +31754,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const view = !money ? null : typeof projectCardTotalView === 'function' ? projectCardTotalView(o, totals)
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
-    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client')">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${academyEsc(address)} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${addressHtml} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
@@ -33106,7 +33237,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${canSeeInternalEconomics ? renderOrderCleanMini('Рентабельность', `${(orderMarginPct(o)*100).toFixed(1)}%`) : ''}
     </div>
     <div class="order-clean-actions mt-3">
-      ${renderOrderActionCard({ icon: '💰', title: o.depositReceived ? 'Аванс получен' : 'Отметить аванс', sub: o.depositReceived ? fmtDateTime(o.depositReceivedAt) : `ожидаемый ${fmtMoney(companyDepositFor(orderRevenue(o)))}`, onclick: o.depositReceived ? `openOrder('${o.id}')` : `markDepositReceived('${o.id}')`, variant: o.depositReceived ? 'success' : 'warning' })}
+      ${renderOrderActionCard({ icon: '💰', title: o.depositReceived ? 'Аванс получен' : 'Отметить аванс', sub: o.depositReceived ? fmtDateTime(o.depositReceivedAt) : `ожидаемый ${fmtMoneyCents(orderExpectedDeposit(o))}`, onclick: o.depositReceived ? `openOrder('${o.id}')` : `markDepositReceived('${o.id}')`, variant: o.depositReceived ? 'success' : 'warning' })}
       ${renderOrderActionCard({ icon: '🧮', title: 'Расчёт проекта', sub: estimateReady ? (!hasMeasurements ? 'услуги без размеров и цена клиенту' : canSeeInternalEconomics ? 'замер, цена, расходы и маржа' : 'замер, услуги и цена клиенту') : 'сначала внесите помещения и размеры', onclick: `openProjectEstimateWorkspace('${o.id}')`, disabled: !estimateReady, variant: !estimateApproved && estimateReady ? 'primary' : 'soft' })}
       ${renderOrderActionCard({ icon: '🧾', title: 'Счёт (Invoice)', sub: (o.invoices || []).length ? `${o.invoices[o.invoices.length - 1].number} · ${fmtMoney(o.invoices[o.invoices.length - 1].amount)}` : 'оплата по счёту: перевод, Zelle или чек', onclick: `openProjectInvoice('${o.id}')`, disabled: !projectLines(o).length })}
     </div>` : `<div class="order-clean-note">Финансы скрыты для роли ${academyEsc(u?.role || '')}. В рабочем режиме видны только клиент, адрес, замер, техлист и задача.</div>`;
@@ -33137,7 +33268,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
 
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Мои задачи' : u?.role === 'measurer' ? 'Мои замеры' : T('orders')}</button>
+      <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button></div></details><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button>` : ''}
     </div>
     <div class="order-clean-shell">
@@ -33165,7 +33296,7 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
   const primary = installerOrderPrimaryAction(o);
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Мои задачи</button>
+      <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>
       <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${fmtMoney(orderInstallerPayoutPerPerson(o, u?.id))}</b></span>
     </div>
     <div class="order-clean-shell">
@@ -33216,7 +33347,7 @@ function renderOrderDetails(id) {
       <div class="text-lg font-bold mb-1">Нет доступа к этому заказу</div>
       <div class="text-sm text-gray-500 mb-4">Вы вошли как ${academyEsc(u?.name || 'сотрудник')}. Замерщик видит только те заказы, где он назначен замерщиком.</div>
       <div class="flex gap-2 flex-wrap">
-        <button class="btn-primary" onclick="state.view='measurements'; if(history.replaceState) history.replaceState(null,'',location.pathname+location.search); render();">📐 Мои задачи</button>
+        <button class="btn-primary" onclick="state.view='measurements'; if(history.replaceState) history.replaceState(null,'',location.pathname+location.search); render();">📐 Замеры</button>
         <button class="btn-ghost" onclick="logout()">Войти другим сотрудником</button>
       </div>
     </div>`;
@@ -34717,14 +34848,17 @@ function renderManagerMeasureModal(oid) {
   const windows = allWindows.filter(w => (w.measureScope || orderMeasureScope(o)) === activeScopeKey);
   const activeRoom = managerActiveRoom(o);
   const roomTerms = roomTermsForOrder(o);
+  // Owner, 2026-12-10: the measurer gets the measurement module; a manager or the owner — the short form
+  // «Размеры от клиента» (measureClientSizesForm, production-stages.js).
+  const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
   return `
   <div class="modal-backdrop manager-measure-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal manager-measure-modal ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" role="dialog" aria-modal="true" aria-label="Замер объекта" onclick="event.stopPropagation()">
+    <div class="modal-content workspace-modal manager-measure-modal ${clientSizes ? 'mm-client-sizes' : ''} ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" data-measure-face="${clientSizes ? 'client-sizes' : 'survey'}" role="dialog" aria-modal="true" aria-label="${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}" onclick="event.stopPropagation()">
       <div class="manager-measure-header">
         <div class="manager-measure-titlebar">
           <div>
-            <div class="text-xs font-black text-blue-700">ЗАМЕР ОБЪЕКТА</div>
-            <div class="manager-measure-title text-2xl font-black text-slate-900">${academyEsc(o.number)}<span class="manager-measure-title-suffix"> · замер проекта</span></div>
+            <div class="text-xs font-black text-blue-700">${clientSizes ? 'РАЗМЕРЫ ОТ КЛИЕНТА' : 'ЗАМЕР ОБЪЕКТА'}</div>
+            <div class="manager-measure-title text-2xl font-black text-slate-900">${academyEsc(o.number)}<span class="manager-measure-title-suffix">${clientSizes ? ' · размеры со слов клиента' : ' · замер проекта'}</span></div>
             <div class="manager-measure-address text-sm text-gray-500 mt-1">${academyEsc(c?.name || 'Без клиента')} · ${academyEsc(orderAddress(o, c) || 'адрес не указан')}</div>
           </div>
           <div class="flex gap-2">${state._directionWindow?.oid === oid ? `<button class="workspace-back" onclick="returnToProjectDirectionWindow()">← К направлению</button>` : ''}<button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
@@ -34738,11 +34872,11 @@ function renderManagerMeasureModal(oid) {
         </details>
         <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${item.icon} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
         ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
-        ${managerMeasureProgressHtml(o, activeScopeKey)}
+        ${clientSizes ? measureClientSizesIntroHtml(o) : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
-        ${typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
-        ${typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
+        ${clientSizes ? '' : typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
+        ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
       </div>
       <div class="manager-measure-body" data-scroll-key="measure-body">
         <div class="manager-measure-workspace">
@@ -34814,7 +34948,7 @@ function renderManagerMeasureModal(oid) {
                           <input id="mm-window-name-${w.id}" aria-label="Название элемента" value="${academyEsc(w.name || ('Окно ' + (wi + 1)))}" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','name',this.value)">
                         </div>
                         <div class="manager-window-card-area">${windowActualAreaSqft(w).toFixed(2)} sqft</div>
-                        <button class="btn-ghost text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" aria-pressed="${windowMeasurementIsVerified(w) ? 'true' : 'false'}" onclick="${windowMeasurementIsVerified(w) ? `managerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')` : `openManagerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')`}">${windowMeasurementIsVerified(w) ? '✓ Точные размеры' : 'От клиента · подтвердить точные'}</button>
+                        ${clientSizes ? `<span class="mm-size-source text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" data-size-source="${windowMeasurementIsVerified(w) ? 'survey' : 'client'}">${windowMeasurementIsVerified(w) ? '✓ Замерил замерщик' : 'От клиента'}</span>` : `<button class="btn-ghost text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" aria-pressed="${windowMeasurementIsVerified(w) ? 'true' : 'false'}" onclick="${windowMeasurementIsVerified(w) ? `managerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')` : `openManagerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')`}">${windowMeasurementIsVerified(w) ? '✓ Точные размеры' : 'От клиента · подтвердить точные'}</button>`}
                         <button class="btn-ghost text-red-600 text-xs" aria-label="Удалить элемент" onclick="managerDeleteWin('${oid}','${r.id}','${w.id}')">Удалить окно</button>
                       </div>
                       <div class="manager-window-card-body">
@@ -34859,7 +34993,7 @@ function renderManagerMeasureModal(oid) {
         </div>
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
-        <div class="text-xs text-gray-500">Всё сохраняется само.${managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" style="text-decoration:underline;color:#0F2440" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <div class="text-xs text-gray-500">Всё сохраняется само.${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" style="text-decoration:underline;color:#0F2440" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>
@@ -34924,6 +35058,7 @@ function completeManagerMeasurement(oid) {
     }
     if (!o.measurementAcceptedAt) o.measurementAcceptedAt = new Date().toISOString();
     if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
+    if (typeof measureMarkSurvey === 'function') measureMarkSurvey(o);
     closeModal();
     changeStatus(oid, 'measurement_done');
     state.view = 'measurements';
@@ -34942,7 +35077,11 @@ function completeManagerMeasurement(oid) {
     openProjectEstimateWorkspace(oid);
     return;
   }
-  if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
+  // Owner, 2026-12-10: sizes typed by the manager are the client's own. A visit somebody did start on site is
+  // closed as before and stays a measurement.
+  const visitStarted = typeof measureVisit === 'function' && Boolean(measureVisit(o).startedAt);
+  if (visitStarted && typeof measureVisitFinish === 'function') measureVisitFinish(o);
+  else if (typeof measureMarkClientSizes === 'function') measureMarkClientSizes(o);
   changeStatus(oid, 'measurement_done');
 }
 function projectSyncServicesFromWindows(oid) {
@@ -34975,9 +35114,11 @@ function managerMeasureFooterActionHtml(o) {
   const oid = o.id;
   const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (open) {
-    const label = currentUser()?.role === 'measurer' ? '✓ Закончил — сдать замер' : '✓ Замер готов — рассчитать';
+    // Owner, 2026-12-10: «Выехал» / «Я на объекте» belong to the measurer; the manager confirms the client's sizes.
+    const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
+    const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер';
     // Owner, 2026-11-12: «Начал» on arrival, timer while on site — in the thumb zone.
-    const visit = typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
+    const visit = !clientSizes && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
     return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
   }
   return `<button class="btn-primary manager-measure-exit" style="min-height:48px;flex:1 1 100%" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button>`;
@@ -35510,6 +35651,10 @@ function scheduleMeasurementPrompt(oid) {
         <div class="measure-path on"><b>📐 Выезд замерщика</b><span>Выберите, кто и когда поедет — замерщик увидит задачу у себя.</span></div>
         <button type="button" class="measure-path" onclick="closeModal(); openManagerMeasureModal('${oid}')"><b>📏 Внести размеры сейчас</b><span>Размеры уже есть — с рулетки или от клиента. Выезд не нужен.</span></button>
       </div>
+      ${orderAddress(o) ? '' : `<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 mb-3" data-measure-address-required>
+        <label class="font-semibold text-amber-900">Адрес объекта — без него замер не назначить</label>
+        <input id="msch-address" placeholder="Улица, дом, город, CA, zip" autocomplete="street-address">
+      </div>`}
       <label>${T('measurer')}</label>
       <select id="msch-measurer">${opts}</select>
       ${scheduleDateTimeHtml('msch', o?.measurementAt, 'Когда замер')}
@@ -35522,10 +35667,45 @@ function scheduleMeasurementPrompt(oid) {
   </div>`;
   render();
 }
+// Owner, 2026-12-09: «без адреса замер назначить невозможно» — the dialog asks for the
+// project address and does not book the visit until there is one (Режим наладки included).
+function openProjectAddressPrompt(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content workspace-modal p-6" style="max-width:32rem">
+      <h3 class="font-semibold text-lg mb-1">Адрес объекта · ${academyEsc(o.number)}</h3>
+      <p class="text-sm text-gray-500 mb-3">Адрес сохранится в проекте и в адресной книге клиента.</p>
+      <input id="msch-address" placeholder="Улица, дом, город, CA, zip" autocomplete="street-address">
+      <div class="flex gap-2 mt-4 justify-end">
+        <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
+        <button class="btn-primary" onclick="if (measurementAddressReady(getOrder('${o.id}'))) { save(); closeModal(); }">${T('save')}</button>
+      </div>
+    </div>
+  </div>`;
+  render();
+}
+function measurementAddressReady(o) {
+  if (!o) return false;
+  if (orderAddress(o)) return true;
+  const typed = String(document.getElementById('msch-address')?.value || '').trim();
+  if (!typed) {
+    alert('Добавьте адрес объекта — без адреса замер не назначить.');
+    document.getElementById('msch-address')?.focus();
+    return false;
+  }
+  const c = getClient(o.clientId);
+  const addr = c ? ensureClientAddress(c, { label: 'Объект', address: typed }, !c.address) : null;
+  if (addr) stampOrderAddress(o, addr);
+  else o.address = typed;
+  return true;
+}
 function confirmScheduleMeasurement(oid) {
   const o = getOrder(oid);
   const at = scheduleReadDateTime('msch', 'замера');
   if (!at) return;
+  if (!measurementAddressReady(o)) return;
   o.measurerId = document.getElementById('msch-measurer').value;
   delete o.measurementAcceptedAt;
   // A new date is a new trip: the old «Выехал на замер» must not lock it for the client.
@@ -36274,7 +36454,7 @@ function submitClientPortalRequest(clientId) {
   const relationship = clientRelationshipType(c) === 'regular' ? 'regular' : 'one_time';
   const o = {
     id: 'o' + uid(),
-    number: 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(db.orders.length + 1).padStart(3, '0'),
+    number: 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(projectNumberSequence()).padStart(3, '0'),
     clientId: c.id,
     status: 'new',
     managerId,
@@ -36508,10 +36688,10 @@ function confirmProposal(orderId) {
   }
 
   // 3. Telegram (if configured)
-  if (db.settings.telegramBotToken) {
+  if (telegramConnected()) {
     db.users.filter(u => u.id === o.managerId && u.telegramChatId).forEach(u => {
       sendTelegram(u.telegramChatId,
-        `✅ *КП подтверждено клиентом*\n\nЗаказ: ${o.number}\nКлиент: ${c?.name || ''}\nСумма: ${fmtMoney(orderRevenue(o))}\n\nСогласуйте дату монтажа и подтвердите получение аванса.`
+        `✅ <b>КП подтверждено клиентом</b>\n\nЗаказ: ${o.number}\nКлиент: ${c?.name || ''}\nСумма: ${fmtMoney(orderRevenue(o))}\n\nСогласуйте дату монтажа и подтвердите получение аванса.`
       );
     });
   }
@@ -40275,10 +40455,16 @@ function premiumDepositFor(order, total) {
     ? Math.min(companyDepositFor(total), Math.min(total * 0.10, 1000))
     : companyDepositFor(total);
 }
+function premiumCustomDepositLimit(order, calc) {
+  const limit = orderSiteType(order) !== 'COMMERCIAL'
+    ? Math.min(calc.balanceDue, calc.total * 0.1, 1000)
+    : calc.balanceDue;
+  return Math.max(0, Math.floor(limit * 100 + 1e-8) / 100);
+}
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
   if (mode === 'full') return calc.balanceDue;
-  if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, calc.balanceDue);
+  if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, premiumCustomDepositLimit(calc.order, calc));
   if (mode === 'financing' || mode === 'after_completion') return 0;
   return Math.min(calc.deposit50, calc.balanceDue);
 }
@@ -40798,7 +40984,7 @@ function premiumRenderPayment(prop, calc) {
 	        <div class="grid md:grid-cols-2 gap-3 mt-4">
           <div>
             <label>Custom deposit amount</label>
-            <input type="number" min="0" step="10" value="${premiumEsc(prop.selections.customDeposit || '')}" oninput="premiumSetCustomDeposit('${prop.token}',this.value)">
+            <input type="number" min="0" step="10" value="${premiumEsc(prop.selections.customDeposit ?? '')}" oninput="premiumSetCustomDeposit('${prop.token}',this.value)">
           </div>
           <div class="text-sm text-slate-400 flex items-end">Balance after deposit: <span class="ml-1" id="pp-custom-balance">${fmtMoney(calc.balanceAfterPayment)}</span></div>
         </div>
@@ -41253,6 +41439,7 @@ function serviceOfferingEnglishGuess(offering) {
   const n = name.toLowerCase();
   const known = [
     [/силикон|герметик/, 'Structural Silicone'], [/мойк|очистк|чистк/, 'Glass Cleaning'], [/снят|демонтаж|удален/, 'Existing Film Removal'],
+    [/установка блока питания/, 'Power Supply Installation'], [/блок питания мультизона/, 'Multi-Zone Power Supply'], [/блок питания/, 'Power Supply'],
     [/электр|проводк/, 'Electrical Work'], [/подключ/, 'Smart Film Zone Connection'], [/гарант/, 'Extended Warranty'],
     [/выезд|доставк/, 'Trip Charge'], [/замер/, 'Site Measurement'], [/леса|подъ[её]мник|вышк/, 'Lift / Scaffolding'],
   ].find(([re]) => re.test(n));
@@ -46223,7 +46410,7 @@ async function sendPurchaseRequest(id) {
     p.status='requested';p.responsibleId=p.responsibleId||state.currentUserId;p.sentAt=new Date().toISOString();p.sentBy=state.currentUserId;p.providerMessageId=sent?.message_id||null;p.updatedAt=p.sentAt;
     vendor.requestHistory=vendor.requestHistory||[];vendor.requestHistory.unshift({purchaseRequestId:p.id,number:p.number,at:p.sentAt,by:state.currentUserId,to:vendor.email,status:'sent'});
     if (Number.isInteger(sent?.workspace_revision)) cloudRevision=sent.workspace_revision;
-    localStorage.setItem('rolanpro_crm',JSON.stringify(db));
+    cacheCrmWorkspace();
     render();alert(`Заявка ${p.number} отправлена ${vendor.name}.`);
   } catch(error) { alert(delivered?`Письмо принято поставщиком, но CRM не сохранила статус. Повторная отправка защищена idempotency key. Обновите CRM и повторите сохранение статуса. Ошибка: ${error.message||String(error)}`:`Не удалось отправить: ${error.message||String(error)}`); }
   finally { purchaseRequestSendsInFlight.delete(id);render(); }
@@ -47747,7 +47934,7 @@ function resolveRejectedDuplicateClient(meta) {
       });
     });
     if (state.selectedClientId === added) state.selectedClientId = keep;
-    localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+    cacheCrmWorkspace();
     return 'merged';
   }
 
@@ -47761,7 +47948,7 @@ function resolveRejectedDuplicateClient(meta) {
     const before = saved(id);
     fields.forEach(field => { local(id)[field] = before[field] ?? ''; });
   });
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   return 'reverted';
 }
 
@@ -47823,7 +48010,7 @@ async function cloudPersist(options = {}) {
         if (projectCloseFinishedProjects().length + projectClaimServiceFollowUps()) snapshot = JSON.parse(JSON.stringify(db));
         cloudRevision = latestResult.data.revision;
         cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
-        localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+        cacheCrmWorkspace();
         continue;
       }
       if (!response.ok) {
@@ -48002,8 +48189,7 @@ async function cloudBoot() {
     cloudReady = true;
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
-    localStorage.setItem('rolanpro_crm', JSON.stringify(db));
-    cloudRememberDeviceView();
+    if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.
     const claimedFollowUps = projectClaimServiceFollowUps();
@@ -48098,7 +48284,7 @@ async function cloudPullRemoteChanges() {
   cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
   migrateSchema();
   projectSettleChangedServices(false);
-  localStorage.setItem('rolanpro_crm', JSON.stringify(db));
+  cacheCrmWorkspace();
   renderBackground();
   cloudStatus('Обновлено с сервера', 'green');
   return true;

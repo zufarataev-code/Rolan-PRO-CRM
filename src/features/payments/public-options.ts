@@ -1,4 +1,4 @@
-import { calculatePaymentAmount, calculateSuggestedDeposit, isPaymentMethod, LEGACY_PAYMENT_SYSTEM_FEE_PERCENTS, PAYMENT_METHODS, PAYMENT_SYSTEM_FEE_PERCENT, type PaymentMethod } from "@/features/payments/policy";
+import { calculatePaymentAmount, calculateSuggestedDeposit, customDepositLimit, isPaymentMethod, LEGACY_PAYMENT_SYSTEM_FEE_PERCENTS, PAYMENT_METHODS, PAYMENT_SYSTEM_FEE_PERCENT, type PaymentMethod } from "@/features/payments/policy";
 import { createStripeDepositCheckout, isStripeCheckoutConfigured } from "@/features/payments/stripe-checkout";
 import { prisma } from "@/lib/db";
 
@@ -77,6 +77,7 @@ export async function getPublicPaymentOptions(accessToken: string) {
         select: {
           deposit_id: true,
           amount: true,
+          payment_reference: true,
           status: true,
           paid_at: true,
           payment_method: true,
@@ -100,7 +101,9 @@ export async function getPublicPaymentOptions(accessToken: string) {
     money(proposal.selected_total_amount),
     proposal.property_type,
   );
-  const baseAmount = proposal.deposit ? money(proposal.deposit.amount) : suggestedBaseAmount;
+  const baseAmount = proposal.deposit?.payment_reference === "custom" && proposal.deposit.status !== "paid"
+    ? Math.min(money(proposal.deposit.amount), customDepositLimit(money(proposal.selected_total_amount), proposal.property_type))
+    : proposal.deposit ? money(proposal.deposit.amount) : suggestedBaseAmount;
   const selectedMethod = isPaymentMethod(proposal.deposit?.payment_method)
     ? proposal.deposit?.payment_method
     : null;
@@ -179,6 +182,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
         select: {
           deposit_id: true,
           amount: true,
+          payment_reference: true,
           status: true,
         },
       },
@@ -194,7 +198,10 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
     money(proposal.selected_total_amount),
     proposal.property_type,
   );
-  if (suggestedAmount <= 0) return "deposit_not_ready" as const;
+  const baseAmount = proposal.deposit?.payment_reference === "custom"
+    ? Math.min(money(proposal.deposit.amount), customDepositLimit(money(proposal.selected_total_amount), proposal.property_type))
+    : proposal.deposit ? money(proposal.deposit.amount) : suggestedAmount;
+  if (baseAmount <= 0) return "deposit_not_ready" as const;
 
   const deposit = proposal.deposit ?? await prisma.deposit.upsert({
     where: { proposal_id: proposal.proposal_id },
@@ -214,7 +221,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
 
   if (deposit.status === "paid") return "deposit_already_paid" as const;
 
-  const calculated = calculatePaymentAmount(money(deposit.amount), method);
+  const calculated = calculatePaymentAmount(proposal.deposit ? baseAmount : money(deposit.amount), method);
   let checkout:
     | { checkoutSessionId: string; checkoutUrl: string; amountCents: number }
     | null = null;
@@ -241,6 +248,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
     await tx.deposit.update({
       where: { deposit_id: deposit.deposit_id },
       data: {
+        amount: proposal.deposit?.payment_reference === "custom" ? calculated.base_amount : undefined,
         payment_method: method,
         // Never reuse a generic/base-amount processor link. Online links are
         // written only after a server-created fee-aware checkout session.

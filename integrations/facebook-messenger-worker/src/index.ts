@@ -1,4 +1,5 @@
 import {
+  applyAdReferral,
   bookingPayload,
   buildBusinessWindows,
   crmLeadPayload,
@@ -8,13 +9,16 @@ import {
   leadReadyForBooking,
   looksLikeCallbackTime,
   parseLeadFormMessage,
+  readAdReferral,
   leadReadyForCrm,
   normalizeLeadData,
   normalizeLanguage,
   parseBookingPayload,
   shouldRestartBookedConversation,
   shouldUseQualificationPrompt,
+  splitPhoneAndTime,
   startsNewBooking,
+  type AdReferral,
   type CrmSlot,
   type LeadData,
 } from "./booking";
@@ -51,8 +55,10 @@ type MessengerEvent = {
   platform: "messenger" | "instagram";
   senderId: string;
   eventId: string;
+  /** Empty when the event only says «the customer opened the chat from an ad». */
   text: string;
   quickReplyPayload?: string;
+  ad?: AdReferral;
 };
 
 type HistoryMessage = { role: "user" | "assistant"; content: string };
@@ -72,6 +78,8 @@ type AssistantOutput = {
   stage: string;
   escalate: boolean;
   escalateReason?: string;
+  /** The customer asked for a phone call or for a person. */
+  wantsCall?: boolean;
   lead?: LeadData;
 };
 
@@ -94,7 +102,8 @@ Collect these fields one at a time and return them in lead: name, phone, service
 Detect the language of the customer's latest message and store it in lead.language as a BCP-47 language tag such as en, es, ru, de, fr, ar, zh, or the appropriate tag for any other language. Always reply naturally in that language. If the customer switches languages, switch with them and update lead.language. Never transliterate when the customer's writing system is supported.
 Use stage "qualifying" until those details are collected. Do not say that an appointment is booked; only the application may confirm that after PostgreSQL accepts the booking.
 Consult before collecting: if the customer asks about a product, benefits, warranty, film choice, heat, glare, UV, privacy, or glass compatibility, answer that question first using the verified knowledge. Then ask only one relevant diagnostic or booking question. Never reply with a vague status such as "checking CRM"; the application itself will show real slots when ready.
-Return only JSON with reply, stage, escalate, escalateReason, and lead. Use an empty string for unknown lead fields and never infer customer facts.`;
+When the customer asks for a phone call, a callback, or to talk to a person, set wantsCall to true; if they also name a time for the call, put it into lead.callbackTime in their own words (for example "tomorrow at 10 AM"). Otherwise wantsCall is false.
+Return only JSON with reply, stage, escalate, escalateReason, wantsCall, and lead. Use an empty string for unknown lead fields and never infer customer facts.`;
 
 
 
@@ -156,19 +165,29 @@ function messengerEvents(body: unknown): MessengerEvent[] {
         attachments?: Array<{ type?: string }>;
       } | undefined;
       const sender = raw.sender as { id?: string } | undefined;
-      if (!message || message.is_echo || !sender?.id) continue;
+      if (message?.is_echo || !sender?.id) continue;
+      const ad = readAdReferral(raw) || undefined;
+      if (!message) {
+        // «Get started» / an ice-breaker button, or the chat opened from an ad with nothing typed yet.
+        const postback = raw.postback as { title?: string; mid?: string } | undefined;
+        const title = postback?.title?.trim() || "";
+        if (!title && !ad) continue;
+        events.push({ platform, senderId: sender.id, eventId: postback?.mid || `${sender.id}:${String(raw.timestamp ?? Date.now())}`, text: title, ad });
+        continue;
+      }
       const images = (message.attachments || []).filter((item) => item.type === "image").length;
       const photoNote = images
         ? `[The customer sent ${images} photo${images > 1 ? "s" : ""} of the windows in this chat.]`
         : "";
       const text = [message.text?.trim(), photoNote].filter(Boolean).join("\n");
-      if (!text) continue;
+      if (!text && !ad) continue;
       events.push({
         platform,
         senderId: sender.id,
         eventId: message.mid || `${sender.id}:${Date.now()}`,
         text,
         quickReplyPayload: message.quick_reply?.payload,
+        ad,
       });
     }
   }
@@ -294,14 +313,21 @@ function firstName(lead: LeadData) {
   return lead.name?.trim().split(/\s+/)[0] || "";
 }
 
-function callbackQuestion(lead: LeadData) {
+function callbackQuestion(lead: LeadData, customerAsked = false) {
   const name = firstName(lead);
-  const greeting = name ? `Thank you, ${name}!` : "Thank you!";
-  const hours = isBusinessHours()
-    ? "Our manager will reach out personally to set up the visit."
-    : "Our office is closed right now, but your request is saved and our manager will reach out personally to set up the visit.";
+  // Owner, 2026-11-26: when the customer asks for a call, the bot never says «I can't» — it says yes.
+  const greeting = customerAsked ? (name ? `Of course, ${name}!` : "Of course!") : name ? `Thank you, ${name}!` : "Thank you!";
+  const hours = customerAsked
+    ? "Our colleague will call you during business hours (Mon–Sat, 8 AM–6 PM Pacific)."
+    : isBusinessHours()
+      ? "Our manager will reach out personally to set up the visit."
+      : "Our office is closed right now, but your request is saved and our manager will reach out personally to set up the visit.";
   if (!lead.phone?.trim()) {
     return `${greeting} ${hours} What is the best phone number and time to call you?`;
+  }
+  if (lead.callbackTime?.trim() && !lead.name?.trim()) {
+    // The number and the time are known; without a name the lead cannot reach the CRM, so ask for it.
+    return `${greeting} ${hours} May I have your name, so our manager knows who to ask for?`;
   }
   return `${greeting} ${hours} What time works best for a quick call to ${lead.phone.trim()}?`;
 }
@@ -388,7 +414,7 @@ async function askForCallback(
   } catch (error) {
     console.error("crm_callback_capture", error);
   }
-  const text = await localizeOperationalMessage(env, callbackQuestion(state.lead), state.lead.language, true);
+  const text = await localizeOperationalMessage(env, callbackQuestion(state.lead, reason === "customer_asked"), state.lead.language, true);
   state.history.push({ role: "assistant", content: JSON.stringify({ reply: text, stage: state.stage }) });
   await persistState(env, key, state);
   await sendMessage(env, event, text);
@@ -399,20 +425,19 @@ async function confirmCallback(
   event: MessengerEvent,
   key: string,
   state: ConversationState,
+  /** The time the assistant already read from a «call me tomorrow at 10» message; the message is in history. */
+  knownTime?: string,
 ) {
-  state.lead.callbackTime = event.text.slice(0, 200);
+  state.lead.callbackTime = (knownTime || splitPhoneAndTime(event.text).time || event.text).slice(0, 200);
   state.stage = "callback_set";
   state.escalated = false;
-  state.history.push({ role: "user", content: event.text });
+  if (!knownTime) state.history.push({ role: "user", content: event.text });
   if (leadReadyForCrm(state.lead)) {
     try {
       await postToCrm(
         env,
         "/api/integrations/facebook-messenger/leads",
-        {
-          ...crmLeadPayload(state.lead, `${event.eventId}:callback`, event.senderId, env.PAGE_ID),
-          callback_time: state.lead.callbackTime,
-        },
+        crmLeadPayload(state.lead, `${event.eventId}:callback`, event.senderId, env.PAGE_ID),
       );
     } catch (error) {
       console.error("crm_callback_time", error);
@@ -537,7 +562,13 @@ async function handleEvent(env: Env, event: MessengerEvent) {
   } catch (error) {
     console.error("kv_read", error);
   }
-  state.lead = normalizeLeadData(state.lead || {});
+  state.lead = normalizeLeadData(applyAdReferral(state.lead || {}, event.ad));
+  if (!event.text) {
+    // Only «opened from an ad»: remember the ad for the first real message, say nothing yet.
+    await persistState(env, key, state);
+    console.log(JSON.stringify({ event: "ad_referral", key, ad: event.ad?.adId || event.ad?.ref || "" }));
+    return;
+  }
   const formLead = parseLeadFormMessage(event.text);
   if (Object.keys(formLead).length) {
     state.lead = normalizeLeadData(mergeLead(state.lead, formLead));
@@ -574,9 +605,16 @@ async function handleEvent(env: Env, event: MessengerEvent) {
     return;
   }
 
-  if (state.stage === "callback_requested" && looksLikeCallbackTime(event.text)) {
-    await confirmCallback(env, event, key, state);
-    return;
+  if (state.stage === "callback_requested" && !state.lead.callbackTime && looksLikeCallbackTime(event.text)) {
+    const answer = splitPhoneAndTime(event.text);
+    if (!state.lead.phone?.trim() && answer.phone) state.lead.phone = answer.phone;
+    if (leadReadyForCrm(state.lead)) {
+      await confirmCallback(env, event, key, state);
+      return;
+    }
+    // The name or the number is still missing, and without them nobody can call: keep the time and let the
+    // assistant ask for what is missing. The CRM gets the time with the lead as soon as the lead is complete.
+    state.lead.callbackTime = (answer.time || event.text).slice(0, 200);
   }
 
   state.history.push({ role: "user", content: event.text });
@@ -610,6 +648,20 @@ async function handleEvent(env: Env, event: MessengerEvent) {
       : output.stage || "qualifying";
   state.escalated = Boolean(output.escalate);
 
+  // Owner, 2026-11-26: the customer asks for a call — the answer is always «yes, our colleague will call you
+  // in business hours»; the bot asks for the number and a convenient time and hands it to the manager.
+  if (output.wantsCall) {
+    const namedTime = output.lead?.callbackTime?.trim();
+    // Confirm only a callback the manager will actually see: the CRM takes a lead with a name and a number.
+    // Otherwise keep the time and ask for what is missing; the time reaches the CRM with the complete lead.
+    if (namedTime && leadReadyForCrm(state.lead)) await confirmCallback(env, event, key, state, namedTime);
+    else {
+      if (namedTime) state.lead.callbackTime = namedTime.slice(0, 200);
+      await askForCallback(env, event, key, state, "customer_asked");
+    }
+    return;
+  }
+
   try {
     if (leadReadyForCrm(state.lead) && !state.leadCapturedEventId) {
       const captureEventId = `${event.eventId}:lead`;
@@ -632,7 +684,10 @@ async function handleEvent(env: Env, event: MessengerEvent) {
   }
 
   if (alreadyBooked && !state.escalated) state.stage = "booked";
-  if (callbackMode && !state.escalated) state.stage = callbackStage;
+  if (callbackMode && !state.escalated) {
+    // The time was named earlier; once the lead reached the CRM with it, the callback is arranged.
+    state.stage = callbackStage === "callback_requested" && state.lead.callbackTime && state.leadCapturedEventId ? "callback_set" : callbackStage;
+  }
   await persistState(env, key, state);
   const missingFieldPrompt = qualificationPrompt(state.lead, state.lead.language);
   const reply = shouldUseQualificationPrompt(attemptedBookingClaim, alreadyBooked) && missingFieldPrompt
@@ -663,8 +718,9 @@ export function groupEventsBySender(events: MessengerEvent[]) {
     const key = `${event.platform}:${event.senderId}`;
     const current = grouped.get(key);
     if (current) {
-      current.text = `${current.text}\n${event.text}`;
+      current.text = [current.text, event.text].filter(Boolean).join("\n");
       current.eventId = event.eventId;
+      current.ad = current.ad || event.ad;
     } else {
       const copy = { ...event };
       grouped.set(key, copy);
@@ -674,7 +730,7 @@ export function groupEventsBySender(events: MessengerEvent[]) {
   return result;
 }
 
-type BurstItem = { id: string; text: string; at: number };
+type BurstItem = { id: string; text: string; at: number; ad?: MessengerEvent["ad"] };
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -682,7 +738,7 @@ function sleep(ms: number) {
 
 /** Debounce separate webhook deliveries that arrive within a couple of seconds. */
 async function handleIncoming(env: Env, event: MessengerEvent) {
-  if (event.quickReplyPayload) return handleEvent(env, event);
+  if (event.quickReplyPayload || !event.text) return handleEvent(env, event);
   const bufferKey = `burst:${event.platform}:${event.senderId}`;
   const read = async (): Promise<BurstItem[]> => {
     try {
@@ -695,7 +751,7 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   };
   try {
     const buffer = await read();
-    buffer.push({ id: event.eventId, text: event.text, at: Date.now() });
+    buffer.push({ id: event.eventId, text: event.text, at: Date.now(), ...(event.ad ? { ad: event.ad } : {}) });
     await env.CHAT.put(bufferKey, JSON.stringify(buffer), { expirationTtl: 60 });
   } catch (error) {
     console.error("burst_write", error);
@@ -711,7 +767,9 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   } catch (error) {
     console.error("burst_clear", error);
   }
-  return handleEvent(env, { ...event, text: [...new Set(texts)].join("\n") });
+  // The ad arrives with the first message only; a later message in the same burst must not lose it.
+  const ad = latest.map((item) => item.ad).find(Boolean) || event.ad;
+  return handleEvent(env, { ...event, ad, text: [...new Set(texts)].join("\n") });
 }
 
 export default {

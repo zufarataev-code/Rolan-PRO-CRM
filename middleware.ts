@@ -102,7 +102,8 @@ function deny(request: NextRequest, status: number, code: string, message: strin
     );
   }
 
-  return NextResponse.redirect(new URL("/", request.url));
+  // Keep the public host when Next.js runs behind the release proxy.
+  return NextResponse.redirect(new URL("/login", getEnv().appUrl));
 }
 
 export async function middleware(request: NextRequest) {

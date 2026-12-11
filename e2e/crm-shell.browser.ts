@@ -168,7 +168,19 @@ async function main() {
       if (firstProject) screens.push(['project', `/crm/projects/${encodeURIComponent(firstProject)}`]);
       for (const [name, path] of screens) {
         await page.goto(base + path, {waitUntil: 'networkidle'});
-        await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
+        if (name === 'project') {
+          // The working card has one renderer at the same origin, with no enclosing CRM frame.
+          const open = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          const projectUrl = new URL(page.url());
+          if (projectUrl.origin !== new URL(base).origin || projectUrl.pathname !== '/legacy-crm' ||
+              projectUrl.searchParams.get('workspace') !== 'project' || projectUrl.hash !== `#/order/${firstProject}`) {
+            failures.push(`${name}@${label}: the project did not stay signed in on the same origin (${projectUrl.pathname})`);
+          }
+          if (!open || await page.locator('.order-clean-shell').count() !== 1) failures.push(`${name}@${label}: one direct working card is required`);
+          if (await page.locator('iframe[src^="/legacy-crm"]').count()) failures.push(`${name}@${label}: duplicate workspace frame`);
+        } else {
+          await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
+        }
         const broken = await page.getByText(/Не удалось|Ошибка загрузки/).count();
         if (broken) failures.push(`${name}@${label}: the screen shows a load error`);
         if (phone) {
@@ -204,26 +216,29 @@ async function main() {
         // The project's working card, where windows are measured and the project is run.
         if (firstProject) {
           await page.goto(base + `/crm/projects/${encodeURIComponent(firstProject)}`, {waitUntil: 'networkidle'});
-          await page.getByRole('button', {name: /Рабочая карточка/}).click();
-          const frame = await visibleFrame(page).catch(() => null);
-          if (!frame) failures.push(`project-card@${label}: the working card did not show`);
+          // One card (Owner, 2026-12-08): the address shows the working card itself, with no button to open it.
+          const direct = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          if (!direct) failures.push(`project-card@${label}: the working card did not show directly`);
           else {
-            const inside = await sideways(frame, viewport.width);
-            if (inside.scroll > inside.inner + 1 || inside.offenders.length) failures.push(`project-card@${label} inside the frame: ${JSON.stringify(inside)}`);
+            const layout = await sideways(page, viewport.width);
+            if (layout.scroll > layout.inner + 1 || layout.offenders.length) failures.push(`project-card@${label}: ${JSON.stringify(layout)}`);
             await shot(page, `project-card-${label}`);
           }
         }
-        // The agent panel opened from a new screen.
+        // The agent opened from a new screen: its own address in the one working CRM, not a second copy in a panel.
         await page.goto(base + '/crm', {waitUntil: 'networkidle'});
-        await page.getByRole('button', {name: 'Агент Rolan PRO'}).click();
+        await page.getByRole('link', {name: 'Агент Rolan PRO'}).click();
+        await page.waitForURL(/\/crm\/agent\/?$/, {timeout: 30_000}).catch(() => failures.push(`agent@${label}: the mascot did not open /crm/agent`));
         const agent = await visibleFrame(page).catch(() => null);
-        if (!agent) failures.push(`agent@${label}: the agent panel did not show`);
+        if (!agent) failures.push(`agent@${label}: the agent did not show`);
         else {
+          if (!(await agent.locator('.ai-agent-panel').first().isVisible().catch(() => false))) failures.push(`agent@${label}: no agent panel in the working CRM`);
           const inside = await sideways(agent, viewport.width);
           if (inside.scroll > inside.inner + 1 || inside.offenders.length) failures.push(`agent@${label} inside the frame: ${JSON.stringify(inside)}`);
           await shot(page, `agent-${label}`);
         }
-        await page.getByRole('button', {name: 'Закрыть агента'}).click();
+        const frames = await page.locator('iframe[src^="/legacy-crm"]').count();
+        if (frames > 1) failures.push(`agent@${label}: ${frames} copies of the working CRM on the page`);
       }
       // The menu has a way out, and no button of the previous interface (Owner, 2026-12-07).
       if (phone) await page.getByRole('button', {name: 'Открыть меню'}).click();

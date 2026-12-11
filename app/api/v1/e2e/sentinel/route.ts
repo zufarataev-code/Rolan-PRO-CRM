@@ -1,3 +1,4 @@
+import { getTwilioConfig } from "@/features/twilio/service";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 
@@ -23,5 +24,6 @@ export async function GET() {
     started: identity.started.toISOString(),
     // Only databases created for tests carry this marker table (see ci.yml).
     disposable: identity.disposable,
+    externalSmsEnabled: getTwilioConfig().ready && process.env.LEAD_WELCOME_SMS_ENABLED !== "false",
   });
 }
