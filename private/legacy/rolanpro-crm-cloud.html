@@ -8293,7 +8293,7 @@ const I18N = {
     telegramToken: 'Telegram Bot Token',
     telegramChatId: 'Telegram Chat ID',
     telegramConfigure: 'Настройка Telegram',
-    telegramHint: 'Создайте бота через @BotFather, вставьте токен. Каждый сотрудник отправляет боту /start и его chat_id заполняется автоматически.',
+    telegramHint: 'Создайте бота в Telegram через @BotFather и вставьте его токен сюда один раз. Каждый сотрудник открывает бота, нажимает «Start» и «Отправить мой номер» — его Chat ID заполняется сам.',
     testNotification: 'Тест уведомления',
     notifyClient: 'Уведомить клиента',
     notifyInstaller: 'Уведомить специалистов по установке',
@@ -8723,7 +8723,7 @@ const I18N = {
     telegramToken: 'Telegram Bot Token',
     telegramChatId: 'Telegram Chat ID',
     telegramConfigure: 'Telegram configuration',
-    telegramHint: 'Create a bot via @BotFather, paste the token. Each team member sends /start to the bot and their chat_id will auto-fill.',
+    telegramHint: 'Create a bot in Telegram via @BotFather and paste its token here once. Each team member opens the bot, taps Start and «Send my number» — the Chat ID fills in by itself.',
     testNotification: 'Test notification',
     notifyClient: 'Notify client',
     notifyInstaller: 'Notify installers',
@@ -16450,8 +16450,8 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
 
   if (communicationChannelEnabled('telegram') && (opts.manual || opts.teamTelegram)) {
     const recipients = orderCommunicationTeamIds(o).map(getUser).filter(u => u?.telegramChatId);
-    if (!db.settings.telegramBotToken) {
-      recordCommunicationDispatch(o, 'telegram', 'skipped', body, 'Telegram Bot Token не указан');
+    if (!telegramConnected()) {
+      recordCommunicationDispatch(o, 'telegram', 'skipped', body, 'Telegram-бот не подключён');
       notes.push('Telegram не настроен');
     } else if (!recipients.length) {
       recordCommunicationDispatch(o, 'telegram', 'skipped', body, 'нет Chat ID у команды заказа');
@@ -20189,22 +20189,41 @@ setInterval(checkNotifySound, 3000);
 // for it (a claimed project close) does not hold the ones after it.
 const TELEGRAM_TIMEOUT_MS = 15000;
 async function sendTelegram(chatId, text) {
-  const token = db.settings.telegramBotToken;
-  if (!token || !chatId) return { ok: false, error: 'Telegram not configured' };
+  // Owner, 2026-12-10: the bot's token lives on the server only (Настройки → Telegram); the server sends
+  // the message and only to a chat linked to an employee card.
+  if (!chatId) return { ok: false, error: 'Telegram not configured' };
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS) : null;
   try {
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const r = await fetch('/api/v1/telegram/send', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' }),
+      body: JSON.stringify({ chat_id: String(chatId), text }),
       ...(controller ? { signal: controller.signal } : {}),
     });
-    const j = await r.json();
-    return j;
+    const j = await r.json().catch(() => null);
+    if (!r.ok) return { ok: false, error: j?.errors?.[0]?.message || 'Telegram: HTTP ' + r.status };
+    return j?.data || { ok: false, error: 'Telegram: пустой ответ' };
   } catch (e) { return { ok: false, error: String(e) }; }
   finally { if (timer) clearTimeout(timer); }
 }
+// Is the team's bot connected (server status; the token itself never reaches the browser).
+let telegramStatus = { configured: false, source: null, bot: null, webhook: false, linked: 0 };
+let telegramStatusPending = null;
+function telegramConnected() { return telegramStatus.configured === true; }
+function loadTelegramStatus(force) {
+  if (telegramStatusPending && !force) return telegramStatusPending;
+  // Also runs where there is no browser (the server reads this page for its models): never throws.
+  try {
+    telegramStatusPending = Promise.resolve(fetch('/api/v1/telegram/status', { credentials: 'same-origin', cache: 'no-store' }))
+      .then(r => r && r.ok ? r.json() : null)
+      .then(j => { if (j?.data) telegramStatus = j.data; return telegramStatus; })
+      .catch(() => telegramStatus);
+  } catch (e) { telegramStatusPending = Promise.resolve(telegramStatus); }
+  return telegramStatusPending;
+}
+if (typeof window !== 'undefined' && typeof fetch === 'function') loadTelegramStatus();
 function whatsappLink(phone, text) {
   const p = (phone || '').replace(/[^0-9]/g, '');
   return `https://wa.me/${p}?text=${encodeURIComponent(text)}`;
@@ -20241,8 +20260,8 @@ async function notifyStatusChange(order, options = {}) {
   const deliveries = [];
   if (skipTelegram) {
     // In-app-only pass used by durable completion follow-ups.
-  } else if (!db.settings.telegramBotToken) {
-    skipReasons.push('Telegram Bot Token не указан');
+  } else if (!telegramConnected()) {
+    skipReasons.push('Telegram-бот не подключён');
   } else {
     recipientIds.forEach(uid => {
       const recipientId = String(uid);
@@ -24517,7 +24536,7 @@ function openTeamMemberEdit(userId) {
       <input id="tm-edit-phone" value="${academyEsc(u.phone || '')}" placeholder="+1 818...">
       <!-- Owner, 2026-11-06: у каждого сотрудника телефон в карточке, и на него приходят уведомления CRM. -->
       <label class="text-sm mt-2" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="tm-edit-sms" style="width:auto" ${u.notifySms === false ? '' : 'checked'}> SMS-уведомления на этот номер</label>
-      <div class="text-xs text-gray-400 mt-1">Новый проект, замер, монтаж, оплата — коротким SMS, как и в приложении${db.settings?.telegramBotToken ? ' и в Telegram' : ''}.</div>
+      <div class="text-xs text-gray-400 mt-1">Новый проект, замер, монтаж, оплата — коротким SMS, как и в приложении${telegramConnected() ? ' и в Telegram' : ''}.</div>
 
       <label class="mt-3">Почта для входа</label>
       <input id="tm-edit-email" type="email" value="${academyEsc(u.email || '')}" oninput="this.dataset.touched = '1'"
@@ -26692,13 +26711,19 @@ function renderSettings() {
     <div ${settingsPanelAttrs('telegram')}>
       <h3 class="font-semibold mb-1">${T('telegramConfigure')}</h3>
       <p class="text-sm text-gray-600 mb-3">${T('telegramHint')}</p>
+      <div id="tg-status" class="text-sm mb-3">${telegramStatusHtml()}</div>
+      ${currentUser()?.role === 'owner' ? `
       <label>${T('telegramToken')}</label>
-      <input id="set-tg" value="${s.telegramBotToken}" placeholder="123456:ABC-DEF...">
-      <div class="flex gap-2 mt-3">
-        <button class="btn-primary" onclick="saveTelegramToken()">${T('save')}</button>
+      <input id="set-tg" type="password" autocomplete="off" value="" placeholder="${telegramConnected() ? 'Бот подключён. Новый токен — чтобы заменить' : '123456789:AA… из @BotFather'}">
+      <div class="text-xs text-gray-500 mt-1">Токен хранится на сервере в зашифрованном виде и в CRM больше не показывается.</div>` : ''}
+      <div class="flex gap-2 mt-3" style="flex-wrap:wrap">
+        ${currentUser()?.role === 'owner' ? `<button class="btn-primary" onclick="saveTelegramToken()">Подключить бота</button>` : ''}
         <button class="btn-ghost" onclick="testTelegram()">${T('testNotification')}</button>
+        ${currentUser()?.role === 'owner' && telegramStatus.source === 'crm' ? `<button class="btn-ghost" onclick="removeTelegramBot()">Отключить бота</button>` : ''}
       </div>
       <div class="mt-4 pt-4 border-t">
+        <div class="text-sm font-medium mb-1">Как сотруднику подключиться</div>
+        <div class="text-sm text-gray-600 mb-3">${telegramStatus.bot ? `Открыть бота <a href="https://t.me/${academyEsc(telegramStatus.bot)}" target="_blank" rel="noopener">@${academyEsc(telegramStatus.bot)}</a>, нажать «Start» и кнопку «📱 Отправить мой номер». Номер должен совпадать с телефоном в карточке сотрудника — Chat ID впишется сам.` : 'Сначала подключите бота. Потом сотрудник открывает бота, нажимает «Start» и «📱 Отправить мой номер» — Chat ID впишется сам.'}</div>
         <div class="text-sm font-medium mb-2">Chat ID сотрудников</div>
         <div class="space-y-2">
           ${activeUsers().map(u => `
@@ -27307,13 +27332,46 @@ function saveCompanySettings() {
   db.settings.referralReward = parseFloat(document.getElementById('set-ref').value) || 0;
   save(); render();
 }
-function saveTelegramToken() {
-  db.settings.telegramBotToken = document.getElementById('set-tg').value.trim();
-  save(); alert('OK');
+let telegramStatusAt = 0;
+function telegramStatusHtml() {
+  // The panel shows what the server knows now (an employee may have just linked his chat).
+  if (Date.now() - telegramStatusAt > 30000) {
+    telegramStatusAt = Date.now();
+    loadTelegramStatus(true).then(() => { const el = document.getElementById('tg-status'); if (el) el.innerHTML = telegramStatusText(); });
+  }
+  return telegramStatusText();
+}
+function telegramStatusText() {
+  if (!telegramConnected()) return '<span style="color:#b45309">Бот не подключён — уведомления в Telegram не уходят.</span>';
+  const name = telegramStatus.bot ? '@' + academyEsc(telegramStatus.bot) : 'бот';
+  const hook = telegramStatus.webhook || telegramStatus.source === 'server' ? '' : ' Кнопка «Отправить мой номер» в боте не работает (у CRM нет публичного адреса) — Chat ID вписывайте вручную.';
+  return `<span style="color:#15803d">Бот ${name} подключён.</span> Привязано сотрудников: ${Number(telegramStatus.linked) || 0}.${hook}`;
+}
+async function saveTelegramToken() {
+  const input = document.getElementById('set-tg');
+  const token = (input?.value || '').trim();
+  if (!token) { alert('Вставьте токен бота из @BotFather'); return; }
+  try {
+    const r = await fetch('/api/v1/settings/telegram', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) { alert(j?.errors?.[0]?.message || 'Не удалось подключить бота'); return; }
+    telegramStatus = j.data;
+    if (input) input.value = '';
+    alert('Бот ' + (telegramStatus.bot ? '@' + telegramStatus.bot : '') + ' подключён. Теперь каждый сотрудник открывает бота и нажимает «Отправить мой номер».');
+    render();
+  } catch (e) { alert('Нет связи с сервером: ' + e); }
+}
+async function removeTelegramBot() {
+  if (!confirm('Отключить Telegram-бота? Уведомления в Telegram перестанут уходить.')) return;
+  const r = await fetch('/api/v1/settings/telegram', { method: 'DELETE', credentials: 'same-origin' });
+  const j = await r.json().catch(() => null);
+  if (r.ok && j?.data) telegramStatus = j.data;
+  render();
 }
 async function testTelegram() {
   const u = currentUser();
-  if (!u.telegramChatId) { alert('Укажите ваш Chat ID сначала'); return; }
+  if (!telegramConnected()) { alert('Сначала подключите бота'); return; }
+  if (!u.telegramChatId) { alert('Ваш Telegram ещё не привязан: откройте бота и нажмите «Отправить мой номер»'); return; }
   const r = await sendTelegram(u.telegramChatId, '✅ RolanPRO CRM — тест уведомления');
   alert(r.ok ? 'Отправлено!' : 'Ошибка: ' + (r.description || r.error));
 }
@@ -36630,10 +36688,10 @@ function confirmProposal(orderId) {
   }
 
   // 3. Telegram (if configured)
-  if (db.settings.telegramBotToken) {
+  if (telegramConnected()) {
     db.users.filter(u => u.id === o.managerId && u.telegramChatId).forEach(u => {
       sendTelegram(u.telegramChatId,
-        `✅ *КП подтверждено клиентом*\n\nЗаказ: ${o.number}\nКлиент: ${c?.name || ''}\nСумма: ${fmtMoney(orderRevenue(o))}\n\nСогласуйте дату монтажа и подтвердите получение аванса.`
+        `✅ <b>КП подтверждено клиентом</b>\n\nЗаказ: ${o.number}\nКлиент: ${c?.name || ''}\nСумма: ${fmtMoney(orderRevenue(o))}\n\nСогласуйте дату монтажа и подтвердите получение аванса.`
       );
     });
   }

@@ -2,6 +2,8 @@ import { Prisma } from "@prisma/client";
 
 import { sendPrimaryGmail } from "@/features/gmail/service";
 import { resolveFacebookMessengerActorAndManager } from "@/features/integrations/facebook-messenger-db";
+import { telegramNotice } from "@/features/telegram/core";
+import { sendTelegramToUsers } from "@/features/telegram/service";
 import { getTwilioConfig, sendSms, websiteServiceSmsBlocked } from "@/features/twilio/service";
 import { prisma } from "@/lib/db";
 import { plainText, teamOf, wallClock } from "@/lib/operations-agent/crm-tasks";
@@ -240,6 +242,7 @@ async function notify(
   title: string,
   message: string,
 ) {
+  await notifyLeadTeamTelegram(title, message);
   if (!recipientUserId) return;
   await prisma.notification.create({
     data: {
@@ -251,6 +254,22 @@ async function notify(
       message,
     },
   });
+}
+
+/**
+ * The same lead notice in Telegram (owner, 2026-12-10: «нам нужно подключить бота Telegram для уведомлений»):
+ * to whoever is on first contact, every manager and the owner — those who linked the bot. Never throws.
+ */
+async function notifyLeadTeamTelegram(title: string, message: string) {
+  try {
+    const { settings, payload } = await readLeadAutoReplySettings();
+    if (!payload) return;
+    const { team } = pickTaskTeam(payload, settings.taskResponsibleId);
+    const owners = teamOf(payload).filter((user) => user.role === "owner");
+    await sendTelegramToUsers([...team, ...owners].map((user) => user.id), telegramNotice(title, message));
+  } catch (error) {
+    console.error("lead_telegram_notice_failed", error instanceof Error ? error.message : error);
+  }
 }
 
 /**
