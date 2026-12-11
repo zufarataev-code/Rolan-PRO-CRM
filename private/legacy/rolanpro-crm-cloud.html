@@ -13185,6 +13185,7 @@ function syncSmartWindowPlan(win, roomName = '') {
     conduit: current.conduit || '1/2 in',
     connectionPointSide: current.connectionPointSide || current.busbarSide || 'top',
     connectionPointDetail: current.connectionPointDetail || '',
+    connectionPointConfirmed: current.connectionPointConfirmed === true,
     busbarSide: current.connectionPointSide || current.busbarSide || 'top',
     // Owner, 2026-10-26: an electrician only when someone ticks «нужен электрик».
     electricianNeeded: current.electricianNeeded === true,
@@ -13975,7 +13976,7 @@ function openEngineeringMeasureStudio(orderId) {
               <input id="ms-wire-path" value="${academyEsc(smart.wirePath || smartTemplate.wirePath || '')}" placeholder="Left jamb → ceiling → controller">
               <div class="grid grid-cols-2 gap-2 mt-2">
                 <div><label>Conduit</label><select id="ms-conduit"><option value="none" ${(smart.conduit || smartTemplate.conduit) === 'none' ? 'selected' : ''}>Нет</option><option value="1/2 in" ${(smart.conduit || smartTemplate.conduit || '1/2 in') === '1/2 in' ? 'selected' : ''}>1/2 in</option><option value="3/4 in" ${smart.conduit === '3/4 in' ? 'selected' : ''}>3/4 in</option></select></div>
-                <div><label>Точка подключения к стеклу</label><select id="ms-connection-point">${SMART_CONNECTION_POINTS.map(v => `<option value="${v.id}" ${(smart.connectionPointSide || smart.busbarSide || 'top') === v.id ? 'selected' : ''}>${academyEsc(v.label)}</option>`).join('')}</select></div>
+                <div><label>Сторона подключения (шина + провод) *</label><select id="ms-connection-point" required><option value="" ${smart.connectionPointConfirmed ? '' : 'selected'}>— выберите сторону —</option>${SMART_CONNECTION_POINTS.map(v => `<option value="${v.id}" ${smart.connectionPointConfirmed && (smart.connectionPointSide || smart.busbarSide || 'top') === v.id ? 'selected' : ''}>${academyEsc(v.label)}</option>`).join('')}</select></div>
               </div>
               <label class="mt-2">Уточнение точки подключения</label>
               <input id="ms-connection-detail" value="${academyEsc(smart.connectionPointDetail || '')}" placeholder="Например: верхний левый угол, 4 in от рамы">
@@ -14215,6 +14216,9 @@ function measureStudioFormWindow() {
     wirePath: (document.getElementById('ms-wire-path')?.value || '').trim(),
     conduit: document.getElementById('ms-conduit')?.value || '1/2 in',
     connectionPointSide: document.getElementById('ms-connection-point')?.value || 'top',
+    // Owner, 2026-12-11: «нам нужна сторона подключения» — the side is required on every smart piece;
+    // confirmed only when the measurer picked it (the factory drawing marks the rest TO CONFIRM).
+    connectionPointConfirmed: !!document.getElementById('ms-connection-point')?.value,
     connectionPointDetail: (document.getElementById('ms-connection-detail')?.value || '').trim(),
     busbarSide: document.getElementById('ms-connection-point')?.value || 'top',
     wireLengthFt: parseFloat(document.getElementById('ms-wire-length')?.value) || null,
@@ -14358,7 +14362,7 @@ function measureStudioNewWindow(orderId) {
   document.querySelectorAll('[data-smart-control-option]').forEach(x => { x.checked = false; });
   if (document.getElementById('ms-conduit')) document.getElementById('ms-conduit').value = '1/2 in';
   if (document.getElementById('ms-block-placement')) document.getElementById('ms-block-placement').value = 'ceiling';
-  if (document.getElementById('ms-connection-point')) document.getElementById('ms-connection-point').value = 'top';
+  if (document.getElementById('ms-connection-point')) document.getElementById('ms-connection-point').value = '';
   if (document.getElementById('ms-electrician')) document.getElementById('ms-electrician').checked = false;
   const img = document.getElementById('ms-photo-img');
   const empty = document.getElementById('ms-photo-empty');
@@ -14374,6 +14378,7 @@ function measureStudioSaveWindow(orderId) {
   order.measurements = order.measurements || { rooms: [] };
   const data = measureStudioFormWindow();
   if (!data.width || !data.height) { alert('Введите ширину и высоту окна'); return; }
+  if (data.smart && !data.smart.connectionPointConfirmed) { alert('Укажите сторону подключения (шина + провод) для смарт-плёнки'); return; }
   order.serviceTypes = Array.from(new Set([...(order.serviceTypes || [orderMeasureScope(order)]), data.measureScope]));
   let targetRoomId = document.getElementById('ms-room')?.value || '__new';
   let targetRoom = targetRoomId !== '__new' ? order.measurements.rooms.find(r => r.id === targetRoomId) : null;
@@ -20020,6 +20025,8 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   };
   if (map[newStatus] && !o[map[newStatus]]) o[map[newStatus]] = new Date().toISOString();
   if (newStatus === 'measurement_done') invalidateProjectEstimate(o, 'Замер завершён — требуется расчёт проекта');
+  // Owner, 2026-12-11: the smart-film factory drawing is built right after the measurement (production-stages.js).
+  if (newStatus === 'measurement_done' && typeof smartFactoryDrawingRefresh === 'function') smartFactoryDrawingRefresh(o, 'measurement_done');
   save();
   // A field specialist's close is announced by the owner/manager CRM: the
   // server marks it, and that CRM sends the notices once (projectClaimServiceFollowUps).
@@ -20725,6 +20732,7 @@ function renderOrderCommandCenter(o, c) {
   const docsBody = `
     ${renderOrderActionCard({ icon: '➕', title: 'Замеры по объекту', sub: 'Комнаты, окна, размеры, пленка из каталога и проверка склада', onclick: `openManagerMeasureModal('${o.id}')`, variant: 'primary' })}
     ${renderOrderActionCard({ icon: '📐', title: 'Единое КП ROLANPRO', sub: hasDrawings ? 'Чертежи, комнаты, размеры, рекомендации и оплата в одном стандарте' : 'Сначала добавьте замеры, затем CRM соберет единое КП', onclick: `openProfessionalKP('${o.id}')`, disabled: !hasDrawings, variant: hasDrawings ? 'primary' : 'soft' })}
+    ${typeof smartFactoryDrawingCardHtml === 'function' ? smartFactoryDrawingCardHtml(o) : ''}
   `;
   const moneyBody = `
     ${proposalStripeUrl ? `
@@ -30733,6 +30741,9 @@ const CLOSED_PROJECT_STATUSES = ['installation_done','act_signed','payment_recei
 // проект» added one more empty project behind a screen that did not change. They are declared here.
 const PROJECT_EDIT_LOCKED_STATUSES = ['act_signed', 'payment_received', 'completed', 'review_received'];
 const PROJECT_EDIT_GRANT_HOURS = 24;
+// Factory drawing of smart film (production-stages.js): the page takes only the module's functions.
+const SMART_FACTORY_ALLOWANCE_IN = 0.5;
+const SMART_FACTORY_SIDES = { top: 'TOP', bottom: 'BOTTOM', left: 'LEFT', right: 'RIGHT', custom: 'SEE NOTE' };
 
 let projectCardEditing = false;
 /** Runs an estimate edit from the project card: the card re-renders in place. */
@@ -34727,7 +34738,7 @@ function managerSmartWindowFieldsHtml(oid, room, win) {
     <div class="manager-window-fields mt-3">
       <div class="manager-window-field wide"><label>Название зоны</label><input value="${academyEsc(smart.zone || '')}" onchange="managerUpdateSmartWin('${oid}','${room.id}','${win.id}','zone',this.value)"></div>
       <div class="manager-window-field"><label>Количество зон</label><input value="${zones.length}" readonly title="Одна физическая Smart-панель — одна зона"></div>
-      <div class="manager-window-field"><label>Точка подключения</label><select onchange="managerUpdateSmartWin('${oid}','${room.id}','${win.id}','connectionPointSide',this.value)">${SMART_CONNECTION_POINTS.map(item => `<option value="${item.id}" ${smart.connectionPointSide === item.id ? 'selected' : ''}>${academyEsc(item.label)}</option>`).join('')}</select></div>
+      <div class="manager-window-field"><label>Сторона подключения *</label><select onchange="managerUpdateSmartWin('${oid}','${room.id}','${win.id}','connectionPointSide',this.value)">${smart.connectionPointConfirmed ? '' : '<option value="" selected disabled>— выберите сторону —</option>'}${SMART_CONNECTION_POINTS.map(item => `<option value="${item.id}" ${smart.connectionPointConfirmed && smart.connectionPointSide === item.id ? 'selected' : ''}>${academyEsc(item.label)}</option>`).join('')}</select></div>
       <div class="manager-window-field wide"><label>Уточнение точки</label><input value="${academyEsc(smart.connectionPointDetail || '')}" placeholder="Например: сверху справа, вывод 12 in" onchange="managerUpdateSmartWin('${oid}','${room.id}','${win.id}','connectionPointDetail',this.value)"></div>
     </div>
   </details>`;
@@ -35416,7 +35427,7 @@ function managerUpdateSmartWin(oid, rid, wid, field, val) {
   if (['blocks', 'siliconeQty'].includes(field)) win.smart[field] = Math.max(field === 'blocks' ? 1 : 0, Number(val) || 0);
   else if (field === 'electricianNeeded') win.smart[field] = Boolean(val);
   else win.smart[field] = String(val || '').trim();
-  if (field === 'connectionPointSide') win.smart.busbarSide = win.smart.connectionPointSide;
+  if (field === 'connectionPointSide') { win.smart.busbarSide = win.smart.connectionPointSide; win.smart.connectionPointConfirmed = true; }
   if (field === 'zone') {
     win.filmZone = win.smart.zone;
     (win.smart.zones || []).forEach((zone, index) => { zone.name = `${win.smart.zone}${win.smart.zones.length > 1 ? ` · ${index + 1}` : ''}`; });
