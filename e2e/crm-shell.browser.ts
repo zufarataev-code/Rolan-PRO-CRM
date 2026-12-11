@@ -169,11 +169,15 @@ async function main() {
       for (const [name, path] of screens) {
         await page.goto(base + path, {waitUntil: 'networkidle'});
         if (name === 'project') {
-          // One card (Owner, 2026-12-08): the project's address is the working card itself, in the frame, with
-          // no screen of its own above it.
-          const card = await visibleFrame(page).catch(() => null);
-          const open = await card?.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
-          if (!open) failures.push(`${name}@${label}: the working card did not show`);
+          // The working card has one renderer at the same origin, with no enclosing CRM frame.
+          const open = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          const projectUrl = new URL(page.url());
+          if (projectUrl.origin !== new URL(base).origin || projectUrl.pathname !== '/legacy-crm' ||
+              projectUrl.searchParams.get('workspace') !== 'project' || projectUrl.hash !== `#/order/${firstProject}`) {
+            failures.push(`${name}@${label}: the project did not stay signed in on the same origin (${projectUrl.pathname})`);
+          }
+          if (!open || await page.locator('.order-clean-shell').count() !== 1) failures.push(`${name}@${label}: one direct working card is required`);
+          if (await page.locator('iframe[src^="/legacy-crm"]').count()) failures.push(`${name}@${label}: duplicate workspace frame`);
         } else {
           await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
         }
@@ -213,11 +217,11 @@ async function main() {
         if (firstProject) {
           await page.goto(base + `/crm/projects/${encodeURIComponent(firstProject)}`, {waitUntil: 'networkidle'});
           // One card (Owner, 2026-12-08): the address shows the working card itself, with no button to open it.
-          const frame = await visibleFrame(page).catch(() => null);
-          if (!frame) failures.push(`project-card@${label}: the working card did not show`);
+          const direct = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          if (!direct) failures.push(`project-card@${label}: the working card did not show directly`);
           else {
-            const inside = await sideways(frame, viewport.width);
-            if (inside.scroll > inside.inner + 1 || inside.offenders.length) failures.push(`project-card@${label} inside the frame: ${JSON.stringify(inside)}`);
+            const layout = await sideways(page, viewport.width);
+            if (layout.scroll > layout.inner + 1 || layout.offenders.length) failures.push(`project-card@${label}: ${JSON.stringify(layout)}`);
             await shot(page, `project-card-${label}`);
           }
         }
