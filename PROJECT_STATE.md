@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-11 — Facebook Instant Form service SMS consent (Codex, draft PR #737)
+
+- [Issue #519](https://github.com/zufarataev-code/Rolan-PRO-CRM/issues/519), branch `codex/meta-service-sms-519`, [draft PR #737](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/737). Intake persists the optional native disclaimer result on the protected Meta receipt. Its form/key, wording, phone and submission time bind an affirmative grant to one quote. Both current campaigns' form IDs remain outside the empty version-controlled SMS map. Independent advertising consent stays unknown.
+- The sender requires an affirmative grant for Meta first touch and prior verified evidence for automatic Meta follow-ups. Sender-specific STOP suppresses outgoing texts. Missing or unverified permission leaves email and manager tasks available. No data migration is needed.
+- Local verification: 39 focused tests, 11 disposable-Postgres integration tests, TypeScript and a production build passed. The integration run used mocked Graph, Gmail and Twilio, eight consent/permission cases, concurrent webhook processing and committed replay. It checked the protected receipt, email, manager task, CAPI outbox, callback task and STOP. No real lead or message was sent. Three unrelated release-watcher cases failed in the macOS full suite.
+- The empty-map gate can be reviewed and separately approved before any ad swap. Before enabling SMS on a new form, confirm the optional blank checkbox in Meta, the production credential's lead-read access and exact affirmative key/value/type, and implement the requested 21:00–08:00 Los Angeles quiet-hours deferral across restarts. Issue #519 also retains the broader SMS copy and lead-card work. Keep intake open for old and in-flight forms during any rollback.
+
 ## 2026-12-11 — Каждое обновление CRM — релиз с номером и откатом в один шаг (Claude)
 
 - Owner, 2026-12-10, как правило: «СРМ обновляй как все программы — релизы, чтобы можно было откатиться при проблемах в новой версии»; «и кодексу скажи, и GPT». Branch `claude/project-thread-fw9a7w`. Описание схемы: `docs/RELEASES.md`; правило записано в `AGENTS.md` и `.agents/PROTOCOL.md`.

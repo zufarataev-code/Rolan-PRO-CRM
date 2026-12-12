@@ -3,17 +3,16 @@ export const META_SERVICE_SMS_TEXT = "Text me about my request. I agree to recei
 
 type Checkbox = { key: string; checked: "1" | "true" | true };
 
-export function metaServiceCheckbox(formId: string): Checkbox | null {
-  try {
-    const forms = JSON.parse(process.env.META_LEAD_ADS_SERVICE_SMS_FORMS || "{}");
-    if (!forms || typeof forms !== "object" || Array.isArray(forms) || !Object.hasOwn(forms, formId)) return null;
-    const entry = forms[formId];
-    if (entry?.version !== META_SERVICE_SMS_VERSION || typeof entry.key !== "string" ||
-        !entry.key.trim() || entry.key.length > 255 || !["1", "true", true].includes(entry.checked)) return null;
-    return { key: entry.key, checked: entry.checked };
-  } catch {
-    return null;
-  }
+// An intake-approved form is not automatically a service SMS form. Add an entry only after
+// verifying the published wording and exact affirmative representation returned by Graph.
+export type MetaServiceSmsForms = Readonly<Record<string, Checkbox & { version: typeof META_SERVICE_SMS_VERSION }>>;
+export const APPROVED_META_SERVICE_SMS_FORMS: MetaServiceSmsForms = Object.freeze({});
+
+export function metaServiceCheckbox(forms: MetaServiceSmsForms, formId: string): Checkbox | null {
+  if (!Object.hasOwn(forms, formId)) return null;
+  const entry = forms[formId];
+  if (entry.version !== META_SERVICE_SMS_VERSION || !entry.key.trim()) return null;
+  return entry;
 }
 
 export function metaServiceSmsEvidence(

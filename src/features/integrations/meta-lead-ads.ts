@@ -4,10 +4,10 @@ import { persistLeadAttribution } from "@/features/google-ads/attribution";
 import { sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
 import { enqueueLeadReceived } from "@/features/meta-capi/events";
 import { MetaLeadError, normalizeMetaLead, type MetaLeadNotification } from "./meta-lead-ads-core";
-import { metaServiceCheckbox, metaServiceSmsEvidence } from "./meta-service-sms";
+import { APPROVED_META_SERVICE_SMS_FORMS, metaServiceCheckbox, metaServiceSmsEvidence } from "./meta-service-sms";
 
 const SOURCE = "meta_lead_ads";
-export async function importMetaLead(notification: MetaLeadNotification, token: string, appSecret: string) {
+export async function importMetaLead(notification: MetaLeadNotification, token: string, appSecret: string, serviceForms = APPROVED_META_SERVICE_SMS_FORMS) {
   const where = { external_source_external_submission_id: { external_source: SOURCE, external_submission_id: notification.lead_id } };
   // A retry of a committed lead needs neither a fresh token nor another provider read.
   const existing = await prisma.lead.findUnique({ where, select: { lead_id: true } });
@@ -15,7 +15,7 @@ export async function importMetaLead(notification: MetaLeadNotification, token: 
   const url = new URL(`https://graph.facebook.com/v26.0/${notification.lead_id}`);
   const fields = "id,created_time,form_id,field_data,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,platform,is_organic";
   url.searchParams.set("appsecret_proof", createHmac("sha256", appSecret).update(token).digest("hex"));
-  const checkbox = metaServiceCheckbox(notification.form_id);
+  const checkbox = metaServiceCheckbox(serviceForms, notification.form_id);
   const read = () => fetch(url, { headers: { authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(8000) });
   let requestedCheckbox = checkbox !== null;
   url.searchParams.set("fields", requestedCheckbox ? fields + ",custom_disclaimer_responses" : fields);

@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-11 — Service-only SMS consent on Meta Instant Forms (#519)
+
+An exact affirmative provider checkbox on a reviewed form authorizes service texts for the submitted phone and quote. Keep form ID, checkbox and wording version together in reviewed configuration. A signed lead notification, phone, historic SMS, or advertising consent alone cannot grant SMS permission. A recorded STOP continues to govern the sender. Preserve quote intake and email when the checkbox is absent or inaccessible.
+
 ## 2026-12-11 — Every CRM update is a numbered release with one-step rollback
 
 - Owner, 2026-12-10, as a standing rule. A release is a commit merged into `main` and deployed by the deploy workflow; it gets a number `vYYYY.MM.DD-N` (Los Angeles date) and a GitHub Release once the server confirms it serves that commit.

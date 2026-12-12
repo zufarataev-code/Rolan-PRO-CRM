@@ -214,8 +214,12 @@ async function sendLeadFollowUpSms(input: { leadId: string; to: string; body: st
 }
 
 // A historic outgoing SMS or a later phone edit does not establish a grant on an Instant Form.
-async function metaLeadMayReceiveFollowUp(lead: { lead_id: string; external_source: string | null; phone: string | null }) {
-  if (lead.external_source !== "meta_lead_ads") return true;
+function isMetaFormLead(lead: { source: string | null; external_source: string | null }) {
+  return lead.external_source === "meta_lead_ads" || lead.source === "meta_lead_ads";
+}
+
+async function metaLeadMayReceiveFollowUp(lead: { lead_id: string; source: string | null; external_source: string | null; phone: string | null }) {
+  if (!isMetaFormLead(lead)) return true;
   if (!lead.phone) return false;
   return Boolean(await prisma.activityLog.findFirst({
     where: { entity_type: "lead", entity_id: lead.lead_id, action_key: "integration.meta_lead_ads.received",
@@ -302,9 +306,9 @@ export async function sendLeadFirstTouch(input: FirstTouchInput) {
 
     const reply = on && input.clientReply !== false;
     const smsAllowed = input.channel === "facebook_messenger" ? input.smsConsent !== false : input.smsConsent === true;
-    const sms = reply && settings.smsEnabled
-      ? smsAllowed ? await sendWelcomeSms(input, settings, { now, managerUserId, afterHours }) : { status: "no_consent" as const }
-      : { status: "disabled" as const };
+    const sms = reply && settings.smsEnabled && smsAllowed
+      ? await sendWelcomeSms(input, settings, { now, managerUserId, afterHours })
+      : { status: reply && settings.smsEnabled ? "no_consent" as const : "disabled" as const };
     const email = reply && settings.emailEnabled && input.channel !== "facebook_messenger"
       ? await sendWelcomeEmail(input, settings, now)
       : { status: "disabled" as const };
@@ -459,7 +463,7 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
     const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
     const candidates = await prisma.lead.findMany({
       where: { phone: { contains: digits.slice(-7) }, created_at: { gte: since } },
-      select: { lead_id: true, name: true, phone: true, assigned_manager_id: true, external_source: true },
+      select: { lead_id: true, name: true, phone: true, assigned_manager_id: true, source: true, external_source: true },
       orderBy: { created_at: "desc" },
       take: 10,
     });
@@ -510,7 +514,7 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
       const placed = task.status === "added" || task.status === "moved";
       let confirmed = false;
       if (placed && lead.phone && autoSmsOn() && settings.smsEnabled && await metaLeadMayReceiveFollowUp(lead) &&
-          (lead.external_source !== "meta_lead_ads" || !await websiteServiceSmsBlocked(lead.phone))) {
+          (!isMetaFormLead(lead) || !(await websiteServiceSmsBlocked(lead.phone)))) {
         const sms = await sendLeadFollowUpSms({
           leadId: lead.lead_id, to: lead.phone, body: buildCallbackConfirmSms({ name: lead.name, time }),
           actionKey: LEAD_CALLBACK_CONFIRM_ACTION, kind: "lead_callback_confirm", actorUserId: managerUserId, metadata: { call_at: time.at.toISOString() },
@@ -550,7 +554,7 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
 export async function handleLeadMissedCall(input: { leadId: string; actorUserId: string | null; now?: Date }) {
   const now = input.now ?? new Date();
   try {
-    const lead = await prisma.lead.findUnique({ where: { lead_id: input.leadId }, select: { lead_id: true, name: true, phone: true, assigned_manager_id: true, external_source: true } });
+    const lead = await prisma.lead.findUnique({ where: { lead_id: input.leadId }, select: { lead_id: true, name: true, phone: true, assigned_manager_id: true, source: true, external_source: true } });
     if (!lead) return { status: "no_lead" as const };
     const { settings } = await readLeadAutoReplySettings();
     const managerUserId = await resolveManagerUserId(lead.assigned_manager_id ?? input.actorUserId);
