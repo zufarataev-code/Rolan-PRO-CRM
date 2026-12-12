@@ -4,7 +4,7 @@ import vm from "node:vm";
 
 import { composeEngineSource, resolveTimeZone, runCrmEngine, type EngineViewer } from "./engine";
 import { CRM_LEGACY_SECTIONS, crmNavFor, crmSectionSrc } from "./nav";
-import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
+import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmTeam, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
 const source = composeEngineSource();
 const script = new vm.Script(source);
@@ -173,6 +173,27 @@ test("the warehouse is the working «Склад» overview: stock value, what to
   assert.deepEqual([stock.movements[0]?.receipt, stock.movements[0]?.qty, stock.movements[0]?.project?.id], [false, 2.5, "o1"]);
 });
 
+test("the team is the working «Команда» card: people by role, work in hand, pay, Telegram — owner only", () => {
+  const users = (payload.users as Array<Record<string, unknown>>).map((user) =>
+    user.id === "u_i1" ? { ...user, installerLevel: "senior", payConfig: { type: "per_sqft", ratePerSqft: 0 }, photo: "data:image/png;base64,AAAA" }
+      : user.id === "u_m1" ? { ...user, payConfig: { type: "commission", commissionPct: 10 }, telegramChatId: "123", photo: "javascript:alert(1)" }
+        : user.id === "u_m2" ? { ...user, active: false }
+          : user);
+  const team = runCrmEngine<CrmTeam>({ ...payload, users }, owner, { model: "team" }, script);
+  assert.deepEqual(team.groups.map((group) => group.role), ["owner", "manager", "measurer", "installer"]);
+  const managers = team.groups[1]?.people ?? [];
+  assert.deepEqual(managers.map((person) => person.id), ["u_m1"], "an archived employee is not on the team");
+  assert.deepEqual([managers[0]?.pay, managers[0]?.telegram, managers[0]?.photo], ["10% от выручки", true, ""], "a photo that is not an image falls back to the initial");
+  const installers = team.groups[3]?.people ?? [];
+  assert.deepEqual([installers[0]?.id, installers[0]?.senior, installers[0]?.roleLabel, installers[0]?.pay, installers[0]?.photo],
+    ["u_i1", true, "Старший монтажник", "сдельно по услугам, +10%", "data:image/png;base64,AAAA"], "the senior installer leads the installers");
+  assert.equal(team.groups[0]?.people[0]?.me, true);
+  assert.ok(team.groups[0]?.people[0]?.activeProjects >= 1, "the owner has the whole company in work");
+  assert.equal(team.total, team.groups.reduce((sum, group) => sum + group.people.length, 0));
+  assert.ok(!JSON.stringify(team).includes("pin"), "no sign-in secrets leave the server");
+  assert.deepEqual(runCrmEngine(payload, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "team" }, script), { error: "owner_only" });
+});
+
 test("no CRM card of an office role — no data", () => {
   assert.deepEqual(runCrmEngine(payload, { legacyUserIds: [], role: "owner" }, { model: "overview" }, script), { error: "no_card" });
   assert.deepEqual(runCrmEngine(payload, { legacyUserIds: ["u_i1", "u_z1"], role: "manager" }, { model: "projects" }, script), { error: "no_card" });
@@ -202,6 +223,8 @@ test("every old section in the new menu is one the working CRM agrees to open by
   assert.equal(crmSectionSrc("servicePricing", "manager")?.src, "/legacy-crm#/service-pricing");
   assert.equal(crmSectionSrc("installerOps", "owner")?.src, "/legacy-crm#/installer-operations");
   assert.equal(crmSectionSrc("accounting", "manager"), null);
+  assert.equal(crmSectionSrc("team", "manager"), null, "the previous team screen opens to the owner only");
+  assert.equal(crmSectionSrc("team", "owner")?.src, "/legacy-crm#/section/team");
   assert.equal(crmSectionSrc("anything", "owner"), null);
 });
 

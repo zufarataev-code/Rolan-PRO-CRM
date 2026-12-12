@@ -49,6 +49,7 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
     return apiError(500, "calculation_failed", "Не удалось посчитать данные. Откройте рабочую CRM.");
   }
   if (result.error === "no_card") return apiError(409, "no_card", "К вашему входу не привязана карточка сотрудника CRM.");
+  if (result.error === "owner_only") return apiError(403, "owner_only", "Этот раздел открыт только владельцу.");
   if (result.error) return apiError(500, String(result.error), "Не удалось посчитать данные.");
   // The calendar map uses the same browser key the working CRM page already receives.
   if (model.model === "calendar" && result.map && typeof result.map === "object") {
