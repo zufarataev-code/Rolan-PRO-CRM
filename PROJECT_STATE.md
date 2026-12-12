@@ -2,7 +2,7 @@
 
 ## 2026-12-12 — Цветные теги и один вид в календаре и лидах
 
-- Removed the two visible previous-screen buttons from the calendar and lead list. The calendar layout and lead conversion stay unchanged. Project and client tag chips restore category fills in both themes, and primary office navigation uses recognizable object pictograms across sidebar and mobile dock. Existing data, roles, integrations and working routes are unchanged.
+- Removed the two visible previous-screen buttons from the calendar and lead list. Calendar layout stays unchanged; the calendar opens the existing work planner in the canonical project card. Lead conversion stays unchanged. Project and client tag chips restore category fills in both themes, and primary office navigation uses recognizable object pictograms across sidebar and mobile dock. Existing data, roles, integrations and working routes are unchanged.
 - Branch: codex/crm-visual-cleanup-20261212. A private patch against active base 50235ec; browser and production verification are tracked separately.
 
 ## 2026-12-11 — Каждое обновление CRM — релиз с номером и откатом в один шаг (Claude)

@@ -22,3 +22,15 @@ test("tag fill is shared by board and list and keeps contrast for arbitrary tag 
   assert.ok((lum(darkestLight) + .05) / (lum([16, 27, 24]) + .05) >= 4.5);
   assert.ok(1.05 / (lum(brightestDark) + .05) >= 4.5);
 });
+
+test("calendar uses the existing scheduler from the canonical project, not the previous calendar", () => {
+  const calendar = readFileSync("app/crm/calendar/page.tsx", "utf8");
+  const project = readFileSync("app/crm/projects/[projectId]/page.tsx", "utf8");
+  assert.match(calendar, /Назначить работу/);
+  assert.match(calendar, /\?schedule=/);
+  assert.doesNotMatch(calendar, /\/crm\/section\/calendar/);
+  assert.match(project, /data-rp-order-id/);
+  for (const action of ["scheduleConsultationPrompt", "scheduleMeasurementPrompt", "scheduleInstallationPrompt"]) {
+    assert.match(project, new RegExp(action));
+  }
+});
