@@ -276,7 +276,15 @@ export function smartFilmColor(text: string): SmartFilmColor {
 export function smartPassportLinks(items: ItemLike[]) {
   const text = (Array.isArray(items) ? items : [])
     .filter((item) => proposalItemDirection(item) === "smart")
-    .map((item) => [itemText(item), ...(Array.isArray(item?.dynamic_fields?.materials) ? item.dynamic_fields.materials : [])].join(" "))
+    .map((item) => [
+      itemText(item),
+      item?.description_en,
+      item?.description,
+      item?.film?.brand_name_en,
+      item?.film?.model_name_en,
+      item?.film?.model_name,
+      ...(Array.isArray(item?.dynamic_fields?.materials) ? item.dynamic_fields.materials : []),
+    ].filter(Boolean).join(" ").toLowerCase())
     .join(" ");
   const color = smartFilmColor(text);
   const others = (["white", "gray", "black", "hd-black"] as SmartFilmColor[]).filter((candidate) => candidate !== color);
@@ -340,7 +348,10 @@ export type SmartRoomPlan = {
   sqft: number;
   loadW: number;
   requiredW: number;
-  unitW: number;
+  /** Мощность блока; `null` — нагрузка больше самого большого блока, нужен инженерный расчёт. */
+  unitW: number | null;
+  /** Как в прежней CRM (`syncSmartRoomPlan`): больше 1000 Вт — не подбираем блок, а считает инженер. */
+  engineeringRequired: boolean;
   /** Модель блока из замера, если менеджер её выбрал. */
   unitModel: string | null;
 };
@@ -399,13 +410,22 @@ export function smartRoomPlans(items: ItemLike[]): SmartRoomPlan[] {
       const qty = Math.max(1, Math.round(Number(win?.quantity) || 1));
       const name = String(win?.window_name || "Glass").trim() || "Glass";
       const door = /door|двер/i.test(`${win?.window_type ?? ""} ${name}`);
+      // Плёнка клеится на каждое стекло отдельно: у окна из нескольких стёкол
+      // берём размеры стёкол (`panels` из замера), а не всего проёма.
+      const panes = (Array.isArray(win?.panels) ? win.panels : [])
+        .map((pane: any) => ({ widthIn: Number(pane?.width_in) || 0, heightIn: Number(pane?.height_in) || 0 }))
+        .filter((pane: { widthIn: number; heightIn: number }) => pane.widthIn > 0 && pane.heightIn > 0);
+      const sheets = panes.length > 1 ? panes : [{ widthIn, heightIn }];
       for (let index = 0; index < qty; index += 1) {
-        entry.glasses.push({
-          name: qty > 1 ? `${name} ${index + 1}` : name,
-          widthIn,
-          heightIn,
-          sqft: (widthIn * heightIn) / 144,
-          door,
+        sheets.forEach((sheet: { widthIn: number; heightIn: number }, paneIndex: number) => {
+          const base = qty > 1 ? `${name} ${index + 1}` : name;
+          entry.glasses.push({
+            name: sheets.length > 1 ? `${base} · ${paneIndex + 1}` : base,
+            widthIn: sheet.widthIn,
+            heightIn: sheet.heightIn,
+            sqft: (sheet.widthIn * sheet.heightIn) / 144,
+            door,
+          });
         });
       }
       if (win?.smart?.control_mode) entry.modes.push(String(win.smart.control_mode));
@@ -425,9 +445,8 @@ export function smartRoomPlans(items: ItemLike[]): SmartRoomPlan[] {
     const unitModel = entry.models[0] ?? null;
     const fromModel = unitWattsFromModel(unitModel);
     const sizes = SMART_STANDARD.unitSizes as readonly number[];
-    const unitW = fromModel >= requiredW && fromModel > 0
-      ? fromModel
-      : sizes.find((size) => size >= requiredW) ?? sizes[sizes.length - 1];
+    const modelFits = fromModel >= requiredW && fromModel > 0;
+    const unitW = modelFits ? fromModel : sizes.find((size) => size >= requiredW) ?? null;
     return {
       room,
       glasses,
@@ -439,7 +458,8 @@ export function smartRoomPlans(items: ItemLike[]): SmartRoomPlan[] {
       loadW,
       requiredW,
       unitW,
-      unitModel: fromModel >= requiredW && fromModel > 0 ? unitModel : null,
+      engineeringRequired: unitW === null,
+      unitModel: modelFits ? unitModel : null,
     };
   });
 }
@@ -462,6 +482,8 @@ const DRAWING_COLORS = {
   copper: "#B8732E",
   glass: "#E3E8EA",
 };
+
+const MAX_DRAWN_GLASSES = 8;
 
 /** Настоящий логотип (файл из брендбука 2026, не перерисован и не перекрашен). */
 export const RP_LOGO_SRC = "/brand/rolan-pro-logo-dark.svg";
@@ -501,14 +523,18 @@ export function smartDrawingSvg(plan: SmartRoomPlan, options: { project?: string
     ? `Стёкла · плёнка на каждом стекле · размеры в дюймах · ${zonesWord}`
     : `Glass elevation · film on each glass · sizes in inches · ${zonesWord}`, "t");
   if (count) {
-    const gap = count > 6 ? 30 : 56;
-    const availW = 860 - gap * (count - 1);
-    const sumW = glasses.reduce((sum, glass) => sum + glass.widthIn, 0);
-    const maxH = Math.max(...glasses.map((glass) => glass.heightIn));
+    // На листе помещается до 8 стёкол; остальные перечислены строкой ниже,
+    // иначе промежутки съедают ширину и масштаб уходит в минус.
+    const drawn = glasses.slice(0, MAX_DRAWN_GLASSES);
+    const shown = drawn.length;
+    const gap = shown > 6 ? 30 : 56;
+    const availW = 860 - gap * (shown - 1);
+    const sumW = drawn.reduce((sum, glass) => sum + glass.widthIn, 0);
+    const maxH = Math.max(...drawn.map((glass) => glass.heightIn));
     const scale = Math.min(availW / sumW, 170 / maxH);
     const top = 118;
-    let x = 80 + (860 - (sumW * scale + gap * (count - 1))) / 2;
-    for (const glass of glasses) {
+    let x = 80 + (860 - (sumW * scale + gap * (shown - 1))) / 2;
+    for (const glass of drawn) {
       const w = glass.widthIn * scale;
       const h = glass.heightIn * scale;
       const yb = top + h;
@@ -527,6 +553,10 @@ export function smartDrawingSvg(plan: SmartRoomPlan, options: { project?: string
       text(x + w / 2, dy + 31, `${escapeXml(glass.name.slice(0, 24))} · ${oneDecimal(glass.sqft)} sq ft`, "ts", 'text-anchor="middle"');
       x += w + gap;
     }
+    if (count > shown) {
+      const rest = glasses.slice(shown).map((glass) => `${glass.code} ${oneDecimal(glass.widthIn)}×${oneDecimal(glass.heightIn)}`).join(", ");
+      text(80, 358, escapeXml(`${ru ? `Ещё ${count - shown} стёкол` : `${count - shown} more glass`}: ${rest}`.slice(0, 150)), "ts");
+    }
     text(80, 374, ru
       ? "Тёмная линия сверху стекла — шина (busbar). Медная линия — выход кабеля к блоку питания."
       : "Dark line on top of each glass: busbar. Copper line: cable exit to the power unit.", "ts");
@@ -542,7 +572,7 @@ export function smartDrawingSvg(plan: SmartRoomPlan, options: { project?: string
   out.push(`<path d="M90 522 H170 M90 540 H170" stroke="${C.ink}" stroke-width="1.6"/>`);
   out.push(`<rect x="170" y="466" width="160" height="118" rx="12" fill="${C.emerald}"/>`);
   text(250, 494, ru ? "БЛОК ПИТАНИЯ" : "POWER UNIT", "tw", 'text-anchor="middle"');
-  text(250, 516, `${plan.unitW} W`, "tz", 'text-anchor="middle" style="font-size:15px"');
+  text(250, 516, plan.unitW ? `${plan.unitW} W` : (ru ? "расчёт инженера" : "engineering"), "tz", 'text-anchor="middle" style="font-size:15px"');
   text(250, 534, `out ${SMART_STANDARD.outputVolts}V AC`, "tz", 'text-anchor="middle" style="font-weight:500"');
   text(178, 527, "IN", "tz", 'style="font-size:9px"');
   out.push(`<rect x="236" y="578" width="28" height="12" rx="2" fill="${C.offWhite}" stroke="${C.emerald}"/>`);
@@ -590,7 +620,9 @@ export function smartDrawingSvg(plan: SmartRoomPlan, options: { project?: string
   out.push(`<rect x="661" y="403" width="308" height="62" rx="7" fill="${C.offWhite}"/>`);
   out.push(`<image href="${RP_LOGO_SRC}" x="676" y="414" width="160" height="40" preserveAspectRatio="xMinYMid meet"/>`);
   text(956, 440, ru ? "Стандарт SG-1" : "Standard SG-1", "ts", 'text-anchor="end"');
-  const unit = `${plan.unitModel ? escapeXml(plan.unitModel) : `${plan.unitW} W`} · ${ru ? "нагрузка" : "load"} ${Math.round(plan.loadW)} W + 20%`;
+  const unit = plan.engineeringRequired
+    ? `${ru ? "нужен инженерный расчёт" : "engineering required"} · ${plan.requiredW} W`
+    : `${plan.unitModel ? escapeXml(plan.unitModel) : `${plan.unitW} W`} · ${ru ? "нагрузка" : "load"} ${Math.round(plan.loadW)} W + 20%`;
   const rows: Array<[string, string]> = [
     [ru ? "Объект" : "Project", escapeXml(String(options.project || plan.room || "—").slice(0, 26))],
     [ru ? "Помещение" : "Room", escapeXml(plan.room.slice(0, 26))],

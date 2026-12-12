@@ -136,3 +136,37 @@ test("passport link follows the film color and points outside the proposal", () 
   assert.ok(links.main.endsWith("#gray"));
   assert.equal(links.others.length, 3);
 });
+
+test("a window of several panes is drawn and counted pane by pane", () => {
+  const [plan] = smartRoomPlans([
+    film("SMART_FILM", 1, [{ room_name: "Den", window_name: "Slider", width_in: 80, height_in: 80, quantity: 1, panels: [{ width_in: 30, height_in: 70 }, { width_in: 30, height_in: 70 }] }]),
+  ]);
+  assert.equal(plan.glasses.length, 2);
+  assert.ok(Math.abs(plan.sqft - (2 * 30 * 70) / 144) < 0.01);
+});
+
+test("a room above the biggest unit asks for engineering instead of an undersized unit", () => {
+  const [plan] = smartRoomPlans([
+    film("SMART_FILM", 1, [{ room_name: "Hall", window_name: "Glass", width_in: 48, height_in: 96, quantity: 60 }]),
+  ]);
+  assert.ok(plan.requiredW > 1000);
+  assert.equal(plan.unitW, null);
+  assert.equal(plan.engineeringRequired, true);
+  assert.ok(smartDrawingSvg(plan).includes("engineering required"));
+});
+
+test("a room with many glasses keeps positive sizes on the drawing", () => {
+  const [plan] = smartRoomPlans([
+    film("SMART_FILM", 1, [{ room_name: "Office", window_name: "Glass", width_in: 36, height_in: 84, quantity: 30 }]),
+  ]);
+  const svg = smartDrawingSvg(plan);
+  assert.ok(!/width="-|height="-/.test(svg));
+  assert.ok(svg.includes("22 more glass"));
+});
+
+test("passport colour reads the film model from the description or film relation", () => {
+  const byDescription = smartPassportLinks([film("SMART_FILM", 1, [], { title_en: "Living room smart film", description_en: "Rolan PRO PDLC Black" })]);
+  assert.equal(byDescription.color, "black");
+  const byFilm = smartPassportLinks([film("SMART_FILM", 1, [], { title_en: "Office", film: { model_name_en: "PDLC Gray" } })]);
+  assert.equal(byFilm.color, "gray");
+});
