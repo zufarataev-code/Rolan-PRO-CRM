@@ -280,11 +280,7 @@ export default function CrmLeadsPage() {
 
   return (
     <div>
-      <PageHeader title="Новые лиды" sub={leads.data ? `Активных: ${rows.filter((row) => !row.stageClosed).length} · всего ${rows.length}` : "Заявки с сайта, звонков и рекламы"} loading={leads.loading} onReload={reload}>
-        <Button asChild variant="outline">
-          <Link href="/crm/section/leads">Прежний экран</Link>
-        </Button>
-      </PageHeader>
+      <PageHeader title="Новые лиды" sub={leads.data ? `Активных: ${rows.filter((row) => !row.stageClosed).length} · всего ${rows.length}` : "Заявки с сайта, звонков и рекламы"} loading={leads.loading} onReload={reload} />
       <LoadError message={leads.error} />
       {!leads.data && leads.loading ? <LoadingBlock /> : null}
       {leads.data ? (

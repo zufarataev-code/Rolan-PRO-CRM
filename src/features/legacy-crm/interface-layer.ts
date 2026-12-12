@@ -15,10 +15,8 @@ import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-addr
  *
  * It is injected last, after the canvas theme (design-theme.ts) and the
  * «Пульс» theme (pulse-theme.ts), and re-colours their tokens. It applies to
- * every role by default. «Прежний стиль» in the top bar sets
- * <html data-rp-style="classic"> on that device and switches the layer off.
+ * every role. The light/emerald control still changes the palette, not the interface.
  */
-import { BEFORE_PAINT_SCRIPT } from "./before-paint";
 import { LIVING_GLASS_HTML } from "./living-glass";
 import { LEGACY_THEME_CONTROLS_HTML } from "./theme-controls";
 
@@ -220,70 +218,13 @@ ${ON} body .mobile-fab { border-radius: 14px !important; background: var(--rp-gr
 .sidebar-collapsed .rolanpro-style-toggle { display: none; }
 `;
 
-/** Applies the saved choice and keeps one switch in the top bar across re-renders. */
-export const INTERFACE_LAYER_SCRIPT = `
-    <script>
-      (() => {
-        // Do not silently carry the retired visual mode over to this redesign.
-        // A fresh, explicit fallback choice is still honored on this device.
-        const KEY = 'rp_style_panorama_v1';
-        let current = '';
-        try { current = localStorage.getItem(KEY) === 'classic' ? 'classic' : ''; } catch (error) { current = ''; }
-        const apply = () => {
-          if (current === 'classic') document.documentElement.setAttribute('data-rp-style', 'classic');
-          else document.documentElement.removeAttribute('data-rp-style');
-        };
-        apply();
-
-        // The switch sits under «Выйти» in the menu: every role has the menu, on
-        // a phone too, and the top bar stays as it was.
-        function ensureStyleToggle() {
-          const logout = document.querySelector('.app-sidebar .sidebar-logout-label');
-          const host = logout ? logout.closest('button')?.parentElement : null;
-          if (!host) return;
-          let button = host.querySelector('[data-rolanpro-style-toggle="1"]');
-          if (!button) {
-            button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'rolanpro-style-toggle';
-            button.setAttribute('data-rolanpro-style-toggle', '1');
-            button.addEventListener('click', () => window.rolanproToggleStyle());
-            host.appendChild(button);
-          }
-          const label = current === 'classic' ? 'Новый стиль' : 'Прежний стиль';
-          if (button.textContent !== label) button.textContent = label;
-          // The new interface (/crm): one admin template for every screen. Office roles only.
-          let office = false;
-          try { office = ['owner', 'manager'].includes(currentUser()?.role); } catch (error) { office = false; }
-          let next = host.querySelector('[data-rolanpro-crm-next="1"]');
-          if (office && !next) {
-            next = document.createElement('a');
-            next.href = '/crm';
-            next.className = 'rolanpro-style-toggle';
-            next.setAttribute('data-rolanpro-crm-next', '1');
-            next.textContent = 'Новый интерфейс';
-            next.style.cssText = 'display:block;text-align:center;text-decoration:none;font-weight:700';
-            host.insertBefore(next, button);
-          } else if (!office && next) next.remove();
-        }
-
-        window.rolanproToggleStyle = function rolanproToggleStyle() {
-          current = current === 'classic' ? '' : 'classic';
-          try {
-            if (current) localStorage.setItem(KEY, current);
-            else localStorage.removeItem(KEY);
-          } catch (error) { /* private mode: the choice lasts until the page is closed */ }
-          apply();
-          ensureStyleToggle();
-        };
-
-${BEFORE_PAINT_SCRIPT}
-        const observer = new MutationObserver(() => beforePaint(ensureStyleToggle));
-        observer.observe(document.documentElement, { childList: true, subtree: true });
-        window.requestAnimationFrame(ensureStyleToggle);
-      })();
-    </script>
-`;
+// Clear the retired mode on upgraded tabs; don't create links to a second look.
+export const INTERFACE_LAYER_SCRIPT = `<script>
+  (() => {
+    try { localStorage.removeItem('rp_style_panorama_v1'); localStorage.removeItem('rp_project_cabinet'); } catch (_) {}
+    document.documentElement.removeAttribute('data-rp-style');
+  })();
+</script>`;
 
 const DIRECT_WORKSPACE_HTML = `<style id="rolanpro-direct-workspace">
 html:not([data-rp-style="classic"]) body .app-shell {
@@ -291,6 +232,15 @@ html:not([data-rp-style="classic"]) body .app-shell {
   --rp-single-chrome: #0b2825;
   --rp-single-text: #f2fff8;
   --rp-single-line: #3a7b68;
+  --rp-single-icon-teal: #baf5d8;
+  --rp-single-icon-teal-bg: #235746;
+  --rp-single-icon-blue: #bfe9ff;
+  --rp-single-icon-blue-bg: #184b69;
+  --rp-single-icon-amber: #ffe6a7;
+  --rp-single-icon-amber-bg: #614114;
+  --rp-single-icon-violet: #eedcff;
+  --rp-single-icon-violet-bg: #49376d;
+  --rp-single-avatar-green: #21795b;
   background: transparent;
 }
 html[data-rp-crm-theme="light"]:not([data-rp-style="classic"]) body .app-shell {
@@ -298,6 +248,15 @@ html[data-rp-crm-theme="light"]:not([data-rp-style="classic"]) body .app-shell {
   --rp-single-chrome: #dcefe3;
   --rp-single-text: #103a29;
   --rp-single-line: #6ba591;
+  --rp-single-icon-teal: #075b44;
+  --rp-single-icon-teal-bg: #d9f0e8;
+  --rp-single-icon-blue: #075083;
+  --rp-single-icon-blue-bg: #deefff;
+  --rp-single-icon-amber: #714307;
+  --rp-single-icon-amber-bg: #ffedc3;
+  --rp-single-icon-violet: #53318b;
+  --rp-single-icon-violet-bg: #eee4ff;
+  --rp-single-avatar-green: #17624e;
 }
 html:not([data-rp-style="classic"]) body:has(#app > .app-shell) {
   --rp-workspace-canvas: linear-gradient(125deg, rgba(8, 39, 35, .66), rgba(8,39,35,.28)),
@@ -313,6 +272,8 @@ html:not([data-rp-style="classic"]) .app-shell .app-topbar {
   background: var(--rp-single-chrome);
   color: var(--rp-single-text);
   border-bottom: 1px solid var(--rp-single-line);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-radius: 0;
 }
 html:not([data-rp-style="classic"]) .app-shell .app-content :is(.card,.order-clean-shell) {
@@ -320,16 +281,44 @@ html:not([data-rp-style="classic"]) .app-shell .app-content :is(.card,.order-cle
   --rp-card-shadow: 0 8px 24px rgb(1 34 20 / .22);
 }
 html:not([data-rp-style="classic"]) .app-shell :is(.topbar-icon-btn,.nav-icon) { isolation: isolate; }
+html:not([data-rp-style="classic"]) .app-shell .app-sidebar .nav-item > .nav-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: var(--rp-nav-icon-fg, var(--rp-single-icon-teal));
+  background: var(--rp-nav-icon-bg, var(--rp-single-icon-teal-bg));
+}
+html:not([data-rp-style="classic"]) .app-shell .app-sidebar .nav-item:is([onclick*="'leads'"],[onclick*="'clients'"],[onclick*="'calendar'"],[onclick*="'coldcalls'"],[onclick*="'measurements'"]) {
+  --rp-nav-icon-fg: var(--rp-single-icon-blue);
+  --rp-nav-icon-bg: var(--rp-single-icon-blue-bg);
+}
+html:not([data-rp-style="classic"]) .app-shell .app-sidebar .nav-item:is([href="/legacy-crm/control-center"],[onclick*="'tasks'"],[onclick*="'payroll'"],[onclick*="'paymentsdue'"],[onclick*="'accounting'"]) {
+  --rp-nav-icon-fg: var(--rp-single-icon-amber);
+  --rp-nav-icon-bg: var(--rp-single-icon-amber-bg);
+}
+html:not([data-rp-style="classic"]) .app-shell .app-sidebar .nav-item:is([onclick*="'orders'"],[onclick*="'canonicalProjects'"],[onclick*="'proposals'"],[onclick*="'quickEntry'"],[onclick*="'installations'"]) {
+  --rp-nav-icon-fg: var(--rp-single-icon-violet);
+  --rp-nav-icon-bg: var(--rp-single-icon-violet-bg);
+}
+html[data-rp-crm-theme="emerald"]:not([data-rp-style="classic"]) .app-shell .app-sidebar .nav-item.active {
+  background: #173a30;
+}
+html[data-rp-crm-theme="emerald"]:not([data-rp-style="classic"]) .app-shell .app-sidebar .nav-item.active .nav-label {
+  color: #b9f568;
+}
 html:not([data-rp-style="classic"]) .app-shell .topbar-icon-btn[aria-label^="Входящие сообщения"],
 html:not([data-rp-style="classic"]) .app-shell .topbar-icon-btn[onclick*="markAllRead"] {
-  color: #664613;
-  border-color: #d8b260;
-  background: #fff1c7;
+  color: var(--rp-single-icon-amber);
+  border-color: currentColor;
+  background: var(--rp-single-icon-amber-bg);
 }
 html:not([data-rp-style="classic"]) .app-shell .topbar-icon-btn[aria-label^="Входящие сообщения"] {
-  color: #09496b;
-  border-color: #8bbecb;
-  background: #def6ff;
+  color: var(--rp-single-icon-blue);
+  border-color: currentColor;
+  background: var(--rp-single-icon-blue-bg);
 }
 html:not([data-rp-style="classic"]) .app-shell :is(.nav-item,.topbar-icon-btn) {
   transition: background-color .14s ease, color .14s ease;
@@ -338,13 +327,37 @@ html:not([data-rp-style="classic"]) .app-shell :is(.nav-item,.topbar-icon-btn) {
   html:not([data-rp-style="classic"]) .app-shell :is(.nav-item,.topbar-icon-btn) { transition: none; }
 }
 html:not([data-rp-style="classic"]) .app-shell .sidebar-user { display: none; }
-html:not([data-rp-style="classic"]) .app-shell [data-rolanpro-crm-next],
 html:not([data-rp-style="classic"]) .app-shell .topbar-actions button[onclick="logout()"] { display: none; }
 html:not([data-rp-style="classic"]) .app-shell .topbar-user-pill {
   display: inline-flex; align-items: center; gap: .45rem; min-width: 0;
-  border-radius: 2px; color: var(--rp-single-text); border-color: var(--rp-single-line);
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  color: var(--rp-single-text);
+  background: transparent;
 }
-html:not([data-rp-style="classic"]) .app-shell .topbar-user-pill img { display: block; width: 24px; height: 24px; object-fit: cover; border-radius: 2px; }
+html:not([data-rp-style="classic"]) .app-shell .crm-topbar-avatar {
+  display: inline-grid; place-items: center; position: relative;
+  flex: 0 0 30px; width: 30px; height: 30px; overflow: hidden;
+  color: #fff; background: var(--rp-single-avatar-green);
+  border: 0; padding: 0; border-radius: 0; box-shadow: none;
+  font-size: 12px; font-weight: 800;
+}
+html:not([data-rp-style="classic"]) .app-shell .crm-topbar-portrait {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block;
+  border: 0; border-radius: 0;
+}
+html:not([data-rp-style="classic"]) .app-shell .crm-topbar-user-name {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (max-width: 840px) {
+  html:not([data-rp-style="classic"]) .app-shell:is(.role-measurer,.role-installer) .topbar-actions:has(.crm-topbar-avatar) {
+    display: flex;
+  }
+  html:not([data-rp-style="classic"]) .app-shell:is(.role-measurer,.role-installer) .topbar-actions:has(.crm-topbar-avatar) > :not(.topbar-user-pill) {
+    display: none;
+  }
+}
 html:not([data-rp-style="classic"]) .app-shell :is(a,button):focus-visible { outline: 2px solid #33b981; outline-offset: 3px; }
 @media(max-width: 700px) {
   html:not([data-rp-style="classic"]) body:has(#app > .app-shell) { background-attachment: scroll !important; }

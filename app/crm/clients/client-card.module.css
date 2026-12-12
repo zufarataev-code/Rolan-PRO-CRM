@@ -144,3 +144,13 @@
 :global(html[data-rp-crm-theme="emerald"]) .facebookIcon { background: #87b9ff; }
 :global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-mail) { color: #d5b7ff; }
 :global(html[data-rp-crm-theme="emerald"]) .contacts svg:global(.lucide-map-pin) { color: #8cc7ff; }
+
+.clientLink {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  gap: .35rem;
+  color: inherit;
+}
+.clientLink:hover { text-decoration: underline; text-underline-offset: .16em; }
+.projectStatus { display: inline-flex; align-items: center; gap: .3rem; }

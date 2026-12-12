@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-12 — Правки, сделанные прямо на сервере, возвращены в main (Claude)
+
+- Выкладка PR #738 встала: в папке кода на сервере были три коммита, которых нет в GitHub (`50235ec0` единый интерфейс проекта и контактов, `09e62387` цветные теги и пиктограммы, `e3468426` назначение работы из календаря; автор «ROLANPRO Release»). Сторож их уже выложил, живая CRM работала на `e3468426`.
+- Новый ручной workflow «Repair production checkout» (только чтение): показывает, что есть только на сервере, и публикует эти коммиты веткой `server-copy-<дата>`. Отсюда ветка `server-copy-2026-12-12` с теми же SHA.
+- Этот PR сливает её в main обычным merge (не squash), чтобы `e3468426` стал предком main и выкладка шла через `git merge --ff-only`, как задумано. Конфликт был только в этом файле.
+- Правило прежнее: код на сервере не правится и не коммитится руками, только PR → main → релиз (docs/RELEASES.md).
+
 ## 2026-12-12 — КП клиента по направлениям: смарт, солнцезащитная, декоративная, защитная (Claude)
 
 - Owner, 2026-12-12: «Реализуй кп СРМ для каждого направления». Образец — демо «RolanPRO — КП по услугам» от 10 декабря. Branch `claude/project-thread-o12mfo`. Второй системы КП нет: доработана страница клиента `/proposal/[token]` (`ClientProposalView`).
@@ -10,6 +17,10 @@
 - Задел под параллельную задачу (спецификация генерации чертежа и паспорта): чертёж собирает одна функция `smartDrawingSvg(plan)`, план — `smartRoomPlans(items)`; паспорт — `smartPassportLinks`. Заменяются в одном месте.
 - Проверка: `src/features/proposals/service-showcase.test.ts` (10 тестов), весь `npm test` (1899), `npm run typecheck`, `npm run build` — зелёные; страница отрендерена на тестовых данных (EN/RU, одно и два направления, без направления). Как выглядит в браузере и на телефоне — не проверено (нет браузера в среде). Печать/PDF КП не менялась (новый блок в печать не идёт).
 - Пересечения: PR #695 правит `client-proposal-view.tsx` и `proposal-premium.css` в других местах; PR #732 — чертёж для цеха в прежней CRM, параллельно. Слияние — только по слову владельца «сливай», выкладка — релизом с откатом.
+## 2026-12-12 — Цветные теги и один вид в календаре и лидах
+
+- Removed the two visible previous-screen buttons from the calendar and lead list. Calendar layout stays unchanged; the calendar opens the existing work planner in the canonical project card. Lead conversion stays unchanged. Project and client tag chips restore category fills in both themes, and primary office navigation uses recognizable object pictograms across sidebar and mobile dock. Existing data, roles, integrations and working routes are unchanged.
+- Branch: codex/crm-visual-cleanup-20261212. A private patch against active base 50235ec; browser and production verification are tracked separately.
 
 ## 2026-12-11 — Каждое обновление CRM — релиз с номером и откатом в один шаг (Claude)
 

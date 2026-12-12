@@ -1,26 +1,18 @@
-// «Кабинет проекта» — пробный вид карточки Project (Owner, 2026-11-17).
-//
-// Composed into the legacy page by composeProductionHtml(), so only top-level
-// functions live here. The cabinet reads the same Project and calls the same
-// helpers as the working card (projectLines, orderRevenue, orderPaidTotal,
-// orderPrimaryNextAction, projectSetServiceProgress): no second calculation.
-// Owner, 2026-11-17 (evening): the cabinet must be visible on the project
-// card itself, not behind a trial button. So the owner's working card now
-// opens with the cabinet's rings and the tour above it; every function of the
-// working card stays below, untouched. «Весь кабинет» opens the full view on
-// that device (kept in localStorage, not in the workspace).
+// Photo-to-window mapping and project helpers used by the single working card.
 
-function projectCabinetEnabled(u) {
-  if (!u || u.role !== 'owner') return false;
-  try { return localStorage.getItem('rp_project_cabinet') === '1'; } catch (error) { return false; }
+function toggleOrderPhotoTour(id) {
+  const o = getOrder(id), u = currentUser();
+  if (!o || u?.role !== 'owner' || !orderUserCanAccess(o, u)) return;
+  state.orderPhotoTourId = state.orderPhotoTourId === id ? null : id;
+  render();
+  if (state.orderPhotoTourId) requestAnimationFrame(() => document.querySelector('[data-order-photo-tour]')?.scrollIntoView({ block: 'start' }));
 }
 
-function projectCabinetToggle(on) {
-  try {
-    if (on) localStorage.setItem('rp_project_cabinet', '1');
-    else localStorage.removeItem('rp_project_cabinet');
-  } catch (error) { /* private mode: the full view simply stays off */ }
-  render();
+function renderProjectInlineTour(o, c, u, opts) {
+  if (u?.role !== 'owner' || state.orderPhotoTourId !== o.id) return '';
+  return `${projectCabinetCss()}<section class="rpc order-clean-shell mt-4" data-order-photo-tour>
+    ${projectCabinetTourHtml(o, projectCabinetModel(o, c, u, opts), opts.canManage)}
+  </section>`;
 }
 
 /** Above the owner's working card (Owner, 2026-11-22: «новый дизайн поверх старого — зачем?»):
@@ -31,7 +23,7 @@ function projectCabinetEntryBar(o, u) {
   // Managers get the edit button too (the window checks the lock itself).
   if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div style="display:flex;justify-content:flex-end;gap:8px;margin:0 0 8px"><button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
   if (u.role !== 'owner') return '';
-  return `<div style="display:flex;justify-content:flex-end;gap:8px;margin:0 0 8px"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта · кольца и тур</button><button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
+  return `<div style="display:flex;justify-content:flex-end;gap:8px;margin:0 0 8px"><button type="button" class="btn-ghost text-sm" onclick="toggleOrderPhotoTour('${academyEsc(jsQuote(o.id))}')">Фото и окна</button><button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
 }
 
 function projectCabinetToggleTour(open) {
@@ -88,13 +80,6 @@ function projectCabinetModel(o, c, u, opts = {}) {
 }
 
 /** A stage whose window lives on the working card: switch to the card, then open it there. */
-function projectCabinetOpenWorkspace(key) {
-  try { localStorage.removeItem('rp_project_cabinet'); } catch (error) { /* nothing to remember in private mode */ }
-  // The window is built from the card's own DOM, so the card must be painted first.
-  renderNow();
-  return projectCardOpenWorkspace(key);
-}
-
 function projectCabinetRing(pct, title, sub, color) {
   const length = 2 * Math.PI * 27;
   const value = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -273,55 +258,6 @@ function projectCabinetTourHtml(o, model, canManage) {
   </section>`;
 }
 
-function projectCabinetHtml(o, c, u, opts = {}) {
-  const model = projectCabinetModel(o, c, u, opts);
-  const canManage = !!opts.canManage;
-  const oid = jsQuote(o.id);
-  const address = orderAddress(o, c);
-  const labels = { planned: ['wait', 'в плане'], in_progress: ['prog', 'в работе'], done: ['done', 'готово'] };
-  const primary = model.primary;
-  const works = model.lines.map(line => {
-    const label = labels[line.status] || labels.planned;
-    const when = line.installationAt ? fmtDate(line.installationAt) : 'дата не назначена';
-    const next = line.status === 'planned' ? ['in_progress', 'Начать'] : line.status === 'in_progress' ? ['done', 'Готово'] : null;
-    return `<div class="rpc-row">
-      <span class="rpc-ico">${line.direction.icon || '▫️'}</span>
-      <span style="min-width:0"><b>${academyEsc(line.name)}</b><small>${academyEsc(line.direction.title || '')} · ${line.qty ? `${line.qty} ${academyEsc(line.unit)}` : 'без объёма'}</small></span>
-      <span class="rpc-crew" style="min-width:0"><small>${academyEsc(line.crew.join(', ') || 'исполнитель не назначен')} · ${academyEsc(when)}</small></span>
-      <span>${model.canSeeMoney ? `<span class="rpc-num">${fmtMoney(line.price)}</span>` : ''}</span>
-      <span style="display:flex;gap:6px;align-items:center;justify-content:flex-end"><span class="rpc-pill ${label[0]}">${label[1]}</span>${line.canMark && next ? `<button type="button" class="rpc-btn small ghost" onclick="projectSetServiceProgress('${oid}','${jsQuote(line.key)}','${next[0]}')">${next[1]}</button>` : ''}</span>
-    </div>`;
-  }).join('');
-  return `${projectCabinetCss()}<div class="rpc">
-    <header class="rpc-card rpc-top">
-      <button type="button" class="rpc-btn small ghost" onclick="state.view='orders'; location.hash=''; render();">← Проекты</button>
-      <h1>Проект ${academyEsc(o.number || '')}<small>${academyEsc(c?.name || 'Клиент')}${address ? ' · ' + academyEsc(address) : ''}</small></h1>
-      ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
-      <span class="rpc-chip">${academyEsc(statusLabel(o.status))}</span>
-      <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать проект</button>
-    </header>
-    <section class="rpc-g4">
-      ${projectCabinetRing(model.stagePct, `${model.stageDone} из ${model.stageTotal}`, 'этапов пройдено', '#178a52')}
-      ${projectCabinetRing(model.workPct, `${model.doneLines} из ${model.lines.length}`, 'услуг выполнено', '#a96a10')}
-      ${projectCabinetRing(model.windowCount ? 100 * model.sizedCount / model.windowCount : 0, `${model.sizedCount} из ${model.windowCount}`, `окон с размерами · ${model.sqft.toFixed(0)} sq ft`, '#2f62b8')}
-      ${model.canSeeMoney ? projectCabinetRing(model.paidPct, fmtMoney(model.paid), `оплачено из ${fmtMoney(model.revenue)}`, '#7d4fc4') : projectCabinetRing(model.workPct, `${model.sqft.toFixed(0)} sq ft`, 'по замеру', '#7d4fc4')}
-    </section>
-    <section class="rpc-card"><h2>Этапы проекта</h2>
-      ${model.stageHtml.split('projectCardOpenWorkspace(').join('projectCabinetOpenWorkspace(') || '<span class="rpc-note">Этапы недоступны.</span>'}
-      <p class="rpc-note">Та же линия этапов, что в обычной карточке: нажатие открывает окно этого шага.</p>
-    </section>
-    <section class="rpc-card"><h2>Следующий шаг</h2>
-      ${primary ? `<div class="rpc-next"><div style="flex:1;min-width:220px"><b>${primary.icon || ''} ${academyEsc(primary.title || '')}</b><span>${academyEsc(primary.sub || '')}</span></div>${primary.href && !primary.disabled ? `<a class="rpc-btn" href="${primary.href}" target="_blank" rel="noopener">${academyEsc(primary.title || 'Открыть')}</a>` : primary.onclick && !primary.disabled ? `<button type="button" class="rpc-btn" onclick="${primary.onclick}">${academyEsc(primary.title || 'Открыть')}</button>` : ''}</div>` : '<span class="rpc-note">Для этого проекта нет действия.</span>'}
-    </section>
-    <section class="rpc-card"><h2>Услуги проекта</h2>
-      ${works || '<p class="rpc-note">Услуги ещё не добавлены. Добавить их можно в обычной карточке.</p>'}
-      ${model.canSeeMoney && works && typeof projectTotalEditHtml === 'function' && !CLOSED_PROJECT_STATUSES.includes(o.status) ? `<div style="display:flex;justify-content:flex-end;border-top:1px solid var(--line);margin-top:6px;padding-top:10px" data-cabinet-total>${projectTotalEditHtml(o)}</div>` : ''}
-    </section>
-    ${projectCabinetTourHtml(o, model, canManage)}
-    <p class="rpc-note" style="text-align:center">Суммы, статусы и следующий шаг считают те же функции, что и в обычной карточке.</p>
-  </div>`;
-}
-
 // ---------- Редактирование проекта и запрос менеджера (Owner, 2026-11-22) ----------
 // «В понятной карточке нужна кнопка „Редактировать“, а у менеджера — запрос на
 // редактирование: без меня он не может редактировать». The owner edits at once:
@@ -401,7 +337,7 @@ function projectEditStart(oid) {
   // метраж, из которого будет начисляться зарплата, расходные составляющие». One plain card: the
   // entry card, with nothing sent to the client while it is open.
   closeModal();
-  state.projectCabinetBypass = oid;
+  state.orderPhotoTourId = null;
   if (state.historyFullCard) delete state.historyFullCard[oid];
   state.plainEditOrderId = oid;
   state.view = 'orderDetails';
@@ -648,7 +584,7 @@ function projectEditorOpenService(oid, key) {
   const o = getOrder(oid);
   if (!o) return;
   closeModal();
-  state.projectCabinetBypass = oid; // the overview has no service editing — show the working card
+  state.orderPhotoTourId = null;
   state.projectCardSelection = { ...(state.projectCardSelection || {}), [oid]: key };
   if (state.view !== 'orderDetails' || state.openOrderId !== oid) openOrder(oid);
   else render();

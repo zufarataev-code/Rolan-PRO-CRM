@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { MailIcon, MapPinIcon, PhoneIcon, SearchIcon } from "lucide-react";
+import { ChevronRightIcon, MailIcon, MapPinIcon, PhoneIcon, SearchIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { money, plural } from "@/features/crm-shell/format";
@@ -30,7 +30,10 @@ function ClientCard({ client }: { client: CrmClientRow }) {
     <article className={styles.card}>
       <div className={styles.banner}>
         <div className="min-w-0">
-          <b className={styles.name}>{client.name}</b>
+          <Link href={`/crm/clients/${encodeURIComponent(client.id)}`} aria-label={`Открыть карточку ${client.name}`} className={styles.clientLink}>
+            <b className={styles.name}>{client.name}</b>
+            <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" />
+          </Link>
           {client.representative ? <div className={styles.representative}>{client.representative}</div> : null}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1">
@@ -91,9 +94,9 @@ function ClientCard({ client }: { client: CrmClientRow }) {
       {client.recent.length ? (
         <div className={styles.projects}>
           {client.recent.map((project) => (
-            <Link key={project.id} href={`/crm/projects/${encodeURIComponent(project.id)}`} className={styles.project}>
+            <Link key={project.id} href={`/crm/projects/${encodeURIComponent(project.id)}`} aria-label={`Открыть проект ${project.number || project.id}`} className={styles.project}>
               <span className={styles.projectName}>{project.number || "Проект"}</span>
-              <span className={styles.projectStatus}>{project.status}</span>
+              <span className={styles.projectStatus}>{project.status}<ChevronRightIcon aria-hidden="true" className="size-4 shrink-0" /></span>
             </Link>
           ))}
         </div>
@@ -187,7 +190,7 @@ export default function CrmClientsPage() {
 
           <div className="mt-4 flex justify-center">
             <Button asChild variant="ghost" size="sm" className="h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal">
-              <Link href={LEGACY_CLIENTS}>Прежний экран: адреса, портал, правка</Link>
+              <Link href={LEGACY_CLIENTS}>Управление клиентами: адреса и портал</Link>
             </Button>
           </div>
         </>
