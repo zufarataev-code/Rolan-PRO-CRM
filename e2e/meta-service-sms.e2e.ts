@@ -42,10 +42,10 @@ test("Meta disclaimer gates only SMS across import, retry, STOP and callback req
   gmailId = (await db.gmailConnection.create({ data: { email_address: "office@example.test", access_token_encrypted: encrypted,
     refresh_token_encrypted: encrypted, token_expires_at: new Date(now.getTime() + 86400000), connected_by: manager.user_id } })).gmail_connection_id;
   let formId = "200", phone = "", grant: unknown, graphReads = 0, rejectOptional = false;
-  const emailIds: string[] = [], outgoing: string[] = [];
+  const emailIds: string[] = [], outgoing: string[] = [], unexpected: string[] = [];
   t.mock.method(globalThis, "fetch", async (raw: string | URL, init?: RequestInit) => {
     const url = new URL(raw);
-    if (url.origin === "https://graph.facebook.com") {
+    if (url.origin === "https://graph.facebook.com" && /^\/v26\.0\/\d+$/.test(url.pathname) && (!init?.method || init.method === "GET")) {
       graphReads++;
       const requested = url.searchParams.get("fields")!.includes("custom_disclaimer_responses");
       if (rejectOptional && requested) return Response.json({ error: { code: 100 } }, { status: 400 });
@@ -65,23 +65,37 @@ test("Meta disclaimer gates only SMS across import, retry, STOP and callback req
     if (url.origin === "https://gmail.googleapis.com" && emailIds.includes(url.pathname.split("/").pop()!)) {
       const id = url.pathname.split("/").pop(); return Response.json({ id, threadId: id, labelIds: ["SENT"] });
     }
+    unexpected.push(url.origin + url.pathname);
     throw new Error("Unexpected external request in offline fixture");
   });
-  const statuses = ["accepted", "unchecked", "missing", "wrong key", "wrong type", "old form", "field denied", "prior STOP"] as const;
+  const checked = { checkbox_key: key, is_checked: "1" }, blank = { checkbox_key: key, is_checked: "" };
+  const otherBlank = { checkbox_key: "different_optional_checkbox", is_checked: "" };
+  const cases = [
+    { status: "accepted", rows: [otherBlank, checked] },
+    { status: "unchecked", rows: [{ ...checked, is_checked: "0" }] },
+    { status: "missing", rows: undefined },
+    { status: "wrong key", rows: [{ ...checked, checkbox_key: "unrelated" }] },
+    { status: "wrong type", rows: [{ ...checked, is_checked: true }] },
+    { status: "old form", rows: [checked] },
+    { status: "field denied", rows: [checked] },
+    { status: "prior STOP", rows: [checked] },
+    { status: "blank approved", rows: [blank, otherBlank] },
+    { status: "duplicate approved", rows: [checked, blank] },
+    { status: "malformed approved", rows: [{ checkbox_key: key, is_checked: {} }] },
+  ];
   let acceptedLead = "", acceptedPhone = "";
   async function stop(number: string) {
     const sid = randomUUID(); twilioSids.push(sid);
     await db.twilioMessage.create({ data: { message_sid: sid, direction: "in", status: "received", from_number: number,
       to_number: sender, body: "STOP", raw_payload: { channel: "sms", optOutType: "STOP" } } });
   }
-  for (const [i, status] of statuses.entries()) {
+  for (const [i, { status, rows }] of cases.entries()) {
     formId = status === "old form" ? "201" : "200";
-    phone = "+1202555010" + i;
-    grant = status === "missing" ? undefined : [{ checkbox_key: status === "wrong key" ? "unrelated" : key,
-      is_checked: status === "unchecked" ? "0" : status === "wrong type" ? true : "1" }];
+    phone = "+1202555" + String(100 + i).padStart(4, "0");
+    grant = rows;
     rejectOptional = status === "field denied";
     if (status === "prior STOP") await stop(phone);
-    const notification = { lead_id: String(now.getTime()) + i, page_id: "100", form_id: formId, ad_id: null };
+    const notification = { lead_id: String(now.getTime()) + String(i).padStart(3, "0"), page_id: "100", form_id: formId, ad_id: null };
     const [first, replay] = await Promise.all([importMetaLead(notification, "fixture", "fixture", fixtureForms), importMetaLead(notification, "fixture", "fixture", fixtureForms)]);
     assert.equal(first.lead_id, replay.lead_id);
     assert.notEqual(first.duplicate, replay.duplicate);
@@ -94,11 +108,17 @@ test("Meta disclaimer gates only SMS across import, retry, STOP and callback req
     const history = await db.activityLog.findFirstOrThrow({ where: { entity_id: first.lead_id, action_key: "integration.meta_lead_ads.received" } });
     const receipt = JSON.parse(JSON.stringify(history.metadata));
     assert.equal(receipt.form_id, formId);
+    assert.equal(receipt.leadgen_id, notification.lead_id);
+    const parent = await db.lead.findUniqueOrThrow({ where: { lead_id: first.lead_id } });
+    assert.equal(parent.external_submission_id, notification.lead_id);
     assert.equal(receipt.service_sms.granted, status === "accepted" || status === "prior STOP");
     if (receipt.service_sms.granted) assert.equal(receipt.service_sms.phone, phone);
     const saved = await db.legacyWorkspace.findUniqueOrThrow({ where: { workspace_id: "primary" } });
     assert.ok((saved.payload as { tasks: { leadId: string }[] }).tasks.some(x => x.leadId === first.lead_id), status + " manager task");
-    assert.equal(await db.metaCapiOutbox.count({ where: { lead_id: first.lead_id, event_name: "Lead" } }), 1);
+    const events = await db.metaCapiOutbox.findMany({ where: { lead_id: first.lead_id, event_name: "Lead" } });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].processing_status, "queued");
+    assert.deepEqual((events[0].payload_snapshot as { user_data: object }).user_data, { lead_id: notification.lead_id });
     if (status === "accepted") { acceptedLead = first.lead_id; acceptedPhone = phone; }
   }
   // A missing program grant can never fall through to the older send-by-default behavior.
@@ -112,4 +132,5 @@ test("Meta disclaimer gates only SMS across import, retry, STOP and callback req
   assert.equal(await db.activityLog.count({ where: { entity_id: acceptedLead, action_key: "lead.callback_task" } }) >= 1, true);
   await handleLeadMissedCall({ leadId: acceptedLead, actorUserId: null, now: new Date("2026-12-11T19:00:00Z") });
   assert.equal(outgoing.length, 2);
+  assert.deepEqual(unexpected, [], "No CAPI, real messaging, or other external transport is permitted");
 });

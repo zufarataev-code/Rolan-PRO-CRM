@@ -32,7 +32,7 @@ export function metaServiceSmsEvidence(
   const keys = new Set<string>();
   for (const row of responses) {
     if (!row || typeof row !== "object" || Array.isArray(row) || !validCheckboxKey(row.checkbox_key) ||
-        keys.has(row.checkbox_key) || !["0", "1", "true", "false", true, false].includes(row.is_checked)) return evidence;
+        keys.has(row.checkbox_key) || !["", "0", "1", "true", "false", true, false].includes(row.is_checked)) return evidence;
     keys.add(row.checkbox_key);
   }
   if (!responses.some(row => row.checkbox_key === checkbox.key && row.is_checked === checkbox.checked)) return evidence;

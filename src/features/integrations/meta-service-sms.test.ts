@@ -42,3 +42,21 @@ test("the full key from the optional quote-form draft round-trips exactly in a t
     { checkbox_key: key, is_checked: "1" }, { checkbox_key: tooLong, is_checked: "0" },
   ], "+12025550107", at).granted, false);
 });
+
+
+test("a different blank checkbox does not veto an explicit grant; ambiguous approved responses never grant", () => {
+  const checkbox = { key: "service_sms", checked: "1" } as const;
+  const granted = (...rows: unknown[]) => metaServiceSmsEvidence(checkbox, rows, "+12025550107", new Date(0)).granted;
+  const checked = { checkbox_key: checkbox.key, is_checked: "1" };
+  const unrelated = { checkbox_key: "different_checkbox", is_checked: "" };
+  assert.equal(granted(checked, unrelated), true);
+  assert.equal(granted(unrelated, checked), true);
+  for (const value of ["", "0", false, undefined, {}, null]) {
+    const answer = { checkbox_key: checkbox.key, is_checked: value };
+    assert.equal(granted(answer, unrelated), false);
+    assert.equal(granted(checked, answer, unrelated), false);
+    assert.equal(granted(answer, checked), false);
+  }
+  assert.equal(granted(checked, { ...checked }), false);
+  assert.equal(granted(unrelated), false);
+});
