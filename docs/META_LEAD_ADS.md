@@ -111,3 +111,11 @@ email even when the customer-facing form permits it. A supported test with email
 therefore proves transport separately from the email-free database fixture.
 Final live confirmation is an actual blank-email submission whose exact provider
 ID appears automatically in CRM with phone/ZIP/service intact and email null.
+
+## Optional service SMS on Instant Forms
+
+Quote intake and advertising consent are independent of the optional service-text checkbox. The default service SMS mapping is empty. For a form verified in Meta, the reviewed nonsecret `META_LEAD_ADS_SERVICE_SMS_FORMS` JSON object maps its published form ID to `key`, `version` (`meta-service-sms-v1`) and the exact affirmative `checked` value **and JSON type** returned by Graph. The wording for that version is in `meta-service-sms.ts`. A future wording change needs a new version. The Page and intake form allowlists still apply. Keep the legacy IDs available for lead retrieval without adding them to the SMS mapping.
+
+The importer requests `custom_disclaimer_responses` only for mapped forms. A denied optional field, absent or malformed responses, or a duplicate checkbox key yield no service-text permission. The protected intake activity stores the choice, form ID, checkbox key and Meta submission time, plus normalized phone and wording on a grant. Personal receipt data stays out of advertising attribution. SMS STOP takes precedence. Email, manager tasks and lead-stage reporting keep their own settings.
+
+Deploy the default-deny gate first. Before enabling a form mapping or swapping ads, verify the approved form, unchecked-by-default preview, exact returned key and affirmative value, and the sender's quiet-hours requirement in issue #519. The existing welcome sender has no durable overnight deferral. Roll back a form swap by restoring its original form ID while retaining the consent gate and intake allowlist for in-flight leads. Reverting to a release that accepts omitted Meta consent would reopen the earlier SMS path.
