@@ -41462,6 +41462,22 @@ function premiumWindowDrawingData(win) {
   };
 }
 function projectProposalItemsFromEstimate(order, prop, calc) {
+  // КП по направлениям (Owner, 2026-12-12): клиентское КП строит стандартный
+  // чертёж смарт-помещения по одной из схем A–D. Для этого в снимок замера идёт
+  // режим блока (одна зона / мультизона), выключатель (проводной / Wi-Fi) и
+  // модель блока. У не смарт-стекла — null, снимок остаётся прежним.
+  const premiumWindowSmartData = (room, win) => {
+    if (!win?.smart && win?.measureScope !== 'smart_film') return null;
+    const system = room?.smartSystem || {};
+    const options = [...(win?.smart?.controlOptions || []), ...(system.controlOptions || [])];
+    const wifi = options.some(option => ['wifi', 'voice', 'google_home', 'amazon_alexa', 'apple_home'].includes(option))
+      || /wi-?fi|lutron|alexa|google|apple/i.test(String(system.controllerType || win?.smart?.controllerType || ''));
+    return {
+      control_mode: String(system.controlMode || '').toLowerCase() === 'multi' ? 'multi' : 'group',
+      control: wifi ? 'wifi' : 'wired',
+      power_supply_model: system.powerSupplyModel || win?.smart?.powerSupplyModel || null,
+    };
+  };
   const allowedQuickLines = new Set(projectEstimateQuickLinesForBasis(order));
   const items = [];
   projectLines(order).forEach(line => {
@@ -41483,6 +41499,7 @@ function projectProposalItemsFromEstimate(order, prop, calc) {
           facade_orientation: win.orientation || null, access_method: win.access || null,
           // The technical drawing of the KP (Owner, 2026-10-23): sizes in inches and the panes.
           ...premiumWindowDrawingData(win),
+          smart: premiumWindowSmartData(room, win),
         };
       });
       const windowCatalogs = includedWindows.map(win => calc.byWindow?.[win.id]?.catalog || premiumSelectedCatalog(prop, win) || windowCatalog(win));

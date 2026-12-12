@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
+import { ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
 
 type ClientProposalViewProps = {
   initialProposal: any;
@@ -617,6 +618,8 @@ export function ClientProposalView({
   const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved";
   const serviceIntro = serviceIntroFor(proposal.items, language);
   const filmsWithSpecs = uniqueFilmsWithSpecs(proposal.items);
+  // КП по направлениям: своя обложка и свои шаги работы у каждого направления.
+  const directionSteps = proposalDirectionSteps(proposal.items, language);
 
   return (
     <div className="client-proposal-shell">
@@ -789,7 +792,14 @@ export function ClientProposalView({
         <div><span>{ru ? "Измеренная площадь" : "Measured area"}</span><strong>{projectSummary.area ? `${projectSummary.area.toFixed(1)} sqft` : "—"}</strong></div>
       </section>
 
-      {serviceIntro ? (
+      {directionSteps ? (
+        <ProposalServiceShowcase
+          items={proposal.items}
+          language={language}
+          projectName={proposal.client?.name ?? proposal.title}
+          preparedOn={formatDate(proposal.created_at, language)}
+        />
+      ) : serviceIntro ? (
         <section className="proposal-solution-section">
           <div className="proposal-section-label">01 / {ru ? "Рекомендуемое решение" : "Recommended solution"}</div>
           <div className="proposal-solution-copy">
@@ -982,11 +992,15 @@ export function ClientProposalView({
           <section className="proposal-assurance-section">
             <div className="proposal-section-label">03 / {ru ? "Порядок выполнения" : "Delivery standard"}</div>
             <h2>{ru ? "Что происходит после согласования" : "What happens after approval"}</h2>
-            <div className="proposal-process-grid">
+            <div className="proposal-process-grid" data-steps={directionSteps ? "direction" : "generic"}>
+              {directionSteps ? directionSteps.map((step, index) => (
+                <div key={step.title}><span>{String(index + 1).padStart(2, "0")}</span><strong>{step.title}</strong><p>{step.text}</p></div>
+              )) : (<>
               <div><span>01</span><strong>{ru ? "Итоговое подтверждение" : "Final confirmation"}</strong><p>{ru ? "Подтверждаем объём, выбранную плёнку и доступ для монтажа." : "We confirm the selected scope, film and installation access."}</p></div>
               <div><span>02</span><strong>{ru ? "Планирование" : "Scheduling"}</strong><p>{ru ? "Менеджер согласует дату монтажа и подготовку объекта." : "Your manager coordinates the installation window and preparation."}</p></div>
               <div><span>03</span><strong>{ru ? "Профессиональный монтаж" : "Professional install"}</strong><p>{ru ? "Бригада защищает рабочую зону, устанавливает плёнку и проверяет каждый элемент." : "The crew protects the work area, installs the film and checks every section."}</p></div>
               <div><span>04</span><strong>{ru ? "Сдача проекта" : "Handover"}</strong><p>{ru ? "Вы получаете инструкции по уходу и применимые условия гарантии." : "You receive care guidance and the applicable product and workmanship terms."}</p></div>
+              </>)}
             </div>
           </section>
 
