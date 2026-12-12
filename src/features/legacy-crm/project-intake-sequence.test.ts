@@ -19,9 +19,7 @@ test('project intake follows client, object, services and responsibility', () =>
   assert.match(modal, /<input type="hidden" id="no-svc" value="">/);
   assert.match(modal, /state\._newOrderService = ''/);
   assert.match(modal, /state\._newOrderOfferingId = ''/);
-  const restored = html.match(/function restoreProjectIntakeFields\([^)]*\) \{[\s\S]*?\n\}/)?.[0] ?? '';
-  assert.match(restored, /renderNewOrderOfferings\(\);\s+refreshOrderIntakeGates\(\);/);
-  assert.match(html, /root\.innerHTML = html;\s+if \(root\.querySelector\('\.erp-intake-modal'\)\) \{\s+restoreProjectIntakeFields/);
+  assert.match(modal, /renderNewOrderOfferings\(\); refreshOrderIntakeGates\(\);/);
 });
 
 function loadIntake(offerings: any[]) {

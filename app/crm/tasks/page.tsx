@@ -164,7 +164,7 @@ export default function CrmTasksPage() {
 
           <div className="mt-4 flex justify-center">
             <Button asChild variant="ghost" size="sm" className="h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal">
-              <Link href={LEGACY_TASKS}>Управление задачами</Link>
+              <Link href={LEGACY_TASKS}>Прежний экран: отметить, назначить, удалить</Link>
             </Button>
           </div>
         </>

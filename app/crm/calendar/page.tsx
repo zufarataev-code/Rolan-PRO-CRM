@@ -7,7 +7,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } fro
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, calendarDays, dayParts, rangeLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
-import type { CrmCalendar, CrmCalendarEvent, CrmProjectsBoard } from "@/features/crm-shell/types";
+import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
@@ -83,38 +83,7 @@ export default function CrmCalendarPage() {
   return <CalendarScreen initialToday={viewerToday} />;
 }
 
-function ScheduleWork({ close }: { close: () => void }) {
-  const { data, error, loading } = useCrmData<CrmProjectsBoard>("/api/v1/crm-ui/projects");
-  const [projectId, setProjectId] = useState("");
-  const [kind, setKind] = useState("consultation");
-  const projects = data?.columns.filter((column) => column.id !== "done").flatMap((column) => column.cards) ?? [];
-  const selected = projects.find((project) => project.id === projectId);
-  return (
-    <section className="rp-crm-surface mb-4 grid gap-3 rounded-lg border p-4" aria-label="Назначить работу">
-      <LoadError message={error} />
-      <label className="grid gap-1 text-xs font-semibold">Проект
-        <select className="bg-card text-foreground w-full rounded-md border p-2" value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={loading}>
-          <option value="">{loading ? "Загружаю проекты…" : projects.length ? "Выбрать проект" : "Нет активных проектов"}</option>
-          {projects.map((project) => <option key={project.id} value={project.id}>{project.number} · {project.client} · {project.address}</option>)}
-        </select>
-      </label>
-      <label className="grid gap-1 text-xs font-semibold">Работа
-        <select className="bg-card text-foreground w-full rounded-md border p-2" value={kind} onChange={(event) => setKind(event.target.value)}>
-          <option value="consultation">Консультация</option>
-          <option value="measure">Замер</option>
-          <option value="install">Монтаж</option>
-        </select>
-      </label>
-      <div className="flex flex-wrap gap-2">
-        {selected ? <Button asChild><Link href={"/crm/projects/" + encodeURIComponent(selected.id) + "?schedule=" + encodeURIComponent(kind)}>Выбрать время</Link></Button> : <Button disabled>Выбрать время</Button>}
-        <Button variant="outline" onClick={close}>Закрыть</Button>
-      </div>
-    </section>
-  );
-}
-
 function CalendarScreen({ initialToday }: { initialToday: string }) {
-  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [mode, setMode] = useState<CalendarMode>("week");
   const [anchor, setAnchor] = useState(initialToday);
   const [selected, setSelected] = useState(initialToday);
@@ -156,12 +125,13 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   return (
     <>
       <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()}>
-        <Button aria-expanded={scheduleOpen} onClick={() => setScheduleOpen((open) => !open)}>Назначить работу</Button>
         <Button variant={showMap ? "default" : "outline"} aria-pressed={showMap} onClick={toggleMap}>
           <MapIcon /> {showMap ? "Скрыть карту" : "Карта"}
         </Button>
+        <Button asChild variant="outline">
+          <Link href="/crm/section/calendar">Прежний экран</Link>
+        </Button>
       </PageHeader>
-      {scheduleOpen ? <ScheduleWork close={() => setScheduleOpen(false)} /> : null}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">

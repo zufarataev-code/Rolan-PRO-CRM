@@ -58,9 +58,8 @@ export function UnreadBell({ className }: { className?: string }) {
 
   const button = "rp-crm-surface text-foreground hover:bg-accent relative inline-flex size-10 items-center justify-center rounded-lg border transition-colors";
   return (
-    <div className={cn("flex items-center gap-1 sm:gap-2", className)} data-crm-unread>
+    <div className={cn("flex items-center gap-2", className)} data-crm-unread>
       <Link
-        data-crm-header-action="messages"
         href="/crm/section/inbox"
         onClick={reopen("/crm/section/inbox", "#/inbox")}
         className={cn(button, counts.messages ? "border-destructive text-destructive" : "")}
@@ -68,11 +67,11 @@ export function UnreadBell({ className }: { className?: string }) {
         title="Сообщения клиентов: SMS и WhatsApp"
         aria-label={`Сообщения клиентов${counts.messages ? `: непрочитанных ${counts.messages}` : ""}`}
       >
-        <MessageSquareIcon className="size-5" strokeWidth={2.3} aria-hidden="true" />
+        <MessageSquareIcon className="size-[18px]" />
         <Badge count={counts.messages} />
       </Link>
-      <Link data-crm-header-action="notices" href="/crm/section/notifications" onClick={reopen("/crm/section/notifications", "#/notifications")} className={button} title="Уведомления" aria-label={`Уведомления${counts.notices ? `: непрочитанных ${counts.notices}` : ""}`} aria-current={pathname === "/crm/section/notifications" ? "page" : undefined}>
-        <BellIcon className="size-5" strokeWidth={2.3} aria-hidden="true" />
+      <Link href="/crm/section/notifications" onClick={reopen("/crm/section/notifications", "#/notifications")} className={button} title="Уведомления" aria-label={`Уведомления${counts.notices ? `: непрочитанных ${counts.notices}` : ""}`} aria-current={pathname === "/crm/section/notifications" ? "page" : undefined}>
+        <BellIcon className="size-[18px]" />
         <Badge count={counts.notices} />
       </Link>
     </div>

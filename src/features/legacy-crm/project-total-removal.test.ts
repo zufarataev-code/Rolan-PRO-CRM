@@ -473,7 +473,8 @@ test('the header, «Состав проекта» and «Чек проекта» 
 });
 
 test('the estimate window and the project card edit the same total', () => {
-  assert.match(stages, /class="project-service-footer"[\s\S]*?edit && lines\.length \? projectTotalEditHtml\(o\)/);
+  const cabinet = readFileSync('private/legacy/project-cabinet.js', 'utf8');
+  assert.match(cabinet, /data-cabinet-total>\$\{projectTotalEditHtml\(o\)\}/);
   assert.match(html, /projectTotalEditHtml\(o\)\.replace\(\/projectCard\(Set\|Reset\)Total/);
   assert.match(fn(stages, 'projectEstimateSetTotal'), /projectSetTotal\(oid, value\);\s*refreshProjectEstimateWorkspace\(oid\);/);
   assert.match(fn(stages, 'orderRevenue'), /if \(projectScopeApprovalsGateMoney\(o\)\)/);

@@ -41,8 +41,7 @@ test("manager prices the proposal without seeing owner-only project economics", 
   assert.match(source, /canSeeInternalEconomics \? `<div><label>Расстояние, км/);
   assert.doesNotMatch(source, /projectEstimateUpdateSetting\([^\n]+['"]marketing['"]/);
   assert.match(source, /Менеджер назначает только цену продажи, которая попадёт в КП/);
-  assert.match(source, /const advanced = u\.role === 'owner' && state\.orderExtendedFieldsId === o\.id/);
-  assert.doesNotMatch(source, /orderClassicMode|order-legacy-summary/);
+  assert.match(source, /if \(!state\.orderClassicMode \|\| u\.role !== 'owner'\)/);
 });
 
 test("hidden internal expenses do not block manager proposal readiness", () => {
@@ -134,7 +133,7 @@ test("a new project opens as its card, measurement is an action, and there is no
   const passport = source.match(/function orderPassportActions\(o, ctx\) \{[\s\S]*?\n\}/)?.[0] || "";
   assert.match(source, /createOrder\('project'\)">Создать проект →/);
   assert.doesNotMatch(creator, /openManagerMeasureModal/);
-  assert.match(creator, /save\(\); closeModal\(\);\s+openOrder\(o\.id\);/);
+  assert.match(creator, /openOrder\(o\.id\);\n\}/);
   assert.doesNotMatch(creator, /quickProjectLine: true/);
   assert.doesNotMatch(source, /title: 'Быстрый ввод проекта'[\s\S]*?onclick: `openQuickProjectEntry/);
   assert.match(passport, /const stage = !done\.measure[\s\S]*?!done\.estimate/);
@@ -480,6 +479,7 @@ test("the canonical proposal is built from the same project service lines as the
 });
 
 test("proposal actions remain locked until the measured estimate is approved", () => {
+  assert.match(source, /const proposalDisabled = !canManage \|\| !estimateApproved;/);
   assert.match(source, /title: 'Единое КП'[\s\S]*?disabled: !canManage \|\| !estimateApproved/);
   assert.match(source, /Показать, чего не хватает/);
   assert.match(source, /summary: workDocsOnly \? 'Без коммерческих сумм'[\s\S]*?'Откройте расчёт и проверьте итог'/);

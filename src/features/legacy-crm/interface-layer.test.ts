@@ -40,17 +40,44 @@ test("every look rule switches off with «Прежний стиль»; meaning c
   assert.doesNotMatch(INTERFACE_LAYER_CSS, /\.(bg|text)-(blue|green|amber|purple|red|sky)-(50|100|200)\b/);
 });
 
-test("the old-interface choice is cleared, and the sidebar no longer gets a version switch", () => {
+test("the switch lives in the menu, keeps the choice on the device and is not duplicated", () => {
   const code = INTERFACE_LAYER_SCRIPT.replace(/<\/?script>/g, "");
-  const attrs: Record<string, string> = { "data-rp-style": "classic", "data-rp-crm-theme": "emerald" };
-  const store: Record<string, string> = { rp_style_panorama_v1: "classic", "rolan-pro.crm-theme": "emerald" };
-  vm.runInNewContext(code, {
-    localStorage: { removeItem: (key: string) => { delete store[key]; } },
-    document: { documentElement: { removeAttribute: (key: string) => { delete attrs[key]; } } },
+  const attrs: Record<string, string> = {};
+  const store: Record<string, string> = { rp_style: "classic" };
+  const buttons: any[] = [];
+  const links: any[] = [];
+  const host = {
+    querySelector: (selector: string) => (selector.includes("crm-next") ? links[0] : buttons[0]) || null,
+    appendChild: (button: any) => { buttons.push(button); },
+    insertBefore: (link: any) => { links.push(link); },
+  };
+  const context = vm.createContext({
+    window: { requestAnimationFrame: (callback: () => void) => callback() } as any,
+    queueMicrotask: (callback: () => void) => callback(),
+    localStorage: { getItem: (key: string) => store[key] ?? null, setItem: (key: string, value: string) => { store[key] = value; }, removeItem: (key: string) => { delete store[key]; } },
+    MutationObserver: class { observe() {} },
+    document: {
+      documentElement: { setAttribute: (key: string, value: string) => { attrs[key] = value; }, removeAttribute: (key: string) => { delete attrs[key]; } },
+      querySelector: (selector: string) => (selector === ".app-sidebar .sidebar-logout-label" ? { closest: () => ({ parentElement: host }) } : null),
+      createElement: () => ({ textContent: "", style: {}, setAttribute() {}, addEventListener() {} }),
+    },
+    // The entry to the new interface (/crm) is shown to the office roles only.
+    currentUser: () => ({ role: "owner" }),
   });
+  vm.runInContext(code, context);
+  assert.equal(attrs["data-rp-style"], undefined, "an earlier classic setting does not hide the released theme");
+  assert.equal(buttons.length, 1);
+  assert.equal(buttons[0].textContent, "Прежний стиль");
+  assert.equal(links.length, 1);
+  assert.equal(links[0].href, "/crm");
+  assert.equal(links[0].textContent, "Новый интерфейс");
+  (context as any).window.rolanproToggleStyle();
+  assert.equal(attrs["data-rp-style"], "classic");
+  assert.equal(store.rp_style_panorama_v1, "classic");
+  assert.equal(buttons[0].textContent, "Новый стиль");
+  assert.equal(buttons.length, 1);
+  (context as any).window.rolanproToggleStyle();
   assert.equal(attrs["data-rp-style"], undefined);
   assert.equal(store.rp_style_panorama_v1, undefined);
-  assert.equal(attrs["data-rp-crm-theme"], "emerald");
-  assert.equal(store["rolan-pro.crm-theme"], "emerald");
-  assert.doesNotMatch(INTERFACE_LAYER_SCRIPT, /Новый интерфейс|Прежний стиль|createElement|appendChild/);
+  assert.equal(links.length, 1, "the entry is not duplicated");
 });

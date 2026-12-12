@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckIcon, LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { moneyShort } from "@/features/crm-shell/format";
 import { ProjectCard } from "@/features/crm-shell/project-card";
-import { projectIntakeDraftPresent } from "@/features/crm-shell/project-intake-draft";
 import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
@@ -92,7 +91,7 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1" data-project-tags>
       {tags.map((tag, index) => (
-        <span key={index} className="rp-kanban-project-tag rounded-full border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={{ "--rp-project-tag": tag.color } as CSSProperties}>
+        <span key={index} className="rounded-full border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={{ color: tag.color, borderColor: tag.color }}>
           {tag.label}
         </span>
       ))}
@@ -123,9 +122,8 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
                       disabled={busy}
                       aria-pressed={on}
                       onClick={() => toggle(tag.id)}
-                      className="rp-kanban-project-tag inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-bold whitespace-nowrap disabled:opacity-60"
-                      data-rp-project-tag-selected={on}
-                      style={{ "--rp-project-tag": tag.color } as CSSProperties}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-bold whitespace-nowrap disabled:opacity-60"
+                      style={on ? { background: tag.color, borderColor: tag.color, color: "#fff" } : { color: tag.color, borderColor: tag.color }}
                     >
                       {on ? <CheckIcon className="size-3" /> : null}
                       {tag.label}
@@ -258,20 +256,6 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
 export default function CrmProjectsPage() {
   const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>("/api/v1/crm-ui/projects");
   const [query, setQuery] = useState("");
-  const [hasIntakeDraft, setHasIntakeDraft] = useState(false);
-  const employeeId = data?.user.id ?? "";
-  useEffect(() => {
-    const refresh = () => setHasIntakeDraft(projectIntakeDraftPresent(window.localStorage, employeeId));
-    refresh();
-    window.addEventListener("storage", refresh);
-    window.addEventListener("pageshow", refresh);
-    window.addEventListener("rolanpro-project-intake-change", refresh);
-    return () => {
-      window.removeEventListener("storage", refresh);
-      window.removeEventListener("pageshow", refresh);
-      window.removeEventListener("rolanpro-project-intake-change", refresh);
-    };
-  }, [employeeId]);
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
@@ -373,16 +357,10 @@ export default function CrmProjectsPage() {
         </div>
         {/* Owner, 2026-12-06: «жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать». The
             button opens the new-project window itself. */}
-        {!hasIntakeDraft ? <Button asChild><Link href="/crm/section/newProject">Новый проект</Link></Button> : null}
+        <Button asChild>
+          <Link href="/crm/section/newProject">Новый проект</Link>
+        </Button>
       </PageHeader>
-      {hasIntakeDraft ? (
-        <section aria-label="Черновик проекта" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-500/60 bg-red-50 px-4 py-3 text-red-950 dark:bg-red-950 dark:text-red-50">
-          <p className="text-sm font-semibold">Незавершённый проект · черновик на этом устройстве</p>
-          <Link href="/crm/section/newProject" className="inline-flex min-h-10 items-center rounded-md bg-red-700 px-3 text-sm font-bold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600">
-            Продолжить заполнение проекта
-          </Link>
-        </section>
-      ) : null}
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (

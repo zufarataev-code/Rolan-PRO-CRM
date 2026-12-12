@@ -7,16 +7,14 @@ const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const cabinet = readFileSync("private/legacy/project-cabinet.js", "utf8");
 
 test("the left column is the client card: phone, WhatsApp, email and edit under the address", () => {
-  const contacts = html.slice(html.indexOf('function projectCommandContactsHtml('), html.indexOf('function renderProjectCommandHeader('));
-  const header = html.slice(html.indexOf('function renderProjectCommandHeader('), html.indexOf('function projectLineScopeRows('));
-  const leftColumn = header.slice(header.indexOf('class="project-command-hero-main"'), header.indexOf('class="project-command-facts"'));
-  assert.match(leftColumn, /class="project-command-meta">\$\{addressHtml\}[^<]*<\/div>\s*\$\{projectCommandContactsHtml\(o, c\)\}/);
+  assert.match(html, /function projectCommandContactsHtml\(o, c\)/);
   // UI stage 1 (a2): the hidden copy of the next-step button is gone from the header.
-  assert.doesNotMatch(header, /project-command-hero-actions|renderOrderActionCard\(primary\)/);
-  assert.match(contacts, /href="tel:/);
-  assert.match(contacts, /openClientConversation\('\$\{o\.id\}','whatsapp'\)/);
-  assert.match(contacts, /href="mailto:/);
-  assert.match(contacts, /openClientContactProfile\('\$\{jsQuote\(c\.id \|\| ''\)\}','\$\{o\.id\}'\)" data-project-client-card>👤 Карточка клиента<\/button>/);
+  assert.match(html, /\$\{projectCommandContactsHtml\(o, c\)\}<\/div><\/div>/);
+  assert.doesNotMatch(html.slice(html.indexOf('function renderProjectCommandHeader('), html.indexOf('function projectLineScopeRows(')), /project-command-hero-actions|renderOrderActionCard\(primary\)/);
+  assert.match(html, /href="tel:/);
+  assert.match(html, /openClientConversation\('\$\{o\.id\}','whatsapp'\)/);
+  assert.match(html, /href="mailto:/);
+  assert.match(html, /openClientContactProfile\('\$\{jsQuote\(c\.id \|\| ''\)\}','\$\{o\.id\}'\)" data-project-client-card>👤 Карточка клиента<\/button>/);
 });
 
 test("a collapsed service is one line with price, «Изменить» and a visible 🗑", () => {
@@ -33,7 +31,7 @@ test("in «Редактировать проект» a tap on the service opens 
   assert.match(cabinet, /✏️ Изменить ›/);
   assert.match(cabinet, /📐 Окна и размеры/);
   assert.doesNotMatch(cabinet, />размеры в замере</);
-  assert.match(cabinet, /function projectEditorOpenService\(oid, key\) \{[\s\S]*?state\.orderPhotoTourId = null;[\s\S]*?state\.projectCardSelection = \{[\s\S]*?\[oid\]: key \};[\s\S]*?scrollIntoView/);
-  assert.match(html, /renderOrderCleanDetails\(o, c, u, cardContext\) \+ tour \+ advanced/);
+  assert.match(cabinet, /function projectEditorOpenService\(oid, key\) \{[\s\S]*?state\.projectCabinetBypass = oid;[\s\S]*?state\.projectCardSelection = \{[\s\S]*?\[oid\]: key \};[\s\S]*?scrollIntoView/);
+  assert.match(html, /projectCabinetEnabled\(u\) && state\.projectCabinetBypass !== o\.id\) return editBanner/);
   assert.match(stages, /data-service-row="\$\{academyEsc\(line\.key\)\}"/);
 });

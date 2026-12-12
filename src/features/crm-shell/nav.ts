@@ -1,5 +1,4 @@
 import type { LucideIcon } from "lucide-react";
-import { decodeWorkingRecordId } from "./working-record-address";
 import {
   BanknoteIcon,
   BarChart3Icon,
@@ -139,15 +138,14 @@ export function crmNavActive(pathname: string, href: string) {
 export function crmProjectFrame(pathname: string) {
   const match = pathname.match(/^\/crm\/projects\/([^/]+)\/?$/);
   if (!match) return null;
-  const id = decodeWorkingRecordId(match[1]);
-  return id ? { title: "Проекты", src: `/legacy-crm#/order/${encodeURIComponent(id)}` } : null;
-}
-
-/** The saved client record opens in the same working frame as a saved project. */
-export function crmClientFrame(pathname: string) {
-  const match = /^\/crm\/clients\/([^/]+)\/?$/.exec(pathname);
-  const id = match ? decodeWorkingRecordId(match[1]) : null;
-  return id ? { title: "Клиент", src: `/legacy-crm#/contact/${encodeURIComponent(id)}` } : null;
+  let id = "";
+  try {
+    id = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  if (!id) return null;
+  return { title: "Проекты", src: `/legacy-crm#/order/${encodeURIComponent(id)}` };
 }
 
 /** The message the working CRM sends to move this frame to another screen (src/features/legacy-crm/embed-frame.ts). */

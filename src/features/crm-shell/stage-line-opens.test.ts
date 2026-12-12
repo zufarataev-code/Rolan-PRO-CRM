@@ -37,9 +37,7 @@ test("the working card gives a manager a window for every step of the funnel", (
 // own stage line opens each window directly (the test above).
 test("the project page draws no second card, stage line or panel of its own", () => {
   assert.doesNotMatch(page, /StageLine|<Sheet|WorkingFrame|Рабочая карточка проекта: все действия/);
-  // Since 2026-12-12 the page only opens the existing scheduler when the calendar asks
-  // (?schedule=…) and shows one short alert if that fails; otherwise it draws nothing.
-  assert.match(page, /: null;\n\}/);
+  assert.match(page, /return null;/);
 });
 
 // Screen of manager Danil, 2026-12-06: период «День», «0 проекты», an empty board.

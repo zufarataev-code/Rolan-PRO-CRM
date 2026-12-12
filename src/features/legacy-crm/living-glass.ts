@@ -15,44 +15,7 @@ const UI = `${OFFICE} :is(.app-content, .modal-content, .ai-agent-panel, .kanban
 const NON_DOCUMENT = ":not(.pdf-document, .pdf-document *, .gm-style, .gm-style *)";
 const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea)';
 
-// The contact/address cards are appended directly to body, outside .modal-content.
-const DARK_CONTACT = `${EMERALD} ${WORKSPACE} :is(#order-client-overlay, #client-address-overlay)`;
-
 export const LIVING_GLASS_CSS = `
-/* Graphite contact form; its shell stays sharp on the existing panorama. */
-${DARK_CONTACT} { background: rgb(8 17 15 / .72); backdrop-filter: none; color-scheme: dark; }
-${DARK_CONTACT} .address-overlay-card {
-  background: #151d1b;
-  color: #f3faf6;
-  border-color: #466057;
-  border-radius: 0;
-}
-${DARK_CONTACT} :is(.address-overlay-head, .sticky.bg-white, .addr-suggest-box) {
-  color: #f3faf6;
-  background: #202b27;
-  border-color: #466057;
-}
-${DARK_CONTACT} :is(label, .text-slate-900, .text-gray-700) { color: #f3faf6; }
-${DARK_CONTACT} :is(.text-slate-500, .text-gray-500, .text-blue-600) { color: #b8cdc4; }
-${DARK_CONTACT} :is(section.border-t, label.border) { border-color: #466057; }
-${DARK_CONTACT} ${FORM_FIELD} {
-  color: #f3faf6;
-  background: #202b27;
-  border-color: #608176;
-  box-shadow: none;
-}
-${DARK_CONTACT} ${FORM_FIELD}::placeholder { color: #b8cdc4; opacity: 1; }
-${DARK_CONTACT} ${FORM_FIELD}:focus-visible { outline: 2px solid #b9f568; outline-offset: 2px; }
-${DARK_CONTACT} :is(.btn-ghost, .addr-search-button) {
-  color: #e5f2ec; background: #202b27; border: 1px solid #608176;
-}
-${DARK_CONTACT} .btn-primary {
-  color: #fff; background: #17624e; border: 1px solid #608176;
-}
-${DARK_CONTACT} .btn-primary:hover { background: #21795b; }
-${DARK_CONTACT} :is(.order-required, [data-contact-required]) { color: #ff9d9d; }
-${DARK_CONTACT} [data-contact-consent-note] { color: #f9d58d; }
-
 @font-face {
   font-family: Inter;
   src: url("/fonts/brand/InterVariable.woff2") format("woff2");
@@ -277,7 +240,7 @@ ${UI} :is(.orders-command-panel, .pulse-revenue, .project-command-hero) {
 }
 
 ${UI} :is(
-  .kanban-col-head, .kanban-drag-handle, .kanban-icon-btn,
+  .kanban-card, .kanban-col-head, .kanban-drag-handle, .kanban-icon-btn,
   .project-command-fact, .project-command-status,
   .dispatch-day-head, .dispatch-week-head, .calendar-mode-switch, .calendar-nav-button,
   .calendar-event-card, .calendar-sticky-head th, .order-workspace-modal-head, .rp-cashier-foot,
@@ -287,27 +250,6 @@ ${UI} :is(
   border-color: var(--lg-line);
   color: var(--text);
 }
-
-/* Match the modern Projects board: full, opaque accents, not another glass layer. */
-${UI} .kanban-card {
-  --rp-project-card-base: #fff;
-  --rp-project-card-weight: 29%;
-  --lg-muted: #334b50;
-  --lg-success-text: #15563e;
-  --lg-danger-text: #801e24;
-  background-color: #fff;
-  background-color: color-mix(in srgb, var(--accent, #059669) var(--rp-project-card-weight), var(--rp-project-card-base));
-  border-color: color-mix(in srgb, var(--accent, #059669) 55%, var(--rp-project-card-base));
-  color: var(--text);
-}
-${EMERALD} ${WORKSPACE} .kanban-card {
-  --rp-project-card-base: #18231f;
-  --rp-project-card-weight: 42%;
-  --lg-muted: #bad8ce;
-  --lg-success-text: #9ff0c6;
-  --lg-danger-text: #ffb3b8;
-}
-${UI} .kanban-card .kanban-compact-line { color: var(--lg-muted); }
 
 ${UI} .project-command-contact {
   min-width: 0;

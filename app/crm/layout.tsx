@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { getRequestSession } from "@/lib/auth/server";
 import { CrmShell } from "@/features/crm-shell/shell";
-import { readStaffPhoto } from "@/features/crm-shell/staff-photo.server";
 
 import "./crm.css";
 
@@ -26,10 +25,8 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
   if (!session.roles.includes(ROLE_CODES.OWNER) && !session.roles.includes(ROLE_CODES.MANAGER)) redirect("/legacy-crm");
   if (session.user.must_change_password && !session.preview) redirect("/change-password");
 
-  const staffPhoto = await readStaffPhoto(session.user.legacy_user_ids ?? [], session.user.email).catch(() => null);
-
   return (
-    <CrmShell role={session.roles.includes(ROLE_CODES.OWNER) ? "owner" : "manager"} userName={session.user.full_name} userPhoto={staffPhoto}>
+    <CrmShell role={session.roles.includes(ROLE_CODES.OWNER) ? "owner" : "manager"} userName={session.user.full_name}>
       {children}
     </CrmShell>
   );
