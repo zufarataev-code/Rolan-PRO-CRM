@@ -29,7 +29,7 @@ test("it is presentation only: nothing is hidden and layout grids are not touche
   assert.doesNotMatch(INTERFACE_LAYER_CSS, /grid-template-columns|position:\s*(fixed|absolute)|visibility:\s*hidden/);
 });
 
-test("every look rule switches off with «Прежний стиль»; meaning colours are left alone", () => {
+test("every look rule keeps its selector prefix (the cascade is unchanged); meaning colours are left alone", () => {
   const rules = INTERFACE_LAYER_CSS.split("}").map((rule) => rule.split("{")[0].replace(/\/\*[\s\S]*?\*\//g, "").trim()).filter(Boolean);
   for (const selectors of rules) {
     for (const selector of selectors.split(/,\n/).map((item) => item.trim())) {
@@ -40,16 +40,17 @@ test("every look rule switches off with «Прежний стиль»; meaning c
   assert.doesNotMatch(INTERFACE_LAYER_CSS, /\.(bg|text)-(blue|green|amber|purple|red|sky)-(50|100|200)\b/);
 });
 
-test("the switch lives in the menu, keeps the choice on the device and is not duplicated", () => {
+// Owner, 2026-12-11: «удали старый дизайн».
+test("the previous look cannot be switched on: no switch in the menu, a saved choice is cleared", () => {
   const code = INTERFACE_LAYER_SCRIPT.replace(/<\/?script>/g, "");
-  const attrs: Record<string, string> = {};
-  const store: Record<string, string> = { rp_style: "classic" };
-  const buttons: any[] = [];
+  const attrs: Record<string, string> = { "data-rp-style": "classic" };
+  const store: Record<string, string> = { rp_style: "classic", rp_style_panorama_v1: "classic" };
   const links: any[] = [];
+  let staleRemoved = 0;
+  const stale = { remove: () => { staleRemoved += 1; } };
   const host = {
-    querySelector: (selector: string) => (selector.includes("crm-next") ? links[0] : buttons[0]) || null,
-    appendChild: (button: any) => { buttons.push(button); },
-    insertBefore: (link: any) => { links.push(link); },
+    querySelector: (selector: string) => (selector.includes("crm-next") ? links[0] || null : selector.includes("style-toggle") ? stale : null),
+    appendChild: (link: any) => { links.push(link); },
   };
   const context = vm.createContext({
     window: { requestAnimationFrame: (callback: () => void) => callback() } as any,
@@ -65,19 +66,12 @@ test("the switch lives in the menu, keeps the choice on the device and is not du
     currentUser: () => ({ role: "owner" }),
   });
   vm.runInContext(code, context);
-  assert.equal(attrs["data-rp-style"], undefined, "an earlier classic setting does not hide the released theme");
-  assert.equal(buttons.length, 1);
-  assert.equal(buttons[0].textContent, "Прежний стиль");
+  assert.equal(attrs["data-rp-style"], undefined, "the previous look is off");
+  assert.deepEqual(store, {}, "the saved choice is cleared");
+  assert.ok(staleRemoved >= 1, "a switch left on an open page is removed");
+  assert.equal((context as any).window.rolanproToggleStyle, undefined);
+  assert.doesNotMatch(INTERFACE_LAYER_SCRIPT, /Прежний стиль|Новый стиль|setAttribute\('data-rp-style'/);
   assert.equal(links.length, 1);
   assert.equal(links[0].href, "/crm");
   assert.equal(links[0].textContent, "Новый интерфейс");
-  (context as any).window.rolanproToggleStyle();
-  assert.equal(attrs["data-rp-style"], "classic");
-  assert.equal(store.rp_style_panorama_v1, "classic");
-  assert.equal(buttons[0].textContent, "Новый стиль");
-  assert.equal(buttons.length, 1);
-  (context as any).window.rolanproToggleStyle();
-  assert.equal(attrs["data-rp-style"], undefined);
-  assert.equal(store.rp_style_panorama_v1, undefined);
-  assert.equal(links.length, 1, "the entry is not duplicated");
 });

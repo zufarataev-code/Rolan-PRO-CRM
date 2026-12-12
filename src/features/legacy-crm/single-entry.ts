@@ -12,8 +12,8 @@
  * that section. Nothing else changes:
  *   - inside the new frame the working CRM is an iframe and is never moved;
  *   - measurers and installers keep /legacy-crm as their workspace;
- *   - «Прежний интерфейс» (/legacy-crm?classic=1) still opens the previous
- *     look, and stays open in that tab until it is closed;
+ *   - the previous look has no address any more (Owner, 2026-12-11: «удали старый дизайн»):
+ *     /legacy-crm?classic=1 is treated as any other address;
  *   - an address the new frame does not know is left where it is.
  */
 
@@ -44,14 +44,7 @@ export function singleEntryHtml(sections: readonly string[]) {
 (() => {
   try {
     if (window.top !== window.self) return;
-    const KEY = 'rolanpro-classic';
-    const showClassic = () => document.documentElement.setAttribute('data-rp-classic-entry', '1');
-    if (new URLSearchParams(window.location.search).get('classic') === '1') {
-      try { sessionStorage.setItem(KEY, '1'); } catch (error) {}
-      showClassic();
-      return;
-    }
-    try { if (sessionStorage.getItem(KEY) === '1') { showClassic(); return; } } catch (error) {}
+    try { sessionStorage.removeItem('rolanpro-classic'); } catch (error) {}
     const REDRAWN = ${JSON.stringify(REDRAWN)};
     const OWN = ${JSON.stringify(OWN)};
     const sections = ${JSON.stringify(sections)};

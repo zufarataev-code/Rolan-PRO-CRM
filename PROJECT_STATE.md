@@ -43,6 +43,14 @@ Local verification used a disposable PostgreSQL 17 database and intercepted Twil
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-11 — Прежний вид рабочей CRM больше нельзя включить (Claude)
+
+- Owner, 2026-12-11: «удали старый дизайн из кода». Branch `claude/remove-old-look-20261211`.
+- Убраны оба пути к прежнему виду: переключатель «Прежний стиль / Новый стиль» под «Выйти» (`INTERFACE_LAYER_SCRIPT`, `window.rolanproToggleStyle`, ключи `rp_style_panorama_v1` и `rp_style` на устройстве стираются) и адрес `/legacy-crm?classic=1` (`single-entry.ts`, метка `rolanpro-classic` в вкладке стирается). Атрибуты `data-rp-style="classic"` и `data-rp-classic-entry` больше никто не ставит.
+- Не тронуто намеренно: префиксы селекторов `html:not([data-rp-style="classic"])` в слоях нового вида — их снятие меняет вес правил и порядок каскада. Ссылки «Прежний экран» на новых страницах `/crm` (лиды, календарь, клиенты, задачи, склад) оставлены: там действия, которых на новом экране ещё нет.
+- Что остаётся «старым дизайном» в коде и почему не удалено этим шагом: базовая таблица стилей рабочей CRM (~330 КБ в `private/legacy/rolanpro-crm-cloud.html`) и классы Tailwind в её шаблонах. Новый вид — три слоя поверх (`design-theme.ts`, `pulse-theme.ts`, `interface-layer.ts`) плюс `living-glass.ts`. Убрать базу можно только вместе с переводом экранов на новый шаблон (#578) — это задача «одна CRM», по экрану за раз, с проверкой глазами. Вспышку прежнего вида при загрузке закрывает PR #715.
+- Тесты: `interface-layer.test.ts`, `single-entry.test.ts` переписаны под новое правило. В браузере не проверено.
+
 ## 2026-12-10 — Полоса «Режим наладки» убрана со всех экранов (Claude)
 
 - Owner, 2026-12-10 (скриншот карточки проекта R-261210-455): «сверху написано „ограничения сняты“ — убери это, они видят всё; оставь где-нибудь у меня как у овнера, это мешает». Branch `claude/setup-banner-20261210`.
