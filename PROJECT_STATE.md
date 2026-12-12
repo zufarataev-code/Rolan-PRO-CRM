@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-12 — Цветные теги и один вид в календаре и лидах
+
+- Removed the two visible previous-screen buttons from the calendar and lead list. The calendar layout and lead conversion stay unchanged. Project and client tag chips restore category fills in both themes, and primary office navigation uses recognizable object pictograms across sidebar and mobile dock. Existing data, roles, integrations and working routes are unchanged.
+- Branch: codex/crm-visual-cleanup-20261212. A private patch against active base 50235ec; browser and production verification are tracked separately.
+
 ## 2026-12-11 — Каждое обновление CRM — релиз с номером и откатом в один шаг (Claude)
 
 - Owner, 2026-12-10, как правило: «СРМ обновляй как все программы — релизы, чтобы можно было откатиться при проблемах в новой версии»; «и кодексу скажи, и GPT». Branch `claude/project-thread-fw9a7w`. Описание схемы: `docs/RELEASES.md`; правило записано в `AGENTS.md` и `.agents/PROTOCOL.md`.

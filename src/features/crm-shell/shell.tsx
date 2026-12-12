@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { CalendarDaysIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon } from "lucide-react";
+import { type LucideIcon, CalendarDaysIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -99,9 +99,25 @@ function InstallAppButton({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/** Filled pictograms of familiar objects, shared by the sidebar and mobile dock. */
+function NavigationGlyph({ href, fallback: Icon }: { href: string; fallback: LucideIcon }) {
+  const motifs: Record<string, ReactNode> = {
+    "/crm": <><path d="M2.5 11 12 3l9.5 8-2 2-1.5-1.3V21H6v-9.3L4.5 13Z" fill="currentColor"/><path d="M10.2 21v-6h3.6v6" fill="var(--crm-icon-bg)"/></>,
+    "/crm/projects": <><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z" fill="currentColor"/><path d="M3 11h18v8H3z" fill="var(--crm-glyph-shade)"/><path d="M7 15h7" stroke="var(--crm-icon-bg)" strokeWidth="1.7" strokeLinecap="round"/></>,
+    "/crm/leads": <><path d="M6 4h9l5 5v11H4V6a2 2 0 0 1 2-2Z" fill="currentColor"/><path d="M15 4v5h5" fill="var(--crm-glyph-shade)"/><path d="M8 12h8m-8 4h5" stroke="var(--crm-icon-bg)" strokeWidth="1.7" strokeLinecap="round"/></>,
+    "/crm/calendar": <><rect x="3" y="5" width="18" height="16" rx="2.5" fill="currentColor"/><path d="M8 3v4m8-4v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/><path d="M3 10h18M7 14h2m2 0h2m2 0h2M7 17h2m2 0h2" stroke="var(--crm-icon-bg)" strokeWidth="1.6" strokeLinecap="round"/></>,
+    "/mail": <><rect x="3" y="5.5" width="18" height="13" rx="2.3" fill="currentColor"/><path d="m4 7 8 6 8-6" fill="var(--crm-glyph-shade)" stroke="var(--crm-icon-bg)" strokeWidth="1.4" strokeLinejoin="round"/></>,
+    "/crm/clients": <><rect x="3" y="5" width="18" height="14" rx="2.5" fill="currentColor"/><circle cx="8" cy="10" r="2" fill="var(--crm-icon-bg)"/><path d="M5.4 15.6a2.6 2.6 0 0 1 5.2 0m2.8-5h4m-4 3.5h4" stroke="var(--crm-icon-bg)" strokeWidth="1.5" strokeLinecap="round"/></>,
+    "/legacy-crm/control-center": <><rect x="3" y="5" width="18" height="13" rx="2" fill="currentColor"/><path d="M8 21h8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/><path d="m6 13 3-3 3 2 5-4" stroke="var(--crm-icon-bg)" fill="none" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></>,
+  };
+  const glyph = motifs[href];
+  return <span className="rp-crm-nav-icon" aria-hidden="true">{glyph
+    ? <svg className="size-[19px]" viewBox="0 0 24 24">{glyph}</svg>
+    : <Icon className="size-4" strokeWidth={2.2} />}</span>;
+}
+
 function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: string; onNavigate?: () => void }) {
   const active = crmNavActive(pathname, item.href);
-  const Icon = item.icon;
   // Every section opens the same way — inside this frame, whether it is already redrawn or not.
   return (
     <Link
@@ -113,7 +129,7 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
         !active && "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
       )}
     >
-      <span className="rp-crm-nav-icon" aria-hidden="true"><Icon className="size-4" strokeWidth={2.2} /></span>
+      <NavigationGlyph href={item.href} fallback={item.icon} />
       <span className="truncate">{item.title}</span>
     </Link>
   );
@@ -236,7 +252,6 @@ export function CrmShell({ role, userName, userPhoto, children }: { role: Role; 
       >
         {dock.map((item) => {
           const active = crmNavActive(pathname, item.href);
-          const Icon = item.icon;
           return (
             <Link
               key={item.href}
@@ -244,7 +259,7 @@ export function CrmShell({ role, userName, userPhoto, children }: { role: Role; 
               aria-current={active ? "page" : undefined}
               className={cn("flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-primary" : "text-muted-foreground")}
             >
-              <span className="rp-crm-nav-icon" aria-hidden="true"><Icon className="size-[18px]" strokeWidth={2.2} /></span>
+              <NavigationGlyph href={item.href} fallback={item.icon} />
               {item.title}
             </Link>
           );

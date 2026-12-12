@@ -183,9 +183,18 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-project-card {
   outline-offset: 2px;
 }
 .rp-crm .rp-kanban-project-tag {
-  color: color-mix(in srgb, var(--rp-project-tag, var(--rp-project-tone, #475569)) 66%, #17231e);
-  border-color: color-mix(in srgb, var(--rp-project-tag, var(--rp-project-tone, #475569)) 50%, #fff);
-  background-color: #fff;
+  --rp-tag-tint: var(--rp-project-tag, var(--rp-project-tone, #64748b));
+  color: #101b18;
+  border-color: color-mix(in srgb, var(--rp-tag-tint) 82%, #14201d);
+  background-color: color-mix(in srgb, var(--rp-tag-tint) 47%, #fff);
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-project-tag {
+  color: #fff;
+  border-color: color-mix(in srgb, var(--rp-tag-tint) 84%, #fff);
+  background-color: color-mix(in srgb, var(--rp-tag-tint) 38%, #18201e);
+}
+.rp-crm .rp-kanban-project-tag[data-rp-project-tag-selected="true"] {
+  box-shadow: 0 0 0 1px currentColor;
 }
 
 .rp-crm .rp-kanban-project-dot {
@@ -340,6 +349,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-nav-link[aria-current="page"] 
   flex: none;
 }
 .rp-crm .rp-crm-nav-icon {
+  --crm-glyph-shade: color-mix(in srgb, var(--crm-icon-fg) 65%, var(--crm-icon-bg));
   display: inline-grid;
   place-items: center;
 }

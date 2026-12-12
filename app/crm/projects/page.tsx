@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CheckIcon, LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { Popover } from "radix-ui";
 
@@ -92,7 +92,7 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1" data-project-tags>
       {tags.map((tag, index) => (
-        <span key={index} className="rounded-full border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={{ color: tag.color, borderColor: tag.color }}>
+        <span key={index} className="rp-kanban-project-tag rounded-full border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={{ "--rp-project-tag": tag.color } as CSSProperties}>
           {tag.label}
         </span>
       ))}
@@ -123,8 +123,9 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
                       disabled={busy}
                       aria-pressed={on}
                       onClick={() => toggle(tag.id)}
-                      className="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-bold whitespace-nowrap disabled:opacity-60"
-                      style={on ? { background: tag.color, borderColor: tag.color, color: "#fff" } : { color: tag.color, borderColor: tag.color }}
+                      className="rp-kanban-project-tag inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-bold whitespace-nowrap disabled:opacity-60"
+                      data-rp-project-tag-selected={on}
+                      style={{ "--rp-project-tag": tag.color } as CSSProperties}
                     >
                       {on ? <CheckIcon className="size-3" /> : null}
                       {tag.label}
