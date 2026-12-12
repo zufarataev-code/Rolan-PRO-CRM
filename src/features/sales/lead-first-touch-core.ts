@@ -411,3 +411,18 @@ export function looksLikeEmail(value: string | null | undefined) {
   const email = (value ?? "").trim();
   return /^[^\s@<>"'`,;]+@[^\s@<>"'`,;]+\.[^\s@<>"'`,;]+$/.test(email) && email.length <= 191;
 }
+
+/**
+ * The holiday greeting in the auto-reply email (Настройки → «Праздничное оформление»): one line put just
+ * above the «Rolan PRO» signature, or at the end when the owner's own text has no such line. No line, no
+ * change. The SMS stays plain: an emoji would switch it to UCS-2 and make every message cost more.
+ */
+export function withHolidayLine(body: string, line: string | null | undefined) {
+  const greeting = (line ?? "").trim();
+  if (!greeting) return body;
+  const lines = body.split("\n");
+  const signature = lines.findIndex((item, index) => index > 0 && /^\s*rolan\s*pro\b/i.test(item));
+  if (signature === -1) return `${body.replace(/\s+$/, "")}\n\n${greeting}`;
+  lines.splice(signature, 0, greeting, "");
+  return lines.join("\n");
+}

@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 
+import { HolidayGreetingChip, HolidayLogoAccent } from "@/components/holiday-decor";
+import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
+
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
 
@@ -9,6 +12,8 @@ type ClientProposalViewProps = {
   initialProposal: any;
   language?: "en" | "ru";
   onAgreementSigned?: () => void;
+  /** Today's holiday decor (Santa hat in December…), already filtered by the owner's switch. */
+  holiday?: HolidayDecor | null;
   depositRequired?: boolean;
 };
 
@@ -528,6 +533,7 @@ export function ClientProposalView({
   initialProposal,
   language = "en",
   onAgreementSigned,
+  holiday = null,
   depositRequired = true,
 }: ClientProposalViewProps) {
   const ru = language === "ru";
@@ -626,7 +632,10 @@ export function ClientProposalView({
       <article className="proposal-print-document" aria-label="Printable ROLANPRO proposal">
         <header className="proposal-print-header">
           <div className="proposal-print-brand">
-            <img src="/landing/rolan-logo.webp" alt="Rolan PRO" className="proposal-print-logo" />
+            <span className="holiday-logo-wrap">
+              <img src="/landing/rolan-logo.webp" alt="Rolan PRO" className="proposal-print-logo" />
+              {holiday ? <HolidayLogoAccent holiday={holiday} /> : null}
+            </span>
           </div>
           <div className="proposal-print-meta">
             <strong>{proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Proposal")}</strong>
@@ -753,7 +762,10 @@ export function ClientProposalView({
 
       <header className="client-proposal-hero">
         <div className="proposal-hero-nav">
-          <img src="/landing/rolan-logo.webp" alt="Rolan PRO" className="proposal-hero-logo" />
+          <span className="holiday-logo-wrap">
+            <img src="/landing/rolan-logo.webp" alt="Rolan PRO" className="proposal-hero-logo" />
+            {holiday ? <HolidayLogoAccent holiday={holiday} /> : null}
+          </span>
           <div className="proposal-hero-meta">
             <strong>{proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal")}</strong>
             <span>{ru ? "Действительно до" : "Valid through"} {formatDate(proposal.expires_at, language)}</span>
@@ -761,6 +773,7 @@ export function ClientProposalView({
         </div>
 
         <div className="proposal-hero-copy">
+          {holiday ? <HolidayGreetingChip holiday={holiday} language={language} /> : null}
           <div className="landing-kicker">{ru ? "КП на установку плёнки подготовлено для" : "Window film proposal prepared for"}</div>
           <h1 className="client-proposal-title">{proposal.client?.name ?? proposal.title}</h1>
           <p className="client-proposal-address">{proposal.client?.service_address || (ru ? "Южная Калифорния" : "Southern California")}</p>
