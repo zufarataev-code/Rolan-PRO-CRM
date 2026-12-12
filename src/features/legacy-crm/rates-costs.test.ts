@@ -19,7 +19,7 @@ function load(users: any[], opex: any[]) {
 
 test('old owner/measurer salary plans move to the employee without changing the monthly total', () => {
   const ctx = load(
-    [{ id: 'o', name: 'Зуфар', role: 'owner', payConfig: { type: 'commission' } }, { id: 'm', name: 'Алан', role: 'measurer', payConfig: { type: 'salary', monthlySalary: 4000 } }],
+    [{ id: 'o', name: 'Зуфар', role: 'owner', payConfig: { type: 'commission' } }, { id: 'm', name: 'Тимур', role: 'measurer', payConfig: { type: 'salary', monthlySalary: 4000 } }],
     [{ id: 'opx_owner_salary', amount: 3000, active: true }, { id: 'opx_measurer_salary', amount: 4000, active: true }, { id: 'rent', amount: 500, active: true }],
   );
   assert.equal(vm.runInContext('syncTeamSalaryPlans()', ctx), true);

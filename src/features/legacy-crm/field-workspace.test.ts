@@ -9,7 +9,7 @@ import { createFieldWorkspace, fieldActSignatureResults, mergeFieldWorkspace } f
 const workspace = {
   users: [
     { id: "owner", role: "owner", name: "Owner", hourlyRate: 100 },
-    { id: "measure", role: "measurer", name: "Alan", commissionPct: 10 },
+    { id: "measure", role: "measurer", name: "Timur", commissionPct: 10 },
     { id: "install", role: "installer", name: "Installer", payConfig: { ratePerSqft: 5 } },
   ],
   clients: [
@@ -235,8 +235,8 @@ test("an employee with surveyor and installer cards keeps both roles in their wo
   const { createFieldWorkspace } = await import("./field-workspace");
   const payload = {
     users: [
-      { id: "u_z1", role: "measurer", name: "Alan" },
-      { id: "u_i1", role: "installer", name: "Alan" },
+      { id: "u_z1", role: "measurer", name: "Timur" },
+      { id: "u_i1", role: "installer", name: "Timur" },
     ],
     orders: [],
   };
@@ -290,8 +290,8 @@ function actWorkspace(status = "installation_done") {
       { id: "owner", role: "owner", name: "Owner" },
       { id: "install", role: "installer", name: "Installer" },
       { id: "other", role: "installer", name: "Other" },
-      { id: "z1", role: "measurer", name: "Alan" },
-      { id: "i1", role: "installer", name: "Alan" },
+      { id: "z1", role: "measurer", name: "Timur" },
+      { id: "i1", role: "installer", name: "Timur" },
     ],
     clients: [{ id: "c", name: "Client" }],
     orders: [{
