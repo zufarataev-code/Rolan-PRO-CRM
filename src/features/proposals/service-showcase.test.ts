@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  DIRECTION_SHOWCASES,
+  SMART_SCHEMES,
+  confirmedSmartSpecs,
+  proposalDirections,
+  proposalItemDirection,
+  smartDrawingSvg,
+  smartPassportLinks,
+  smartRoomPlans,
+  smartSchemeCode,
+} from "./service-showcase";
+
+const film = (code: string, price: number, windows: any[] = [], extra: Record<string, unknown> = {}) => ({
+  item_kind: "film",
+  line_price: price,
+  service_type: { service_code: code },
+  measurement_snapshot: { windows },
+  ...extra,
+});
+
+test("direction comes from the service code, privacy shows as decorative", () => {
+  assert.equal(proposalItemDirection(film("SMART_FILM", 1)), "smart");
+  assert.equal(proposalItemDirection(film("SOLAR_FILM", 1)), "solar");
+  assert.equal(proposalItemDirection(film("SAFETY_FILM", 1)), "safety");
+  assert.equal(proposalItemDirection(film("DECORATIVE_FILM", 1)), "decorative");
+  assert.equal(proposalItemDirection(film("PRIVACY_FILM", 1)), "decorative");
+  assert.equal(proposalItemDirection({ service_type: { service_code: "REMOVAL" } }), null);
+  assert.equal(proposalItemDirection({ film: { category_name_en: "Security film" } }), "safety");
+});
+
+test("directions are ordered by amount and ignore side work", () => {
+  const items = [
+    film("SOLAR_FILM", 900),
+    film("SMART_FILM", 4000),
+    { item_kind: "service", line_price: 300, service_type: { service_code: "REMOVAL" } },
+  ];
+  assert.deepEqual(proposalDirections(items), ["smart", "solar"]);
+});
+
+test("a non-film line defaulted to solar does not add a solar tab to a smart project", () => {
+  const items = [
+    film("SMART_FILM", 4000),
+    { item_kind: "service", line_price: 150, service_type: { service_code: "SOLAR_FILM" } },
+  ];
+  assert.deepEqual(proposalDirections(items), ["smart"]);
+});
+
+test("every direction has photorealistic photos on disk and three steps", () => {
+  for (const showcase of Object.values(DIRECTION_SHOWCASES)) {
+    for (const photo of [showcase.photos.before, showcase.photos.after]) {
+      assert.ok(photo.endsWith(".jpg"), photo);
+      assert.ok(existsSync(path.join(process.cwd(), "public", photo)), photo);
+    }
+    assert.equal(showcase.facts.length, 3);
+    assert.equal(showcase.steps.length, 3);
+    for (const text of [showcase.title.lead, showcase.subtitle, ...showcase.steps.map((step) => step.text)]) {
+      assert.ok(text.en.trim() && text.ru.trim());
+    }
+  }
+});
+
+test("unconfirmed smart specs never reach the client", () => {
+  const shown = confirmedSmartSpecs().map((spec) => spec.label.en);
+  assert.ok(shown.includes("Power in"));
+  assert.ok(!shown.includes("Voltage to the film"));
+  assert.ok(!shown.includes("Warranty"));
+});
+
+test("four fixed schemes A-D", () => {
+  assert.equal(SMART_SCHEMES.length, 4);
+  assert.equal(smartSchemeCode("group", "wired"), "A");
+  assert.equal(smartSchemeCode("group", "wifi"), "B");
+  assert.equal(smartSchemeCode("multi", "wired"), "C");
+  assert.equal(smartSchemeCode("multi", "wifi"), "D");
+});
+
+test("room plan uses the snapshot scheme, sizes in inches and a sized power unit", () => {
+  const items = [
+    film("SMART_FILM", 5000, [
+      { room_name: "Living room", window_name: "Left", width_in: 48, height_in: 96, quantity: 1, smart: { control_mode: "multi", control: "wifi", power_supply_model: null } },
+      { room_name: "Living room", window_name: "Right", width: 1219.2, height: 2438.4, quantity: 1, smart: { control_mode: "multi", control: "wifi" } },
+      { room_name: "Bath", window_name: "Door", window_type: "Door", width_in: 30, height_in: 80, quantity: 1, smart: { control_mode: "group", control: "wired" } },
+    ]),
+  ];
+  const plans = smartRoomPlans(items);
+  assert.equal(plans.length, 2);
+  const living = plans[0];
+  assert.equal(living.code, "D");
+  assert.equal(living.zones, 2);
+  assert.equal(living.glasses.length, 2);
+  assert.ok(Math.abs(living.glasses[1].widthIn - 48) < 0.01);
+  assert.ok(Math.abs(living.sqft - 64) < 0.01);
+  // 64 sq ft = 5.95 m² × 6 W = 35.7 W, +20% = 43 W → 50 W unit.
+  assert.equal(living.requiredW, 43);
+  assert.equal(living.unitW, 50);
+  const bath = plans[1];
+  assert.equal(bath.code, "A");
+  assert.equal(bath.zones, 1);
+  assert.equal(bath.glasses[0].door, true);
+});
+
+test("old proposals without smart data infer the scheme from line titles", () => {
+  const items = [
+    film("SMART_FILM", 3000, [{ room_name: "Office", window_name: "Glass", width_in: 40, height_in: 90, quantity: 2 }]),
+    { item_kind: "equipment", line_price: 500, title_en: "Multi-Zone Power Supply 300W", service_type: { service_code: "SMART_FILM" } },
+    { item_kind: "equipment", line_price: 200, title_en: "Lutron Wi-Fi switch", service_type: { service_code: "SMART_FILM" } },
+  ];
+  const [plan] = smartRoomPlans(items);
+  assert.equal(plan.code, "D");
+  assert.equal(plan.glasses.length, 2);
+  assert.deepEqual(plan.glasses.map((glass) => glass.code), ["Z1", "Z2"]);
+});
+
+test("drawing escapes text and uses the real logo file", () => {
+  const [plan] = smartRoomPlans([
+    film("SMART_FILM", 1, [{ room_name: "<script>x</script>", window_name: "A&B", width_in: 40, height_in: 80, quantity: 1 }]),
+  ]);
+  const svg = smartDrawingSvg(plan, { project: "O'Neil & Co", date: "Dec 12, 2026" });
+  assert.ok(svg.startsWith("<svg"));
+  assert.ok(!svg.includes("<script>"));
+  assert.ok(svg.includes("&lt;script&gt;"));
+  assert.ok(svg.includes("A&amp;B"));
+  assert.ok(svg.includes('href="/brand/rolan-pro-logo-dark.svg"'));
+  assert.ok(existsSync(path.join(process.cwd(), "public/brand/rolan-pro-logo-dark.svg")));
+  assert.ok(svg.includes("SCHEME A"));
+});
+
+test("passport link follows the film color and points outside the proposal", () => {
+  const links = smartPassportLinks([film("SMART_FILM", 1, [], { title_en: "Smart PDLC film Gray" })]);
+  assert.equal(links.color, "gray");
+  assert.ok(links.main.endsWith("#gray"));
+  assert.equal(links.others.length, 3);
+});
