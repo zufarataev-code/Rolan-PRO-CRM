@@ -3,6 +3,11 @@ export const META_SERVICE_SMS_TEXT = "Text me about my request. I agree to recei
 
 type Checkbox = { key: string; checked: "1" | "true" | true };
 
+// Meta can use the full disclaimer text as its key. Keep it intact for matching and audit.
+function validCheckboxKey(key: unknown): key is string {
+  return typeof key === "string" && key.length <= 512 && key.trim().length > 0;
+}
+
 // An intake-approved form is not automatically a service SMS form. Add an entry only after
 // verifying the published wording and exact affirmative representation returned by Graph.
 export type MetaServiceSmsForms = Readonly<Record<string, Checkbox & { version: typeof META_SERVICE_SMS_VERSION }>>;
@@ -11,7 +16,7 @@ export const APPROVED_META_SERVICE_SMS_FORMS: MetaServiceSmsForms = Object.freez
 export function metaServiceCheckbox(forms: MetaServiceSmsForms, formId: string): Checkbox | null {
   if (!Object.hasOwn(forms, formId)) return null;
   const entry = forms[formId];
-  if (entry.version !== META_SERVICE_SMS_VERSION || !entry.key.trim()) return null;
+  if (entry.version !== META_SERVICE_SMS_VERSION || !validCheckboxKey(entry.key)) return null;
   return entry;
 }
 
@@ -26,8 +31,8 @@ export function metaServiceSmsEvidence(
   // Reject duplicate or malformed entries instead of taking the first truthy value.
   const keys = new Set<string>();
   for (const row of responses) {
-    if (!row || typeof row !== "object" || Array.isArray(row) || typeof row.checkbox_key !== "string" ||
-        !row.checkbox_key || keys.has(row.checkbox_key) || !["0", "1", "true", "false", true, false].includes(row.is_checked)) return evidence;
+    if (!row || typeof row !== "object" || Array.isArray(row) || !validCheckboxKey(row.checkbox_key) ||
+        keys.has(row.checkbox_key) || !["0", "1", "true", "false", true, false].includes(row.is_checked)) return evidence;
     keys.add(row.checkbox_key);
   }
   if (!responses.some(row => row.checkbox_key === checkbox.key && row.is_checked === checkbox.checked)) return evidence;

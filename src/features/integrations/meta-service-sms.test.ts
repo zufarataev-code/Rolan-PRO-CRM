@@ -19,3 +19,26 @@ test("only a configured form and its unique, explicitly checked native disclaime
   assert.equal(metaServiceSmsEvidence(metaServiceCheckbox(forms, "201"), [response], phone, at).granted, false);
   assert.equal(metaServiceSmsEvidence(checkbox, [response], null, at).granted, false);
 });
+
+test("the full key from the optional quote-form draft round-trips exactly in a test-only mapping", () => {
+  const formId = "1422311590973899";
+  const key = "text_me_about_my_request._i_agree_to_receive_automated_service_texts_from_rolan_pro_at_the_number_i_provided_about_my_quote,_appointments,_and_project_updates._message_frequency_varies._message_and_data_rates_may_apply._reply_stop_to_opt_out_or_help_for_help._consent_is_not_required_to_submit_a_quote_request_or_make_a_purchase.";
+  assert.equal(key.length, 329);
+  assert.equal(metaServiceCheckbox(APPROVED_META_SERVICE_SMS_FORMS, formId), null);
+  // This synthetic affirmative value is not evidence of the live lead's representation.
+  const policy = { key, version: META_SERVICE_SMS_VERSION, checked: "1" } as const;
+  const checkbox = metaServiceCheckbox({ [formId]: policy }, formId);
+  const at = new Date("2026-12-11T19:00:00Z");
+  const run = (responseKey: string) => metaServiceSmsEvidence(checkbox,
+    [{ checkbox_key: responseKey, is_checked: "1" }], "+12025550107", at);
+  const grant = run(key);
+  assert.equal(grant.granted, true);
+  assert.equal(grant.checkbox_key, key);
+  assert.equal(run(key.slice(0, 255)).granted, false);
+  assert.equal(metaServiceCheckbox({ [formId]: { ...policy, key: "a".repeat(512) } }, formId)?.key.length, 512);
+  const tooLong = "a".repeat(513);
+  assert.equal(metaServiceCheckbox({ [formId]: { ...policy, key: tooLong } }, formId), null);
+  assert.equal(metaServiceSmsEvidence(checkbox, [
+    { checkbox_key: key, is_checked: "1" }, { checkbox_key: tooLong, is_checked: "0" },
+  ], "+12025550107", at).granted, false);
+});

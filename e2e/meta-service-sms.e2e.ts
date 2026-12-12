@@ -4,14 +4,14 @@ import test from "node:test";
 import { Prisma } from "@prisma/client";
 import { encryptGmailToken } from "../src/features/gmail/crypto";
 import { importMetaLead } from "../src/features/integrations/meta-lead-ads";
-import { META_SERVICE_SMS_VERSION } from "../src/features/integrations/meta-service-sms";
+import { META_SERVICE_SMS_TEXT, META_SERVICE_SMS_VERSION } from "../src/features/integrations/meta-service-sms";
 import { handleLeadSmsReply, handleLeadMissedCall, sendLeadFirstTouch } from "../src/features/sales/lead-first-touch";
 import { prisma as db } from "../src/lib/db";
 import { assertServerUsesTestDatabase } from "./guard";
 
 test("Meta disclaimer gates only SMS across import, retry, STOP and callback requests", async t => {
   await assertServerUsesTestDatabase(process.env.E2E_BASE_URL || "http://127.0.0.1:3000", db);
-  const sender = "+12025550180", key = "fixture_optional_sms", now = new Date();
+  const sender = "+12025550180", key = META_SERVICE_SMS_TEXT.toLowerCase().replaceAll(" ", "_"), now = new Date();
   const fixtureForms = { "200": { key, checked: "1", version: META_SERVICE_SMS_VERSION } } as const;
   const config = {
     TWILIO_ACCOUNT_SID: "ACfixture", TWILIO_AUTH_TOKEN: "fixture", TWILIO_MESSAGING_SERVICE_SID: "",
