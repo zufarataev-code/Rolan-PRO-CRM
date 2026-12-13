@@ -21603,7 +21603,7 @@ function renderAppShell() {
         <button class="sidebar-toggle-btn ml-auto" onclick="toggleSidebar()" title="${collapsed ? 'Открыть меню' : 'Скрыть меню'}">${collapsed ? '☰' : '‹'}</button>
       </div>
       <nav class="flex-1 p-3 space-y-1" style="overflow-y:auto;min-height:0;">
-        ${navItems.map(([key, label, icon]) => `
+        ${typeof window.__RP_CRM_MENU_HTML__ === 'string' ? window.__RP_CRM_MENU_HTML__ : `${navItems.map(([key, label, icon]) => `
           <div class="nav-item ${state.view===key?'active':''}" title="${academyEsc(label)}" onclick="selectAppView('${key}')">
             <span class="nav-icon">${navIconSvg(key, icon)}</span>
             <span class="nav-label">${label}</span>
@@ -21613,7 +21613,7 @@ function renderAppShell() {
           <a class="nav-item" href="/legacy-crm/control-center" title="Центр управления" style="text-decoration:none;color:inherit;">
             <span class="nav-icon">🛰</span>
             <span class="nav-label">Центр управления</span>
-          </a>` : ''}
+          </a>` : ''}`}
       </nav>
       <div class="p-3 border-t border-slate-700">
         <div class="sidebar-user">
