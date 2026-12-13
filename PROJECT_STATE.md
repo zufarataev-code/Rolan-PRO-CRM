@@ -75,6 +75,13 @@ Local verification used a disposable PostgreSQL 17 database and intercepted Twil
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-12 — Меню /crm: цветные объёмные иконки (Claude)
+
+- Owner, 2026-12-12: «сделай иконки меню реалистичными, цветными». Branch `claude/menu-icons-3d-20261212`.
+- 25 файлов `public/brand/menu/<имя>.webp` (72 px, всего ~48 КБ) — Microsoft Fluent Emoji 3D, лицензия MIT, текст лицензии рядом (`fluent-emoji-LICENSE.txt`). Соответствие пункт → файл: `NAV_IMAGES` и `crmNavImage` в `src/features/crm-shell/nav.ts`. Рисует `NavIcon` в `shell.tsx` (меню 22 px, нижняя панель телефона 26 px); у пункта без картинки остаётся линейный значок lucide.
+- Не тронуто: меню рабочей CRM (его видно только внутри карточки проекта) и кабинеты замерщика и монтажника — там прежние значки. Для Codex: `shell.tsx` и `nav.ts` правятся и в #723 — при обновлении #723 оставить `NavIcon` и `crmNavImage`.
+- Тест: `nav-icons.test.ts` (2). В браузере не проверено.
+
 ## 2026-12-12 — Из карточки проекта возвращаемся в тот же интерфейс /crm (Claude)
 
 - Owner, 2026-12-12: «я вошёл в проект с одного интерфейса, а вернулся в другой … у нас две CRM живут … срочно исправить вместе с Кодексом, сообща, не путайте». Branch `claude/card-returns-to-crm-20261212`.
