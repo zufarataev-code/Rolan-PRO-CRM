@@ -3,7 +3,8 @@
 import { useState } from "react";
 
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
-import { ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
+import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
+import type { ProposalDirection } from "@/features/proposals/service-showcase";
 
 type ClientProposalViewProps = {
   initialProposal: any;
@@ -538,6 +539,7 @@ export function ClientProposalView({
       : "Review the services below and keep only what you want to approve.",
   );
   const [saving, setSaving] = useState(false);
+  const [activeDirection, setActiveDirection] = useState<ProposalDirection | null>(null);
   const [agreement, setAgreement] = useState({
     signer_name: proposal.agreement?.signer_name ?? "",
     signer_email: proposal.agreement?.signer_email ?? proposal.client?.email ?? "",
@@ -751,39 +753,36 @@ export function ClientProposalView({
         </footer>
       </article>
 
-      <header className="client-proposal-hero">
-        <div className="proposal-hero-nav">
-          <img src="/landing/rolan-logo.webp" alt="Rolan PRO" className="proposal-hero-logo" />
-          <div className="proposal-hero-meta">
-            <strong>{proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal")}</strong>
-            <span>{ru ? "Действительно до" : "Valid through"} {formatDate(proposal.expires_at, language)}</span>
-          </div>
-        </div>
-
-        <div className="proposal-hero-copy">
-          <div className="landing-kicker">{ru ? "КП на установку плёнки подготовлено для" : "Window film proposal prepared for"}</div>
-          <h1 className="client-proposal-title">{proposal.client?.name ?? proposal.title}</h1>
-          <p className="client-proposal-address">{proposal.client?.service_address || (ru ? "Южная Калифорния" : "Southern California")}</p>
-          <p className="landing-text">
-            {ru
-              ? "Индивидуальное решение на основе замера: материалы, объём монтажа и стоимость собраны в одном понятном документе."
-              : "A measured, project-specific solution for your glass — materials, installation scope and investment presented in one clear document."}
-          </p>
-          <div className="proposal-hero-actions">
-            <a href="#project-scope" className="proposal-primary-link">{ru ? "Проверить состав проекта" : "Review project scope"}</a>
-            <a href="#proposal-payment" className="proposal-primary-link">{ru ? "Перейти к оплате" : "Go to payment"}</a>
-            <button type="button" className="proposal-print-trigger" onClick={() => window.print()}>
-              {ru ? "Скачать PDF" : "Download PDF"}
-            </button>
-          </div>
-        </div>
-
-        <div className="client-proposal-summary">
-          <span>{ru ? "Стоимость выбранных работ" : "Your selected investment"}</span>
-          <strong>{formatCurrency(localSelectedTotal)}</strong>
-          <small>{selectedCount} {ru ? "выбранных позиций" : `selected service ${selectedCount === 1 ? "line" : "lines"}`}</small>
-        </div>
-      </header>
+      <ProposalCover
+        items={proposal.items}
+        language={language}
+        active={activeDirection}
+        onActive={setActiveDirection}
+        meta={{
+          code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
+          validThrough: formatDate(proposal.expires_at, language),
+          clientName: proposal.client?.name ?? proposal.title,
+          address: proposal.client?.service_address || (ru ? "Южная Калифорния" : "Southern California"),
+          actions: (
+            <>
+              <a href="#project-scope" className="pss-cover-link">{ru ? "Состав проекта" : "Review project scope"}</a>
+              <a href={isLocked ? "#proposal-payment" : "#proposal-approve"} className="pss-cover-link is-primary rp-cta-pulse">
+                {isLocked ? (ru ? "Перейти к оплате →" : "Go to payment →") : (ru ? "Согласовать КП →" : "Approve proposal →")}
+              </a>
+              <button type="button" className="pss-cover-link" onClick={() => window.print()}>
+                {ru ? "Скачать PDF" : "Download PDF"}
+              </button>
+            </>
+          ),
+          summary: (
+            <>
+              <span>{ru ? "Стоимость выбранных работ" : "Your selected investment"}</span>
+              <strong>{formatCurrency(localSelectedTotal)}</strong>
+              <small>{selectedCount} {ru ? "выбранных позиций" : `selected service ${selectedCount === 1 ? "line" : "lines"}`}</small>
+            </>
+          ),
+        }}
+      />
 
       <section className="proposal-overview-strip" aria-label="Project summary">
         <div><span>{ru ? "КП" : "Proposal"}</span><strong>{proposal.proposal_code ?? (ru ? "Подготовлено" : "Prepared")}</strong></div>
@@ -798,6 +797,7 @@ export function ClientProposalView({
           language={language}
           projectName={proposal.client?.name ?? proposal.title}
           preparedOn={formatDate(proposal.created_at, language)}
+          active={activeDirection}
         />
       ) : serviceIntro ? (
         <section className="proposal-solution-section">
@@ -1028,7 +1028,7 @@ export function ClientProposalView({
         </div>
 
         <aside className="client-proposal-side">
-          <section className="surface proposal-agreement-panel">
+          <section className="surface proposal-agreement-panel" id="proposal-approve">
             <div className="proposal-side-total">
               <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>
               <strong>{formatCurrency(localSelectedTotal)}</strong>
@@ -1106,7 +1106,7 @@ export function ClientProposalView({
             </label>
 
             <div className="proposal-builder-footer">
-              <button type="button" className="accent-button" onClick={signAgreement} disabled={isLocked || saving}>
+              <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
                 {isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
               </button>
             </div>

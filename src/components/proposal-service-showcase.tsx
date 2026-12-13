@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   DIRECTION_SHOWCASES,
@@ -24,25 +24,71 @@ type Props = {
   preparedOn?: string | null;
 };
 
-/**
- * Первый экран КП клиента по направлениям (образец — демо от 10 декабря).
- * Одно направление — одна обложка; несколько — вкладки, главное первым.
- */
-export function ProposalServiceShowcase({ items, language, projectName, preparedOn }: Props) {
-  const directions = proposalDirections(items);
-  const [active, setActive] = useState<ProposalDirection | null>(directions[0] ?? null);
-  const [showAfter, setShowAfter] = useState(true);
-  if (!directions.length) return null;
+type ShowcaseProps = Props & {
+  /** Выбранное направление: общее у шапки и блока ниже (вкладки в шапке). */
+  active?: ProposalDirection | null;
+};
 
-  const current = active && directions.includes(active) ? active : directions[0];
-  const showcase = DIRECTION_SHOWCASES[current];
+/** Что шапка КП показывает о самом предложении. */
+export type ProposalCoverMeta = {
+  code: string;
+  validThrough: string;
+  clientName: string;
+  address: string;
+  summary: ReactNode;
+  actions: ReactNode;
+};
+
+type CoverProps = {
+  items: any[];
+  language: ProposalLanguage;
+  active: ProposalDirection | null;
+  onActive: (direction: ProposalDirection) => void;
+  meta: ProposalCoverMeta;
+};
+
+/** Общий снимок без направления: только фото настоящего объекта. */
+const NEUTRAL_COVER_PHOTO = "/proposal/services/solar-after.jpg";
+
+/** Текущее направление: выбранное, если оно есть в КП, иначе главное. */
+export function currentProposalDirection(items: any[], active?: ProposalDirection | null) {
+  const directions = proposalDirections(items);
+  if (!directions.length) return null;
+  return active && directions.includes(active) ? active : directions[0];
+}
+
+/**
+ * Шапка КП (Owner, 2026-12-13: «шапку замени»). Как в демо от 10 декабря:
+ * фото направления на всю ширину с переключателем «до / после», настоящий
+ * логотип в своей светлой ячейке, заголовок направления, кому и куда, сумма.
+ * Вкладки направлений — здесь же, если их несколько.
+ */
+export function ProposalCover({ items, language, active, onActive, meta }: CoverProps) {
+  const directions = proposalDirections(items);
+  const current = currentProposalDirection(items, active);
+  const [showAfter, setShowAfter] = useState(true);
   const ru = language === "ru";
   const t = (text: { en: string; ru: string }) => localized(text, language);
+  const showcase = current ? DIRECTION_SHOWCASES[current] : null;
+  const photo = showcase ? (showAfter ? showcase.photos.after : showcase.photos.before) : NEUTRAL_COVER_PHOTO;
 
   return (
-    <section className="pss" id="proposal-services" data-direction={current} aria-label={ru ? "Решение по направлению" : "Recommended solution"}>
+    <header className="pss-cover" data-direction={current ?? "none"}>
+      <img className="pss-cover-photo" src={photo} alt="" loading="eager" />
+      <div className="pss-cover-shade" aria-hidden="true" />
+
+      <div className="pss-cover-top">
+        <span className="pss-logo-cell">
+          <img src="/brand/rolan-pro-logo-dark.svg" alt="RolanPRO" />
+        </span>
+        <div className="pss-cover-code">
+          <strong>{meta.code}</strong>
+          <span>{ru ? "Действительно до" : "Valid through"} {meta.validThrough}</span>
+        </div>
+      </div>
+
       {directions.length > 1 ? (
-        <div className="pss-tabs" role="tablist" aria-label={ru ? "Направления" : "Services"}>
+        <div className="pss-tabs pss-cover-tabs" role="tablist" aria-label={ru ? "Направления" : "Services"}>
           {directions.map((direction) => (
             <button
               key={direction}
@@ -51,7 +97,7 @@ export function ProposalServiceShowcase({ items, language, projectName, prepared
               aria-selected={direction === current}
               className={direction === current ? "is-active" : undefined}
               onClick={() => {
-                setActive(direction);
+                onActive(direction);
                 setShowAfter(true);
               }}
             >
@@ -61,43 +107,70 @@ export function ProposalServiceShowcase({ items, language, projectName, prepared
         </div>
       ) : null}
 
-      <div className="pss-hero">
-        <figure className="pss-photo">
-          <img
-            src={showAfter ? showcase.photos.after : showcase.photos.before}
-            alt={`${t(showcase.tab)}: ${t(showAfter ? showcase.afterLabel : showcase.beforeLabel)}`}
-            loading="eager"
-          />
-          <div className="pss-toggle" role="group" aria-label={ru ? "До и после" : "Before and after"}>
-            <button type="button" aria-pressed={!showAfter} className={!showAfter ? "is-active" : undefined} onClick={() => setShowAfter(false)}>
-              {t(showcase.beforeLabel)}
-            </button>
-            <button type="button" aria-pressed={showAfter} className={showAfter ? "is-active" : undefined} onClick={() => setShowAfter(true)}>
-              {t(showcase.afterLabel)}
-            </button>
+      <div className="pss-cover-body">
+        <div className="pss-cover-copy">
+          <div className="pss-cover-kicker">
+            {ru ? "Предложение подготовлено для" : "Proposal prepared for"} {meta.clientName}
           </div>
-        </figure>
-
-        <div className="pss-copy">
-          <div className="proposal-section-label">01 / {ru ? "Рекомендуемое решение" : "Recommended solution"}</div>
-          <h2>
-            {t(showcase.title.lead)} <em>{t(showcase.title.accent)}</em>
-          </h2>
-          <p>{t(showcase.subtitle)}</p>
-          <div className="pss-facts">
-            {smartAwareFacts(current, items, language).map((fact) => (
-              <div key={fact.value}>
-                <strong>{fact.value}</strong>
-                <span>{fact.label}</span>
-              </div>
-            ))}
-          </div>
+          {showcase ? (
+            <h1>
+              {t(showcase.title.lead)} <em>{t(showcase.title.accent)}</em>
+            </h1>
+          ) : (
+            <h1>
+              {ru ? "Плёнка для вашего стекла." : "Window film for"} <em>{ru ? "Под ваш объект." : "your glass."}</em>
+            </h1>
+          )}
+          <p className="pss-cover-address">{meta.address}</p>
+          <p className="pss-cover-sub">
+            {showcase
+              ? t(showcase.subtitle)
+              : ru
+                ? "Индивидуальное решение по замеру: материалы, объём работ и стоимость в одном документе."
+                : "A measured, project-specific solution: materials, scope and investment in one document."}
+          </p>
+          {showcase ? (
+            <div className="pss-toggle pss-cover-toggle" role="group" aria-label={ru ? "До и после" : "Before and after"}>
+              <button type="button" aria-pressed={!showAfter} className={!showAfter ? "is-active" : undefined} onClick={() => setShowAfter(false)}>
+                {t(showcase.beforeLabel)}
+              </button>
+              <button type="button" aria-pressed={showAfter} className={showAfter ? "is-active" : undefined} onClick={() => setShowAfter(true)}>
+                {t(showcase.afterLabel)}
+              </button>
+            </div>
+          ) : null}
+          <div className="pss-cover-actions">{meta.actions}</div>
         </div>
+        <div className="pss-cover-summary">{meta.summary}</div>
       </div>
 
-      {current === "smart" ? (
-        <SmartPresentation items={items} language={language} projectName={projectName} preparedOn={preparedOn} />
+      {current ? (
+        <div className="pss-facts pss-cover-facts">
+          {smartAwareFacts(current, items, language).map((fact) => (
+            <div key={fact.value}>
+              <strong>{fact.value}</strong>
+              <span>{fact.label}</span>
+            </div>
+          ))}
+        </div>
       ) : null}
+    </header>
+  );
+}
+
+/**
+ * Блок направления под шапкой КП: у смарт-плёнки — презентация продукта,
+ * техническая часть, чертёж и схема подключения. Обложка направления
+ * теперь в шапке (`ProposalCover`), здесь она не повторяется.
+ */
+export function ProposalServiceShowcase({ items, language, projectName, preparedOn, active }: ShowcaseProps) {
+  const current = currentProposalDirection(items, active);
+  if (current !== "smart") return null;
+  const ru = language === "ru";
+
+  return (
+    <section className="pss" id="proposal-services" data-direction={current} aria-label={ru ? "Решение по направлению" : "Recommended solution"}>
+      <SmartPresentation items={items} language={language} projectName={projectName} preparedOn={preparedOn} />
     </section>
   );
 }
