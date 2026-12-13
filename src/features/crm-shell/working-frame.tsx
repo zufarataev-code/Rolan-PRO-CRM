@@ -121,7 +121,10 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
       if (win.location.hash === hash) {
         win.parseHash();
         win.render?.();
-      } else win.location.hash = hash;
+      } else {
+        // Replaced, not added: the person's «Назад» walks the screens of /crm, not the frame's inner steps.
+        win.location.replace(`${win.location.pathname}${win.location.search}${hash}`);
+      }
     } catch {
       /* the frame is between two pages (sign-in, reload); its next load calls this again */
     }

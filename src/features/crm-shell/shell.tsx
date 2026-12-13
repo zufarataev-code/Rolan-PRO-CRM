@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { CalendarDaysIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon } from "lucide-react";
 
@@ -10,10 +10,11 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { cn } from "@/lib/utils";
 import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
 import { LivingLogo, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
-import { crmNavActive, crmNavFor, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
+import { crmNavActive, crmNavFor, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
+import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
 type Role = "owner" | "manager";
 
@@ -139,8 +140,22 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
+  // The working CRM asks to move to another screen of this frame (it opened a project, or left the card):
+  // the address follows, so a project always lives at /crm/projects/<id> and never as a card in a card.
+  const router = useRouter();
+  useEffect(() => {
+    const follow = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const href = crmNavigateTarget(event.data);
+      if (href && href !== window.location.pathname) router.push(href);
+    };
+    window.addEventListener("message", follow);
+    return () => window.removeEventListener("message", follow);
+  }, [router]);
+
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
-  const section = sectionKey ? crmSectionSrc(sectionKey, role) : null;
+  // A project's card is the working CRM's own card, shown in the same frame as a section (Owner, 2026-12-08).
+  const section = sectionKey ? crmSectionSrc(sectionKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
   const currentItem = crmNavFor(role).flatMap(({ items }) => items).find(({ href }) => crmNavActive(pathname, href));
   const sectionTitle = section?.title ?? currentItem?.title;
 
@@ -182,7 +197,8 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <LivingLogo season={logoSeason} />
           </Link>
           <span className="text-muted-foreground hidden truncate text-xs font-semibold lg:block">{sectionTitle}</span>
-          <UnreadBell className="ml-auto shrink-0" />
+          <CrmThemeToggle className="ml-auto shrink-0" />
+          <UnreadBell className="shrink-0" />
         </div>
       </header>
 

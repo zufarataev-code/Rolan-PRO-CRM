@@ -1,6 +1,7 @@
 import type { GmailConnection, Prisma } from "@prisma/client";
 
 import { decryptGmailToken, encryptGmailToken } from "@/features/gmail/crypto";
+import { cleanGmailLabelName, isGmailMessageId, isGmailUserLabelId, providerLabelChange, userGmailLabels, type GmailMessageMutation } from "@/features/gmail/labels";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 
@@ -384,19 +385,51 @@ export async function sendPrimaryGmail(input: {
   return full;
 }
 
-export async function markGmailMessageRead(messageId: string) {
+export async function listPrimaryGmailLabels() {
+  const connection = await primaryGmailConnection();
+  if (!connection?.is_active) throw new Error("Gmail is not connected.");
+  const result = await gmailRequest<{ labels?: unknown }>(connection, "/labels");
+  return userGmailLabels(result.labels);
+}
+
+export async function createPrimaryGmailLabel(input: string) {
+  const name = cleanGmailLabelName(input);
+  if (!name) throw new Error("Invalid label name.");
+  const connection = await primaryGmailConnection();
+  if (!connection?.is_active) throw new Error("Gmail is not connected.");
+  const result = await gmailRequest<{ id?: string; name?: string; type?: string }>(connection, "/labels", {
+    method: "POST",
+    body: JSON.stringify({ name, labelListVisibility: "labelShow", messageListVisibility: "show" }),
+  });
+  const [label] = userGmailLabels([{ ...result, type: result.type || "user" }]);
+  if (!label) throw new Error("Gmail did not confirm the new label.");
+  return label;
+}
+
+export async function updatePrimaryGmailMessage(messageId: string, mutation: GmailMessageMutation) {
+  if (!isGmailMessageId(messageId)) throw new Error("Invalid Gmail message identifier.");
+  if (mutation.action === "label" && !isGmailUserLabelId(mutation.labelId)) throw new Error("Invalid custom Gmail label.");
   const connection = await primaryGmailConnection();
   if (!connection?.is_active) throw new Error("Gmail is not connected.");
   const stored = await prisma.gmailMessage.findUnique({ where: { gmail_message_id: messageId } });
   if (!stored || stored.gmail_connection_id !== connection.gmail_connection_id) throw new Error("Gmail message was not found.");
-  await gmailRequest(connection, `/messages/${encodeURIComponent(messageId)}/modify`, {
+  const resource = await gmailRequest<GmailMessageResource>(connection, `/messages/${encodeURIComponent(messageId)}/modify`, {
     method: "POST",
-    body: JSON.stringify({ removeLabelIds: ["UNREAD"] }),
+    body: JSON.stringify(providerLabelChange(mutation)),
   });
+  if (resource.id !== messageId || (resource.labelIds !== undefined && !Array.isArray(resource.labelIds))) {
+    throw new Error("Gmail did not confirm the message update.");
+  }
+  // Gmail can omit the repeated field when a fully unlabeled message has no labels left.
+  const labels = resource.labelIds ?? [];
   return prisma.gmailMessage.update({
     where: { gmail_message_id: messageId },
-    data: { is_unread: false, label_ids: { set: stored.label_ids.filter(label => label !== "UNREAD") } },
+    data: { is_unread: labels.includes("UNREAD"), label_ids: { set: labels } },
   });
+}
+
+export async function markGmailMessageRead(messageId: string) {
+  return updatePrimaryGmailMessage(messageId, { action: "read" });
 }
 
 export async function getGmailAttachment(messageId: string, attachmentId: string) {

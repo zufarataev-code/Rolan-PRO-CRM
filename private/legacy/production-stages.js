@@ -717,7 +717,8 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     else if (pc.type === 'fixed_per_job') {
       // Assignment is the source of truth: the owner may also perform a survey
       // without creating a duplicate employee card with the measurer role.
-      if (u.id === o.measurerId) { trigger = true; dateField = o.measurementDoneAt; }
+      // Owner, 2026-12-10: paid for a measurement made on site, not for sizes the manager typed from the client's words.
+      if (u.id === o.measurerId) { dateField = typeof orderMeasurerSurveyAt === 'function' ? orderMeasurerSurveyAt(o) : o.measurementDoneAt; trigger = Boolean(dateField); }
       else { trigger = (o.installerIds||[]).includes(u.id); dateField = o.installationDoneAt; }
     } else return;
     if (!trigger || !dateField) return;
@@ -2440,11 +2441,13 @@ function openProposalWizard(oid, step = 'compose') {
   const prop = getPremiumProposalByOrder(oid);
   const ready = projectEstimateIsApproved(o) && premiumProposalFormed(prop);
   const current = ready ? step : 'compose';
+  if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
   state._proposalWizard = { oid, step: current, pending: false };
   state.modal = proposalWizardHtml(o, current);
   render();
 }
 function closeProposalWizard() {
+  if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
   state._proposalWizard = null;
   closeModal();
 }
@@ -2465,6 +2468,51 @@ function proposalWizardBuild(oid) {
   if (projectEstimateIsApproved(o)) openProfessionalKP(oid); else approveProjectEstimateAndOpenProposal(oid);
   // Refused (issues, low-margin «нет»): the flag must not hijack a later studio.
   setTimeout(() => { const w = state._proposalWizard; if (w && w.pending && !String(state.modal || '').includes('data-proposal-wizard')) w.pending = false; }, 15000);
+}
+// Owner, 2026-12-13: «как увидит клиент — должно открываться в полном объёме, а не в маленьком
+// окошке». The preview is the real client page (/proposal/token) at full width by default, with a
+// computer/phone switch and a full-screen view. The choice is kept for the next КП.
+function proposalWizardPreviewMode() {
+  const saved = (typeof state !== 'undefined' && state._proposalPreviewMode) || (typeof localStorage !== 'undefined' && localStorage.getItem('rp-kp-preview-mode'));
+  return saved === 'phone' ? 'phone' : 'desktop';
+}
+function proposalWizardPreviewHtml(url) {
+  const mode = proposalWizardPreviewMode();
+  const btn = (id, label) => `<button type="button" class="rp-kpwin-view-btn${mode === id ? ' on' : ''}" data-kp-view="${id}" aria-pressed="${mode === id}" onclick="proposalWizardSetPreviewMode('${id}')">${label}</button>`;
+  return `<div class="rp-kpwin-preview" data-kp-preview data-mode="${mode}">
+      <div class="rp-kpwin-viewbar">
+        <span class="rp-kpwin-viewlabel">Так клиент увидит КП. Язык и всё содержимое — как у клиента.</span>
+        <div class="rp-kpwin-views" role="group" aria-label="Вид предпросмотра">${btn('desktop', '🖥 Компьютер')}${btn('phone', '📱 Телефон')}</div>
+        <button type="button" class="rp-kpwin-view-btn rp-kpwin-full-btn" onclick="proposalWizardTogglePreviewFull()">⛶ <span data-kp-full-label>На весь экран</span></button>
+      </div>
+      <div class="rp-kpwin-frame"><iframe src="${academyEsc(url)}" title="КП глазами клиента" loading="lazy"></iframe></div>
+    </div>`;
+}
+function proposalWizardSetPreviewMode(mode) {
+  const next = mode === 'phone' ? 'phone' : 'desktop';
+  state._proposalPreviewMode = next;
+  try { localStorage.setItem('rp-kp-preview-mode', next); } catch (_) {}
+  const box = document.querySelector('[data-kp-preview]');
+  if (!box) return;
+  box.setAttribute('data-mode', next);
+  box.querySelectorAll('[data-kp-view]').forEach(el => {
+    const on = el.getAttribute('data-kp-view') === next;
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
+}
+function proposalWizardTogglePreviewFull(force) {
+  const box = document.querySelector('[data-kp-preview]');
+  if (!box) return;
+  const full = typeof force === 'boolean' ? force : !box.classList.contains('is-full');
+  box.classList.toggle('is-full', full);
+  document.body.classList.toggle('rp-kpwin-full-open', full);
+  const label = box.querySelector('[data-kp-full-label]');
+  if (label) label.textContent = full ? 'Свернуть' : 'На весь экран';
+  if (full) {
+    const onKey = event => { if (event.key === 'Escape') { proposalWizardTogglePreviewFull(false); document.removeEventListener('keydown', onKey); } };
+    document.addEventListener('keydown', onKey);
+  }
 }
 function proposalWizardHtml(o, step) {
   const steps = proposalWizardSteps();
@@ -2502,8 +2550,7 @@ function proposalWizardHtml(o, step) {
     const url = premiumProposalUrl(prop);
     body = `${proposalWizardSummaryHtml(o, groups, total, deposit, client, totals)}
       ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
-      <p class="rp-dirwin-hint">Так клиент увидит КП на телефоне. Язык и всё содержимое — как у клиента.</p>
-      <div class="rp-kpwin-frame"><iframe src="${academyEsc(url)}" title="КП глазами клиента" loading="lazy"></iframe></div>
+      ${proposalWizardPreviewHtml(url)}
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
     foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — отправить →</button>`;
   } else if (step === 'send' && ready) {
@@ -2552,7 +2599,7 @@ function proposalWizardHtml(o, step) {
         : `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="proposalWizardBuild('${o.id}')">Собрать КП →</button>`;
   }
   return `<div class="modal-backdrop order-workspace-backdrop" data-proposal-wizard onclick="if(event.target===this) closeProposalWizard()">
-    <div class="modal-content workspace-modal order-workspace-modal rp-dirwin rp-kpwin" style="--workspace-color:#2563eb;--dir-color:#2563eb;--dir-tint:#e9efff;--dir-deep:#1d4ed8" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Коммерческое предложение">
+    <div class="modal-content workspace-modal order-workspace-modal rp-dirwin rp-kpwin${step === 'preview' && ready ? ' rp-kpwin-wide' : ''}" style="--workspace-color:#2563eb;--dir-color:#2563eb;--dir-tint:#e9efff;--dir-deep:#1d4ed8" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Коммерческое предложение">
       <header class="order-workspace-modal-head rp-dirwin-head">
         <button type="button" class="workspace-back" onclick="closeProposalWizard()">← К проекту</button>
         <div class="order-workspace-modal-heading"><span class="order-workspace-modal-icon rp-dirwin-icon">📄</span><div><div class="order-workspace-modal-kicker">${academyEsc(o.number)} · ${academyEsc(client.name || '')}</div><h3>Коммерческое предложение</h3></div></div>
@@ -5349,8 +5396,71 @@ function projectOfflineAcceptPending(oid) {
 function measureFieldGroups() {
   return [['direction', 'Направление плёнки'], ['tech', 'Стекло и доступ'], ['notes', 'Примечания и фото'], ['smart', 'Smart: зона и подключение']];
 }
+// ---------- ЗАМЕР: У ЗАМЕРЩИКА — МОДУЛЬ, У ОСТАЛЬНЫХ — «РАЗМЕРЫ ОТ КЛИЕНТА» (Owner, 2026-12-10) ----------
+/**
+ * Owner, 2026-12-10: «вот эта карточка открывается у менеджера, у овнера, а она должна открываться у
+ * замерщика. Менеджер из своей панели нажимает „внести размеры“ — у него своя форма: размеры от клиента,
+ * а полноценный модуль замера открывается у замерщика. Исходя из этого идёт начисление зарплаты».
+ * (Owner, 2026-10-26, the same: «замерщик вносит замеры через модуль замера, а менеджер — только базовые».)
+ *
+ * The window is one piece of code with two faces. The measurer's: the steps, the on-site fields, «Выехал» /
+ * «Я на объекте», confirming exact sizes, handing the measurement in. Everyone else's: rooms, windows, size
+ * and quantity as the client gave them — enough to count the project and send the proposal.
+ */
+function measureClientSizesForm(user = currentUser()) {
+  return !user || user.role !== 'measurer';
+}
+/** What the short form says above the rooms: whose sizes these are and who measures on site. */
+function measureClientSizesIntroHtml(o) {
+  const measurer = o?.measurerId ? getUser(o.measurerId) : null;
+  const canAssign = typeof orderUserCanManage === 'function' && orderUserCanManage() && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o?.status);
+  return `<div class="mm-client-sizes-intro" data-client-sizes-intro>
+    <span><b>Размеры со слов клиента.</b> Комната, окно, ширина, высота, количество — этого хватит для расчёта и КП. Точный замер на объекте делает замерщик в своём кабинете${measurer ? `: <b>${academyEsc(measurer.name || 'замерщик')}</b>` : ' — он ещё не назначен'}.</span>
+    ${canAssign ? `<button type="button" class="btn-ghost text-sm" data-client-sizes-assign onclick="closeModal(); scheduleMeasurementPrompt('${academyEsc(jsQuote(o.id))}')">${measurer ? 'Изменить выезд замерщика' : 'Назначить выезд замерщика'}</button>` : ''}
+  </div>`;
+}
+/** The manager finished typing the client's sizes: the project is counted by them, nobody measured on site. */
+function measureMarkClientSizes(o) {
+  if (!o) return;
+  // A measurement the measurer already handed in stays theirs, whoever opens the form afterwards.
+  if (o.measurementBy === 'survey') return;
+  const at = new Date().toISOString();
+  o.measurementBy = 'client';
+  o.clientSizesEnteredAt = at;
+  o.clientSizesEnteredBy = state.currentUserId;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at, key: 'client_sizes_entered', by: state.currentUserId, note: 'Размеры внесены со слов клиента — замерщик на объекте не был' });
+}
+/** The measurer handed the measurement in. */
+function measureMarkSurvey(o) {
+  if (!o) return;
+  o.measurementBy = 'survey';
+  o.measurementSurveyAt = new Date().toISOString();
+  o.measurementSurveyBy = state.currentUserId;
+}
+/**
+ * When the measurer earned this project's measurement: null while it was not made on site. Sizes the manager
+ * typed from the client's words pay nothing (Owner, 2026-12-10) until the measurer comes: finishes the visit
+ * or confirms exact sizes. A project measured before this rule (no `measurementBy`) is counted as before.
+ */
+function orderMeasurerSurveyAt(o) {
+  if (!o || !o.measurerId || !o.measurementDoneAt) return null;
+  if (o.measurementBy !== 'client') return o.measurementSurveyAt || o.measurementDoneAt;
+  const visit = typeof measureVisit === 'function' ? measureVisit(o) : {};
+  if (visit.finishedAt && visit.finishedBy === o.measurerId) return visit.finishedAt;
+  let confirmed = [];
+  try {
+    confirmed = measureAllWindows(o).map(({ win }) => win)
+      .filter(win => windowMeasurementIsVerified(win) && win.measurementVerifiedBy === o.measurerId && win.measurementVerifiedAt)
+      .map(win => String(win.measurementVerifiedAt)).sort();
+  } catch (_) { confirmed = []; }
+  return confirmed.length ? confirmed[confirmed.length - 1] : null;
+}
+
 function measureFieldPrefsKey() { return 'rp_measure_fields_' + (currentUser()?.id || ''); }
 function measureFieldPrefs() {
+  // The short form «Размеры от клиента» has no on-site fields, whatever was switched on before.
+  if (measureClientSizesForm()) return new Set();
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(measureFieldPrefsKey()) || 'null'); } catch (_) { saved = null; }
   if (Array.isArray(saved)) return new Set(saved);
@@ -5367,6 +5477,7 @@ function measureHiddenClasses() {
   return measureFieldGroups().filter(([key]) => !on.has(key)).map(([key]) => 'mm-hide-' + key).join(' ');
 }
 function measureFieldsBarHtml(oid) {
+  if (measureClientSizesForm()) return '';
   const on = measureFieldPrefs();
   return `<div class="qm-chips mm-fields-bar"><span>Поля:</span><button type="button" class="on" disabled>✓ Размеры и количество</button>${measureFieldGroups().map(([key, label]) => `<button type="button" class="${on.has(key) ? 'on' : ''}" aria-pressed="${on.has(key)}" onclick="measureToggleField('${oid}','${key}')">${on.has(key) ? '✓ ' : '+ '}${label}</button>`).join('')}</div>`;
 }
@@ -6077,7 +6188,9 @@ function setCrmImportMode(on) {
   render();
 }
 function crmImportBannerHtml() {
-  if (crmTestingMode()) return `<div class="crm-import-banner" role="status"><span>🧪 <b>Режим наладки:</b> ограничения сняты — любой сотрудник меняет любой проект.</span>${currentUser()?.role === 'owner' ? '<button type="button" onclick="setCrmTestingMode(false)">Выключить</button>' : ''}</div>`;
+  // Owner, 2026-12-10: «сверху написано „ограничения сняты“ — убери это, они [сотрудники] видят всё; оставь
+  // где-нибудь у меня как у овнера, это мешает». Режим наладки no longer puts a stripe over every screen:
+  // it is switched on and off by the owner in «Настройки» (crmImportModePanelHtml), where its state is shown.
   if (!crmImportMode()) return '';
   const owner = currentUser()?.role === 'owner';
   return `<div class="crm-import-banner" role="status"><span>🗂 <b>Режим внедрения:</b> этапы без проверок, клиентам ничего не отправляется, склад не списывается.</span>${owner ? '<button type="button" onclick="setCrmImportMode(false)">Выключить</button>' : ''}</div>`;

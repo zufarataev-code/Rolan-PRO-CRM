@@ -29,7 +29,7 @@ function open({ hash = "", search = "", framed = false, stored = {} as Record<st
     window,
     URLSearchParams,
     document: { documentElement: { setAttribute: (name: string, value: string) => { attributes[name] = value; } } },
-    sessionStorage: { getItem: (key: string) => store[key] ?? null, setItem: (key: string, value: string) => { store[key] = value; } },
+    sessionStorage: { getItem: (key: string) => store[key] ?? null, setItem: (key: string, value: string) => { store[key] = value; }, removeItem: (key: string) => { delete store[key]; } },
   });
   return { moved, store, attributes };
 }
@@ -66,22 +66,23 @@ test("the working CRM inside the new frame is never moved", () => {
   assert.equal(open({ hash: "#/order/o1", framed: true }).moved, null);
 });
 
-test("the previous look still opens by its address and keeps for that tab, without a button in the menu", () => {
+// Owner, 2026-12-11: «удали старый дизайн».
+test("the previous look has no address: ?classic=1 opens the same screen as any other address", () => {
   const first = open({ search: "?classic=1" });
-  assert.equal(first.moved, null);
-  assert.equal(first.store["rolanpro-classic"], "1");
-  assert.equal(first.attributes["data-rp-classic-entry"], "1");
-  const next = open({ hash: "#/order/o1", stored: first.store });
-  assert.equal(next.moved, null);
-  assert.equal(next.attributes["data-rp-classic-entry"], "1");
-  assert.equal(open({ search: "?classic=1", framed: true }).attributes["data-rp-classic-entry"], undefined);
+  assert.equal(first.moved, "/crm");
+  assert.equal(first.attributes["data-rp-classic-entry"], undefined);
+  const kept = open({ hash: "#/order/o1", stored: { "rolanpro-classic": "1" } });
+  assert.equal(kept.moved, "/crm/projects/o1", "a tab that once chose the previous look is moved like any other");
+  assert.equal(kept.attributes["data-rp-classic-entry"], undefined);
+  assert.doesNotMatch(singleEntryHtml(SECTIONS), /data-rp-classic-entry|classic'\) === '1'/);
   // Owner, 2026-12-07: the menu of /crm no longer carries «Прежний интерфейс» or the push button.
   assert.doesNotMatch(shell, />Прежний интерфейс<|<PushToggle/);
 });
 
 test("only the owner and managers are moved, first thing in <head>, never while viewing as an employee", () => {
-  assert.match(route, /const singleEntry = privilegedWorkspace && !session\.preview\s*\? singleEntryHtml\(/);
-  assert.match(route, /const headUi = `\$\{singleEntry\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
+  assert.match(route, /const directProject = directCrmWorkspaceEnabled\(\) && request\.nextUrl\.searchParams\.get\("workspace"\) === "project";/);
+  assert.match(route, /const singleEntry = privilegedWorkspace && !session\.preview && !directProject\s*\? singleEntryHtml\(/);
+  assert.match(route, /const headUi = `\$\{singleEntry\}\$\{EMBED_FRAME_HEAD_HTML\}\$\{CRM_THEME_HTML\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
   const page = { html: "<html><head><!--tokens--></head><body></body></html>", headStart: 12, bodyEnd: 38, hash: "h" };
   assert.equal(legacyPageForSession(page, "", "<!--entry-->").html.indexOf("<head><!--entry--><!--tokens-->"), 6);
 });

@@ -32,13 +32,12 @@ test("the working card gives a manager a window for every step of the funnel", (
   }
 });
 
-test("pressing a stage on the project page opens the working card and presses that stage in it", () => {
-  assert.match(page, /<StageLine stages=\{project\.stages\} onOpen=\{openStage\} \/>/);
-  assert.match(page, /disabled=\{!stage\.open\}\s*onClick=\{\(\) => onOpen\(index\)\}/);
-  assert.match(page, /const openStage = \(index: number\) => \{\s*setStageToOpen\(index\);\s*setEditing\(false\);\s*setCardOpen\(true\);/);
-  assert.match(page, /querySelectorAll<HTMLButtonElement>\("\.order-clean-stage-btn"\)/);
-  assert.match(page, /if \(button && !button\.disabled\) button\.click\(\);/);
-  assert.match(page, /min-h-11/, "a stage is a finger-sized button on the phone");
+// Owner, 2026-12-08: «карточка в карточке — недопустимо». The project page no longer draws a copy of the stage
+// line that opens the working card in a panel and presses the stage there: the page IS the working card, and its
+// own stage line opens each window directly (the test above).
+test("the project page draws no second card, stage line or panel of its own", () => {
+  assert.doesNotMatch(page, /StageLine|<Sheet|WorkingFrame|Рабочая карточка проекта: все действия/);
+  assert.match(page, /return null;/);
 });
 
 // Screen of manager Danil, 2026-12-06: период «День», «0 проекты», an empty board.

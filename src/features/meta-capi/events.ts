@@ -1,3 +1,4 @@
+import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import type { Prisma } from "@prisma/client";
 import { buildMetaCrmPayload, META_STAGE_EVENTS } from "./payload";
 
@@ -31,7 +32,7 @@ export async function enqueueConvertedLead(tx: Prisma.TransactionClient, input: 
 }
 
 async function enqueue(tx: Prisma.TransactionClient, input: { leadId: string; eventName: string; eventId: string; occurredAt: Date; conversionEventId?: string; value?: number; currency?: string }) {
-  const lead = await tx.lead.findUnique({ where: { lead_id: input.leadId }, include: { acquisition_touchpoints: {
+  const lead = await tx.lead.findUnique({ where: { lead_id: input.leadId }, include: { website_service_sms_consent: { select: { phone: true } }, acquisition_touchpoints: {
     where: { meta_fbclid: { not: null }, captured_at: { lte: input.occurredAt } },
     orderBy: [{ captured_at: "asc" }, { acquisition_touchpoint_id: "asc" }], take: 1, select: { meta_fbclid: true, captured_at: true },
   }, consent_snapshots: { where: { effective_at: { lte: input.occurredAt } }, orderBy: [{ effective_at: "desc" }, { created_at: "desc" }], take: 1 } } });
@@ -46,7 +47,8 @@ async function enqueue(tx: Prisma.TransactionClient, input: { leadId: string; ev
     ? "website" : lead.external_source || (lead.source === "meta_lead_ads" ? null : lead.source);
   const { payload, reason } = buildMetaCrmPayload({
     websiteClick: signedWebsite ? lead.acquisition_touchpoints[0] : undefined,
-    source, nativeLeadId: lead.external_submission_id, email: lead.email, phone: lead.phone,
+    source, nativeLeadId: lead.external_submission_id, email: lead.email,
+    phone: lead.website_service_sms_consent?.phone === normalizePhoneE164(lead.phone) ? null : lead.phone,
     consent: consent?.ad_personalization === "DENIED" ? "DENIED" : consent?.ad_user_data ?? "UNKNOWN", eventName: input.eventName,
     eventId: input.eventId, occurredAt: input.occurredAt, generatedAt: lead.created_at, value: input.value, currency: input.currency,
   });

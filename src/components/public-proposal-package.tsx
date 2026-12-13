@@ -39,10 +39,10 @@ export function PublicProposalPackage({
         }}
       >
         <div style={{ display: "flex", gap: 6, padding: 6, borderRadius: 999, background: "white", boxShadow: "0 8px 30px rgba(15,23,42,.14)", pointerEvents: "auto" }}>
-          <button type="button" onClick={() => setLanguage("ru")} aria-pressed={language === "ru"} style={{ borderRadius: 999, padding: "8px 14px", fontWeight: 700, background: language === "ru" ? "#1d4ed8" : "transparent", color: language === "ru" ? "white" : "#0f172a" }}>
+          <button type="button" onClick={() => setLanguage("ru")} aria-pressed={language === "ru"} style={{ borderRadius: 999, padding: "8px 14px", fontWeight: 700, background: language === "ru" ? "#002E32" : "transparent", color: language === "ru" ? "white" : "#0f172a" }}>
             Русский
           </button>
-          <button type="button" onClick={() => setLanguage("en")} aria-pressed={language === "en"} style={{ borderRadius: 999, padding: "8px 14px", fontWeight: 700, background: language === "en" ? "#1d4ed8" : "transparent", color: language === "en" ? "white" : "#0f172a" }}>
+          <button type="button" onClick={() => setLanguage("en")} aria-pressed={language === "en"} style={{ borderRadius: 999, padding: "8px 14px", fontWeight: 700, background: language === "en" ? "#002E32" : "transparent", color: language === "en" ? "white" : "#0f172a" }}>
             English
           </button>
         </div>

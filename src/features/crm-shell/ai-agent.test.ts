@@ -9,7 +9,9 @@ test("every screen of the new interface has the agent; a working section keeps i
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
   assert.match(shell, /<CrmAiAgent hidden=\{Boolean\(section\)\} \/>/);
   const agent = readFileSync("src/features/crm-shell/ai-agent.tsx", "utf8");
-  assert.match(agent, /src="\/legacy-crm#\/ai"/);
+  // Owner, 2026-12-08: one CRM — the mascot opens the agent at /crm/agent in the one working CRM of the visit.
+  assert.match(agent, /<Link\s+href=\{CRM_AGENT_PATH\}/);
+  assert.doesNotMatch(agent, /WorkingFrame|legacy-crm/);
   assert.match(agent, /\/landing\/rolan-mascot\.webp/);
 });
 

@@ -15,6 +15,9 @@
 const ON = 'html[data-rp-embed="1"]';
 // The agent panel of /crm: the working CRM shows only its agent (Owner, 2026-11-27).
 const AI = `${ON}[data-rp-embed-ai="1"]`;
+// The project card (Owner, 2026-12-08: «карточка в карточке — недопустимо»): one heading, one stage line, and
+// no second search or «+ Проект» of the working CRM above the card.
+const CARD = `${ON} .app-shell[data-view="orderDetails"]`;
 
 export const EMBED_FRAME_CSS = `
 ${ON} .app-shell, ${ON} .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr) !important; }
@@ -28,6 +31,8 @@ ${ON} .app-topbar button[onclick="openInboundMessagesInbox()"],
 ${ON} .app-topbar button[onclick*="state.view='notifications'"],
 ${ON} .app-topbar button[onclick="logout()"],
 ${ON} .app-topbar button[onclick="openRoleTesting()"] { display: none !important; }
+${CARD} .app-topbar .topbar-search,
+${CARD} .app-topbar button[onclick="openOrderModal()"] { display: none !important; }
 ${AI} body * { visibility: hidden !important; }
 ${AI} .ai-agent-panel, ${AI} .ai-agent-panel * { visibility: visible !important; }
 ${AI} .ai-agent-panel { width: 100% !important; inset: 0 !important; }
@@ -43,7 +48,112 @@ export const EMBED_FRAME_SCRIPT = `
         let hash = '';
         try { hash = String(window.location && window.location.hash || ''); } catch (error) { hash = ''; }
         if (embedded && /^#\\/ai\\/?$/.test(hash)) document.documentElement.setAttribute('data-rp-embed-ai', '1');
+        // One project, one address: a project opened here (from a client, the calendar, a lead…) moves the
+        // new interface to /crm/projects/<id>, and leaving the card returns it to the list of projects, so a
+        // card never opens inside another screen as a second card (Owner, 2026-12-08).
+        if (embedded && typeof window.addEventListener === 'function') {
+          let sent = '', sentAt = 0;
+          const go = (href) => {
+            // Leaving the card can be seen twice (its address and its screen): one move is enough.
+            if (href === sent && Date.now() - sentAt < 1500) return;
+            sent = href; sentAt = Date.now();
+            try { window.parent.postMessage({ type: 'rp-crm-navigate', href }, window.location.origin); } catch (error) { /* the frame is leaving */ }
+          };
+          // Back to the list only once the change made in the card is on the server: the list reads the server, so
+          // a project just archived would otherwise still be shown there (review of PR 709). Never waits forever.
+          const goSaved = (href) => {
+            let wait = null;
+            try {
+              if (typeof window.cloudHasPendingChanges === 'function' && window.cloudHasPendingChanges() && typeof window.cloudPersistConfirmed === 'function') wait = window.cloudPersistConfirmed();
+            } catch (error) { wait = null; }
+            if (!wait || typeof wait.then !== 'function') return go(href);
+            let done = false;
+            const once = () => { if (!done) { done = true; go(href); } };
+            wait.then(once, once);
+            setTimeout(once, 8000);
+          };
+          const onProjectPage = () => { try { return /^\\/crm\\/projects\\/[^/]+\\/?$/.test(String(window.parent.location.pathname || '')); } catch (error) { return false; } };
+          window.addEventListener('hashchange', () => {
+            // The agent has its own address in the one frame (/crm/agent → #/ai): alone on the page while there,
+            // closed again when the frame moves on, so a section never opens with the agent over it.
+            const root = document.documentElement;
+            if (/^#\\/ai\\/?$/.test(String(window.location.hash || ''))) root.setAttribute('data-rp-embed-ai', '1');
+            else if (typeof root.hasAttribute === 'function' && root.hasAttribute('data-rp-embed-ai')) {
+              root.removeAttribute('data-rp-embed-ai');
+              try { if (typeof state !== 'undefined' && state.aiSidebarOpen && typeof toggleAiSidebar === 'function') toggleAiSidebar(); } catch (error) { /* the CRM is still starting */ }
+            }
+            let path = '';
+            try { path = String(window.parent.location.pathname || ''); } catch (error) { return; }
+            const now = String(window.location.hash || '');
+            const order = now.match(/^#\\/order\\/([^/]+)(\\/edit)?\\/?$/);
+            if (order) {
+              if (order[2]) return;
+              let id = '';
+              try { id = decodeURIComponent(order[1]); } catch (error) { return; }
+              const href = '/crm/projects/' + encodeURIComponent(id);
+              if (path !== href) go(href);
+              return;
+            }
+            if (/^\\/crm\\/projects\\/[^/]+\\/?$/.test(path) && /^#?\\/?$/.test(now)) goSaved('/crm/projects');
+          });
+          // Some ways out of the card change no address (the plain edit's «Закрыть» clears it with
+          // replaceState and draws the list). The screen itself tells: the card was open and now is not.
+          if (typeof MutationObserver === 'function' && document.body) {
+            let wasCard = false;
+            new MutationObserver(() => {
+              // The agent itself moved on (its «open the tasks», «open the order»): show that screen, not an empty page.
+              const root = document.documentElement;
+              try {
+                if (root.hasAttribute('data-rp-embed-ai') && typeof state !== 'undefined' && state.aiSidebarOpen === false) root.removeAttribute('data-rp-embed-ai');
+              } catch (error) { /* the CRM is still starting */ }
+              const view = document.querySelector('.app-shell')?.getAttribute('data-view') || '';
+              if (view === 'orderDetails') { wasCard = true; return; }
+              if (!wasCard || !view) return;
+              wasCard = false;
+              if (onProjectPage()) goSaved('/crm/projects');
+            }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-view'] });
+          }
+        }
       })();
     </script>`;
 
 export const EMBED_FRAME_HTML = `<style id="rolanpro-embed-frame">${EMBED_FRAME_CSS}</style>${EMBED_FRAME_SCRIPT}`;
+
+/**
+ * Nothing of the working CRM is painted until its whole page — the new look included — has been read.
+ *
+ * Owner, 2026-12-10: «бывает подгружается старый … на всех периодически»; 2026-12-11: «новый дизайн наложил
+ * поверх старого … при открытии карты подгружается старый дизайн, а потом новый — убери срочно».
+ *
+ * The working CRM draws its last copy saved on this device the moment its own script runs, and that script is
+ * far above the end of the ~3 MB page where the new look (design-theme, pulse-theme, interface-layer) and the
+ * embed mode are added. So every load of the page showed the previous look until the end of the page arrived:
+ * inside the frame of /crm (a new release, «Назад», a slow connection) and opened directly — which is how a
+ * project card opens (/crm/projects/<id> → /legacy-crm?workspace=project).
+ *
+ * From the first line of <head>: the page is kept hidden (`data-rp-boot`) until DOMContentLoaded, on the ground
+ * colour of the new look, in both cases; inside /crm the embed mode and its rules are also set from the start,
+ * so the old menu is never there. A 10 s safety shows the page whatever happens.
+ */
+export const EMBED_FRAME_HEAD_HTML = `<style id="rolanpro-embed-frame-early">${EMBED_FRAME_CSS}
+html[data-rp-boot="1"] body { visibility: hidden !important; }
+html[data-rp-boot="1"]:not([data-rp-embed]) { background: #EDF3EF; }
+html[data-rp-boot="1"][data-rp-crm-theme="emerald"]:not([data-rp-embed]) { background: #0c362f; }
+</style>
+<script id="rolanpro-embed-frame-early-script">
+(() => {
+  const root = document.documentElement;
+  root.setAttribute('data-rp-boot', '1');
+  // Shown once the whole page, its new look included, has been read; never hidden for good if something fails.
+  const show = () => root.removeAttribute('data-rp-boot');
+  if (typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', show, { once: true });
+  setTimeout(show, 10000);
+  let embedded = false;
+  try { embedded = window.self !== window.top && /^\\/crm(\\/|$)/.test(window.parent.location.pathname); } catch (error) { embedded = false; }
+  if (!embedded) return;
+  root.setAttribute('data-rp-embed', '1');
+  let hash = '';
+  try { hash = String(window.location && window.location.hash || ''); } catch (error) { hash = ''; }
+  if (/^#\\/ai\\/?$/.test(hash)) root.setAttribute('data-rp-embed-ai', '1');
+})();
+</script>`;

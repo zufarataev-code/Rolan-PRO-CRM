@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { CheckIcon, LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { moneyShort } from "@/features/crm-shell/format";
 import { ProjectCard } from "@/features/crm-shell/project-card";
 import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
-import { runInWorkingCrm, saveWorkingFrame, WorkingFrame } from "@/features/crm-shell/working-frame";
+import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
 
 type Column = CrmProjectsBoard["columns"][number];
@@ -52,9 +52,6 @@ type WorkingWindow = Window & {
 /** What the working CRM answers after it has set a client's tags (private/legacy/production-stages.js). */
 type TagsSaved = { tagIds: string[]; tags: CrmProjectTag[]; tagList: CrmProjectTag[] };
 type TagsWindow = { projectTagsSet?: (id: string, ids: string[], newLabel?: string) => TagsSaved | null; getOrder?: (id: string) => unknown; cloudWorkspaceReady?: () => boolean };
-
-/** Deleting a project to the archive is the working CRM's own window, shown in a side panel. */
-type Panel = { kind: "archive"; card: CrmProjectCard };
 
 type TagsApi = {
   list: CrmProjectTag[];
@@ -262,10 +259,8 @@ export default function CrmProjectsPage() {
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
-  const [panel, setPanel] = useState<Panel | null>(null);
-  const [closing, setClosing] = useState(false);
   const [root, setRoot] = useState<HTMLElement | null>(null);
-  const frame = useRef<HTMLIFrameElement>(null);
+  const router = useRouter();
   // Tags just set here, shown at once; the next answer of the server carries the same.
   const [tagEdits, setTagEdits] = useState<Record<string, TagsSaved>>({});
   const [tagList, setTagList] = useState<CrmProjectTag[] | null>(null);
@@ -304,37 +299,23 @@ export default function CrmProjectsPage() {
     return true;
   };
 
-  // Deleting is the working CRM's own «Удалить проект в архив» (owner only, with a
-  // reason, restorable): it runs in the working CRM, shown in a panel.
-  const startPanel = () => {
-    const current = panel;
-    if (!current) return;
-    const { card } = current;
-    let tries = 0;
-    const attempt = () => {
-      let win: WorkingWindow | null = null;
-      try {
-        win = frame.current?.contentWindow as WorkingWindow | null;
-      } catch {
-        win = null;
-      }
-      try {
-        const open = win?.openArchiveProjectModal;
-        if (open && win?.getOrder?.(card.id)) return void open(card.id);
-      } catch {
-        /* the working CRM is still starting */
-      }
-      if ((tries += 1) < 40) window.setTimeout(attempt, 500);
-    };
-    attempt();
-  };
-  const closePanel = (open: boolean) => {
-    if (open || closing) return;
-    setClosing(true);
-    void saveWorkingFrame(frame.current).finally(() => {
-      setClosing(false);
-      setPanel(null);
-      void reload();
+  // Deleting is the working CRM's own «Удалить проект в архив» (owner only, with a reason, restorable). Owner,
+  // 2026-12-08: one CRM — its window opens over the project's own card in the one working CRM of the visit,
+  // not in a second copy of the CRM loaded into a side panel. Once archived, the card returns to this list.
+  const archive = (card: CrmProjectCard) => {
+    router.push(`/crm/projects/${encodeURIComponent(card.id)}`);
+    void runInWorkingCrm<WorkingWindow, void>(
+      (win) => {
+        let shown = "";
+        try { shown = decodeURIComponent(win.location.hash); } catch { return false; }
+        return shown === `#/order/${card.id}` && win.document.querySelector(".app-shell")?.getAttribute("data-view") === "orderDetails"
+          && typeof win.openArchiveProjectModal === "function" && Boolean(win.getOrder?.(card.id));
+      },
+      (win) => win.openArchiveProjectModal?.(card.id),
+      60000,
+    ).then((done) => {
+      // This screen has already given way to the project's card, so the person is told there.
+      if (done === null) window.alert("Рабочая CRM не успела открыться. Нажмите «Удалить в архив» ещё раз.");
     });
   };
 
@@ -397,7 +378,7 @@ export default function CrmProjectsPage() {
           </label>
 
           {view === "list" ? (
-            <ProjectList columns={columns} canArchive={canArchive} onArchive={(card) => setPanel({ kind: "archive", card })} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
+            <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}
 
           {/* Phone: stages as a row of chips, one stage on the screen at a time. */}
@@ -443,20 +424,6 @@ export default function CrmProjectsPage() {
           </div>
         </>
       ) : null}
-
-      <Sheet open={Boolean(panel)} onOpenChange={closePanel}>
-        <SheetContent side="right" container={root} className="w-full gap-0 p-0 sm:max-w-none lg:w-[min(1200px,calc(100vw-16rem))]">
-          <SheetHeader className="border-b py-3 pr-12">
-            <SheetTitle className="truncate">Удалить проект в архив: {panel?.card.number}</SheetTitle>
-            <SheetDescription>
-              {closing ? "Сохраняю изменения…" : "Проект не стирается — уходит в архив и восстанавливается одной кнопкой"}
-            </SheetDescription>
-          </SheetHeader>
-          <div className="min-h-0 flex-1">
-            {panel ? <WorkingFrame ref={frame} src="/legacy-crm#/section/orders" title="Удаление проекта в архив" onLoad={startPanel} /> : null}
-          </div>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }

@@ -89,7 +89,7 @@ test("the /crm list sets a client's tags in its own small window, without openin
   assert.match(page, /runInWorkingCrm<TagsWindow, TagsSaved \| null>\(/);
   assert.match(page, /win\.projectTagsSet\?\.\(card\.id, ids, newLabel\)/);
   assert.doesNotMatch(page, /openProjectTags/, "no window of the working CRM for tags");
-  assert.equal(page.match(/<WorkingFrame /g)?.length, 1, "the only panel left is «Удалить в архив»");
+  assert.doesNotMatch(page, /<WorkingFrame |<Sheet/, "no second copy of the working CRM in a panel (Owner, 2026-12-08)");
   const frame = readFileSync("src/features/crm-shell/working-frame.tsx", "utf8");
   assert.match(frame, /export async function runInWorkingCrm</);
   assert.match(frame, /if \(!\(await saveWorkingFrame\(sharedFrame\)\)\) return null;/, "the save is confirmed by the server");

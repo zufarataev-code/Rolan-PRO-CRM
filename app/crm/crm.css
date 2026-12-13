@@ -41,7 +41,7 @@
 
 .rp-crm {
   --radius: var(--lg-radius);
-  --background: #0c211d;
+  --background: var(--lg-ground);
   --foreground: var(--lg-text);
   --card: var(--lg-panel-color);
   --card-foreground: var(--foreground);
@@ -49,20 +49,20 @@
   --popover-foreground: var(--foreground);
   --primary: var(--lg-accent);
   --primary-foreground: var(--lg-action-text);
-  --secondary: #21483e;
+  --secondary: var(--lg-subtle);
   --secondary-foreground: var(--foreground);
-  --muted: #1c3d35;
+  --muted: var(--lg-subtle);
   --muted-foreground: var(--lg-muted);
-  --accent: #27564a;
-  --accent-foreground: #f1fff8;
+  --accent: var(--lg-hover);
+  --accent-foreground: var(--foreground);
   --destructive: var(--lg-danger);
   --border: var(--lg-line);
-  --input: #537a70;
+  --input: var(--lg-focus);
   --ring: var(--lg-accent);
   --success: var(--lg-success);
   --warning: var(--lg-warning);
   --info: var(--lg-info);
-  --sidebar: rgb(9 29 24 / .88);
+  --sidebar: var(--lg-chrome);
   --crm-gutter: clamp(.75rem, 2.2vw, 2rem);
   --crm-sidebar-width: 0px;
   --crm-header-height: calc(3.5rem + env(safe-area-inset-top));
@@ -71,12 +71,6 @@
   background: var(--lg-ground);
   isolation: isolate;
   overflow-wrap: anywhere;
-}
-
-.rp-crm:has(.crm-overview) {
-  --lg-canvas:
-    linear-gradient(180deg, rgb(7 25 21 / .68) 5%, rgb(7 25 21 / .57) 18%, rgb(7 25 21 / .08) 40%, rgb(7 25 21 / .08) 77%, rgb(7 25 21 / .23)),
-    url("/brand/crm-coastal-glass.webp") 54% center / cover no-repeat;
 }
 
 @layer base {
@@ -137,7 +131,7 @@
 }
 
 .rp-crm .rp-crm-dock [aria-current="page"] {
-  background-image: radial-gradient(ellipse at top, rgb(133 239 201 / .17), transparent 75%);
+  background-image: radial-gradient(ellipse at top, rgb(36 139 119 / .18), transparent 75%);
   text-decoration: underline;
   text-underline-offset: .22em;
 }
@@ -147,10 +141,10 @@
 }
 
 .rp-crm .rp-crm-nav-link[aria-current="page"] {
-  border-color: rgb(142 232 199 / .44);
-  background: linear-gradient(110deg, rgb(124 226 187 / .28), rgb(124 226 187 / .08));
+  border-color: rgb(32 133 117 / .32);
+  background: linear-gradient(110deg, rgb(36 139 119 / .17), rgb(36 139 119 / .08));
   box-shadow: inset 0 1px 0 rgb(239 255 244 / .1);
-  color: #e5fff2;
+  color: var(--lg-accent);
 }
 
 .rp-crm [data-slot="card"],
@@ -170,27 +164,20 @@
 }
 
 .rp-crm .rp-crm-surface,
-.rp-crm [data-slot="sheet-content"],
-.rp-crm [data-crm-ai-panel] {
+.rp-crm [data-slot="sheet-content"] {
   backdrop-filter: blur(16px) saturate(118%);
   -webkit-backdrop-filter: blur(16px) saturate(118%);
 }
 
-.rp-crm [data-slot="sheet-content"],
-.rp-crm [data-crm-ai-panel] {
+.rp-crm [data-slot="sheet-content"] {
   background-image: linear-gradient(145deg, rgb(165 245 212 / .11), transparent 65%);
   box-shadow: var(--lg-shadow);
-}
-
-.rp-crm [data-crm-ai-panel] {
-  background-color: var(--popover);
-  color: var(--popover-foreground);
 }
 
 .rp-crm [data-crm-ai-launcher] {
   bottom: calc(var(--crm-dock-height) + 1.25rem);
   border-color: rgb(145 233 200 / .65);
-  background-color: #dcece7;
+  background-color: var(--lg-input);
   box-shadow: 0 8px 24px rgb(0 15 10 / .45);
 }
 
@@ -199,13 +186,15 @@
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .26);
 }
 
+/* Red badges need light text in either palette, separate from semantic red text. */
 .rp-crm [data-slot="button"][data-variant="destructive"],
 .rp-crm [data-crm-unread-count] {
   --destructive: #a62e43;
+  color: #fff;
 }
 
 .rp-crm :is(input:not([type="checkbox"], [type="radio"], .bg-transparent), select, textarea) {
-  box-shadow: inset 0 1px 2px rgb(0 14 10 / .24);
+  box-shadow: inset 0 1px 2px rgb(25 75 81 / .08);
 }
 
 .rp-crm :is(input[type="checkbox"], input[type="radio"], input[type="range"]) {
@@ -248,6 +237,12 @@
 @media (max-width: 639px) {
   .rp-crm :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
     font-size: max(1em, 16px) !important;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .rp-crm :is(.rp-crm-nav-link, [data-crm-theme-toggle]) {
+    transition: background-color 180ms ease, box-shadow 180ms ease;
   }
 }
 
