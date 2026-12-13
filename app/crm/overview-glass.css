@@ -293,3 +293,17 @@
     to { opacity: 1; transform: translateY(0); }
   }
 }
+
+/* On the overview, the signed-in canvas already is the panorama.
+ * Do not paint a second, different ocean crop as a banner over it. */
+.crm-overview > .rp-coastal-page-header {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+.crm-overview > .rp-coastal-page-header::before { content: none; }
+.crm-overview > .rp-coastal-page-header .rp-coastal-page-header-copy {
+  flex-grow: 0;
+  border-radius: 2px;
+  background: rgb(5 40 36 / .79);
+}

@@ -80,13 +80,13 @@ test("bfcache and a browser with blocked storage retain a working switch", () =>
 
 test("React and legacy use the same pre-paint runner and preserve the explicit legacy escape hatch", () => {
   assert.match(readFileSync("app/layout.tsx", "utf8"), /<head>[^]*?<script id="rolanpro-crm-theme"[^>]+CRM_THEME_SCRIPT[^]*?<\/head>/);
-  assert.match(readFileSync("app/legacy-crm/route.ts", "utf8"), /const headUi = `\$\{singleEntry\}\$\{CRM_THEME_HTML\}/);
+  assert.match(readFileSync("app/legacy-crm/route.ts", "utf8"), /const headUi = `\$\{singleEntry\}\$\{EMBED_FRAME_HEAD_HTML\}\$\{CRM_THEME_HTML\}/);
   assert.match(LIVING_GLASS_CSS, /html:not\(\[data-rp-classic-entry\]\):is\(\[data-rp-embed="1"\], :not\(\[data-rp-style="classic"\]\)\)/);
 });
 
 test("both palettes use the same coastal asset, cover signed-in roles, and leave print and public documents separate", () => {
   const styles = readFileSync("styles/living-glass.css", "utf8");
-  assert.equal((styles.match(/crm-coastal-glass\.webp/g) ?? []).length, 2);
+  assert.equal((styles.match(/crm-panoramic-reference\.webp/g) ?? []).length, 2);
   assert.match(styles, /html\[data-rp-crm-theme="emerald"\] :is\(\.rp-crm, \.rp-field, \.rp-glass-route\)/);
   assert.match(styles, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(LIVING_GLASS_CSS, /\.role-owner, \.role-manager, \.role-measurer, \.role-installer/);

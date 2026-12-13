@@ -47,7 +47,7 @@ test('the warehouse receives several equal rolls at once', () => {
   assert.match(confirm, /rollCode = await reserveRollCode\(dateReceived\);/);
 });
 
-test('one measurement window: no separate quick window; each person picks the extra fields', () => {
+test('one measurement window: no separate quick window; the measurer picks the extra fields', () => {
   assert.doesNotMatch(stages, /function quickMeasureHtml\(|function measureEntryMode\(/);
   assert.doesNotMatch(fn(html, 'openManagerMeasureModal'), /quickRefresh|measureChooserHtml/);
   const bar = fn(stages, 'measureFieldsBarHtml');
@@ -55,7 +55,7 @@ test('one measurement window: no separate quick window; each person picks the ex
   for (const label of ['Направление плёнки', 'Стекло и доступ', 'Примечания и фото', 'Smart: зона и подключение']) assert.ok(fn(stages, 'measureFieldGroups').includes(label), label);
   assert.match(fn(stages, 'measureFieldPrefs'), /currentUser\(\)\?\.role === 'measurer' \? measureFieldGroups\(\)\.map/);
   assert.match(html, /\.mm-hide-tech \.manager-window-technical/);
-  assert.match(html, /manager-measure-modal \$\{typeof measureHiddenClasses === 'function' \? measureHiddenClasses\(\) : ''\}/);
+  assert.match(html, /manager-measure-modal \$\{clientSizes \? 'mm-client-sizes' : ''\} \$\{typeof measureHiddenClasses === 'function' \? measureHiddenClasses\(\) : ''\}/);
 });
 
 test('import mode: old projects go to any stage without checks or client messages', () => {

@@ -43,7 +43,7 @@ test("every look rule switches off with «Прежний стиль»; meaning c
 test("the switch lives in the menu, keeps the choice on the device and is not duplicated", () => {
   const code = INTERFACE_LAYER_SCRIPT.replace(/<\/?script>/g, "");
   const attrs: Record<string, string> = {};
-  const store: Record<string, string> = {};
+  const store: Record<string, string> = { rp_style: "classic" };
   const buttons: any[] = [];
   const links: any[] = [];
   const host = {
@@ -65,7 +65,7 @@ test("the switch lives in the menu, keeps the choice on the device and is not du
     currentUser: () => ({ role: "owner" }),
   });
   vm.runInContext(code, context);
-  assert.equal(attrs["data-rp-style"], undefined, "the new look is on by default");
+  assert.equal(attrs["data-rp-style"], undefined, "an earlier classic setting does not hide the released theme");
   assert.equal(buttons.length, 1);
   assert.equal(buttons[0].textContent, "Прежний стиль");
   assert.equal(links.length, 1);
@@ -73,11 +73,11 @@ test("the switch lives in the menu, keeps the choice on the device and is not du
   assert.equal(links[0].textContent, "Новый интерфейс");
   (context as any).window.rolanproToggleStyle();
   assert.equal(attrs["data-rp-style"], "classic");
-  assert.equal(store.rp_style, "classic");
+  assert.equal(store.rp_style_panorama_v1, "classic");
   assert.equal(buttons[0].textContent, "Новый стиль");
   assert.equal(buttons.length, 1);
   (context as any).window.rolanproToggleStyle();
   assert.equal(attrs["data-rp-style"], undefined);
-  assert.equal(store.rp_style, undefined);
+  assert.equal(store.rp_style_panorama_v1, undefined);
   assert.equal(links.length, 1, "the entry is not duplicated");
 });

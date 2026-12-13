@@ -1,15 +1,31 @@
-"use client";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { NextRequest } from "next/server";
+
+import { directCrmWorkspaceEnabled, workingUiAddress } from "@/features/legacy-crm/working-ui-address";
+import { ROLE_CODES } from "@/lib/auth/constants";
+import { PREVIEW_COOKIE } from "@/lib/auth/preview-edge";
+import { getRequestSession } from "@/lib/auth/server";
 
 /**
- * The project card. Owner, 2026-12-08: «карточка в карточке — недопустимо» and «в карточке клиента нажимаю
- * „КП“ — открывается другая карточка клиента, где снова выбор КП». This address used to draw its own copy of
- * the project (rings, stage line, «следующий шаг») and opened the real working card on top of it in a side
- * panel, with a second stage line, a second search and a second «+ Проект».
- *
- * Now there is ONE card: the frame itself (shell.tsx) shows the working project card for /crm/projects/<id>
- * in the one working CRM that is already running for the visit, so it opens at once, and every stage —
- * consultation, measurement, «КП» — opens its window right in that card. This page draws nothing of its own.
+ * Open the existing working project card as a document on the current origin,
+ * not as a duplicate inside a second shell. The preview and rollback paths
+ * continue to render the existing CRM layout.
  */
-export default function CrmProjectPageView() {
-  return null;
+export default async function CrmProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
+  if (!directCrmWorkspaceEnabled()) return null;
+  const { projectId } = await params;
+  const address = workingUiAddress(`/crm/projects/${projectId}`);
+  if (!address) return null;
+
+  const cookieList = await cookies();
+  if (cookieList.has(PREVIEW_COOKIE)) return null;
+  const headerList = await headers();
+  const request = new NextRequest(`https://${headerList.get("host") ?? "localhost"}/crm`, {
+    headers: { cookie: cookieList.toString() },
+  });
+  const session = await getRequestSession(request);
+  if (!session || session.user.must_change_password ||
+      !session.roles.some(role => role === ROLE_CODES.OWNER || role === ROLE_CODES.MANAGER)) return null;
+  redirect(address);
 }

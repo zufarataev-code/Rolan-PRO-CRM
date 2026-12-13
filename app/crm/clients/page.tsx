@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { MailIcon, MapPinIcon, MessageCircleIcon, PhoneIcon, SearchIcon } from "lucide-react";
+import { MailIcon, MapPinIcon, PhoneIcon, SearchIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { money, plural } from "@/features/crm-shell/format";
@@ -10,6 +10,8 @@ import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { cn } from "@/lib/utils";
+
+import styles from "./client-card.module.css";
 
 type Segment = "all" | "b2c" | "b2b" | "regular";
 
@@ -25,11 +27,11 @@ function whatsappHref(phone: string) {
 function ClientCard({ client }: { client: CrmClientRow }) {
   const wa = whatsappHref(client.phone);
   return (
-    <article className="bg-card min-w-0 rounded-lg border p-3 shadow-xs">
-      <div className="flex items-start justify-between gap-2">
+    <article className={styles.card}>
+      <div className={styles.banner}>
         <div className="min-w-0">
-          <b className="block truncate text-sm">{client.name}</b>
-          {client.representative ? <div className="text-muted-foreground truncate text-xs">{client.representative}</div> : null}
+          <b className={styles.name}>{client.name}</b>
+          {client.representative ? <div className={styles.representative}>{client.representative}</div> : null}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1">
           <Pill tone={client.b2b ? "info" : "muted"}>{client.b2b ? client.companyType || "B2B" : "B2C"}</Pill>
@@ -37,7 +39,7 @@ function ClientCard({ client }: { client: CrmClientRow }) {
         </div>
       </div>
 
-      <div className="mt-2 grid gap-1 text-xs">
+      <div className={styles.contacts}>
         {client.phone ? (
           <div className="flex min-w-0 items-center gap-2">
             <PhoneIcon className="text-muted-foreground size-3.5 shrink-0" />
@@ -46,7 +48,7 @@ function ClientCard({ client }: { client: CrmClientRow }) {
             </a>
             {wa ? (
               <a href={wa} target="_blank" rel="noreferrer" className="text-success ml-auto flex shrink-0 items-center gap-1 font-semibold">
-                <MessageCircleIcon className="size-3.5" />
+                <span aria-hidden="true" className={styles.whatsappIcon} />
                 WhatsApp
               </a>
             ) : null}
@@ -69,7 +71,7 @@ function ClientCard({ client }: { client: CrmClientRow }) {
         ) : null}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <div className={styles.metrics}>
         <Pill>
           {client.projects} {plural(client.projects, "проект", "проекта", "проектов")}
         </Pill>
@@ -79,18 +81,19 @@ function ClientCard({ client }: { client: CrmClientRow }) {
       </div>
 
       {client.source || client.referredBy ? (
-        <div className="text-muted-foreground mt-2 truncate text-xs">
+        <div className={styles.source}>
+          {client.source.toLowerCase().includes("facebook") ? <span aria-hidden="true" className={styles.facebookIcon} /> : null}
           {client.source}
           {client.referredBy ? `${client.source ? " · " : ""}от ${client.referredBy}` : ""}
         </div>
       ) : null}
 
       {client.recent.length ? (
-        <div className="mt-2 grid gap-1 border-t pt-2">
+        <div className={styles.projects}>
           {client.recent.map((project) => (
-            <Link key={project.id} href={`/crm/projects/${encodeURIComponent(project.id)}`} className="hover:text-primary flex min-w-0 items-center justify-between gap-2 text-xs">
-              <span className="truncate font-medium">{project.number || "Проект"}</span>
-              <span className="text-muted-foreground shrink-0">{project.status}</span>
+            <Link key={project.id} href={`/crm/projects/${encodeURIComponent(project.id)}`} className={styles.project}>
+              <span className={styles.projectName}>{project.number || "Проект"}</span>
+              <span className={styles.projectStatus}>{project.status}</span>
             </Link>
           ))}
         </div>

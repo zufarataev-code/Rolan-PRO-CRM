@@ -49,7 +49,7 @@ export const MCP_TOOLS: McpTool[] = [
     action: "find_crm_projects",
     write: false,
     description:
-      "Search RolanPRO CRM projects (orders) by number (R-…), client name, phone, email or address. Returns status, client, address, approved total, paid, last event. Newest first.",
+      "Search RolanPRO CRM projects (orders) by number (R-…), client name, phone, email or address. Returns status, client, address, booked visit times (consultation, measurement, installation), client SMS consent, approved total, paid, last event. Newest first.",
     inputSchema: {
       type: "object",
       properties: {

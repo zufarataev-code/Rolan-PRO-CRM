@@ -684,3 +684,17 @@ test('round 7 server: the removal of an approved service is confirmed with the e
   foreign.orders[0].serviceScopeApprovals.push(request(foreign.orders[0],'offering:film','[]'));
   assert.match(String(prepareServiceScopeApprovals(next,foreign,false,['x'],'x')),/ответственный менеджер/);
 });
+
+test('the field worker merge and stage settling do not record the same installation twice', () => {
+  const payload = plan();
+  const o = payload.orders[0];
+  o.status = 'installation_done';
+  o.productionStages.forEach((stage: Row) => { stage.status = 'done'; });
+  const at = '2026-10-12T19:00:00Z';
+  o.serviceProgress = {'offering:film': {status: 'done', doneAt: at}};
+  o.timeline = [{at, key: 'installation_done', by: 'i1', source: 'services'}];
+  settleProductionProject({status: 'installation_in_progress'}, o, payload, 'i1-id', {canAlreadySettle: true});
+  assert.equal(o.servicesClosedNotice, 'pending');
+  assert.equal(o.timeline.length, 1);
+  assert.equal(o.timeline[0].by, 'i1');
+});

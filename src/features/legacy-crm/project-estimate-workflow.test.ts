@@ -5,7 +5,8 @@ import test from "node:test";
 const source = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
 test("measurement completion routes the manager into project calculation", () => {
-  assert.match(source, /'✓ Замер готов — рассчитать'/);
+  // Owner, 2026-12-10: the manager types the client's sizes; the measurement module is the measurer's.
+  assert.match(source, /'✓ Размеры от клиента внесены — рассчитать'/);
   assert.match(
     source,
     /function completeManagerMeasurement\(oid\)[\s\S]*changeStatus\(oid, 'measurement_done'\)/,

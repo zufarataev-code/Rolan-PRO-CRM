@@ -100,8 +100,8 @@ export default async function ControlCenterPage() {
     <main className="cc rp-glass-route">
       <AutoRefresh />
       <div className="cc-wrap">
-        <header className="cc-top">
-          <div>
+        <header className="cc-top rp-coastal-page-header">
+          <div className="rp-coastal-page-header-copy">
             <h1>Центр управления RolanPRO</h1>
             <div className="cc-sub">
               Проверено {checkedAt.toLocaleTimeString("ru-RU", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit" })} (Лос-Анджелес) · обновляется каждую минуту

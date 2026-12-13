@@ -1568,6 +1568,20 @@
   .rp-cashier-card.taken, .rp-cashier-card:disabled { opacity:.55;cursor:default; }
   .rp-cashier-direction { min-height:110px;background:linear-gradient(135deg,var(--svc-bg),#fff); }
   .rp-cashier-icon { font-size:1.5rem;line-height:1; }
+  /* Direction photos (Owner, 2026-12-12: realistic icons instead of emoji). */
+  .rp-dir-photo { display:inline-block;flex:none;width:var(--dir-photo-size,40px);height:var(--dir-photo-size,40px);object-fit:cover;object-position:center;border:1.5px solid #cbd5e1;border-radius:5px;background:#e2e8f0;box-shadow:0 1px 3px rgba(15,23,42,.14);vertical-align:middle; }
+  .rp-dir-photo.inline { border-width:1px;border-radius:50%;margin-right:.3em;vertical-align:-.32em;box-shadow:none; }
+  .rp-dir-cover { display:block;align-self:stretch;height:96px;margin:-.85rem -.9rem .35rem;overflow:hidden;border-radius:2px 2px 0 0;border-bottom:3px solid #cbd5e1;background:#e2e8f0; }
+  .rp-dir-cover img { display:block;width:100%;height:100%;object-fit:cover;transition:transform .25s ease; }
+  .rp-cashier-card:hover .rp-dir-cover img { transform:scale(1.04); }
+  .rp-cashier-direction:has(.rp-dir-cover) { background:#fff; }
+  .rp-dir-photo.service-direction-photo { width:84px;height:84px;border-radius:6px; }
+  .rp-dir-photo.service-directory-photo { width:48px;height:48px; }
+  .rp-dir-photo.measure-scope-photo { width:46px;height:46px; }
+  @media (max-width: 640px) {
+    .rp-dir-photo.service-direction-photo { width:60px;height:60px; }
+    .rp-dir-photo.measure-scope-photo { width:38px;height:38px; }
+  }
   .rp-cashier-title { font-weight:800;font-size:.95rem;line-height:1.2; }
   .rp-cashier-meta { font-size:.74rem;color:#64748b;line-height:1.3; }
   .rp-cashier-kind { font-size:.62rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--svc-color); }
@@ -1601,6 +1615,7 @@
   @media (max-width: 640px) {
     .rp-cashier-grid, .rp-cashier-grid.compact { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .rp-cashier-card { min-height:72px;padding:.7rem .75rem; }
+    .rp-dir-cover { height:74px;margin:-.7rem -.75rem .3rem; }
     .rp-cashier-body { max-height:min(66vh,560px);padding:.3rem .9rem .8rem; }
     .rp-cashier-head, .rp-cashier-crumbs, .rp-cashier-foot { padding-left:.9rem;padding-right:.9rem; }
     /* Phone: the steps are one swipeable row, not a stack of full-width buttons (Owner, 2026-10-24). */
@@ -3429,6 +3444,10 @@
     font-size: 1.15rem;
     font-weight: 950;
   }
+  .mm-client-sizes-intro { margin-top: 8px; padding: 10px 12px; border: 1px solid #fde68a; background: #fffbeb; color: #78350f; border-radius: 8px; font-size: 13px; line-height: 1.45; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .mm-client-sizes-intro b { color: #451a03; }
+  .mm-client-sizes-intro button { min-height: 40px; }
+  .mm-size-source { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-weight: 700; }
   .manager-measure-progress {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -8289,7 +8308,7 @@ const I18N = {
     telegramToken: 'Telegram Bot Token',
     telegramChatId: 'Telegram Chat ID',
     telegramConfigure: 'Настройка Telegram',
-    telegramHint: 'Создайте бота через @BotFather, вставьте токен. Каждый сотрудник отправляет боту /start и его chat_id заполняется автоматически.',
+    telegramHint: 'Создайте бота в Telegram через @BotFather и вставьте его токен сюда один раз. Каждый сотрудник открывает бота, нажимает «Start» и «Отправить мой номер» — его Chat ID заполняется сам.',
     testNotification: 'Тест уведомления',
     notifyClient: 'Уведомить клиента',
     notifyInstaller: 'Уведомить специалистов по установке',
@@ -8719,7 +8738,7 @@ const I18N = {
     telegramToken: 'Telegram Bot Token',
     telegramChatId: 'Telegram Chat ID',
     telegramConfigure: 'Telegram configuration',
-    telegramHint: 'Create a bot via @BotFather, paste the token. Each team member sends /start to the bot and their chat_id will auto-fill.',
+    telegramHint: 'Create a bot in Telegram via @BotFather and paste its token here once. Each team member opens the bot, taps Start and «Send my number» — the Chat ID fills in by itself.',
     testNotification: 'Test notification',
     notifyClient: 'Notify client',
     notifyInstaller: 'Notify installers',
@@ -9044,7 +9063,7 @@ function brandDocumentLogoHtml(className = '') {
 const CORE_LOGIN_ACCESS = {
   'u_o1': { name: 'Зуфар', role: 'owner' },
   'u_m1': { name: 'Данилла', role: 'manager' },
-  'u_z1': { name: 'Алан', role: 'measurer' },
+  'u_z1': { name: 'Замерщик', role: 'measurer' },
   'u_i1': { name: 'Ринат', role: 'installer' },
   'u_i2': { name: 'Нурик', role: 'installer' },
 };
@@ -10698,7 +10717,10 @@ function migrateSchema() {
   }
   // ---- REAL TEAM AUTO-RENAME (one-shot, idempotent) ----
   // Renames demo users to real team names. Only fires if user still has demo name.
-  if (!db._realTeamApplied) {
+  // Offline/local file only (Owner, 2026-12-11: the former surveyor's name kept coming back). In the cloud CRM
+  // names come from the server directory, and a field employee's workspace carries no one-shot flags, so this
+  // block and the next ran on every load of a measurer's or installer's cabinet and renamed the cards there.
+  if (!db._realTeamApplied && !ROLANPRO_CLOUD) {
     const renames = {
       'u_m1': { name: 'Данилла', role: 'manager', title: 'Руководитель отдела продаж' },
       'u_z1': { name: 'Зуфар',   role: 'measurer' },
@@ -10732,7 +10754,7 @@ function migrateSchema() {
   });
   // Legacy employee PINs are no longer authentication credentials.
   (db.users || []).forEach(user => { if (user && 'pin' in user) delete user.pin; });
-  if (!db._teamCompensationModel20260916) {
+  if (!db._teamCompensationModel20260916 && !ROLANPRO_CLOUD) {
     (db.users || []).forEach(user => {
       user.payConfig = user.payConfig || {};
       if (user.role === 'manager') {
@@ -10746,9 +10768,20 @@ function migrateSchema() {
         user.payConfig.monthlySalary = 3000;
       }
       if (user.id === 'u_o1' && user.name === 'Rolan (Owner)') user.name = 'Зуфар';
-      if (user.id === 'u_z1' && user.name === 'Зуфар') user.name = 'Алан';
     });
     db._teamCompensationModel20260916 = true;
+  }
+  // History notes written from a field cabinet while it still carried the former surveyor's name: show the
+  // name of the card that actually did the step (Owner, 2026-12-11).
+  {
+    const former = '\u0410\u043b\u0430\u043d';
+    const formerName = new RegExp('(^|[^А-Яа-яЁё])' + former + '(?![а-яё])', 'g');
+    [db.orders, db.archivedOrders].forEach(list => (list || []).forEach(o => (o && o.timeline || []).forEach(t => {
+      if (!t || typeof t.note !== 'string' || t.note.indexOf(former) < 0) return;
+      const who = (db.users || []).find(u => u && u.id === t.by);
+      const name = who && who.name && who.name !== former ? who.name : 'Замерщик';
+      t.note = t.note.replace(formerName, (match, before) => before + name);
+    })));
   }
 
   // ---- ORDER fields migration ----
@@ -12123,6 +12156,24 @@ function rpIcon(tone, size = 16, extra = '') {
   return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${t.icon}</svg>`;
 }
 function rpDirIcon(key, size = 16) { return rpIcon(rpDir(key), size); }
+// Real photo of a direction (Owner, 2026-12-12: «иконки в СРМ сделай реалистичным»):
+// tiles and headings show the film on real glass instead of an emoji or a drawn
+// pictogram. Menu glyphs and small badges stay icons — a photo that small is a grey spot.
+function rpDirPhotoSrc(key) {
+  const k = rpDirectionKey(key);
+  return (k && RP_ENTITY.directions[k] && RP_ENTITY.directions[k].photo) || '';
+}
+function rpDirPhoto(key, size = 40, cls = '', fallback = '') {
+  const src = rpDirPhotoSrc(key);
+  if (!src) return fallback || rpDirIcon(key, Math.round(size * .6));
+  return `<img class="rp-dir-photo ${cls}" src="${src}" alt="" aria-hidden="true" loading="lazy" decoding="async" width="${size}" height="${size}" style="--dir-photo-size:${size}px;border-color:${rpDir(key).color}">`;
+}
+// Wide photo band across the top of a direction card (касса услуг).
+function rpDirCover(key, fallback = '') {
+  const src = rpDirPhotoSrc(key);
+  if (!src) return fallback;
+  return `<span class="rp-dir-cover" style="border-bottom-color:${rpDir(key).color}"><img src="${src}" alt="" aria-hidden="true" loading="lazy" decoding="async" width="640" height="400"></span>`;
+}
 // Badge: tinted pill with the direction icon and text in its deep colour.
 function rpDirBadge(key, label, size = 12) {
   const t = rpDir(key);
@@ -13415,7 +13466,7 @@ function measureStudioScopeButtons(scopeKey, order = null) {
   return `<div class="measure-scope-grid">
     ${scopes.map(s => `
       <button type="button" class="measure-scope-btn ${scopeKey === s.key ? 'active' : ''}" data-measure-scope="${s.key}" style="--scope-color:${s.accent}" onclick="measureStudioSetScope('${s.key}')">
-        <span class="measure-scope-icon">${s.icon}</span>
+        ${rpDirPhotoSrc(s.key) ? rpDirPhoto(s.key, 46, 'measure-scope-photo') : `<span class="measure-scope-icon">${s.icon}</span>`}
         <span>
           <span class="measure-scope-name">${academyEsc(s.short)}</span>
           <span class="measure-scope-desc">${academyEsc(measureScopeCardDesc(s.key))}</span>
@@ -13428,7 +13479,7 @@ function measureStudioStandardsHtml(scopeKey) {
   const scope = measureScopeInfo(scopeKey);
   return `
     <div id="ms-standards-wrap" class="measure-panel" style="--scope-color:${scope.accent};border-color:${scope.accent}33">
-      <h4>${scope.icon} Что проверить</h4>
+      <h4>${rpDirPhoto(scope.key, 22, 'inline', scope.icon)} Что проверить</h4>
       <div class="measure-helper-card mb-3" style="background:color-mix(in srgb, ${scope.accent} 10%, white);border-color:${scope.accent}33;color:#0f172a">
         <div class="helper-title" style="color:${scope.accent}">${academyEsc(scope.short)} · зачем эти поля</div>
         <div class="helper-text">${academyEsc(scope.brief)} Эти данные уходят в КП, техлист, наряд специалиста по установке и список материалов.</div>
@@ -13697,7 +13748,7 @@ function measureStudioScopeSpecificHtml(scopeKey, win = {}) {
   }
   return `
     <div id="ms-scope-specific-wrap" class="measure-panel" style="--scope-color:${scope.accent};border-color:${scope.accent}33">
-      <h4>${scope.icon} Специфика пленки</h4>
+      <h4>${rpDirPhoto(scope.key, 22, 'inline', scope.icon)} Специфика пленки</h4>
       ${body}
     </div>`;
 }
@@ -15111,7 +15162,7 @@ function renderTechnicalSheetHtml(order, printMode = false) {
                   <h3 class="font-black">${idx + 1}. ${academyEsc(room.name)} · ${academyEsc(win.name || 'Окно')}</h3>
                   <div class="text-sm text-gray-600">${academyEsc(winTypeInfo(win.winType).label)} · ${measurePanelSummary(win)} · ${measureMmToInput(win.width)} × ${measureMmToInput(win.height)} ${db.settings.inputUnits === 'inches' ? 'in' : 'мм'} · qty ${win.qty || 1} · ${windowAreaSqft(win).toFixed(2)} sqft</div>
                 </div>
-                <span class="tag" style="background:${scope.accent}18;color:${scope.accent}">${scope.icon} ${academyEsc(scope.short)} · ${academyEsc(measureCompassLabel(win.orientation))}</span>
+                <span class="tag" style="background:${scope.accent}18;color:${scope.accent}">${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)} · ${academyEsc(measureCompassLabel(win.orientation))}</span>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1 text-sm mt-2">
                 <div><b>Стекло:</b> ${win.glassType ? academyEsc(`${measureGlassCardInfo(win.glassType).title} · ${measureGlassCardInfo(win.glassType).sub}`) : '—'}</div>
@@ -16316,15 +16367,8 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
   const emailBody = String(opts.emailBody || body || '').trim();
   o.timeline = o.timeline || [];
   const shouldNotifyManager = cfg.channels?.inapp !== false && o.managerId;
-
-  if (shouldNotifyManager) {
-    pushInAppNotification(
-      o.managerId,
-      'Автосвязь с клиентом',
-      `${c.name || 'Клиент'} · ${o.number}: ${subject}`,
-      `#/order/${o.id}`
-    );
-  }
+  // Owner, 2026-12-09: a visit notice that reached nobody must say so, not «Автосвязь» as if it went.
+  let reachedClient = false;
 
   if (communicationChannelEnabled('sms')) {
     const smsCfg = db.settings.sms || {};
@@ -16337,6 +16381,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
         const status = smsCfg.method === 'twilio' ? (providerResult?.status || 'queued') : 'sent';
         const dispatch = recordCommunicationDispatch(o, 'sms', status, smsBody, status === 'queued' ? `Twilio принял SMS; ждём статус доставки → ${c.phone}` : `SMS → ${c.phone}`, providerResult ? {twilioSid:providerResult.sid} : {});
         if (providerResult?.sid) dispatch.id = `msg_${providerResult.sid}`;
+        reachedClient = true;
         notes.push(status === 'queued' ? `SMS в очереди Twilio → ${c.phone}` : `SMS → ${c.phone}`);
       } catch (e) {
         const err = e.message || String(e);
@@ -16367,6 +16412,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
             }),
           });
           recordCommunicationDispatch(o, 'email', 'sent', emailBody, `Gmail принял письмо → ${c.email}`, { subject });
+          reachedClient = true;
           notes.push(`Email → ${c.email}`);
         } catch (e) {
           const err = e.message || String(e);
@@ -16386,6 +16432,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
               ...emailVars(o),
             });
             recordCommunicationDispatch(o, 'email', 'sent', emailBody, `Email → ${c.email}`, { subject });
+            reachedClient = true;
             notes.push(`Email → ${c.email}`);
           } catch (e) {
             const err = e.text || e.message || String(e);
@@ -16406,6 +16453,15 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
       recordCommunicationDispatch(o, 'email', status, emailBody, reason, status === 'manual_required' ? { subject, url: emailLink(c.email, subject, emailBody) } : { subject });
       notes.push(reason);
     }
+  }
+
+  {
+    const notice = reachedClient || opts.manual === true
+      ? { title: 'Автосвязь с клиентом', body: `${c.name || 'Клиент'} · ${o.number}: ${subject}` }
+      : { title: 'Клиенту ничего не ушло', body: `${c.name || 'Клиент'} · ${o.number}: ${subject}. ${notes.join('; ') || 'нет канала'}. Отметьте «Согласие на SMS» в карточке клиента или напишите ему сами.` };
+    const silent = !reachedClient && opts.manual !== true;
+    const recipients = new Set([shouldNotifyManager ? o.managerId : null, silent ? state.currentUserId : null].filter(Boolean));
+    recipients.forEach(userId => pushInAppNotification(userId, notice.title, notice.body, `#/order/${o.id}`));
   }
 
   if (communicationChannelEnabled('whatsapp') && opts.manual === true) {
@@ -16441,8 +16497,8 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
 
   if (communicationChannelEnabled('telegram') && (opts.manual || opts.teamTelegram)) {
     const recipients = orderCommunicationTeamIds(o).map(getUser).filter(u => u?.telegramChatId);
-    if (!db.settings.telegramBotToken) {
-      recordCommunicationDispatch(o, 'telegram', 'skipped', body, 'Telegram Bot Token не указан');
+    if (!telegramConnected()) {
+      recordCommunicationDispatch(o, 'telegram', 'skipped', body, 'Telegram-бот не подключён');
       notes.push('Telegram не настроен');
     } else if (!recipients.length) {
       recordCommunicationDispatch(o, 'telegram', 'skipped', body, 'нет Chat ID у команды заказа');
@@ -17734,6 +17790,27 @@ function readClientCorrespondenceFields(prefix) {
     legalAddress: accountType === 'b2b' ? read('legal-address') : '',
     mailingAddress: read('mailing-address'),
   };
+}
+// Owner, 2026-12-09 (Gary, R-261209-453): a person who left a phone in Messenger or a
+// Meta form already got our SMS «we'll text your visit details from this number», so the
+// project made from that lead texts the visit too. Same rule as the server's first touch:
+// a website form keeps the box the person ticked («SMS consent: yes/no» in the notes).
+function leadSmsConsent(l = {}) {
+  // Never promote a website request’s service-only consent to the general client SMS flag.
+  if (l.signedWebsiteRequest) return false;
+  const notes = String(l.notes || l.message || '');
+  if (/SMS consent:\s*no\b/i.test(notes)) return false;
+  if (/SMS consent:\s*yes\b/i.test(notes)) return true;
+  return ['facebook_messenger', 'meta_lead_ads'].includes(l.source);
+}
+// Owner, 2026-12-09: «он же написал адрес» — the address the person gave the Messenger bot
+// (or the consultation it booked) becomes the project address, so the project is not left blank.
+function leadSiteAddress(l = {}) {
+  const direct = String(l.address || l.consultation?.location_address || '').trim();
+  if (direct) return direct;
+  const lines = String(l.notes || '').match(/^\s*Address:\s*(.+)$/gim) || [];
+  const last = lines.length ? lines[lines.length - 1].replace(/^\s*Address:\s*/i, '').trim() : '';
+  return last && last !== '—' ? last : '';
 }
 /** Identity fields from a website/backend lead (snake_case or camelCase). */
 function clientIdentityFromLead(l = {}) {
@@ -20159,22 +20236,41 @@ setInterval(checkNotifySound, 3000);
 // for it (a claimed project close) does not hold the ones after it.
 const TELEGRAM_TIMEOUT_MS = 15000;
 async function sendTelegram(chatId, text) {
-  const token = db.settings.telegramBotToken;
-  if (!token || !chatId) return { ok: false, error: 'Telegram not configured' };
+  // Owner, 2026-12-10: the bot's token lives on the server only (Настройки → Telegram); the server sends
+  // the message and only to a chat linked to an employee card.
+  if (!chatId) return { ok: false, error: 'Telegram not configured' };
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS) : null;
   try {
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const r = await fetch('/api/v1/telegram/send', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' }),
+      body: JSON.stringify({ chat_id: String(chatId), text }),
       ...(controller ? { signal: controller.signal } : {}),
     });
-    const j = await r.json();
-    return j;
+    const j = await r.json().catch(() => null);
+    if (!r.ok) return { ok: false, error: j?.errors?.[0]?.message || 'Telegram: HTTP ' + r.status };
+    return j?.data || { ok: false, error: 'Telegram: пустой ответ' };
   } catch (e) { return { ok: false, error: String(e) }; }
   finally { if (timer) clearTimeout(timer); }
 }
+// Is the team's bot connected (server status; the token itself never reaches the browser).
+let telegramStatus = { configured: false, source: null, bot: null, webhook: false, linked: 0 };
+let telegramStatusPending = null;
+function telegramConnected() { return telegramStatus.configured === true; }
+function loadTelegramStatus(force) {
+  if (telegramStatusPending && !force) return telegramStatusPending;
+  // Also runs where there is no browser (the server reads this page for its models): never throws.
+  try {
+    telegramStatusPending = Promise.resolve(fetch('/api/v1/telegram/status', { credentials: 'same-origin', cache: 'no-store' }))
+      .then(r => r && r.ok ? r.json() : null)
+      .then(j => { if (j?.data) telegramStatus = j.data; return telegramStatus; })
+      .catch(() => telegramStatus);
+  } catch (e) { telegramStatusPending = Promise.resolve(telegramStatus); }
+  return telegramStatusPending;
+}
+if (typeof window !== 'undefined' && typeof fetch === 'function') loadTelegramStatus();
 function whatsappLink(phone, text) {
   const p = (phone || '').replace(/[^0-9]/g, '');
   return `https://wa.me/${p}?text=${encodeURIComponent(text)}`;
@@ -20211,8 +20307,8 @@ async function notifyStatusChange(order, options = {}) {
   const deliveries = [];
   if (skipTelegram) {
     // In-app-only pass used by durable completion follow-ups.
-  } else if (!db.settings.telegramBotToken) {
-    skipReasons.push('Telegram Bot Token не указан');
+  } else if (!telegramConnected()) {
+    skipReasons.push('Telegram-бот не подключён');
   } else {
     recipientIds.forEach(uid => {
       const recipientId = String(uid);
@@ -24126,7 +24222,7 @@ function renderClients() {
             <div class="font-semibold text-slate-800">${academyEsc(clientDisplayName(c) || c.name || '')}</div>
             ${isB2B && clientCompanyTypeLabel(c.companyType) ? `<div class="text-xs text-blue-700">${clientCompanyTypeLabel(c.companyType)}</div>` : ''}
             ${clientRepresentativeLine(c) ? `<div class="text-sm text-gray-700 mt-0.5">👤 ${academyEsc(clientRepresentativeLine(c))}</div>` : ''}
-            <div class="text-sm text-gray-600 mt-0.5">${c.phone ? `<a class="text-blue-600 hover:underline cursor-pointer" onclick="event.stopPropagation(); startCall('${academyEsc(jsQuote(c.phone))}','${academyEsc(jsQuote(c.id))}')">📞 ${academyEsc(c.phone)}</a>` : '—'}</div>
+            <div class="text-sm text-gray-600 mt-0.5">${c.phone ? `<a class="text-blue-600 hover:underline cursor-pointer" onclick="event.stopPropagation(); startCall('${academyEsc(jsQuote(c.phone))}','${academyEsc(jsQuote(c.id))}')"><i class="bi bi-telephone-fill cc-call" aria-hidden="true"></i> ${academyEsc(c.phone)}</a>` : '—'}</div>
             ${c.email ? `<div class="text-sm text-gray-600">${emailAnchor(c.email)}</div>` : ''}
           </div>
           <span class="tag ${isB2B?'bg-blue-100 text-blue-800':'bg-emerald-100 text-emerald-800'}">${isB2B?'B2B':'B2C'}</span>
@@ -24134,7 +24230,7 @@ function renderClients() {
         <div class="text-sm text-gray-600 mt-2">${addressAnchor(primary?.address || c.address)}</div>
         <div class="flex items-center gap-2 mt-2 text-xs">
           <span class="tag">${academyEsc(sourceDisplayLabel(c.source))}</span>
-          <span class="tag">🎁 ${c.referralCode}</span>
+          <span class="tag"><i class="bi bi-gift-fill cc-gift" aria-hidden="true"></i> ${c.referralCode}</span>
           <span class="client-account-badge ${relationship === 'regular' ? 'regular' : ''}">${relationshipLabel(relationship)}</span>
         </div>
         ${refBy ? `<div class="text-xs text-blue-600 mt-1">${T('referredBy')}: ${refBy.name}</div>` : ''}
@@ -24152,14 +24248,14 @@ function renderClients() {
           </div>
         </div>
         <div class="mt-3 flex gap-2 flex-wrap">
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientContactProfile('${c.id}')">✏️ Изменить</button>
-          <a class="btn-ghost text-sm flex-1 text-center" href="${whatsappLink(c.phone, '')}" target="_blank">💬 WhatsApp</a>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); smsClientFromCard('${c.id}')">📱 SMS</button>
-          <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}')">📞</button>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); verifyClientPhoneFlow('${c.id}')" title="${c.phoneVerified?'Телефон подтверждён':'Подтвердить телефон через SMS-код'}">${c.phoneVerified?'✅':'📲'}</button>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientAddressOverlay('${c.id}')">📍 Адреса</button>
-          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientPortalAccess('${c.id}')">${clientPortalAccess(c) ? '🔐 Кабинет' : '+ Создать кабинет'}</button>
-          ${clientPortalAccess(c) ? `<button class="btn-ghost text-sm" onclick="event.stopPropagation(); copyClientAccountPortalLink('${c.id}')">Ссылка</button>` : ''}
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientContactProfile('${c.id}')"><i class="bi bi-pencil-square cc-edit" aria-hidden="true"></i> Изменить</button>
+          <a class="btn-ghost text-sm flex-1 text-center" href="${whatsappLink(c.phone, '')}" target="_blank"><i class="bi bi-whatsapp cc-whatsapp" aria-hidden="true"></i> WhatsApp</a>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); smsClientFromCard('${c.id}')"><i class="bi bi-chat-left-text-fill cc-sms" aria-hidden="true"></i> SMS</button>
+          <button class="btn-ghost text-sm" onclick="startCall('${c.phone}','${c.id}')" aria-label="Позвонить"><i class="bi bi-telephone-fill cc-call" aria-hidden="true"></i></button>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); verifyClientPhoneFlow('${c.id}')" title="${c.phoneVerified?'Телефон подтверждён':'Подтвердить телефон через SMS-код'}"><i class="bi ${c.phoneVerified?'bi-check-circle-fill cc-call':'bi-phone cc-sms'}" aria-hidden="true"></i></button>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientAddressOverlay('${c.id}')"><i class="bi bi-geo-alt-fill cc-pin" aria-hidden="true"></i> Адреса</button>
+          <button class="btn-ghost text-sm" onclick="event.stopPropagation(); openClientPortalAccess('${c.id}')"><i class="bi ${clientPortalAccess(c) ? 'bi-lock-fill' : 'bi-plus-circle'} cc-portal" aria-hidden="true"></i> ${clientPortalAccess(c) ? 'Кабинет' : 'Создать кабинет'}</button>
+          ${clientPortalAccess(c) ? `<button class="btn-ghost text-sm" onclick="event.stopPropagation(); copyClientAccountPortalLink('${c.id}')"><i class="bi bi-link-45deg cc-portal" aria-hidden="true"></i> Ссылка</button>` : ''}
         </div>
         ${callHistoryHtml(c.id)}
       </div>
@@ -24487,7 +24583,7 @@ function openTeamMemberEdit(userId) {
       <input id="tm-edit-phone" value="${academyEsc(u.phone || '')}" placeholder="+1 818...">
       <!-- Owner, 2026-11-06: у каждого сотрудника телефон в карточке, и на него приходят уведомления CRM. -->
       <label class="text-sm mt-2" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="tm-edit-sms" style="width:auto" ${u.notifySms === false ? '' : 'checked'}> SMS-уведомления на этот номер</label>
-      <div class="text-xs text-gray-400 mt-1">Новый проект, замер, монтаж, оплата — коротким SMS, как и в приложении${db.settings?.telegramBotToken ? ' и в Telegram' : ''}.</div>
+      <div class="text-xs text-gray-400 mt-1">Новый проект, замер, монтаж, оплата — коротким SMS, как и в приложении${telegramConnected() ? ' и в Telegram' : ''}.</div>
 
       <label class="mt-3">Почта для входа</label>
       <input id="tm-edit-email" type="email" value="${academyEsc(u.email || '')}" oninput="this.dataset.touched = '1'"
@@ -25939,6 +26035,8 @@ function canonicalMessengerLeadRows() {
         phone: lead.phone,
         email: lead.email,
         source: lead.source,
+        signedWebsiteRequest: lead.signed_website_request === true,
+        serviceSmsConsent: lead.service_sms_consent || null,
         message: consultation?.location_address || lead.notes || '',
         notes: lead.notes || '',
         receivedAt: lead.created_at,
@@ -26035,6 +26133,7 @@ function renderLeadsView() {
               </div>
               ${l.claimedAt && Date.now() - new Date(l.claimedAt).getTime() < 10 * 60 * 1000 ? `<div class="text-xs text-amber-700 mt-1">⏳ Проект по заявке уже оформляется</div>` : ''}
               ${l.companyName ? `<div class="text-sm text-gray-700 mt-1">🏢 ${academyEsc([clientCompanyTypeLabel(l.companyType), [l.firstName, l.lastName].filter(Boolean).join(' '), l.contactTitle].filter(Boolean).join(' · '))}</div>` : ''}
+              ${l.serviceSmsConsent ? `<div class="text-sm text-gray-600 mt-1">Согласие на сервисные SMS по этой заявке · ${academyEsc(l.serviceSmsConsent.phone)} · ${academyEsc(fmtDate(l.serviceSmsConsent.accepted_at))}</div>` : ''}
               ${l.message ? `<div class="text-sm text-gray-600 mt-1 bg-gray-50 rounded p-2">${academyEsc(l.message)}</div>` : ''}
               ${l.websiteUpdatesHtml || ''}
               ${l.canonical ? leadDeliveryHtml(l.delivery) : '<div class="text-xs text-gray-500 mt-2">Facebook / Google · Нет данных CRM для внешней заявки</div>'}
@@ -26297,12 +26396,18 @@ async function convertLeadOnce(leadId, options = {}) {
       id: 'c' + uid(),
       ...identity,
       name: identity.name || l.phone || l.email || 'Лид ' + fmtDate(l.receivedAt),
-      phone: l.phone || '', email: l.email || '', address: l.address || '',
+      phone: l.phone || '', email: l.email || '', address: leadSiteAddress(l),
+      smsConsent: leadSmsConsent(l),
       source: src.crmSource,
       referralCode: (l.name || 'LEAD').substring(0,3).toUpperCase() + '-' + Math.floor(Math.random()*9000+1000),
       referredBy: null, createdAt: new Date().toISOString(), tags: [],
     };
     db.clients.push(client);
+  } else if (client.smsConsent !== true && client.phone && leadSmsConsent(l)
+    && String(l.phone || '').replace(/\D/g, '').slice(-10) === String(client.phone).replace(/\D/g, '').slice(-10)) {
+    // The same person wrote again from the same number and agreed to texts in this request: the newest
+    // request counts. A lead matched by email with another number never turns texts on for the old number.
+    client.smsConsent = true;
   }
   const num = 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(projectNumberSequence()).padStart(3, '0');
   const leadDirectionId = leadServiceDirectionId(l);
@@ -26323,6 +26428,11 @@ async function convertLeadOnce(leadId, options = {}) {
     serviceType: 'film', tags: [], priceOverridePerSqft: null,
     ...(leadDirection ? orderDirectionFields(leadDirection.id, silent ? 'auto_from_ad' : 'from_lead') : {}),
   };
+  const leadAddress = leadSiteAddress(l);
+  if (leadAddress) {
+    const addr = ensureClientAddress(client, { label: 'Объект из заявки', address: leadAddress }, createdClient);
+    if (addr) stampOrderAddress(o, addr);
+  }
   db.orders.push(o);
   save();
   if (canonical) {
@@ -26648,13 +26758,19 @@ function renderSettings() {
     <div ${settingsPanelAttrs('telegram')}>
       <h3 class="font-semibold mb-1">${T('telegramConfigure')}</h3>
       <p class="text-sm text-gray-600 mb-3">${T('telegramHint')}</p>
+      <div id="tg-status" class="text-sm mb-3">${telegramStatusHtml()}</div>
+      ${currentUser()?.role === 'owner' ? `
       <label>${T('telegramToken')}</label>
-      <input id="set-tg" value="${s.telegramBotToken}" placeholder="123456:ABC-DEF...">
-      <div class="flex gap-2 mt-3">
-        <button class="btn-primary" onclick="saveTelegramToken()">${T('save')}</button>
+      <input id="set-tg" type="password" autocomplete="off" value="" placeholder="${telegramConnected() ? 'Бот подключён. Новый токен — чтобы заменить' : '123456789:AA… из @BotFather'}">
+      <div class="text-xs text-gray-500 mt-1">Токен хранится на сервере в зашифрованном виде и в CRM больше не показывается.</div>` : ''}
+      <div class="flex gap-2 mt-3" style="flex-wrap:wrap">
+        ${currentUser()?.role === 'owner' ? `<button class="btn-primary" onclick="saveTelegramToken()">Подключить бота</button>` : ''}
         <button class="btn-ghost" onclick="testTelegram()">${T('testNotification')}</button>
+        ${currentUser()?.role === 'owner' && telegramStatus.source === 'crm' ? `<button class="btn-ghost" onclick="removeTelegramBot()">Отключить бота</button>` : ''}
       </div>
       <div class="mt-4 pt-4 border-t">
+        <div class="text-sm font-medium mb-1">Как сотруднику подключиться</div>
+        <div class="text-sm text-gray-600 mb-3">${telegramStatus.bot ? `Открыть бота <a href="https://t.me/${academyEsc(telegramStatus.bot)}" target="_blank" rel="noopener">@${academyEsc(telegramStatus.bot)}</a>, нажать «Start» и кнопку «📱 Отправить мой номер». Номер должен совпадать с телефоном в карточке сотрудника — Chat ID впишется сам.` : 'Сначала подключите бота. Потом сотрудник открывает бота, нажимает «Start» и «📱 Отправить мой номер» — Chat ID впишется сам.'}</div>
         <div class="text-sm font-medium mb-2">Chat ID сотрудников</div>
         <div class="space-y-2">
           ${activeUsers().map(u => `
@@ -27263,13 +27379,46 @@ function saveCompanySettings() {
   db.settings.referralReward = parseFloat(document.getElementById('set-ref').value) || 0;
   save(); render();
 }
-function saveTelegramToken() {
-  db.settings.telegramBotToken = document.getElementById('set-tg').value.trim();
-  save(); alert('OK');
+let telegramStatusAt = 0;
+function telegramStatusHtml() {
+  // The panel shows what the server knows now (an employee may have just linked his chat).
+  if (Date.now() - telegramStatusAt > 30000) {
+    telegramStatusAt = Date.now();
+    loadTelegramStatus(true).then(() => { const el = document.getElementById('tg-status'); if (el) el.innerHTML = telegramStatusText(); });
+  }
+  return telegramStatusText();
+}
+function telegramStatusText() {
+  if (!telegramConnected()) return '<span style="color:#b45309">Бот не подключён — уведомления в Telegram не уходят.</span>';
+  const name = telegramStatus.bot ? '@' + academyEsc(telegramStatus.bot) : 'бот';
+  const hook = telegramStatus.webhook || telegramStatus.source === 'server' ? '' : ' Кнопка «Отправить мой номер» в боте не работает (у CRM нет публичного адреса) — Chat ID вписывайте вручную.';
+  return `<span style="color:#15803d">Бот ${name} подключён.</span> Привязано сотрудников: ${Number(telegramStatus.linked) || 0}.${hook}`;
+}
+async function saveTelegramToken() {
+  const input = document.getElementById('set-tg');
+  const token = (input?.value || '').trim();
+  if (!token) { alert('Вставьте токен бота из @BotFather'); return; }
+  try {
+    const r = await fetch('/api/v1/settings/telegram', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) { alert(j?.errors?.[0]?.message || 'Не удалось подключить бота'); return; }
+    telegramStatus = j.data;
+    if (input) input.value = '';
+    alert('Бот ' + (telegramStatus.bot ? '@' + telegramStatus.bot : '') + ' подключён. Теперь каждый сотрудник открывает бота и нажимает «Отправить мой номер».');
+    render();
+  } catch (e) { alert('Нет связи с сервером: ' + e); }
+}
+async function removeTelegramBot() {
+  if (!confirm('Отключить Telegram-бота? Уведомления в Telegram перестанут уходить.')) return;
+  const r = await fetch('/api/v1/settings/telegram', { method: 'DELETE', credentials: 'same-origin' });
+  const j = await r.json().catch(() => null);
+  if (r.ok && j?.data) telegramStatus = j.data;
+  render();
 }
 async function testTelegram() {
   const u = currentUser();
-  if (!u.telegramChatId) { alert('Укажите ваш Chat ID сначала'); return; }
+  if (!telegramConnected()) { alert('Сначала подключите бота'); return; }
+  if (!u.telegramChatId) { alert('Ваш Telegram ещё не привязан: откройте бота и нажмите «Отправить мой номер»'); return; }
   const r = await sendTelegram(u.telegramChatId, '✅ RolanPRO CRM — тест уведомления');
   alert(r.ok ? 'Отправлено!' : 'Ошибка: ' + (r.description || r.error));
 }
@@ -27484,7 +27633,7 @@ function renderMeasurerList(tasks) {
           <span class="tag ${!open ? 'bg-emerald-100 text-emerald-800' : accepted ? 'bg-blue-50 text-blue-800' : 'bg-amber-100 text-amber-800'}">${!open ? '✓ Сдан' : accepted ? 'Принят' : 'Ждёт принятия'}</span>
         </div>
         <div class="mt-2 flex flex-wrap gap-2 text-xs">
-          ${scopes.map(key => { const d = rpDir(key); return `<span class="tag" style="background:${d.tint};color:${d.deep};border-color:${d.color}44">${measureScopeInfo(key).icon} ${academyEsc(measureScopeInfo(key).short)}</span>`; }).join('')}
+          ${scopes.map(key => { const d = rpDir(key); return `<span class="tag" style="background:${d.tint};color:${d.deep};border-color:${d.color}44">${rpDirPhoto(key, 18, 'inline', measureScopeInfo(key).icon)} ${academyEsc(measureScopeInfo(key).short)}</span>`; }).join('')}
         </div>
         <div class="mt-3 text-sm bg-blue-50 border-l-4 border-blue-500 p-2 rounded flex justify-between gap-2">
           <span>📅 ${fmtDateTime(o.measurementAt)}</span>${open ? `<b>${academyEsc(fieldDayLabel(o.measurementAt))}</b>` : ''}
@@ -29636,7 +29785,7 @@ function serviceCashierHtml(c) {
   const inProject = new Set([o.offeringId, ...(o.offeringIds || [])].filter(Boolean));
   let body = '';
   if (c.step === 'direction') {
-    body = `<div class="rp-cashier-grid">${serviceCashierDirections().map(({ direction: dir, offerings }) => `<button type="button" class="rp-cashier-card rp-cashier-direction" style="${serviceCashierCardStyle(dir.id)}" onclick="serviceCashierPick('direction','${dir.id}')"><span class="rp-cashier-icon">${dir.icon || '•'}</span><span class="rp-cashier-title">${academyEsc(dir.title)}</span><span class="rp-cashier-meta">${offerings.length} ${offerings.length === 1 ? 'линейка' : offerings.length < 5 ? 'линейки' : 'линеек / услуг'}</span></button>`).join('')}</div>`;
+    body = `<div class="rp-cashier-grid">${serviceCashierDirections().map(({ direction: dir, offerings }) => `<button type="button" class="rp-cashier-card rp-cashier-direction" style="${serviceCashierCardStyle(dir.id)}" onclick="serviceCashierPick('direction','${dir.id}')">${rpDirCover(dir.id, `<span class="rp-cashier-icon">${dir.icon || '•'}</span>`)}<span class="rp-cashier-title">${academyEsc(dir.title)}</span><span class="rp-cashier-meta">${offerings.length} ${offerings.length === 1 ? 'линейка' : offerings.length < 5 ? 'линейки' : 'линеек / услуг'}</span></button>`).join('')}</div>`;
   } else if (c.step === 'offering') {
     const items = serviceCashierPrimaryOfferings(serviceOfferingDirection(c.directionId));
     const directionOnlyCard = c.returnTo === 'intake' && !isGeneralDirection(c.directionId)
@@ -29644,7 +29793,7 @@ function serviceCashierHtml(c) {
       : '';
     body = items.length
       ? `<p class="rp-cashier-selection-note">Выберите линейку плёнки или основную работу. Если клиент ещё не определился — «Уточнить на замере».</p><div class="rp-cashier-grid">${directionOnlyCard}${items.map(item => { const taken = inProject.has(item.id) && serviceOfferingNeedsSizes(item); return `<button type="button" class="rp-cashier-card ${taken ? 'taken' : ''}" style="${serviceCashierCardStyle(c.directionId)}" ${taken ? 'disabled' : `onclick="serviceCashierPick('offering','${jsQuote(item.id)}')"`}><span class="rp-cashier-kind">Линейка / услуга</span><span class="rp-cashier-title">${academyEsc(item.name)}</span><span class="rp-cashier-meta">${serviceCashierOfferingMeta(item)}</span>${taken ? '<span class="rp-cashier-badge">уже в проекте</span>' : ''}</button>`; }).join('')}</div>`
-      : `<div class="service-directory-empty"><div class="text-3xl mb-2">${academyEsc(direction?.icon || '🎞')}</div><b>В направлении пока нет активных услуг</b><div class="text-sm mt-1">Сначала добавьте и заполните услугу в разделе «Услуги и цены».</div></div>`;
+      : `<div class="service-directory-empty"><div class="text-3xl mb-2">${rpDirPhoto(direction?.id, 72, '', academyEsc(direction?.icon || '🎞'))}</div><b>В направлении пока нет активных услуг</b><div class="text-sm mt-1">Сначала добавьте и заполните услугу в разделе «Услуги и цены».</div></div>`;
   } else {
     // Owner, 2026-11-13: «выбираем производителя, а он подтягивает свой список;
     // по умолчанию Rolan PRO». Inside the manufacturer the films go by film category.
@@ -30232,7 +30381,7 @@ function renderServiceDirectionWorkspace(direction) {
     ? `<div class="service-directory-toolbar"><button type="button" class="btn-ghost" onclick="openServiceOfferingEditor('${direction}')">← К услугам направления</button><span class="tag">${academyEsc(info.title)}</span></div>${serviceOfferingEditorHtml(selected, owner)}`
     : `<div class="service-directory-toolbar"><div><b>${items.length} ${projectPlural(items.length, 'услуга', 'услуги', 'услуг')}</b><div class="text-sm text-gray-500">Здесь находятся только услуги направления «${academyEsc(info.title)}».</div></div>${owner ? `<button type="button" class="btn-primary" onclick="addServiceOffering('${direction}')">+ Добавить услугу</button>` : ''}</div><div class="service-directory-list">${rows || `<div class="service-directory-empty"><div class="text-3xl mb-2">${academyEsc(info.icon)}</div><b>Услуг пока нет</b><div class="text-sm mt-1">Добавьте первую услугу этого направления.</div></div>`}</div>${shared.length ? `<details class="mt-4"><summary class="cursor-pointer text-sm text-gray-500">Также доступны здесь из других направлений · ${shared.length}</summary><div class="text-sm text-gray-600 mt-2">${shared.map(item => academyEsc(item.name)).join(' · ')}</div></details>` : ''}`;
   return `<div class="modal-backdrop" onclick="if(event.target===this)closeServiceDirectionDirectory()"><div class="modal-content workspace-modal service-directory-modal" style="${orderServiceCardStyle(info.id)}" role="dialog" aria-modal="true" aria-label="Услуги направления ${academyEsc(info.title)}" onclick="event.stopPropagation()">
-    <header class="service-directory-head"><div class="service-directory-heading"><button type="button" class="workspace-back" onclick="closeServiceDirectionDirectory()" aria-label="Вернуться к направлениям">←</button><span class="service-directory-heading-icon">${academyEsc(info.icon)}</span><div><div class="service-directory-kicker">Направление</div><h3>${academyEsc(info.title)}</h3></div></div><button type="button" class="btn-ghost" onclick="closeServiceDirectionDirectory()">Закрыть</button></header>
+    <header class="service-directory-head"><div class="service-directory-heading"><button type="button" class="workspace-back" onclick="closeServiceDirectionDirectory()" aria-label="Вернуться к направлениям">←</button>${rpDirPhotoSrc(info.id) ? rpDirPhoto(info.id, 48, 'service-directory-photo') : `<span class="service-directory-heading-icon">${academyEsc(info.icon)}</span>`}<div><div class="service-directory-kicker">Направление</div><h3>${academyEsc(info.title)}</h3></div></div><button type="button" class="btn-ghost" onclick="closeServiceDirectionDirectory()">Закрыть</button></header>
     <div class="service-directory-body" data-scroll-key="service-direction-directory">${body}</div>
   </div></div>`;
 }
@@ -30245,7 +30394,7 @@ function renderServiceOfferingsSection() {
     const active = items.filter(item => item.active !== false && !serviceOfferingIsDraft(item)).length;
     const drafts = items.filter(serviceOfferingIsDraft).length;
     return `<button type="button" class="service-direction-card" data-service-direction-card="${academyEsc(direction)}" style="${orderServiceCardStyle(info.id)}" onclick="openServiceDirectionDirectory('${direction}')" aria-label="Открыть направление ${academyEsc(info.title)}">
-      <span class="service-direction-card-icon">${academyEsc(info.icon)}</span>
+      ${rpDirPhotoSrc(info.id) ? rpDirPhoto(info.id, 84, 'service-direction-photo') : `<span class="service-direction-card-icon">${academyEsc(info.icon)}</span>`}
       <span><h3>${academyEsc(info.title)}</h3><p>${academyEsc(info.desc)}</p><span class="service-direction-card-meta"><span class="tag">${active} ${projectPlural(active, 'услуга', 'услуги', 'услуг')}</span>${owner && drafts ? `<span class="tag" style="color:#92400e;background:#fffbeb">${drafts} черн.</span>` : ''}</span></span>
       <span class="service-direction-card-arrow">→</span>
     </button>`;
@@ -31633,12 +31782,16 @@ function projectCommandContactsHtml(o, c) {
     phone ? `<a class="project-command-contact" href="tel:${academyEsc(tel)}">📞 ${academyEsc(phone)}</a>` : '<span class="project-command-contact muted">📞 телефон не указан</span>',
     phone ? `<button type="button" class="project-command-contact wa" onclick="openClientConversation('${o.id}','whatsapp')">💬 WhatsApp</button>` : '',
     email ? `<a class="project-command-contact" href="mailto:${academyEsc(email)}">✉️ ${academyEsc(email)}</a>` : '<span class="project-command-contact muted">✉️ почта не указана</span>',
-    `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')">Изменить</button>`,
+    `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')" data-project-client-card>👤 Карточка клиента</button>`,
   ].filter(Boolean);
   return `<div class="project-command-contacts" data-project-contacts>${items.join('')}</div>`;
 }
 function renderProjectCommandHeader(o, c, primary, { money = false, pendingRequests = [], nextEvent = null } = {}) {
   const address = orderAddress(o, c) || 'адрес объекта не указан';
+  // Owner, 2026-12-09: a project from a lead may come without an address — add it right here.
+  const addressHtml = orderAddress(o, c) || !c || !orderUserCanManage(currentUser())
+    ? academyEsc(address)
+    : `<button type="button" class="project-command-client" data-project-add-address onclick="openProjectAddressPrompt('${o.id}')">📍 Добавить адрес объекта</button>`;
   const manager = getUser(o.managerId || o.ownerId)?.name || 'ответственный не назначен';
   // UI stage 1, a3: «Сумма по строкам» is the card's lines; revenue, debt and deposit keep their P0 rules.
   // Merge with P0 rounds 6–10 (2026-12-06; Codex merge review, MAJOR 1): the fact is always
@@ -31648,7 +31801,7 @@ function renderProjectCommandHeader(o, c, primary, { money = false, pendingReque
   const view = !money ? null : typeof projectCardTotalView === 'function' ? projectCardTotalView(o, totals)
     : { label: 'Сумма', amount: orderRevenue(o), noteHtml: typeof projectPendingTotalNoteHtml === 'function' ? projectPendingTotalNoteHtml(o) : '', waiting: false };
   return `<section class="project-command-hero">
-    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client')">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${academyEsc(address)} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
+    <div class="project-command-hero-main"><div><div class="project-command-kicker">Проект ${academyEsc(o.number)}</div><h1 class="project-command-title">${c ? `<button type="button" class="project-command-client" onclick="projectCardOpenWorkspace('client') || openClientContactProfile('${academyEsc(c.id || '')}','${o.id}')" title="Открыть карточку клиента">${academyEsc(c.name || 'Клиент')} <span class="project-command-client-go">›</span></button>` : 'Проект без клиента'}</h1><div class="project-command-meta">${addressHtml} · ${academyEsc(manager)}</div>${projectCommandContactsHtml(o, c)}</div></div>
     <div class="project-command-facts">${money ? `<div class="project-command-fact" data-project-line-total${view.waiting ? ' data-project-total-waiting' : ''}><span>${academyEsc(view.label)}</span><strong>${fmtMoneyCents(view.amount)}</strong>${view.noteHtml}</div><div class="project-command-fact"><span>Оплачено</span><strong>${fmtMoneyCents(Math.max(orderPaidTotal(o), Number(o.paid) || 0))}</strong></div><div class="project-command-fact"><span>${academyEsc(typeof projectCardDebtLabel === 'function' ? projectCardDebtLabel(totals) : 'Остаток')}</span><strong>${fmtMoneyCents(orderDebt(o))}</strong></div>` : `<div class="project-command-fact"><span>Запросы клиента</span><strong>${pendingRequests.length || 'нет'}</strong></div>`}</div>${o.actSignature ? `<div class="project-command-signed">✍️ Акт подписан клиентом: <b>${academyEsc(o.actSignature.name)}</b> · ${fmtDateTime(o.actSignature.signedAt)} <button type="button" class="btn-ghost text-xs" onclick="openSignedActDocument('${o.id}')">Открыть акт</button></div>` : ''}
     ${renderOrderCleanProgress(o)}
   </section>`;
@@ -34742,14 +34895,17 @@ function renderManagerMeasureModal(oid) {
   const windows = allWindows.filter(w => (w.measureScope || orderMeasureScope(o)) === activeScopeKey);
   const activeRoom = managerActiveRoom(o);
   const roomTerms = roomTermsForOrder(o);
+  // Owner, 2026-12-10: the measurer gets the measurement module; a manager or the owner — the short form
+  // «Размеры от клиента» (measureClientSizesForm, production-stages.js).
+  const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
   return `
   <div class="modal-backdrop manager-measure-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal manager-measure-modal ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" role="dialog" aria-modal="true" aria-label="Замер объекта" onclick="event.stopPropagation()">
+    <div class="modal-content workspace-modal manager-measure-modal ${clientSizes ? 'mm-client-sizes' : ''} ${typeof measureHiddenClasses === 'function' ? measureHiddenClasses() : ''}" data-scroll-key="measure-modal" data-measure-order-id="${academyEsc(oid)}" data-measure-face="${clientSizes ? 'client-sizes' : 'survey'}" role="dialog" aria-modal="true" aria-label="${clientSizes ? 'Размеры от клиента' : 'Замер объекта'}" onclick="event.stopPropagation()">
       <div class="manager-measure-header">
         <div class="manager-measure-titlebar">
           <div>
-            <div class="text-xs font-black text-blue-700">ЗАМЕР ОБЪЕКТА</div>
-            <div class="manager-measure-title text-2xl font-black text-slate-900">${academyEsc(o.number)}<span class="manager-measure-title-suffix"> · замер проекта</span></div>
+            <div class="text-xs font-black text-blue-700">${clientSizes ? 'РАЗМЕРЫ ОТ КЛИЕНТА' : 'ЗАМЕР ОБЪЕКТА'}</div>
+            <div class="manager-measure-title text-2xl font-black text-slate-900">${academyEsc(o.number)}<span class="manager-measure-title-suffix">${clientSizes ? ' · размеры со слов клиента' : ' · замер проекта'}</span></div>
             <div class="manager-measure-address text-sm text-gray-500 mt-1">${academyEsc(c?.name || 'Без клиента')} · ${academyEsc(orderAddress(o, c) || 'адрес не указан')}</div>
           </div>
           <div class="flex gap-2">${state._directionWindow?.oid === oid ? `<button class="workspace-back" onclick="returnToProjectDirectionWindow()">← К направлению</button>` : ''}<button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
@@ -34761,13 +34917,13 @@ function renderManagerMeasureModal(oid) {
           <div class="manager-measure-kpi"><div>Площадь стекла</div><div>${orderActualAreaSqft(o).toFixed(2)} sqft</div></div>
         </div>
         </details>
-        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${item.icon} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
+        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
         ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
-        ${managerMeasureProgressHtml(o, activeScopeKey)}
+        ${clientSizes ? measureClientSizesIntroHtml(o) : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
-        ${typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
-        ${typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
+        ${clientSizes ? '' : typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
+        ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
       </div>
       <div class="manager-measure-body" data-scroll-key="measure-body">
         <div class="manager-measure-workspace">
@@ -34839,7 +34995,7 @@ function renderManagerMeasureModal(oid) {
                           <input id="mm-window-name-${w.id}" aria-label="Название элемента" value="${academyEsc(w.name || ('Окно ' + (wi + 1)))}" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','name',this.value)">
                         </div>
                         <div class="manager-window-card-area">${windowActualAreaSqft(w).toFixed(2)} sqft</div>
-                        <button class="btn-ghost text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" aria-pressed="${windowMeasurementIsVerified(w) ? 'true' : 'false'}" onclick="${windowMeasurementIsVerified(w) ? `managerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')` : `openManagerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')`}">${windowMeasurementIsVerified(w) ? '✓ Точные размеры' : 'От клиента · подтвердить точные'}</button>
+                        ${clientSizes ? `<span class="mm-size-source text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" data-size-source="${windowMeasurementIsVerified(w) ? 'survey' : 'client'}">${windowMeasurementIsVerified(w) ? '✓ Замерил замерщик' : 'От клиента'}</span>` : `<button class="btn-ghost text-xs ${windowMeasurementIsVerified(w) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}" aria-pressed="${windowMeasurementIsVerified(w) ? 'true' : 'false'}" onclick="${windowMeasurementIsVerified(w) ? `managerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')` : `openManagerConfirmWindowMeasurement('${oid}','${r.id}','${w.id}')`}">${windowMeasurementIsVerified(w) ? '✓ Точные размеры' : 'От клиента · подтвердить точные'}</button>`}
                         <button class="btn-ghost text-red-600 text-xs" aria-label="Удалить элемент" onclick="managerDeleteWin('${oid}','${r.id}','${w.id}')">Удалить окно</button>
                       </div>
                       <div class="manager-window-card-body">
@@ -34869,11 +35025,11 @@ function renderManagerMeasureModal(oid) {
                       </div>
                       ${scopeKey === 'smart_film' ? managerSmartWindowFieldsHtml(oid, r, w) : ''}
                     </article>`;
-                  }).join('') : `<div class="rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">Для услуги ${scope.icon} ${academyEsc(scope.short)} в этой комнате размеров пока нет. Выберите окно, дверь или skylight и нажмите «Добавить».</div>`}
+                  }).join('') : `<div class="rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">Для услуги ${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)} в этой комнате размеров пока нет. Выберите окно, дверь или skylight и нажмите «Добавить».</div>`}
                 </div>
                 ${activeScopeKey === 'smart_film' && serviceWindows.length ? managerSmartRoomFieldsHtml(oid, r) : ''}
                 <div class="manager-room-summary">
-                  <span>${scope.icon} ${academyEsc(scope.short)}: <b>${serviceWindows.length} элементов · ${serviceWindows.reduce((sum,w)=>sum+windowActualAreaSqft(w),0).toFixed(2)} sqft</b></span>
+                  <span>${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)}: <b>${serviceWindows.length} элементов · ${serviceWindows.reduce((sum,w)=>sum+windowActualAreaSqft(w),0).toFixed(2)} sqft</b></span>
                   <span>Все изменения сохраняются автоматически.</span>
                 </div>
               </div>`;
@@ -34884,7 +35040,7 @@ function renderManagerMeasureModal(oid) {
         </div>
       </div>
       <div class="manager-measure-footer flex items-center justify-between gap-2 flex-wrap">
-        <div class="text-xs text-gray-500">Всё сохраняется само.${managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" style="text-decoration:underline;color:#0F2440" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
+        <div class="text-xs text-gray-500">Всё сохраняется само.${!clientSizes && managerConfirmableWindows(o).length ? ` <button type="button" class="manager-measure-confirm-all" style="text-decoration:underline;color:#0F2440" onclick="openManagerConfirmAllWindowMeasurements('${oid}')">Подтвердить все размеры (${managerConfirmableWindows(o).length})</button>` : ''}</div>
         ${managerMeasureFooterActionHtml(o)}
         <div id="mm-finish-issues" class="measure-finish-issues" hidden></div>
         <div hidden>
@@ -34949,6 +35105,7 @@ function completeManagerMeasurement(oid) {
     }
     if (!o.measurementAcceptedAt) o.measurementAcceptedAt = new Date().toISOString();
     if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
+    if (typeof measureMarkSurvey === 'function') measureMarkSurvey(o);
     closeModal();
     changeStatus(oid, 'measurement_done');
     state.view = 'measurements';
@@ -34967,7 +35124,11 @@ function completeManagerMeasurement(oid) {
     openProjectEstimateWorkspace(oid);
     return;
   }
-  if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
+  // Owner, 2026-12-10: sizes typed by the manager are the client's own. A visit somebody did start on site is
+  // closed as before and stays a measurement.
+  const visitStarted = typeof measureVisit === 'function' && Boolean(measureVisit(o).startedAt);
+  if (visitStarted && typeof measureVisitFinish === 'function') measureVisitFinish(o);
+  else if (typeof measureMarkClientSizes === 'function') measureMarkClientSizes(o);
   changeStatus(oid, 'measurement_done');
 }
 function projectSyncServicesFromWindows(oid) {
@@ -35000,9 +35161,11 @@ function managerMeasureFooterActionHtml(o) {
   const oid = o.id;
   const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (open) {
-    const label = currentUser()?.role === 'measurer' ? '✓ Закончил — сдать замер' : '✓ Замер готов — рассчитать';
+    // Owner, 2026-12-10: «Выехал» / «Я на объекте» belong to the measurer; the manager confirms the client's sizes.
+    const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm();
+    const label = clientSizes ? '✓ Размеры от клиента внесены — рассчитать' : '✓ Закончил — сдать замер';
     // Owner, 2026-11-12: «Начал» on arrival, timer while on site — in the thumb zone.
-    const visit = typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
+    const visit = !clientSizes && typeof measureVisitBarHtml === 'function' ? measureVisitBarHtml(o) : '';
     return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
   }
   return `<button class="btn-primary manager-measure-exit" style="min-height:48px;flex:1 1 100%" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button>`;
@@ -35535,6 +35698,10 @@ function scheduleMeasurementPrompt(oid) {
         <div class="measure-path on"><b>📐 Выезд замерщика</b><span>Выберите, кто и когда поедет — замерщик увидит задачу у себя.</span></div>
         <button type="button" class="measure-path" onclick="closeModal(); openManagerMeasureModal('${oid}')"><b>📏 Внести размеры сейчас</b><span>Размеры уже есть — с рулетки или от клиента. Выезд не нужен.</span></button>
       </div>
+      ${orderAddress(o) ? '' : `<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 mb-3" data-measure-address-required>
+        <label class="font-semibold text-amber-900">Адрес объекта — без него замер не назначить</label>
+        <input id="msch-address" placeholder="Улица, дом, город, CA, zip" autocomplete="street-address">
+      </div>`}
       <label>${T('measurer')}</label>
       <select id="msch-measurer">${opts}</select>
       ${scheduleDateTimeHtml('msch', o?.measurementAt, 'Когда замер')}
@@ -35547,10 +35714,45 @@ function scheduleMeasurementPrompt(oid) {
   </div>`;
   render();
 }
+// Owner, 2026-12-09: «без адреса замер назначить невозможно» — the dialog asks for the
+// project address and does not book the visit until there is one (Режим наладки included).
+function openProjectAddressPrompt(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content workspace-modal p-6" style="max-width:32rem">
+      <h3 class="font-semibold text-lg mb-1">Адрес объекта · ${academyEsc(o.number)}</h3>
+      <p class="text-sm text-gray-500 mb-3">Адрес сохранится в проекте и в адресной книге клиента.</p>
+      <input id="msch-address" placeholder="Улица, дом, город, CA, zip" autocomplete="street-address">
+      <div class="flex gap-2 mt-4 justify-end">
+        <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
+        <button class="btn-primary" onclick="if (measurementAddressReady(getOrder('${o.id}'))) { save(); closeModal(); }">${T('save')}</button>
+      </div>
+    </div>
+  </div>`;
+  render();
+}
+function measurementAddressReady(o) {
+  if (!o) return false;
+  if (orderAddress(o)) return true;
+  const typed = String(document.getElementById('msch-address')?.value || '').trim();
+  if (!typed) {
+    alert('Добавьте адрес объекта — без адреса замер не назначить.');
+    document.getElementById('msch-address')?.focus();
+    return false;
+  }
+  const c = getClient(o.clientId);
+  const addr = c ? ensureClientAddress(c, { label: 'Объект', address: typed }, !c.address) : null;
+  if (addr) stampOrderAddress(o, addr);
+  else o.address = typed;
+  return true;
+}
 function confirmScheduleMeasurement(oid) {
   const o = getOrder(oid);
   const at = scheduleReadDateTime('msch', 'замера');
   if (!at) return;
+  if (!measurementAddressReady(o)) return;
   o.measurerId = document.getElementById('msch-measurer').value;
   delete o.measurementAcceptedAt;
   // A new date is a new trip: the old «Выехал на замер» must not lock it for the client.
@@ -36533,10 +36735,10 @@ function confirmProposal(orderId) {
   }
 
   // 3. Telegram (if configured)
-  if (db.settings.telegramBotToken) {
+  if (telegramConnected()) {
     db.users.filter(u => u.id === o.managerId && u.telegramChatId).forEach(u => {
       sendTelegram(u.telegramChatId,
-        `✅ *КП подтверждено клиентом*\n\nЗаказ: ${o.number}\nКлиент: ${c?.name || ''}\nСумма: ${fmtMoney(orderRevenue(o))}\n\nСогласуйте дату монтажа и подтвердите получение аванса.`
+        `✅ <b>КП подтверждено клиентом</b>\n\nЗаказ: ${o.number}\nКлиент: ${c?.name || ''}\nСумма: ${fmtMoney(orderRevenue(o))}\n\nСогласуйте дату монтажа и подтвердите получение аванса.`
       );
     });
   }
@@ -39612,7 +39814,7 @@ function renderAcademy() {
           <label>Направление</label>
           <div class="flex flex-wrap gap-2">
             <button class="ops-chip ${dir==='all'?'active':''}" onclick="academySetDirection('all')">Все</button>
-            ${ACADEMY_DIRECTIONS.map(d => `<button class="ops-chip ${dir===d.id?'active':''}" onclick="academySetDirection('${d.id}')"><span style="color:${d.color}">${d.icon}</span>${academyEsc(d.short)}</button>`).join('')}
+            ${ACADEMY_DIRECTIONS.map(d => `<button class="ops-chip ${dir===d.id?'active':''}" onclick="academySetDirection('${d.id}')">${rpDirPhoto(d.id, 20, 'inline', `<span style="color:${d.color}">${d.icon}</span>`)}${academyEsc(d.short)}</button>`).join('')}
           </div>
         </div>
         <div>
@@ -39675,7 +39877,7 @@ function academyRenderMap() {
     ${ACADEMY_DIRECTIONS.map(d => `
       <div class="ops-card" style="border-top:4px solid ${d.color}">
         <div class="flex items-start gap-3">
-          <div class="text-2xl">${d.icon}</div>
+          <div class="text-2xl">${rpDirPhoto(d.id, 56, '', d.icon)}</div>
           <div>
             <h3 class="font-bold text-slate-900">${academyEsc(d.name)}</h3>
             <p class="text-sm text-slate-600 mt-1">${academyEsc(d.mission)}</p>
@@ -39697,7 +39899,7 @@ function academyRenderDirections(dir, q) {
     ${list.map(d => `
       <div class="ops-card" style="border-top:4px solid ${d.color}">
         <div class="flex items-center gap-3 mb-3">
-          <div class="text-3xl">${d.icon}</div>
+          <div class="text-3xl">${rpDirPhoto(d.id, 64, '', d.icon)}</div>
           <div><h3 class="font-black text-slate-900">${academyEsc(d.name)}</h3><div class="text-sm text-slate-500">${academyEsc(d.leader)}</div></div>
         </div>
         <p class="text-sm text-slate-700 mb-3">${academyEsc(d.mission)}</p>
@@ -39915,7 +40117,7 @@ function academyRenderTraining(dir, role, q) {
         <div class="ops-card ${isDone?'bg-emerald-50':''}">
           <div class="flex items-start justify-between gap-3">
             <div>
-              <div class="text-xs text-slate-500">${academyEsc(stage?.name || '')} • ${roleMeta?.icon || '👥'} ${academyEsc(roleMeta?.name || 'Все')} • ${dirMeta ? dirMeta.icon + ' ' + academyEsc(dirMeta.short) : 'Все направления'} • ${l.minutes} мин</div>
+              <div class="text-xs text-slate-500">${academyEsc(stage?.name || '')} • ${roleMeta?.icon || '👥'} ${academyEsc(roleMeta?.name || 'Все')} • ${dirMeta ? rpDirPhoto(dirMeta.id, 16, 'inline', dirMeta.icon) + ' ' + academyEsc(dirMeta.short) : 'Все направления'} • ${l.minutes} мин</div>
               <h3 class="font-bold text-slate-900 mt-1">${academyEsc(l.title)}</h3>
               <p class="text-sm text-slate-600 mt-1">${academyEsc(l.outcome)}</p>
             </div>
@@ -39951,7 +40153,7 @@ function academyRenderKnowledge(dir, role, q) {
         <div class="flex items-center gap-2 mb-2">
           <span class="tag bg-blue-50 text-blue-700">${academyEsc(x.cat)}</span>
           <span class="tag">${roleMeta?.icon || '👥'} ${academyEsc(roleMeta?.name || 'Все')}</span>
-          ${dirMeta ? `<span class="tag">${dirMeta.icon} ${academyEsc(dirMeta.short)}</span>` : ''}
+          ${dirMeta ? `<span class="tag">${rpDirPhoto(dirMeta.id, 18, 'inline', dirMeta.icon)} ${academyEsc(dirMeta.short)}</span>` : ''}
         </div>
         <h3 class="font-bold text-slate-900">${academyEsc(x.title)}</h3>
         <p class="text-sm text-slate-700 mt-2">${academyEsc(x.body)}</p>
@@ -41307,6 +41509,22 @@ function premiumWindowDrawingData(win) {
   };
 }
 function projectProposalItemsFromEstimate(order, prop, calc) {
+  // КП по направлениям (Owner, 2026-12-12): клиентское КП строит стандартный
+  // чертёж смарт-помещения по одной из схем A–D. Для этого в снимок замера идёт
+  // режим блока (одна зона / мультизона), выключатель (проводной / Wi-Fi) и
+  // модель блока. У не смарт-стекла — null, снимок остаётся прежним.
+  const premiumWindowSmartData = (room, win) => {
+    if (!win?.smart && win?.measureScope !== 'smart_film') return null;
+    const system = room?.smartSystem || {};
+    const options = [...(win?.smart?.controlOptions || []), ...(system.controlOptions || [])];
+    const wifi = options.some(option => ['wifi', 'voice', 'google_home', 'amazon_alexa', 'apple_home'].includes(option))
+      || /wi-?fi|lutron|alexa|google|apple/i.test(String(system.controllerType || win?.smart?.controllerType || ''));
+    return {
+      control_mode: String(system.controlMode || '').toLowerCase() === 'multi' ? 'multi' : 'group',
+      control: wifi ? 'wifi' : 'wired',
+      power_supply_model: system.powerSupplyModel || win?.smart?.powerSupplyModel || null,
+    };
+  };
   const allowedQuickLines = new Set(projectEstimateQuickLinesForBasis(order));
   const items = [];
   projectLines(order).forEach(line => {
@@ -41328,6 +41546,7 @@ function projectProposalItemsFromEstimate(order, prop, calc) {
           facade_orientation: win.orientation || null, access_method: win.access || null,
           // The technical drawing of the KP (Owner, 2026-10-23): sizes in inches and the panes.
           ...premiumWindowDrawingData(win),
+          smart: premiumWindowSmartData(room, win),
         };
       });
       const windowCatalogs = includedWindows.map(win => calc.byWindow?.[win.id]?.catalog || premiumSelectedCatalog(prop, win) || windowCatalog(win));

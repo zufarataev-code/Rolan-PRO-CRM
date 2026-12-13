@@ -22,6 +22,10 @@ export type FacebookMessengerLeadPayload = {
   address?: string;
   message?: string;
   callback_time?: string;
+  /** The ad the customer opened the chat from (owner, 2026-12-10: every lead carries its ad). */
+  ad_id?: string;
+  ad_title?: string;
+  ad_ref?: string;
 };
 
 export type FacebookMessengerBookingPayload = FacebookMessengerLeadPayload & {
@@ -131,6 +135,9 @@ export function parseFacebookMessengerLeadPayload(value: unknown): FacebookMesse
     address: optionalString(value, "address", 1_000),
     message: optionalString(value, "message", MAX_NOTE_LENGTH),
     callback_time: optionalString(value, "callback_time", 200),
+    ad_id: optionalString(value, "ad_id", 64),
+    ad_title: optionalString(value, "ad_title", 200),
+    ad_ref: optionalString(value, "ad_ref", 200),
   };
 }
 
@@ -280,6 +287,8 @@ export function buildFacebookMessengerLeadNotes(payload: FacebookMessengerLeadPa
     payload.address ? `Address: ${payload.address}` : null,
     payload.message ? `Message: ${payload.message}` : null,
     payload.callback_time ? `Preferred callback time: ${payload.callback_time}` : null,
+    // The same «Ad:» line as a Meta instant-form lead has, so a manager reads both the same way.
+    payload.ad_title || payload.ad_id || payload.ad_ref ? `Ad: ${payload.ad_title || payload.ad_ref || payload.ad_id}${payload.ad_title && payload.ad_id ? ` (ad ${payload.ad_id})` : ""}` : null,
   ]
     .filter(Boolean)
     .join("\n");

@@ -201,7 +201,7 @@ test("cost import → website attribution → paid job → owner ROI review → 
   assert.equal(phonePoint.lead?.pipeline_status.status_code, "PROJECT_CREATED", "binding does not create another claimable lead");
   const afterPhone: any = (await db.legacyWorkspace.findUniqueOrThrow({ where: { workspace_id: "primary" } })).payload;
   assert.equal(afterPhone.orders.find((item: any) => item.id === tag + "-phone").canonicalLeadId, phonePoint.lead_id);
-  assert.equal((await call("POST", `/api/v1/leads/${phonePoint.lead_id}/claim`, { action: "claim" })).status, 409);
+  assert.equal((await call("POST", `/api/v1/leads/${phonePoint.lead_id}/claim`, { action: "claim", confirmed_by_manager: true })).status, 409);
   assert.equal(await db.consentSnapshot.count({ where: { lead_id: phonePoint.lead_id } }), 0, "phone attribution never invents consent");
   assert.equal((await call("POST", "/api/v1/auth/login", { email: "manager@rolanpro.local", password: process.env.E2E_SEED_PASSWORD || "ChangeMe123!" })).status, 200);
   assert.equal((await call("GET", reportPath)).status, 403);

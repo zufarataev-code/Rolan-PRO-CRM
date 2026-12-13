@@ -10,6 +10,7 @@ import { contactTagStage, validateLeadContactTag, validateManualLeadStage, LEAD_
 import { ensureQualifiedLeadConversion } from "@/features/google-ads/conversion-events";
 import { enqueueLeadStage } from "@/features/meta-capi/events";
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
+import { handleLeadMissedCall } from "@/features/sales/lead-first-touch";
 
 type RouteContext = {
   params: Promise<{
@@ -171,7 +172,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       },
     } });
     if (changed) await enqueueLeadStage(tx, { leadId, stageCode: stageCode!, occurredAt: activity.created_at, eventId: activity.activity_id });
-    return { lead_id: leadId };
+    return { lead_id: leadId, missedCall: tagChanged && body.contact_tag === "NOT_REACHED" };
   });
 
   if (lead === "converted") {
@@ -185,6 +186,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
     return apiError(404, "not_found", "Lead was not found.");
   }
+
+  // «Не дозвонились»: the client gets a human SMS asking for a convenient time, the manager a task to call again.
+  if (lead.missedCall) await handleLeadMissedCall({ leadId: lead.lead_id, actorUserId: auth.session.user.user_id });
 
   return apiSuccess({
     lead_id: lead.lead_id,
