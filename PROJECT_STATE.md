@@ -75,6 +75,14 @@ Local verification used a disposable PostgreSQL 17 database and intercepted Twil
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-12 — Из карточки проекта возвращаемся в тот же интерфейс /crm (Claude)
+
+- Owner, 2026-12-12: «я вошёл в проект с одного интерфейса, а вернулся в другой … у нас две CRM живут … срочно исправить вместе с Кодексом, сообща, не путайте». Branch `claude/card-returns-to-crm-20261212`.
+- Причина: карточка проекта — единственный экран, который открывает рабочую CRM напрямую (`/crm/projects/<id>` → `/legacy-crm?workspace=project#/order/<id>`, single-entry там выключен). «← Проекты», пункт меню или закрытие карточки оставляли человека внутри рабочей CRM с её собственным меню.
+- Исправление: `directProjectExitHtml` (`src/features/legacy-crm/single-entry.ts`), ставится в `<head>` только для прямой карточки у владельца и менеджера. Адрес карточки остаётся; любой другой адрес (`hashchange`) или экран меню без адреса (`history.replaceState` + `state.view`) уводит на тот же экран `/crm` по правилу `singleEntryTarget`. Перед уходом страница ждёт идущее сохранение (`cloudHasPendingChanges`, до 6 с) и скрыта (`data-rp-boot`).
+- Для Codex: пока эта ветка не слита, не трогать `single-entry.ts`, строку `headUi` в `app/legacy-crm/route.ts` и `working-ui-address.ts`. Следующий шаг по «одной CRM» — отдельной задачей, см. issue с меткой в заголовке «Одна CRM: кто что делает».
+- Тесты: `single-entry.test.ts` (+2). В браузере и на живой CRM не проверено.
+
 ## 2026-12-11 — Имя бывшего замерщика больше не возвращается в кабинетах (Claude)
 
 - Owner, 2026-12-11: «и отовсюду слово Алан — он везде меня преследует, его нет давно уже». Branch `claude/remove-alan-20261211`.
