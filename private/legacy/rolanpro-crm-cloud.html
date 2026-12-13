@@ -622,7 +622,7 @@
     overflow-wrap: anywhere;
   }
   .project-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
-  .project-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: var(--tag); background: color-mix(in srgb, var(--tag) 12%, white); border: 1px solid color-mix(in srgb, var(--tag) 35%, white); }
+  .project-tag { display: inline-flex; align-items: center; border-radius: 3px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: color-mix(in srgb, var(--tag) 72%, black); background: color-mix(in srgb, var(--tag) 22%, transparent); border: 1px solid var(--tag); }
   button.project-tag { cursor: pointer; font-size: 13px; padding: 4px 10px; }
   button.project-tag.is-on { color: white; background: var(--tag); border-color: var(--tag); }
   .project-tag-edit { font-size: 11px; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; padding: 0 7px; background: white; cursor: pointer; }
@@ -21605,7 +21605,7 @@ function renderAppShell() {
         <button class="sidebar-toggle-btn ml-auto" onclick="toggleSidebar()" title="${collapsed ? 'Открыть меню' : 'Скрыть меню'}">${collapsed ? '☰' : '‹'}</button>
       </div>
       <nav class="flex-1 p-3 space-y-1" style="overflow-y:auto;min-height:0;">
-        ${navItems.map(([key, label, icon]) => `
+        ${typeof window.__RP_CRM_MENU_HTML__ === 'string' ? window.__RP_CRM_MENU_HTML__ : `${navItems.map(([key, label, icon]) => `
           <div class="nav-item ${state.view===key?'active':''}" title="${academyEsc(label)}" onclick="selectAppView('${key}')">
             <span class="nav-icon">${navIconSvg(key, icon)}</span>
             <span class="nav-label">${label}</span>
@@ -21615,7 +21615,7 @@ function renderAppShell() {
           <a class="nav-item" href="/legacy-crm/control-center" title="Центр управления" style="text-decoration:none;color:inherit;">
             <span class="nav-icon">🛰</span>
             <span class="nav-label">Центр управления</span>
-          </a>` : ''}
+          </a>` : ''}`}
       </nav>
       <div class="p-3 border-t border-slate-700">
         <div class="sidebar-user">
