@@ -13,6 +13,7 @@ import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { tagChipStyle } from "@/features/crm-shell/tag-colour";
 import { cn } from "@/lib/utils";
 
 type Column = CrmProjectsBoard["columns"][number];
@@ -91,7 +92,7 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1" data-project-tags>
       {tags.map((tag, index) => (
-        <span key={index} className="rounded-full border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={{ color: tag.color, borderColor: tag.color }}>
+        <span key={index} className="rounded-full border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={tagChipStyle(tag.color)}>
           {tag.label}
         </span>
       ))}

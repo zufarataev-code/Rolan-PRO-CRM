@@ -5,6 +5,7 @@ import Link from "next/link";
 import { dateTime, money } from "@/features/crm-shell/format";
 import type { CrmProjectCard } from "@/features/crm-shell/types";
 import { Pill, UrgencyPill } from "@/features/crm-shell/ui";
+import { tagChipStyle } from "@/features/crm-shell/tag-colour";
 
 /** One project in the funnel: who, how much, what is next. */
 export function ProjectCard({ card }: { card: CrmProjectCard }) {
@@ -26,7 +27,7 @@ export function ProjectCard({ card }: { card: CrmProjectCard }) {
       {card.tags?.length ? (
         <div className="mt-1.5 flex flex-wrap gap-1" data-project-tags>
           {card.tags.map((tag, index) => (
-            <span key={index} className="rounded-full border px-2 text-[11px] font-bold" style={{ color: tag.color, borderColor: tag.color }}>
+            <span key={index} className="rounded-full border px-2 text-[11px] font-bold" style={tagChipStyle(tag.color)}>
               {tag.label}
             </span>
           ))}

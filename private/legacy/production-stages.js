@@ -3567,12 +3567,21 @@ function projectTagDictionary() {
 function projectTagInfo(id) {
   return projectTagDictionary().find(tag => tag.id === id) || { id, label: id, color: '#64748b' };
 }
+// Owner, 2026-12-12: tags are filled chips; white text, or dark where white would not read (same rule as tag-colour.ts).
+function projectTagInk(color) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(color || '').trim());
+  if (!m) return '#ffffff';
+  const v = parseInt(m[1], 16);
+  const ch = c => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  const l = 0.2126 * ch((v >> 16) & 255) + 0.7152 * ch((v >> 8) & 255) + 0.0722 * ch(v & 255);
+  return 1.05 / (l + 0.05) >= 3.5 ? '#ffffff' : '#16201f';
+}
 function projectStatusTags(o) {
   return Array.isArray(o?.statusTags) ? o.statusTags.filter(Boolean) : [];
 }
 function projectTagsHtml(o, opts = {}) {
   const tags = projectStatusTags(o).map(projectTagInfo);
-  const chips = tags.map(tag => `<span class="project-tag" style="--tag:${tag.color}">${academyEsc(tag.label)}</span>`).join('');
+  const chips = tags.map(tag => `<span class="project-tag" style="--tag:${tag.color};--tag-ink:${projectTagInk(tag.color)}">${academyEsc(tag.label)}</span>`).join('');
   const edit = opts.readOnly || !projectTagsEditable() ? '' : `<button type="button" class="project-tag-edit" title="Теги клиента" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation(); event.preventDefault(); openProjectTags('${o.id}')">${tags.length ? '✎' : '🏷 тег'}</button>`;
   return `<span class="project-tags" data-project-tags="${o.id}">${chips}${edit}</span>`;
 }

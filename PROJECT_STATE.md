@@ -75,6 +75,13 @@ Local verification used a disposable PostgreSQL 17 database and intercepted Twil
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-12 — Теги клиента — залитые цветные плашки (Claude)
+
+- Owner, 2026-12-12: «ещё теги цветные должны быть». Branch `claude/colour-tags-20261212`.
+- Тег рисовался тонким контуром своего цвета на светлом фоне. Теперь это плашка, залитая цветом тега, с белым текстом (тёмным — на светлом цвете вроде янтарного): список проектов `/crm/projects`, плитка проекта (`project-card.tsx`) и рабочая CRM (`.project-tag`, `projectTagInk`). Правило цвета текста одно: `src/features/crm-shell/tag-colour.ts`. В окне выбора тегов невыбранный тег остаётся светлым, чтобы отличаться от выбранного.
+- Цвета самих тегов не менялись. Теги холодных звонков (`coldTagBadge`) и метки статусов не тронуты.
+- Тест: `tag-colour.test.ts` (2). В браузере не проверено.
+
 ## 2026-12-12 — Меню /crm: цветные объёмные иконки (Claude)
 
 - Owner, 2026-12-12: «сделай иконки меню реалистичными, цветными». Branch `claude/menu-icons-3d-20261212`.
