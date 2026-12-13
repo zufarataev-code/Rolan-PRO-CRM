@@ -2441,11 +2441,13 @@ function openProposalWizard(oid, step = 'compose') {
   const prop = getPremiumProposalByOrder(oid);
   const ready = projectEstimateIsApproved(o) && premiumProposalFormed(prop);
   const current = ready ? step : 'compose';
+  if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
   state._proposalWizard = { oid, step: current, pending: false };
   state.modal = proposalWizardHtml(o, current);
   render();
 }
 function closeProposalWizard() {
+  if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
   state._proposalWizard = null;
   closeModal();
 }
@@ -2466,6 +2468,51 @@ function proposalWizardBuild(oid) {
   if (projectEstimateIsApproved(o)) openProfessionalKP(oid); else approveProjectEstimateAndOpenProposal(oid);
   // Refused (issues, low-margin «нет»): the flag must not hijack a later studio.
   setTimeout(() => { const w = state._proposalWizard; if (w && w.pending && !String(state.modal || '').includes('data-proposal-wizard')) w.pending = false; }, 15000);
+}
+// Owner, 2026-12-13: «как увидит клиент — должно открываться в полном объёме, а не в маленьком
+// окошке». The preview is the real client page (/proposal/token) at full width by default, with a
+// computer/phone switch and a full-screen view. The choice is kept for the next КП.
+function proposalWizardPreviewMode() {
+  const saved = (typeof state !== 'undefined' && state._proposalPreviewMode) || (typeof localStorage !== 'undefined' && localStorage.getItem('rp-kp-preview-mode'));
+  return saved === 'phone' ? 'phone' : 'desktop';
+}
+function proposalWizardPreviewHtml(url) {
+  const mode = proposalWizardPreviewMode();
+  const btn = (id, label) => `<button type="button" class="rp-kpwin-view-btn${mode === id ? ' on' : ''}" data-kp-view="${id}" aria-pressed="${mode === id}" onclick="proposalWizardSetPreviewMode('${id}')">${label}</button>`;
+  return `<div class="rp-kpwin-preview" data-kp-preview data-mode="${mode}">
+      <div class="rp-kpwin-viewbar">
+        <span class="rp-kpwin-viewlabel">Так клиент увидит КП. Язык и всё содержимое — как у клиента.</span>
+        <div class="rp-kpwin-views" role="group" aria-label="Вид предпросмотра">${btn('desktop', '🖥 Компьютер')}${btn('phone', '📱 Телефон')}</div>
+        <button type="button" class="rp-kpwin-view-btn rp-kpwin-full-btn" onclick="proposalWizardTogglePreviewFull()">⛶ <span data-kp-full-label>На весь экран</span></button>
+      </div>
+      <div class="rp-kpwin-frame"><iframe src="${academyEsc(url)}" title="КП глазами клиента" loading="lazy"></iframe></div>
+    </div>`;
+}
+function proposalWizardSetPreviewMode(mode) {
+  const next = mode === 'phone' ? 'phone' : 'desktop';
+  state._proposalPreviewMode = next;
+  try { localStorage.setItem('rp-kp-preview-mode', next); } catch (_) {}
+  const box = document.querySelector('[data-kp-preview]');
+  if (!box) return;
+  box.setAttribute('data-mode', next);
+  box.querySelectorAll('[data-kp-view]').forEach(el => {
+    const on = el.getAttribute('data-kp-view') === next;
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', String(on));
+  });
+}
+function proposalWizardTogglePreviewFull(force) {
+  const box = document.querySelector('[data-kp-preview]');
+  if (!box) return;
+  const full = typeof force === 'boolean' ? force : !box.classList.contains('is-full');
+  box.classList.toggle('is-full', full);
+  document.body.classList.toggle('rp-kpwin-full-open', full);
+  const label = box.querySelector('[data-kp-full-label]');
+  if (label) label.textContent = full ? 'Свернуть' : 'На весь экран';
+  if (full) {
+    const onKey = event => { if (event.key === 'Escape') { proposalWizardTogglePreviewFull(false); document.removeEventListener('keydown', onKey); } };
+    document.addEventListener('keydown', onKey);
+  }
 }
 function proposalWizardHtml(o, step) {
   const steps = proposalWizardSteps();
@@ -2503,8 +2550,7 @@ function proposalWizardHtml(o, step) {
     const url = premiumProposalUrl(prop);
     body = `${proposalWizardSummaryHtml(o, groups, total, deposit, client, totals)}
       ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
-      <p class="rp-dirwin-hint">Так клиент увидит КП на телефоне. Язык и всё содержимое — как у клиента.</p>
-      <div class="rp-kpwin-frame"><iframe src="${academyEsc(url)}" title="КП глазами клиента" loading="lazy"></iframe></div>
+      ${proposalWizardPreviewHtml(url)}
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
     foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — отправить →</button>`;
   } else if (step === 'send' && ready) {
@@ -2553,7 +2599,7 @@ function proposalWizardHtml(o, step) {
         : `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="proposalWizardBuild('${o.id}')">Собрать КП →</button>`;
   }
   return `<div class="modal-backdrop order-workspace-backdrop" data-proposal-wizard onclick="if(event.target===this) closeProposalWizard()">
-    <div class="modal-content workspace-modal order-workspace-modal rp-dirwin rp-kpwin" style="--workspace-color:#2563eb;--dir-color:#2563eb;--dir-tint:#e9efff;--dir-deep:#1d4ed8" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Коммерческое предложение">
+    <div class="modal-content workspace-modal order-workspace-modal rp-dirwin rp-kpwin${step === 'preview' && ready ? ' rp-kpwin-wide' : ''}" style="--workspace-color:#2563eb;--dir-color:#2563eb;--dir-tint:#e9efff;--dir-deep:#1d4ed8" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Коммерческое предложение">
       <header class="order-workspace-modal-head rp-dirwin-head">
         <button type="button" class="workspace-back" onclick="closeProposalWizard()">← К проекту</button>
         <div class="order-workspace-modal-heading"><span class="order-workspace-modal-icon rp-dirwin-icon">📄</span><div><div class="order-workspace-modal-kicker">${academyEsc(o.number)} · ${academyEsc(client.name || '')}</div><h3>Коммерческое предложение</h3></div></div>
