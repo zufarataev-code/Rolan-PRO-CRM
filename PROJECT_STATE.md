@@ -75,7 +75,12 @@ Local verification used a disposable PostgreSQL 17 database and intercepted Twil
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
-<<<<<<< HEAD
+## 2026-12-12 — «Клиент открыл КП» и «Клиент принял КП»: ещё и Telegram, и почта (Claude)
+
+- Owner, 2026-12-12: «после того как клиент посмотрел, менеджер получает уведомление в бот Telegram, на почту и пуш, что клиент посмотрел / дал апрув». Branch `claude/project-thread-yj6bpt` (PR #684: колокольчик и пуш на первое открытие уже были в ней).
+- Добавлено: `src/features/proposals/staff-notice.ts` (+ `staff-notice-core.ts`) — тем же людям (менеджер сделки или автор КП, все владельцы) уходит сообщение в Telegram-бот (`sendTelegramToUsers`, только тем, кто привязал чат) и письмо с ящика компании (`sendPrimaryGmail`) со ссылкой на карточку. Вызывается из `notifyProposalViewed` (первое открытие) и после `signPublicAgreement` (`notifyProposalSigned`). Ошибки канала не мешают клиенту открыть и подписать КП. Денег в текстах нет.
+- Условия на живой CRM: Telegram — нужен токен бота в настройках и привязанный чат сотрудника; почта — подключённый Gmail. Без них канал молча пропускается. На живой CRM не проверено.
+- Тест: `staff-notice.test.ts` (3).
 ## 2026-12-12 — КП: одна кнопка «Отправить клиенту», и в окне видно, ушло или нет (Claude)
 
 - Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет … „Клиент согласен“ убери, эта логика устарела … просто кнопка „Отправить“ после проверки и пусть написано „Отправлено“». Branch `claude/kp-send-clear-20261212`.
@@ -84,14 +89,6 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Не тронуто: кнопка «Отметить КП принятым» на карточке проекта (тот же `projectAcceptProposalOffline`) — владелец назвал устаревшей кнопку в окне КП; про карточку нужен его ответ.
 - Уведомления «клиент открыл / принял» — PR #684.
 - Тесты: `kp-send-step.test.ts` (3), правки в `kp-agreed-offline.test.ts`, `direction-windows.test.ts`. В браузере и на живой CRM не проверено.
-=======
-## 2026-12-12 — «Клиент открыл КП» и «Клиент принял КП»: ещё и Telegram, и почта (Claude)
-
-- Owner, 2026-12-12: «после того как клиент посмотрел, менеджер получает уведомление в бот Telegram, на почту и пуш, что клиент посмотрел / дал апрув». Branch `claude/project-thread-yj6bpt` (PR #684: колокольчик и пуш на первое открытие уже были в ней).
-- Добавлено: `src/features/proposals/staff-notice.ts` (+ `staff-notice-core.ts`) — тем же людям (менеджер сделки или автор КП, все владельцы) уходит сообщение в Telegram-бот (`sendTelegramToUsers`, только тем, кто привязал чат) и письмо с ящика компании (`sendPrimaryGmail`) со ссылкой на карточку. Вызывается из `notifyProposalViewed` (первое открытие) и после `signPublicAgreement` (`notifyProposalSigned`). Ошибки канала не мешают клиенту открыть и подписать КП. Денег в текстах нет.
-- Условия на живой CRM: Telegram — нужен токен бота в настройках и привязанный чат сотрудника; почта — подключённый Gmail. Без них канал молча пропускается. На живой CRM не проверено.
-- Тест: `staff-notice.test.ts` (3).
->>>>>>> claude/project-thread-yj6bpt
 
 ## 2026-12-11 — Имя бывшего замерщика больше не возвращается в кабинетах (Claude)
 
