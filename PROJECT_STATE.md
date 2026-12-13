@@ -75,6 +75,13 @@ Local verification used a disposable PostgreSQL 17 database and intercepted Twil
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-12 — «Клиент открыл КП» и «Клиент принял КП»: ещё и Telegram, и почта (Claude)
+
+- Owner, 2026-12-12: «после того как клиент посмотрел, менеджер получает уведомление в бот Telegram, на почту и пуш, что клиент посмотрел / дал апрув». Branch `claude/project-thread-yj6bpt` (PR #684: колокольчик и пуш на первое открытие уже были в ней).
+- Добавлено: `src/features/proposals/staff-notice.ts` (+ `staff-notice-core.ts`) — тем же людям (менеджер сделки или автор КП, все владельцы) уходит сообщение в Telegram-бот (`sendTelegramToUsers`, только тем, кто привязал чат) и письмо с ящика компании (`sendPrimaryGmail`) со ссылкой на карточку. Вызывается из `notifyProposalViewed` (первое открытие) и после `signPublicAgreement` (`notifyProposalSigned`). Ошибки канала не мешают клиенту открыть и подписать КП. Денег в текстах нет.
+- Условия на живой CRM: Telegram — нужен токен бота в настройках и привязанный чат сотрудника; почта — подключённый Gmail. Без них канал молча пропускается. На живой CRM не проверено.
+- Тест: `staff-notice.test.ts` (3).
+
 ## 2026-12-11 — Имя бывшего замерщика больше не возвращается в кабинетах (Claude)
 
 - Owner, 2026-12-11: «и отовсюду слово Алан — он везде меня преследует, его нет давно уже». Branch `claude/remove-alan-20261211`.

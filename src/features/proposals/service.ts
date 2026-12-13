@@ -21,7 +21,8 @@ import { getTwilioConfig, sendSms, sendWhatsApp } from "@/features/twilio/servic
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import { getEnv } from "@/lib/env";
 import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
-import { addProposalViewedToWorkspace, proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
+import { notifyStaffByTelegramAndEmail } from "@/features/proposals/staff-notice";
+import { addProposalViewedToWorkspace, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
 import type { CalculatorCard } from "@/features/calculator/types";
 
 type SessionLike = {
@@ -2016,6 +2017,23 @@ async function notifyProposalViewed(proposal: ViewedProposal) {
   await prisma.notification.createMany({ data: rows });
   kickPushCycle();
   await addProposalViewedToWorkingCrm(proposal, rows[0].message);
+  // Owner, 2026-12-12: the same people also hear it in the Telegram bot and by e-mail.
+  const deal = await prisma.deal.findUnique({ where: { deal_id: proposal.deal_id }, select: { legacy_order_id: true } });
+  await notifyStaffByTelegramAndEmail(rows.map((row) => row.recipient_user_id), { title: rows[0].title, message: rows[0].message, legacyOrderId: deal?.legacy_order_id ?? null });
+}
+
+/** Owner, 2026-12-12: «клиент дал апрув» reaches the manager and the owners in Telegram and by e-mail too. */
+async function notifyProposalSigned(proposal: { proposal_id: string; deal_id: string; proposal_code: string | null; title: string; created_by: string; client_id?: string | null; deal: { assigned_manager_id: string | null } }) {
+  try {
+    const [owners, deal] = await Promise.all([
+      activeUsersWithRole(ROLE_CODES.OWNER),
+      prisma.deal.findUnique({ where: { deal_id: proposal.deal_id }, select: { legacy_order_id: true, client: { select: { name: true } } } }),
+    ]);
+    const message = proposalViewedMessage({ ...proposal, client: deal?.client ?? null });
+    await notifyStaffByTelegramAndEmail([proposal.deal.assigned_manager_id || proposal.created_by, ...owners], { title: "Клиент принял КП", message, legacyOrderId: deal?.legacy_order_id ?? null });
+  } catch (error) {
+    console.error("[proposals] signed notice failed", error instanceof Error ? error.message : error);
+  }
 }
 
 /** The bell people actually look at lives in the working CRM's workspace. */
@@ -2268,6 +2286,8 @@ export async function signPublicAgreement(
       deal_id: proposal.deal.deal_id,
     },
   });
+
+  await notifyProposalSigned(proposal);
 
   return getPublicProposal(accessToken);
 }
