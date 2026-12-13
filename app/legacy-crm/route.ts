@@ -578,7 +578,8 @@ ${BEFORE_PAINT_SCRIPT}
   // which sign-in may see the workspace copy kept on this device.
   const deviceViewUi = `<script>window.__ROLANPRO_DEVICE_VIEW__ = ${JSON.stringify(deviceViewKey(session))};</script>`;
   // Owner, 2026-12-12: leaving the directly opened card returns to /crm, not to the working CRM's own menu.
-  const directProjectExit = privilegedWorkspace && !session.preview && directProject
+  // `&check=1` keeps the page in place for the browser checks in e2e/, which drive the working CRM itself.
+  const directProjectExit = privilegedWorkspace && !session.preview && directProject && request.nextUrl.searchParams.get("check") !== "1"
     ? directProjectExitHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
     : "";
   const headUi = `${singleEntry}${EMBED_FRAME_HEAD_HTML}${directProjectExit}${CRM_THEME_HTML}${deviceViewUi}`;

@@ -83,7 +83,7 @@ test("only the owner and managers are moved, first thing in <head>, never while 
   assert.match(route, /const directProject = directCrmWorkspaceEnabled\(\) && request\.nextUrl\.searchParams\.get\("workspace"\) === "project";/);
   assert.match(route, /const singleEntry = privilegedWorkspace && !session\.preview && !directProject\s*\? singleEntryHtml\(/);
   assert.match(route, /const headUi = `\$\{singleEntry\}\$\{EMBED_FRAME_HEAD_HTML\}\$\{directProjectExit\}\$\{CRM_THEME_HTML\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
-  assert.match(route, /const directProjectExit = privilegedWorkspace && !session\.preview && directProject\s*\? directProjectExitHtml\(/);
+  assert.match(route, /const directProjectExit = privilegedWorkspace && !session\.preview && directProject && request\.nextUrl\.searchParams\.get\("check"\) !== "1"\s*\? directProjectExitHtml\(/);
   const page = { html: "<html><head><!--tokens--></head><body></body></html>", headStart: 12, bodyEnd: 38, hash: "h" };
   assert.equal(legacyPageForSession(page, "", "<!--entry-->").html.indexOf("<head><!--entry--><!--tokens-->"), 6);
 });
