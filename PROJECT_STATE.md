@@ -6,6 +6,12 @@
 - Владелец: «теги… квадратными и прозрачными цветными». Тег — квадратная плашка: заливка цветом тега на 22 %, рамка этим цветом, текст темнее. Список проектов, плитка проекта, рабочая CRM (`tag-colour.ts`). PR 747 (сплошная заливка) этим заменяется.
 - Не сделано: сама карточка всё ещё грузится ~5 с (разбор страницы рабочей CRM в 4 МБ) — отдельный шаг.
 - Проверка: `npm test` 1937/1937, `npm run typecheck`. В браузере после выкладки не проверено.
+## 2026-12-13 — Сообщения и колокольчик сверху: цветные объёмные иконки, заметный счётчик (Claude)
+
+- Owner, 2026-12-13: «ты забыл про иконку сообщений сверху и уведомления». Branch `claude/project-thread-xls956`.
+- `public/brand/menu/messages.webp` и `bell.webp` (72 px) — Microsoft Fluent Emoji 3D «Speech balloon» и «Bell», MIT, как меню #746. Верх /crm (`src/features/crm-shell/unread-bell.tsx`): вместо серых линейных значков эти картинки 26 px, кнопки 44 px, при непрочитанных кнопка с красной рамкой и фоном, счётчик крупнее и с обводкой. Верх рабочей CRM: эмодзи 💬 и 🔔 заменены теми же картинками (`.topbar-3d-icon`); внутри /crm он по-прежнему скрыт, адреса и onclick не менялись.
+- Проверка: тест в `unread-bell.test.ts`; весь `npm test` (1932), `npm run typecheck`, `npm run build`. В браузере не проверено (нет браузера в среде).
+- Следующий шаг: слияние по слову владельца «сливай», выкладка релизом с откатом.
 
 ## 2026-12-13 — «Как увидит» открывается в полном размере (Claude)
 
@@ -241,6 +247,14 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Production eligibility was checked read-only. The new path still requires a genuine shared proposal or paid acceptance before it can be verified through Google’s match diagnostics.
 - WordPress production [MR !2](https://gitlab.taila64eb.ts.net/rolanpro/rolan-pro-production/-/merge_requests/2) includes the deployment and rollback receipt for Gmail alias normalization. The live site served GTM version 11 with the consent-gated Google Ads user-provided data tag on successful leads.
 - Verified the existing CallRail account connection, enhanced-conversion setting and call-duration filter separately. No synthetic conversion was sent.
+
+## 2026-12-08 — Сборка CRM переехала в GitHub; сервер берёт готовую версию (Claude)
+
+- Owner, 2026-12-08: «Почему приложение на телефоне не открывается» (сервер 2 ядра, нагрузка 4.5 во время `next build` релиза 816b532); на вопрос «Писать PR, чтобы CRM собиралась в GitHub?» — «Да, пиши».
+- Branch `claude/project-thread-7ojsej`, based on `origin/main` `816b532`.
+- `deploy-production.yml`: новые задания `release-env` (по SSH читает версию Node на сервере и строки `NEXT_PUBLIC_*` из env-файла — они и так уходят в браузер) и `build` (без секретов: `npm ci`, `prisma generate`, `next build`, архив `.next` без `cache`/`trace` + `ROLANPRO_COMMIT` + sha256). Задание `deploy` скачивает архив и до шага «Advance production» кладёт его на сервер в `/home/runcloud/rolanpro-crm-prebuilt/<sha>.tar.gz` (+ `.sha256`), проверяя контрольную сумму на сервере. Эти два шага `continue-on-error`; `deploy` идёт и при упавшей сборке в GitHub.
+- `watch-production.sh`: `use_prebuilt_release` распаковывает архив вместо `npm run build`, если сумма совпала, есть `BUILD_ID` и `ROLANPRO_COMMIT` = sha; иначе — прежняя сборка на сервере. `npm ci`, `prisma generate`, бэкап, миграции, seed и переключение портов без паузы остаются на сервере. Использованный архив и архивы старше 2 суток удаляются.
+- Проверка: `npm test` 1792 pass (новый `watch-production-prebuilt.test.ts`: архив используется; нет архива / неверная сумма / другой коммит → сборка на сервере; в задании `build` нет секретов; загрузка до «Advance production»). Сам выкат на сервер проверится первым релизом после слияния (в логе watcher: «Using release … built by GitHub»).
 
 ## 2026-12-08 — Новый лид: автоответ клиенту и задача менеджеру (Claude)
 
