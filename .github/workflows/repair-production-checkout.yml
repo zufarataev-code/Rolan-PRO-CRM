@@ -1,0 +1,103 @@
+name: Repair production checkout
+
+# Run by hand when "Deploy production" stops at "Advance production to verified
+# main commit" with "Not possible to fast-forward": the code folder on the
+# server has commits that are not in main (someone changed it by hand).
+#
+# GitHub → Actions → "Repair production checkout" → Run workflow.
+# Read-only on the server: shows what differs and publishes the server-only
+# commits as a branch server-copy-<UTC date>. Then bring that branch into main
+# with a normal PR merged as a merge commit (not squash), so the server's
+# commit becomes part of main and the next deploy fast-forwards as usual.
+# Never resets the server, never pushes to main. See docs/RELEASES.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Never in the middle of a deploy or rollback.
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - name: Configure SSH
+        env:
+          PRODUCTION_SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          PRODUCTION_SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$PRODUCTION_SSH_KEY"
+          test -n "$PRODUCTION_SSH_KNOWN_HOSTS"
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$PRODUCTION_SSH_KEY" > "$HOME/.ssh/rolanpro_production"
+          chmod 600 "$HOME/.ssh/rolanpro_production"
+          printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      # Read-only: the commits that exist only on the server, as a git bundle,
+      # so they can be brought into main through a PR instead of being lost.
+      - name: Export server-only commits
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes \
+            runcloud@143.110.136.211 \
+            'cd /home/runcloud/webapps/rolanpro-crm && git fetch --quiet --prune origin main && if [ -n "$(git rev-list -n 1 HEAD ^origin/main)" ]; then git bundle create - HEAD ^origin/main; fi' \
+            > server-only-commits.bundle
+          ls -l server-only-commits.bundle
+
+      # Publish them as a branch (server-copy-<UTC date>) so they can go into
+      # main through a normal PR. Never pushes to main.
+      - name: Publish the exported commits as a branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ ! -s server-only-commits.bundle ]; then echo "Nothing only on the server."; exit 0; fi
+          git init -q repo && cd repo
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q origin main
+          git bundle verify ../server-only-commits.bundle
+          git fetch -q ../server-only-commits.bundle HEAD:refs/heads/server-export
+          branch="server-copy-$(date -u +%Y-%m-%d)"
+          git log --oneline server-export ^origin/main
+          git push -f origin "server-export:refs/heads/$branch"
+          echo "Published branch $branch"
+
+      - name: Show what is only on the server
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/rolanpro_production" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            runcloud@143.110.136.211 \
+            'bash -s' <<'REMOTE'
+          set -euo pipefail
+          app_dir=/home/runcloud/webapps/rolanpro-crm
+          cd "$app_dir"
+          git fetch --prune origin main
+          head_sha="$(git rev-parse HEAD)"
+          main_sha="$(git rev-parse origin/main)"
+          active_sha="$(head -n 1 /home/runcloud/.rolanpro-crm-active-release 2>/dev/null | cut -f 1)"
+          echo "== branch: $(git branch --show-current)"
+          echo "== code folder (HEAD): $head_sha"
+          echo "== live release:       ${active_sha:-unknown}"
+          echo "== origin/main:        $main_sha"
+          echo "== uncommitted changes"; git status --porcelain
+          echo "== commits only on the server"
+          git log --format='%h %ad %an <%ae> %s' --date=iso --stat origin/main..HEAD
+          echo "== files those commits change"
+          git diff --stat "$(git merge-base HEAD origin/main)" HEAD
+
+          if git merge-base --is-ancestor HEAD "$main_sha" && [ -z "$(git status --porcelain)" ]; then
+            echo "Code folder is already part of main: nothing to repair."
+          fi
+
+          echo "Read-only: nothing changed on the server."
+          REMOTE

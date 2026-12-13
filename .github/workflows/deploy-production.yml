@@ -15,9 +15,119 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The production droplet (2 cores, 4 GB) used to run `next build` itself for
+  # 10-15 minutes per release, and the CRM stopped answering phones while it
+  # did (Dec 8 2026, release 816b532). GitHub now builds .next and uploads it;
+  # the server only installs dependencies, migrates and switches ports. When
+  # this build or the upload fails, the server still builds on its own.
+  release-env:
+    name: Read production build settings
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    outputs:
+      node-version: ${{ steps.read.outputs.node-version }}
+      public-env: ${{ steps.read.outputs.public-env }}
+    steps:
+      - name: Read Node.js version and public browser settings
+        id: read
+        env:
+          PRODUCTION_SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          PRODUCTION_SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$PRODUCTION_SSH_KEY" > "$HOME/.ssh/rolanpro_production"
+          chmod 600 "$HOME/.ssh/rolanpro_production"
+          printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          # Only NEXT_PUBLIC_ lines leave the server: Next.js writes them into
+          # the browser bundle at build time, so they are public by design.
+          ssh -i "$HOME/.ssh/rolanpro_production" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            runcloud@143.110.136.211 \
+            'bash -s' > release-settings.txt <<'REMOTE'
+          set -euo pipefail
+          export PATH="/home/runcloud/rolanpro-runtime/bin:$PATH"
+          printf 'node=%s\n' "$(node -p process.versions.node 2>/dev/null || echo 20)"
+          public="$(grep -E '^NEXT_PUBLIC_[A-Z0-9_]+=' /home/runcloud/.rolanpro-crm.env.production.local || true)"
+          printf 'public=%s\n' "$(printf '%s' "$public" | base64 -w0)"
+          REMOTE
+          rm -f "$HOME/.ssh/rolanpro_production"
+          node_version="$(sed -n 's/^node=//p' release-settings.txt)"
+          case "$node_version" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) node_version=20 ;;
+          esac
+          echo "node-version=$node_version" >> "$GITHUB_OUTPUT"
+          echo "public-env=$(sed -n 's/^public=//p' release-settings.txt)" >> "$GITHUB_OUTPUT"
+          echo "Server Node.js: $node_version"
+
+  build:
+    name: Build production release
+    needs: release-env
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # No secrets in this job: npm install scripts run here, so they never see
+    # the server key. Placeholders match CI; nothing is prerendered from them.
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/rolanpro_ci
+      AUTH_SECRET: ci-only-auth-secret-that-is-longer-than-thirty-two-characters
+      ENABLE_DEMO_LOGIN: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out the verified commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Set up the server's Node.js version
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ needs.release-env.outputs.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Build Next.js release
+        env:
+          PUBLIC_ENV: ${{ needs.release-env.outputs.public-env }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PUBLIC_ENV" | base64 -d > .env.production.local
+          npm run build
+          rm -f .env.production.local
+          printf '%s\n' "$RELEASE_SHA" > .next/ROLANPRO_COMMIT
+          test -f .next/BUILD_ID
+          tar --exclude=.next/cache --exclude=.next/trace -czf "$RELEASE_SHA.tar.gz" .next
+          sha256sum "$RELEASE_SHA.tar.gz" | cut -d' ' -f1 > "$RELEASE_SHA.tar.gz.sha256"
+          ls -lh "$RELEASE_SHA.tar.gz"
+
+      - name: Keep the built release for the deploy job
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-release
+          path: |
+            ${{ github.event.workflow_run.head_sha }}.tar.gz
+            ${{ github.event.workflow_run.head_sha }}.tar.gz.sha256
+          retention-days: 1
+          if-no-files-found: error
+
   deploy:
     name: Fast-forward production server
+    needs: build
+    # Runs when the GitHub build failed too: the server then builds on its own.
     if: >-
+      !cancelled() &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
@@ -40,6 +150,48 @@ jobs:
           chmod 600 "$HOME/.ssh/rolanpro_production"
           printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Download the GitHub-built release
+        id: prebuilt
+        if: needs.build.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: production-release
+          path: prebuilt
+
+      # Must finish before production advances: the server watcher looks for
+      # this archive as soon as it sees the new commit.
+      - name: Upload the GitHub-built release to the server
+        if: steps.prebuilt.outcome == 'success'
+        continue-on-error: true
+        env:
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          archive="prebuilt/$EXPECTED_SHA.tar.gz"
+          expected="$(cut -d' ' -f1 "$archive.sha256")"
+          test "$(sha256sum "$archive" | cut -d' ' -f1)" = "$expected"
+          ssh_production() {
+            ssh -i "$HOME/.ssh/rolanpro_production" \
+              -o BatchMode=yes \
+              -o IdentitiesOnly=yes \
+              runcloud@143.110.136.211 "$@"
+          }
+          # 1) Stream the archive to a hidden partial file.
+          ssh_production "install -d -m 700 /home/runcloud/rolanpro-crm-prebuilt && cat > '/home/runcloud/rolanpro-crm-prebuilt/.$EXPECTED_SHA.part'" < "$archive"
+          # 2) Publish it only when the server-side checksum matches.
+          ssh_production "EXPECTED_SHA='$EXPECTED_SHA' EXPECTED_SUM='$expected' bash -s" <<'REMOTE'
+          set -euo pipefail
+          dir=/home/runcloud/rolanpro-crm-prebuilt
+          part="$dir/.$EXPECTED_SHA.part"
+          trap 'rm -f "$part"' EXIT
+          test "$(sha256sum "$part" | cut -d' ' -f1)" = "$EXPECTED_SUM"
+          printf '%s\n' "$EXPECTED_SUM" > "$dir/$EXPECTED_SHA.tar.gz.sha256"
+          mv "$part" "$dir/$EXPECTED_SHA.tar.gz"
+          trap - EXIT
+          echo "Release $EXPECTED_SHA uploaded ($(du -h "$dir/$EXPECTED_SHA.tar.gz" | cut -f1))"
+          REMOTE
 
       # Releases (owner's rule, Dec 10 2026): every CRM update is a numbered
       # release, vYYYY.MM.DD-N by the Los Angeles date. The number goes to the

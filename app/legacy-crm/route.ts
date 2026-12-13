@@ -9,11 +9,11 @@ import { ROLE_TESTING_HTML } from "@/features/legacy-crm/role-testing";
 import { PULSE_THEME_HTML } from "@/features/legacy-crm/pulse-theme";
 import { DESIGN_THEME_HTML } from "@/features/legacy-crm/design-theme";
 import { INTERFACE_LAYER_HTML } from "@/features/legacy-crm/interface-layer";
-import { EMBED_FRAME_HTML } from "@/features/legacy-crm/embed-frame";
+import { EMBED_FRAME_HEAD_HTML, EMBED_FRAME_HTML } from "@/features/legacy-crm/embed-frame";
 import { BACK_FORWARD_RELOAD_HTML, browserHasPage, legacyPageForSession, loadLegacyPage } from "@/features/legacy-crm/page-cache";
 import { currentReleaseId } from "@/features/legacy-crm/release";
 import { isPrivilegedLegacyWorkspaceRole } from "@/features/legacy-crm/field-workspace";
-import { singleEntryHtml } from "@/features/legacy-crm/single-entry";
+import { directProjectExitHtml, singleEntryHtml } from "@/features/legacy-crm/single-entry";
 import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-address";
 import { CRM_LEGACY_SECTIONS } from "@/features/crm-shell/nav";
 import { CRM_THEME_HTML } from "@/features/crm-shell/theme-preference";
@@ -577,7 +577,12 @@ ${BEFORE_PAINT_SCRIPT}
   // Read by the CRM as it starts (the additions above run after it started):
   // which sign-in may see the workspace copy kept on this device.
   const deviceViewUi = `<script>window.__ROLANPRO_DEVICE_VIEW__ = ${JSON.stringify(deviceViewKey(session))};</script>`;
-  const headUi = `${singleEntry}${CRM_THEME_HTML}${deviceViewUi}`;
+  // Owner, 2026-12-12: leaving the directly opened card returns to /crm, not to the working CRM's own menu.
+  // `&check=1` keeps the page in place for the browser checks in e2e/, which drive the working CRM itself.
+  const directProjectExit = privilegedWorkspace && !session.preview && directProject && request.nextUrl.searchParams.get("check") !== "1"
+    ? directProjectExitHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
+    : "";
+  const headUi = `${singleEntry}${EMBED_FRAME_HEAD_HTML}${directProjectExit}${CRM_THEME_HTML}${deviceViewUi}`;
   const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi, headUi);
 
   // The page holds code, not CRM data (that comes from /api/v1/legacy-crm/state).

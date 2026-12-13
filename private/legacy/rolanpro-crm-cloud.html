@@ -1568,6 +1568,20 @@
   .rp-cashier-card.taken, .rp-cashier-card:disabled { opacity:.55;cursor:default; }
   .rp-cashier-direction { min-height:110px;background:linear-gradient(135deg,var(--svc-bg),#fff); }
   .rp-cashier-icon { font-size:1.5rem;line-height:1; }
+  /* Direction photos (Owner, 2026-12-12: realistic icons instead of emoji). */
+  .rp-dir-photo { display:inline-block;flex:none;width:var(--dir-photo-size,40px);height:var(--dir-photo-size,40px);object-fit:cover;object-position:center;border:1.5px solid #cbd5e1;border-radius:5px;background:#e2e8f0;box-shadow:0 1px 3px rgba(15,23,42,.14);vertical-align:middle; }
+  .rp-dir-photo.inline { border-width:1px;border-radius:50%;margin-right:.3em;vertical-align:-.32em;box-shadow:none; }
+  .rp-dir-cover { display:block;align-self:stretch;height:96px;margin:-.85rem -.9rem .35rem;overflow:hidden;border-radius:2px 2px 0 0;border-bottom:3px solid #cbd5e1;background:#e2e8f0; }
+  .rp-dir-cover img { display:block;width:100%;height:100%;object-fit:cover;transition:transform .25s ease; }
+  .rp-cashier-card:hover .rp-dir-cover img { transform:scale(1.04); }
+  .rp-cashier-direction:has(.rp-dir-cover) { background:#fff; }
+  .rp-dir-photo.service-direction-photo { width:84px;height:84px;border-radius:6px; }
+  .rp-dir-photo.service-directory-photo { width:48px;height:48px; }
+  .rp-dir-photo.measure-scope-photo { width:46px;height:46px; }
+  @media (max-width: 640px) {
+    .rp-dir-photo.service-direction-photo { width:60px;height:60px; }
+    .rp-dir-photo.measure-scope-photo { width:38px;height:38px; }
+  }
   .rp-cashier-title { font-weight:800;font-size:.95rem;line-height:1.2; }
   .rp-cashier-meta { font-size:.74rem;color:#64748b;line-height:1.3; }
   .rp-cashier-kind { font-size:.62rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--svc-color); }
@@ -1601,6 +1615,7 @@
   @media (max-width: 640px) {
     .rp-cashier-grid, .rp-cashier-grid.compact { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .rp-cashier-card { min-height:72px;padding:.7rem .75rem; }
+    .rp-dir-cover { height:74px;margin:-.7rem -.75rem .3rem; }
     .rp-cashier-body { max-height:min(66vh,560px);padding:.3rem .9rem .8rem; }
     .rp-cashier-head, .rp-cashier-crumbs, .rp-cashier-foot { padding-left:.9rem;padding-right:.9rem; }
     /* Phone: the steps are one swipeable row, not a stack of full-width buttons (Owner, 2026-10-24). */
@@ -2391,7 +2406,6 @@
     @media (max-width: 720px) { .qe-grid-a, .qe-grid-b, .qe-grid-c, .qe-grid-line { grid-template-columns:1fr 1fr; } .qe-expense { grid-template-columns:1fr 1fr; } .qe-expense input[id$="-label"] { grid-column:1 / -1; } .qe-svc-head { flex-wrap:wrap; } }
     @media (max-width: 480px) { .qe-grid-a, .qe-grid-b, .qe-grid-c, .qe-grid-line { grid-template-columns:1fr; } .qe-client-picker { grid-column:1; } }
   }
-  .rp-kpwin-agreed { border-color:#16A34A !important;background:#F0FDF4 !important; } .rp-kpwin-agreed b { color:#15803D; }
   /* Field chips (smart block type, measurement field picker) */
   .qm-chips { display:flex;flex-wrap:wrap;gap:6px;align-items:center; } .qm-chips > span { font-size:12px;color:#5A6577; }
   .qm-chips button { border:1.5px solid #CBD5E1;background:#fff;border-radius:6px;padding:7px 12px;font-size:13px;font-weight:700;color:#334155; } .qm-chips button.on { border-color:#7C3AED;background:#F5F3FF;color:#6D28D9; }
@@ -2536,11 +2550,43 @@
   .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
   .rp-kpwin-frame { border: 1px solid #dbe4ef; border-radius: 6px; overflow: hidden; height: 560px; max-width: 420px; margin: 0 auto; width: 100%; background: #fff; }
-  .rp-kpwin-frame iframe { width: 100%; height: 100%; border: 0; }
+  .rp-kpwin-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+  /* Owner, 2026-12-13: «Как увидит» opens at full size — wide window, computer/phone switch, full screen. */
+  @media (min-width: 701px) {
+    html body .modal-backdrop .modal-content.workspace-modal.rp-dirwin.rp-kpwin-wide { width: min(1320px, 96vw) !important; max-width: min(1320px, 96vw) !important; max-height: 96svh !important; }
+  }
+  .rp-kpwin-viewbar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .75rem 0 .5rem; }
+  .rp-kpwin-viewlabel { flex: 1 1 14rem; font-size: .82rem; color: #475569; }
+  .rp-kpwin-views { display: inline-flex; border: 1px solid #cfd8e3; border-radius: 999px; padding: 2px; background: #f1f5f9; }
+  .rp-kpwin-view-btn { border: 0; background: transparent; border-radius: 999px; padding: .45rem .85rem; min-height: 38px; font-size: .82rem; font-weight: 800; color: #334155; cursor: pointer; white-space: nowrap; }
+  .rp-kpwin-view-btn.on { background: #002E32; color: #fff; }
+  .rp-kpwin-full-btn { border: 1px solid #cfd8e3; background: #fff; }
+  .rp-kpwin-preview .rp-kpwin-frame { transition: max-width .2s ease; }
+  .rp-kpwin-preview[data-mode="desktop"] .rp-kpwin-frame { max-width: none; height: max(640px, calc(100vh - 230px)); }
+  .rp-kpwin-preview[data-mode="phone"] .rp-kpwin-frame { max-width: 400px; height: max(640px, calc(100vh - 230px)); border-radius: 22px; border: 8px solid #10213b; }
+  .rp-kpwin-preview.is-full { position: fixed; inset: 0; z-index: 10000; background: #0b1c1e; padding: .6rem .8rem .8rem; display: flex; flex-direction: column; }
+  .rp-kpwin-preview.is-full .rp-kpwin-viewbar { margin: 0 0 .5rem; }
+  .rp-kpwin-preview.is-full .rp-kpwin-viewlabel { color: #D2E3DA; }
+  .rp-kpwin-preview.is-full .rp-kpwin-frame { flex: 1; height: auto; }
+  body.rp-kpwin-full-open { overflow: hidden; }
+  /* A transform, filter or animation on the window would trap the full-screen view inside it. */
+  body.rp-kpwin-full-open .modal-backdrop, body.rp-kpwin-full-open .modal-backdrop .modal-content, body.rp-kpwin-full-open .rp-dirwin-body { transform: none !important; animation: none !important; filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; contain: none !important; will-change: auto !important; }
+  @media (max-width: 700px) {
+    .rp-kpwin-preview[data-mode] .rp-kpwin-frame { max-width: none; border-radius: 6px; border: 1px solid #dbe4ef; height: max(560px, calc(100vh - 200px)); }
+    .rp-kpwin-views { display: none; }
+  }
   .rp-kpwin-channel { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; width: 100%; text-align: left; padding: .75rem .9rem; border: 1px solid #dbe4ef; border-radius: 4px; background: #fff; color: #10213b; cursor: pointer; }
   .rp-kpwin-channel span { font-size: .78rem; color: #64748b; }
   .rp-kpwin-channel.off { opacity: .55; cursor: default; }
   .rp-kpwin-sent { padding: .7rem .85rem; border-radius: 4px; background: #e7f6ec; color: #15803d; font-weight: 800; }
+  .rp-kpwin-sent small, .rp-kpwin-failed small { display: block; margin-top: .2rem; font-weight: 600; font-size: .8rem; }
+  .rp-kpwin-failed { padding: .7rem .85rem; border-radius: 4px; background: #fdecec; color: #b42318; font-weight: 800; }
+  .rp-kpwin-to { padding: .75rem .9rem; border: 1px solid #dbe4ef; border-radius: 4px; background: #fff; color: #10213b; }
+  .rp-kpwin-to b { display: block; font-size: .78rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .rp-kpwin-send { width: 100%; padding: 1rem; border: 0; border-radius: 4px; background: #15803d !important; color: #fff !important; font-weight: 800; font-size: 1.05rem; cursor: pointer; }
+  .rp-kpwin-send[disabled] { opacity: .65; cursor: progress; }
+  .rp-kpwin-more { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+  .rp-kpwin-more button { background: none !important; border: 0 !important; padding: .25rem 0; color: #1d4ed8 !important; font-weight: 700; text-decoration: underline; cursor: pointer; }
   @media (max-width: 640px) {
     .order-workspace-backdrop { padding:.5rem; }
     .rp-dirwin { width:calc(100vw - 1rem) !important;max-width:calc(100vw - 1rem) !important;box-sizing:border-box;overflow-x:hidden !important; }
@@ -9048,7 +9094,7 @@ function brandDocumentLogoHtml(className = '') {
 const CORE_LOGIN_ACCESS = {
   'u_o1': { name: 'Зуфар', role: 'owner' },
   'u_m1': { name: 'Данилла', role: 'manager' },
-  'u_z1': { name: 'Алан', role: 'measurer' },
+  'u_z1': { name: 'Замерщик', role: 'measurer' },
   'u_i1': { name: 'Ринат', role: 'installer' },
   'u_i2': { name: 'Нурик', role: 'installer' },
 };
@@ -10702,7 +10748,10 @@ function migrateSchema() {
   }
   // ---- REAL TEAM AUTO-RENAME (one-shot, idempotent) ----
   // Renames demo users to real team names. Only fires if user still has demo name.
-  if (!db._realTeamApplied) {
+  // Offline/local file only (Owner, 2026-12-11: the former surveyor's name kept coming back). In the cloud CRM
+  // names come from the server directory, and a field employee's workspace carries no one-shot flags, so this
+  // block and the next ran on every load of a measurer's or installer's cabinet and renamed the cards there.
+  if (!db._realTeamApplied && !ROLANPRO_CLOUD) {
     const renames = {
       'u_m1': { name: 'Данилла', role: 'manager', title: 'Руководитель отдела продаж' },
       'u_z1': { name: 'Зуфар',   role: 'measurer' },
@@ -10736,7 +10785,7 @@ function migrateSchema() {
   });
   // Legacy employee PINs are no longer authentication credentials.
   (db.users || []).forEach(user => { if (user && 'pin' in user) delete user.pin; });
-  if (!db._teamCompensationModel20260916) {
+  if (!db._teamCompensationModel20260916 && !ROLANPRO_CLOUD) {
     (db.users || []).forEach(user => {
       user.payConfig = user.payConfig || {};
       if (user.role === 'manager') {
@@ -10750,9 +10799,20 @@ function migrateSchema() {
         user.payConfig.monthlySalary = 3000;
       }
       if (user.id === 'u_o1' && user.name === 'Rolan (Owner)') user.name = 'Зуфар';
-      if (user.id === 'u_z1' && user.name === 'Зуфар') user.name = 'Алан';
     });
     db._teamCompensationModel20260916 = true;
+  }
+  // History notes written from a field cabinet while it still carried the former surveyor's name: show the
+  // name of the card that actually did the step (Owner, 2026-12-11).
+  {
+    const former = '\u0410\u043b\u0430\u043d';
+    const formerName = new RegExp('(^|[^А-Яа-яЁё])' + former + '(?![а-яё])', 'g');
+    [db.orders, db.archivedOrders].forEach(list => (list || []).forEach(o => (o && o.timeline || []).forEach(t => {
+      if (!t || typeof t.note !== 'string' || t.note.indexOf(former) < 0) return;
+      const who = (db.users || []).find(u => u && u.id === t.by);
+      const name = who && who.name && who.name !== former ? who.name : 'Замерщик';
+      t.note = t.note.replace(formerName, (match, before) => before + name);
+    })));
   }
 
   // ---- ORDER fields migration ----
@@ -12127,6 +12187,24 @@ function rpIcon(tone, size = 16, extra = '') {
   return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${t.icon}</svg>`;
 }
 function rpDirIcon(key, size = 16) { return rpIcon(rpDir(key), size); }
+// Real photo of a direction (Owner, 2026-12-12: «иконки в СРМ сделай реалистичным»):
+// tiles and headings show the film on real glass instead of an emoji or a drawn
+// pictogram. Menu glyphs and small badges stay icons — a photo that small is a grey spot.
+function rpDirPhotoSrc(key) {
+  const k = rpDirectionKey(key);
+  return (k && RP_ENTITY.directions[k] && RP_ENTITY.directions[k].photo) || '';
+}
+function rpDirPhoto(key, size = 40, cls = '', fallback = '') {
+  const src = rpDirPhotoSrc(key);
+  if (!src) return fallback || rpDirIcon(key, Math.round(size * .6));
+  return `<img class="rp-dir-photo ${cls}" src="${src}" alt="" aria-hidden="true" loading="lazy" decoding="async" width="${size}" height="${size}" style="--dir-photo-size:${size}px;border-color:${rpDir(key).color}">`;
+}
+// Wide photo band across the top of a direction card (касса услуг).
+function rpDirCover(key, fallback = '') {
+  const src = rpDirPhotoSrc(key);
+  if (!src) return fallback;
+  return `<span class="rp-dir-cover" style="border-bottom-color:${rpDir(key).color}"><img src="${src}" alt="" aria-hidden="true" loading="lazy" decoding="async" width="640" height="400"></span>`;
+}
 // Badge: tinted pill with the direction icon and text in its deep colour.
 function rpDirBadge(key, label, size = 12) {
   const t = rpDir(key);
@@ -13419,7 +13497,7 @@ function measureStudioScopeButtons(scopeKey, order = null) {
   return `<div class="measure-scope-grid">
     ${scopes.map(s => `
       <button type="button" class="measure-scope-btn ${scopeKey === s.key ? 'active' : ''}" data-measure-scope="${s.key}" style="--scope-color:${s.accent}" onclick="measureStudioSetScope('${s.key}')">
-        <span class="measure-scope-icon">${s.icon}</span>
+        ${rpDirPhotoSrc(s.key) ? rpDirPhoto(s.key, 46, 'measure-scope-photo') : `<span class="measure-scope-icon">${s.icon}</span>`}
         <span>
           <span class="measure-scope-name">${academyEsc(s.short)}</span>
           <span class="measure-scope-desc">${academyEsc(measureScopeCardDesc(s.key))}</span>
@@ -13432,7 +13510,7 @@ function measureStudioStandardsHtml(scopeKey) {
   const scope = measureScopeInfo(scopeKey);
   return `
     <div id="ms-standards-wrap" class="measure-panel" style="--scope-color:${scope.accent};border-color:${scope.accent}33">
-      <h4>${scope.icon} Что проверить</h4>
+      <h4>${rpDirPhoto(scope.key, 22, 'inline', scope.icon)} Что проверить</h4>
       <div class="measure-helper-card mb-3" style="background:color-mix(in srgb, ${scope.accent} 10%, white);border-color:${scope.accent}33;color:#0f172a">
         <div class="helper-title" style="color:${scope.accent}">${academyEsc(scope.short)} · зачем эти поля</div>
         <div class="helper-text">${academyEsc(scope.brief)} Эти данные уходят в КП, техлист, наряд специалиста по установке и список материалов.</div>
@@ -13701,7 +13779,7 @@ function measureStudioScopeSpecificHtml(scopeKey, win = {}) {
   }
   return `
     <div id="ms-scope-specific-wrap" class="measure-panel" style="--scope-color:${scope.accent};border-color:${scope.accent}33">
-      <h4>${scope.icon} Специфика пленки</h4>
+      <h4>${rpDirPhoto(scope.key, 22, 'inline', scope.icon)} Специфика пленки</h4>
       ${body}
     </div>`;
 }
@@ -15115,7 +15193,7 @@ function renderTechnicalSheetHtml(order, printMode = false) {
                   <h3 class="font-black">${idx + 1}. ${academyEsc(room.name)} · ${academyEsc(win.name || 'Окно')}</h3>
                   <div class="text-sm text-gray-600">${academyEsc(winTypeInfo(win.winType).label)} · ${measurePanelSummary(win)} · ${measureMmToInput(win.width)} × ${measureMmToInput(win.height)} ${db.settings.inputUnits === 'inches' ? 'in' : 'мм'} · qty ${win.qty || 1} · ${windowAreaSqft(win).toFixed(2)} sqft</div>
                 </div>
-                <span class="tag" style="background:${scope.accent}18;color:${scope.accent}">${scope.icon} ${academyEsc(scope.short)} · ${academyEsc(measureCompassLabel(win.orientation))}</span>
+                <span class="tag" style="background:${scope.accent}18;color:${scope.accent}">${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)} · ${academyEsc(measureCompassLabel(win.orientation))}</span>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1 text-sm mt-2">
                 <div><b>Стекло:</b> ${win.glassType ? academyEsc(`${measureGlassCardInfo(win.glassType).title} · ${measureGlassCardInfo(win.glassType).sub}`) : '—'}</div>
@@ -20564,7 +20642,7 @@ function projectServicesNextAction(o) {
 function projectProposalNextAction(o) {
   const published = (db.proposals || []).some(prop => prop.orderId === o.id && prop.status === 'Draft' && prop.publishedAt);
   return published
-    ? { icon: '📨', title: 'Отправить КП клиенту', sub: 'Ссылка на КП готова: WhatsApp, SMS, email — или «Клиент уже согласен», если договор уже есть.', variant: 'primary', onclick: `openProposalWizard('${o.id}','send')` }
+    ? { icon: '📨', title: 'Отправить КП клиенту', sub: 'КП готово: одна кнопка «Отправить клиенту» — в окне появится «Отправлено»', variant: 'primary', onclick: `openProposalWizard('${o.id}','send')` }
     : { icon: '📄', title: 'Сформировать КП', sub: 'Расчёт подтверждён — можно подготовить предложение клиенту.', variant: 'primary', onclick: `openProposalWizard('${o.id}')` };
 }
 function orderPrimaryNextAction(o) {
@@ -27586,7 +27664,7 @@ function renderMeasurerList(tasks) {
           <span class="tag ${!open ? 'bg-emerald-100 text-emerald-800' : accepted ? 'bg-blue-50 text-blue-800' : 'bg-amber-100 text-amber-800'}">${!open ? '✓ Сдан' : accepted ? 'Принят' : 'Ждёт принятия'}</span>
         </div>
         <div class="mt-2 flex flex-wrap gap-2 text-xs">
-          ${scopes.map(key => { const d = rpDir(key); return `<span class="tag" style="background:${d.tint};color:${d.deep};border-color:${d.color}44">${measureScopeInfo(key).icon} ${academyEsc(measureScopeInfo(key).short)}</span>`; }).join('')}
+          ${scopes.map(key => { const d = rpDir(key); return `<span class="tag" style="background:${d.tint};color:${d.deep};border-color:${d.color}44">${rpDirPhoto(key, 18, 'inline', measureScopeInfo(key).icon)} ${academyEsc(measureScopeInfo(key).short)}</span>`; }).join('')}
         </div>
         <div class="mt-3 text-sm bg-blue-50 border-l-4 border-blue-500 p-2 rounded flex justify-between gap-2">
           <span>📅 ${fmtDateTime(o.measurementAt)}</span>${open ? `<b>${academyEsc(fieldDayLabel(o.measurementAt))}</b>` : ''}
@@ -29738,7 +29816,7 @@ function serviceCashierHtml(c) {
   const inProject = new Set([o.offeringId, ...(o.offeringIds || [])].filter(Boolean));
   let body = '';
   if (c.step === 'direction') {
-    body = `<div class="rp-cashier-grid">${serviceCashierDirections().map(({ direction: dir, offerings }) => `<button type="button" class="rp-cashier-card rp-cashier-direction" style="${serviceCashierCardStyle(dir.id)}" onclick="serviceCashierPick('direction','${dir.id}')"><span class="rp-cashier-icon">${dir.icon || '•'}</span><span class="rp-cashier-title">${academyEsc(dir.title)}</span><span class="rp-cashier-meta">${offerings.length} ${offerings.length === 1 ? 'линейка' : offerings.length < 5 ? 'линейки' : 'линеек / услуг'}</span></button>`).join('')}</div>`;
+    body = `<div class="rp-cashier-grid">${serviceCashierDirections().map(({ direction: dir, offerings }) => `<button type="button" class="rp-cashier-card rp-cashier-direction" style="${serviceCashierCardStyle(dir.id)}" onclick="serviceCashierPick('direction','${dir.id}')">${rpDirCover(dir.id, `<span class="rp-cashier-icon">${dir.icon || '•'}</span>`)}<span class="rp-cashier-title">${academyEsc(dir.title)}</span><span class="rp-cashier-meta">${offerings.length} ${offerings.length === 1 ? 'линейка' : offerings.length < 5 ? 'линейки' : 'линеек / услуг'}</span></button>`).join('')}</div>`;
   } else if (c.step === 'offering') {
     const items = serviceCashierPrimaryOfferings(serviceOfferingDirection(c.directionId));
     const directionOnlyCard = c.returnTo === 'intake' && !isGeneralDirection(c.directionId)
@@ -29746,7 +29824,7 @@ function serviceCashierHtml(c) {
       : '';
     body = items.length
       ? `<p class="rp-cashier-selection-note">Выберите линейку плёнки или основную работу. Если клиент ещё не определился — «Уточнить на замере».</p><div class="rp-cashier-grid">${directionOnlyCard}${items.map(item => { const taken = inProject.has(item.id) && serviceOfferingNeedsSizes(item); return `<button type="button" class="rp-cashier-card ${taken ? 'taken' : ''}" style="${serviceCashierCardStyle(c.directionId)}" ${taken ? 'disabled' : `onclick="serviceCashierPick('offering','${jsQuote(item.id)}')"`}><span class="rp-cashier-kind">Линейка / услуга</span><span class="rp-cashier-title">${academyEsc(item.name)}</span><span class="rp-cashier-meta">${serviceCashierOfferingMeta(item)}</span>${taken ? '<span class="rp-cashier-badge">уже в проекте</span>' : ''}</button>`; }).join('')}</div>`
-      : `<div class="service-directory-empty"><div class="text-3xl mb-2">${academyEsc(direction?.icon || '🎞')}</div><b>В направлении пока нет активных услуг</b><div class="text-sm mt-1">Сначала добавьте и заполните услугу в разделе «Услуги и цены».</div></div>`;
+      : `<div class="service-directory-empty"><div class="text-3xl mb-2">${rpDirPhoto(direction?.id, 72, '', academyEsc(direction?.icon || '🎞'))}</div><b>В направлении пока нет активных услуг</b><div class="text-sm mt-1">Сначала добавьте и заполните услугу в разделе «Услуги и цены».</div></div>`;
   } else {
     // Owner, 2026-11-13: «выбираем производителя, а он подтягивает свой список;
     // по умолчанию Rolan PRO». Inside the manufacturer the films go by film category.
@@ -30334,7 +30412,7 @@ function renderServiceDirectionWorkspace(direction) {
     ? `<div class="service-directory-toolbar"><button type="button" class="btn-ghost" onclick="openServiceOfferingEditor('${direction}')">← К услугам направления</button><span class="tag">${academyEsc(info.title)}</span></div>${serviceOfferingEditorHtml(selected, owner)}`
     : `<div class="service-directory-toolbar"><div><b>${items.length} ${projectPlural(items.length, 'услуга', 'услуги', 'услуг')}</b><div class="text-sm text-gray-500">Здесь находятся только услуги направления «${academyEsc(info.title)}».</div></div>${owner ? `<button type="button" class="btn-primary" onclick="addServiceOffering('${direction}')">+ Добавить услугу</button>` : ''}</div><div class="service-directory-list">${rows || `<div class="service-directory-empty"><div class="text-3xl mb-2">${academyEsc(info.icon)}</div><b>Услуг пока нет</b><div class="text-sm mt-1">Добавьте первую услугу этого направления.</div></div>`}</div>${shared.length ? `<details class="mt-4"><summary class="cursor-pointer text-sm text-gray-500">Также доступны здесь из других направлений · ${shared.length}</summary><div class="text-sm text-gray-600 mt-2">${shared.map(item => academyEsc(item.name)).join(' · ')}</div></details>` : ''}`;
   return `<div class="modal-backdrop" onclick="if(event.target===this)closeServiceDirectionDirectory()"><div class="modal-content workspace-modal service-directory-modal" style="${orderServiceCardStyle(info.id)}" role="dialog" aria-modal="true" aria-label="Услуги направления ${academyEsc(info.title)}" onclick="event.stopPropagation()">
-    <header class="service-directory-head"><div class="service-directory-heading"><button type="button" class="workspace-back" onclick="closeServiceDirectionDirectory()" aria-label="Вернуться к направлениям">←</button><span class="service-directory-heading-icon">${academyEsc(info.icon)}</span><div><div class="service-directory-kicker">Направление</div><h3>${academyEsc(info.title)}</h3></div></div><button type="button" class="btn-ghost" onclick="closeServiceDirectionDirectory()">Закрыть</button></header>
+    <header class="service-directory-head"><div class="service-directory-heading"><button type="button" class="workspace-back" onclick="closeServiceDirectionDirectory()" aria-label="Вернуться к направлениям">←</button>${rpDirPhotoSrc(info.id) ? rpDirPhoto(info.id, 48, 'service-directory-photo') : `<span class="service-directory-heading-icon">${academyEsc(info.icon)}</span>`}<div><div class="service-directory-kicker">Направление</div><h3>${academyEsc(info.title)}</h3></div></div><button type="button" class="btn-ghost" onclick="closeServiceDirectionDirectory()">Закрыть</button></header>
     <div class="service-directory-body" data-scroll-key="service-direction-directory">${body}</div>
   </div></div>`;
 }
@@ -30347,7 +30425,7 @@ function renderServiceOfferingsSection() {
     const active = items.filter(item => item.active !== false && !serviceOfferingIsDraft(item)).length;
     const drafts = items.filter(serviceOfferingIsDraft).length;
     return `<button type="button" class="service-direction-card" data-service-direction-card="${academyEsc(direction)}" style="${orderServiceCardStyle(info.id)}" onclick="openServiceDirectionDirectory('${direction}')" aria-label="Открыть направление ${academyEsc(info.title)}">
-      <span class="service-direction-card-icon">${academyEsc(info.icon)}</span>
+      ${rpDirPhotoSrc(info.id) ? rpDirPhoto(info.id, 84, 'service-direction-photo') : `<span class="service-direction-card-icon">${academyEsc(info.icon)}</span>`}
       <span><h3>${academyEsc(info.title)}</h3><p>${academyEsc(info.desc)}</p><span class="service-direction-card-meta"><span class="tag">${active} ${projectPlural(active, 'услуга', 'услуги', 'услуг')}</span>${owner && drafts ? `<span class="tag" style="color:#92400e;background:#fffbeb">${drafts} черн.</span>` : ''}</span></span>
       <span class="service-direction-card-arrow">→</span>
     </button>`;
@@ -34870,7 +34948,7 @@ function renderManagerMeasureModal(oid) {
           <div class="manager-measure-kpi"><div>Площадь стекла</div><div>${orderActualAreaSqft(o).toFixed(2)} sqft</div></div>
         </div>
         </details>
-        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${item.icon} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
+        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
         ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
         ${clientSizes ? measureClientSizesIntroHtml(o) : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
@@ -34978,11 +35056,11 @@ function renderManagerMeasureModal(oid) {
                       </div>
                       ${scopeKey === 'smart_film' ? managerSmartWindowFieldsHtml(oid, r, w) : ''}
                     </article>`;
-                  }).join('') : `<div class="rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">Для услуги ${scope.icon} ${academyEsc(scope.short)} в этой комнате размеров пока нет. Выберите окно, дверь или skylight и нажмите «Добавить».</div>`}
+                  }).join('') : `<div class="rounded-lg border border-dashed p-6 text-center text-sm text-gray-500">Для услуги ${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)} в этой комнате размеров пока нет. Выберите окно, дверь или skylight и нажмите «Добавить».</div>`}
                 </div>
                 ${activeScopeKey === 'smart_film' && serviceWindows.length ? managerSmartRoomFieldsHtml(oid, r) : ''}
                 <div class="manager-room-summary">
-                  <span>${scope.icon} ${academyEsc(scope.short)}: <b>${serviceWindows.length} элементов · ${serviceWindows.reduce((sum,w)=>sum+windowActualAreaSqft(w),0).toFixed(2)} sqft</b></span>
+                  <span>${rpDirPhoto(scope.key, 18, 'inline', scope.icon)} ${academyEsc(scope.short)}: <b>${serviceWindows.length} элементов · ${serviceWindows.reduce((sum,w)=>sum+windowActualAreaSqft(w),0).toFixed(2)} sqft</b></span>
                   <span>Все изменения сохраняются автоматически.</span>
                 </div>
               </div>`;
@@ -39767,7 +39845,7 @@ function renderAcademy() {
           <label>Направление</label>
           <div class="flex flex-wrap gap-2">
             <button class="ops-chip ${dir==='all'?'active':''}" onclick="academySetDirection('all')">Все</button>
-            ${ACADEMY_DIRECTIONS.map(d => `<button class="ops-chip ${dir===d.id?'active':''}" onclick="academySetDirection('${d.id}')"><span style="color:${d.color}">${d.icon}</span>${academyEsc(d.short)}</button>`).join('')}
+            ${ACADEMY_DIRECTIONS.map(d => `<button class="ops-chip ${dir===d.id?'active':''}" onclick="academySetDirection('${d.id}')">${rpDirPhoto(d.id, 20, 'inline', `<span style="color:${d.color}">${d.icon}</span>`)}${academyEsc(d.short)}</button>`).join('')}
           </div>
         </div>
         <div>
@@ -39830,7 +39908,7 @@ function academyRenderMap() {
     ${ACADEMY_DIRECTIONS.map(d => `
       <div class="ops-card" style="border-top:4px solid ${d.color}">
         <div class="flex items-start gap-3">
-          <div class="text-2xl">${d.icon}</div>
+          <div class="text-2xl">${rpDirPhoto(d.id, 56, '', d.icon)}</div>
           <div>
             <h3 class="font-bold text-slate-900">${academyEsc(d.name)}</h3>
             <p class="text-sm text-slate-600 mt-1">${academyEsc(d.mission)}</p>
@@ -39852,7 +39930,7 @@ function academyRenderDirections(dir, q) {
     ${list.map(d => `
       <div class="ops-card" style="border-top:4px solid ${d.color}">
         <div class="flex items-center gap-3 mb-3">
-          <div class="text-3xl">${d.icon}</div>
+          <div class="text-3xl">${rpDirPhoto(d.id, 64, '', d.icon)}</div>
           <div><h3 class="font-black text-slate-900">${academyEsc(d.name)}</h3><div class="text-sm text-slate-500">${academyEsc(d.leader)}</div></div>
         </div>
         <p class="text-sm text-slate-700 mb-3">${academyEsc(d.mission)}</p>
@@ -40070,7 +40148,7 @@ function academyRenderTraining(dir, role, q) {
         <div class="ops-card ${isDone?'bg-emerald-50':''}">
           <div class="flex items-start justify-between gap-3">
             <div>
-              <div class="text-xs text-slate-500">${academyEsc(stage?.name || '')} • ${roleMeta?.icon || '👥'} ${academyEsc(roleMeta?.name || 'Все')} • ${dirMeta ? dirMeta.icon + ' ' + academyEsc(dirMeta.short) : 'Все направления'} • ${l.minutes} мин</div>
+              <div class="text-xs text-slate-500">${academyEsc(stage?.name || '')} • ${roleMeta?.icon || '👥'} ${academyEsc(roleMeta?.name || 'Все')} • ${dirMeta ? rpDirPhoto(dirMeta.id, 16, 'inline', dirMeta.icon) + ' ' + academyEsc(dirMeta.short) : 'Все направления'} • ${l.minutes} мин</div>
               <h3 class="font-bold text-slate-900 mt-1">${academyEsc(l.title)}</h3>
               <p class="text-sm text-slate-600 mt-1">${academyEsc(l.outcome)}</p>
             </div>
@@ -40106,7 +40184,7 @@ function academyRenderKnowledge(dir, role, q) {
         <div class="flex items-center gap-2 mb-2">
           <span class="tag bg-blue-50 text-blue-700">${academyEsc(x.cat)}</span>
           <span class="tag">${roleMeta?.icon || '👥'} ${academyEsc(roleMeta?.name || 'Все')}</span>
-          ${dirMeta ? `<span class="tag">${dirMeta.icon} ${academyEsc(dirMeta.short)}</span>` : ''}
+          ${dirMeta ? `<span class="tag">${rpDirPhoto(dirMeta.id, 18, 'inline', dirMeta.icon)} ${academyEsc(dirMeta.short)}</span>` : ''}
         </div>
         <h3 class="font-bold text-slate-900">${academyEsc(x.title)}</h3>
         <p class="text-sm text-slate-700 mt-2">${academyEsc(x.body)}</p>
@@ -41462,6 +41540,22 @@ function premiumWindowDrawingData(win) {
   };
 }
 function projectProposalItemsFromEstimate(order, prop, calc) {
+  // КП по направлениям (Owner, 2026-12-12): клиентское КП строит стандартный
+  // чертёж смарт-помещения по одной из схем A–D. Для этого в снимок замера идёт
+  // режим блока (одна зона / мультизона), выключатель (проводной / Wi-Fi) и
+  // модель блока. У не смарт-стекла — null, снимок остаётся прежним.
+  const premiumWindowSmartData = (room, win) => {
+    if (!win?.smart && win?.measureScope !== 'smart_film') return null;
+    const system = room?.smartSystem || {};
+    const options = [...(win?.smart?.controlOptions || []), ...(system.controlOptions || [])];
+    const wifi = options.some(option => ['wifi', 'voice', 'google_home', 'amazon_alexa', 'apple_home'].includes(option))
+      || /wi-?fi|lutron|alexa|google|apple/i.test(String(system.controllerType || win?.smart?.controllerType || ''));
+    return {
+      control_mode: String(system.controlMode || '').toLowerCase() === 'multi' ? 'multi' : 'group',
+      control: wifi ? 'wifi' : 'wired',
+      power_supply_model: system.powerSupplyModel || win?.smart?.powerSupplyModel || null,
+    };
+  };
   const allowedQuickLines = new Set(projectEstimateQuickLinesForBasis(order));
   const items = [];
   projectLines(order).forEach(line => {
@@ -41483,6 +41577,7 @@ function projectProposalItemsFromEstimate(order, prop, calc) {
           facade_orientation: win.orientation || null, access_method: win.access || null,
           // The technical drawing of the KP (Owner, 2026-10-23): sizes in inches and the panes.
           ...premiumWindowDrawingData(win),
+          smart: premiumWindowSmartData(room, win),
         };
       });
       const windowCatalogs = includedWindows.map(win => calc.byWindow?.[win.id]?.catalog || premiumSelectedCatalog(prop, win) || windowCatalog(win));
@@ -41832,12 +41927,19 @@ function premiumSendDeliveryText(payload, version) {
   const head = delivery.link_resent ? 'Ссылка на подписанное КП отправлена клиенту повторно' : `КП${version ? ' v' + version : ''} отправлено клиенту`;
   return `${head}: ${delivery.summary || 'сервер не сообщил, по каким каналам'}.`;
 }
-async function premiumSendCanonicalProposal(token) {
+// Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет». With opts.quiet the result is
+// returned to the caller ({ ok, text }) and shown in the КП window instead of an alert; opts.anyContact
+// lets the server send by phone alone (WhatsApp / SMS) when the client has no e-mail.
+async function premiumSendCanonicalProposal(token, opts = {}) {
   const prop = getPremiumProposalByToken(token);
   const order = getOrder(prop?.orderId);
   const client = getClient(order?.clientId) || {};
-  if (!prop || !order) return;
-  if (!client.email) { alert('Добавьте email клиента перед отправкой.'); return; }
+  if (!prop || !order) return opts.quiet ? { ok: false, text: 'КП не найдено. Обновите страницу CRM.' } : undefined;
+  if (!client.email && !(opts.anyContact && client.phone)) {
+    const text = opts.anyContact ? 'У клиента нет ни телефона, ни email. Добавьте контакт в карточке клиента и отправьте снова.' : 'Добавьте email клиента перед отправкой.';
+    if (opts.quiet) return { ok: false, text };
+    alert(text); return;
+  }
   // UI stage 1 review r2 (b1/b3): the client already has this version. A changed estimate goes out
   // only as a new version; an unchanged one is e-mailed as saved, without publishing the same token
   // again (that rebuilds the server lines and resets the client's choice).
@@ -41851,6 +41953,7 @@ async function premiumSendCanonicalProposal(token) {
   // answers 409 proposal_not_approved. A signed or approved KP is resent as its link only — no /send,
   // no status change here or on the server.
   if (shared && premiumProposalSignedOrApproved(order, prop)) {
+    if (opts.quiet) return { ok: false, text: 'Клиент уже принял это КП — повторная отправка не нужна. Ссылку можно скопировать ниже.' };
     const url = premiumProposalUrl(prop);
     const link = emailLink(client.email, `ROLANPRO proposal ${prop.proposalCode || order.number || ''}`.trim(), `Hi ${client.name || ''}, your ROLANPRO proposal: ${url}`);
     if (/^mailto:/i.test(link)) window.location.href = link; else window.open(link, '_blank');
@@ -41867,9 +41970,11 @@ async function premiumSendCanonicalProposal(token) {
     order.proposalSentAt = order.proposalSentAt || prop.sentAt;
     if (['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done'].includes(order.status)) order.status = 'proposal_sent';
     save();
+    if (opts.quiet) return { ok: true, text: premiumSendDeliveryText(payload) };
     openPremiumProposalManagerModal(token);
     alert(premiumSendDeliveryText(payload));
   } catch (error) {
+    if (opts.quiet) return { ok: false, text: 'Не отправлено: ' + (error?.message || error) };
     alert('Ошибка отправки КП:\n' + (error?.message || error));
   }
 }
