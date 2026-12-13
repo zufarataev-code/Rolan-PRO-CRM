@@ -15,8 +15,9 @@ import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-addr
  *
  * It is injected last, after the canvas theme (design-theme.ts) and the
  * «Пульс» theme (pulse-theme.ts), and re-colours their tokens. It applies to
- * every role by default. «Прежний стиль» in the top bar sets
- * <html data-rp-style="classic"> on that device and switches the layer off.
+ * every role, always. Owner, 2026-12-11: «удали старый дизайн» — the «Прежний стиль» switch
+ * (<html data-rp-style="classic">) is gone: nothing turns this layer off any more, and a choice
+ * saved earlier on a device is cleared.
  */
 import { BEFORE_PAINT_SCRIPT } from "./before-paint";
 import { LIVING_GLASS_HTML } from "./living-glass";
@@ -224,34 +225,17 @@ ${ON} body .mobile-fab { border-radius: 14px !important; background: var(--rp-gr
 export const INTERFACE_LAYER_SCRIPT = `
     <script>
       (() => {
-        // Do not silently carry the retired visual mode over to this redesign.
-        // A fresh, explicit fallback choice is still honored on this device.
-        const KEY = 'rp_style_panorama_v1';
-        let current = '';
-        try { current = localStorage.getItem(KEY) === 'classic' ? 'classic' : ''; } catch (error) { current = ''; }
-        const apply = () => {
-          if (current === 'classic') document.documentElement.setAttribute('data-rp-style', 'classic');
-          else document.documentElement.removeAttribute('data-rp-style');
-        };
-        apply();
+        // Owner, 2026-12-11: the previous look is removed. A device that once chose it forgets the choice.
+        try { localStorage.removeItem('rp_style_panorama_v1'); localStorage.removeItem('rp_style'); } catch (error) { /* private mode */ }
+        document.documentElement.removeAttribute('data-rp-style');
 
-        // The switch sits under «Выйти» in the menu: every role has the menu, on
-        // a phone too, and the top bar stays as it was.
+        // Under «Выйти» in the menu: every role has the menu, on a phone too.
         function ensureStyleToggle() {
           const logout = document.querySelector('.app-sidebar .sidebar-logout-label');
           const host = logout ? logout.closest('button')?.parentElement : null;
           if (!host) return;
-          let button = host.querySelector('[data-rolanpro-style-toggle="1"]');
-          if (!button) {
-            button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'rolanpro-style-toggle';
-            button.setAttribute('data-rolanpro-style-toggle', '1');
-            button.addEventListener('click', () => window.rolanproToggleStyle());
-            host.appendChild(button);
-          }
-          const label = current === 'classic' ? 'Новый стиль' : 'Прежний стиль';
-          if (button.textContent !== label) button.textContent = label;
+          // A page kept open across the release may still hold the old switch.
+          host.querySelector('[data-rolanpro-style-toggle="1"]')?.remove();
           // The new interface (/crm): one admin template for every screen. Office roles only.
           let office = false;
           try { office = ['owner', 'manager'].includes(currentUser()?.role); } catch (error) { office = false; }
@@ -263,19 +247,9 @@ export const INTERFACE_LAYER_SCRIPT = `
             next.setAttribute('data-rolanpro-crm-next', '1');
             next.textContent = 'Новый интерфейс';
             next.style.cssText = 'display:block;text-align:center;text-decoration:none;font-weight:700';
-            host.insertBefore(next, button);
+            host.appendChild(next);
           } else if (!office && next) next.remove();
         }
-
-        window.rolanproToggleStyle = function rolanproToggleStyle() {
-          current = current === 'classic' ? '' : 'classic';
-          try {
-            if (current) localStorage.setItem(KEY, current);
-            else localStorage.removeItem(KEY);
-          } catch (error) { /* private mode: the choice lasts until the page is closed */ }
-          apply();
-          ensureStyleToggle();
-        };
 
 ${BEFORE_PAINT_SCRIPT}
         const observer = new MutationObserver(() => beforePaint(ensureStyleToggle));

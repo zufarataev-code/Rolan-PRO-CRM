@@ -574,7 +574,7 @@ test("the work order exposes every unresolved Solar fact instead of silently hid
 
 test("published proposals synchronize the order stage milestone", () => {
   const generator = source.match(/async function generatePremiumProposal\(orderId\) \{[\s\S]*?\n\}/)?.[0] || "";
-  const sender = source.match(/async function premiumSendCanonicalProposal\(token\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const sender = source.match(/async function premiumSendCanonicalProposal\(token, opts = \{\}\) \{[\s\S]*?\n\}/)?.[0] || "";
   // Publishing only makes the link (Owner's user test, 2026-10-23); sharing it marks the KP sent.
   const shared = source.match(/function premiumMarkProposalSent\(token, channel = ''\) \{[\s\S]*?\n\}/)?.[0] || "";
   assert.doesNotMatch(generator, /prop\.status = 'Sent'/);

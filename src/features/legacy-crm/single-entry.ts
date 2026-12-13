@@ -12,8 +12,8 @@
  * that section. Nothing else changes:
  *   - inside the new frame the working CRM is an iframe and is never moved;
  *   - measurers and installers keep /legacy-crm as their workspace;
- *   - «Прежний интерфейс» (/legacy-crm?classic=1) still opens the previous
- *     look, and stays open in that tab until it is closed;
+ *   - the previous look has no address any more (Owner, 2026-12-11: «удали старый дизайн»):
+ *     /legacy-crm?classic=1 is treated as any other address;
  *   - an address the new frame does not know is left where it is.
  */
 
@@ -44,14 +44,7 @@ export function singleEntryHtml(sections: readonly string[]) {
 (() => {
   try {
     if (window.top !== window.self) return;
-    const KEY = 'rolanpro-classic';
-    const showClassic = () => document.documentElement.setAttribute('data-rp-classic-entry', '1');
-    if (new URLSearchParams(window.location.search).get('classic') === '1') {
-      try { sessionStorage.setItem(KEY, '1'); } catch (error) {}
-      showClassic();
-      return;
-    }
-    try { if (sessionStorage.getItem(KEY) === '1') { showClassic(); return; } } catch (error) {}
+    try { sessionStorage.removeItem('rolanpro-classic'); } catch (error) {}
     const REDRAWN = ${JSON.stringify(REDRAWN)};
     const OWN = ${JSON.stringify(OWN)};
     const sections = ${JSON.stringify(sections)};
@@ -66,6 +59,73 @@ export function singleEntryHtml(sections: readonly string[]) {
     else if (section && REDRAWN[section[1]]) target = REDRAWN[section[1]];
     else if (section && sections.includes(section[1])) target = '/crm/section/' + section[1];
     if (target) window.location.replace(target);
+  } catch (error) { /* stay in the working CRM */ }
+})();
+</script>`;
+}
+
+/**
+ * A project card is the one screen that opens the working CRM directly
+ * (/legacy-crm?workspace=project#/order/<id>). Leaving the card there — «← Проекты», a menu item, «Закрыть» —
+ * used to stay inside the working CRM with its own menu and look, so a manager who came from /crm/projects
+ * found himself in another interface.
+ *
+ * Owner, 2026-12-12: «я вошёл в проект с одного интерфейса, а вернулся в другой … у нас две CRM живут».
+ *
+ * The card keeps its address; any other address or menu screen on this page goes to the same screen of /crm
+ * (the rule of singleEntryTarget; a menu item has no address, its screen is read from state.view). Before leaving, the page waits for the save in progress (up to 6 s) and stays hidden, so
+ * neither an edit nor a glimpse of the other interface is left behind.
+ */
+export function directProjectExitHtml(sections: readonly string[]) {
+  return `<script id="rolanpro-direct-project-exit">
+(() => {
+  try {
+    if (window.top !== window.self) return;
+    const REDRAWN = ${JSON.stringify(REDRAWN)};
+    const OWN = ${JSON.stringify(OWN)};
+    const sections = ${JSON.stringify(sections)};
+    const targetFor = (hash) => {
+      if (/^#\\/order\\//.test(hash)) return null;
+      const section = /^#\\/section\\/([A-Za-z0-9_-]+)$/.exec(hash);
+      if (hash === '' || hash === '#' || hash === '#/') {
+        // A menu item changes the screen without an address (history.replaceState): the screen is in state.view.
+        let view;
+        try { view = typeof state === 'object' && state ? state.view : undefined; } catch (error) { view = undefined; }
+        if (view === undefined || view === 'orders') return '/crm/projects';
+        if (view === 'orderDetails') return null;
+        if (view === 'dashboard') return '/crm';
+        if (REDRAWN[view]) return REDRAWN[view];
+        return sections.includes(view) ? '/crm/section/' + view : null;
+      }
+      if (OWN[hash]) return OWN[hash];
+      if (section && REDRAWN[section[1]]) return REDRAWN[section[1]];
+      if (section && sections.includes(section[1])) return '/crm/section/' + section[1];
+      return null;
+    };
+    let leaving = false;
+    const leave = () => {
+      if (leaving) return;
+      const target = targetFor(String(window.location.hash || ''));
+      if (!target) return;
+      leaving = true;
+      document.documentElement.setAttribute('data-rp-boot', '1');
+      const started = Date.now();
+      const go = () => {
+        let busy = false;
+        try { busy = typeof cloudHasPendingChanges === 'function' && !!cloudHasPendingChanges(); } catch (error) { busy = false; }
+        if (busy && Date.now() - started < 6000) { setTimeout(go, 120); return; }
+        window.location.replace(target);
+      };
+      go();
+    };
+    window.addEventListener('hashchange', leave);
+    // The working CRM's menu clears the address with replaceState, which raises no event.
+    for (const name of ['replaceState', 'pushState']) {
+      const original = history[name];
+      if (typeof original !== 'function') continue;
+      history[name] = function () { const result = original.apply(this, arguments); setTimeout(leave, 0); return result; };
+    }
+    leave();
   } catch (error) { /* stay in the working CRM */ }
 })();
 </script>`;
