@@ -30,7 +30,7 @@ function load(role = 'owner') {
         { id: 'a3', direction: 'protective', name: 'A3 24 mil', unit: 'sqft', pricePerSqft: 22 },
       ],
     },
-    users: [{ id: 'i1', name: 'Алан', role: 'installer' }, { id: 'i2', name: 'Рустам', role: 'installer' }, { id: 'm1', name: 'Данил', role: 'manager' }],
+    users: [{ id: 'i1', name: 'Тимур', role: 'installer' }, { id: 'i2', name: 'Рустам', role: 'installer' }, { id: 'm1', name: 'Данил', role: 'manager' }],
     orders: [] as Row[],
   };
   const calls: string[] = [];
@@ -127,7 +127,7 @@ test('in production each row gets its specialist and date; the schedule is built
   assert.match(out, /<label>Исполнитель/);
   assert.match(out, /projectCardToggleCrew\('o','offering:a1','i1',this\.checked\)/);
   assert.match(out, /type="datetime-local" class="" value="2026-10-14T16:00" onchange="projectCardSetDate\('o','offering:a1',this\.value\)"/);
-  assert.match(out, /<b>2026-10-14T16:00<\/b> · Алан<\/span><span class="text-sm text-gray-600">A1 8 mil — 30 sq ft/);
+  assert.match(out, /<b>2026-10-14T16:00<\/b> · Тимур<\/span><span class="text-sm text-gray-600">A1 8 mil — 30 sq ft/);
   assert.match(out, /Не назначено: Силикон, Подключение зоны/);
   assert.match(out, /<card Подтвердить монтаж \| сначала внесите замер всех услуг \| projectCardConfirmInstallation\('o'\)>/, 'a service waiting for its measurement blocks the confirmation');
   const measured = structuredClone(o);
@@ -136,7 +136,7 @@ test('in production each row gets its specialist and date; the schedule is built
   // A field specialist sees who and when, but cannot plan or see money.
   const field = load('installer').c.renderProjectCardServices(o, { money: false, manage: false });
   assert.doesNotMatch(field, /\$|projectCardToggleCrew|projectCardSetQty|openManagerMeasureModal/, 'no prices, no planning and no measurement editor for the field');
-  assert.match(field, /Алан/);
+  assert.match(field, /Тимур/);
 });
 
 test('planning in the row keeps the other lines\' old crew and fills the project crew and date', () => {
@@ -256,7 +256,7 @@ test('a finished project shows its plan read-only; after «Монтаж назн
   closed.serviceSchedules = [{ id: 'offering:a1', installationAt: '2026-10-14T16:00:00.000Z', installerIds: ['i1'] }];
   c.db.orders.push(closed);
   const out = c.renderProjectCardServices(closed, { money: true, manage: true });
-  assert.match(out, /Алан/);
+  assert.match(out, /Тимур/);
   assert.doesNotMatch(out, /projectCardToggleCrew|projectCardSetDate|Подтвердить монтаж/);
   c.projectCardToggleCrew('done', 'offering:a1', 'i2', true);
   c.projectCardSetDate('done', 'offering:a1', '');
