@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { cn } from "@/lib/utils";
 import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
 import { LivingLogo, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
-import { crmNavActive, crmNavFor, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
+import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
@@ -93,6 +93,14 @@ function InstallAppButton({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+// Owner, 2026-12-12: colour 3D icons in the menu; the line glyph stays for an item without a picture.
+function NavIcon({ item, Icon, size }: { item: Pick<CrmNavItem, "title" | "image">; Icon: CrmNavItem["icon"]; size: number }) {
+  const src = crmNavImage(item);
+  if (!src) return <Icon className={size > 22 ? "size-5" : "size-4 shrink-0"} />;
+  // A 72px static file: a plain <img>, sized up front so the menu does not jump while it loads.
+  return <img src={src} alt="" aria-hidden="true" width={size} height={size} loading="eager" decoding="async" className="shrink-0" style={{ width: size, height: size }} />;
+}
+
 function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: string; onNavigate?: () => void }) {
   const active = crmNavActive(pathname, item.href);
   const Icon = item.icon;
@@ -107,7 +115,7 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
         !active && "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
       )}
     >
-      <Icon className="size-4 shrink-0" />
+      <NavIcon item={item} Icon={Icon} size={22} />
       <span className="truncate">{item.title}</span>
     </Link>
   );
@@ -241,7 +249,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
               aria-current={active ? "page" : undefined}
               className={cn("flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-primary" : "text-muted-foreground")}
             >
-              <Icon className="size-5" />
+              <NavIcon item={item} Icon={Icon} size={26} />
               {item.title}
             </Link>
           );

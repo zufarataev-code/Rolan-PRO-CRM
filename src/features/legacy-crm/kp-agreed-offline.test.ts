@@ -49,10 +49,11 @@ function world({ canonical = 'p1', refuse = false, approve = { ok: true } as App
   return { ctx, order, prop, calls, answer: () => release(approve) };
 }
 
-test('both manual-consent buttons use the one path; the KP send step offers it', () => {
-  assert.match(fn(stages, 'proposalWizardHtml'), /onclick="projectAcceptProposalOffline\('\$\{o\.id\}'\)"><b>🤝 Клиент уже согласен<\/b>/);
+test('the manual consent stays on the card only; the KP send step is one send button (Owner, 2026-12-12)', () => {
+  assert.doesNotMatch(fn(stages, 'proposalWizardHtml'), /projectAcceptProposalOffline|Клиент уже согласен|whatsappLink|smsLink/);
+  assert.match(fn(stages, 'proposalWizardHtml'), /class="rp-kpwin-send" \$\{run\?\.sending \? 'disabled' : ''\} onclick="proposalWizardSendNow\('\$\{o\.id\}'\)"/);
   assert.match(fn(html, 'orderPrimaryNextAction'), /title: 'Отметить КП принятым'[^\n]*onclick: `projectAcceptProposalOffline\('\$\{o\.id\}'\)`/);
-  assert.match(fn(html, 'projectProposalNextAction'), /или «Клиент уже согласен», если договор уже есть/);
+  assert.match(fn(html, 'projectProposalNextAction'), /одна кнопка «Отправить клиенту»/);
   // changeStatus runs the caller's marks after its checks; the manual /approve run is handed to the button.
   const status = fn(html, 'changeStatus');
   assert.ok(status.indexOf('ensurePaidForStatus(o, newStatus') < status.indexOf('opts.beforeCommit(o)'));

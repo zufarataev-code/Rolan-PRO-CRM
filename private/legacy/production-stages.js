@@ -2446,7 +2446,30 @@ function openProposalWizard(oid, step = 'compose') {
   state.modal = proposalWizardHtml(o, current);
   render();
 }
+// One send, with the answer shown in the window (Owner, 2026-12-12).
+async function proposalWizardSendNow(oid) {
+  const prop = getPremiumProposalByOrder(oid);
+  if (!prop || (state._proposalSend && state._proposalSend.oid === oid && state._proposalSend.sending)) return;
+  state._proposalSend = { oid, sending: true, result: null };
+  openProposalWizard(oid, 'send');
+  let result;
+  try { result = await premiumSendCanonicalProposal(prop.token, { quiet: true, anyContact: true }); }
+  catch (error) { result = { ok: false, text: 'Не отправлено: ' + (error?.message || error) }; }
+  // A changed estimate goes out as a new version, which reports by itself; then the КП status below is the answer.
+  state._proposalSend = { oid, sending: false, result: result ? { ...result, at: new Date().toISOString() } : null };
+  if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
+}
+async function proposalWizardCopyLink(oid) {
+  const prop = getPremiumProposalByOrder(oid);
+  if (!prop) return;
+  try { await navigator.clipboard.writeText(premiumProposalUrl(prop)); }
+  catch (error) { state._proposalSend = { oid, sending: false, result: { ok: false, text: 'Ссылка не скопировалась — браузер не дал доступ к буферу.' } }; openProposalWizard(oid, 'send'); return; }
+  premiumMarkProposalSent(prop.token, 'ссылка скопирована');
+  state._proposalSend = { oid, sending: false, result: null, copiedAt: new Date().toISOString() };
+  if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
+}
 function closeProposalWizard() {
+  state._proposalSend = null;
   if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
   state._proposalWizard = null;
   closeModal();
@@ -2554,16 +2577,29 @@ function proposalWizardHtml(o, step) {
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
     foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — отправить →</button>`;
   } else if (step === 'send' && ready) {
+    // Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет … просто кнопка „Отправить“ после
+    // проверки и пусть написано „Отправлено“ … „Клиент согласен“ убери, эта логика устарела». One button: the
+    // server sends by the client's contacts (e-mail, WhatsApp or SMS) and the window says what happened.
     const url = premiumProposalUrl(prop);
-    const msg = `Hi ${client.name || ''}, your ROLANPRO proposal is ready: ${url}`;
     const sent = prop.status && prop.status !== 'Draft';
-    body = `${sent ? `<div class="rp-kpwin-sent">✓ ${academyEsc(premiumStatusLabelRu(prop.status, prop))}</div>` : '<p class="rp-dirwin-hint">Выберите, как отправить. CRM отметит «КП отправлено».</p>'}
-      <a class="rp-kpwin-channel" href="${whatsappLink(client.phone, msg)}" target="_blank" rel="noopener" onclick="premiumMarkProposalSent('${prop.token}','WhatsApp')"><b>WhatsApp</b><span>${academyEsc(client.phone || 'нет телефона')}</span></a>
-      <a class="rp-kpwin-channel" href="${smsLink(client.phone, msg)}" onclick="premiumMarkProposalSent('${prop.token}','SMS')"><b>SMS</b><span>${client.smsConsent ? 'согласие есть' : 'нет согласия на SMS — лучше WhatsApp'}</span></a>
-      ${client.email ? `<button type="button" class="rp-kpwin-channel" onclick="premiumSendCanonicalProposal('${prop.token}')"><b>Email</b><span>${academyEsc(client.email)}</span></button>` : '<div class="rp-kpwin-channel off"><b>Email</b><span>у клиента нет email</span></div>'}
-      <button type="button" class="rp-kpwin-channel" onclick="navigator.clipboard.writeText('${jsQuote(url)}'); premiumMarkProposalSent('${prop.token}','ссылка скопирована')"><b>Скопировать ссылку</b><span>отправить другим способом</span></button>
-      ${!['Accepted', 'Payment Pending', 'Deposit Paid', 'Paid in Full'].includes(prop.status) ? `<button type="button" class="rp-kpwin-channel rp-kpwin-agreed" onclick="projectAcceptProposalOffline('${o.id}')"><b>🤝 Клиент уже согласен</b><span>договор, звонок или переписка — сразу «КП принято»</span></button>` : ''}
-      <button type="button" class="btn-ghost w-full mt-2" onclick="state._proposalWizard=null; openPremiumProposalManagerModal('${prop.token}')">Все настройки КП: оплата, версии</button>`;
+    const run = state._proposalSend && state._proposalSend.oid === o.id ? state._proposalSend : null;
+    const when = iso => { try { return new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } };
+    const contacts = [client.phone, client.email].filter(Boolean).map(academyEsc).join(' · ');
+    const status = run?.result
+      ? (run.result.ok
+        ? `<div class="rp-kpwin-sent" role="status">✓ Отправлено${run.result.at ? ' · ' + when(run.result.at) : ''}<small>${academyEsc(run.result.text || '')}</small></div>`
+        : `<div class="rp-kpwin-failed" role="alert">Не отправлено<small>${academyEsc(run.result.text || 'Попробуйте ещё раз.')}</small></div>`)
+      : sent
+        ? `<div class="rp-kpwin-sent" role="status">✓ ${academyEsc(premiumStatusLabelRu(prop.status, prop))}${prop.sentAt ? '<small>отправлено ' + when(prop.sentAt) + '</small>' : ''}</div>`
+        : '<p class="rp-dirwin-hint">КП ещё не отправлено. Нажмите «Отправить клиенту» — здесь появится «Отправлено».</p>';
+    const copied = run?.copiedAt ? `<div class="rp-kpwin-sent" role="status">✓ Ссылка скопирована${sent ? '' : ' · КП отмечено отправленным'}</div>` : '';
+    body = `${status}${copied}
+      <div class="rp-kpwin-to"><b>Кому</b>${academyEsc(client.name || 'Клиент')}${contacts ? ' · ' + contacts : ' · <span style="color:#b42318">нет телефона и email</span>'}</div>
+      <button type="button" class="rp-kpwin-send" ${run?.sending ? 'disabled' : ''} onclick="proposalWizardSendNow('${o.id}')">${run?.sending ? 'Отправляем…' : sent || run?.result?.ok ? 'Отправить ещё раз' : 'Отправить клиенту'}</button>
+      <div class="rp-kpwin-more">
+        <button type="button" onclick="proposalWizardCopyLink('${o.id}')">Скопировать ссылку</button>
+        <button type="button" onclick="state._proposalWizard=null; openPremiumProposalManagerModal('${prop.token}')">Все настройки КП: оплата, версии</button>
+      </div>`;
     foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
   } else {
     // UI stage 1 (b1): the price is typed right here, through the same projectSetLinePrice as the card.
