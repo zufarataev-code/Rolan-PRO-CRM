@@ -120,3 +120,50 @@ test("the GitHub build job holds no secrets and the upload comes before producti
   const watcher = readFileSync(SCRIPT, "utf8");
   assert.match(watcher, /PREBUILT_DIR="\$\{ROLANPRO_PREBUILT_DIR:-\/home\/runcloud\/rolanpro-crm-prebuilt\}"/);
 });
+
+// Dec 13 2026: the server's checkout moved to each merge minutes before GitHub
+// had built it, so the server built all four merges itself. A new commit now
+// waits for its archive (the CRM keeps serving meanwhile) and is built on the
+// server only when the wait runs out.
+test("a new commit waits for GitHub's build, then deploys as soon as it arrives", () => {
+  const out = runScenario(`
+PREBUILT_WAIT_SECONDS=1800
+clock=1000; now_epoch() { echo "$clock"; }
+prebuilt_is_pending ${SHA}; echo "FIRST=$?"
+clock=1600; prebuilt_is_pending ${SHA}; echo "STILL=$?"
+make_archive ${SHA}
+clock=1700; prebuilt_is_pending ${SHA}; echo "ARRIVED=$?"
+`);
+  assert.match(out, /no GitHub-built release yet; waiting up to 30 min/);
+  assert.match(out, /FIRST=0/);
+  assert.match(out, /STILL=0/);
+  assert.match(out, /ARRIVED=1/);
+});
+
+test("the wait runs out and the server builds; a newer commit starts its own wait", () => {
+  const out = runScenario(`
+PREBUILT_WAIT_SECONDS=1800
+clock=1000; now_epoch() { echo "$clock"; }
+prebuilt_is_pending ${SHA}; echo "FIRST=$?"
+clock=2800; prebuilt_is_pending ${SHA}; echo "TIMEOUT=$?"
+clock=2810; prebuilt_is_pending newercommit; echo "NEWER=$?"
+mkdir -p "$RELEASES_DIR/built/.next"; echo x >"$RELEASES_DIR/built/.next/BUILD_ID"
+prebuilt_is_pending built; echo "ALREADY_BUILT=$?"
+PREBUILT_WAIT_SECONDS=0; prebuilt_is_pending another; echo "DISABLED=$?"
+`);
+  assert.match(out, /FIRST=0/);
+  assert.match(out, /did not arrive in 30 min/);
+  assert.match(out, /TIMEOUT=1/);
+  assert.match(out, /NEWER=0/);
+  assert.match(out, /ALREADY_BUILT=1/);
+  assert.match(out, /DISABLED=1/);
+});
+
+test("the watcher loop checks for a pending GitHub build before deploying", () => {
+  const watcher = readFileSync(SCRIPT, "utf8");
+  const loop = watcher.slice(watcher.indexOf("  while true; do"));
+  const pending = loop.indexOf('prebuilt_is_pending "$current_sha"');
+  const deploy = loop.indexOf('deploy_sha "$current_sha"');
+  assert.ok(pending > 0 && deploy > pending, "the wait must come before the deploy");
+  assert.match(watcher, /PREBUILT_WAIT_SECONDS="\$\{ROLANPRO_PREBUILT_WAIT_SECONDS:-1800\}"/);
+});

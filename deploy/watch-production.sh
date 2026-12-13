@@ -12,6 +12,12 @@ RELEASES_DIR="/home/runcloud/rolanpro-crm-releases"
 PREBUILT_DIR="${ROLANPRO_PREBUILT_DIR:-/home/runcloud/rolanpro-crm-prebuilt}"
 # Archives older than this (minutes) are removed after a successful release.
 PREBUILT_KEEP_MINUTES=2880
+# Dec 13 2026: the server's checkout can move to a merged commit minutes after
+# the merge, before GitHub has built it (every merge on Dec 13 was then built on
+# the server again). A new commit without its archive waits this long (seconds)
+# for GitHub's build; the CRM keeps serving the current release meanwhile.
+# Only after that does the server build it itself.
+PREBUILT_WAIT_SECONDS="${ROLANPRO_PREBUILT_WAIT_SECONDS:-1800}"
 STATE_FILE="/home/runcloud/.rolanpro-crm-active-release"
 ENV_BACKUP="/home/runcloud/.rolanpro-crm.env.production.local"
 POLL_SECONDS=15
@@ -560,6 +566,35 @@ use_prebuilt_release() {
   return 0
 }
 
+# True while $sha should keep waiting for its GitHub-built archive: no archive
+# yet, not built before, and the wait for this commit has not run out. A newer
+# commit starts its own wait. Does not block: the main loop keeps supervising.
+prebuilt_wait_sha=""
+prebuilt_wait_since=0
+prebuilt_is_pending() {
+  local sha="$1" now
+
+  if [ -f "$PREBUILT_DIR/$sha.tar.gz" ] && [ -f "$PREBUILT_DIR/$sha.tar.gz.sha256" ]; then
+    return 1
+  fi
+  if [ -f "$RELEASES_DIR/$sha/.next/BUILD_ID" ] || [ "$PREBUILT_WAIT_SECONDS" -le 0 ] 2>/dev/null; then
+    return 1
+  fi
+
+  now="$(now_epoch)"
+  if [ "$sha" != "$prebuilt_wait_sha" ]; then
+    prebuilt_wait_sha="$sha"
+    prebuilt_wait_since="$now"
+    log "Commit $sha has no GitHub-built release yet; waiting up to $((PREBUILT_WAIT_SECONDS / 60)) min for it"
+    return 0
+  fi
+  if [ $((now - prebuilt_wait_since)) -lt "$PREBUILT_WAIT_SECONDS" ]; then
+    return 0
+  fi
+  log "GitHub-built release for $sha did not arrive in $((PREBUILT_WAIT_SECONDS / 60)) min"
+  return 1
+}
+
 # Removes the archive of a published release and any stale archives.
 clean_prebuilt() {
   local sha="$1"
@@ -1041,6 +1076,9 @@ main() {
       continue
     fi
     reexec_if_script_changed
+    if prebuilt_is_pending "$current_sha"; then
+      continue
+    fi
 
     log "Detected new Git commit $current_sha"
     if deploy_sha "$current_sha"; then
