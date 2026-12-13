@@ -179,7 +179,8 @@ test("Meta and signed website consent gate only SMS across intake, retry and cal
       preferred_call_time: "2026-12-14T10:00",
       sms_consent: consent === "missing" ? undefined : { ...proof, version: consent === "verified" ? proof.version : "unrecognized" } };
     if (consent === "verified") {
-      const smsBefore = outgoing.length, emailsBefore = emails.size;
+      const smsBefore: number = outgoing.length;
+      const emailsBefore = emails.size;
       const rejected = await signedCreate(body, false);
       assert.equal(rejected.status, 401);
       assert.equal((await rejected.json()).error.code, "invalid_signature");
