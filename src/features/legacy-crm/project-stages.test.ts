@@ -21,6 +21,8 @@ const slice = (from: string, to: string) => {
 function load(project: Row, role = 'manager') {
   const context: any = vm.createContext({
     Math, Set,
+    rpDirPhotoSrc: () => '',
+    rpDirPhoto: (_key: string, _size = 40, _cls = '', fallback = '') => fallback,
     projectLines: (o: Row) => o.lines || [],
     projectPendingSizedServices: (o: Row) => o.pending || [],
     orderUserCanSeeMoney: () => role !== 'measurer',

@@ -31,6 +31,11 @@ export type CrmNavItem = {
   title: string;
   href: string;
   icon: LucideIcon;
+  /**
+   * Owner, 2026-12-12: «сделай иконки меню реалистичными, цветными». The file in /brand/menu (3D colour icons,
+   * Microsoft Fluent Emoji, MIT — see fluent-emoji-LICENSE.txt there). `icon` stays as the fallback glyph.
+   */
+  image?: string;
   /** A section of the working CRM shown inside the new frame until it is redrawn. */
   section?: string;
   ownerOnly?: boolean;
@@ -40,6 +45,21 @@ export type CrmNavGroup = { title: string; items: CrmNavItem[] };
 
 /** A working section inside the new frame: /crm/section/<key>. */
 const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false): CrmNavItem => ({ title, href: `/crm/section/${key}`, icon, section: key, ownerOnly });
+
+/** Menu title → colour icon file in /brand/menu. */
+const NAV_IMAGES: Record<string, string> = {
+  "Главная": "home", "Проекты": "projects", "Центр управления": "control", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
+  "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
+  "Монтажники сейчас": "installers", "Склад": "inventory", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
+  "Ожидают оплаты": "due", "Деньги": "money", "Счета и карты": "bank", "Зарплата": "payroll", "Отчёты": "reports", "Команда": "team",
+  "Академия": "academy", "Рефералы": "referrals", "Отзывы": "reviews", "Настройки": "settings",
+};
+
+/** The colour icon of a menu item, or null when it has none (the line glyph is drawn then). */
+export function crmNavImage(item: Pick<CrmNavItem, "title" | "image">) {
+  const name = item.image ?? NAV_IMAGES[item.title];
+  return name ? `/brand/menu/${name}.webp` : null;
+}
 
 /** Sections the working CRM opens by an address of their own rather than #/section/<key>. */
 const OWN_ADDRESS: Record<string, string> = { servicePricing: "#/service-pricing", installerOps: "#/installer-operations", newProject: "#/new-project", notifications: "#/notifications", inbox: "#/inbox" };

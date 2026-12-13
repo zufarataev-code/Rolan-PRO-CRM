@@ -6,7 +6,7 @@
 @font-face { font-family: "Wix Madefor Display"; src: url("/fonts/brand/WixMadeforDisplay-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
 @font-face { font-family: "Wix Madefor Display"; src: url("/fonts/brand/WixMadeforDisplay-Bold.ttf") format("truetype"); font-weight: 700 900; font-display: swap; }
 
-.pss {
+.pss, .pss-cover {
   --pss-bg: #F7F8F9;
   --pss-ink: #3C3C3B;
   --pss-em: #002E32;
@@ -15,6 +15,9 @@
   --pss-acc: #8FD0B4;
   --pss-mut: #5f6b66;
   --pss-line: #e1e8e4;
+}
+
+.pss {
   width: min(1180px, calc(100% - 48px));
   margin: 0 auto;
   padding: clamp(40px, 6vw, 90px) 0;
@@ -52,7 +55,80 @@
 .pss-facts strong { color: var(--pss-em); font: 500 20px/1.1 "Unbounded", sans-serif; }
 .pss-facts span { color: var(--pss-mut); font-size: 13px; line-height: 1.4; }
 
-.pss-smart { display: grid; gap: clamp(36px, 5vw, 64px); margin-top: clamp(40px, 6vw, 72px); }
+/* Шапка КП (Owner, 2026-12-13: «шапку замени»): фото направления на всю
+   ширину, изумрудная тень, настоящий логотип в светлой ячейке. */
+.pss-cover {
+  position: relative;
+  display: grid;
+  gap: clamp(22px, 3vw, 36px);
+  min-height: min(820px, 100svh);
+  padding: clamp(20px, 3.4vw, 44px) clamp(20px, 6vw, 96px) clamp(28px, 4vw, 56px);
+  overflow: hidden;
+  background: var(--pss-em);
+  color: var(--pss-bg);
+  font-family: "Wix Madefor Display", "Segoe UI", sans-serif;
+  align-content: space-between;
+}
+.pss-cover-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .5s; }
+.pss-cover-shade {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, rgba(0, 46, 50, .94) 0%, rgba(0, 46, 50, .82) 40%, rgba(0, 46, 50, .28) 78%, rgba(0, 46, 50, .12) 100%),
+    linear-gradient(0deg, rgba(0, 46, 50, .92) 0%, rgba(0, 46, 50, 0) 46%);
+}
+.pss-cover::after { content: ""; position: absolute; inset: auto 0 0; height: 5px; background: var(--pss-acc); }
+.pss-cover > *:not(.pss-cover-photo):not(.pss-cover-shade) { position: relative; z-index: 1; }
+
+.pss-cover-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.pss-logo-cell { display: inline-flex; padding: 10px 14px; border-radius: 12px; background: var(--pss-bg); }
+.pss-logo-cell img { display: block; width: clamp(108px, 12vw, 150px); height: auto; }
+.pss-cover-code { display: grid; gap: 4px; text-align: right; }
+.pss-cover-code strong { font: 500 15px/1 "Unbounded", sans-serif; letter-spacing: .04em; }
+.pss-cover-code span { color: var(--pss-mint); font-size: 13px; }
+
+.pss-cover-tabs { margin: 0; }
+.pss-cover-tabs button { background: rgba(247, 248, 249, .12); border-color: rgba(247, 248, 249, .28); color: var(--pss-bg); backdrop-filter: blur(6px); }
+.pss-cover-tabs button.is-active { background: var(--pss-acc); border-color: var(--pss-acc); color: var(--pss-em); }
+
+.pss-cover-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 330px); gap: clamp(24px, 5vw, 72px); align-items: end; }
+.pss-cover-copy { display: grid; gap: 16px; max-width: 680px; justify-items: start; }
+.pss-cover-kicker { color: var(--pss-acc); font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.pss-cover h1 { margin: 0; font: 500 clamp(34px, 5.4vw, 68px)/1.04 "Unbounded", sans-serif; letter-spacing: -.02em; }
+.pss-cover h1 em { font-style: normal; color: var(--pss-acc); }
+.pss-cover-address { margin: 0; color: var(--pss-mint); font-size: 16px; font-weight: 600; }
+.pss-cover-sub { margin: 0; max-width: 560px; color: rgba(247, 248, 249, .86); font-size: 18px; line-height: 1.55; }
+.pss-cover-toggle { position: static; }
+.pss-cover-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.pss-cover-link {
+  display: inline-flex; align-items: center; padding: 12px 18px; border-radius: 999px;
+  border: 1px solid rgba(247, 248, 249, .4); background: transparent; color: var(--pss-bg);
+  font: 600 14px/1 "Wix Madefor Display", sans-serif; text-decoration: none; cursor: pointer;
+}
+.pss-cover-link.is-primary { background: var(--pss-acc); border-color: var(--pss-acc); color: var(--pss-em); }
+
+.pss-cover-summary { display: grid; gap: 8px; padding: 22px; border-radius: 16px; background: rgba(247, 248, 249, .96); color: var(--pss-ink); }
+.pss-cover-summary span { color: var(--pss-mut); font-size: 13px; font-weight: 600; }
+.pss-cover-summary strong { color: var(--pss-em); font: 500 clamp(28px, 3vw, 38px)/1.05 "Unbounded", sans-serif; }
+.pss-cover-summary small { color: var(--pss-mut); font-size: 13px; }
+
+.pss-cover-facts { margin: 0; }
+.pss-cover-facts > div { background: rgba(247, 248, 249, .1); border-color: rgba(247, 248, 249, .22); backdrop-filter: blur(6px); }
+.pss-cover-facts strong { color: var(--pss-bg); }
+.pss-cover-facts span { color: var(--pss-mint); }
+
+/* Главная кнопка для клиента сразу зовёт нажать (Owner, 2026-12-13):
+   мягкий пульс мятным кольцом и стрелка; без анимации, если её отключил человек. */
+.rp-cta-pulse { position: relative; animation: rp-cta-pulse 2.2s ease-out infinite; }
+.rp-cta-pulse:hover, .rp-cta-pulse:focus-visible { animation-play-state: paused; transform: translateY(-1px); }
+@keyframes rp-cta-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(143, 208, 180, .75); }
+  70% { box-shadow: 0 0 0 14px rgba(143, 208, 180, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(143, 208, 180, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .rp-cta-pulse { animation: none; } }
+.pss-cover-link.is-primary { font-size: 15px; padding: 14px 22px; }
+
+.pss-smart { display: grid; gap: clamp(36px, 5vw, 64px); }
 .pss-block { display: grid; gap: 18px; }
 .pss-note { margin: 0; max-width: 680px; color: var(--pss-mut); font-size: 16px; line-height: 1.55; }
 
@@ -92,18 +168,21 @@
 .proposal-process-grid[data-steps="direction"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 @media (max-width: 980px) {
-  .pss-hero, .pss-tech { grid-template-columns: 1fr; }
+  .pss-hero, .pss-tech, .pss-cover-body { grid-template-columns: 1fr; }
   .pss-benefits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pss-schemes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 680px) {
   .pss { width: calc(100% - 32px); }
+  .pss-cover { min-height: 0; padding: 18px 16px 30px; }
+  .pss-cover-shade { background: linear-gradient(0deg, rgba(0, 46, 50, .96) 0%, rgba(0, 46, 50, .78) 55%, rgba(0, 46, 50, .35) 100%); }
+  .pss-cover-sub { font-size: 16px; }
   .pss-facts, .pss-how, .pss-benefits { grid-template-columns: 1fr; }
   .pss-specs > div { grid-template-columns: 1fr; gap: 4px; }
   .proposal-process-grid[data-steps="direction"] { grid-template-columns: 1fr; }
 }
 
 @media print {
-  .pss { display: none !important; }
+  .pss, .pss-cover { display: none !important; }
 }
