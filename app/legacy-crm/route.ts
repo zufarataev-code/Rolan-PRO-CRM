@@ -14,6 +14,7 @@ import { BACK_FORWARD_RELOAD_HTML, browserHasPage, legacyPageForSession, loadLeg
 import { currentReleaseId } from "@/features/legacy-crm/release";
 import { isPrivilegedLegacyWorkspaceRole } from "@/features/legacy-crm/field-workspace";
 import { directProjectExitHtml, singleEntryHtml } from "@/features/legacy-crm/single-entry";
+import { directProjectMenuHtml } from "@/features/legacy-crm/direct-project-menu";
 import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-address";
 import { CRM_LEGACY_SECTIONS } from "@/features/crm-shell/nav";
 import { CRM_THEME_HTML } from "@/features/crm-shell/theme-preference";
@@ -530,7 +531,8 @@ export async function GET(request: NextRequest) {
         };
 
         function ensureCalculatorNav() {
-          const navs = Array.from(document.querySelectorAll('nav'));
+          // The /crm menu on a directly opened project card has no «Калькулятор» (it is not in /crm either).
+          const navs = Array.from(document.querySelectorAll('nav')).filter((candidate) => !candidate.querySelector('[data-rp-crm-menu]'));
           const nav = navs.find((candidate) =>
             Array.from(candidate.querySelectorAll('.nav-item')).some((item) => String(item.textContent || '').trim().includes('КП')),
           );
@@ -582,7 +584,11 @@ ${BEFORE_PAINT_SCRIPT}
   const directProjectExit = privilegedWorkspace && !session.preview && directProject && request.nextUrl.searchParams.get("check") !== "1"
     ? directProjectExitHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
     : "";
-  const headUi = `${singleEntry}${EMBED_FRAME_HEAD_HTML}${directProjectExit}${CRM_THEME_HTML}${deviceViewUi}`;
+  // Owner, 2026-12-13: the directly opened card shows the /crm menu, not the working CRM's old one.
+  const directProjectMenu = privilegedWorkspace && !session.preview && directProject
+    ? directProjectMenuHtml(session.roles.includes(ROLE_CODES.OWNER) ? "owner" : "manager")
+    : "";
+  const headUi = `${singleEntry}${EMBED_FRAME_HEAD_HTML}${directProjectExit}${directProjectMenu}${CRM_THEME_HTML}${deviceViewUi}`;
   const { html: htmlWithCloudUi, etag } = legacyPageForSession(page, injectedUi, headUi);
 
   // The page holds code, not CRM data (that comes from /api/v1/legacy-crm/state).

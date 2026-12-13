@@ -323,6 +323,8 @@
     background: #f8fafc;
     border-color: #dbe4ef;
   }
+  /* Owner, 2026-12-13: messages and the bell as the same colour 3D icons as the /crm menu. */
+  .topbar-3d-icon { width: 24px; height: 24px; display: block; pointer-events: none; }
   .topbar-title {
     min-width: 0;
   }
@@ -620,7 +622,7 @@
     overflow-wrap: anywhere;
   }
   .project-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
-  .project-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: var(--tag); background: color-mix(in srgb, var(--tag) 12%, white); border: 1px solid color-mix(in srgb, var(--tag) 35%, white); }
+  .project-tag { display: inline-flex; align-items: center; border-radius: 3px; padding: 1px 8px; font-size: 11px; font-weight: 700; color: color-mix(in srgb, var(--tag) 72%, black); background: color-mix(in srgb, var(--tag) 22%, transparent); border: 1px solid var(--tag); }
   button.project-tag { cursor: pointer; font-size: 13px; padding: 4px 10px; }
   button.project-tag.is-on { color: white; background: var(--tag); border-color: var(--tag); }
   .project-tag-edit { font-size: 11px; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 999px; padding: 0 7px; background: white; cursor: pointer; }
@@ -2406,7 +2408,6 @@
     @media (max-width: 720px) { .qe-grid-a, .qe-grid-b, .qe-grid-c, .qe-grid-line { grid-template-columns:1fr 1fr; } .qe-expense { grid-template-columns:1fr 1fr; } .qe-expense input[id$="-label"] { grid-column:1 / -1; } .qe-svc-head { flex-wrap:wrap; } }
     @media (max-width: 480px) { .qe-grid-a, .qe-grid-b, .qe-grid-c, .qe-grid-line { grid-template-columns:1fr; } .qe-client-picker { grid-column:1; } }
   }
-  .rp-kpwin-agreed { border-color:#16A34A !important;background:#F0FDF4 !important; } .rp-kpwin-agreed b { color:#15803D; }
   /* Field chips (smart block type, measurement field picker) */
   .qm-chips { display:flex;flex-wrap:wrap;gap:6px;align-items:center; } .qm-chips > span { font-size:12px;color:#5A6577; }
   .qm-chips button { border:1.5px solid #CBD5E1;background:#fff;border-radius:6px;padding:7px 12px;font-size:13px;font-weight:700;color:#334155; } .qm-chips button.on { border-color:#7C3AED;background:#F5F3FF;color:#6D28D9; }
@@ -2580,6 +2581,14 @@
   .rp-kpwin-channel span { font-size: .78rem; color: #64748b; }
   .rp-kpwin-channel.off { opacity: .55; cursor: default; }
   .rp-kpwin-sent { padding: .7rem .85rem; border-radius: 4px; background: #e7f6ec; color: #15803d; font-weight: 800; }
+  .rp-kpwin-sent small, .rp-kpwin-failed small { display: block; margin-top: .2rem; font-weight: 600; font-size: .8rem; }
+  .rp-kpwin-failed { padding: .7rem .85rem; border-radius: 4px; background: #fdecec; color: #b42318; font-weight: 800; }
+  .rp-kpwin-to { padding: .75rem .9rem; border: 1px solid #dbe4ef; border-radius: 4px; background: #fff; color: #10213b; }
+  .rp-kpwin-to b { display: block; font-size: .78rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  .rp-kpwin-send { width: 100%; padding: 1rem; border: 0; border-radius: 4px; background: #15803d !important; color: #fff !important; font-weight: 800; font-size: 1.05rem; cursor: pointer; }
+  .rp-kpwin-send[disabled] { opacity: .65; cursor: progress; }
+  .rp-kpwin-more { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+  .rp-kpwin-more button { background: none !important; border: 0 !important; padding: .25rem 0; color: #1d4ed8 !important; font-weight: 700; text-decoration: underline; cursor: pointer; }
   @media (max-width: 640px) {
     .order-workspace-backdrop { padding:.5rem; }
     .rp-dirwin { width:calc(100vw - 1rem) !important;max-width:calc(100vw - 1rem) !important;box-sizing:border-box;overflow-x:hidden !important; }
@@ -20635,7 +20644,7 @@ function projectServicesNextAction(o) {
 function projectProposalNextAction(o) {
   const published = (db.proposals || []).some(prop => prop.orderId === o.id && prop.status === 'Draft' && prop.publishedAt);
   return published
-    ? { icon: '📨', title: 'Отправить КП клиенту', sub: 'Ссылка на КП готова: WhatsApp, SMS, email — или «Клиент уже согласен», если договор уже есть.', variant: 'primary', onclick: `openProposalWizard('${o.id}','send')` }
+    ? { icon: '📨', title: 'Отправить КП клиенту', sub: 'КП готово: одна кнопка «Отправить клиенту» — в окне появится «Отправлено»', variant: 'primary', onclick: `openProposalWizard('${o.id}','send')` }
     : { icon: '📄', title: 'Сформировать КП', sub: 'Расчёт подтверждён — можно подготовить предложение клиенту.', variant: 'primary', onclick: `openProposalWizard('${o.id}')` };
 }
 function orderPrimaryNextAction(o) {
@@ -21596,7 +21605,7 @@ function renderAppShell() {
         <button class="sidebar-toggle-btn ml-auto" onclick="toggleSidebar()" title="${collapsed ? 'Открыть меню' : 'Скрыть меню'}">${collapsed ? '☰' : '‹'}</button>
       </div>
       <nav class="flex-1 p-3 space-y-1" style="overflow-y:auto;min-height:0;">
-        ${navItems.map(([key, label, icon]) => `
+        ${typeof window.__RP_CRM_MENU_HTML__ === 'string' ? window.__RP_CRM_MENU_HTML__ : `${navItems.map(([key, label, icon]) => `
           <div class="nav-item ${state.view===key?'active':''}" title="${academyEsc(label)}" onclick="selectAppView('${key}')">
             <span class="nav-icon">${navIconSvg(key, icon)}</span>
             <span class="nav-label">${label}</span>
@@ -21606,7 +21615,7 @@ function renderAppShell() {
           <a class="nav-item" href="/legacy-crm/control-center" title="Центр управления" style="text-decoration:none;color:inherit;">
             <span class="nav-icon">🛰</span>
             <span class="nav-label">Центр управления</span>
-          </a>` : ''}
+          </a>` : ''}`}
       </nav>
       <div class="p-3 border-t border-slate-700">
         <div class="sidebar-user">
@@ -21650,9 +21659,9 @@ function renderAppShell() {
           ${pwaInstallButtonHtml()}
           <div class="topbar-user-pill" title="${academyEsc(u.name)}">${academyEsc(u.name)} · ${T(u.role)}</div>
           <button class="btn-ghost text-sm" onclick="logout()">Сменить</button>
-          <button class="topbar-icon-btn relative ${unreadInboundClientMessages().length ? 'bg-rose-50 text-rose-700 border border-rose-200' : ''}" onclick="openInboundMessagesInbox()" title="Открыть входящие SMS и WhatsApp" aria-label="Входящие сообщения${unreadInboundClientMessages().length ? ': ' + unreadInboundClientMessages().length + ' новых' : ''}">💬${unreadInboundClientMessages().length ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-black">${unreadInboundClientMessages().length}</span>` : ''}</button>
-          <button class="topbar-icon-btn relative" onclick="state.view='notifications'; markAllRead();">
-            🔔 ${unreadCount() > 0 ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">${unreadCount()}</span>` : ''}
+          <button class="topbar-icon-btn relative ${unreadInboundClientMessages().length ? 'bg-rose-50 text-rose-700 border border-rose-200' : ''}" onclick="openInboundMessagesInbox()" title="Открыть входящие SMS и WhatsApp" aria-label="Входящие сообщения${unreadInboundClientMessages().length ? ': ' + unreadInboundClientMessages().length + ' новых' : ''}"><img class="topbar-3d-icon" src="/brand/menu/messages.webp" alt="" aria-hidden="true" width="24" height="24">${unreadInboundClientMessages().length ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-black">${unreadInboundClientMessages().length}</span>` : ''}</button>
+          <button class="topbar-icon-btn relative" onclick="state.view='notifications'; markAllRead();" title="Уведомления" aria-label="Уведомления${unreadCount() > 0 ? ': ' + unreadCount() + ' новых' : ''}">
+            <img class="topbar-3d-icon" src="/brand/menu/bell.webp" alt="" aria-hidden="true" width="24" height="24">${unreadCount() > 0 ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">${unreadCount()}</span>` : ''}
           </button>
           <button class="topbar-icon-btn" onclick="toggleNotifySound()" title="${notifySoundEnabled() ? 'Звук уведомлений включён — нажмите, чтобы выключить' : 'Звук уведомлений выключен — нажмите, чтобы включить'}" aria-label="Звук уведомлений">${notifySoundEnabled() ? '🔊' : '🔇'}</button>
           <select onchange="state.lang=this.value; save(); render();" class="w-auto text-sm">
@@ -41920,12 +41929,19 @@ function premiumSendDeliveryText(payload, version) {
   const head = delivery.link_resent ? 'Ссылка на подписанное КП отправлена клиенту повторно' : `КП${version ? ' v' + version : ''} отправлено клиенту`;
   return `${head}: ${delivery.summary || 'сервер не сообщил, по каким каналам'}.`;
 }
-async function premiumSendCanonicalProposal(token) {
+// Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет». With opts.quiet the result is
+// returned to the caller ({ ok, text }) and shown in the КП window instead of an alert; opts.anyContact
+// lets the server send by phone alone (WhatsApp / SMS) when the client has no e-mail.
+async function premiumSendCanonicalProposal(token, opts = {}) {
   const prop = getPremiumProposalByToken(token);
   const order = getOrder(prop?.orderId);
   const client = getClient(order?.clientId) || {};
-  if (!prop || !order) return;
-  if (!client.email) { alert('Добавьте email клиента перед отправкой.'); return; }
+  if (!prop || !order) return opts.quiet ? { ok: false, text: 'КП не найдено. Обновите страницу CRM.' } : undefined;
+  if (!client.email && !(opts.anyContact && client.phone)) {
+    const text = opts.anyContact ? 'У клиента нет ни телефона, ни email. Добавьте контакт в карточке клиента и отправьте снова.' : 'Добавьте email клиента перед отправкой.';
+    if (opts.quiet) return { ok: false, text };
+    alert(text); return;
+  }
   // UI stage 1 review r2 (b1/b3): the client already has this version. A changed estimate goes out
   // only as a new version; an unchanged one is e-mailed as saved, without publishing the same token
   // again (that rebuilds the server lines and resets the client's choice).
@@ -41939,6 +41955,7 @@ async function premiumSendCanonicalProposal(token) {
   // answers 409 proposal_not_approved. A signed or approved KP is resent as its link only — no /send,
   // no status change here or on the server.
   if (shared && premiumProposalSignedOrApproved(order, prop)) {
+    if (opts.quiet) return { ok: false, text: 'Клиент уже принял это КП — повторная отправка не нужна. Ссылку можно скопировать ниже.' };
     const url = premiumProposalUrl(prop);
     const link = emailLink(client.email, `ROLANPRO proposal ${prop.proposalCode || order.number || ''}`.trim(), `Hi ${client.name || ''}, your ROLANPRO proposal: ${url}`);
     if (/^mailto:/i.test(link)) window.location.href = link; else window.open(link, '_blank');
@@ -41955,9 +41972,11 @@ async function premiumSendCanonicalProposal(token) {
     order.proposalSentAt = order.proposalSentAt || prop.sentAt;
     if (['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done'].includes(order.status)) order.status = 'proposal_sent';
     save();
+    if (opts.quiet) return { ok: true, text: premiumSendDeliveryText(payload) };
     openPremiumProposalManagerModal(token);
     alert(premiumSendDeliveryText(payload));
   } catch (error) {
+    if (opts.quiet) return { ok: false, text: 'Не отправлено: ' + (error?.message || error) };
     alert('Ошибка отправки КП:\n' + (error?.message || error));
   }
 }

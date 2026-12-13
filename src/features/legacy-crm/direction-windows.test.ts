@@ -44,7 +44,8 @@ test('the KP is one window: Состав → Как увидит → Отпра�
   // Owner, 2026-12-13: the preview is the full-size client page (kp-preview-full.test.ts).
   assert.match(wiz, /proposalWizardPreviewHtml\(url\)/);
   assert.match(slice(stages, 'function proposalWizardPreviewHtml(url)', '\n}\n'), /<iframe src="\$\{academyEsc\(url\)\}" title="КП глазами клиента"/);
-  assert.match(wiz, /premiumMarkProposalSent\('\$\{prop\.token\}','WhatsApp'\)/);
+  // Owner, 2026-12-12: one «Отправить клиенту» button; the server sends and the window shows the result (kp-send-step.test.ts).
+  assert.match(wiz, /onclick="proposalWizardSendNow\('\$\{o\.id\}'\)"/);
   assert.match(wiz, /Все настройки КП: оплата, версии/);
   assert.match(html, /if \(typeof proposalWizardActive === 'function' && proposalWizardActive\(order\.id\)\)/, 'building or sending keeps the window');
   assert.match(html, /onclick: `openProposalWizard\('\$\{o\.id\}','send'\)`/);

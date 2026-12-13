@@ -1,10 +1,18 @@
 /**
  * Which CRM events go to a phone as a push, who gets each one, and what the
- * push says. Only these four kinds are pushed; everything else stays in the
+ * push says. Only the kinds below are pushed; everything else stays in the
  * CRM's bell. Pure functions, so every rule here is covered by tests.
  */
 
-export type PushKind = "new_lead" | "assigned_measure" | "assigned_install" | "measurement_done" | "proposal_accepted" | "deposit_paid" | "test";
+export type PushKind =
+  | "new_lead"
+  | "assigned_measure"
+  | "assigned_install"
+  | "measurement_done"
+  | "proposal_viewed"
+  | "proposal_accepted"
+  | "deposit_paid"
+  | "test";
 
 export type PushEvent = {
   /** Same key → one push per person, however many times the event is seen. */
@@ -225,6 +233,9 @@ const PG_TYPE_KINDS: Record<string, { kind: PushKind; withOwners: boolean; title
   "project.manual_assigned": { kind: "assigned_install", withOwners: false, title: "Вам назначен проект" },
   "consultation.assigned": { kind: "assigned_measure", withOwners: false, title: "Вам назначен замер" },
   "survey.completed": { kind: "measurement_done", withOwners: false, title: "Замер внесён" },
+  // Owner, 2026-12-07: know the moment the client opens the КП. Each manager and
+  // owner has their own row (proposals/viewed-notice.ts), so no owners are added here.
+  "proposal.viewed": { kind: "proposal_viewed", withOwners: false, title: "Клиент открыл КП" },
   "agreement.signed": { kind: "proposal_accepted", withOwners: true, title: "Клиент принял КП" },
   "proposal.approved": { kind: "proposal_accepted", withOwners: true, title: "Клиент принял КП" },
   // Owner, 2026-11-26: the deposit is the signal to put the work on the calendar.

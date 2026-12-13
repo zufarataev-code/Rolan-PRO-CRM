@@ -1,5 +1,18 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-13 — Карточка проекта без старого меню; теги квадратные и полупрозрачные (Claude)
+
+- Владелец: «снова подгружает старой версии… старый дизайн». Проверено в браузере менеджера: проект из /crm открывается страницей /legacy-crm?workspace=project, и слева было старое меню рабочей CRM («CRM Operating System», «Пульс бизнеса»). Теперь там меню /crm: те же пункты, цветные иконки и адреса, «Проекты» отмечены. Уход по меню ждёт до 6 с, пока правки карточки уйдут в облако. Файлы: `src/features/legacy-crm/direct-project-menu.ts`, `app/legacy-crm/route.ts`, строка меню в `private/legacy/rolanpro-crm-cloud.html`.
+- Владелец: «теги… квадратными и прозрачными цветными». Тег — квадратная плашка: заливка цветом тега на 22 %, рамка этим цветом, текст темнее. Список проектов, плитка проекта, рабочая CRM (`tag-colour.ts`). PR 747 (сплошная заливка) этим заменяется.
+- Не сделано: сама карточка всё ещё грузится ~5 с (разбор страницы рабочей CRM в 4 МБ) — отдельный шаг.
+- Проверка: `npm test` 1937/1937, `npm run typecheck`. В браузере после выкладки не проверено.
+## 2026-12-13 — Сообщения и колокольчик сверху: цветные объёмные иконки, заметный счётчик (Claude)
+
+- Owner, 2026-12-13: «ты забыл про иконку сообщений сверху и уведомления». Branch `claude/project-thread-xls956`.
+- `public/brand/menu/messages.webp` и `bell.webp` (72 px) — Microsoft Fluent Emoji 3D «Speech balloon» и «Bell», MIT, как меню #746. Верх /crm (`src/features/crm-shell/unread-bell.tsx`): вместо серых линейных значков эти картинки 26 px, кнопки 44 px, при непрочитанных кнопка с красной рамкой и фоном, счётчик крупнее и с обводкой. Верх рабочей CRM: эмодзи 💬 и 🔔 заменены теми же картинками (`.topbar-3d-icon`); внутри /crm он по-прежнему скрыт, адреса и onclick не менялись.
+- Проверка: тест в `unread-bell.test.ts`; весь `npm test` (1932), `npm run typecheck`, `npm run build`. В браузере не проверено (нет браузера в среде).
+- Следующий шаг: слияние по слову владельца «сливай», выкладка релизом с откатом.
+
 ## 2026-12-13 — «Как увидит» открывается в полном размере (Claude)
 
 - Владелец: предпросмотр КП в CRM был маленьким окошком телефона, «ничего не понятно».
@@ -43,6 +56,14 @@
 - Проверка: `src/features/proposals/service-showcase.test.ts` (10 тестов), весь `npm test` (1899), `npm run typecheck`, `npm run build` — зелёные; страница отрендерена на тестовых данных (EN/RU, одно и два направления, без направления). Как выглядит в браузере и на телефоне — не проверено (нет браузера в среде). Печать/PDF КП не менялась (новый блок в печать не идёт).
 - Пересечения: PR #695 правит `client-proposal-view.tsx` и `proposal-premium.css` в других местах; PR #732 — чертёж для цеха в прежней CRM, параллельно. Слияние — только по слову владельца «сливай», выкладка — релизом с откатом.
 
+## 2026-12-11 — Первый номерной релиз вышел, но страница релиза на GitHub не создалась: исправление (Claude)
+
+- Owner, 2026-12-10 21:10 LA: «Обнови релиз» (ответ на «Сливать 731?»). PR #731 слит в 21:29 LA, сервер работает на `681d361`, номер `v2026.12.10-1` записан на сервере (`.rolanpro-crm-release-versions`); CRM отвечает (проверено через API CRM).
+- Сбой: шаг «Publish the numbered release» упал с `Invalid previous_tag parameter`. Пока релизов нет, `gh api releases/latest` отвечает 404 и печатает тело ошибки в stdout, а шаг принял его за прошлый тег. Создать релиз вручную из сессии Claude GitHub не дал.
+- Исправлено в `deploy-production.yml`: прошлый тег берётся, только если это настоящий номер `vГГГГ.ММ.ДД-N`; номер нового релиза учитывает и номера, уже записанные на сервере (иначе следующая выкладка в тот же день снова получила бы `-1`); повторный запуск берёт номер коммита и с сервера.
+- Тесты: `src/features/core/deploy-release-number.test.ts` (5: первый релиз без прошлого тега, список изменений от прошлого, сервер не на том коммите, номер с учётом сервера и тегов, повторный запуск). Без исправления падают два.
+- Проверка `/login` с раннеров GitHub опять не дождалась ответа (21:47–21:55 LA, как и в 20:06–20:14), хотя релиз активен; к этому PR не относится.
+
 ## 2026-12-11 — Каждое обновление CRM — релиз с номером и откатом в один шаг (Claude)
 
 - Owner, 2026-12-10, как правило: «СРМ обновляй как все программы — релизы, чтобы можно было откатиться при проблемах в новой версии»; «и кодексу скажи, и GPT». Branch `claude/project-thread-fw9a7w`. Описание схемы: `docs/RELEASES.md`; правило записано в `AGENTS.md` и `.agents/PROTOCOL.md`.
@@ -75,6 +96,13 @@ Local verification used a disposable PostgreSQL 17 database and intercepted Twil
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-12 — Меню /crm: цветные объёмные иконки (Claude)
+
+- Owner, 2026-12-12: «сделай иконки меню реалистичными, цветными». Branch `claude/menu-icons-3d-20261212`.
+- 25 файлов `public/brand/menu/<имя>.webp` (72 px, всего ~48 КБ) — Microsoft Fluent Emoji 3D, лицензия MIT, текст лицензии рядом (`fluent-emoji-LICENSE.txt`). Соответствие пункт → файл: `NAV_IMAGES` и `crmNavImage` в `src/features/crm-shell/nav.ts`. Рисует `NavIcon` в `shell.tsx` (меню 22 px, нижняя панель телефона 26 px); у пункта без картинки остаётся линейный значок lucide.
+- Не тронуто: меню рабочей CRM (его видно только внутри карточки проекта) и кабинеты замерщика и монтажника — там прежние значки. Для Codex: `shell.tsx` и `nav.ts` правятся и в #723 — при обновлении #723 оставить `NavIcon` и `crmNavImage`.
+- Тест: `nav-icons.test.ts` (2). В браузере не проверено.
+
 ## 2026-12-12 — Из карточки проекта возвращаемся в тот же интерфейс /crm (Claude)
 
 - Owner, 2026-12-12: «я вошёл в проект с одного интерфейса, а вернулся в другой … у нас две CRM живут … срочно исправить вместе с Кодексом, сообща, не путайте». Branch `claude/card-returns-to-crm-20261212`.
@@ -82,6 +110,20 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Исправление: `directProjectExitHtml` (`src/features/legacy-crm/single-entry.ts`), ставится в `<head>` только для прямой карточки у владельца и менеджера. Адрес карточки остаётся; любой другой адрес (`hashchange`) или экран меню без адреса (`history.replaceState` + `state.view`) уводит на тот же экран `/crm` по правилу `singleEntryTarget`. Перед уходом страница ждёт идущее сохранение (`cloudHasPendingChanges`, до 6 с) и скрыта (`data-rp-boot`).
 - Для Codex: пока эта ветка не слита, не трогать `single-entry.ts`, строку `headUi` в `app/legacy-crm/route.ts` и `working-ui-address.ts`. Следующий шаг по «одной CRM» — отдельной задачей, см. issue с меткой в заголовке «Одна CRM: кто что делает».
 - Тесты: `single-entry.test.ts` (+2). В браузере и на живой CRM не проверено.
+## 2026-12-12 — «Клиент открыл КП» и «Клиент принял КП»: ещё и Telegram, и почта (Claude)
+
+- Owner, 2026-12-12: «после того как клиент посмотрел, менеджер получает уведомление в бот Telegram, на почту и пуш, что клиент посмотрел / дал апрув». Branch `claude/project-thread-yj6bpt` (PR #684: колокольчик и пуш на первое открытие уже были в ней).
+- Добавлено: `src/features/proposals/staff-notice.ts` (+ `staff-notice-core.ts`) — тем же людям (менеджер сделки или автор КП, все владельцы) уходит сообщение в Telegram-бот (`sendTelegramToUsers`, только тем, кто привязал чат) и письмо с ящика компании (`sendPrimaryGmail`) со ссылкой на карточку. Вызывается из `notifyProposalViewed` (первое открытие) и после `signPublicAgreement` (`notifyProposalSigned`). Ошибки канала не мешают клиенту открыть и подписать КП. Денег в текстах нет.
+- Условия на живой CRM: Telegram — нужен токен бота в настройках и привязанный чат сотрудника; почта — подключённый Gmail. Без них канал молча пропускается. На живой CRM не проверено.
+- Тест: `staff-notice.test.ts` (3).
+## 2026-12-12 — КП: одна кнопка «Отправить клиенту», и в окне видно, ушло или нет (Claude)
+
+- Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет … „Клиент согласен“ убери, эта логика устарела … просто кнопка „Отправить“ после проверки и пусть написано „Отправлено“». Branch `claude/kp-send-clear-20261212`.
+- Шаг «Отправить» окна КП (`proposalWizardHtml`, `private/legacy/production-stages.js`): вместо четырёх строк-каналов (WhatsApp и SMS открывали чужое приложение, а CRM сразу писала «отправлено») — блок «Кому», одна кнопка «Отправить клиенту» и ответ в окне. Кнопка зовёт серверную отправку `POST /api/v1/proposals/<id>/send` (почта, а по телефону — WhatsApp или SMS через Twilio), пока идёт — «Отправляем…», потом «✓ Отправлено · время · какими каналами» или «Не отправлено · причина». Повторное нажатие во время отправки ничего не делает. Телефона без email теперь достаточно (`premiumSendCanonicalProposal(token, { quiet, anyContact })`).
+- Убрано из окна КП: «🤝 Клиент уже согласен» и ссылки wa.me / sms:. Остались мелкими ссылками «Скопировать ссылку» (пишет «Ссылка скопирована») и «Все настройки КП» (была пустой светлой плашкой — текст не читался).
+- Не тронуто: кнопка «Отметить КП принятым» на карточке проекта (тот же `projectAcceptProposalOffline`) — владелец назвал устаревшей кнопку в окне КП; про карточку нужен его ответ.
+- Уведомления «клиент открыл / принял» — PR #684.
+- Тесты: `kp-send-step.test.ts` (3), правки в `kp-agreed-offline.test.ts`, `direction-windows.test.ts`. В браузере и на живой CRM не проверено.
 
 ## 2026-12-11 — Имя бывшего замерщика больше не возвращается в кабинетах (Claude)
 
@@ -187,9 +229,18 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Утверждённые изображения из исходного чата отсутствуют. Для проверки ветки используется существующая фотография `public/landing/hero-window-film.jpg`. После получения оригиналов нужно сверить компоновку и фон, затем повторить проверку после штатного деплоя из `main` с авторизованной сессией.
 - Для следующей задачи воспроизведён сбой открытия сообщений при переполненном локальном хранилище в изолированном тесте. Требуется подтвердить причину на рабочей CRM. Изменения авторизации и исправление сбоя в этот PR не входят.
 
+## 2026-12-07 — Пуш «Клиент открыл КП» и список КП с просмотрами в шлюзе ИИ (Claude)
 
-
-
+- Owner, 2026-12-07 (голосом): «как посмотреть, КП просмотрено или нет… сделай, что нужно»; «вот просто периодически тогда проверяй».
+- Branch `claude/project-thread-yj6bpt`, based on `origin/main` `a9a886b`.
+- Первый просмотр клиентом (`getPublicProposal`): отметка `client_viewed_at` ставится условным `updateMany … client_viewed_at: null` — только запрос, который её реально поставил, шлёт уведомление (две вкладки разом не дают двух). После транзакции создаются строки `notifications` `proposal.viewed` («Клиент открыл КП», «Клиент · PRC-… · название КП», без сумм) менеджеру сделки (нет менеджера — тому, кто сделал КП) и каждому владельцу; `kickPushCycle()`. Ошибка уведомления ловится и не ломает страницу клиента. Повторные просмотры молчат.
+- Рабочая CRM (`/legacy-crm`): колокольчик 🔔 читает `payload.notifications` в `legacy_workspaces`, поэтому то же уведомление дописывается туда (`addProposalViewedToWorkspace`, под `FOR UPDATE`, `revision+1`): менеджеру проекта, менеджеру КП по `legacy_user_ids` и активным владельцам, ссылка `#/order/<id>`; повтор не дублирует. Замечание Codex P2 на PR 684.
+- Пуш: `proposal.viewed` добавлен в `PG_TYPE_KINDS` (`kind: proposal_viewed`, без добавления владельцев — у каждого своя строка), ссылка `/legacy-crm`.
+- Сотрудник, открывший ссылку КП в браузере, где вошёл в CRM (`isCrmEmployeeViewing` → `getAppSession`), не считается клиентом: просмотр не отмечается, уведомления нет. Так проверка ссылки менеджером больше не съедает первый просмотр клиента.
+- Шлюз ИИ: новое чтение `list_proposals` (MCP-инструмент и действие Operations Agent): КП, клиент, менеджер, сумма, когда отправлено, открыл ли клиент и когда; фильтры `viewed=yes|no`, текст, `sent_since`, `include_drafts`. Ключ менеджера видит только свои КП. Ничего не пишет.
+- Входящие SMS/WhatsApp (значок 💬) шлюз читает через `list_client_messages` из PR 687, отдельный инструмент не нужен.
+- Проверка: `viewed-notice.test.ts` (8) + весь `npm test` 1775/1775, `tsc --noEmit` чисто, `next build` проходит. Живая CRM не проверялась.
+- Следующий шаг: слить по слову владельца «сливай».
 
 ## 2026-12-09 — Редактирование аванса и английская версия КП
 
@@ -204,6 +255,14 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Production eligibility was checked read-only. The new path still requires a genuine shared proposal or paid acceptance before it can be verified through Google’s match diagnostics.
 - WordPress production [MR !2](https://gitlab.taila64eb.ts.net/rolanpro/rolan-pro-production/-/merge_requests/2) includes the deployment and rollback receipt for Gmail alias normalization. The live site served GTM version 11 with the consent-gated Google Ads user-provided data tag on successful leads.
 - Verified the existing CallRail account connection, enhanced-conversion setting and call-duration filter separately. No synthetic conversion was sent.
+
+## 2026-12-08 — Сборка CRM переехала в GitHub; сервер берёт готовую версию (Claude)
+
+- Owner, 2026-12-08: «Почему приложение на телефоне не открывается» (сервер 2 ядра, нагрузка 4.5 во время `next build` релиза 816b532); на вопрос «Писать PR, чтобы CRM собиралась в GitHub?» — «Да, пиши».
+- Branch `claude/project-thread-7ojsej`, based on `origin/main` `816b532`.
+- `deploy-production.yml`: новые задания `release-env` (по SSH читает версию Node на сервере и строки `NEXT_PUBLIC_*` из env-файла — они и так уходят в браузер) и `build` (без секретов: `npm ci`, `prisma generate`, `next build`, архив `.next` без `cache`/`trace` + `ROLANPRO_COMMIT` + sha256). Задание `deploy` скачивает архив и до шага «Advance production» кладёт его на сервер в `/home/runcloud/rolanpro-crm-prebuilt/<sha>.tar.gz` (+ `.sha256`), проверяя контрольную сумму на сервере. Эти два шага `continue-on-error`; `deploy` идёт и при упавшей сборке в GitHub.
+- `watch-production.sh`: `use_prebuilt_release` распаковывает архив вместо `npm run build`, если сумма совпала, есть `BUILD_ID` и `ROLANPRO_COMMIT` = sha; иначе — прежняя сборка на сервере. `npm ci`, `prisma generate`, бэкап, миграции, seed и переключение портов без паузы остаются на сервере. Использованный архив и архивы старше 2 суток удаляются.
+- Проверка: `npm test` 1792 pass (новый `watch-production-prebuilt.test.ts`: архив используется; нет архива / неверная сумма / другой коммит → сборка на сервере; в задании `build` нет секретов; загрузка до «Advance production»). Сам выкат на сервер проверится первым релизом после слияния (в логе watcher: «Using release … built by GitHub»).
 
 ## 2026-12-08 — Новый лид: автоответ клиенту и задача менеджеру (Claude)
 
