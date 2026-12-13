@@ -2551,7 +2551,31 @@
   .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
   .rp-kpwin-frame { border: 1px solid #dbe4ef; border-radius: 6px; overflow: hidden; height: 560px; max-width: 420px; margin: 0 auto; width: 100%; background: #fff; }
-  .rp-kpwin-frame iframe { width: 100%; height: 100%; border: 0; }
+  .rp-kpwin-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+  /* Owner, 2026-12-13: «Как увидит» opens at full size — wide window, computer/phone switch, full screen. */
+  @media (min-width: 701px) {
+    html body .modal-backdrop .modal-content.workspace-modal.rp-dirwin.rp-kpwin-wide { width: min(1320px, 96vw) !important; max-width: min(1320px, 96vw) !important; max-height: 96svh !important; }
+  }
+  .rp-kpwin-viewbar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .75rem 0 .5rem; }
+  .rp-kpwin-viewlabel { flex: 1 1 14rem; font-size: .82rem; color: #475569; }
+  .rp-kpwin-views { display: inline-flex; border: 1px solid #cfd8e3; border-radius: 999px; padding: 2px; background: #f1f5f9; }
+  .rp-kpwin-view-btn { border: 0; background: transparent; border-radius: 999px; padding: .45rem .85rem; min-height: 38px; font-size: .82rem; font-weight: 800; color: #334155; cursor: pointer; white-space: nowrap; }
+  .rp-kpwin-view-btn.on { background: #002E32; color: #fff; }
+  .rp-kpwin-full-btn { border: 1px solid #cfd8e3; background: #fff; }
+  .rp-kpwin-preview .rp-kpwin-frame { transition: max-width .2s ease; }
+  .rp-kpwin-preview[data-mode="desktop"] .rp-kpwin-frame { max-width: none; height: max(640px, calc(100vh - 230px)); }
+  .rp-kpwin-preview[data-mode="phone"] .rp-kpwin-frame { max-width: 400px; height: max(640px, calc(100vh - 230px)); border-radius: 22px; border: 8px solid #10213b; }
+  .rp-kpwin-preview.is-full { position: fixed; inset: 0; z-index: 10000; background: #0b1c1e; padding: .6rem .8rem .8rem; display: flex; flex-direction: column; }
+  .rp-kpwin-preview.is-full .rp-kpwin-viewbar { margin: 0 0 .5rem; }
+  .rp-kpwin-preview.is-full .rp-kpwin-viewlabel { color: #D2E3DA; }
+  .rp-kpwin-preview.is-full .rp-kpwin-frame { flex: 1; height: auto; }
+  body.rp-kpwin-full-open { overflow: hidden; }
+  /* A transform, filter or animation on the window would trap the full-screen view inside it. */
+  body.rp-kpwin-full-open .modal-backdrop, body.rp-kpwin-full-open .modal-backdrop .modal-content, body.rp-kpwin-full-open .rp-dirwin-body { transform: none !important; animation: none !important; filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; contain: none !important; will-change: auto !important; }
+  @media (max-width: 700px) {
+    .rp-kpwin-preview[data-mode] .rp-kpwin-frame { max-width: none; border-radius: 6px; border: 1px solid #dbe4ef; height: max(560px, calc(100vh - 200px)); }
+    .rp-kpwin-views { display: none; }
+  }
   .rp-kpwin-channel { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; width: 100%; text-align: left; padding: .75rem .9rem; border: 1px solid #dbe4ef; border-radius: 4px; background: #fff; color: #10213b; cursor: pointer; }
   .rp-kpwin-channel span { font-size: .78rem; color: #64748b; }
   .rp-kpwin-channel.off { opacity: .55; cursor: default; }
