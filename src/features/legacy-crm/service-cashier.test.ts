@@ -29,6 +29,10 @@ function load(role = 'owner') {
     state,
     console,
     ORDER_PRIMARY_SERVICES: services,
+    // Direction photos are covered in entity-tokens.test.ts; here the card keeps its fallback icon.
+    rpDirCover: (_key: string, fallback = '') => fallback,
+    rpDirPhoto: (_key: string, _size = 40, _cls = '', fallback = '') => fallback,
+    rpDirPhotoSrc: () => '',
     CLOSED_PROJECT_STATUSES: ['completed'],
     measureScopeInfo: (key: string) => ({ key }),
     orderMeasureScope: (order: Row) => order.measureScope || order.serviceType,

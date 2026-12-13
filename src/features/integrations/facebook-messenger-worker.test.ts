@@ -438,3 +438,27 @@ test("the ad survives a burst delivered as two webhooks", async () => {
   assert.equal(result.state.lead.adTitle, "Smart Film — privacy at the touch of a button");
   assert.equal(result.state.lead.serviceType, "Smart Film");
 });
+
+test("Worker sends the model's plain-words answer instead of a canned fallback", async () => {
+  const { parseAssistantOutput } = await import(
+    "../../../integrations/facebook-messenger-worker/src/index"
+  );
+  assert.equal(
+    parseAssistantOutput('{"reply":"Hi","stage":"qualifying","escalate":false}').reply,
+    "Hi",
+  );
+  assert.equal(
+    parseAssistantOutput("Smart glass is a great fit for a living room.", "new").reply,
+    "Smart glass is a great fit for a living room.",
+  );
+  assert.throws(() => parseAssistantOutput('{"reply": "cut off'));
+});
+
+test("Worker keeps the smart-glass ad product when the customer only says privacy", () => {
+  const lead = normalizeLeadData({ adTitle: "Switchable privacy glass" }, "I want privacy for my living room");
+  assert.equal(lead.serviceType, "Smart Film");
+  assert.equal(
+    normalizeLeadData({ adTitle: "Switchable privacy glass" }, "actually I need frosted film").serviceType,
+    "Decorative Film",
+  );
+});

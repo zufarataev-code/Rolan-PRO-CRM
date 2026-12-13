@@ -26,6 +26,13 @@ export type EntityTone = {
   short: string;
   /** Inline stroke-SVG body (24×24 viewBox), no outer <svg>. */
   icon: string;
+  /**
+   * Real photo of the direction (640×400, public/brand/directions). Owner,
+   * 2026-12-12: «иконки в СРМ сделай реалистичным» — direction tiles show a
+   * photo of the film on glass, not a drawn pictogram. Small inline badges keep
+   * the stroke icon: a photo smaller than ~18px reads as a grey spot.
+   */
+  photo?: string;
 };
 
 /**
@@ -36,22 +43,27 @@ export type DirectionKey = (typeof DIRECTION_KEYS)[number];
 
 export const DIRECTIONS: Record<DirectionKey, EntityTone> = {
   solar: {
+    photo: "/brand/directions/solar.jpg",
     color: "#D97706", tint: "#FFF4E0", deep: "#B45309", short: "Solar",
     icon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   },
   protective: {
+    photo: "/brand/directions/protective.jpg",
     color: "#1D4ED8", tint: "#E9EFFF", deep: "#1E40AF", short: "Security",
     icon: '<path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5z"/><path d="m9 12 2 2 4-4"/>',
   },
   smart: {
+    photo: "/brand/directions/smart.jpg",
     color: "#6D28D9", tint: "#F0EAFF", deep: "#5B21B6", short: "Smart",
     icon: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   },
   decorative: {
+    photo: "/brand/directions/decorative.jpg",
     color: "#0F766E", tint: "#E3F6F2", deep: "#115E59", short: "Decor",
     icon: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 8l2.5 4L12 16l-2.5-4z"/>',
   },
   privacy: {
+    photo: "/brand/directions/privacy.jpg",
     color: "#475569", tint: "#E2E8F0", deep: "#334155", short: "Privacy",
     icon: '<path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4 10 7-.4 1.1-1.2 2.4-2.3 3.6M6.6 6.6C4.3 8 2.7 10 2 12c1 3 5 7 10 7 1.5 0 2.9-.3 4.1-.9"/>',
   },

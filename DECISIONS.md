@@ -2,6 +2,12 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-11 — Every CRM update is a numbered release with one-step rollback
+
+- Owner, 2026-12-10, as a standing rule. A release is a commit merged into `main` and deployed by the deploy workflow; it gets a number `vYYYY.MM.DD-N` (Los Angeles date) and a GitHub Release once the server confirms it serves that commit.
+- The server keeps the last built releases (3 by default). Rollback switches to a kept release through the watcher and the port switch: no rebuild, no migrations, no database change. The commit production went back from is held until a newer commit reaches `main`; the fix goes forward through a new PR.
+- Migrations stay additive (expand, then contract in a later release) so a rollback is safe. A rollback past a migration that drops, renames, retypes, or makes a column required stops unless forced. Restoring the database from the pre-migration backup is the owner's decision, never automatic.
+
 ## 2026-12-10 — Website service-text consent belongs to a request and phone
 
 Store a signed receipt for the approved service SMS disclosure on the original website lead. The website grant applies to that request and number. General client communication permissions, marketing, automated calls, and advertising matching have independent purposes. An edit, duplicate or note cannot change the receipt. A new checkbox selection never overrides the sender’s recorded STOP. A separate pair of normalized phone hashes maintains the advertising exclusion through CRM contact deletion or merging.

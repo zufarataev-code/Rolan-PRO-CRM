@@ -28,7 +28,7 @@ function load(order: Row, role = 'owner', flag = '1') {
     STATUSES: statuses,
     localStorage: { getItem: (key: string) => store[key] ?? null, setItem: (key: string, value: string) => { store[key] = value; }, removeItem: (key: string) => { delete store[key]; } },
     currentUser: () => ({ id: 'u1', role }),
-    getUser: (id: string) => ({ i1: { name: 'Алан' } } as Row)[id],
+    getUser: (id: string) => ({ i1: { name: 'Тимур' } } as Row)[id],
     getOrder: (id: string) => (id === order.id ? order : undefined),
     projectLines: (o: Row) => o._lines,
     projectServiceProgress: (o: Row, key: string) => o.serviceProgress?.[key] || { status: 'planned' },

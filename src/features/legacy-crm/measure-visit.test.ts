@@ -24,7 +24,7 @@ function context(user: any, order: any) {
 
 test("«Начал» stamps the visit, accepts the task and notifies the manager", () => {
   const order: any = { id: "o1", number: "R-1", status: "measurement_scheduled", measurerId: "m1", managerId: "mg1", timeline: [] };
-  const ctx = context({ id: "m1", role: "measurer", name: "Alan" }, order);
+  const ctx = context({ id: "m1", role: "measurer", name: "Timur" }, order);
   ctx.measureVisitStart("o1");
   assert.ok(order.measureVisit.startedAt);
   assert.ok(order.measurementAcceptedAt);
