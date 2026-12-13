@@ -170,3 +170,16 @@ test("passport colour reads the film model from the description or film relation
   const byFilm = smartPassportLinks([film("SMART_FILM", 1, [], { title_en: "Office", film: { model_name_en: "PDLC Gray" } })]);
   assert.equal(byFilm.color, "gray");
 });
+
+test("the client КП opens with the new cover, real logo and a pulsing main button (Owner, 2026-12-13)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const view = readFileSync(path.join(process.cwd(), "src/components/client-proposal-view.tsx"), "utf8");
+  const cover = readFileSync(path.join(process.cwd(), "src/components/proposal-service-showcase.tsx"), "utf8");
+  const css = readFileSync(path.join(process.cwd(), "app/proposal-services.css"), "utf8");
+  assert.ok(view.includes("<ProposalCover"), "the КП page renders the new cover");
+  assert.ok(!view.includes('className="client-proposal-hero"'), "the old blue sky header is gone");
+  assert.ok(!view.includes("Window film proposal prepared for"), "the old header wording is gone");
+  assert.ok(cover.includes('src="/brand/rolan-pro-logo-dark.svg"'), "the cover uses the real logo");
+  assert.ok(view.includes('id="proposal-approve"') && view.includes("rp-cta-pulse"), "the main button points to approval and pulses");
+  assert.ok(css.includes("@keyframes rp-cta-pulse") && css.includes("prefers-reduced-motion"), "pulse respects reduced motion");
+});

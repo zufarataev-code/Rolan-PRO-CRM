@@ -7,10 +7,10 @@
 }
 
 .client-proposal-shell {
-  --rp-navy: #10253f;
-  --rp-navy-deep: #07182b;
-  --rp-blue: #24a9e1;
-  --rp-blue-soft: #e8f6fc;
+  --rp-navy: #002E32;
+  --rp-navy-deep: #001E21;
+  --rp-blue: #8FD0B4;
+  --rp-blue-soft: #D2E3DA;
   --rp-ink: #14263a;
   --rp-muted: #647487;
   --rp-line: #d6e0e7;
@@ -507,7 +507,7 @@
 }
 
 .client-proposal-shell .accent-button:hover {
-  background: #53c3ee;
+  background: #A9DCC6;
   box-shadow: none;
 }
 
@@ -606,8 +606,8 @@
   }
 
   .client-proposal-shell .proposal-print-document {
-    --rp-navy: #10253f;
-    --rp-blue: #24a9e1;
+    --rp-navy: #002E32;
+    --rp-blue: #8FD0B4;
     --rp-ink: #17283b;
     --rp-muted: #687889;
     --rp-line: #d8e3ea;
@@ -840,9 +840,9 @@
    the dark landing text colour on the light page made «Pay for your project»
    almost invisible to the client. They now read as part of the document. */
 .proposal-page-shell .proposal-section {
-  --rp-navy: #10253f;
-  --rp-navy-deep: #07182b;
-  --rp-blue: #24a9e1;
+  --rp-navy: #002E32;
+  --rp-navy-deep: #001E21;
+  --rp-blue: #8FD0B4;
   --rp-ink: #14263a;
   --rp-muted: #647487;
   --rp-line: #d6e0e7;
