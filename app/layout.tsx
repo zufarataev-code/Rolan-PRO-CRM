@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import "./globals.css";
 import "./proposal-premium.css";
+import "./proposal-services.css";
 import { PwaRegistration } from "@/components/pwa-registration";
 import { CRM_THEME_SCRIPT } from "@/features/crm-shell/theme-preference";
 
