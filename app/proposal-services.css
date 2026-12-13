@@ -1,0 +1,109 @@
+/* КП по направлениям (смарт, солнцезащитная, декоративная, защитная).
+   Цвета и шрифты — брендбук RolanPRO 2026: изумрудный, мятный, off-white;
+   Unbounded для заголовков, Wix Madefor Display для текста. */
+@font-face { font-family: "Unbounded"; src: url("/fonts/brand/Unbounded-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Wix Madefor Display"; src: url("/fonts/brand/WixMadeforDisplay-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Wix Madefor Display"; src: url("/fonts/brand/WixMadeforDisplay-SemiBold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Wix Madefor Display"; src: url("/fonts/brand/WixMadeforDisplay-Bold.ttf") format("truetype"); font-weight: 700 900; font-display: swap; }
+
+.pss {
+  --pss-bg: #F7F8F9;
+  --pss-ink: #3C3C3B;
+  --pss-em: #002E32;
+  --pss-mid: #004D4F;
+  --pss-mint: #D2E3DA;
+  --pss-acc: #8FD0B4;
+  --pss-mut: #5f6b66;
+  --pss-line: #e1e8e4;
+  width: min(1180px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: clamp(40px, 6vw, 90px) 0;
+  border-bottom: 1px solid var(--pss-line);
+  color: var(--pss-ink);
+  font-family: "Wix Madefor Display", "Segoe UI", sans-serif;
+}
+
+.pss .proposal-section-label { color: var(--pss-mid); }
+
+.pss-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.pss-tabs button {
+  padding: 10px 18px;
+  border: 1px solid var(--pss-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--pss-em);
+  font: 600 14px/1 "Wix Madefor Display", sans-serif;
+  cursor: pointer;
+}
+.pss-tabs button.is-active { background: var(--pss-em); border-color: var(--pss-em); color: var(--pss-bg); }
+
+.pss-hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
+.pss-photo { position: relative; margin: 0; border-radius: 18px; overflow: hidden; background: var(--pss-mint); aspect-ratio: 4 / 3; }
+.pss-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pss-toggle { position: absolute; left: 16px; bottom: 16px; display: flex; padding: 4px; border-radius: 999px; background: rgba(0, 46, 50, .78); backdrop-filter: blur(6px); }
+.pss-toggle button { padding: 8px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--pss-bg); font: 600 13px/1 "Wix Madefor Display", sans-serif; cursor: pointer; }
+.pss-toggle button.is-active { background: var(--pss-bg); color: var(--pss-em); }
+
+.pss-copy h2 { margin: 14px 0 0; color: var(--pss-em); font: 500 clamp(30px, 4vw, 52px)/1.06 "Unbounded", sans-serif; letter-spacing: -.02em; }
+.pss-copy h2 em { font-style: normal; color: var(--pss-mid); background: linear-gradient(transparent 62%, var(--pss-mint) 62%); }
+.pss-copy p { margin: 20px 0 0; max-width: 520px; color: var(--pss-mut); font-size: 18px; line-height: 1.6; }
+.pss-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 28px; }
+.pss-facts > div { display: grid; gap: 6px; padding: 16px; border-radius: 14px; background: var(--pss-bg); border: 1px solid var(--pss-line); }
+.pss-facts strong { color: var(--pss-em); font: 500 20px/1.1 "Unbounded", sans-serif; }
+.pss-facts span { color: var(--pss-mut); font-size: 13px; line-height: 1.4; }
+
+.pss-smart { display: grid; gap: clamp(36px, 5vw, 64px); margin-top: clamp(40px, 6vw, 72px); }
+.pss-block { display: grid; gap: 18px; }
+.pss-note { margin: 0; max-width: 680px; color: var(--pss-mut); font-size: 16px; line-height: 1.55; }
+
+.pss-how { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.pss-how figure { margin: 0; border-radius: 16px; overflow: hidden; background: #fff; border: 1px solid var(--pss-line); }
+.pss-how img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.pss-how figcaption { display: grid; gap: 8px; padding: 18px; }
+.pss-how strong { color: var(--pss-em); font: 500 17px/1.25 "Unbounded", sans-serif; }
+.pss-how span { color: var(--pss-mut); font-size: 15px; line-height: 1.55; }
+
+.pss-benefits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.pss-benefits > div { display: grid; gap: 6px; padding: 18px; border-radius: 14px; background: var(--pss-bg); }
+.pss-benefits strong { color: var(--pss-em); font-size: 16px; font-weight: 700; }
+.pss-benefits span { color: var(--pss-mut); font-size: 14px; line-height: 1.45; }
+
+.pss-tech { grid-template-columns: minmax(0, 1.4fr) minmax(260px, .6fr); align-items: start; gap: 24px; }
+.pss-specs { margin: 14px 0 0; border-top: 1px solid var(--pss-line); }
+.pss-specs > div { display: grid; grid-template-columns: 180px 1fr; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--pss-line); }
+.pss-specs dt { color: var(--pss-mut); font-size: 14px; }
+.pss-specs dd { margin: 0; color: var(--pss-ink); font-size: 15px; font-weight: 600; }
+
+.pss-passport { display: grid; gap: 10px; padding: 22px; border-radius: 16px; background: var(--pss-em); color: var(--pss-bg); }
+.pss-passport > span { color: var(--pss-acc); font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.pss-passport strong { font: 500 18px/1.25 "Unbounded", sans-serif; }
+.pss-passport p { margin: 0; color: var(--pss-mint); font-size: 14px; line-height: 1.5; }
+.pss-passport-main { justify-self: start; padding: 11px 18px; border-radius: 999px; background: var(--pss-acc); color: var(--pss-em); font-weight: 700; text-decoration: none; }
+.pss-passport-others { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.pss-passport-others a { color: var(--pss-mint); font-size: 13px; }
+
+.pss-drawing { margin: 0; overflow-x: auto; border-radius: 12px; background: #fff; }
+.pss-drawing-svg svg { display: block; width: 100%; min-width: 640px; height: auto; }
+.pss-schemes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pss-schemes > div { display: grid; gap: 4px; padding: 14px; border-radius: 12px; border: 1px solid var(--pss-line); color: var(--pss-mut); font-size: 13px; }
+.pss-schemes strong { color: var(--pss-em); font: 500 18px/1 "Unbounded", sans-serif; }
+.pss-schemes > .is-used { border-color: var(--pss-em); background: var(--pss-mint); color: var(--pss-ink); }
+
+.proposal-process-grid[data-steps="direction"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+@media (max-width: 980px) {
+  .pss-hero, .pss-tech { grid-template-columns: 1fr; }
+  .pss-benefits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pss-schemes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 680px) {
+  .pss { width: calc(100% - 32px); }
+  .pss-facts, .pss-how, .pss-benefits { grid-template-columns: 1fr; }
+  .pss-specs > div { grid-template-columns: 1fr; gap: 4px; }
+  .proposal-process-grid[data-steps="direction"] { grid-template-columns: 1fr; }
+}
+
+@media print {
+  .pss { display: none !important; }
+}
