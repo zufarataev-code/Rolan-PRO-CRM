@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-14 — CallRail missed-call recovery (in progress)
+
+- Codex owns `codex/paid-call-recovery-20261214` from `f556145c`. The post-call importer drops outbound calls. Keep a callback on its original inquiry, preserve acquisition and consent, and use the manager's existing reached outcome to confirm contact even for an off-platform callback.
+- Validate signed retries, delayed delivery, ambiguous numbers and duplicate prevention on disposable data. Keep the native CallRail import and Google qualification and sale rules unchanged. No live test calls, advertising uploads or customer messages.
+
 ## 2026-12-14 — Release 1.1: погода, время и рабочий день в верхней полосе (Cursor)
 
 - Ветка `cursor/crm-release-1-1-bar-f1e5`, поверх `main` после телефонной оболочки. Владелец сказал выкладывать.
