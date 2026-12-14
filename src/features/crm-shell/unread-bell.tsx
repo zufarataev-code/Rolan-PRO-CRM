@@ -69,6 +69,7 @@ export function UnreadBell({ className }: { className?: string }) {
   const button = "rp-crm-surface text-foreground hover:bg-accent relative inline-flex size-11 items-center justify-center rounded-lg border transition-colors";
   return (
     <div className={cn("flex items-center gap-2", className)} data-crm-unread>
+      <span className="max-[767px]:hidden">
       <Link
         href="/crm/section/inbox"
         onClick={reopen("/crm/section/inbox", "#/inbox")}
@@ -80,6 +81,7 @@ export function UnreadBell({ className }: { className?: string }) {
         <TopIcon src={UNREAD_ICONS.messages} />
         <Badge count={counts.messages} />
       </Link>
+      </span>
       <Link href="/crm/section/notifications" onClick={reopen("/crm/section/notifications", "#/notifications")} className={cn(button, counts.notices ? "border-destructive bg-destructive/10" : "")} title="Уведомления" aria-label={`Уведомления${counts.notices ? `: непрочитанных ${counts.notices}` : ""}`} aria-current={pathname === "/crm/section/notifications" ? "page" : undefined}>
         <TopIcon src={UNREAD_ICONS.notices} />
         <Badge count={counts.notices} />

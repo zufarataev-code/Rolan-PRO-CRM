@@ -7103,6 +7103,17 @@
       width: 50px !important;
       height: 50px !important;
     }
+    @media (max-width: 767px) {
+      .ai-agent-launcher {
+        left: 12px !important;
+        right: auto !important;
+        bottom: calc(92px + env(safe-area-inset-bottom)) !important;
+        width: 40px !important;
+        height: 40px !important;
+      }
+      .ai-agent-launcher img { width: 40px !important; height: 40px !important; }
+      #rolanpro-cloud-status { bottom: calc(92px + env(safe-area-inset-bottom)) !important; }
+    }
     .ai-agent-panel[role="dialog"] {
       inset: 0 !important;
       margin: 0 !important;
@@ -7705,6 +7716,65 @@
     .view-calendar.role-measurer .calendar-toolbar-secondary > .tag { display: none; }
     .view-calendar.role-measurer .calendar-period-title { font-size: .92rem; text-transform: capitalize; }
     .view-calendar.role-measurer .calendar-period-count { font-size: .7rem; }
+  }
+  @media (max-width: 767px) {
+    .app-shell.role-measurer,
+    .app-shell.role-installer {
+      background: linear-gradient(180deg, rgb(0 14 16 / .82), rgb(0 8 10 / .88)), url("/brand/bg-ocean-1280.webp") center / cover no-repeat;
+    }
+    .app-shell.role-measurer .app-topbar,
+    .app-shell.role-installer .app-topbar {
+      background: rgb(0 32 36 / .92);
+      color: #f4fff9;
+      border-bottom-color: rgb(143 208 180 / .28);
+    }
+    .app-shell.role-measurer .topbar-title h1,
+    .app-shell.role-installer .topbar-title h1,
+    .app-shell.role-measurer .topbar-eyebrow,
+    .app-shell.role-installer .topbar-eyebrow { color: #f4fff9; }
+    .app-shell.role-measurer .app-content,
+    .app-shell.role-installer .app-content { overflow-x: hidden; max-width: 100%; }
+    .app-shell.role-measurer .mobile-primary-nav,
+    .app-shell.role-installer .mobile-primary-nav {
+      background: rgb(0 36 32 / .9);
+      border-top-color: rgb(143 208 180 / .28);
+      color: #e7f6ef;
+    }
+    .app-shell.role-measurer .mobile-primary-nav button,
+    .app-shell.role-installer .mobile-primary-nav button { min-height: 44px; color: #d7f3e8; }
+    .app-shell.role-measurer .mobile-primary-nav button.active,
+    .app-shell.role-installer .mobile-primary-nav button.active { background: #087a58; color: #fff; }
+    .app-shell.role-measurer input,
+    .app-shell.role-measurer select,
+    .app-shell.role-measurer textarea,
+    .app-shell.role-installer input,
+    .app-shell.role-installer select,
+    .app-shell.role-installer textarea { font-size: 16px; min-height: 44px; max-width: 100%; }
+    .field-task-card,
+    .field-metric-strip,
+    .field-task-compose,
+    .field-day-hero {
+      background: rgb(214 236 226 / .97);
+      color: #071f1b;
+      border-color: rgb(6 72 58 / .4);
+    }
+    .field-task-card h3,
+    .field-metric-strip strong,
+    .field-day-hero h2,
+    .field-day-hero p,
+    .field-day-next span,
+    .field-task-card .field-task-meta { color: #14362f; }
+    .field-day-next span { white-space: normal; }
+    .app-shell.role-installer .ai-agent-launcher,
+    .app-shell.role-measurer .ai-agent-launcher {
+      width: 40px; height: 40px; left: 12px; right: auto;
+      bottom: calc(env(safe-area-inset-bottom) + 92px);
+    }
+    .app-shell.role-installer #rolanpro-cloud-status,
+    .app-shell.role-measurer #rolanpro-cloud-status {
+      bottom: calc(env(safe-area-inset-bottom) + 86px) !important;
+      right: 12px !important;
+    }
   }
   /* === Owner settings directory === */
   .settings-hub { max-width: 980px; }

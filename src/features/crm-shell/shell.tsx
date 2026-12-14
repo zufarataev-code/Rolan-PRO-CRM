@@ -334,7 +334,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           </Link>
           <ToolsSlot />
           <GlobalSearch />
-          <CrmThemeToggle className="rp-theme-desk ml-auto shrink-0" />
+          <div className="rp-theme-desk ml-auto hidden lg:block">
+            <CrmThemeToggle />
+          </div>
           <div className="rp-bar-end">
             <UnreadBell className="shrink-0" />
             <UserChip name={userName} role={role} />
@@ -358,6 +360,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
               <span className="text-sm font-semibold">Тема</span>
               <CrmThemeToggle />
             </div>
+            <Button variant="outline" className="w-full" onClick={() => { setMenuOpen(false); router.push("/crm/section/inbox"); }}>
+              Сообщения
+            </Button>
             <MenuToolsSlot />
             <InstallAppButton onOpen={() => setMenuOpen(false)} />
             <LogoutButton className="w-full" />

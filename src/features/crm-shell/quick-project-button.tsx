@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { CHANNELS, COMPANY_TYPES, INTAKE_SERVICES, QUICK_SOURCES } from "@/features/crm-shell/quick-project";
@@ -106,7 +107,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
       <Button type="button" className={className} onClick={() => { setError(""); setOpen(true); }}>
         {children}
       </Button>
-      {open ? (
+      {open && typeof document !== "undefined" ? createPortal(
         <div className="rp-intake" role="presentation">
           <form className="rp-intake-sheet" role="dialog" aria-label="Новый проект" onSubmit={(event) => void submit(event)}>
             <div className="rp-intake-scroll">
@@ -232,7 +233,8 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
               <Button type="submit" disabled={busy}>{busy ? "Сохраняю…" : "Создать"}</Button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );
