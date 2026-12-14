@@ -540,6 +540,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm [data-slot="sheet-content"] {
     bottom: calc(env(safe-area-inset-bottom) + 76px);
     z-index: 24;
   }
+  .rp-crm:has(.rp-intake) [data-crm-ai-launcher] { display: none !important; }
   .rp-crm .rp-crm-content {
     padding-inline: 16px;
     padding-bottom: calc(var(--crm-dock-height) + 5.5rem);
