@@ -350,10 +350,10 @@ export default function CrmProjectsPage() {
     <div ref={(node) => setRoot(node?.closest<HTMLElement>(".rp-crm") ?? null)}>
       <PageHeader title="Проекты" sub={data ? `В работе: ${activeCount}` : "Воронка проектов"} loading={loading} onReload={() => void reload()}>
         <div className="bg-muted inline-flex rounded-lg p-0.5" role="tablist" aria-label="Вид">
-          <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium", view === "board" ? "bg-card shadow-sm" : "text-muted-foreground")}>
+          <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap", view === "board" ? "bg-card shadow-sm" : "text-muted-foreground")}>
             <LayoutGridIcon className="size-4" /> Доска
           </button>
-          <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium", view === "list" ? "bg-card shadow-sm" : "text-muted-foreground")}>
+          <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap", view === "list" ? "bg-card shadow-sm" : "text-muted-foreground")}>
             <ListIcon className="size-4" /> Список
           </button>
         </div>

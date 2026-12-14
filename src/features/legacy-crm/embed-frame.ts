@@ -37,6 +37,33 @@ ${ON} .app-topbar,
 ${ON} .topbar-title,
 ${ON} .topbar-eyebrow,
 ${ON} .topbar-subtitle { display: none !important; }
+${ON} body:has(.erp-intake-modal) .app-shell { display: none !important; }
+${ON} .erp-intake-head,
+${ON} #proposal-registry-search,
+${ON} input[placeholder^="Поиск: компания"] { display: none !important; }
+${ON} .modal-backdrop:has(.erp-intake-modal) {
+  position: static !important;
+  inset: auto !important;
+  display: block !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none !important;
+}
+${ON} .modal-content.erp-intake-modal {
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+${ON} .erp-intake-body { overflow: visible !important; background: transparent !important; }
 ${AI} body * { visibility: hidden !important; }
 ${AI} .ai-agent-panel, ${AI} .ai-agent-panel * { visibility: visible !important; }
 ${AI} .ai-agent-panel { width: 100% !important; inset: 0 !important; }

@@ -8,6 +8,7 @@ This file records durable decisions. Current activity, blockers, and next steps 
 - One top bar replaces the per-screen strip «role · ROLANPRO / section / subtitle». Search, unread messages and the bell stay the working CRM's own counts and matches. The holiday mark follows the Los Angeles calendar (nearest holiday) and can be turned off on the device.
 - The main screen does not invent figures. A margin column appears for the owner only when the existing order economics returns one. Directions are the real revenue split. Installs are the real dates. Reviews and Academy stay in the menu and leave the main screen.
 - KP templates, integrations, the implementation-mode banner and phone numbers are unchanged. The release is one PR; rollback is not merging it, or the numbered rollback after a later merge.
+- Owner, 2026-12-14, before deploy: one of each chrome control. A redrawn screen does not also link to the old copy of itself. The new-project form does not keep the old title strip or a second create button. The frame scrolls once (the page, or the embedded section), not the window and the menu together.
 
 ## 2026-12-11 — Every CRM update is a numbered release with one-step rollback
 

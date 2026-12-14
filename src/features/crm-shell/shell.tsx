@@ -216,21 +216,7 @@ function UserChip({ name, role }: { name: string; role: Role }) {
   );
 }
 
-/** A working section keeps the same «+ Проект» it had in its own bar. */
-function LegacyCreate({ pathname }: { pathname: string }) {
-  const bar = useTopBar();
-  if (bar?.claimed || !pathname.startsWith("/crm/section/")) return null;
-  return (
-    <button
-      type="button"
-      className="rp-create"
-      onClick={() => readWorkingCrm<StaffWindow, void>((win) => win.openOrderModal?.())}
-    >
-      <span className="rp-create-long">+ Создать проект</span>
-      <span className="rp-create-short">+ Проект</span>
-    </button>
-  );
-}
+/** Each screen puts its own «+» in the top bar. A working section already has its action in the page, so the shell does not add a second «+ Создать проект». */
 
 function ToolsSlot() {
   const bar = useTopBar();
@@ -321,7 +307,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <LivingLogo season={logoSeason} variant="on-dark" enabled={holidayOn} />
           </Link>
         </div>
-        <div className="flex-1 overflow-y-auto px-3 py-4">
+        <div className="rp-side-scroll flex-1 overflow-y-auto px-3 py-4">
           <NavGroups role={role} pathname={pathname} />
         </div>
         <div className="rp-side-veins" aria-hidden="true" />
@@ -335,7 +321,6 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           <Link href="/crm" className="inline-flex min-w-0 items-center lg:hidden" aria-label="На главную">
             <LivingLogo season={logoSeason} enabled={holidayOn} />
           </Link>
-          <LegacyCreate pathname={pathname} />
           <ToolsSlot />
           <GlobalSearch />
           <CrmThemeToggle className="ml-auto shrink-0" />
@@ -352,7 +337,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             </SheetTitle>
             <SheetDescription>{userName ? `${userName} · ` : ""}{role === "owner" ? "Владелец" : "Менеджер"}</SheetDescription>
           </SheetHeader>
-          <div className="flex-1 overflow-y-auto px-3 py-4">
+          <div className="rp-side-scroll flex-1 overflow-y-auto px-3 py-4">
             <NavGroups role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
           </div>
           <div className="flex flex-col gap-2 border-t p-3">

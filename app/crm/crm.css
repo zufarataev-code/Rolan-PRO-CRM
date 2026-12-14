@@ -41,6 +41,9 @@
 }
 
 .rp-crm {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   --radius: var(--lg-radius);
   --background: var(--lg-ground);
   --foreground: var(--lg-text);
@@ -101,7 +104,14 @@
 
 .rp-crm .rp-side-brand {
   width: var(--crm-sidebar-width);
-  scrollbar-color: #486b60 transparent;
+}
+
+.rp-crm .rp-side-scroll {
+  scrollbar-width: none;
+}
+
+.rp-crm .rp-side-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .rp-crm-topbar {
@@ -118,7 +128,9 @@
 
 .rp-main-brand {
   margin-inline-start: var(--crm-sidebar-width);
-  min-height: calc(100dvh - var(--crm-header-height));
+  height: calc(100dvh - var(--crm-header-offset, var(--crm-header-height)));
+  min-height: 0;
+  overflow: auto;
 }
 
 .rp-crm-content {

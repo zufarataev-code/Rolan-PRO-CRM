@@ -233,9 +233,15 @@ html[data-rp-crm-theme="emerald"] .rp-crm :is([data-slot="card"], .rp-crm-surfac
 .rp-crm .rp-topbar-tools {
   display: flex;
   min-width: 0;
+  flex-shrink: 0;
   align-items: center;
   gap: 0.5rem;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.rp-crm .rp-topbar-tools::-webkit-scrollbar {
+  display: none;
 }
 
 .rp-crm .rp-search {
