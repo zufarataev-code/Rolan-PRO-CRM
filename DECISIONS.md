@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-14 — The top bar shows the office weather, Los Angeles time, and the workday
+
+- The shared /crm bar shows Agoura Hills weather in °F from Open-Meteo (no key, cached 15 minutes on the server; hidden if the request fails), the America/Los_Angeles clock, and the manager's day from 08:00 to 17:00 Pacific (`OFFICE_HOURS`). One weather request per visit. On a computer the full bar sits with the bell and the name. On a phone the one-row bar stays (menu, logo, search, bell, name); only the weather icon and degrees stay in that row.
+
 ## 2026-12-14 — A new project from /crm is the short form
 
 - Owner, 2026-12-14, from the live iPhone: «Создать проект» hung and then opened the old intake window, and /crm/projects showed only the ocean photo. The short form (name, phone, address, source, service) opens in the shell and saves one project into the same workspace the working CRM uses. It does not open /legacy-crm and does not notify the client. The working CRM frame stays parked off the screen until a section or a project card needs it.

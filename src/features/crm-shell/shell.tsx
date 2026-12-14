@@ -16,6 +16,7 @@ import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
 import { readWorkingCrm, runInWorkingCrm, saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
+import { OfficeBar } from "@/features/crm-shell/office-bar";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
 type Role = "owner" | "manager";
@@ -338,6 +339,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <CrmThemeToggle />
           </div>
           <div className="rp-bar-end">
+            <OfficeBar />
             <UnreadBell className="shrink-0" />
             <UserChip name={userName} role={role} />
           </div>
