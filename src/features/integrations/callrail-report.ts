@@ -12,7 +12,7 @@ export async function callrailRecoveryReport(now = new Date()) {
   const totals = {
     since: since.toISOString(), through: now.toISOString(), missed_inquiries: 0,
     callback_attempts: 0, confirmed_contacts: 0, paid_website_candidates: 0,
-    excluded_shared_number: 0, awaiting_confirmation: 0, expired_unconfirmed: 0,
+    excluded_missing_phone: 0, excluded_wrong_phone: 0, excluded_shared_number: 0, awaiting_confirmation: 0, expired_unconfirmed: 0,
   };
   const leads = await prisma.lead.findMany({
     where: { external_source: "callrail", created_at: { gte: since, lte: now },
@@ -45,7 +45,9 @@ export async function callrailRecoveryReport(now = new Date()) {
       missedInquiry(row.metadata)?.callKey === lead.external_submission_id);
     const miss = missedInquiry(original?.metadata ?? null);
     const phone = normalizePhoneE164(lead.phone);
-    if (!miss || miss.ended > now.getTime() || !phone || lead.contact_tag === "WRONG_PHONE") continue;
+    if (!miss || miss.ended > now.getTime()) continue;
+    if (!phone) { totals.excluded_missing_phone++; continue; }
+    if (lead.contact_tag === "WRONG_PHONE") { totals.excluded_wrong_phone++; continue; }
     if (owners.get(phone) !== 1) { totals.excluded_shared_number++; continue; }
     totals.missed_inquiries++;
     totals.callback_attempts += rows.filter(row => row.action_key === CALLBACK_ACTION &&

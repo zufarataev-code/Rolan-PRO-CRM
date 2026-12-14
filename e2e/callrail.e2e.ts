@@ -250,8 +250,23 @@ test("missed calls, callback retries and office confirmation count the original 
   await mark(delayed.body.lead_id, "REACHED");
   assert.equal((await report()).paid_website_candidates, before.paid_website_candidates + 1, "dedicated line is not a website conversion");
 
+  const expired = await send({ ...missed, id: tag + "-expired", customer_phone_number: "+12025550166",
+    start_time: new Date(Date.now() - 31 * 86400_000).toISOString() });
+  ids.push(expired.body.lead_id);
+  await mark(expired.body.lead_id, "REACHED");
+  assert.equal((await report()).expired_unconfirmed, before.expired_unconfirmed + 1);
+  assert.equal((await send({ ...callback, id: tag + "-stale", customer_phone_number: "+12025550167",
+    start_time: new Date(Date.now() - 31 * 60_000).toISOString() })).body.ignored, true);
+  const orphan = { ...callback, id: tag + "-orphan", customer_phone_number: "+12025550167" };
+  assert.equal((await send(orphan)).body.pending, true);
+  const waiting = { action_key: "integration.callrail.awaiting_inbound", entity_type: "callrail_pending",
+    metadata: { path: ["call_key"], equals: company + ":" + orphan.id } };
+  const transient = await db.activityLog.findFirstOrThrow({ where: waiting });
+  assert.doesNotMatch(JSON.stringify(transient), /1202555|ignore-outbound/);
+  await db.activityLog.update({ where: { activity_id: transient.activity_id }, data: { created_at: new Date(Date.now() - 31 * 60_000) } });
   const ordinary = await send({ ...missed, id: tag + "-ordinary", customer_phone_number: "+12025550165" });
   ids.push(ordinary.body.lead_id);
+  assert.equal(await db.activityLog.count({ where: waiting }), 0, "expired temporary receipt was purged");
   await mark(ordinary.body.lead_id, "REACHED");
   assert.equal((await report()).paid_website_candidates, before.paid_website_candidates + 2, "ordinary phone confirmed by staff");
   const form = await db.lead.create({ data: { name: "Offline form duplicate", source: "website", phone: "(202) 555-0165", pipeline_status_id: original.pipeline_status_id } });

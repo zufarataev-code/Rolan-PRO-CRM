@@ -27,8 +27,13 @@ export async function recordCallback(tx: Prisma.TransactionClient, input: Callra
   matches: { lead_id: string; external_source: string | null; external_submission_id: string | null;
     contact_tag: string | null; pipeline_status: { status_code: string } }[], key: string) {
   const { phone, ...call } = input;
-  const ignored = { ignored: true };
-  if (!phone || call.spam || matches.length > 1) return ignored;
+  function ignore(reason: string) {
+    console.info("callrail_callback_ignored", reason);
+    return { ignored: true };
+  }
+  if (!phone) return ignore("no_phone");
+  if (call.spam) return ignore("spam");
+  if (matches.length > 1) return ignore("shared");
   const previous = await tx.activityLog.findFirst({
     where: { action_key: { in: [CALLBACK_ACTION, PENDING, CALLRAIL_ACTION] }, metadata: { path: ["call_key"], equals: call.call_key } },
     select: { entity_id: true },
@@ -36,7 +41,7 @@ export async function recordCallback(tx: Prisma.TransactionClient, input: Callra
   if (previous) return { duplicate: true, created: false };
   const lead = matches[0];
   if (!lead) {
-    if (Date.parse(call.started_at) < Date.now() - GRACE_MS) return ignored;
+    if (Date.parse(call.started_at) < Date.now() - GRACE_MS) return ignore("stale");
     await tx.activityLog.create({ data: {
       action_key: PENDING, entity_type: "callrail_pending", message: "Awaiting inbound receipt",
       metadata: { ...call, match: callbackMatchKey(call.company_id, phone, key) },
@@ -45,13 +50,14 @@ export async function recordCallback(tx: Prisma.TransactionClient, input: Callra
   }
   // Require the actual signed acquisition, not just an editable source label.
   if (lead.external_source !== "callrail" || !lead.external_submission_id || lead.contact_tag === "WRONG_PHONE" ||
-      ["SPAM", "DISQUALIFIED", "CLOSED_LOST"].includes(lead.pipeline_status.status_code)) return ignored;
+      ["SPAM", "DISQUALIFIED", "CLOSED_LOST"].includes(lead.pipeline_status.status_code)) return ignore("ineligible_lead");
   const original = await tx.activityLog.findFirst({
     where: { entity_id: lead.lead_id, entity_type: "lead", action_key: CALLRAIL_ACTION,
       metadata: { path: ["call_key"], equals: lead.external_submission_id } }, select: { metadata: true },
   });
   const miss = missedInquiry(original?.metadata ?? null);
-  if (!miss || !miss.callKey.startsWith(call.company_id + ":") || !afterMiss(miss, Date.parse(call.started_at))) return ignored;
+  if (!miss || !miss.callKey.startsWith(call.company_id + ":")) return ignore("no_missed_inquiry");
+  if (!afterMiss(miss, Date.parse(call.started_at))) return ignore("outside_window");
   await tx.activityLog.create({ data: callbackRow(call, lead.lead_id, miss.callKey) });
   return { lead_id: lead.lead_id, duplicate: false, created: false };
 }
@@ -69,7 +75,12 @@ export async function attachEarlyCallbacks(tx: Prisma.TransactionClient, leadId:
   for (const row of pending) {
     const { match: _match, ...call } = row.metadata as Callback & { match: string };
     if (call.call_key === miss.callKey || !afterMiss(miss, Date.parse(call.started_at))) continue;
-    await tx.activityLog.update({ where: { activity_id: row.activity_id }, data: callbackRow(call, leadId, miss.callKey) });
+    // Expiry may consume the row between read and attach. The inbound lead
+    // must still commit if there is no longer a temporary receipt to promote.
+    await tx.activityLog.updateMany({
+      where: { activity_id: row.activity_id, entity_id: null, action_key: PENDING, entity_type: "callrail_pending" },
+      data: callbackRow(call, leadId, miss.callKey),
+    });
   }
 }
 
