@@ -107,14 +107,29 @@ function crmShellOverview(user) {
   const open = ORDER_KANBAN_FUNNEL.filter(stage => stage.id !== 'done').flatMap(stage => stage.statuses);
   const active = crmShellOrders(user).filter(order => open.includes(order.status));
   const time = value => { const at = value ? new Date(value).getTime() : NaN; return Number.isFinite(at) ? at : Infinity; };
-  const attention = active.map(crmShellCard)
-    .sort((a, b) => Number(!!b.urgency) - Number(!!a.urgency) || time(a.installationAt) - time(b.installationAt))
-    .slice(0, 6);
+  const attention = active.map(order => ({ order, card: crmShellCard(order) }))
+    .sort((a, b) => Number(!!b.card.urgency) - Number(!!a.card.urgency) || time(a.card.installationAt) - time(b.card.installationAt))
+    .slice(0, 8)
+    .map(row => {
+      const manager = getUser(row.order.managerId) || {};
+      let marginPct = null;
+      if (user.role === 'owner') {
+        try {
+          const econ = quickEntryEconomics(row.order);
+          if (econ && Number(econ.revenue) > 0 && Number.isFinite(Number(econ.marginPct))) marginPct = Math.round(Number(econ.marginPct) * 100);
+        } catch (error) { marginPct = null; }
+      }
+      return Object.assign({}, row.card, { manager: manager.name || '', managerId: row.order.managerId || '', marginPct });
+    });
   const now = Date.now();
   const installs = active.filter(order => order.installationAt && time(order.installationAt) >= now - 12 * 36e5 && time(order.installationAt) <= now + 7 * 864e5)
-    .sort((a, b) => time(a.installationAt) - time(b.installationAt)).slice(0, 6)
-    .map(order => ({ id: order.id, number: order.number || '', client: (getClient(order.clientId) || {}).name || 'Клиент', at: order.installationAt,
-      crew: (order.installerIds || []).map(id => (getUser(id) || {}).name).filter(Boolean) }));
+    .sort((a, b) => time(a.installationAt) - time(b.installationAt)).slice(0, 24)
+    .map(order => {
+      const client = getClient(order.clientId) || {};
+      return { id: order.id, number: order.number || '', client: client.name || 'Клиент', at: order.installationAt,
+        address: crmShellAddress(order, client),
+        crew: (order.installerIds || []).map(id => (getUser(id) || {}).name).filter(Boolean) };
+    });
   // Owner, 2026-12-07: «зелёная чёрточка на пол-экрана… замени на что-нибудь полезное». Instead of the chart of
   // paid weeks (one payment in a month is one bar across the whole card) the main screen names who still
   // owes money on a project the client has agreed to: finished installs first, then the largest debt.

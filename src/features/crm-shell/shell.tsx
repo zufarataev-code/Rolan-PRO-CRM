@@ -9,10 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { CrmAiAgent } from "@/features/crm-shell/ai-agent";
-import { LivingLogo, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
+import { GlobalSearch } from "@/features/crm-shell/global-search";
+import { LivingLogo, setHolidayLogoEnabled, useHolidayLogoEnabled, useLivingLogoSeason } from "@/features/crm-shell/living-logo";
 import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
-import { saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
+import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
+import { readWorkingCrm, runInWorkingCrm, saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
@@ -110,10 +112,7 @@ function NavLink({ item, pathname, onNavigate }: { item: CrmNavItem; pathname: s
       href={item.href}
       aria-current={active ? "page" : undefined}
       onClick={onNavigate}
-      className={cn(
-        "rp-crm-nav-link flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-        !active && "text-foreground/80 hover:bg-accent hover:text-accent-foreground",
-      )}
+      className={cn("rp-crm-nav-link flex min-h-10 items-center gap-3 px-3 py-2 text-sm font-medium", active ? "rp-nav-active" : "rp-nav-idle")}
     >
       <NavIcon item={item} Icon={Icon} size={22} />
       <span className="truncate">{item.title}</span>
@@ -126,13 +125,119 @@ function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: strin
     <nav className="flex flex-col gap-5" aria-label="Разделы CRM">
       {crmNavFor(role).map((group) => (
         <div key={group.title} className="flex flex-col gap-1">
-          <div className="text-muted-foreground px-3 text-[11px] font-semibold tracking-[0.12em] uppercase">{group.title}</div>
+          <div className="rp-nav-group px-3 text-[11px] font-semibold tracking-[0.14em] uppercase">{group.title}</div>
           {group.items.map((item) => (
             <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
           ))}
         </div>
       ))}
     </nav>
+  );
+}
+
+type StaffWindow = {
+  currentUser?: () => { photo?: string; name?: string } | null;
+  openOrderModal?: () => void;
+  openRoleTesting?: () => void;
+  toggleNotifySound?: () => void;
+  notifySoundEnabled?: () => boolean;
+  crmUiLanguage?: () => string;
+  crmToggleUiLanguage?: () => string;
+};
+
+function initialsOf(name: string) {
+  const parts = name.trim().split(/\s+/).slice(0, 2);
+  const letters = parts.map((part) => part[0]).join("");
+  return (letters || "?").toUpperCase();
+}
+
+/** Photo from the working CRM card when it has one; otherwise the initials. */
+function UserChip({ name, role }: { name: string; role: Role }) {
+  const [photo, setPhoto] = useState("");
+  const [soundOn, setSoundOn] = useState(true);
+  const [lang, setLang] = useState("ru");
+  const holidayOn = useHolidayLogoEnabled();
+  const roleLabel = role === "owner" ? "Владелец" : "Менеджер";
+  useEffect(() => {
+    const read = () => {
+      const next = readWorkingCrm<StaffWindow, { photo: string; sound: boolean; lang: string } | null>((win) => {
+        const user = win.currentUser?.();
+        return {
+          photo: typeof user?.photo === "string" && /^(data:image\/|https?:\/\/|\/)/.test(user.photo) ? user.photo : "",
+          sound: win.notifySoundEnabled?.() !== false,
+          lang: win.crmUiLanguage?.() === "en" ? "en" : "ru",
+        };
+      });
+      if (!next) return;
+      setPhoto((current) => (current === next.photo ? current : next.photo));
+      setSoundOn(next.sound);
+      setLang(next.lang);
+    };
+    read();
+    const timer = window.setInterval(read, 5000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const call = (run: (win: StaffWindow) => void) => readWorkingCrm<StaffWindow, void>(run);
+  return (
+    <details className="rp-user">
+      <summary className="rp-user-summary">
+        {photo ? (
+          // The card stores the person's own photo. It is not a remote URL.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photo} alt="" className="rp-user-photo" />
+        ) : (
+          <span className="rp-user-photo" aria-hidden="true">{initialsOf(name)}</span>
+        )}
+        <span className="rp-user-text">
+          <b>{name || "Сотрудник"}</b>
+          <small>{roleLabel}</small>
+        </span>
+      </summary>
+      <div className="rp-user-menu">
+        <button type="button" onClick={() => call((win) => win.toggleNotifySound?.())}>{soundOn ? "Выключить звук уведомлений" : "Включить звук уведомлений"}</button>
+        <button
+          type="button"
+          onClick={() => {
+            void runInWorkingCrm<StaffWindow, string | null>(
+              (win) => typeof win.crmToggleUiLanguage === "function",
+              (win) => win.crmToggleUiLanguage?.() ?? null,
+            ).then((next) => {
+              if (next === "en" || next === "ru") setLang(next);
+            });
+          }}
+        >
+          Язык: {lang === "en" ? "EN" : "RU"}
+        </button>
+        <button type="button" onClick={() => setHolidayLogoEnabled(!holidayOn)}>{holidayOn ? "Выключить праздничный логотип" : "Включить праздничный логотип"}</button>
+        {role === "owner" ? <button type="button" onClick={() => call((win) => win.openRoleTesting?.())}>Проверка ролей</button> : null}
+        <LogoutButton className="w-full" />
+      </div>
+    </details>
+  );
+}
+
+/** Each screen puts its own «+» in the top bar. A working section already has its action in the page, so the shell does not add a second «+ Создать проект». */
+
+function ToolsSlot() {
+  const bar = useTopBar();
+  const setTools = bar?.setTools;
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    setTools?.(node);
+  }, [setTools, node]);
+  return <div ref={setNode} className="rp-topbar-tools" />;
+}
+
+function SideSnow() {
+  return (
+    <span className="rp-side-snow" aria-hidden="true">
+      {Array.from({ length: 12 }, (_, index) => (
+        <i key={index} style={{ insetInlineStart: `${4 + index * 8}%`, animationDelay: `${-index * 0.45}s` }} />
+      ))}
+      <i className="is-still" style={{ insetInlineStart: "22%", top: "18%" }} />
+      <i className="is-still" style={{ insetInlineStart: "48%", top: "6%" }} />
+      <i className="is-still" style={{ insetInlineStart: "74%", top: "28%" }} />
+    </span>
   );
 }
 
@@ -143,8 +248,24 @@ function NavGroups({ role, pathname, onNavigate }: { role: Role; pathname: strin
 export function CrmShell({ role, userName, children }: { role: Role; userName: string; children: ReactNode }) {
   const pathname = usePathname() ?? "/crm";
   const logoSeason = useLivingLogoSeason();
+  const holidayOn = useHolidayLogoEnabled();
   const [menuOpen, setMenuOpen] = useState(false);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
+
+  // The phone bar wraps the search onto a second row. The embedded workspace is
+  // fixed, so it follows the bar's real height rather than the one-row fallback.
+  useEffect(() => {
+    const header = root?.querySelector("header.rp-crm-topbar");
+    if (!header || !root) return;
+    const apply = () => {
+      const height = Math.ceil(header.getBoundingClientRect().height);
+      if (height > 0) root.style.setProperty("--crm-header-offset", `${height}px`);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [root, pathname]);
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
@@ -164,8 +285,6 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
   // A project's card is the working CRM's own card, shown in the same frame as a section (Owner, 2026-12-08).
   const section = sectionKey ? crmSectionSrc(sectionKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
-  const currentItem = crmNavFor(role).flatMap(({ items }) => items).find(({ href }) => crmNavActive(pathname, href));
-  const sectionTitle = section?.title ?? currentItem?.title;
 
   const dock = [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
@@ -175,38 +294,38 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
 
   return (
     <RoleContext.Provider value={role}>
-    <div ref={setRoot} className="rp-crm min-h-dvh font-sans text-sm antialiased">
-      <aside className="rp-side-brand fixed inset-y-0 left-0 z-30 hidden flex-col border-r lg:flex">
-        <div className="flex h-15 shrink-0 items-center border-b px-5">
+    <TopBarProvider>
+    <div
+      ref={setRoot}
+      className="rp-crm min-h-dvh font-sans text-sm antialiased"
+      data-holiday={holidayOn ? logoSeason : "off"}
+    >
+      <aside className="rp-side-brand fixed inset-y-0 left-0 z-30 hidden flex-col lg:flex">
+        <div className="rp-side-brand-head relative flex h-16 shrink-0 items-center px-4">
+          {holidayOn && logoSeason === "newyear" ? <SideSnow /> : null}
           <Link href="/crm" aria-label="На главную">
-            <LivingLogo season={logoSeason} />
+            <LivingLogo season={logoSeason} variant="on-dark" enabled={holidayOn} />
           </Link>
         </div>
-        <div className="flex-1 overflow-y-auto px-3 py-4">
+        <div className="rp-side-scroll flex-1 overflow-y-auto px-3 py-4">
           <NavGroups role={role} pathname={pathname} />
         </div>
-        <div className="flex flex-col gap-2 border-t p-3">
-          <div className="px-2">
-            <div className="truncate text-sm font-semibold">{userName || "Сотрудник"}</div>
-            <div className="text-muted-foreground text-xs">{role === "owner" ? "Владелец" : "Менеджер"}</div>
-          </div>
-          {/* Owner, 2026-12-07: «зачем „Прежний интерфейс“, „Проверить пуш“ — они не имеют отношения к CRM как к
-              функционалу». The menu keeps only the person and «Выйти»; phone pushes are switched on under the bell. */}
-          <LogoutButton />
-        </div>
+        <div className="rp-side-veins" aria-hidden="true" />
       </aside>
 
       <header className="rp-crm-topbar sticky top-0 z-20 flex items-center border-b">
         <div className="rp-crm-topbar-inner flex min-w-0 items-center gap-2 sm:gap-3">
-          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
+          <Button variant="ghost" size="icon" className="rp-menu-btn lg:hidden" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
             <MenuIcon className="size-5" />
           </Button>
           <Link href="/crm" className="inline-flex min-w-0 items-center lg:hidden" aria-label="На главную">
-            <LivingLogo season={logoSeason} />
+            <LivingLogo season={logoSeason} enabled={holidayOn} />
           </Link>
-          <span className="text-muted-foreground hidden truncate text-xs font-semibold lg:block">{sectionTitle}</span>
+          <ToolsSlot />
+          <GlobalSearch />
           <CrmThemeToggle className="ml-auto shrink-0" />
           <UnreadBell className="shrink-0" />
+          <UserChip name={userName} role={role} />
         </div>
       </header>
 
@@ -214,11 +333,11 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
         <SheetContent side="left" container={root} className="w-[86%] max-w-xs gap-0 p-0">
           <SheetHeader className="border-b">
             <SheetTitle>
-              <LivingLogo season={logoSeason} />
+              <LivingLogo season={logoSeason} variant="on-dark" enabled={holidayOn} />
             </SheetTitle>
             <SheetDescription>{userName ? `${userName} · ` : ""}{role === "owner" ? "Владелец" : "Менеджер"}</SheetDescription>
           </SheetHeader>
-          <div className="flex-1 overflow-y-auto px-3 py-4">
+          <div className="rp-side-scroll flex-1 overflow-y-auto px-3 py-4">
             <NavGroups role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
           </div>
           <div className="flex flex-col gap-2 border-t p-3">
@@ -260,6 +379,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
         </button>
       </nav>
     </div>
+    </TopBarProvider>
     </RoleContext.Provider>
   );
 }

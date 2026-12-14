@@ -8,6 +8,7 @@
 @import "../field/shadcn-variants.css";
 @import "../../styles/living-glass.css";
 @import "./living-logo.css";
+@import "./release-ocean.css";
 
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -40,6 +41,9 @@
 }
 
 .rp-crm {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   --radius: var(--lg-radius);
   --background: var(--lg-ground);
   --foreground: var(--lg-text);
@@ -100,7 +104,14 @@
 
 .rp-crm .rp-side-brand {
   width: var(--crm-sidebar-width);
-  scrollbar-color: #486b60 transparent;
+}
+
+.rp-crm .rp-side-scroll {
+  scrollbar-width: none;
+}
+
+.rp-crm .rp-side-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .rp-crm-topbar {
@@ -117,7 +128,9 @@
 
 .rp-main-brand {
   margin-inline-start: var(--crm-sidebar-width);
-  min-height: calc(100dvh - var(--crm-header-height));
+  height: calc(100dvh - var(--crm-header-offset, var(--crm-header-height)));
+  min-height: 0;
+  overflow: auto;
 }
 
 .rp-crm-content {
@@ -127,7 +140,8 @@
 }
 
 .rp-crm-working-section {
-  inset: var(--crm-header-height) 0 var(--crm-dock-height) var(--crm-sidebar-width);
+  /* --crm-header-offset is the measured bar (it wraps on a phone). The fallback is the one-row height. */
+  inset: var(--crm-header-offset, var(--crm-header-height)) 0 var(--crm-dock-height) var(--crm-sidebar-width);
 }
 
 .rp-crm .rp-crm-dock [aria-current="page"] {

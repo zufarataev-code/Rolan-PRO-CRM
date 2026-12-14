@@ -169,15 +169,17 @@ async function main() {
       for (const [name, path] of screens) {
         await page.goto(base + path, {waitUntil: 'networkidle'});
         if (name === 'project') {
-          // The working card has one renderer at the same origin, with no enclosing CRM frame.
-          const open = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          // Owner, 2026-12-14: the card stays inside /crm. One frame, the working card inside it, no jump to the old page.
           const projectUrl = new URL(page.url());
-          if (projectUrl.origin !== new URL(base).origin || projectUrl.pathname !== '/legacy-crm' ||
-              projectUrl.searchParams.get('workspace') !== 'project' || projectUrl.hash !== `#/order/${firstProject}`) {
-            failures.push(`${name}@${label}: the project did not stay signed in on the same origin (${projectUrl.pathname})`);
+          if (projectUrl.origin !== new URL(base).origin || projectUrl.pathname !== `/crm/projects/${firstProject}`) {
+            failures.push(`${name}@${label}: the project did not stay signed in on the same origin (${projectUrl.pathname}${projectUrl.search}${projectUrl.hash})`);
           }
-          if (!open || await page.locator('.order-clean-shell').count() !== 1) failures.push(`${name}@${label}: one direct working card is required`);
-          if (await page.locator('iframe[src^="/legacy-crm"]').count()) failures.push(`${name}@${label}: duplicate workspace frame`);
+          const frames = await page.locator('iframe[src*="/legacy-crm"]').count();
+          if (frames !== 1) failures.push(`${name}@${label}: one working card frame is required, found ${frames}`);
+          const frame = await visibleFrame(page).catch(() => null);
+          const open = frame ? await frame.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false) : false;
+          const shells = frame ? await frame.locator('.order-clean-shell').count() : 0;
+          if (!open || shells !== 1) failures.push(`${name}@${label}: one working card inside the shell is required`);
         } else {
           await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
         }
@@ -216,12 +218,16 @@ async function main() {
         // The project's working card, where windows are measured and the project is run.
         if (firstProject) {
           await page.goto(base + `/crm/projects/${encodeURIComponent(firstProject)}`, {waitUntil: 'networkidle'});
-          // One card (Owner, 2026-12-08): the address shows the working card itself, with no button to open it.
-          const direct = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
-          if (!direct) failures.push(`project-card@${label}: the working card did not show directly`);
+          // One card inside the shell (Owner, 2026-12-14): the address stays /crm/projects/<id>.
+          const frame = await visibleFrame(page).catch(() => null);
+          const direct = frame ? await frame.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false) : false;
+          if (new URL(page.url()).pathname !== `/crm/projects/${firstProject}`) failures.push(`project-card@${label}: left the shell (${page.url()})`);
+          if (!direct) failures.push(`project-card@${label}: the working card did not show in the shell`);
           else {
             const layout = await sideways(page, viewport.width);
+            const inside = await sideways(frame, viewport.width);
             if (layout.scroll > layout.inner + 1 || layout.offenders.length) failures.push(`project-card@${label}: ${JSON.stringify(layout)}`);
+            if (inside.scroll > inside.inner + 1 || inside.offenders.length) failures.push(`project-card@${label} inside the frame: ${JSON.stringify(inside)}`);
             await shot(page, `project-card-${label}`);
           }
         }
@@ -242,6 +248,7 @@ async function main() {
       }
       // The menu has a way out, and no button of the previous interface (Owner, 2026-12-07).
       if (phone) await page.getByRole('button', {name: 'Открыть меню'}).click();
+      else if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible().catch(() => false))) await page.locator('header.rp-crm-topbar details > summary').click();
       if (await page.getByRole('link', {name: 'Прежний интерфейс'}).count()) failures.push(`${label}: the previous interface button is back`);
       if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible())) failures.push(`${label}: no «Выйти»`);
       if (errors.length) failures.push(`${label}: ${errors.join('; ')}`);

@@ -573,7 +573,10 @@ ${BEFORE_PAINT_SCRIPT}
   // A direct project is already the working card. Other office entrances keep
   // the existing dedicated views, including leads and their contact labels.
   const directProject = directCrmWorkspaceEnabled() && request.nextUrl.searchParams.get("workspace") === "project";
-  const singleEntry = privilegedWorkspace && !session.preview && !directProject
+  // check=1 keeps the working CRM in place for the browser tests. Every other office visit, including a
+  // project opened as its own page, goes to the same screen of /crm.
+  const directCheck = directProject && request.nextUrl.searchParams.get("check") === "1";
+  const singleEntry = privilegedWorkspace && !session.preview && !directCheck
     ? singleEntryHtml([...CRM_LEGACY_SECTIONS.map((item) => item.key), "servicePricing", "installerOps"])
     : "";
   // Read by the CRM as it starts (the additions above run after it started):

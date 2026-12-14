@@ -33,6 +33,37 @@ ${ON} .app-topbar button[onclick="logout()"],
 ${ON} .app-topbar button[onclick="openRoleTesting()"] { display: none !important; }
 ${CARD} .app-topbar .topbar-search,
 ${CARD} .app-topbar button[onclick="openOrderModal()"] { display: none !important; }
+${ON} .app-topbar,
+${ON} .topbar-title,
+${ON} .topbar-eyebrow,
+${ON} .topbar-subtitle { display: none !important; }
+${ON} body:has(.erp-intake-modal) .app-shell { display: none !important; }
+${ON} .erp-intake-head,
+${ON} #proposal-registry-search,
+${ON} input[placeholder^="Поиск: компания"] { display: none !important; }
+${ON} .modal-backdrop:has(.erp-intake-modal) {
+  position: static !important;
+  inset: auto !important;
+  display: block !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none !important;
+}
+${ON} .modal-content.erp-intake-modal {
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+${ON} .erp-intake-body { overflow: visible !important; background: transparent !important; }
 ${AI} body * { visibility: hidden !important; }
 ${AI} .ai-agent-panel, ${AI} .ai-agent-panel * { visibility: visible !important; }
 ${AI} .ai-agent-panel { width: 100% !important; inset: 0 !important; }
@@ -42,6 +73,15 @@ ${AI} .ai-agent-header, ${AI} .ai-agent-launcher { display: none !important; }
 export const EMBED_FRAME_SCRIPT = `
     <script>
       (() => {
+        window.crmStay = (href) => {
+          try {
+            if (window.self !== window.top) {
+              window.parent.postMessage({ type: 'rp-crm-navigate', href }, window.location.origin);
+              return;
+            }
+          } catch (error) { /* opened on its own */ }
+          window.location.href = href;
+        };
         let embedded = false;
         try { embedded = window.self !== window.top && /^\\/crm(\\/|$)/.test(window.parent.location.pathname); } catch (error) { embedded = false; }
         if (embedded) document.documentElement.setAttribute('data-rp-embed', '1');

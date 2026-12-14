@@ -128,9 +128,6 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         <Button variant={showMap ? "default" : "outline"} aria-pressed={showMap} onClick={toggleMap}>
           <MapIcon /> {showMap ? "Скрыть карту" : "Карта"}
         </Button>
-        <Button asChild variant="outline">
-          <Link href="/crm/section/calendar">Прежний экран</Link>
-        </Button>
       </PageHeader>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
