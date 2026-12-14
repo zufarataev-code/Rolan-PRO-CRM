@@ -470,8 +470,82 @@ html[data-rp-crm-theme="emerald"] .rp-crm [data-slot="sheet-content"] {
 
 @media (max-width: 1023px) {
   .rp-crm .rp-user-text { display: none; }
-  .rp-crm .rp-crm-topbar-inner { flex-wrap: wrap; }
-  .rp-crm .rp-search { flex-basis: 100%; order: 5; }
+  .rp-crm .rp-crm-topbar {
+    padding-top: env(safe-area-inset-top);
+    background: rgb(0 32 36 / .9) !important;
+    color: #f4fff9 !important;
+    -webkit-text-fill-color: #f4fff9;
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+  }
+  .rp-crm header.rp-crm-topbar > .rp-crm-topbar-inner {
+    display: grid !important;
+    flex-wrap: nowrap !important;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas: "menu logo end" "search search search" "tools tools tools";
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 8px;
+    width: 100%;
+    min-height: 52px;
+    padding: 6px 16px 8px;
+  }
+  .rp-crm header.rp-crm-topbar .rp-menu-btn { grid-area: menu; width: 44px; height: 44px; }
+  .rp-crm header.rp-crm-topbar .rp-logo-link { grid-area: logo; height: 32px; overflow: hidden; }
+  .rp-crm header.rp-crm-topbar .rp-logo-link img,
+  .rp-crm header.rp-crm-topbar .rp-logo-link svg { max-height: 32px; width: auto; }
+  .rp-crm header.rp-crm-topbar .rp-bar-end { grid-area: end; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+  .rp-crm header.rp-crm-topbar .rp-search { grid-area: search; width: 100%; min-width: 0; flex-basis: auto; }
+  .rp-crm header.rp-crm-topbar .rp-theme-desk { display: none !important; }
+  .rp-crm header.rp-crm-topbar .rp-reload-desk { display: none !important; }
+  .rp-crm header.rp-crm-topbar .rp-topbar-tools {
+    grid-area: tools;
+    position: static !important;
+    display: flex !important;
+    width: 100%;
+    overflow: visible;
+    background: transparent;
+  }
+  .rp-crm header.rp-crm-topbar .rp-create {
+    position: fixed !important;
+    right: 16px;
+    bottom: calc(env(safe-area-inset-bottom) + 76px);
+    z-index: 26;
+    min-height: 52px;
+    border-radius: 26px !important;
+    padding: 0 18px;
+  }
+  .rp-crm .rp-crm-dock {
+    background: rgb(0 28 32 / .82) !important;
+    color: #e7f6ef !important;
+    border-color: rgb(143 208 180 / .28);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+  }
+  .rp-crm .rp-crm-dock a,
+  .rp-crm .rp-crm-dock button {
+    min-height: 44px;
+    color: #d7f3e8;
+    -webkit-text-fill-color: #d7f3e8;
+  }
+  .rp-crm .rp-crm-dock [aria-current="page"] {
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff;
+  }
+  .rp-crm [data-crm-ai-launcher] {
+    left: 16px;
+    right: auto;
+    width: 44px;
+    height: 44px;
+    bottom: calc(env(safe-area-inset-bottom) + 76px);
+    z-index: 24;
+  }
+  .rp-crm .rp-crm-content {
+    padding-inline: 16px;
+    padding-bottom: calc(var(--crm-dock-height) + 5.5rem);
+  }
+  .rp-crm [role="tablist"] { scroll-snap-type: x mandatory; }
+  .rp-crm [role="tab"] { scroll-snap-align: start; min-height: 44px; }
 }
 
 .rp-crm .crm-neon-ring {
@@ -604,3 +678,83 @@ html[data-rp-crm-theme="emerald"] .rp-crm [data-slot="sheet-content"] {
 }
 .rp-quick-project-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
 .rp-quick-project-sheet [role="alert"] { margin: 0; color: #9b273d !important; -webkit-text-fill-color: #9b273d; }
+
+.rp-intake {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  background: rgb(4 20 24 / .55);
+}
+.rp-intake-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: min(100%, 52rem);
+  height: min(100%, 100%);
+  margin: auto;
+  overflow: hidden;
+  background: #f4fbf7 !important;
+  color: #0c2e28 !important;
+  -webkit-text-fill-color: #0c2e28;
+  border-radius: 12px;
+}
+.rp-intake-scroll {
+  overflow: auto;
+  display: grid;
+  gap: 0.65rem;
+  align-content: start;
+  padding: 1rem 1rem 0.5rem;
+}
+.rp-intake-scroll h2 { margin: 0; font-family: Unbounded, "Wix Madefor Display", sans-serif; font-size: 1.2rem; color: #08362c !important; -webkit-text-fill-color: #08362c; }
+.rp-intake-step { margin: 0; font-weight: 700; }
+.rp-intake-scroll label,
+.rp-intake-b2b label { display: grid; gap: 0.25rem; font-size: 0.82rem; font-weight: 700; }
+.rp-intake input,
+.rp-intake select,
+.rp-intake textarea {
+  min-height: 44px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #1a6b56;
+  border-radius: 8px;
+  padding: 0.4rem 0.7rem;
+  background: #fff !important;
+  color: #10241f !important;
+  -webkit-text-fill-color: #10241f;
+  font: 16px/1.3 "Wix Madefor Display", Inter, sans-serif;
+}
+.rp-intake-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.rp-intake-hits button { min-height: 44px; text-align: left; border-radius: 8px; border: 1px solid #1a6b56; background: #fff; color: #10241f; padding: 0 0.7rem; }
+.rp-intake-picked { margin: 0; font-weight: 650; }
+.rp-intake-more { display: grid; gap: 0.65rem; }
+.rp-intake-check { display: flex !important; align-items: center; gap: 0.5rem; min-height: 44px; }
+.rp-intake-check input { width: 1.1rem; min-height: 1.1rem; }
+.rp-intake-services { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.rp-intake-services button { min-height: 44px; border-radius: 8px; border: 1px solid #1a6b56; background: #fff; color: #0c2e28; padding: 0 0.7rem; }
+.rp-intake-services button.is-on { background: #087a58; color: #f7fffb; }
+.rp-intake-summary {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  padding: 1rem;
+  background: rgb(214 236 226 / .96);
+  color: #071f1b;
+}
+.rp-intake-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: #f4fbf7;
+  border-top: 1px solid #b7d8cc;
+}
+.rp-intake [role="alert"] { margin: 0; color: #9b273d !important; -webkit-text-fill-color: #9b273d; }
+@media (max-width: 800px) {
+  .rp-intake { padding: 0; background: #f4fbf7; }
+  .rp-intake-sheet { width: 100%; height: 100%; border-radius: 0; grid-template-columns: minmax(0, 1fr); }
+  .rp-intake-summary { grid-row: 2; }
+  .rp-intake-actions { position: sticky; bottom: 0; }
+}

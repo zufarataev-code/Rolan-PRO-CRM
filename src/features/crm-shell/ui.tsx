@@ -25,21 +25,22 @@ export function PageHeader({ title, sub, loading, onReload, children }: { title:
     setClaimed(true);
     return () => setClaimed(false);
   }, [setClaimed, notice]);
-  const tools = (
-    <>
-      {children}
-      {onReload ? (
-        <Button variant="outline" size="icon" aria-label="Обновить" disabled={loading} onClick={onReload}>
-          {loading ? <Spinner /> : <RefreshCwIcon />}
-        </Button>
-      ) : null}
-    </>
-  );
+  const reload = onReload ? (
+    <Button variant="outline" size="icon" aria-label="Обновить" disabled={loading} onClick={onReload} className="rp-reload-desk">
+      {loading ? <Spinner /> : <RefreshCwIcon />}
+    </Button>
+  ) : null;
+  const reloadInMenu = onReload ? (
+    <Button type="button" variant="outline" aria-label="Обновить" disabled={loading} onClick={onReload} className="w-full">
+      {loading ? <Spinner /> : <RefreshCwIcon />} Обновить
+    </Button>
+  ) : null;
   return (
     <>
       {/* The visible title strip is gone. The name stays an h1 for the screen reader and for the landing-page check. */}
       <h1 className="rp-screen-title">{title}</h1>
-      {bar?.tools && !notice ? createPortal(tools, bar.tools) : null}
+      {bar?.tools && !notice ? createPortal(<>{children}{reload}</>, bar.tools) : null}
+      {bar?.menuTools && !notice && reloadInMenu ? createPortal(reloadInMenu, bar.menuTools) : null}
       {notice ? (
         <p className="rp-crm-surface rounded border p-4 text-sm">
           <b>{title}</b>

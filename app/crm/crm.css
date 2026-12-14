@@ -124,6 +124,8 @@
 }
 
 .rp-crm-topbar-inner {
+  display: flex;
+  align-items: center;
   width: min(100%, 90rem);
   margin-inline: auto;
   padding-inline: var(--crm-gutter);
