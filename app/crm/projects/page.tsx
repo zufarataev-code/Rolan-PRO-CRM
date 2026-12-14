@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CheckIcon, LayoutGridIcon, ListIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { Popover } from "radix-ui";
 
@@ -396,7 +396,7 @@ export default function CrmProjectsPage() {
               })}
             </div>
             {selected ? (
-              <section className="rp-crm-surface rounded-xl border p-3">
+              <section className="rp-crm-surface rp-kanban-col rounded-xl border p-3" style={{ "--col": selected.color } as CSSProperties}>
                 <ColumnHead column={selected} />
                 <ColumnCards column={selected} />
               </section>
@@ -406,7 +406,7 @@ export default function CrmProjectsPage() {
           {/* On narrower desktop windows only the board scrolls horizontally. */}
           <div className={cn("flex gap-2 overflow-x-auto pb-3 [scrollbar-width:thin] max-lg:hidden", view === "list" && "lg:hidden")}>
             {columns.map((column) => (
-              <section key={column.id} id={column.id} className="rp-crm-surface min-w-[164px] flex-1 basis-0 rounded-xl border p-2" style={{ borderTop: `3px solid ${column.color}` }}>
+              <section key={column.id} id={column.id} className="rp-crm-surface rp-kanban-col min-w-[164px] flex-1 basis-0 rounded-xl border p-2" style={{ "--col": column.color } as CSSProperties}>
                 <ColumnHead column={column} />
                 <ColumnCards column={column} />
               </section>

@@ -38520,6 +38520,19 @@ function clearOrderFilters() {
 }
 
 // ---------- GLOBAL SEARCH ----------
+/**
+ * RU / EN for the shell menu. `state` is a lexical binding, so the shell cannot
+ * write `window.state`; this is the same switch the old top bar used.
+ */
+function crmUiLanguage() {
+  return state.lang === 'en' ? 'en' : 'ru';
+}
+function crmToggleUiLanguage() {
+  state.lang = state.lang === 'en' ? 'ru' : 'en';
+  save();
+  render();
+  return state.lang;
+}
 /** The same matches the top bar of /crm reads. Orders and clients the person may see. */
 function crmGlobalSearchHits(q) {
   const query = String(q || '').trim().toLowerCase();

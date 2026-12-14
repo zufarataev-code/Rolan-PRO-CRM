@@ -14,7 +14,7 @@ import { LivingLogo, setHolidayLogoEnabled, useHolidayLogoEnabled, useLivingLogo
 import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
-import { readWorkingCrm, saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
+import { readWorkingCrm, runInWorkingCrm, saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
@@ -141,9 +141,8 @@ type StaffWindow = {
   openRoleTesting?: () => void;
   toggleNotifySound?: () => void;
   notifySoundEnabled?: () => boolean;
-  state?: { lang?: string };
-  save?: () => void;
-  render?: () => void;
+  crmUiLanguage?: () => string;
+  crmToggleUiLanguage?: () => string;
 };
 
 function initialsOf(name: string) {
@@ -156,20 +155,23 @@ function initialsOf(name: string) {
 function UserChip({ name, role }: { name: string; role: Role }) {
   const [photo, setPhoto] = useState("");
   const [soundOn, setSoundOn] = useState(true);
+  const [lang, setLang] = useState("ru");
   const holidayOn = useHolidayLogoEnabled();
   const roleLabel = role === "owner" ? "Владелец" : "Менеджер";
   useEffect(() => {
     const read = () => {
-      const next = readWorkingCrm<StaffWindow, { photo: string; sound: boolean } | null>((win) => {
+      const next = readWorkingCrm<StaffWindow, { photo: string; sound: boolean; lang: string } | null>((win) => {
         const user = win.currentUser?.();
         return {
           photo: typeof user?.photo === "string" && /^(data:image\/|https?:\/\/|\/)/.test(user.photo) ? user.photo : "",
           sound: win.notifySoundEnabled?.() !== false,
+          lang: win.crmUiLanguage?.() === "en" ? "en" : "ru",
         };
       });
       if (!next) return;
       setPhoto((current) => (current === next.photo ? current : next.photo));
       setSoundOn(next.sound);
+      setLang(next.lang);
     };
     read();
     const timer = window.setInterval(read, 5000);
@@ -195,14 +197,16 @@ function UserChip({ name, role }: { name: string; role: Role }) {
         <button type="button" onClick={() => call((win) => win.toggleNotifySound?.())}>{soundOn ? "Выключить звук уведомлений" : "Включить звук уведомлений"}</button>
         <button
           type="button"
-          onClick={() => call((win) => {
-            if (!win.state) return;
-            win.state.lang = win.state.lang === "en" ? "ru" : "en";
-            win.save?.();
-            win.render?.();
-          })}
+          onClick={() => {
+            void runInWorkingCrm<StaffWindow, string | null>(
+              (win) => typeof win.crmToggleUiLanguage === "function",
+              (win) => win.crmToggleUiLanguage?.() ?? null,
+            ).then((next) => {
+              if (next === "en" || next === "ru") setLang(next);
+            });
+          }}
         >
-          Язык: RU / EN
+          Язык: {lang === "en" ? "EN" : "RU"}
         </button>
         <button type="button" onClick={() => setHolidayLogoEnabled(!holidayOn)}>{holidayOn ? "Выключить праздничный логотип" : "Включить праздничный логотип"}</button>
         {role === "owner" ? <button type="button" onClick={() => call((win) => win.openRoleTesting?.())}>Проверка ролей</button> : null}
@@ -241,9 +245,12 @@ function ToolsSlot() {
 function SideSnow() {
   return (
     <span className="rp-side-snow" aria-hidden="true">
-      {Array.from({ length: 9 }, (_, index) => (
-        <i key={index} style={{ insetInlineStart: `${6 + index * 10}%`, animationDelay: `${-index * 0.65}s` }} />
+      {Array.from({ length: 12 }, (_, index) => (
+        <i key={index} style={{ insetInlineStart: `${4 + index * 8}%`, animationDelay: `${-index * 0.45}s` }} />
       ))}
+      <i className="is-still" style={{ insetInlineStart: "22%", top: "18%" }} />
+      <i className="is-still" style={{ insetInlineStart: "48%", top: "6%" }} />
+      <i className="is-still" style={{ insetInlineStart: "74%", top: "28%" }} />
     </span>
   );
 }
@@ -258,6 +265,21 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const holidayOn = useHolidayLogoEnabled();
   const [menuOpen, setMenuOpen] = useState(false);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
+
+  // The phone bar wraps the search onto a second row. The embedded workspace is
+  // fixed, so it follows the bar's real height rather than the one-row fallback.
+  useEffect(() => {
+    const header = root?.querySelector("header.rp-crm-topbar");
+    if (!header || !root) return;
+    const apply = () => {
+      const height = Math.ceil(header.getBoundingClientRect().height);
+      if (height > 0) root.style.setProperty("--crm-header-offset", `${height}px`);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [root, pathname]);
 
   useEffect(() => setMenuOpen(false), [pathname]);
 

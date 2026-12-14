@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { searchRead } from "./global-search";
 import { EMBED_FRAME_CSS } from "../legacy-crm/embed-frame";
 
 test("inside /crm the working title strip is not shown; the shell bar is the only one", () => {
@@ -19,6 +20,25 @@ test("global search is the working CRM's own match, reused by the shell", () => 
   assert.match(readFileSync("src/features/crm-shell/global-search.tsx", "utf8"), /crmGlobalSearchHits/);
   assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /<GlobalSearch \/>/);
   assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /<UnreadBell /);
+});
+
+test("search waits until the working CRM can answer, then uses that answer", () => {
+  assert.deepEqual(searchRead(null, "acme"), { ready: false });
+  assert.deepEqual(searchRead({}, "acme"), { ready: false });
+  const hits = { orders: [{ id: "o1", number: "R-1", client: "Acme", status: "Новый", date: "" }], clients: [] };
+  assert.deepEqual(searchRead({ crmGlobalSearchHits: () => hits }, "acme"), { ready: true, hits });
+  assert.deepEqual(searchRead({ crmGlobalSearchHits: () => null as never }, "acme"), { ready: true, hits: { orders: [], clients: [] } });
+  assert.match(readFileSync("src/features/crm-shell/global-search.tsx", "utf8"), /setInterval/);
+});
+
+test("the shell switches the working CRM language through a function, and the embedded page follows the real bar height", () => {
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  assert.match(html, /function crmToggleUiLanguage\(\)/);
+  const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
+  assert.match(shell, /crmToggleUiLanguage/);
+  assert.doesNotMatch(shell, /win\.state\.lang/);
+  assert.match(readFileSync("app/crm/crm.css", "utf8"), /--crm-header-offset/);
+  assert.match(shell, /--crm-header-offset/);
 });
 
 test("the ocean photograph is the /crm canvas and is not blurred", () => {

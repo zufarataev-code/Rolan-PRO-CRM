@@ -13,6 +13,15 @@ type Hits = { orders: OrderHit[]; clients: ClientHit[] };
 
 type SearchWindow = { crmGlobalSearchHits?: (query: string) => Hits };
 
+export type SearchRead = { ready: false } | { ready: true; hits: Hits };
+
+/** `ready: false` means the working CRM has not started yet, so the same query must be tried again. */
+export function searchRead(win: SearchWindow | null, query: string): SearchRead {
+  if (!win || typeof win.crmGlobalSearchHits !== "function") return { ready: false };
+  const found = win.crmGlobalSearchHits(query);
+  return { ready: true, hits: isHits(found) ? found : { orders: [], clients: [] } };
+}
+
 function isHits(value: unknown): value is Hits {
   if (!value || typeof value !== "object") return false;
   const row = value as Hits;
@@ -37,15 +46,27 @@ export function GlobalSearch() {
       setHits(null);
       return;
     }
-    const timer = window.setTimeout(() => {
-      const next = readWorkingCrm<SearchWindow, Hits | null>((win) => {
-        const found = win.crmGlobalSearchHits?.(q);
-        return isHits(found) ? found : null;
-      });
-      setHits(next);
-      setOpen(Boolean(next && (next.orders.length || next.clients.length || q.length > 1)));
-    }, 80);
-    return () => window.clearTimeout(timer);
+    let stopped = false;
+    const attempt = () => {
+      const next = readWorkingCrm<SearchWindow, SearchRead>((win) => searchRead(win, q));
+      // null: the frame is not mounted yet. ready:false: mounted, search function not there yet.
+      if (!next || !next.ready) return false;
+      if (!stopped) {
+        setHits(next.hits);
+        setOpen(Boolean(next.hits.orders.length || next.hits.clients.length || q.length > 1));
+      }
+      return true;
+    };
+    if (attempt()) return;
+    const timer = window.setInterval(() => {
+      if (attempt()) window.clearInterval(timer);
+    }, 400);
+    const stop = window.setTimeout(() => window.clearInterval(timer), 20000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      window.clearTimeout(stop);
+    };
   }, [query]);
 
   if (!bar) return null;

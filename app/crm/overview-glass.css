@@ -116,10 +116,11 @@
   content: "";
   display: block;
   width: 100%;
-  height: 3px;
-  margin-top: 0.35rem;
+  height: 4px;
+  margin-top: 0.4rem;
+  border-radius: 99px;
   background: var(--crm-overview-stage-color);
-  box-shadow: 0 0 8px var(--crm-overview-stage-color);
+  box-shadow: 0 0 8px var(--crm-overview-stage-color), 0 0 16px var(--crm-overview-stage-color);
 }
 
 .crm-overview-stage:hover {
@@ -149,10 +150,17 @@
 }
 
 .crm-overview-stage-count {
-  font-size: clamp(1.25rem, 3.2cqi, 1.75rem);
-  font-weight: 650;
+  font-family: Unbounded, "Wix Madefor Display", sans-serif;
+  font-size: clamp(1.45rem, 3.4cqi, 1.85rem);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  line-height: 1.1;
+  color: #0c3d36;
+}
+
+.crm-overview-metrics .rp-display {
+  font-size: 1.35rem !important;
+  color: #0c3d36;
 }
 
 .crm-overview-month {

@@ -41,8 +41,8 @@ export function ProjectCard({ card }: { card: CrmProjectCard }) {
       {card.installationAt ? <div className="text-muted-foreground mt-2 text-xs">Монтаж: {dateTime(card.installationAt)}</div> : null}
       {card.services > 0 ? (
         <div className="mt-2 flex items-center gap-2">
-          <div className="bg-muted h-1.5 flex-1 overflow-hidden rounded-full">
-            <div className="bg-primary h-full rounded-full" style={{ width: `${servicePct}%` }} />
+          <div className="crm-paybar h-1.5 flex-1">
+            <span style={{ width: `${servicePct}%` }} />
           </div>
           <span className="text-muted-foreground text-[11px] tabular-nums">
             {card.servicesDone}/{card.services}

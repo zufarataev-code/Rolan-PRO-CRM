@@ -128,7 +128,8 @@
 }
 
 .rp-crm-working-section {
-  inset: var(--crm-header-height) 0 var(--crm-dock-height) var(--crm-sidebar-width);
+  /* --crm-header-offset is the measured bar (it wraps on a phone). The fallback is the one-row height. */
+  inset: var(--crm-header-offset, var(--crm-header-height)) 0 var(--crm-dock-height) var(--crm-sidebar-width);
 }
 
 .rp-crm .rp-crm-dock [aria-current="page"] {
