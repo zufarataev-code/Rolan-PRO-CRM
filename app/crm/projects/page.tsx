@@ -39,9 +39,7 @@ function ColumnCards({ column }: { column: Column }) {
         <ProjectCard key={card.id} card={card} />
       ))}
       {column.hidden > 0 ? (
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/crm/section/orders">Ещё {column.hidden} — все проекты</Link>
-        </Button>
+        <p className="text-muted-foreground px-1 text-center text-xs">Ещё {column.hidden}</p>
       ) : null}
     </div>
   );

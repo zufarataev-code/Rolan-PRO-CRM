@@ -34,7 +34,7 @@ export function canonicalRolePath(pathname: string) {
   }
 
   if (pathname === "/installer/jobs" || pathname.startsWith("/installer/jobs/")) {
-    return CRM_ROLE_ROUTES.installerJobs;
+    return "/legacy-crm#/installer-operations";
   }
 
   if (pathname.startsWith("/legacy-crm/survey") || pathname.startsWith("/legacy-crm/installer")) {
