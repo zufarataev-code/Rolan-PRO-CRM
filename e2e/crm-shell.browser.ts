@@ -233,7 +233,8 @@ async function main() {
         }
         // The agent opened from a new screen: its own address in the one working CRM, not a second copy in a panel.
         await page.goto(base + '/crm', {waitUntil: 'networkidle'});
-        await page.getByRole('link', {name: 'Агент Rolan PRO'}).click();
+        await page.getByRole('button', {name: 'Открыть меню'}).click();
+        await page.getByRole('button', {name: 'Агент', exact: true}).click();
         await page.waitForURL(/\/crm\/agent\/?$/, {timeout: 30_000}).catch(() => failures.push(`agent@${label}: the mascot did not open /crm/agent`));
         const agent = await visibleFrame(page).catch(() => null);
         if (!agent) failures.push(`agent@${label}: the agent did not show`);

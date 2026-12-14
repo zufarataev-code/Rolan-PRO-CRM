@@ -134,6 +134,8 @@ test("«Новый проект» of the /crm projects screen opens the short fo
   const page = readFileSync("app/crm/projects/page.tsx", "utf8");
   assert.match(page, /<QuickProjectButton className="rp-create">Новый проект<\/QuickProjectButton>/);
   assert.doesNotMatch(page, /href="\/crm\/section\/newProject"/);
+  assert.match(readFileSync("app/crm/section/[key]/page.tsx", "utf8"), /key === "newProject"/);
+  assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /sectionKey === "newProject"/);
   const nav = readFileSync("src/features/crm-shell/nav.ts", "utf8");
   assert.match(nav, /newProject: "#\/new-project"/);
   const start = html.indexOf("function parseHash() {");
