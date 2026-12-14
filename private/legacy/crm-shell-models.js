@@ -176,7 +176,7 @@ function crmShellProjects(user) {
   const columns = ORDER_KANBAN_FUNNEL.map(stage => {
     const items = orders.filter(order => stage.statuses.includes(order.status));
     const closed = stage.id === 'done';
-    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)).slice(0, 12) : items;
+    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : items;
     return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
       sum: items.reduce((sum, order) => sum + (Number(orderKanbanRevenue(order)) || 0), 0),
       hidden: items.length - shown.length, cards: shown.map(crmShellCard) };
