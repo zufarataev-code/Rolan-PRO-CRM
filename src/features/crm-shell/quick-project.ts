@@ -110,7 +110,7 @@ export function searchClients(clients: Array<Record<string, unknown>>, query: st
 const WORKFLOW = ["Консультация", "Замер", "КП", "Монтаж", "Сдача"];
 
 export function buildQuickProject(
-  payload: { clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; settings?: { pricePerM2?: number } },
+  payload: { clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; archivedOrders?: Array<Record<string, unknown>>; settings?: { pricePerM2?: number } },
   input: QuickProjectInput,
   viewer: { legacyUserId: string },
   now = new Date(),
@@ -230,8 +230,13 @@ export function buildQuickProject(
 
   const day = createdAt.slice(2, 10).replace(/-/g, "");
   const prefix = `R-${day}-`;
-  const used = (payload.orders ?? []).filter((order) => text(order.number).startsWith(prefix)).length + 1;
-  const number = `${prefix}${String(used).padStart(3, "0")}`;
+  const allNumbers = [...(payload.orders ?? []), ...(payload.archivedOrders ?? [])];
+  let sequence = allNumbers.length;
+  for (const order of allNumbers) {
+    const match = /-(\d+)$/.exec(text(order.number));
+    if (match) sequence = Math.max(sequence, Number(match[1]));
+  }
+  const number = `${prefix}${String(sequence + 1).padStart(3, "0")}`;
   const siteType = input.siteType === "COMMERCIAL" || input.siteType === "RESIDENTIAL"
     ? input.siteType
     : accountType === "b2b" ? "COMMERCIAL" : "RESIDENTIAL";

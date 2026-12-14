@@ -38,6 +38,17 @@ export async function saveWorkingFrame(frame: HTMLIFrameElement | null) {
 let sharedFrame: HTMLIFrameElement | null = null;
 
 /** Reads a value from the working CRM open behind the new screens; null while it has not started. */
+/** The open working CRM reads the workspace again, so a project just saved is on its card. */
+export async function refreshWorkingCrm() {
+  const win = workingWindow(sharedFrame) as (Window & { cloudPullRemoteChanges?: () => Promise<unknown> }) | null;
+  if (!win || typeof win.cloudPullRemoteChanges !== "function") return;
+  try {
+    await win.cloudPullRemoteChanges();
+  } catch {
+    /* the card still opens; the frame loads the saved workspace if it was not ready */
+  }
+}
+
 export function readWorkingCrm<W extends object, R>(read: (win: Window & W) => R): R | null {
   const win = workingWindow(sharedFrame) as (Window & W) | null;
   if (!win) return null;

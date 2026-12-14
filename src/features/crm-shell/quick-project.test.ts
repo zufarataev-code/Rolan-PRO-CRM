@@ -33,6 +33,17 @@ test("a short project refuses an empty name or an unknown service", () => {
   }, { legacyUserId: "u1" }));
 });
 
+test("a new project number continues past archived numbers", () => {
+  const draft = buildQuickProject({
+    clients: [],
+    orders: [{ number: "R-261214-002" }],
+    archivedOrders: [{ number: "R-261214-001" }],
+  }, {
+    firstName: "Анна", lastName: "Иванова", phone: "3105550199", address: "1 Main St", serviceId: "solar_film",
+  }, { legacyUserId: "u_m1" }, new Date("2026-12-14T18:00:00Z"));
+  assert.equal(draft.order.number, "R-261214-003");
+});
+
 test("search finds a client and the form attaches that card instead of a copy", () => {
   const clients = [{ id: "c1", name: "Анна Иванова", firstName: "Анна", lastName: "Иванова", phone: "3105550199", email: "anna@example.com", address: "1 Main St", addresses: [] }];
   const found = searchClients(clients, "анна");

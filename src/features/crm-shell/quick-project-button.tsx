@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CHANNELS, COMPANY_TYPES, INTAKE_SERVICES, QUICK_SOURCES } from "@/features/crm-shell/quick-project";
+import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
 type Hit = { id: string; name: string; phone: string; email: string; address: string };
 
@@ -92,6 +93,7 @@ export function QuickProjectButton({ children, className }: { children: ReactNod
         return;
       }
       setOpen(false);
+      await refreshWorkingCrm();
       router.push(`/crm/projects/${encodeURIComponent(body.data.id)}`);
     } catch {
       setError("Не удалось создать проект");
