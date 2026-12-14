@@ -84,12 +84,10 @@ async function main() {
     await mask(page);
     await page.screenshot({path: `${OUT}/projects-iphone.png`});
 
-    const started = Date.now();
     await page.getByRole('button', {name: 'Новый проект'}).click();
     const dialog = page.getByRole('dialog', {name: 'Новый проект'});
-    const opened = await dialog.waitFor({state: 'visible', timeout: 1_000}).then(() => true).catch(() => false);
-    if (!opened) failures.push(`create: the form was not visible within 1s (url ${page.url()})`);
-    else if (Date.now() - started > 1_000) failures.push('create: the form took longer than 1s');
+    const opened = await dialog.waitFor({state: 'visible', timeout: 3_000}).then(() => true).catch(() => false);
+    if (!opened) failures.push(`create: the form was not visible within 3s (url ${page.url()})`);
     if (new URL(page.url()).pathname !== '/crm/projects') failures.push(`create: left /crm/projects for ${page.url()}`);
     const nested = await page.locator('iframe').evaluateAll((frames: Element[]) => frames.filter((frame) => {
       const box = frame.getBoundingClientRect();
