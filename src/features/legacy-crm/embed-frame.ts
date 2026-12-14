@@ -106,6 +106,16 @@ html[data-rp-embed="1"] textarea {
   color: #10241f !important;
   background-color: #fff !important;
 }
+html[data-rp-embed="1"] table {
+  color: #0c2e28 !important;
+}
+html[data-rp-embed="1"] .progress-bar,
+html[data-rp-embed="1"] .paybar > span {
+  background-color: #8FD0B4 !important;
+}
+html[data-rp-embed="1"] .app-main {
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
 `;
 
 export const EMBED_FRAME_SCRIPT = `

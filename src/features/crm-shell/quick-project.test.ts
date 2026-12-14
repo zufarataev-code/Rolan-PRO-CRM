@@ -44,6 +44,18 @@ test("a new project number continues past archived numbers", () => {
   assert.equal(draft.order.number, "R-261214-003");
 });
 
+test("a company keeps several sites and contacts", () => {
+  const draft = buildQuickProject({ clients: [], orders: [] }, {
+    firstName: "Анна", lastName: "Иванова", phone: "3105550199", address: "1 Main St", serviceId: "solar_film",
+    accountType: "b2b", companyName: "Rolan Design",
+    objectAddresses: ["9 Oak", "4 Pine"],
+    contacts: [{ name: "Gary", role: "Owner", decisionMaker: true }, { name: "Lee", role: "Office", decisionMaker: false }],
+  }, { legacyUserId: "u_o1" }, new Date("2026-12-14T21:00:00Z"));
+  const addresses = draft.client?.addresses as Array<{ address: string }>;
+  assert.deepEqual(addresses.map((item) => item.address), ["1 Main St", "9 Oak", "4 Pine"]);
+  assert.equal((draft.client?.contacts as Array<{ name: string }>).length, 2);
+});
+
 test("search finds a client and the form attaches that card instead of a copy", () => {
   const clients = [{ id: "c1", name: "Анна Иванова", firstName: "Анна", lastName: "Иванова", phone: "3105550199", email: "anna@example.com", address: "1 Main St", addresses: [] }];
   const found = searchClients(clients, "анна");
