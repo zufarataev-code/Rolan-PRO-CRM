@@ -2,6 +2,13 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-14 — Release 1 shell is the ocean interior on the existing /crm frame
+
+- Owner approved the December 13 redesign for implementation on the CRM that is already running. Release 1 changes the shared frame and the main screen only. Sections keep their actions and data; they pick up the frame (sidebar, top bar, background, type).
+- One top bar replaces the per-screen strip «role · ROLANPRO / section / subtitle». Search, unread messages and the bell stay the working CRM's own counts and matches. The holiday mark follows the Los Angeles calendar (nearest holiday) and can be turned off on the device.
+- The main screen does not invent figures. A margin column appears for the owner only when the existing order economics returns one. Directions are the real revenue split. Installs are the real dates. Reviews and Academy stay in the menu and leave the main screen.
+- KP templates, integrations, the implementation-mode banner and phone numbers are unchanged. The release is one PR; rollback is not merging it, or the numbered rollback after a later merge.
+
 ## 2026-12-11 — Every CRM update is a numbered release with one-step rollback
 
 - Owner, 2026-12-10, as a standing rule. A release is a commit merged into `main` and deployed by the deploy workflow; it gets a number `vYYYY.MM.DD-N` (Los Angeles date) and a GitHub Release once the server confirms it serves that commit.

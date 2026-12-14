@@ -84,6 +84,27 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-living-logo img {
   transform: rotate(-8deg);
 }
 
+.rp-living-logo--on-dark img {
+  content: url("/brand/rolanpro-logo-on-dark.svg");
+}
+
+.rp-living-logo__cap {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: -8px;
+  inset-inline-start: -2px;
+  width: 58px;
+  filter: drop-shadow(0 1px 1px rgb(0 20 24 / .35));
+}
+
+.rp-living-logo__badge {
+  position: absolute;
+  inset-inline-end: -6px;
+  inset-block-start: -8px;
+  width: 26px;
+  filter: drop-shadow(0 2px 2px rgb(0 20 24 / .35));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rp-living-logo__snow { display: none; }
 }

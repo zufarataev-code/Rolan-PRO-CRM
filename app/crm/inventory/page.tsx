@@ -127,7 +127,7 @@ export default function CrmInventoryPage() {
   return (
     <>
       <PageHeader title="Склад" sub="Остатки, закупки под проекты и движения" loading={loading} onReload={() => void reload()}>
-        <Button asChild>
+        <Button asChild className="rp-create">
           <Link href={LEGACY_INVENTORY}>Приход, списание, заявка</Link>
         </Button>
       </PageHeader>

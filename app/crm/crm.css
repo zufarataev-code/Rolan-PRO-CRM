@@ -8,6 +8,7 @@
 @import "../field/shadcn-variants.css";
 @import "../../styles/living-glass.css";
 @import "./living-logo.css";
+@import "./release-ocean.css";
 
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { CheckIcon, LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
+import { CheckIcon, LayoutGridIcon, ListIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { moneyShort } from "@/features/crm-shell/format";
 import { ProjectCard } from "@/features/crm-shell/project-card";
 import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
+import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { tagChipStyle } from "@/features/crm-shell/tag-colour";
@@ -256,7 +257,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
 
 export default function CrmProjectsPage() {
   const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>("/api/v1/crm-ui/projects");
-  const [query, setQuery] = useState("");
+  const [query] = useCrmSearchQuery();
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
@@ -358,7 +359,7 @@ export default function CrmProjectsPage() {
         </div>
         {/* Owner, 2026-12-06: «жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать». The
             button opens the new-project window itself. */}
-        <Button asChild>
+        <Button asChild className="rp-create">
           <Link href="/crm/section/newProject">Новый проект</Link>
         </Button>
       </PageHeader>
@@ -366,18 +367,6 @@ export default function CrmProjectsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <label className="rp-crm-surface focus-within:ring-ring/40 mb-4 flex h-11 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
-            <SearchIcon className="text-muted-foreground size-4 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Клиент, номер или адрес"
-              aria-label="Поиск проекта"
-              className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
-
           {view === "list" ? (
             <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}

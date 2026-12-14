@@ -126,6 +126,7 @@ test("installer order workspace exposes only the technical sheet", () => {
 test("manager-facing surfaces use the shared visibility helpers", () => {
   assert.match(html, /function renderManagerDashboard\(\)[\s\S]*?const orders = visibleOrdersForUser\(u\);/);
   assert.match(html, /function renderOrders\(\)[\s\S]*?const filtered = visibleOrdersForUser\(u\)/);
-  assert.match(html, /function renderGlobalSearch\(\)[\s\S]*?const orders = visibleOrdersForUser\(\)\.filter/);
+  assert.match(html, /function crmGlobalSearchHits\(q\)[\s\S]*?const orders = visibleOrdersForUser\(\)\.filter/);
+  assert.match(html, /function renderGlobalSearch\(\)[\s\S]*?crmGlobalSearchHits\(q\)/);
   assert.match(html, /function orderMatchesCalendarRole[\s\S]*?if \(!orderUserCanAccess\(o, u\)\) return false;/);
 });

@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { MailIcon, MapPinIcon, PhoneIcon, SearchIcon } from "lucide-react";
+import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { money, plural } from "@/features/crm-shell/format";
 import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
+import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { cn } from "@/lib/utils";
 
@@ -104,7 +105,7 @@ function ClientCard({ client }: { client: CrmClientRow }) {
 
 export default function CrmClientsPage() {
   const { data, error, loading, reload } = useCrmData<CrmClients>("/api/v1/crm-ui/clients");
-  const [query, setQuery] = useState("");
+  const [query] = useCrmSearchQuery();
   const [segment, setSegment] = useState<Segment>("all");
 
   const clients = useMemo(() => {
@@ -131,26 +132,14 @@ export default function CrmClientsPage() {
   return (
     <>
       <PageHeader title="Клиенты" sub={data ? `Всего: ${data.counts.all}` : "Карточки клиентов"} loading={loading} onReload={() => void reload()}>
-        <Button asChild>
-          <Link href={LEGACY_CLIENTS}>Новый клиент</Link>
+        <Button asChild className="rp-create">
+          <Link href={LEGACY_CLIENTS}>+ Клиент</Link>
         </Button>
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <label className="bg-card focus-within:ring-ring/40 mb-3 flex h-10 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
-            <SearchIcon className="text-muted-foreground size-4 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Имя, компания, телефон или адрес"
-              aria-label="Поиск клиента"
-              className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
-
           <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0" role="tablist" aria-label="Группы клиентов">
             {segments.map(([key, title, count]) => {
               const active = key === segment;

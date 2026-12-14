@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MailIcon, PhoneIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { MailIcon, PhoneIcon, PlusIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { dateTime } from "@/features/crm-shell/format";
 import { filterLeads, LEAD_CONTACT_TAGS, leadFilters, leadRows, leadSourceSummary, OPEN_LEAD_STATUSES, REASON_STAGES, stageChoices, type ApiLead, type LeadContactTagCode, type LeadRow, type LeadStage } from "@/features/crm-shell/leads";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
+import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { cn } from "@/lib/utils";
@@ -248,7 +249,7 @@ export default function CrmLeadsPage() {
   const leads = useCrmData<LeadsData>("/api/v1/leads", { pollMs: 10000 });
   const links = useCrmData<CrmLeadLinks>("/api/v1/crm-ui/lead-links", { pollMs: 60000 });
   const [filter, setFilter] = useState("active");
-  const [query, setQuery] = useState("");
+  const [query] = useCrmSearchQuery();
   const router = useRouter();
 
   const stages = leads.data?.stages ?? [];
@@ -289,17 +290,6 @@ export default function CrmLeadsPage() {
       {!leads.data && leads.loading ? <LoadingBlock /> : null}
       {leads.data ? (
         <>
-          <label className="rp-crm-surface focus-within:ring-ring/40 mb-3 flex h-11 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
-            <SearchIcon className="text-muted-foreground size-4 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Имя, телефон, почта или текст заявки"
-              aria-label="Поиск лида"
-              className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
           <div className="no-scrollbar -mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:px-0" role="tablist" aria-label="Этап лида">
             {chips.map((chip) => {
               const active = chip.id === filter;

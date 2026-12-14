@@ -33,6 +33,10 @@ ${ON} .app-topbar button[onclick="logout()"],
 ${ON} .app-topbar button[onclick="openRoleTesting()"] { display: none !important; }
 ${CARD} .app-topbar .topbar-search,
 ${CARD} .app-topbar button[onclick="openOrderModal()"] { display: none !important; }
+${ON} .app-topbar,
+${ON} .topbar-title,
+${ON} .topbar-eyebrow,
+${ON} .topbar-subtitle { display: none !important; }
 ${AI} body * { visibility: hidden !important; }
 ${AI} .ai-agent-panel, ${AI} .ai-agent-panel * { visibility: visible !important; }
 ${AI} .ai-agent-panel { width: 100% !important; inset: 0 !important; }
