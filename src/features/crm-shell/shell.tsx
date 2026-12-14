@@ -228,6 +228,16 @@ function ToolsSlot() {
   return <div ref={setNode} className="rp-topbar-tools" />;
 }
 
+function MenuToolsSlot() {
+  const bar = useTopBar();
+  const setMenuTools = bar?.setMenuTools;
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    setMenuTools?.(node);
+  }, [setMenuTools, node]);
+  return <div ref={setNode} className="rp-menu-reload" />;
+}
+
 function SideSnow() {
   return (
     <span className="rp-side-snow" aria-hidden="true">
@@ -313,19 +323,21 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
         <div className="rp-side-veins" aria-hidden="true" />
       </aside>
 
-      <header className="rp-crm-topbar sticky top-0 z-20 flex items-center border-b">
-        <div className="rp-crm-topbar-inner flex min-w-0 items-center gap-2 sm:gap-3">
+      <header className="rp-crm-topbar sticky top-0 z-30 border-b">
+        <div className="rp-crm-topbar-inner min-w-0 items-center gap-2 sm:gap-3">
           <Button variant="ghost" size="icon" className="rp-menu-btn lg:hidden" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
             <MenuIcon className="size-5" />
           </Button>
-          <Link href="/crm" className="inline-flex min-w-0 items-center lg:hidden" aria-label="На главную">
+          <Link href="/crm" className="rp-logo-link inline-flex min-w-0 items-center lg:hidden" aria-label="На главную">
             <LivingLogo season={logoSeason} enabled={holidayOn} />
           </Link>
           <ToolsSlot />
           <GlobalSearch />
-          <CrmThemeToggle className="ml-auto shrink-0" />
-          <UnreadBell className="shrink-0" />
-          <UserChip name={userName} role={role} />
+          <CrmThemeToggle className="rp-theme-desk ml-auto shrink-0" />
+          <div className="rp-bar-end">
+            <UnreadBell className="shrink-0" />
+            <UserChip name={userName} role={role} />
+          </div>
         </div>
       </header>
 
@@ -341,6 +353,11 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <NavGroups role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
           </div>
           <div className="flex flex-col gap-2 border-t p-3">
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <span className="text-sm font-semibold">Тема</span>
+              <CrmThemeToggle />
+            </div>
+            <MenuToolsSlot />
             <InstallAppButton onOpen={() => setMenuOpen(false)} />
             <LogoutButton className="w-full" />
           </div>

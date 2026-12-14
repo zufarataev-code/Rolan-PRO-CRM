@@ -141,8 +141,22 @@ function crmShellOverview(user) {
     .slice(0, 6)
     .map(row => ({ id: row.card.id, number: row.card.number, client: row.card.client, status: row.card.status, sum: row.card.sum, paid: row.card.paid, debt: row.card.debt, done: finished.includes(row.order.status) }));
   const owedTotal = debtors.reduce((sum, row) => sum + row.card.debt, 0);
+  let ownerDesk = null;
+  if (user.role === 'owner') {
+    let stockValue = null;
+    try {
+      const summary = inventorySummary();
+      const supplies = typeof ensureSupplies === 'function' ? ensureSupplies() : [];
+      stockValue = Object.values(summary || {}).reduce((sum, row) => sum + (Number(row && row.value) || 0), 0)
+        + supplies.reduce((sum, row) => sum + (Number(row.qty) || 0) * (Number(row.costPerUnit) || 0), 0);
+    } catch (error) { stockValue = null; }
+    let team = null;
+    try { team = (db.users || []).filter((person) => person && ['owner', 'manager', 'measurer', 'installer'].includes(person.role)).length; } catch (error) { team = null; }
+    const margins = attention.map((row) => row.marginPct).filter((value) => typeof value === 'number');
+    ownerDesk = { stockValue, team, marginPct: margins.length ? Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length) : null };
+  }
   return {
-    owed, owedTotal, owedCount: debtors.length,
+    owed, owedTotal, owedCount: debtors.length, ownerDesk,
     user: crmShellUser(user),
     activeCount: board.activeCount, activeRevenue: board.activeRevenue, activePaid: board.activePaid, awaiting: board.awaiting,
     reachedCount: board.reachedCount, lineTotal: board.lineTotal, lineDone: board.lineDone,
@@ -162,7 +176,7 @@ function crmShellProjects(user) {
   const columns = ORDER_KANBAN_FUNNEL.map(stage => {
     const items = orders.filter(order => stage.statuses.includes(order.status));
     const closed = stage.id === 'done';
-    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)).slice(0, 12) : items;
+    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : items;
     return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
       sum: items.reduce((sum, order) => sum + (Number(orderKanbanRevenue(order)) || 0), 0),
       hidden: items.length - shown.length, cards: shown.map(crmShellCard) };

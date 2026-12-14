@@ -112,7 +112,13 @@ export async function middleware(request: NextRequest) {
   const canonicalPathname = canonicalRolePath(pathname);
   if (canonicalPathname !== pathname) {
     const canonicalUrl = request.nextUrl.clone();
-    canonicalUrl.pathname = canonicalPathname;
+    const hashAt = canonicalPathname.indexOf("#");
+    if (hashAt >= 0) {
+      canonicalUrl.pathname = canonicalPathname.slice(0, hashAt);
+      canonicalUrl.hash = canonicalPathname.slice(hashAt);
+    } else {
+      canonicalUrl.pathname = canonicalPathname;
+    }
     return NextResponse.redirect(canonicalUrl, 308);
   }
 

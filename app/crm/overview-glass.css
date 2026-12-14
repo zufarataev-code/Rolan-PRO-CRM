@@ -390,3 +390,25 @@
   border-radius: 2px;
   background: rgb(5 40 36 / .79);
 }
+
+.crm-owner-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.crm-owner-tile {
+  display: grid;
+  gap: 0.15rem;
+  min-height: 4.5rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 6px;
+  border: 1px solid rgb(6 72 58 / .55);
+  background: rgb(198 228 216 / .98);
+  color: #071f1b;
+  text-decoration: none;
+}
+.crm-owner-tile b { font-size: 1.05rem; color: #071f1b; }
+.crm-owner-tile small { color: #14362f; }
+@media (min-width: 800px) {
+  .crm-owner-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
