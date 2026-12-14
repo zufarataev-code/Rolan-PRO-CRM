@@ -145,11 +145,21 @@ html[data-rp-embed="1"] .app-main {
   }
   html[data-rp-embed="1"] .kpi-value,
   html[data-rp-embed="1"] .project-command-metric strong,
-  html[data-rp-embed="1"] .project-command-fact strong,
-  html[data-rp-embed="1"] .text-2xl {
+  html[data-rp-embed="1"] .project-command-fact strong {
     color: #071f1b !important;
     white-space: nowrap !important;
     overflow-wrap: normal !important;
+  }
+  html[data-rp-embed="1"] h2,
+  html[data-rp-embed="1"] .ops-hero {
+    white-space: normal !important;
+    max-width: 100%;
+  }
+  html[data-rp-embed="1"] .ops-hero .grid { min-width: 0 !important; }
+  html[data-rp-embed="1"] .card .flex {
+    flex-wrap: wrap !important;
+    max-width: 100%;
+    min-width: 0;
   }
   html[data-rp-embed="1"] .text-gray-500,
   html[data-rp-embed="1"] .text-slate-500 {
@@ -185,21 +195,21 @@ html[data-rp-embed="1"] .app-main {
     font-size: 11px;
   }
   html[data-rp-embed="1"] .order-clean-topbar {
-    display: flex !important;
-    flex-wrap: nowrap !important;
-    align-items: center;
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+    align-items: center !important;
     gap: 8px;
-    width: 100%;
-    max-width: 100%;
+    width: 100% !important;
+    max-width: 100% !important;
     min-width: 0;
   }
-  html[data-rp-embed="1"] .order-clean-topbar > .btn-ghost { width: auto !important; flex: 0 0 auto; }
-  html[data-rp-embed="1"] .order-clean-heading { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html[data-rp-embed="1"] .order-clean-topbar > .btn-ghost { width: auto !important; max-width: 42%; }
+  html[data-rp-embed="1"] .order-clean-heading { min-width: 0 !important; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   html[data-rp-embed="1"] .project-entry-bar { display: grid !important; width: 100%; max-width: 100%; }
   html[data-rp-embed="1"] .project-entry-bar .btn-primary { width: 100%; }
   html[data-rp-embed="1"] .order-clean-topbar {
-    display: flex;
-    flex-wrap: nowrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
   }
