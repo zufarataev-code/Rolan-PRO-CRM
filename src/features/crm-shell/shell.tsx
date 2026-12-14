@@ -360,7 +360,21 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
               <span className="text-sm font-semibold">Тема</span>
               <CrmThemeToggle />
             </div>
-            <Button variant="outline" className="w-full" onClick={() => { setMenuOpen(false); router.push("/crm/section/inbox"); }}>
+            <Button variant="outline" className="w-full" onClick={() => {
+              setMenuOpen(false);
+              if (pathname === "/crm/section/inbox") {
+                readWorkingCrm<{ location: { hash: string }; parseHash?: () => void; render?: () => void }, void>((win) => {
+                  if (win.location.hash !== "#/inbox") {
+                    win.location.hash = "#/inbox";
+                    return;
+                  }
+                  win.parseHash?.();
+                  win.render?.();
+                });
+                return;
+              }
+              router.push("/crm/section/inbox");
+            }}>
               Сообщения
             </Button>
             <Button variant="outline" className="w-full" onClick={() => { setMenuOpen(false); router.push("/crm/agent"); }}>

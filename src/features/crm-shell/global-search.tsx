@@ -39,6 +39,7 @@ export function GlobalSearch() {
   const [hits, setHits] = useState<Hits | null>(null);
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const expandedRef = useRef(false);
   const fieldRef = useRef<HTMLInputElement>(null);
   const query = bar?.query ?? "";
   const wake = () => window.dispatchEvent(new Event("rp-crm-need-working"));
@@ -55,7 +56,7 @@ export function GlobalSearch() {
       const next = readWorkingCrm<SearchWindow, SearchRead>((win) => searchRead(win, q));
       // null: the frame is not mounted yet. ready:false: mounted, search function not there yet.
       if (!next || !next.ready) return false;
-      if (!stopped) {
+      if (!stopped && expandedRef.current) {
         setHits(next.hits);
         setOpen(Boolean(next.hits.orders.length || next.hits.clients.length || q.length > 1));
       }
@@ -96,7 +97,14 @@ export function GlobalSearch() {
         className="rp-search-toggle"
         aria-label={expanded ? "Закрыть поиск" : "Поиск"}
         aria-expanded={expanded}
-        onClick={() => setExpanded((value) => !value)}
+        onClick={() => {
+          setExpanded((value) => {
+            const next = !value;
+            expandedRef.current = next;
+            if (!next) setOpen(false);
+            return next;
+          });
+        }}
       >
         <SearchIcon aria-hidden="true" />
       </button>
@@ -117,6 +125,7 @@ export function GlobalSearch() {
           onFocus={() => setOpen(true)}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
+              expandedRef.current = false;
               setOpen(false);
               setExpanded(false);
             }
@@ -127,7 +136,7 @@ export function GlobalSearch() {
         <div className="rp-search-results" id={listId} role="listbox" aria-label="Результаты поиска">
           {hits.orders.length ? <div className="rp-search-label">Проекты</div> : null}
           {hits.orders.map((order) => (
-            <button key={order.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => { setExpanded(false); goOrder(order.id); }}>
+            <button key={order.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => { expandedRef.current = false; setExpanded(false); goOrder(order.id); }}>
               <b>{order.number}</b>
               <span>{order.client}</span>
               <small>{order.status}</small>
@@ -135,7 +144,7 @@ export function GlobalSearch() {
           ))}
           {hits.clients.length ? <div className="rp-search-label">Клиенты</div> : null}
           {hits.clients.map((client) => (
-            <button key={client.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => { setExpanded(false); goClient(client.name); }}>
+            <button key={client.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => { expandedRef.current = false; setExpanded(false); goClient(client.name); }}>
               <b>{client.name}</b>
               <span>{client.phone}</span>
               {client.email ? <small>{client.email}</small> : null}
