@@ -98,7 +98,7 @@ async function main() {
     await page.screenshot({path: `${OUT}/create-iphone.png`});
 
     if (opened) {
-      await dialog.locator('summary').click();
+      await dialog.getByText('Дополнительно').click();
       await dialog.locator('select[name=accountType]').selectOption('b2b');
       const company = await dialog.locator('input[name=companyName]').waitFor({state: 'visible', timeout: 1_000}).then(() => true).catch(() => false);
       if (!company) failures.push('create: B2B company field did not open');

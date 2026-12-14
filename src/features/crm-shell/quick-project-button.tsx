@@ -26,7 +26,17 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [sites, setSites] = useState<string[]>([""]);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [contacts, setContacts] = useState<Array<{ name: string; role: string; decisionMaker: boolean }>>([{ name: "", role: "", decisionMaker: false }]);
+
+  useEffect(() => {
+    if (!open) return;
+    const queryMedia = window.matchMedia("(min-width: 801px)");
+    const apply = () => setSummaryOpen(queryMedia.matches);
+    apply();
+    queryMedia.addEventListener("change", apply);
+    return () => queryMedia.removeEventListener("change", apply);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -220,14 +230,14 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
               </div>
               {error ? <p role="alert">{error}</p> : null}
             </div>
-            <aside className="rp-intake-summary" aria-label="Сводка">
-              <b>Сводка</b>
+            <details className="rp-intake-summary" open={summaryOpen} onToggle={(event) => setSummaryOpen(event.currentTarget.open)}>
+              <summary>Сводка</summary>
               <span>{picked?.name || [firstName, lastName].filter(Boolean).join(" ") || "Клиент не указан"}</span>
               <span>{picked?.phone || phone || "Телефон"}</span>
               <span>{address || "Адрес проекта"}</span>
               <span>{serviceTitle}</span>
               <span>{accountType === "b2b" ? "B2B" : "B2C"}</span>
-            </aside>
+            </details>
             <div className="rp-intake-actions">
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>Закрыть</Button>
               <Button type="submit" disabled={busy}>{busy ? "Сохраняю…" : "Создать"}</Button>

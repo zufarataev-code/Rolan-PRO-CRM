@@ -132,17 +132,24 @@ html[data-rp-embed="1"] .app-main {
   html[data-rp-embed="1"] .settings-hub,
   html[data-rp-embed="1"] .settings-hub-item {
     max-width: 100%;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     color: #071f1b !important;
   }
   html[data-rp-embed="1"] .text-slate-900,
   html[data-rp-embed="1"] .text-slate-800,
-  html[data-rp-embed="1"] .kpi-value,
   html[data-rp-embed="1"] h1,
   html[data-rp-embed="1"] h2,
   html[data-rp-embed="1"] h3 {
     color: #071f1b !important;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+  }
+  html[data-rp-embed="1"] .kpi-value,
+  html[data-rp-embed="1"] .project-command-metric strong,
+  html[data-rp-embed="1"] .project-command-fact strong,
+  html[data-rp-embed="1"] .text-2xl {
+    color: #071f1b !important;
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
   }
   html[data-rp-embed="1"] .text-gray-500,
   html[data-rp-embed="1"] .text-slate-500 {
@@ -157,20 +164,35 @@ html[data-rp-embed="1"] .app-main {
   }
   html[data-rp-embed="1"] .btn-primary,
   html[data-rp-embed="1"] .btn-ghost,
-  html[data-rp-embed="1"] .btn-danger,
-  html[data-rp-embed="1"] button {
+  html[data-rp-embed="1"] .btn-danger {
     min-height: 44px;
+    white-space: nowrap;
+    overflow-wrap: normal;
   }
   html[data-rp-embed="1"] .btn-primary { color: #f7fffb !important; }
-  html[data-rp-embed="1"] .ai-agent-launcher {
-    left: 12px !important;
-    right: auto !important;
-    width: 40px !important;
-    height: 40px !important;
-    bottom: 88px !important;
+  html[data-rp-embed="1"] .ai-agent-launcher { display: none !important; }
+  html[data-rp-embed="1"] .project-command-contacts {
+    display: flex !important;
+    gap: 8px;
   }
-  html[data-rp-embed="1"] #rolanpro-cloud-status {
-    bottom: 88px !important;
+  html[data-rp-embed="1"] .project-command-contact {
+    width: 44px;
+    max-width: 44px;
+    min-height: 44px;
+    justify-content: flex-start;
+    overflow: hidden;
+    white-space: nowrap;
+    padding-inline: 10px;
+    font-size: 18px;
+  }
+  html[data-rp-embed="1"] .order-clean-topbar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+  }
+  html[data-rp-embed="1"] .project-feed-top {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
   }
   html[data-rp-embed="1"] table,
   html[data-rp-embed="1"] .overflow-x-auto {

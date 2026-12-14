@@ -363,6 +363,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <Button variant="outline" className="w-full" onClick={() => { setMenuOpen(false); router.push("/crm/section/inbox"); }}>
               Сообщения
             </Button>
+            <Button variant="outline" className="w-full" onClick={() => { setMenuOpen(false); router.push("/crm/agent"); }}>
+              Агент
+            </Button>
             <MenuToolsSlot />
             <InstallAppButton onOpen={() => setMenuOpen(false)} />
             <LogoutButton className="w-full" />
