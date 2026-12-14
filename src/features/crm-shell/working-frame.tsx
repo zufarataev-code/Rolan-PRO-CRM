@@ -154,6 +154,19 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
     if (src && visible) show();
   }, [src, visible, show]);
 
+  // The load event waits for every picture. The page is already usable once its body is there,
+  // and the "opening" cover should not sit on top of it.
+  useEffect(() => {
+    if (!first || ready) return;
+    const timer = window.setInterval(() => {
+      const doc = frame.current?.contentDocument;
+      if (!doc || doc.readyState === "loading" || !doc.body || doc.body.childElementCount < 1) return;
+      setReady(true);
+      show();
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [first, ready, show]);
+
   const onLoad = useCallback(() => {
     setReady(true);
     show();

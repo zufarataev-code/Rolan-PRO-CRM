@@ -293,8 +293,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   }, [router]);
 
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
-  // A project's card is the working CRM's own card, shown in the same frame as a section (Owner, 2026-12-08).
-  const section = sectionKey ? crmSectionSrc(sectionKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
+  // The short form lives on this address. The old intake window is not opened here.
+  const embedKey = sectionKey === "newProject" ? "" : sectionKey;
+  const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
 
   const dock = [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
@@ -333,7 +334,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
           </Link>
           <ToolsSlot />
           <GlobalSearch />
-          <CrmThemeToggle className="rp-theme-desk ml-auto shrink-0" />
+          <div className="rp-theme-desk ml-auto hidden lg:block">
+            <CrmThemeToggle />
+          </div>
           <div className="rp-bar-end">
             <UnreadBell className="shrink-0" />
             <UserChip name={userName} role={role} />
@@ -357,6 +360,26 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
               <span className="text-sm font-semibold">Тема</span>
               <CrmThemeToggle />
             </div>
+            <Button variant="outline" className="w-full" onClick={() => {
+              setMenuOpen(false);
+              if (pathname === "/crm/section/inbox") {
+                readWorkingCrm<{ location: { hash: string }; parseHash?: () => void; render?: () => void }, void>((win) => {
+                  if (win.location.hash !== "#/inbox") {
+                    win.location.hash = "#/inbox";
+                    return;
+                  }
+                  win.parseHash?.();
+                  win.render?.();
+                });
+                return;
+              }
+              router.push("/crm/section/inbox");
+            }}>
+              Сообщения
+            </Button>
+            <Button variant="outline" className="w-full" onClick={() => { setMenuOpen(false); router.push("/crm/agent"); }}>
+              Агент
+            </Button>
             <MenuToolsSlot />
             <InstallAppButton onOpen={() => setMenuOpen(false)} />
             <LogoutButton className="w-full" />

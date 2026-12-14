@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { CHANNELS, COMPANY_TYPES, INTAKE_SERVICES, QUICK_SOURCES } from "@/features/crm-shell/quick-project";
@@ -10,9 +11,9 @@ import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 type Hit = { id: string; name: string; phone: string; email: string; address: string };
 
 /** Opens at once. The heavy working CRM is not loaded just to start a project. */
-export function QuickProjectButton({ children, className }: { children: ReactNode; className?: string }) {
+export function QuickProjectButton({ children, className, initialOpen = false }: { children: ReactNode; className?: string; initialOpen?: boolean }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -24,6 +25,18 @@ export function QuickProjectButton({ children, className }: { children: ReactNod
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
+  const [sites, setSites] = useState<string[]>([""]);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [contacts, setContacts] = useState<Array<{ name: string; role: string; decisionMaker: boolean }>>([{ name: "", role: "", decisionMaker: false }]);
+
+  useEffect(() => {
+    if (!open) return;
+    const queryMedia = window.matchMedia("(min-width: 801px)");
+    const apply = () => setSummaryOpen(queryMedia.matches);
+    apply();
+    queryMedia.addEventListener("change", apply);
+    return () => queryMedia.removeEventListener("change", apply);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -44,7 +57,7 @@ export function QuickProjectButton({ children, className }: { children: ReactNod
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const extras = String(form.get("objectAddresses") ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+    const extras = sites.map((line) => line.trim()).filter(Boolean);
     setBusy(true);
     setError("");
     try {
@@ -79,11 +92,7 @@ export function QuickProjectButton({ children, className }: { children: ReactNod
           notes: form.get("notes"),
           siteType: accountType === "b2b" ? "COMMERCIAL" : "RESIDENTIAL",
           objectAddresses: extras,
-          contacts: accountType === "b2b" ? [{
-            name: String(form.get("contactName") ?? ""),
-            role: String(form.get("contactRole") ?? ""),
-            decisionMaker: form.get("decisionMaker") === "on",
-          }] : [],
+          contacts: accountType === "b2b" ? contacts.filter((item) => item.name.trim()) : [],
         }),
       });
       const body = (await response.json().catch(() => null)) as { data?: { id?: string }; errors?: Array<{ message?: string }> } | null;
@@ -108,7 +117,7 @@ export function QuickProjectButton({ children, className }: { children: ReactNod
       <Button type="button" className={className} onClick={() => { setError(""); setOpen(true); }}>
         {children}
       </Button>
-      {open ? (
+      {open && typeof document !== "undefined" ? createPortal(
         <div className="rp-intake" role="presentation">
           <form className="rp-intake-sheet" role="dialog" aria-label="Новый проект" onSubmit={(event) => void submit(event)}>
             <div className="rp-intake-scroll">
@@ -161,10 +170,26 @@ export function QuickProjectButton({ children, className }: { children: ReactNod
                       </select>
                     </label>
                     <label>Юридический адрес<textarea name="legalAddress" rows={2} /></label>
-                    <label>Другие адреса объектов<textarea name="objectAddresses" rows={2} placeholder="По одному адресу на строку" /></label>
-                    <label>Контакт<input name="contactName" placeholder="Имя" /></label>
-                    <label>Роль<input name="contactRole" placeholder="Должность" /></label>
-                    <label className="rp-intake-check"><input type="checkbox" name="decisionMaker" /> Принимает решение</label>
+                    <div className="rp-intake-b2b">
+                      <b>Адреса объектов</b>
+                      {sites.map((site, index) => (
+                        <label key={index}>Объект {index + 1}
+                          <input value={site} onChange={(event) => setSites((rows) => rows.map((row, i) => i === index ? event.target.value : row))} placeholder="Адрес объекта" />
+                        </label>
+                      ))}
+                      <Button type="button" variant="outline" onClick={() => setSites((rows) => [...rows, ""])}>Ещё адрес</Button>
+                    </div>
+                    <div className="rp-intake-b2b">
+                      <b>Контакты</b>
+                      {contacts.map((person, index) => (
+                        <div key={index} className="rp-intake-b2b">
+                          <label>Имя<input value={person.name} onChange={(event) => setContacts((rows) => rows.map((row, i) => i === index ? { ...row, name: event.target.value } : row))} /></label>
+                          <label>Роль<input value={person.role} onChange={(event) => setContacts((rows) => rows.map((row, i) => i === index ? { ...row, role: event.target.value } : row))} /></label>
+                          <label className="rp-intake-check"><input type="checkbox" checked={person.decisionMaker} onChange={(event) => setContacts((rows) => rows.map((row, i) => i === index ? { ...row, decisionMaker: event.target.checked } : row))} /> Принимает решение</label>
+                        </div>
+                      ))}
+                      <Button type="button" variant="outline" onClick={() => setContacts((rows) => [...rows, { name: "", role: "", decisionMaker: false }])}>Ещё контакт</Button>
+                    </div>
                   </div>
                 ) : null}
                 <label>Почтовый адрес<textarea name="mailingAddress" rows={2} /></label>
@@ -205,20 +230,21 @@ export function QuickProjectButton({ children, className }: { children: ReactNod
               </div>
               {error ? <p role="alert">{error}</p> : null}
             </div>
-            <aside className="rp-intake-summary" aria-label="Сводка">
-              <b>Сводка</b>
+            <details className="rp-intake-summary" open={summaryOpen} onToggle={(event) => setSummaryOpen(event.currentTarget.open)}>
+              <summary>Сводка</summary>
               <span>{picked?.name || [firstName, lastName].filter(Boolean).join(" ") || "Клиент не указан"}</span>
               <span>{picked?.phone || phone || "Телефон"}</span>
               <span>{address || "Адрес проекта"}</span>
               <span>{serviceTitle}</span>
               <span>{accountType === "b2b" ? "B2B" : "B2C"}</span>
-            </aside>
+            </details>
             <div className="rp-intake-actions">
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>Закрыть</Button>
               <Button type="submit" disabled={busy}>{busy ? "Сохраняю…" : "Создать"}</Button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );

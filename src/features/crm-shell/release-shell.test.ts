@@ -21,6 +21,9 @@ test("global search is the working CRM's own match, reused by the shell", () => 
   assert.match(html, /const hits = crmGlobalSearchHits\(q\)/);
   assert.match(readFileSync("src/features/crm-shell/global-search.tsx", "utf8"), /crmGlobalSearchHits/);
   assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /<GlobalSearch \/>/);
+  assert.match(readFileSync("src/features/crm-shell/global-search.tsx", "utf8"), /rp-search-toggle/);
+  assert.match(readFileSync("app/crm/release-ocean.css", "utf8"), /grid-template-areas: "menu logo search end"/);
+  assert.match(readFileSync("src/features/legacy-crm/embed-frame.ts", "utf8"), /overflow-x: hidden/);
   assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /<UnreadBell /);
 });
 

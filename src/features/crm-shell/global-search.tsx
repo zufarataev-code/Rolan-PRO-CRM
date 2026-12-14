@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SearchIcon } from "lucide-react";
 
@@ -38,6 +38,9 @@ export function GlobalSearch() {
   const listId = useId();
   const [hits, setHits] = useState<Hits | null>(null);
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const expandedRef = useRef(false);
+  const fieldRef = useRef<HTMLInputElement>(null);
   const query = bar?.query ?? "";
   const wake = () => window.dispatchEvent(new Event("rp-crm-need-working"));
 
@@ -53,7 +56,7 @@ export function GlobalSearch() {
       const next = readWorkingCrm<SearchWindow, SearchRead>((win) => searchRead(win, q));
       // null: the frame is not mounted yet. ready:false: mounted, search function not there yet.
       if (!next || !next.ready) return false;
-      if (!stopped) {
+      if (!stopped && expandedRef.current) {
         setHits(next.hits);
         setOpen(Boolean(next.hits.orders.length || next.hits.clients.length || q.length > 1));
       }
@@ -71,6 +74,10 @@ export function GlobalSearch() {
     };
   }, [query]);
 
+  useEffect(() => {
+    if (expanded) fieldRef.current?.focus();
+  }, [expanded]);
+
   if (!bar) return null;
   const show = open && hits && query.trim().length > 0;
   const goOrder = (id: string) => {
@@ -84,10 +91,27 @@ export function GlobalSearch() {
   };
 
   return (
-    <div className="rp-search">
+    <div className={expanded ? "rp-search is-open" : "rp-search"}>
+      <button
+        type="button"
+        className="rp-search-toggle"
+        aria-label={expanded ? "Закрыть поиск" : "Поиск"}
+        aria-expanded={expanded}
+        onClick={() => {
+          setExpanded((value) => {
+            const next = !value;
+            expandedRef.current = next;
+            if (!next) setOpen(false);
+            return next;
+          });
+        }}
+      >
+        <SearchIcon aria-hidden="true" />
+      </button>
       <label className="rp-search-field">
         <SearchIcon aria-hidden="true" />
         <input
+          ref={fieldRef}
           type="search"
           value={query}
           placeholder="Клиент, телефон, проект…"
@@ -100,7 +124,11 @@ export function GlobalSearch() {
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setOpen(false);
+            if (event.key === "Escape") {
+              expandedRef.current = false;
+              setOpen(false);
+              setExpanded(false);
+            }
           }}
         />
       </label>
@@ -108,7 +136,7 @@ export function GlobalSearch() {
         <div className="rp-search-results" id={listId} role="listbox" aria-label="Результаты поиска">
           {hits.orders.length ? <div className="rp-search-label">Проекты</div> : null}
           {hits.orders.map((order) => (
-            <button key={order.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => goOrder(order.id)}>
+            <button key={order.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => { expandedRef.current = false; setExpanded(false); goOrder(order.id); }}>
               <b>{order.number}</b>
               <span>{order.client}</span>
               <small>{order.status}</small>
@@ -116,7 +144,7 @@ export function GlobalSearch() {
           ))}
           {hits.clients.length ? <div className="rp-search-label">Клиенты</div> : null}
           {hits.clients.map((client) => (
-            <button key={client.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => goClient(client.name)}>
+            <button key={client.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => { expandedRef.current = false; setExpanded(false); goClient(client.name); }}>
               <b>{client.name}</b>
               <span>{client.phone}</span>
               {client.email ? <small>{client.email}</small> : null}

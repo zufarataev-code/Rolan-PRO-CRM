@@ -11,6 +11,17 @@ import {assertServerUsesTestDatabase} from './guard';
 // must open the short form at once and save it. The test database is restored after.
 const OUT = 'test-results/crm-iphone';
 
+async function noSideScroll(page: { evaluate: (fn: () => boolean) => Promise<boolean> }, label: string, failures: string[]) {
+  const wide = await page.evaluate(() => {
+    const tooWide = (doc: Document) => doc.documentElement.scrollWidth > doc.documentElement.clientWidth + 1;
+    const frames = Array.from(document.querySelectorAll('iframe')).flatMap((frame) => {
+      try { return frame.contentDocument ? [frame.contentDocument] : []; } catch { return []; }
+    });
+    return [document, ...frames].some(tooWide);
+  });
+  if (wide) failures.push(`${label}: wider than the phone`);
+}
+
 async function mask(page: { evaluate: (fn: () => void) => Promise<void> }) {
   await page.evaluate(() => {
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -81,6 +92,7 @@ async function main() {
     });
     if (board.columnH < 40) failures.push(`projects: the board is ${board.columnH}px tall`);
     if (!board.parked) failures.push('projects: the working CRM frame covers the list');
+    await noSideScroll(page, 'projects', failures);
     await mask(page);
     await page.screenshot({path: `${OUT}/projects-iphone.png`});
 
@@ -98,7 +110,7 @@ async function main() {
     await page.screenshot({path: `${OUT}/create-iphone.png`});
 
     if (opened) {
-      await dialog.locator('summary').click();
+      await dialog.getByText('Дополнительно').click();
       await dialog.locator('select[name=accountType]').selectOption('b2b');
       const company = await dialog.locator('input[name=companyName]').waitFor({state: 'visible', timeout: 1_000}).then(() => true).catch(() => false);
       if (!company) failures.push('create: B2B company field did not open');
@@ -111,7 +123,8 @@ async function main() {
       const saved = await page.waitForURL(/\/crm\/projects\/[^/]+$/, {timeout: 15_000}).then(() => true).catch(() => false);
       if (!saved) failures.push(`create: save did not open the project (${page.url()})`);
       else if (/\/legacy-crm/.test(page.url())) failures.push('create: save left for /legacy-crm');
-      await page.getByText('Открываю раздел').waitFor({state: 'visible', timeout: 8_000}).catch(() => {});
+      await page.getByText('Открываю раздел').waitFor({state: 'hidden', timeout: 20_000}).catch(() => {});
+      await noSideScroll(page, 'project card', failures);
       await mask(page);
       await page.screenshot({path: `${OUT}/created-iphone.png`});
     }
@@ -124,6 +137,7 @@ async function main() {
       });
       if (tall < 80) failures.push(`${label}: content is ${tall}px tall`);
       if (/\/legacy-crm/.test(page.url())) failures.push(`${label}: left the shell`);
+      await noSideScroll(page, label, failures);
       await mask(page);
       await page.screenshot({path: `${OUT}/${label}-iphone.png`});
     }
@@ -136,6 +150,7 @@ async function main() {
       return main ? Math.round(main.getBoundingClientRect().height) : 0;
     });
     if (homeBoard < 80) failures.push(`home: the content is ${homeBoard}px tall`);
+    await noSideScroll(page, 'home', failures);
     await mask(page);
     await page.screenshot({path: `${OUT}/home-iphone.png`});
 
@@ -161,6 +176,7 @@ async function main() {
     if (!manager) failures.push('manager: no manager account in the test database');
     else {
       const phone = await browser.newContext({...devices['iPhone 13']});
+      await phone.addInitScript('window.__name = window.__name || ((fn) => fn);');
       const login = await fetch(base + '/api/v1/auth/login', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({email: manager.email, password: managerPassword})});
       const token = ((login.headers.getSetCookie?.() || []).find((item) => item.startsWith('rolanpro_session=')) || '').split(';')[0].slice('rolanpro_session='.length);
       if (!token) failures.push('manager: login failed');
@@ -174,6 +190,7 @@ async function main() {
         if (tall < 80) failures.push(`manager home: content is ${tall}px tall`);
         await managerPage.goto(base + '/crm/projects', {waitUntil: 'domcontentloaded'});
         await managerPage.getByRole('tab', {name: /Новые|Замер/}).first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push('manager projects: no stage'));
+        await noSideScroll(managerPage, 'manager projects', failures);
         await mask(managerPage);
         await managerPage.screenshot({path: `${OUT}/manager-projects-iphone.png`});
       }
