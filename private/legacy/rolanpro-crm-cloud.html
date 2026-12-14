@@ -21612,7 +21612,7 @@ function renderAppShell() {
           </div>
         `).join('')}
         ${role === 'owner' ? `
-          <a class="nav-item" href="/legacy-crm/control-center" title="Центр управления" style="text-decoration:none;color:inherit;">
+          <a class="nav-item" href="/crm/control-center" target="_top" title="Центр управления" style="text-decoration:none;color:inherit;">
             <span class="nav-icon">🛰</span>
             <span class="nav-label">Центр управления</span>
           </a>` : ''}`}
@@ -26683,7 +26683,7 @@ function renderEmailChannelSettings(s, cardAttrs = 'class="card"') {
           <div class="text-xs text-gray-500 mt-1">Письма клиентам, ответы, КП и обсуждение заказов.</div>
           ${gmailServerStatus?.last_synced_at ? `<div class="text-xs text-gray-500 mt-2">Синхронизация: ${fmtDateTime(gmailServerStatus.last_synced_at)}</div>` : ''}
           ${gmailServerStatus?.sync_error ? `<div class="text-xs text-rose-700 mt-2">${academyEsc(gmailServerStatus.sync_error)}</div>` : ''}
-          <div class="flex gap-2 mt-3 flex-wrap"><button class="btn-primary text-sm" onclick="location.href='/mail'">Открыть почту</button><button class="btn-ghost text-sm" onclick="refreshEmailChannelStatus(true)">Синхронизировать</button></div>
+          <div class="flex gap-2 mt-3 flex-wrap"><button class="btn-primary text-sm" onclick="crmStay('/crm/mail')">Открыть почту</button><button class="btn-ghost text-sm" onclick="refreshEmailChannelStatus(true)">Синхронизировать</button></div>
         </div>
         <div class="p-4 rounded-xl border ${marketingConnected ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}">
           <div class="text-xs font-black uppercase ${marketingConnected ? 'text-emerald-700' : 'text-amber-700'}">Рассылки и акции</div>
@@ -44031,7 +44031,7 @@ let agentBankReviewCount = null;
 let agentBankReviewLoading = false;
 function agentOpenBankReview() {
   if (typeof openRolanProBank === 'function') return openRolanProBank();
-  window.location.href = '/legacy-crm/bank';
+  if (typeof crmStay === 'function') crmStay('/crm/bank'); else window.location.href = '/crm/bank';
 }
 async function refreshAgentBankPulse() {
   if (currentUser()?.role !== 'owner' || agentBankReviewLoading) return;

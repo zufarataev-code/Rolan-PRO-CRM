@@ -39,6 +39,7 @@ export function GlobalSearch() {
   const [hits, setHits] = useState<Hits | null>(null);
   const [open, setOpen] = useState(false);
   const query = bar?.query ?? "";
+  const wake = () => window.dispatchEvent(new Event("rp-crm-need-working"));
 
   useEffect(() => {
     const q = query.trim();
@@ -46,6 +47,7 @@ export function GlobalSearch() {
       setHits(null);
       return;
     }
+    wake();
     let stopped = false;
     const attempt = () => {
       const next = readWorkingCrm<SearchWindow, SearchRead>((win) => searchRead(win, q));

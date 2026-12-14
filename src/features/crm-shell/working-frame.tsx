@@ -102,11 +102,19 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
   if (src && !first) setFirst(src);
   if (src) wanted.current = src;
 
-  // On a new screen the working CRM starts a moment later, so it never delays the screen itself.
+  // The working CRM is a multi-megabyte page. It starts when a section needs it, when search
+  // asks, or after the first paint has had time to settle — not in the same moment as the shell.
   useEffect(() => {
     if (first) return;
-    const timer = window.setTimeout(() => setFirst((current) => current ?? "/legacy-crm"), 2500);
-    return () => window.clearTimeout(timer);
+    const wake = () => setFirst((current) => current ?? "/legacy-crm");
+    window.addEventListener("rp-crm-need-working", wake);
+    const timer = window.setTimeout(wake, 8000);
+    const idle = "requestIdleCallback" in window ? window.requestIdleCallback(() => wake(), { timeout: 8000 }) : 0;
+    return () => {
+      window.removeEventListener("rp-crm-need-working", wake);
+      window.clearTimeout(timer);
+      if (idle) window.cancelIdleCallback(idle);
+    };
   }, [first]);
 
   // Same page, another section: only the address after # changes, nothing reloads.

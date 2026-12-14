@@ -73,6 +73,15 @@ ${AI} .ai-agent-header, ${AI} .ai-agent-launcher { display: none !important; }
 export const EMBED_FRAME_SCRIPT = `
     <script>
       (() => {
+        window.crmStay = (href) => {
+          try {
+            if (window.self !== window.top) {
+              window.parent.postMessage({ type: 'rp-crm-navigate', href }, window.location.origin);
+              return;
+            }
+          } catch (error) { /* opened on its own */ }
+          window.location.href = href;
+        };
         let embedded = false;
         try { embedded = window.self !== window.top && /^\\/crm(\\/|$)/.test(window.parent.location.pathname); } catch (error) { embedded = false; }
         if (embedded) document.documentElement.setAttribute('data-rp-embed', '1');

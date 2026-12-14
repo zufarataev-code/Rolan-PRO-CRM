@@ -37,12 +37,27 @@
   --lg-radius: 4px;
   --radius: 4px;
   --lg-accent: #0c6e58;
-  --lg-canvas: url("/brand/bg-ocean-interior-4k.jpg") center / cover no-repeat;
+  --lg-canvas: url("/brand/bg-ocean-1280.webp") center / cover no-repeat;
   font-family: var(--lg-font);
 }
 
+@media (min-width: 1024px) {
+  .rp-crm {
+    --lg-canvas: url("/brand/bg-ocean-2560.webp") center / cover no-repeat;
+  }
+}
+
 html[data-rp-crm-theme="emerald"] .rp-crm {
-  --lg-canvas: linear-gradient(180deg, rgb(0 24 28 / .42), rgb(0 18 20 / .55)), url("/brand/bg-ocean-interior-4k.jpg") center / cover no-repeat;
+  --lg-canvas: linear-gradient(180deg, rgb(0 24 28 / .42), rgb(0 18 20 / .55)), url("/brand/bg-ocean-1280.webp") center / cover no-repeat;
+}
+
+@media (min-width: 1024px) {
+  html[data-rp-crm-theme="emerald"] .rp-crm {
+    --lg-canvas: linear-gradient(180deg, rgb(0 24 28 / .42), rgb(0 18 20 / .55)), url("/brand/bg-ocean-2560.webp") center / cover no-repeat;
+  }
+}
+
+html[data-rp-crm-theme="emerald"] .rp-crm {
   --lg-accent: #8fd0b4;
 }
 

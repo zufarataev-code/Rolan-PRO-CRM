@@ -9,6 +9,7 @@ This file records durable decisions. Current activity, blockers, and next steps 
 - The main screen does not invent figures. A margin column appears for the owner only when the existing order economics returns one. Directions are the real revenue split. Installs are the real dates. Reviews and Academy stay in the menu and leave the main screen.
 - KP templates, integrations, the implementation-mode banner and phone numbers are unchanged. The release is one PR; rollback is not merging it, or the numbered rollback after a later merge.
 - Owner, 2026-12-14, before deploy: one of each chrome control. A redrawn screen does not also link to the old copy of itself. The new-project form does not keep the old title strip or a second create button. The frame scrolls once (the page, or the embedded section), not the window and the menu together.
+- Owner, 2026-12-14: one interface. Creating or opening a project stays on its /crm address inside the shell. Mail, the bank, and the control center open from the same menu without leaving it. The Plaid return address stays /legacy-crm/bank/oauth because that URL is registered with the bank. KP generation is unchanged; a canonical proposal editor opens in the same frame.
 
 ## 2026-12-11 — Every CRM update is a numbered release with one-step rollback
 

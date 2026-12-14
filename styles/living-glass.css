@@ -163,10 +163,10 @@ html[data-rp-crm-theme="emerald"] :is(.rp-crm, .rp-field, .rp-glass-route) {
   :is(.rp-crm,.rp-field) [data-slot="card"] { border-radius: 2px !important; }
 }
 .rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a) { --ccs-nav: var(--ccs-mint); }
-.rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a):is([href="/crm/leads"],[href="/crm/clients"],[href="/mail"],[href="/crm/section/coldcalls"]) { --ccs-nav: var(--ccs-blue); }
+.rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a):is([href="/crm/leads"],[href="/crm/clients"],[href="/crm/mail"],[href="/crm/section/coldcalls"]) { --ccs-nav: var(--ccs-blue); }
 .rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a):is([href="/crm/projects"],[href="/crm/section/proposals"],[href="/crm/section/quickEntry"]) { --ccs-nav: var(--ccs-violet); }
 .rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a):is([href="/crm/inventory"],[href="/crm/calendar"],[href="/crm/tasks"],[href="/crm/section/installerOps"]) { --ccs-nav: var(--ccs-cyan); }
-.rp-crm .rp-crm-nav-link:is([href="/legacy-crm/bank"],[href="/crm/section/accounting"],[href="/crm/section/payroll"],[href="/crm/section/paymentsdue"],[href="/crm/section/ratesCosts"]) { --ccs-nav: var(--ccs-amber); }
+.rp-crm .rp-crm-nav-link:is([href="/crm/bank"],[href="/crm/section/accounting"],[href="/crm/section/payroll"],[href="/crm/section/paymentsdue"],[href="/crm/section/ratesCosts"]) { --ccs-nav: var(--ccs-amber); }
 .rp-crm :is(.rp-crm-nav-link,.rp-crm-dock a) > svg { color: var(--ccs-nav) !important; }
 @media(max-width: 639px){
   :is(.rp-crm,.rp-field,.rp-glass-route) .rp-coastal-page-header { min-height: 105px; padding: 10px; background-position: 67% 52%; }

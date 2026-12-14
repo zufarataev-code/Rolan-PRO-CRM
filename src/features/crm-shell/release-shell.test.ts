@@ -45,7 +45,10 @@ test("the shell switches the working CRM language through a function, and the em
 
 test("the ocean photograph is the /crm canvas and is not blurred", () => {
   const css = readFileSync("app/crm/release-ocean.css", "utf8");
-  assert.match(css, /bg-ocean-interior-4k\.jpg/);
+  assert.match(css, /bg-ocean-1280\.webp/);
+  assert.match(css, /bg-ocean-2560\.webp/);
+  assert.doesNotMatch(css, /bg-ocean-interior-4k\.jpg/);
   assert.match(css, /backdrop-filter: none !important/);
-  assert.ok(readFileSync("public/brand/bg-ocean-interior-4k.jpg").byteLength > 1000);
+  assert.ok(readFileSync("public/brand/bg-ocean-1280.webp").byteLength > 1000);
+  assert.ok(readFileSync("public/brand/bg-ocean-1280.webp").byteLength < 120000);
 });
