@@ -3,6 +3,7 @@
 import { use } from "react";
 
 import { crmSectionSrc } from "@/features/crm-shell/nav";
+import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { useCrmRole } from "@/features/crm-shell/shell";
 import { PageHeader } from "@/features/crm-shell/ui";
 
@@ -13,6 +14,14 @@ import { PageHeader } from "@/features/crm-shell/ui";
  */
 export default function CrmSectionPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = use(params);
+  if (key === "newProject") {
+    return (
+      <>
+        <PageHeader title="Новый проект" />
+        <QuickProjectButton initialOpen className="rp-create">Новый проект</QuickProjectButton>
+      </>
+    );
+  }
   const section = crmSectionSrc(key, useCrmRole());
   if (!section) return <PageHeader title="Раздел недоступен" sub="Такого раздела нет или он открыт только владельцу." />;
   return null;
