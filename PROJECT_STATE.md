@@ -1,9 +1,10 @@
 # ROLANPRO CRM — Current Project State
 
-## 2026-12-14 — CallRail missed-call recovery (in progress)
+## 2026-12-14 — CallRail missed-call recovery
 
-- Codex owns `codex/paid-call-recovery-20261214` from `f556145c`. The post-call importer drops outbound calls. Keep a callback on its original inquiry, preserve acquisition and consent, and use the manager's existing reached outcome to confirm contact even for an off-platform callback.
-- Validate signed retries, delayed delivery, ambiguous numbers and duplicate prevention on disposable data. Keep the native CallRail import and Google qualification and sale rules unchanged. No live test calls, advertising uploads or customer messages.
+- Codex [PR #760](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/760) on `codex/paid-call-recovery-20261214`, from `f556145c`. Signed outbound receipts add attempts to an unambiguous original missed inquiry. The existing manager Reached tag confirms one contact even from a regular phone. Owner-only 90-day aggregate in `/api/v1/integrations/callrail/recovery`. No migration or new advertising sender.
+- Local Node 24 with GNU utilities passed 1,971 tests, typecheck, production build and both signed CallRail tests through local Next.js and disposable PostgreSQL 17. Claude reviewed the contact and attribution rules. No live test leads, calls or ad uploads.
+- Check exact CI, numbered release and Outbound Post-Call configuration in the PR. See docs/CALLRAIL.md for reversal and live verification. Confirm the first real callback, native tracker identifier and staff mark before relying on provider counts. Never resend an existing CallRail conversion.
 
 ## 2026-12-14 — Release 1.1: погода, время и рабочий день в верхней полосе (Cursor)
 

@@ -36,6 +36,9 @@ before(async () => {
   await db.user.updateMany({ where: { email: "owner@rolanpro.local" }, data: { must_change_password: false } });
   originalWorkspace = (await db.legacyWorkspace.findUnique({ where: { workspace_id: "primary" } }))?.payload ?? null;
   originalSettings = await db.googleAdsIntegrationSetting.findUnique({ where: { setting_key: "default" } });
+  const login = await fetch(base + "/api/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "owner@rolanpro.local", password: process.env.E2E_SEED_PASSWORD || "ChangeMe123!" }) });
+  assert.equal(login.status, 200);
+  cookie = login.headers.get("set-cookie")!.split(";")[0];
   snapshotReady = true;
 });
 after(async () => {
@@ -62,9 +65,6 @@ after(async () => {
   }
 });
 test("signed calls deduplicate concurrently, preserve original source, and create no qualification", async () => {
-  const login = await fetch(base + "/api/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "owner@rolanpro.local", password: process.env.E2E_SEED_PASSWORD || "ChangeMe123!" }) });
-  assert.equal(login.status, 200);
-  cookie = login.headers.get("set-cookie")!.split(";")[0];
   const settings = { conversion_owner_customer_id: "900000002", qualified_lead_action_id: "100", converted_lead_action_id: "101", qualification_rules: { pipeline_status_code: "PROPOSAL_SENT" }, upload_enabled: false, validate_only: true };
   await db.googleAdsIntegrationSetting.upsert({ where: { setting_key: "default" }, create: { setting_key: "default", ...settings }, update: settings });
   const firstCall = fixture("first");
@@ -177,4 +177,85 @@ test("signed calls deduplicate concurrently, preserve original source, and creat
   const synchronous = await db.conversionEvent.findMany({ where: { lead_id: nativeCall.body.lead_id } });
   assert.equal(synchronous.length, 2);
   assert.ok(synchronous.every(event => event.event_source === "PHONE" && event.attribution_touchpoint_id === point.acquisition_touchpoint_id));
+});
+
+test("missed calls, callback retries and office confirmation count the original inquiry once", async () => {
+  const endpoint = base + "/api/v1/integrations/callrail/recovery";
+  assert.equal((await fetch(endpoint)).status, 401);
+  async function report() {
+    const response = await fetch(endpoint, { headers: { cookie } });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+    const { data } = await response.json();
+    assert.doesNotMatch(JSON.stringify(data), /offline-|1202555|gclid|call_key|lead_id/);
+    return data;
+  }
+  async function mark(leadId: string, contact_tag: string | null) {
+    const res = await fetch(base + "/api/v1/leads/" + leadId, { method: "PATCH",
+      headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ contact_tag }) });
+    assert.equal(res.status, 200);
+  }
+  const before = await report();
+  const missed = { ...fixture("missed", "+12025550163"), start_time: new Date(Date.now() - 600000).toISOString(),
+    first_call: true, tracker_id: "534634234", call_type: "missed", duration: 12, answered: false };
+  const callback = { ...fixture("callback", missed.customer_phone_number), direction: "outbound", call_type: "outbound",
+    start_time: new Date(Date.now() - 180000).toISOString(), answered: true, voicemail: false, gclid: "ignore-outbound" };
+  const first = await send(missed);
+  assert.equal(first.body.created, true);
+  const id = first.body.lead_id;
+  ids.push(id);
+  const original = await db.lead.findUniqueOrThrow({ where: { lead_id: id }, include: { consent_snapshots: true, acquisition_touchpoints: true } });
+  assert.equal((await send(callback, "invalid")).status, 401);
+  assert.equal((await send({ ...callback, company_id: "other" })).status, 403);
+  assert.equal((await send({ ...callback, customer_phone_number: "withheld" })).body.ignored, true);
+  assert.equal((await send({ ...callback, start_time: missed.start_time })).body.ignored, true);
+  assert.equal((await send({ ...callback, id: tag + "-voicemail", voicemail: true })).body.lead_id, id);
+  assert.equal((await send({ ...callback, id: tag + "-failed", answered: false })).body.lead_id, id);
+  const concurrent = await Promise.all([send(callback), send(callback)]);
+  assert.equal(concurrent.filter(r => r.body.duplicate === true).length, 1);
+  assert.ok(concurrent.every(r => r.body.created === false));
+  const callbacks = await db.activityLog.findMany({ where: { entity_id: id, action_key: "integration.callrail.callback" } });
+  assert.equal(callbacks.length, 3);
+  assert.doesNotMatch(JSON.stringify(callbacks), /ignore-outbound|1202555|customer_name|gclid|tracking_phone_number/);
+  assert.deepEqual(await db.lead.findUniqueOrThrow({ where: { lead_id: id }, include: { consent_snapshots: true, acquisition_touchpoints: true } }), original);
+  const attempts = await report();
+  assert.equal(attempts.confirmed_contacts, before.confirmed_contacts);
+  assert.equal(attempts.callback_attempts, before.callback_attempts + 3);
+  assert.equal(attempts.missed_inquiries, before.missed_inquiries + 1);
+  await mark(id, "REACHED");
+  await mark(id, "REACHED");
+  await send({ ...callback, id: tag + "-repeat" });
+  const result = await report();
+  assert.equal(result.confirmed_contacts, before.confirmed_contacts + 1);
+  assert.equal(result.paid_website_candidates, before.paid_website_candidates + 1);
+  assert.equal(await db.conversionEvent.count({ where: { lead_id: id } }), 0);
+  assert.equal(await db.conversionUploadOutbox.count({ where: { conversion_event: { lead_id: id } } }), 0);
+  await mark(id, null);
+  assert.equal((await report()).confirmed_contacts, before.confirmed_contacts);
+  await mark(id, "REACHED");
+  assert.equal((await report()).confirmed_contacts, before.confirmed_contacts + 1);
+
+  const lost = await db.pipelineStatus.findUniqueOrThrow({ where: { status_code: "CLOSED_LOST" } });
+  await db.lead.update({ where: { lead_id: id }, data: { pipeline_status_id: lost.pipeline_status_id } });
+  assert.equal((await report()).confirmed_contacts, before.confirmed_contacts + 1, "later loss keeps the genuine conversation");
+  const otherPhone = "+12025550164";
+  const early = { ...callback, id: tag + "-early", customer_phone_number: otherPhone };
+  assert.equal((await send(early)).body.pending, true);
+  assert.equal((await send(early)).body.duplicate, true);
+  assert.equal(await db.lead.count({ where: { phone: otherPhone } }), 0);
+  const delayed = await send({ ...missed, id: tag + "-delayed", tracker_id: "direct", customer_phone_number: otherPhone });
+  ids.push(delayed.body.lead_id);
+  assert.equal((await send(early)).body.duplicate, true);
+  assert.equal(await db.activityLog.count({ where: { action_key: "integration.callrail.callback", entity_id: delayed.body.lead_id } }), 1);
+  await mark(delayed.body.lead_id, "REACHED");
+  assert.equal((await report()).paid_website_candidates, before.paid_website_candidates + 1, "dedicated line is not a website conversion");
+
+  const ordinary = await send({ ...missed, id: tag + "-ordinary", customer_phone_number: "+12025550165" });
+  ids.push(ordinary.body.lead_id);
+  await mark(ordinary.body.lead_id, "REACHED");
+  assert.equal((await report()).paid_website_candidates, before.paid_website_candidates + 2, "ordinary phone confirmed by staff");
+  const form = await db.lead.create({ data: { name: "Offline form duplicate", source: "website", phone: "(202) 555-0165", pipeline_status_id: original.pipeline_status_id } });
+  ids.push(form.lead_id);
+  assert.equal((await send({ ...callback, id: tag + "-shared-callback", customer_phone_number: "+12025550165" })).body.ignored, true);
+  assert.equal((await report()).paid_website_candidates, before.paid_website_candidates + 1);
 });
