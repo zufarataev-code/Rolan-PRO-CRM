@@ -260,6 +260,11 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand :is(.text-muted-foregro
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff;
 }
+.rp-crm [data-slot="sheet-content"] button[data-variant="outline"] {
+  color: #071f1b !important;
+  -webkit-text-fill-color: #071f1b;
+  background: #f4fbf7 !important;
+}
 html[data-rp-crm-theme="emerald"] .rp-crm [data-slot="sheet-content"] {
   background: linear-gradient(180deg, #014248 0%, #002e32 42%, #012428 100%) !important;
   color: #f4fff9 !important;
