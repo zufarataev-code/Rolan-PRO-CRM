@@ -1796,8 +1796,12 @@
   .project-cashier-lead { display:inline-flex; align-items:baseline; flex-wrap:wrap; gap:.15rem .5rem; min-width:0; max-width:100%; min-height:34px; padding:.35rem .75rem; border:1px solid #9ed4e6; border-left:4px solid #167ca6; border-radius:6px; background:#f2fafd; color:#10213b; text-align:left; font-size:.82rem; }
   .project-cashier-lead-kicker { color:#167ca6; font-size:.66rem; font-weight:900; letter-spacing:.05em; text-transform:uppercase; }
   .project-cashier-lead > span:last-child { color:#167ca6; font-weight:800; }
-  .project-command-contacts { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-  .project-command-contact { display:inline-flex; align-items:center; gap:4px; min-height:30px; padding:4px 10px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; color:#0f172a; font-size:12.5px; font-weight:700; text-decoration:none; cursor:pointer; }
+  .project-entry-bar { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; width:100%; max-width:100%; margin:0 0 8px; }
+  .project-entry-bar .btn-primary, .project-entry-bar .btn-ghost { width:100%; justify-content:center; white-space:normal; }
+  .order-clean-heading { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:750; }
+  .project-command-contacts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:8px; width:100%; max-width:100%; }
+  .project-command-contact { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:52px; min-width:0; padding:4px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; color:#0f172a; font-size:11px; font-weight:700; text-decoration:none; cursor:pointer; line-height:1.1; }
+  .project-command-contact > span:first-child { font-size:18px; line-height:1; }
   .project-command-contact.wa { border-color:#bbf7d0; background:#f0fdf4; color:#15803d; }
   .project-command-contact.edit { color:#475569; font-weight:600; }
   .project-command-contact.muted { color:#94a3b8; font-weight:600; border-style:dashed; cursor:default; }
@@ -7749,17 +7753,47 @@
     .app-shell.role-installer .topbar-actions > *:not(.topbar-user-pill):not([aria-label^="Уведомления"]) { display: none !important; }
     .app-shell.role-measurer .topbar-user-pill,
     .app-shell.role-installer .topbar-user-pill {
-      display: block !important;
-      max-width: 8.5rem;
+      display: flex !important;
+      align-items: center;
+      gap: 6px;
+      max-width: 11rem;
+      overflow: visible;
       padding: 0 !important;
       border: 0 !important;
       background: transparent !important;
       color: #EAF7F1 !important;
-      font-size: .72rem;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
+    .app-shell.role-measurer .topbar-avatar,
+    .app-shell.role-installer .topbar-avatar {
+      display: grid;
+      width: 32px;
+      height: 32px;
+      place-items: center;
+      overflow: hidden;
+      flex: none;
+      border-radius: 50%;
+      background: #087a58;
+      color: #fff;
+      font-size: .75rem;
+      font-weight: 700;
+    }
+    .app-shell.role-measurer .topbar-avatar img,
+    .app-shell.role-installer .topbar-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .app-shell.role-measurer .topbar-user-lines,
+    .app-shell.role-installer .topbar-user-lines { display: flex; min-width: 0; flex-direction: column; line-height: 1.15; }
+    .app-shell.role-measurer .topbar-user-lines b,
+    .app-shell.role-installer .topbar-user-lines b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; color: #EAF7F1 !important; -webkit-text-fill-color: #EAF7F1; }
+    .app-shell.role-measurer .topbar-user-lines small,
+    .app-shell.role-installer .topbar-user-lines small { color: #8FD0B4 !important; -webkit-text-fill-color: #8FD0B4; font-size: .62rem; }
+    .app-shell.role-measurer .topbar-avatar,
+    .app-shell.role-installer .topbar-avatar { border-radius: 50% !important; background: #087a58 !important; }
+    .field-metric-strip, .field-metric-strip > div {
+      background: linear-gradient(165deg, rgb(214 236 226 / .97), rgb(120 176 156 / .78)) !important;
+      color: #071f1b !important;
+    }
+    .app-shell.role-measurer .app-content,
+    .app-shell.role-installer .app-content { padding-bottom: calc(180px + env(safe-area-inset-bottom)) !important; }
+    .app-shell.role-measurer, .app-shell.role-installer, .app-shell.role-measurer .app-main, .app-shell.role-installer .app-main { overflow-x: hidden; max-width: 100%; }
     .app-shell.role-measurer .app-content,
     .app-shell.role-installer .app-content,
     .app-shell.role-measurer .app-main,
@@ -21765,7 +21799,7 @@ function renderAppShell() {
           ${role === 'owner' ? `<button class="btn-ghost text-sm" onclick="openRoleTesting()">Проверка ролей</button>` : ''}
           ${canSearch ? `<button class="btn-primary text-sm" onclick="openOrderModal()" title="Создать новый проект">+ Проект</button>` : ''}
           ${pwaInstallButtonHtml()}
-          <div class="topbar-user-pill" title="${academyEsc(u.name)}">${academyEsc(u.name)} · ${T(u.role)}</div>
+          <div class="topbar-user-pill" title="${academyEsc(u.name)}"><span class="topbar-avatar">${u.photo ? `<img class="crm-topbar-portrait" src="${academyEsc(u.photo)}" alt="">` : academyEsc((u.name || '?').trim()[0] || '?')}</span><span class="topbar-user-lines"><b>${academyEsc(u.name)}</b><small>${T(u.role)}</small></span></div>
           <button class="btn-ghost text-sm" onclick="logout()">Сменить</button>
           <button class="topbar-icon-btn relative ${unreadInboundClientMessages().length ? 'bg-rose-50 text-rose-700 border border-rose-200' : ''}" onclick="openInboundMessagesInbox()" title="Открыть входящие SMS и WhatsApp" aria-label="Входящие сообщения${unreadInboundClientMessages().length ? ': ' + unreadInboundClientMessages().length + ' новых' : ''}"><img class="topbar-3d-icon" src="/brand/menu/messages.webp" alt="" aria-hidden="true" width="24" height="24">${unreadInboundClientMessages().length ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-black">${unreadInboundClientMessages().length}</span>` : ''}</button>
           <button class="topbar-icon-btn relative" onclick="state.view='notifications'; markAllRead();" title="Уведомления" aria-label="Уведомления${unreadCount() > 0 ? ': ' + unreadCount() + ' новых' : ''}">
@@ -31920,10 +31954,10 @@ function projectCommandContactsHtml(o, c) {
   const email = String(c.email || '').trim();
   const tel = phone.replace(/[^+\d]/g, '');
   const items = [
-    phone ? `<a class="project-command-contact" href="tel:${academyEsc(tel)}">📞 ${academyEsc(phone)}</a>` : '<span class="project-command-contact muted">📞 телефон не указан</span>',
-    phone ? `<button type="button" class="project-command-contact wa" onclick="openClientConversation('${o.id}','whatsapp')">💬 WhatsApp</button>` : '',
-    email ? `<a class="project-command-contact" href="mailto:${academyEsc(email)}">✉️ ${academyEsc(email)}</a>` : '<span class="project-command-contact muted">✉️ почта не указана</span>',
-    `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')" data-project-client-card>👤 Карточка клиента</button>`,
+    phone ? `<a class="project-command-contact" href="tel:${academyEsc(tel)}" aria-label="Позвонить"><span aria-hidden="true">📞</span><span>Звонок</span></a>` : '<span class="project-command-contact muted" aria-label="Телефон не указан"><span aria-hidden="true">📞</span><span>Звонок</span></span>',
+    phone ? `<button type="button" class="project-command-contact wa" onclick="openClientConversation('${o.id}','whatsapp')" aria-label="WhatsApp"><span aria-hidden="true">💬</span><span>WhatsApp</span></button>` : '',
+    email ? `<a class="project-command-contact" href="mailto:${academyEsc(email)}" aria-label="Написать письмо"><span aria-hidden="true">✉️</span><span>Почта</span></a>` : '<span class="project-command-contact muted" aria-label="Почта не указана"><span aria-hidden="true">✉️</span><span>Почта</span></span>',
+    `<button type="button" class="project-command-contact edit" onclick="openClientContactProfile('${jsQuote(c.id || '')}','${o.id}')" data-project-client-card aria-label="Карточка клиента"><span aria-hidden="true">👤</span><span>Карточка</span></button>`,
   ].filter(Boolean);
   return `<div class="project-command-contacts" data-project-contacts>${items.join('')}</div>`;
 }
@@ -33456,9 +33490,11 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
 
   return `
     <div class="order-clean-topbar">
-      <button class="btn-ghost" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
+      <button class="btn-ghost order-clean-back" onclick="state.view='${isInstaller ? 'installations' : u?.role === 'measurer' ? 'measurements' : 'orders'}'; location.hash=''; render();">← ${isInstaller ? 'Работы' : u?.role === 'measurer' ? 'Замеры' : T('orders')}</button>
+      <div class="order-clean-heading">${academyEsc(c?.name || o.number || 'Проект')}</div>
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
     </div>
+    ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
@@ -33565,7 +33601,7 @@ function renderOrderDetails(id) {
   // «Кабинет проекта» — пробный вид владельца (private/legacy/project-cabinet.js).
   if (typeof projectCabinetEnabled === 'function' && projectCabinetEnabled(u) && state.projectCabinetBypass !== o.id) return editBanner + projectCabinetHtml(o, c, u, { canManage, canMeasure, canSeeMoney });
   if (!state.orderClassicMode || u.role !== 'owner') {
-    return editBanner + (typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : '') + renderOrderCleanDetails(o, c, u, { canManage, canMeasure, canSeeMoney, visibleTimeline });
+    return editBanner + renderOrderCleanDetails(o, c, u, { canManage, canMeasure, canSeeMoney, visibleTimeline });
   }
 
   return `

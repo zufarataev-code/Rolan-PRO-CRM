@@ -640,13 +640,25 @@ html[data-rp-crm-theme="emerald"] .rp-crm [data-slot="sheet-content"] {
   .rp-crm .rp-user-photo { width: 36px; height: 36px; }
   .rp-crm [data-crm-ai-launcher] { display: none !important; }
   .rp-crm .rp-main-brand {
-    max-height: calc(100dvh - var(--crm-header-offset, 52px) - var(--crm-dock-height, 4.5rem) - 4.75rem);
+    max-height: none;
     overflow-x: hidden;
-    overflow-y: auto;
-    padding-bottom: 1rem;
+    overflow-y: visible;
+    padding-bottom: calc(var(--crm-dock-height, 4.5rem) + 5.25rem);
   }
+  .rp-crm::after {
+    content: "";
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--crm-dock-height, 4.5rem);
+    z-index: 19;
+    height: 56px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, rgb(0 10 12 / .72));
+  }
+  .rp-crm:has(.rp-intake)::after { display: none; }
   .rp-crm .rp-crm-working-section.is-shown {
-    bottom: calc(var(--crm-dock-height, 4.5rem) + 4.75rem) !important;
+    bottom: var(--crm-dock-height, 4.5rem) !important;
   }
   .rp-crm .crm-owner-pulse .crm-overview-heading h2 {
     color: #EAF7F1 !important;

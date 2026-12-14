@@ -172,19 +172,31 @@ html[data-rp-embed="1"] .app-main {
   html[data-rp-embed="1"] .btn-primary { color: #f7fffb !important; }
   html[data-rp-embed="1"] .ai-agent-launcher { display: none !important; }
   html[data-rp-embed="1"] .project-command-contacts {
-    display: flex !important;
-    gap: 8px;
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
   }
   html[data-rp-embed="1"] .project-command-contact {
-    width: 44px;
-    max-width: 44px;
-    min-height: 44px;
-    justify-content: flex-start;
-    overflow: hidden;
-    white-space: nowrap;
-    padding-inline: 10px;
-    font-size: 18px;
+    width: auto;
+    max-width: none;
+    min-height: 52px;
+    overflow: visible;
+    white-space: normal;
+    font-size: 11px;
   }
+  html[data-rp-embed="1"] .order-clean-topbar {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  html[data-rp-embed="1"] .order-clean-topbar > .btn-ghost { width: auto !important; flex: 0 0 auto; }
+  html[data-rp-embed="1"] .order-clean-heading { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html[data-rp-embed="1"] .project-entry-bar { display: grid !important; width: 100%; max-width: 100%; }
+  html[data-rp-embed="1"] .project-entry-bar .btn-primary { width: 100%; }
   html[data-rp-embed="1"] .order-clean-topbar {
     display: flex;
     flex-wrap: nowrap;
