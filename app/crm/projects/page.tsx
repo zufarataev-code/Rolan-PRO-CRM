@@ -8,6 +8,7 @@ import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { moneyShort } from "@/features/crm-shell/format";
+import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { ProjectCard } from "@/features/crm-shell/project-card";
 import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
@@ -357,11 +358,8 @@ export default function CrmProjectsPage() {
             <ListIcon className="size-4" /> Список
           </button>
         </div>
-        {/* Owner, 2026-12-06: «жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать». The
-            button opens the new-project window itself. */}
-        <Button asChild className="rp-create">
-          <Link href="/crm/section/newProject">Новый проект</Link>
-        </Button>
+        {/* The short form opens at once. The old window lived in the heavy working CRM and hung the phone. */}
+        <QuickProjectButton className="rp-create">Новый проект</QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}

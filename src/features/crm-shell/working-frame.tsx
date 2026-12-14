@@ -98,6 +98,7 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
     sharedFrame = node;
   }, []);
   const [first, setFirst] = useState<string | null>(src);
+  const [ready, setReady] = useState(false);
   const wanted = useRef<string | null>(null);
   if (src && !first) setFirst(src);
   if (src) wanted.current = src;
@@ -142,10 +143,23 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
     if (src && visible) show();
   }, [src, visible, show]);
 
+  const onLoad = useCallback(() => {
+    setReady(true);
+    show();
+  }, [show]);
+
   if (!first) return null;
+  // Parked, the frame must not be position:fixed. On iPhone that layer stays
+  // painted over the page (a thin edge plus the green «Сохранено» toast) even
+  // when a class asks for display:none.
   return (
-    <div className={cn("rp-crm-working-section fixed z-10", !visible && "hidden")}>
-      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={show} className="bg-transparent" />
+    <div
+      className={cn("rp-crm-working-section", visible ? "is-shown fixed z-10" : "is-parked")}
+      hidden={visible ? undefined : true}
+      aria-hidden={visible ? undefined : true}
+    >
+      {visible && !ready ? <div className="rp-crm-working-skeleton" role="status">Открываю раздел…</div> : null}
+      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={onLoad} className="bg-transparent" />
     </div>
   );
 }

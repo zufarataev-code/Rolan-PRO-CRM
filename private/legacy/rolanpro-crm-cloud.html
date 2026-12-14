@@ -47890,7 +47890,8 @@ function cloudStatus(text, tone = 'blue') {
   if (!node) {
     node = document.createElement('div');
     node.id = 'rolanpro-cloud-status';
-    node.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:99999;pointer-events:none;padding:8px 12px;border-radius:6px;font:700 12px/1.2 Inter,system-ui;color:white;box-shadow:0 8px 24px rgba(15,23,42,.25)';
+    const embedded = document.documentElement.getAttribute('data-rp-embed') === '1';
+    node.style.cssText = (embedded ? 'position:absolute;right:14px;bottom:14px;z-index:5;' : 'position:fixed;right:14px;bottom:14px;z-index:99999;') + 'pointer-events:none;padding:8px 12px;border-radius:6px;font:700 12px/1.2 Inter,system-ui;color:white;box-shadow:0 8px 24px rgba(15,23,42,.25)';
     document.body.appendChild(node);
   }
   node.textContent = text;

@@ -41,6 +41,8 @@
 }
 
 .rp-crm {
+  display: flex;
+  flex-direction: column;
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
@@ -115,6 +117,7 @@
 }
 
 .rp-crm-topbar {
+  flex-shrink: 0;
   min-height: var(--crm-header-height);
   margin-inline-start: var(--crm-sidebar-width);
   padding-block-start: env(safe-area-inset-top);
@@ -128,9 +131,11 @@
 
 .rp-main-brand {
   margin-inline-start: var(--crm-sidebar-width);
-  height: calc(100dvh - var(--crm-header-offset, var(--crm-header-height)));
+  flex: 1 1 auto;
+  height: auto;
   min-height: 0;
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .rp-crm-content {
@@ -139,9 +144,36 @@
   padding: clamp(1rem, 2.1vw, 2rem) var(--crm-gutter) calc(var(--crm-dock-height) + 2rem);
 }
 
-.rp-crm-working-section {
+.rp-crm-working-section.is-shown {
   /* --crm-header-offset is the measured bar (it wraps on a phone). The fallback is the one-row height. */
   inset: var(--crm-header-offset, var(--crm-header-height)) 0 var(--crm-dock-height) var(--crm-sidebar-width);
+}
+
+/* Not the current screen: out of the layout, not a fixed layer over the projects list. */
+.rp-crm-working-section.is-parked,
+.rp-crm-working-section[hidden] {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  position: absolute !important;
+  inset: auto !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  contain: strict !important;
+}
+
+.rp-crm-working-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgb(214 236 226 / .98);
+  color: #071f1b;
+  font-weight: 700;
 }
 
 .rp-crm .rp-crm-dock [aria-current="page"] {
