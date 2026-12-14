@@ -209,6 +209,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: iPhone projects, home, and create (WebKit)
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: |
+          node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps webkit
+          node --import tsx e2e/crm-iphone.browser.ts
+
+      - name: iPhone WebKit screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-iphone-screenshots
+          path: test-results/crm-iphone/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Application log on failure
         if: failure()
         run: tail -200 next.log || true

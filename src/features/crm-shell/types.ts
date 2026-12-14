@@ -49,6 +49,8 @@ export type CrmOverview = {
   owed?: { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean }[];
   owedTotal?: number;
   owedCount?: number;
+  /** Owner only. Null for a manager. Numbers are omitted when the working CRM cannot count them. */
+  ownerDesk?: { stockValue: number | null; team: number | null; marginPct: number | null } | null;
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
 };

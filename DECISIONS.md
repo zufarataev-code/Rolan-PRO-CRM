@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-14 — A new project from /crm is the short form
+
+- Owner, 2026-12-14, from the live iPhone: «Создать проект» hung and then opened the old intake window, and /crm/projects showed only the ocean photo. The short form (name, phone, address, source, service) opens in the shell and saves one project into the same workspace the working CRM uses. It does not open /legacy-crm and does not notify the client. The working CRM frame stays parked off the screen until a section or a project card needs it.
+
 ## 2026-12-14 — Release 1 shell is the ocean interior on the existing /crm frame
 
 - Owner approved the December 13 redesign for implementation on the CRM that is already running. Release 1 changes the shared frame and the main screen only. Sections keep their actions and data; they pick up the frame (sidebar, top bar, background, type).

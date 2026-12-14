@@ -70,6 +70,44 @@ ${AI} .ai-agent-panel { width: 100% !important; inset: 0 !important; }
 ${AI} .ai-agent-header, ${AI} .ai-agent-launcher { display: none !important; }
 `;
 
+/** The shared emerald look for every section shown inside the shell. Visual only. */
+export const EMBED_LOOK_CSS = `
+@font-face { font-family: Unbounded; src: url("/fonts/brand/Unbounded-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Wix Madefor Display"; src: url("/fonts/brand/WixMadeforDisplay-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+html[data-rp-embed="1"] { color-scheme: light; }
+html[data-rp-embed="1"] body {
+  font-family: "Wix Madefor Display", Inter, system-ui, sans-serif !important;
+  color: #0c2e28 !important;
+  background: linear-gradient(180deg, rgb(0 22 26 / .58), rgb(0 10 14 / .7)) !important;
+}
+html[data-rp-embed="1"] h1,
+html[data-rp-embed="1"] h2,
+html[data-rp-embed="1"] h3 {
+  font-family: Unbounded, "Wix Madefor Display", sans-serif !important;
+  color: #071f1b !important;
+}
+html[data-rp-embed="1"] .bg-white,
+html[data-rp-embed="1"] .card,
+html[data-rp-embed="1"] .erp-intake-card {
+  background-color: rgb(214 236 226 / .97) !important;
+  color: #071f1b !important;
+  border-radius: 8px !important;
+}
+html[data-rp-embed="1"] .btn-primary {
+  background-color: #087a58 !important;
+  color: #f7fffb !important;
+  border-radius: 8px !important;
+  min-height: 44px;
+}
+html[data-rp-embed="1"] input,
+html[data-rp-embed="1"] select,
+html[data-rp-embed="1"] textarea {
+  font-size: 16px !important;
+  color: #10241f !important;
+  background-color: #fff !important;
+}
+`;
+
 export const EMBED_FRAME_SCRIPT = `
     <script>
       (() => {
@@ -157,7 +195,7 @@ export const EMBED_FRAME_SCRIPT = `
       })();
     </script>`;
 
-export const EMBED_FRAME_HTML = `<style id="rolanpro-embed-frame">${EMBED_FRAME_CSS}</style>${EMBED_FRAME_SCRIPT}`;
+export const EMBED_FRAME_HTML = `<style id="rolanpro-embed-frame">${EMBED_FRAME_CSS}</style><style id="rolanpro-embed-look">${EMBED_LOOK_CSS}</style>${EMBED_FRAME_SCRIPT}`;
 
 /**
  * Nothing of the working CRM is painted until its whole page — the new look included — has been read.
@@ -175,7 +213,7 @@ export const EMBED_FRAME_HTML = `<style id="rolanpro-embed-frame">${EMBED_FRAME_
  * colour of the new look, in both cases; inside /crm the embed mode and its rules are also set from the start,
  * so the old menu is never there. A 10 s safety shows the page whatever happens.
  */
-export const EMBED_FRAME_HEAD_HTML = `<style id="rolanpro-embed-frame-early">${EMBED_FRAME_CSS}
+export const EMBED_FRAME_HEAD_HTML = `<style id="rolanpro-embed-look-early">${EMBED_LOOK_CSS}</style><style id="rolanpro-embed-frame-early">${EMBED_FRAME_CSS}
 html[data-rp-boot="1"] body { visibility: hidden !important; }
 html[data-rp-boot="1"]:not([data-rp-embed]) { background: #EDF3EF; }
 html[data-rp-boot="1"][data-rp-crm-theme="emerald"]:not([data-rp-embed]) { background: #0c362f; }

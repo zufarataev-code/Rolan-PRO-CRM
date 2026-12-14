@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { addDays } from "@/features/crm-shell/calendar";
 import { dateTime, money, plural } from "@/features/crm-shell/format";
 import type { CrmOverview } from "@/features/crm-shell/types";
+import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
@@ -75,6 +76,40 @@ function stageTone(card: Attention): "danger" | "warn" | "ok" | "muted" {
 
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "?";
+}
+
+const OWNER_LINKS: Array<{ href: string; label: string; note: string; value: (data: CrmOverview) => string }> = [
+  { href: "/crm/projects", label: "Выручка в работе", note: "вся компания", value: (data) => money(data.activeRevenue) },
+  { href: "/crm/section/accounting", label: "Деньги", note: "оплачено в работе", value: (data) => money(data.activePaid) },
+  { href: "/crm/section/paymentsdue", label: "Ждём оплату", note: "после монтажа", value: (data) => money(data.awaiting) },
+  { href: "/crm/section/ratesCosts", label: "Маржа", note: "если экономика её считает", value: (data) => (data.ownerDesk?.marginPct == null ? "—" : `${data.ownerDesk.marginPct}%`) },
+  { href: "/crm/inventory", label: "Склад", note: "стоимость остатков", value: (data) => (data.ownerDesk?.stockValue == null ? "—" : money(data.ownerDesk.stockValue)) },
+  { href: "/crm/section/payroll", label: "Зарплата", note: "начисления команды", value: () => "Открыть" },
+  { href: "/crm/section/team", label: "Команда", note: "сотрудники", value: (data) => (data.ownerDesk?.team == null ? "—" : String(data.ownerDesk.team)) },
+  { href: "/crm/control-center", label: "Центр управления", note: "сервисы и агенты", value: () => "Открыть" },
+  { href: "/crm/bank", label: "Счета и карты", note: "BMO, Chase", value: () => "Открыть" },
+  { href: "/crm/section/settings", label: "Настройки", note: "интеграции", value: () => "Открыть" },
+];
+
+/** The owner's home is the company desk. The manager's home below it is unchanged, and nothing of it is removed. */
+function OwnerPulse({ data }: { data: CrmOverview }) {
+  return (
+    <section className="crm-owner-pulse" aria-label="Пульт владельца">
+      <div className="crm-overview-heading">
+        <h2>Пульт владельца</h2>
+        <span className="crm-overview-meta">Деньги, маржа, склад, зарплата и команда — по всей компании</span>
+      </div>
+      <div className="crm-owner-tiles">
+        {OWNER_LINKS.map((item) => (
+          <Link key={item.href} href={item.href} className="crm-owner-tile">
+            <span>{item.label}</span>
+            <b>{item.value(data)}</b>
+            <small>{item.note}</small>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function NeonRing({ pct, color }: { pct: number; color: string }) {
@@ -290,17 +325,16 @@ export default function CrmOverviewPage() {
   return (
     <div className="crm-overview">
       <PageHeader title="Главная" loading={loading} onReload={() => void reload()}>
-        <Button asChild className="rp-create">
-          <Link href="/crm/section/newProject">
-            <span className="rp-create-long">+ Создать проект</span>
-            <span className="rp-create-short">+ Проект</span>
-          </Link>
-        </Button>
+        <QuickProjectButton className="rp-create">
+          <span className="rp-create-long">+ Создать проект</span>
+          <span className="rp-create-short">+ Проект</span>
+        </QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <div className="crm-overview-body">
+          {data.user.role === "owner" ? <OwnerPulse data={data} /> : null}
           <section className="crm-overview-metrics" aria-label="Показатели активных проектов">
             <Metric pct={data.paidPct} title={money(data.activePaid)} sub={`оплачено из ${money(data.activeRevenue)} в работе`} color="#1f9a6a" />
             <Metric pct={data.reachedPct} title={`${data.reachedCount} из ${data.activeCount}`} sub="проектов дошли до монтажа" color="#2f7de1" />
