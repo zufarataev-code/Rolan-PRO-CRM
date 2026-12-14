@@ -21047,6 +21047,7 @@ function parseHash() {
   else if (/^#\/projects\/?$/.test(h)) { state.view = 'canonicalProjects'; state.canonicalProjectId = null; }
   if (/^#\/service-pricing\/?$/.test(h)) { state.view = 'servicePricing'; }
   if (/^#\/installer-operations\/?$/.test(h)) { state.view = 'installerOps'; }
+  if (/^#\/installations\/?$/.test(h)) { state.view = 'installations'; state.openOrderId = null; }
   // The new interface (/crm) has one menu for every section; a section it has
   // not redrawn yet opens here by its address: #/section/<key>.
   // The agent panel of the new interface (/crm): the same agent, open, alone on the page.

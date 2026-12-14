@@ -20,8 +20,8 @@ test("old survey routes lead into the single CRM namespace", () => {
 test("old installer routes lead into the single CRM namespace", () => {
   assert.equal(canonicalRolePath("/installer"), "/legacy-crm");
   assert.equal(canonicalRolePath("/installer/today"), "/legacy-crm");
-  assert.equal(canonicalRolePath("/installer/jobs"), "/legacy-crm#/installer-operations");
-  assert.equal(canonicalRolePath("/installer/jobs/job_123"), "/legacy-crm#/installer-operations");
+  assert.equal(canonicalRolePath("/installer/jobs"), "/legacy-crm#/installations");
+  assert.equal(canonicalRolePath("/installer/jobs/job_123"), "/legacy-crm#/installations");
 });
 
 test("canonical workspace stays canonical and unrelated routes are untouched", () => {
