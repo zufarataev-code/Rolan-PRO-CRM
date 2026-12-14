@@ -41,7 +41,8 @@ export async function recordCallback(tx: Prisma.TransactionClient, input: Callra
   if (previous) return { duplicate: true, created: false };
   const lead = matches[0];
   if (!lead) {
-    if (Date.parse(call.started_at) < Date.now() - GRACE_MS) return ignore("stale");
+    const endedAt = Date.parse(call.started_at) + call.duration * 1000;
+    if (endedAt < Date.now() - GRACE_MS) return ignore("stale");
     await tx.activityLog.create({ data: {
       action_key: PENDING, entity_type: "callrail_pending", message: "Awaiting inbound receipt",
       metadata: { ...call, match: callbackMatchKey(call.company_id, phone, key) },

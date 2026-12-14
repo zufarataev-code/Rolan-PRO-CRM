@@ -224,8 +224,11 @@ test("missed calls, callback retries and office confirmation count the original 
   assert.equal(attempts.missed_inquiries, before.missed_inquiries + 1);
   await mark(id, "REACHED");
   await mark(id, "REACHED");
-  await send({ ...callback, id: tag + "-repeat" });
+  const repeat = await send({ ...callback, id: tag + "-callback-repeat" });
+  assert.equal(repeat.body.lead_id, id);
+  assert.equal(repeat.body.duplicate, false);
   const result = await report();
+  assert.equal(result.callback_attempts, before.callback_attempts + 4);
   assert.equal(result.confirmed_contacts, before.confirmed_contacts + 1);
   assert.equal(result.paid_website_candidates, before.paid_website_candidates + 1);
   assert.equal(await db.conversionEvent.count({ where: { lead_id: id } }), 0);
@@ -239,11 +242,14 @@ test("missed calls, callback retries and office confirmation count the original 
   await db.lead.update({ where: { lead_id: id }, data: { pipeline_status_id: lost.pipeline_status_id } });
   assert.equal((await report()).confirmed_contacts, before.confirmed_contacts + 1, "later loss keeps the genuine conversation");
   const otherPhone = "+12025550164";
-  const early = { ...callback, id: tag + "-early", customer_phone_number: otherPhone };
+  // A long call has just finished. Its post-call arrives before the delayed inbound.
+  const early = { ...callback, id: tag + "-early", customer_phone_number: otherPhone,
+    start_time: new Date(Date.now() - 36 * 60_000).toISOString(), duration: 35 * 60 };
   assert.equal((await send(early)).body.pending, true);
   assert.equal((await send(early)).body.duplicate, true);
   assert.equal(await db.lead.count({ where: { phone: otherPhone } }), 0);
-  const delayed = await send({ ...missed, id: tag + "-delayed", tracker_id: "direct", customer_phone_number: otherPhone });
+  const delayed = await send({ ...missed, id: tag + "-delayed", tracker_id: "direct", customer_phone_number: otherPhone,
+    start_time: new Date(Date.now() - 40 * 60_000).toISOString() });
   ids.push(delayed.body.lead_id);
   assert.equal((await send(early)).body.duplicate, true);
   assert.equal(await db.activityLog.count({ where: { action_key: "integration.callrail.callback", entity_id: delayed.body.lead_id } }), 1);
@@ -255,8 +261,16 @@ test("missed calls, callback retries and office confirmation count the original 
   ids.push(expired.body.lead_id);
   await mark(expired.body.lead_id, "REACHED");
   assert.equal((await report()).expired_unconfirmed, before.expired_unconfirmed + 1);
+  const firstTag = await db.activityLog.findFirstOrThrow({ where: { entity_id: expired.body.lead_id,
+    metadata: { path: ["contact_tag"], equals: "REACHED" } } });
+  await db.activityLog.update({ where: { activity_id: firstTag.activity_id },
+    data: { created_at: new Date(Date.now() - 29 * 86400_000) } });
+  assert.equal((await report()).expired_unconfirmed, before.expired_unconfirmed);
+  await mark(expired.body.lead_id, null);
+  await mark(expired.body.lead_id, "REACHED");
+  assert.equal((await report()).expired_unconfirmed, before.expired_unconfirmed + 1, "corrected tag cannot reuse an earlier confirmation");
   assert.equal((await send({ ...callback, id: tag + "-stale", customer_phone_number: "+12025550167",
-    start_time: new Date(Date.now() - 31 * 60_000).toISOString() })).body.ignored, true);
+    start_time: new Date(Date.now() - 35 * 60_000).toISOString() })).body.ignored, true);
   const orphan = { ...callback, id: tag + "-orphan", customer_phone_number: "+12025550167" };
   assert.equal((await send(orphan)).body.pending, true);
   const waiting = { action_key: "integration.callrail.awaiting_inbound", entity_type: "callrail_pending",

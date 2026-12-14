@@ -31,6 +31,7 @@ export async function callrailRecoveryReport(now = new Date()) {
   const activities = await prisma.activityLog.findMany({
     where: { entity_type: "lead", entity_id: { in: leads.map(l => l.lead_id) },
       action_key: { in: [CALLRAIL_ACTION, CALLBACK_ACTION, "lead.stage_changed", "lead.contact_tag_changed"] } },
+    orderBy: { created_at: "desc" },
     select: { entity_id: true, action_key: true, created_at: true, actor_user_id: true, metadata: true },
   });
   const history = new Map<string, typeof activities>();
@@ -54,10 +55,11 @@ export async function callrailRecoveryReport(now = new Date()) {
       (row.metadata as { original_call_key?: string } | null)?.original_call_key === miss.callKey).length;
     // REACHED works even when the salesperson calls from an ordinary phone.
     // A correction or removal in the CRM also corrects this derived report.
-    const confirmed = lead.contact_tag === "REACHED" && rows.some(row =>
+    const latest = rows.find(row =>
       (row.action_key === "lead.contact_tag_changed" || row.action_key === "lead.stage_changed") &&
-      row.actor_user_id && (row.metadata as { contact_tag?: string } | null)?.contact_tag === "REACHED" &&
-      afterMiss(miss, row.created_at.getTime()) && row.created_at <= now);
+      (row.metadata as { contact_tag?: string } | null)?.contact_tag === "REACHED");
+    const confirmed = lead.contact_tag === "REACHED" && latest?.actor_user_id &&
+      afterMiss(miss, latest.created_at.getTime()) && latest.created_at <= now;
     if (!confirmed) {
       if (afterMiss(miss, now.getTime())) totals.awaiting_confirmation++;
       else totals.expired_unconfirmed++;
