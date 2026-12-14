@@ -27,6 +27,8 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
 
   return (
     <CrmShell role={session.roles.includes(ROLE_CODES.OWNER) ? "owner" : "manager"} userName={session.user.full_name}>
+      <link rel="preload" as="image" href="/brand/bg-ocean-1280.webp" media="(max-width: 1023px)" />
+      <link rel="preload" as="image" href="/brand/bg-ocean-2560.webp" media="(min-width: 1024px)" />
       {children}
     </CrmShell>
   );

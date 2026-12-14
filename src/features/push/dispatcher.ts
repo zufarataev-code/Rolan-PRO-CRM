@@ -19,7 +19,7 @@ const KEEP_DAYS = 30;
 /** A subscription that failed this many times in a row is dropped. */
 const MAX_FAILS = 10;
 
-async function activeUsersWithRole(code: "OWNER" | "MANAGER") {
+export async function activeUsersWithRole(code: "OWNER" | "MANAGER") {
   const rows = await prisma.user.findMany({
     where: { is_active: true, user_accesses: { some: { is_active: true, role: { code, is_active: true } } } },
     select: { user_id: true },

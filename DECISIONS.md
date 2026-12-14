@@ -2,6 +2,41 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-14 — Release 1 shell is the ocean interior on the existing /crm frame
+
+- Owner approved the December 13 redesign for implementation on the CRM that is already running. Release 1 changes the shared frame and the main screen only. Sections keep their actions and data; they pick up the frame (sidebar, top bar, background, type).
+- One top bar replaces the per-screen strip «role · ROLANPRO / section / subtitle». Search, unread messages and the bell stay the working CRM's own counts and matches. The holiday mark follows the Los Angeles calendar (nearest holiday) and can be turned off on the device.
+- The main screen does not invent figures. A margin column appears for the owner only when the existing order economics returns one. Directions are the real revenue split. Installs are the real dates. Reviews and Academy stay in the menu and leave the main screen.
+- KP templates, integrations, the implementation-mode banner and phone numbers are unchanged. The release is one PR; rollback is not merging it, or the numbered rollback after a later merge.
+- Owner, 2026-12-14, before deploy: one of each chrome control. A redrawn screen does not also link to the old copy of itself. The new-project form does not keep the old title strip or a second create button. The frame scrolls once (the page, or the embedded section), not the window and the menu together.
+- Owner, 2026-12-14: one interface. Creating or opening a project stays on its /crm address inside the shell. Mail, the bank, and the control center open from the same menu without leaving it. The Plaid return address stays /legacy-crm/bank/oauth because that URL is registered with the bank. KP generation is unchanged; a canonical proposal editor opens in the same frame.
+
+## 2026-12-11 — Every CRM update is a numbered release with one-step rollback
+
+- Owner, 2026-12-10, as a standing rule. A release is a commit merged into `main` and deployed by the deploy workflow; it gets a number `vYYYY.MM.DD-N` (Los Angeles date) and a GitHub Release once the server confirms it serves that commit.
+- The server keeps the last built releases (3 by default). Rollback switches to a kept release through the watcher and the port switch: no rebuild, no migrations, no database change. The commit production went back from is held until a newer commit reaches `main`; the fix goes forward through a new PR.
+- Migrations stay additive (expand, then contract in a later release) so a rollback is safe. A rollback past a migration that drops, renames, retypes, or makes a column required stops unless forced. Restoring the database from the pre-migration backup is the owner's decision, never automatic.
+
+## 2026-12-10 — Website service-text consent belongs to a request and phone
+
+Store a signed receipt for the approved service SMS disclosure on the original website lead. The website grant applies to that request and number. General client communication permissions, marketing, automated calls, and advertising matching have independent purposes. An edit, duplicate or note cannot change the receipt. A new checkbox selection never overrides the sender’s recorded STOP. A separate pair of normalized phone hashes maintains the advertising exclusion through CRM contact deletion or merging.
+
+## 2026-12-10 — The measurement module is the measurer's; everyone else types the client's sizes
+
+- Owner, 2026-12-10. Replaces «one measurement window for every role» (Owner, 2026-10-24) in what people see: the code stays one window, but only the `measurer` role gets the module (steps, on-site fields, visit buttons, confirming exact sizes). A manager and the owner get the short form «Размеры от клиента».
+- Who made the measurement is recorded on the project (`measurementBy`: `survey` | `client`) and payroll follows it: a measurer on «фикс за заказ» earns the measurement only when it was made on site. Projects measured before this decision are counted as before.
+
+## 2026-12-10 — Automatic follow-up texts to a lead and their limits
+
+- Owner's position (2026-12-10): leads from the website form and from Facebook lead forms left their number themselves and the forms carry the consent. In code the first SMS to a website lead follows the signed consent receipt of the request (the entry above); Facebook lead-form and Messenger leads are texted as before.
+- Automatic texts to a lead keep these limits in code: 8:00–20:00 Los Angeles for follow-ups, at most 3 «missed call» texts per lead and not more than one in 20 hours, every follow-up carries «Reply STOP to opt out», and nothing automatic is sent after a STOP reply. A follow-up text goes only to a lead who already got the first SMS or texted us himself.
+- A client's SMS reply that names a time is a consultation: the task goes to the first-contact person from «Ответ новому лиду» at exactly that time, and the client gets the time back.
+
+## 2026-12-10 — The Telegram bot token lives on the server
+
+- The team's bot token is entered once by the owner in CRM settings and stored encrypted in `telegram_settings`; it never reaches a browser. The working CRM sends Telegram messages through `/api/v1/telegram/send`, which writes only to chats linked to employee cards.
+- An employee links himself in the bot with «Отправить мой номер»: the phone Telegram vouches for is matched to the phone in his CRM card. A forwarded contact or a group chat links nobody.
+
 ## 2026-11-29 — Production releases switch behind a port switch, not by stop-then-start
 
 - nginx keeps proxying to port 3000, which is now held by `deploy/port-switch.mjs`; Next.js releases listen on 127.0.0.1:3001/3002. A new release must be healthy on its own port before traffic moves; the old one stops after a 10 s drain. No nginx change.

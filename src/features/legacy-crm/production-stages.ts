@@ -23,13 +23,27 @@ const editableStages = (value: unknown) => value != null && !Array.isArray(value
 }));
 
 /** Settle an active installation once; later payment/closure states retain their history. */
-export function settleProductionProject(before: Row, order: Row, payload: Row, actor: string): void {
+export function settleProductionProject(before: Row, order: Row, payload: Row, actor: string, fieldMerge?: { canAlreadySettle: boolean }): void {
   if (!productionStages(order).length || !active.includes(String(before.status))) return;
   if (projectServicesFinished({ ...order, status: before.status }, payload) && [...active, 'installation_done'].includes(String(order.status))) {
     order.status = 'installation_done';
     order.installationDoneAt = Object.values(order.serviceProgress || {}).map((entry: any) => entry.doneAt).filter(Boolean).sort().at(-1);
     order.servicesClosedNotice = 'pending';
     order.timeline ||= [];
+    // A field-role payload passed through mergeFieldWorkspace, which already
+    // records this same completion from server-owned service timestamps.
+    // Do not use a user-supplied timeline as proof on the office write path.
+    if (fieldMerge?.canAlreadySettle) {
+      const isServiceCompletion = (event: Row) => event.key === 'installation_done' && event.source === 'services';
+      const beforeCount = rows(before.timeline).filter(isServiceCompletion).length;
+      const current = rows(order.timeline).filter(isServiceCompletion);
+      if (current.length > beforeCount) {
+        // Stage processing can restamp the last completed service. Align the
+        // merged event, without adding another or altering previous history.
+        current.at(-1)!.at = order.installationDoneAt;
+        return;
+      }
+    }
     order.timeline.push({ at: order.installationDoneAt, key: 'installation_done', by: actor, note: 'Все этапы и услуги выполнены', source: 'services' });
   } else if (['installation_scheduled','installation_accepted','installation_en_route'].includes(order.status)
     && productionStages(order).some(stage => ['in_progress','done'].includes(stage.status))) order.status = 'installation_in_progress';

@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getSpacesConfig, isValidStorageKey, presignUrl } from "@/lib/storage/spaces";
 import { localSignedUrl } from "@/lib/storage/local";
@@ -316,6 +317,33 @@ async function resolveLegacyReferences(phone: string) {
   });
 }
 
+// A later form checkbox cannot undo a STOP. Check authenticated inbound messages from
+// this recipient on the configured sender or Messaging Service. Twilio also enforces its block.
+export async function websiteServiceSmsBlocked(phone: string) {
+  const { messagingServiceSid, fromNumber } = getTwilioConfig();
+  // For a pool without a fixed sender, older webhooks may lack the service ID.
+  // Treat an unattributed STOP as effective, without accepting an unrelated START.
+  const sender = Prisma.sql`(to_number = ${fromNumber} OR
+    (${messagingServiceSid} <> '' AND raw_payload->>'messagingServiceSid' = ${messagingServiceSid}))`;
+  const rows = await prisma.$queryRaw<{ blocked: boolean }[]>`
+    WITH commands AS (
+      SELECT sent_at, message_sid, ${sender} AS known_sender,
+        CASE
+          WHEN raw_payload->>'optOutType' IN ('STOP','START','HELP') THEN raw_payload->>'optOutType'
+          WHEN upper(regexp_replace(body, '^[[:space:]]+|[[:space:]]+$', '', 'g')) IN ('STOP','STOPALL','CANCEL','END','QUIT','UNSUBSCRIBE','REVOKE','OPTOUT') THEN 'STOP'
+          WHEN upper(regexp_replace(body, '^[[:space:]]+|[[:space:]]+$', '', 'g')) IN ('START','UNSTOP') THEN 'START'
+        END AS command
+      FROM twilio_messages
+      WHERE direction = 'in' AND from_number = ${normalizePhone(phone)}
+        AND coalesce(raw_payload->>'channel', 'sms') = 'sms'
+        AND (${sender} OR (${messagingServiceSid} <> '' AND coalesce(raw_payload->>'messagingServiceSid','') = ''))
+    )
+    SELECT command = 'STOP' AS blocked FROM commands
+    WHERE command = 'STOP' OR (command = 'START' AND known_sender)
+    ORDER BY sent_at DESC, (command = 'STOP') DESC, message_sid DESC LIMIT 1`;
+  return rows[0]?.blocked === true;
+}
+
 export async function recordIncomingSms(params: Record<string, string>) {
   const channel = detectTwilioChannel(params.From || params.To);
   const from = normalizePhone(params.From);
@@ -323,6 +351,11 @@ export async function recordIncomingSms(params: Record<string, string>) {
   const sid = String(params.MessageSid ?? params.SmsSid ?? "");
   if (!sid) throw new Error("Twilio message SID is missing.");
   const refs = await resolveLegacyReferences(from);
+  const optOutType = ["STOP", "START", "HELP"].includes(params.OptOutType) ? params.OptOutType : null;
+  const raw = { channel, numMedia: Number(params.NumMedia ?? 0), media: twilioInboundMedia(params),
+    ...(optOutType ? { optOutType } : {}),
+    ...(params.MessagingServiceSid ? { messagingServiceSid: params.MessagingServiceSid } : {}),
+  };
   await prisma.twilioMessage.upsert({
     where: { message_sid: sid },
     create: {
@@ -334,10 +367,10 @@ export async function recordIncomingSms(params: Record<string, string>) {
       body: String(params.Body ?? "").slice(0, 1600),
       legacy_client_id: refs.clientId,
       legacy_order_id: refs.orderId,
-      raw_payload: { channel, numMedia: Number(params.NumMedia ?? 0), media: twilioInboundMedia(params) },
+      raw_payload: raw,
       sent_at: new Date(),
     },
-    update: { status: "received", raw_payload: { channel, numMedia: Number(params.NumMedia ?? 0), media: twilioInboundMedia(params) } },
+    update: { status: "received", raw_payload: raw },
   });
 }
 

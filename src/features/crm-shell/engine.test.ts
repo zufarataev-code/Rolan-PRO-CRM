@@ -77,7 +77,8 @@ test("the calendar is the working calendar's events, with consultations booked f
   assert.deepEqual([result.from, result.to], ["2026-04-20", "2026-04-26"]);
   const install = result.events.find((event) => event.kind === "install" && event.projectId === "o1");
   // 09:00 UTC is 02:00 in Los Angeles on the same day.
-  assert.deepEqual([install?.day, install?.time, install?.client, install?.people], ["2026-04-26", "02:00", "Acme Business Tower", "Ринат, Нурик"]);
+  // Demo names: in the cloud CRM the cards are named by the server directory, not by the page (Owner, 2026-12-11).
+  assert.deepEqual([install?.day, install?.time, install?.client, install?.people], ["2026-04-26", "02:00", "Acme Business Tower", "Renat, Nurik"]);
   const booked = result.events.find((event) => event.client === "Lead Nine");
   assert.deepEqual([booked?.kind, booked?.day, booked?.projectId, booked?.address], ["consultation", "2026-04-26", "", "Glendale, CA, 5 Lead St"]);
   const wide = runCrmEngine<CrmCalendar>(payload, owner, { model: "calendar", from: "2026-01-01", to: "2026-12-31" }, script);
@@ -231,15 +232,15 @@ test("every old section in the new menu is one the working CRM agrees to open by
 test("the owner reaches the control center from the new menu; a manager does not see it", () => {
   const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
   const owner = items("owner").find((item) => item.title === "Центр управления");
-  assert.equal(owner?.href, "/legacy-crm/control-center");
-  assert.ok(!items("manager").some((item) => item.href === "/legacy-crm/control-center"));
+  assert.equal(owner?.href, "/crm/control-center");
+  assert.ok(!items("manager").some((item) => item.href === "/crm/control-center"));
   assert.ok(!CRM_LEGACY_SECTIONS.some((item) => item.key === "control-center"));
 });
 
 test("the owner opens «Счета и карты» (BMO, Chase) from the new menu; a manager does not see it", () => {
   const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
-  assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/legacy-crm/bank");
-  assert.ok(!items("manager").some((item) => item.href === "/legacy-crm/bank"));
+  assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/crm/bank");
+  assert.ok(!items("manager").some((item) => item.href === "/crm/bank"));
 });
 
 // Server speed (Owner, 2026-12-09): the same question about the same data is calculated once for a few seconds.

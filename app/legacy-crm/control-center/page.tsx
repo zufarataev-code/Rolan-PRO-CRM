@@ -44,7 +44,7 @@ const installLabel = (iso: string) =>
 
 function ProjectCard({ card, color: c }: { card: OpsCard; color: string }) {
   return (
-    <a className="cc-pc" href={card.link} style={{ "--c": c } as React.CSSProperties}>
+    <a className="cc-pc" href={card.link} target="_top" style={{ "--c": c } as React.CSSProperties}>
       <b>{card.client}</b>
       <small>{card.number ? `№${card.number} · ` : ""}{card.title}</small>
       <small>
@@ -82,7 +82,10 @@ function AgentColumn({ name, prs }: { name: AgentName; prs: AgentPr[] }) {
   );
 }
 
-export default async function ControlCenterPage() {
+export default async function ControlCenterPage({ searchParams }: { searchParams?: Promise<{ embed?: string }> }) {
+  const embed = searchParams ? (await searchParams).embed : undefined;
+  if (embed !== "1") redirect("/crm/control-center");
+
   const session = await requireAppSession(OWNER_ONLY_ROLES);
   if (!session) redirect("/");
 
@@ -107,7 +110,7 @@ export default async function ControlCenterPage() {
               Проверено {checkedAt.toLocaleTimeString("ru-RU", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit" })} (Лос-Анджелес) · обновляется каждую минуту
             </div>
           </div>
-          <a className="cc-back" href="/crm"><ArrowLeftIcon aria-hidden="true" /> В CRM</a>
+          <a className="cc-back" href="/crm" target="_top"><ArrowLeftIcon aria-hidden="true" /> В CRM</a>
         </header>
 
         {ops ? (
@@ -154,7 +157,7 @@ export default async function ControlCenterPage() {
                     ))}
                     {stage.count > stage.cards.length && (
                       <p className="cc-more">
-                        и ещё {stage.count - stage.cards.length} — <a href="/crm/projects">все в CRM</a>
+                        и ещё {stage.count - stage.cards.length} — <a href="/crm/projects" target="_top">все в CRM</a>
                       </p>
                     )}
                     {stage.count === 0 && <p className="cc-more">Пусто</p>}
@@ -169,7 +172,7 @@ export default async function ControlCenterPage() {
                 <div className="cc-list">
                   {ops.installsNext7.length === 0 && <p>На ближайшие 7 дней монтажей нет</p>}
                   {ops.installsNext7.map((card) => (
-                    <a key={card.id} href={card.link}>
+                    <a key={card.id} href={card.link} target="_top">
                       <span>{card.client} · {card.title}</span>
                       <b>{card.installAt ? installLabel(card.installAt) : ""}</b>
                     </a>
@@ -181,7 +184,7 @@ export default async function ControlCenterPage() {
                 <div className="cc-list">
                   {ops.debtors.length === 0 && <p>Долгов по принятым КП нет</p>}
                   {ops.debtors.map((card) => (
-                    <a key={card.id} href={card.link}>
+                    <a key={card.id} href={card.link} target="_top">
                       <span>{card.client} · {card.statusRu}</span>
                       <b style={{ color: "var(--down)" }}>{money(card.balance ?? 0)}</b>
                     </a>
@@ -242,7 +245,7 @@ export default async function ControlCenterPage() {
                       <span>Ответственный: {service.owner}</span>
                       {service.cost && <span>{service.cost}</span>}
                       {service.link && (
-                        <a className="cc-service-link" href={service.link} target={service.link.startsWith("/") ? undefined : "_blank"} rel="noreferrer">
+                        <a className="cc-service-link" href={service.link} target={service.link.startsWith("/") ? "_top" : "_blank"} rel="noreferrer">
                           Открыть →
                         </a>
                       )}
@@ -279,7 +282,7 @@ export default async function ControlCenterPage() {
                 <small style={{ color: project.state === "active" ? "var(--ok)" : project.state === "planned" ? "var(--warn)" : "var(--unknown)" }}>
                   {PROJECT_STATE[project.state]}
                 </small>
-                <b>{project.link ? <a href={project.link} style={{ color: "inherit" }}>{project.name}</a> : project.name}</b>
+                <b>{project.link ? <a href={project.link} target="_top" style={{ color: "inherit" }}>{project.name}</a> : project.name}</b>
                 <p>{project.note}</p>
               </div>
             ))}

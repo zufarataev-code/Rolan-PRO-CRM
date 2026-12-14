@@ -5,7 +5,8 @@ import test from "node:test";
 const source = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
 test("measurement completion routes the manager into project calculation", () => {
-  assert.match(source, /'✓ Замер готов — рассчитать'/);
+  // Owner, 2026-12-10: the manager types the client's sizes; the measurement module is the measurer's.
+  assert.match(source, /'✓ Размеры от клиента внесены — рассчитать'/);
   assert.match(
     source,
     /function completeManagerMeasurement\(oid\)[\s\S]*changeStatus\(oid, 'measurement_done'\)/,
@@ -573,7 +574,7 @@ test("the work order exposes every unresolved Solar fact instead of silently hid
 
 test("published proposals synchronize the order stage milestone", () => {
   const generator = source.match(/async function generatePremiumProposal\(orderId\) \{[\s\S]*?\n\}/)?.[0] || "";
-  const sender = source.match(/async function premiumSendCanonicalProposal\(token\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const sender = source.match(/async function premiumSendCanonicalProposal\(token, opts = \{\}\) \{[\s\S]*?\n\}/)?.[0] || "";
   // Publishing only makes the link (Owner's user test, 2026-10-23); sharing it marks the KP sent.
   const shared = source.match(/function premiumMarkProposalSent\(token, channel = ''\) \{[\s\S]*?\n\}/)?.[0] || "";
   assert.doesNotMatch(generator, /prop\.status = 'Sent'/);

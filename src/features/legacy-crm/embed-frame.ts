@@ -33,6 +33,37 @@ ${ON} .app-topbar button[onclick="logout()"],
 ${ON} .app-topbar button[onclick="openRoleTesting()"] { display: none !important; }
 ${CARD} .app-topbar .topbar-search,
 ${CARD} .app-topbar button[onclick="openOrderModal()"] { display: none !important; }
+${ON} .app-topbar,
+${ON} .topbar-title,
+${ON} .topbar-eyebrow,
+${ON} .topbar-subtitle { display: none !important; }
+${ON} body:has(.erp-intake-modal) .app-shell { display: none !important; }
+${ON} .erp-intake-head,
+${ON} #proposal-registry-search,
+${ON} input[placeholder^="Поиск: компания"] { display: none !important; }
+${ON} .modal-backdrop:has(.erp-intake-modal) {
+  position: static !important;
+  inset: auto !important;
+  display: block !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none !important;
+}
+${ON} .modal-content.erp-intake-modal {
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+${ON} .erp-intake-body { overflow: visible !important; background: transparent !important; }
 ${AI} body * { visibility: hidden !important; }
 ${AI} .ai-agent-panel, ${AI} .ai-agent-panel * { visibility: visible !important; }
 ${AI} .ai-agent-panel { width: 100% !important; inset: 0 !important; }
@@ -42,6 +73,15 @@ ${AI} .ai-agent-header, ${AI} .ai-agent-launcher { display: none !important; }
 export const EMBED_FRAME_SCRIPT = `
     <script>
       (() => {
+        window.crmStay = (href) => {
+          try {
+            if (window.self !== window.top) {
+              window.parent.postMessage({ type: 'rp-crm-navigate', href }, window.location.origin);
+              return;
+            }
+          } catch (error) { /* opened on its own */ }
+          window.location.href = href;
+        };
         let embedded = false;
         try { embedded = window.self !== window.top && /^\\/crm(\\/|$)/.test(window.parent.location.pathname); } catch (error) { embedded = false; }
         if (embedded) document.documentElement.setAttribute('data-rp-embed', '1');
@@ -118,3 +158,42 @@ export const EMBED_FRAME_SCRIPT = `
     </script>`;
 
 export const EMBED_FRAME_HTML = `<style id="rolanpro-embed-frame">${EMBED_FRAME_CSS}</style>${EMBED_FRAME_SCRIPT}`;
+
+/**
+ * Nothing of the working CRM is painted until its whole page — the new look included — has been read.
+ *
+ * Owner, 2026-12-10: «бывает подгружается старый … на всех периодически»; 2026-12-11: «новый дизайн наложил
+ * поверх старого … при открытии карты подгружается старый дизайн, а потом новый — убери срочно».
+ *
+ * The working CRM draws its last copy saved on this device the moment its own script runs, and that script is
+ * far above the end of the ~3 MB page where the new look (design-theme, pulse-theme, interface-layer) and the
+ * embed mode are added. So every load of the page showed the previous look until the end of the page arrived:
+ * inside the frame of /crm (a new release, «Назад», a slow connection) and opened directly — which is how a
+ * project card opens (/crm/projects/<id> → /legacy-crm?workspace=project).
+ *
+ * From the first line of <head>: the page is kept hidden (`data-rp-boot`) until DOMContentLoaded, on the ground
+ * colour of the new look, in both cases; inside /crm the embed mode and its rules are also set from the start,
+ * so the old menu is never there. A 10 s safety shows the page whatever happens.
+ */
+export const EMBED_FRAME_HEAD_HTML = `<style id="rolanpro-embed-frame-early">${EMBED_FRAME_CSS}
+html[data-rp-boot="1"] body { visibility: hidden !important; }
+html[data-rp-boot="1"]:not([data-rp-embed]) { background: #EDF3EF; }
+html[data-rp-boot="1"][data-rp-crm-theme="emerald"]:not([data-rp-embed]) { background: #0c362f; }
+</style>
+<script id="rolanpro-embed-frame-early-script">
+(() => {
+  const root = document.documentElement;
+  root.setAttribute('data-rp-boot', '1');
+  // Shown once the whole page, its new look included, has been read; never hidden for good if something fails.
+  const show = () => root.removeAttribute('data-rp-boot');
+  if (typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', show, { once: true });
+  setTimeout(show, 10000);
+  let embedded = false;
+  try { embedded = window.self !== window.top && /^\\/crm(\\/|$)/.test(window.parent.location.pathname); } catch (error) { embedded = false; }
+  if (!embedded) return;
+  root.setAttribute('data-rp-embed', '1');
+  let hash = '';
+  try { hash = String(window.location && window.location.hash || ''); } catch (error) { hash = ''; }
+  if (/^#\\/ai\\/?$/.test(hash)) root.setAttribute('data-rp-embed-ai', '1');
+})();
+</script>`;

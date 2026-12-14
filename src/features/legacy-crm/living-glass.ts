@@ -762,10 +762,20 @@ ${EMERALD} ${WORKSPACE} {
   background: #0a1824;
 }
 ${EMBEDDED}, ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} { background: transparent; }
-${UI} .orders-command-head,
-${FIELD_SHELL} .field-day-hero {
+${UI} .orders-command-head {
   background: var(--coast-shade),url("/brand/crm-client/ocean.webp") center 49% / cover #083540;
   border-block-start-color: #68d9b9;
+}
+/* Named role dashboards use the same continuous panorama as the office home. */
+${FIELD_SHELL} .field-day-hero {
+  background: linear-gradient(110deg, rgb(5 40 36 / .88), rgb(5 40 36 / .64));
+  border-block-start-color: #68d9b9;
+  border-radius: 2px;
+}
+${FIELD_SHELL} .field-section-head > :is(h3,button) {
+  background: var(--lg-input);
+  border-radius: 2px;
+  padding: 3px 7px;
 }
 ${UI} .orders-command-head :is(h1,h2,h3,p,small,.orders-command-subtitle,.orders-command-title),
 ${FIELD_SHELL} .field-day-hero > :is(h2,p,.field-day-overline) {
@@ -774,10 +784,20 @@ ${FIELD_SHELL} .field-day-hero > :is(h2,p,.field-day-overline) {
 ${FIELD_SHELL} .app-content :is(.field-task-card,.field-metric-strip) {
   background: var(--coast-panel);
   border-block-start: 2px solid var(--coast-rule);
+  border-radius: 2px;
 }
 ${FIELD_SHELL} .app-content .field-task-kicker { color: var(--coast-blue); }
 ${FIELD_SHELL} .app-content .field-task-meta { border-inline-start: 2px solid var(--coast-blue); padding-inline-start: 8px; }
 ${FIELD_SHELL} .app-content .field-section-head button { color: var(--coast-amber); }
+${FIELD_SHELL} .app-content :is(.card,.field-day-next)${NON_DOCUMENT} { border-radius: 2px !important; }
+${FIELD_SHELL} .rolanpro-top-user-name { color: var(--lg-text); }
+${FIELD_SHELL} :is(.rolanpro-top-user-role,.topbar-subtitle) { color: var(--lg-muted); }
+${FIELD_SHELL} .rolanpro-top-user-avatar {
+  color: var(--lg-accent);
+  background: var(--lg-input);
+  border-color: var(--lg-line);
+  border-radius: 2px;
+}
 
 `;
 
