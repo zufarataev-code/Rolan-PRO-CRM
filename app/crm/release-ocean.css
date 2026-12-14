@@ -50,7 +50,20 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
   filter: none;
 }
 
-.rp-crm :is(h1, h2, h3, .rp-display) {
+/* Screen name, not the old title strip: in the tree, out of the layout. */
+.rp-crm .rp-screen-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.rp-crm :is(h2, h3, .rp-display) {
   font-family: Unbounded, "Wix Madefor Display", sans-serif;
   font-weight: 500;
   letter-spacing: 0;

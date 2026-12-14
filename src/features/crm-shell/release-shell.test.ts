@@ -10,6 +10,8 @@ test("inside /crm the working title strip is not shown; the shell bar is the onl
   assert.match(EMBED_FRAME_CSS, /display: none !important;/);
   const ui = readFileSync("src/features/crm-shell/ui.tsx", "utf8");
   assert.doesNotMatch(ui, /rp-coastal-page-header/);
+  assert.match(ui, /<h1 className="rp-screen-title">\{title\}<\/h1>/);
+  assert.match(readFileSync("app/crm/release-ocean.css", "utf8"), /\.rp-screen-title/);
   assert.match(ui, /Раздел недоступен/);
 });
 

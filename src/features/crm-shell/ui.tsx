@@ -37,6 +37,8 @@ export function PageHeader({ title, sub, loading, onReload, children }: { title:
   );
   return (
     <>
+      {/* The visible title strip is gone. The name stays an h1 for the screen reader and for the landing-page check. */}
+      <h1 className="rp-screen-title">{title}</h1>
       {bar?.tools && !notice ? createPortal(tools, bar.tools) : null}
       {notice ? (
         <p className="rp-crm-surface rounded border p-4 text-sm">
