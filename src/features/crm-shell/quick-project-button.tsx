@@ -10,9 +10,9 @@ import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 type Hit = { id: string; name: string; phone: string; email: string; address: string };
 
 /** Opens at once. The heavy working CRM is not loaded just to start a project. */
-export function QuickProjectButton({ children, className }: { children: ReactNode; className?: string }) {
+export function QuickProjectButton({ children, className, initialOpen = false }: { children: ReactNode; className?: string; initialOpen?: boolean }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");

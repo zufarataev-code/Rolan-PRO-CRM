@@ -293,8 +293,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   }, [router]);
 
   const sectionKey = pathname.match(/^\/crm\/section\/(\w+)\/?$/)?.[1] ?? "";
-  // A project's card is the working CRM's own card, shown in the same frame as a section (Owner, 2026-12-08).
-  const section = sectionKey ? crmSectionSrc(sectionKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
+  // The short form lives on this address. The old intake window is not opened here.
+  const embedKey = sectionKey === "newProject" ? "" : sectionKey;
+  const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
 
   const dock = [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
