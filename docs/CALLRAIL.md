@@ -134,7 +134,11 @@ call cannot confirm contact by itself. Remove mistaken tags on the same record.
 The normal sync gives forms and corrections 24 hours from the staff mark before
 queuing one transaction per original lead. A second check at delivery holds a
 conflicting phone, shared click, additional source, consent denial or changed
-outcome. With unknown permission only the original Google click is usable.
+outcome. Phone checks include clients still stored only in the legacy workspace.
+A matching workspace client must have been created after intake and all its
+active and archived projects must trace to this inquiry. Unlinked clients and
+missing creation dates hold the inquiry. With unknown permission only the
+original Google click is usable.
 The dedicated payload omits phone, email, user identifiers and revenue.
 The scoped receipt proof is bound to the original phone, call and existing
 signing key. Rotating that key holds pending candidates for manual review.

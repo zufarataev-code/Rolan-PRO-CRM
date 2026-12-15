@@ -11,6 +11,25 @@ import { effectiveGoogleAdsUploadEnabled } from "./delivery-mode";
 const SETTLE_MS = 24 * 3600_000;
 const rule = "residential-phone-v1";
 
+// A workspace client may not have a native client row until the proposal
+// is published. Read only matching identities and their active/archive links.
+// The left join retains unlinked clients so they also block a new acquisition.
+async function workspaceContacts(suffixes: string[]) {
+  if (!suffixes.length) return [];
+  return prisma.$queryRaw<Array<{ phone: string; linked: string | null; created: string | null }>>`
+    SELECT client->>'phone' AS phone, project->>'canonicalLeadId' AS linked,
+           client->>'createdAt' AS created
+    FROM legacy_workspaces w
+    CROSS JOIN LATERAL jsonb_array_elements(NULLIF(w.payload->'clients', 'null'::jsonb)) AS client
+    LEFT JOIN LATERAL jsonb_array_elements(
+      COALESCE(NULLIF(w.payload->'orders', 'null'::jsonb), '[]'::jsonb) ||
+      COALESCE(NULLIF(w.payload->'archivedOrders', 'null'::jsonb), '[]'::jsonb)
+    ) AS project ON project->>'clientId' = NULLIF(client->>'id', '')
+    WHERE w.workspace_id = 'primary'
+      AND right(regexp_replace(client->>'phone', '[^0-9]', '', 'g'), 7) IN (${Prisma.join(suffixes)})
+  `;
+}
+
 async function examine(now: Date, leadId?: string) {
   const key = process.env.CALLRAIL_WEBHOOK_SIGNING_KEY?.trim();
   const leads = await prisma.lead.findMany({
@@ -36,7 +55,7 @@ async function examine(now: Date, leadId?: string) {
   const suffixes = [...new Set(leads.flatMap(l => normalizePhoneE164(l.phone)?.slice(-7) ?? []))];
   // Narrow the query before comparing full E.164 numbers. Only an existing
   // client created from the same inquiry may share its original number.
-  const [phones, receipts, uses] = await Promise.all([
+  const [phones, receipts, uses, workspace] = await Promise.all([
     suffixes.length ? prisma.$queryRaw<Array<{ phone: string; linked: string | null; created_at: Date }>>`
       SELECT phone, NULL::text AS linked, created_at FROM leads
       WHERE right(regexp_replace(phone, '[^0-9]', '', 'g'), 7) IN (${Prisma.join(suffixes)})
@@ -51,14 +70,17 @@ async function examine(now: Date, leadId?: string) {
     prisma.acquisitionTouchpoint.findMany({ where: { OR: [
       { gclid: { in: clicks } }, { gbraid: { in: clicks } }, { wbraid: { in: clicks } },
     ] }, select: { gclid: true, gbraid: true, wbraid: true } }),
+    workspaceContacts(suffixes),
   ]);
   return leads.map(lead => {
     const phone = normalizePhoneE164(lead.phone);
     const owners = phones.filter(row => normalizePhoneE164(row.phone) === phone &&
       !(row.linked === lead.lead_id && row.created_at >= lead.created_at));
+    const shared = workspace.some(row => normalizePhoneE164(row.phone) === phone &&
+      !(row.linked === lead.lead_id && Date.parse(row.created ?? "") >= +lead.created_at));
     const click = Object.values(verifiedClick(lead.acquisition_touchpoints[0]) ?? {})[0];
     const uniqueClick = click && uses.filter(p => Object.values(p).includes(click)).length === 1;
-    const proof = key && phone && owners.length === 1 && uniqueClick && lead.external_submission_id
+    const proof = key && phone && owners.length === 1 && !shared && uniqueClick && lead.external_submission_id
       ? phoneProof(key, lead.external_submission_id, phone) : null;
     const result = evaluatePhone(lead, receipts.filter(r => r.entity_id === lead.lead_id), proof, now);
     return {

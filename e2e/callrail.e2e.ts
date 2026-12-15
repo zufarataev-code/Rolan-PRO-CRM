@@ -328,6 +328,28 @@ test("Residential recovers one original inquiry and rechecks form overlap before
   await make("shared-3", "+12025550177", false, "offline-braid-" + tag, "gbraid");
   await make("shared-4", "+12025550178", true, "offline-braid-" + tag, "gbraid");
   const denied = await make("withdrawal", "+12025550176", false);
+  const oldClient = await make("existing-legacy", "+12025550179", false);
+  const sharedClient = await make("other-legacy-project", "+12025550180", false);
+  await make("unlinked-legacy", "+12025550181", false);
+  const createdAt = new Date(+since + 3600_000).toISOString();
+  const clients = [
+    { id: "self", phone: "(202) 555-0171", createdAt },
+    { id: "preexisting", phone: "202.555.0179", createdAt: new Date(+since - days).toISOString() },
+    { id: "shared", phone: "1 (202) 555-0180", createdAt },
+    { id: "unlinked", phone: "2025550181", createdAt },
+  ];
+  const orders = [
+    { id: "new", clientId: "self", canonicalLeadId: first.lead_id },
+    { id: "old", clientId: "preexisting", canonicalLeadId: oldClient.lead_id },
+    { id: "shared", clientId: "shared", canonicalLeadId: sharedClient.lead_id },
+  ];
+  const archivedOrders = [{ id: "another", clientId: "shared", canonicalLeadId: first.lead_id }];
+  const workspace = async () => {
+    const payload = { clients, orders, archivedOrders };
+    await db.legacyWorkspace.upsert({ where: { workspace_id: "primary" }, create: { workspace_id: "primary", payload },
+      update: { payload, revision: { increment: 1 } } });
+  };
+  await workspace();
   await db.consentSnapshot.create({ data: { lead_id: denied.lead_id, ad_user_data: "DENIED", effective_at: new Date(Date.now() - 1000) } });
   const stages = await db.consentSnapshot.findMany({ where: { lead_id: { in: ids }, source: "callrail" } });
   await db.consentSnapshot.updateMany({ where: { consent_snapshot_id: { in: stages.map(s => s.consent_snapshot_id) } }, data: { effective_at: since } });
@@ -335,6 +357,9 @@ test("Residential recovers one original inquiry and rechecks form overlap before
   assert.equal(poolBefore.recovered, 1);
   assert.equal(poolBefore.answered, 1);
   const query = { where: { action_id: R.action } };
+  // The denial for the third eligible record happens later than this boundary.
+  assert.equal((await residentialReport(new Date(+confirmed + days - 1))).settling, 3);
+  assert.equal((await residentialReport(new Date(+confirmed + days))).settling, 0);
   await reconcileResidentialPhones(new Date(+confirmed + days - 1000));
   assert.equal(await db.conversionUploadOutbox.count(query), 0);
   await Promise.all([reconcileResidentialPhones(), reconcileResidentialPhones()]);
@@ -342,6 +367,12 @@ test("Residential recovers one original inquiry and rechecks form overlap before
   // This suite also exercises live proposal and sale producers. Keep those
   // separate fixture rows out of this worker pass.
   await db.conversionUploadOutbox.updateMany({ ...query, data: { next_retry_at: since } });
+  clients.push({ id: "late", phone: "202-555-0172", createdAt });
+  await workspace();
+  assert.equal((await residentialReport(new Date())).answered, 0, "workspace changed before upload");
+  clients.pop();
+  await workspace();
+  assert.equal((await residentialReport(new Date())).answered, 1);
   await newForm("202-555-0172");
   const saved = [ "GOOGLE_ADS_OAUTH_REFRESH_TOKEN", "GOOGLE_ADS_OAUTH_CLIENT_ID", "GOOGLE_ADS_OAUTH_CLIENT_SECRET" ];
   for (const name of saved) {
