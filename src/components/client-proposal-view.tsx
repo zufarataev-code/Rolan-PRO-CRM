@@ -3,6 +3,8 @@
 import { useState } from "react";
 
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
+import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
+import type { ProposalDirection } from "@/features/proposals/service-showcase";
 
 type ClientProposalViewProps = {
   initialProposal: any;
@@ -537,6 +539,7 @@ export function ClientProposalView({
       : "Review the services below and keep only what you want to approve.",
   );
   const [saving, setSaving] = useState(false);
+  const [activeDirection, setActiveDirection] = useState<ProposalDirection | null>(null);
   const [agreement, setAgreement] = useState({
     signer_name: proposal.agreement?.signer_name ?? "",
     signer_email: proposal.agreement?.signer_email ?? proposal.client?.email ?? "",
@@ -617,6 +620,8 @@ export function ClientProposalView({
   const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved";
   const serviceIntro = serviceIntroFor(proposal.items, language);
   const filmsWithSpecs = uniqueFilmsWithSpecs(proposal.items);
+  // КП по направлениям: своя обложка и свои шаги работы у каждого направления.
+  const directionSteps = proposalDirectionSteps(proposal.items, language);
 
   return (
     <div className="client-proposal-shell">
@@ -748,39 +753,36 @@ export function ClientProposalView({
         </footer>
       </article>
 
-      <header className="client-proposal-hero">
-        <div className="proposal-hero-nav">
-          <img src="/landing/rolan-logo.webp" alt="Rolan PRO" className="proposal-hero-logo" />
-          <div className="proposal-hero-meta">
-            <strong>{proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal")}</strong>
-            <span>{ru ? "Действительно до" : "Valid through"} {formatDate(proposal.expires_at, language)}</span>
-          </div>
-        </div>
-
-        <div className="proposal-hero-copy">
-          <div className="landing-kicker">{ru ? "КП на установку плёнки подготовлено для" : "Window film proposal prepared for"}</div>
-          <h1 className="client-proposal-title">{proposal.client?.name ?? proposal.title}</h1>
-          <p className="client-proposal-address">{proposal.client?.service_address || (ru ? "Южная Калифорния" : "Southern California")}</p>
-          <p className="landing-text">
-            {ru
-              ? "Индивидуальное решение на основе замера: материалы, объём монтажа и стоимость собраны в одном понятном документе."
-              : "A measured, project-specific solution for your glass — materials, installation scope and investment presented in one clear document."}
-          </p>
-          <div className="proposal-hero-actions">
-            <a href="#project-scope" className="proposal-primary-link">{ru ? "Проверить состав проекта" : "Review project scope"}</a>
-            <a href="#proposal-payment" className="proposal-primary-link">{ru ? "Перейти к оплате" : "Go to payment"}</a>
-            <button type="button" className="proposal-print-trigger" onClick={() => window.print()}>
-              {ru ? "Скачать PDF" : "Download PDF"}
-            </button>
-          </div>
-        </div>
-
-        <div className="client-proposal-summary">
-          <span>{ru ? "Стоимость выбранных работ" : "Your selected investment"}</span>
-          <strong>{formatCurrency(localSelectedTotal)}</strong>
-          <small>{selectedCount} {ru ? "выбранных позиций" : `selected service ${selectedCount === 1 ? "line" : "lines"}`}</small>
-        </div>
-      </header>
+      <ProposalCover
+        items={proposal.items}
+        language={language}
+        active={activeDirection}
+        onActive={setActiveDirection}
+        meta={{
+          code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
+          validThrough: formatDate(proposal.expires_at, language),
+          clientName: proposal.client?.name ?? proposal.title,
+          address: proposal.client?.service_address || (ru ? "Южная Калифорния" : "Southern California"),
+          actions: (
+            <>
+              <a href="#project-scope" className="pss-cover-link">{ru ? "Состав проекта" : "Review project scope"}</a>
+              <a href={isLocked ? "#proposal-payment" : "#proposal-approve"} className="pss-cover-link is-primary rp-cta-pulse">
+                {isLocked ? (ru ? "Перейти к оплате →" : "Go to payment →") : (ru ? "Согласовать КП →" : "Approve proposal →")}
+              </a>
+              <button type="button" className="pss-cover-link" onClick={() => window.print()}>
+                {ru ? "Скачать PDF" : "Download PDF"}
+              </button>
+            </>
+          ),
+          summary: (
+            <>
+              <span>{ru ? "Стоимость выбранных работ" : "Your selected investment"}</span>
+              <strong>{formatCurrency(localSelectedTotal)}</strong>
+              <small>{selectedCount} {ru ? "выбранных позиций" : `selected service ${selectedCount === 1 ? "line" : "lines"}`}</small>
+            </>
+          ),
+        }}
+      />
 
       <section className="proposal-overview-strip" aria-label="Project summary">
         <div><span>{ru ? "КП" : "Proposal"}</span><strong>{proposal.proposal_code ?? (ru ? "Подготовлено" : "Prepared")}</strong></div>
@@ -789,7 +791,15 @@ export function ClientProposalView({
         <div><span>{ru ? "Измеренная площадь" : "Measured area"}</span><strong>{projectSummary.area ? `${projectSummary.area.toFixed(1)} sqft` : "—"}</strong></div>
       </section>
 
-      {serviceIntro ? (
+      {directionSteps ? (
+        <ProposalServiceShowcase
+          items={proposal.items}
+          language={language}
+          projectName={proposal.client?.name ?? proposal.title}
+          preparedOn={formatDate(proposal.created_at, language)}
+          active={activeDirection}
+        />
+      ) : serviceIntro ? (
         <section className="proposal-solution-section">
           <div className="proposal-section-label">01 / {ru ? "Рекомендуемое решение" : "Recommended solution"}</div>
           <div className="proposal-solution-copy">
@@ -982,11 +992,15 @@ export function ClientProposalView({
           <section className="proposal-assurance-section">
             <div className="proposal-section-label">03 / {ru ? "Порядок выполнения" : "Delivery standard"}</div>
             <h2>{ru ? "Что происходит после согласования" : "What happens after approval"}</h2>
-            <div className="proposal-process-grid">
+            <div className="proposal-process-grid" data-steps={directionSteps ? "direction" : "generic"}>
+              {directionSteps ? directionSteps.map((step, index) => (
+                <div key={step.title}><span>{String(index + 1).padStart(2, "0")}</span><strong>{step.title}</strong><p>{step.text}</p></div>
+              )) : (<>
               <div><span>01</span><strong>{ru ? "Итоговое подтверждение" : "Final confirmation"}</strong><p>{ru ? "Подтверждаем объём, выбранную плёнку и доступ для монтажа." : "We confirm the selected scope, film and installation access."}</p></div>
               <div><span>02</span><strong>{ru ? "Планирование" : "Scheduling"}</strong><p>{ru ? "Менеджер согласует дату монтажа и подготовку объекта." : "Your manager coordinates the installation window and preparation."}</p></div>
               <div><span>03</span><strong>{ru ? "Профессиональный монтаж" : "Professional install"}</strong><p>{ru ? "Бригада защищает рабочую зону, устанавливает плёнку и проверяет каждый элемент." : "The crew protects the work area, installs the film and checks every section."}</p></div>
               <div><span>04</span><strong>{ru ? "Сдача проекта" : "Handover"}</strong><p>{ru ? "Вы получаете инструкции по уходу и применимые условия гарантии." : "You receive care guidance and the applicable product and workmanship terms."}</p></div>
+              </>)}
             </div>
           </section>
 
@@ -1014,7 +1028,7 @@ export function ClientProposalView({
         </div>
 
         <aside className="client-proposal-side">
-          <section className="surface proposal-agreement-panel">
+          <section className="surface proposal-agreement-panel" id="proposal-approve">
             <div className="proposal-side-total">
               <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>
               <strong>{formatCurrency(localSelectedTotal)}</strong>
@@ -1092,7 +1106,7 @@ export function ClientProposalView({
             </label>
 
             <div className="proposal-builder-footer">
-              <button type="button" className="accent-button" onClick={signAgreement} disabled={isLocked || saving}>
+              <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
                 {isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
               </button>
             </div>

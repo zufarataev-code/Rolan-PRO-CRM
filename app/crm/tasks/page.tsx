@@ -94,8 +94,8 @@ export default function CrmTasksPage() {
   return (
     <>
       <PageHeader title="Задачи" sub={data ? `Открыто: ${data.open.length}` : "Звонки, закупки, напоминания"} loading={loading || !today} onReload={() => void reload()}>
-        <Button asChild>
-          <Link href={LEGACY_TASKS}>Новая задача</Link>
+        <Button asChild className="rp-create">
+          <Link href={LEGACY_TASKS}>+ Задача</Link>
         </Button>
       </PageHeader>
       <LoadError message={error} />
@@ -162,11 +162,6 @@ export default function CrmTasksPage() {
             </section>
           ) : null}
 
-          <div className="mt-4 flex justify-center">
-            <Button asChild variant="ghost" size="sm" className="h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal">
-              <Link href={LEGACY_TASKS}>Прежний экран: отметить, назначить, удалить</Link>
-            </Button>
-          </div>
         </>
       ) : null}
     </>

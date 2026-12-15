@@ -20,7 +20,7 @@ function pickersContext() {
       users: [
         { id: "u_owner", name: "Zufar", role: "owner", active: true },
         { id: "u_mgr", name: "Karina", role: "manager", active: true },
-        { id: "u_ghost", name: "Alan (former)", role: "measurer", active: false },
+        { id: "u_ghost", name: "Timur (former)", role: "measurer", active: false },
         { id: "u_inst", name: "Rinat", role: "installer" },
       ],
     },

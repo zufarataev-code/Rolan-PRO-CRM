@@ -33,15 +33,219 @@ ${ON} .app-topbar button[onclick="logout()"],
 ${ON} .app-topbar button[onclick="openRoleTesting()"] { display: none !important; }
 ${CARD} .app-topbar .topbar-search,
 ${CARD} .app-topbar button[onclick="openOrderModal()"] { display: none !important; }
+${ON} .app-topbar,
+${ON} .topbar-title,
+${ON} .topbar-eyebrow,
+${ON} .topbar-subtitle { display: none !important; }
+${ON} body:has(.erp-intake-modal) .app-shell { display: none !important; }
+${ON} .erp-intake-head,
+${ON} #proposal-registry-search,
+${ON} input[placeholder^="Поиск: компания"] { display: none !important; }
+${ON} .modal-backdrop:has(.erp-intake-modal) {
+  position: static !important;
+  inset: auto !important;
+  display: block !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none !important;
+}
+${ON} .modal-content.erp-intake-modal {
+  width: 100% !important;
+  max-width: none !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+${ON} .erp-intake-body { overflow: visible !important; background: transparent !important; }
 ${AI} body * { visibility: hidden !important; }
 ${AI} .ai-agent-panel, ${AI} .ai-agent-panel * { visibility: visible !important; }
 ${AI} .ai-agent-panel { width: 100% !important; inset: 0 !important; }
 ${AI} .ai-agent-header, ${AI} .ai-agent-launcher { display: none !important; }
 `;
 
+/** The shared emerald look for every section shown inside the shell. Visual only. */
+export const EMBED_LOOK_CSS = `
+@font-face { font-family: Unbounded; src: url("/fonts/brand/Unbounded-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Wix Madefor Display"; src: url("/fonts/brand/WixMadeforDisplay-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+html[data-rp-embed="1"] { color-scheme: light; }
+html[data-rp-embed="1"] body {
+  font-family: "Wix Madefor Display", Inter, system-ui, sans-serif !important;
+  color: #0c2e28 !important;
+  background: linear-gradient(180deg, rgb(0 22 26 / .58), rgb(0 10 14 / .7)) !important;
+}
+html[data-rp-embed="1"] h1,
+html[data-rp-embed="1"] h2,
+html[data-rp-embed="1"] h3 {
+  font-family: Unbounded, "Wix Madefor Display", sans-serif !important;
+  color: #071f1b !important;
+}
+html[data-rp-embed="1"] .bg-white,
+html[data-rp-embed="1"] .card,
+html[data-rp-embed="1"] .erp-intake-card {
+  background-color: rgb(214 236 226 / .97) !important;
+  color: #071f1b !important;
+  border-radius: 8px !important;
+}
+html[data-rp-embed="1"] .btn-primary {
+  background-color: #087a58 !important;
+  color: #f7fffb !important;
+  border-radius: 8px !important;
+  min-height: 44px;
+}
+html[data-rp-embed="1"] input,
+html[data-rp-embed="1"] select,
+html[data-rp-embed="1"] textarea {
+  font-size: 16px !important;
+  color: #10241f !important;
+  background-color: #fff !important;
+}
+html[data-rp-embed="1"] table {
+  color: #0c2e28 !important;
+}
+html[data-rp-embed="1"] .progress-bar,
+html[data-rp-embed="1"] .paybar > span {
+  background-color: #8FD0B4 !important;
+}
+html[data-rp-embed="1"] .app-main {
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+@media (max-width: 767px) {
+  html[data-rp-embed="1"] body,
+  html[data-rp-embed="1"] .app-main,
+  html[data-rp-embed="1"] .app-content {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  html[data-rp-embed="1"] .app-content {
+    padding: 12px 12px calc(88px + env(safe-area-inset-bottom)) !important;
+  }
+  html[data-rp-embed="1"] .card,
+  html[data-rp-embed="1"] .bg-white,
+  html[data-rp-embed="1"] .modal-content,
+  html[data-rp-embed="1"] .settings-hub,
+  html[data-rp-embed="1"] .settings-hub-item {
+    max-width: 100%;
+    overflow-wrap: break-word;
+    color: #071f1b !important;
+  }
+  html[data-rp-embed="1"] .text-slate-900,
+  html[data-rp-embed="1"] .text-slate-800,
+  html[data-rp-embed="1"] h1,
+  html[data-rp-embed="1"] h2,
+  html[data-rp-embed="1"] h3 {
+    color: #071f1b !important;
+    overflow-wrap: break-word;
+  }
+  html[data-rp-embed="1"] .kpi-value,
+  html[data-rp-embed="1"] .project-command-metric strong,
+  html[data-rp-embed="1"] .project-command-fact strong {
+    color: #071f1b !important;
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+  }
+  html[data-rp-embed="1"] h2,
+  html[data-rp-embed="1"] .ops-hero {
+    white-space: normal !important;
+    max-width: 100%;
+  }
+  html[data-rp-embed="1"] .ops-hero .grid { min-width: 0 !important; }
+  html[data-rp-embed="1"] .card .flex {
+    flex-wrap: wrap !important;
+    max-width: 100%;
+    min-width: 0;
+  }
+  html[data-rp-embed="1"] .text-gray-500,
+  html[data-rp-embed="1"] .text-slate-500 {
+    color: #24564a !important;
+  }
+  html[data-rp-embed="1"] input,
+  html[data-rp-embed="1"] select,
+  html[data-rp-embed="1"] textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+    max-width: 100%;
+  }
+  html[data-rp-embed="1"] .btn-primary,
+  html[data-rp-embed="1"] .btn-ghost,
+  html[data-rp-embed="1"] .btn-danger {
+    min-height: 44px;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  html[data-rp-embed="1"] .btn-primary { color: #f7fffb !important; }
+  html[data-rp-embed="1"] .ai-agent-launcher { display: none !important; }
+  html[data-rp-embed="1"] .project-command-contacts {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+  }
+  html[data-rp-embed="1"] .project-command-contact {
+    width: auto;
+    max-width: none;
+    min-height: 52px;
+    overflow: visible;
+    white-space: normal;
+    font-size: 11px;
+  }
+  html[data-rp-embed="1"] .order-clean-topbar {
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+    align-items: center !important;
+    gap: 8px;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0;
+  }
+  html[data-rp-embed="1"] .order-clean-topbar > .btn-ghost { width: auto !important; max-width: 42%; }
+  html[data-rp-embed="1"] .order-clean-heading { min-width: 0 !important; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html[data-rp-embed="1"] .project-entry-bar { display: grid !important; width: 100%; max-width: 100%; }
+  html[data-rp-embed="1"] .project-entry-bar .btn-primary { width: 100%; }
+  html[data-rp-embed="1"] .order-clean-topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
+  html[data-rp-embed="1"] .project-feed-top {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  }
+  html[data-rp-embed="1"] table,
+  html[data-rp-embed="1"] .overflow-x-auto {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  html[data-rp-embed="1"] .settings-hub-grid,
+  html[data-rp-embed="1"] .grid-cols-2,
+  html[data-rp-embed="1"] .grid-cols-3,
+  html[data-rp-embed="1"] .grid-cols-4,
+  html[data-rp-embed="1"] .md\\:grid-cols-2,
+  html[data-rp-embed="1"] .md\\:grid-cols-3,
+  html[data-rp-embed="1"] .md\\:grid-cols-4 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+`;
+
 export const EMBED_FRAME_SCRIPT = `
     <script>
       (() => {
+        window.crmStay = (href) => {
+          try {
+            if (window.self !== window.top) {
+              window.parent.postMessage({ type: 'rp-crm-navigate', href }, window.location.origin);
+              return;
+            }
+          } catch (error) { /* opened on its own */ }
+          window.location.href = href;
+        };
         let embedded = false;
         try { embedded = window.self !== window.top && /^\\/crm(\\/|$)/.test(window.parent.location.pathname); } catch (error) { embedded = false; }
         if (embedded) document.documentElement.setAttribute('data-rp-embed', '1');
@@ -117,4 +321,43 @@ export const EMBED_FRAME_SCRIPT = `
       })();
     </script>`;
 
-export const EMBED_FRAME_HTML = `<style id="rolanpro-embed-frame">${EMBED_FRAME_CSS}</style>${EMBED_FRAME_SCRIPT}`;
+export const EMBED_FRAME_HTML = `<style id="rolanpro-embed-frame">${EMBED_FRAME_CSS}</style><style id="rolanpro-embed-look">${EMBED_LOOK_CSS}</style>${EMBED_FRAME_SCRIPT}`;
+
+/**
+ * Nothing of the working CRM is painted until its whole page — the new look included — has been read.
+ *
+ * Owner, 2026-12-10: «бывает подгружается старый … на всех периодически»; 2026-12-11: «новый дизайн наложил
+ * поверх старого … при открытии карты подгружается старый дизайн, а потом новый — убери срочно».
+ *
+ * The working CRM draws its last copy saved on this device the moment its own script runs, and that script is
+ * far above the end of the ~3 MB page where the new look (design-theme, pulse-theme, interface-layer) and the
+ * embed mode are added. So every load of the page showed the previous look until the end of the page arrived:
+ * inside the frame of /crm (a new release, «Назад», a slow connection) and opened directly — which is how a
+ * project card opens (/crm/projects/<id> → /legacy-crm?workspace=project).
+ *
+ * From the first line of <head>: the page is kept hidden (`data-rp-boot`) until DOMContentLoaded, on the ground
+ * colour of the new look, in both cases; inside /crm the embed mode and its rules are also set from the start,
+ * so the old menu is never there. A 10 s safety shows the page whatever happens.
+ */
+export const EMBED_FRAME_HEAD_HTML = `<style id="rolanpro-embed-look-early">${EMBED_LOOK_CSS}</style><style id="rolanpro-embed-frame-early">${EMBED_FRAME_CSS}
+html[data-rp-boot="1"] body { visibility: hidden !important; }
+html[data-rp-boot="1"]:not([data-rp-embed]) { background: #EDF3EF; }
+html[data-rp-boot="1"][data-rp-crm-theme="emerald"]:not([data-rp-embed]) { background: #0c362f; }
+</style>
+<script id="rolanpro-embed-frame-early-script">
+(() => {
+  const root = document.documentElement;
+  root.setAttribute('data-rp-boot', '1');
+  // Shown once the whole page, its new look included, has been read; never hidden for good if something fails.
+  const show = () => root.removeAttribute('data-rp-boot');
+  if (typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', show, { once: true });
+  setTimeout(show, 10000);
+  let embedded = false;
+  try { embedded = window.self !== window.top && /^\\/crm(\\/|$)/.test(window.parent.location.pathname); } catch (error) { embedded = false; }
+  if (!embedded) return;
+  root.setAttribute('data-rp-embed', '1');
+  let hash = '';
+  try { hash = String(window.location && window.location.hash || ''); } catch (error) { hash = ''; }
+  if (/^#\\/ai\\/?$/.test(hash)) root.setAttribute('data-rp-embed-ai', '1');
+})();
+</script>`;

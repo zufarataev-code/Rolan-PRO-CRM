@@ -17,7 +17,7 @@ function id(value: unknown) {
 }
 export function callrailPayloadTypes(input: unknown) {
   const body = record(input);
-  return Object.fromEntries(["id", "call_id", "resource_id", "start_time", "duration", "answered"].map(key => [key, body[key] === null ? "null" : typeof body[key]]));
+  return Object.fromEntries(["id", "call_id", "resource_id", "start_time", "duration", "answered", "direction", "call_type", "state"].map(key => [key, body[key] === null ? "null" : typeof body[key]]));
 }
 export function verifyCallrailSignature(raw: string | Uint8Array, signature: string | null, key: string) {
   if (!key || !signature || !/^[A-Za-z0-9+/]{27}=$/.test(signature)) return false;
@@ -26,22 +26,37 @@ export function verifyCallrailSignature(raw: string | Uint8Array, signature: str
   return received.length === expected.length && timingSafeEqual(received, expected);
 }
 
-/** Read only CallRail's signed post-call object, never its AI qualification or recording. */
-export function normalizeCallrailCall(input: unknown, companyId: string, now = new Date()) {
-  const body = record(input);
-  if (!companyId || id(body.company_id) !== companyId) throw new CallrailError("wrong_company", "Unexpected CallRail company.", 403);
-  if (body.direction !== "inbound") return null;
+function completedCall(body: Record<string, unknown>, now: Date) {
   const callId = id(body.id ?? body.call_id ?? body.resource_id);
   const start = text(body.start_time, 64);
   const duration = typeof body.duration === "number" || (typeof body.duration === "string" && /^\d+$/.test(body.duration)) ? Number(body.duration) : NaN;
   if (!callId || !/^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(start) || !Number.isFinite(Date.parse(start)) || Date.parse(start) > now.getTime() + 300_000 || !Number.isInteger(duration) || duration < 0 || duration > 604800 || (body.answered !== null && typeof body.answered !== "boolean")) {
     throw new CallrailError("invalid_call", "A completed call ID, start time, duration and boolean or null answer status are required.");
   }
-  const rawPhone = text(body.customer_phone_number, 40);
-  const phone = /^[+\d(). -]+$/.test(rawPhone) ? normalizePhoneE164(rawPhone) : null;
+  return { callId, start, duration, answered: body.answered };
+}
+function callerPhone(body: Record<string, unknown>) {
+  const rawPhone = typeof body.customer_phone_number === "string" ? body.customer_phone_number.trim() : "";
+  return rawPhone.length <= 40 && /^\+?[\d(). -]+$/.test(rawPhone) ? normalizePhoneE164(rawPhone) : null;
+}
+
+/** Read only CallRail's signed post-call object, never its AI qualification or recording. */
+export function normalizeCallrailCall(input: unknown, companyId: string, now = new Date()) {
+  const body = record(input);
+  if (!companyId || id(body.company_id) !== companyId) throw new CallrailError("wrong_company", "Unexpected CallRail company.", 403);
+  if (body.direction !== "inbound") return null;
+  const { callId, start, duration, answered } = completedCall(body, now);
+  const phone = callerPhone(body);
   const source = text(body.source_name) || "Unknown";
   const callType = text(body.call_type, 60) || (body.answered === null ? "unknown" : body.answered ? "answered" : "unanswered");
-  const metadata = { call_key: `${companyId}:${callId}`, call_id: callId, company_id: companyId, started_at: new Date(start).toISOString(), duration, answered: body.answered, spam: body.spam === true || body.spam === "true", call_type: callType, source, tracking_phone_number: text(body.tracking_phone_number, 40), campaign: text(body.campaign) };
+  // Provider flags are kept only when CallRail sent a real boolean/ID; never guessed.
+  const metadata = {
+    call_key: `${companyId}:${callId}`, call_id: callId, company_id: companyId, started_at: new Date(start).toISOString(),
+    duration, answered, spam: body.spam === true || body.spam === "true", call_type: callType, source,
+    tracking_phone_number: text(body.tracking_phone_number, 40), campaign: text(body.campaign),
+    direction: "inbound" as const, first_call: typeof body.first_call === "boolean" ? body.first_call : null,
+    voicemail: typeof body.voicemail === "boolean" ? body.voicemail : null, tracker_id: id(body.tracker_id),
+  };
 
   // CallRail's top-level GCLID can differ from its first-touch campaign. Join
   // campaign/UTM details only to a milestone carrying that same click ID.
@@ -79,3 +94,19 @@ export function normalizeCallrailCall(input: unknown, companyId: string, now = n
   return { ...metadata, phone, name: text(body.customer_name, 160) || (phone ? "CallRail caller" : "CallRail caller (number withheld)"), attribution };
 }
 export type CallrailCall = NonNullable<ReturnType<typeof normalizeCallrailCall>>;
+
+/** CallRail's documented Outbound Post Call only (direction and call_type both "outbound"); minimal metadata, no attribution or raw payload. */
+export function normalizeCallrailCallback(input: unknown, companyId: string, now = new Date()) {
+  const body = record(input);
+  if (!companyId || id(body.company_id) !== companyId) throw new CallrailError("wrong_company", "Unexpected CallRail company.", 403);
+  if (body.direction !== "outbound" || body.call_type !== "outbound") return null;
+  // An unfinished call is not a completed post-call object, whatever its other fields say.
+  if (body.state !== undefined && body.state !== "completed") throw new CallrailError("invalid_call", "Only a completed call can be recorded.");
+  const { callId, start, duration, answered } = completedCall(body, now);
+  return {
+    call_key: `${companyId}:${callId}`, call_id: callId, company_id: companyId, started_at: new Date(start).toISOString(), duration,
+    answered, phone: callerPhone(body), voicemail: typeof body.voicemail === "boolean" ? body.voicemail : null,
+    spam: body.spam === true || body.spam === "true", direction: "outbound" as const,
+  };
+}
+export type CallrailCallback = NonNullable<ReturnType<typeof normalizeCallrailCallback>>;
