@@ -1,5 +1,14 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — Чаевые, аванс по Калифорнии, стоп выплаты без акта (Cursor)
+
+- Ветка `cursor/crm-pay-rules-f1e5`. В `main` не слито, на сервер не выкладывается, пока владелец не скажет «да».
+- Чаевые монтажнику 100%: солнце/декор $50/$90/$120 (по умолчанию $90, чек от $600), защита $100/$150/$200 ($150, чек от $1 000), смарт $150/$250/$375 ($250, чек от $2 500). Есть «Своя сумма» и «Без чаевых». Клиенту ничего не уходит.
+- Аванс для домашнего ремонта — меньшее из 10% и $1 000. Правило компании может быть ниже; выше потолка закона не поднимается.
+- Сделка и бонус по проекту не выплачиваются, пока акт не подписан. Бонус по проекту ждёт ещё закрытия и оплаты. Оклад без проекта и бонус без проекта не менялись.
+- Перед выкладкой: резервная копия базы в `/home/runcloud/backups/crm-db/rolanpro-<UTC>-<sha>.dump` (шаг Deploy production до миграций). Миграция только добавляет `installer_tips` и `company_deposit_rules`. Откат релиза безопасен: старый код эти таблицы не читает. Откат: Actions → Rollback production.
+- Новых автоматических отправок нет.
+
 ## 2026-12-14 — CallRail missed-call recovery
 
 - Codex [PR #760](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/760) on `codex/paid-call-recovery-20261214`, from `f556145c`. Signed outbound receipts add attempts to an unambiguous original missed inquiry. The existing manager Reached tag confirms one contact even from a regular phone. Owner-only 90-day aggregate in `/api/v1/integrations/callrail/recovery`. No migration or new advertising sender.

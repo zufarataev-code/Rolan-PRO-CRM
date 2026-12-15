@@ -17,10 +17,28 @@ export const LEGACY_PAYMENT_SYSTEM_FEE_PERCENTS = [3.5];
 export const DEPOSIT_PERCENT = 10;
 export const DEPOSIT_CAP_USD = 1_000;
 
-// propertyType is kept in the signature for callers; the rule no longer depends on it.
-export function calculateSuggestedDeposit(total: number, _propertyType?: string | null) {
+/**
+ * California home-improvement ceiling: the deposit is the lesser of 10% and $1,000.
+ * A saved company rule may be lower. It cannot go above this ceiling.
+ */
+export type DepositConfig = { percent: number; capUsd: number };
+
+export const CA_HOME_IMPROVEMENT_DEPOSIT: DepositConfig = { percent: DEPOSIT_PERCENT, capUsd: DEPOSIT_CAP_USD };
+
+function clampDepositConfig(config?: DepositConfig | null): DepositConfig {
+  const percent = Number(config?.percent);
+  const cap = Number(config?.capUsd);
+  return {
+    percent: Math.min(DEPOSIT_PERCENT, Number.isFinite(percent) ? Math.max(0, percent) : DEPOSIT_PERCENT),
+    capUsd: Math.min(DEPOSIT_CAP_USD, Number.isFinite(cap) ? Math.max(0, cap) : DEPOSIT_CAP_USD),
+  };
+}
+
+// propertyType is kept for callers. Home improvement and the current commercial rule both use the CA ceiling.
+export function calculateSuggestedDeposit(total: number, _propertyType?: string | null, config?: DepositConfig | null) {
   const normalizedTotal = Math.max(0, Number.isFinite(total) ? total : 0);
-  return Math.round(Math.min(normalizedTotal * (DEPOSIT_PERCENT / 100), DEPOSIT_CAP_USD) * 100) / 100;
+  const rule = clampDepositConfig(config);
+  return Math.round(Math.min(normalizedTotal * (rule.percent / 100), rule.capUsd) * 100) / 100;
 }
 
 /** Maximum deposit in whole cents for the current scope. */

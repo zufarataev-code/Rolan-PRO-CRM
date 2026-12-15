@@ -2,6 +2,12 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-15 — Installer tips, the California deposit ceiling, and pay held for an unsigned act
+
+- Tips are 100% the installer's. The buttons are $50/$90/$120 for sun and decorative (default $90), $100/$150/$200 for protective (default $150), $150/$250/$375 for smart (default $250), plus a custom amount and no tip. No message is sent to the client.
+- A home-improvement deposit is the lesser of 10% and $1,000. A company setting may be lower and cannot be higher.
+- Piece pay and a bonus that names a project are not paid until the act is signed. That bonus also waits until the project is closed and paid. An office salary and a bonus with no project stay as they are.
+
 ## 2026-12-14 — The top bar shows the office weather, Los Angeles time, and the workday
 
 - The shared /crm bar shows Agoura Hills weather in °F from Open-Meteo (no key, cached 15 minutes on the server; hidden if the request fails), the America/Los_Angeles clock, and the manager's day from 08:00 to 17:00 Pacific (`OFFICE_HOURS`). One weather request per visit. On a computer the full bar sits with the bell and the name. On a phone the one-row bar stays (menu, logo, search, bell, name); only the weather icon and degrees stay in that row.

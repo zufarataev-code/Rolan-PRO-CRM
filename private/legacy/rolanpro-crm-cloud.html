@@ -46181,6 +46181,31 @@ function payrollSalaryAccruals(user, startDate, endDate) {
   return accruals;
 }
 
+function payrollHoldReason(order, kind) {
+  if (!order) return null;
+  if (kind === 'weekly_minimum') return null;
+  const signed = Boolean(order.actSignedAt || (order.actSignature && order.actSignature.signedAt));
+  if (kind === 'bonus') {
+    if (!signed) return 'акт не подписан';
+    const closed = order.status === 'completed' || order.status === 'installation_done' || Boolean(order.closedAt);
+    if (!closed) return 'проект не закрыт';
+    if (!order.paidAt) return 'проект не оплачен';
+    return null;
+  }
+  if (kind !== 'salary' && kind !== 'commission' && kind !== 'per_sqft' && kind !== 'fixed_per_job') return null;
+  return signed ? null : 'акт не подписан';
+}
+function payrollWithoutHeld(result) {
+  if (!result || !Array.isArray(result.breakdown)) return result;
+  let total = 0;
+  const breakdown = result.breakdown.map(item => {
+    const order = item.orderId && typeof getOrder === 'function' ? getOrder(item.orderId) : null;
+    const reason = payrollHoldReason(order, item.kind);
+    if (!reason) { total += Number(item.amount) || 0; return item; }
+    return { ...item, earnedAmount: item.amount, amount: 0, held: true, holdReason: reason, label: `${item.label} · ждёт: ${reason}` };
+  });
+  return { total: Number(total.toFixed(2)), breakdown };
+}
 function calcUserPayoutForPeriod(userId, startDate, endDate) {
   const u = getUser(userId);
   if (!u || !u.payConfig) return { total: 0, breakdown: [] };
@@ -46191,7 +46216,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate) {
     const accruals = payrollSalaryAccruals(u, startDate, endDate);
     total = Number(accruals.reduce((sum, x) => sum + x.amount, 0).toFixed(2));
     breakdown.push({ kind: 'salary', label: 'Оклад за выбранные дни', amount: total });
-    return { total, breakdown };
+    return typeof payrollWithoutHeld === 'function' ? payrollWithoutHeld({ total, breakdown }) : { total, breakdown };
   }
   // Commission / per-sqft / fixed-per-job — based on orders in period
   db.orders.forEach(o => {
@@ -46224,7 +46249,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate) {
       total += amount;
     }
   });
-  return { total, breakdown };
+  return typeof payrollWithoutHeld === 'function' ? payrollWithoutHeld({ total, breakdown }) : { total, breakdown };
 }
 
 

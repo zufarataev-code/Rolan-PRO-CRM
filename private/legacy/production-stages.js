@@ -565,12 +565,37 @@ function payrollWeeklyMinimumItems(user, startDate, endDate, now = new Date()) {
   }
   return items;
 }
+function payrollHoldReason(order, kind) {
+  if (!order) return null;
+  if (kind === 'weekly_minimum') return null;
+  const signed = Boolean(order.actSignedAt || (order.actSignature && order.actSignature.signedAt));
+  if (kind === 'bonus') {
+    if (!signed) return 'акт не подписан';
+    const closed = order.status === 'completed' || order.status === 'installation_done' || Boolean(order.closedAt);
+    if (!closed) return 'проект не закрыт';
+    if (!order.paidAt) return 'проект не оплачен';
+    return null;
+  }
+  if (kind !== 'salary' && kind !== 'commission' && kind !== 'per_sqft' && kind !== 'fixed_per_job') return null;
+  return signed ? null : 'акт не подписан';
+}
+function payrollWithoutHeld(result) {
+  if (!result || !Array.isArray(result.breakdown)) return result;
+  let total = 0;
+  const breakdown = result.breakdown.map(item => {
+    const order = item.orderId && typeof getOrder === 'function' ? getOrder(item.orderId) : null;
+    const reason = payrollHoldReason(order, item.kind);
+    if (!reason) { total += Number(item.amount) || 0; return item; }
+    return { ...item, earnedAmount: item.amount, amount: 0, held: true, holdReason: reason, label: `${item.label} · ждёт: ${reason}` };
+  });
+  return { total: Number(total.toFixed(2)), breakdown };
+}
 function payrollBonusItems(user, startDate, endDate) {
   return (db.payrollBonuses || []).filter(b => b && b.userId === user.id && Number(b.amount) > 0).map(b => {
     const at = new Date(`${String(b.date || '').slice(0, 10)}T12:00:00`);
     return { b, at };
   }).filter(({ at }) => !Number.isNaN(at.getTime()) && at >= startDate && at <= endDate).map(({ b, at }) => ({
-    kind: 'bonus', orderId: null, accrualId: `bonus:${b.id}`, bonusId: b.id, amount: Number(Number(b.amount).toFixed(2)),
+    kind: 'bonus', orderId: b.orderId || null, accrualId: `bonus:${b.id}`, bonusId: b.id, amount: Number(Number(b.amount).toFixed(2)),
     label: `Бонус сверх сделки${b.note ? `: ${b.note}` : ''}`, date: at.toISOString(),
   }));
 }
@@ -744,7 +769,8 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       total += amount;
     }
   });
-  return typeof payrollAddExtras === 'function' ? payrollAddExtras(u, startDate, endDate, orders, { total, breakdown }) : { total, breakdown };
+  const withExtras = typeof payrollAddExtras === 'function' ? payrollAddExtras(u, startDate, endDate, orders, { total, breakdown }) : { total, breakdown };
+  return typeof payrollWithoutHeld === 'function' ? payrollWithoutHeld(withExtras) : withExtras;
 }
 
 function markPayoutPaid(userId, startISO, endISO) {
@@ -752,7 +778,11 @@ function markPayoutPaid(userId, startISO, endISO) {
   const start = new Date(startISO), end = new Date(endISO);
   const calc = calcUserPayoutForPeriod(userId, start, end);
   const amountDue = Math.max(0, calc.total - payrollPaidForPeriod(userId, start, end));
-  if (amountDue <= 0) return alert('За выбранный период всё уже выплачено.');
+  if (amountDue <= 0) {
+    const held = (calc.breakdown || []).filter(b => b.held);
+    if (held.length) return alert(`Выплата ждёт: ${[...new Set(held.map(b => b.holdReason).filter(Boolean))].join(', ')}`);
+    return alert('За выбранный период всё уже выплачено.');
+  }
   if (!confirm(`Подтвердить выплату ${fmtMoney(amountDue)} для ${u.name}?\n\nВ хронологию каждого заказа добавится запись.`)) return;
   const paymentBatchId = 'pay_' + uid();
   const paidAt = new Date().toISOString();
