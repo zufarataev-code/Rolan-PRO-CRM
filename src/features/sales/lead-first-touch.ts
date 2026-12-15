@@ -626,6 +626,7 @@ export async function notifyLeadCallbackRequest(input: {
   name: string;
   phone: string;
   callbackTime: string;
+  created?: boolean;
   managerUserId: string | null;
   now?: Date;
 }) {
@@ -656,6 +657,7 @@ export async function notifyLeadCallbackRequest(input: {
       "lead.callback_requested",
       time ? `Консультация ${whenRu(time)}: ${input.name}` : `Перезвонить: ${input.name}`,
       `Клиент из Messenger просит позвонить: «${said}» — ${input.phone}.${placed ? ` Задача в «Задачах»: ${task.team.map((user) => user.name).join(", ")}.` : ""}`,
+      input.created ? CHANNEL_LABEL.facebook_messenger : undefined,
     );
   } catch (error) {
     console.error("lead_callback_notify_failed", error instanceof Error ? error.message : error);

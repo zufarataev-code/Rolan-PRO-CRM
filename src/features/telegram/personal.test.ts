@@ -63,6 +63,28 @@ test("personal status and lead delivery use the staff directory, once per eligib
   }
 });
 
+test("the lead observer receives each new lead without taking over the first-contact assignment", async (t) => {
+  const old = { ...process.env };
+  t.after(() => { process.env = old; });
+  process.env.TELEGRAM_BOT_TOKEN = "test-only";
+  const leadAutoReply = { ...payload.settings.leadAutoReply, telegramWatcherId: "field" };
+  stubDb(t, prisma.legacyWorkspace, "findUnique", async () => ({ payload: { users, settings: { leadAutoReply } } }));
+  const sent: { chat_id: string; text: string }[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json({ ok: true });
+  });
+
+  await notifyNewLeadTelegram("CallRail");
+  assert.deepEqual(sent.map((notice) => notice.chat_id).sort(), ["101", "102", "103", "108"]);
+  assert.match(sent.find((notice) => notice.chat_id === "103")?.text ?? "", /Новый лид — CallRail/);
+
+  sent.length = 0;
+  leadAutoReply.telegramWatcherId = "also_m";
+  await notifyNewLeadTelegram("CallRail");
+  assert.deepEqual(sent.map((notice) => notice.chat_id).sort(), ["101", "102", "108"]);
+});
+
 test("two accounts sharing a phone cannot claim each other’s notices, one account with two roles can link", async (t) => {
   const old = { ...process.env };
   t.after(() => { process.env = old; });
