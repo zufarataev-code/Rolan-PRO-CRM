@@ -24,7 +24,13 @@ function visitLabel(time: string) {
 
 function installationVisits(order: Row): Visits {
   const visits: Visits = new Map();
-  for (const plan of rows(order.serviceSchedules)) {
+  const stages = rows(order.productionStages);
+  const stagedServices = new Set(stages.map((stage) => stage.serviceId));
+  const plans = [
+    ...rows(order.serviceSchedules).filter((plan) => !stagedServices.has(plan.id)),
+    ...stages.map((stage) => ({ installerIds: stage.installerIds, installationAt: stage.startsAt })),
+  ];
+  for (const plan of plans) {
     if (!Array.isArray(plan.installerIds)) continue;
     for (const id of plan.installerIds) {
       const times = visits.get(id) ?? new Set();
@@ -43,19 +49,28 @@ function upcoming(time: string, now: number) {
   return !Number.isFinite(parsed) || parsed >= now - 24 * 60 * 60 * 1000;
 }
 
-export function projectAssignmentNotices(before: Row, after: Row, appUrl: string, now = Date.now()) {
+export function projectAssignmentNotices(
+  before: Row, after: Row, appUrl: string, { cardGroups = [], now = Date.now() }: { cardGroups?: string[][]; now?: number } = {},
+) {
   if (!URL.canParse(appUrl)) return [];
   const base = new URL(appUrl);
   if (base.protocol !== "https:") return [];
   const old = new Map(rows(before.orders).map((order) => [order.id, order]));
   const archived = new Set(rows(before.archivedOrders).map((order) => order.id));
-  const chats = new Map(telegramTeam(after)
-    .filter(personalTelegramChat)
-    .map((user) => [user.id, user.telegramChatId]));
+  const team = telegramTeam(after);
+  const activeCards = new Set(team.filter((user) => user.active).map((user) => user.id));
+  const chats = new Map(team.filter(personalTelegramChat).map((user) => [user.id, user.telegramChatId]));
+  // Another card under the same account can use its already-linked chat.
+  for (const ids of cardGroups) {
+    const linked = new Set(ids.flatMap((id) => chats.get(id) ?? []));
+    if (linked.size !== 1) continue;
+    const [chat] = linked;
+    for (const id of ids) if (activeCards.has(id)) chats.set(id, chat);
+  }
   const notices: Array<{ chat: string; html: string }> = [];
   for (const order of rows(after.orders)) {
     const destination = projectDestination(order.id);
-    if (!destination || CLOSED.has(String(order.status)) || archived.has(order.id) || order.quickProjectImportedCompleted === true) continue;
+    if (!destination || CLOSED.has(String(order.status)) || archived.has(order.id) || (order.quickEntryDraft === true || order.quickProjectImportedCompleted === true)) continue;
     const previous = old.get(order.id) ?? {};
     const url = new URL(destination, base.origin).href;
     const project = telegramEscape(clip(stripMoney(String(order.number || "Проект")), 80));
@@ -72,7 +87,7 @@ export function projectAssignmentNotices(before: Row, after: Row, appUrl: string
 
     const measurement = visitTime(order.measurementAt);
     const newMeasurer = order.measurerId !== previous.measurerId;
-    if (order.measurerId && upcoming(measurement, now)
+    if (order.measurerId && (measurement || order.status !== "consultation_scheduled") && upcoming(measurement, now)
       && (newMeasurer || measurement !== visitTime(previous.measurementAt))) {
       add(order.measurerId, newMeasurer ? "Вам назначен замер" : "Время замера изменилось", [measurement]);
     }

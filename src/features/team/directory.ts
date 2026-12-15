@@ -32,12 +32,12 @@ type LegacyCard = Record<string, unknown> & { id: string };
 /**
  * Legacy cards carry ONE role each. An employee with several field roles has
  * one card per role (e.g. surveyor card + installer card) and switches between
- * them in the CRM («Сменить»). Owner/manager are single-card roles.
+ * them in the CRM («Сменить»). An owner can also be assigned using granted field roles.
  */
 export function legacyRolesForServerRoles(roles: readonly string[]): string[] {
-  if (roles.includes(ROLE_CODES.OWNER)) return ["owner"];
-  if (roles.includes(ROLE_CODES.MANAGER)) return ["manager"];
-  const result: string[] = [];
+  const owner = roles.includes(ROLE_CODES.OWNER);
+  if (!owner && roles.includes(ROLE_CODES.MANAGER)) return ["manager"];
+  const result = owner ? ["owner"] : [];
   if (roles.includes(ROLE_CODES.CONSULTANT)) result.push("measurer");
   if (roles.includes(ROLE_CODES.INSTALLER)) result.push("installer");
   return result;

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { getEnv } from "@/lib/env";
 import { canonicalRolePath } from "@/lib/auth/canonical-route";
+import { projectDestination } from "@/lib/auth/project-destination";
 import { PREVIEW_COOKIE, isPreviewWriteAllowed } from "@/lib/auth/preview-edge";
 import { getRolesForPath, hasAnyRole } from "@/lib/auth/rbac";
 
@@ -103,7 +104,10 @@ function deny(request: NextRequest, status: number, code: string, message: strin
   }
 
   // Keep the public host when Next.js runs behind the release proxy.
-  return NextResponse.redirect(new URL("/login", getEnv().appUrl));
+  const projectLogin = request.nextUrl.pathname === "/legacy-crm"
+    ? projectDestination(request.nextUrl.searchParams.get("project"), "/login")
+    : null;
+  return NextResponse.redirect(new URL(projectLogin ?? "/login", getEnv().appUrl));
 }
 
 export async function middleware(request: NextRequest) {

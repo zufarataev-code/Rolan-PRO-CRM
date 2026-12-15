@@ -206,10 +206,8 @@ export async function PUT(request: NextRequest) {
   }
   // A browser can edit phone, photo or pay settings on a card, but never the
   // employee's name, email, role or access — those are re-applied from PostgreSQL.
-  const nextPayload = applyEmployeeDirectory(
-    mergedPayload as Record<string, unknown>,
-    await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []),
-  ) as typeof mergedPayload;
+  const directory = await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []);
+  const nextPayload = applyEmployeeDirectory(mergedPayload as Record<string, unknown>, directory) as typeof mergedPayload;
   // P0 review #8: one waiting owner request per project and manager.
   dedupePendingEditRequests(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
 
@@ -342,6 +340,7 @@ export async function PUT(request: NextRequest) {
       try {
         const notices = projectAssignmentNotices(
           currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, getEnv().appUrl,
+          { cardGroups: directory.filter((member) => member.isActive).map((member) => member.legacyUserIds) },
         );
         if (!notices.length || !(await getTelegramToken())) return;
         const results = await Promise.all(notices.map(({ chat, html }) => sendTelegramMessage(chat, html)));

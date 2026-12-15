@@ -20261,7 +20261,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   // A field specialist's close is announced by the owner/manager CRM: the
   // server marks it, and that CRM sends the notices once (projectClaimServiceFollowUps).
   if (!opts.importing && !(closesInstallation && !orderUserCanManage(currentUser()))) {
-    notifyStatusChange(o, { skipTelegram: ['measurement_scheduled', 'installation_scheduled'].includes(newStatus) });
+    notifyStatusChange(o);
     if (!opts.skipClientAuto) autoNotifyClient(o, newStatus);
   }
   if (newStatus === 'measurement_done' && orderUserCanSeeMoney(o, currentUser()) && opts.openEstimate !== false) {
@@ -20479,7 +20479,8 @@ async function notifyStatusChange(order, options = {}) {
     ...owners,
   ].filter(Boolean));
   const skipInApp = options.skipInApp === true;
-  const skipTelegram = options.skipTelegram === true;
+  // The server sends personal assignment notices after committing the project.
+  const skipTelegram = options.skipTelegram === true || ['measurement_scheduled', 'installation_scheduled'].includes(order.status);
   const deliveredBefore = new Set((Array.isArray(options.deliveredTelegramIds) ? options.deliveredTelegramIds : []).map(String));
   // In-app for everyone in the recipient set. Completion follow-up persists a
   // separate staffInAppAt marker, so retries can skip this side effect.

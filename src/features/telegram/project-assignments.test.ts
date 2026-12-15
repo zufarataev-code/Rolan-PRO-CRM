@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { NextRequest } from "next/server";
+
+import { middleware } from "../../../middleware";
 
 import { projectDestination } from "@/lib/auth/project-destination";
 import { projectAssignmentNotices } from "./project-assignments";
@@ -23,7 +26,7 @@ const project = {
 };
 const workspace = (order: Record<string, unknown>) => ({ users, orders: [order] });
 const compare = (before: ReturnType<typeof workspace>, after: ReturnType<typeof workspace>) =>
-  projectAssignmentNotices(before, after, app, now);
+  projectAssignmentNotices(before, after, app, { now });
 
 test("a new assignment goes to the new installers, with a private cabinet link and LA time", () => {
   const result = compare(workspace({ ...project, installerIds: ["a"] }), workspace(project));
@@ -54,9 +57,9 @@ test("a new service installer receives their own schedule and reschedules stay t
 });
 
 test("archived, closed and historical projects do not send on restore or import", () => {
-  assert.deepEqual(projectAssignmentNotices({ archivedOrders: [project] }, workspace(project), app, now), []);
-  assert.deepEqual(projectAssignmentNotices({}, workspace({ ...project, status: "completed" }), app, now), []);
-  assert.deepEqual(projectAssignmentNotices({}, workspace({ ...project, installationAt: "2025-03-08T09:00:00" }), app, now), []);
+  assert.deepEqual(projectAssignmentNotices({ archivedOrders: [project] }, workspace(project), app, { now }), []);
+  assert.deepEqual(projectAssignmentNotices({}, workspace({ ...project, status: "completed" }), app, { now }), []);
+  assert.deepEqual(projectAssignmentNotices({}, workspace({ ...project, installationAt: "2025-03-08T09:00:00" }), app, { now }), []);
 });
 
 test("the project destination round-trips across sign-in and password changes without arbitrary URLs", () => {
@@ -66,4 +69,35 @@ test("the project destination round-trips across sign-in and password changes wi
   for (const attempt of ["https://example.com", "../other", "x#y", "x&admin=true", "%2F%2Fexample.com"]) {
     assert.equal(projectDestination(attempt), null);
   }
+});
+
+test("each installer receives their own stage time instead of the earliest time on the service", () => {
+  const before = workspace({ ...project, installerIds: [] });
+  const after = workspace({
+    ...project,
+    serviceSchedules: [{ id: "stage-service", installerIds: ["a", "b"], installationAt: "2026-12-16T09:00:00" }],
+    productionStages: [
+      { serviceId: "stage-service", installerIds: ["a"], startsAt: "2026-12-16T09:00:00" },
+      { serviceId: "stage-service", installerIds: ["b"], startsAt: "2026-12-18T14:30:00" },
+    ],
+  });
+  const result = compare(before, after);
+  assert.match(result.find(({ chat }) => chat === "10001")?.html ?? "", /16\.12\.2026 09:00/);
+  const second = result.find(({ chat }) => chat === "10002")?.html ?? "";
+  assert.match(second, /18\.12\.2026 14:30/);
+  assert.doesNotMatch(second, /16\.12\.2026 09:00/);
+});
+
+test("the authentication middleware forwards a project link to the sign-in page if it requires login", async () => {
+  const response = await middleware(new NextRequest(app + "/legacy-crm?project=ord-test"));
+  assert.equal(response.status, 307);
+  const target = new URL(response.headers.get("location") ?? "");
+  assert.equal(target.pathname + target.search, "/login?project=ord-test");
+});
+
+test("a new field card uses the existing Telegram chat of the same active account", () => {
+  const ownerInstaller = { id: "owner-installer", role: "installer" };
+  const after = { users: [...users, ownerInstaller], orders: [{ ...project, installerIds: [ownerInstaller.id] }] };
+  const result = projectAssignmentNotices({}, after, app, { now, cardGroups: [["owner", ownerInstaller.id]] });
+  assert.deepEqual(result.map(({ chat }) => chat), ["10003"]);
 });
