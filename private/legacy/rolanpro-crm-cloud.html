@@ -1346,8 +1346,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: .75rem;
-    margin-bottom: 1rem;
+    gap: .4rem;
+    margin-bottom: .3rem;
   }
   .order-clean-shell {
     display: grid;
@@ -1531,20 +1531,20 @@
     border: 1px solid #d9e3ef;
     border-radius: 6px;
     background: linear-gradient(135deg,#fff 0%,#f8fbff 72%,#edf8fc 100%);
-    padding: 1.15rem;
-    box-shadow: 0 14px 34px rgba(15,35,61,.06);
+    padding: .5rem .65rem;
+    box-shadow: none;
   }
-  .project-command-hero-main { display:flex;align-items:flex-start;justify-content:space-between;gap:1rem; }
-  .project-command-kicker { color:#167ca6;font-size:.68rem;font-weight:950;letter-spacing:.09em;text-transform:uppercase; }
-  .project-command-title { margin:.18rem 0 0;color:#10213b;font-size:clamp(1.35rem,2.2vw,2rem);line-height:1.08;font-weight:950; }
-  .project-command-meta { margin-top:.4rem;color:#66758a;font-size:.78rem;line-height:1.45; }
+  .project-command-hero-main { display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem; }
+  .project-command-kicker { color:#167ca6;font-size:.58rem;font-weight:950;letter-spacing:.06em;text-transform:uppercase; }
+  .project-command-title { margin:0;color:#10213b;font-size:1.12rem;line-height:1.1;font-weight:850; }
+  .project-command-meta { margin-top:.12rem;color:#66758a;font-size:.72rem;line-height:1.3; }
   .project-command-hero-actions { display:flex;align-items:stretch;gap:.5rem;flex-wrap:wrap;justify-content:flex-end;max-width:460px; }
   .project-command-hero-actions .order-action-card { min-width:220px; }
-  .project-command-facts { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem;margin-top:1rem; }
-  .project-command-fact { border:1px solid #e4eaf1;border-radius:4px;background:rgba(255,255,255,.84);padding:.68rem .75rem;min-width:0; }
-  .project-command-fact span { display:block;color:#718096;font-size:.62rem;font-weight:900;text-transform:uppercase;letter-spacing:.04em; }
-  .project-command-fact strong { display:block;margin-top:.18rem;color:#10213b;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
-  .project-command-hero .order-clean-progress { margin-top:1rem;padding-top:.95rem;border-top:1px solid #e3eaf2; }
+  .project-command-facts { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem;margin-top:.4rem; }
+  .project-command-fact { border:1px solid #e4eaf1;border-radius:4px;background:rgba(255,255,255,.84);padding:.28rem .4rem;min-width:0; }
+  .project-command-fact span { display:block;color:#718096;font-size:.58rem;font-weight:900;text-transform:uppercase;letter-spacing:.03em; }
+  .project-command-fact strong { display:block;margin-top:.04rem;color:#10213b;font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+  .project-command-hero .order-clean-progress { margin-top:.35rem;padding-top:.3rem;border-top:1px solid #e3eaf2; }
   .project-command-nav { border-bottom:1px solid #dbe4ef;padding:.15rem 0 0; }
   .project-command-nav button { border-radius:4px 4px 0 0;border-bottom:2px solid transparent; }
   .project-command-nav button.active { color:#087da8;background:#ecf8fc;border-color:#a9d9ea;border-bottom-color:#159bc4; }
@@ -1793,15 +1793,20 @@
   .project-cashier-add-row.compact { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin-top:.5rem; min-width:0; }
   .project-cashier-add-toggle { min-height:34px; padding:.3rem .8rem; border:1px dashed #94a3b8; border-radius:6px; background:#fff; color:#167ca6; font-size:.8rem; font-weight:800; }
   .project-cashier-add-toggle:hover { border-style:solid; border-color:#167ca6; }
+  .project-cashier-add-row.is-pos { display:block; }
+  .rp-dir-pos { display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:8px; }
+  .rp-dir-pos-card { display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:4px; min-height:6.5rem; width:100%; padding:12px; text-align:left; border:1px solid #d9dee6; border-left:6px solid var(--dir-color,#167ca6); border-radius:8px; background:#fff; color:#10213b; cursor:pointer; }
+  .rp-dir-pos-card b { font-size:.95rem; line-height:1.2; }
+  .rp-dir-pos-card span { font-size:.72rem; color:#5a6577; font-weight:600; }
   .project-cashier-lead { display:inline-flex; align-items:baseline; flex-wrap:wrap; gap:.15rem .5rem; min-width:0; max-width:100%; min-height:34px; padding:.35rem .75rem; border:1px solid #9ed4e6; border-left:4px solid #167ca6; border-radius:6px; background:#f2fafd; color:#10213b; text-align:left; font-size:.82rem; }
   .project-cashier-lead-kicker { color:#167ca6; font-size:.66rem; font-weight:900; letter-spacing:.05em; text-transform:uppercase; }
   .project-cashier-lead > span:last-child { color:#167ca6; font-weight:800; }
-  .project-entry-bar { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; width:100%; max-width:100%; margin:0 0 8px; }
-  .project-entry-bar .btn-primary, .project-entry-bar .btn-ghost { width:100%; justify-content:center; white-space:normal; }
+  .project-entry-bar { display:flex; flex-wrap:wrap; gap:6px; width:100%; max-width:100%; margin:0 0 .3rem; }
+  .project-entry-bar .btn-primary, .project-entry-bar .btn-ghost { width:auto; min-height:30px; padding:.2rem .7rem; font-size:.78rem; justify-content:center; white-space:nowrap; }
   .order-clean-heading { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:750; }
-  .project-command-contacts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:8px; width:100%; max-width:100%; }
-  .project-command-contact { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:52px; min-width:0; padding:4px; border:1px solid #e2e8f0; border-radius:8px; background:#fff; color:#0f172a; font-size:11px; font-weight:700; text-decoration:none; cursor:pointer; line-height:1.1; }
-  .project-command-contact > span:first-child { font-size:18px; line-height:1; }
+  .project-command-contacts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-top:6px; width:100%; max-width:100%; }
+  .project-command-contact { display:flex; flex-direction:row; align-items:center; justify-content:center; gap:4px; min-height:30px; min-width:0; padding:2px 6px; border:1px solid #e2e8f0; border-radius:6px; background:#fff; color:#0f172a; font-size:11px; font-weight:700; text-decoration:none; cursor:pointer; line-height:1.1; }
+  .project-command-contact > span:first-child { font-size:13px; line-height:1; }
   .project-command-contact.wa { border-color:#bbf7d0; background:#f0fdf4; color:#15803d; }
   .project-command-contact.edit { color:#475569; font-weight:600; }
   .project-command-contact.muted { color:#94a3b8; font-weight:600; border-style:dashed; cursor:default; }
@@ -1828,7 +1833,7 @@
     html body .order-clean-shell:has(> .project-feed) > :is(.project-command-hero, .project-feed > *) { grid-column:1; min-width:0; }
     html body .order-clean-shell:has(> .project-feed) > .project-command-hero { grid-row:1; }
     html body .order-clean-shell:has(> .project-feed) > .project-feed > .project-feed-services { grid-column:2; grid-row:1 / 7; }
-    html body .order-clean-shell:has(> .project-feed) .project-command-hero { padding:.8rem .95rem; }
+    html body .order-clean-shell:has(> .project-feed) .project-command-hero { padding:.45rem .6rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-facts { margin-top:.6rem; gap:.4rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-fact { padding:.42rem .55rem; }
     html body .order-clean-shell:has(> .project-feed) .project-command-hero .order-clean-progress { margin-top:.6rem; padding-top:.55rem; }
@@ -16121,9 +16126,9 @@ function inboundMessageVisibleToUser(message, user = currentUser()) {
   if (!message || message.direction !== 'in' || !user) return false;
   if (user.role === 'owner') return true;
   const order = getOrder(message.orderId);
-  // A new WhatsApp lead from an ad has no project yet: managers must see it
-  // to answer it (Owner, 2026-11-22).
-  if (!order && message.channel === 'whatsapp' && user.role === 'manager') return true;
+  // A message with no project yet (a new WhatsApp lead, or an SMS whose number
+  // is not on a card) is still the manager's to read and answer.
+  if (!order && user.role === 'manager') return true;
   return !!order && orderUserCanAccess(order, user);
 }
 function whatsappThreadPhone(message) {
@@ -20214,6 +20219,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
       return refuse();
     }
   }
+  if (!opts.importing && statusBefore === 'new' && newStatus !== 'new' && typeof projectDimensionGaps === 'function' && projectDimensionGaps(o).length) { alert('Нельзя запустить проект в работу без размеров: ' + projectDimensionGaps(o).join(', ') + '. Замер на объекте не обязателен. Проект задним числом размеры не требует.'); return false; }
   if (closesInstallation && PROJECT_SCHEDULED_STATUSES.includes(o.status)) {
     // A field specialist closes only their own services; the project closes
     // once nothing is left. The owner/manager closing by hand finishes all.
@@ -26181,12 +26187,12 @@ async function sendTaskReminder(id) {
 
 // ---------- LEADS INBOX (заявки с сайта / Facebook / ИИ-чата → заказы) ----------
 const LEAD_SOURCES = {
-  website:  { label: 'Сайт',      icon: '🌐', cls: 'bg-blue-50 text-blue-700',   crmSource: 'direct' },
+  website:  { label: 'Сайт',      icon: '🌐', cls: 'bg-blue-50 text-blue-700',   crmSource: 'website' },
   facebook: { label: 'Facebook',  icon: '📘', cls: 'bg-indigo-50 text-indigo-700', crmSource: 'facebook' },
   facebook_messenger: { label: 'Messenger', icon: '💬', cls: 'bg-blue-50 text-blue-700', crmSource: 'facebook' },
-  whatsapp: { label: 'WhatsApp', icon: '🟢', cls: 'bg-emerald-50 text-emerald-700', crmSource: 'facebook' },
+  whatsapp: { label: 'WhatsApp', icon: '🟢', cls: 'bg-emerald-50 text-emerald-700', crmSource: 'whatsapp' },
   meta_lead_ads: { label: 'Meta · Lead Ads', icon: '📘', cls: 'bg-indigo-50 text-indigo-700', crmSource: 'facebook' },
-  callrail: { label: 'Звонок · CallRail', icon: '📞', cls: 'bg-emerald-50 text-emerald-700', crmSource: 'callrail' },
+  callrail: { label: 'Звонок · CallRail', icon: '📞', cls: 'bg-emerald-50 text-emerald-700', crmSource: 'call' },
   'ai-chat':{ label: 'ИИ-чат',    icon: '🤖', cls: 'bg-purple-50 text-purple-700', crmSource: 'direct' },
 };
 const CANONICAL_OPEN_LEAD_STATUSES = new Set(['NEW_LEAD', 'LEAD', 'CONTACTING', 'CONTACTED', 'QUALIFIED', 'CONSULTATION_SCHEDULED']);
@@ -33248,7 +33254,7 @@ function renderProjectEstimateWorkspace(o) {
     <section class="project-estimate-section">
       <div class="project-estimate-section-head"><div><h4>${canSeeInternalEconomics ? '5. Параметры и себестоимость' : '3. Параметры цены'}</h4><div class="text-xs text-gray-500">${canSeeInternalEconomics ? 'Владелец видит внутренние расходы и прибыль.' : 'Менеджер назначает только цену продажи, которая попадёт в КП.'}</div></div></div>
       <div class="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
-        <div><label>Сложность</label><select onchange="projectEstimateUpdateSetting('${o.id}','complexity',this.value)">${['standard','ladder','tower','alpinism'].map(key => `<option value="${key}" ${(o.complexity||'standard')===key?'selected':''}>${T('complexity'+key.charAt(0).toUpperCase()+key.slice(1))} ×${db.settings.complexityCoefs[key].toFixed(2)}</option>`).join('')}</select></div>
+        <div><label>Сложность</label><select onchange="projectEstimateUpdateSetting('${o.id}','complexity',this.value)">${['standard','ladder','tower','alpinism'].map(key => `<option value="${key}" ${(o.complexity||'standard')===key?'selected':''}>${T('complexity'+key.charAt(0).toUpperCase()+key.slice(1))} ×${(Number(db.settings?.complexityCoefs?.[key]) || 1).toFixed(2)}</option>`).join('')}</select></div>
         <div><label>Цена продажи / sqft</label><input type="number" min="0" step="0.01" value="${o.priceOverridePerSqft == null ? '' : Number(Number(o.priceOverridePerSqft).toFixed(2))}" placeholder="Из каталога" onchange="projectEstimateUpdateSetting('${o.id}','priceOverridePerSqft',this.value)"></div>
         <div><label>Условия оплаты</label><select onchange="projectEstimateSetPaymentTerms('${o.id}',this.value)"><option value="deposit_before_work" ${(o.paymentTerms||'deposit_before_work')==='deposit_before_work'?'selected':''}>Аванс до производства</option><option value="after_completion" ${o.paymentTerms==='after_completion'?'selected':''}>Оплата после выполнения</option></select></div>
         ${canSeeInternalEconomics ? `<div><label>Расстояние, км</label><input type="number" min="0" step="1" value="${Number(o.distanceKm || 0)}" onchange="projectEstimateUpdateSetting('${o.id}','distanceKm',this.value)"></div>` : ''}
@@ -33512,6 +33518,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
     </div>
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
+    ${typeof projectDimensionGapsHtml === 'function' ? projectDimensionGapsHtml(o) : ''}
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
@@ -33680,7 +33687,7 @@ function renderOrderDetails(id) {
           <div><div class="text-gray-500">${T('manager')}</div><div>${getUser(o.managerId)?.name || '—'}</div></div>
           <div><div class="text-gray-500">${T('measurer')}</div><div>${getUser(o.measurerId)?.name || '—'}</div></div>
           <div><div class="text-gray-500">${T('installers')}</div><div>${(o.installerIds||[]).map(id=>getUser(id)?.name).filter(Boolean).join(', ') || '—'}</div></div>
-          <div><div class="text-gray-500">${T('complexity')}</div><div>${T('complexity'+ (o.complexity||'standard').charAt(0).toUpperCase()+ (o.complexity||'standard').slice(1))} ×${(db.settings.complexityCoefs[o.complexity||'standard']).toFixed(2)}</div></div>
+          <div><div class="text-gray-500">${T('complexity')}</div><div>${T('complexity'+ (o.complexity||'standard').charAt(0).toUpperCase()+ (o.complexity||'standard').slice(1))} ×${(Number(db.settings?.complexityCoefs?.[o.complexity||'standard']) || 1).toFixed(2)}</div></div>
         </div>
         ` : `
         <!-- Measurer view: no money, only technical work -->
@@ -33871,7 +33878,7 @@ function renderOrderDetails(id) {
           <div>
             <label>Сложность работ</label>
             <select onchange="setOrderField('${o.id}','complexity',this.value)">
-              ${['standard','ladder','tower','alpinism'].map(k => `<option value="${k}" ${(o.complexity||'standard')===k?'selected':''}>${T('complexity'+k.charAt(0).toUpperCase()+k.slice(1))} ×${db.settings.complexityCoefs[k].toFixed(2)}</option>`).join('')}
+              ${['standard','ladder','tower','alpinism'].map(k => `<option value="${k}" ${(o.complexity||'standard')===k?'selected':''}>${T('complexity'+k.charAt(0).toUpperCase()+k.slice(1))} ×${(Number(db.settings?.complexityCoefs?.[k]) || 1).toFixed(2)}</option>`).join('')}
             </select>
           </div>
           <div>
@@ -37155,7 +37162,7 @@ function openOrderModal() {
                 <div>
                   <label class="text-xs">Сложность</label>
                   <select id="no-complexity">
-                    ${['standard','ladder','tower','alpinism'].map(k => `<option value="${k}">${T('complexity'+k.charAt(0).toUpperCase()+k.slice(1))} ×${db.settings.complexityCoefs[k].toFixed(2)}</option>`).join('')}
+                    ${['standard','ladder','tower','alpinism'].map(k => `<option value="${k}">${T('complexity'+k.charAt(0).toUpperCase()+k.slice(1))} ×${(Number(db.settings?.complexityCoefs?.[k]) || 1).toFixed(2)}</option>`).join('')}
                   </select>
                 </div>
               </div>
@@ -44724,8 +44731,8 @@ async function syncTwilioMessages() {
         const recipients = new Set([
           o?.managerId,
           ...(db.users || []).filter(u => u.role === 'owner').map(u => u.id),
-          // New WhatsApp lead without a project: every manager can pick it up.
-          ...(!o && message.channel === 'whatsapp' ? (db.users || []).filter(u => u.role === 'manager' && u.active !== false).map(u => u.id) : []),
+          // No project yet: every manager is told, whichever channel it came on.
+          ...(!o ? (db.users || []).filter(u => u.role === 'manager' && u.active !== false).map(u => u.id) : []),
         ].filter(Boolean));
         recipients.forEach(userId => db.notifications.push({
           id: 'client_message_notice_' + message.id + '_' + userId,
@@ -48056,7 +48063,7 @@ function cloudStatus(text, tone = 'blue') {
     node = document.createElement('div');
     node.id = 'rolanpro-cloud-status';
     const embedded = document.documentElement.getAttribute('data-rp-embed') === '1';
-    node.style.cssText = (embedded ? 'position:absolute;right:14px;bottom:14px;z-index:5;' : 'position:fixed;right:14px;bottom:14px;z-index:99999;') + 'pointer-events:none;padding:8px 12px;border-radius:6px;font:700 12px/1.2 Inter,system-ui;color:white;box-shadow:0 8px 24px rgba(15,23,42,.25)';
+    node.style.cssText = (embedded ? 'position:absolute;right:14px;bottom:96px;z-index:70;' : 'position:fixed;right:96px;bottom:22px;z-index:70;') + 'pointer-events:none;padding:8px 12px;border-radius:6px;font:700 12px/1.2 Inter,system-ui;color:white;box-shadow:0 8px 24px rgba(15,23,42,.25)';
     document.body.appendChild(node);
   }
   node.textContent = text;

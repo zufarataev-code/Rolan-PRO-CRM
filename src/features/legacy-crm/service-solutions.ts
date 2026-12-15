@@ -147,6 +147,29 @@ function progressServiceIds(order: Row): Set<string> {
  * the one saved when the project chose the service (older choices: sq ft); a
  * service priced as a quantity line in this project is not waiting.
  */
+/** Why a live project may not leave «new». Null when sizes are present, or the project is a past job. */
+function liveProjectDimensionGap(order: Row, offerings: Row[]): string | null {
+  if (order.quickEntry === true || order.quickEntryDraft === true || order.quickProjectImportedCompleted === true || order.historyMode === true || order._imported === true) return null;
+  const names: string[] = [];
+  pendingSizedOfferings(order, offerings).forEach(id => {
+    const offering = offerings.find(item => item.id === id);
+    names.push(String(offering?.name || 'Услуга по площади'));
+  });
+  for (const line of rows(order.extraServices)) {
+    const label = String(line.label || line.offeringName || 'Услуга');
+    if (line.quickProjectLine === true && (line.unit === 'sqft' || line.unit == null)) {
+      const dims = (Number(line.widthIn) || 0) > 0 && (Number(line.heightIn) || 0) > 0 && (Number(line.count) || 0) > 0;
+      if (!dims && !((Number(line.qty) || 0) > 0)) names.push(label);
+    } else if (line.quickProjectLine !== true && line.unit && line.unit !== 'sqft' && !((Number(line.qty) || 0) > 0)) names.push(label);
+  }
+  rows(object(order.measurements).rooms).flatMap(room => rows(room.windows)).forEach(win => {
+    if (!((Number(win.width) || 0) > 0 && (Number(win.height) || 0) > 0)) names.push(String(win.name || 'Окно без размера'));
+  });
+  const hasWork = rows(order.extraServices).length > 0 || rows(object(order.measurements).rooms).some(room => rows(room.windows).length) || (Array.isArray(order.offeringIds) && order.offeringIds.length > 0);
+  if (!hasWork) names.push('нет услуг');
+  if (!names.length) return null;
+  return `Нельзя запустить проект без размеров: ${[...new Set(names)].join(', ')}.`;
+}
 function pendingSizedOfferings(order: Row, offerings: Row[]): string[] {
   const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
   const onWindows = new Set(windows.map(win => win.offeringId).filter(Boolean));
@@ -529,6 +552,11 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       ? projectDirectionMoves(savedOrder, order) : new Map<string, string>();
     const oldOrder = moves.size
       ? rekeyDirectionRecords(renameProjectDirections(savedOrder, moves, order.serviceType), moves) : savedOrder;
+    const wasNew = oldOrder.id !== undefined && String(oldOrder.status || 'new') === 'new';
+    if (!importing && wasNew && String(order.status || 'new') !== 'new') {
+      const gap = liveProjectDimensionGap(order, offerings);
+      if (gap) return gap;
+    }
     const manualTotalChanged = ['manualProjectTotal', 'manualProjectTotalBase'].some(field =>
       stableJson(order[field] ?? null) !== stableJson(oldOrder[field] ?? null));
     const pricingModeChanged = order.quickEntryPricingMode !== oldOrder.quickEntryPricingMode;

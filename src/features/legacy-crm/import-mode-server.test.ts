@@ -27,6 +27,20 @@ test('with the import mode on, an old project closes without plans', () => {
   assert.equal(prepareServiceSolutions(old, next, false), null);
 });
 
+test('a new project cannot leave new without sizes, and a backdated one can', () => {
+  const old = state();
+  old.orders[0].status = 'new';
+  old.orders[0].extraServices = [];
+  const next = JSON.parse(JSON.stringify(old));
+  next.orders[0].status = 'consultation_scheduled';
+  assert.match(String(prepareServiceSolutions(old, next, false)), /без размеров/);
+  const backdated = JSON.parse(JSON.stringify(old));
+  backdated.orders[0].quickEntry = true;
+  const moved = JSON.parse(JSON.stringify(backdated));
+  moved.orders[0].status = 'consultation_scheduled';
+  assert.equal(prepareServiceSolutions(backdated, moved, false), null);
+});
+
 test('only the owner turns the import mode on', () => {
   const old = state();
   const next = JSON.parse(JSON.stringify(old));

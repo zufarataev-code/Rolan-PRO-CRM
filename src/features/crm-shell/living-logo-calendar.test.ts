@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { easterSunday, livingLogoSeason } from "./living-logo-calendar";
+
+test("new year is falling snow on the letters, with no cap, and the holiday switch still turns it off", () => {
+  const logo = readFileSync("src/features/crm-shell/living-logo.tsx", "utf8");
+  assert.match(logo, /newyear: Flakes/);
+  assert.doesNotMatch(logo, /rp-living-logo__cap/);
+  assert.match(logo, /rp-living-logo__snow/);
+  assert.match(logo, /HOLIDAY_KEY = "rp-holiday-logo"/);
+});
 
 test("Easter 2026 is 5 April, and the logo uses that week", () => {
   assert.deepEqual(easterSunday(2026), { y: 2026, m: 4, d: 5 });

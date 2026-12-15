@@ -68,6 +68,24 @@ ${AI} body * { visibility: hidden !important; }
 ${AI} .ai-agent-panel, ${AI} .ai-agent-panel * { visibility: visible !important; }
 ${AI} .ai-agent-panel { width: 100% !important; inset: 0 !important; }
 ${AI} .ai-agent-header, ${AI} .ai-agent-launcher { display: none !important; }
+${CARD} .app-content { padding: .4rem .7rem .8rem !important; }
+${CARD} .order-clean-topbar { margin-bottom: .25rem !important; gap: 6px !important; }
+${CARD} .order-clean-topbar > .btn-ghost { min-height: 28px !important; padding: .12rem .5rem !important; font-size: .75rem !important; }
+${CARD} .order-clean-heading { font-size: .82rem !important; }
+${CARD} .project-entry-bar { margin: 0 0 .25rem !important; }
+${CARD} .project-entry-bar .btn-primary,
+${CARD} .project-entry-bar .btn-ghost { width: auto !important; min-height: 30px !important; padding: .15rem .7rem !important; font-size: .78rem !important; }
+${CARD} .project-command-hero { padding: .4rem .55rem !important; }
+${CARD} .project-command-title { font-size: 1.05rem !important; line-height: 1.1 !important; margin: 0 !important; }
+${CARD} .project-command-meta { margin-top: .1rem !important; }
+${CARD} .project-command-contacts { margin-top: 4px !important; gap: 4px !important; }
+${CARD} .project-command-contact { min-height: 30px !important; padding: 2px 6px !important; font-size: 11px !important; }
+${CARD} .project-command-facts { margin-top: .3rem !important; gap: .25rem !important; }
+${CARD} .project-command-fact { padding: .22rem .35rem !important; }
+${CARD} .project-command-hero .order-clean-progress { margin-top: .28rem !important; padding-top: .25rem !important; }
+${CARD} .order-clean-stage-btn { padding: .1rem .25rem !important; gap: .06rem !important; }
+${CARD} .order-clean-stage-btn-hint { display: none !important; }
+${CARD} .order-clean-shell { gap: .45rem !important; }
 `;
 
 /** The shared emerald look for every section shown inside the shell. Visual only. */

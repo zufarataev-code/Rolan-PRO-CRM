@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { searchClients } from "@/features/crm-shell/quick-project";
+import { phonesWithWhatsApp, searchClients } from "@/features/crm-shell/quick-project";
 import { CRM_SHELL_ROLES } from "@/features/crm-shell/server";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
@@ -15,5 +15,15 @@ export async function GET(request: NextRequest) {
   const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" } });
   const clients = (workspace?.payload as { clients?: Array<Record<string, unknown>> } | null)?.clients ?? [];
   const query = new URL(request.url).searchParams.get("q") ?? "";
-  return apiSuccess({ clients: searchClients(clients, query) });
+  const messages = await prisma.twilioMessage.findMany({
+    select: { from_number: true, to_number: true, raw_payload: true },
+    orderBy: { sent_at: "desc" },
+    take: 500,
+  }).catch(() => []);
+  const whatsappPhones = phonesWithWhatsApp(messages.map((message) => ({
+    channel: String((message.raw_payload as { channel?: string } | null)?.channel ?? ""),
+    from: message.from_number,
+    to: message.to_number,
+  })));
+  return apiSuccess({ clients: searchClients(clients, query, whatsappPhones) });
 }

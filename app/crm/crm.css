@@ -271,7 +271,7 @@
 
 @media (min-width: 1024px) {
   .rp-crm {
-    --crm-header-height: 3.75rem;
+    --crm-header-height: 3.15rem;
     --crm-sidebar-width: clamp(14rem, 18vw, 17rem);
     --crm-dock-height: 0px;
   }

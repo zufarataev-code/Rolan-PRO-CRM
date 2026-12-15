@@ -1,5 +1,32 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — Sizes before launch, incoming messages for managers, snow without a cap (Cursor)
+
+- Same branch `cursor/manager-create-and-chrome-136e`, PR #766. Not merged and not deployed. No database migration.
+- A live project stays at «Новый» until every service has sizes (width, height and count, or a quantity). The screen names what is missing. A measurement visit is still optional; a later visit overwrites those sizes. «Проект задним числом» uses the existing completed-project card and does not require sizes.
+- Incoming SMS or WhatsApp with no project yet is shown to managers, and they get the in-app notice. A WhatsApp or SMS reply also queues a phone push when push is turned on. Provider webhooks stay public. If messages still do not arrive, the server needs `APP_URL` or `TWILIO_WEBHOOK_BASE_URL` equal to `https://rolanpro-crm.143-110-136-211.sslip.io`, and Twilio’s inbound webhook must be `POST` to `/api/webhooks/twilio/inbound`. Those values are not in this repository.
+- Deploy: a merge to `main` runs CI. When CI succeeds, «Deploy production» builds the release and the server at 143.110.136.211 switches to it. This PR is not merged.
+- The permanent-company link collects company fields. A full client portal is not in this PR.
+- Not touched: production data, secrets, live integrations, deploy.
+
+## 2026-12-15 — Compact project card, direction cards after create, snow without a cap (Cursor)
+
+- Same branch `cursor/manager-create-and-chrome-136e`, PR #766. Not merged and not deployed.
+- After «Создать» the project opens on large direction cards. Each card opens that direction’s existing window (its services, film and sizes). An empty project no longer offers only the small «+ Направление / услуга». A project that already has a direction keeps that small button for adding another one.
+- The client block, the «Проекты / имя» row and «Редактировать проект» are shorter, so the work area starts higher.
+- The yellow «Режим внедрения» stripe is hidden. The mode is still on: stage checks are skipped, clients get no messages, and closing an old project does not take film from stock. The owner switches it in «Настройки».
+- New Year on the logo is falling snow only. The white cap over «ROLAN» is gone. «Выключить праздничный логотип» in the menu still turns the snow off on this browser.
+- A manager’s typed price is refused when it is outside that service’s minimum and maximum. A size missing a side is not saved as 1 sq ft. A service marked without film keeps that mark.
+- Not touched: production data, secrets, live integrations, deploy. No database migration.
+
+## 2026-12-15 — A manager can create a project; plain sidebar; one header row (Cursor)
+
+- Branch `cursor/manager-create-and-chrome-136e`. Not merged and not deployed. The owner approves the merge.
+- Creating a project: the short form saved it onto the first linked employee card. When that card was not the manager card (an older installer card listed first), the project was not the manager's, so it did not appear for them and the page misbehaved. It is now saved on the card of their role, the same card the shell already uses. A missing complexity number no longer crashes the new-project window or the project card. The form does not save until name, surname, phone, email, project address, client type and source are filled, and it shows the missing field under that field. A permanent company gets a link (`/company-intake/…`) the client opens to type company details onto the same card. No new database table: the link lives on the client in the existing workspace. Mail and SMS are not sent. A website lead, a call and a WhatsApp message now keep their own source on a new project, and the name, phone, email and address from that first contact stay on the card. The summary on the right of the form lists each fact on its own line. Choosing an existing client fills email, mailing address, WhatsApp, Telegram, Instagram, type, relationship and source from that card. WhatsApp becomes the phone number when that number already has a WhatsApp chat and the card has no separate WhatsApp number. The manager can still change any of those fields. Services on that same form are large cards: a direction, then the service from the price list, then the film, then width, height, how many and the price. A manager can sell without a measurement visit. The size is stored as the existing quick line (`measurementBy: client`). The old project window is unchanged.
+- The light streaks and glow at the bottom of the left menu are removed. The green “saved” notice no longer sits under the chameleon.
+- Weather, time, messages, the bell and the name are one compact row on a computer. On a phone they stay one row, with only the weather mark and degrees beside the bell and the photo.
+- Not touched: production data, secrets, live integrations, deploy.
+
 ## 2026-12-14 — CallRail missed-call recovery
 
 - Codex [PR #760](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/760) on `codex/paid-call-recovery-20261214`, from `f556145c`. Signed outbound receipts add attempts to an unambiguous original missed inquiry. The existing manager Reached tag confirms one contact even from a regular phone. Owner-only 90-day aggregate in `/api/v1/integrations/callrail/recovery`. No migration or new advertising sender.
