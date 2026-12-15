@@ -37065,11 +37065,11 @@ function renderNotifications() {
   setTimeout(refreshPersonalTelegram, 0);
   return `
   <div class="max-w-2xl space-y-2">
+    ${renderPushCard()}
     <div class="card">
       <div class="font-medium">Уведомления в Telegram</div>
       <div id="tg-personal" role="status" class="text-sm text-gray-600 mt-1">Проверяем подключение…</div>
     </div>
-    ${renderPushCard()}
     ${notes.length === 0 ? `<div class="card text-center text-gray-500">${T('empty')}</div>` :
       notes.map(n => `
         <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.link ? `location.hash='${n.link}';` : ''}">
