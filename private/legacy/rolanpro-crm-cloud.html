@@ -9331,6 +9331,8 @@ async function runFollowUpScheduler() {
       // Правило может действовать только для заказов в определённом статусе
       // (разогрев лида останавливается, как только заказ двинулся по воронке)
       if (rule.onlyStatus && o.status !== rule.onlyStatus) continue;
+      // Lead nurture stops once a project exists. Those rules are for an unconverted lead, not for a project in «new».
+      if (String(rule.id || '').startsWith('fu_nurture')) continue;
       const triggerDate = o[rule.triggerField];
       if (!triggerDate) continue;
       const daysSince = (now - new Date(triggerDate).getTime()) / dayMs;
