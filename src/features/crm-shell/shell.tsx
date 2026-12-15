@@ -322,7 +322,6 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
         <div className="rp-side-scroll flex-1 overflow-y-auto px-3 py-4">
           <NavGroups role={role} pathname={pathname} />
         </div>
-        <div className="rp-side-veins" aria-hidden="true" />
       </aside>
 
       <header className="rp-crm-topbar sticky top-0 z-30 border-b">

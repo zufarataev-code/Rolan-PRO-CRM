@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildQuickProject, searchClients } from "./quick-project";
+import { buildQuickProject, intakeFieldErrors, searchClients, staffCardId } from "./quick-project";
 
 test("a short project reuses a client with the same phone and does not notify them", () => {
   const first = buildQuickProject({ clients: [], orders: [] }, {
@@ -22,6 +22,20 @@ test("a short project reuses a client with the same phone and does not notify th
   assert.equal(second.order.clientNotificationsMuted, true);
   assert.equal(second.order.filmChoicePending, true);
   assert.notEqual(second.order.number, first.order.number);
+});
+
+test("a fast order keeps the manager's size as a quick line and does not require a visit", () => {
+  const draft = buildQuickProject({ clients: [], orders: [] }, {
+    firstName: "Анна", lastName: "Иванова", phone: "3105550199", address: "1 Main St", serviceId: "solar_film",
+    lines: [{
+      offeringId: "sp", offeringName: "Solar Prime", serviceId: "solar_film", label: "Solar Prime",
+      unit: "sqft", qty: 0, unitPrice: 10, widthIn: 36, heightIn: 48, count: 1,
+    }],
+  }, { legacyUserId: "u_m1" }, new Date("2026-12-15T18:00:00Z"));
+  assert.equal(draft.order.measurementBy, "client");
+  assert.equal(draft.order.filmChoicePending, false);
+  assert.equal((draft.order.extraServices as Array<{ qty: number; quickProjectLine: boolean }>)[0]?.qty, 12);
+  assert.equal((draft.order.extraServices as Array<{ quickProjectLine: boolean }>)[0]?.quickProjectLine, true);
 });
 
 test("a short project refuses an empty name or an unknown service", () => {
@@ -54,6 +68,38 @@ test("a company keeps several sites and contacts", () => {
   const addresses = draft.client?.addresses as Array<{ address: string }>;
   assert.deepEqual(addresses.map((item) => item.address), ["1 Main St", "9 Oak", "4 Pine"]);
   assert.equal((draft.client?.contacts as Array<{ name: string }>).length, 2);
+});
+
+test("a manager's project is filed on their manager card, not whichever card is listed first", () => {
+  const users = [
+    { id: "u_old", role: "installer", name: "Danil" },
+    { id: "u_mgr", role: "manager", name: "Danil" },
+  ];
+  assert.equal(staffCardId(users, ["u_old", "u_mgr"], "manager"), "u_mgr");
+  assert.equal(staffCardId(users, ["u_mgr"], "manager"), "u_mgr");
+  assert.equal(staffCardId([{ id: "u_only", role: "installer" }], ["u_only"], "manager"), "u_only");
+  assert.equal(staffCardId([{ id: "a", role: "installer" }, { id: "b", role: "measurer" }], ["a", "b"], "manager"), null);
+  assert.equal(staffCardId(users, [], "manager"), null);
+});
+
+test("the short form names every missing required field instead of saving", () => {
+  const missing = intakeFieldErrors({ accountType: "", relationship: "", source: "", serviceId: "", email: "" });
+  assert.equal(missing.firstName, "Укажите имя");
+  assert.equal(missing.lastName, "Укажите фамилию");
+  assert.equal(missing.phone, "Укажите телефон");
+  assert.equal(missing.email, "Укажите email");
+  assert.equal(missing.address, "Укажите адрес проекта");
+  assert.equal(missing.accountType, "Выберите тип клиента: B2B или B2C");
+  assert.equal(missing.source, "Укажите источник");
+  const b2b = intakeFieldErrors({
+    firstName: "Анна", lastName: "Иванова", phone: "3105550199", email: "anna@example.com",
+    address: "1 Main St", accountType: "b2b", relationship: "", source: "website", serviceId: "solar_film",
+  });
+  assert.equal(b2b.relationship, "Укажите, постоянный это клиент или разовый");
+  assert.deepEqual(intakeFieldErrors({
+    clientId: "c1", email: "anna@example.com", address: "1 Main St", accountType: "b2c",
+    source: "call", serviceId: "solar_film",
+  }), {});
 });
 
 test("search finds a client and the form attaches that card instead of a copy", () => {

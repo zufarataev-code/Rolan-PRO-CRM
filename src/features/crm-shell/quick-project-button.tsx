@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
-import { CHANNELS, COMPANY_TYPES, INTAKE_SERVICES, QUICK_SOURCES } from "@/features/crm-shell/quick-project";
+import { PosBoard } from "@/features/crm-shell/pos-board";
+import { CHANNELS, COMPANY_TYPES, INTAKE_SERVICES, QUICK_SOURCES, intakeFieldErrors, type FastOrderLine } from "@/features/crm-shell/quick-project";
+import type { MenuFilm, MenuOffering } from "@/features/crm-shell/service-menu";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
 type Hit = { id: string; name: string; phone: string; email: string; address: string };
@@ -19,20 +21,39 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
   const [picked, setPicked] = useState<Hit | null>(null);
-  const [accountType, setAccountType] = useState<"b2c" | "b2b">("b2c");
-  const [serviceId, setServiceId] = useState("solar_film");
+  const [accountType, setAccountType] = useState<"" | "b2c" | "b2b">("");
+  const [serviceId, setServiceId] = useState("");
+  const [lines, setLines] = useState<FastOrderLine[]>([]);
+  const [menu, setMenu] = useState<{ directions: Array<{ id: string; title: string; category: string }>; offerings: MenuOffering[]; films: MenuFilm[] } | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
+  const [source, setSource] = useState("");
+  const [relationship, setRelationship] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState<{ id: string; link: string } | null>(null);
   const [sites, setSites] = useState<string[]>([""]);
-  const [summaryOpen, setSummaryOpen] = useState(false);
   const [contacts, setContacts] = useState<Array<{ name: string; role: string; decisionMaker: boolean }>>([{ name: "", role: "", decisionMaker: false }]);
+  const summaryRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (!open || menu) return;
+    void fetch("/api/v1/crm-ui/service-menu")
+      .then((response) => response.json())
+      .then((body: { data?: { directions?: Array<{ id: string; title: string; category: string }>; offerings?: MenuOffering[]; films?: MenuFilm[] } }) => {
+        if (body.data?.directions) setMenu({ directions: body.data.directions, offerings: body.data.offerings ?? [], films: body.data.films ?? [] });
+      })
+      .catch(() => {});
+  }, [open, menu]);
 
   useEffect(() => {
     if (!open) return;
     const queryMedia = window.matchMedia("(min-width: 801px)");
-    const apply = () => setSummaryOpen(queryMedia.matches);
+    const apply = () => {
+      if (summaryRef.current) summaryRef.current.open = queryMedia.matches;
+    };
     apply();
     queryMedia.addEventListener("change", apply);
     return () => queryMedia.removeEventListener("change", apply);
@@ -58,6 +79,23 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const extras = sites.map((line) => line.trim()).filter(Boolean);
+    const problems = intakeFieldErrors({
+      clientId: picked?.id,
+      firstName: picked ? picked.name : firstName,
+      lastName,
+      phone: picked?.phone || phone,
+      email: email || picked?.email,
+      address,
+      accountType,
+      relationship: accountType === "b2b" ? relationship : "one_time",
+      source,
+      serviceId,
+    });
+    setFieldErrors(problems);
+    if (Object.keys(problems).length) {
+      setError("Заполните отмеченные поля");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -70,11 +108,11 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
           lastName: picked ? " " : lastName,
           phone: picked?.phone || phone,
           address,
-          email: form.get("email"),
-          source: form.get("source"),
+          email: email || picked?.email,
+          source,
           serviceId,
           accountType,
-          relationship: form.get("relationship"),
+          relationship: accountType === "b2b" ? relationship : "one_time",
           companyName: form.get("companyName"),
           companyType: form.get("companyType"),
           legalAddress: form.get("legalAddress"),
@@ -93,11 +131,18 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
           siteType: accountType === "b2b" ? "COMMERCIAL" : "RESIDENTIAL",
           objectAddresses: extras,
           contacts: accountType === "b2b" ? contacts.filter((item) => item.name.trim()) : [],
+          lines,
         }),
       });
-      const body = (await response.json().catch(() => null)) as { data?: { id?: string }; errors?: Array<{ message?: string }> } | null;
+      const body = (await response.json().catch(() => null)) as { data?: { id?: string; companyFormPath?: string | null }; meta?: { fields?: Record<string, string> }; errors?: Array<{ message?: string }> } | null;
+      if (body?.meta?.fields && Object.keys(body.meta.fields).length) setFieldErrors(body.meta.fields);
       if (!response.ok || !body?.data?.id) {
         setError(body?.errors?.[0]?.message || "Не удалось создать проект");
+        setBusy(false);
+        return;
+      }
+      if (body.data.companyFormPath) {
+        setSaved({ id: body.data.id, link: `${window.location.origin}${body.data.companyFormPath}` });
         setBusy(false);
         return;
       }
@@ -119,7 +164,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
       </Button>
       {open && typeof document !== "undefined" ? createPortal(
         <div className="rp-intake" role="presentation">
-          <form className="rp-intake-sheet" role="dialog" aria-label="Новый проект" onSubmit={(event) => void submit(event)}>
+          <form className="rp-intake-sheet" role="dialog" aria-label="Новый проект" noValidate onSubmit={(event) => void submit(event)}>
             <div className="rp-intake-scroll">
               <h2>Новый проект</h2>
               <p className="rp-intake-step">1. Клиент и контакт</p>
@@ -140,29 +185,59 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
               {picked ? <p className="rp-intake-picked">Карточка «{picked.name}» будет использована. Дубль не создаётся.</p> : null}
               {picked ? null : (
                 <>
-                  <label>Имя<input name="firstName" required value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" /></label>
-                  <label>Фамилия<input name="lastName" required value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" /></label>
-                  <label>Телефон<input name="phone" required inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" /></label>
+                  <label className={fieldErrors.firstName ? "is-bad" : ""}>Имя
+                    <input name="firstName" value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" aria-invalid={Boolean(fieldErrors.firstName)} />
+                    {fieldErrors.firstName ? <small className="rp-intake-error">{fieldErrors.firstName}</small> : null}
+                  </label>
+                  <label className={fieldErrors.lastName ? "is-bad" : ""}>Фамилия
+                    <input name="lastName" value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" aria-invalid={Boolean(fieldErrors.lastName)} />
+                    {fieldErrors.lastName ? <small className="rp-intake-error">{fieldErrors.lastName}</small> : null}
+                  </label>
+                  <label className={fieldErrors.phone ? "is-bad" : ""}>Телефон
+                    <input name="phone" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} autoComplete="tel" aria-invalid={Boolean(fieldErrors.phone)} />
+                    {fieldErrors.phone ? <small className="rp-intake-error">{fieldErrors.phone}</small> : null}
+                  </label>
                 </>
               )}
-              <label>Адрес проекта<input name="address" required value={address} onChange={(event) => setAddress(event.target.value)} autoComplete="street-address" /></label>
+              <label className={fieldErrors.email ? "is-bad" : ""}>Email
+                <input name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" aria-invalid={Boolean(fieldErrors.email)} />
+                {fieldErrors.email ? <small className="rp-intake-error">{fieldErrors.email}</small> : null}
+              </label>
+              <label className={fieldErrors.address ? "is-bad" : ""}>Адрес проекта
+                <input name="address" value={address} onChange={(event) => setAddress(event.target.value)} autoComplete="street-address" aria-invalid={Boolean(fieldErrors.address)} />
+                {fieldErrors.address ? <small className="rp-intake-error">{fieldErrors.address}</small> : null}
+              </label>
+              <label className={fieldErrors.accountType ? "is-bad" : ""}>Тип клиента
+                <select name="accountType" value={accountType} onChange={(event) => setAccountType(event.target.value === "b2b" ? "b2b" : event.target.value === "b2c" ? "b2c" : "")} aria-invalid={Boolean(fieldErrors.accountType)}>
+                  <option value="">Выберите тип</option>
+                  <option value="b2c">B2C — частный клиент</option>
+                  <option value="b2b">B2B — компания</option>
+                </select>
+                {fieldErrors.accountType ? <small className="rp-intake-error">{fieldErrors.accountType}</small> : null}
+              </label>
+              {accountType === "b2b" ? (
+                <label className={fieldErrors.relationship ? "is-bad" : ""}>Постоянный клиент?
+                  <select name="relationship" value={relationship} onChange={(event) => setRelationship(event.target.value)} aria-invalid={Boolean(fieldErrors.relationship)}>
+                    <option value="">Выберите</option>
+                    <option value="one_time">Нет, разовый</option>
+                    <option value="regular">Да, постоянный</option>
+                  </select>
+                  {fieldErrors.relationship ? <small className="rp-intake-error">{fieldErrors.relationship}</small> : null}
+                  {relationship === "regular" ? <small>После сохранения появится ссылка: клиент сам заполнит данные компании.</small> : null}
+                </label>
+              ) : null}
+              <label className={fieldErrors.source ? "is-bad" : ""}>Источник
+                <select name="source" value={source} onChange={(event) => setSource(event.target.value)} aria-invalid={Boolean(fieldErrors.source)}>
+                  <option value="">Выберите источник</option>
+                  {QUICK_SOURCES.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                </select>
+                {fieldErrors.source ? <small className="rp-intake-error">{fieldErrors.source}</small> : null}
+              </label>
               <details className="rp-intake-more">
                 <summary>Дополнительно</summary>
-                <label>Тип
-                  <select name="accountType" value={accountType} onChange={(event) => setAccountType(event.target.value === "b2b" ? "b2b" : "b2c")}>
-                    <option value="b2c">B2C — частный клиент</option>
-                    <option value="b2b">B2B — компания</option>
-                  </select>
-                </label>
-                <label>Отношения
-                  <select name="relationship" defaultValue="one_time">
-                    <option value="one_time">Разовый клиент</option>
-                    <option value="regular">Постоянный партнёр</option>
-                  </select>
-                </label>
                 {accountType === "b2b" ? (
                   <div className="rp-intake-b2b">
-                    <label>Компания<input name="companyName" required={accountType === "b2b" && !picked} /></label>
+                    <label>Компания<input name="companyName" placeholder="Можно оставить клиенту по ссылке" /></label>
                     <label>Тип компании
                       <select name="companyType" defaultValue="">
                         <option value="">Не выбран</option>
@@ -193,12 +268,6 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                   </div>
                 ) : null}
                 <label>Почтовый адрес<textarea name="mailingAddress" rows={2} /></label>
-                <label>Email<input name="email" type="email" autoComplete="email" /></label>
-                <label>Источник
-                  <select name="source" defaultValue="direct">
-                    {QUICK_SOURCES.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-                  </select>
-                </label>
                 <label>WhatsApp<input name="whatsapp" inputMode="tel" /></label>
                 <label>Telegram<input name="telegram" /></label>
                 <label>Instagram<input name="instagram" /></label>
@@ -220,27 +289,41 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                 <label>День рождения<input name="birthday" type="date" /></label>
                 <label>Пожелания<textarea name="notes" rows={2} /></label>
               </details>
-              <p className="rp-intake-step">Услуга</p>
-              <div className="rp-intake-services" role="radiogroup" aria-label="Услуга">
-                {INTAKE_SERVICES.map((item) => (
-                  <button key={item.id} type="button" role="radio" aria-checked={serviceId === item.id} className={serviceId === item.id ? "is-on" : ""} onClick={() => setServiceId(item.id)}>
-                    {item.title}
-                  </button>
-                ))}
-              </div>
+              <PosBoard
+                directions={menu?.directions ?? INTAKE_SERVICES.map((item) => ({ id: item.id, title: item.title, category: item.category }))}
+                offerings={menu?.offerings ?? []}
+                films={menu?.films ?? []}
+                lines={lines}
+                onDirection={setServiceId}
+                onChange={setLines}
+              />
+              {fieldErrors.serviceId ? <p className="rp-intake-error" role="alert">{fieldErrors.serviceId}</p> : null}
               {error ? <p role="alert">{error}</p> : null}
+              {saved ? (
+                <div className="rp-intake-link" role="status">
+                  <b>Проект создан.</b>
+                  <p>Ссылка для постоянного клиента. Письмо и SMS отсюда не отправляются — скопируйте ссылку и передайте её сами.</p>
+                  <input readOnly value={saved.link} aria-label="Ссылка для клиента" />
+                  <Button type="button" onClick={() => void navigator.clipboard.writeText(saved.link)}>Скопировать ссылку</Button>
+                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}`); }}>Открыть проект</Button>
+                </div>
+              ) : null}
             </div>
-            <details className="rp-intake-summary" open={summaryOpen} onToggle={(event) => setSummaryOpen(event.currentTarget.open)}>
+            <details className="rp-intake-summary" ref={summaryRef}>
               <summary>Сводка</summary>
-              <span>{picked?.name || [firstName, lastName].filter(Boolean).join(" ") || "Клиент не указан"}</span>
-              <span>{picked?.phone || phone || "Телефон"}</span>
-              <span>{address || "Адрес проекта"}</span>
-              <span>{serviceTitle}</span>
-              <span>{accountType === "b2b" ? "B2B" : "B2C"}</span>
+              <div className="rp-intake-summary-body">
+                <p><b>Клиент</b><span>{picked?.name || [firstName, lastName].filter(Boolean).join(" ") || "не указан"}</span></p>
+                <p><b>Телефон</b><span>{picked?.phone || phone || "не указан"}</span></p>
+                <p><b>Email</b><span>{email || picked?.email || "не указан"}</span></p>
+                <p><b>Адрес проекта</b><span>{address || "не указан"}</span></p>
+                <p><b>Услуга</b><span>{serviceTitle || "не выбрана"}</span></p>
+                <p><b>Тип</b><span>{accountType === "b2b" ? "B2B" : accountType === "b2c" ? "B2C" : "не выбран"}</span></p>
+                <p><b>Источник</b><span>{QUICK_SOURCES.find((item) => item.id === source)?.title || "не выбран"}</span></p>
+              </div>
             </details>
             <div className="rp-intake-actions">
               <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>Закрыть</Button>
-              <Button type="submit" disabled={busy}>{busy ? "Сохраняю…" : "Создать"}</Button>
+              <Button type="submit" disabled={busy || Boolean(saved)}>{busy ? "Сохраняю…" : "Создать"}</Button>
             </div>
           </form>
         </div>,

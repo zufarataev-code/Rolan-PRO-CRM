@@ -12,6 +12,9 @@ export const INTAKE_SERVICES = [
 export const QUICK_SERVICES = INTAKE_SERVICES;
 
 export const QUICK_SOURCES = [
+  { id: "website", title: "Заявка с сайта" },
+  { id: "call", title: "Звонок" },
+  { id: "whatsapp", title: "WhatsApp" },
   { id: "direct", title: "Прямой" },
   { id: "google", title: "Google" },
   { id: "facebook", title: "Facebook" },
@@ -72,7 +75,64 @@ export type QuickProjectInput = {
   siteType?: "RESIDENTIAL" | "COMMERCIAL";
   contacts?: IntakeContact[];
   objectAddresses?: string[];
+  lines?: FastOrderLine[];
 };
+
+/** One row of the fast order: a service from the price list, with a size the manager typed or a quantity. */
+export type FastOrderLine = {
+  offeringId: string;
+  offeringName: string;
+  serviceId: string;
+  label: string;
+  unit: string;
+  qty: number;
+  unitPrice: number;
+  catalogId?: string;
+  widthIn?: number;
+  heightIn?: number;
+  count?: number;
+};
+
+/** Square feet from inches, when the manager typed a width, a height and how many. Otherwise the quantity as entered. */
+export function fastOrderQty(line: Pick<FastOrderLine, "unit" | "qty" | "widthIn" | "heightIn" | "count">) {
+  const width = Number(line.widthIn) || 0;
+  const height = Number(line.heightIn) || 0;
+  const count = Number(line.count) || 0;
+  if (line.unit === "sqft" && width > 0 && height > 0 && count > 0) return Math.round(((width * height) / 144) * count * 100) / 100;
+  return Math.max(0, Number(line.qty) || 0);
+}
+
+export function fastOrderRows(lines: FastOrderLine[] | undefined) {
+  return (lines ?? []).map((line, index) => {
+    const qty = fastOrderQty(line);
+    const unitPrice = Math.max(0, Number(line.unitPrice) || 0);
+    const price = Math.round(qty * unitPrice * 100) / 100;
+    const base = {
+      id: `q${index + 1}`,
+      offeringId: line.offeringId,
+      offeringName: line.offeringName,
+      label: line.label || line.offeringName,
+      serviceType: line.serviceId,
+      qty,
+      unitPrice,
+      price,
+    };
+    if (line.unit === "sqft") {
+      return {
+        ...base,
+        quickProjectLine: true,
+        measurementMode: "quick",
+        catalogId: line.catalogId || "",
+        unit: "sqft",
+        pricingMode: "unit",
+        widthIn: Number(line.widthIn) || 0,
+        heightIn: Number(line.heightIn) || 0,
+        count: Number(line.count) || 0,
+      };
+    }
+    return { ...base, type: "offering", unit: line.unit || "each" };
+  }).filter((line) => line.offeringId && line.qty > 0);
+}
 
 export type QuickProjectDraft = {
   client: Record<string, unknown> | null;
@@ -85,7 +145,58 @@ const digits = (value: string) => {
   return all.length > 10 ? all.slice(-10) : all;
 };
 
+/**
+ * The card this person works as. Same choice as the shell: the card of their
+ * role, or the only card they have. The first id in the list is not always
+ * that card, and a project assigned to the other one never shows up for them.
+ */
+export function staffCardId(
+  users: Array<Record<string, unknown>> | undefined,
+  legacyUserIds: readonly string[] | undefined,
+  role: "owner" | "manager",
+): string | null {
+  const list = Array.isArray(users) ? users : [];
+  const cards = (legacyUserIds ?? [])
+    .map((id) => list.find((user) => String(user?.id ?? "") === id))
+    .filter((user): user is Record<string, unknown> => Boolean(user));
+  const match = cards.find((user) => user.role === role) ?? (cards.length === 1 ? cards[0] : undefined);
+  const id = match ? String(match.id ?? "") : "";
+  return id || null;
+}
+
 const text = (value: unknown) => String(value ?? "").trim();
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** What the short form must show before it saves. Empty means the field is fine. */
+export function intakeFieldErrors(input: {
+  clientId?: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  accountType?: string;
+  relationship?: string;
+  source?: string;
+  serviceId?: string;
+}) {
+  const errors: Record<string, string> = {};
+  if (!text(input.clientId)) {
+    if (text(input.firstName).length < 1) errors.firstName = "Укажите имя";
+    if (text(input.lastName).length < 1) errors.lastName = "Укажите фамилию";
+    if (digits(text(input.phone)).length < 10) errors.phone = "Укажите телефон";
+  }
+  if (!EMAIL.test(text(input.email).toLowerCase())) errors.email = text(input.email) ? "Проверьте email" : "Укажите email";
+  if (text(input.address).length < 3) errors.address = "Укажите адрес проекта";
+  if (input.accountType !== "b2b" && input.accountType !== "b2c") errors.accountType = "Выберите тип клиента: B2B или B2C";
+  if (input.accountType === "b2b" && input.relationship !== "regular" && input.relationship !== "one_time") {
+    errors.relationship = "Укажите, постоянный это клиент или разовый";
+  }
+  if (!QUICK_SOURCES.some((item) => item.id === input.source)) errors.source = "Укажите источник";
+  if (!INTAKE_SERVICES.some((item) => item.id === input.serviceId)) errors.serviceId = "Выберите услугу";
+  return errors;
+}
 
 export function searchClients(clients: Array<Record<string, unknown>>, query: string) {
   const q = query.trim().toLowerCase();
@@ -131,7 +242,8 @@ export function buildQuickProject(
   if (!service) throw new Error("Выберите услугу");
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Проверьте email");
   const companyName = text(input.companyName);
-  if (accountType === "b2b" && !input.clientId && companyName.length < 2) throw new Error("Укажите название компании");
+  // A permanent company can type its own name later, through the link. A one-off
+  // company without a name is still a person until that name is known.
 
   const clients = payload.clients ?? [];
   const phoneKey = digits(phone);
@@ -182,7 +294,15 @@ export function buildQuickProject(
     const same = book.find((item) => text(item.address).toLowerCase() === address.toLowerCase());
     if (same) chosenAddress = same;
     else book.push(addressRecord, ...extraRecords);
-    updatedClient = { ...existing, addresses: book };
+    updatedClient = {
+      ...existing,
+      addresses: book,
+      accountType,
+      type: accountType === "b2b" ? "commercial" : "residential",
+      relationshipType: relationship,
+      email: email || text(existing.email),
+      source: source || text(existing.source) || "direct",
+    };
   } else {
     clientId = `c${now.getTime().toString(36)}`;
     client = {
@@ -241,6 +361,9 @@ export function buildQuickProject(
     ? input.siteType
     : accountType === "b2b" ? "COMMERCIAL" : "RESIDENTIAL";
   const id = `o${(now.getTime() + 1).toString(36)}`;
+  const rows = fastOrderRows(input.lines);
+  const sized = rows.some((line) => line.unit === "sqft");
+  const serviceIds = [...new Set([service.id, ...rows.map((line) => String(line.serviceType || ""))].filter(Boolean))];
   const order = {
     id,
     number,
@@ -261,10 +384,11 @@ export function buildQuickProject(
     clientNotificationsMuted: true,
     clientNotificationsPreferenceUpdatedAt: createdAt,
     notes: text(input.notes),
-    offeringIds: [],
-    filmChoicePending: true,
+    offeringIds: [...new Set(rows.map((line) => String(line.offeringId)))],
+    filmChoicePending: rows.length === 0,
+    ...(sized ? { measurementBy: "client" as const } : {}),
     serviceType: service.id,
-    serviceTypes: [service.id],
+    serviceTypes: serviceIds,
     serviceCategory: service.category,
     serviceWorkflow: WORKFLOW,
     leadIntentServiceType: service.id,
@@ -276,7 +400,7 @@ export function buildQuickProject(
     executionVariantLabel: "Стандартный проект",
     executionRoute: ["Замер", "Единое КП", "Аванс", "Монтаж", "Акт"],
     orderBuilder: {
-      directionOnly: true,
+      directionOnly: rows.length === 0,
       serviceId: service.id,
       serviceTitle: service.title,
       serviceIds: [service.id],
@@ -288,7 +412,7 @@ export function buildQuickProject(
       siteType,
       createdByCards: true,
     },
-    extraServices: [],
+    extraServices: rows,
     extraExpenses: [],
     timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: "Создан из формы оболочки" }],
     tags: [service.tag, accountType, relationship === "regular" ? "regular" : "one_time"],

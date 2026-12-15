@@ -1,5 +1,13 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — A manager can create a project; plain sidebar; one header row (Cursor)
+
+- Branch `cursor/manager-create-and-chrome-136e`. Not merged and not deployed. The owner approves the merge.
+- Creating a project: the short form saved it onto the first linked employee card. When that card was not the manager card (an older installer card listed first), the project was not the manager's, so it did not appear for them and the page misbehaved. It is now saved on the card of their role, the same card the shell already uses. A missing complexity number no longer crashes the new-project window or the project card. The form does not save until name, surname, phone, email, project address, client type and source are filled, and it shows the missing field under that field. A permanent company gets a link (`/company-intake/…`) the client opens to type company details onto the same card. No new database table: the link lives on the client in the existing workspace. Mail and SMS are not sent. A website lead, a call and a WhatsApp message now keep their own source on a new project, and the name, phone, email and address from that first contact stay on the card. The summary on the right of the form lists each fact on its own line. Services on that same form are large cards: a direction, then the service from the price list, then the film, then width, height, how many and the price. A manager can sell without a measurement visit. The size is stored as the existing quick line (`measurementBy: client`). The old project window is unchanged.
+- The light streaks and glow at the bottom of the left menu are removed. The green “saved” notice no longer sits under the chameleon.
+- Weather, time, messages, the bell and the name are one compact row on a computer. On a phone they stay one row, with only the weather mark and degrees beside the bell and the photo.
+- Not touched: production data, secrets, live integrations, deploy.
+
 ## 2026-12-14 — CallRail missed-call recovery
 
 - Codex [PR #760](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/760) on `codex/paid-call-recovery-20261214`, from `f556145c`. Signed outbound receipts add attempts to an unambiguous original missed inquiry. The existing manager Reached tag confirms one contact even from a regular phone. Owner-only 90-day aggregate in `/api/v1/integrations/callrail/recovery`. No migration or new advertising sender.

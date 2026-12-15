@@ -46,6 +46,18 @@ test("the shell switches the working CRM language through a function, and the em
   assert.match(shell, /--crm-header-offset/);
 });
 
+test("the sidebar is plain and the header cluster is one row", () => {
+  const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
+  const css = readFileSync("app/crm/release-ocean.css", "utf8");
+  assert.doesNotMatch(shell, /rp-side-veins/);
+  assert.doesNotMatch(css, /rp-side-veins/);
+  assert.match(css, /\.rp-crm \.rp-bar-end \{\n  display: flex;/);
+  assert.match(css, /\[data-crm-unread\] a \{\n    width: 32px;/);
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  assert.match(html, /embedded \? 'position:absolute;right:14px;bottom:96px;z-index:70;'/);
+  assert.match(html, /\(Number\(db\.settings\?\.complexityCoefs\?\.\[k\]\) \|\| 1\)\.toFixed\(2\)/);
+});
+
 test("the ocean photograph is the /crm canvas and is not blurred", () => {
   const css = readFileSync("app/crm/release-ocean.css", "utf8");
   assert.match(css, /bg-ocean-1280\.webp/);

@@ -26181,12 +26181,12 @@ async function sendTaskReminder(id) {
 
 // ---------- LEADS INBOX (заявки с сайта / Facebook / ИИ-чата → заказы) ----------
 const LEAD_SOURCES = {
-  website:  { label: 'Сайт',      icon: '🌐', cls: 'bg-blue-50 text-blue-700',   crmSource: 'direct' },
+  website:  { label: 'Сайт',      icon: '🌐', cls: 'bg-blue-50 text-blue-700',   crmSource: 'website' },
   facebook: { label: 'Facebook',  icon: '📘', cls: 'bg-indigo-50 text-indigo-700', crmSource: 'facebook' },
   facebook_messenger: { label: 'Messenger', icon: '💬', cls: 'bg-blue-50 text-blue-700', crmSource: 'facebook' },
-  whatsapp: { label: 'WhatsApp', icon: '🟢', cls: 'bg-emerald-50 text-emerald-700', crmSource: 'facebook' },
+  whatsapp: { label: 'WhatsApp', icon: '🟢', cls: 'bg-emerald-50 text-emerald-700', crmSource: 'whatsapp' },
   meta_lead_ads: { label: 'Meta · Lead Ads', icon: '📘', cls: 'bg-indigo-50 text-indigo-700', crmSource: 'facebook' },
-  callrail: { label: 'Звонок · CallRail', icon: '📞', cls: 'bg-emerald-50 text-emerald-700', crmSource: 'callrail' },
+  callrail: { label: 'Звонок · CallRail', icon: '📞', cls: 'bg-emerald-50 text-emerald-700', crmSource: 'call' },
   'ai-chat':{ label: 'ИИ-чат',    icon: '🤖', cls: 'bg-purple-50 text-purple-700', crmSource: 'direct' },
 };
 const CANONICAL_OPEN_LEAD_STATUSES = new Set(['NEW_LEAD', 'LEAD', 'CONTACTING', 'CONTACTED', 'QUALIFIED', 'CONSULTATION_SCHEDULED']);
@@ -33248,7 +33248,7 @@ function renderProjectEstimateWorkspace(o) {
     <section class="project-estimate-section">
       <div class="project-estimate-section-head"><div><h4>${canSeeInternalEconomics ? '5. Параметры и себестоимость' : '3. Параметры цены'}</h4><div class="text-xs text-gray-500">${canSeeInternalEconomics ? 'Владелец видит внутренние расходы и прибыль.' : 'Менеджер назначает только цену продажи, которая попадёт в КП.'}</div></div></div>
       <div class="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
-        <div><label>Сложность</label><select onchange="projectEstimateUpdateSetting('${o.id}','complexity',this.value)">${['standard','ladder','tower','alpinism'].map(key => `<option value="${key}" ${(o.complexity||'standard')===key?'selected':''}>${T('complexity'+key.charAt(0).toUpperCase()+key.slice(1))} ×${db.settings.complexityCoefs[key].toFixed(2)}</option>`).join('')}</select></div>
+        <div><label>Сложность</label><select onchange="projectEstimateUpdateSetting('${o.id}','complexity',this.value)">${['standard','ladder','tower','alpinism'].map(key => `<option value="${key}" ${(o.complexity||'standard')===key?'selected':''}>${T('complexity'+key.charAt(0).toUpperCase()+key.slice(1))} ×${(Number(db.settings?.complexityCoefs?.[key]) || 1).toFixed(2)}</option>`).join('')}</select></div>
         <div><label>Цена продажи / sqft</label><input type="number" min="0" step="0.01" value="${o.priceOverridePerSqft == null ? '' : Number(Number(o.priceOverridePerSqft).toFixed(2))}" placeholder="Из каталога" onchange="projectEstimateUpdateSetting('${o.id}','priceOverridePerSqft',this.value)"></div>
         <div><label>Условия оплаты</label><select onchange="projectEstimateSetPaymentTerms('${o.id}',this.value)"><option value="deposit_before_work" ${(o.paymentTerms||'deposit_before_work')==='deposit_before_work'?'selected':''}>Аванс до производства</option><option value="after_completion" ${o.paymentTerms==='after_completion'?'selected':''}>Оплата после выполнения</option></select></div>
         ${canSeeInternalEconomics ? `<div><label>Расстояние, км</label><input type="number" min="0" step="1" value="${Number(o.distanceKm || 0)}" onchange="projectEstimateUpdateSetting('${o.id}','distanceKm',this.value)"></div>` : ''}
@@ -33680,7 +33680,7 @@ function renderOrderDetails(id) {
           <div><div class="text-gray-500">${T('manager')}</div><div>${getUser(o.managerId)?.name || '—'}</div></div>
           <div><div class="text-gray-500">${T('measurer')}</div><div>${getUser(o.measurerId)?.name || '—'}</div></div>
           <div><div class="text-gray-500">${T('installers')}</div><div>${(o.installerIds||[]).map(id=>getUser(id)?.name).filter(Boolean).join(', ') || '—'}</div></div>
-          <div><div class="text-gray-500">${T('complexity')}</div><div>${T('complexity'+ (o.complexity||'standard').charAt(0).toUpperCase()+ (o.complexity||'standard').slice(1))} ×${(db.settings.complexityCoefs[o.complexity||'standard']).toFixed(2)}</div></div>
+          <div><div class="text-gray-500">${T('complexity')}</div><div>${T('complexity'+ (o.complexity||'standard').charAt(0).toUpperCase()+ (o.complexity||'standard').slice(1))} ×${(Number(db.settings?.complexityCoefs?.[o.complexity||'standard']) || 1).toFixed(2)}</div></div>
         </div>
         ` : `
         <!-- Measurer view: no money, only technical work -->
@@ -33871,7 +33871,7 @@ function renderOrderDetails(id) {
           <div>
             <label>Сложность работ</label>
             <select onchange="setOrderField('${o.id}','complexity',this.value)">
-              ${['standard','ladder','tower','alpinism'].map(k => `<option value="${k}" ${(o.complexity||'standard')===k?'selected':''}>${T('complexity'+k.charAt(0).toUpperCase()+k.slice(1))} ×${db.settings.complexityCoefs[k].toFixed(2)}</option>`).join('')}
+              ${['standard','ladder','tower','alpinism'].map(k => `<option value="${k}" ${(o.complexity||'standard')===k?'selected':''}>${T('complexity'+k.charAt(0).toUpperCase()+k.slice(1))} ×${(Number(db.settings?.complexityCoefs?.[k]) || 1).toFixed(2)}</option>`).join('')}
             </select>
           </div>
           <div>
@@ -37155,7 +37155,7 @@ function openOrderModal() {
                 <div>
                   <label class="text-xs">Сложность</label>
                   <select id="no-complexity">
-                    ${['standard','ladder','tower','alpinism'].map(k => `<option value="${k}">${T('complexity'+k.charAt(0).toUpperCase()+k.slice(1))} ×${db.settings.complexityCoefs[k].toFixed(2)}</option>`).join('')}
+                    ${['standard','ladder','tower','alpinism'].map(k => `<option value="${k}">${T('complexity'+k.charAt(0).toUpperCase()+k.slice(1))} ×${(Number(db.settings?.complexityCoefs?.[k]) || 1).toFixed(2)}</option>`).join('')}
                   </select>
                 </div>
               </div>
@@ -48056,7 +48056,7 @@ function cloudStatus(text, tone = 'blue') {
     node = document.createElement('div');
     node.id = 'rolanpro-cloud-status';
     const embedded = document.documentElement.getAttribute('data-rp-embed') === '1';
-    node.style.cssText = (embedded ? 'position:absolute;right:14px;bottom:14px;z-index:5;' : 'position:fixed;right:14px;bottom:14px;z-index:99999;') + 'pointer-events:none;padding:8px 12px;border-radius:6px;font:700 12px/1.2 Inter,system-ui;color:white;box-shadow:0 8px 24px rgba(15,23,42,.25)';
+    node.style.cssText = (embedded ? 'position:absolute;right:14px;bottom:96px;z-index:70;' : 'position:fixed;right:96px;bottom:22px;z-index:70;') + 'pointer-events:none;padding:8px 12px;border-radius:6px;font:700 12px/1.2 Inter,system-ui;color:white;box-shadow:0 8px 24px rgba(15,23,42,.25)';
     document.body.appendChild(node);
   }
   node.textContent = text;
