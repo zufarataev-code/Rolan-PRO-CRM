@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — Личные уведомления команды в Telegram и новые лиды
+
+- Codex [PR #767](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/767), `codex/telegram-personal-leads` от `a0732069`. В «Уведомлениях» доступна личная привязка Telegram и проверка статуса. Каждое совпадение телефона проверяется по активной учётной записи. Из получателей исключены группы и отключённые карточки.
+- Дополнены уведомления о создании лида через CallRail, WhatsApp, Messenger (включая запись) и POST /api/v1/leads. Получатели прежние — ответственный за первый контакт, менеджеры и владельцы. У сайта, Meta и заявок на обратный звонок остался прежний путь. Нет новых сообщений клиентам или миграций. Доставка в Telegram выполняется без очереди повторных попыток.
+- Локально на Node 24 прошли все 1 977 тестов, включая 12 тестов Telegram, проверка типов, сборка Next.js (157 страниц) и git diff --check. Проверка интерфейса в VM, без проверки вёрстки на физическом телефоне. Продакшен не изменён, сообщения не отправлялись.
+- На момент проверки рабочая CRM показала «Бот не подключён». Далее нужны проверка PR и штатный релиз, подключение выделенного бота владельцем в «Настройки → Telegram» и подтверждение номера каждым сотрудником. После этого проверить реальные доставки с разрешения владельца.
+
 ## 2026-12-14 — CallRail missed-call recovery
 
 - Codex [PR #760](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/760) on `codex/paid-call-recovery-20261214`, from `f556145c`. Signed outbound receipts add attempts to an unambiguous original missed inquiry. The existing manager Reached tag confirms one contact even from a regular phone. Owner-only 90-day aggregate in `/api/v1/integrations/callrail/recovery`. No migration or new advertising sender.

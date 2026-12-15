@@ -9,5 +9,5 @@ import { apiError, apiSuccess } from "@/lib/http/api-response";
 export async function GET(request: NextRequest) {
   const auth = await requireRequestSession(request, LEGACY_WORKSPACE_VIEW_ROLES);
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Telegram status is for the team.");
-  return apiSuccess(await getTelegramSummary());
+  return apiSuccess(await getTelegramSummary(auth.session.user.legacy_user_ids));
 }

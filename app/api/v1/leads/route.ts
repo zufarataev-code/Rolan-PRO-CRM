@@ -1,4 +1,5 @@
-import { NextRequest } from "next/server";
+import { notifyNewLeadTelegram } from "@/features/sales/lead-first-touch";
+import { after, NextRequest } from "next/server";
 
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
@@ -173,6 +174,7 @@ export async function POST(request: NextRequest) {
     return createdLead;
   });
 
+  after(() => notifyNewLeadTelegram("CRM"));
   await logSalesActivity({
     actorUserId: auth.session.user.user_id,
     entityType: "lead",

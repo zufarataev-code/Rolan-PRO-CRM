@@ -37033,11 +37033,43 @@ function renderPushCard() {
     </div>`;
 }
 
+function personalTelegramContent(status) {
+  const refresh = '<button type="button" class="btn-ghost text-sm" onclick="refreshPersonalTelegram()">Проверить подключение</button>';
+  if (!status) return 'Не удалось проверить Telegram. ' + refresh;
+  if (!status.configured) return 'Бот ещё не подключён. Владельцу нужно открыть «Настройки → Telegram». ' + refresh;
+  if (status.personalLinked) return '<span class="font-medium">Личный Telegram подключён</span>. Сюда приходят уведомления по вашей работе. ' + refresh;
+  if (!status.webhook || !/^[a-zA-Z0-9_]{5,32}$/.test(status.bot || '')) {
+    return 'Сейчас привязка недоступна. Попросите владельца проверить настройки Telegram. ' + refresh;
+  }
+  return `Откройте бота, нажмите «Старт», затем «Отправить мой номер». Номер в Telegram должен совпадать с номером в вашей карточке CRM.
+    <div class="flex flex-wrap gap-2 mt-3">
+      <a class="btn-primary text-sm" href="https://t.me/${status.bot}?start=crm" target="_blank" rel="noopener noreferrer">Открыть бота</a>
+      ${refresh}
+    </div>`;
+}
+
+async function refreshPersonalTelegram() {
+  const panel = document.getElementById('tg-personal');
+  if (!panel) return;
+  panel.textContent = 'Проверяем подключение…';
+  let status = null;
+  try {
+    const response = await fetch('/api/v1/telegram/status', { credentials: 'same-origin', cache: 'no-store' });
+    if (response.ok) status = (await response.json()).data;
+  } catch (e) {}
+  if (panel === document.getElementById('tg-personal')) panel.innerHTML = personalTelegramContent(status);
+}
+
 function renderNotifications() {
   const notes = myNotifications();
+  setTimeout(refreshPersonalTelegram, 0);
   return `
   <div class="max-w-2xl space-y-2">
     ${renderPushCard()}
+    <div class="card">
+      <div class="font-medium">Уведомления в Telegram</div>
+      <div id="tg-personal" role="status" class="text-sm text-gray-600 mt-1">Проверяем подключение…</div>
+    </div>
     ${notes.length === 0 ? `<div class="card text-center text-gray-500">${T('empty')}</div>` :
       notes.map(n => `
         <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.link ? `location.hash='${n.link}';` : ''}">
