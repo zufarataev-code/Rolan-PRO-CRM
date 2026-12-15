@@ -2,6 +2,12 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+
+## 2026-12-15 — Personal Telegram for field assignments and lead monitoring
+
+- Field assignment and schedule messages come from the confirmed CRM save. A project link requires sign-in and uses the order's existing access rules. An owner with explicitly granted field roles keeps the office card and can be selected for field work through those roles.
+- A lead observer chosen by the owner receives the source of a new lead in Telegram. The observer setting does not assign the sales task or grant access to the lead.
+
 ## 2026-12-15 — Personal Telegram notifications for the team
 
 - Employees open the bot from the notification bell and confirm their own phone in a private chat. A shared phone must resolve to one active employee account. Multiple role cards for that account can share its chat. Team alerts exclude groups and inactive or archived cards.

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getRequestSession } from "@/lib/auth/server";
 import { ROLE_CODES } from "@/lib/auth/constants";
+import { projectDestination } from "@/lib/auth/project-destination";
 import { getEnv } from "@/lib/env";
 import { BEFORE_PAINT_SCRIPT } from "@/features/legacy-crm/before-paint";
 import { ROLE_TESTING_HTML } from "@/features/legacy-crm/role-testing";
@@ -53,8 +54,9 @@ export async function GET(request: NextRequest) {
   const env = getEnv();
   const publicAppUrl = env.appUrl;
 
+  const projectId = request.nextUrl.searchParams.get("project");
   if (!session) {
-    return NextResponse.redirect(new URL("/login", publicAppUrl));
+    return NextResponse.redirect(new URL(projectDestination(projectId, "/login") ?? "/login", publicAppUrl));
   }
 
   const canUseWorkspace = [
@@ -71,7 +73,11 @@ export async function GET(request: NextRequest) {
   // During "view as employee" the owner is looking, not the employee: never
   // send the owner to the employee's password-change screen.
   if (session.user.must_change_password && !session.preview) {
-    return NextResponse.redirect(new URL("/change-password", publicAppUrl));
+    return NextResponse.redirect(new URL(projectDestination(projectId, "/change-password") ?? "/change-password", publicAppUrl));
+  }
+
+  if (projectDestination(projectId)) {
+    return NextResponse.redirect(new URL(`/legacy-crm#/order/${projectId}`, publicAppUrl));
   }
 
   // The legacy file + production-stages.js + «Кабинет проекта» (project-cabinet.js) +

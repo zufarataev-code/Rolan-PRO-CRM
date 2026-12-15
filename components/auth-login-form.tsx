@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 import styles from "./auth-card.module.css";
 import { AuthPasswordField } from "./auth-password-field";
 import { destinationForRoles } from "@/lib/auth/destination";
+import { projectDestination } from "@/lib/auth/project-destination";
 
 type LoginResponse = {
   data?: {
@@ -55,10 +56,11 @@ export function AuthLoginForm() {
         return;
       }
 
+      const projectId = new URLSearchParams(window.location.search).get("project");
       window.location.assign(
         payload.data?.user?.must_change_password
-          ? "/change-password"
-          : destinationForRoles(payload.data?.user?.roles ?? []),
+          ? (projectDestination(projectId, "/change-password") ?? "/change-password")
+          : (projectDestination(projectId) ?? destinationForRoles(payload.data?.user?.roles ?? [])),
       );
     } catch {
       setError("Сервер недоступен. Попробуйте ещё раз.");

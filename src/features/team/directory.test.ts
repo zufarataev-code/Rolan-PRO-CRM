@@ -169,3 +169,14 @@ test("a card shared by two employees goes to the one whose email is on it; the o
   const solo = resolveSharedLegacyIds([{ user_id: "a", email: "a@x", legacy_user_ids: ["u_a"] }], []);
   assert.deepEqual(solo.get("a"), ["u_a"]);
 });
+
+test("an owner keeps the office card and is assignable in the field roles granted to that account", () => {
+  const roles = ["OWNER", "CONSULTANT", "INSTALLER"];
+  const ids = legacyIdsForRoles(timur.userId, ["owner"], legacyRolesForServerRoles(roles));
+  const saved = { users: [{ id: "owner", role: "owner", telegramChatId: "123456" }] };
+  const cards = applyEmployeeDirectory(saved, [{ ...timur, roles, legacyUserIds: ids }]).users;
+  assert.deepEqual(cards.map(({ id, role }) => [id, role]), [
+    ["owner", "owner"], ["owner_measurer", "measurer"], ["owner_installer", "installer"],
+  ]);
+  assert.equal(cards[0].telegramChatId, "123456");
+});

@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
@@ -32,6 +32,10 @@ import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
 import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
+import { projectAssignmentNotices } from "@/features/telegram/project-assignments";
+import { getTelegramToken, sendTelegramMessage } from "@/features/telegram/service";
+import { getEnv } from "@/lib/env";
+import { normalizeLeadAutoReplySettings } from "@/features/sales/lead-first-touch-core";
 
 const WORKSPACE_ID = "primary";
 
@@ -202,10 +206,8 @@ export async function PUT(request: NextRequest) {
   }
   // A browser can edit phone, photo or pay settings on a card, but never the
   // employee's name, email, role or access — those are re-applied from PostgreSQL.
-  const nextPayload = applyEmployeeDirectory(
-    mergedPayload as Record<string, unknown>,
-    await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []),
-  ) as typeof mergedPayload;
+  const directory = await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []);
+  const nextPayload = applyEmployeeDirectory(mergedPayload as Record<string, unknown>, directory) as typeof mergedPayload;
   // P0 review #8: one waiting owner request per project and manager.
   dedupePendingEditRequests(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
 
@@ -218,6 +220,17 @@ export async function PUT(request: NextRequest) {
   if (!isOwner && nextSettings && JSON.stringify(nextSettings.testingMode ?? null) !== JSON.stringify(currentSettings.testingMode ?? null)) {
     if (currentSettings.testingMode === undefined) delete nextSettings.testingMode;
     else nextSettings.testingMode = currentSettings.testingMode;
+  }
+  if (!isOwner && nextSettings) {
+    const currentWatcher = normalizeLeadAutoReplySettings(currentSettings.leadAutoReply).telegramWatcherId;
+    const nextWatcher = normalizeLeadAutoReplySettings(nextSettings.leadAutoReply).telegramWatcherId;
+    if (currentWatcher !== nextWatcher) {
+      const nextLeadSettings = nextSettings.leadAutoReply;
+      nextSettings.leadAutoReply = {
+        ...(nextLeadSettings && typeof nextLeadSettings === "object" && !Array.isArray(nextLeadSettings) ? nextLeadSettings : {}),
+        telegramWatcherId: currentWatcher,
+      };
+    }
   }
   // Owner, 2026-12-03: the bonus «сверх сделки» is the owner's own decision. A save from anyone
   // else keeps the bonuses as they are on the server.
@@ -319,6 +332,23 @@ export async function PUT(request: NextRequest) {
     return apiError(409, "revision_conflict", "CRM data changed in another browser.", {
       current_revision: current?.revision ?? null,
       updated_at: current?.updated_at ?? null,
+    });
+  }
+
+  if (isPrivileged) {
+    after(async () => {
+      try {
+        const notices = projectAssignmentNotices(
+          currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, getEnv().appUrl,
+          { cardGroups: directory.filter((member) => member.isActive).map((member) => member.legacyUserIds) },
+        );
+        if (!notices.length || !(await getTelegramToken())) return;
+        const results = await Promise.all(notices.map(({ chat, html }) => sendTelegramMessage(chat, html)));
+        const failed = results.filter((result) => !result.ok).length;
+        if (failed) console.warn("[Telegram] project assignment delivery failed", { failed });
+      } catch {
+        console.error("[Telegram] project assignment delivery failed");
+      }
     });
   }
 

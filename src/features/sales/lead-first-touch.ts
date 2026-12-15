@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { sendPrimaryGmail } from "@/features/gmail/service";
 import { resolveFacebookMessengerActorAndManager } from "@/features/integrations/facebook-messenger-db";
-import { telegramNotice } from "@/features/telegram/core";
+import { telegramChatsOf, telegramNotice } from "@/features/telegram/core";
 import { sendTelegramToUsers } from "@/features/telegram/service";
 import { getTwilioConfig, sendSms, websiteServiceSmsBlocked } from "@/features/twilio/service";
 import { prisma } from "@/lib/db";
@@ -241,8 +241,9 @@ async function notify(
   typeKey: string,
   title: string,
   message: string,
+  newLeadSource?: string,
 ) {
-  await notifyLeadTeamTelegram(title, message);
+  await notifyLeadTeamTelegram(title, message, newLeadSource);
   if (!recipientUserId) return;
   await prisma.notification.create({
     data: {
@@ -260,27 +261,36 @@ async function notify(
  * The same lead notice in Telegram (owner, 2026-12-10: «нам нужно подключить бота Telegram для уведомлений»):
  * to whoever is on first contact, every manager and the owner — those who linked the bot. Never throws.
  */
-async function notifyLeadTeamTelegram(title: string, message: string) {
+async function notifyLeadTeamTelegram(title: string, message: string, newLeadSource?: string) {
   try {
     const { settings, payload } = await readLeadAutoReplySettings();
     if (!payload) return;
     const { team } = pickTaskTeam(payload, settings.taskResponsibleId);
     const owners = teamOf(payload).filter((user) => user.role === "owner");
-    await sendTelegramToUsers([...team, ...owners].map((user) => user.id), telegramNotice(title, message));
+    const ids = [...team, ...owners].map((user) => user.id);
+    const watcher = settings.telegramWatcherId;
+    const teamChats = new Set(telegramChatsOf(payload, ids));
+    const watcherChat = telegramChatsOf(payload, [watcher])[0];
+    const watch = newLeadSource && watcherChat && !teamChats.has(watcherChat)
+      ? sendTelegramToUsers([watcher], telegramNotice(`Новый лид — ${newLeadSource}`, leadInboxDestination()))
+      : null;
+    await Promise.all([sendTelegramToUsers(ids, telegramNotice(title, message)), watch]);
   } catch (error) {
     console.error("lead_telegram_notice_failed", error instanceof Error ? error.message : error);
   }
 }
 
+function leadInboxDestination() {
+  const base = process.env.APP_URL?.trim();
+  const url = base && URL.canParse(base) ? new URL(base) : null;
+  return url?.protocol === "https:"
+    ? `Откройте раздел «Новые лиды» в CRM.\n${url.origin}/crm/leads`
+    : "Откройте раздел «Новые лиды» в CRM.";
+}
+
 /** For intake paths without a first-touch alert. Keep customer details inside the CRM. */
 export async function notifyNewLeadTelegram(source: "WhatsApp" | "Messenger" | "Запись в Messenger" | "CallRail" | "CRM") {
-  const base = process.env.APP_URL?.trim();
-  let destination = "Откройте раздел «Новые лиды» в CRM.";
-  if (base && URL.canParse(base)) {
-    const url = new URL(base);
-    if (url.protocol === "https:") destination += "\n" + url.origin + "/crm/leads";
-  }
-  await notifyLeadTeamTelegram(`Новый лид — ${source}`, destination);
+  await notifyLeadTeamTelegram(`Новый лид — ${source}`, leadInboxDestination(), source);
 }
 
 /**
@@ -346,6 +356,7 @@ export async function sendLeadFirstTouch(input: FirstTouchInput) {
         "lead.first_touch",
         callTime ? `Новый лид — консультация ${whenRu(callTime)}` : afterHours ? "Новый лид (нерабочее время)" : "Новый лид — позвонить сейчас",
         `${input.name}${input.phone ? `, ${input.phone}` : ""}. ${sent}${taskLine}${callTime ? ` Клиент сам выбрал время звонка: ${whenRu(callTime)}.` : afterHours ? "" : " Перезвоните в течение 5 минут."}`,
+        CHANNEL_LABEL[input.channel],
       );
     }
     return { status: sms.status, sms: sms.status, email: email.status, task: task.status };
@@ -615,6 +626,7 @@ export async function notifyLeadCallbackRequest(input: {
   name: string;
   phone: string;
   callbackTime: string;
+  created?: boolean;
   managerUserId: string | null;
   now?: Date;
 }) {
@@ -645,6 +657,7 @@ export async function notifyLeadCallbackRequest(input: {
       "lead.callback_requested",
       time ? `Консультация ${whenRu(time)}: ${input.name}` : `Перезвонить: ${input.name}`,
       `Клиент из Messenger просит позвонить: «${said}» — ${input.phone}.${placed ? ` Задача в «Задачах»: ${task.team.map((user) => user.name).join(", ")}.` : ""}`,
+      input.created ? CHANNEL_LABEL.facebook_messenger : undefined,
     );
   } catch (error) {
     console.error("lead_callback_notify_failed", error instanceof Error ? error.message : error);

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { getEnv } from "@/lib/env";
 import { canonicalRolePath } from "@/lib/auth/canonical-route";
+import { projectDestination } from "@/lib/auth/project-destination";
 import { PREVIEW_COOKIE, isPreviewWriteAllowed } from "@/lib/auth/preview-edge";
 import { getRolesForPath, hasAnyRole } from "@/lib/auth/rbac";
 
@@ -145,6 +146,11 @@ export async function middleware(request: NextRequest) {
   // server auth helpers; the edge layer cannot reach the database.
   const bearer = request.headers.get("authorization")?.trim() ?? "";
   if (!sessionToken && isApiV1 && /^bearer rpk_/i.test(bearer)) {
+    return NextResponse.next();
+  }
+
+  // The workspace route handles sign-in for project links using the runtime public URL.
+  if (!sessionToken && pathname === "/legacy-crm" && projectDestination(request.nextUrl.searchParams.get("project"))) {
     return NextResponse.next();
   }
 

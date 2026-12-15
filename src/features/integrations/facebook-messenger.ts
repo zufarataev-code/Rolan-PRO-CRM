@@ -274,6 +274,7 @@ export async function captureFacebookMessengerLead(
         name: payload.name,
         phone: payload.phone,
         callbackTime: payload.callback_time,
+        created: captured.created,
         managerUserId,
       });
     }
