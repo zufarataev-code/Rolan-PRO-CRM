@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — Один раскрой наряда (Cursor)
+
+- Ветка `cursor/crm-work-order-f1e5`. В `main` не слито, на сервер не выкладывается, пока владелец не скажет «да».
+- `buildWorkOrderCutData(order)` — один источник для листа раскроя и печати наряда. У каждого окна свой отход (запас листа). Печать наряда включает лист раскроя. Повторная кнопка «Распечатать наряд» на карточке сдачи убрана. Печать раскроя больше не тянет Tailwind с CDN.
+- Другой процент отхода для денег (`db.settings.workOrderMoneyRules`) выключен. Пока флаг выключен, списание и себестоимость считаются прежним путём.
+- Миграций нет. Перед выкладкой всё равно нужна копия `/home/runcloud/backups/crm-db/rolanpro-<UTC>-<sha>.dump`. Откат: Actions → Rollback production.
+
 ## 2026-12-14 — CallRail missed-call recovery
 
 - Codex [PR #760](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/760) on `codex/paid-call-recovery-20261214`, from `f556145c`. Signed outbound receipts add attempts to an unambiguous original missed inquiry. The existing manager Reached tag confirms one contact even from a regular phone. Owner-only 90-day aggregate in `/api/v1/integrations/callrail/recovery`. No migration or new advertising sender.
