@@ -129,10 +129,13 @@ test("a tag is not set until the server's data is loaded", () => {
   assert.match(readFileSync("app/crm/projects/page.tsx", "utf8"), /win\.cloudWorkspaceReady\?\.\(\) === true/);
 });
 
-// Owner, 2026-12-06: «в проектах жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать».
-test("«Новый проект» of the /crm projects screen opens the new-project window itself", () => {
+// Owner, 2026-12-14: «Создать проект» hung, then opened the old window. The button is the short form.
+test("«Новый проект» of the /crm projects screen opens the short form, not the old window", () => {
   const page = readFileSync("app/crm/projects/page.tsx", "utf8");
-  assert.match(page, /<Link href="\/crm\/section\/newProject">Новый проект<\/Link>/);
+  assert.match(page, /<QuickProjectButton className="rp-create">Новый проект<\/QuickProjectButton>/);
+  assert.doesNotMatch(page, /href="\/crm\/section\/newProject"/);
+  assert.match(readFileSync("app/crm/section/[key]/page.tsx", "utf8"), /key === "newProject"/);
+  assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /sectionKey === "newProject"/);
   const nav = readFileSync("src/features/crm-shell/nav.ts", "utf8");
   assert.match(nav, /newProject: "#\/new-project"/);
   const start = html.indexOf("function parseHash() {");

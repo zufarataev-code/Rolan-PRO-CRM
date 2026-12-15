@@ -966,6 +966,17 @@ function projectCashierToggleAdd(oid) {
   preservePositionForNextRender();
   render();
 }
+/** Large direction cards on an empty project. Each card opens that direction's own window. */
+function projectEmptyDirectionCardsHtml(o) {
+  const options = ORDER_PRIMARY_SERVICES.filter(direction => serviceOfferingsFor(serviceOfferingDirection(direction.id)).some(offering => offering.active !== false && !serviceOfferingIsDraft(offering)));
+  if (!options.length) return '';
+  const cards = options.map(direction => {
+    const tone = typeof rpDir === 'function' ? rpDir(direction.id) : null;
+    const color = tone?.color || '#167ca6';
+    return `<button type="button" class="rp-dir-pos-card" style="--dir-color:${academyEsc(color)}" onclick="openProjectDirectionWindow('${o.id}','${jsQuote(direction.id)}','services')"><b>${direction.icon || ''} ${academyEsc(direction.title)}</b><span>${academyEsc(direction.desc || 'Услуги и расчёт этого направления')}</span></button>`;
+  }).join('');
+  return `<div class="rp-dir-pos" data-project-direction-cards>${cards}</div>`;
+}
 function projectCashierMapHtml(o, directions, { money = false, edit = false } = {}) {
   // Keep the order local: production-stages.js is composed into the legacy page
   // as functions only, so top-level constants disappear in the production build.
@@ -1013,9 +1024,10 @@ function projectCashierMapHtml(o, directions, { money = false, edit = false } = 
   const leadService = empty && money && edit && directionOrder.includes(leadKey) ? ORDER_PRIMARY_SERVICES.find(item => item.id === leadKey) : null;
   const leadSource = leadService && typeof sourceDisplayLabel === 'function' && o.leadSource ? sourceDisplayLabel(o.leadSource) : '';
   const leadHtml = leadService ? `<button type="button" class="project-cashier-lead" onclick="openProjectDirectionWindow('${o.id}','${jsQuote(leadKey)}','services')" aria-label="Добавить услуги направления ${academyEsc(leadService.title)}"><span class="project-cashier-lead-kicker">из заявки${leadSource ? ` · ${academyEsc(leadSource)}` : ''}</span><b>${academyEsc(leadService.title)}</b><span>+ выбрать услуги</span></button>` : '';
-  const addHtml = money && edit && missing.length
+  const addHtml = money && edit && missing.length && !empty
     ? `<button type="button" class="project-cashier-add-toggle" onclick="openProjectDirectionPicker('${o.id}')">+ Направление / услуга</button>`
     : '';
+  const posHtml = empty && money && edit ? projectEmptyDirectionCardsHtml(o) : '';
   // The service list below already says «В проекте пока нет услуг», so this row
   // carries no second copy of it.
   const rooms = o.measurements?.rooms?.length || 0;
@@ -1030,7 +1042,7 @@ function projectCashierMapHtml(o, directions, { money = false, edit = false } = 
   // colour. This strip keeps only the facts and «+ Добавить направление».
   return `<div class="project-cashier-map ${active ? 'compact' : ''}" data-project-cashier-map>
     <div class="project-cashier-flow"><div class="project-cashier-flow-facts"><span><b>${rooms}</b> ${projectPlural(rooms, 'помещение', 'помещения', 'помещений')}</span><span><b>${windows}</b> ${projectWindowsWord(windows)}</span><span><b>${area.toFixed(1)}</b> sq ft</span></div></div>
-    ${leadHtml || addHtml ? `<div class="project-cashier-add-row compact">${leadHtml}${addHtml}</div>` : ''}
+    ${leadHtml || posHtml || addHtml ? `<div class="project-cashier-add-row ${posHtml ? 'is-pos' : 'compact'}">${leadHtml}${posHtml || addHtml}</div>` : ''}
   </div>`;
 }
 
@@ -3527,10 +3539,10 @@ function openProjectDirectionPicker(oid) {
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
   const have = new Set(projectDirectionGroups(o).map(direction => direction.key));
   const options = ORDER_PRIMARY_SERVICES.filter(direction => !have.has(direction.id) && serviceOfferingsFor(serviceOfferingDirection(direction.id)).some(offering => offering.active !== false && !serviceOfferingIsDraft(offering)));
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:30rem" onclick="event.stopPropagation()" data-rp-keep-layout>
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:56rem" onclick="event.stopPropagation()" data-rp-keep-layout>
     <button type="button" class="workspace-back mb-2" onclick="closeModal()">← К проекту</button>
-    <h3 class="font-black text-xl">Какое направление добавить?</h3>
-    <div class="grid gap-2 mt-3">${options.map(direction => { const tone = rpDir(direction.id); return `<button type="button" class="rp-dirwin-pick" style="border-left:4px solid ${academyEsc(tone.color)}" onclick="closeModal(); openProjectDirectionWindow('${o.id}','${jsQuote(direction.id)}','services')"><b>${direction.icon} ${academyEsc(direction.title)}</b><span>${academyEsc(direction.desc || '')}</span></button>`; }).join('') || '<div class="rp-dirwin-hint">Все направления уже в проекте.</div>'}</div>
+    <h3 class="font-black text-xl">Какое направление?</h3>
+    <div class="rp-dir-pos mt-3">${options.map(direction => { const tone = rpDir(direction.id); return `<button type="button" class="rp-dir-pos-card" style="--dir-color:${academyEsc(tone.color)}" onclick="closeModal(); openProjectDirectionWindow('${o.id}','${jsQuote(direction.id)}','services')"><b>${direction.icon} ${academyEsc(direction.title)}</b><span>${academyEsc(direction.desc || 'Услуги и расчёт этого направления')}</span></button>`; }).join('') || '<div class="rp-dirwin-hint">Все направления уже в проекте.</div>'}</div>
   </div></div>`;
   render();
 }
@@ -5524,6 +5536,44 @@ function measureFieldsBarHtml(oid) {
 // что нет, и считаем как есть), исполнителей, расходы по проекту — все нужные значения. Этапы воронки
 // — только при создании нового проекта. Карточка перегружена, много шума — сделай по-человечески».
 // A finished, imported or after-the-fact project opens this one card instead of the sales funnel.
+/** A past job entered after the fact. It can be saved without sizes. */
+function projectEnteredRetroactively(o) {
+  return !!(o && (o.quickEntry === true || o.quickEntryDraft === true || o.quickProjectImportedCompleted === true || o.historyMode === true || o._imported === true));
+}
+/**
+ * What still has no size on a live project. Empty means it may start work.
+ * A measurement visit is optional; the numbers themselves are not. A measurer's
+ * later visit writes over these numbers (measureMarkSurvey).
+ */
+function projectDimensionGaps(o) {
+  if (!o || projectEnteredRetroactively(o)) return [];
+  const names = [];
+  const pending = typeof projectPendingSizedServices === 'function' ? projectPendingSizedServices(o) : [];
+  pending.forEach(offering => names.push(offering.name || 'Услуга по площади'));
+  const quick = typeof projectActiveQuickLines === 'function' ? projectActiveQuickLines(o) : [];
+  quick.forEach(line => {
+    if (line.unit === 'sqft') {
+      const width = Number(line.widthIn) || 0;
+      const height = Number(line.heightIn) || 0;
+      const count = Number(line.count) || 0;
+      if (!(width > 0 && height > 0 && count > 0) && !(Number(line.qty) > 0)) names.push(line.label || line.offeringName || 'Услуга');
+    } else if (!(Number(line.qty) > 0)) names.push(line.label || line.offeringName || 'Услуга');
+  });
+  try {
+    measureAllWindows(o).forEach(({ win }) => {
+      if (!(Number(win.width) > 0 && Number(win.height) > 0)) names.push(win.name || 'Окно без размера');
+    });
+  } catch (_) { /* the window list is not ready */ }
+  const lines = typeof projectLines === 'function' ? projectLines(o) : [];
+  if (!lines.length && !pending.length && !quick.length) names.push('В проекте нет услуг');
+  return [...new Set(names)];
+}
+function projectDimensionGapsHtml(o) {
+  if (!o || o.status !== 'new') return '';
+  const gaps = projectDimensionGaps(o);
+  if (!gaps.length) return '';
+  return `<div class="order-clean-note" data-dimension-gaps role="status" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Размеры нужны до запуска в работу.</b> Не хватает: ${academyEsc(gaps.join(', '))}. Замер на объекте не обязателен.</div>`;
+}
 function projectIsHistory(o) {
   if (!o) return false;
   return o.quickEntry === true || o._imported === true || o.quickProjectImportedCompleted === true || o.historyMode === true || CLOSED_PROJECT_STATUSES.includes(o.status);
@@ -6224,12 +6274,10 @@ function setCrmImportMode(on) {
   render();
 }
 function crmImportBannerHtml() {
-  // Owner, 2026-12-10: «сверху написано „ограничения сняты“ — убери это, они [сотрудники] видят всё; оставь
-  // где-нибудь у меня как у овнера, это мешает». Режим наладки no longer puts a stripe over every screen:
-  // it is switched on and off by the owner in «Настройки» (crmImportModePanelHtml), where its state is shown.
-  if (!crmImportMode()) return '';
-  const owner = currentUser()?.role === 'owner';
-  return `<div class="crm-import-banner" role="status"><span>🗂 <b>Режим внедрения:</b> этапы без проверок, клиентам ничего не отправляется, склад не списывается.</span>${owner ? '<button type="button" onclick="setCrmImportMode(false)">Выключить</button>' : ''}</div>`;
+  // Owner, 2026-12-15: the yellow stripe is in the way. The mode itself is unchanged
+  // (crmImportMode): stage checks are skipped, clients get no messages, and closing
+  // an old project does not take film from stock. The owner still switches it in «Настройки».
+  return '';
 }
 function crmImportModePanelHtml() {
   const on = db?.settings?.importMode?.on === true;

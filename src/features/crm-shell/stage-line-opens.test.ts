@@ -36,7 +36,7 @@ test("the working card gives a manager a window for every step of the funnel", (
 // line that opens the working card in a panel and presses the stage there: the page IS the working card, and its
 // own stage line opens each window directly (the test above).
 test("the project page draws no second card, stage line or panel of its own", () => {
-  assert.doesNotMatch(page, /StageLine|<Sheet|WorkingFrame|Рабочая карточка проекта: все действия/);
+  assert.doesNotMatch(page, /StageLine|<Sheet|WorkingFrame|Рабочая карточка проекта: все действия|workspace=project|redirect\(/);
   assert.match(page, /return null;/);
 });
 

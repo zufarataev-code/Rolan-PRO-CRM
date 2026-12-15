@@ -75,7 +75,7 @@ test("a full device cache allows the owner and manager to open and save the shar
     vm.runInNewContext(code, context);
     await context.api!.cloudBoot();
     assert.equal(context.state.currentUserId, card.id);
-    assert.deepEqual(calls, ["Загрузка…", "removed:rolanpro_crm_view", "rendered", "unlocked", "Сохранено"]);
+    assert.deepEqual(calls, ["Загрузка…", "removed:rolanpro_crm_view", "rendered", "unlocked"]);
 
     const collection = role === "owner" ? "orders" : "proposals";
     payload[collection].push({ id: "draft" });

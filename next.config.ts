@@ -12,7 +12,12 @@ const nextConfig: NextConfig = {
   // Owner, 2026-11-03: the CRM is a staff tool and proposal links carry a
   // client's name, address and price — no page is for search engines.
   async headers() {
-    return [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] }];
+    const year = "public, max-age=31536000, immutable";
+    return [
+      { source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] },
+      { source: "/brand/:path*", headers: [{ key: "Cache-Control", value: year }] },
+      { source: "/fonts/:path*", headers: [{ key: "Cache-Control", value: year }] },
+    ];
   },
 };
 

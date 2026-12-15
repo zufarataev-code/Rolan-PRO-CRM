@@ -8,10 +8,12 @@ import "../../../styles/living-glass.css";
 export const dynamic = "force-dynamic";
 
 /**
- * «Деньги → Счета и карты» (Owner, 2026-10-02). Opened from /legacy-crm as an
- * overlay, like the employee directory. Owner only; never in «Посмотреть глазами».
+ * The menu opens «Счета и карты» inside /crm. This address still draws the
+ * feeds when the working CRM asks for them in its own overlay (?embed=1).
  */
-export default async function LegacyCrmBankPage() {
+export default async function LegacyCrmBankPage({ searchParams }: { searchParams?: Promise<{ embed?: string }> }) {
+  const embed = searchParams ? (await searchParams).embed : undefined;
+  if (embed !== "1") redirect("/crm/bank");
   const session = await getAppSession();
   if (!session) redirect("/login");
   if (session.preview || !session.roles.includes(ROLE_CODES.OWNER)) redirect("/legacy-crm");

@@ -157,7 +157,7 @@ function toCard(order: Row, clients: Map<string, string>): OpsCard {
     balance: total === null ? null : Math.max(total - paid, 0),
     installAt: validDate(order.installationAt)?.toISOString() ?? null,
     updatedAt: validDate(order.updatedAt)?.toISOString() ?? null,
-    link: `/legacy-crm#/order/${encodeURIComponent(id)}`,
+    link: `/crm/projects/${encodeURIComponent(id)}`,
   };
 }
 

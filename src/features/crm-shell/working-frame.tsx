@@ -38,6 +38,17 @@ export async function saveWorkingFrame(frame: HTMLIFrameElement | null) {
 let sharedFrame: HTMLIFrameElement | null = null;
 
 /** Reads a value from the working CRM open behind the new screens; null while it has not started. */
+/** The open working CRM reads the workspace again, so a project just saved is on its card. */
+export async function refreshWorkingCrm() {
+  const win = workingWindow(sharedFrame) as (Window & { cloudPullRemoteChanges?: () => Promise<unknown> }) | null;
+  if (!win || typeof win.cloudPullRemoteChanges !== "function") return;
+  try {
+    await win.cloudPullRemoteChanges();
+  } catch {
+    /* the card still opens; the frame loads the saved workspace if it was not ready */
+  }
+}
+
 export function readWorkingCrm<W extends object, R>(read: (win: Window & W) => R): R | null {
   const win = workingWindow(sharedFrame) as (Window & W) | null;
   if (!win) return null;
@@ -98,15 +109,24 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
     sharedFrame = node;
   }, []);
   const [first, setFirst] = useState<string | null>(src);
+  const [ready, setReady] = useState(false);
   const wanted = useRef<string | null>(null);
   if (src && !first) setFirst(src);
   if (src) wanted.current = src;
 
-  // On a new screen the working CRM starts a moment later, so it never delays the screen itself.
+  // The working CRM is a multi-megabyte page. It starts when a section needs it, when search
+  // asks, or after the first paint has had time to settle — not in the same moment as the shell.
   useEffect(() => {
     if (first) return;
-    const timer = window.setTimeout(() => setFirst((current) => current ?? "/legacy-crm"), 2500);
-    return () => window.clearTimeout(timer);
+    const wake = () => setFirst((current) => current ?? "/legacy-crm");
+    window.addEventListener("rp-crm-need-working", wake);
+    const timer = window.setTimeout(wake, 8000);
+    const idle = "requestIdleCallback" in window ? window.requestIdleCallback(() => wake(), { timeout: 8000 }) : 0;
+    return () => {
+      window.removeEventListener("rp-crm-need-working", wake);
+      window.clearTimeout(timer);
+      if (idle) window.cancelIdleCallback(idle);
+    };
   }, [first]);
 
   // Same page, another section: only the address after # changes, nothing reloads.
@@ -134,10 +154,36 @@ export function WorkingSections({ src, title, visible }: { src: string | null; t
     if (src && visible) show();
   }, [src, visible, show]);
 
+  // The load event waits for every picture. The page is already usable once its body is there,
+  // and the "opening" cover should not sit on top of it.
+  useEffect(() => {
+    if (!first || ready) return;
+    const timer = window.setInterval(() => {
+      const doc = frame.current?.contentDocument;
+      if (!doc || doc.readyState === "loading" || !doc.body || doc.body.childElementCount < 1) return;
+      setReady(true);
+      show();
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [first, ready, show]);
+
+  const onLoad = useCallback(() => {
+    setReady(true);
+    show();
+  }, [show]);
+
   if (!first) return null;
+  // Parked, the frame must not be position:fixed. On iPhone that layer stays
+  // painted over the page (a thin edge plus the green «Сохранено» toast) even
+  // when a class asks for display:none.
   return (
-    <div className={cn("rp-crm-working-section fixed z-10", !visible && "hidden")}>
-      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={show} className="bg-transparent" />
+    <div
+      className={cn("rp-crm-working-section", visible ? "is-shown fixed z-10" : "is-parked")}
+      hidden={visible ? undefined : true}
+      aria-hidden={visible ? undefined : true}
+    >
+      {visible && !ready ? <div className="rp-crm-working-skeleton" role="status">Открываю раздел…</div> : null}
+      <WorkingFrame ref={setFrame} src={first} title={title} onLoad={onLoad} className="bg-transparent" />
     </div>
   );
 }
