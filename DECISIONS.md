@@ -2,6 +2,11 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-15 — Personal Telegram notifications for the team
+
+- Employees open the bot from the notification bell and confirm their own phone in a private chat. A shared phone must resolve to one active employee account. Multiple role cards for that account can share its chat. Team alerts exclude groups and inactive or archived cards.
+- New lead alerts follow the existing first-contact assignment plus managers and owners. For intake without an existing alert, send the source and direct staff to CRM after lead creation. Reused leads and repeat provider deliveries do not trigger a new-lead alert. A Messenger callback keeps its own notice.
+
 ## 2026-12-14 — The top bar shows the office weather, Los Angeles time, and the workday
 
 - The shared /crm bar shows Agoura Hills weather in °F from Open-Meteo (no key, cached 15 minutes on the server; hidden if the request fails), the America/Los_Angeles clock, and the manager's day from 08:00 to 17:00 Pacific (`OFFICE_HOURS`). One weather request per visit. On a computer the full bar sits with the bell and the name. On a phone the one-row bar stays (menu, logo, search, bell, name); only the weather icon and degrees stay in that row.
