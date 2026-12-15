@@ -13,6 +13,7 @@ import { dateTime } from "@/features/crm-shell/format";
 import { filterLeads, LEAD_CONTACT_TAGS, leadFilters, leadRows, leadSourceSummary, OPEN_LEAD_STATUSES, REASON_STAGES, stageChoices, type ApiLead, type LeadContactTagCode, type LeadRow, type LeadStage } from "@/features/crm-shell/leads";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
+import { DirectionBadge, DirectionControl, SourceBadge } from "@/features/crm-shell/lead-badges";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
@@ -166,12 +167,14 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <b className="truncate text-base">{row.name}</b>
+            <SourceBadge code={row.channel.code} label={row.channel.label} />
+            <DirectionBadge direction={row.direction} />
             {row.isNew && !row.stageClosed ? <Pill tone="ok">новый</Pill> : null}
             <Pill tone={row.stageClosed ? "muted" : "info"}>{row.stageName}</Pill>
             {row.contactTag ? <Pill tone={LEAD_CONTACT_TAGS.find((tag) => tag.code === row.contactTag)?.tone}>{LEAD_CONTACT_TAGS.find((tag) => tag.code === row.contactTag)?.name}</Pill> : null}
           </div>
           <div className="text-muted-foreground mt-0.5 text-xs">
-            {row.sourceLabel} · {dateTime(row.receivedAt)}
+            {dateTime(row.receivedAt)}
             {row.city ? ` · ${row.city}` : ""}
             {row.manager ? ` · ${row.manager}` : ""}
           </div>
@@ -218,6 +221,7 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
         </div>
         <div className="grid content-start gap-2">
           <ContactTagControl row={row} onChanged={onChanged} />
+          <DirectionControl leadId={row.id} leadName={row.name} direction={row.direction} disabled={row.stageLocked} onChanged={onChanged} />
           <StageControl row={row} stages={stages} onChanged={onChanged} />
           {link?.archived ? (
             <span className="text-muted-foreground text-sm">Проект в архиве{link.number ? ` · ${link.number}` : ""}</span>

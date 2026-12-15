@@ -13,6 +13,7 @@ import { callrailHistory } from "@/features/integrations/callrail";
 import type { Prisma } from "@prisma/client";
 import { deliveryLabel } from "./lead-delivery";
 import { leadOutcomeStage } from "./lead-stages";
+import { detectLeadDirection, formServiceAnswers, leadChannel } from "@/features/leads/lead-direction";
 
 function toNumber(value: { toString(): string } | null | undefined) {
   return value ? Number(value.toString()) : 0;
@@ -603,12 +604,17 @@ export async function listLeads(managerId?: string) {
           full_name: true,
         },
       },
+      acquisition_touchpoints: {
+        select: { gclid: true, gbraid: true, wbraid: true, utm_source: true, utm_medium: true, utm_campaign: true, google_ads_campaign_id: true, landing_page: true, session_attributes: true },
+        orderBy: { captured_at: "asc" },
+      },
     },
     orderBy: {
       created_at: "desc",
     },
   });
 
+  const campaignNames = await googleAdsCampaignNames(leads.flatMap(lead => lead.acquisition_touchpoints.map(touch => touch.google_ads_campaign_id)));
   const history = await websiteUpdateHistory(leads.filter(lead => lead.source === "website").map(lead => lead.lead_id));
   const calls = await callrailHistory(leads.map(lead => lead.lead_id));
   const changes = await prisma.activityLog.findMany({
@@ -633,8 +639,37 @@ export async function listLeads(managerId?: string) {
       stage_history: changes.filter(change => change.entity_id === lead.lead_id).slice(0, 10).map(change => ({ occurred_at: change.created_at, ...change.metadata as Record<string, unknown> })),
       website_updates: history.get(lead.lead_id) || [],
       callrail_calls: calls.get(lead.lead_id) || [],
+      lead_direction: leadDirectionOf(lead, campaignNames),
+      lead_channel: leadChannel(lead.source, lead.acquisition_touchpoints),
     };
   });
+}
+
+/** Google Ads sends a campaign id, not its name; the daily cost import knows the names. */
+async function googleAdsCampaignNames(ids: (string | null)[]) {
+  const wanted = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+  if (!wanted.length) return new Map<string, string>();
+  const rows = await prisma.googleAdsDailyCost.findMany({
+    where: { campaign_id: { in: wanted } },
+    distinct: ["campaign_id"],
+    orderBy: { segments_date: "desc" },
+    select: { campaign_id: true, campaign_name: true },
+  });
+  return new Map(rows.map(row => [row.campaign_id, row.campaign_name]));
+}
+
+type DirectionTouch = { utm_campaign: string | null; google_ads_campaign_id: string | null; landing_page: string | null; session_attributes: unknown };
+
+function leadDirectionOf(lead: { notes: string | null; source: string | null; service_direction: string | null; acquisition_touchpoints: DirectionTouch[] }, campaignNames: Map<string, string>) {
+  const touches = lead.acquisition_touchpoints;
+  const attrs = (touch: DirectionTouch) => (touch.session_attributes && typeof touch.session_attributes === "object" ? touch.session_attributes as Record<string, unknown> : {});
+  const callTrackers = touches.filter(touch => attrs(touch).provider === "callrail").map(touch => String(attrs(touch).call_source || "")).filter(Boolean);
+  return detectLeadDirection({
+    campaigns: touches.flatMap(touch => [touch.utm_campaign, touch.google_ads_campaign_id ? campaignNames.get(touch.google_ads_campaign_id) : null]).filter((value): value is string => Boolean(value)),
+    pages: touches.map(touch => touch.landing_page).filter((value): value is string => Boolean(value)),
+    formAnswers: formServiceAnswers(lead.notes),
+    callTrackers,
+  }, lead.service_direction);
 }
 
 function googleLeadDeliveryRows(event_name: string, createdAt: Date, uploads: { processing_status: string; updated_at: Date; request_id: string | null; last_error: Prisma.JsonValue }[]) {
