@@ -999,3 +999,12 @@ Owner: «давай так сделаем, чтобы тебе CRM была до
 - Reads come from the CRM workspace the team actually uses (projects, clients, cold-call base) and website leads. The only write is adding companies to the cold-call base with the browser's own CSV rule; status, calls, tags and assignee are never changed.
 - No deletes, payments, client messages, price or payroll changes, and no generic SQL through the gateway.
 - The in-CRM mascot uses the same actions with the signed-in user's rights and writes only after that user's «Да» (follow-up PR).
+
+## 2026-12-14 — One recovered phone inquiry per original CRM lead
+
+Treat a callback as history on the original missed CallRail lead. Count a real
+conversation once from the existing staff Reached outcome, including a return
+call outside CallRail. Keep attempts, confirmed contacts, qualification and
+sales separate. Use the original signed acquisition for website reporting.
+The aggregate is for reconciliation. CallRail retains ownership of the initial
+phone import, and the CRM keeps its existing verified Google milestones.
