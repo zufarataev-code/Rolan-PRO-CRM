@@ -29,7 +29,10 @@ test('only the directions in the project are cards; one small «+ Направл
   assert.match(map, /const fromLead = !o\.quickEntry && \(Boolean\(o\.canonicalLeadId\) \|\| \['from_lead', 'auto_from_ad'\]\.includes\(o\.leadIntentConfidence\)\);/);
   assert.match(map, /const leadKey = fromLead \? String\(o\.leadIntentServiceType \|\| ''\) : '';/);
   assert.match(map, /const leadService = empty && money && edit && directionOrder\.includes\(leadKey\)/);
-  assert.match(map, /\$\{leadHtml \|\| addHtml \? `<div class="project-cashier-add-row compact">\$\{leadHtml\}\$\{addHtml\}<\/div>` : ''\}/);
+  assert.match(map, /const posHtml = empty && money && edit \? projectEmptyDirectionCardsHtml\(o\) : '';/);
+  assert.match(map, /\$\{leadHtml \|\| posHtml \|\| addHtml \? `<div class="project-cashier-add-row \$\{posHtml \? 'is-pos' : 'compact'\}">\$\{leadHtml\}\$\{posHtml \|\| addHtml\}<\/div>` : ''\}/);
+  assert.match(fn(stages, 'projectEmptyDirectionCardsHtml'), /openProjectDirectionWindow\('\$\{o\.id\}','\$\{jsQuote\(direction\.id\)\}','services'\)/);
+  assert.match(html, /\.rp-dir-pos-card \{/);
   assert.match(html, /leadIntentConfidence: note \|\| 'captured'/);
   assert.match(html, /orderDirectionFields\(leadDirection\.id, silent \? 'auto_from_ad' : 'from_lead'\)/);
   assert.match(map, /class="project-cashier-lead" onclick="openProjectDirectionWindow\('\$\{o\.id\}','\$\{jsQuote\(leadKey\)\}','services'\)"/);

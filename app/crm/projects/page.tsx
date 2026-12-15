@@ -2,17 +2,20 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { CheckIcon, LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { CheckIcon, LayoutGridIcon, ListIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { moneyShort } from "@/features/crm-shell/format";
+import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { ProjectCard } from "@/features/crm-shell/project-card";
 import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
+import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { tagChipStyle } from "@/features/crm-shell/tag-colour";
 import { cn } from "@/lib/utils";
 
 type Column = CrmProjectsBoard["columns"][number];
@@ -36,9 +39,7 @@ function ColumnCards({ column }: { column: Column }) {
         <ProjectCard key={card.id} card={card} />
       ))}
       {column.hidden > 0 ? (
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/crm/section/orders">Ещё {column.hidden} — все проекты</Link>
-        </Button>
+        <p className="text-muted-foreground px-1 text-center text-xs">Ещё {column.hidden}</p>
       ) : null}
     </div>
   );
@@ -91,7 +92,7 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1" data-project-tags>
       {tags.map((tag, index) => (
-        <span key={index} className="rounded-full border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={{ color: tag.color, borderColor: tag.color }}>
+        <span key={index} className="border px-2 text-[11px] leading-5 font-bold whitespace-nowrap" style={tagChipStyle(tag.color)}>
           {tag.label}
         </span>
       ))}
@@ -255,7 +256,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
 
 export default function CrmProjectsPage() {
   const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>("/api/v1/crm-ui/projects");
-  const [query, setQuery] = useState("");
+  const [query] = useCrmSearchQuery();
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
@@ -347,40 +348,29 @@ export default function CrmProjectsPage() {
   return (
     <div ref={(node) => setRoot(node?.closest<HTMLElement>(".rp-crm") ?? null)}>
       <PageHeader title="Проекты" sub={data ? `В работе: ${activeCount}` : "Воронка проектов"} loading={loading} onReload={() => void reload()}>
-        <div className="bg-muted inline-flex rounded-lg p-0.5" role="tablist" aria-label="Вид">
-          <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium", view === "board" ? "bg-card shadow-sm" : "text-muted-foreground")}>
+        <div className="rp-view-desk hidden bg-muted rounded-lg p-0.5 lg:inline-flex" role="tablist" aria-label="Вид">
+          <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap", view === "board" ? "bg-card shadow-sm" : "text-muted-foreground")}>
             <LayoutGridIcon className="size-4" /> Доска
           </button>
-          <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium", view === "list" ? "bg-card shadow-sm" : "text-muted-foreground")}>
+          <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap", view === "list" ? "bg-card shadow-sm" : "text-muted-foreground")}>
             <ListIcon className="size-4" /> Список
           </button>
         </div>
-        {/* Owner, 2026-12-06: «жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать». The
-            button opens the new-project window itself. */}
-        <Button asChild>
-          <Link href="/crm/section/newProject">Новый проект</Link>
-        </Button>
+        {/* The short form opens at once. The old window lived in the heavy working CRM and hung the phone. */}
+        <QuickProjectButton className="rp-create">Новый проект</QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <label className="rp-crm-surface focus-within:ring-ring/40 mb-4 flex h-11 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
-            <SearchIcon className="text-muted-foreground size-4 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Клиент, номер или адрес"
-              aria-label="Поиск проекта"
-              className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
-
           {view === "list" ? (
             <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}
 
+          <div className="rp-phone-view mb-3 rounded-lg p-0.5" role="tablist" aria-label="Вид списка">
+            <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "board" ? "bg-card" : "text-muted-foreground")}>Доска</button>
+            <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "list" ? "bg-card" : "text-muted-foreground")}>Список</button>
+          </div>
           {/* Phone: stages as a row of chips, one stage on the screen at a time. */}
           <div className={cn("lg:hidden", view === "list" && "hidden")}>
             <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1" role="tablist" aria-label="Этапы воронки">
@@ -406,7 +396,7 @@ export default function CrmProjectsPage() {
               })}
             </div>
             {selected ? (
-              <section className="rp-crm-surface rounded-xl border p-3">
+              <section className="rp-crm-surface rp-kanban-col rounded-xl border p-3" style={{ "--col": selected.color } as CSSProperties}>
                 <ColumnHead column={selected} />
                 <ColumnCards column={selected} />
               </section>
@@ -416,7 +406,7 @@ export default function CrmProjectsPage() {
           {/* On narrower desktop windows only the board scrolls horizontally. */}
           <div className={cn("flex gap-2 overflow-x-auto pb-3 [scrollbar-width:thin] max-lg:hidden", view === "list" && "lg:hidden")}>
             {columns.map((column) => (
-              <section key={column.id} id={column.id} className="rp-crm-surface min-w-[164px] flex-1 basis-0 rounded-xl border p-2" style={{ borderTop: `3px solid ${column.color}` }}>
+              <section key={column.id} id={column.id} className="rp-crm-surface rp-kanban-col min-w-[164px] flex-1 basis-0 rounded-xl border p-2" style={{ "--col": column.color } as CSSProperties}>
                 <ColumnHead column={column} />
                 <ColumnCards column={column} />
               </section>

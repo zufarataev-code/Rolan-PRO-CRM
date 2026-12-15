@@ -19,6 +19,11 @@ export type CrmProjectCard = {
   servicesDone: number;
   tags?: Array<{ label: string; color: string }>;
   tagIds?: string[];
+  /** Present on the main-screen priority rows. */
+  manager?: string;
+  managerId?: string;
+  /** Owner only: margin percent from the working economics, or null when it cannot be read. */
+  marginPct?: number | null;
 };
 
 /** A client's tag of the shared list: «Не дозвонился», «Думает», «Дорого»… */
@@ -44,8 +49,10 @@ export type CrmOverview = {
   owed?: { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean }[];
   owedTotal?: number;
   owedCount?: number;
+  /** Owner only. Null for a manager. Numbers are omitted when the working CRM cannot count them. */
+  ownerDesk?: { stockValue: number | null; team: number | null; marginPct: number | null } | null;
   attention: CrmProjectCard[];
-  installs: { id: string; number: string; client: string; at: string; crew: string[] }[];
+  installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
 };
 
 export type CrmProjectsBoard = {

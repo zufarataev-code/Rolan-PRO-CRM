@@ -1,7 +1,9 @@
 # CallRail incoming calls
 
-CallRail sends **Post-Call** JSON to `/api/webhooks/callrail`. Do not register
-Pre-Call, Outbound, SMS or Call Modified events at this endpoint. CallRail can
+Use **Post-Call** and **Outbound Post-Call** on the existing signed relay
+`https://callrail.rolan-pro.com/integrations/callrail` after the receiving CRM
+release has passed health checks. Both reach `/api/webhooks/callrail`. Preserve
+the inbound subscription. Do not add Pre-Call, SMS or Call Modified events. CallRail can
 delay Post-Call for up to 20 minutes. Recording is not needed.
 
 For the branded ingress endpoint and its deployment/rollback checks, see
@@ -17,7 +19,7 @@ environment file and atomically updates only these two assignments. Never put
 the signing key in the webhook URL, a browser, workspace JSON, logs or Git.
 
 The endpoint verifies `Signature = base64(HMAC-SHA1(key, raw request bytes))`,
-checks the company, and ignores outbound calls. Every
+checks the company and handles inbound and outbound events separately. Every
 completed inbound call, including a missed call or voicemail, is retained
 as an enquiry/activity. Provider-marked spam is flagged for manager review,
 never silently discarded. Managers can use **Spam / dismiss** to close an
@@ -70,3 +72,45 @@ from those production results. Never create fake Google clicks, consent or sales
 to make the validation appear complete.
 
 Reference: https://apidocs.callrail.com/ (Webhooks, Security, Calls).
+
+## Missed calls and returned calls
+
+When sales reaches a real customer, select **Дозвонились** (Reached) on the
+original inquiry in New Leads. This works for a rep using a regular phone too.
+A ring, voicemail or device answer alone is an attempt. Correct a mistaken tag
+on the same lead. The existing proposal and sale milestones stay separate.
+
+The signed Outbound Post-Call event requires `direction` and `call_type` equal
+to `outbound`. Match the customer number only, under the same call and phone
+locks as inbound. A callback adds history to a unique CallRail inquiry that
+started with a missed call. It cannot create a lead, update a stage, send a
+message or supply marketing data. Shared numbers stay out of automatic matching.
+A callback arriving before the inbound event can wait for 30 minutes. The
+temporary activity contains a keyed match value, no customer number. Stale
+unlinked receipts are removed on the next valid call. The original channel,
+click, campaign and consent remain on the acquisition record.
+
+An owner can GET `/api/v1/integrations/callrail/recovery` for private rolling
+90-day totals by original inquiry date. One active Reached tag backed by a
+staff activity within 30 days after the missed call counts once. Later sales
+loss preserves contact history. Spam, wrong numbers, ambiguous or shared
+numbers and form-origin leads do not qualify. A repeat missed call on an
+existing inquiry does not start another acquisition. `callback_attempts`
+counts linked CallRail callbacks, including failed attempts. Sales can confirm
+a recovered contact without a matching provider attempt.
+
+`paid_website_candidates` is a subset for reconciliation only. It requires
+provider first-call evidence, the verified website tracker (numeric ID
+`534634234`, optionally set the exact provider value in
+`CALLRAIL_WEBSITE_TRACKER_ID`), and an original Google click identifier.
+Missing tracker/first-call data, direct ad lines and disqualified leads stay
+out. Check the actual provider fields on a genuine callback before relying on
+the subset. No automatic Google upload, primary conversion or bidding change
+is made by this report. Check existing native and direct-ad credits before
+any recovery. Keep the single sender for each conversion.
+
+For activation, read back both event destinations and verify a genuine
+callback's timestamp, one history item and one staff-confirmed result.
+Never make a test call to production. To roll back, remove only the new
+Outbound Post-Call destination and use the previous numbered CRM release.
+No schema migration is required.
