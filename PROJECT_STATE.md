@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — Verified Residential website calls
+
+- Codex on `codex/residential-phone-20261215` from `110ffd00`. CallRail's combined import can include repeats. Sales may also reach a missed caller on an ordinary phone. Evaluate the first inquiry once, using the original website tracking pool, exact Google account and Residential campaign, click evidence and the staff outcome. Check shared identities, overlapping forms, direct ad lines, invalid outcomes and consent before any bidding handoff.
+- Acceptance requires one candidate for a verified conversation, including a returned missed call, and none for duplicates or ambiguous evidence. Verify signed intake, access controls and synthetic exclusions. Keep existing live conversion actions, proposals, sales and other campaigns isolated.
+
 ## 2026-12-15 — Sizes before launch, incoming messages for managers, snow without a cap (Cursor)
 
 - Same branch `cursor/manager-create-and-chrome-136e`, PR #766. Not merged and not deployed. No database migration.
