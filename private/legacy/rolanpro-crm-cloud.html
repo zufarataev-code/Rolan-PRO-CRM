@@ -11729,6 +11729,24 @@ function filmCutBuildPlan(combinations, meta = {}) {
     strategy: meta.strategy || '',
   };
 }
+function workOrderMoneyRulesOn() {
+  return Boolean(db.settings && db.settings.workOrderMoneyRules);
+}
+/** One cut for the work order, the printed sheet, and (only when the flag is on) money. */
+function buildWorkOrderCutData(order) {
+  const plan = typeof calcFilmPlan === 'function' ? calcFilmPlan(order) : { pieces: [], combinations: [], wastePct: 0, usefulSqft: 0, cutSqft: 0, consumedSqft: 0 };
+  const windows = (plan.pieces || []).map(piece => {
+    const useful = Number(piece.usefulSqft) || 0;
+    const cut = Number(piece.cutSqft) || useful;
+    const wasteSqft = Math.max(0, Math.round((cut - useful) * 100) / 100);
+    return { ...piece, wasteSqft, wastePct: cut > 0 ? (wasteSqft / cut) * 100 : 0 };
+  });
+  const windowWasteSqft = windows.reduce((sum, piece) => sum + piece.wasteSqft, 0);
+  const moneyWastePct = workOrderMoneyRulesOn() && (Number(plan.cutSqft) || 0) > 0
+    ? (windowWasteSqft / Number(plan.cutSqft)) * 100
+    : Number(plan.wastePct) || 0;
+  return { plan, windows, windowWasteSqft, wastePct: Number(plan.wastePct) || 0, moneyWastePct, moneyRules: workOrderMoneyRulesOn() };
+}
 function filmCutPackSplitCandidate(pieces, rollWidths, mode, selector, name) {
   const groups = {};
   for (const piece of pieces) {
@@ -15258,7 +15276,7 @@ function printWorkOrder(orderId) {
   rpOpenPrintableDocument(`Заказ-наряд ${order.number}`, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Заказ-наряд ${academyEsc(order.number)}</title>
     <style>${workOrderPrintCss()}</style></head>
-    <body>${renderWorkOrderHtml(order, true)}</body></html>`);
+    <body>${renderWorkOrderHtml(order, true)}${renderCutSheetHtml(order, true, true)}</body></html>`);
 }
 
 function workOrderPrintCss() {
@@ -15528,7 +15546,8 @@ function filmCutContinuousRollHtml(run, runIndex, printMode = false) {
 function renderCutSheetHtml(order, printMode = false, embedded = false) {
   const client = getClient(order.clientId) || {};
   const address = orderAddress(order, client);
-  const plan = calcFilmPlan(order);
+  const cutData = buildWorkOrderCutData(order);
+  const plan = cutData.plan;
   const variants = filmCutVariantPlansByCatalog(order);
   const rows = (plan.combinations || []).flatMap((combo, comboIdx) =>
     (combo.items || []).map((it, itemIdx) => {
@@ -15540,6 +15559,7 @@ function renderCutSheetHtml(order, printMode = false, embedded = false) {
         <td class="p-2 font-semibold">${filmCutSheetLabel(it)}${it.rotated ? ' · rotate' : ''}</td>
         <td class="p-2 text-xs">${academyEsc(filmCutSourceLabel(it))}</td>
         <td class="p-2 text-xs">${academyEsc(filmCutPlacementLabel(it))}</td>
+        <td class="p-2 text-xs">${(cutData.windows.find(piece => piece === it) || { wasteSqft: Math.max(0, (Number(it.cutSqft) || 0) - (Number(it.usefulSqft) || 0)) }).wasteSqft.toFixed(2)}</td>
         <td class="p-2"><span class="tag">${filmCutInLabel(combo.rollWidth, 0)}</span></td>
         <td class="p-2 font-semibold">${(combo.cutLengthMm / 1000).toFixed(2)} м</td>
         <td class="p-2 text-xs">${cat ? academyEsc(`${cat.brand} — ${cat.model}`) : '—'}</td>
@@ -15605,7 +15625,7 @@ function renderCutSheetHtml(order, printMode = false, embedded = false) {
 
         <div class="overflow-x-auto">
           <table class="w-full text-sm">
-            <thead><tr class="text-xs text-gray-500"><th class="text-left p-1">№</th><th class="text-left p-1">Комната / элемент</th><th class="text-left p-1">Факт. стекло</th><th class="text-left p-1">Лист с запасом</th><th class="text-left p-1">Источник</th><th class="text-left p-1">Место</th><th class="text-left p-1">Рулон</th><th class="text-left p-1">Отрез</th><th class="text-left p-1">Материал</th></tr></thead>
+            <thead><tr class="text-xs text-gray-500"><th class="text-left p-1">№</th><th class="text-left p-1">Комната / элемент</th><th class="text-left p-1">Факт. стекло</th><th class="text-left p-1">Лист с запасом</th><th class="text-left p-1">Источник</th><th class="text-left p-1">Место</th><th class="text-left p-1">Отход окна, sqft</th><th class="text-left p-1">Рулон</th><th class="text-left p-1">Отрез</th><th class="text-left p-1">Материал</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
         </div>
@@ -15647,7 +15667,7 @@ function printCutSheet(orderId) {
   const order = getOrder(orderId);
   if (!order) return;
   const printCss = `body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;padding:24px;color:#0f172a}.tag{display:inline-flex;padding:3px 9px;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700}.cut-sheet-help{border:1px solid #bae6fd;border-radius:6px;background:#f0f9ff;padding:12px;font-size:13px;margin-bottom:14px}.cut-sheet-strip{border:1px solid #dbeafe;border-radius:6px;background:#fff;padding:12px;margin-top:10px;break-inside:avoid}.cut-map-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}.cut-map-roll{position:relative;width:100%;min-height:132px;border:2px solid #2563eb;border-radius:6px;overflow:hidden;background:repeating-linear-gradient(90deg,rgba(37,99,235,.09) 0,rgba(37,99,235,.09) 18px,rgba(255,255,255,.86) 18px,rgba(255,255,255,.86) 36px),repeating-linear-gradient(0deg,rgba(148,163,184,.22) 0,rgba(148,163,184,.22) 1px,transparent 1px,transparent 22px)}.cut-map-scale{position:absolute;left:0;right:0;top:0;height:24px;display:flex;justify-content:space-between;align-items:center;padding:0 8px;color:#1d4ed8;background:rgba(239,246,255,.92);border-bottom:1px solid #bfdbfe;font-size:11px;font-weight:900}.cut-map-piece{position:absolute;top:32px;bottom:10px;border:1px solid rgba(30,64,175,.42);border-radius:4px;background:#dbeafe;color:#0f172a;padding:7px;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:11px;line-height:1.12;overflow:hidden}.cut-map-piece:nth-of-type(odd){background:#e0e7ff}.cut-map-piece b,.cut-map-piece span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cut-map-waste{position:absolute;top:32px;bottom:10px;border-left:1px dashed #94a3b8;background:#f1f5f9;color:#64748b;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;font-weight:800;padding:5px}.cut-step-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}.cut-step{border:1px solid #e2e8f0;border-radius:4px;background:#f8fafc;padding:8px;font-size:11px;color:#334155}.cut-step b{display:block;color:#0f172a;font-size:12px;margin-bottom:2px}.cut-piece-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}.cut-piece-card{border:1px solid #e2e8f0;border-radius:4px;background:#fff;padding:8px;font-size:11px}.cut-piece-name{font-weight:900;color:#0f172a;overflow-wrap:anywhere}.cut-piece-meta{margin-top:4px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;color:#475569}.film-cut-variant-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.film-cut-variant-card{border:1px solid #dbe4ef;border-radius:4px;background:#fff;padding:10px}.film-cut-variant-card.ok{border-color:#86efac;background:#f0fdf4}.film-cut-variant-card.warn{border-color:#fcd34d;background:#fffbeb}.film-cut-variant-card.bad{border-color:#fecaca;background:#fef2f2}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #e2e8f0;padding:6px;text-align:left}@media print{button{display:none}.cut-sheet-strip{break-inside:avoid}.cut-map-roll{min-height:120px}}`;
-  rpOpenPrintableDocument(`Раскрой ${order.number}`, `<!doctype html><html><head><meta charset="utf-8"><title>${academyEsc(order.number)} Cut Sheet</title><script src="https://cdn.tailwindcss.com"><\/script><style>${printCss}</style><style>${cutSheetVerticalPrintCss()}</style><style>${cutSheetContinuousPrintCss()}</style></head><body>${renderCutSheetHtml(order, true)}</body></html>`);
+  rpOpenPrintableDocument(`Раскрой ${order.number}`, `<!doctype html><html><head><meta charset="utf-8"><title>${academyEsc(order.number)} Cut Sheet</title><style>${printCss}</style><style>${cutSheetVerticalPrintCss()}</style><style>${cutSheetContinuousPrintCss()}</style></head><body>${renderCutSheetHtml(order, true)}</body></html>`);
 }
 function openTechnicalSheet(orderId) {
   const order = getOrder(orderId);
@@ -34145,7 +34165,6 @@ function renderOrderDetails(id) {
       </div>` : ''}
 
       <div class="card">
-        <button class="btn-primary w-full" onclick="printWorkOrder('${o.id}')">🖨 Распечатать наряд</button>
         ${projectAddress ? `<a class="btn-ghost w-full text-center mt-2 block" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(projectAddress)}" target="_blank">🧭 Навигация (Google Maps)</a>` : ''}
         ${projectAddress ? `<a class="btn-ghost w-full text-center mt-2 block" href="http://maps.apple.com/?daddr=${encodeURIComponent(projectAddress)}" target="_blank">🧭 Навигация (Apple Maps)</a>` : ''}
       </div>
