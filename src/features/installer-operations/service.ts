@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 
+import { geofenceDecision } from "@/features/installer-operations/geofence";
 import { prisma } from "@/lib/db";
 
 type InstallerSession = {
@@ -168,8 +169,27 @@ export async function getInstallerOperationsDashboard(session: InstallerSession)
 
 export async function startInstallerWorkSession(
   session: InstallerSession,
-  input: { installer_job_id?: string | null; start_odometer_miles?: number | null; tracking_enabled?: boolean },
+  input: {
+    installer_job_id?: string | null;
+    start_odometer_miles?: number | null;
+    tracking_enabled?: boolean;
+    geofence_enabled?: boolean;
+    latitude?: number | null;
+    longitude?: number | null;
+    site_latitude?: number | null;
+    site_longitude?: number | null;
+    local_hour?: number | null;
+    owner_override?: boolean;
+  },
 ) {
+  const fence = geofenceDecision({
+    enabled: input.geofence_enabled === true,
+    installer: input.latitude != null && input.longitude != null ? { lat: input.latitude, lng: input.longitude } : null,
+    site: input.site_latitude != null && input.site_longitude != null ? { lat: input.site_latitude, lng: input.site_longitude } : null,
+    localHour: input.local_hour ?? null,
+    ownerOverride: input.owner_override === true,
+  });
+  if (!fence.allowed) return fence.reason as "outside_geofence" | "site_not_geocoded" | "shift_not_open";
   const installerId = session.user.user_id;
   const existing = await prisma.installerWorkSession.findFirst({
     where: { installer_id: installerId, ended_at: null },
@@ -207,8 +227,26 @@ export async function startInstallerWorkSession(
 
 export async function stopInstallerWorkSession(
   session: InstallerSession,
-  input: { end_odometer_miles?: number | null; miles_driven?: number | null; notes?: string | null },
+  input: {
+    end_odometer_miles?: number | null;
+    miles_driven?: number | null;
+    notes?: string | null;
+    geofence_enabled?: boolean;
+    latitude?: number | null;
+    longitude?: number | null;
+    site_latitude?: number | null;
+    site_longitude?: number | null;
+    owner_override?: boolean;
+  },
 ) {
+  const fence = geofenceDecision({
+    enabled: input.geofence_enabled === true,
+    installer: input.latitude != null && input.longitude != null ? { lat: input.latitude, lng: input.longitude } : null,
+    site: input.site_latitude != null && input.site_longitude != null ? { lat: input.site_latitude, lng: input.site_longitude } : null,
+    localHour: null,
+    ownerOverride: input.owner_override === true,
+  });
+  if (!fence.allowed) return fence.reason as "outside_geofence" | "site_not_geocoded";
   const active = await prisma.installerWorkSession.findFirst({
     where: { installer_id: session.user.user_id, ended_at: null },
   });
