@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildQuickProject, intakeFieldErrors, searchClients, staffCardId } from "./quick-project";
+import { buildQuickProject, intakeFieldErrors, phonesWithWhatsApp, searchClients, staffCardId } from "./quick-project";
 
 test("a short project reuses a client with the same phone and does not notify them", () => {
   const first = buildQuickProject({ clients: [], orders: [] }, {
@@ -100,6 +100,25 @@ test("the short form names every missing required field instead of saving", () =
     clientId: "c1", email: "anna@example.com", address: "1 Main St", accountType: "b2c",
     source: "call", serviceId: "solar_film",
   }), {});
+});
+
+test("picking a client fills the card, and WhatsApp follows a chat on that phone", () => {
+  const clients = [{
+    id: "c1", name: "Zufar", firstName: "Zufar", phone: "+18183211212", email: "z@example.com",
+    address: "615 Hampshere", mailingAddress: "PO Box 1", whatsappPhone: "", telegramUsername: "@zuf",
+    instagramUsername: "zufar", accountType: "b2c", relationshipType: "one_time", source: "google",
+  }];
+  const phones = phonesWithWhatsApp([{ channel: "whatsapp", from: "+1 (818) 321-1212", to: "+14243250512" }]);
+  const hit = searchClients(clients, "zufar", phones)[0];
+  assert.equal(hit?.email, "z@example.com");
+  assert.equal(hit?.mailingAddress, "PO Box 1");
+  assert.equal(hit?.whatsapp, "+18183211212");
+  assert.equal(hit?.telegram, "zuf");
+  assert.equal(hit?.instagram, "zufar");
+  assert.equal(hit?.accountType, "b2c");
+  assert.equal(hit?.relationship, "one_time");
+  assert.equal(hit?.source, "google");
+  assert.equal(searchClients(clients, "zufar")[0]?.whatsapp, "");
 });
 
 test("search finds a client and the form attaches that card instead of a copy", () => {

@@ -1016,10 +1016,10 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   margin-top: 0.35rem;
 }
 .rp-intake-summary-body p {
-  display: grid;
-  gap: 0.15rem;
-  margin: 0;
+  display: block;
+  margin: 0 0 0.55rem;
 }
+.rp-intake-summary-body p:last-child { margin-bottom: 0; }
 .rp-intake-summary-body b {
   color: #8FD0B4;
   font-size: 0.72rem;

@@ -6,11 +6,11 @@ import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { PosBoard } from "@/features/crm-shell/pos-board";
-import { CHANNELS, COMPANY_TYPES, INTAKE_SERVICES, QUICK_SOURCES, intakeFieldErrors, type FastOrderLine } from "@/features/crm-shell/quick-project";
+import { CHANNELS, COMPANY_TYPES, INTAKE_SERVICES, QUICK_SOURCES, intakeFieldErrors, type ClientHit, type FastOrderLine } from "@/features/crm-shell/quick-project";
 import type { MenuFilm, MenuOffering } from "@/features/crm-shell/service-menu";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
-type Hit = { id: string; name: string; phone: string; email: string; address: string };
+type Hit = ClientHit;
 
 /** Opens at once. The heavy working CRM is not loaded just to start a project. */
 export function QuickProjectButton({ children, className, initialOpen = false }: { children: ReactNode; className?: string; initialOpen?: boolean }) {
@@ -30,6 +30,11 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [address, setAddress] = useState("");
+  const [mailingAddress, setMailingAddress] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [telegram, setTelegram] = useState("");
+  const [instagram, setInstagram] = useState("");
+  const [facebook, setFacebook] = useState("");
   const [source, setSource] = useState("");
   const [relationship, setRelationship] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -104,11 +109,11 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           clientId: picked?.id ?? "",
-          firstName: picked ? picked.name : firstName,
-          lastName: picked ? " " : lastName,
-          phone: picked?.phone || phone,
+          firstName: firstName || picked?.name || "",
+          lastName,
+          phone: phone || picked?.phone || "",
           address,
-          email: email || picked?.email,
+          email,
           source,
           serviceId,
           accountType,
@@ -116,11 +121,11 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
           companyName: form.get("companyName"),
           companyType: form.get("companyType"),
           legalAddress: form.get("legalAddress"),
-          mailingAddress: form.get("mailingAddress"),
-          whatsapp: form.get("whatsapp"),
-          telegram: form.get("telegram"),
-          instagram: form.get("instagram"),
-          facebook: form.get("facebook"),
+          mailingAddress,
+          whatsapp,
+          telegram,
+          instagram,
+          facebook,
           preferredChannel: form.get("preferredChannel"),
           language: form.get("language"),
           smsConsent: form.get("smsConsent") === "on",
@@ -175,15 +180,31 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                 <ul className="rp-intake-hits">
                   {hits.map((hit) => (
                     <li key={hit.id}>
-                      <button type="button" onClick={() => { setPicked(hit); setAddress(hit.address); setQuery(hit.name); }}>
+                      <button type="button" onClick={() => {
+                        setPicked(hit);
+                        setQuery(hit.name);
+                        setFirstName(hit.firstName);
+                        setLastName(hit.lastName);
+                        setPhone(hit.phone);
+                        setEmail(hit.email);
+                        setAddress(hit.address);
+                        setMailingAddress(hit.mailingAddress);
+                        setWhatsapp(hit.whatsapp);
+                        setTelegram(hit.telegram);
+                        setInstagram(hit.instagram);
+                        setFacebook(hit.facebook);
+                        if (hit.accountType) setAccountType(hit.accountType);
+                        if (hit.relationship) setRelationship(hit.relationship);
+                        if (hit.source) setSource(hit.source);
+                      }}>
                         {hit.name}{hit.phone ? ` · ${hit.phone}` : ""}
                       </button>
                     </li>
                   ))}
                 </ul>
               ) : null}
-              {picked ? <p className="rp-intake-picked">Карточка «{picked.name}» будет использована. Дубль не создаётся.</p> : null}
-              {picked ? null : (
+              {picked ? <p className="rp-intake-picked">Карточка «{picked.name}» будет использована. Дубль не создаётся. Поля можно поправить.</p> : null}
+              {(
                 <>
                   <label className={fieldErrors.firstName ? "is-bad" : ""}>Имя
                     <input name="firstName" value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" aria-invalid={Boolean(fieldErrors.firstName)} />
@@ -267,11 +288,11 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                     </div>
                   </div>
                 ) : null}
-                <label>Почтовый адрес<textarea name="mailingAddress" rows={2} /></label>
-                <label>WhatsApp<input name="whatsapp" inputMode="tel" /></label>
-                <label>Telegram<input name="telegram" /></label>
-                <label>Instagram<input name="instagram" /></label>
-                <label>Facebook<input name="facebook" /></label>
+                <label>Почтовый адрес<textarea name="mailingAddress" rows={2} value={mailingAddress} onChange={(event) => setMailingAddress(event.target.value)} /></label>
+                <label>WhatsApp<input name="whatsapp" inputMode="tel" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} /></label>
+                <label>Telegram<input name="telegram" value={telegram} onChange={(event) => setTelegram(event.target.value)} /></label>
+                <label>Instagram<input name="instagram" value={instagram} onChange={(event) => setInstagram(event.target.value)} /></label>
+                <label>Facebook<input name="facebook" value={facebook} onChange={(event) => setFacebook(event.target.value)} /></label>
                 <label>Канал
                   <select name="preferredChannel" defaultValue="phone">
                     {CHANNELS.map(([id, title]) => <option key={id} value={id}>{title}</option>)}

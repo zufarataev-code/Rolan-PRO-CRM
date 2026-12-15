@@ -198,7 +198,38 @@ export function intakeFieldErrors(input: {
   return errors;
 }
 
-export function searchClients(clients: Array<Record<string, unknown>>, query: string) {
+export type ClientHit = {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  address: string;
+  mailingAddress: string;
+  whatsapp: string;
+  telegram: string;
+  instagram: string;
+  facebook: string;
+  accountType: "" | "b2c" | "b2b";
+  relationship: "" | "one_time" | "regular";
+  source: string;
+};
+
+/** Last-10 phone keys that already have a WhatsApp message, in either direction. */
+export function phonesWithWhatsApp(messages: Array<{ channel?: string; from?: string; to?: string }>) {
+  const keys = new Set<string>();
+  for (const message of messages) {
+    if (message.channel !== "whatsapp") continue;
+    for (const value of [message.from, message.to]) {
+      const key = digits(text(value));
+      if (key.length >= 10) keys.add(key);
+    }
+  }
+  return keys;
+}
+
+export function searchClients(clients: Array<Record<string, unknown>>, query: string, whatsappPhones?: ReadonlySet<string>) {
   const q = query.trim().toLowerCase();
   const phone = digits(query);
   if (q.length < 2 && phone.length < 4) return [];
@@ -209,13 +240,35 @@ export function searchClients(clients: Array<Record<string, unknown>>, query: st
     const hitEmail = q.includes("@") && email.includes(q);
     const hitPhone = phone.length >= 4 && digits(text(client.phone)).includes(phone);
     return hitName || hitEmail || hitPhone;
-  }).slice(0, 8).map((client) => ({
-    id: text(client.id),
-    name: text(client.name) || `${text(client.firstName)} ${text(client.lastName)}`.trim() || "Клиент",
-    phone: text(client.phone),
-    email: text(client.email),
-    address: text(client.address),
-  }));
+  }).slice(0, 8).map((client): ClientHit => {
+    const full = text(client.name);
+    const firstName = text(client.firstName) || full.split(/\s+/)[0] || "";
+    const lastName = text(client.lastName) || full.split(/\s+/).slice(1).join(" ");
+    const phoneNumber = text(client.phone);
+    const phoneKey = digits(phoneNumber);
+    const storedWhatsapp = text(client.whatsappPhone);
+    const whatsapp = storedWhatsapp || (phoneKey && whatsappPhones?.has(phoneKey) ? phoneNumber : "");
+    const accountType = client.accountType === "b2b" ? "b2b" : client.accountType === "b2c" ? "b2c" : "";
+    const relationship = client.relationshipType === "regular" ? "regular" : client.relationshipType === "one_time" ? "one_time" : "";
+    const source = text(client.source);
+    return {
+      id: text(client.id),
+      name: full || `${firstName} ${lastName}`.trim() || "Клиент",
+      firstName,
+      lastName,
+      phone: phoneNumber,
+      email: text(client.email),
+      address: text(client.address),
+      mailingAddress: text(client.mailingAddress),
+      whatsapp,
+      telegram: text(client.telegramUsername).replace(/^@/, ""),
+      instagram: text(client.instagramUsername).replace(/^@/, ""),
+      facebook: text(client.facebookProfile),
+      accountType,
+      relationship,
+      source: QUICK_SOURCES.some((item) => item.id === source) ? source : "",
+    };
+  });
 }
 
 const WORKFLOW = ["Консультация", "Замер", "КП", "Монтаж", "Сдача"];
@@ -294,14 +347,25 @@ export function buildQuickProject(
     const same = book.find((item) => text(item.address).toLowerCase() === address.toLowerCase());
     if (same) chosenAddress = same;
     else book.push(addressRecord, ...extraRecords);
+    const nextFirst = text(input.firstName) || text(existing.firstName);
+    const nextLast = text(input.lastName) || text(existing.lastName);
     updatedClient = {
       ...existing,
       addresses: book,
+      firstName: nextFirst,
+      lastName: nextLast,
+      name: [nextFirst, nextLast].filter(Boolean).join(" ") || text(existing.name),
+      phone: text(input.phone) || text(existing.phone),
       accountType,
       type: accountType === "b2b" ? "commercial" : "residential",
       relationshipType: relationship,
       email: email || text(existing.email),
       source: source || text(existing.source) || "direct",
+      mailingAddress: text(input.mailingAddress) || text(existing.mailingAddress),
+      whatsappPhone: input.whatsapp !== undefined ? text(input.whatsapp) : text(existing.whatsappPhone),
+      telegramUsername: input.telegram !== undefined ? text(input.telegram).replace(/^@/, "") : text(existing.telegramUsername),
+      instagramUsername: input.instagram !== undefined ? text(input.instagram).replace(/^@/, "") : text(existing.instagramUsername),
+      facebookProfile: input.facebook !== undefined ? text(input.facebook) : text(existing.facebookProfile),
     };
   } else {
     clientId = `c${now.getTime().toString(36)}`;
