@@ -1855,3 +1855,27 @@ model PushDelivery {
   @@index([created_at])
   @@map("push_deliveries")
 }
+
+/// A tip chosen for an installer. The whole amount is theirs. Nothing is sent to the client.
+model InstallerTip {
+  installer_tip_id   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  legacy_order_id    String?  @db.VarChar(80)
+  installer_user_id  String?  @db.Uuid
+  service_family     String   @db.VarChar(40)
+  choice             String   @db.VarChar(20)
+  amount_usd         Decimal  @default(0) @db.Decimal(12, 2)
+  created_at         DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([legacy_order_id])
+  @@map("installer_tips")
+}
+
+/// Company deposit rule. Home improvement still cannot exceed 10% or $1,000.
+model CompanyDepositRule {
+  company_deposit_rule_id String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  percent                 Decimal  @default(10) @db.Decimal(5, 2)
+  cap_usd                 Decimal  @default(1000) @db.Decimal(12, 2)
+  updated_at              DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("company_deposit_rules")
+}
