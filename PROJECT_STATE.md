@@ -1,5 +1,11 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — Геозона монтажника (Cursor)
+
+- Ветка `cursor/crm-geofence-f1e5`. В `main` не слито и не выкладывается, пока владелец не скажет «да».
+- Смена открывается в 7 или 8. Время работы — только от «Начать» до «Закончить». «Начать» и «Закончить» проходят серверную проверку: не дальше 1 мили (haversine) от координат объекта. GPS по-прежнему пишется только в открытой смене с согласием. Обход владельца помечается `override`.
+- Флаг `INSTALLER_GEOFENCE_ENABLED` выключен, поэтому живые кнопки пока не блокируются (у объектов ещё нет сохранённых координат). Миграций нет. Перед выкладкой: `/home/runcloud/backups/crm-db/rolanpro-<UTC>-<sha>.dump`. Откат: Actions → Rollback production.
+
 ## 2026-12-14 — CallRail missed-call recovery
 
 - Codex [PR #760](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/760) on `codex/paid-call-recovery-20261214`, from `f556145c`. Signed outbound receipts add attempts to an unambiguous original missed inquiry. The existing manager Reached tag confirms one contact even from a regular phone. Owner-only 90-day aggregate in `/api/v1/integrations/callrail/recovery`. No migration or new advertising sender.
