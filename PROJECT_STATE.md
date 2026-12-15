@@ -155,6 +155,14 @@ Local verification used a disposable PostgreSQL 17 database and intercepted Twil
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
 
+## 2026-12-15 — Лиды: направление и цветной значок источника (Claude)
+
+- Owner, 2026-12-15: «новые лиды, которые приходят в CRM, сразу определяют направление … и цветные значки откуда лид: сайт, звонок, FB». Утверждено по картинке в чате. Branch `claude/lead-direction-source-20261215`.
+- `src/features/leads/lead-direction.ts`: направление (smart / solar / privacy / decor / safety) по правилам, первое совпадение: название кампании (utm_campaign; для Google — имя из `google_ads_daily_costs` по campaign id) → страница сайта (landing_page) → ответ в форме (строки `Service:` сайта и `which_service:` Meta в notes) → номер CallRail (call_source у касания) → «Уточнить». Ручной выбор хранится в новом столбце `leads.service_direction` (миграция `20261215140000_lead_service_direction`) и всегда главнее. Канал для значка — `leadChannel`: Google Ads, Facebook, Сайт, Звонок, Бот Messenger, Холодный обзвон, Рекомендация.
+- `listLeads` отдаёт `lead_direction` и `lead_channel`; PATCH `/api/v1/leads/<id>` принимает `service_direction` (null — вернуть авто). Экран `/crm/leads`: значок источника и метка направления у имени, выбор направления справа под «Дозвон».
+- Не тронуто: экран лидов внутри рабочей CRM (legacy). Для Codex: #767 тоже правит лиды — при слиянии сохранить `lead_direction`/`lead_channel` в `listLeads`.
+- Тест: `lead-direction.test.ts` (8). В браузере не проверено.
+
 ## 2026-12-13 — Тёмная тема: текст на светлых блоках снова виден (Claude)
 
 - Owner, 2026-12-13: «на светлом фоне в некоторых окнах белые буквы, они не видны» + снимок карточки проекта («КП и документы», «Состав проекта», «Расходы проекта», плашка пользователя сверху). Branch `claude/window-text-readable-20261213`.

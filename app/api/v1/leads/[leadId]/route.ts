@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { isLeadDirection } from "@/features/leads/lead-direction";
 
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
@@ -39,6 +40,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         stage_reason?: string;
         /** Call outcome: REACHED / NOT_REACHED / WRONG_PHONE; null clears it. */
         contact_tag?: LeadContactTagCode | null;
+        /** Service the lead is about, picked by hand: smart / solar / privacy / decor / safety; null hands it back to the rules. */
+        service_direction?: string | null;
         /**
          * Compare-and-set: the update applies only while the lead is in one of
          * these statuses. «Создать проект» claims an open lead this way, so a
@@ -65,6 +68,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (error) return apiError(400, "invalid_contact_tag", error);
   }
 
+  if (body.service_direction !== undefined && body.service_direction !== null && !isLeadDirection(body.service_direction)) {
+    return apiError(400, "invalid_service_direction", "Неизвестное направление.");
+  }
+
   const managerId = getRecordManagerScope(auth.session);
   // Режим наладки: a manager also moves another manager's lead (and takes it over).
   const accessScope = await crmTestingModeOn() ? undefined : managerId;
@@ -83,6 +90,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     assigned_manager_id?: string | null;
     pipeline_status_id?: string;
     contact_tag?: string | null;
+    service_direction?: string | null;
   } = {};
 
   if (body.name !== undefined) data.name = body.name.trim();
@@ -91,6 +99,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   if (body.source !== undefined) data.source = body.source?.trim() || null;
   if (body.notes !== undefined) data.notes = body.notes?.trim() || null;
   if (body.contact_tag !== undefined) data.contact_tag = body.contact_tag;
+  if (body.service_direction !== undefined) data.service_direction = body.service_direction;
   if (body.city_id !== undefined) data.city_id = body.city_id;
   if (body.assigned_manager_id !== undefined) data.assigned_manager_id = body.assigned_manager_id;
   // A manager who processes a lead from the shared queue takes it over.

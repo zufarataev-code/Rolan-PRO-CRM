@@ -401,6 +401,8 @@ model Lead {
   notes                        String?           @db.Text
   /** Call outcome a manager marks by hand: REACHED / NOT_REACHED / WRONG_PHONE (see LEAD_CONTACT_TAGS). */
   contact_tag                  String?           @db.VarChar(20)
+  /** Service the lead is about (smart / solar / privacy / decor / safety), set by hand; empty = worked out from the ad, page or form. */
+  service_direction            String?           @db.VarChar(20)
   created_at                   DateTime          @default(now()) @db.Timestamptz(6)
   updated_at                   DateTime          @updatedAt @db.Timestamptz(6)
   city                         City?             @relation(fields: [city_id], references: [city_id], onDelete: SetNull)

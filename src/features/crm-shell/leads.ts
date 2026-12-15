@@ -6,6 +6,7 @@
  */
 
 import { LEAD_CONTACT_TAGS, type LeadContactTagCode } from "@/features/sales/lead-stages";
+import type { LeadChannelCode, LeadDirection } from "@/features/leads/lead-direction";
 
 export type LeadStage = { code: string; name: string; closed: boolean; manual: boolean };
 export { LEAD_CONTACT_TAGS };
@@ -32,6 +33,10 @@ export type ApiLead = {
   stage_history?: { occurred_at: string; pipeline_status_code?: string; reason?: string }[];
   created_at: string;
   status_flags?: { is_new?: boolean };
+  /** Service the lead is about: picked by hand, or worked out from the ad, page, form or call number. */
+  lead_direction?: LeadDirection;
+  /** Where the lead came from, for the coloured badge. */
+  lead_channel?: { code: LeadChannelCode; label: string };
 };
 
 export type LeadRow = {
@@ -61,6 +66,8 @@ export type LeadRow = {
   /** Someone is creating a project from this lead right now. */
   beingConverted: boolean;
   delivery: ApiLead["delivery"];
+  direction: LeadDirection;
+  channel: { code: LeadChannelCode; label: string };
   history: { at: string; stage: string; reason: string }[];
 };
 
@@ -108,6 +115,8 @@ export function leadRows(leads: ApiLead[], stages: LeadStage[], now = Date.now()
         stageLocked: Boolean(lead.outcome_stage),
         beingConverted: Number.isFinite(claimedAt) && now - claimedAt < CLAIM_SHOWN_MS,
         delivery: lead.delivery,
+        direction: lead.lead_direction ?? { code: null, name: "Уточнить", reason: "", manual: false },
+        channel: lead.lead_channel ?? { code: "other", label: LEAD_SOURCE_LABELS[lead.source || ""] ?? (lead.source || "Заявка") },
         history: (lead.stage_history ?? []).map((change) => ({ at: change.occurred_at, stage: stageName(change.pipeline_status_code ?? "") || change.pipeline_status_code || "", reason: change.reason || "" })),
       };
     });
