@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — Verified Residential website calls
+
+- Codex on `codex/residential-phone-20261215` from `110ffd00`. CallRail's combined import can include repeats. Sales may also reach a missed caller on an ordinary phone. Evaluate the first inquiry once, using the original website tracking pool, exact Google account and Residential campaign, click evidence and the staff outcome. Check shared identities, overlapping forms, direct ad lines, invalid outcomes and consent before any bidding handoff.
+- [PR #770](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/770) adds a separate Google click-only outcome for new signed Residential calls. A current staff Reached mark starts a 24-hour settlement period. The owner recovery endpoint reports exclusions and delivery separately. No database migration. See docs/CALLRAIL.md for rollback, including the queued-row check before reverting.
+- Review caught a gap for clients held only in the legacy workspace. A regression with three conflicting client histories admitted four answered records before the fix and one after. Active and archived project links now participate at both eligibility checks. An ordinary conversion of the original lead into its own client still qualifies. The test also covers a client added before dispatch and the exact 24-hour boundary. CI on the previous head does not qualify the correction.
+- Local Node 24 passed 1,992 tests, typecheck, production build and three CallRail end-to-end checks with PostgreSQL 17 and intercepted Google transport. The parallel reconciliation test caught an upsert race and passed after serialization. Verify the exact CI run and numbered release separately. The dedicated secondary action was created. Check the Ads ledger for actual campaign assignment and verify the first genuine call, click and Google receipt before claiming attribution. No live fixtures.
+
 ## 2026-12-15 — Sizes before launch, incoming messages for managers, snow without a cap (Cursor)
 
 - Same branch `cursor/manager-create-and-chrome-136e`, PR #766. Not merged and not deployed. No database migration.
