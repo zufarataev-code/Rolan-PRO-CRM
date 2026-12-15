@@ -114,3 +114,40 @@ callback's timestamp, one history item and one staff-confirmed result.
 Never make a test call to production. To roll back, remove only the new
 Outbound Post-Call destination and use the previous numbered CRM release.
 No schema migration is required.
+
+## Residential phone inquiries · December 15, 2026
+
+Google Ads customer `6421176143` has a separate secondary CRM import action
+`7946627716`, counted once per click, for campaign `24223898316`. The existing
+CallRail Phone Call feed remains a separate reporting measure. Never add the two
+columns together to count customers. Neither the proposal nor the sale rule
+changes. The action becomes biddable only in a campaign that selects the custom
+goal containing it. Check the actual campaign assignment in Google Ads.
+
+Only newly signed first inbound receipts for the website pool qualify. The CRM
+requires a unique original phone and matching original account, campaign,
+production landing and click. Staff must mark Reached after the call ends and
+within 30 days. For a missed call, use the original inquiry even when returning
+the call on an ordinary phone. A dial, automated answer, call length or repeated
+call cannot confirm contact by itself. Remove mistaken tags on the same record.
+
+The normal sync gives forms and corrections 24 hours from the staff mark before
+queuing one transaction per original lead. A second check at delivery holds a
+conflicting phone, shared click, additional source, consent denial or changed
+outcome. With unknown permission only the original Google click is usable.
+The dedicated payload omits phone, email, user identifiers and revenue.
+The scoped receipt proof is bound to the original phone, call and existing
+signing key. Rotating that key holds pending candidates for manual review.
+
+Inspect the `residential` totals in the owner-only recovery endpoint. They cover
+identified Residential inquiries over the same 90 days as the recovery report.
+Answered and recovered are sales-confirmed candidates. Settling is a subset.
+Confirmed delivery means Google reported success, distinct from campaign
+attribution. Review late collisions and ambiguous delivery against the original
+transaction before any manual correction. Never replay CallRail's raw import.
+
+Rollback the Residential campaign independently to its former goal
+`6454536128`. Use the previous numbered CRM release if needed. Before rolling
+back code, pause the sync and drain or hold pending phone rows so an older
+generic uploader cannot consume them without the phone-specific guards.
+There are no database migrations. Preserve receipts and other action IDs.

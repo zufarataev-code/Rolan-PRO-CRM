@@ -8,6 +8,9 @@ import { reconcileLegacyGoogleAdsOutcomes } from "../src/features/google-ads/leg
 import { onProposalSent } from "../src/features/core/events";
 import { closeSaleIfReady } from "../src/features/sales/close-sale";
 import { prisma as runtimeDb } from "../src/lib/db";
+import { reconcileResidentialPhones, residentialReport } from "../src/features/google-ads/residential-delivery";
+import { RESIDENTIAL as R } from "../src/features/google-ads/residential-phone";
+import { processNextConversionUpload } from "../src/features/google-ads/data-manager";
 
 const base = process.env.E2E_BASE_URL || "http://127.0.0.1:3000";
 assertSafeE2eTarget(base);
@@ -287,4 +290,90 @@ test("missed calls, callback retries and office confirmation count the original 
   ids.push(form.lead_id);
   assert.equal((await send({ ...callback, id: tag + "-shared-callback", customer_phone_number: "+12025550165" })).body.ignored, true);
   assert.equal((await report()).paid_website_candidates, before.paid_website_candidates + 1);
+});
+
+test("Residential recovers one original inquiry and rechecks form overlap before delivery", async t => {
+  const days = 86400_000;
+  const since = new Date(Date.now() - 3 * days);
+  const confirmed = new Date(Date.now() - 2 * days);
+  const owner = await db.user.findUniqueOrThrow({ where: { email: "owner@rolanpro.local" } });
+  const settings = { conversion_owner_customer_id: R.account, qualified_lead_action_id: "100", converted_lead_action_id: "101", upload_enabled: true, validate_only: true };
+  await db.googleAdsIntegrationSetting.upsert({ where: { setting_key: "default" }, create: { setting_key: "default", ...settings }, update: settings });
+  const make = async (id: string, phone: string, missed: boolean, sharedClick?: string, keyName = "gclid") => {
+    const gclid = sharedClick || "offline-phone-" + id + tag;
+    const call = { ...fixture(id, phone), gclid: keyName === "gclid" ? gclid : undefined, start_time: since.toISOString(), duration: missed ? 10 : 120,
+      call_type: missed ? "missed" : "answered", answered: !missed, first_call: true, tracker_id: R.pool,
+      landing_page_url: "https://rolan-pro.com/?google_ads_customer_id=" + R.account + "&campaign_id=" + R.campaign + "&" + keyName + "=" + gclid };
+    const response = await send(call);
+    assert.equal(response.status, 200);
+    const leadId = response.body.lead_id;
+    ids.push(leadId);
+    assert.equal((await send(call)).body.duplicate, true);
+    const lead = await db.lead.update({ where: { lead_id: leadId }, data: { contact_tag: "REACHED" } });
+    await db.activityLog.create({ data: { entity_id: leadId, entity_type: "lead", actor_user_id: owner.user_id,
+      action_key: "lead.contact_tag_changed", created_at: confirmed, message: "Offline outcome", metadata: { contact_tag: "REACHED" } } });
+    return lead;
+  };
+  const first = await make("missed-residential", "+12025550171", true);
+  const answering = await make("answered-residential", "+12025550172", false);
+  const newForm = async (phone: string) => {
+    const form = await db.lead.create({ data: { source: "website", name: "Offline duplicate form", phone, pipeline_status_id: first.pipeline_status_id } });
+    ids.push(form.lead_id);
+    return form.lead_id;
+  };
+  const earlier = await newForm("(202) 555-0173");
+  assert.equal((await make("form-first", "+12025550173", false)).lead_id, earlier);
+  await make("shared-1", "+12025550174", false, "offline-same-" + tag);
+  await make("shared-2", "+12025550175", true, "offline-same-" + tag);
+  await make("shared-3", "+12025550177", false, "offline-braid-" + tag, "gbraid");
+  await make("shared-4", "+12025550178", true, "offline-braid-" + tag, "gbraid");
+  const denied = await make("withdrawal", "+12025550176", false);
+  await db.consentSnapshot.create({ data: { lead_id: denied.lead_id, ad_user_data: "DENIED", effective_at: new Date(Date.now() - 1000) } });
+  const stages = await db.consentSnapshot.findMany({ where: { lead_id: { in: ids }, source: "callrail" } });
+  await db.consentSnapshot.updateMany({ where: { consent_snapshot_id: { in: stages.map(s => s.consent_snapshot_id) } }, data: { effective_at: since } });
+  const poolBefore = await residentialReport(new Date());
+  assert.equal(poolBefore.recovered, 1);
+  assert.equal(poolBefore.answered, 1);
+  const query = { where: { action_id: R.action } };
+  await reconcileResidentialPhones(new Date(+confirmed + days - 1000));
+  assert.equal(await db.conversionUploadOutbox.count(query), 0);
+  await Promise.all([reconcileResidentialPhones(), reconcileResidentialPhones()]);
+  assert.equal(await db.conversionUploadOutbox.count(query), 2);
+  // This suite also exercises live proposal and sale producers. Keep those
+  // separate fixture rows out of this worker pass.
+  await db.conversionUploadOutbox.updateMany({ ...query, data: { next_retry_at: since } });
+  await newForm("202-555-0172");
+  const saved = [ "GOOGLE_ADS_OAUTH_REFRESH_TOKEN", "GOOGLE_ADS_OAUTH_CLIENT_ID", "GOOGLE_ADS_OAUTH_CLIENT_SECRET" ];
+  for (const name of saved) {
+    const old = process.env[name];
+    process.env[name] = "offline";
+    t.after(() => { if (old === undefined) delete process.env[name]; else process.env[name] = old; });
+  }
+  const sent: any[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string | URL, init: RequestInit) => {
+    if (String(url) === "https://oauth2.googleapis.com/token") return Response.json({ access_token: "offline", expires_in: 3600 });
+    assert.equal(String(url), "https://datamanager.googleapis.com/v1/events:ingest");
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json({ requestId: "offline" });
+  });
+  const delivery = [await processNextConversionUpload(), await processNextConversionUpload()];
+  assert.deepEqual(delivery.map(d => d.status).sort(), ["suppressed", "validated"]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].validateOnly, true);
+  assert.equal(sent[0].destinations[0].productDestinationId, R.action);
+  assert.equal(sent[0].events[0].eventSource, "PHONE");
+  assert.equal(sent[0].events[0].transactionId, "crm-phone-" + first.lead_id);
+  assert.equal(sent[0].events[0].eventTimestamp, confirmed.toISOString());
+  assert.deepEqual(sent[0].events[0].adIdentifiers, { gclid: "offline-phone-missed-residential" + tag });
+  assert.doesNotMatch(JSON.stringify(sent), /userData|phoneNumber|emailAddress|1202555|conversionValue|currency|residential_proof/);
+  assert.equal(sent[0].events[0].consent.adUserData, "CONSENT_STATUS_UNSPECIFIED");
+  const transaction = { transaction_id: "crm-phone-" + first.lead_id };
+  await db.conversionUploadOutbox.updateMany({ where: transaction, data: {
+    processing_status: "submitting", updated_at: since } });
+  await reconcileResidentialPhones();
+  assert.equal((await db.conversionUploadOutbox.findFirstOrThrow({ where: transaction })).processing_status, "needs_operator_action");
+  assert.equal(sent.length, 1);
+  assert.equal((await db.conversionUploadOutbox.findFirstOrThrow({ where: { transaction_id: "crm-phone-" + answering.lead_id } })).processing_status, "suppressed");
+  await reconcileResidentialPhones();
+  assert.equal(await db.conversionUploadOutbox.count(query), 2);
 });
