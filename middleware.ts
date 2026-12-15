@@ -104,10 +104,7 @@ function deny(request: NextRequest, status: number, code: string, message: strin
   }
 
   // Keep the public host when Next.js runs behind the release proxy.
-  const projectLogin = request.nextUrl.pathname === "/legacy-crm"
-    ? projectDestination(request.nextUrl.searchParams.get("project"), "/login")
-    : null;
-  return NextResponse.redirect(new URL(projectLogin ?? "/login", getEnv().appUrl));
+  return NextResponse.redirect(new URL("/login", getEnv().appUrl));
 }
 
 export async function middleware(request: NextRequest) {
@@ -149,6 +146,11 @@ export async function middleware(request: NextRequest) {
   // server auth helpers; the edge layer cannot reach the database.
   const bearer = request.headers.get("authorization")?.trim() ?? "";
   if (!sessionToken && isApiV1 && /^bearer rpk_/i.test(bearer)) {
+    return NextResponse.next();
+  }
+
+  // The workspace route handles sign-in for project links using the runtime public URL.
+  if (!sessionToken && pathname === "/legacy-crm" && projectDestination(request.nextUrl.searchParams.get("project"))) {
     return NextResponse.next();
   }
 

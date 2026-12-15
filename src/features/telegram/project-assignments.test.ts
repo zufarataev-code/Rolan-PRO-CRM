@@ -3,6 +3,7 @@ import test from "node:test";
 import { NextRequest } from "next/server";
 
 import { middleware } from "../../../middleware";
+import { GET as workspacePage } from "../../../app/legacy-crm/route";
 
 import { projectDestination } from "@/lib/auth/project-destination";
 import { projectAssignmentNotices } from "./project-assignments";
@@ -88,11 +89,19 @@ test("each installer receives their own stage time instead of the earliest time 
   assert.doesNotMatch(second, /16\.12\.2026 09:00/);
 });
 
-test("the authentication middleware forwards a project link to the sign-in page if it requires login", async () => {
-  const response = await middleware(new NextRequest(app + "/legacy-crm?project=ord-test"));
+test("the workspace redirects unsigned project links to sign-in using the runtime public URL", async (t) => {
+  const oldUrl = process.env.APP_URL;
+  process.env.APP_URL = "https://public-crm.example.com";
+  t.after(() => {
+    if (oldUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = oldUrl;
+  });
+  const request = new NextRequest(app + "/legacy-crm?project=ord-test");
+  assert.equal((await middleware(request)).headers.get("x-middleware-next"), "1");
+  const response = await workspacePage(request);
   assert.equal(response.status, 307);
   const target = new URL(response.headers.get("location") ?? "");
-  assert.equal(target.pathname + target.search, "/login?project=ord-test");
+  assert.equal(target.href, "https://public-crm.example.com/login?project=ord-test");
 });
 
 test("a new field card uses the existing Telegram chat of the same active account", () => {
