@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — Экономика выполненного проекта (Cursor)
+
+- Ветка `cursor/crm-completed-econ-f1e5`. В `main` не слито и не выкладывается, пока владелец не скажет «да».
+- Размеры окон дают площадь плёнки. Нехватка считается отдельно. Заявка на закупку по закупочной цене не создаётся, пока `autoPurchase` выключен (по умолчанию выключен). Маржа считается до налога. Цена с маржой ниже 20% требует подтверждения владельца.
+- Экран-пример: `/crm/completed-econ`. Реальных клиентов нет.
+- Миграций нет. Перед выкладкой: `/home/runcloud/backups/crm-db/rolanpro-<UTC>-<sha>.dump`. Откат: Actions → Rollback production.
+
 ## 2026-12-14 — CallRail missed-call recovery
 
 - Codex [PR #760](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/760) on `codex/paid-call-recovery-20261214`, from `f556145c`. Signed outbound receipts add attempts to an unambiguous original missed inquiry. The existing manager Reached tag confirms one contact even from a regular phone. Owner-only 90-day aggregate in `/api/v1/integrations/callrail/recovery`. No migration or new advertising sender.
