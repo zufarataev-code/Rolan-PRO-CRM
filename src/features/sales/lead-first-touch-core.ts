@@ -76,6 +76,7 @@ export type LeadAutoReplySettings = {
   taskEnabled: boolean;
   /** Working-CRM user id of the person who gets the task; empty = the first active manager, else the owner. */
   taskResponsibleId: string;
+  telegramWatcherId: string;
   /** The phone number written into the texts as {phone}. */
   companyPhone: string;
 };
@@ -99,6 +100,7 @@ export const LEAD_AUTO_REPLY_DEFAULTS: LeadAutoReplySettings = {
   ].join("\n"),
   taskEnabled: true,
   taskResponsibleId: "",
+  telegramWatcherId: "",
   companyPhone: COMPANY_PHONE_DISPLAY,
 };
 
@@ -118,6 +120,7 @@ export function normalizeLeadAutoReplySettings(raw: unknown): LeadAutoReplySetti
     emailBody: str(value.emailBody, 4000) || d.emailBody,
     taskEnabled: flag(value.taskEnabled, d.taskEnabled),
     taskResponsibleId: str(value.taskResponsibleId, 80),
+    telegramWatcherId: str(value.telegramWatcherId, 80),
     companyPhone: str(value.companyPhone, 40) || d.companyPhone,
   };
 }

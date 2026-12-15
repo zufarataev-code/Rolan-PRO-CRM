@@ -20261,7 +20261,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   // A field specialist's close is announced by the owner/manager CRM: the
   // server marks it, and that CRM sends the notices once (projectClaimServiceFollowUps).
   if (!opts.importing && !(closesInstallation && !orderUserCanManage(currentUser()))) {
-    notifyStatusChange(o);
+    notifyStatusChange(o, { skipTelegram: ['measurement_scheduled', 'installation_scheduled'].includes(newStatus) });
     if (!opts.skipClientAuto) autoNotifyClient(o, newStatus);
   }
   if (newStatus === 'measurement_done' && orderUserCanSeeMoney(o, currentUser()) && opts.openEstimate !== false) {
@@ -44892,6 +44892,7 @@ function leadAutoReplyCardHtml() {
   const prev = srv.preview || {};
   const people = activeUsers(['manager', 'owner']);
   const chosen = txt('taskResponsibleId');
+  const watcher = txt('telegramWatcherId');
   const channelLine = srv.error
     ? `<span class="text-amber-700">Не удалось проверить каналы: ${academyEsc(srv.error)}</span>`
     : !leadAutoReplyServer ? 'Проверяем каналы…'
@@ -44926,6 +44927,12 @@ function leadAutoReplyCardHtml() {
             <option value="" ${!chosen?'selected':''}>Автоматически: первый менеджер</option>
             ${people.map(u => `<option value="${academyEsc(u.id)}" ${chosen===u.id?'selected':''}>${academyEsc(u.name || u.login || u.id)}</option>`).join('')}
           </select>
+          <label class="text-xs mt-2" for="lead-telegram-watcher">Новые лиды в Telegram · наблюдатель</label>
+          <select id="lead-telegram-watcher" onchange="setLeadAutoReply('telegramWatcherId', this.value)">
+            <option value="">Не выбран</option>
+            ${activeUsers().map(u => `<option value="${academyEsc(u.id)}" ${watcher===u.id?'selected':''}>${academyEsc(u.name || u.id)}</option>`).join('')}
+          </select>
+          <div class="text-xs text-gray-500">Получает новые лиды для контроля рекламы. Задачи по продажам остаются у менеджеров.</div>
           <label class="text-xs mt-2">Телефон компании в тексте ({phone})</label>
           <input value="${academyEsc(txt('companyPhone'))}" placeholder="${academyEsc(def.companyPhone || '')}" onchange="setLeadAutoReply('companyPhone', this.value.trim())">
         </div>

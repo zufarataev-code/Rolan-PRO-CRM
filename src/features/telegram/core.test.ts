@@ -84,5 +84,5 @@ test("the bot token stays on the server: the working CRM sends through the CRM, 
   const hook = readFileSync("app/api/webhooks/telegram/route.ts", "utf8");
   assert.match(hook, /telegramWebhookSecretMatches\(request\.headers\.get\("x-telegram-bot-api-secret-token"\)\)/);
   const lead = readFileSync("src/features/sales/lead-first-touch.ts", "utf8");
-  assert.match(lead, /await notifyLeadTeamTelegram\(title, message\);\s+if \(!recipientUserId\) return;/);
+  assert.match(lead, /await notifyLeadTeamTelegram\(title, message, newLeadSource\);\s+if \(!recipientUserId\) return;/);
 });
