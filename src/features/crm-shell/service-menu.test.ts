@@ -33,8 +33,9 @@ test("a size the manager types becomes square feet on a quick line", () => {
     offeringId: "sp", offeringName: "Solar Prime", serviceId: "solar_film", label: "Rolan SP-15",
     unit: "sqft", qty: 0, unitPrice: 12, catalogId: "f1", widthIn: 36, heightIn: 48, count: 2,
   }]);
-  assert.equal(rows[0]?.qty, 24);
-  assert.equal(rows[0]?.price, 288);
-  assert.equal(rows[0]?.quickProjectLine, true);
+  const first = rows[0];
+  assert.equal(first?.qty, 24);
+  assert.equal(first?.price, 288);
+  assert.equal(first && "quickProjectLine" in first && first.quickProjectLine, true);
   assert.equal(fastOrderRows([{ offeringId: "sil", offeringName: "Силикон", serviceId: "general_works", label: "Силикон", unit: "each", qty: 3, unitPrice: 40 }])[0]?.unit, "each");
 });

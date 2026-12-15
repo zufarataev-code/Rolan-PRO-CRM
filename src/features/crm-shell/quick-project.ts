@@ -53,7 +53,7 @@ export type QuickProjectInput = {
   address: string;
   email?: string;
   source?: string;
-  serviceId: string;
+  serviceId?: string;
   clientId?: string;
   accountType?: "b2c" | "b2b";
   relationship?: "one_time" | "regular";
