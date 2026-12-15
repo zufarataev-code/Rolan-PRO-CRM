@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 
+import { HolidayLogoAccent } from "@/components/holiday-decor";
+import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
+
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
 import type { ProposalDirection } from "@/features/proposals/service-showcase";
@@ -10,6 +13,8 @@ type ClientProposalViewProps = {
   initialProposal: any;
   language?: "en" | "ru";
   onAgreementSigned?: () => void;
+  /** Today's holiday decor (Santa hat in December…), already filtered by the owner's switch. */
+  holiday?: HolidayDecor | null;
   depositRequired?: boolean;
 };
 
@@ -529,6 +534,7 @@ export function ClientProposalView({
   initialProposal,
   language = "en",
   onAgreementSigned,
+  holiday = null,
   depositRequired = true,
 }: ClientProposalViewProps) {
   const ru = language === "ru";
@@ -628,7 +634,10 @@ export function ClientProposalView({
       <article className="proposal-print-document" aria-label="Printable ROLANPRO proposal">
         <header className="proposal-print-header">
           <div className="proposal-print-brand">
-            <img src="/landing/rolan-logo.webp" alt="Rolan PRO" className="proposal-print-logo" />
+            <span className="holiday-logo-wrap">
+              <img src="/landing/rolan-logo.webp" alt="Rolan PRO" className="proposal-print-logo" />
+              {holiday ? <HolidayLogoAccent holiday={holiday} /> : null}
+            </span>
           </div>
           <div className="proposal-print-meta">
             <strong>{proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Proposal")}</strong>
@@ -758,6 +767,7 @@ export function ClientProposalView({
         language={language}
         active={activeDirection}
         onActive={setActiveDirection}
+        holiday={holiday}
         meta={{
           code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
           validThrough: formatDate(proposal.expires_at, language),

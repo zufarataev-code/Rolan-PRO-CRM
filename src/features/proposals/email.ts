@@ -3,6 +3,8 @@ type ProposalEmailInput = {
   proposalCode?: string | null;
   proposalTitle: string;
   publicUrl: string;
+  /** A seasonal closing line («🎄 Happy Holidays from Rolan PRO!»), empty outside the holidays. */
+  holidayLine?: string | null;
 };
 
 /**
@@ -39,6 +41,7 @@ export function buildProposalEmail(input: ProposalEmailInput) {
       "",
       "If the link does not open, copy the full address above into your browser.",
       "",
+      ...(input.holidayLine ? [input.holidayLine, ""] : []),
       "ROLANPRO",
     ].join("\n"),
   };

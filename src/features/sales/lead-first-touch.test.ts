@@ -22,7 +22,9 @@ import {
   looksLikeEmail,
   normalizeLeadAutoReplySettings,
   renderLeadAutoReply,
+  withHolidayLine,
 } from "./lead-first-touch-core";
+import { activeHoliday, holidayGreetingLine } from "@/features/holidays/holiday-calendar";
 
 const MONDAY_10AM_PT = new Date("2026-11-09T18:00:00.000Z");
 const MONDAY_11PM_PT = new Date("2026-11-10T07:00:00.000Z");
@@ -138,6 +140,21 @@ test("the night task goes to every active manager, with one responsible", async 
   assert.deepEqual(chosen.team.map((user) => user.id), ["u_danil", "u_misha"]);
   const owner = pickTaskTeam(payload, "u_owner");
   assert.deepEqual(owner.team.map((user) => user.id), ["u_owner", "u_misha", "u_danil"]);
+});
+
+test("auto-reply email: holiday greeting goes above the Rolan PRO signature, and only in a holiday", () => {
+  const body = renderLeadAutoReply(LEAD_AUTO_REPLY_DEFAULTS.emailBody, { name: "Anna", now: MONDAY_11PM_PT, companyPhone: "(424) 325-0512" });
+  const december = holidayGreetingLine(activeHoliday(new Date("2026-12-08T07:00:00.000Z")), "en");
+  assert.equal(december, "🎄 Happy Holidays from Rolan PRO!");
+  const withLine = withHolidayLine(body, december).split("\n");
+  const signature = withLine.indexOf("Rolan PRO Window Film");
+  assert.equal(withLine[signature - 2], "🎄 Happy Holidays from Rolan PRO!");
+  assert.equal(withLine[signature - 1], "");
+  // No holiday (or the switch off): the email is unchanged.
+  assert.equal(withHolidayLine(body, holidayGreetingLine(activeHoliday(new Date("2026-03-10T19:00:00.000Z")), "en")), body);
+  assert.equal(withHolidayLine(body, holidayGreetingLine(activeHoliday(new Date("2026-12-08T07:00:00.000Z"), { enabled: false, disabled: [] }), "en")), body);
+  // The owner's own text without a signature: the greeting goes at the end.
+  assert.equal(withHolidayLine("Hi Anna,\n\nThanks!\n", december), "Hi Anna,\n\nThanks!\n\n🎄 Happy Holidays from Rolan PRO!");
 });
 
 // Owner, 2026-12-10: «первое касание — автоматическое SMS с приветствием, если есть номер телефона в заявке;
