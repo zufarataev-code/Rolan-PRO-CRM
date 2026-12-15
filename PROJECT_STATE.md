@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — Личные уведомления команды в Telegram и новые лиды
+
+- Codex, `codex/telegram-personal-leads` от `a0732069`. В работе. Решение до реализации — дать сотруднику вход в существующего бота через «Уведомления», сохранить получателей лидов (ответственный, менеджеры и владельцы), дополнить пропущенные источники после создания лида без сообщений клиенту. Критерий — один сигнал при создании, повторная доставка события и исходящий звонок не создают ещё один сигнал. Проверка на вымышленных данных.
+- В рабочей CRM нужен вход владельца для проверки статуса бота. Привязку каждого личного чата подтверждает сам сотрудник.
+
 ## 2026-12-14 — CallRail missed-call recovery
 
 - Codex [PR #760](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/760) on `codex/paid-call-recovery-20261214`, from `f556145c`. Signed outbound receipts add attempts to an unambiguous original missed inquiry. The existing manager Reached tag confirms one contact even from a regular phone. Owner-only 90-day aggregate in `/api/v1/integrations/callrail/recovery`. No migration or new advertising sender.
