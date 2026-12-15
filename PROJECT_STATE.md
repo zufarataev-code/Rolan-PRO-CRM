@@ -1,5 +1,24 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-15 — Sizes before launch, incoming messages for managers, snow without a cap (Cursor)
+
+- Same branch `cursor/manager-create-and-chrome-136e`, PR #766. Not merged and not deployed. No database migration.
+- A live project stays at «Новый» until every service has sizes (width, height and count, or a quantity). The screen names what is missing. A measurement visit is still optional; a later visit overwrites those sizes. «Проект задним числом» uses the existing completed-project card and does not require sizes.
+- Incoming SMS or WhatsApp with no project yet is shown to managers, and they get the in-app notice. A WhatsApp or SMS reply also queues a phone push when push is turned on. Provider webhooks stay public. If messages still do not arrive, the server needs `APP_URL` or `TWILIO_WEBHOOK_BASE_URL` equal to `https://rolanpro-crm.143-110-136-211.sslip.io`, and Twilio’s inbound webhook must be `POST` to `/api/webhooks/twilio/inbound`. Those values are not in this repository.
+- Deploy: a merge to `main` runs CI. When CI succeeds, «Deploy production» builds the release and the server at 143.110.136.211 switches to it. This PR is not merged.
+- The permanent-company link collects company fields. A full client portal is not in this PR.
+- Not touched: production data, secrets, live integrations, deploy.
+
+## 2026-12-15 — Compact project card, direction cards after create, snow without a cap (Cursor)
+
+- Same branch `cursor/manager-create-and-chrome-136e`, PR #766. Not merged and not deployed.
+- After «Создать» the project opens on large direction cards. Each card opens that direction’s existing window (its services, film and sizes). An empty project no longer offers only the small «+ Направление / услуга». A project that already has a direction keeps that small button for adding another one.
+- The client block, the «Проекты / имя» row and «Редактировать проект» are shorter, so the work area starts higher.
+- The yellow «Режим внедрения» stripe is hidden. The mode is still on: stage checks are skipped, clients get no messages, and closing an old project does not take film from stock. The owner switches it in «Настройки».
+- New Year on the logo is falling snow only. The white cap over «ROLAN» is gone. «Выключить праздничный логотип» in the menu still turns the snow off on this browser.
+- A manager’s typed price is refused when it is outside that service’s minimum and maximum. A size missing a side is not saved as 1 sq ft. A service marked without film keeps that mark.
+- Not touched: production data, secrets, live integrations, deploy. No database migration.
+
 ## 2026-12-15 — A manager can create a project; plain sidebar; one header row (Cursor)
 
 - Branch `cursor/manager-create-and-chrome-136e`. Not merged and not deployed. The owner approves the merge.

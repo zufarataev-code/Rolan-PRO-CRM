@@ -2,6 +2,13 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-15 — After the contact, the existing direction window; the implementation stripe stays off the screen
+
+- Owner, 2026-12-15. Creating a project saves the contact, then the project opens on the direction cards. A card opens that direction’s own window, the one the CRM already uses for its services. The short form does not keep a second service menu.
+- The yellow «Режим внедрения» line is not shown. The mode is not turned off: checks, client messages and stock follow it until the owner switches it in «Настройки».
+- New Year on the logo is snow falling over the letters. There is no cap. The existing «праздничный логотип» switch turns the snow off.
+- A live project does not leave «Новый» until every service has a size (width, height and count, or a quantity already typed). The missing lines are named. A measurement visit stays optional and a later visit overwrites those numbers. «Проект задним числом» is the existing completed-project card and does not require sizes.
+
 ## 2026-12-15 — A new project asks for the contact, the type and the source; a permanent company can fill its own card
 
 - Owner, 2026-12-15. The short form does not save until it has a first name, a last name, a phone, an email, a project address, B2B or B2C, and a source. Each missing field is named under that field.

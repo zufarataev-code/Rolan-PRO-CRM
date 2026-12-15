@@ -76,6 +76,8 @@ export type QuickProjectInput = {
   contacts?: IntakeContact[];
   objectAddresses?: string[];
   lines?: FastOrderLine[];
+  /** A finished job typed in afterwards. Sizes are not required. */
+  retroactive?: boolean;
 };
 
 /** One row of the fast order: a service from the price list, with a size the manager typed or a quantity. */
@@ -88,17 +90,46 @@ export type FastOrderLine = {
   qty: number;
   unitPrice: number;
   catalogId?: string;
+  noFilm?: boolean;
   widthIn?: number;
   heightIn?: number;
   count?: number;
 };
+
+/**
+ * The same price corridor a manager hits on a normal save (prepareServiceSolutions):
+ * a new line may not go under the minimum or over the maximum from the price list.
+ * The owner is not limited. Empty means the price is allowed.
+ */
+export function fastOrderPriceError(
+  lines: FastOrderLine[] | undefined,
+  offerings: Array<Record<string, unknown>> | undefined,
+  owner: boolean,
+) {
+  if (owner) return null;
+  for (const line of fastOrderRows(lines)) {
+    const offering = (offerings ?? []).find((item) => String(item.id ?? "") === line.offeringId);
+    if (!offering) continue;
+    const price = Number(line.unitPrice);
+    const min = Number(offering.minPricePerUnit) || 0;
+    const max = Number(offering.maxPricePerUnit) || 0;
+    const name = String(offering.name ?? "услуги");
+    if (!Number.isFinite(price) || price < 0) return "Цена услуги должна быть неотрицательным числом.";
+    if (min > 0 && price < min) return `Цена «${name}» ниже разрешённого минимума ${min.toFixed(2)}.`;
+    if (max > 0 && price > max) return `Цена «${name}» выше разрешённого максимума ${max.toFixed(2)}.`;
+  }
+  return null;
+}
 
 /** Square feet from inches, when the manager typed a width, a height and how many. Otherwise the quantity as entered. */
 export function fastOrderQty(line: Pick<FastOrderLine, "unit" | "qty" | "widthIn" | "heightIn" | "count">) {
   const width = Number(line.widthIn) || 0;
   const height = Number(line.heightIn) || 0;
   const count = Number(line.count) || 0;
-  if (line.unit === "sqft" && width > 0 && height > 0 && count > 0) return Math.round(((width * height) / 144) * count * 100) / 100;
+  if (line.unit === "sqft") {
+    if (width > 0 && height > 0 && count > 0) return Math.round(((width * height) / 144) * count * 100) / 100;
+    return 0;
+  }
   return Math.max(0, Number(line.qty) || 0);
 }
 
@@ -122,7 +153,8 @@ export function fastOrderRows(lines: FastOrderLine[] | undefined) {
         ...base,
         quickProjectLine: true,
         measurementMode: "quick",
-        catalogId: line.catalogId || "",
+        catalogId: line.noFilm ? "" : (line.catalogId || ""),
+        ...(line.noFilm ? { noFilm: true } : {}),
         unit: "sqft",
         pricingMode: "unit",
         widthIn: Number(line.widthIn) || 0,
@@ -194,7 +226,6 @@ export function intakeFieldErrors(input: {
     errors.relationship = "Укажите, постоянный это клиент или разовый";
   }
   if (!QUICK_SOURCES.some((item) => item.id === input.source)) errors.source = "Укажите источник";
-  if (!INTAKE_SERVICES.some((item) => item.id === input.serviceId)) errors.serviceId = "Выберите услугу";
   return errors;
 }
 
@@ -284,7 +315,7 @@ export function buildQuickProject(
   const phone = text(input.phone);
   const address = text(input.address);
   const email = text(input.email).toLowerCase();
-  const service = INTAKE_SERVICES.find((item) => item.id === input.serviceId);
+  const service = INTAKE_SERVICES.find((item) => item.id === input.serviceId) ?? null;
   const source = QUICK_SOURCES.find((item) => item.id === input.source)?.id ?? "direct";
   const accountType = input.accountType === "b2b" ? "b2b" : "b2c";
   const relationship = input.relationship === "regular" ? "regular" : "one_time";
@@ -292,7 +323,7 @@ export function buildQuickProject(
   if (accountType === "b2c" && lastName.length < 1 && !input.clientId) throw new Error("Укажите фамилию");
   if (digits(phone).length < 10 && !input.clientId) throw new Error("Укажите телефон");
   if (address.length < 3) throw new Error("Укажите адрес проекта");
-  if (!service) throw new Error("Выберите услугу");
+  if (text(input.serviceId) && !service) throw new Error("Выберите услугу");
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Проверьте email");
   const companyName = text(input.companyName);
   // A permanent company can type its own name later, through the link. A one-off
@@ -427,7 +458,7 @@ export function buildQuickProject(
   const id = `o${(now.getTime() + 1).toString(36)}`;
   const rows = fastOrderRows(input.lines);
   const sized = rows.some((line) => line.unit === "sqft");
-  const serviceIds = [...new Set([service.id, ...rows.map((line) => String(line.serviceType || ""))].filter(Boolean))];
+  const serviceIds = [...new Set([service?.id, ...rows.map((line) => String(line.serviceType || ""))].filter(Boolean))];
   const order = {
     id,
     number,
@@ -451,12 +482,12 @@ export function buildQuickProject(
     offeringIds: [...new Set(rows.map((line) => String(line.offeringId)))],
     filmChoicePending: rows.length === 0,
     ...(sized ? { measurementBy: "client" as const } : {}),
-    serviceType: service.id,
+    serviceType: service?.id || "",
     serviceTypes: serviceIds,
-    serviceCategory: service.category,
+    serviceCategory: service?.category || "",
     serviceWorkflow: WORKFLOW,
-    leadIntentServiceType: service.id,
-    leadIntentServiceLabel: service.title,
+    leadIntentServiceType: service?.id || "",
+    leadIntentServiceLabel: service?.title || "",
     leadSource: source,
     leadIntentCapturedAt: createdAt,
     leadIntentConfidence: "captured",
@@ -465,11 +496,11 @@ export function buildQuickProject(
     executionRoute: ["Замер", "Единое КП", "Аванс", "Монтаж", "Акт"],
     orderBuilder: {
       directionOnly: rows.length === 0,
-      serviceId: service.id,
-      serviceTitle: service.title,
-      serviceIds: [service.id],
-      leadIntentServiceType: service.id,
-      leadIntentServiceLabel: service.title,
+      serviceId: service?.id || "",
+      serviceTitle: service?.title || "",
+      serviceIds: service ? [service.id] : [],
+      leadIntentServiceType: service?.id || "",
+      leadIntentServiceLabel: service?.title || "",
       leadSource: source,
       variantId: "standard_project",
       variantTitle: "Стандартный проект",
@@ -478,8 +509,9 @@ export function buildQuickProject(
     },
     extraServices: rows,
     extraExpenses: [],
-    timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: "Создан из формы оболочки" }],
-    tags: [service.tag, accountType, relationship === "regular" ? "regular" : "one_time"],
+    timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: input.retroactive ? "Внесён задним числом из формы оболочки" : "Создан из формы оболочки" }],
+    ...(input.retroactive ? { quickEntry: true, historyMode: true } : {}),
+    tags: [service?.tag, accountType, relationship === "regular" ? "regular" : "one_time"].filter(Boolean),
     accountType,
     relationshipType: relationship,
     clientFlow: accountType === "b2b" || relationship === "regular" ? "account" : "retail",

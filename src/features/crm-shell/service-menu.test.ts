@@ -19,6 +19,12 @@ test("the menu is the price list, without a cost, and a direction opens its serv
   assert.equal("installerRatePerSqft" in (menu.offerings[0] as object), false);
   assert.deepEqual(offeringsForDirection(menu.offerings, "solar_film").map((item) => item.id), ["sp"]);
   assert.deepEqual(filmsForOffering(menu.films, menu.offerings[0]).map((item) => item.name), ["Rolan SP-15"]);
+  const wash = readServiceMenu({
+    serviceOfferings: [{ id: "wash", name: "Мойка", direction: "general", unit: "sqft", pricePerSqft: 2, noFilm: true, filmIds: ["f1"], active: true }],
+  }).offerings[0];
+  assert.equal(wash.noFilm, true);
+  assert.deepEqual(wash.filmIds, []);
+  assert.deepEqual(filmsForOffering(menu.films, wash), []);
 });
 
 test("a size the manager types becomes square feet on a quick line", () => {

@@ -9,6 +9,7 @@ export type MenuOffering = {
   unit: string;
   price: number;
   filmIds: string[];
+  noFilm: boolean;
 };
 
 export type MenuFilm = { id: string; name: string; category: string };
@@ -25,7 +26,8 @@ export function readServiceMenu(settings: { serviceOfferings?: unknown; catalog?
       direction: text(item.direction),
       unit: text(item.unit) || "sqft",
       price: Math.max(0, Number(item.pricePerSqft) || 0),
-      filmIds: Array.isArray(item.filmIds) ? item.filmIds.map((id) => text(id)).filter(Boolean) : [],
+      filmIds: item.noFilm === true ? [] : (Array.isArray(item.filmIds) ? item.filmIds.map((id) => text(id)).filter(Boolean) : []),
+      noFilm: item.noFilm === true,
     }));
   const films = (Array.isArray(settings?.catalog) ? settings.catalog : [])
     .map((item) => item as Record<string, unknown>)
@@ -49,6 +51,7 @@ export function offeringsForDirection(offerings: MenuOffering[], directionId: st
 }
 
 export function filmsForOffering(films: MenuFilm[], offering: MenuOffering) {
+  if (offering.noFilm) return [];
   if (offering.filmIds.length) {
     const ids = new Set(offering.filmIds);
     return films.filter((film) => ids.has(film.id));

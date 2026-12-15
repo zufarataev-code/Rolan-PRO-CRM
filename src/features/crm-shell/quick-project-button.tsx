@@ -5,9 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
-import { PosBoard } from "@/features/crm-shell/pos-board";
-import { CHANNELS, COMPANY_TYPES, INTAKE_SERVICES, QUICK_SOURCES, intakeFieldErrors, type ClientHit, type FastOrderLine } from "@/features/crm-shell/quick-project";
-import type { MenuFilm, MenuOffering } from "@/features/crm-shell/service-menu";
+import { CHANNELS, COMPANY_TYPES, QUICK_SOURCES, intakeFieldErrors, type ClientHit } from "@/features/crm-shell/quick-project";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
 type Hit = ClientHit;
@@ -22,9 +20,6 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
   const [hits, setHits] = useState<Hit[]>([]);
   const [picked, setPicked] = useState<Hit | null>(null);
   const [accountType, setAccountType] = useState<"" | "b2c" | "b2b">("");
-  const [serviceId, setServiceId] = useState("");
-  const [lines, setLines] = useState<FastOrderLine[]>([]);
-  const [menu, setMenu] = useState<{ directions: Array<{ id: string; title: string; category: string }>; offerings: MenuOffering[]; films: MenuFilm[] } | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
@@ -36,22 +31,13 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
   const [instagram, setInstagram] = useState("");
   const [facebook, setFacebook] = useState("");
   const [source, setSource] = useState("");
+  const [retroactive, setRetroactive] = useState(false);
   const [relationship, setRelationship] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<{ id: string; link: string } | null>(null);
   const [sites, setSites] = useState<string[]>([""]);
   const [contacts, setContacts] = useState<Array<{ name: string; role: string; decisionMaker: boolean }>>([{ name: "", role: "", decisionMaker: false }]);
   const summaryRef = useRef<HTMLDetailsElement>(null);
-
-  useEffect(() => {
-    if (!open || menu) return;
-    void fetch("/api/v1/crm-ui/service-menu")
-      .then((response) => response.json())
-      .then((body: { data?: { directions?: Array<{ id: string; title: string; category: string }>; offerings?: MenuOffering[]; films?: MenuFilm[] } }) => {
-        if (body.data?.directions) setMenu({ directions: body.data.directions, offerings: body.data.offerings ?? [], films: body.data.films ?? [] });
-      })
-      .catch(() => {});
-  }, [open, menu]);
 
   useEffect(() => {
     if (!open) return;
@@ -94,7 +80,6 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
       accountType,
       relationship: accountType === "b2b" ? relationship : "one_time",
       source,
-      serviceId,
     });
     setFieldErrors(problems);
     if (Object.keys(problems).length) {
@@ -115,7 +100,6 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
           address,
           email,
           source,
-          serviceId,
           accountType,
           relationship: accountType === "b2b" ? relationship : "one_time",
           companyName: form.get("companyName"),
@@ -136,7 +120,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
           siteType: accountType === "b2b" ? "COMMERCIAL" : "RESIDENTIAL",
           objectAddresses: extras,
           contacts: accountType === "b2b" ? contacts.filter((item) => item.name.trim()) : [],
-          lines,
+          retroactive,
         }),
       });
       const body = (await response.json().catch(() => null)) as { data?: { id?: string; companyFormPath?: string | null }; meta?: { fields?: Record<string, string> }; errors?: Array<{ message?: string }> } | null;
@@ -160,8 +144,6 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
     }
   };
 
-  const serviceTitle = INTAKE_SERVICES.find((item) => item.id === serviceId)?.title ?? "";
-
   return (
     <>
       <Button type="button" className={className} onClick={() => { setError(""); setOpen(true); }}>
@@ -172,7 +154,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
           <form className="rp-intake-sheet" role="dialog" aria-label="Новый проект" noValidate onSubmit={(event) => void submit(event)}>
             <div className="rp-intake-scroll">
               <h2>Новый проект</h2>
-              <p className="rp-intake-step">1. Клиент и контакт</p>
+              <p className="rp-intake-step">Клиент и контакт. После «Создать» откроются направления и их услуги.</p>
               <label>Найти клиента
                 <input name="search" value={query} onChange={(event) => { setQuery(event.target.value); setPicked(null); }} placeholder="Имя, телефон или почта" autoComplete="off" />
               </label>
@@ -310,15 +292,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                 <label>День рождения<input name="birthday" type="date" /></label>
                 <label>Пожелания<textarea name="notes" rows={2} /></label>
               </details>
-              <PosBoard
-                directions={menu?.directions ?? INTAKE_SERVICES.map((item) => ({ id: item.id, title: item.title, category: item.category }))}
-                offerings={menu?.offerings ?? []}
-                films={menu?.films ?? []}
-                lines={lines}
-                onDirection={setServiceId}
-                onChange={setLines}
-              />
-              {fieldErrors.serviceId ? <p className="rp-intake-error" role="alert">{fieldErrors.serviceId}</p> : null}
+              <label className="rp-intake-check"><input type="checkbox" checked={retroactive} onChange={(event) => setRetroactive(event.target.checked)} /> Проект задним числом — уже выполненная работа. Размеры можно не вносить.</label>
               {error ? <p role="alert">{error}</p> : null}
               {saved ? (
                 <div className="rp-intake-link" role="status">
@@ -326,7 +300,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                   <p>Ссылка для постоянного клиента. Письмо и SMS отсюда не отправляются — скопируйте ссылку и передайте её сами.</p>
                   <input readOnly value={saved.link} aria-label="Ссылка для клиента" />
                   <Button type="button" onClick={() => void navigator.clipboard.writeText(saved.link)}>Скопировать ссылку</Button>
-                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}`); }}>Открыть проект</Button>
+                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}`); }}>Выбрать услуги</Button>
                 </div>
               ) : null}
             </div>
@@ -337,7 +311,6 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                 <p><b>Телефон</b><span>{picked?.phone || phone || "не указан"}</span></p>
                 <p><b>Email</b><span>{email || picked?.email || "не указан"}</span></p>
                 <p><b>Адрес проекта</b><span>{address || "не указан"}</span></p>
-                <p><b>Услуга</b><span>{serviceTitle || "не выбрана"}</span></p>
                 <p><b>Тип</b><span>{accountType === "b2b" ? "B2B" : accountType === "b2c" ? "B2C" : "не выбран"}</span></p>
                 <p><b>Источник</b><span>{QUICK_SOURCES.find((item) => item.id === source)?.title || "не выбран"}</span></p>
               </div>

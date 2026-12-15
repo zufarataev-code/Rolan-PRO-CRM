@@ -63,24 +63,7 @@ function Flakes() {
       {snowflakes.map((position, index) => (
         <span key={position} className="rp-living-logo__flake" style={{ insetInlineStart: `${position}%`, animationDelay: `${-index * 0.55}s` }} />
       ))}
-      <span className="rp-living-logo__flake is-still" style={{ insetInlineStart: "12%", top: "4px" }} />
-      <span className="rp-living-logo__flake is-still" style={{ insetInlineStart: "58%", top: "-6px" }} />
-      <span className="rp-living-logo__flake is-still" style={{ insetInlineStart: "86%", top: "10px" }} />
     </span>
-  );
-}
-
-function SnowCap() {
-  return (
-    <>
-      <svg className="rp-living-logo__cap" viewBox="0 0 92 32" focusable="false">
-        <path d="M2 24c6-12 12-14 18-8 5-10 14-12 22-4 7-11 18-10 26-2 7-7 16-5 22 4v10H2Z" fill="#f4fbff" stroke="#7aa8b8" strokeWidth="1.2" />
-        <circle cx="16" cy="20" r="3.4" fill="#fff" stroke="#8eb4c2" strokeWidth="0.8" />
-        <circle cx="42" cy="13" r="3.6" fill="#fff" stroke="#8eb4c2" strokeWidth="0.8" />
-        <circle cx="70" cy="18" r="3.2" fill="#fff" stroke="#8eb4c2" strokeWidth="0.8" />
-      </svg>
-      <Flakes />
-    </>
   );
 }
 
@@ -141,7 +124,7 @@ function Leaf() {
 }
 
 const MARK: Record<HolidaySeason, () => JSX.Element> = {
-  newyear: SnowCap,
+  newyear: Flakes,
   valentine: Hearts,
   patrick: Clover,
   easter: Egg,

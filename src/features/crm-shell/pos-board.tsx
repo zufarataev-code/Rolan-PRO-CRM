@@ -32,6 +32,7 @@ export function PosBoard({
   const [count, setCount] = useState("1");
   const [qty, setQty] = useState("1");
   const [price, setPrice] = useState("");
+  const [sizeError, setSizeError] = useState("");
 
   const direction = directions.find((item) => item.id === directionId);
   const choices = offeringsForDirection(offerings, directionId);
@@ -55,8 +56,9 @@ export function PosBoard({
       offeringId: offering.id,
       offeringName: offering.name,
       serviceId: direction.id,
-      catalogId: film?.id || "",
-      label: film ? `${offering.name} · ${film.name}` : offering.name,
+      catalogId: offering.noFilm ? "" : (film?.id || ""),
+      noFilm: offering.noFilm,
+      label: film && !offering.noFilm ? `${offering.name} · ${film.name}` : offering.name,
       unit: sized ? "sqft" : offering.unit || "each",
       qty: Number(qty) || 0,
       unitPrice: Number(price) || offering.price || 0,
@@ -64,7 +66,11 @@ export function PosBoard({
       heightIn: Number(heightIn) || 0,
       count: Number(count) || 0,
     };
-    if (fastOrderQty(draft) <= 0) return;
+    if (fastOrderQty(draft) <= 0) {
+      setSizeError(sized ? "Укажите ширину, высоту и сколько стёкол" : "Укажите количество");
+      return;
+    }
+    setSizeError("");
     onChange([...lines, draft]);
     setWidthIn("");
     setHeightIn("");
@@ -120,6 +126,7 @@ export function PosBoard({
                 <label>Количество<input inputMode="decimal" value={qty} onChange={(event) => setQty(event.target.value)} /></label>
               )}
               <label>Цена за {sized ? "кв. фут" : "единицу"}, $<input inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} /></label>
+              {sizeError ? <p className="rp-intake-error" role="alert">{sizeError}</p> : null}
               <button type="button" className="rp-pos-add" onClick={add}>Добавить в заказ</button>
             </div>
           ) : null}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildQuickProject, intakeFieldErrors, phonesWithWhatsApp, searchClients, staffCardId } from "./quick-project";
+import { buildQuickProject, fastOrderPriceError, fastOrderQty, fastOrderRows, intakeFieldErrors, phonesWithWhatsApp, searchClients, staffCardId } from "./quick-project";
 
 test("a short project reuses a client with the same phone and does not notify them", () => {
   const first = buildQuickProject({ clients: [], orders: [] }, {
@@ -36,6 +36,48 @@ test("a fast order keeps the manager's size as a quick line and does not require
   assert.equal(draft.order.filmChoicePending, false);
   assert.equal((draft.order.extraServices as Array<{ qty: number; quickProjectLine: boolean }>)[0]?.qty, 12);
   assert.equal((draft.order.extraServices as Array<{ quickProjectLine: boolean }>)[0]?.quickProjectLine, true);
+});
+
+test("a backdated project is the existing after-the-fact card and does not need a service", () => {
+  const draft = buildQuickProject({ clients: [], orders: [] }, {
+    firstName: "Анна", lastName: "Иванова", phone: "3105550199", email: "anna@example.com",
+    address: "1 Main St", source: "direct", accountType: "b2c", retroactive: true,
+  }, { legacyUserId: "u1" }, new Date("2026-12-15T18:00:00Z"));
+  assert.equal(draft.order.quickEntry, true);
+  assert.equal(draft.order.historyMode, true);
+});
+
+test("contact alone is enough; the direction is chosen on the project", () => {
+  const draft = buildQuickProject({ clients: [], orders: [] }, {
+    firstName: "Анна", lastName: "Иванова", phone: "3105550199", email: "anna@example.com",
+    address: "1 Main St", source: "direct", accountType: "b2c",
+  }, { legacyUserId: "u1" }, new Date("2026-12-15T18:00:00Z"));
+  assert.equal(draft.order.serviceType, "");
+  assert.equal(draft.order.filmChoicePending, true);
+});
+
+test("a typed size with a missing side is not one square foot, and a no-film service stays without film", () => {
+  assert.equal(fastOrderQty({ unit: "sqft", qty: 1, widthIn: 0, heightIn: 48, count: 1 }), 0);
+  assert.equal(fastOrderRows([{
+    offeringId: "wash", offeringName: "Мойка", serviceId: "general_works", label: "Мойка",
+    unit: "sqft", qty: 1, unitPrice: 1, widthIn: 0, heightIn: 0, count: 0,
+  }]).length, 0);
+  const row = fastOrderRows([{
+    offeringId: "wash", offeringName: "Мойка", serviceId: "general_works", label: "Мойка",
+    unit: "sqft", qty: 0, unitPrice: 2, widthIn: 36, heightIn: 48, count: 1, noFilm: true, catalogId: "f1",
+  }])[0] as { noFilm?: boolean; catalogId?: string };
+  assert.equal(row.noFilm, true);
+  assert.equal(row.catalogId, "");
+});
+
+test("a manager cannot save a price outside the service corridor", () => {
+  const offerings = [{ id: "sp", name: "Solar Prime", minPricePerUnit: 8, maxPricePerUnit: 20 }];
+  const line = {
+    offeringId: "sp", offeringName: "Solar Prime", serviceId: "solar_film", label: "Solar Prime",
+    unit: "each", qty: 1, unitPrice: 1,
+  };
+  assert.match(fastOrderPriceError([line], offerings, false) ?? "", /ниже разрешённого минимума/);
+  assert.equal(fastOrderPriceError([line], offerings, true), null);
 });
 
 test("a short project refuses an empty name or an unknown service", () => {
