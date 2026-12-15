@@ -1,9 +1,10 @@
 import { Prisma } from "@prisma/client";
+import { after } from "next/server";
 
 import { onConsultationScheduled } from "@/features/core/events";
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
 import { sendSms } from "@/features/twilio/service";
-import { notifyLeadCallbackRequest, sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
+import { notifyLeadCallbackRequest, notifyNewLeadTelegram, sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
 import { prisma } from "@/lib/db";
 
 import {
@@ -265,6 +266,8 @@ export async function captureFacebookMessengerLead(
         managerUserId,
       });
     }
+    // A callback already has its own Telegram notice, including the requested time.
+    if (captured.created && !payload.callback_time) after(() => notifyNewLeadTelegram("Messenger"));
     if (payload.callback_time) {
       await notifyLeadCallbackRequest({
         leadId: captured.lead_id,
@@ -534,6 +537,8 @@ export async function bookFacebookMessengerConsultation(
     });
     return result;
   });
+
+  if (!booking.idempotent_replay && !booking.reused_lead) after(() => notifyNewLeadTelegram("Запись в Messenger"));
 
   const { actor, manager } = await prisma.$transaction(
     async (tx: FacebookMessengerDbClient) => resolveFacebookMessengerActorAndManager(tx),

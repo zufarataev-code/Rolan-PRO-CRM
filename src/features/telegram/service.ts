@@ -8,6 +8,7 @@ import { getEnv } from "@/lib/env";
 
 import {
   isTeamChat,
+  personalTelegramChat,
   linkTelegramChat,
   readTelegramUpdate,
   TELEGRAM_REPLIES,
@@ -36,6 +37,7 @@ export type TelegramSummary = {
   /** Does Telegram deliver the team's messages to the CRM (the «Отправить мой номер» button)? */
   webhook: boolean;
   linked: number;
+  personalLinked: boolean;
 };
 
 async function settingsRow() {
@@ -60,12 +62,14 @@ async function workspacePayload() {
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Row) : null;
 }
 
-export async function getTelegramSummary(): Promise<TelegramSummary> {
+export async function getTelegramSummary(viewerIds: readonly string[] = []): Promise<TelegramSummary> {
   const row = await settingsRow();
   const fromEnv = Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim());
   const configured = fromEnv || Boolean(row);
-  const linked = configured ? telegramTeam(await workspacePayload()).filter((user) => user.active && user.telegramChatId).length : 0;
-  return { configured, source: fromEnv ? "server" : row ? "crm" : null, bot: row?.bot_username ?? null, webhook: Boolean(row?.webhook_secret), linked };
+  const connected = configured ? telegramTeam(await workspacePayload()).filter(personalTelegramChat) : [];
+  const linked = new Set(connected.map((user) => user.telegramChatId)).size;
+  const personalLinked = connected.some((user) => viewerIds.includes(user.id));
+  return { configured, source: fromEnv ? "server" : row ? "crm" : null, bot: row?.bot_username ?? null, webhook: Boolean(row?.webhook_secret), linked, personalLinked };
 }
 
 async function telegramCall(token: string, method: string, body: Row, fetchImpl: typeof fetch = fetch) {
@@ -160,6 +164,14 @@ async function linkEmployeeChat(phone: string, chatId: string) {
     if (!workspace || !raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const result = linkTelegramChat(raw as Row, phone, chatId);
     if (!result) return null;
+    // A shared company number is not proof that two different employees own this chat.
+    // Multiple roles belonging to one active account are fine.
+    const cardIds = result.linked.map((card) => card.id);
+    const accounts = await prisma.user.findMany({
+      where: { is_active: true, legacy_user_ids: { hasSome: cardIds } },
+      select: { legacy_user_ids: true },
+    });
+    if (accounts.length !== 1 || !cardIds.every((id) => accounts[0].legacy_user_ids.includes(id))) return null;
     const updated = await prisma.legacyWorkspace.updateMany({
       where: { workspace_id: WORKSPACE_ID, revision: workspace.revision },
       data: { payload: result.payload as Prisma.InputJsonValue, revision: { increment: 1 } },

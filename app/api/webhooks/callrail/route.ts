@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { notifyNewLeadTelegram } from "@/features/sales/lead-first-touch";
+import { after, NextResponse } from "next/server";
 import { CallrailError, callrailPayloadTypes, normalizeCallrailCallback, normalizeCallrailCall, verifyCallrailSignature } from "@/features/integrations/callrail-core";
 import { importCallrailCall } from "@/features/integrations/callrail";
 
@@ -32,7 +33,12 @@ export async function POST(request: Request) {
       console.warn("callrail_ignored", "unsupported_call_shape", callrailPayloadTypes(input));
       return NextResponse.json({ ok: true, ignored: true });
     }
-    return NextResponse.json({ ok: true, ...await importCallrailCall(call, key) });
+    const result = await importCallrailCall(call, key);
+    // Respond to the signed webhook without waiting for Telegram.
+    if (call.direction === "inbound" && "created" in result && result.created) {
+      after(() => notifyNewLeadTelegram("CallRail"));
+    }
+    return NextResponse.json({ ok: true, ...result });
   } catch (cause) {
     if (cause instanceof CallrailError) {
       console.warn("callrail_rejected", cause.code, callrailPayloadTypes(input));

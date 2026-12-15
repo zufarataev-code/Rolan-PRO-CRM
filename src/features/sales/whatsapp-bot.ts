@@ -1,3 +1,4 @@
+import { notifyNewLeadTelegram } from "./lead-first-touch";
 import { onLeadCreated } from "@/features/core/events";
 import { normalizeContactPhone } from "@/features/integrations/facebook-messenger-core";
 import {
@@ -148,6 +149,8 @@ export async function handleInboundWhatsApp(input: InboundWhatsApp) {
     if (duplicate) return { status: "duplicate" as const };
 
     const { lead, created } = await ensureWhatsAppLead(phone, input.profileName);
+    // This handler already runs in the background. Do not delay the customer reply.
+    if (created) void notifyNewLeadTelegram("WhatsApp");
     const body = input.body.trim() || (input.numMedia ? "[фото/файл]" : "");
     await prisma.activityLog.create({
       data: {

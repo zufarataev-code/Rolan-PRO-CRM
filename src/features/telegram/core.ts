@@ -28,10 +28,12 @@ export function telegramTeam(payload: Row | null | undefined): TelegramTeamUser[
   })).filter((user) => user.id);
 }
 
-/** The last ten digits of a phone: «+1 (818) 555-01-00» and «8185550100» are one number. */
+/** Accept local US numbers with or without 1. Preserve other countries’ prefixes. */
 export function phoneKey(value: unknown) {
   const digits = String(value ?? "").replace(/\D/g, "");
-  return digits.length >= 10 ? digits.slice(-10) : "";
+  if (digits.length < 10 || digits.length > 15) return "";
+  if (digits.length === 11 && digits.startsWith("1")) return digits.slice(1);
+  return digits;
 }
 
 /** The active employee card with this phone. Two cards with one phone — the office one first (owner, manager). */
@@ -51,7 +53,8 @@ export function teamUserByPhone(payload: Row | null | undefined, phone: unknown)
 export function linkTelegramChat<T extends Row>(payload: T, phone: unknown, chatId: string | number) {
   const key = phoneKey(phone);
   const chat = String(chatId).trim();
-  if (!key || !/^-?\d{3,20}$/.test(chat)) return null;
+  if (!key || !/^[1-9]\d{0,19}$/.test(chat)) return null;
+  if (telegramTeam(payload).some((user) => user.active && user.telegramChatId === chat && phoneKey(user.phone) !== key)) return null;
   const next = structuredClone(payload) as T;
   const linked: { id: string; name: string }[] = [];
   for (const user of rows(next.users)) {
@@ -62,16 +65,21 @@ export function linkTelegramChat<T extends Row>(payload: T, phone: unknown, chat
   return linked.length ? { payload: next, linked } : null;
 }
 
+/** Personal notifications must not be delivered to a group, channel or stale card. */
+export function personalTelegramChat(user: TelegramTeamUser) {
+  return user.active && /^[1-9]\d{0,19}$/.test(user.telegramChatId);
+}
+
 /** Chats of the given cards, each chat once (a person with two cards gets one message). */
 export function telegramChatsOf(payload: Row | null | undefined, userIds: Iterable<string>) {
   const wanted = new Set(Array.from(userIds).map(String));
-  return Array.from(new Set(telegramTeam(payload).filter((user) => user.active && wanted.has(user.id) && user.telegramChatId).map((user) => user.telegramChatId)));
+  return Array.from(new Set(telegramTeam(payload).filter((user) => wanted.has(user.id) && personalTelegramChat(user)).map((user) => user.telegramChatId)));
 }
 
 /** Is this chat one of the team's? The CRM sends only to its own people. */
 export function isTeamChat(payload: Row | null | undefined, chatId: unknown) {
   const chat = String(chatId ?? "").trim();
-  return Boolean(chat) && telegramTeam(payload).some((user) => user.telegramChatId === chat);
+  return Boolean(chat) && telegramTeam(payload).some((user) => personalTelegramChat(user) && user.telegramChatId === chat);
 }
 
 /** Text for Telegram's HTML mode: the three characters it reads as markup. */
@@ -106,7 +114,7 @@ export function readTelegramUpdate(update: unknown): TelegramIncoming | null {
   const ownPhone = contact && from && contact.user_id !== undefined && String(contact.user_id) === String(from.id) ? String(contact.phone_number ?? "") : "";
   return {
     chatId: String(chat.id),
-    privateChat: chat.type === "private",
+    privateChat: chat.type === "private" && String(from?.id) === String(chat.id),
     text: typeof message.text === "string" ? message.text.trim().slice(0, 500) : "",
     ownPhone,
     firstName: String(from?.first_name ?? "").trim().slice(0, 60),
@@ -118,10 +126,10 @@ export const TELEGRAM_SHARE_PHONE_BUTTON = "📱 Отправить мой но�
 /** The bot's answers to the team (Russian: the team's language). */
 export const TELEGRAM_REPLIES = {
   start: (firstName: string) =>
-    `Здравствуйте${firstName ? `, ${firstName}` : ""}! Это бот уведомлений Rolan PRO CRM.\n\nНажмите кнопку «${TELEGRAM_SHARE_PHONE_BUTTON}» внизу — я найду вашу карточку сотрудника по номеру и буду присылать сюда уведомления CRM.`,
-  linked: (names: string[]) => `Готово, ${names[0]}. Уведомления Rolan PRO CRM теперь приходят сюда: новые заявки, задачи, замеры, монтажи.`,
+    `Здравствуйте${firstName ? `, ${telegramEscape(firstName)}` : ""}! Это бот уведомлений Rolan PRO CRM.\n\nНажмите кнопку «${TELEGRAM_SHARE_PHONE_BUTTON}» внизу — я найду вашу карточку сотрудника по номеру и буду присылать сюда уведомления CRM.`,
+  linked: (names: string[]) => `Готово, ${telegramEscape(names[0])}! Сюда будут приходить уведомления Rolan PRO CRM по вашей работе.`,
   unknownPhone: (chatId: string) =>
-    `Этого номера нет в карточках сотрудников CRM. Попросите владельца вписать ваш телефон в вашу карточку («Команда») и нажмите кнопку ещё раз.\n\nВаш Chat ID: ${chatId}`,
+    `Не удалось однозначно привязать номер. Попросите владельца проверить ваш личный телефон и активную учётную запись в разделе «Команда», затем повторите попытку.\n\nВаш Chat ID: ${chatId}`,
   notOwnPhone: `Нужен ваш собственный номер. Нажмите кнопку «${TELEGRAM_SHARE_PHONE_BUTTON}» внизу — пересланный контакт не подходит.`,
   groupChat: "Напишите мне в личные сообщения — уведомления CRM привязываются к сотруднику, а не к группе.",
 };

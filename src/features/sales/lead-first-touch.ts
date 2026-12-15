@@ -272,6 +272,17 @@ async function notifyLeadTeamTelegram(title: string, message: string) {
   }
 }
 
+/** For intake paths without a first-touch alert. Keep customer details inside the CRM. */
+export async function notifyNewLeadTelegram(source: "WhatsApp" | "Messenger" | "Запись в Messenger" | "CallRail" | "CRM") {
+  const base = process.env.APP_URL?.trim();
+  let destination = "Откройте раздел «Новые лиды» в CRM.";
+  if (base && URL.canParse(base)) {
+    const url = new URL(base);
+    if (url.protocol === "https:") destination += "\n" + url.origin + "/crm/leads";
+  }
+  await notifyLeadTeamTelegram(`Новый лид — ${source}`, destination);
+}
+
 /**
  * First touch for every new lead, by the owner's settings (Настройки → Автосвязь с клиентами → «Ответ новому
  * лиду»): a short «thank you, we'll contact you» SMS and/or email to the client, a task «Связаться с новым
