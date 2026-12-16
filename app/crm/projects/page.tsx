@@ -181,6 +181,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
           <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="block">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <b>{card.number}</b>
+              {card.sla ? <span className="text-muted-foreground text-xs font-semibold">{card.sla}</span> : null}
               <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs"><i className="size-2 rounded-full" style={{ background: column.color }} />{column.title}</span>
               {card.accent ? <Pill tone="muted">{card.accent.label}</Pill> : null}
             </div>

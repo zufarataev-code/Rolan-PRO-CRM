@@ -53,6 +53,14 @@ function crmShellNext(o) {
   return { title: String(action.title), sub: String(action.sub || ''), variant: String(action.variant || '') };
 }
 
+function crmShellSla(o) {
+  const at = Date.parse(o.createdAt || '');
+  if (!Number.isFinite(at)) return '';
+  const hours = Math.max(0, Math.floor((Date.now() - at) / 3600000));
+  if (hours < 24) return `SLA ${hours} ч`;
+  const days = Math.floor(hours / 24);
+  return days > 2 ? `SLA ${days} д · просрочен` : `SLA ${days} д`;
+}
 function crmShellUrgency(o) {
   let urgency = null;
   try { urgency = orderKanbanUrgency(o); } catch (error) { urgency = null; }
@@ -85,6 +93,7 @@ function crmShellCard(o) {
     paid,
     debt: Math.max(0, revenue - paid),
     urgency: crmShellUrgency(o),
+    sla: crmShellSla(o),
     accent: accent ? { label: String(accent.label || ''), color: String(accent.color || '') } : null,
     next: next ? next.title : '',
     installationAt: o.installationAt || '',
