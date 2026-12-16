@@ -211,7 +211,7 @@ async function main() {
         is_unread: true, label_ids: ['INBOX', 'UNREAD'], sent_at: '2026-12-15T12:00:00Z', legacy_order_id: 'e2e-phone-order', attachments: [],
       }]}));
       await page.route(gmailLabels, mockRead({labels: []}));
-      await page.route(gmailRead, async route => {
+      await page.route(gmailRead, async (route: any) => {
         if (route.request().method() !== 'PATCH' || route.request().postDataJSON()?.action !== 'read') return route.abort();
         readRequests++;
         return route.fulfill({json: {data: {message_id: 'synthetic-email', label_ids: ['INBOX'], is_unread: false}}});
@@ -238,7 +238,7 @@ async function main() {
         await shot(page, `communications-${label}`);
         assert.equal(readRequests, 0, 'Unified preview must not mark mail as read');
         const [readResponse] = await Promise.all([
-          page.waitForResponse(response => response.url().endsWith('/messages/synthetic-email') && response.request().method() === 'PATCH', {timeout: 20_000}),
+          page.waitForResponse((response: any) => response.url().endsWith('/messages/synthetic-email') && response.request().method() === 'PATCH', {timeout: 20_000}),
           hub.getByRole('link', {name: 'Открыть письмо'}).click(),
         ]);
         assert.ok(readResponse.ok(), 'Opening full mail must mark it read successfully');
