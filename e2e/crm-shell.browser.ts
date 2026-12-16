@@ -194,6 +194,56 @@ async function main() {
         if (await installOffer.count()) failures.push(`${name}@${label}: the one-time install offer came back after «Не сейчас»`);
         await shot(page, `${name}-${label}`);
       }
+      // Unified communications: use only synthetic read fixtures, never an actual provider or an outbound API.
+      const gmailStatus = '**/api/v1/integrations/gmail/status';
+      const gmailMessages = '**/api/v1/integrations/gmail/messages';
+      const gmailLabels = '**/api/v1/integrations/gmail/labels';
+      const twilioMessages = '**/api/v1/integrations/twilio/messages';
+      const mockRead = (data: unknown) => async (route: any) =>
+        route.request().method() === 'GET' ? route.fulfill({json: {data}}) : route.abort();
+      await page.route(gmailStatus, mockRead({connected: true, email_address: 'office@example.test', last_synced_at: null, sync_error: null}));
+      await page.route(gmailMessages, mockRead({messages: [{
+        id: 'synthetic-email', thread_id: 'synthetic-thread', direction: 'inbound',
+        sender_email: 'customer@example.test', sender_name: 'Synthetic mail contact', recipient_emails: ['office@example.test'],
+        subject: 'Synthetic consultation', snippet: 'Synthetic mail body', body: 'Synthetic mail body',
+        is_unread: false, label_ids: ['INBOX'], sent_at: '2026-12-15T12:00:00Z', legacy_order_id: 'e2e-phone-order', attachments: [],
+      }]}));
+      await page.route(gmailLabels, mockRead({labels: []}));
+      await page.route(twilioMessages, mockRead({messages: [{
+        id: 'synthetic-sms', at: '2026-12-15T13:00:00Z', orderId: null, clientId: null, channel: 'sms',
+        direction: 'in', status: 'received', body: 'Synthetic SMS body', media: [],
+        meta: {from: '+15550100000', to: '+15550100001'},
+      }]}));
+      try {
+        await page.goto(base + '/crm/mail', {waitUntil: 'networkidle'});
+        const hub = page.getByRole('region', {name: 'Общий список переписок'});
+        await hub.getByRole('button', {name: /Synthetic mail contact/}).waitFor({state: 'visible', timeout: 20_000});
+        await hub.getByRole('button', {name: /Synthetic SMS body/}).waitFor({state: 'visible', timeout: 20_000});
+        await hub.getByRole('button', {name: 'SMS', exact: true}).click();
+        assert.equal(await hub.getByRole('button', {name: /Synthetic mail contact/}).count(), 0);
+        await hub.getByRole('button', {name: 'Все', exact: true}).click();
+        await hub.getByRole('button', {name: /Synthetic mail contact/}).click();
+        await hub.getByRole('link', {name: 'Открыть письмо'}).waitFor({state: 'visible'});
+        if (phone) {
+          const layout = await sideways(page, viewport.width);
+          if (layout.scroll > layout.inner || layout.offenders.length) failures.push(`communications@${label}: ${JSON.stringify(layout)}`);
+        }
+        await shot(page, `communications-${label}`);
+        await hub.getByRole('link', {name: 'Открыть письмо'}).click();
+        await page.getByText('Synthetic mail body', {exact: true}).waitFor({state: 'visible'});
+        const embedded = await page.evaluate(() => {
+          const pane = document.querySelector('.rp-crm .rp-glass-route');
+          return Boolean(pane && getComputedStyle(pane).position === 'relative');
+        });
+        if (!embedded) failures.push(`mail@${label}: Gmail covers the CRM viewport instead of its section`);
+        if (phone) {
+          const layout = await sideways(page, viewport.width);
+          if (layout.scroll > layout.inner || layout.offenders.length) failures.push(`mail@${label}: ${JSON.stringify(layout)}`);
+        }
+        await shot(page, `embedded-mail-${label}`);
+      } finally {
+        for (const pattern of [gmailStatus, gmailMessages, gmailLabels, twilioMessages]) await page.unroute(pattern);
+      }
       if (phone) {
         // «Список» on a phone: one card per project, nothing wider than the screen.
         await page.goto(base + '/crm/projects', {waitUntil: 'networkidle'});
