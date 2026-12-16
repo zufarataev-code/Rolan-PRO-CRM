@@ -1,0 +1,150 @@
+.workspace {
+  color: var(--foreground);
+  min-width: 0;
+  display: grid;
+  gap: .75rem;
+}
+.tabs, .controls, .sourceLine, .meta, .readerTop, .orders, .bubbleMeta, .attachments {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.tabs {
+  width: fit-content;
+  max-width: 100%;
+  background: var(--lg-panel-color);
+  border: 1px solid var(--lg-line);
+  padding: .3rem;
+  border-radius: var(--radius);
+  box-shadow: var(--lg-shadow);
+}
+.tabs a, .action, .refresh, .filters button, .back {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: .45rem .7rem;
+  color: var(--foreground);
+  font-weight: 600;
+  font-size: .87rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tabs a[aria-current="page"], .filters button[aria-pressed="true"] {
+  color: var(--lg-action-text);
+  background: var(--lg-action);
+  border-color: var(--lg-line);
+}
+.tabs a:not([aria-current]):hover, .filters button:hover, .refresh:hover, .back:hover {
+  background: var(--lg-hover);
+}
+.workspace :is(a, button, input):focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
+.feed {
+  min-width: 0;
+  color: var(--foreground);
+  background: var(--lg-panel-color);
+  border: 1px solid var(--lg-line);
+  border-radius: var(--radius);
+  box-shadow: var(--lg-shadow);
+}
+.controls { padding: .8rem; border-bottom: 1px solid var(--lg-line); }
+.search {
+  min-width: 0;
+  flex: 1 1 13rem;
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  padding: .45rem .65rem;
+  min-height: 42px;
+  background: var(--lg-input);
+  border: 1px solid var(--lg-line);
+  border-radius: var(--radius);
+}
+.search input { width: 100%; min-width: 0; background: transparent; border: 0; color: var(--foreground); font-size: 1rem; }
+.search input::placeholder { color: var(--lg-muted); }
+.filters { display: flex; gap: .25rem; flex-wrap: wrap; }
+.refresh { border-color: var(--lg-line); background: var(--lg-input); }
+.refresh:disabled { cursor: wait; opacity: .65; }
+.sourceLine { padding: .5rem .8rem; gap: .4rem 1rem; color: var(--lg-muted); font-size: .75rem; border-bottom: 1px solid var(--lg-line); }
+.sourceLine span:last-child { margin-left: auto; }
+.columns {
+  display: grid;
+  grid-template-columns: minmax(16rem, 2fr) minmax(0, 3fr);
+  height: clamp(22rem, 64dvh, 55rem);
+  min-height: 0;
+  min-width: 0;
+}
+.list, .reader { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.list { border-right: 1px solid var(--lg-line); }
+.conversation {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  text-align: left;
+  gap: .65rem;
+  padding: .8rem;
+  color: var(--foreground);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--lg-line);
+  cursor: pointer;
+}
+.conversation[aria-current="true"], .conversation:hover { background: var(--lg-hover); }
+.conversation[aria-current="true"] { box-shadow: inset 3px 0 var(--lg-accent); }
+.contactIcon { width: 2.4rem; height: 2.4rem; border-radius: var(--radius); background: var(--lg-subtle); color: var(--lg-accent); display: grid; place-content: center; flex: none; }
+.conversationText { display: grid; min-width: 0; flex: 1; gap: .25rem; }
+.contact { display: flex; align-items: baseline; justify-content: space-between; gap: .4rem; min-width: 0; }
+.contact strong, .preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.contact > span, .meta, .preview { color: var(--lg-muted); font-size: .75rem; }
+.contact > span { flex: none; }
+.preview { font-size: .83rem; }
+.channel { display: inline-block; font-size: .7rem; font-weight: 700; padding: .15rem .4rem; border-radius: 3px; color: #173956; background: #dceaff; }
+.channel[data-channel="sms"] { color: #594007; background: #fff0c7; }
+.channel[data-channel="whatsapp"] { color: #07503c; background: #d5f8e8; }
+.unread { color: var(--lg-accent); }
+.reader { display: flex; flex-direction: column; }
+.readerTop { padding: .8rem; border-bottom: 1px solid var(--lg-line); justify-content: space-between; }
+.readerName { display: grid; gap: .25rem; min-width: 0; flex: 1; }
+.readerName span { overflow-wrap: anywhere; }
+.readerName .channel { width: fit-content; }
+.readerName > span:last-child { color: var(--lg-muted); font-size: .8rem; }
+.action { background: var(--lg-action); color: var(--lg-action-text); }
+.orders { padding: .5rem .8rem; border-bottom: 1px solid var(--lg-line); font-size: .78rem; }
+.orders a, .attachments a { color: var(--lg-accent); text-decoration: underline; }
+.history { padding: .8rem; display: flex; flex-direction: column; gap: .6rem; }
+.bubble { max-width: 92%; width: fit-content; min-width: 0; background: var(--lg-input); color: var(--foreground); border: 1px solid var(--lg-line); border-radius: var(--radius); display: grid; gap: .35rem; padding: .7rem; }
+.bubble[data-direction="outbound"] { align-self: flex-end; background: var(--lg-subtle); }
+.bubbleMeta { justify-content: space-between; color: var(--lg-muted); font-size: .72rem; gap: 1rem; }
+.bubble p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: .9rem; margin: 0; }
+.attachments a { font-size: .82rem; display: inline-flex; gap: .25rem; align-items: center; overflow-wrap: anywhere; }
+.empty { display: grid; place-content: center; justify-items: center; text-align: center; color: var(--lg-muted); padding: 2rem 1rem; gap: .55rem; min-height: 12rem; }
+.reader > .empty { flex: 1; }
+.back { display: none; }
+.mailPanel { min-width: 0; }
+/* The Gmail component previously covered the viewport. Its content stays in
+ * this exact CRM frame; a folder toolbar is not a second CRM header. */
+.workspace .mailPanel > :global(.rp-glass-route) {
+  position: relative !important;
+  inset: auto !important;
+  z-index: auto !important;
+  width: 100%;
+  height: clamp(30rem, 73dvh, 62rem);
+  max-height: none;
+  min-width: 0;
+}
+@media (max-width: 800px) {
+  .tabs { width: 100%; }
+  .tabs a { flex: 1 1 auto; min-height: 44px; padding-inline: .45rem; }
+  .sourceLine span:last-child { margin-left: 0; }
+  .columns { grid-template-columns: minmax(0, 1fr); height: clamp(22rem, 60dvh, 46rem); }
+  .list { border-right: 0; }
+  .columns[data-detail="closed"] .reader, .columns[data-detail="open"] .list { display: none; }
+  .back { display: inline-flex; padding-inline: .25rem; }
+  .bubble { max-width: 96%; }
+  .workspace .mailPanel > :global(.rp-glass-route) { height: max(30rem, 72dvh); }
+}
