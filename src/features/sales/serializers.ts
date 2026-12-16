@@ -26,6 +26,7 @@ export function serializeLead(lead: Lead & {
   pipeline_status: PipelineStatus;
   city: { name_ru: string; name_en: string } | null;
   assigned_manager: { user_id: string; full_name: string } | null;
+  _count?: { deals: number };
 }) {
   return {
     lead_id: lead.lead_id,
@@ -42,8 +43,13 @@ export function serializeLead(lead: Lead & {
     phone: lead.phone,
     email: lead.email,
     source: lead.source,
+    source_tag: lead.source_tag,
+    source_tag_detail: lead.source_tag_detail,
+    source_tag_method: lead.source_tag_method,
+    source_tag_confidence: lead.source_tag_confidence == null ? null : Number(lead.source_tag_confidence),
     notes: lead.notes,
     contact_tag: lead.contact_tag,
+    converted: (lead._count?.deals ?? 0) > 0,
     city: lead.city,
     assigned_manager: lead.assigned_manager,
     pipeline_status: {

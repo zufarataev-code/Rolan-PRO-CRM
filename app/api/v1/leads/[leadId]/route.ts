@@ -11,6 +11,7 @@ import { ensureQualifiedLeadConversion } from "@/features/google-ads/conversion-
 import { enqueueLeadStage } from "@/features/meta-capi/events";
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 import { handleLeadMissedCall } from "@/features/sales/lead-first-touch";
+import { sourceTagByCode } from "@/features/leads/source-tag";
 
 type RouteContext = {
   params: Promise<{
@@ -37,6 +38,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         assigned_manager_id?: string | null;
         pipeline_status_code?: string;
         stage_reason?: string;
+        source_tag_code?: string;
+        source_tag_detail?: string | null;
         /** Call outcome: REACHED / NOT_REACHED / WRONG_PHONE; null clears it. */
         contact_tag?: LeadContactTagCode | null;
         /**
@@ -83,6 +86,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     assigned_manager_id?: string | null;
     pipeline_status_id?: string;
     contact_tag?: string | null;
+    source_tag?: string;
+    source_tag_detail?: string | null;
+    source_tag_method?: string;
+    source_tag_confidence?: null;
+    source_tag_by?: string;
+    source_tag_at?: Date;
   } = {};
 
   if (body.name !== undefined) data.name = body.name.trim();
@@ -91,6 +100,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   if (body.source !== undefined) data.source = body.source?.trim() || null;
   if (body.notes !== undefined) data.notes = body.notes?.trim() || null;
   if (body.contact_tag !== undefined) data.contact_tag = body.contact_tag;
+  if (typeof body.source_tag_code === "string") {
+    const chosen = sourceTagByCode(body.source_tag_code, body.source_tag_detail);
+    if (!chosen) return apiError(400, "invalid_source_tag", "Неизвестный источник.");
+    data.source_tag = chosen.code;
+    data.source_tag_detail = chosen.detail;
+    data.source_tag_method = "manual";
+    data.source_tag_confidence = null;
+    data.source_tag_by = auth.session.user.user_id;
+    data.source_tag_at = new Date();
+  }
   if (body.city_id !== undefined) data.city_id = body.city_id;
   if (body.assigned_manager_id !== undefined) data.assigned_manager_id = body.assigned_manager_id;
   // A manager who processes a lead from the shared queue takes it over.
