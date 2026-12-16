@@ -94,6 +94,7 @@ function crmShellCard(o) {
     debt: Math.max(0, revenue - paid),
     urgency: crmShellUrgency(o),
     sla: crmShellSla(o),
+    sourceTag: o.sourceTag && o.sourceTag.code ? { code: String(o.sourceTag.code), label: String(o.sourceTag.label || ''), color: String(o.sourceTag.color || '#CBD5E1'), detail: o.sourceTag.detail || null } : null,
     accent: accent ? { label: String(accent.label || ''), color: String(accent.color || '') } : null,
     next: next ? next.title : '',
     installationAt: o.installationAt || '',

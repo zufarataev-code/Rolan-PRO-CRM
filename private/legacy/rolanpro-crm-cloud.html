@@ -26609,6 +26609,21 @@ function startLeadAutoProjects() {
   leadAutoProjectTimer = setInterval(tick, 60000);
 }
 
+function leadSourceTagFromLead(lead) {
+  const source = String(lead?.source || lead?.external_source || '').toLowerCase();
+  const utm = String(lead?.utm_source || lead?.utmSource || '').toLowerCase();
+  const color = (code, label, hex, detail) => ({ code, label, color: hex, detail: detail || null });
+  if (lead?.referralCode || utm === 'referral') return color('referral', 'Реферал', '#F0ABFC');
+  if (lead?.fbclid || /facebook|instagram|meta/.test(source + utm)) return color('meta', 'Meta', '#C4B5FD', /instagram|\big\b/.test(source + utm) ? 'IG' : 'FB');
+  if (lead?.gclid || lead?.gbraid || lead?.wbraid) return color('google_ads', 'Google Ads', '#86EFAC');
+  if (source.includes('callrail') || source === 'phone' || source === 'call') return color('call', 'Звонок', '#FDBA74');
+  if (source.includes('whatsapp')) return color('whatsapp', 'WhatsApp', '#4ADE80');
+  if (source.includes('telegram')) return color('telegram', 'Telegram', '#7DD3FC');
+  if (source.includes('email') || source === 'mail') return color('email', 'Почта', '#FDE68A');
+  if (source.includes('yelp')) return color('yelp', 'Yelp', '#FCA5A5');
+  if (source.includes('website') || source.includes('site')) return color('website', 'Сайт', '#8FD0B4');
+  return color('unknown', 'Неизвестно', '#CBD5E1');
+}
 async function convertLead(leadId) {
   // A double click while the first conversion runs is ignored.
   if (convertingLeadIds.has(leadId)) return;
@@ -26689,6 +26704,7 @@ async function convertLeadOnce(leadId, options = {}) {
     measurements: { rooms: [] },
     extraServices: [], extraExpenses: [],
     timeline: [{ at: new Date().toISOString(), key: 'orderCreated', by: state.currentUserId, note: `${silent ? 'Создан автоматически из' : 'Из'} лида (${l.source})${leadDirection ? ` · направление: ${leadDirection.title}, плёнку выберет замерщик` : ''}${l.message ? ': ' + l.message.slice(0,100) : ''}` }],
+    sourceTag: leadSourceTagFromLead(l),
     notes: l.message || '',
     serviceType: 'film', tags: [], priceOverridePerSqft: null,
     ...(leadDirection ? orderDirectionFields(leadDirection.id, silent ? 'auto_from_ad' : 'from_lead') : {}),

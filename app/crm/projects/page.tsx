@@ -182,6 +182,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <b>{card.number}</b>
               {card.sla ? <span className="text-muted-foreground text-xs font-semibold">{card.sla}</span> : null}
+              {card.sourceTag ? <span className="rounded-md border px-1.5 text-[11px] font-bold" style={{ color: card.sourceTag.color, borderColor: card.sourceTag.color }}>{card.sourceTag.label}{card.sourceTag.detail ? ` · ${card.sourceTag.detail}` : ""}</span> : null}
               <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs"><i className="size-2 rounded-full" style={{ background: column.color }} />{column.title}</span>
               {card.accent ? <Pill tone="muted">{card.accent.label}</Pill> : null}
             </div>

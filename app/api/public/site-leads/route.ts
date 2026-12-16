@@ -1,4 +1,6 @@
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
+import { stampLeadSource } from "@/features/leads/stamp-source";
+import type { LeadSourceEvidence } from "@/features/leads/source-tag";
 import { prisma } from "@/lib/db";
 import { buildSiteLeadNotes } from "@/features/leads/site-lead-notes";
 import { sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
@@ -20,7 +22,41 @@ type SiteLeadPayload = {
   callTime?: string;
   /** Filled only by bots: the field is hidden from people. */
   company?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+  fbclid?: string;
+  referrer?: string;
+  referral_code?: string;
+  google_lead_form?: boolean;
 };
+
+function siteEvidence(body: SiteLeadPayload): LeadSourceEvidence {
+  const attribution = body.attribution && typeof body.attribution === "object" ? body.attribution : {};
+  const pick = (key: string) => {
+    const top = (body as Record<string, unknown>)[key];
+    const nested = attribution[key];
+    const value = typeof top === "string" ? top : typeof nested === "string" ? nested : "";
+    return value.trim() || null;
+  };
+  return {
+    channel: "website",
+    utmSource: pick("utm_source"),
+    utmMedium: pick("utm_medium"),
+    utmCampaign: pick("utm_campaign"),
+    gclid: pick("gclid"),
+    gbraid: pick("gbraid"),
+    wbraid: pick("wbraid"),
+    fbclid: pick("fbclid"),
+    referrer: pick("referrer") || pick("landing_page"),
+    referralCode: pick("referral_code"),
+    googleLeadForm: body.google_lead_form === true || attribution.google_lead_form === true,
+    message: body.message,
+  };
+}
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as SiteLeadPayload | null;
@@ -104,16 +140,18 @@ export async function POST(request: Request) {
       lead_id: true,
     },
   });
-    const attribution = body?.attribution;
-    if (attribution && typeof attribution === "object" && !Array.isArray(attribution)) {
+    const evidence = siteEvidence(body!);
+    const attribution = body?.attribution && typeof body.attribution === "object" ? body.attribution : null;
+    if (attribution || evidence.gclid || evidence.gbraid || evidence.wbraid || evidence.fbclid || evidence.utmSource || evidence.referrer || evidence.referralCode) {
       await persistLeadAttribution(tx, created.lead_id, {
-        googleAdsCustomerId: attribution.google_ads_customer_id, googleAdsCampaignId: attribution.google_ads_campaign_id,
-        gclid: attribution.gclid, gbraid: attribution.gbraid, wbraid: attribution.wbraid,
-        landingPage: attribution.landing_page, utmSource: attribution.utm_source, utmMedium: attribution.utm_medium,
-        utmCampaign: attribution.utm_campaign, utmTerm: attribution.utm_term, utmContent: attribution.utm_content,
-        consent: { adUserData: attribution.consent?.ad_user_data === "GRANTED" ? "GRANTED" : "UNKNOWN", adPersonalization: "UNKNOWN", audienceMarketingEligible: false, source: "website_landing", policyVersion: "ads-measurement-v1" },
+        googleAdsCustomerId: attribution?.google_ads_customer_id, googleAdsCampaignId: attribution?.google_ads_campaign_id,
+        gclid: evidence.gclid, gbraid: evidence.gbraid, wbraid: evidence.wbraid, metaFbclid: evidence.fbclid,
+        landingPage: attribution?.landing_page || evidence.referrer, utmSource: evidence.utmSource, utmMedium: evidence.utmMedium,
+        utmCampaign: evidence.utmCampaign, utmTerm: attribution?.utm_term, utmContent: attribution?.utm_content,
+        consent: attribution ? { adUserData: attribution.consent?.ad_user_data === "GRANTED" ? "GRANTED" : "UNKNOWN", adPersonalization: "UNKNOWN", audienceMarketingEligible: false, source: "website_landing", policyVersion: "ads-measurement-v1" } : null,
       });
     }
+    await stampLeadSource(tx, created.lead_id, evidence);
     return created;
   });
 

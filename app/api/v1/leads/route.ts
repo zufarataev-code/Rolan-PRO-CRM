@@ -9,6 +9,7 @@ import { getRecordManagerScope, isCrossManagerAssignment } from "@/features/sale
 import { listLeads } from "@/features/sales/service";
 import { onLeadCreated } from "@/features/core/events";
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
+import { stampLeadSource } from "@/features/leads/stamp-source";
 import type { AttributionCaptureInput, ConsentState } from "@/features/google-ads/types";
 import { LEAD_STAGES } from "@/features/sales/lead-stages";
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
@@ -160,6 +161,18 @@ export async function POST(request: NextRequest) {
     // Attribution and consent become part of the accepted CRM lead atomically.
     // A rejected/rolled-back lead cannot leave orphaned Google matching data behind.
     await persistLeadAttribution(tx, createdLead.lead_id, attribution);
+    await stampLeadSource(tx, createdLead.lead_id, {
+      channel: body.source?.trim() || "website",
+      utmSource: attribution?.utmSource || body.source?.trim() || null,
+      utmMedium: attribution?.utmMedium,
+      utmCampaign: attribution?.utmCampaign,
+      gclid: attribution?.gclid,
+      gbraid: attribution?.gbraid,
+      wbraid: attribution?.wbraid,
+      fbclid: attribution?.metaFbclid,
+      referrer: attribution?.landingPage,
+      message: body.notes,
+    });
 
     if (pipelineStatus.status_code === "NEW_LEAD" || pipelineStatus.status_code === "LEAD") {
       await onLeadCreated(tx, {

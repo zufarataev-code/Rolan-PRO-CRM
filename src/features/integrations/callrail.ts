@@ -7,6 +7,7 @@ import { legacyProjectsIncludingArchive } from "@/features/legacy-crm/project-ar
 import { CALLRAIL_ACTION, CallrailError, type CallrailCall, type CallrailCallback } from "./callrail-core";
 import { attachEarlyCallbacks, callbackMatchKey, expirePendingCallbacks, recordCallback } from "./callrail-callback";
 import { CALLBACK_ACTION } from "./callrail-recovery";
+import { stampLeadSource } from "@/features/leads/stamp-source";
 
 export async function importCallrailCall(call: CallrailCall | CallrailCallback, signingKey: string) {
   return prisma.$transaction(async tx => {
@@ -44,6 +45,16 @@ export async function importCallrailCall(call: CallrailCall | CallrailCallback, 
         pipeline_status_id: status.pipeline_status_id, notes: (ambiguous ? "Общий номер: проверьте клиента и проект перед оформлением.\n" : "") + message, created_at: new Date(call.started_at),
       }, select: { lead_id: true, phone: true } });
       if (!ambiguous) await persistLeadAttribution(tx, lead.lead_id, call.attribution);
+      await stampLeadSource(tx, lead.lead_id, {
+        channel: "callrail",
+        callrailSource: call.source,
+        gclid: call.attribution?.gclid,
+        gbraid: call.attribution?.gbraid,
+        wbraid: call.attribution?.wbraid,
+        utmSource: call.attribution?.utmSource,
+        utmMedium: call.attribution?.utmMedium,
+        utmCampaign: call.attribution?.utmCampaign,
+      });
     }
     // Existing source, contact, consent, acquisition, assignment and stage stay intact.
     const { phone: _phone, name: _name, attribution: _attribution, ...metadata } = call;
