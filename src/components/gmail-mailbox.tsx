@@ -106,7 +106,8 @@ function isUpdateMessage(message: GmailMessage) {
   return /(call|звон|record|запис|delivery|payment|оплат|order|заказ|appointment|встреч|schedule)/i.test(`${message.subject} ${message.snippet}`);
 }
 
-export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnect: boolean; homeHref: string; settingsHref: string }) {
+export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = false }: { canConnect: boolean; homeHref: string; settingsHref: string; embedded?: boolean }) {
+  const MailRoot = embedded ? "section" : "main";
   const [status, setStatus] = useState<GmailStatus | null>(null);
   const [messages, setMessages] = useState<GmailMessage[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -161,6 +162,8 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const messageId = params.get("message");
+    if (messageId) setSelectedId(messageId);
     if (params.get("compose") !== "1") return;
     setCompose({
       to: params.get("to") || "",
@@ -168,8 +171,8 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
       body: params.get("body") || "",
       orderId: params.get("orderId") || null,
     });
-    window.history.replaceState(null, "", "/mail");
-  }, []);
+    window.history.replaceState(null, "", embedded ? "/crm/mail?view=mail" : "/mail");
+  }, [embedded]);
 
   const normalizedQuery = query.trim();
   const statusConnected = status?.connected === true;
@@ -378,16 +381,16 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
 
   if (!status?.connected) {
     return (
-      <main className={`rp-glass-route ${styles.connectPage}`}>
+      <MailRoot className={`rp-glass-route ${styles.connectPage}`}>
         <section className={styles.connectPanel}>
-          <Image src="/brand/rolanpro-logo-on-dark.svg" alt="ROLANPRO" width={148} height={44} priority />
+          {!embedded ? <Image src="/brand/rolanpro-logo-on-dark.svg" alt="ROLANPRO" width={148} height={44} priority /> : null}
           <h1>Рабочая почта не подключена</h1>
           <p>Подключение выполняется через Google. Пароль Gmail в CRM не сохраняется.</p>
           {error ? <p className={styles.connectError}>{error}</p> : null}
           {canConnect ? <a href="/api/v1/integrations/gmail/connect" className={styles.connectButton}>Подключить Google Mail</a> : <p>Подключить почту может владелец CRM.</p>}
           <Link href={homeHref} className={styles.backLink}><ArrowLeft size={16} />Вернуться в CRM</Link>
         </section>
-      </main>
+      </MailRoot>
     );
   }
 
@@ -397,15 +400,15 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
   };
 
   return (
-    <main className={`rp-glass-route ${styles.gmailApp} ${sidebarOpen ? "" : styles.sidebarCompact}`}>
+    <MailRoot className={`rp-glass-route ${styles.gmailApp} ${sidebarOpen ? "" : styles.sidebarCompact}`}>
       <header className={`${styles.topbar} rp-coastal-utility-ribbon`}>
         <div className={styles.brandArea}>
           <button type="button" className={`${styles.roundButton} ${styles.menuToggle}`} onClick={() => setSidebarOpen((value) => !value)} aria-label="Свернуть или развернуть папки" aria-expanded={sidebarOpen}><Menu /></button>
-          <Link href={homeHref} className={styles.brand} aria-label="Вернуться в ROLANPRO CRM">
+          {!embedded ? <Link href={homeHref} className={styles.brand} aria-label="Вернуться в ROLANPRO CRM">
             <ArrowLeft className={styles.compactBack} />
             <Image src="/brand/rolan-pro-logo-dark.svg" alt="" width={108} height={32} priority />
             <span>CRM</span>
-          </Link>
+          </Link> : null}
         </div>
         <div className={styles.searchBox}>
           <Search />
@@ -529,6 +532,6 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
         <textarea value={compose.body} onChange={(event) => setCompose({ ...compose, body: event.target.value })} placeholder="Напишите сообщение" />
         <footer><button type="button" onClick={() => void sendMessage()} disabled={sending}>{sending ? "Отправляем…" : "Отправить"}<ChevronDown /></button><span>Отправка через {status.email_address}</span></footer>
       </section> : null}
-    </main>
+    </MailRoot>
   );
 }
