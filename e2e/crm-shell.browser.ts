@@ -198,6 +198,8 @@ async function main() {
       const gmailStatus = '**/api/v1/integrations/gmail/status';
       const gmailMessages = '**/api/v1/integrations/gmail/messages';
       const gmailLabels = '**/api/v1/integrations/gmail/labels';
+      const gmailRead = '**/api/v1/integrations/gmail/messages/synthetic-email';
+      let readRequests = 0;
       const twilioMessages = '**/api/v1/integrations/twilio/messages';
       const mockRead = (data: unknown) => async (route: any) =>
         route.request().method() === 'GET' ? route.fulfill({json: {data}}) : route.abort();
@@ -206,9 +208,14 @@ async function main() {
         id: 'synthetic-email', thread_id: 'synthetic-thread', direction: 'inbound',
         sender_email: 'customer@example.test', sender_name: 'Synthetic mail contact', recipient_emails: ['office@example.test'],
         subject: 'Synthetic consultation', snippet: 'Synthetic mail body', body: 'Synthetic mail body',
-        is_unread: false, label_ids: ['INBOX'], sent_at: '2026-12-15T12:00:00Z', legacy_order_id: 'e2e-phone-order', attachments: [],
+        is_unread: true, label_ids: ['INBOX', 'UNREAD'], sent_at: '2026-12-15T12:00:00Z', legacy_order_id: 'e2e-phone-order', attachments: [],
       }]}));
       await page.route(gmailLabels, mockRead({labels: []}));
+      await page.route(gmailRead, async route => {
+        if (route.request().method() !== 'PATCH' || route.request().postDataJSON()?.action !== 'read') return route.abort();
+        readRequests++;
+        return route.fulfill({json: {data: {message_id: 'synthetic-email', label_ids: ['INBOX'], is_unread: false}}});
+      });
       await page.route(twilioMessages, mockRead({messages: [{
         id: 'synthetic-sms', at: '2026-12-15T13:00:00Z', orderId: null, clientId: null, channel: 'sms',
         direction: 'in', status: 'received', body: 'Synthetic SMS body', media: [],
@@ -229,7 +236,13 @@ async function main() {
           if (layout.scroll > layout.inner || layout.offenders.length) failures.push(`communications@${label}: ${JSON.stringify(layout)}`);
         }
         await shot(page, `communications-${label}`);
-        await hub.getByRole('link', {name: 'Открыть письмо'}).click();
+        assert.equal(readRequests, 0, 'Unified preview must not mark mail as read');
+        const [readResponse] = await Promise.all([
+          page.waitForResponse(response => response.url().endsWith('/messages/synthetic-email') && response.request().method() === 'PATCH', {timeout: 20_000}),
+          hub.getByRole('link', {name: 'Открыть письмо'}).click(),
+        ]);
+        assert.ok(readResponse.ok(), 'Opening full mail must mark it read successfully');
+        assert.equal(readRequests, 1, 'Opening full mail must mark it read exactly once');
         await page.getByText('Synthetic mail body', {exact: true}).waitFor({state: 'visible'});
         const embedded = await page.evaluate(() => {
           const pane = document.querySelector<HTMLElement>('.rp-crm-content [data-mail-embedded="true"][data-mail-state="connected"]');
@@ -252,7 +265,7 @@ async function main() {
         }
         await shot(page, `embedded-mail-${label}`);
       } finally {
-        for (const pattern of [gmailStatus, gmailMessages, gmailLabels, twilioMessages]) await page.unroute(pattern);
+        for (const pattern of [gmailStatus, gmailMessages, gmailLabels, gmailRead, twilioMessages]) await page.unroute(pattern);
       }
       if (phone) {
         // «Список» on a phone: one card per project, nothing wider than the screen.
