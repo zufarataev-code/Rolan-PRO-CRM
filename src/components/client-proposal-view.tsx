@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { HolidayLogoAccent } from "@/components/holiday-decor";
 import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
@@ -631,6 +631,20 @@ export function ClientProposalView({
   }
 
   const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved";
+
+  // Смарт-КП не показывает кнопку «Сохранить выбор»: плёнка и опции, которые
+  // клиент выбрал переключателем, сохраняются сами через секунду, чтобы
+  // менеджер видел выбор и до подписи, а обновление страницы его не теряло.
+  const [selectionDirty, setSelectionDirty] = useState(false);
+  useEffect(() => {
+    if (!selectionDirty || saving || isLocked) return;
+    const timer = window.setTimeout(() => {
+      setSelectionDirty(false);
+      void saveSelection();
+    }, 900);
+    return () => window.clearTimeout(timer);
+    // saveSelection читает текущий proposal из этого же рендера.
+  }, [selectionDirty, proposal.items, saving, isLocked]);
   const serviceIntro = serviceIntroFor(proposal.items, language);
   const filmsWithSpecs = uniqueFilmsWithSpecs(proposal.items);
   // КП по направлениям: своя обложка и свои шаги работы у каждого направления.
@@ -641,6 +655,7 @@ export function ClientProposalView({
   const isSmartStory = proposalDirections(proposal.items)[0] === "smart";
 
   function pickChoice(itemId: string) {
+    setSelectionDirty(true);
     setProposal((current: any) => {
       const picked = current.items.find((candidate: any) => candidate.proposal_item_id === itemId);
       const group = choiceGroup(picked);
@@ -656,6 +671,7 @@ export function ClientProposalView({
   }
 
   function toggleItem(itemId: string, selected: boolean) {
+    setSelectionDirty(true);
     setProposal((current: any) => ({
       ...current,
       items: current.items.map((candidate: any) =>
@@ -782,6 +798,7 @@ export function ClientProposalView({
         price: itemPriceLabel(item, language),
         selected: Boolean(item.client_selected),
         kind,
+        specs: itemSpecChips(item, language),
         choiceGroup: choiceGroup(item) || undefined,
         color: smart ? smartFilmColor(`${title} ${filmName} ${item.title ?? ""} ${item.title_en ?? ""}`) : null,
       };

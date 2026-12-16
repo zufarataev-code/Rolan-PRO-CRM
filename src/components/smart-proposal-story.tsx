@@ -21,6 +21,7 @@ import {
   SMART_PAINS,
   SMART_PAIN_TEXT,
   SMART_SERVICES_TEXT,
+  paginatePriceLines,
   storyText,
   type SmartFilmColorKey,
 } from "@/features/proposals/smart-story";
@@ -48,7 +49,21 @@ export type SmartStoryLine = {
   kind: "film" | "choice" | "included" | "option";
   choiceGroup?: string;
   color?: SmartFilmColorKey | null;
+  /** Характеристики плёнки из КП (снимок или каталог), как на обычной странице. */
+  specs?: string[];
 };
+
+/** Характеристики плёнки строкой чипов; пусто, если у строки их нет. */
+function SpecChips({ specs }: { specs?: string[] }) {
+  if (!specs?.length) return null;
+  return (
+    <span className="proposal-detail-chips sps-specs" data-item-specs>
+      {specs.map((spec) => (
+        <span key={spec} className="chip chip-spec">{spec}</span>
+      ))}
+    </span>
+  );
+}
 
 export type SmartStoryProps = {
   language: ProposalLanguage;
@@ -299,6 +314,7 @@ function SmartServices({
                       <b>{line.title}</b>
                       <span>{line.price}</span>
                       {line.detail ? <small>{line.detail}</small> : null}
+                      <SpecChips specs={line.specs} />
                     </span>
                   </button>
                 );
@@ -328,6 +344,7 @@ function SmartServices({
                   <div>
                     <h3>{line.title}</h3>
                     {line.detail ? <p>{line.detail}</p> : null}
+                    <SpecChips specs={line.specs} />
                   </div>
                   <div className="sps-price">{line.price}</div>
                 </div>
@@ -349,6 +366,7 @@ function SmartServices({
                   <div>
                     <h3>{line.title}</h3>
                     {line.detail ? <p>{line.detail}</p> : null}
+                    <SpecChips specs={line.specs} />
                   </div>
                   <div className="sps-price">
                     <span>{line.price}</span>
@@ -565,6 +583,7 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
   const textBenefits = SMART_HIDDEN_BENEFITS.filter((benefit) => !benefit.photo);
   let page = 0;
   const next = () => (page += 1);
+  const pricePages = paginatePriceLines(selected);
 
   return (
     <article className="proposal-print-document spd" aria-label={ru ? "Презентация КП для печати" : "Printable proposal presentation"}>
@@ -649,32 +668,45 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
         <DeckFooter code={code} page={next() + 1} />
       </section>
 
-      {/* 5. Стоимость */}
-      <section className="spd-page">
-        <div className="spd-head"><span>05</span><h2>{t(SMART_SERVICES_TEXT.title)}</h2></div>
-        <p className="spd-lead">{clientName}{address ? ` · ${address}` : ""}</p>
-        <table className="spd-table">
-          <tbody>
-            {selected.map((line, index) => (
-              <tr key={line.id}>
-                <td className="spd-n">{String(index + 1).padStart(2, "0")}</td>
-                <td><b>{line.title}</b>{line.detail ? <small>{line.detail}</small> : null}</td>
-                <td className="spd-p">{line.price}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="spd-total">
-          <div><span>{t(SMART_CLOSE_TEXT.title)}</span><strong>{total}</strong></div>
-          <div className="spd-steps">
-            {SMART_CLOSE_TEXT.steps.map((step) => (
-              <div key={step.title.en}><b>{t(step.title)}</b><span>{t(step.text)}</span></div>
-            ))}
-          </div>
-        </div>
-        <p className="spd-warranty">{t(SMART_CLOSE_TEXT.warranty)}</p>
-        <DeckFooter code={code} page={next() + 1} />
-      </section>
+      {/* 5. Стоимость: строки идут на столько страниц, сколько нужно,
+          итог — после последней строки (ничего не обрезается). */}
+      {pricePages.map((chunk, pageIndex) => {
+        const last = pageIndex === pricePages.length - 1;
+        const offset = pricePages.slice(0, pageIndex).reduce((sum, part) => sum + part.length, 0);
+        return (
+          <section key={`price-${pageIndex}`} className="spd-page">
+            <div className="spd-head"><span>05</span><h2>{t(SMART_SERVICES_TEXT.title)}</h2></div>
+            {pageIndex === 0 ? <p className="spd-lead">{clientName}{address ? ` · ${address}` : ""}</p> : null}
+            {chunk.length ? (
+              <table className="spd-table">
+                <tbody>
+                  {chunk.map((line, index) => (
+                    <tr key={line.id}>
+                      <td className="spd-n">{String(offset + index + 1).padStart(2, "0")}</td>
+                      <td><b>{line.title}</b>{line.detail ? <small>{line.detail}</small> : null}{line.specs?.length ? <small data-item-specs>{line.specs.join(" · ")}</small> : null}</td>
+                      <td className="spd-p">{line.price}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            {last ? (
+              <>
+                <div className="spd-total">
+                  <div><span>{t(SMART_CLOSE_TEXT.title)}</span><strong>{total}</strong></div>
+                  <div className="spd-steps">
+                    {SMART_CLOSE_TEXT.steps.map((step) => (
+                      <div key={step.title.en}><b>{t(step.title)}</b><span>{t(step.text)}</span></div>
+                    ))}
+                  </div>
+                </div>
+                <p className="spd-warranty">{t(SMART_CLOSE_TEXT.warranty)}</p>
+              </>
+            ) : null}
+            <DeckFooter code={code} page={next() + 1} />
+          </section>
+        );
+      })}
 
       {/* 6. Техническая часть: чертёж по замеру и схема подключения */}
       {plans.map((plan, index) => (

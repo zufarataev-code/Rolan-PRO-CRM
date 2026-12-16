@@ -14,6 +14,7 @@ import {
   SMART_PAINS,
   SMART_PAIN_TEXT,
   SMART_SERVICES_TEXT,
+  paginatePriceLines,
   storyText,
 } from "./smart-story";
 
@@ -101,4 +102,32 @@ test("smart story styles are loaded and hidden in print", () => {
   assert.match(css, /@media print/);
   assert.match(css, /\.sps \{ display: none !important; \}/);
   assert.match(css, /break-after: page/);
+});
+
+test("PDF price pages never clip lines or the total", () => {
+  const sizes = (count: number) => paginatePriceLines(Array.from({ length: count }, (_, index) => index)).map((page) => page.length);
+  assert.deepEqual(sizes(0), [0]);
+  assert.deepEqual(sizes(4), [4]);
+  assert.deepEqual(sizes(5), [5]);
+  assert.deepEqual(sizes(6), [6, 0]);
+  assert.deepEqual(sizes(8), [8, 0]);
+  assert.deepEqual(sizes(13), [8, 5]);
+  assert.deepEqual(sizes(19), [8, 8, 3]);
+  const all = paginatePriceLines(Array.from({ length: 500 }, (_, index) => index)).flat();
+  assert.equal(all.length, 500);
+  assert.equal(all[499], 499);
+});
+
+test("smart story keeps each film's specs on the page and in the PDF", () => {
+  const story = read("src/components/smart-proposal-story.tsx");
+  const view = read("src/components/client-proposal-view.tsx");
+  assert.match(view, /specs: itemSpecChips\(item, language\)/);
+  assert.match(story, /className="chip chip-spec"/);
+  assert.match(story, /data-item-specs/);
+});
+
+test("smart choices are saved without signing", () => {
+  const view = read("src/components/client-proposal-view.tsx");
+  assert.match(view, /setSelectionDirty\(true\)/);
+  assert.match(view, /void saveSelection\(\)/);
 });

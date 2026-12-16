@@ -233,6 +233,24 @@ export const SMART_CLOSE_TEXT = {
   ),
 };
 
+/** Строк стоимости на листе PDF; на последнем листе ещё место под итог. */
+export const PRICE_LINES_PER_PAGE = 8;
+export const PRICE_LINES_WITH_TOTAL = 5;
+
+/**
+ * Делит выбранные строки на листы так, чтобы ни одна строка и итог не
+ * обрезались: полные листы по 10 строк, а итог встаёт на лист, где не больше
+ * 6 строк (иначе — на отдельный лист после них).
+ */
+export function paginatePriceLines<T>(lines: T[]): T[][] {
+  const pages: T[][] = [];
+  for (let index = 0; index < lines.length; index += PRICE_LINES_PER_PAGE) {
+    pages.push(lines.slice(index, index + PRICE_LINES_PER_PAGE));
+  }
+  if (!pages.length || pages[pages.length - 1].length > PRICE_LINES_WITH_TOTAL) pages.push([]);
+  return pages;
+}
+
 export function storyText(text: Localized, language: ProposalLanguage) {
   return language === "ru" ? text.ru : text.en;
 }
