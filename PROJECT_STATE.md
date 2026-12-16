@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-16 — «Новые лиды» в меню и кнопка «Новый лид» (Cursor)
+
+- Ветка `cursor/crm-lead-nav-f1e5`. На живой CRM пункт был во второй группе меню и его не было в телефонной полосе (Главная / Проекты / Календарь / Меню). Кнопка «+» создавала проект, а плитка «Лиды» только открывала список. Создать лид с экрана было нечем.
+- «Новые лиды» стоит в группе «Главное» у владельца и менеджера и в телефонной полосе (подпись «Лиды»). «Новый лид» в верхней полосе и в «+» рабочей CRM пишет в существующий `POST /api/v1/leads`. Новых колонок нет.
+- Часы Лос-Анджелеса в верхней полосе заполняются после открытия страницы, чтобы минута между сервером и телефоном не ломала страницу.
+- Дальше, отдельным «да» владельца на лиды: #763, затем #771. Деньги (#761, #762, #764, #765) не выкладываются.
+
 ## 2026-12-15 — Verified Residential website calls
 
 - Codex on `codex/residential-phone-20261215` from `110ffd00`. CallRail's combined import can include repeats. Sales may also reach a missed caller on an ordinary phone. Evaluate the first inquiry once, using the original website tracking pool, exact Google account and Residential campaign, click evidence and the staff outcome. Check shared identities, overlapping forms, direct ad lines, invalid outcomes and consent before any bidding handoff.
