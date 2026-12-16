@@ -30,9 +30,8 @@ test("«Новый лид» saves through the existing lead API", () => {
   assert.match(button, /\/api\/v1\/leads/);
   assert.match(button, /\+ Новый лид/);
   assert.match(page, /<NewLeadButton onCreated=\{reload\} \/>/);
-  assert.match(legacy, /tile\('Новый лид', 'имя и телефон'/);
-  assert.match(legacy, /openManualLeadModal\(\)/);
+  assert.match(legacy, /tile\('Лиды', 'новый лид'/);
+  assert.match(legacy, /'leads', 'openManualLeadModal\(\)'\)/);
   assert.match(legacy, /async function saveManualLead/);
   assert.match(legacy, /method: 'POST'/);
-  assert.doesNotMatch(legacy, /tile\('Лиды'/);
 });
