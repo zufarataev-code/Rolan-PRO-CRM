@@ -46,6 +46,8 @@ test("search results turn on from the field itself, and a slow start is said, no
   assert.doesNotMatch(ui, /expandedRef/);
   assert.match(ui, /Загружаю поиск…/);
   assert.match(ui, /Поиск ещё не загрузился/);
+  // An answer that arrives while waiting also cancels the "not loaded" note, so found results stay on screen.
+  assert.match(ui, /window\.clearInterval\(timer\);\n\s*window\.clearTimeout\(stop\);/);
   assert.match(readFileSync("app/crm/release-ocean.css", "utf8"), /^\.rp-search-toggle \{ display: none; \}/m);
 });
 

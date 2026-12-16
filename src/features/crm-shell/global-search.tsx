@@ -80,7 +80,9 @@ export function GlobalSearch() {
     if (attempt()) return;
     setWaiting("waiting");
     const timer = window.setInterval(() => {
-      if (attempt()) window.clearInterval(timer);
+      if (!attempt()) return;
+      window.clearInterval(timer);
+      window.clearTimeout(stop);
     }, 400);
     const stop = window.setTimeout(() => {
       window.clearInterval(timer);
