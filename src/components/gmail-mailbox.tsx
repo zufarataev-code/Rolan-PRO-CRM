@@ -121,6 +121,7 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
   const [creatingLabel, setCreatingLabel] = useState(false);
   const [scoped, setScoped] = useState<{ key: string; messages: GmailMessage[] } | null>(null);
   const pendingIds = useRef(new Set<string>());
+  const pendingDeepLink = useRef<string | null>(null);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [folder, setFolder] = useState<MailFolder>("inbox");
@@ -166,7 +167,7 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const messageId = params.get("message");
-    if (messageId) setSelectedId(messageId);
+    if (messageId) pendingDeepLink.current = messageId;
     if (params.get("compose") !== "1") return;
     setCompose({
       to: params.get("to") || "",
@@ -227,7 +228,7 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
   const selected = viewMessages.find((message) => message.id === selectedId) || null;
   const allVisibleSelected = filtered.length > 0 && filtered.every((message) => selectedIds.has(message.id));
 
-  async function mutateMessage(id: string, mutation: GmailMutation) {
+  const mutateMessage = useCallback(async (id: string, mutation: GmailMutation) => {
     if (pendingIds.current.has(id)) return;
     pendingIds.current.add(id);
     setPending(new Set(pendingIds.current));
@@ -246,12 +247,22 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
       pendingIds.current.delete(id);
       setPending(new Set(pendingIds.current));
     }
-  }
+  }, []);
 
-  async function selectMessage(message: GmailMessage) {
+  const selectMessage = useCallback(async (message: GmailMessage) => {
     setSelectedId(message.id);
     if (message.is_unread) await mutateMessage(message.id, { action: "read" });
-  }
+  }, [mutateMessage]);
+
+  // The unified list is a read-only preview. Once the user opens a full
+  // mailbox message, use the same read path as clicking its row.
+  useEffect(() => {
+    if (loading || !pendingDeepLink.current) return;
+    const message = messages.find(item => item.id === pendingDeepLink.current);
+    if (!message) return;
+    pendingDeepLink.current = null;
+    void selectMessage(message);
+  }, [loading, messages, selectMessage]);
 
   function changeFolder(nextFolder: MailFolder) {
     setActiveLabel(null);
