@@ -208,3 +208,108 @@ test("an ordinary extra service (not quick) keeps its costs under line:<id>", ()
   const html = ctx.historyServiceCostsHtml(o, { type: "other", id: "q1", name: "Установка Блока Питания" }, false);
   assert.ok(html.includes("Расходы этой услуги") && html.includes("80"), "the saved cost shows and can be edited");
 });
+
+// Owner, 2026-12-16 (approved screen): «имя, фамилия, электронная почта, номер телефона, адрес объекта —
+// умный поиск, клиент B2B, B2C… откуда пришёл… у каждой услуги свой исполнитель и своя дата, либо на весь
+// проект одних исполнителей… плёнка подтягивается со склада… те данные, которые менеджер не может внести,
+// мне как владельцу приходят уведомления, и эти заказы встают в отдельную категорию — внести расходы».
+test("the client block takes first and last name, email, phone, B2C/B2B, property type and source", () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o);
+  const client: any = { id: "c1", name: "Новый клиент", accountType: "b2c", type: "residential", source: "direct" };
+  ctx.getClient = () => client;
+  ctx.clientDisplayName = (c: any) => c.accountType === "b2b" ? (c.companyName || [c.firstName, c.lastName].filter(Boolean).join(" ")) : [c.firstName, c.lastName].filter(Boolean).join(" ");
+  ctx.normalizeAccountType = (v: string) => v === "b2b" ? "b2b" : "b2c";
+  ctx.historyRefresh = () => {};
+  const card = ctx.renderHistoryEntryCard(o);
+  for (const part of ["'firstName'", "'lastName'", "'email'", "'phone'", "'accountType'", "historySetSiteType", "'source'", "B2C · частный", "B2B · компания", "Тип недвижимости", "Откуда пришёл", "facebook"]) assert.ok(card.includes(part), part);
+  ctx.historySetClient("o900", "firstName", "Nathan");
+  ctx.historySetClient("o900", "lastName", "Wannich");
+  ctx.historySetClient("o900", "email", "n@example.com");
+  ctx.historySetClient("o900", "source", "facebook");
+  assert.equal(client.name, "Nathan Wannich", "the list and reports keep showing the full name");
+  assert.equal(client.email, "n@example.com");
+  assert.equal(client.source, "facebook");
+  assert.equal(o.source, "facebook");
+  ctx.historySetClient("o900", "accountType", "b2b");
+  ctx.historySetClient("o900", "companyName", "Lawn Kings");
+  assert.equal(client.accountType, "b2b");
+  assert.equal(client.type, "commercial");
+  assert.equal(client.name, "Lawn Kings");
+  ctx.historySetSiteType("o900", "commercial");
+  assert.equal(o.siteType, "COMMERCIAL");
+  ctx.historySetSiteType("o900", "garage");
+  assert.equal(o.siteType, "COMMERCIAL", "only the two known property types");
+});
+
+test("the address uses the CRM's smart search and saves a picked suggestion once, with its parts", async () => {
+  const o = draftWithPowerSupply();
+  const { ctx, saved } = draftSandbox(o);
+  ctx.addressSuggestSearch = () => {};
+  ctx.historyRefresh = () => {};
+  ctx.historyComputeDistance = () => saved.push("distance");
+  const values: Record<string, string> = { "hist-addr-full-o900": "9321 Cherokee Ln, Beverly Hills, CA 90210", "hist-addr-street-o900": "9321 Cherokee Ln", "hist-addr-city-o900": "Beverly Hills", "hist-addr-state-o900": "CA", "hist-addr-zip-o900": "90210" };
+  ctx.document = { getElementById: (id: string) => (id in values ? { value: values[id] } : null), querySelector: () => null };
+  ctx.setTimeout = (f: () => void) => { f(); return 1; };
+  ctx.clearTimeout = () => {};
+  const card = ctx.renderHistoryEntryCard(o);
+  assert.ok(card.includes(`oninput="addressSuggestSearch(this)"`) && card.includes("addressQuickPick('hist-addr-o900')"), "the same search as the client card");
+  assert.ok(card.includes(`data-full="hist-addr-full-o900"`) && card.includes(`onchange="historyAddressPartsChanged('o900')"`));
+  ctx.historyAddressTyped("o900", { dataset: { suggestToken: "picked_1" }, value: "9321 Cherokee" });
+  assert.equal(o.address, undefined, "a picked suggestion is not saved as the typed text");
+  ctx.historyAddressPartsChanged("o900");
+  assert.equal(o.address, "9321 Cherokee Ln, Beverly Hills, CA 90210");
+  assert.equal(o.addressCity, "Beverly Hills");
+  assert.equal(o.addressZip, "90210");
+  assert.ok(saved.includes("distance"), "the distance from the office is counted again");
+});
+
+test("one tick puts an installer on every service; each service keeps its own chips", () => {
+  const o = draftWithPowerSupply();
+  o.extraServices.push({ id: "q2", quickProjectLine: true, label: "Плёнка", serviceType: "solar_film", offeringId: "mag", qty: 100, price: 900, installerIds: [], startDate: "2026-12-15", endDate: "2026-12-15" });
+  const { ctx } = draftSandbox(o);
+  ctx.historyRefresh = () => {};
+  const card = ctx.renderHistoryEntryCard(o);
+  assert.ok(card.includes("Монтажники на весь проект") && card.includes("historyToggleProjectInstaller('o900','i2',this.checked)"));
+  assert.ok(card.includes("Монтажники этой услуги"), "per-service crew stays");
+  ctx.historyToggleProjectInstaller("o900", "i2", true);
+  for (const id of ["q1", "q2"]) assert.ok(o.extraServices.find((l: any) => l.id === id).installerIds.includes("i2"), id);
+  assert.ok(o.serviceSchedules.every((p: any) => p.installerIds.includes("i2")));
+  assert.ok(o.installerIds.includes("i2"));
+  ctx.historyToggleProjectInstaller("o900", "i2", false);
+  assert.ok(o.extraServices.every((l: any) => !l.installerIds.includes("i2")));
+  ctx.historyToggleProjectInstaller("o900", "m1", true);
+  assert.ok(o.extraServices.every((l: any) => !l.installerIds.includes("m1")), "only installers");
+});
+
+test("a film service shows what the warehouse holds and what happens when it is short", () => {
+  const { ctx } = sandbox(order());
+  ctx.warehouseCatalogStockStats = () => ({ availableSqft: 200 });
+  const short = ctx.historyStockLineHtml({ catalogId: "sp70" }, { sqft: 562 });
+  assert.match(short, /На складе 200 sq ft, нужно 562: не хватает 362 sq ft/);
+  assert.match(short, /заявка на закупку — владелец делает приход задним числом/);
+  ctx.warehouseCatalogStockStats = () => ({ availableSqft: 900 });
+  assert.match(ctx.historyStockLineHtml({ catalogId: "sp70" }, { sqft: 562 }), /На складе: <b>900 sq ft<\/b>/);
+  assert.equal(ctx.historyStockLineHtml({ catalogId: "" }, { sqft: 562 }), "", "no film, no stock line");
+  assert.ok(ctx.renderHistoryEntryCard(order()).includes("На складе: <b>900 sq ft</b>"), "the line sits under the film's use");
+});
+
+test("a manager's handover notifies each owner and lands in the owner's list «Внести расходы»", async () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o, "manager");
+  ctx.db.notifications = [];
+  await ctx.historyAddProject("o900");
+  assert.equal(ctx.db.notifications.length, 1, "one notice per owner");
+  const notice = ctx.db.notifications[0];
+  assert.equal(notice.userId, "u_o1");
+  assert.equal(notice.link, "#/order/o900", "opens the entry card of that project");
+  assert.match(notice.title, /Внести расходы: R-261216-465/);
+  assert.match(notice.body, /Миша заполнил выполненный проект/);
+  assert.equal(notice.readAt, null);
+  const page = stages.slice(stages.indexOf("function renderQuickEntry() {"), stages.indexOf("// ---------- РАСХОДЫ У КАЖДОЙ УСЛУГИ"));
+  assert.match(page, /\$\{isOwner \? 'Внести расходы' : 'Переданы владельцу'\} · \$\{submitted\.length\}/);
+  assert.match(page, /const drafts = allDrafts\.filter\(o => !o\.historySubmittedAt\)/, "handed-over drafts leave the ordinary draft list");
+  const { ctx: owner } = draftSandbox(o);
+  const card = owner.renderHistoryEntryCard(o);
+  assert.match(card, /Внести расходы: Миша передал проект/);
+});

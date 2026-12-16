@@ -8190,7 +8190,15 @@
   .hist-todo { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: #fff7ed; color: #9a3412; }
   .hist-todo.ok { background: #ecfdf5; color: #065f46; }
   .hist-list-tag.wait { background: #e0f2fe; color: #075985; font-weight: 700; }
+  .hist-list-tag.costs { background: #fff7ed; color: #9a3412; font-weight: 700; }
+  .hist-list.hist-costs-list { border-color: #fdba74; }
+  .hist-client { display: grid; gap: 10px; }
+  .hist-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .hist-project-crew { padding: 10px 12px; margin-bottom: 10px; border: 1px dashed #10b981; border-radius: 8px; background: #f0fdf4; }
+  .hist-project-crew small { display: block; margin-top: 6px; }
+  .hist-sec .addr-autocomplete-wrap { margin-top: 4px; }
   @media (max-width: 560px) {
+    .hist-g3 { grid-template-columns: minmax(0, 1fr); }
     .hist-exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .hist-total { width: 100%; }
   }

@@ -5776,6 +5776,37 @@ function historyToggleServiceInstaller(oid, groupId, lineId, userId, enabled) {
   projectEstimateMarkChanged(o, `${enabled ? 'Добавлен' : 'Убран'} монтажник: ${getUser(userId)?.name || ''}`);
   save(); historyRefresh(oid);
 }
+/** Owner, 2026-12-16: «либо логика, что мы на весь проект назначаем одних исполнителей» — one tick puts
+ *  the installer on every service of the project; each service still keeps its own chips. */
+function historyToggleProjectInstaller(oid, userId, enabled) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o) || getUser(userId)?.role !== 'installer') return;
+  const apply = list => { const set = new Set(list || []); if (enabled) set.add(userId); else set.delete(userId); return [...set]; };
+  const lines = projectHistoricalEntryLines(o);
+  historyRows(o).filter(row => row.groupId || row.type === 'quick').forEach(row => {
+    const plan = historySchedule(o, row.groupId);
+    if (plan) plan.installerIds = apply(plan.installerIds);
+    const line = row.type === 'quick' ? lines.find(item => item.id === row.id) : null;
+    if (line) line.installerIds = apply(line.installerIds);
+  });
+  o.installerIds = [...new Set((o.serviceSchedules || []).flatMap(item => item.installerIds || []))];
+  projectEstimateMarkChanged(o, `${enabled ? 'На весь проект добавлен' : 'Со всего проекта убран'} монтажник: ${getUser(userId)?.name || ''}`);
+  save(); historyRefresh(oid);
+}
+/** Sq ft of a film on the warehouse now (all its rolls). */
+function historyStockSqft(catalogId) {
+  if (!catalogId || typeof warehouseCatalogStockStats !== 'function') return 0;
+  return Math.max(0, Number(warehouseCatalogStockStats(catalogId)?.availableSqft) || 0);
+}
+/** Under a film service: what the warehouse holds; when it is short, the purchase draft and the back-dated
+ *  receipt take over on «Добавить проект» (historyIssueFilm → historyIssueFilmShortage). */
+function historyStockLineHtml(row, use) {
+  if (!row?.catalogId || !use || !(Number(use.sqft) > 0)) return '';
+  const stock = historyStockSqft(row.catalogId);
+  const need = Number(use.sqft) || 0;
+  if (stock + 0.5 >= need) return `<div class="hist-use hist-ok" data-hist-stock="ok">На складе: <b>${stock.toFixed(0)} sq ft</b> — плёнка спишется со склада при «Добавить проект».</div>`;
+  return `<div class="hist-use hist-warn" data-hist-stock="short">На складе ${stock.toFixed(0)} sq ft, нужно ${need.toFixed(0)}: не хватает ${(need - stock).toFixed(0)} sq ft. При «Добавить проект» создастся заявка на закупку — владелец делает приход задним числом, и плёнка спишется.</div>`;
+}
 function historyFilmUse(o, rows) {
   // Sizes: what the cut plan takes, shared between services of the same film by area.
   // No sizes: the typed sq ft plus the margin (quickFilmAllowanceFactor).
@@ -5798,6 +5829,55 @@ function historySetAddress(oid, value) {
   o.distanceSource = '';
   save(); historyRefresh(oid);
   historyComputeDistance(oid);
+}
+/** Owner, 2026-12-16: «адрес умный поиск». The card's address uses the CRM's address search (Google Places
+ *  or the free OpenStreetMap lookup). A picked suggestion fills the hidden parts below; they arrive as several
+ *  change events in one go, so they are saved once, on the next tick. */
+function historyAddressTyped(oid, input) {
+  if (String(input?.dataset?.suggestToken || '').startsWith('picked_')) return;
+  historySetAddress(oid, input?.value);
+}
+/** A picked suggestion with no street or ZIP fires no change: save it when the field is left. */
+function historyAddressBlur(oid, input) {
+  if (!String(input?.dataset?.suggestToken || '').startsWith('picked_')) return;
+  const full = String(document.getElementById(`hist-addr-full-${oid}`)?.value || input.value || '').trim();
+  if (full && full !== String(getOrder(oid)?.address || '').trim()) historyAddressPartsChanged(oid);
+}
+function historyAddressPartsChanged(oid) {
+  state._historyAddressTimers = state._historyAddressTimers || {};
+  clearTimeout(state._historyAddressTimers[oid]);
+  state._historyAddressTimers[oid] = setTimeout(() => {
+    const o = getOrder(oid);
+    if (!historyCardEditable(o)) return;
+    const value = key => String(document.getElementById(`hist-addr-${key}-${oid}`)?.value || '').trim();
+    const full = value('full') || String(document.getElementById(`hist-addr-${oid}`)?.value || '').trim();
+    if (!full) return;
+    o.address = full; o.addressId = null;
+    o.addressStreet = value('street'); o.addressUnit = value('unit'); o.addressCity = value('city'); o.addressState = value('state'); o.addressZip = value('zip');
+    o.distanceSource = '';
+    save(); historyRefresh(oid);
+    historyComputeDistance(oid);
+  }, 0);
+}
+function historyAddressFieldHtml(o, address, editable) {
+  if (!editable || typeof addressSuggestSearch !== 'function') return `<label class="hist-f">Адрес объекта<input ${editable ? '' : 'disabled'} value="${academyEsc(address)}" placeholder="Улица, город, штат, ZIP" onchange="historySetAddress('${o.id}',this.value)"></label>`;
+  const id = `hist-addr-${o.id}`;
+  const part = key => `<input type="hidden" id="hist-addr-${key}-${o.id}" onchange="historyAddressPartsChanged('${o.id}')">`;
+  return `<div class="hist-f">Адрес объекта
+    <div class="addr-autocomplete-wrap" data-hist-address>
+      <div class="addr-autocomplete-row">
+        <input id="${id}" class="addr-search-input" autocomplete="off" value="${academyEsc(address)}" placeholder="Начните вводить адрес и выберите из подсказок"
+          data-street="hist-addr-street-${o.id}" data-unit="hist-addr-unit-${o.id}" data-city="hist-addr-city-${o.id}" data-state="hist-addr-state-${o.id}" data-zip="hist-addr-zip-${o.id}" data-full="hist-addr-full-${o.id}"
+          oninput="addressSuggestSearch(this)"
+          onkeydown="if(event.key==='Enter'){event.preventDefault(); addressQuickPick('${id}')}"
+          onblur="addressSuggestHideLater('${id}');historyAddressBlur('${o.id}',this)"
+          onchange="historyAddressTyped('${o.id}',this)">
+        <button type="button" class="addr-search-button" onclick="addressQuickPick('${id}')">Найти</button>
+      </div>
+      <div id="${id}-suggest" class="addr-suggest-box hidden"></div>
+      ${['street', 'unit', 'city', 'state', 'zip'].map(part).join('')}<input type="hidden" id="hist-addr-full-${o.id}">
+    </div>
+  </div>`;
 }
 /** Owner, 2026-11-30: «при вводе адреса чтобы он сам определял расстояние от нашего офиса Westlake».
  *  Both addresses are geocoded (the CRM's free OpenStreetMap lookup); road distance ≈ straight line × 1.25. */
@@ -5958,8 +6038,31 @@ function historySetClient(oid, field, value) {
   const text = String(value || '').trim();
   if (field === 'name') client.name = text || 'Новый клиент';
   else if (field === 'phone') { client.phone = text; client.whatsappPhone = text; }
+  else if (field === 'firstName' || field === 'lastName' || field === 'companyName') {
+    client[field] = text;
+    // The list and every report show client.name: keep it the person's (B2C) or the company's (B2B) name.
+    client.name = (typeof clientDisplayName === 'function' ? clientDisplayName(client) : [client.firstName, client.lastName].filter(Boolean).join(' ')) || 'Новый клиент';
+  } else if (field === 'email') client.email = text;
+  else if (field === 'accountType') {
+    client.accountType = typeof normalizeAccountType === 'function' ? normalizeAccountType(text) : (text === 'b2b' ? 'b2b' : 'b2c');
+    client.type = client.accountType === 'b2b' ? 'commercial' : 'residential';
+    client.name = (typeof clientDisplayName === 'function' ? clientDisplayName(client) : client.name) || 'Новый клиент';
+  } else if (field === 'source') { client.source = text || 'direct'; o.source = client.source; }
   else return;
   save();
+  if (['accountType'].includes(field)) historyRefresh(oid);
+}
+/** Тип недвижимости проекта: жилой или коммерческий (order.siteType, как в обычной карточке). */
+function historySetSiteType(oid, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o)) return;
+  const site = String(value || '').trim().toUpperCase();
+  if (!['RESIDENTIAL', 'COMMERCIAL'].includes(site)) return;
+  o.siteType = site;
+  save();
+}
+function historySourceOptions() {
+  return ['direct', 'ad', 'google', 'facebook', 'instagram', 'yelp', 'referral', 'repeat', 'other'];
 }
 function historyCreateProject() {
   if (!quickEntryCanUse()) return;
@@ -6069,8 +6172,12 @@ function renderQuickEntry() {
   const open = s.openId ? getOrder(s.openId) : null;
   if (s.openId && !open) s.openId = '';
   // Drafts a manager handed over come first: they only wait for the owner's «Добавить проект».
-  const drafts = quickEntryDraftOrders().sort((a, b) => (b.historySubmittedAt ? 1 : 0) - (a.historySubmittedAt ? 1 : 0));
-  const waiting = drafts.filter(o => o.historySubmittedAt).length;
+  // Owner, 2026-12-16: a draft the manager handed over sits in its own list «Внести расходы» —
+  // the owner adds what the manager could not know (costs, payment) and presses «Добавить проект».
+  const allDrafts = quickEntryDraftOrders();
+  const submitted = allDrafts.filter(o => o.historySubmittedAt).sort((a, b) => String(b.historySubmittedAt).localeCompare(String(a.historySubmittedAt)));
+  const drafts = allDrafts.filter(o => !o.historySubmittedAt);
+  const isOwner = currentUser()?.role === 'owner';
   const orders = quickEntryOrders(s.month).filter(o => orderUserCanSeeMoney(o, currentUser()));
   const row = (o, draft) => {
     const c = getClient(o.clientId);
@@ -6084,7 +6191,7 @@ function renderQuickEntry() {
       <span class="hist-list-when">${academyEsc(when)}</span>
       <span class="hist-list-who"><b>${academyEsc(c?.name || 'Без клиента')}</b><small>${academyEsc(o.number || '')}${label ? ' · ' + academyEsc(label) : ''}</small></span>
       <span class="hist-list-sum"><b>${fmtMoney(orderRevenue(o))}</b>${debt > 0.5 ? `<small class="hist-warn">долг ${fmtMoney(debt)}</small>` : ''}</span>
-      <span class="hist-list-tag ${draft ? (o.historySubmittedAt ? 'wait' : 'draft') : ''}">${draft ? (o.historySubmittedAt ? 'ждёт владельца' : 'черновик') : (o._importSource === 'wiz' ? 'TintWiz' : 'выполнен')}</span>
+      <span class="hist-list-tag ${draft ? (o.historySubmittedAt ? (isOwner ? 'costs' : 'wait') : 'draft') : ''}">${draft ? (o.historySubmittedAt ? (isOwner ? 'внести расходы' : 'у владельца') : 'черновик') : (o._importSource === 'wiz' ? 'TintWiz' : 'выполнен')}</span>
       ${currentUser()?.role === 'owner' ? `<button type="button" class="hist-link hist-danger" title="${empty ? 'Удалить пустой черновик' : 'Удалить проект в архив'}" aria-label="Удалить проект ${academyEsc(o.number || '')}" onclick="event.stopPropagation();historyDeleteProject('${o.id}')">${empty ? '✕' : '🗑'}</button>` : '<span></span>'}
     </div>`;
   };
@@ -6095,7 +6202,8 @@ function renderQuickEntry() {
     </div>
     ${s.notice && !open ? `<div class="qe-notice" data-hist-notice>✓ ${academyEsc(s.notice)}</div>` : ''}
     ${open ? `<div class="order-workspace-modal-body hist-page hist-inline" data-workspace="quick-project">${renderHistoryEntryCard(open)}</div>` : ''}
-    ${drafts.length ? `<section class="card hist-list"><div class="hist-list-head"><b>Черновики · ${drafts.length}${waiting ? ` · ${waiting} ждут владельца` : ''}</b><span class="qe-muted">в зарплату и отчёты не входят, пока не нажато «Добавить проект»</span></div>${drafts.map(o => row(o, true)).join('')}</section>` : ''}
+    ${submitted.length ? `<section class="card hist-list hist-costs-list" data-hist-costs-list><div class="hist-list-head"><b>${isOwner ? 'Внести расходы' : 'Переданы владельцу'} · ${submitted.length}</b><span class="qe-muted">${isOwner ? 'менеджер заполнил проект — впишите расходы и нажмите «Добавить проект»' : 'владелец впишет расходы и добавит проект в учёт'}</span></div>${submitted.map(o => row(o, true)).join('')}</section>` : ''}
+    ${drafts.length ? `<section class="card hist-list"><div class="hist-list-head"><b>Черновики · ${drafts.length}</b><span class="qe-muted">в зарплату и отчёты не входят, пока не нажато «Добавить проект»</span></div>${drafts.map(o => row(o, true)).join('')}</section>` : ''}
     <section class="card hist-list">
       <div class="hist-list-head"><b>${quickEntryMonthLabel(s.month)} · ${orders.length} ${projectPlural(orders.length, 'проект', 'проекта', 'проектов')}</b>
         <label class="qe-month">Месяц<select onchange="quickEntryState().month=this.value;render()">${months.map(m => `<option value="${m}" ${m === s.month ? 'selected' : ''}>${academyEsc(quickEntryMonthLabel(m))}</option>`).join('')}</select></label></div>
@@ -6244,6 +6352,21 @@ function historyServiceCostsHtml(o, row, use) {
 // это ведь раздел ввода». The owner's press closes the draft (closeQuickProjectAsCompletedWith): payroll,
 // warehouse, costs and reports. The server lets only the owner close a project with money, so a
 // manager's press hands the filled card to the owner, who confirms it with the same button.
+/** Owner, 2026-12-16: «те данные, которые менеджер не может внести… мне как владельцу приходят уведомления,
+ *  и эти заказы встают в отдельную категорию — внести расходы». One notice per owner and handover. */
+function historyNotifyOwners(o) {
+  if (!o || !Array.isArray(db.notifications)) return 0;
+  const client = getClient(o.clientId);
+  const who = getUser(o.historySubmittedBy)?.name || 'Менеджер';
+  const owners = (db.users || []).filter(user => user.role === 'owner' && user.active !== false && user.id !== state.currentUserId);
+  owners.forEach(user => db.notifications.push({
+    id: uid(), userId: user.id, kind: 'history_costs', orderId: o.id,
+    title: `Внести расходы: ${o.number || ''}`.trim(),
+    body: `${who} заполнил выполненный проект${client?.name ? ' · ' + client.name : ''}. Впишите расходы и нажмите «Добавить проект».`,
+    link: `#/order/${o.id}`, readAt: null, createdAt: new Date().toISOString(),
+  }));
+  return owners.length;
+}
 async function historyAddProject(oid) {
   const o = getOrder(oid);
   if (!historyIsDraft(o) || !historyCardEditable(o)) return;
@@ -6261,6 +6384,7 @@ async function historyAddProject(oid) {
     o.historySubmittedBy = state.currentUserId || null;
     o.timeline = o.timeline || [];
     o.timeline.push({ at: o.historySubmittedAt, key: 'history_submitted', by: state.currentUserId || null, note: 'Выполненный проект заполнен и передан владельцу на подтверждение' });
+    historyNotifyOwners(o);
     save();
     s.notice = `${o.number} передан владельцу. После его подтверждения проект попадёт в зарплату, склад и отчёты.`;
   }
@@ -6268,6 +6392,34 @@ async function historyAddProject(oid) {
   if (state.modal) closeModal();
   if (state.view !== 'quickEntry') alert(s.notice);
   render();
+}
+/** Owner, 2026-12-16: «имя, фамилия, электронная почта, номер телефона… клиент B2B, B2C… откуда пришёл»
+ *  and the property type. The same client fields as the client card, written straight to the client. */
+function historyClientFieldsHtml(o, client) {
+  const b2b = (typeof clientAccountType === 'function' ? clientAccountType(client) : client?.accountType) === 'b2b';
+  const named = client?.name === 'Новый клиент' ? { firstName: '', lastName: '' } : (typeof splitClientName === 'function' ? splitClientName(client?.name) : { firstName: client?.name || '', lastName: '' });
+  const first = client?.firstName !== undefined && client?.firstName !== '' ? client.firstName : (client?.lastName ? '' : named.firstName);
+  const last = client?.lastName !== undefined && client?.lastName !== '' ? client.lastName : (client?.firstName ? '' : named.lastName);
+  const site = (typeof orderSiteType === 'function' ? orderSiteType(o) : o.siteType) || (b2b ? 'COMMERCIAL' : 'RESIDENTIAL');
+  const source = String(client?.source || o.source || 'direct');
+  const sourceLabel = value => typeof sourceDisplayLabel === 'function' ? sourceDisplayLabel(value) : value;
+  const sources = historySourceOptions().includes(source) ? historySourceOptions() : [...historySourceOptions(), source];
+  return `<div class="hist-client" data-hist-client>
+      <div class="hist-g2">
+        <label class="hist-f">Имя<input value="${academyEsc(first)}" placeholder="Имя" onchange="historySetClient('${o.id}','firstName',this.value)"></label>
+        <label class="hist-f">Фамилия<input value="${academyEsc(last)}" placeholder="Фамилия" onchange="historySetClient('${o.id}','lastName',this.value)"></label>
+      </div>
+      <div class="hist-g2">
+        <label class="hist-f">Email<input type="email" value="${academyEsc(client?.email || '')}" placeholder="name@mail.com" onchange="historySetClient('${o.id}','email',this.value)"></label>
+        <label class="hist-f">Телефон<input type="tel" value="${academyEsc(client?.phone || '')}" placeholder="+1 …" onchange="historySetClient('${o.id}','phone',this.value)"></label>
+      </div>
+      <div class="hist-g3">
+        <label class="hist-f">Клиент<select onchange="historySetClient('${o.id}','accountType',this.value)"><option value="b2c" ${b2b ? '' : 'selected'}>B2C · частный</option><option value="b2b" ${b2b ? 'selected' : ''}>B2B · компания</option></select></label>
+        <label class="hist-f">Тип недвижимости<select onchange="historySetSiteType('${o.id}',this.value)"><option value="RESIDENTIAL" ${site === 'RESIDENTIAL' ? 'selected' : ''}>🏠 Жилой</option><option value="COMMERCIAL" ${site === 'COMMERCIAL' ? 'selected' : ''}>🏢 Коммерческий</option></select></label>
+        <label class="hist-f">Откуда пришёл<select onchange="historySetClient('${o.id}','source',this.value)">${sources.map(value => `<option value="${academyEsc(value)}" ${value === source ? 'selected' : ''}>${academyEsc(sourceLabel(value))}</option>`).join('')}</select></label>
+      </div>
+      ${b2b ? `<label class="hist-f">Компания<input value="${academyEsc(client?.companyName || '')}" placeholder="Название компании" onchange="historySetClient('${o.id}','companyName',this.value)"></label>` : ''}
+    </div>`;
 }
 function renderHistoryEntryCard(o) {
   const client = getClient(o.clientId);
@@ -6295,7 +6447,12 @@ function renderHistoryEntryCard(o) {
       return `<label class="hist-chip ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceInstaller('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
     }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div></div>`;
   const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" value="${row.date || ''}" onchange="historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
-  const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>` : '';
+  const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
+  // «Монтажники на весь проект»: an installer ticked here is on every service; per-service chips stay below.
+  const projectCrew = rows.length > 1 && editable && installers.length ? `<div class="hist-f hist-project-crew" data-hist-project-crew>Монтажники на весь проект<div class="hist-chips">${installers.map(user => {
+      const on = rows.filter(row => row.groupId || row.type === 'quick').every(row => (row.installerIds || []).includes(user.id));
+      return `<label class="hist-chip ${on ? 'on' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleProjectInstaller('${o.id}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
+    }).join('')}</div><small class="hist-muted">Отметка здесь ставит монтажника на все услуги. Если у услуги свои исполнители — отметьте их у самой услуги.</small></div>` : '';
   const serviceBlock = (row, index) => {
     if (row.type === 'windows') return `<div class="hist-svc" data-hist-row="${academyEsc(row.key)}">
       <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill ok">по размерам · ${row.count} ${row.count === 1 ? 'окно' : 'окон'}</span></div>
@@ -6364,17 +6521,14 @@ function renderHistoryEntryCard(o) {
   return `<div class="hist-card" data-history-card="${o.id}">
     <div class="hist-kicker">${academyEsc(o.number || '')} · ${closed ? 'выполнен' : 'ввод задним числом'} · без этапов · клиенту ничего не уходит</div>
     <div class="hist-head">
-      ${o.quickEntry && editable ? `<div class="hist-g2 hist-client">
-        <label class="hist-f">Клиент<input value="${academyEsc(client?.name === 'Новый клиент' ? '' : (client?.name || ''))}" placeholder="Имя клиента или компании" onchange="historySetClient('${o.id}','name',this.value)"></label>
-        <label class="hist-f">Телефон<input value="${academyEsc(client?.phone || '')}" placeholder="+1 …" onchange="historySetClient('${o.id}','phone',this.value)"></label>
-      </div>` : `<div><h3>${academyEsc(client?.name || 'Без клиента')}</h3></div>`}
+      ${o.quickEntry && editable ? historyClientFieldsHtml(o, client) : `<div><h3>${academyEsc(client?.name || 'Без клиента')}</h3></div>`}
       <label class="hist-f hist-total">Итог проекта, $<input ${editable && owner ? '' : 'disabled'} title="${owner ? '' : 'Итог складывается из цен услуг; вручную его меняет владелец'}" type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
     </div>
     ${typeof projectWizDirectionNoticeHtml === 'function' ? projectWizDirectionNoticeHtml(o) : ''}
 
     <section class="hist-sec">
       <h4><span class="hist-num">1</span>Объект и сроки</h4>
-      <label class="hist-f">Адрес объекта<input ${dis} value="${academyEsc(address)}" placeholder="Улица, город, штат, ZIP" onchange="historySetAddress('${o.id}',this.value)"></label>
+      ${historyAddressFieldHtml(o, address, editable)}
       <div class="hist-distance">${distanceLine}</div>
       <div class="hist-g2">
         <label class="hist-f">Начало проекта<input ${dis} type="date" value="${startDate}" onchange="historySetProjectDate('${o.id}','start',this.value)"></label>
@@ -6384,6 +6538,7 @@ function renderHistoryEntryCard(o) {
 
     <section class="hist-sec">
       <h4><span class="hist-num">2</span>Услуги</h4>
+      ${projectCrew}
       ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
       ${editable ? `<button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button>` : ''}
     </section>
@@ -6426,7 +6581,7 @@ function renderHistoryEntryCard(o) {
 
     ${draft && editable ? `<div class="hist-todo ${issues.length ? '' : 'ok'}" data-hist-todo>${issues.length
       ? `Чтобы добавить проект, осталось: ${academyEsc(issues.join(', '))}.`
-      : (owner ? 'Всё заполнено. «Добавить проект» — и он попадёт в зарплату, склад, расходы и отчёты.'
+      : (owner ? (o.historySubmittedAt ? `Внести расходы: ${academyEsc(getUser(o.historySubmittedBy)?.name || 'менеджер')} передал проект ${fmtDate(o.historySubmittedAt)}. Впишите расходы у услуг и в «Расходы проекта», проверьте оплату — и «Добавить проект».` : 'Всё заполнено. «Добавить проект» — и он попадёт в зарплату, склад, расходы и отчёты.')
         : (o.historySubmittedAt ? `Передан владельцу ${fmtDate(o.historySubmittedAt)} · ждёт подтверждения. Если что-то поменяли — нажмите «Добавить проект» ещё раз.` : 'Всё заполнено. «Добавить проект» передаст его владельцу на подтверждение.'))}</div>` : ''}
     <div class="hist-foot">
       <span><button type="button" class="hist-link" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>${owner ? ` · <button type="button" class="hist-link hist-danger" onclick="historyDeleteProject('${o.id}')">🗑 Удалить проект</button>` : ''}</span>

@@ -21,7 +21,10 @@ test("a new project is a draft with an editable client, closed by the owner from
   assert.match(create, /quickEntryNewOrder\(/);
   assert.match(create, /s\.openId = o\.id/);
   const card = fn(stages, "renderHistoryEntryCard");
-  assert.match(card, /historySetClient\('\$\{o\.id\}','name'/);
+  assert.match(card, /historyClientFieldsHtml\(o, client\)/);
+  const fields = fn(stages, "historyClientFieldsHtml");
+  assert.match(fields, /historySetClient\('\$\{o\.id\}','firstName'/);
+  assert.match(fields, /historySetClient\('\$\{o\.id\}','phone'/);
   assert.match(card, /data-hist-add onclick="historyAddProject\('\$\{o\.id\}'\)">✓ Добавить проект/);
   assert.doesNotMatch(card, /openQuickProjectEntry\('\$\{o\.id\}', true\)/);
   const close = fn(stages, "historyCloseDraft");
