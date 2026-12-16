@@ -5704,6 +5704,36 @@ function historyRefresh(oid) {
 function historyDateValue(value) {
   return value ? String(value).slice(0, 10) : '';
 }
+/** Owner, 2026-12-16: «проблема с вводом даты, нужна возможность выбора». A half-typed year was saved as
+ *  0002. Every date in this card opens the calendar on click, and a year outside 2015…next year is not saved. */
+function historyDateLimits() {
+  const max = new Date();
+  max.setFullYear(max.getFullYear() + 1);
+  return { min: '2015-01-01', max: max.toISOString().slice(0, 10) };
+}
+function historyDateInRange(value) {
+  if (!value) return true;
+  const { min, max } = historyDateLimits();
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) && value >= min && value <= max;
+}
+function historyDateAttrs(oid) {
+  const { min, max } = historyDateLimits();
+  return `min="${min}" max="${max}" onclick="historyOpenDatePicker(this)" onblur="historyDateBlur('${oid}',this)"`;
+}
+function historyOpenDatePicker(input) {
+  try { if (input && !input.disabled && typeof input.showPicker === 'function') input.showPicker(); } catch (error) { /* the field still takes typing */ }
+}
+/** While the year is being typed the field passes 0002, 0020, 0202…: those are marked, not saved. */
+function historyDateOk(input) {
+  const ok = historyDateInRange(String(input?.value || ''));
+  input?.classList?.toggle('hist-date-bad', !ok);
+  if (input) { const { min, max } = historyDateLimits(); input.title = ok ? '' : `Год от ${min.slice(0, 4)} до ${max.slice(0, 4)}`; }
+  return ok;
+}
+/** Leaving the field with a wrong year puts back the saved date. */
+function historyDateBlur(oid, input) {
+  if (input?.classList?.contains('hist-date-bad')) historyRefresh(oid);
+}
 function historyLineFilmOptions(o, line, serviceType, catalogId, offeringId) {
   const films = projectQuickLineFilms({ serviceType, catalogId, offeringId, unit: 'sqft' }, { allowOutOfStock: true });
   const list = films.some(film => film.id === catalogId) || !catalogId ? films : [getCatalogItem(catalogId), ...films].filter(Boolean);
@@ -5755,7 +5785,7 @@ function historySchedule(o, groupId) {
 }
 function historySetServiceDate(oid, groupId, lineId, value) {
   const o = getOrder(oid);
-  if (!historyCardEditable(o)) return;
+  if (!historyCardEditable(o) || !historyDateInRange(value)) return;
   const plan = historySchedule(o, groupId);
   if (plan) { plan.installationAt = value ? `${value}T09:00:00` : ''; plan.endsAt = value ? `${value}T17:00:00` : ''; }
   const line = lineId ? projectHistoricalEntryLines(o).find(item => item.id === lineId) : null;
@@ -5826,9 +5856,15 @@ function historySetAddress(oid, value) {
   if (!historyCardEditable(o)) return;
   const address = String(value || '').trim();
   o.address = address; o.addressId = null; o.addressStreet = ''; o.addressCity = ''; o.addressState = ''; o.addressZip = ''; o.addressUnit = '';
-  o.distanceSource = '';
+  o.distanceSource = ''; o.distanceKm = 0; o.distanceFor = '';
   save(); historyRefresh(oid);
   historyComputeDistance(oid);
+}
+/** Owner, 2026-12-16: «CA west 615» was counted as 296 miles from the office. The distance is counted only
+ *  for an address picked from the suggestions, or typed with its ZIP code. */
+function historyAddressReadyForDistance(o, address) {
+  if (!address) return false;
+  return Boolean(String(o?.addressZip || '').trim() || String(o?.addressStreet || '').trim() || /\b\d{5}(?:-\d{4})?\b/.test(String(address)));
 }
 /** Owner, 2026-12-16: «адрес умный поиск». The card's address uses the CRM's address search (Google Places
  *  or the free OpenStreetMap lookup). A picked suggestion fills the hidden parts below; they arrive as several
@@ -5854,7 +5890,7 @@ function historyAddressPartsChanged(oid) {
     if (!full) return;
     o.address = full; o.addressId = null;
     o.addressStreet = value('street'); o.addressUnit = value('unit'); o.addressCity = value('city'); o.addressState = value('state'); o.addressZip = value('zip');
-    o.distanceSource = '';
+    o.distanceSource = ''; o.distanceKm = 0; o.distanceFor = '';
     save(); historyRefresh(oid);
     historyComputeDistance(oid);
   }, 0);
@@ -5886,7 +5922,7 @@ async function historyComputeDistance(oid) {
   if (!o || typeof geocodeAddress !== 'function') return;
   const address = orderAddress(o, getClient(o.clientId));
   const office = db.settings.officeAddress;
-  if (!address || !office) return;
+  if (!address || !office || !historyAddressReadyForDistance(o, address)) return;
   try {
     const [from, to] = await Promise.all([geocodeAddress(office), geocodeAddress(address)]);
     if (!from || !to) { o.distanceSource = 'not_found'; save(); historyRefresh(oid); return; }
@@ -5902,7 +5938,7 @@ async function historyComputeDistance(oid) {
 }
 function historySetProjectDate(oid, edge, value) {
   const o = getOrder(oid);
-  if (!historyCardEditable(o)) return;
+  if (!historyCardEditable(o) || !historyDateInRange(value)) return;
   const iso = value ? new Date(`${value}T12:00:00`).toISOString() : null;
   if (edge === 'start') o.projectStartedAt = iso;
   // A draft keeps its end date apart: the install dates become real only on «Добавить проект».
@@ -5954,6 +5990,7 @@ function historySetField(oid, field, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
   const draft = historyIsDraft(o);
+  if (['workDate', 'paidAt', 'measurementDate'].includes(field) && !historyDateInRange(value)) return;
   if (field === 'workDate') {
     const iso = value ? new Date(`${value}T12:00:00`).toISOString() : null;
     if (!draft) {
@@ -6438,15 +6475,17 @@ function renderHistoryEntryCard(o) {
   const startDate = historyDateValue(o.projectStartedAt) || serviceDates[0] || '';
   const endDate = historyDateValue(o.installationDoneAt || o.projectEndedAt) || serviceDates[serviceDates.length - 1] || '';
   const miles = Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0;
-  const distanceLine = o.distanceSource === 'not_found' ? '<span class="hist-warn">Адрес не найден на карте — проверьте написание.</span>'
-    : miles > 0 ? `<span class="hist-ok">от офиса ${academyEsc(db.settings.officeAddress || '')}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
+  const distanceReady = historyAddressReadyForDistance(o, address);
+  const distanceLine = address && !distanceReady ? '<span class="hist-warn">Выберите адрес из подсказок или впишите его с ZIP — тогда расстояние от офиса посчитается само.</span>'
+    : o.distanceSource === 'not_found' ? '<span class="hist-warn">Адрес не найден на карте — проверьте написание.</span>'
+    : miles > 0 && (!o.distanceFor || o.distanceFor === address) ? `<span class="hist-ok">от офиса ${academyEsc(db.settings.officeAddress || '')}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
     : address ? `<button type="button" class="hist-link" onclick="historyComputeDistance('${o.id}')">Посчитать расстояние от офиса</button>` : '';
   const directionTitle = type => { const info = primaryServiceInfo(type); return info ? info.title : '—'; };
   const crew = row => `<div class="hist-f">Монтажники этой услуги<div class="hist-chips">${installers.length ? installers.map(user => {
       const on = (row.installerIds || []).includes(user.id);
       return `<label class="hist-chip ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceInstaller('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
     }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div></div>`;
-  const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" value="${row.date || ''}" onchange="historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
+  const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${row.date || ''}" onchange="if(historyDateOk(this))historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
   const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
   // «Монтажники на весь проект»: an installer ticked here is on every service; per-service chips stay below.
   const projectCrew = rows.length > 1 && editable && installers.length ? `<div class="hist-f hist-project-crew" data-hist-project-crew>Монтажники на весь проект<div class="hist-chips">${installers.map(user => {
@@ -6531,8 +6570,8 @@ function renderHistoryEntryCard(o) {
       ${historyAddressFieldHtml(o, address, editable)}
       <div class="hist-distance">${distanceLine}</div>
       <div class="hist-g2">
-        <label class="hist-f">Начало проекта<input ${dis} type="date" value="${startDate}" onchange="historySetProjectDate('${o.id}','start',this.value)"></label>
-        <label class="hist-f">Конец проекта<input ${dis} type="date" value="${endDate}" onchange="historySetProjectDate('${o.id}','end',this.value)"></label>
+        <label class="hist-f">Начало проекта<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${startDate}" onchange="if(historyDateOk(this))historySetProjectDate('${o.id}','start',this.value)"></label>
+        <label class="hist-f">Конец проекта<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${endDate}" onchange="if(historyDateOk(this))historySetProjectDate('${o.id}','end',this.value)"></label>
       </div>
     </section>
 
@@ -6549,7 +6588,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Менеджер<select ${dis} onchange="historySetField('${o.id}','managerId',this.value)"><option value="">—</option>${managers.map(user => `<option value="${user.id}" ${o.managerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
         <label class="hist-f">Замерщик<select ${dis} onchange="historySetField('${o.id}','measurerId',this.value)"><option value="">—</option>${measurers.map(user => `<option value="${user.id}" ${o.measurerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
       </div>
-      ${o.measurerId ? `<div class="hist-g2"><label class="hist-f">Дата замера<input ${dis} type="date" value="${historyDateValue(o.historicalMeasurementDate)}" onchange="historySetField('${o.id}','measurementDate',this.value)"></label><span></span></div>` : ''}
+      ${o.measurerId ? `<div class="hist-g2"><label class="hist-f">Дата замера<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.historicalMeasurementDate)}" onchange="if(historyDateOk(this))historySetField('${o.id}','measurementDate',this.value)"></label><span></span></div>` : ''}
     </section>
 
     ${(() => { const crewIds = [...new Set(rows.flatMap(row => row.installerIds || []))]; return crewIds.length ? `<section class="hist-sec" data-hist-hours>
@@ -6570,7 +6609,7 @@ function renderHistoryEntryCard(o) {
       <h4><span class="hist-num">5</span>Оплата</h4>
       <div class="hist-g2">
         <label class="hist-f">Оплачено клиентом, $<input ${dis} type="number" min="0" step="0.01" value="${paidShown}" onchange="historySetField('${o.id}','paid',this.value)"></label>
-        <label class="hist-f">Дата оплаты<input ${dis} type="date" value="${draft ? historyDraftPaidDate(o) : historyDateValue(o.paidAt)}" onchange="historySetField('${o.id}','paidAt',this.value)"></label>
+        <label class="hist-f">Дата оплаты<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${draft ? historyDraftPaidDate(o) : historyDateValue(o.paidAt)}" onchange="if(historyDateOk(this))historySetField('${o.id}','paidAt',this.value)"></label>
       </div>
       ${o.quickEntry && !closed && editable && currentUser()?.role === 'owner' ? `<div class="hist-g2">
         <label class="hist-f">Способ оплаты<select id="hist-close-method-${o.id}">${(typeof PAYMENT_METHODS !== 'undefined' ? PAYMENT_METHODS : []).map(item => `<option value="${item.id}">${academyEsc(item.label)}</option>`).join('')}</select></label>

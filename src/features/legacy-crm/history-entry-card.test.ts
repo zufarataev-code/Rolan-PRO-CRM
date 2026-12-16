@@ -313,3 +313,40 @@ test("a manager's handover notifies each owner and lands in the owner's list «�
   const card = owner.renderHistoryEntryCard(o);
   assert.match(card, /Внести расходы: Миша передал проект/);
 });
+
+test("dates open the calendar and a half-typed year like 0002 is not saved", () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o);
+  ctx.historyRefresh = () => {};
+  const card = ctx.renderHistoryEntryCard(o);
+  assert.ok(card.includes(`min="2015-01-01"`) && card.includes("historyOpenDatePicker(this)"), "the date fields have a calendar and limits");
+  assert.ok(card.includes("if(historyDateOk(this))historySetProjectDate("), "a wrong year is checked before saving");
+  const before = o.projectStartedAt;
+  ctx.historySetProjectDate("o900", "start", "0002-10-20");
+  assert.equal(o.projectStartedAt, before, "year 0002 is not saved");
+  ctx.historySetProjectDate("o900", "start", "2026-10-20");
+  assert.equal(String(o.projectStartedAt).slice(0, 10), "2026-10-20");
+  const input = { value: "0002-10-20", title: "", classList: { on: false, toggle(_c: string, v: boolean) { this.on = v; }, contains() { return this.on; } } };
+  assert.equal(ctx.historyDateOk(input), false);
+  assert.ok(input.classList.on && input.title.includes("2015"));
+});
+
+test("the distance from the office is counted only for a picked address or one with a ZIP", async () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o);
+  ctx.historyRefresh = () => {};
+  let geocoded = 0;
+  ctx.geocodeAddress = async () => { geocoded += 1; return { lat: 34.1, lon: -118.8 }; };
+  ctx.db.settings.officeAddress = "615 Hampshire Road Westlake Village CA 91361";
+  ctx.orderAddress = (order: any) => order.address || "";
+  o.distanceKm = 476; o.distanceSource = "auto";
+  ctx.historySetAddress("o900", "CA west 615");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(geocoded, 0, "a loose text is not looked up");
+  assert.equal(o.distanceKm, 0, "the old distance is dropped");
+  const card = ctx.renderHistoryEntryCard(o);
+  assert.ok(card.includes("Выберите адрес из подсказок") && !card.includes("миль"), "no miles for a loose text");
+  ctx.historySetAddress("o900", "9321 Cherokee Lane, Beverly Hills, CA 90210");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(geocoded, 2, "an address with a ZIP is looked up (office and site)");
+});
