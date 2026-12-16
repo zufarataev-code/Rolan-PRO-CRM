@@ -8183,6 +8183,13 @@
   .hist-left.due { color: #b45309; font-weight: 700; }
   .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .hist-foot-actions { display: flex; gap: 8px; }
+  /* Owner, 2026-12-16: each service carries its own costs; «Добавить проект» ends the entry card. */
+  .hist-costs { display: grid; gap: 8px; padding: 10px; border-radius: 8px; background: #f9fafb; border: 1px dashed #d1d5db; }
+  .hist-costs-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; color: #374151; }
+  .hist-costs-head span { font-size: 12px; color: #4b5563; text-align: right; }
+  .hist-todo { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: #fff7ed; color: #9a3412; }
+  .hist-todo.ok { background: #ecfdf5; color: #065f46; }
+  .hist-list-tag.wait { background: #e0f2fe; color: #075985; font-weight: 700; }
   @media (max-width: 560px) {
     .hist-exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .hist-total { width: 100%; }
@@ -32390,6 +32397,8 @@ function projectEstimateDeleteQuickLine(oid, lineId) {
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
   const removedCatalogId = projectHistoricalEntryLines(o).find(line => line.id === lineId)?.catalogId || '';
   o.extraServices = (o.extraServices || []).filter(line => line.id !== lineId);
+  // The removed service's own costs (Owner, 2026-12-16) leave with it.
+  o.extraExpenses = (o.extraExpenses || []).filter(expense => expense.serviceId !== `line:${lineId}`);
   syncProjectIncludedServices(o);
   if (removedCatalogId && !o.quickEntryDraft) reconcileManualFilmPurchase(o, removedCatalogId, 'позиция удалена из проекта');
   projectEstimateSyncQuickServices(o);

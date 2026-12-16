@@ -93,3 +93,106 @@ test("no-size film everywhere uses the one margin from the settings", () => {
   assert.doesNotMatch(html, /\(Number\(catalog\?\.wastePct\) \|\| 0\)/, "quick lines no longer read the removed film-card waste");
   assert.match(html, /Запас плёнки без размеров, %/);
 });
+
+// Owner, 2026-12-16: «у каждой услуги есть свой расход: у блока питания — закупка, у плёнки — плёнка,
+// а возможности ввести расходы нет… Мы должны учесть все затраты по каждой услуге».
+const draftWithPowerSupply = (): any => ({
+  id: "o900", number: "R-261216-465", status: "new", quickEntry: true, quickEntryDraft: true, managerId: "m1", installerIds: [], paid: 0,
+  extraServices: [{ id: "q1", quickProjectLine: true, label: "Установка Блока Питания", serviceType: "smart_film", offeringId: "psu", qty: 1, price: 450, installerIds: ["i1"], startDate: "2026-12-14", endDate: "2026-12-14" }],
+  extraExpenses: [{ id: "gas1", type: "gas", label: "Бензин", amount: 30, projectDirect: true }],
+});
+function draftSandbox(o: any, role = "owner") {
+  const box = sandbox(o, role);
+  let n = 0;
+  Object.assign(box.ctx, {
+    projectLineUsesFilm: () => false, uid: () => `e${++n}`, fmtDate: (v: string) => String(v).slice(0, 10),
+    projectQuickCompletionIssues: () => [], quickEntryState: () => (box.ctx._qe ||= { openId: "o900", notice: "" }),
+    projectQuickDateRange: () => ({ startDate: "2026-12-14", endDate: "2026-12-14" }), alert: (m: string) => box.saved.push(`alert:${m}`),
+  });
+  if (role === "manager") box.ctx.state.currentUserId = "m1";
+  return box;
+}
+
+test("a service without film asks for its purchase instead of a dead «без плёнки», and the cost is tied to the service", () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o);
+  const card = ctx.renderHistoryEntryCard(o);
+  assert.ok(!card.includes("без плёнки"), "no dead film field");
+  assert.ok(card.includes("Закупка / материал, $") && card.includes(`data-hist-purchase="line:q1"`));
+  assert.ok(card.includes("Расходы этой услуги") && card.includes("+ Расход услуги"));
+  ctx.historySetServicePurchase("o900", "line:q1", "120");
+  const purchase = o.extraExpenses.find((e: any) => e.servicePurchase);
+  assert.equal(purchase.serviceId, "line:q1", "the server's key of that service");
+  assert.equal(purchase.lineId, "q1");
+  assert.equal(purchase.type, "material_purchase");
+  assert.equal(purchase.amount, 120);
+  assert.equal(purchase.projectDirect, true, "an ordinary direct cost: cost, margin and reports count it");
+  ctx.historyAddServiceCost("o900", "line:q1", "electric");
+  assert.equal(o.extraExpenses.filter((e: any) => e.serviceId === "line:q1").length, 2);
+  ctx.historyAddServiceCost("o900", "line:nope", "electric");
+  assert.equal(o.extraExpenses.length, 3, "a cost for a service the project does not have is refused");
+  const again = ctx.renderHistoryEntryCard(o);
+  assert.ok(again.includes("По услугам: <b>$120</b>"), "the project section shows the services' costs as one line");
+  assert.ok(again.includes("Бензин"), "project-wide costs stay in «Расходы проекта»");
+  ctx.historySetServicePurchase("o900", "line:q1", "0");
+  assert.equal(o.extraExpenses.some((e: any) => e.servicePurchase), false, "0 removes the purchase");
+});
+
+test("removing a service takes its own costs with it", () => {
+  const o = draftWithPowerSupply();
+  o.extraServices.push({ id: "x1", label: "Демонтаж", qty: 1, price: 100 });
+  o.extraExpenses.push({ id: "c1", type: "delivery", amount: 40, serviceId: "line:x1" });
+  const { ctx } = draftSandbox(o);
+  ctx.confirm = () => true;
+  ctx.historyRemoveLine("o900", "other", "x1");
+  assert.equal(o.extraExpenses.some((e: any) => e.serviceId === "line:x1"), false);
+  assert.equal(o.extraExpenses.some((e: any) => e.id === "gas1"), true);
+});
+
+test("a draft keeps what was paid and the end date in its own fields, which the server does not roll back", () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o);
+  ctx.historySetField("o900", "paid", "4500");
+  ctx.historySetField("o900", "paidAt", "2026-12-15");
+  ctx.historySetProjectDate("o900", "end", "2026-12-14");
+  assert.equal(o.historyPaid, 4500);
+  assert.equal(o.historyPaidDate, "2026-12-15");
+  assert.equal(o.paid, 0, "paid becomes real only on «Добавить проект»");
+  assert.equal(o.paidAt, undefined);
+  assert.equal(o.installationDoneAt, undefined);
+  assert.ok(o.projectEndedAt);
+  assert.ok(ctx.renderHistoryEntryCard(o).includes('value="4500"'));
+  ctx.historySetField("o900", "measurementDate", "2026-12-01");
+  assert.equal(o.historicalMeasurementDate, "2026-12-01", "a measurer's date can now be entered");
+});
+
+// Owner, 2026-12-16: «я ввожу данные, а дальше что… после ввода нужна кнопка „добавить проект“, чтобы всё посчиталось».
+test("the entry card ends with «Добавить проект» for the owner and the manager", () => {
+  const o = draftWithPowerSupply();
+  const owner = draftSandbox(o).ctx.renderHistoryEntryCard(o);
+  assert.ok(owner.includes(`data-hist-add onclick="historyAddProject('o900')">✓ Добавить проект`));
+  assert.ok(!owner.includes("data-hist-finish"), "one final button on a draft");
+  const { ctx } = draftSandbox(o, "manager");
+  const manager = ctx.renderHistoryEntryCard(o);
+  assert.ok(manager.includes("✓ Добавить проект"));
+  assert.ok(!manager.includes("Черновик · закроет владелец"));
+  assert.match(manager, /historySetTotal[^>]*/);
+  assert.ok(/Итог проекта, \$<input disabled/.test(manager), "the manual total is the owner's (the server refuses it)");
+});
+
+test("a manager's «Добавить проект» hands the filled draft to the owner", async () => {
+  const o = draftWithPowerSupply();
+  const { ctx, saved } = draftSandbox(o, "manager");
+  await ctx.historyAddProject("o900");
+  assert.ok(o.historySubmittedAt);
+  assert.equal(o.historySubmittedBy, "m1");
+  assert.equal(o.quickEntryDraft, true, "only the owner closes it");
+  assert.ok(saved.includes("save"));
+  assert.match(ctx._qe.notice, /передан владельцу/);
+  ctx.projectQuickCompletionIssues = () => ["не указана цена клиенту"];
+  const o2 = draftWithPowerSupply();
+  ctx.getOrder = () => o2;
+  await ctx.historyAddProject("o900");
+  assert.equal(o2.historySubmittedAt, undefined, "an unfinished card says what is missing instead");
+  assert.ok(saved.some(line => line.includes("не указана цена клиенту")));
+});
