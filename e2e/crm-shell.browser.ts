@@ -243,7 +243,10 @@ async function main() {
         ]);
         assert.ok(readResponse.ok(), 'Opening full mail must mark it read successfully');
         assert.equal(readRequests, 1, 'Opening full mail must mark it read exactly once');
-        await page.getByText('Synthetic mail body', {exact: true}).waitFor({state: 'visible'});
+        const fullMailBody = page.locator('[data-mail-embedded="true"] [class*="messageBody"]').filter({hasText: 'Synthetic mail body'});
+        await fullMailBody.waitFor({state: 'visible'});
+        const bodyBackground = await fullMailBody.evaluate((element: Element) => getComputedStyle(element).backgroundColor);
+        assert.equal(bodyBackground, 'rgba(0, 0, 0, 0)', 'Embedded email body must inherit the CRM panel background rather than the standalone dark chrome');
         const embedded = await page.evaluate(() => {
           const pane = document.querySelector<HTMLElement>('.rp-crm-content [data-mail-embedded="true"][data-mail-state="connected"]');
           const toolbar = document.querySelector<HTMLElement>('.rp-crm-content nav[aria-label="Разделы коммуникаций"]');
