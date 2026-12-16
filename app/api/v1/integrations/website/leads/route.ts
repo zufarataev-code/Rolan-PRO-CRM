@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
+import { stampLeadSource } from "@/features/leads/stamp-source";
 import { parseWebsiteServiceSms, SIGNED_WEBSITE_SOURCE, serviceSmsAdExclusion } from "@/features/integrations/website-service-sms";
 import { normalizeLeadIdentity } from "@/features/sales/lead-identity";
 import type { AttributionCaptureInput, ConsentState } from "@/features/google-ads/types";
@@ -231,6 +232,18 @@ export async function POST(request: NextRequest) {
 
       if (receipt) await tx.serviceSmsAdExclusion.createMany({ data: serviceSmsAdExclusion(receipt.phone), skipDuplicates: true });
       await persistLeadAttribution(tx, created.lead_id, attribution);
+      await stampLeadSource(tx, created.lead_id, {
+        channel: "website",
+        utmSource: attribution?.utmSource,
+        utmMedium: attribution?.utmMedium,
+        utmCampaign: attribution?.utmCampaign,
+        gclid: attribution?.gclid,
+        gbraid: attribution?.gbraid,
+        wbraid: attribution?.wbraid,
+        fbclid: attribution?.metaFbclid,
+        referrer: attribution?.landingPage,
+        message: body.notes,
+      });
       return created;
     });
 

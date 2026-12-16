@@ -22,7 +22,11 @@ export type ApiLead = {
   phone: string | null;
   email: string | null;
   source: string | null;
+  source_tag?: string | null;
+  source_tag_detail?: string | null;
+  source_tag_method?: string | null;
   notes: string | null;
+  converted?: boolean;
   contact_tag?: LeadContactTagCode | null;
   city?: { name_ru: string } | null;
   assigned_manager?: { full_name: string } | null;
@@ -43,6 +47,10 @@ export type LeadRow = {
   email: string;
   source: string;
   sourceLabel: string;
+  sourceTag: string;
+  sourceDetail: string | null;
+  sourceMethod: string;
+  converted: boolean;
   city: string;
   manager: string;
   message: string;
@@ -95,6 +103,10 @@ export function leadRows(leads: ApiLead[], stages: LeadStage[], now = Date.now()
         email: lead.email || "",
         source: lead.source || "",
         sourceLabel: LEAD_SOURCE_LABELS[lead.source || ""] ?? (lead.source || "Заявка"),
+        sourceTag: lead.source_tag || "unknown",
+        sourceDetail: lead.source_tag_detail === "FB" || lead.source_tag_detail === "IG" ? lead.source_tag_detail : null,
+        sourceMethod: lead.source_tag_method || "rule",
+        converted: Boolean(lead.converted),
         city: lead.city?.name_ru || "",
         manager: lead.assigned_manager?.full_name || "",
         message: lead.notes || "",
@@ -116,9 +128,10 @@ export function leadRows(leads: ApiLead[], stages: LeadStage[], now = Date.now()
 const TAG_FILTER_PREFIX = "tag:";
 
 /** "active" — everything not closed; "closed" — everything closed; "tag:<code>" — one call outcome ("tag:none" — not called yet); otherwise one stage. */
-export function filterLeads(rows: LeadRow[], filter: string, query: string) {
+export function filterLeads(rows: LeadRow[], filter: string, query: string, source = "") {
   const needle = query.trim().toLowerCase();
   return rows.filter((row) => {
+    if (source && row.sourceTag !== source) return false;
     const inStage = filter === "active"
       ? !row.stageClosed
       : filter === "closed"

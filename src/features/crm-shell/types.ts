@@ -14,6 +14,7 @@ export type CrmProjectCard = {
   urgency: string;
   /** How long the project has been open. Leads are not on this board. */
   sla?: string;
+  sourceTag?: { code: string; label: string; color: string; detail?: string | null } | null;
   accent: { label: string; color: string } | null;
   next: string;
   installationAt: string;

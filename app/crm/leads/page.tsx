@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { deliveryEventLabel } from "@/features/sales/lead-delivery";
 import { dateTime } from "@/features/crm-shell/format";
 import { filterLeads, LEAD_CONTACT_TAGS, leadFilters, leadRows, leadSourceSummary, OPEN_LEAD_STATUSES, REASON_STAGES, stageChoices, type ApiLead, type LeadContactTagCode, type LeadRow, type LeadStage } from "@/features/crm-shell/leads";
+import { LEAD_SOURCE_CODES, sourceChipLabel, sourceReport, sourceTagByCode } from "@/features/leads/source-tag";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
@@ -159,6 +160,30 @@ function ContactTagControl({ row, onChanged }: { row: LeadRow; onChanged: () => 
   );
 }
 
+function SourceChip({ row, onChanged }: { row: LeadRow; onChanged: () => void }) {
+  const known = sourceTagByCode(row.sourceTag, row.sourceDetail);
+  const color = known?.color || "#CBD5E1";
+  const label = sourceChipLabel({ label: known?.label || "Неизвестно", detail: row.sourceDetail === "FB" || row.sourceDetail === "IG" ? row.sourceDetail : null, method: row.sourceMethod === "ai" ? "ai" : "rule" });
+  const save = async (code: string) => {
+    if (code === row.sourceTag) return;
+    await fetch(`/api/v1/leads/${encodeURIComponent(row.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ source_tag_code: code }),
+    });
+    onChanged();
+  };
+  return (
+    <label className="inline-flex min-h-8 items-center gap-1 rounded-md border px-2 text-xs font-bold" style={{ color, borderColor: color, background: `${color}22` }}>
+      {label}
+      <select aria-label={`Источник ${row.name}`} className="bg-transparent text-xs font-semibold" value={row.sourceTag} onChange={(event) => void save(event.target.value)}>
+        {LEAD_SOURCE_CODES.map((code) => <option key={code} value={code}>{sourceTagByCode(code)?.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
 function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
   const canConvert = !row.stageClosed && OPEN_LEAD_STATUSES.includes(row.statusCode);
   return (
@@ -170,6 +195,7 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
             {row.isNew && !row.stageClosed ? <Pill tone="ok">новый</Pill> : null}
             <Pill tone={row.stageClosed ? "muted" : "info"}>{row.stageName}</Pill>
             {row.contactTag ? <Pill tone={LEAD_CONTACT_TAGS.find((tag) => tag.code === row.contactTag)?.tone}>{LEAD_CONTACT_TAGS.find((tag) => tag.code === row.contactTag)?.name}</Pill> : null}
+            <SourceChip row={row} onChanged={onChanged} />
           </div>
           <div className="text-muted-foreground mt-0.5 text-xs">
             {row.sourceLabel} · {dateTime(row.receivedAt)}
@@ -250,13 +276,15 @@ export default function CrmLeadsPage() {
   const leads = useCrmData<LeadsData>("/api/v1/leads", { pollMs: 10000 });
   const links = useCrmData<CrmLeadLinks>("/api/v1/crm-ui/lead-links", { pollMs: 60000 });
   const [filter, setFilter] = useState("active");
+  const [source, setSource] = useState("");
   const [query] = useCrmSearchQuery();
   const router = useRouter();
 
   const stages = leads.data?.stages ?? [];
   const rows = useMemo(() => leadRows(leads.data?.items ?? [], leads.data?.stages ?? []), [leads.data]);
   const chips = useMemo(() => leadFilters(rows, stages), [rows, stages]);
-  const shown = useMemo(() => filterLeads(rows, filter, query), [rows, filter, query]);
+  const shown = useMemo(() => filterLeads(rows, filter, query, source), [rows, filter, query, source]);
+  const report = useMemo(() => sourceReport(rows.map((row) => ({ code: row.sourceTag, createdAt: row.receivedAt, converted: row.converted }))), [rows]);
   const sources = useMemo(() => leadSourceSummary(rows), [rows]);
   const reload = () => {
     void leads.reload();
@@ -307,6 +335,37 @@ export default function CrmLeadsPage() {
               );
             })}
           </div>
+          <div className="no-scrollbar -mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:px-0" aria-label="Источник">
+            <button type="button" className={cn("min-h-10 shrink-0 rounded-full border px-3 text-sm font-semibold", source === "" ? "bg-primary text-primary-foreground" : "bg-card")} onClick={() => setSource("")}>Все источники</button>
+            {LEAD_SOURCE_CODES.map((code) => {
+              const item = sourceTagByCode(code);
+              const count = rows.filter((row) => row.sourceTag === code).length;
+              if (!count && source !== code) return null;
+              return (
+                <button key={code} type="button" className={cn("min-h-10 shrink-0 rounded-full border px-3 text-sm font-semibold", source === code ? "bg-primary text-primary-foreground" : "bg-card")} onClick={() => setSource(code)}>
+                  {item?.label} <span className="tabular-nums">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
+            <summary className="cursor-pointer font-semibold">Лиды и проекты по источнику · 7 / 30 / 90 дней</summary>
+            <div className="mt-2 grid gap-3 md:grid-cols-3">
+              {([7, 30, 90] as const).map((days) => (
+                <div key={days}>
+                  <b>{days} дней</b>
+                  <ul className="mt-1 text-xs">
+                    {report[days].length ? report[days].map((item) => (
+                      <li key={item.code} className="flex justify-between gap-2 border-t py-1">
+                        <span style={{ color: item.color }}>{item.label}</span>
+                        <span className="tabular-nums">{item.leads} лид. · {item.conversions} проект.</span>
+                      </li>
+                    )) : <li className="text-muted-foreground">Нет</li>}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </details>
           {sources.length ? (
             <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
               <summary className="cursor-pointer font-semibold">Дозвон по источникам · {rows.filter((row) => row.contactTag).length} из {rows.length} отмечено</summary>
