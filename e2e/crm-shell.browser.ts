@@ -232,8 +232,18 @@ async function main() {
         await hub.getByRole('link', {name: 'Открыть письмо'}).click();
         await page.getByText('Synthetic mail body', {exact: true}).waitFor({state: 'visible'});
         const embedded = await page.evaluate(() => {
-          const pane = document.querySelector('.rp-crm .rp-glass-route');
-          return Boolean(pane && getComputedStyle(pane).position === 'relative');
+          const pane = document.querySelector<HTMLElement>('.rp-crm-content [data-mail-embedded="true"][data-mail-state="connected"]');
+          const toolbar = document.querySelector<HTMLElement>('.rp-crm-content nav[aria-label="Разделы коммуникаций"]');
+          const content = document.querySelector<HTMLElement>('.rp-crm-content');
+          if (!pane || !toolbar || !content) return false;
+          const box = pane.getBoundingClientRect();
+          const frame = content.getBoundingClientRect();
+          const tabs = toolbar.getBoundingClientRect();
+          return getComputedStyle(pane).position === 'relative'
+            && !pane.classList.contains('rp-glass-route')
+            && box.width > 0 && box.height > 0
+            && box.left >= frame.left - 1 && box.right <= frame.right + 1
+            && box.top >= tabs.bottom - 1;
         });
         if (!embedded) failures.push(`mail@${label}: Gmail covers the CRM viewport instead of its section`);
         if (phone) {
