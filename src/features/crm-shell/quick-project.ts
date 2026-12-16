@@ -12,6 +12,9 @@ export const INTAKE_SERVICES = [
 export const QUICK_SERVICES = INTAKE_SERVICES;
 
 export const QUICK_SOURCES = [
+  { id: "website", title: "Заявка с сайта" },
+  { id: "call", title: "Звонок" },
+  { id: "whatsapp", title: "WhatsApp" },
   { id: "direct", title: "Прямой" },
   { id: "google", title: "Google" },
   { id: "facebook", title: "Facebook" },
@@ -50,7 +53,7 @@ export type QuickProjectInput = {
   address: string;
   email?: string;
   source?: string;
-  serviceId: string;
+  serviceId?: string;
   clientId?: string;
   accountType?: "b2c" | "b2b";
   relationship?: "one_time" | "regular";
@@ -72,7 +75,96 @@ export type QuickProjectInput = {
   siteType?: "RESIDENTIAL" | "COMMERCIAL";
   contacts?: IntakeContact[];
   objectAddresses?: string[];
+  lines?: FastOrderLine[];
+  /** A finished job typed in afterwards. Sizes are not required. */
+  retroactive?: boolean;
 };
+
+/** One row of the fast order: a service from the price list, with a size the manager typed or a quantity. */
+export type FastOrderLine = {
+  offeringId: string;
+  offeringName: string;
+  serviceId: string;
+  label: string;
+  unit: string;
+  qty: number;
+  unitPrice: number;
+  catalogId?: string;
+  noFilm?: boolean;
+  widthIn?: number;
+  heightIn?: number;
+  count?: number;
+};
+
+/**
+ * The same price corridor a manager hits on a normal save (prepareServiceSolutions):
+ * a new line may not go under the minimum or over the maximum from the price list.
+ * The owner is not limited. Empty means the price is allowed.
+ */
+export function fastOrderPriceError(
+  lines: FastOrderLine[] | undefined,
+  offerings: Array<Record<string, unknown>> | undefined,
+  owner: boolean,
+) {
+  if (owner) return null;
+  for (const line of fastOrderRows(lines)) {
+    const offering = (offerings ?? []).find((item) => String(item.id ?? "") === line.offeringId);
+    if (!offering) continue;
+    const price = Number(line.unitPrice);
+    const min = Number(offering.minPricePerUnit) || 0;
+    const max = Number(offering.maxPricePerUnit) || 0;
+    const name = String(offering.name ?? "услуги");
+    if (!Number.isFinite(price) || price < 0) return "Цена услуги должна быть неотрицательным числом.";
+    if (min > 0 && price < min) return `Цена «${name}» ниже разрешённого минимума ${min.toFixed(2)}.`;
+    if (max > 0 && price > max) return `Цена «${name}» выше разрешённого максимума ${max.toFixed(2)}.`;
+  }
+  return null;
+}
+
+/** Square feet from inches, when the manager typed a width, a height and how many. Otherwise the quantity as entered. */
+export function fastOrderQty(line: Pick<FastOrderLine, "unit" | "qty" | "widthIn" | "heightIn" | "count">) {
+  const width = Number(line.widthIn) || 0;
+  const height = Number(line.heightIn) || 0;
+  const count = Number(line.count) || 0;
+  if (line.unit === "sqft") {
+    if (width > 0 && height > 0 && count > 0) return Math.round(((width * height) / 144) * count * 100) / 100;
+    return 0;
+  }
+  return Math.max(0, Number(line.qty) || 0);
+}
+
+export function fastOrderRows(lines: FastOrderLine[] | undefined) {
+  return (lines ?? []).map((line, index) => {
+    const qty = fastOrderQty(line);
+    const unitPrice = Math.max(0, Number(line.unitPrice) || 0);
+    const price = Math.round(qty * unitPrice * 100) / 100;
+    const base = {
+      id: `q${index + 1}`,
+      offeringId: line.offeringId,
+      offeringName: line.offeringName,
+      label: line.label || line.offeringName,
+      serviceType: line.serviceId,
+      qty,
+      unitPrice,
+      price,
+    };
+    if (line.unit === "sqft") {
+      return {
+        ...base,
+        quickProjectLine: true,
+        measurementMode: "quick",
+        catalogId: line.noFilm ? "" : (line.catalogId || ""),
+        ...(line.noFilm ? { noFilm: true } : {}),
+        unit: "sqft",
+        pricingMode: "unit",
+        widthIn: Number(line.widthIn) || 0,
+        heightIn: Number(line.heightIn) || 0,
+        count: Number(line.count) || 0,
+      };
+    }
+    return { ...base, type: "offering", unit: line.unit || "each" };
+  }).filter((line) => line.offeringId && line.qty > 0);
+}
 
 export type QuickProjectDraft = {
   client: Record<string, unknown> | null;
@@ -85,9 +177,90 @@ const digits = (value: string) => {
   return all.length > 10 ? all.slice(-10) : all;
 };
 
+/**
+ * The card this person works as. Same choice as the shell: the card of their
+ * role, or the only card they have. The first id in the list is not always
+ * that card, and a project assigned to the other one never shows up for them.
+ */
+export function staffCardId(
+  users: Array<Record<string, unknown>> | undefined,
+  legacyUserIds: readonly string[] | undefined,
+  role: "owner" | "manager",
+): string | null {
+  const list = Array.isArray(users) ? users : [];
+  const cards = (legacyUserIds ?? [])
+    .map((id) => list.find((user) => String(user?.id ?? "") === id))
+    .filter((user): user is Record<string, unknown> => Boolean(user));
+  const match = cards.find((user) => user.role === role) ?? (cards.length === 1 ? cards[0] : undefined);
+  const id = match ? String(match.id ?? "") : "";
+  return id || null;
+}
+
 const text = (value: unknown) => String(value ?? "").trim();
 
-export function searchClients(clients: Array<Record<string, unknown>>, query: string) {
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** What the short form must show before it saves. Empty means the field is fine. */
+export function intakeFieldErrors(input: {
+  clientId?: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  accountType?: string;
+  relationship?: string;
+  source?: string;
+  serviceId?: string;
+}) {
+  const errors: Record<string, string> = {};
+  if (!text(input.clientId)) {
+    if (text(input.firstName).length < 1) errors.firstName = "Укажите имя";
+    if (text(input.lastName).length < 1) errors.lastName = "Укажите фамилию";
+    if (digits(text(input.phone)).length < 10) errors.phone = "Укажите телефон";
+  }
+  if (!EMAIL.test(text(input.email).toLowerCase())) errors.email = text(input.email) ? "Проверьте email" : "Укажите email";
+  if (text(input.address).length < 3) errors.address = "Укажите адрес проекта";
+  if (input.accountType !== "b2b" && input.accountType !== "b2c") errors.accountType = "Выберите тип клиента: B2B или B2C";
+  if (input.accountType === "b2b" && input.relationship !== "regular" && input.relationship !== "one_time") {
+    errors.relationship = "Укажите, постоянный это клиент или разовый";
+  }
+  if (!QUICK_SOURCES.some((item) => item.id === input.source)) errors.source = "Укажите источник";
+  return errors;
+}
+
+export type ClientHit = {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  address: string;
+  mailingAddress: string;
+  whatsapp: string;
+  telegram: string;
+  instagram: string;
+  facebook: string;
+  accountType: "" | "b2c" | "b2b";
+  relationship: "" | "one_time" | "regular";
+  source: string;
+};
+
+/** Last-10 phone keys that already have a WhatsApp message, in either direction. */
+export function phonesWithWhatsApp(messages: Array<{ channel?: string; from?: string; to?: string }>) {
+  const keys = new Set<string>();
+  for (const message of messages) {
+    if (message.channel !== "whatsapp") continue;
+    for (const value of [message.from, message.to]) {
+      const key = digits(text(value));
+      if (key.length >= 10) keys.add(key);
+    }
+  }
+  return keys;
+}
+
+export function searchClients(clients: Array<Record<string, unknown>>, query: string, whatsappPhones?: ReadonlySet<string>) {
   const q = query.trim().toLowerCase();
   const phone = digits(query);
   if (q.length < 2 && phone.length < 4) return [];
@@ -98,13 +271,35 @@ export function searchClients(clients: Array<Record<string, unknown>>, query: st
     const hitEmail = q.includes("@") && email.includes(q);
     const hitPhone = phone.length >= 4 && digits(text(client.phone)).includes(phone);
     return hitName || hitEmail || hitPhone;
-  }).slice(0, 8).map((client) => ({
-    id: text(client.id),
-    name: text(client.name) || `${text(client.firstName)} ${text(client.lastName)}`.trim() || "Клиент",
-    phone: text(client.phone),
-    email: text(client.email),
-    address: text(client.address),
-  }));
+  }).slice(0, 8).map((client): ClientHit => {
+    const full = text(client.name);
+    const firstName = text(client.firstName) || full.split(/\s+/)[0] || "";
+    const lastName = text(client.lastName) || full.split(/\s+/).slice(1).join(" ");
+    const phoneNumber = text(client.phone);
+    const phoneKey = digits(phoneNumber);
+    const storedWhatsapp = text(client.whatsappPhone);
+    const whatsapp = storedWhatsapp || (phoneKey && whatsappPhones?.has(phoneKey) ? phoneNumber : "");
+    const accountType = client.accountType === "b2b" ? "b2b" : client.accountType === "b2c" ? "b2c" : "";
+    const relationship = client.relationshipType === "regular" ? "regular" : client.relationshipType === "one_time" ? "one_time" : "";
+    const source = text(client.source);
+    return {
+      id: text(client.id),
+      name: full || `${firstName} ${lastName}`.trim() || "Клиент",
+      firstName,
+      lastName,
+      phone: phoneNumber,
+      email: text(client.email),
+      address: text(client.address),
+      mailingAddress: text(client.mailingAddress),
+      whatsapp,
+      telegram: text(client.telegramUsername).replace(/^@/, ""),
+      instagram: text(client.instagramUsername).replace(/^@/, ""),
+      facebook: text(client.facebookProfile),
+      accountType,
+      relationship,
+      source: QUICK_SOURCES.some((item) => item.id === source) ? source : "",
+    };
+  });
 }
 
 const WORKFLOW = ["Консультация", "Замер", "КП", "Монтаж", "Сдача"];
@@ -120,7 +315,7 @@ export function buildQuickProject(
   const phone = text(input.phone);
   const address = text(input.address);
   const email = text(input.email).toLowerCase();
-  const service = INTAKE_SERVICES.find((item) => item.id === input.serviceId);
+  const service = INTAKE_SERVICES.find((item) => item.id === input.serviceId) ?? null;
   const source = QUICK_SOURCES.find((item) => item.id === input.source)?.id ?? "direct";
   const accountType = input.accountType === "b2b" ? "b2b" : "b2c";
   const relationship = input.relationship === "regular" ? "regular" : "one_time";
@@ -128,10 +323,11 @@ export function buildQuickProject(
   if (accountType === "b2c" && lastName.length < 1 && !input.clientId) throw new Error("Укажите фамилию");
   if (digits(phone).length < 10 && !input.clientId) throw new Error("Укажите телефон");
   if (address.length < 3) throw new Error("Укажите адрес проекта");
-  if (!service) throw new Error("Выберите услугу");
+  if (text(input.serviceId) && !service) throw new Error("Выберите услугу");
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Проверьте email");
   const companyName = text(input.companyName);
-  if (accountType === "b2b" && !input.clientId && companyName.length < 2) throw new Error("Укажите название компании");
+  // A permanent company can type its own name later, through the link. A one-off
+  // company without a name is still a person until that name is known.
 
   const clients = payload.clients ?? [];
   const phoneKey = digits(phone);
@@ -182,7 +378,26 @@ export function buildQuickProject(
     const same = book.find((item) => text(item.address).toLowerCase() === address.toLowerCase());
     if (same) chosenAddress = same;
     else book.push(addressRecord, ...extraRecords);
-    updatedClient = { ...existing, addresses: book };
+    const nextFirst = text(input.firstName) || text(existing.firstName);
+    const nextLast = text(input.lastName) || text(existing.lastName);
+    updatedClient = {
+      ...existing,
+      addresses: book,
+      firstName: nextFirst,
+      lastName: nextLast,
+      name: [nextFirst, nextLast].filter(Boolean).join(" ") || text(existing.name),
+      phone: text(input.phone) || text(existing.phone),
+      accountType,
+      type: accountType === "b2b" ? "commercial" : "residential",
+      relationshipType: relationship,
+      email: email || text(existing.email),
+      source: source || text(existing.source) || "direct",
+      mailingAddress: text(input.mailingAddress) || text(existing.mailingAddress),
+      whatsappPhone: input.whatsapp !== undefined ? text(input.whatsapp) : text(existing.whatsappPhone),
+      telegramUsername: input.telegram !== undefined ? text(input.telegram).replace(/^@/, "") : text(existing.telegramUsername),
+      instagramUsername: input.instagram !== undefined ? text(input.instagram).replace(/^@/, "") : text(existing.instagramUsername),
+      facebookProfile: input.facebook !== undefined ? text(input.facebook) : text(existing.facebookProfile),
+    };
   } else {
     clientId = `c${now.getTime().toString(36)}`;
     client = {
@@ -241,6 +456,9 @@ export function buildQuickProject(
     ? input.siteType
     : accountType === "b2b" ? "COMMERCIAL" : "RESIDENTIAL";
   const id = `o${(now.getTime() + 1).toString(36)}`;
+  const rows = fastOrderRows(input.lines);
+  const sized = rows.some((line) => line.unit === "sqft");
+  const serviceIds = [...new Set([service?.id, ...rows.map((line) => String(line.serviceType || ""))].filter(Boolean))];
   const order = {
     id,
     number,
@@ -261,14 +479,15 @@ export function buildQuickProject(
     clientNotificationsMuted: true,
     clientNotificationsPreferenceUpdatedAt: createdAt,
     notes: text(input.notes),
-    offeringIds: [],
-    filmChoicePending: true,
-    serviceType: service.id,
-    serviceTypes: [service.id],
-    serviceCategory: service.category,
+    offeringIds: [...new Set(rows.map((line) => String(line.offeringId)))],
+    filmChoicePending: rows.length === 0,
+    ...(sized ? { measurementBy: "client" as const } : {}),
+    serviceType: service?.id || "",
+    serviceTypes: serviceIds,
+    serviceCategory: service?.category || "",
     serviceWorkflow: WORKFLOW,
-    leadIntentServiceType: service.id,
-    leadIntentServiceLabel: service.title,
+    leadIntentServiceType: service?.id || "",
+    leadIntentServiceLabel: service?.title || "",
     leadSource: source,
     leadIntentCapturedAt: createdAt,
     leadIntentConfidence: "captured",
@@ -276,22 +495,23 @@ export function buildQuickProject(
     executionVariantLabel: "Стандартный проект",
     executionRoute: ["Замер", "Единое КП", "Аванс", "Монтаж", "Акт"],
     orderBuilder: {
-      directionOnly: true,
-      serviceId: service.id,
-      serviceTitle: service.title,
-      serviceIds: [service.id],
-      leadIntentServiceType: service.id,
-      leadIntentServiceLabel: service.title,
+      directionOnly: rows.length === 0,
+      serviceId: service?.id || "",
+      serviceTitle: service?.title || "",
+      serviceIds: service ? [service.id] : [],
+      leadIntentServiceType: service?.id || "",
+      leadIntentServiceLabel: service?.title || "",
       leadSource: source,
       variantId: "standard_project",
       variantTitle: "Стандартный проект",
       siteType,
       createdByCards: true,
     },
-    extraServices: [],
+    extraServices: rows,
     extraExpenses: [],
-    timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: "Создан из формы оболочки" }],
-    tags: [service.tag, accountType, relationship === "regular" ? "regular" : "one_time"],
+    timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: input.retroactive ? "Внесён задним числом из формы оболочки" : "Создан из формы оболочки" }],
+    ...(input.retroactive ? { quickEntry: true, historyMode: true } : {}),
+    tags: [service?.tag, accountType, relationship === "regular" ? "regular" : "one_time"].filter(Boolean),
     accountType,
     relationshipType: relationship,
     clientFlow: accountType === "b2b" || relationship === "regular" ? "account" : "retail",

@@ -12,6 +12,7 @@ export type PushKind =
   | "proposal_viewed"
   | "proposal_accepted"
   | "deposit_paid"
+  | "client_message"
   | "test";
 
 export type PushEvent = {
@@ -240,6 +241,8 @@ const PG_TYPE_KINDS: Record<string, { kind: PushKind; withOwners: boolean; title
   "proposal.approved": { kind: "proposal_accepted", withOwners: true, title: "Клиент принял КП" },
   // Owner, 2026-11-26: the deposit is the signal to put the work on the calendar.
   "deposit.paid": { kind: "deposit_paid", withOwners: true, title: "Аванс получен — назначьте день монтажа" },
+  "lead.whatsapp_message": { kind: "client_message", withOwners: true, title: "Новое сообщение WhatsApp" },
+  "lead.sms_reply": { kind: "client_message", withOwners: true, title: "Новое SMS" },
 };
 
 export const PG_PUSH_TYPES = Object.keys(PG_TYPE_KINDS);
@@ -257,7 +260,7 @@ export function pgNotificationEvents(rows: PgNotificationRow[], ownerUserIds: st
       kind: rule.kind,
       title: rule.title,
       body: row.message || row.title,
-      url: rule.kind === "proposal_accepted" || rule.kind === "deposit_paid" || rule.kind === "measurement_done" ? "/crm/projects" : "/legacy-crm",
+      url: rule.kind === "client_message" ? "/crm/section/inbox" : rule.kind === "proposal_accepted" || rule.kind === "deposit_paid" || rule.kind === "measurement_done" ? "/crm/projects" : "/legacy-crm",
       recipients: [...recipients],
     });
   }

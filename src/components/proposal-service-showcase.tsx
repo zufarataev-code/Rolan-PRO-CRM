@@ -16,6 +16,8 @@ import {
   type ProposalDirection,
   type ProposalLanguage,
 } from "@/features/proposals/service-showcase";
+import { HolidayGreetingChip, HolidayLogoAccent } from "@/components/holiday-decor";
+import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
 type Props = {
   items: any[];
@@ -45,6 +47,8 @@ type CoverProps = {
   active: ProposalDirection | null;
   onActive: (direction: ProposalDirection) => void;
   meta: ProposalCoverMeta;
+  /** Праздничное оформление (Owner, 2026-12-08): иконка на логотипе и поздравление. */
+  holiday?: HolidayDecor | null;
 };
 
 /** Общий снимок без направления: только фото настоящего объекта. */
@@ -63,7 +67,7 @@ export function currentProposalDirection(items: any[], active?: ProposalDirectio
  * логотип в своей светлой ячейке, заголовок направления, кому и куда, сумма.
  * Вкладки направлений — здесь же, если их несколько.
  */
-export function ProposalCover({ items, language, active, onActive, meta }: CoverProps) {
+export function ProposalCover({ items, language, active, onActive, meta, holiday = null }: CoverProps) {
   const directions = proposalDirections(items);
   const current = currentProposalDirection(items, active);
   const [showAfter, setShowAfter] = useState(true);
@@ -78,8 +82,11 @@ export function ProposalCover({ items, language, active, onActive, meta }: Cover
       <div className="pss-cover-shade" aria-hidden="true" />
 
       <div className="pss-cover-top">
-        <span className="pss-logo-cell">
-          <img src="/brand/rolan-pro-logo-dark.svg" alt="RolanPRO" />
+        <span className="holiday-logo-wrap">
+          <span className="pss-logo-cell">
+            <img src="/brand/rolan-pro-logo-dark.svg" alt="RolanPRO" />
+          </span>
+          {holiday ? <HolidayLogoAccent holiday={holiday} /> : null}
         </span>
         <div className="pss-cover-code">
           <strong>{meta.code}</strong>
@@ -109,6 +116,7 @@ export function ProposalCover({ items, language, active, onActive, meta }: Cover
 
       <div className="pss-cover-body">
         <div className="pss-cover-copy">
+          {holiday ? <HolidayGreetingChip holiday={holiday} language={language} /> : null}
           <div className="pss-cover-kicker">
             {ru ? "Предложение подготовлено для" : "Proposal prepared for"} {meta.clientName}
           </div>

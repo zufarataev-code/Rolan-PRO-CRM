@@ -118,7 +118,9 @@ async function main() {
       await dialog.locator('input[name=firstName]').fill('E2E');
       await dialog.locator('input[name=lastName]').fill('Phone');
       await dialog.locator('input[name=phone]').fill('4245550199');
+      await dialog.locator('input[name=email]').fill('e2e-phone@example.com');
       await dialog.locator('input[name=address]').fill('1 Test Way');
+      await dialog.locator('select[name=source]').selectOption('direct');
       await dialog.locator('button[type=submit]').click();
       const saved = await page.waitForURL(/\/crm\/projects\/[^/]+$/, {timeout: 15_000}).then(() => true).catch(() => false);
       if (!saved) failures.push(`create: save did not open the project (${page.url()})`);

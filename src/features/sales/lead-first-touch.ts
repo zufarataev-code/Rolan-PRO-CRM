@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { sendPrimaryGmail } from "@/features/gmail/service";
 import { resolveFacebookMessengerActorAndManager } from "@/features/integrations/facebook-messenger-db";
+import { activeHoliday, holidayGreetingLine, normalizeHolidayDecorSettings } from "@/features/holidays/holiday-calendar";
 import { telegramNotice } from "@/features/telegram/core";
 import { sendTelegramToUsers } from "@/features/telegram/service";
 import { getTwilioConfig, sendSms, websiteServiceSmsBlocked } from "@/features/twilio/service";
@@ -32,6 +33,7 @@ import {
   type LeadAutoReplySettings,
   type LeadCallbackTime,
   type LeadFirstTouchChannel,
+  withHolidayLine,
 } from "./lead-first-touch-core";
 
 export { buildLeadWelcomeSms, isLeadBusinessHours } from "./lead-first-touch-core";
@@ -74,6 +76,16 @@ export async function readLeadAutoReplySettings(): Promise<{ settings: LeadAutoR
   const payload = workspace?.payload && typeof workspace.payload === "object" && !Array.isArray(workspace.payload) ? (workspace.payload as Row) : null;
   const settings = payload?.settings && typeof payload.settings === "object" ? (payload.settings as Row).leadAutoReply : undefined;
   return { settings: normalizeLeadAutoReplySettings(settings), payload };
+}
+
+/** Today's holiday greeting for the client (English), by Настройки → «Праздничное оформление»; "" outside holidays. */
+function leadHolidayLine(payload: Row | null, now: Date) {
+  try {
+    const settings = payload?.settings && typeof payload.settings === "object" ? (payload.settings as Row).holidayDecor : undefined;
+    return holidayGreetingLine(activeHoliday(now, normalizeHolidayDecorSettings(settings)), "en");
+  } catch {
+    return "";
+  }
 }
 
 /** «завтра в 10:00» — a call time for the team, on the CRM clock. */
@@ -283,7 +295,8 @@ export async function sendLeadFirstTouch(input: FirstTouchInput) {
     const now = input.now ?? new Date();
     const managerUserId = await resolveManagerUserId(input.managerUserId);
     const afterHours = !isLeadBusinessHours(now);
-    const { settings } = await readLeadAutoReplySettings();
+    const { settings, payload } = await readLeadAutoReplySettings();
+    const holidayLine = leadHolidayLine(payload, now);
     const on = settings.enabled;
 
     const reply = on && input.clientReply !== false;
@@ -291,7 +304,7 @@ export async function sendLeadFirstTouch(input: FirstTouchInput) {
       ? await sendWelcomeSms(input, settings, { now, managerUserId, afterHours })
       : { status: "disabled" as const };
     const email = reply && settings.emailEnabled && input.channel !== "facebook_messenger"
-      ? await sendWelcomeEmail(input, settings, now)
+      ? await sendWelcomeEmail(input, settings, now, holidayLine)
       : { status: "disabled" as const };
 
     const replies = [sms.status === "sent" ? "SMS" : "", email.status === "sent" ? "письмо" : ""].filter(Boolean);
@@ -401,7 +414,7 @@ async function sendWelcomeSms(
 }
 
 /** The «thank you, we'll contact you» email from the company mailbox (Google Workspace, info@). */
-async function sendWelcomeEmail(input: FirstTouchInput, settings: LeadAutoReplySettings, now: Date) {
+async function sendWelcomeEmail(input: FirstTouchInput, settings: LeadAutoReplySettings, now: Date, holidayLine = "") {
   const to = (input.email ?? "").trim().toLowerCase();
   if (!looksLikeEmail(to)) return { status: "no_email" as const };
   if (await alreadyLogged(input.leadId, LEAD_AUTO_EMAIL_ACTION)) return { status: "already_sent" as const };
@@ -410,7 +423,7 @@ async function sendWelcomeEmail(input: FirstTouchInput, settings: LeadAutoReplyS
     const sent = await sendPrimaryGmail({
       to,
       subject: renderLeadAutoReply(settings.emailSubject, vars),
-      body: renderLeadAutoReply(settings.emailBody, vars),
+      body: withHolidayLine(renderLeadAutoReply(settings.emailBody, vars), holidayLine),
     });
     await prisma.activityLog.create({
       data: {

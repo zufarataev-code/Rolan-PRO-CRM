@@ -167,13 +167,14 @@ async function main() {
           const empty = await page.evaluate(() => ({
             lead: document.querySelector('.project-cashier-lead')?.textContent?.replace(/\s+/g, ' ').trim() || '',
             add: document.querySelector('.project-cashier-add-toggle')?.textContent?.trim() || '',
+            cards: document.querySelectorAll('.rp-dir-pos-card').length,
             emptyText: document.querySelector('.project-service-list')?.textContent?.trim().slice(0, 40) || '',
             tiles: document.querySelectorAll('.project-cashier-direction.add').length,
             addServicesBar: Array.from(document.querySelectorAll('.project-feed-next')).some(node => /Добавить услуги проекта/.test(node.textContent || '')),
           }));
           report.push(`card-from-lead@${label}: ${JSON.stringify(empty)}`);
           if (!/из заявки/.test(empty.lead)) failures.push(`card-from-lead@${label}: the lead direction is not offered: ${JSON.stringify(empty)}`);
-          if (empty.add !== '+ Направление / услуга') failures.push(`card-from-lead@${label}: no single add button: ${JSON.stringify(empty)}`);
+          if (!empty.cards && empty.add !== '+ Направление / услуга') failures.push(`card-from-lead@${label}: no direction cards and no add button: ${JSON.stringify(empty)}`);
           if (empty.tiles) failures.push(`card-from-lead@${label}: big direction tiles are back`);
           if (empty.addServicesBar) failures.push(`card-from-lead@${label}: the big «Добавить услуги проекта» bar is still shown`);
         }

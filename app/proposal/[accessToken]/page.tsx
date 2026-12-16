@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { PublicProposalPackage } from "@/components/public-proposal-package";
+import { getActiveHolidayDecor } from "@/features/holidays/holiday-settings";
 import { getPublicPaymentOptions } from "@/features/payments/public-options";
 import { getPublicProposal } from "@/features/proposals/service";
 import { isCrmEmployeeViewing } from "@/features/proposals/viewer";
@@ -17,9 +18,10 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
   const { lang } = await searchParams;
   // A manager checking the link from a signed-in browser is not the client.
   const employee = await isCrmEmployeeViewing();
-  const [proposal, paymentOptions] = await Promise.all([
+  const [proposal, paymentOptions, holiday] = await Promise.all([
     getPublicProposal(accessToken, { countAsClientView: !employee }),
     getPublicPaymentOptions(accessToken),
+    getActiveHolidayDecor(),
   ]);
 
   if (!proposal || !paymentOptions) {
@@ -33,6 +35,7 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
         paymentOptions={paymentOptions}
         accessToken={accessToken}
         initialLanguage={lang === "ru" ? "ru" : "en"}
+        holiday={holiday}
       />
     </main>
   );

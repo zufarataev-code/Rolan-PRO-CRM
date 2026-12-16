@@ -70,6 +70,9 @@ export const CRM_NAV: CrmNavGroup[] = [
     title: "Главное",
     items: [
       { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
+      // Owner, 2026-12-15: on a phone the dock was Главная / Проекты / Календарь, and «Новые лиды»
+      // sat under «Продажи», so it was off the first screen. It stays in the first group for owner and manager.
+      { title: "Новые лиды", href: "/crm/leads", icon: InboxIcon },
       { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
       // Owner, 2026-12-03 (call): «ты убрал панель контроля, она исчезла». The control center
       // (/legacy-crm/control-center: all projects by stage, week installs, who owes, services, agents)
@@ -80,7 +83,6 @@ export const CRM_NAV: CrmNavGroup[] = [
   {
     title: "Продажи",
     items: [
-      { title: "Новые лиды", href: "/crm/leads", icon: InboxIcon },
       section("Холодные звонки", "coldcalls", PhoneCallIcon),
       section("КП", "proposals", FileTextIcon),
       { title: "Клиенты", href: "/crm/clients", icon: UsersIcon },

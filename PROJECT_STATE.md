@@ -1,19 +1,69 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-16 — Лиды отдельно от проектов (Cursor)
+
+- Ветка `cursor/crm-leads-sla-f1e5`, поверх хотфикса «Новые лиды». Владелец сказал выкладывать лиды.
+- Разогрев лида (день 1 / 3 / 7) больше не уходит по проекту в статусе «new». Как только из лида создан проект, эта цепочка стоит. На экране «Новые лиды» звонок, «Новый лид» и «Создать проект» остаются. На карточках проектов — срок SLA от даты создания.
+- Новая автоматическая отправка не включалась. Миграций нет. Перед выкладкой: копия `/home/runcloud/backups/crm-db/rolanpro-<UTC>-<sha>.dump`. Откат: Actions → Rollback production.
+
+## 2026-12-16 — «Новые лиды» в меню и кнопка «Новый лид» (Cursor)
+
+- Ветка `cursor/crm-lead-nav-f1e5`. На живой CRM пункт был во второй группе меню и его не было в телефонной полосе (Главная / Проекты / Календарь / Меню). Кнопка «+» создавала проект, а плитка «Лиды» только открывала список. Создать лид с экрана было нечем.
+- «Новые лиды» стоит в группе «Главное» у владельца и менеджера и в телефонной полосе (подпись «Лиды»). «Новый лид» в верхней полосе и в «+» рабочей CRM пишет в существующий `POST /api/v1/leads`. Новых колонок нет.
+- Часы Лос-Анджелеса в верхней полосе заполняются после открытия страницы, чтобы минута между сервером и телефоном не ломала страницу.
+- Дальше, отдельным «да» владельца на лиды: #763, затем #771. Деньги (#761, #762, #764, #765) не выкладываются.
+
+## 2026-12-15 — Verified Residential website calls
+
+- Codex on `codex/residential-phone-20261215` from `110ffd00`. CallRail's combined import can include repeats. Sales may also reach a missed caller on an ordinary phone. Evaluate the first inquiry once, using the original website tracking pool, exact Google account and Residential campaign, click evidence and the staff outcome. Check shared identities, overlapping forms, direct ad lines, invalid outcomes and consent before any bidding handoff.
+- [PR #770](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/770) adds a separate Google click-only outcome for new signed Residential calls. A current staff Reached mark starts a 24-hour settlement period. The owner recovery endpoint reports exclusions and delivery separately. No database migration. See docs/CALLRAIL.md for rollback, including the queued-row check before reverting.
+- Review caught a gap for clients held only in the legacy workspace. A regression with three conflicting client histories admitted four answered records before the fix and one after. Active and archived project links now participate at both eligibility checks. An ordinary conversion of the original lead into its own client still qualifies. The test also covers a client added before dispatch and the exact 24-hour boundary. CI on the previous head does not qualify the correction.
+- Local Node 24 passed 1,992 tests, typecheck, production build and three CallRail end-to-end checks with PostgreSQL 17 and intercepted Google transport. The parallel reconciliation test caught an upsert race and passed after serialization. Verify the exact CI run and numbered release separately. The dedicated secondary action was created. Check the Ads ledger for actual campaign assignment and verify the first genuine call, click and Google receipt before claiming attribution. No live fixtures.
+
+## 2026-12-15 — Sizes before launch, incoming messages for managers, snow without a cap (Cursor)
+
+- Same branch `cursor/manager-create-and-chrome-136e`, PR #766. Not merged and not deployed. No database migration.
+- A live project stays at «Новый» until every service has sizes (width, height and count, or a quantity). The screen names what is missing. A measurement visit is still optional; a later visit overwrites those sizes. «Проект задним числом» uses the existing completed-project card and does not require sizes.
+- Incoming SMS or WhatsApp with no project yet is shown to managers, and they get the in-app notice. A WhatsApp or SMS reply also queues a phone push when push is turned on. Provider webhooks stay public. If messages still do not arrive, the server needs `APP_URL` or `TWILIO_WEBHOOK_BASE_URL` equal to `https://rolanpro-crm.143-110-136-211.sslip.io`, and Twilio’s inbound webhook must be `POST` to `/api/webhooks/twilio/inbound`. Those values are not in this repository.
+- Deploy: a merge to `main` runs CI. When CI succeeds, «Deploy production» builds the release and the server at 143.110.136.211 switches to it. This PR is not merged.
+- The permanent-company link collects company fields. A full client portal is not in this PR.
+- Not touched: production data, secrets, live integrations, deploy.
+
+## 2026-12-15 — Compact project card, direction cards after create, snow without a cap (Cursor)
+
+- Same branch `cursor/manager-create-and-chrome-136e`, PR #766. Not merged and not deployed.
+- After «Создать» the project opens on large direction cards. Each card opens that direction’s existing window (its services, film and sizes). An empty project no longer offers only the small «+ Направление / услуга». A project that already has a direction keeps that small button for adding another one.
+- The client block, the «Проекты / имя» row and «Редактировать проект» are shorter, so the work area starts higher.
+- The yellow «Режим внедрения» stripe is hidden. The mode is still on: stage checks are skipped, clients get no messages, and closing an old project does not take film from stock. The owner switches it in «Настройки».
+- New Year on the logo is falling snow only. The white cap over «ROLAN» is gone. «Выключить праздничный логотип» in the menu still turns the snow off on this browser.
+- A manager’s typed price is refused when it is outside that service’s minimum and maximum. A size missing a side is not saved as 1 sq ft. A service marked without film keeps that mark.
+- Not touched: production data, secrets, live integrations, deploy. No database migration.
+
+## 2026-12-15 — A manager can create a project; plain sidebar; one header row (Cursor)
+
+- Branch `cursor/manager-create-and-chrome-136e`. Not merged and not deployed. The owner approves the merge.
+- Creating a project: the short form saved it onto the first linked employee card. When that card was not the manager card (an older installer card listed first), the project was not the manager's, so it did not appear for them and the page misbehaved. It is now saved on the card of their role, the same card the shell already uses. A missing complexity number no longer crashes the new-project window or the project card. The form does not save until name, surname, phone, email, project address, client type and source are filled, and it shows the missing field under that field. A permanent company gets a link (`/company-intake/…`) the client opens to type company details onto the same card. No new database table: the link lives on the client in the existing workspace. Mail and SMS are not sent. A website lead, a call and a WhatsApp message now keep their own source on a new project, and the name, phone, email and address from that first contact stay on the card. The summary on the right of the form lists each fact on its own line. Choosing an existing client fills email, mailing address, WhatsApp, Telegram, Instagram, type, relationship and source from that card. WhatsApp becomes the phone number when that number already has a WhatsApp chat and the card has no separate WhatsApp number. The manager can still change any of those fields. Services on that same form are large cards: a direction, then the service from the price list, then the film, then width, height, how many and the price. A manager can sell without a measurement visit. The size is stored as the existing quick line (`measurementBy: client`). The old project window is unchanged.
+- The light streaks and glow at the bottom of the left menu are removed. The green “saved” notice no longer sits under the chameleon.
+- Weather, time, messages, the bell and the name are one compact row on a computer. On a phone they stay one row, with only the weather mark and degrees beside the bell and the photo.
+- Not touched: production data, secrets, live integrations, deploy.
+
+## 2026-12-14 — CallRail missed-call recovery
+
+- Codex [PR #760](https://github.com/zufarataev-code/Rolan-PRO-CRM/pull/760) on `codex/paid-call-recovery-20261214`, from `f556145c`. Signed outbound receipts add attempts to an unambiguous original missed inquiry. The existing manager Reached tag confirms one contact even from a regular phone. Owner-only 90-day aggregate in `/api/v1/integrations/callrail/recovery`. No migration or new advertising sender.
+- Local Node 24 with GNU utilities passed 1,971 tests, typecheck, production build and both signed CallRail tests through local Next.js and disposable PostgreSQL 17. Claude reviewed the contact and attribution rules. No live test leads, calls or ad uploads.
+- Check exact CI, numbered release and Outbound Post-Call configuration in the PR. See docs/CALLRAIL.md for reversal and live verification. Confirm the first real callback, native tracker identifier and staff mark before relying on provider counts. Never resend an existing CallRail conversion.
+
+## 2026-12-14 — Release 1.1: погода, время и рабочий день в верхней полосе (Cursor)
+
+- Ветка `cursor/crm-release-1-1-bar-f1e5`, поверх `main` после телефонной оболочки. Владелец сказал выкладывать.
+- В общей верхней полосе /crm: погода Agoura Hills (°F, Open-Meteo, без ключа, ответ сервера 15 минут; если не ответил — блок скрыт), часы America/Los_Angeles, полоса рабочего дня 8:00–17:00. На компьютере полоса целиком рядом с колокольчиком. На телефоне остаётся одна строка (меню, логотип, поиск, колокольчик, имя); в ней только значок погоды и градусы.
+- Не тронуто: интеграции, исходящие клиентам, миграции.
+
 ## 2026-12-14 — Телефонная оболочка и общий вид разделов (Cursor)
 
-- Задача: на телефоне одна верхняя строка, поиск иконкой, тема и обновление в меню, «+» над вкладками, полный лист нового проекта, общий изумрудный вид у каждого раздела и у кабинетов монтажника и замерщика. Ветка `cursor/crm-mobile-unified-f1e5` (поверх `main`, #758 и #757). В `main` не слито, на сервер не выкладывалось.
-- Проверка: `npm test` 1959/1959, `npm run typecheck`, `npm run build`, WebKit iPhone 13 `e2e/crm-iphone.browser.ts` зелёный (страница не шире телефона). Снимки третьего прохода — `/opt/cursor/artifacts/crm-mobile-v3/`. Кабинет монтажника на телефоне скроллится над вкладками: «Карта объектов и маршрут» остаётся над ними (проверено на iPhone 13, зазор 38px). #757 закрыт: его коммиты уже в этом запросе. Порядок слияния: #758, затем #759. Не выкладывалось.
-- Не тронуто: интеграции, исходящие клиентам, миграции, боевая база.
-
-## 2026-12-14 — Срочно: пустые проекты на iPhone и «Создать проект» (Cursor)
-
-- Задача: на живом iPhone у владельца /crm/projects пустой (виден только фон и тонкая зелёная полоска, справа внизу «Сохранено»), «Создать проект» зависает и открывает чужое окно. Откат не делаем. Ветка `cursor/crm-owner-contrast-f1e5`. В `main` не слито.
-- Причина: список проектов — страница оболочки, а поверх неё после паузы встаёт встроенная рабочая CRM (`position: fixed`). На iPhone этот слой остаётся нарисованным, даже когда его просят скрыть: документ внутри прозрачный, поэтому виден океан и верхняя кромка, а зелёное «Сохранено» — её собственная пометка после сохранения всего рабочего пространства, не признак нового пустого проекта. «Новый проект» вёл на `/crm/section/newProject`, то есть на ту же тяжёлую страницу и старую форму.
-- Правка: пока раздел не открыт, рамка убрана из вёрстки (не fixed). «Новый проект» — короткая форма в оболочке, сохранение в то же рабочее пространство, клиенту ничего не уходит. На телефоне карточки темнее, у владельца на главной пульт (деньги, маржа, склад, команда) поверх прежней главной.
-- Проверка: `npm test` 1956/1956, `npm run typecheck`, `npm run build`. WebKit iPhone 13 на локальной сборке (`e2e/crm-iphone.browser.ts`): список проектов на экране, форма «Новый проект» сразу, адрес остаётся в /crm, сохранение открывает карточку. Тестовый проект из проверки в базу не оставлен. Снимки — в отчёте PR. В `main` не слито.
-- Боевые логи приложения с сервера прочитать нельзя: ключа SSH в этой среде нет. Журнал выкладки релиза v2026.12.13-2 не содержит ошибок /crm/projects или /legacy-crm; сбой был только в проверке доступности с раннера GitHub уже после активации релиза. Заголовки боевых /crm/projects и /legacy-crm: один переход на /login, X-Frame-Options SAMEORIGIN. Записи не удалялись.
-- Следующий шаг: стабилизирующий релиз — ветка `cursor/crm-owner-contrast-f1e5`, ждёт зелёных проверок и тогда сливается. Полный разбор и форма компании с несколькими адресами и контактами — ветка `cursor/crm-full-scope-f1e5`, утром, без выкладки. Интеграции и исходящие не трогаются.
+- Задача: на телефоне одна верхняя строка, поиск иконкой, тема и обновление в меню, «+» над вкладками, полный лист нового проекта, общий изумрудный вид у каждого раздела и у кабинетов монтажника и замерщика.
+- Выложено релизом v2026.12.14-3, коммит `767b8410`. Резервная копия базы: `/home/runcloud/backups/crm-db/rolanpro-20261214T132556Z-767b8410b0f5bfa7b4cfb18a39bfd73df011b9e9.dump`. Проверка снаружи: /login 200, /api/health ok. Раннер GitHub до публичной страницы не достучался; сервер при этом уже работал на этом коммите.
+- Перед этим #758 выложен как v2026.12.14-2, коммит `3bc0fd37`, копия `/home/runcloud/backups/crm-db/rolanpro-20261214T123246Z-3bc0fd3737d14890787cd24804720cd509ff3543.dump`. /login 200, /api/health ok.
 
 ## 2026-12-14 — Release 1: единая оболочка и главная (Cursor)
 
@@ -124,6 +174,13 @@ The program uses the configured Twilio sender and existing welcome settings. The
 Local verification used a disposable PostgreSQL 17 database and intercepted Twilio. Production activation follows the protected CI and deployment workflow. Align the website release to the live CRM version before enabling the new checkbox.
 
 This file is the canonical live handoff for every device, chat, agent, and contributor.
+
+## 2026-12-13 — Тёмная тема: текст на светлых блоках снова виден (Claude)
+
+- Owner, 2026-12-13: «на светлом фоне в некоторых окнах белые буквы, они не видны» + снимок карточки проекта («КП и документы», «Состав проекта», «Расходы проекта», плашка пользователя сверху). Branch `claude/window-text-readable-20261213`.
+- Причина: в тёмной теме цвет текста — светлый, а часть блоков рабочей CRM остаётся со своим светлым фоном. Решение в `src/features/legacy-crm/living-glass.ts`: список `LIGHT_BOXES` (142 класса) + `LIGHT_UTILITIES` (`.bg-<цвет>-50/100`) → внутри таких блоков цвета текста возвращаются к тёмным. Новый светлый блок — добавить класс в `LIGHT_BOXES`.
+- Это заплатка, а не единый стиль: блоки остались светлыми на тёмном фоне. Единый шаблон карточки — отдельная задача.
+- Тест: `living-glass-light-boxes.test.ts` (2). В браузере не проверено.
 
 ## 2026-12-12 — Меню /crm: цветные объёмные иконки (Claude)
 
@@ -270,6 +327,16 @@ This file is the canonical live handoff for every device, chat, agent, and contr
 - Входящие SMS/WhatsApp (значок 💬) шлюз читает через `list_client_messages` из PR 687, отдельный инструмент не нужен.
 - Проверка: `viewed-notice.test.ts` (8) + весь `npm test` 1775/1775, `tsc --noEmit` чисто, `next build` проходит. Живая CRM не проверялась.
 - Следующий шаг: слить по слову владельца «сливай».
+
+## 2026-12-08 — Праздничное оформление КП: сейчас шапка Санты (Claude)
+
+- Owner, 2026-12-08 (звонок): «во всех наших коммерческих предложениях… в зависимости от праздника должны менять иконки… сейчас… добавить иконку красной шапочки».
+- Branch `claude/project-thread-efi5js`, based on `origin/main` `a5aba7f`.
+- `src/features/holidays/holiday-calendar.ts` — календарь по времени Лос-Анджелеса: Новый год/Рождество 1 дек–7 янв (шапка Санты), Валентин 7–14 фев, 4 июля 28 июн–4 июл, Хэллоуин 24–31 окт, День благодарения (неделя до 4-го четверга ноября + пятница). Иконки — SVG в `src/components/holiday-decor.tsx`.
+- Страница КП клиента `/proposal/[token]` и её PDF: иконка на логотипе, в шапке плашка «С наступающим Новым годом!» / «Happy Holidays!». Письмо с КП: строка «🎄 Happy Holidays from Rolan PRO!» перед подписью. SMS КП не трогали (эмодзи удорожают SMS).
+- Переключатель: Настройки → «🎄 Праздничное оформление» (`settings.holidayDecor = { enabled, disabled[] }`), по умолчанию включено.
+- Автоответ новому лиду (PR 693 слит, `main` подтянут в эту ветку): в письмо-автоответ над подписью «Rolan PRO Window Film» встаёт строка «🎄 Happy Holidays from Rolan PRO!» (`withHolidayLine` в `lead-first-touch-core.ts`; свой текст без подписи — строка в конце). SMS-автоответ без эмодзи: иначе UCS-2 и дороже. Тот же выключатель «Праздничное оформление».
+- Проверка: `npm test` pass, `tsc --noEmit` ok, `next build` ok. На живой CRM не проверено.
 
 ## 2026-12-09 — Редактирование аванса и английская версия КП
 
