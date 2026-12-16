@@ -138,6 +138,7 @@
 }
 .mailPanel > [data-mail-state="connected"] {
   --mail-gap: .625rem;
+  --mail-chrome: transparent;
   --mail-hover: var(--lg-hover);
   --mail-selected: var(--lg-subtle);
   display: grid;
