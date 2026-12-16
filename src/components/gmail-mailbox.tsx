@@ -108,6 +108,9 @@ function isUpdateMessage(message: GmailMessage) {
 
 export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = false }: { canConnect: boolean; homeHref: string; settingsHref: string; embedded?: boolean }) {
   const MailRoot = embedded ? "section" : "main";
+  // Embedded mail inherits the CRM theme and must never mount the full-screen route shell.
+  const routeClass = embedded ? "" : "rp-glass-route";
+  const embeddedStyle = embedded ? { position: "relative" as const, inset: "auto", zIndex: "auto" } : undefined;
   const [status, setStatus] = useState<GmailStatus | null>(null);
   const [messages, setMessages] = useState<GmailMessage[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -377,11 +380,11 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
     } finally { setSending(false); }
   }
 
-  if (loading && !status) return <div className={`rp-glass-route ${styles.loading}`} role="status"><span className={styles.spinner} />Загружаем почту…</div>;
+  if (loading && !status) return <div className={`${routeClass} ${styles.loading}`} data-mail-embedded={embedded || undefined} data-mail-state="loading" style={embeddedStyle} role="status"><span className={styles.spinner} />Загружаем почту…</div>;
 
   if (!status?.connected) {
     return (
-      <MailRoot className={`rp-glass-route ${styles.connectPage}`}>
+      <MailRoot className={`${routeClass} ${styles.connectPage}`} data-mail-embedded={embedded || undefined} data-mail-state="connect" style={embeddedStyle}>
         <section className={styles.connectPanel}>
           {!embedded ? <Image src="/brand/rolanpro-logo-on-dark.svg" alt="ROLANPRO" width={148} height={44} priority /> : null}
           <h1>Рабочая почта не подключена</h1>
@@ -400,7 +403,7 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
   };
 
   return (
-    <MailRoot className={`rp-glass-route ${styles.gmailApp} ${sidebarOpen ? "" : styles.sidebarCompact}`}>
+    <MailRoot className={`${routeClass} ${styles.gmailApp} ${sidebarOpen ? "" : styles.sidebarCompact}`} data-mail-embedded={embedded || undefined} data-mail-state="connected" style={embeddedStyle}>
       <header className={`${styles.topbar} rp-coastal-utility-ribbon`}>
         <div className={styles.brandArea}>
           <button type="button" className={`${styles.roundButton} ${styles.menuToggle}`} onClick={() => setSidebarOpen((value) => !value)} aria-label="Свернуть или развернуть папки" aria-expanded={sidebarOpen}><Menu /></button>
