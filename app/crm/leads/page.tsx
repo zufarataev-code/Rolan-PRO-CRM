@@ -12,6 +12,7 @@ import { deliveryEventLabel } from "@/features/sales/lead-delivery";
 import { dateTime } from "@/features/crm-shell/format";
 import { filterLeads, LEAD_CONTACT_TAGS, leadFilters, leadRows, leadSourceSummary, OPEN_LEAD_STATUSES, REASON_STAGES, stageChoices, type ApiLead, type LeadContactTagCode, type LeadRow, type LeadStage } from "@/features/crm-shell/leads";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
+import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
@@ -281,7 +282,9 @@ export default function CrmLeadsPage() {
 
   return (
     <div>
-      <PageHeader title="Новые лиды" sub={leads.data ? `Активных: ${rows.filter((row) => !row.stageClosed).length} · всего ${rows.length}` : "Заявки с сайта, звонков и рекламы"} loading={leads.loading} onReload={reload} />
+      <PageHeader title="Новые лиды" sub={leads.data ? `Активных: ${rows.filter((row) => !row.stageClosed).length} · всего ${rows.length}` : "Заявки с сайта, звонков и рекламы"} loading={leads.loading} onReload={reload}>
+        <NewLeadButton onCreated={reload} />
+      </PageHeader>
       <LoadError message={leads.error} />
       {!leads.data && leads.loading ? <LoadingBlock /> : null}
       {leads.data ? (
@@ -357,7 +360,7 @@ export default function CrmLeadsPage() {
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">{rows.length ? "По этому фильтру лидов нет." : "Все заявки обработаны. Новые лиды появятся здесь сами."}</p>
+            <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">{rows.length ? "По этому фильтру лидов нет." : "Лидов пока нет. Нажмите «Новый лид», чтобы записать заявку."}</p>
           )}
         </>
       ) : null}

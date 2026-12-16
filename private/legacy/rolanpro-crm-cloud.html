@@ -21686,7 +21686,7 @@ function openCreateSheet() {
       <div class="rp-create-sheet">
         ${tile('Новый проект', 'клиент, объект, адрес', 'linear-gradient(135deg,#3D7BD8,#22488F)', 'rgba(34,72,143,.9)', 'plus', 'openOrderModal()')}
         ${tile('Клиент', 'карточка B2C или B2B', 'linear-gradient(135deg,#EF6A4C,#C2402A)', 'rgba(194,64,42,.9)', 'clients', 'openClientModal()')}
-        ${tile('Лиды', 'заявки и звонки', 'linear-gradient(135deg,#E9A92A,#B97500)', 'rgba(185,117,0,.9)', 'leads', "selectAppView('leads')")}
+        ${tile('Новый лид', 'имя и телефон', 'linear-gradient(135deg,#E9A92A,#B97500)', 'rgba(185,117,0,.9)', 'leads', 'openManualLeadModal()')}
         ${tile('Задача', 'себе или команде', 'linear-gradient(135deg,#8B6FD6,#5A3FA0)', 'rgba(90,63,160,.9)', 'tasks', "selectAppView('tasks')")}
         ${tile('Приход рулона', 'плёнка на склад', 'linear-gradient(135deg,#34B573,#1C7A48)', 'rgba(28,122,72,.9)', 'inventory', "openAddRollModal('')")}
         ${tile('Закупка', 'заявка поставщику', 'linear-gradient(135deg,#3CC2B5,#128A80)', 'rgba(18,138,128,.9)', 'payroll', 'openPurchaseRequestModal()')}
@@ -21694,6 +21694,71 @@ function openCreateSheet() {
     </div>
   </div>`;
   render();
+}
+
+/** The «+» tile «Новый лид». Same save as /api/v1/leads. Opening the list is not creating a lead. */
+function openManualLeadModal() {
+  const role = currentUser()?.role;
+  if (!['owner', 'manager'].includes(role)) return;
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <form class="modal-content workspace-modal p-5" style="max-width:28rem" onsubmit="saveManualLead(event)" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between"><h3 class="font-semibold text-lg">Новый лид</h3><button type="button" class="btn-ghost" aria-label="Закрыть" onclick="closeModal()">✕</button></div>
+      <label class="block text-sm mt-3">Имя<input name="name" required class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="name"></label>
+      <label class="block text-sm mt-3">Телефон<input name="phone" class="mt-1 w-full rounded-lg border px-3 py-2" inputmode="tel" autocomplete="tel"></label>
+      <label class="block text-sm mt-3">Почта<input name="email" type="email" class="mt-1 w-full rounded-lg border px-3 py-2" autocomplete="email"></label>
+      <label class="block text-sm mt-3">Источник<select name="source" class="mt-1 w-full rounded-lg border px-3 py-2">
+        <option value="website">Сайт</option>
+        <option value="call">Звонок</option>
+        <option value="whatsapp">WhatsApp</option>
+        <option value="telegram">Telegram</option>
+        <option value="email">Почта</option>
+        <option value="referral">Реферал</option>
+        <option value="facebook">Meta</option>
+        <option value="google_lead_form">Google форма</option>
+        <option value="yelp">Yelp</option>
+      </select></label>
+      <label class="block text-sm mt-3">Заметка<textarea name="notes" rows="2" class="mt-1 w-full rounded-lg border px-3 py-2"></textarea></label>
+      <p class="text-sm mt-2" data-lead-error hidden style="color:#b91c1c"></p>
+      <button class="mt-4 w-full rounded-lg py-3 font-semibold text-white" style="background:#087a58" type="submit">Сохранить лид</button>
+    </form>
+  </div>`;
+  render();
+}
+
+async function saveManualLead(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const error = form.querySelector('[data-lead-error]');
+  const name = String(form.name.value || '').trim();
+  const show = (text) => { if (error) { error.hidden = false; error.textContent = text; } };
+  if (!name) return show('Укажите имя.');
+  const button = form.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch('/api/v1/leads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        phone: String(form.phone.value || '').trim(),
+        email: String(form.email.value || '').trim(),
+        source: String(form.source.value || '').trim(),
+        notes: String(form.notes.value || '').trim(),
+      }),
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.data?.lead_id) {
+      show(body?.errors?.[0]?.message || 'Не удалось создать лид.');
+      if (button) button.disabled = false;
+      return;
+    }
+    closeModal();
+    selectAppView('leads');
+  } catch (err) {
+    show('Сервер не ответил.');
+    if (button) button.disabled = false;
+  }
 }
 
 function renderAppShell() {
