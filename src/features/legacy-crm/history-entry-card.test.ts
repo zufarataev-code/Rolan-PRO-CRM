@@ -196,3 +196,15 @@ test("a manager's «Добавить проект» hands the filled draft to th
   assert.equal(o2.historySubmittedAt, undefined, "an unfinished card says what is missing instead");
   assert.ok(saved.some(line => line.includes("не указана цена клиенту")));
 });
+
+test("an ordinary extra service (not quick) keeps its costs under line:<id>", () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o);
+  assert.equal(ctx.historyServiceCostId({ type: "other", id: "q1" }), "line:q1");
+  assert.equal(ctx.historyServiceCostId({ type: "quick", id: "q1" }), "line:q1");
+  assert.equal(ctx.historyServiceCostId({ type: "other", id: "" }), "", "no id, no key");
+  assert.equal(ctx.historyServiceCostId({ type: "windows", groupId: "offering:f1" }), "offering:f1");
+  o.extraExpenses = [{ id: "x1", type: "electric", label: "Электрик", amount: 80, projectDirect: true, serviceId: "line:q1", lineId: "q1" }];
+  const html = ctx.historyServiceCostsHtml(o, { type: "other", id: "q1", name: "Установка Блока Питания" }, false);
+  assert.ok(html.includes("Расходы этой услуги") && html.includes("80"), "the saved cost shows and can be edited");
+});

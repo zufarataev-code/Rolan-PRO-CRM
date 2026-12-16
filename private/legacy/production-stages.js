@@ -6030,8 +6030,10 @@ async function historyCloseDraft(oid) {
       historyRefresh(oid);
       return false;
     }
-    // Taken by the server: now its film leaves the warehouse.
-    if (historyIssueFilm(current, range.endDate)) save();
+    // Taken by the server: now its film leaves the warehouse. A revision conflict during the
+    // confirmation can replace db with a merged copy, so take the order from db again.
+    const closed = getOrder(oid);
+    if (closed && historyIssueFilm(closed, range.endDate)) save();
     return true;
   } finally {
     s.committing = false;
@@ -6123,7 +6125,9 @@ function historyDraftPaidDate(o) {
   return o?.historyPaidDate || historyDateValue(o?.paidAt);
 }
 function historyServiceCostId(row) {
-  return row?.type === 'quick' ? `line:${row.id}` : String(row?.groupId || '');
+  // Quick rows and ordinary extra-service rows ('other') are extra services: the server keys them line:<id>.
+  if ((row?.type === 'quick' || row?.type === 'other') && row.id) return `line:${row.id}`;
+  return String(row?.groupId || '');
 }
 /** The service keys the server accepts on an expense (project-direct-expenses.ts). */
 function historyKnownServiceIds(o) {
