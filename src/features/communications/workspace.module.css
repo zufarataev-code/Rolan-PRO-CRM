@@ -126,16 +126,30 @@
 .reader > .empty { flex: 1; }
 .back { display: none; }
 .mailPanel { min-width: 0; }
-/* The Gmail component previously covered the viewport. Its content stays in
- * this exact CRM frame; a folder toolbar is not a second CRM header. */
-.workspace .mailPanel > :global(.rp-glass-route) {
-  position: relative !important;
-  inset: auto !important;
-  z-index: auto !important;
+/* Embedded mail is a normal CRM content panel, not a standalone route. */
+.mailPanel > [data-mail-embedded="true"] {
   width: 100%;
-  height: clamp(30rem, 73dvh, 62rem);
-  max-height: none;
   min-width: 0;
+  min-height: 12rem;
+  color: var(--lg-text);
+  background: var(--lg-panel-color);
+  border: 1px solid var(--lg-line);
+  border-radius: var(--radius);
+}
+.mailPanel > [data-mail-state="connected"] {
+  --mail-gap: .625rem;
+  --mail-hover: var(--lg-hover);
+  --mail-selected: var(--lg-subtle);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: clamp(30rem, 73dvh, 62rem);
+  overflow: hidden;
+  gap: var(--mail-gap);
+  padding: var(--mail-gap);
+  font-size: .875rem;
+}
+.mailPanel > [data-mail-state="connect"] {
+  min-height: 24rem;
 }
 @media (max-width: 800px) {
   .tabs { width: 100%; }
@@ -146,5 +160,5 @@
   .columns[data-detail="closed"] .reader, .columns[data-detail="open"] .list { display: none; }
   .back { display: inline-flex; padding-inline: .25rem; }
   .bubble { max-width: 96%; }
-  .workspace .mailPanel > :global(.rp-glass-route) { height: max(30rem, 72dvh); }
+  .mailPanel > [data-mail-state="connected"] { height: max(30rem, 72dvh); --mail-gap: .25rem; }
 }
