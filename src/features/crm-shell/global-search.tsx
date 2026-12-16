@@ -15,6 +15,12 @@ type SearchWindow = { crmGlobalSearchHits?: (query: string) => Hits };
 
 export type SearchRead = { ready: false } | { ready: true; hits: Hits };
 
+/**
+ * How long a query waits for the working CRM to start before the field says so. The working CRM is a whole
+ * page loaded in the background; on a slow phone connection it can take longer than a few seconds.
+ */
+export const SEARCH_WAIT_MS = 60_000;
+
 /** `ready: false` means the working CRM has not started yet, so the same query must be tried again. */
 export function searchRead(win: SearchWindow | null, query: string): SearchRead {
   if (!win || typeof win.crmGlobalSearchHits !== "function") return { ready: false };
@@ -39,7 +45,12 @@ export function GlobalSearch() {
   const [hits, setHits] = useState<Hits | null>(null);
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const expandedRef = useRef(false);
+  // "waiting": the working CRM has not started yet; "late": it did not start in SEARCH_WAIT_MS.
+  const [waiting, setWaiting] = useState<"no" | "waiting" | "late">("no");
+  // Results are shown while the person is using the field. On a computer the field is always on screen,
+  // so typing in it is what turns results on (the toggle exists only on a phone). Closing the field, Escape
+  // or a picked result turns them off, also for an answer that arrives after that.
+  const activeRef = useRef(false);
   const fieldRef = useRef<HTMLInputElement>(null);
   const query = bar?.query ?? "";
   const wake = () => window.dispatchEvent(new Event("rp-crm-need-working"));
@@ -48,6 +59,7 @@ export function GlobalSearch() {
     const q = query.trim();
     if (q.length < 1) {
       setHits(null);
+      setWaiting("no");
       return;
     }
     wake();
@@ -56,17 +68,24 @@ export function GlobalSearch() {
       const next = readWorkingCrm<SearchWindow, SearchRead>((win) => searchRead(win, q));
       // null: the frame is not mounted yet. ready:false: mounted, search function not there yet.
       if (!next || !next.ready) return false;
-      if (!stopped && expandedRef.current) {
-        setHits(next.hits);
-        setOpen(Boolean(next.hits.orders.length || next.hits.clients.length || q.length > 1));
+      if (!stopped) {
+        setWaiting("no");
+        if (activeRef.current) {
+          setHits(next.hits);
+          setOpen(Boolean(next.hits.orders.length || next.hits.clients.length || q.length > 1));
+        }
       }
       return true;
     };
     if (attempt()) return;
+    setWaiting("waiting");
     const timer = window.setInterval(() => {
       if (attempt()) window.clearInterval(timer);
     }, 400);
-    const stop = window.setTimeout(() => window.clearInterval(timer), 20000);
+    const stop = window.setTimeout(() => {
+      window.clearInterval(timer);
+      if (!stopped) setWaiting("late");
+    }, SEARCH_WAIT_MS);
     return () => {
       stopped = true;
       window.clearInterval(timer);
@@ -79,7 +98,11 @@ export function GlobalSearch() {
   }, [expanded]);
 
   if (!bar) return null;
-  const show = open && hits && query.trim().length > 0;
+  const typed = query.trim().length > 0;
+  const show = open && hits && typed && waiting === "no";
+  const note = open && typed && waiting !== "no"
+    ? waiting === "waiting" ? "Загружаю поиск…" : "Поиск ещё не загрузился. Обновите страницу."
+    : "";
   const goOrder = (id: string) => {
     setOpen(false);
     router.push(`/crm/projects/${encodeURIComponent(id)}`);
@@ -100,7 +123,7 @@ export function GlobalSearch() {
         onClick={() => {
           setExpanded((value) => {
             const next = !value;
-            expandedRef.current = next;
+            activeRef.current = next;
             if (!next) setOpen(false);
             return next;
           });
@@ -119,13 +142,17 @@ export function GlobalSearch() {
           aria-controls={listId}
           aria-expanded={Boolean(show)}
           onChange={(event) => {
+            activeRef.current = true;
             bar.setQuery(event.target.value);
             setOpen(true);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            activeRef.current = true;
+            setOpen(true);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
-              expandedRef.current = false;
+              activeRef.current = false;
               setOpen(false);
               setExpanded(false);
             }
@@ -136,7 +163,7 @@ export function GlobalSearch() {
         <div className="rp-search-results" id={listId} role="listbox" aria-label="Результаты поиска">
           {hits.orders.length ? <div className="rp-search-label">Проекты</div> : null}
           {hits.orders.map((order) => (
-            <button key={order.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => { expandedRef.current = false; setExpanded(false); goOrder(order.id); }}>
+            <button key={order.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => { activeRef.current = false; setExpanded(false); goOrder(order.id); }}>
               <b>{order.number}</b>
               <span>{order.client}</span>
               <small>{order.status}</small>
@@ -144,13 +171,17 @@ export function GlobalSearch() {
           ))}
           {hits.clients.length ? <div className="rp-search-label">Клиенты</div> : null}
           {hits.clients.map((client) => (
-            <button key={client.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => { expandedRef.current = false; setExpanded(false); goClient(client.name); }}>
+            <button key={client.id} type="button" role="option" className="rp-search-hit" onMouseDown={(event) => event.preventDefault()} onClick={() => { activeRef.current = false; setExpanded(false); goClient(client.name); }}>
               <b>{client.name}</b>
               <span>{client.phone}</span>
               {client.email ? <small>{client.email}</small> : null}
             </button>
           ))}
           {!hits.orders.length && !hits.clients.length ? <div className="rp-search-empty">Ничего не найдено</div> : null}
+        </div>
+      ) : note ? (
+        <div className="rp-search-results" id={listId} role="status">
+          <div className="rp-search-empty">{note}</div>
         </div>
       ) : null}
     </div>
