@@ -78,3 +78,46 @@ test('the measure step asks «кто делает замер» only while the di
   const body = fn('projectDirectionWindowHtml');
   assert.match(body, /windows\.length \|\| !edit \? [^\n]*'\+ Внести окна этого направления'[^\n]*: projectDirectionWhoMeasuresHtml\(o, directionKey\)/);
 });
+
+// Owner, 2026-12-17 (voice): «плёнку выберем на замере — сразу назначить дату замера… и такая же кнопка,
+// что клиент выберет на месте — тогда открывать окно внести замеры».
+function filmLaterContext(added: boolean) {
+  const calls: string[] = [];
+  const order = { id: 'o1', offeringIds: [] as string[] };
+  const ctx: any = vm.createContext({
+    state: { _directionWindow: { oid: 'o1' } },
+    getOrder: () => order,
+    projectDirectionAddService: (_oid: string, _key: string, offeringId: string, film: string) => { calls.push(`add:${offeringId}:${film}`); if (added) order.offeringIds.push(offeringId); },
+    projectLines: () => [],
+    projectPendingSizedServices: (o: { offeringIds: string[] }) => o.offeringIds.map((id) => ({ id })),
+    projectDirectionWindowMeasure: (oid: string, key: string) => calls.push(`sizes:${oid}:${key}`),
+    scheduleMeasurementPrompt: (oid: string) => calls.push(`visit:${oid}`),
+  });
+  vm.runInContext(fn('projectDirectionAddFilmLater'), ctx);
+  return { ctx, calls };
+}
+
+test('«Уточним на замере» adds the service without a film and offers the measurement date at once', () => {
+  const { ctx, calls } = filmLaterContext(true);
+  ctx.projectDirectionAddFilmLater('o1', 'residential', 'tint', 'visit');
+  assert.deepEqual(calls, ['add:tint:', 'visit:o1']);
+  assert.equal(ctx.state._directionWindow, null);
+});
+
+test('«Клиент выберет на месте» adds the service and opens the sizes window at once', () => {
+  const { ctx, calls } = filmLaterContext(true);
+  ctx.projectDirectionAddFilmLater('o1', 'residential', 'tint', 'onsite');
+  assert.deepEqual(calls, ['add:tint:', 'sizes:o1:residential']);
+});
+
+test('nothing opens when the service was not added', () => {
+  const { ctx, calls } = filmLaterContext(false);
+  ctx.projectDirectionAddFilmLater('o1', 'residential', 'tint', 'visit');
+  assert.deepEqual(calls, ['add:tint:']);
+});
+
+test('the film list offers both buttons next to the films', () => {
+  const body = fn('projectDirectionAddHtml');
+  assert.match(body, /projectDirectionAddFilmLater\('\$\{o\.id\}','\$\{jsQuote\(directionKey\)\}','\$\{jsQuote\(picked\.id\)\}','visit'\)"><b>Уточним на замере<\/b>/);
+  assert.match(body, /projectDirectionAddFilmLater\('\$\{o\.id\}','\$\{jsQuote\(directionKey\)\}','\$\{jsQuote\(picked\.id\)\}','onsite'\)"><b>Клиент выберет на месте<\/b>/);
+});
