@@ -178,3 +178,35 @@ test('a project whose KP already went out keeps its options as they were', () =>
   assert.equal(ctx.projectProposalOptionOffered(o, 'silicon'), true);
   assert.equal(ctx.projectProposalOptionOffered(o, 'warranty'), false);
 });
+
+function installContext(draft: any) {
+  const ctx: any = vm.createContext({ state: { _installWindow: { draft } }, installRerender: () => undefined, Date, Math, Number });
+  vm.runInContext(fn(stages, 'installPlanEnd') + fn(stages, 'installRangeText') + fn(stages, 'installSpanDays') + fn(stages, 'installDraftSet') + fn(stages, 'installDraftDuration'), ctx);
+  return ctx;
+}
+
+test('moving the install start keeps how long the work takes', () => {
+  const draft: any = { installerIds: [], installationAt: new Date(2026, 11, 1, 8).toISOString(), endsAt: new Date(2026, 11, 3, 16).toISOString() };
+  const ctx = installContext(draft);
+  assert.equal(ctx.installSpanDays(draft), 3);
+  ctx.installDraftSet('installationAt', '2026-12-08T09:00');
+  assert.equal(new Date(draft.endsAt).getTime(), new Date(2026, 11, 10, 17).getTime());
+  assert.equal(ctx.installSpanDays(draft), 3);
+  ctx.installDraftDuration(4, 0);
+  assert.equal(ctx.installSpanDays(draft), 1);
+});
+
+test('the install window, the installer\'s card and the project card show the planned end', () => {
+  assert.match(stages, /Монтажник увидит срок: <b>\$\{academyEsc\(installRangeText\(d\)\)\}<\/b>/);
+  assert.match(html, /<span>📅 \$\{fmtInstallSpan\(o\)\}<\/span><b>\$\{academyEsc\(fieldDayLabel\(o\.installationAt\)\)\}<\/b>/);
+  assert.match(html, /Монтаж: \$\{fmtInstallSpan\(order\)\}/);
+  const ctx: any = vm.createContext({ state: { lang: 'ru' }, Date, Math, Number });
+  vm.runInContext(fn(html, 'fmtDateTime') + fn(html, 'fmtInstallSpan') + fn(stages, 'installPlanEnd') + fn(stages, 'installRangeText'), ctx);
+  ctx.projectPlannedSchedules = (o: any) => o.serviceSchedules;
+  const o = { installationAt: new Date(2026, 11, 1, 8).toISOString(), serviceSchedules: [
+    { id: 'a', installationAt: new Date(2026, 11, 1, 8).toISOString(), endsAt: new Date(2026, 11, 1, 16).toISOString() },
+    { id: 'b', installationAt: new Date(2026, 11, 2, 9).toISOString(), endsAt: new Date(2026, 11, 3, 15).toISOString() },
+  ] };
+  const text = ctx.fmtInstallSpan(o);
+  assert.match(text, /08:00 → .*3.*15:00/);
+});
