@@ -1036,3 +1036,9 @@ call outside CallRail. Keep attempts, confirmed contacts, qualification and
 sales separate. Use the original signed acquisition for website reporting.
 The aggregate is for reconciliation. CallRail retains ownership of the initial
 phone import, and the CRM keeps its existing verified Google milestones.
+
+## 2026-12-17 — A service's min/max price is a marker for the owner, never a block (Owner)
+
+- Owner, 2026-12-17: the manager enters the project sum; the CRM works out the price per unit from the size. The service minimum does not stop a sale below it; it marks how far below the manager sold, and the owner sees that in «Отчёты» → «Ниже минимума · по менеджерам». The maximum is a reference too.
+- The owner's own directory checks stay (min ≤ max, list price inside min/max, min not below direct cost).
+- A deposit already received on a running project is entered in the card as a normal payment marked «Аванс»; there is no separate deposit field.

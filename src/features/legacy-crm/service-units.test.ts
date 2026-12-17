@@ -577,7 +577,7 @@ test('managers open the work order of a size-free project from the passport, the
 });
 
 
-test('owner price corridor lets a manager override the project price only inside the allowed range', () => {
+test('a manager may price a service below the minimum or above the maximum: min/max is only a marker', () => {
   const current: Row = {
     settings: { serviceOfferings: [{ id: 'svc', direction: 'smart', name: 'Zone', unit: 'zone', pricePerSqft: 100, installerRatePerSqft: 50, materialCostPerUnit: 12, minPricePerUnit: 80, maxPricePerUnit: 130, active: true }], catalog: [] },
     users: [{ id: 'i1', role: 'installer' }],
@@ -588,13 +588,18 @@ test('owner price corridor lets a manager override the project price only inside
   assert.equal(prepareServiceSolutions(current, inside, false), null);
   assert.equal(inside.orders[0].extraServices[0].price, 240);
 
+  // Owner, 2026-12-17: «минимум — маркер для статистики, не запрет».
   const below = structuredClone(current);
   below.orders[0].extraServices[0].unitPrice = 70;
-  assert.match(prepareServiceSolutions(current, below, false) || '', /ниже разрешённого минимума/);
+  assert.equal(prepareServiceSolutions(current, structuredClone(below), false), null);
+  const savedBelow = structuredClone(below);
+  prepareServiceSolutions(current, savedBelow, false);
+  assert.equal(savedBelow.orders[0].extraServices[0].unitPrice, 70);
+  assert.equal(savedBelow.orders[0].extraServices[0].price, 140);
 
   const above = structuredClone(current);
   above.orders[0].extraServices[0].unitPrice = 140;
-  assert.match(prepareServiceSolutions(current, above, false) || '', /выше разрешённого максимума/);
+  assert.equal(prepareServiceSolutions(current, structuredClone(above), false), null);
 
   assert.equal(prepareServiceSolutions(current, structuredClone(below), true), null, 'the owner may approve a total below the manager corridor');
   assert.equal(prepareServiceSolutions(current, structuredClone(above), true), null, 'the owner may approve a total above the manager corridor');
@@ -610,7 +615,7 @@ test('owner price corridor lets a manager override the project price only inside
   assert.equal(prepareServiceSolutions(current, automatic, false), null, 'a manager may save the normal automatic mode on a historical draft');
 });
 
-test('the owner manual total may move a measured window outside the manager corridor', () => {
+test('a measured window may be priced below the service minimum by anyone', () => {
   const current: Row = {
     settings: {
       serviceOfferings: [{ id: 'film', direction: 'solar', name: 'Solar', unit: 'sqft', pricePerSqft: 10, minPricePerUnit: 8, maxPricePerUnit: 15, active: true }],
@@ -628,7 +633,7 @@ test('the owner manual total may move a measured window outside the manager corr
   const discounted = structuredClone(current);
   discounted.orders[0].measurements.rooms[0].windows[0].pricePerSqft = 7;
 
-  assert.match(prepareServiceSolutions(current, structuredClone(discounted), false) || '', /ниже разрешённого минимума/);
+  assert.equal(prepareServiceSolutions(current, structuredClone(discounted), false), null);
   assert.equal(prepareServiceSolutions(current, discounted, true), null);
 });
 
