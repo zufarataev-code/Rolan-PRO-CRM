@@ -2364,6 +2364,18 @@ function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
   </section>`;
 }
 
+// Owner, 2026-12-17 (voice): «вопрос замера — это кто идёт: либо менеджер вносит замер,
+// либо назначить консультацию». Asked once, while the direction has no windows yet. A
+// project already past «Новый» books the measurer's visit instead, so the funnel never steps back.
+function projectDirectionWhoMeasuresHtml(o, directionKey) {
+  const fresh = !o.status || o.status === 'new';
+  const visit = fresh
+    ? `<button type="button" class="rp-dirwin-who" data-who="visit" onclick="state._directionWindow=null; scheduleConsultationPrompt('${o.id}')"><b>📞 Назначить консультацию</b><span>Дата, время и кто едет. Клиент получит уведомление.</span></button>`
+    : `<button type="button" class="rp-dirwin-who" data-who="visit" onclick="state._directionWindow=null; scheduleMeasurementPrompt('${o.id}')"><b>📐 Назначить выезд замерщика</b><span>Дата, время и кто едет.</span></button>`;
+  return `<div class="rp-dirwin-whomeasures" data-who-measures><div class="rp-dirwin-group">Кто делает замер?</div>
+    <button type="button" class="rp-dirwin-who" data-who="manager" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')"><b>📏 Внесу размеры сам</b><span>Размеры уже есть — откроются окна и размеры.</span></button>
+    ${visit}</div>`;
+}
 function projectDirectionWindowHtml(o, directionKey, step) {
   const tone = rpDir(directionKey);
   const money = orderUserCanSeeMoney(o, currentUser());
@@ -2388,7 +2400,7 @@ function projectDirectionWindowHtml(o, directionKey, step) {
     body = `<p class="rp-dirwin-hint">Только окна этого направления. Окна других направлений — в их окнах.</p>
       ${[...rooms.values()].map(({ room, list }) => `<div class="rp-dirwin-group">${academyEsc(room.name || 'Помещение')} · ${list.length} ${projectWindowsWord(list.length)}</div>${list.map(win => `<div class="rp-dirwin-row"><div><b>${academyEsc(win.name || 'Окно')}</b><span>${academyEsc(size(win))}</span></div><div class="rp-dirwin-num">${windowMeasurementIsVerified(win) ? '<span class="rp-dirwin-ok">✓ точно</span>' : '<span class="rp-dirwin-wait">от клиента</span>'}</div></div>`).join('')}`).join('') || '<div class="rp-dirwin-empty">Окон этого направления пока нет.</div>'}
       ${unsized ? `<div class="rp-dirwin-warn">Без размеров: ${unsized} ${projectWindowsWord(unsized)}</div>` : ''}
-      <button type="button" class="btn-ghost w-full mt-2" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть замер этого направления' : '+ Внести окна этого направления'}</button>`;
+      ${windows.length || !edit ? `<button type="button" class="btn-ghost w-full mt-2" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть замер этого направления' : '+ Внести окна этого направления'}</button>` : projectDirectionWhoMeasuresHtml(o, directionKey)}`;
   } else if (step === 'price') {
     const cost = direction.lines.reduce((sum, line) => sum + (Number(line.materialCost) || 0) + (Number(line.installerPay) || 0), 0);
     // Owner, 2026-10-26: the manager sees the price sheet and types a price by hand.
@@ -3290,7 +3302,7 @@ function projectFeedHtml(o, c, u, ctx) {
   const proposalBody = (proposal ? projectFeedRow(`КП ${academyEsc(proposal.number || '')}`, fmtMoney(premiumProposalCalc(proposal)?.total || orderRevenue(o))) : '<div class="project-feed-empty">КП ещё не собрано</div>') + (projectProposalOptionalOfferings(o).length ? projectFeedRow(`<span class="quiet">Опции для клиента: ${projectProposalOptionalOfferings(o).map(item => academyEsc(item.offering.name)).join(', ')}</span>`) : '') + ((o.kpClientOptions || []).length ? projectFeedRow(`Клиент выбрал: ${o.kpClientOptions.map(item => academyEsc(item.title)).join(', ')}`, '') : '');
   const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o)))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow('Остаток', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
   const installBody = groups.length
-    ? groups.map(group => { const plan = projectServiceAssignment(o, group); const crew = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', '); return projectFeedRow(academyEsc(group.name), plan?.installationAt ? `${fmtDateTime(plan.installationAt)}${crew ? ' · ' + academyEsc(crew) : ''}` : '<span class="quiet">не назначено</span>'); }).join('')
+    ? groups.map(group => { const plan = projectServiceAssignment(o, group); const crew = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', '); return projectFeedRow(academyEsc(group.name), plan?.installationAt ? `${installRangeText(plan) || fmtDateTime(plan.installationAt)}${crew ? ' · ' + academyEsc(crew) : ''}` : '<span class="quiet">не назначено</span>'); }).join('')
     : '<div class="project-feed-empty">Сначала добавьте услуги</div>';
   const docs = `<div class="project-feed-chips">
       <button type="button" class="project-feed-doc" onclick="projectCardOpenWorkspace('documents')">${money ? 'КП и документы' : 'Документы'}</button>
@@ -3383,25 +3395,41 @@ function projectForceInstallation(oid) {
 // wall switch, a second remote, a 10-year warranty at $5/month. Services marked
 // «Опция в КП» in the directory go to the KP unticked; the client ticks them on
 // his page; «Забрать выбор клиента» puts the ticked ones into the project.
+// Owner, 2026-12-17: «зачем у нас ставится Silicon day, если его не выбирали — бред». An option goes to
+// the KP only when the manager ticks it. A project whose KP already went out with the old
+// «all ticked» rule keeps it (kpOptionsExcluded), so a KP sent before is rebuilt the same.
+function projectProposalOptionsOptIn(o) {
+  if (Array.isArray(o?.kpOptionsOffered)) return true;
+  const sent = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o?.id) : null;
+  return !sent?.canonicalProposalId;
+}
+function projectProposalOptionOffered(o, offeringId) {
+  return projectProposalOptionsOptIn(o) ? (o?.kpOptionsOffered || []).includes(offeringId) : !(o?.kpOptionsExcluded || []).includes(offeringId);
+}
 function projectProposalOptionalOfferings(o, { all = false } = {}) {
   const inProject = new Set([o?.offeringId, ...(o?.offeringIds || []), ...projectLines(o).map(line => line.offeringId)].filter(Boolean));
-  const excluded = new Set(o?.kpOptionsExcluded || []);
   const directions = projectDirectionGroups(o).filter(direction => !projectDirectionExcluded(o, direction.key)).map(direction => direction.key);
   const seen = new Set();
   const out = [];
   directions.forEach(key => serviceOfferingsFor(serviceOfferingDirection(key)).forEach(offering => {
     if (seen.has(offering.id) || !offering.proposalOptional || offering.active === false || serviceOfferingIsDraft(offering) || !(Number(offering.pricePerSqft) > 0) || serviceOfferingNeedsSizes(offering) || inProject.has(offering.id)) return;
     seen.add(offering.id);
-    if (all || !excluded.has(offering.id)) out.push({ offering, direction: key });
+    if (all || projectProposalOptionOffered(o, offering.id)) out.push({ offering, direction: key });
   }));
   return out;
 }
 function projectProposalOptionToggle(oid, offeringId, offered) {
   const o = getOrder(oid);
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
-  const set = new Set(o.kpOptionsExcluded || []);
-  if (offered) set.delete(offeringId); else set.add(offeringId);
-  o.kpOptionsExcluded = [...set];
+  if (projectProposalOptionsOptIn(o)) {
+    const set = new Set(o.kpOptionsOffered || []);
+    if (offered) set.add(offeringId); else set.delete(offeringId);
+    o.kpOptionsOffered = [...set];
+  } else {
+    const set = new Set(o.kpOptionsExcluded || []);
+    if (offered) set.delete(offeringId); else set.add(offeringId);
+    o.kpOptionsExcluded = [...set];
+  }
   save();
   if (typeof openProposalWizard === 'function' && state._proposalWizard?.oid === oid) openProposalWizard(oid, 'compose');
 }
@@ -3412,10 +3440,9 @@ function projectProposalOptionPriceText(offering) {
 function projectProposalOptionsHtml(o) {
   const rows = projectProposalOptionalOfferings(o, { all: true });
   if (!rows.length) return `<div class="rp-kpwin-options"><div class="rp-kpwin-options-head">Опции для клиента</div><div class="rp-dirwin-hint">Отметьте в «Услугах и ценах» услуги как «Опция в КП» — например, голосовое управление, выключатель, второй пульт, расширенную гарантию. Клиент выберет их сам в КП.</div></div>`;
-  const excluded = new Set(o.kpOptionsExcluded || []);
   return `<div class="rp-kpwin-options"><div class="rp-kpwin-options-head">Опции для клиента — он отмечает сам</div>
-    ${rows.map(({ offering, direction }) => { const tone = rpDir(direction); return `<label class="rp-kpwin-option" style="--dir-color:${academyEsc(tone.color)}"><input type="checkbox" ${excluded.has(offering.id) ? '' : 'checked'} onchange="projectProposalOptionToggle('${o.id}','${jsQuote(offering.id)}',this.checked)"><span class="rp-kpwin-dot"></span><span class="flex-1">${academyEsc(offering.name)}</span><b>${projectProposalOptionPriceText(offering)}</b></label>`; }).join('')}
-    <div class="rp-dirwin-hint">Отмеченные попадут в КП без галочки — клиент добавит то, что ему нужно, сумма и аванс пересчитаются.</div></div>`;
+    ${rows.map(({ offering, direction }) => { const tone = rpDir(direction); return `<label class="rp-kpwin-option" style="--dir-color:${academyEsc(tone.color)}"><input type="checkbox" ${projectProposalOptionOffered(o, offering.id) ? 'checked' : ''} onchange="projectProposalOptionToggle('${o.id}','${jsQuote(offering.id)}',this.checked)"><span class="rp-kpwin-dot"></span><span class="flex-1">${academyEsc(offering.name)}</span><b>${projectProposalOptionPriceText(offering)}</b></label>`; }).join('')}
+    <div class="rp-dirwin-hint">Ничего не добавляется само: отметьте опцию — она попадёт в КП без галочки, клиент добавит то, что ему нужно, сумма и аванс пересчитаются.</div></div>`;
 }
 /** KP lines for the options: optional, unticked; a subscription shows its monthly price and adds $0 now. */
 function projectProposalOptionItems(o) {
@@ -3505,14 +3532,46 @@ function projectDirectionPickService(oid, directionKey, offeringId) {
   }
   projectDirectionAddService(oid, directionKey, offeringId, '');
 }
+// Owner, 2026-12-17 (screenshot): «направление Солнцезащитная, услуга Солнцезащитная и Magnetron —
+// что за тупость». The direction's empty blank — a per-sq-ft film service with no film chosen yet —
+// is replaced by the film service picked later: it takes the blank's windows and area, not a second row.
+function projectDirectionBlankOffering(o, directionKey, exceptId = '') {
+  if (!o) return null;
+  const home = serviceOfferingDirection(directionKey);
+  const windows = typeof measureAllWindows === 'function' ? measureAllWindows(o) : [];
+  const blanks = [...new Set([o.offeringId, ...(o.offeringIds || [])].filter(Boolean))].map(serviceOffering)
+    .filter(offering => offering && offering.id !== exceptId && serviceOfferingNeedsSizes(offering) && serviceOfferingInDirection(offering, home)
+      && serviceCashierFilms(offering).length && !(o.offeringCatalogIds || {})[offering.id]
+      && !windows.some(({ win }) => win.offeringId === offering.id && win.catalogId));
+  return blanks.length === 1 ? blanks[0] : null;
+}
+function projectDirectionNameKey(value) {
+  return String(value || '').toLowerCase().replace(/ё/g, 'е').replace(/пленка|film/g, '').replace(/\s+/g, ' ').trim();
+}
+/** The film service a direction is sold by: its only one, or the one named like the direction. */
+function projectDirectionMainOffering(o, directionKey) {
+  const list = projectDirectionAddableOfferings(o, directionKey).filter(offering => serviceOfferingNeedsSizes(offering) && serviceCashierFilms(offering).length);
+  if (list.length === 1) return list[0];
+  const title = projectDirectionNameKey(primaryServiceInfo(directionKey)?.title);
+  const named = list.filter(offering => title && projectDirectionNameKey(offering.name) === title);
+  return named.length === 1 ? named[0] : null;
+}
 function projectDirectionAddService(oid, directionKey, offeringId, catalogId = '') {
   const o = getOrder(oid);
   const offering = serviceOffering(offeringId);
   if (!o || !offering || !orderUserCanSeeMoney(o, currentUser())) return;
   const film = catalogId && serviceCashierFilms(offering).some(item => item.id === catalogId) ? getCatalogItem(catalogId) : null;
+  const blank = serviceOfferingNeedsSizes(offering) ? projectDirectionBlankOffering(o, directionKey, offering.id) : null;
   projectCardEdit(() => {
     if (film) o.offeringCatalogIds = { ...(o.offeringCatalogIds || {}), [offering.id]: film.id };
+    // The blank's windows are freed first, so the new service takes them (and their sq ft).
+    if (blank) measureAllWindows(o).forEach(({ win }) => { if (win.offeringId === blank.id) win.offeringId = ''; });
     projectAddOfferingLine(oid, offering.id, directionKey);
+    if (blank) {
+      projectForgetOffering(o, blank.id);
+      o.timeline = o.timeline || [];
+      o.timeline.push({ at: new Date().toISOString(), key: 'service_replaced', by: state.currentUserId, note: `«${blank.name}» заменена на «${offering.name}»${film ? ` · ${catalogLabel(film)}` : ''}` });
+    }
     if (film) (o.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(win => {
       if (win.offeringId === offering.id && !win.catalogId) { win.catalogId = film.id; win.filmType = catalogLabel(film); }
     }));
@@ -3520,6 +3579,17 @@ function projectDirectionAddService(oid, directionKey, offeringId, catalogId = '
   });
   state._directionWindow = { ...(state._directionWindow || {}), oid, key: directionKey, step: 'services', pick: '' };
   openProjectDirectionWindow(oid, directionKey, 'services');
+}
+// Owner, 2026-12-17 (voice): «когда после направления плёнку выберем на замере — система сразу
+// предлагает назначить дату замера; и такая же кнопка, что клиент выберет на месте — тогда сразу
+// окно внести замеры». The service goes in without a film, then the next step opens by itself.
+function projectDirectionAddFilmLater(oid, directionKey, offeringId, mode) {
+  projectDirectionAddService(oid, directionKey, offeringId, '');
+  const o = getOrder(oid);
+  if (!o || !projectLines(o).concat(projectPendingSizedServices(o)).some(item => (item.offeringId || item.id) === offeringId)) return;
+  if (mode === 'onsite') { projectDirectionWindowMeasure(oid, directionKey); return; }
+  state._directionWindow = null;
+  scheduleMeasurementPrompt(oid);
 }
 function projectDirectionAddHtml(o, directionKey) {
   const w = state._directionWindow || {};
@@ -3530,18 +3600,33 @@ function projectDirectionAddHtml(o, directionKey) {
     const order = films.filter(film => !(warehouseCatalogStockStats(film.id).availableSqft > 0));
     const filmBtn = film => `<button type="button" class="rp-dirwin-pick" onclick="projectDirectionAddService('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','${jsQuote(film.id)}')"><b>${academyEsc(catalogLabel(film))}</b><span>${warehouseCatalogStockStats(film.id).availableSqft > 0 ? `${warehouseCatalogStockStats(film.id).availableSqft.toFixed(0)} sq ft на складе` : 'под заказ'}</span></button>`;
     return `<div class="rp-dirwin-adder"><div class="rp-dirwin-group">${academyEsc(picked.name)} — какая плёнка?</div>
-      <button type="button" class="rp-dirwin-pick soft" onclick="projectDirectionAddService('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','')"><b>Уточним на замере</b><span>плёнку выберет замер или менеджер</span></button>
+      <button type="button" class="rp-dirwin-pick soft" data-film-later="visit" onclick="projectDirectionAddFilmLater('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','visit')"><b>Уточним на замере</b><span>плёнку выберет замер — сразу назначим дату замера</span></button>
+      <button type="button" class="rp-dirwin-pick soft" data-film-later="onsite" onclick="projectDirectionAddFilmLater('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','onsite')"><b>Клиент выберет на месте</b><span>сразу откроется окно замера — внесите размеры</span></button>
       ${stock.length ? `<div class="rp-dirwin-sub">На складе</div>${stock.map(filmBtn).join('')}` : ''}
       ${order.length ? `<div class="rp-dirwin-sub">Нет на складе — под заказ</div>${order.map(filmBtn).join('')}` : ''}
       <button type="button" class="btn-ghost w-full mt-2" onclick="state._directionWindow.pick=''; openProjectDirectionWindow('${o.id}','${jsQuote(directionKey)}','services')">← Другая услуга</button></div>`;
   }
   const list = projectDirectionAddableOfferings(o, directionKey);
   if (!list.length) return '<div class="rp-dirwin-hint">Все услуги направления уже в проекте.</div>';
+  const blank = projectDirectionBlankOffering(o, directionKey);
+  const replaces = offering => (blank && serviceOfferingNeedsSizes(offering) ? ` · встанет вместо «${academyEsc(blank.name)}»` : '');
   return `<div class="rp-dirwin-adder"><div class="rp-dirwin-group">Добавить услугу</div>
-    ${list.map(offering => `<button type="button" class="rp-dirwin-pick" onclick="projectDirectionPickService('${o.id}','${jsQuote(directionKey)}','${jsQuote(offering.id)}')"><b>${academyEsc(offering.name)}${offering.proposalOptional ? ' <small>опция в КП</small>' : ''}</b><span>${fmtMoney(Number(offering.pricePerSqft) || 0)} / ${offering.monthly ? 'мес' : academyEsc(serviceOfferingUnitShort(offering))}${serviceOfferingNeedsSizes(offering) ? ' · по замеру' : ''}</span></button>`).join('')}
+    ${list.map(offering => `<button type="button" class="rp-dirwin-pick" onclick="projectDirectionPickService('${o.id}','${jsQuote(directionKey)}','${jsQuote(offering.id)}')"><b>${academyEsc(offering.name)}${offering.proposalOptional ? ' <small>опция в КП</small>' : ''}</b><span>${fmtMoney(Number(offering.pricePerSqft) || 0)} / ${offering.monthly ? 'мес' : academyEsc(serviceOfferingUnitShort(offering))}${serviceOfferingNeedsSizes(offering) ? ' · по замеру' : ''}${replaces(offering)}</span></button>`).join('')}
   </div>`;
 }
 /** «+ Добавить направление»: a short list; the chosen direction opens its own window. */
+// Owner, 2026-12-17 (phone, voice): «нажал кнопку, и у меня сразу должны быть направления
+// выбрать… условно плёнку… и далее кнопка замера». A direction with one service that is
+// sold by the film opens straight on «какая плёнка?», so the manager taps direction → film.
+function projectDirectionPickerChoose(oid, directionKey) {
+  closeModal();
+  const o = getOrder(oid);
+  if (!o) return;
+  // Owner, 2026-12-17: no «услуга» step named like the direction — its main film service opens on films.
+  const main = projectDirectionMainOffering(o, directionKey);
+  if (main) state._directionWindow = { oid, key: directionKey, step: 'services', pick: main.id };
+  openProjectDirectionWindow(oid, directionKey, 'services');
+}
 function openProjectDirectionPicker(oid) {
   const o = getOrder(oid);
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
@@ -3550,7 +3635,7 @@ function openProjectDirectionPicker(oid) {
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:56rem" onclick="event.stopPropagation()" data-rp-keep-layout>
     <button type="button" class="workspace-back mb-2" onclick="closeModal()">← К проекту</button>
     <h3 class="font-black text-xl">Какое направление?</h3>
-    <div class="rp-dir-pos mt-3">${options.map(direction => { const tone = rpDir(direction.id); return `<button type="button" class="rp-dir-pos-card" style="--dir-color:${academyEsc(tone.color)}" onclick="closeModal(); openProjectDirectionWindow('${o.id}','${jsQuote(direction.id)}','services')"><b>${direction.icon} ${academyEsc(direction.title)}</b><span>${academyEsc(direction.desc || 'Услуги и расчёт этого направления')}</span></button>`; }).join('') || '<div class="rp-dirwin-hint">Все направления уже в проекте.</div>'}</div>
+    <div class="rp-dir-pos mt-3">${options.map(direction => { const tone = rpDir(direction.id); return `<button type="button" class="rp-dir-pos-card" style="--dir-color:${academyEsc(tone.color)}" onclick="projectDirectionPickerChoose('${o.id}','${jsQuote(direction.id)}')"><b>${direction.icon} ${academyEsc(direction.title)}</b><span>${academyEsc(direction.desc || 'Услуги и расчёт этого направления')}</span></button>`; }).join('') || '<div class="rp-dirwin-hint">Все направления уже в проекте.</div>'}</div>
   </div></div>`;
   render();
 }
@@ -4433,6 +4518,7 @@ function installWindowHtml(o) {
         <div class="install-chips">${chips}</div>
         ${installDateTimeHtml(d)}
         <div class="install-quicks">${quick}</div>
+        ${d.installationAt ? `<div class="install-span" data-install-span>Монтажник увидит срок: <b>${academyEsc(installRangeText(d))}</b>${installSpanDays(d) > 1 ? ` · ${installSpanDays(d)} ${projectPlural(installSpanDays(d), 'день', 'дня', 'дней')}` : ''}</div>` : ''}
         <label class="install-note">Заметка бригаде<input value="${academyEsc(d.note || '')}" placeholder="доступ, парковка, что взять" onchange="installDraftSet('note', this.value)"></label>
       </div>
       <div class="rp-dirwin-foot install-foot">
@@ -4485,7 +4571,10 @@ function installDraftSet(field, value) {
   if (field === 'note') { d.note = String(value || '').slice(0, 300); return; }
   if (d._parts) { delete d._parts[field === 'installationAt' ? 'start' : 'end']; if (field === 'installationAt') delete d._parts.end; }
   const at = value ? new Date(value) : null;
+  // Owner, 2026-12-17: moving the start keeps how long the work takes, so a 3-day job stays 3 days.
+  const lasted = Date.parse(d.endsAt || '') - Date.parse(d.installationAt || '');
   d[field] = at && !Number.isNaN(at.getTime()) ? at.toISOString() : '';
+  if (field === 'installationAt' && d.installationAt && lasted > 0) d.endsAt = new Date(Date.parse(d.installationAt) + lasted).toISOString();
   if (field === 'installationAt' && d.installationAt && (!d.endsAt || Date.parse(d.endsAt) <= Date.parse(d.installationAt))) d.endsAt = new Date(Date.parse(d.installationAt) + 8 * 3600 * 1000).toISOString();
   installRerender();
 }
@@ -4499,6 +4588,14 @@ function installDraftDuration(hours, days = 0) {
   const span = days > 0 ? (days - 1) * 24 * 3600 * 1000 + 8 * 3600 * 1000 : hours * 3600 * 1000;
   d.endsAt = new Date(start + span).toISOString();
   installRerender();
+}
+/** Calendar days the work spans, start day included. */
+function installSpanDays(plan) {
+  const start = Date.parse(plan?.installationAt || '');
+  const end = installPlanEnd(plan);
+  if (Number.isNaN(start) || !end) return 0;
+  const day = value => { const date = new Date(value); return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()); };
+  return Math.round((day(end) - day(start)) / 86400000) + 1;
 }
 function installDraftAfterPrevious() {
   const w = state._installWindow;

@@ -22,7 +22,9 @@ test('the card shows one tile per direction and every service stays visible on t
   assert.match(map, /directionOrder\.map\(key =>/);
   assert.doesNotMatch(map, /<span>\+ добавить<\/span>/);
   assert.match(map, /openProjectDirectionPicker\('\$\{o\.id\}'\)/);
-  assert.match(fn(stages, 'openProjectDirectionPicker'), /openProjectDirectionWindow\('\$\{o\.id\}','\$\{jsQuote\(direction\.id\)\}','services'\)/);
+  // Owner, 2026-12-17: the chosen direction still opens its own window (straight on the film when it has one film service).
+  assert.match(fn(stages, 'openProjectDirectionPicker'), /projectDirectionPickerChoose\('\$\{o\.id\}','\$\{jsQuote\(direction\.id\)\}'\)/);
+  assert.match(fn(stages, 'projectDirectionPickerChoose'), /closeModal\(\);[\s\S]*openProjectDirectionWindow\(oid, directionKey, 'services'\)/);
   assert.doesNotMatch(map, /project-cashier-flow-actions/, 'the three duplicate buttons are gone');
 });
 

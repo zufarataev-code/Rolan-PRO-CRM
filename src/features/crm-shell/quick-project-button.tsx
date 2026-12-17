@@ -142,7 +142,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
       }
       setOpen(false);
       await refreshWorkingCrm();
-      router.push(`/crm/projects/${encodeURIComponent(body.data.id)}`);
+      router.push(`/crm/projects/${encodeURIComponent(body.data.id)}/services`);
     } catch {
       setError("Не удалось создать проект");
       setBusy(false);
@@ -303,7 +303,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                   <p>Ссылка для постоянного клиента. Письмо и SMS отсюда не отправляются — скопируйте ссылку и передайте её сами.</p>
                   <input readOnly value={saved.link} aria-label="Ссылка для клиента" />
                   <Button type="button" onClick={() => void navigator.clipboard.writeText(saved.link)}>Скопировать ссылку</Button>
-                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}`); }}>Выбрать услуги</Button>
+                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}/services`); }}>Выбрать услуги</Button>
                 </div>
               ) : null}
             </div>
