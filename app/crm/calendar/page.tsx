@@ -1,23 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, calendarDays, dayParts, rangeLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { CALENDAR_KINDS, calendarDays, calendarKindColor, dayParts, rangeLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import { cn } from "@/lib/utils";
 
+/** The kind's colour as the tile's variable: the glow, frame, dot and bar of the event all take it. */
+const kindStyle = (color: string) => ({ "--crm-cal": color }) as CSSProperties;
+
 function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: boolean }) {
   const body = (
     <>
       <div className="flex items-baseline justify-between gap-2">
-        <b className="min-w-0 truncate text-xs">
+        <b className="crm-cal-event-kind min-w-0 truncate text-xs">
           {event.title}
         </b>
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
@@ -36,12 +39,13 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
       ) : null}
     </>
   );
-  const className = "bg-card block rounded-lg border p-2.5 shadow-xs transition-colors";
-  const style = { borderLeftColor: event.color, borderLeftWidth: 3 };
+  // Owner, 2026-12-17: each kind its own colour, as the square glowing tiles of the main screen.
+  const className = "bg-card crm-cal-event";
+  const style = kindStyle(calendarKindColor(event.kind, event.color));
   // A consultation booked from a lead has no project to open yet.
   if (!event.projectId) return <div className={className} style={style}>{body}</div>;
   return (
-    <Link href={`/crm/projects/${encodeURIComponent(event.projectId)}`} className={cn(className, "hover:border-primary/50")} style={style}>
+    <Link href={`/crm/projects/${encodeURIComponent(event.projectId)}`} className={className} style={style}>
       {body}
     </Link>
   );
@@ -103,6 +107,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     return map;
   }, [data, kind]);
   const total = [...byDay.values()].reduce((sum, list) => sum + list.length, 0);
+  const kindCount = (id: string) => (data?.events ?? []).filter((event) => id === "all" || event.kind === id).length;
   const selectedDay = days.includes(selected) ? selected : days.includes(today) ? today : days[0];
 
   const periodEvents = useMemo(() => [...byDay.values()].flat(), [byDay]);
@@ -157,20 +162,23 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       </div>
 
-      <div className="no-scrollbar -mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:px-0" role="tablist" aria-label="Тип события">
+      {/* The kinds are the legend and the filter at once: a square tile in the kind's colour, as the funnel. */}
+      <ol className="crm-source-stages crm-cal-kinds" aria-label="Тип события">
         {CALENDAR_KINDS.map((chip) => (
-          <button
-            key={chip.id}
-            type="button"
-            role="tab"
-            aria-selected={kind === chip.id}
-            onClick={() => setKind(chip.id)}
-            className={cn("min-h-9 shrink-0 rounded-full border px-3 text-sm font-semibold", kind === chip.id ? "bg-primary text-primary-foreground border-primary" : "bg-card")}
-          >
-            {chip.title}
-          </button>
+          <li key={chip.id}>
+            <button
+              type="button"
+              aria-pressed={kind === chip.id}
+              onClick={() => setKind(chip.id)}
+              className="crm-overview-stage crm-source-stage"
+              style={{ "--crm-source": chip.color } as CSSProperties}
+            >
+              <span className="crm-overview-stage-name">{chip.title}</span>
+              <b className="crm-overview-stage-count">{data ? kindCount(chip.id) : "—"}</b>
+            </button>
+          </li>
         ))}
-      </div>
+      </ol>
 
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
@@ -229,12 +237,12 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   <span className={cn("text-sm font-bold tabular-nums", day === today && "bg-primary text-primary-foreground rounded-full px-1.5")}>{parts.day}</span>
                   <span className="flex h-1.5 items-center justify-center gap-0.5 lg:hidden">
                     {events.slice(0, 4).map((event) => (
-                      <i key={event.id} className="size-1.5 rounded-full" style={{ background: event.color }} />
+                      <i key={event.id} className="size-1.5 rounded-full" style={{ background: calendarKindColor(event.kind, event.color), boxShadow: `0 0 4px ${calendarKindColor(event.kind, event.color)}` }} />
                     ))}
                   </span>
                   <span className="hidden gap-0.5 lg:grid">
                     {events.slice(0, 3).map((event) => (
-                      <span key={event.id} className="truncate rounded border-s-2 bg-muted px-1 text-[11px] font-medium" style={{ borderInlineStartColor: event.color }}>
+                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarKindColor(event.kind, event.color))}>
                         {event.time} {event.client}
                       </span>
                     ))}
