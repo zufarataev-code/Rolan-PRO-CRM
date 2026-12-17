@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { addDays } from "@/features/crm-shell/calendar";
 import { dateTime, money, plural } from "@/features/crm-shell/format";
+import { crmProjectHref } from "@/features/crm-shell/nav";
 import type { CrmOverview } from "@/features/crm-shell/types";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
@@ -240,7 +241,7 @@ function PriorityRow({ card, today, showMargin }: { card: Attention; today: stri
       <div className="tabular-nums">{card.sum > 0 ? money(card.sum) : "—"}</div>
       <div>
         {card.next ? (
-          <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="crm-next-btn">{card.next} <ArrowRightIcon aria-hidden="true" /></Link>
+          <Link href={crmProjectHref(card)} className="crm-next-btn">{card.next} <ArrowRightIcon aria-hidden="true" /></Link>
         ) : "—"}
       </div>
       <div className={cn("tabular-nums", late && "text-destructive")}>{dueText(card.installationAt, today) || "—"}</div>

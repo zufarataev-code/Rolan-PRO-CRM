@@ -50,7 +50,7 @@ function crmShellNext(o) {
   let action = null;
   try { action = orderPrimaryNextAction(o); } catch (error) { action = null; }
   if (!action || !action.title) return null;
-  return { title: String(action.title), sub: String(action.sub || ''), variant: String(action.variant || '') };
+  return { title: String(action.title), sub: String(action.sub || ''), variant: String(action.variant || ''), key: String(action.key || '') };
 }
 
 function crmShellSla(o) {
@@ -97,6 +97,8 @@ function crmShellCard(o) {
     sourceTag: o.sourceTag && o.sourceTag.code ? { code: String(o.sourceTag.code), label: String(o.sourceTag.label || ''), color: String(o.sourceTag.color || '#CBD5E1'), detail: o.sourceTag.detail || null } : null,
     accent: accent ? { label: String(accent.label || ''), color: String(accent.color || '') } : null,
     next: next ? next.title : '',
+    // Owner, 2026-12-17: «Добавить услуги проекта» opens the card with the service picker.
+    nextKey: next ? next.key : '',
     installationAt: o.installationAt || '',
     services: lines.length,
     servicesDone: lines.filter(line => projectServiceProgress(o, line.key).status === 'done').length,

@@ -2399,6 +2399,7 @@ function projectDirectionWindowHtml(o, directionKey, step) {
   } else {
     const excludedDir = projectDirectionExcluded(o, directionKey);
     body = `<div class="rp-dirwin-sub">В проекте</div>
+      ${sizedOfferings.length && primaryServiceInfo(directionKey)?.catalogCategory && typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, directionKey, edit) : ''}
       ${sizedOfferings.map(offering => projectServiceMeasurementModeHtml(o, offering, directionKey, edit)).join('')}
       ${direction.lines.filter(line => !['quick','windows'].includes(line.kind)).map(lineRow).join('')}${direction.pending.filter(offering => !sizedIds.has(offering.id)).map(pendingRow).join('')}
       ${!direction.lines.length && !direction.pending.length ? '<div class="rp-dirwin-empty">Услуг пока нет — добавьте ниже.</div>' : ''}
@@ -5704,6 +5705,36 @@ function historyRefresh(oid) {
 function historyDateValue(value) {
   return value ? String(value).slice(0, 10) : '';
 }
+/** Owner, 2026-12-16: «проблема с вводом даты, нужна возможность выбора». A half-typed year was saved as
+ *  0002. Every date in this card opens the calendar on click, and a year outside 2015…next year is not saved. */
+function historyDateLimits() {
+  const max = new Date();
+  max.setFullYear(max.getFullYear() + 1);
+  return { min: '2015-01-01', max: max.toISOString().slice(0, 10) };
+}
+function historyDateInRange(value) {
+  if (!value) return true;
+  const { min, max } = historyDateLimits();
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) && value >= min && value <= max;
+}
+function historyDateAttrs(oid) {
+  const { min, max } = historyDateLimits();
+  return `min="${min}" max="${max}" onclick="historyOpenDatePicker(this)" onblur="historyDateBlur('${oid}',this)"`;
+}
+function historyOpenDatePicker(input) {
+  try { if (input && !input.disabled && typeof input.showPicker === 'function') input.showPicker(); } catch (error) { /* the field still takes typing */ }
+}
+/** While the year is being typed the field passes 0002, 0020, 0202…: those are marked, not saved. */
+function historyDateOk(input) {
+  const ok = historyDateInRange(String(input?.value || ''));
+  input?.classList?.toggle('hist-date-bad', !ok);
+  if (input) { const { min, max } = historyDateLimits(); input.title = ok ? '' : `Год от ${min.slice(0, 4)} до ${max.slice(0, 4)}`; }
+  return ok;
+}
+/** Leaving the field with a wrong year puts back the saved date. */
+function historyDateBlur(oid, input) {
+  if (input?.classList?.contains('hist-date-bad')) historyRefresh(oid);
+}
 function historyLineFilmOptions(o, line, serviceType, catalogId, offeringId) {
   const films = projectQuickLineFilms({ serviceType, catalogId, offeringId, unit: 'sqft' }, { allowOutOfStock: true });
   const list = films.some(film => film.id === catalogId) || !catalogId ? films : [getCatalogItem(catalogId), ...films].filter(Boolean);
@@ -5755,7 +5786,7 @@ function historySchedule(o, groupId) {
 }
 function historySetServiceDate(oid, groupId, lineId, value) {
   const o = getOrder(oid);
-  if (!historyCardEditable(o)) return;
+  if (!historyCardEditable(o) || !historyDateInRange(value)) return;
   const plan = historySchedule(o, groupId);
   if (plan) { plan.installationAt = value ? `${value}T09:00:00` : ''; plan.endsAt = value ? `${value}T17:00:00` : ''; }
   const line = lineId ? projectHistoricalEntryLines(o).find(item => item.id === lineId) : null;
@@ -5776,6 +5807,37 @@ function historyToggleServiceInstaller(oid, groupId, lineId, userId, enabled) {
   projectEstimateMarkChanged(o, `${enabled ? 'Добавлен' : 'Убран'} монтажник: ${getUser(userId)?.name || ''}`);
   save(); historyRefresh(oid);
 }
+/** Owner, 2026-12-16: «либо логика, что мы на весь проект назначаем одних исполнителей» — one tick puts
+ *  the installer on every service of the project; each service still keeps its own chips. */
+function historyToggleProjectInstaller(oid, userId, enabled) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o) || getUser(userId)?.role !== 'installer') return;
+  const apply = list => { const set = new Set(list || []); if (enabled) set.add(userId); else set.delete(userId); return [...set]; };
+  const lines = projectHistoricalEntryLines(o);
+  historyRows(o).filter(row => row.groupId || row.type === 'quick').forEach(row => {
+    const plan = historySchedule(o, row.groupId);
+    if (plan) plan.installerIds = apply(plan.installerIds);
+    const line = row.type === 'quick' ? lines.find(item => item.id === row.id) : null;
+    if (line) line.installerIds = apply(line.installerIds);
+  });
+  o.installerIds = [...new Set((o.serviceSchedules || []).flatMap(item => item.installerIds || []))];
+  projectEstimateMarkChanged(o, `${enabled ? 'На весь проект добавлен' : 'Со всего проекта убран'} монтажник: ${getUser(userId)?.name || ''}`);
+  save(); historyRefresh(oid);
+}
+/** Sq ft of a film on the warehouse now (all its rolls). */
+function historyStockSqft(catalogId) {
+  if (!catalogId || typeof warehouseCatalogStockStats !== 'function') return 0;
+  return Math.max(0, Number(warehouseCatalogStockStats(catalogId)?.availableSqft) || 0);
+}
+/** Under a film service: what the warehouse holds; when it is short, the purchase draft and the back-dated
+ *  receipt take over on «Добавить проект» (historyIssueFilm → historyIssueFilmShortage). */
+function historyStockLineHtml(row, use) {
+  if (!row?.catalogId || !use || !(Number(use.sqft) > 0)) return '';
+  const stock = historyStockSqft(row.catalogId);
+  const need = Number(use.sqft) || 0;
+  if (stock + 0.5 >= need) return `<div class="hist-use hist-ok" data-hist-stock="ok">На складе: <b>${stock.toFixed(0)} sq ft</b> — плёнка спишется со склада при «Добавить проект».</div>`;
+  return `<div class="hist-use hist-warn" data-hist-stock="short">На складе ${stock.toFixed(0)} sq ft, нужно ${need.toFixed(0)}: не хватает ${(need - stock).toFixed(0)} sq ft. При «Добавить проект» создастся заявка на закупку — владелец делает приход задним числом, и плёнка спишется.</div>`;
+}
 function historyFilmUse(o, rows) {
   // Sizes: what the cut plan takes, shared between services of the same film by area.
   // No sizes: the typed sq ft plus the margin (quickFilmAllowanceFactor).
@@ -5795,9 +5857,64 @@ function historySetAddress(oid, value) {
   if (!historyCardEditable(o)) return;
   const address = String(value || '').trim();
   o.address = address; o.addressId = null; o.addressStreet = ''; o.addressCity = ''; o.addressState = ''; o.addressZip = ''; o.addressUnit = '';
-  o.distanceSource = '';
+  o.distanceSource = ''; o.distanceKm = 0; o.distanceFor = '';
   save(); historyRefresh(oid);
   historyComputeDistance(oid);
+}
+/** Owner, 2026-12-16: «CA west 615» was counted as 296 miles from the office. The distance is counted only
+ *  for an address picked from the suggestions, or typed with its ZIP code. */
+function historyAddressReadyForDistance(o, address) {
+  if (!address) return false;
+  return Boolean(String(o?.addressZip || '').trim() || String(o?.addressStreet || '').trim() || /\b\d{5}(?:-\d{4})?\b/.test(String(address)));
+}
+/** Owner, 2026-12-16: «адрес умный поиск». The card's address uses the CRM's address search (Google Places
+ *  or the free OpenStreetMap lookup). A picked suggestion fills the hidden parts below; they arrive as several
+ *  change events in one go, so they are saved once, on the next tick. */
+function historyAddressTyped(oid, input) {
+  if (String(input?.dataset?.suggestToken || '').startsWith('picked_')) return;
+  historySetAddress(oid, input?.value);
+}
+/** A picked suggestion with no street or ZIP fires no change: save it when the field is left. */
+function historyAddressBlur(oid, input) {
+  if (!String(input?.dataset?.suggestToken || '').startsWith('picked_')) return;
+  const full = String(document.getElementById(`hist-addr-full-${oid}`)?.value || input.value || '').trim();
+  if (full && full !== String(getOrder(oid)?.address || '').trim()) historyAddressPartsChanged(oid);
+}
+function historyAddressPartsChanged(oid) {
+  state._historyAddressTimers = state._historyAddressTimers || {};
+  clearTimeout(state._historyAddressTimers[oid]);
+  state._historyAddressTimers[oid] = setTimeout(() => {
+    const o = getOrder(oid);
+    if (!historyCardEditable(o)) return;
+    const value = key => String(document.getElementById(`hist-addr-${key}-${oid}`)?.value || '').trim();
+    const full = value('full') || String(document.getElementById(`hist-addr-${oid}`)?.value || '').trim();
+    if (!full) return;
+    o.address = full; o.addressId = null;
+    o.addressStreet = value('street'); o.addressUnit = value('unit'); o.addressCity = value('city'); o.addressState = value('state'); o.addressZip = value('zip');
+    o.distanceSource = ''; o.distanceKm = 0; o.distanceFor = '';
+    save(); historyRefresh(oid);
+    historyComputeDistance(oid);
+  }, 0);
+}
+function historyAddressFieldHtml(o, address, editable) {
+  if (!editable || typeof addressSuggestSearch !== 'function') return `<label class="hist-f">Адрес объекта<input ${editable ? '' : 'disabled'} value="${academyEsc(address)}" placeholder="Улица, город, штат, ZIP" onchange="historySetAddress('${o.id}',this.value)"></label>`;
+  const id = `hist-addr-${o.id}`;
+  const part = key => `<input type="hidden" id="hist-addr-${key}-${o.id}" onchange="historyAddressPartsChanged('${o.id}')">`;
+  return `<div class="hist-f">Адрес объекта
+    <div class="addr-autocomplete-wrap" data-hist-address>
+      <div class="addr-autocomplete-row">
+        <input id="${id}" class="addr-search-input" autocomplete="off" value="${academyEsc(address)}" placeholder="Начните вводить адрес и выберите из подсказок"
+          data-street="hist-addr-street-${o.id}" data-unit="hist-addr-unit-${o.id}" data-city="hist-addr-city-${o.id}" data-state="hist-addr-state-${o.id}" data-zip="hist-addr-zip-${o.id}" data-full="hist-addr-full-${o.id}"
+          oninput="addressSuggestSearch(this)"
+          onkeydown="if(event.key==='Enter'){event.preventDefault(); addressQuickPick('${id}')}"
+          onblur="addressSuggestHideLater('${id}');historyAddressBlur('${o.id}',this)"
+          onchange="historyAddressTyped('${o.id}',this)">
+        <button type="button" class="addr-search-button" onclick="addressQuickPick('${id}')">Найти</button>
+      </div>
+      <div id="${id}-suggest" class="addr-suggest-box hidden"></div>
+      ${['street', 'unit', 'city', 'state', 'zip'].map(part).join('')}<input type="hidden" id="hist-addr-full-${o.id}">
+    </div>
+  </div>`;
 }
 /** Owner, 2026-11-30: «при вводе адреса чтобы он сам определял расстояние от нашего офиса Westlake».
  *  Both addresses are geocoded (the CRM's free OpenStreetMap lookup); road distance ≈ straight line × 1.25. */
@@ -5806,10 +5923,13 @@ async function historyComputeDistance(oid) {
   if (!o || typeof geocodeAddress !== 'function') return;
   const address = orderAddress(o, getClient(o.clientId));
   const office = db.settings.officeAddress;
-  if (!address || !office) return;
+  if (!address || !office || !historyAddressReadyForDistance(o, address)) return;
   try {
-    const [from, to] = await Promise.all([geocodeAddress(office), geocodeAddress(address)]);
-    if (!from || !to) { o.distanceSource = 'not_found'; save(); historyRefresh(oid); return; }
+    // Owner, 2026-12-17: «почему опять расстояние до объекта автоматически не считается». A failed lookup is kept
+    // in the CRM's map cache as { notFound: true }; that object used to pass as found and gave no distance at all.
+    const from = await projectGeocode(office);
+    const to = await projectGeocode(address);
+    if (!from || !to) { o.distanceSource = 'not_found'; o.distanceFor = address; save(); projectDistanceRefresh(oid); return; }
     const rad = deg => deg * Math.PI / 180;
     const dLat = rad(to.lat - from.lat), dLon = rad(to.lon - from.lon);
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(dLon / 2) ** 2;
@@ -5817,14 +5937,47 @@ async function historyComputeDistance(oid) {
     o.distanceKm = Math.round(km);
     o.distanceSource = 'auto';
     o.distanceFor = address;
-    save(); historyRefresh(oid);
+    save(); projectDistanceRefresh(oid);
   } catch (error) { console.warn('[distance]', error); }
+}
+/** The CRM's free map lookup (OpenStreetMap), then the free Photon lookup when it finds nothing. */
+async function projectGeocode(address) {
+  const hit = await geocodeAddress(address);
+  if (hit && !hit.notFound && Number.isFinite(Number(hit.lat)) && Number.isFinite(Number(hit.lon))) return { lat: Number(hit.lat), lon: Number(hit.lon) };
+  try {
+    const r = await fetch('https://photon.komoot.io/api/?limit=1&lang=en&q=' + encodeURIComponent(address));
+    const [lon, lat] = r.ok ? ((await r.json())?.features?.[0]?.geometry?.coordinates || []) : [];
+    if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon };
+  } catch (error) { console.warn('[distance] photon', error); }
+  return null;
+}
+function projectDistanceRefresh(oid) {
+  if (document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) return refreshQuickProjectEntry(oid);
+  if (document.querySelector('.manager-measure-modal')) return;
+  if (typeof refreshProjectEstimateWorkspace === 'function' && document.querySelector('[data-workspace="project-estimate"]')) return refreshProjectEstimateWorkspace(oid);
+  historyRefresh(oid);
+}
+/** Counts the distance once per address when a project is opened (new projects from the short form included):
+ *  only for an address that can be found (picked or with its ZIP), never over a distance typed by hand. */
+function projectEnsureDistance(o) {
+  if (!o || !['owner', 'manager'].includes(currentUser()?.role)) return;
+  const address = orderAddress(o, getClient(o.clientId));
+  if (!address || !historyAddressReadyForDistance(o, address)) return;
+  if (o.distanceFor === address && ['auto', 'not_found', 'manual'].includes(o.distanceSource)) return;
+  if (Number(o.distanceKm) > 0 && !o.distanceFor) return;
+  state._distanceTried = state._distanceTried || {};
+  const key = `${o.id}|${address}`;
+  if (state._distanceTried[key]) return;
+  state._distanceTried[key] = true;
+  setTimeout(() => historyComputeDistance(o.id), 0);
 }
 function historySetProjectDate(oid, edge, value) {
   const o = getOrder(oid);
-  if (!historyCardEditable(o)) return;
+  if (!historyCardEditable(o) || !historyDateInRange(value)) return;
   const iso = value ? new Date(`${value}T12:00:00`).toISOString() : null;
   if (edge === 'start') o.projectStartedAt = iso;
+  // A draft keeps its end date apart: the install dates become real only on «Добавить проект».
+  else if (historyIsDraft(o)) o.projectEndedAt = iso;
   else { o.installationDoneAt = iso; o.installationAt = o.installationAt || iso; o.projectEndedAt = iso; }
   projectEstimateMarkChanged(o, `${edge === 'start' ? 'Начало' : 'Конец'} проекта изменён в карточке ввода`);
   save(); historyRefresh(oid);
@@ -5837,6 +5990,7 @@ function historySetWindowsFilm(oid, key, catalogId) {
   (line?.windows || []).forEach(win => {
     win.catalogId = film ? film.id : null;
     win.filmType = film ? `${film.brand} · ${film.model}` : '';
+    win.filmFrom = film ? 'manual' : '';
   });
   projectEstimateMarkChanged(o, `Плёнка «${line?.name || 'услуга'}»: ${film ? catalogLabel(film) : 'не указана'}`);
   save(); historyRefresh(oid);
@@ -5856,24 +6010,39 @@ function historySetTotal(oid, value) {
 function historyRemoveLine(oid, type, id) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
-  if (type === 'quick') return projectEstimateDeleteQuickLine(oid, id);
-  if (!confirm('Убрать эту услугу из проекта?')) return;
+  const costs = historyServiceCosts(o, `line:${id}`);
+  const costNote = costs.length ? ` Её расходы (${fmtMoney(costs.reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0))}) уйдут вместе с ней.` : '';
+  if (type === 'quick') {
+    if (costs.length && !confirm('Убрать эту услугу из проекта?' + costNote)) return;
+    return projectEstimateDeleteQuickLine(oid, id);
+  }
+  if (!confirm('Убрать эту услугу из проекта?' + costNote)) return;
   o.extraServices = (o.extraServices || []).filter(line => line.id !== id);
+  o.extraExpenses = (o.extraExpenses || []).filter(expense => expense.serviceId !== `line:${id}`);
   projectEstimateMarkChanged(o, 'Услуга убрана в карточке ввода');
   save(); historyRefresh(oid);
 }
 function historySetField(oid, field, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
+  const draft = historyIsDraft(o);
+  if (['workDate', 'paidAt', 'measurementDate'].includes(field) && !historyDateInRange(value)) return;
   if (field === 'workDate') {
     const iso = value ? new Date(`${value}T12:00:00`).toISOString() : null;
-    o.installationAt = iso;
-    if (CLOSED_PROJECT_STATUSES.includes(o.status) || o.installationDoneAt) o.installationDoneAt = iso;
+    if (!draft) {
+      o.installationAt = iso;
+      if (CLOSED_PROJECT_STATUSES.includes(o.status) || o.installationDoneAt) o.installationDoneAt = iso;
+    }
     projectHistoricalEntryLines(o).forEach(line => { line.startDate = value || ''; line.endDate = value || ''; });
   } else if (field === 'paid') {
-    o.paid = Math.max(0, Number(value) || 0);
+    if (draft) o.historyPaid = Math.max(0, Number(value) || 0);
+    else o.paid = Math.max(0, Number(value) || 0);
   } else if (field === 'paidAt') {
-    o.paidAt = value ? new Date(`${value}T12:00:00`).toISOString() : null;
+    if (draft) o.historyPaidDate = value || '';
+    else o.paidAt = value ? new Date(`${value}T12:00:00`).toISOString() : null;
+  } else if (field === 'measurementDate') {
+    // «нужна фактическая дата замера» had no field in this card: a project with a measurer could not be closed.
+    o.historicalMeasurementDate = value || null;
   } else if (field === 'managerId' || field === 'measurerId') {
     if (field === 'managerId' && currentUser()?.role !== 'owner') return;
     o[field] = value || null;
@@ -5942,8 +6111,31 @@ function historySetClient(oid, field, value) {
   const text = String(value || '').trim();
   if (field === 'name') client.name = text || 'Новый клиент';
   else if (field === 'phone') { client.phone = text; client.whatsappPhone = text; }
+  else if (field === 'firstName' || field === 'lastName' || field === 'companyName') {
+    client[field] = text;
+    // The list and every report show client.name: keep it the person's (B2C) or the company's (B2B) name.
+    client.name = (typeof clientDisplayName === 'function' ? clientDisplayName(client) : [client.firstName, client.lastName].filter(Boolean).join(' ')) || 'Новый клиент';
+  } else if (field === 'email') client.email = text;
+  else if (field === 'accountType') {
+    client.accountType = typeof normalizeAccountType === 'function' ? normalizeAccountType(text) : (text === 'b2b' ? 'b2b' : 'b2c');
+    client.type = client.accountType === 'b2b' ? 'commercial' : 'residential';
+    client.name = (typeof clientDisplayName === 'function' ? clientDisplayName(client) : client.name) || 'Новый клиент';
+  } else if (field === 'source') { client.source = text || 'direct'; o.source = client.source; }
   else return;
   save();
+  if (['accountType'].includes(field)) historyRefresh(oid);
+}
+/** Тип недвижимости проекта: жилой или коммерческий (order.siteType, как в обычной карточке). */
+function historySetSiteType(oid, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o)) return;
+  const site = String(value || '').trim().toUpperCase();
+  if (!['RESIDENTIAL', 'COMMERCIAL'].includes(site)) return;
+  o.siteType = site;
+  save();
+}
+function historySourceOptions() {
+  return ['direct', 'ad', 'google', 'facebook', 'instagram', 'yelp', 'referral', 'repeat', 'other'];
 }
 function historyCreateProject() {
   if (!quickEntryCanUse()) return;
@@ -5963,32 +6155,65 @@ function historyCreateProject() {
   save();
   const s = quickEntryState();
   s.openId = o.id;
+  s.notice = '';
   state.historyLegacyForm = false;
   render();
 }
 function historySectionOpen(oid) {
   const s = quickEntryState();
   s.openId = s.openId === oid ? '' : oid;
+  s.notice = '';
   state.historyLegacyForm = false;
   render();
 }
-function historyCloseDraft(oid) {
+/** «Добавить проект» of the owner. The server closes only a draft it already holds and may refuse the
+ *  close: so the draft is saved and confirmed first, then the close, and a refused close puts the
+ *  saved draft back (the same order as the old long form, #587). Returns true once the server took it. */
+async function historyCloseDraft(oid) {
   const o = getOrder(oid);
-  if (!o || !o.quickEntry || currentUser()?.role !== 'owner') return;
+  if (!historyIsDraft(o) || currentUser()?.role !== 'owner') return false;
   const issues = projectQuickCompletionIssues(o);
-  if (issues.length) { alert('Чтобы сохранить как выполненный, заполните: ' + issues.join(', ') + '.'); return; }
+  if (issues.length) { alert('Чтобы добавить проект, заполните: ' + issues.join(', ') + '.'); return false; }
   const revenue = orderRevenue(o);
-  const requestedPaid = Math.min(revenue, Math.max(0, Number(o.paid) || 0));
+  const requestedPaid = Math.min(revenue, historyDraftPaid(o));
   const range = projectQuickDateRange(o);
-  const paidDate = historyDateValue(o.paidAt) || range.endDate;
+  const paidDate = historyDraftPaidDate(o) || range.endDate;
   const method = document.getElementById('hist-close-method-' + oid)?.value || 'zelle';
   const accountId = document.getElementById('hist-close-account-' + oid)?.value || null;
-  if (requestedPaid > 0 && !accountId) { alert('Выберите, куда пришли деньги.'); return; }
-  if (!confirm(`Сохранить ${o.number} как выполненный? Оплата ${fmtMoney(requestedPaid)} из ${fmtMoney(revenue)}. После этого проект попадёт в зарплату, склад и аналитику.`)) return;
-  closeQuickProjectAsCompletedWith(o, { requestedPaid, paidDate, method, accountId, confirmed: true });
-  historyIssueFilm(o, range.endDate);
-  save();
-  historyRefresh(oid);
+  if (requestedPaid > 0 && !accountId) { alert('Выберите, куда пришли деньги.'); return false; }
+  if (!confirm(`Добавить ${o.number}? Оплачено ${fmtMoney(requestedPaid)} из ${fmtMoney(revenue)}${requestedPaid < revenue - 0.5 ? ` — останется долг ${fmtMoney(revenue - requestedPaid)}` : ''}. Проект попадёт в зарплату, склад, расходы и отчёты.`)) return false;
+  const cloud = typeof cloudReady !== 'undefined' && cloudReady && typeof cloudPersistConfirmed === 'function';
+  const s = quickEntryState();
+  s.committing = true;
+  try {
+    save();
+    if (cloud && !await cloudPersistConfirmed()) { alert('Черновик ещё не сохранён на сервере, проект не добавлен. Когда вверху появится «Сохранено», нажмите «Добавить проект» ещё раз.'); return false; }
+    // A revision conflict may replace db with a merged copy: close the project as it is now.
+    const current = getOrder(oid);
+    if (!historyIsDraft(current)) return false;
+    const persistedDraft = cloud && typeof cloneCloudWorkspaceValue === 'function' ? cloneCloudWorkspaceValue(cloudBaseSnapshot?.orders?.find(item => item.id === oid) || null) : null;
+    // The paid amount typed in the draft is what was paid: an older stray o.paid must not add to it.
+    if (current.historyPaid !== undefined && !orderPayments(current).length) current.paid = 0;
+    if (!current.installationDoneAt && current.projectEndedAt) current.installationDoneAt = current.projectEndedAt;
+    closeQuickProjectAsCompletedWith(current, { requestedPaid, paidDate, method, accountId, confirmed: true });
+    if (cloud && !await cloudPersistConfirmed()) {
+      if (persistedDraft) {
+        const index = db.orders.findIndex(item => item.id === oid);
+        if (index >= 0) db.orders[index] = persistedDraft; else db.orders.push(persistedDraft);
+        save();
+      }
+      alert(`Сервер не принял ${current.number}: проект остался черновиком, ничего не посчитано. Проверьте карточку и нажмите «Добавить проект» ещё раз.`);
+      historyRefresh(oid);
+      return false;
+    }
+    // Taken by the server: now its film leaves the warehouse. A revision conflict during the
+    // confirmation can replace db with a merged copy, so take the order from db again.
+    const closed = getOrder(oid);
+    if (closed && historyIssueFilm(closed, range.endDate)) save();
+    return true;
+  } finally {
+    s.committing = false;
+  }
 }
 /** Owner, 2026-12-02: «ты снова убрал возможность удалять проект… я просил повесить кнопку „удалить проект“».
  *  The new list (2026-12-01) kept ✕ only on empty drafts and the entry card had no delete at all.
@@ -6019,7 +6244,13 @@ function renderQuickEntry() {
   const months = []; for (let i = 0; i < 12; i++) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); months.push(quickEntryMonthKey(d)); }
   const open = s.openId ? getOrder(s.openId) : null;
   if (s.openId && !open) s.openId = '';
-  const drafts = quickEntryDraftOrders();
+  // Drafts a manager handed over come first: they only wait for the owner's «Добавить проект».
+  // Owner, 2026-12-16: a draft the manager handed over sits in its own list «Внести расходы» —
+  // the owner adds what the manager could not know (costs, payment) and presses «Добавить проект».
+  const allDrafts = quickEntryDraftOrders();
+  const submitted = allDrafts.filter(o => o.historySubmittedAt).sort((a, b) => String(b.historySubmittedAt).localeCompare(String(a.historySubmittedAt)));
+  const drafts = allDrafts.filter(o => !o.historySubmittedAt);
+  const isOwner = currentUser()?.role === 'owner';
   const orders = quickEntryOrders(s.month).filter(o => orderUserCanSeeMoney(o, currentUser()));
   const row = (o, draft) => {
     const c = getClient(o.clientId);
@@ -6033,7 +6264,7 @@ function renderQuickEntry() {
       <span class="hist-list-when">${academyEsc(when)}</span>
       <span class="hist-list-who"><b>${academyEsc(c?.name || 'Без клиента')}</b><small>${academyEsc(o.number || '')}${label ? ' · ' + academyEsc(label) : ''}</small></span>
       <span class="hist-list-sum"><b>${fmtMoney(orderRevenue(o))}</b>${debt > 0.5 ? `<small class="hist-warn">долг ${fmtMoney(debt)}</small>` : ''}</span>
-      <span class="hist-list-tag ${draft ? 'draft' : ''}">${draft ? 'черновик' : (o._importSource === 'wiz' ? 'TintWiz' : 'выполнен')}</span>
+      <span class="hist-list-tag ${draft ? (o.historySubmittedAt ? (isOwner ? 'costs' : 'wait') : 'draft') : ''}">${draft ? (o.historySubmittedAt ? (isOwner ? 'внести расходы' : 'у владельца') : 'черновик') : (o._importSource === 'wiz' ? 'TintWiz' : 'выполнен')}</span>
       ${currentUser()?.role === 'owner' ? `<button type="button" class="hist-link hist-danger" title="${empty ? 'Удалить пустой черновик' : 'Удалить проект в архив'}" aria-label="Удалить проект ${academyEsc(o.number || '')}" onclick="event.stopPropagation();historyDeleteProject('${o.id}')">${empty ? '✕' : '🗑'}</button>` : '<span></span>'}
     </div>`;
   };
@@ -6042,14 +6273,226 @@ function renderQuickEntry() {
       <div><span class="qe-kicker">Выполненные проекты</span><h2 class="qe-title">Карточка ввода выполненного проекта</h2><div class="qe-muted">Задним числом, из TintWiz или уже сделанный: без этапов, клиенту ничего не уходит. Данные идут в зарплату, склад и аналитику.</div></div>
       <button type="button" class="btn-primary" onclick="historyCreateProject()">+ Новый выполненный проект</button>
     </div>
+    ${s.notice && !open ? `<div class="qe-notice" data-hist-notice>✓ ${academyEsc(s.notice)}</div>` : ''}
     ${open ? `<div class="order-workspace-modal-body hist-page hist-inline" data-workspace="quick-project">${renderHistoryEntryCard(open)}</div>` : ''}
-    ${drafts.length ? `<section class="card hist-list"><div class="hist-list-head"><b>Черновики · ${drafts.length}</b><span class="qe-muted">в зарплату и аналитику не входят, пока не сохранены как выполненные</span></div>${drafts.map(o => row(o, true)).join('')}</section>` : ''}
+    ${submitted.length ? `<section class="card hist-list hist-costs-list" data-hist-costs-list><div class="hist-list-head"><b>${isOwner ? 'Внести расходы' : 'Переданы владельцу'} · ${submitted.length}</b><span class="qe-muted">${isOwner ? 'менеджер заполнил проект — впишите расходы и нажмите «Добавить проект»' : 'владелец впишет расходы и добавит проект в учёт'}</span></div>${submitted.map(o => row(o, true)).join('')}</section>` : ''}
+    ${drafts.length ? `<section class="card hist-list"><div class="hist-list-head"><b>Черновики · ${drafts.length}</b><span class="qe-muted">в зарплату и отчёты не входят, пока не нажато «Добавить проект»</span></div>${drafts.map(o => row(o, true)).join('')}</section>` : ''}
     <section class="card hist-list">
       <div class="hist-list-head"><b>${quickEntryMonthLabel(s.month)} · ${orders.length} ${projectPlural(orders.length, 'проект', 'проекта', 'проектов')}</b>
         <label class="qe-month">Месяц<select onchange="quickEntryState().month=this.value;render()">${months.map(m => `<option value="${m}" ${m === s.month ? 'selected' : ''}>${academyEsc(quickEntryMonthLabel(m))}</option>`).join('')}</select></label></div>
       ${orders.map(o => row(o, false)).join('') || `<div class="qe-muted" style="padding:14px 4px">За ${quickEntryMonthLabel(s.month).toLowerCase()} выполненных проектов нет.</div>`}
     </section>
   </div>`;
+}
+// ---------- РАСХОДЫ У КАЖДОЙ УСЛУГИ (Owner, 2026-12-16) ----------
+// «Мы выбираем услугу, и там пишется „без плёнки". У каждой услуги есть свой расход: у блока питания —
+// закупка, у плёнки — плёнка, а возможности ввести расходы нет… Мы должны учесть все затраты по каждой услуге».
+// A service's own cost is an ordinary direct expense of the project tied to that service (serviceId is the
+// service's key, the same one the server checks), so cost, margin and reports count it with no second formula.
+// Gas, rent and consumables stay project-wide: they have their own formula.
+function historyServiceCostTypes() {
+  return ['material_purchase', 'electric', 'subcontractor', 'helper', 'delivery', 'tools', 'rental', 'permit', 'other'];
+}
+function historyIsDraft(o) {
+  return !!(o && o.quickEntry && o.quickEntryDraft && !o.quickProjectImportedCompleted && !CLOSED_PROJECT_STATUSES.includes(o.status));
+}
+// A draft keeps what was paid and when in its own fields: the server keeps a draft's paid / paidAt /
+// installation dates as they were until the owner closes it (service-solutions.ts), so a draft that
+// wrote them lost them on reload. «Добавить проект» turns them into the real payment and dates.
+function historyDraftPaid(o) {
+  return Math.max(0, Number(o?.historyPaid !== undefined ? o.historyPaid : o?.paid) || 0);
+}
+function historyDraftPaidDate(o) {
+  return o?.historyPaidDate || historyDateValue(o?.paidAt);
+}
+function historyServiceCostId(row) {
+  // Quick rows and ordinary extra-service rows ('other') are extra services: the server keys them line:<id>.
+  if ((row?.type === 'quick' || row?.type === 'other') && row.id) return `line:${row.id}`;
+  return String(row?.groupId || '');
+}
+/** The service keys the server accepts on an expense (project-direct-expenses.ts). */
+function historyKnownServiceIds(o) {
+  const ids = new Set((o?.extraServices || []).map(line => `line:${line.id}`));
+  (o?.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(win => {
+    ids.add(win.offeringId ? `offering:${win.offeringId}` : `direction:${win.measureScope || o.serviceType || 'solar_film'}`);
+  }));
+  return ids;
+}
+function historyServiceCosts(o, serviceId) {
+  return (o?.extraExpenses || []).filter(expense => serviceId && expense.serviceId === serviceId && !expense.stageDerived);
+}
+function historyServiceCostLabel(type) {
+  return type === 'material_purchase' ? 'Закупка материала' : projectEstimateExpenseLabel(type);
+}
+function historyServiceCostEditable(o) {
+  return historyCardEditable(o) && (currentUser()?.role === 'owner' || o.managerId === state.currentUserId || historyIsDraft(o));
+}
+function historyNewServiceCost(o, serviceId, type, extra = {}) {
+  o.extraExpenses = o.extraExpenses || [];
+  const expense = { id: uid(), type, label: historyServiceCostLabel(type), amount: 0, projectDirect: true, serviceId, createdAt: new Date().toISOString(), ...extra };
+  // The older rule «у каждой услуги нужен исполнитель» accepts a hired specialist written on the line.
+  if (serviceId.startsWith('line:')) expense.lineId = serviceId.slice(5);
+  o.extraExpenses.push(expense);
+  return expense;
+}
+function historyAddServiceCost(oid, serviceId, type = 'material_purchase') {
+  const o = getOrder(oid);
+  if (!historyServiceCostEditable(o) || !historyKnownServiceIds(o).has(serviceId)) return;
+  historyNewServiceCost(o, serviceId, historyServiceCostTypes().includes(type) ? type : 'other');
+  projectEstimateMarkChanged(o, 'Добавлен расход услуги');
+  save(); historyRefresh(oid);
+}
+/** The «Закупка» field of a service without film: creates, changes or (at 0) removes its purchase. */
+function historySetServicePurchase(oid, serviceId, value) {
+  const o = getOrder(oid);
+  if (!historyServiceCostEditable(o) || !historyKnownServiceIds(o).has(serviceId)) return;
+  const amount = Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+  let expense = historyServiceCosts(o, serviceId).find(item => item.servicePurchase === true);
+  if (!expense && amount <= 0) return;
+  if (amount <= 0) o.extraExpenses = o.extraExpenses.filter(item => item.id !== expense.id);
+  else {
+    if (!expense) expense = historyNewServiceCost(o, serviceId, 'material_purchase', { servicePurchase: true });
+    expense.amount = amount;
+  }
+  projectEstimateMarkChanged(o, `Закупка услуги: ${fmtMoney(amount)}`);
+  save(); historyRefresh(oid);
+}
+function historyUpdateServiceCost(oid, expenseId, field, value) {
+  const o = getOrder(oid);
+  const expense = (o?.extraExpenses || []).find(item => item.id === expenseId);
+  if (!historyServiceCostEditable(o) || !expense || expense.stageDerived) return;
+  if (field === 'amount') expense.amount = Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+  else if (field === 'type' && historyServiceCostTypes().includes(value)) {
+    const keepLabel = expense.label && expense.label !== historyServiceCostLabel(expense.type);
+    expense.type = value;
+    if (!keepLabel) expense.label = historyServiceCostLabel(value);
+  } else if (field === 'label') expense.label = String(value || '').trim();
+  else return;
+  // A cost whose service is gone stays a cost of the project (the server refuses a dead link).
+  if (expense.serviceId && !historyKnownServiceIds(o).has(expense.serviceId)) { delete expense.serviceId; delete expense.lineId; }
+  projectEstimateMarkChanged(o, 'Изменён расход услуги');
+  save(); historyRefresh(oid);
+}
+function historyDeleteServiceCost(oid, expenseId) {
+  const o = getOrder(oid);
+  if (!historyServiceCostEditable(o)) return;
+  o.extraExpenses = (o.extraExpenses || []).filter(item => item.id !== expenseId);
+  projectEstimateMarkChanged(o, 'Удалён расход услуги');
+  save(); historyRefresh(oid);
+}
+/** What a service's film costs at the warehouse purchase price (≈: the write-off happens on «Добавить проект»). */
+function historyRowFilmCost(o, row, use) {
+  const sqft = Number(use?.sqft) || 0;
+  if (!row?.catalogId || sqft <= 0 || typeof warehouseCatalogCostPerSqft !== 'function') return 0;
+  return sqft * (Number(warehouseCatalogCostPerSqft(row.catalogId, o?.quickEntry === true)) || 0);
+}
+function historyPurchaseFieldHtml(o, row) {
+  const serviceId = historyServiceCostId(row);
+  if (!historyKnownServiceIds(o).has(serviceId)) return '<label class="hist-f">Закупка / материал, $<input disabled value="—"></label>';
+  const expense = historyServiceCosts(o, serviceId).find(item => item.servicePurchase === true);
+  const dis = historyServiceCostEditable(o) ? '' : 'disabled';
+  return `<label class="hist-f">Закупка / материал, $<input ${dis} type="number" min="0" step="0.01" value="${expense ? Number(expense.amount || 0) : ''}" placeholder="сколько стоил материал" data-hist-purchase="${academyEsc(serviceId)}" onchange="historySetServicePurchase('${o.id}','${jsQuote(serviceId)}',this.value)"></label>`;
+}
+/** Under each service: its own costs, the film it takes at purchase price and (for the owner) what is left of its price. */
+function historyServiceCostsHtml(o, row, use) {
+  const serviceId = historyServiceCostId(row);
+  if (!serviceId || !historyKnownServiceIds(o).has(serviceId)) return '';
+  const editable = historyServiceCostEditable(o);
+  const dis = editable ? '' : 'disabled';
+  const owner = currentUser()?.role === 'owner';
+  const costs = historyServiceCosts(o, serviceId);
+  const purchaseInField = row.type === 'quick' && !row.usesFilm;
+  const listed = purchaseInField ? costs.filter(expense => expense.servicePurchase !== true) : costs;
+  const film = historyRowFilmCost(o, row, use);
+  const total = costs.reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0) + film;
+  const price = Number(row.price) || 0;
+  const lines = listed.map(expense => `<div class="hist-exp" data-hist-service-cost="${academyEsc(expense.id)}">
+      <label class="hist-f">Расход<select ${dis} onchange="historyUpdateServiceCost('${o.id}','${expense.id}','type',this.value)">${historyServiceCostTypes().map(type => `<option value="${type}" ${expense.type === type ? 'selected' : ''}>${academyEsc(historyServiceCostLabel(type))}</option>`).join('')}</select></label>
+      <label class="hist-f">Что именно<input ${dis} value="${academyEsc(expense.label || '')}" placeholder="например, блок питания 24V" onchange="historyUpdateServiceCost('${o.id}','${expense.id}','label',this.value)"></label>
+      <label class="hist-f">Сумма, $<input ${dis} type="number" min="0" step="0.01" value="${Number(expense.amount || 0)}" onchange="historyUpdateServiceCost('${o.id}','${expense.id}','amount',this.value)"></label>
+      ${editable ? `<button type="button" class="hist-link hist-danger" aria-label="Удалить расход услуги" onclick="historyDeleteServiceCost('${o.id}','${expense.id}')">✕</button>` : '<span></span>'}
+    </div>`).join('');
+  return `<div class="hist-costs" data-hist-costs="${academyEsc(serviceId)}">
+      <div class="hist-costs-head"><b>Расходы этой услуги</b><span>${total > 0 ? fmtMoney(total) : 'пока нет'}${owner && price > 0 && total > 0 ? ` · от цены остаётся ${fmtMoney(price - total)} до зарплаты` : ''}</span></div>
+      ${film > 0 ? `<div class="hist-use">Плёнка по закупке: <b>≈ ${fmtMoney(film)}</b> — ${Number(use.sqft).toFixed(0)} sq ft по цене склада</div>` : ''}
+      ${lines}
+      ${editable ? `<button type="button" class="hist-link" onclick="historyAddServiceCost('${o.id}','${jsQuote(serviceId)}','${purchaseInField ? 'electric' : 'material_purchase'}')">+ Расход услуги (закупка, электрик, доставка…)</button>` : ''}
+    </div>`;
+}
+
+// ---------- «ДОБАВИТЬ ПРОЕКТ» В КОНЦЕ КАРТОЧКИ ВВОДА (Owner, 2026-12-16) ----------
+// «Я ввожу данные, а дальше что? После ввода нужна кнопка „добавить проект", чтобы всё посчиталось —
+// это ведь раздел ввода». The owner's press closes the draft (closeQuickProjectAsCompletedWith): payroll,
+// warehouse, costs and reports. The server lets only the owner close a project with money, so a
+// manager's press hands the filled card to the owner, who confirms it with the same button.
+/** Owner, 2026-12-16: «те данные, которые менеджер не может внести… мне как владельцу приходят уведомления,
+ *  и эти заказы встают в отдельную категорию — внести расходы». One notice per owner and handover. */
+function historyNotifyOwners(o) {
+  if (!o || !Array.isArray(db.notifications)) return 0;
+  const client = getClient(o.clientId);
+  const who = getUser(o.historySubmittedBy)?.name || 'Менеджер';
+  const owners = (db.users || []).filter(user => user.role === 'owner' && user.active !== false && user.id !== state.currentUserId);
+  owners.forEach(user => db.notifications.push({
+    id: uid(), userId: user.id, kind: 'history_costs', orderId: o.id,
+    title: `Внести расходы: ${o.number || ''}`.trim(),
+    body: `${who} заполнил выполненный проект${client?.name ? ' · ' + client.name : ''}. Впишите расходы и нажмите «Добавить проект».`,
+    link: `#/order/${o.id}`, readAt: null, createdAt: new Date().toISOString(),
+  }));
+  return owners.length;
+}
+async function historyAddProject(oid) {
+  const o = getOrder(oid);
+  if (!historyIsDraft(o) || !historyCardEditable(o)) return;
+  const s = quickEntryState();
+  if (s.committing) return;
+  if (currentUser()?.role === 'owner') {
+    if (!await historyCloseDraft(oid)) return;
+    const done = getOrder(oid);
+    if (!done?.quickProjectImportedCompleted) return;
+    s.notice = `${done.number} добавлен: учтён в зарплате, складе, расходах и отчётах.`;
+  } else {
+    const issues = projectQuickCompletionIssues(o);
+    if (issues.length) { alert('Чтобы добавить проект, заполните: ' + issues.join(', ') + '.'); return; }
+    o.historySubmittedAt = new Date().toISOString();
+    o.historySubmittedBy = state.currentUserId || null;
+    o.timeline = o.timeline || [];
+    o.timeline.push({ at: o.historySubmittedAt, key: 'history_submitted', by: state.currentUserId || null, note: 'Выполненный проект заполнен и передан владельцу на подтверждение' });
+    historyNotifyOwners(o);
+    save();
+    s.notice = `${o.number} передан владельцу. После его подтверждения проект попадёт в зарплату, склад и отчёты.`;
+  }
+  if (s.openId === oid) s.openId = '';
+  if (state.modal) closeModal();
+  if (state.view !== 'quickEntry') alert(s.notice);
+  render();
+}
+/** Owner, 2026-12-16: «имя, фамилия, электронная почта, номер телефона… клиент B2B, B2C… откуда пришёл»
+ *  and the property type. The same client fields as the client card, written straight to the client. */
+function historyClientFieldsHtml(o, client) {
+  const b2b = (typeof clientAccountType === 'function' ? clientAccountType(client) : client?.accountType) === 'b2b';
+  const named = client?.name === 'Новый клиент' ? { firstName: '', lastName: '' } : (typeof splitClientName === 'function' ? splitClientName(client?.name) : { firstName: client?.name || '', lastName: '' });
+  const first = client?.firstName !== undefined && client?.firstName !== '' ? client.firstName : (client?.lastName ? '' : named.firstName);
+  const last = client?.lastName !== undefined && client?.lastName !== '' ? client.lastName : (client?.firstName ? '' : named.lastName);
+  const site = (typeof orderSiteType === 'function' ? orderSiteType(o) : o.siteType) || (b2b ? 'COMMERCIAL' : 'RESIDENTIAL');
+  const source = String(client?.source || o.source || 'direct');
+  const sourceLabel = value => typeof sourceDisplayLabel === 'function' ? sourceDisplayLabel(value) : value;
+  const sources = historySourceOptions().includes(source) ? historySourceOptions() : [...historySourceOptions(), source];
+  return `<div class="hist-client" data-hist-client>
+      <div class="hist-g2">
+        <label class="hist-f">Имя<input value="${academyEsc(first)}" placeholder="Имя" onchange="historySetClient('${o.id}','firstName',this.value)"></label>
+        <label class="hist-f">Фамилия<input value="${academyEsc(last)}" placeholder="Фамилия" onchange="historySetClient('${o.id}','lastName',this.value)"></label>
+      </div>
+      <div class="hist-g2">
+        <label class="hist-f">Email<input type="email" value="${academyEsc(client?.email || '')}" placeholder="name@mail.com" onchange="historySetClient('${o.id}','email',this.value)"></label>
+        <label class="hist-f">Телефон<input type="tel" value="${academyEsc(client?.phone || '')}" placeholder="+1 …" onchange="historySetClient('${o.id}','phone',this.value)"></label>
+      </div>
+      <div class="hist-g3">
+        <label class="hist-f">Клиент<select onchange="historySetClient('${o.id}','accountType',this.value)"><option value="b2c" ${b2b ? '' : 'selected'}>B2C · частный</option><option value="b2b" ${b2b ? 'selected' : ''}>B2B · компания</option></select></label>
+        <label class="hist-f">Тип недвижимости<select onchange="historySetSiteType('${o.id}',this.value)"><option value="RESIDENTIAL" ${site === 'RESIDENTIAL' ? 'selected' : ''}>🏠 Жилой</option><option value="COMMERCIAL" ${site === 'COMMERCIAL' ? 'selected' : ''}>🏢 Коммерческий</option></select></label>
+        <label class="hist-f">Откуда пришёл<select onchange="historySetClient('${o.id}','source',this.value)">${sources.map(value => `<option value="${academyEsc(value)}" ${value === source ? 'selected' : ''}>${academyEsc(sourceLabel(value))}</option>`).join('')}</select></label>
+      </div>
+      ${b2b ? `<label class="hist-f">Компания<input value="${academyEsc(client?.companyName || '')}" placeholder="Название компании" onchange="historySetClient('${o.id}','companyName',this.value)"></label>` : ''}
+    </div>`;
 }
 function renderHistoryEntryCard(o) {
   const client = getClient(o.clientId);
@@ -6068,16 +6511,24 @@ function renderHistoryEntryCard(o) {
   const startDate = historyDateValue(o.projectStartedAt) || serviceDates[0] || '';
   const endDate = historyDateValue(o.installationDoneAt || o.projectEndedAt) || serviceDates[serviceDates.length - 1] || '';
   const miles = Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0;
-  const distanceLine = o.distanceSource === 'not_found' ? '<span class="hist-warn">Адрес не найден на карте — проверьте написание.</span>'
-    : miles > 0 ? `<span class="hist-ok">от офиса ${academyEsc(db.settings.officeAddress || '')}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
+  const distanceReady = historyAddressReadyForDistance(o, address);
+  if (editable) projectEnsureDistance(o);
+  const distanceLine = address && !distanceReady ? '<span class="hist-warn">Выберите адрес из подсказок или впишите его с ZIP — тогда расстояние от офиса посчитается само.</span>'
+    : o.distanceSource === 'not_found' ? '<span class="hist-warn">Адрес не найден на карте — проверьте написание.</span>'
+    : miles > 0 && (!o.distanceFor || o.distanceFor === address) ? `<span class="hist-ok">от офиса ${academyEsc(db.settings.officeAddress || '')}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
     : address ? `<button type="button" class="hist-link" onclick="historyComputeDistance('${o.id}')">Посчитать расстояние от офиса</button>` : '';
   const directionTitle = type => { const info = primaryServiceInfo(type); return info ? info.title : '—'; };
   const crew = row => `<div class="hist-f">Монтажники этой услуги<div class="hist-chips">${installers.length ? installers.map(user => {
       const on = (row.installerIds || []).includes(user.id);
       return `<label class="hist-chip ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceInstaller('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
     }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div></div>`;
-  const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" value="${row.date || ''}" onchange="historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
-  const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>` : '';
+  const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${row.date || ''}" onchange="if(historyDateOk(this))historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
+  const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
+  // «Монтажники на весь проект»: an installer ticked here is on every service; per-service chips stay below.
+  const projectCrew = rows.length > 1 && editable && installers.length ? `<div class="hist-f hist-project-crew" data-hist-project-crew>Монтажники на весь проект<div class="hist-chips">${installers.map(user => {
+      const on = rows.filter(row => row.groupId || row.type === 'quick').every(row => (row.installerIds || []).includes(user.id));
+      return `<label class="hist-chip ${on ? 'on' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleProjectInstaller('${o.id}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
+    }).join('')}</div><small class="hist-muted">Отметка здесь ставит монтажника на все услуги. Если у услуги свои исполнители — отметьте их у самой услуги.</small></div>` : '';
   const serviceBlock = (row, index) => {
     if (row.type === 'windows') return `<div class="hist-svc" data-hist-row="${academyEsc(row.key)}">
       <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill ok">по размерам · ${row.count} ${row.count === 1 ? 'окно' : 'окон'}</span></div>
@@ -6095,18 +6546,20 @@ function renderHistoryEntryCard(o) {
       </div>
       ${crew(row)}
       ${useLine(row)}
+      ${historyServiceCostsHtml(o, row, filmUse[row.key])}
       <button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}')">Изменить размеры</button>
     </div>`;
     if (row.type === 'quick') {
-      const offerings = serviceOfferingsFor(serviceOfferingDirection(row.serviceType), { includeId: row.offeringId });
+      // Owner, 2026-12-17: a new service has no direction until the manager picks one (it used to show «Смарт»).
+      const offerings = row.serviceType ? serviceOfferingsFor(serviceOfferingDirection(row.serviceType), { includeId: row.offeringId }) : [];
       return `<div class="hist-svc" data-hist-row="${academyEsc(row.id)}">
       <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill man">без размеров</span></div>
       <div class="hist-g2">
-        <label class="hist-f">Направление<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','serviceType',this.value)">${filmDirections().map(service => `<option value="${service.id}" ${row.serviceType === service.id ? 'selected' : ''}>${academyEsc(service.title)}</option>`).join('')}</select></label>
-        <label class="hist-f">Услуга<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">— выберите —</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select></label>
+        <label class="hist-f">Направление<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','serviceType',this.value)">${row.serviceType ? '' : '<option value="" selected disabled>— выберите направление —</option>'}${filmDirections().map(service => `<option value="${service.id}" ${row.serviceType === service.id ? 'selected' : ''}>${academyEsc(service.title)}</option>`).join('')}</select></label>
+        <label class="hist-f">Услуга<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">${row.serviceType ? '— выберите —' : 'сначала направление'}</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select></label>
       </div>
       <div class="hist-g2">
-        <label class="hist-f">Плёнка${row.usesFilm ? `<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>` : '<input disabled value="без плёнки">'}</label>
+        ${!row.serviceType ? '<label class="hist-f">Плёнка<input disabled value="сначала выберите направление"></label>' : row.usesFilm ? `<label class="hist-f">Плёнка<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select></label>` : historyPurchaseFieldHtml(o, row)}
         <label class="hist-f">Метраж вручную, ${academyEsc(row.unit)}<input ${dis} type="number" min="0" step="0.01" value="${row.qty}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','qty',this.value)"></label>
       </div>
       <div class="hist-g2">
@@ -6115,6 +6568,7 @@ function renderHistoryEntryCard(o) {
       </div>
       ${crew(row)}
       ${useLine(row)}
+      ${historyServiceCostsHtml(o, row, filmUse[row.key])}
       <div class="hist-svc-foot">${row.usesFilm ? `<button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}')">+ Добавить размеры (тогда точно)</button>` : '<span></span>'}${editable ? `<button type="button" class="hist-link hist-danger" onclick="historyRemoveLine('${o.id}','quick','${row.id}')">✕ Убрать услугу</button>` : ''}</div>
     </div>`;
     }
@@ -6125,10 +6579,17 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
       </div>
       ${row.groupId ? `<div class="hist-g2">${dateField(row)}<span></span></div>${crew(row)}` : ''}
+      ${historyServiceCostsHtml(o, row, null)}
       ${editable && row.id && !row.auto ? `<div class="hist-svc-foot"><span></span><button type="button" class="hist-link hist-danger" onclick="historyRemoveLine('${o.id}','other','${row.id}')">✕ Убрать</button></div>` : ''}
     </div>`;
   };
-  const expenseRows = (o.extraExpenses || []).filter(expense => !expense.stageDerived).map(expense => `<div class="hist-exp">
+  const knownServices = historyKnownServiceIds(o);
+  const serviceCostsTotal = (o.extraExpenses || []).filter(expense => !expense.stageDerived && expense.serviceId && knownServices.has(expense.serviceId)).reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0);
+  const draft = historyIsDraft(o);
+  const owner = currentUser()?.role === 'owner';
+  const paidShown = draft ? historyDraftPaid(o) : (Number(o.paid) || 0);
+  const issues = draft && editable && typeof projectQuickCompletionIssues === 'function' ? projectQuickCompletionIssues(o) : [];
+  const expenseRows = (o.extraExpenses || []).filter(expense => !expense.stageDerived && !(expense.serviceId && knownServices.has(expense.serviceId))).map(expense => `<div class="hist-exp">
       <label class="hist-f">Категория<select ${dis} onchange="projectQuickUpdateExpense('${o.id}','${expense.id}','type',this.value)">${expenseTypes.map(type => `<option value="${type}" ${expense.type === type ? 'selected' : ''}>${projectEstimateExpenseLabel(type)}</option>`).join('')}</select></label>
       <label class="hist-f">Комментарий<input ${dis} value="${academyEsc(expense.label || '')}" onchange="projectQuickUpdateExpense('${o.id}','${expense.id}','label',this.value)"></label>
       <label class="hist-f">Сумма, $<input ${dis} type="number" min="0" step="0.01" value="${Number(expense.amount || 0)}" onchange="projectQuickUpdateExpense('${o.id}','${expense.id}','amount',this.value)"></label>
@@ -6137,26 +6598,25 @@ function renderHistoryEntryCard(o) {
   return `<div class="hist-card" data-history-card="${o.id}">
     <div class="hist-kicker">${academyEsc(o.number || '')} · ${closed ? 'выполнен' : 'ввод задним числом'} · без этапов · клиенту ничего не уходит</div>
     <div class="hist-head">
-      ${o.quickEntry && editable ? `<div class="hist-g2 hist-client">
-        <label class="hist-f">Клиент<input value="${academyEsc(client?.name === 'Новый клиент' ? '' : (client?.name || ''))}" placeholder="Имя клиента или компании" onchange="historySetClient('${o.id}','name',this.value)"></label>
-        <label class="hist-f">Телефон<input value="${academyEsc(client?.phone || '')}" placeholder="+1 …" onchange="historySetClient('${o.id}','phone',this.value)"></label>
-      </div>` : `<div><h3>${academyEsc(client?.name || 'Без клиента')}</h3></div>`}
-      <label class="hist-f hist-total">Итог проекта, $<input ${dis} type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
+      ${o.quickEntry && editable ? historyClientFieldsHtml(o, client) : `<div><h3>${academyEsc(client?.name || 'Без клиента')}</h3></div>`}
+      <label class="hist-f hist-total">Итог проекта, $<input ${editable && owner ? '' : 'disabled'} title="${owner ? '' : 'Итог складывается из цен услуг; вручную его меняет владелец'}" type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
     </div>
     ${typeof projectWizDirectionNoticeHtml === 'function' ? projectWizDirectionNoticeHtml(o) : ''}
 
     <section class="hist-sec">
       <h4><span class="hist-num">1</span>Объект и сроки</h4>
-      <label class="hist-f">Адрес объекта<input ${dis} value="${academyEsc(address)}" placeholder="Улица, город, штат, ZIP" onchange="historySetAddress('${o.id}',this.value)"></label>
+      ${historyAddressFieldHtml(o, address, editable)}
       <div class="hist-distance">${distanceLine}</div>
       <div class="hist-g2">
-        <label class="hist-f">Начало проекта<input ${dis} type="date" value="${startDate}" onchange="historySetProjectDate('${o.id}','start',this.value)"></label>
-        <label class="hist-f">Конец проекта<input ${dis} type="date" value="${endDate}" onchange="historySetProjectDate('${o.id}','end',this.value)"></label>
+        <label class="hist-f">Начало проекта<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${startDate}" onchange="if(historyDateOk(this))historySetProjectDate('${o.id}','start',this.value)"></label>
+        <label class="hist-f">Конец проекта<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${endDate}" onchange="if(historyDateOk(this))historySetProjectDate('${o.id}','end',this.value)"></label>
       </div>
     </section>
 
     <section class="hist-sec">
       <h4><span class="hist-num">2</span>Услуги</h4>
+      ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
+      ${projectCrew}
       ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
       ${editable ? `<button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button>` : ''}
     </section>
@@ -6167,6 +6627,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Менеджер<select ${dis} onchange="historySetField('${o.id}','managerId',this.value)"><option value="">—</option>${managers.map(user => `<option value="${user.id}" ${o.managerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
         <label class="hist-f">Замерщик<select ${dis} onchange="historySetField('${o.id}','measurerId',this.value)"><option value="">—</option>${measurers.map(user => `<option value="${user.id}" ${o.measurerId === user.id ? 'selected' : ''}>${academyEsc(user.name)}</option>`).join('')}</select></label>
       </div>
+      ${o.measurerId ? `<div class="hist-g2"><label class="hist-f">Дата замера<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.historicalMeasurementDate)}" onchange="if(historyDateOk(this))historySetField('${o.id}','measurementDate',this.value)"></label><span></span></div>` : ''}
     </section>
 
     ${(() => { const crewIds = [...new Set(rows.flatMap(row => row.installerIds || []))]; return crewIds.length ? `<section class="hist-sec" data-hist-hours>
@@ -6177,26 +6638,34 @@ function renderHistoryEntryCard(o) {
 
     ${currentUser()?.role === 'owner' ? `<section class="hist-sec">
       <h4><span class="hist-num">4</span>Расходы проекта</h4>
-      ${expenseRows || '<div class="hist-empty">Расходов нет.</div>'}
-      ${editable ? `<button type="button" class="hist-add" onclick="projectQuickAddExpense('${o.id}','gas')">+ Расход</button>` : ''}
+      <div class="hist-muted">Здесь — расходы на весь объект (бензин, аренда, расходники). Расходы отдельной услуги вписываются у самой услуги.</div>
+      ${expenseRows || '<div class="hist-empty">Общих расходов нет.</div>'}
+      ${serviceCostsTotal > 0 ? `<div class="hist-use">По услугам: <b>${fmtMoney(serviceCostsTotal)}</b> — вписано у каждой услуги</div>` : ''}
+      ${editable ? `<button type="button" class="hist-add" onclick="projectQuickAddExpense('${o.id}','gas')">+ Расход на объект</button>` : ''}
     </section>` : ''}
 
     <section class="hist-sec">
       <h4><span class="hist-num">5</span>Оплата</h4>
       <div class="hist-g2">
-        <label class="hist-f">Оплачено клиентом, $<input ${dis} type="number" min="0" step="0.01" value="${Number(o.paid) || 0}" onchange="historySetField('${o.id}','paid',this.value)"></label>
-        <label class="hist-f">Дата оплаты<input ${dis} type="date" value="${historyDateValue(o.paidAt)}" onchange="historySetField('${o.id}','paidAt',this.value)"></label>
+        <label class="hist-f">Оплачено клиентом, $<input ${dis} type="number" min="0" step="0.01" value="${paidShown}" onchange="historySetField('${o.id}','paid',this.value)"></label>
+        <label class="hist-f">Дата оплаты<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${draft ? historyDraftPaidDate(o) : historyDateValue(o.paidAt)}" onchange="if(historyDateOk(this))historySetField('${o.id}','paidAt',this.value)"></label>
       </div>
       ${o.quickEntry && !closed && editable && currentUser()?.role === 'owner' ? `<div class="hist-g2">
         <label class="hist-f">Способ оплаты<select id="hist-close-method-${o.id}">${(typeof PAYMENT_METHODS !== 'undefined' ? PAYMENT_METHODS : []).map(item => `<option value="${item.id}">${academyEsc(item.label)}</option>`).join('')}</select></label>
         <label class="hist-f">Куда пришли деньги${typeof financePaymentAccountSelect === 'function' ? financePaymentAccountSelect('hist-close-account-' + o.id) : ''}</label>
       </div>` : ''}
-      <div class="hist-left ${revenue - (Number(o.paid) || 0) > 0.005 ? 'due' : ''}">Осталось: ${fmtMoney(Math.max(0, revenue - (Number(o.paid) || 0)))}</div>
+      <div class="hist-left ${revenue - paidShown > 0.005 ? 'due' : ''}">Осталось: ${fmtMoney(Math.max(0, revenue - paidShown))}</div>
     </section>
 
+    ${draft && editable ? `<div class="hist-todo ${issues.length ? '' : 'ok'}" data-hist-todo>${issues.length
+      ? `Чтобы добавить проект, осталось: ${academyEsc(issues.join(', '))}.`
+      : (owner ? (o.historySubmittedAt ? `Внести расходы: ${academyEsc(getUser(o.historySubmittedBy)?.name || 'менеджер')} передал проект ${fmtDate(o.historySubmittedAt)}. Впишите расходы у услуг и в «Расходы проекта», проверьте оплату — и «Добавить проект».` : 'Всё заполнено. «Добавить проект» — и он попадёт в зарплату, склад, расходы и отчёты.')
+        : (o.historySubmittedAt ? `Передан владельцу ${fmtDate(o.historySubmittedAt)} · ждёт подтверждения. Если что-то поменяли — нажмите «Добавить проект» ещё раз.` : 'Всё заполнено. «Добавить проект» передаст его владельцу на подтверждение.'))}</div>` : ''}
     <div class="hist-foot">
-      <span><button type="button" class="hist-link" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>${currentUser()?.role === 'owner' ? ` · <button type="button" class="hist-link hist-danger" onclick="historyDeleteProject('${o.id}')">🗑 Удалить проект</button>` : ''}</span>
-      <div class="hist-foot-actions">${!closed && editable ? (o.quickEntry ? (currentUser()?.role === 'owner' ? `<button type="button" class="hist-link" onclick="historyCloseDraft('${o.id}')">Выполнен, но оплачен не весь</button>` : '<span class="hist-muted">Черновик · закроет владелец</span>') : `<button type="button" class="hist-link" onclick="historyMarkDone('${o.id}')">Выполнен, но оплачен не весь</button>`) : ''}<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button>${editable && currentUser()?.role === 'owner' && !(o.status === 'completed' && Number(o.paid) >= orderRevenue(o) - 0.5) ? `<button type="button" class="btn-primary" data-hist-finish onclick="historyFinish('${o.id}')">✓ Готово: смонтировано и оплачено</button>` : ''}</div>
+      <span><button type="button" class="hist-link" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>${owner ? ` · <button type="button" class="hist-link hist-danger" onclick="historyDeleteProject('${o.id}')">🗑 Удалить проект</button>` : ''}</span>
+      <div class="hist-foot-actions">${draft && editable
+        ? `<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button><button type="button" class="btn-primary" data-hist-add onclick="historyAddProject('${o.id}')">✓ Добавить проект</button>`
+        : `${!closed && editable && !o.quickEntry ? `<button type="button" class="hist-link" onclick="historyMarkDone('${o.id}')">Выполнен, но оплачен не весь</button>` : ''}<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button>${editable && owner && !draft && !(o.status === 'completed' && Number(o.paid) >= orderRevenue(o) - 0.5) ? `<button type="button" class="btn-primary" data-hist-finish onclick="historyFinish('${o.id}')">✓ Готово: смонтировано и оплачено</button>` : ''}`}</div>
     </div>
   </div>`;
 }
@@ -6517,7 +6986,7 @@ function quickEntryExpensesTotal(f = quickEntryState().form) {
 }
 function quickEntryNewLine(keep = {}) {
   return {
-    key: uid(), date: keep.date || localDateKey(), endDate: keep.endDate || keep.date || localDateKey(), dir: keep.dir || filmDirections()[0]?.id || 'solar_film',
+    key: uid(), date: keep.date || localDateKey(), endDate: keep.endDate || keep.date || localDateKey(), dir: keep.dir || '', // Owner, 2026-12-17: no direction until the manager picks one (it was the first one, «Смарт»).
     offering: '', film: '', filmManual: '', qty: '', price: '', installers: [], hired: '', hiredName: '', supplies: [],
   };
 }
@@ -6660,7 +7129,7 @@ function quickEntryLineSkipReason(line) {
   const offering = serviceOffering(line?.offering);
   const anything = offering || Number(line?.price) > 0 || Number(line?.qty) > 0;
   if (!anything) return '';
-  if (!offering) return 'выберите услугу';
+  if (!offering) return line?.dir ? 'выберите услугу' : 'выберите направление';
   if (!(quickEntryEffectiveQty(line, offering) > 0)) return serviceOfferingNeedsSizes(offering) ? 'укажите sq ft' : 'укажите количество';
   if (!(Number(line.price) > 0)) return 'укажите сумму клиенту';
   const date = projectQuickDateValue(line.date);
@@ -7012,7 +7481,7 @@ function quickEntryNewOrder(f, client, address, { managerId, date, measurementDa
     measurements: { rooms: [] }, siteType: normalizeOrderSiteType(f.site) || 'RESIDENTIAL',
     extraServices: [], extraExpenses: [], timeline: [{ at, key: 'orderCreated', by: state.currentUserId, note: 'Черновик выполненного проекта · перенос задним числом' }],
     notes: String(f.notes || '').trim(), offeringIds: [], offeringCatalogIds: {}, offeringUnits: {},
-    offeringId: '', offeringName: '', serviceType: 'smart_film', serviceTypes: [], serviceCategory: '',
+    offeringId: '', offeringName: '', serviceType: '', serviceTypes: [], serviceCategory: '',
     serviceWorkflow: [], leadIntentServiceType: '', leadIntentServiceLabel: '', leadSource: f.source || client.source || 'direct',
     leadIntentCapturedAt: at, leadIntentConfidence: 'captured', executionVariant: 'standard_project', executionVariantLabel: 'Стандартный проект', executionRoute: [],
     recommendedAddons: [], tags: [client.accountType].filter(Boolean), accountType: client.accountType, relationshipType: client.relationshipType,
@@ -7255,7 +7724,7 @@ function quickEntryPreviewOrder(f = quickEntryState().form) {
     complexity: f.complexity || 'standard', distanceKm: 0, marketing: 0, paid: 0,
     measurements: { rooms: [] }, extraServices: [], extraExpenses: [], installerIds: [],
     offeringIds: [], offeringCatalogIds: {}, offeringUnits: {}, serviceTypes: [],
-    serviceType: prepared[0]?.line?.dir || 'smart_film', quickEntry: true,
+    serviceType: prepared[0]?.line?.dir || '', quickEntry: true,
   };
   prepared.forEach(item => {
     const built = quickEntryBuildLine(item);
@@ -7322,7 +7791,7 @@ function renderQuickEntryLegacy() {
 
   // Одна услуга проекта: направление → услуга → материал услуги → объём → сумма → дата; исполнители; расходники.
   const lineHtml = (line, i) => {
-    const offerings = serviceOfferingsFor(serviceOfferingDirection(line.dir));
+    const offerings = line.dir ? serviceOfferingsFor(serviceOfferingDirection(line.dir)) : [];
     const offering = serviceOffering(line.offering);
     const sized = offering ? serviceOfferingNeedsSizes(offering) : true;
     const films = offering && sized ? projectQuickLineFilms({ serviceType: line.dir, offeringId: line.offering, catalogId: line.film }, { allowOutOfStock: true }) : [];
@@ -7344,8 +7813,8 @@ function renderQuickEntryLegacy() {
         <div class="qe-grid qe-grid-line">
           <label>Начало работ<input id="qe-l${i}-date" type="date" value="${academyEsc(line.date)}" onchange="quickEntrySetLine(${i}, 'date', this.value)"></label>
           <label>Окончание<input id="qe-l${i}-endDate" type="date" min="${academyEsc(line.date)}" value="${academyEsc(line.endDate || line.date)}" onchange="quickEntrySetLine(${i}, 'endDate', this.value)"></label>
-          <label>Направление<select id="qe-l${i}-dir" onchange="quickEntrySetLine(${i}, 'dir', this.value)">${dirs.map(d => opt(d.id, d.title, line.dir)).join('')}</select></label>
-          <label>Услуга<select id="qe-l${i}-offering" onchange="quickEntrySetLine(${i}, 'offering', this.value)"><option value="">${offerings.length ? 'Выберите услугу' : 'В направлении нет услуг — добавьте в «Услуги и цены»'}</option>${offerings.map(item => opt(item.id, `${item.name} · ${fmtMoney(Number(item.pricePerSqft) || 0)}/${serviceOfferingNeedsSizes(item) ? 'sq ft' : serviceOfferingUnitShort(item)}`, line.offering)).join('')}</select></label>
+          <label>Направление<select id="qe-l${i}-dir" onchange="quickEntrySetLine(${i}, 'dir', this.value)">${line.dir ? '' : '<option value="" selected disabled>Выберите направление</option>'}${dirs.map(d => opt(d.id, d.title, line.dir)).join('')}</select></label>
+          <label>Услуга<select id="qe-l${i}-offering" onchange="quickEntrySetLine(${i}, 'offering', this.value)"><option value="">${!line.dir ? 'Сначала направление' : offerings.length ? 'Выберите услугу' : 'В направлении нет услуг — добавьте в «Услуги и цены»'}</option>${offerings.map(item => opt(item.id, `${item.name} · ${fmtMoney(Number(item.pricePerSqft) || 0)}/${serviceOfferingNeedsSizes(item) ? 'sq ft' : serviceOfferingUnitShort(item)}`, line.offering)).join('')}</select></label>
           ${sized && offering && serviceOfferingNoFilm(offering) ? `<label>Материал услуги<input readonly value="без плёнки · работа по площади${serviceOfferingHasSupplies(offering) ? ', расходники ниже' : ''}"></label>` : sized ? `<label>${offering ? `Материал услуги${serviceOfferingIncludes(offering).length ? ` · в пакете: ${academyEsc(serviceOfferingIncludes(offering).map(c => c.name).join(', '))}` : ''}` : 'Материал'}<select id="qe-l${i}-film" onchange="quickEntrySetLine(${i}, 'film', this.value)" ${offering ? '' : 'disabled'}><option value="">${offering ? 'выберите плёнку' : 'сначала услуга'}</option>${films.map(film => { const st = warehouseCatalogStockStats(film.id); return opt(film.id, `${catalogLabel(film)}${st.availableSqft > 0 ? ` · ${st.availableSqft.toFixed(0)} sq ft на складе` : ' · под заказ'}`, line.film); }).join('')}${opt('__manual', 'Другая — вписать название', line.film)}</select></label>` : `<label>Материал услуги<input readonly value="${academyEsc(offering && serviceOfferingIncludes(offering).length ? `в пакете: ${serviceOfferingIncludes(offering).map(c => c.name).join(', ')}` : (Number(offering?.materialCostPerUnit) > 0 ? `себестоимость ${fmtMoney(Number(offering.materialCostPerUnit))} / ${serviceOfferingUnitShort(offering)}` : 'Материал не нужен, только работа'))}"></label>`}
           ${line.film === '__manual' ? `<label>Название плёнки<input id="qe-l${i}-filmManual" value="${academyEsc(line.filmManual)}" placeholder="например, 3M Prestige 70"></label>` : ''}
           <label>Кол-во, ${sized ? 'sq ft' : academyEsc(quickEntryQtyUnit(offering))}<input id="qe-l${i}-qty" type="number" min="0" step="0.1" value="${academyEsc(line.qty)}" placeholder="${sized ? '' : '1'}" onchange="quickEntrySetLine(${i}, 'qty', this.value)"></label>

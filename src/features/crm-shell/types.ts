@@ -17,6 +17,8 @@ export type CrmProjectCard = {
   sourceTag?: { code: string; label: string; color: string; detail?: string | null } | null;
   accent: { label: string; color: string } | null;
   next: string;
+  /** The working CRM's key of the next step, when it has one (add_services opens the service picker). */
+  nextKey?: string;
   installationAt: string;
   services: number;
   servicesDone: number;
