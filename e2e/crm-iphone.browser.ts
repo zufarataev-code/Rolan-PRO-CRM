@@ -119,7 +119,6 @@ async function main() {
       await dialog.locator('input[name=lastName]').fill('Phone');
       await dialog.locator('input[name=phone]').fill('4245550199');
       await dialog.locator('input[name=email]').fill('e2e-phone@example.com');
-      // Address is now split into US fields (smart search fills them; here they are typed).
       await dialog.locator('input[name=addressStreet]').fill('1 Test Way');
       await dialog.locator('input[name=addressCity]').fill('Los Angeles');
       await dialog.locator('input[name=addressState]').fill('CA');

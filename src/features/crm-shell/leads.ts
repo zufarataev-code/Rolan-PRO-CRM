@@ -5,6 +5,7 @@
  * screen, the way the working screen does (canonicalMessengerLeadRows).
  */
 
+import { CRM_PERIODS, crmPeriodRange, periodDayKey, periodDays, rowsInPeriod, type CrmPeriod } from "./period";
 import { LEAD_CONTACT_TAGS, type LeadContactTagCode } from "@/features/sales/lead-stages";
 import { sourceView } from "@/features/leads/source-tag";
 
@@ -223,69 +224,25 @@ export function leadScaleStep(row: Pick<LeadRow, "stageCode" | "stageClosed" | "
   return index < 0 ? 0 : index;
 }
 
-/** Period filter on top of the leads screen, by the day the lead came in (the person's own time zone). */
-export const LEAD_PERIODS = [
-  { id: "today", title: "Сегодня" },
-  { id: "yesterday", title: "Вчера" },
-  { id: "week", title: "Эта неделя" },
-  { id: "lastweek", title: "Прошлая неделя" },
-  { id: "30d", title: "30 дней" },
-  { id: "all", title: "Всё время" },
-] as const;
-export type LeadPeriod = (typeof LEAD_PERIODS)[number]["id"];
-
-const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
-const addDays = (date: Date, days: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-/** Monday of the week that holds `date`. */
-const startOfWeek = (date: Date) => addDays(startOfDay(date), -((date.getDay() + 6) % 7));
+/**
+ * Period filter on top of the leads screen, by the day the lead came in. Since 2026-12-17 the periods are the
+ * CRM-wide ones (period.ts): every list has the same Сегодня · Неделя · Месяц.
+ */
+export const LEAD_PERIODS = CRM_PERIODS;
+export type LeadPeriod = CrmPeriod;
 
 /** YYYY-MM-DD of a moment in local time: the key of one day in the day strip. */
-export function dayKey(at: string | Date) {
-  const date = typeof at === "string" ? new Date(at) : at;
-  if (Number.isNaN(date.getTime())) return "";
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
+export const dayKey = (at: string | Date) => periodDayKey(at);
 
 /** [from, to) of a period in local time; null for «Всё время». */
-export function periodRange(period: string, now = new Date()): [Date, Date] | null {
-  const today = startOfDay(now);
-  switch (period) {
-    case "today": return [today, addDays(today, 1)];
-    case "yesterday": return [addDays(today, -1), today];
-    case "week": return [startOfWeek(now), addDays(startOfWeek(now), 7)];
-    case "lastweek": return [addDays(startOfWeek(now), -7), startOfWeek(now)];
-    case "30d": return [addDays(today, -29), addDays(today, 1)];
-    default: return null;
-  }
-}
+export const periodRange = (period: string, now = new Date()) => crmPeriodRange(period, now);
 
 /** Leads that came in during the period; a picked day of the strip narrows it to that one day. */
 export function leadsInPeriod<T extends Pick<LeadRow, "receivedAt">>(rows: T[], period: string, day = "", now = new Date()) {
-  if (day) return rows.filter((row) => dayKey(row.receivedAt) === day);
-  const range = periodRange(period, now);
-  if (!range) return rows;
-  const [from, to] = range.map((date) => date.getTime());
-  return rows.filter((row) => {
-    const at = Date.parse(row.receivedAt);
-    return Number.isFinite(at) && at >= from && at < to;
-  });
+  return rowsInPeriod(rows, (row) => row.receivedAt, period, day, now);
 }
 
-const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-
-/** The seven days of «Эта неделя» or «Прошлая неделя» with their lead counts; empty for other periods. */
+/** The days of the chosen week or month with their lead counts; empty for other periods. */
 export function weekDays<T extends Pick<LeadRow, "receivedAt">>(rows: T[], period: string, now = new Date()) {
-  if (period !== "week" && period !== "lastweek") return [];
-  const monday = addDays(startOfWeek(now), period === "lastweek" ? -7 : 0);
-  const counts = new Map<string, number>();
-  for (const row of rows) {
-    const key = dayKey(row.receivedAt);
-    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  const todayKey = dayKey(now);
-  return WEEKDAYS.map((weekday, index) => {
-    const date = addDays(monday, index);
-    const key = dayKey(date);
-    return { key, title: `${weekday} ${date.getDate()}`, count: counts.get(key) ?? 0, future: key > todayKey };
-  });
+  return periodDays(rows, (row) => row.receivedAt, period, now);
 }
