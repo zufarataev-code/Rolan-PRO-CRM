@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { addDays, calendarDays, rangeLabel, shiftAnchor, weekStart } from "./calendar";
+import { CALENDAR_KINDS, CALENDAR_KIND_COLORS, addDays, calendarDays, calendarKindColor, rangeLabel, shiftAnchor, weekStart } from "./calendar";
 
 test("a week starts on Monday and has seven days", () => {
   assert.equal(weekStart("2026-11-18"), "2026-11-16");
@@ -24,4 +25,20 @@ test("moving back and forward, and the heading of the range", () => {
   assert.equal(shiftAnchor("2026-01-15", "month", -1), "2025-12-01");
   assert.equal(rangeLabel(calendarDays("2026-11-18", "week"), "2026-11-18", "week"), "16 – 22 ноября 2026 г.");
   assert.match(rangeLabel(calendarDays("2026-11-18", "month"), "2026-11-18", "month"), /ноябрь 2026/);
+});
+
+test("each kind of event has its own colour, the same in the working CRM", () => {
+  const colors = Object.values(CALENDAR_KIND_COLORS);
+  assert.equal(new Set(colors).size, colors.length, "no two kinds share a colour");
+  assert.equal(calendarKindColor("measure", "#000000"), CALENDAR_KIND_COLORS.measure, "the kind wins over an older colour");
+  assert.equal(calendarKindColor("unknown", "#123456"), "#123456");
+  for (const kind of CALENDAR_KINDS) if (kind.id !== "all") assert.equal(kind.color, CALENDAR_KIND_COLORS[kind.id]);
+
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  const palette = html.slice(html.indexOf("function calendarEventPalette("), html.indexOf("function calendarServicePalette("));
+  const info = html.slice(html.indexOf("function orderEventInfo("), html.indexOf("function calendarEventPalette("));
+  for (const [kind, color] of Object.entries(CALENDAR_KIND_COLORS)) {
+    assert.match(palette, new RegExp(`${kind}: \\{[^}]*color: '${color}'`), `calendar palette: ${kind}`);
+    assert.match(info, new RegExp(`chip: '${kind}',\\s*color: '${color}'`), `event info: ${kind}`);
+  }
 });
