@@ -2295,6 +2295,7 @@
   .install-dates label, .install-note { font-size:12px;color:#5A6577;display:flex;flex-direction:column;gap:4px; }
   .install-quicks { display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px; }
   .install-quick { font-size:12px;font-weight:600;border:1px solid #D9DEE6;border-radius:4px;padding:6px 10px;background:#fff; }
+  .install-span { font-size:13px;color:#14532d;background:#ecfdf5;border:1px solid #bbf7d0;border-radius:6px;padding:8px 10px;margin:-4px 0 12px; }
   .install-foot { display:flex;flex-direction:column;gap:8px; }
   .calendar-service-stripe { margin:4px 0;padding:3px 8px;border-radius:6px;background:var(--work-color);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
   .install-stripes { margin-top:8px;display:flex;flex-direction:column;gap:4px; }
@@ -8204,8 +8205,14 @@
   .hist-warn { color: #b45309; }
   /* Owner, 2026-12-17: «выбрать дату — не открывается календарь». A click anywhere in a date or
      time field opens its picker (see openNativeDatePicker), and the calendar icon stays visible. */
-  input[type="date"], input[type="time"], input[type="datetime-local"] { cursor: pointer; }
-  input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator, input[type="datetime-local"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; display: block; }
+  /* Owner, same day: «по всей CRM, где нужно вносить дату, она работает криво». Same rules as
+     app/globals.css: on a phone a full finger high, 16px text so iOS does not zoom, never wider than the screen. */
+  input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"] { cursor: pointer; }
+  input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator, input[type="datetime-local"]::-webkit-calendar-picker-indicator, input[type="month"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; display: block; }
+  @media (max-width: 768px) {
+    input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"] { -webkit-appearance: none; appearance: none; box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 44px; font-size: 16px; }
+    input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-date-and-time-value, input[type="datetime-local"]::-webkit-date-and-time-value, input[type="month"]::-webkit-date-and-time-value { text-align: left; }
+  }
   .hist-f input[type="date"] { cursor: pointer; }
   .hist-f input[type="date"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; }
   .hist-f input.hist-date-bad { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.15); }
@@ -19813,6 +19820,21 @@ function fmtDateTime(iso) {
   const d = new Date(iso);
   return d.toLocaleString(state.lang === 'ru' ? 'ru-RU' : 'en-US', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
 }
+/**
+ * Owner, 2026-12-17: «когда назначаем дату монтажа… монтажник должен понимать, когда примерно
+ * закончить». The whole install of a project, start to the planned end: «чт, 1 дек. 08:00–16:00»
+ * or «чт, 1 дек. 08:00 → сб, 3 дек. 16:00». Every place that showed only the start shows this.
+ */
+function fmtInstallSpan(o) {
+  if (!o) return '—';
+  const plans = (typeof projectPlannedSchedules === 'function' ? projectPlannedSchedules(o) : [])
+    .filter(plan => plan?.installationAt && !Number.isNaN(Date.parse(plan.installationAt)));
+  if (!plans.length || typeof installRangeText !== 'function' || typeof installPlanEnd !== 'function') return fmtDateTime(o.installationAt);
+  const start = plans.reduce((first, plan) => (Date.parse(plan.installationAt) < Date.parse(first.installationAt) ? plan : first)).installationAt;
+  const ends = plans.map(plan => installPlanEnd(plan)).filter(Boolean).map(date => date.getTime());
+  const endsAt = ends.length ? new Date(Math.max(...ends)).toISOString() : '';
+  return installRangeText({ installationAt: start, endsAt }) || fmtDateTime(o.installationAt);
+}
 function fmtMoney(n) {
   if (n == null) return '—';
   const cur = (db && db.settings && db.settings.currency) || T('currency');
@@ -20591,7 +20613,7 @@ async function notifyStatusChange(order, options = {}) {
       deliveries.push((async () => {
         try {
           const r = await sendTelegram(u.telegramChatId,
-            `🔔 <b>${order.number}</b> — <b>${T(order.status)}</b>\nКлиент: ${clientName}\n${client?.address?.slice(0,80)||''}\n<a href="${clientPortalUrl(order.id)}">Открыть заказ</a>`
+            `🔔 <b>${order.number}</b> — <b>${T(order.status)}</b>\nКлиент: ${clientName}\n${client?.address?.slice(0,80)||''}\n${order.status === 'installation_scheduled' && order.installationAt ? `Монтаж: ${fmtInstallSpan(order)}\n` : ''}<a href="${clientPortalUrl(order.id)}">Открыть заказ</a>`
           );
           if (r && r.ok) {
             console.log('[Telegram]', u.name, 'OK');
@@ -20951,7 +20973,7 @@ function orderPrimaryNextAction(o) {
     const unplannedKeys = new Set(unplannedNow.map(line => line.key));
     const openPlanned = projectLines(o).filter(line => !unplannedKeys.has(line.key) && projectServiceProgress(o, line.key).status !== 'done');
     if (unplannedNow.length && !openPlanned.length && projectCardCanPlan(o)) return { icon: '👷', title: `Назначить: ${unplannedNow[0].name}`, sub: `Назначенные услуги выполнены. Осталось назначить: ${unplannedNow.map(line => line.name).join(', ')}.`, variant: 'primary', onclick: `openInstallWindow('${o.id}')` };
-    return { icon: '🔧', title: stage, sub: first ? `${fmtDateTime(first.installationAt)}${crew ? ' · ' + crew : ''}. Бригада отмечает выполнение у себя; акт и оплата — после монтажа.` : 'Проверьте календарь и бригаду.', variant: 'soft', onclick: `scheduleInstallationPrompt('${o.id}')` };
+    return { icon: '🔧', title: stage, sub: first ? `${typeof installRangeText === 'function' ? installRangeText(first) || fmtDateTime(first.installationAt) : fmtDateTime(first.installationAt)}${crew ? ' · ' + crew : ''}. Бригада отмечает выполнение у себя; акт и оплата — после монтажа.` : 'Проверьте календарь и бригаду.', variant: 'soft', onclick: `scheduleInstallationPrompt('${o.id}')` };
   }
   if (o.status === 'installation_done') return { icon: '✍️', title: 'Подпись клиента под актом', sub: 'Клиент расписывается на экране — на месте или при встрече. Акт с подписью сохраняется в проекте.', variant: 'primary', onclick: `openActSignature('${o.id}')` };
   if (o.status === 'act_signed') return orderAmountDue(o) > 0.01
@@ -21042,7 +21064,7 @@ function renderOrderCommandCenter(o, c) {
     <div class="grid grid-cols-1 gap-2">
       ${renderOrderActionCard({ icon: '📞', title: 'Консультация', sub: o.consultationAt ? fmtDateTime(o.consultationAt) : 'Назначить время консультации', onclick: `scheduleConsultationPrompt('${o.id}')` })}
       ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? fmtDateTime(o.measurementAt) : 'Назначить замерщика и дату', onclick: `scheduleMeasurementPrompt('${o.id}')` })}
-      ${renderOrderActionCard({ icon: '🔧', title: 'Монтаж', sub: o.installationAt ? fmtDateTime(o.installationAt) : 'Назначить бригаду и дату', onclick: `scheduleInstallationPrompt('${o.id}')` })}
+      ${renderOrderActionCard({ icon: '🔧', title: 'Монтаж', sub: o.installationAt ? fmtInstallSpan(o) : 'Назначить бригаду и дату', onclick: `scheduleInstallationPrompt('${o.id}')` })}
       ${renderOrderActionCard({ icon: '👷', title: 'Команда заказа', sub: 'Менеджер, замерщик, специалисты по установке', onclick: `openAssignTeam('${o.id}')` })}
     </div>`;
   const clientBody = `
@@ -23355,7 +23377,7 @@ function renderManagerDashboardLegacy() {
             <div>
               <span class="font-medium text-sm">${o.number}</span>
               <span class="text-sm text-gray-600 ml-2">${c?.name||''}</span>
-              ${o.installationAt ? `<span class="text-xs text-gray-500 ml-2">📅 ${fmtDateTime(o.installationAt)}</span>` : ''}
+              ${o.installationAt ? `<span class="text-xs text-gray-500 ml-2">📅 ${fmtInstallSpan(o)}</span>` : ''}
             </div>
             <div class="text-xs text-gray-600">👷 ${crew}</div>
           </div>
@@ -23418,7 +23440,7 @@ function renderManagerDashboardLegacy() {
               <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}
             </div>
             <div class="text-xs text-gray-600 mt-1">${getClient(o.clientId)?.name}</div>
-            <div class="text-xs text-blue-600 mt-1">📅 ${fmtDateTime(o.installationAt)}</div>
+            <div class="text-xs text-blue-600 mt-1">📅 ${fmtInstallSpan(o)}</div>
           </div>
         `).join('')}
       </div>
@@ -23445,7 +23467,7 @@ function precisionManagerAction(o) {
     measurement_done: { priority: 88, color: '#7c64d5', reason: 'Замер завершён — КП ещё не отправлено', next: 'Подготовить КП', date: o.measurementDoneAt },
     proposal_sent: { priority: 82, color: '#d88a25', reason: 'КП отправлено — ожидается решение клиента', next: 'Сделать follow-up', date: o.proposalSentAt },
     proposal_accepted: { priority: 90, color: '#b87926', reason: projectProductionPrepared(o) ? (o.productionReadyAt ? 'Материал готов — монтаж не назначен' : 'КП принято — монтаж не назначен') : 'КП принято — нужна подготовка производства', next: projectProductionPrepared(o) ? 'Назначить монтаж' : 'Подготовить производство', date: o.proposalAcceptedAt },
-    installation_scheduled: { priority: 94, color: '#168a68', reason: o.installationAt ? `Монтаж: ${fmtDateTime(o.installationAt)}` : 'Монтаж назначен без времени', next: 'Проверить бригаду', date: o.installationAt },
+    installation_scheduled: { priority: 94, color: '#168a68', reason: o.installationAt ? `Монтаж: ${fmtInstallSpan(o)}` : 'Монтаж назначен без времени', next: 'Проверить бригаду', date: o.installationAt },
     installation_accepted: { priority: 96, color: '#168a68', reason: 'Бригада приняла заказ', next: 'Контролировать выезд', date: o.installationAt },
     installation_en_route: { priority: 98, color: '#168a68', reason: 'Бригада едет на объект', next: 'Следить за прибытием', date: o.installationAt },
     installation_in_progress: { priority: 99, color: '#168a68', reason: 'Монтаж выполняется сейчас', next: 'Контролировать работу', date: o.installationAt },
@@ -24209,7 +24231,7 @@ function renderOrderKanbanCard(o) {
         </div>
         <div class="kanban-card-meta mt-3 text-xs text-gray-600 space-y-1">
           <div class="kanban-meta-line"><span>📍</span><span>${premiumEsc(projectAddress || 'Адрес не указан')}</span></div>
-          <div class="kanban-meta-line"><span>📅</span><span>${fmtDateTime(o.installationAt)}</span></div>
+          <div class="kanban-meta-line"><span>📅</span><span>${fmtInstallSpan(o)}</span></div>
           <div class="kanban-meta-line"><span>👤</span><span>${premiumEsc(manager)}${installers ? ` · 🔧 ${premiumEsc(installers)}` : ''}</span></div>
         </div>
         </a>
@@ -24511,7 +24533,7 @@ function renderOrders() {
             <td class="px-4 py-3">${area ? area.toFixed(1) + ' sq ft' : '—'}</td>
             <td class="px-4 py-3">${fmtMoney(price)}</td>
             <td class="px-4 py-3 text-sm">${installers || '—'}</td>
-            <td class="px-4 py-3 text-sm">${fmtDateTime(o.installationAt)}</td>
+            <td class="px-4 py-3 text-sm">${fmtInstallSpan(o)}</td>
           </tr>`;
         }).join('')}
       </tbody>
@@ -28297,7 +28319,7 @@ function renderInstallerPayHistory() {
           return `<tr class="border-t cursor-pointer hover:bg-gray-50" onclick="openOrder('${o.id}')">
             <td class="p-2 font-medium">${o.number}</td>
             <td class="p-2 text-xs">${orderAddress(o, c).slice(0,40) || '—'}</td>
-            <td class="p-2">${fmtDateTime(o.installationAt)}</td>
+            <td class="p-2">${fmtInstallSpan(o)}</td>
             <td class="p-2"><span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}</td>
             <td class="p-2 font-semibold text-amber-700">${fmtMoney(orderInstallerPayoutPerPerson(o, u.id))}</td>
           </tr>`;
@@ -28573,7 +28595,7 @@ function renderInstallerList(tasks) {
           <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}
         </div>
         <div class="mt-3 text-sm bg-purple-50 border-l-4 border-purple-500 p-2 rounded flex justify-between gap-2">
-          <span>📅 ${fmtDateTime(o.installationAt)}</span><b>${academyEsc(fieldDayLabel(o.installationAt))}</b>
+          <span>📅 ${fmtInstallSpan(o)}</span><b>${academyEsc(fieldDayLabel(o.installationAt))}</b>
         </div>
         <div class="mt-3 text-sm">
           <div class="text-gray-500 mb-1">Площадь: <b class="text-slate-800">${orderActualAreaSqft(o).toFixed(2)} sqft</b></div>
@@ -28772,7 +28794,7 @@ function orderPassportActions(o, ctx) {
       onclick: `openProjectProductionWorkspace('${o.id}')`, disabled: !done.proposal },
 
     { key: 'install', icon: '▣', title: 'Монтаж',
-      sub: o.installationAt ? fmtDateTime(o.installationAt) : done.production ? 'назначить исполнителей и даты' : 'запланировать; публикация после проверки производства',
+      sub: o.installationAt ? fmtInstallSpan(o) : done.production ? 'назначить исполнителей и даты' : 'запланировать; публикация после проверки производства',
       onclick: `scheduleInstallationPrompt('${o.id}')`, disabled: !done.proposal },
 
     { key: 'workorder', icon: '📋', title: 'Заказ-наряд',
@@ -28903,7 +28925,7 @@ function renderOrderCleanProgress(o) {
     windowsCount ? `${windowsCount} ${typeof projectWindowsWord === 'function' ? projectWindowsWord(windowsCount) : 'окон'} · ${projectAreaSqftTotal([orderActualAreaSqft(o)])} sq ft` : o.measurementAt ? fmtDateTime(o.measurementAt) : '',
     proposalMeta,
     '',
-    o.installationAt ? fmtDateTime(o.installationAt) : '',
+    o.installationAt ? fmtInstallSpan(o) : '',
     o.actSignature ? 'подписан' : '',
     money && orderRevenue(o) > 0 ? `${fmtMoneyCents(paidTotal)} из ${fmtMoneyCents(orderRevenue(o))}` : '',
     '',
@@ -33802,7 +33824,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderOrderActionCard({ icon: '📞', title: 'Консультация', sub: o.consultationAt ? fmtDateTime(o.consultationAt) : 'назначить', onclick: `scheduleConsultationPrompt('${o.id}')`, disabled: !canManage })}
       ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? fmtDateTime(o.measurementAt) : 'назначить', onclick: `scheduleMeasurementPrompt('${o.id}')`, disabled: !canManage })}
       ${renderOrderActionCard({ icon: '🏭', title: o.productionReadyAt ? 'Производство готово' : projectProductionPrepared(o) ? 'Производство не нужно' : 'Подготовка производства', sub: o.productionReadyAt ? fmtDateTime(o.productionReadyAt) : projectProductionPrepared(o) ? 'нет плёнки для раскроя' : 'раскрой, материал и склад', onclick: `openProjectProductionWorkspace('${o.id}')`, disabled: !canManage || !['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'].includes(o.status), variant: projectProductionPrepared(o) ? 'success' : 'warning' })}
-      ${renderOrderActionCard({ icon: '🔧', title: 'Монтаж', sub: o.installationAt ? fmtDateTime(o.installationAt) : !projectProposalAccepted(o) ? 'сначала примите КП' : unverifiedMeasurements.length ? `можно запланировать · уточнить на объекте: ${unverifiedMeasurements.length}` : projectProductionPrepared(o) ? 'назначить исполнителей и даты' : 'можно запланировать · публикация после производства', onclick: `scheduleInstallationPrompt('${o.id}')`, disabled: !canManage || !projectProposalAccepted(o), variant: !projectProposalAccepted(o) || unverifiedMeasurements.length || !projectProductionPrepared(o) ? 'warning' : 'soft' })}
+      ${renderOrderActionCard({ icon: '🔧', title: 'Монтаж', sub: o.installationAt ? fmtInstallSpan(o) : !projectProposalAccepted(o) ? 'сначала примите КП' : unverifiedMeasurements.length ? `можно запланировать · уточнить на объекте: ${unverifiedMeasurements.length}` : projectProductionPrepared(o) ? 'назначить исполнителей и даты' : 'можно запланировать · публикация после производства', onclick: `scheduleInstallationPrompt('${o.id}')`, disabled: !canManage || !projectProposalAccepted(o), variant: !projectProposalAccepted(o) || unverifiedMeasurements.length || !projectProductionPrepared(o) ? 'warning' : 'soft' })}
       ${o.status !== 'proposal_accepted' && typeof projectInstallShortcutHtml === 'function' ? projectInstallShortcutHtml(o, primary) : ''}
       ${renderOrderActionCard({ icon: '👷', title: 'Команда', sub: installers.length ? installers.join(', ') : 'назначить', onclick: `openAssignTeam('${o.id}')`, disabled: !canManage })}
       `}
@@ -33889,7 +33911,7 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
           <div>
             <div class="text-xs font-bold text-blue-700">ROLANPRO TECHNICAL SHEET</div>
             <div class="order-clean-stage-title">ТЗ-лист · ${academyEsc(o.number)}</div>
-            <div class="order-clean-stage-sub">${academyEsc(projectAddress || 'Адрес ещё не указан')} · ${fmtDateTime(o.installationAt)}</div>
+            <div class="order-clean-stage-sub">${academyEsc(projectAddress || 'Адрес ещё не указан')} · ${fmtInstallSpan(o)}</div>
           </div>
           <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}
         </div>
@@ -36972,7 +36994,7 @@ function renderClientAccountPortal() {
               <div class="grid grid-cols-2 gap-2 mt-3 text-sm">
                 <div><div class="text-xs text-gray-500">Сумма</div><div class="font-semibold">${fmtMoney(orderRevenue(o))}</div></div>
                 <div><div class="text-xs text-gray-500">Остаток</div><div class="font-semibold ${orderDebt(o)>0?'text-red-600':'text-gray-400'}">${fmtMoney(orderDebt(o))}</div></div>
-                <div><div class="text-xs text-gray-500">Монтаж</div><div>${fmtDateTime(o.installationAt)}</div></div>
+                <div><div class="text-xs text-gray-500">Монтаж</div><div>${fmtInstallSpan(o)}</div></div>
                 <div><div class="text-xs text-gray-500">Площадь</div><div>${orderActualAreaSqft(o).toFixed(1)} sqft</div></div>
               </div>
               <div class="text-xs text-gray-500 mt-3">${academyEsc(orderAddress(o, c) || 'Адрес не указан')}</div>
@@ -37153,7 +37175,7 @@ function renderClientPortal() {
         <div class="grid grid-cols-2 gap-3 text-sm">
           <div><div class="text-gray-500">${T('area')}</div><div class="font-semibold">${orderActualAreaSqft(o).toFixed(2)} ${T('sqft')}</div></div>
           <div><div class="text-gray-500">${T('sum')}</div><div class="font-semibold">${fmtMoney(orderRevenue(o))}</div></div>
-          <div><div class="text-gray-500">${T('installationScheduled')}</div><div>${fmtDateTime(o.installationAt)}</div></div>
+          <div><div class="text-gray-500">${T('installationScheduled')}</div><div>${fmtInstallSpan(o)}</div></div>
           <div><div class="text-gray-500">${T('manager')}</div><div>${getUser(o.managerId)?.name}</div></div>
           <div class="col-span-2"><div class="text-gray-500">${T('address')}</div><div>${addressAnchor(orderAddress(o, c))}</div></div>
         </div>
@@ -48399,8 +48421,10 @@ function buildLeadIntentStats(referenceDate = new Date()) {
 // field opens the picker. Typing still works where the browser has no picker.
 function openNativeDatePicker(event) {
   const input = event?.target;
-  if (!input || input.tagName !== 'INPUT' || !/^(date|time|datetime-local)$/.test(input.type)) return;
+  if (!input || input.tagName !== 'INPUT' || !/^(date|time|datetime-local|month)$/.test(input.type)) return;
   if (input.disabled || input.readOnly || typeof input.showPicker !== 'function') return;
+  // A phone opens its own wheel on a tap; a second open from here would only get in its way.
+  if (event.pointerType === 'touch') return;
   try { input.showPicker(); } catch (error) { /* already open, or the browser refuses: the field still takes typing */ }
 }
 

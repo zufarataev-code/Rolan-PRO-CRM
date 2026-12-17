@@ -111,6 +111,14 @@ async function main() {
 
     if (opened) {
       await dialog.getByText('Дополнительно').click();
+      // Owner, 2026-12-17: «где нужно вносить дату, она работает криво». On the 390px phone a date
+      // field is a finger high, 16px (no zoom on tap) and inside the screen.
+      const dateField = await dialog.locator('input[name=birthday]').evaluate((input: HTMLElement) => {
+        const box = input.getBoundingClientRect();
+        return {height: box.height, right: box.right, font: parseFloat(getComputedStyle(input).fontSize), width: window.innerWidth};
+      }).catch(() => null);
+      if (!dateField) failures.push('create: the birthday date field is missing');
+      else if (dateField.height < 43 || dateField.font < 16 || dateField.right > dateField.width + 1) failures.push(`create: date field on the phone is ${Math.round(dateField.height)}px high, ${dateField.font}px text, right edge ${Math.round(dateField.right)} of ${dateField.width}`);
       await dialog.locator('select[name=accountType]').selectOption('b2b');
       const company = await dialog.locator('input[name=companyName]').waitFor({state: 'visible', timeout: 1_000}).then(() => true).catch(() => false);
       if (!company) failures.push('create: B2B company field did not open');
