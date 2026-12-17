@@ -119,10 +119,13 @@ async function main() {
       await dialog.locator('input[name=lastName]').fill('Phone');
       await dialog.locator('input[name=phone]').fill('4245550199');
       await dialog.locator('input[name=email]').fill('e2e-phone@example.com');
-      await dialog.locator('input[name=address]').fill('1 Test Way');
+      await dialog.locator('input[name=addressStreet]').fill('1 Test Way');
+      await dialog.locator('input[name=addressCity]').fill('Los Angeles');
+      await dialog.locator('input[name=addressState]').fill('CA');
+      await dialog.locator('input[name=addressZip]').fill('90001');
       await dialog.locator('select[name=source]').selectOption('direct');
       await dialog.locator('button[type=submit]').click();
-      const saved = await page.waitForURL(/\/crm\/projects\/[^/]+$/, {timeout: 15_000}).then(() => true).catch(() => false);
+      const saved = await page.waitForURL(/\/crm\/projects\/[^/]+(\/services)?$/, {timeout: 15_000}).then(() => true).catch(() => false);
       if (!saved) failures.push(`create: save did not open the project (${page.url()})`);
       else if (/\/legacy-crm/.test(page.url())) failures.push('create: save left for /legacy-crm');
       await page.getByText('Открываю раздел').waitFor({state: 'hidden', timeout: 20_000}).catch(() => {});

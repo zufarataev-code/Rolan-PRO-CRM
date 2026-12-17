@@ -8202,6 +8202,10 @@
   .project-film-help { flex-basis: 100%; font-size: 11px; color: #475569; }
   .hist-ok { color: #047857; }
   .hist-warn { color: #b45309; }
+  /* Owner, 2026-12-17: «выбрать дату — не открывается календарь». A click anywhere in a date or
+     time field opens its picker (see openNativeDatePicker), and the calendar icon stays visible. */
+  input[type="date"], input[type="time"], input[type="datetime-local"] { cursor: pointer; }
+  input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator, input[type="datetime-local"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; display: block; }
   .hist-f input[type="date"] { cursor: pointer; }
   .hist-f input[type="date"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; }
   .hist-f input.hist-date-bad { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.15); }
@@ -13372,7 +13376,10 @@ function applyMeasurerV25DataToOrder(oid, data) {
     }),
   })) };
   o.measurementDoneAt = o.measurementDoneAt || new Date().toISOString();
-  if (['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status)) o.status = 'measurement_done';
+  const v25Done = ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
+  if (v25Done) o.status = 'measurement_done';
+  // Owner, 2026-12-17: the imported measurement changes the status like any other — the manager hears of it.
+  if (v25Done) { notifyStatusChange(o); notifyManagerMeasurementIn(o); }
   invalidateProjectEstimate(o, 'Импортирован новый замер v2.5');
   o.timeline = o.timeline || [];
   o.timeline.push({ at: new Date().toISOString(), key: 'measurement_v25_imported', by: state.currentUserId, note: `${roomsIn.length} комнат из модуля замера v2.5` });
@@ -20314,6 +20321,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   if (!opts.importing && !(closesInstallation && !orderUserCanManage(currentUser()))) {
     notifyStatusChange(o);
     if (!opts.skipClientAuto) autoNotifyClient(o, newStatus);
+    if (newStatus === 'measurement_done' && statusBefore !== 'measurement_done') notifyManagerMeasurementIn(o);
   }
   if (newStatus === 'measurement_done' && orderUserCanSeeMoney(o, currentUser()) && opts.openEstimate !== false) {
     openProjectEstimateWorkspace(orderId);
@@ -20321,6 +20329,24 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   }
   render();
   return true;
+}
+
+// Owner, 2026-12-17: «как внесли замер — должен меняться статус проекта, и менеджер должен получать
+// уведомление». The project turns «Замер выполнен» in changeStatus; the project's manager gets
+// a notice of their own that says who handed the sizes in and what is next. Nobody is told about
+// their own work, so a manager who typed the sizes gets nothing.
+function notifyManagerMeasurementIn(o) {
+  if (!o?.managerId || o.managerId === state.currentUserId) return;
+  const by = currentUser();
+  const c = getClient(o.clientId);
+  const windows = typeof measureAllWindows === 'function' ? measureAllWindows(o).length : 0;
+  const sqft = typeof orderMeasuredSqft === 'function' ? Math.round(Number(orderMeasuredSqft(o)) || 0) : 0;
+  const size = windows ? ` · окон: ${windows}${sqft ? `, ${sqft} sq ft` : ''}` : '';
+  pushInAppNotification(o.managerId, '📏 Замер внесён', `${by?.name || 'Замерщик'} сдал замер ${o.number}${c?.name ? ' · ' + c.name : ''}${size}. Статус: «Замер выполнен» — дальше расчёт и КП.`, `#/order/${o.id}`);
+  const mgr = getUser(o.managerId);
+  if (mgr?.telegramChatId && typeof telegramConnected === 'function' && telegramConnected()) {
+    sendTelegram(mgr.telegramChatId, `📏 Замер внесён\nЗаказ: ${o.number}\nКлиент: ${c?.name || '—'}\nСдал: ${by?.name || '—'}${size ? '\n' + size.slice(3) : ''}`);
+  }
 }
 
 function acceptMeasurementTask(orderId, openStudio = false) {
@@ -20879,9 +20905,14 @@ function orderPrimaryNextAction(o) {
   if (byServices) return byServices;
   if (o.status === 'new') return { icon: '📞', title: 'Назначить консультацию', sub: 'Событие попадёт в календарь, клиент получит время по SMS/email.', variant: 'primary', onclick: `scheduleConsultationPrompt('${o.id}')` };
   if (o.status === 'consultation_scheduled') return { icon: '📐', title: 'Назначить замер', sub: 'Выберите замерщика и точное время выезда.', variant: 'primary', onclick: `scheduleMeasurementPrompt('${o.id}')` };
-  if (o.status === 'measurement_scheduled') return o.measurerId
-    ? { icon: '🧭', title: 'Контроль замера', sub: 'Замерщик видит заказ без денег. Замер работает в CRM на телефоне и планшете.', variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` }
-    : { icon: '👷', title: 'Назначить замерщика', sub: 'Без ответственного замерщик не увидит задачу в своём кабинете.', variant: 'warning', onclick: `openAssignTeam('${o.id}')` };
+  // Owner, 2026-12-17: «замерщик принял, взял в работу — поменялся статус, чтобы менеджер мог отслеживать».
+  if (o.status === 'measurement_scheduled' && o.measurerId) {
+    const who = getUser(o.measurerId)?.name || 'Замерщик';
+    return o.measurementAcceptedAt
+      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${fmtDateTime(o.measurementAt)}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` }
+      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${fmtDateTime(o.measurementAt)}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+  }
+  if (o.status === 'measurement_scheduled') return { icon: '👷', title: 'Назначить замерщика', sub: 'Без ответственного замерщик не увидит задачу в своём кабинете.', variant: 'warning', onclick: `openAssignTeam('${o.id}')` };
   if (o.status === 'measurement_done' && !projectEstimateIsApproved(o)) return { icon: '🧮', title: 'Рассчитать проект', sub: orderUserCanSeeInternalEconomics(o, currentUser()) ? 'Проверьте цену, расходы и маржу до формирования КП.' : 'Проверьте размеры, услуги и цену клиенту до формирования КП.', variant: 'primary', onclick: `openProjectEstimateWorkspace('${o.id}')` };
   if (['measurement_done', 'proposal_sent'].includes(o.status) && typeof projectPaidShortcutReady === 'function' && projectPaidShortcutReady(o)) return projectPaidWithoutProposalAction(o);
   if (o.status === 'measurement_done') return projectProposalNextAction(o);
@@ -20931,7 +20962,7 @@ function orderPrimaryNextAction(o) {
 }
 /** The measurer's own step on the project card (Owner, 2026-10-24: the card spoke to the manager). */
 function measurerOrderPrimaryAction(o) {
-  if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${fmtDateTime(o.measurementAt)} · подтвердите, что приедете.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}', true)` };
+  if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${fmtDateTime(o.measurementAt)} · менеджер увидит, что вы взяли замер в работу.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}')` };
   // Owner, 2026-11-28: like the crew — «Выехал» tells the client who is coming and closes self-service changes.
   if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на замер', sub: 'Клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
   if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '▶', title: 'Я на объекте — начал', sub: 'CRM засечёт время замера и откроет окно замера.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openMeasurerV25ForOrder('${o.id}')` };
@@ -34015,7 +34046,7 @@ function renderOrderDetails(id) {
         <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
           <h3 class="font-semibold">${T('measurements')}</h3>
           ${(canMeasure || canManage) ? `<div class="flex gap-2 flex-wrap">
-            ${canMeasure && !o.measurementAcceptedAt && o.status === 'measurement_scheduled' ? `<button class="btn-primary text-sm bg-emerald-600 hover:bg-emerald-700" onclick="acceptMeasurementTask('${o.id}', true)">✓ Принять замер</button>` : ''}
+            ${canMeasure && !o.measurementAcceptedAt && o.status === 'measurement_scheduled' ? `<button class="btn-primary text-sm bg-emerald-600 hover:bg-emerald-700" onclick="acceptMeasurementTask('${o.id}')">✓ Принять замер</button>` : ''}
             ${canManage ? `<button class="btn-primary text-sm" onclick="openManagerMeasureModal('${o.id}')">➕ Замеры по объекту</button>` : ''}
             ${canMeasure ? `<button class="btn-primary text-sm bg-slate-900 hover:bg-slate-800" onclick="openMeasurerV25ForOrder('${o.id}')">🧭 Полевой замер</button>` : ''}
             <button class="btn-ghost text-sm" onclick="openWorkOrder('${o.id}')">Заказ-наряд</button>
@@ -48363,12 +48394,23 @@ function buildLeadIntentStats(referenceDate = new Date()) {
   })).sort((left, right) => right.leads - left.leads || right.revenue - left.revenue);
 }
 
+// Owner, 2026-12-17: «когда в замер пытаюсь выбрать дату — не открывается календарь». Desktop
+// Chrome opens the calendar only from its small icon, so a click anywhere in a date or time
+// field opens the picker. Typing still works where the browser has no picker.
+function openNativeDatePicker(event) {
+  const input = event?.target;
+  if (!input || input.tagName !== 'INPUT' || !/^(date|time|datetime-local)$/.test(input.type)) return;
+  if (input.disabled || input.readOnly || typeof input.showPicker !== 'function') return;
+  try { input.showPicker(); } catch (error) { /* already open, or the browser refuses: the field still takes typing */ }
+}
+
 function attachGlobalListeners() {
   if (window.__rolanGlobalListenersAttached) return;
   window.__rolanGlobalListenersAttached = true;
   document.addEventListener('pointermove', kanbanPointerMove, { passive: false });
   document.addEventListener('pointerup', event => kanbanPointerFinish(event));
   document.addEventListener('pointercancel', event => kanbanPointerFinish(event, true));
+  document.addEventListener('click', openNativeDatePicker);
   document.addEventListener('click', (event) => {
     if (Date.now() < kanbanSuppressClickUntil) {
       event.preventDefault();
