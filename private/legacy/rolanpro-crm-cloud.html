@@ -4721,9 +4721,9 @@
     white-space: normal;
     line-height: 1.15;
   }
-  .event-chip.consultation { --event-bg:#fff7ed; --event-border:#fed7aa; --event-color:#c2410c; }
-  .event-chip.measure { --event-bg:#eef2ff; --event-border:#c7d2fe; --event-color:#4338ca; }
-  .event-chip.install { --event-bg:#f5f3ff; --event-border:#ddd6fe; --event-color:#6d28d9; }
+  .event-chip.consultation { --event-bg:#eff6ff; --event-border:#bfdbfe; --event-color:#1d4ed8; }
+  .event-chip.measure { --event-bg:#fffbeb; --event-border:#fde68a; --event-color:#b45309; }
+  .event-chip.install { --event-bg:#ecfdf5; --event-border:#a7f3d0; --event-color:#047857; }
   .event-chip.complaint { --event-bg:#fef2f2; --event-border:#fecaca; --event-color:#b91c1c; }
   .event-chip.payment { --event-bg:#ecfdf5; --event-border:#bbf7d0; --event-color:#047857; }
   .event-chip.pending { --event-bg:#f8fafc; --event-border:#cbd5e1; --event-color:#475569; }
@@ -20609,10 +20609,10 @@ function datetimeLocalValue(iso) {
 }
 function orderEventInfo(type) {
   const map = {
-    consultation: { type: 'consultation', icon: '📞', title: 'Консультация', short: 'Консультация', field: 'consultationAt', statusKey: 'consultation_scheduled', chip: 'consultation', color: '#f97316' },
-    measure:      { type: 'measure',      icon: '📐', title: 'Замер',        short: 'Замер',        field: 'measurementAt',   statusKey: 'measurement_scheduled',   chip: 'measure',      color: '#4f46e5' },
-    install:      { type: 'install',      icon: '🔧', title: 'Монтаж',       short: 'Монтаж',       field: 'installationAt',  statusKey: 'installation_scheduled',  chip: 'install',      color: '#7c3aed' },
-    complaint:    { type: 'complaint',    icon: '⚠️', title: 'Рекламация',   short: 'Рекламация',   field: 'complaintAt',     statusKey: 'complaint_open',          chip: 'complaint',    color: '#dc2626' },
+    consultation: { type: 'consultation', icon: '📞', title: 'Консультация', short: 'Консультация', field: 'consultationAt', statusKey: 'consultation_scheduled', chip: 'consultation', color: '#3b82f6' },
+    measure:      { type: 'measure',      icon: '📐', title: 'Замер',        short: 'Замер',        field: 'measurementAt',   statusKey: 'measurement_scheduled',   chip: 'measure',      color: '#f5b82e' },
+    install:      { type: 'install',      icon: '🔧', title: 'Монтаж',       short: 'Монтаж',       field: 'installationAt',  statusKey: 'installation_scheduled',  chip: 'install',      color: '#22c55e' },
+    complaint:    { type: 'complaint',    icon: '⚠️', title: 'Рекламация',   short: 'Рекламация',   field: 'complaintAt',     statusKey: 'complaint_open',          chip: 'complaint',    color: '#ef4444' },
     payment:      { type: 'payment',      icon: '💳', title: 'Оплата',       short: 'Оплата',       field: 'paidAt',          statusKey: 'payment_received',        chip: 'payment',      color: '#059669' },
     pending:      { type: 'pending',      icon: '⏳', title: 'Без даты',     short: 'Без даты',     field: null,              statusKey: null,                      chip: 'pending',      color: '#64748b' },
   };
@@ -20620,10 +20620,10 @@ function orderEventInfo(type) {
 }
 function calendarEventPalette(type) {
   const base = {
-    consultation: { bg: '#fff7ed', border: '#fed7aa', color: '#f97316' },
-    measure: { bg: '#eef2ff', border: '#c7d2fe', color: '#4f46e5' },
-    install: { bg: '#f5f3ff', border: '#ddd6fe', color: '#7c3aed' },
-    complaint: { bg: '#fef2f2', border: '#fecaca', color: '#dc2626' },
+    consultation: { bg: '#eff6ff', border: '#bfdbfe', color: '#3b82f6' },
+    measure: { bg: '#fffbeb', border: '#fde68a', color: '#f5b82e' },
+    install: { bg: '#f0fdf4', border: '#bbf7d0', color: '#22c55e' },
+    complaint: { bg: '#fef2f2', border: '#fecaca', color: '#ef4444' },
     payment: { bg: '#ecfdf5', border: '#bbf7d0', color: '#059669' },
     pending: { bg: '#f8fafc', border: '#cbd5e1', color: '#64748b' },
   };
@@ -46007,11 +46007,11 @@ function renderCalendarMap(anchor, mode) {
       <span id="map-status" class="text-xs ml-2"></span>
       <div class="flex-1"></div>
       <div class="calendar-legend">
-        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#f97316"></span>Консультация</span>
-        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-indigo-600"></span>Замер</span>
-        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-purple-600"></span>Монтаж</span>
-        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-red-600"></span>Рекламация</span>
-        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-500"></span>Без даты</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#3b82f6"></span>Консультация</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#f5b82e"></span>Замер</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#22c55e"></span>Монтаж</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#ef4444"></span>Рекламация</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#64748b"></span>Без даты</span>
         <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full border-2" style="border-color:#0284c7"></span>Цвет обводки = услуга</span>
       </div>
     </div>
