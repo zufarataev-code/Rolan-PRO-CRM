@@ -1,3 +1,4 @@
+import { refuseCrmEmployeeAction } from "@/features/proposals/viewer";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { updatePublicProposalSelections } from "@/features/proposals/service";
 
@@ -8,6 +9,8 @@ type RouteContext = {
 };
 
 export async function PATCH(request: Request, context: RouteContext) {
+  const preview = await refuseCrmEmployeeAction();
+  if (preview) return apiError(preview.status, preview.code, preview.message);
   const body = (await request.json().catch(() => null)) as
     | {
         items?: Array<{

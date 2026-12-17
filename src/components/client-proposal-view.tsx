@@ -24,6 +24,12 @@ type ClientProposalViewProps = {
   /** Today's holiday decor (Santa hat in December…), already filtered by the owner's switch. */
   holiday?: HolidayDecor | null;
   depositRequired?: boolean;
+  /**
+   * Owner, 2026-12-17: «Я не могу за клиента аппрув делать». A signed-in CRM
+   * employee opened the client link to check it: choices are not saved and the
+   * approve/sign form is replaced by a note (the server refuses them too).
+   */
+  crmPreview?: boolean;
 };
 
 function formatCurrency(value: number) {
@@ -544,6 +550,7 @@ export function ClientProposalView({
   onAgreementSigned,
   holiday = null,
   depositRequired = true,
+  crmPreview = false,
 }: ClientProposalViewProps) {
   const ru = language === "ru";
   const [proposal, setProposal] = useState(initialProposal);
@@ -638,7 +645,7 @@ export function ClientProposalView({
   // менеджер видел выбор и до подписи, а обновление страницы его не теряло.
   const [selectionDirty, setSelectionDirty] = useState(false);
   useEffect(() => {
-    if (!selectionDirty || saving || isLocked) return;
+    if (!selectionDirty || saving || isLocked || crmPreview) return;
     const timer = window.setTimeout(() => {
       setSelectionDirty(false);
       void saveSelection();
@@ -684,7 +691,19 @@ export function ClientProposalView({
     }));
   }
 
-  const approvalPanel = (
+  // The manager reads this note, so it is in Russian; the client never sees it.
+  const approvalPanel = crmPreview ? (
+    <section className="surface proposal-agreement-panel" id="proposal-approve" data-crm-preview>
+      <div className="proposal-side-total">
+        <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>
+        <strong>{formatCurrency(localSelectedTotal)}</strong>
+      </div>
+      <h2 className="surface-title">Предпросмотр из CRM</h2>
+      <p className="surface-subtitle">
+        Вы вошли в CRM, поэтому это проверка КП, а не клиент. Одобрить, подписать и оплатить может только клиент по своей ссылке. Выбор опций здесь не сохраняется.
+      </p>
+    </section>
+  ) : (
     <section className="surface proposal-agreement-panel" id="proposal-approve">
       <div className="proposal-side-total">
         <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>

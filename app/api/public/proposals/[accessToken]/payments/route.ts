@@ -1,3 +1,4 @@
+import { refuseCrmEmployeeAction } from "@/features/proposals/viewer";
 import { getPublicPaymentOptions, selectPublicPaymentMethod } from "@/features/payments/public-options";
 import { isPaymentMethod } from "@/features/payments/policy";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
@@ -18,6 +19,8 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  const preview = await refuseCrmEmployeeAction();
+  if (preview) return apiError(preview.status, preview.code, preview.message);
   const body = (await request.json().catch(() => null)) as { method?: unknown } | null;
 
   if (!isPaymentMethod(body?.method)) {

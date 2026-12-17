@@ -1,3 +1,4 @@
+import { refuseCrmEmployeeAction } from "@/features/proposals/viewer";
 import { getPublicVisit, requestPublicVisitChange } from "@/features/proposals/client-visit";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 
@@ -20,6 +21,8 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  const preview = await refuseCrmEmployeeAction();
+  if (preview) return apiError(preview.status, preview.code, preview.message);
   const { accessToken } = await context.params;
   const body = (await request.json().catch(() => null)) as { action?: unknown; requested_at?: unknown; reason?: unknown } | null;
   if (body?.action !== "reschedule" && body?.action !== "cancel") return apiError(400, "invalid_action", "Unsupported request.");

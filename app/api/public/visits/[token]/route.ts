@@ -1,3 +1,4 @@
+import { refuseCrmEmployeeAction } from "@/features/proposals/viewer";
 import { getVisitForOrder, requestVisitChangeForOrder } from "@/features/proposals/client-visit";
 import { orderIdFromVisitToken } from "@/features/visits/visit-token";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
@@ -22,6 +23,8 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  const preview = await refuseCrmEmployeeAction();
+  if (preview) return apiError(preview.status, preview.code, preview.message);
   const orderId = orderIdFromVisitToken((await context.params).token);
   if (!orderId) return apiError(404, "not_found", MESSAGES.not_found[1]);
   const body = (await request.json().catch(() => null)) as { action?: unknown; requested_at?: unknown; reason?: unknown } | null;

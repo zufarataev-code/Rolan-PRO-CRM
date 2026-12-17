@@ -1,3 +1,4 @@
+import { refuseCrmEmployeeAction } from "@/features/proposals/viewer";
 import { signPublicAgreement } from "@/features/proposals/service";
 import { closeSaleIfReady } from "@/features/sales/close-sale";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
@@ -9,6 +10,8 @@ type RouteContext = {
 };
 
 export async function POST(request: Request, context: RouteContext) {
+  const preview = await refuseCrmEmployeeAction();
+  if (preview) return apiError(preview.status, preview.code, preview.message);
   const body = (await request.json().catch(() => null)) as
     | {
         signer_name?: string;

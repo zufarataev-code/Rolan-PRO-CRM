@@ -70,6 +70,8 @@ export function PublicProposalPackage({
         initialProposal={proposal}
         language={language}
         holiday={holiday}
+        // A signed-in employee is checking the KP, not the client.
+        crmPreview={allowRussian}
         depositRequired={(paymentOptions.deposit?.base_amount ?? paymentOptions.suggested_base_amount) > 0}
         onAgreementSigned={() => {
           setPaymentRefreshKey((value) => value + 1);
