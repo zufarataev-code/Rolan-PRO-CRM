@@ -231,8 +231,33 @@ html[data-rp-embed="1"] .app-main {
     align-items: center;
     gap: 8px;
   }
+  /* Owner, 2026-12-17: two columns squeezed «Следующий шаг» into a strip one letter wide.
+     On a phone the next step and «До монтажа осталось» stand one under the other. */
   html[data-rp-embed="1"] .project-feed-top {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  html[data-rp-embed="1"] .project-feed-top > .project-feed-gate { max-width: none !important; }
+  html[data-rp-embed="1"] .project-feed-next {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px;
+  }
+  html[data-rp-embed="1"] .project-feed-next .order-action-card {
+    width: 100% !important;
+    flex: none !important;
+  }
+  /* Owner, 2026-12-17: the sizes window «ran around» inside the screen. The finger moves only the
+     open window: the page under it and the app around the frame stay still. */
+  html[data-rp-embed="1"],
+  html[data-rp-embed="1"] body {
+    overscroll-behavior: none;
+  }
+  html[data-rp-embed="1"]:has(.modal-backdrop),
+  html[data-rp-embed="1"]:has(.modal-backdrop) body {
+    overflow: hidden !important;
+  }
+  html[data-rp-embed="1"] .modal-content {
+    overscroll-behavior: contain;
   }
   html[data-rp-embed="1"] table,
   html[data-rp-embed="1"] .overflow-x-auto {
