@@ -33,7 +33,9 @@ test("surveyor today view uses assigned work and resumes the canonical measureme
   assert.match(dashboard, /onclick="\$\{nextAction\.onclick\}"/);
   assert.match(dashboard, /localDateKey\(o\.measurementAt\) === todayKey/, 'today in local time');
   assert.match(dashboard, /Сдано за месяц/);
-  assert.match(legacy, /acceptMeasurementTask\('\$\{o\.id\}', true\)/);
+  // Owner, 2026-12-17: «Принять замер» only takes the job; the measure window opens on site.
+  assert.match(legacy, /acceptMeasurementTask\('\$\{o\.id\}'\)/);
+  assert.doesNotMatch(legacy, /acceptMeasurementTask\('\$\{o\.id\}', true\)/);
   assert.match(legacy, /title: measureAllWindows\(o\)\.length \? 'Продолжить замер' : 'Начать замер'/);
   assert.match(dashboard, /selectAppView\('calendar'\)/);
   assert.match(dashboard, /selectAppView\('measurements'\)/);

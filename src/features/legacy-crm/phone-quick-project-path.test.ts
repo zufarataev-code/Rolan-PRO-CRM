@@ -25,7 +25,7 @@ test('after «Создать» the new project opens straight on «Какое н
   assert.match(fn('openProjectDirectionPicker'), /projectDirectionPickerChoose\('\$\{o\.id\}','\$\{jsQuote\(direction\.id\)\}'\)/);
 });
 
-function pickerContext(offerings: Array<{ id: string; films: number; sized: boolean }>) {
+function pickerContext(offerings: Array<{ id: string; films: number; sized: boolean; name?: string }>) {
   const calls: Array<[string, string, string]> = [];
   const ctx: any = vm.createContext({
     state: { _directionWindow: null },
@@ -35,8 +35,9 @@ function pickerContext(offerings: Array<{ id: string; films: number; sized: bool
     serviceCashierFilms: (o: { films: number }) => Array.from({ length: o.films }, (_, i) => ({ id: `f${i}` })),
     serviceOfferingNeedsSizes: (o: { sized: boolean }) => o.sized,
     openProjectDirectionWindow: (oid: string, key: string, step: string) => calls.push([oid, key, step]),
+    primaryServiceInfo: () => ({ title: 'Солнцезащитная плёнка' }),
   });
-  vm.runInContext(fn('projectDirectionPickerChoose'), ctx);
+  vm.runInContext(fn('projectDirectionNameKey') + fn('projectDirectionMainOffering') + fn('projectDirectionPickerChoose'), ctx);
   return { ctx, calls };
 }
 
@@ -52,6 +53,17 @@ test('a direction with several services shows the list, nothing is preselected',
   ctx.projectDirectionPickerChoose('o1', 'residential');
   assert.deepEqual(calls, [['o1', 'residential', 'services']]);
   assert.equal(ctx.state._directionWindow, null);
+});
+
+test('several services: the one named like the direction opens on films, no «услуга» step twice', () => {
+  const { ctx, calls } = pickerContext([
+    { id: 'solar', name: 'Солнцезащитная пленка', films: 6, sized: true },
+    { id: 'magnetron', name: 'Magnetron', films: 4, sized: true },
+    { id: 'silicone', name: 'Силикон', films: 0, sized: false },
+  ]);
+  ctx.projectDirectionPickerChoose('o1', 'solar_film');
+  assert.deepEqual(calls, [['o1', 'solar_film', 'services']]);
+  assert.equal(ctx.state._directionWindow.pick, 'solar');
 });
 
 function whoMeasures(status: string) {
