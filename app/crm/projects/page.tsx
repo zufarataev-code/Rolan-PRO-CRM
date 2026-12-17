@@ -8,6 +8,7 @@ import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { moneyShort } from "@/features/crm-shell/format";
+import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { ProjectCard } from "@/features/crm-shell/project-card";
 import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features/crm-shell/types";
@@ -328,6 +329,11 @@ export default function CrmProjectsPage() {
     if (fromHash) setStage(fromHash);
   }, []);
 
+  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — projects by the day they were made.
+  const allCards = useMemo(() => (data ? data.columns.flatMap((column) => column.cards) : []), [data]);
+  const periodState = useCrmPeriod("projects", allCards, (card) => card.createdAt);
+  const inPeriod = useMemo(() => (periodState.filtered ? new Set(periodState.rows.map((card) => card.id)) : null), [periodState.filtered, periodState.rows]);
+
   const columns = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!data) return [];
@@ -335,12 +341,12 @@ export default function CrmProjectsPage() {
       ...column,
       cards: column.cards.map((card) => (tagEdits[card.id] ? { ...card, tagIds: tagEdits[card.id].tagIds, tags: tagEdits[card.id].tags } : card)),
     }));
-    if (!needle) return all;
+    if (!needle && !inPeriod) return all;
     return all.map((column) => {
-      const cards = column.cards.filter((card) => `${card.client} ${card.number} ${card.address}`.toLowerCase().includes(needle));
+      const cards = column.cards.filter((card) => (!inPeriod || inPeriod.has(card.id)) && (!needle || `${card.client} ${card.number} ${card.address}`.toLowerCase().includes(needle)));
       return { ...column, cards, count: cards.length, sum: cards.reduce((sum, card) => sum + card.sum, 0), hidden: 0 };
     });
-  }, [data, query, tagEdits]);
+  }, [data, query, tagEdits, inPeriod]);
 
   const selected = columns.find((column) => column.id === stage) ?? columns.find((column) => column.count > 0) ?? columns[0];
   const activeCount = columns.filter((column) => column.id !== "done").reduce((sum, column) => sum + column.count, 0);
@@ -365,6 +371,7 @@ export default function CrmProjectsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
+          <CrmPeriodFilter state={periodState} label="Создан" />
           {view === "list" ? (
             <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}
