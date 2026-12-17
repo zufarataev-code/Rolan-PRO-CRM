@@ -203,16 +203,6 @@ function smartAwareFacts(direction: ProposalDirection, items: any[], language: P
 function SmartPresentation({ items, language, projectName, preparedOn }: Props) {
   const ru = language === "ru";
   const t = (text: { en: string; ru: string }) => localized(text, language);
-  const specs = confirmedSmartSpecs();
-  const passports = smartPassportLinks(items);
-  const plans = smartRoomPlans(items);
-  const usedSchemes = new Set(plans.map((plan) => plan.code));
-  const colorName: Record<string, { en: string; ru: string }> = {
-    white: { en: "White", ru: "Белая" },
-    gray: { en: "Gray", ru: "Серая" },
-    black: { en: "Black", ru: "Чёрная" },
-    "hd-black": { en: "HD Black", ru: "HD чёрная" },
-  };
 
   return (
     <div className="pss-smart">
@@ -243,6 +233,32 @@ function SmartPresentation({ items, language, projectName, preparedOn }: Props) 
         </div>
       </div>
 
+      <SmartTechnicalPart items={items} language={language} projectName={projectName} preparedOn={preparedOn} />
+    </div>
+  );
+}
+
+/**
+ * Техническая часть смарт-КП: данные плёнки, паспорт, чертёж по замеру и
+ * схема подключения. В новом КП (Owner, 2026-12-16) открывается кнопкой
+ * «Ознакомиться с технической частью».
+ */
+export function SmartTechnicalPart({ items, language, projectName, preparedOn }: Props) {
+  const ru = language === "ru";
+  const t = (text: { en: string; ru: string }) => localized(text, language);
+  const specs = confirmedSmartSpecs();
+  const passports = smartPassportLinks(items);
+  const plans = smartRoomPlans(items);
+  const usedSchemes = new Set(plans.map((plan) => plan.code));
+  const colorName: Record<string, { en: string; ru: string }> = {
+    white: { en: "White", ru: "Белая" },
+    gray: { en: "Gray", ru: "Серая" },
+    black: { en: "Black", ru: "Чёрная" },
+    "hd-black": { en: "HD Black", ru: "HD чёрная" },
+  };
+
+  return (
+    <>
       <div className="pss-block pss-tech">
         <div>
           <div className="proposal-section-label">{ru ? "Технические данные" : "Technical data"}</div>
@@ -308,7 +324,7 @@ function SmartPresentation({ items, language, projectName, preparedOn }: Props) 
           </div>
         </div>
       ) : null}
-    </div>
+    </>
   );
 }
 
