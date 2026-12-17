@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  DEFAULT_CLIENT_HOURS,
+  clientContactsFromWorkspace,
+  clientSendAtLabel,
+  decideClientSend,
+  isClientSendWindow,
+  isLiveConversation,
+  isStaffRecipient,
+  nextClientSendAt,
+  normalizeClientHoursSettings,
+  staffContactsFromWorkspace,
+} from "./core";
+
+// Los Angeles is UTC-8 in December (PST) and UTC-7 in July (PDT).
+const la = (iso: string, offset = "-08:00") => new Date(`${iso}${offset}`);
+
+test("defaults: 8:00–18:00 Los Angeles, every day", () => {
+  assert.deepEqual(normalizeClientHoursSettings(undefined), DEFAULT_CLIENT_HOURS);
+  assert.deepEqual(normalizeClientHoursSettings({ startHour: 9, endHour: 7 }), DEFAULT_CLIENT_HOURS);
+  assert.deepEqual(normalizeClientHoursSettings({ startHour: "9", endHour: "17", weekends: false }), { enabled: true, startHour: 9, endHour: 17, weekends: false });
+  assert.equal(normalizeClientHoursSettings({ enabled: false }).enabled, false);
+});
+
+test("the window opens at 8:00 and closes at 18:00", () => {
+  assert.equal(isClientSendWindow(la("2026-12-17T07:59:00")), false);
+  assert.equal(isClientSendWindow(la("2026-12-17T08:00:00")), true);
+  assert.equal(isClientSendWindow(la("2026-12-17T17:59:00")), true);
+  assert.equal(isClientSendWindow(la("2026-12-17T18:00:00")), false);
+  assert.equal(isClientSendWindow(la("2026-12-17T23:30:00")), false);
+  // Summer time, same wall clock.
+  assert.equal(isClientSendWindow(la("2026-07-15T08:05:00", "-07:00")), true);
+  assert.equal(isClientSendWindow(la("2026-07-15T18:05:00", "-07:00")), false);
+});
+
+test("a night order waits for 8:00 the next morning", () => {
+  const sendAt = nextClientSendAt(la("2026-12-17T23:15:00"));
+  assert.equal(sendAt.toISOString(), la("2026-12-18T08:00:00").toISOString());
+  const early = nextClientSendAt(la("2026-12-18T05:40:00"));
+  assert.equal(early.toISOString(), la("2026-12-18T08:00:00").toISOString());
+  const inside = la("2026-12-18T10:00:00");
+  assert.equal(nextClientSendAt(inside), inside);
+});
+
+test("weekends: same hours by default; when turned off, Friday evening waits for Monday", () => {
+  const fridayNight = la("2026-12-18T20:00:00");
+  assert.equal(nextClientSendAt(fridayNight).toISOString(), la("2026-12-19T08:00:00").toISOString());
+  const weekdaysOnly = { ...DEFAULT_CLIENT_HOURS, weekends: false };
+  assert.equal(nextClientSendAt(fridayNight, weekdaysOnly).toISOString(), la("2026-12-21T08:00:00").toISOString());
+  assert.equal(isClientSendWindow(la("2026-12-19T10:00:00"), weekdaysOnly), false);
+});
+
+test("daylight saving change night: 8:00 is 8:00 local", () => {
+  // 2027-03-14: clocks go forward at 2:00 in Los Angeles.
+  const sendAt = nextClientSendAt(la("2027-03-13T22:00:00"));
+  assert.equal(sendAt.toISOString(), la("2027-03-14T08:00:00", "-07:00").toISOString());
+  // 2026-11-01: clocks go back.
+  const back = nextClientSendAt(la("2026-10-31T22:00:00", "-07:00"));
+  assert.equal(back.toISOString(), la("2026-11-01T08:00:00").toISOString());
+});
+
+test("label for the manager", () => {
+  const now = la("2026-12-17T23:15:00");
+  assert.equal(clientSendAtLabel(nextClientSendAt(now), now), "завтра в 8:00");
+  const early = la("2026-12-18T05:00:00");
+  assert.equal(clientSendAtLabel(nextClientSendAt(early), early), "сегодня в 8:00");
+  const friday = la("2026-12-18T20:00:00");
+  assert.equal(clientSendAtLabel(nextClientSendAt(friday, { ...DEFAULT_CLIENT_HOURS, weekends: false }), friday), "в понедельник в 8:00");
+});
+
+test("staff are recognised by phone or email and are never held", () => {
+  const staff = staffContactsFromWorkspace({
+    users: [{ id: "u1", name: "Миша", phone: "(424) 555-0101" }, { id: "u2", email: "Danil@Rolan-Pro.com" }],
+  }, ["owner@example.com"]);
+  assert.equal(isStaffRecipient({ phone: "+14245550101" }, staff), true);
+  assert.equal(isStaffRecipient({ email: "danil@rolan-pro.com" }, staff), true);
+  assert.equal(isStaffRecipient({ email: "owner@example.com" }, staff), true);
+  assert.equal(isStaffRecipient({ phone: "+14245550199" }, staff), false);
+  const night = la("2026-12-17T23:00:00");
+  assert.deepEqual(decideClientSend({ now: night, settings: DEFAULT_CLIENT_HOURS, staff: true }), { send: "now", reason: "staff" });
+});
+
+test("a reply in a live conversation goes at once, a cold notice waits", () => {
+  const night = la("2026-12-17T21:00:00");
+  assert.equal(isLiveConversation(la("2026-12-17T20:30:00"), night), true);
+  assert.equal(isLiveConversation(la("2026-12-17T19:30:00"), night), false);
+  assert.deepEqual(
+    decideClientSend({ now: night, settings: DEFAULT_CLIENT_HOURS, staff: false, lastInboundAt: la("2026-12-17T20:40:00") }),
+    { send: "now", reason: "live_conversation" },
+  );
+  const held = decideClientSend({ now: night, settings: DEFAULT_CLIENT_HOURS, staff: false, lastInboundAt: null });
+  assert.equal(held.send, "later");
+  assert.equal(held.send === "later" && held.sendAt.toISOString(), la("2026-12-18T08:00:00").toISOString());
+  assert.deepEqual(decideClientSend({ now: night, settings: { ...DEFAULT_CLIENT_HOURS, enabled: false }, staff: false }), { send: "now", reason: "hours_off" });
+  assert.deepEqual(decideClientSend({ now: la("2026-12-17T09:00:00"), settings: DEFAULT_CLIENT_HOURS, staff: false }), { send: "now", reason: "in_hours" });
+});
+
+test("clients in the CRM are told apart from suppliers in the company mailbox", () => {
+  const clients = clientContactsFromWorkspace({ clients: [{ name: "Anna", email: "anna@example.com", phone: "818-555-0100" }] });
+  assert.equal(isStaffRecipient({ email: "ANNA@example.com" }, clients), true);
+  assert.equal(isStaffRecipient({ phone: "+18185550100" }, clients), true);
+  assert.equal(isStaffRecipient({ email: "sales@film-supplier.com" }, clients), false);
+});

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 
+import { holdForClientHours } from "@/features/client-hours/queue";
 import { isGmailUserLabelId } from "@/features/gmail/labels";
 import { primaryGmailConnection, sendPrimaryGmail } from "@/features/gmail/service";
 import { ROLE_CODES } from "@/lib/auth/constants";
@@ -73,6 +74,7 @@ export async function POST(request: NextRequest) {
     legacy_order_id?: string | null;
     legacy_client_id?: string | null;
     purpose?: "client_correspondence" | "order_transactional" | "marketing" | "broadcast";
+    audience?: "staff" | "client";
   };
   if (body?.purpose === "marketing" || body?.purpose === "broadcast") {
     return apiError(409, "wrong_email_channel", "Marketing and broadcast email must use the separate marketing email service, not the company Gmail account.");
@@ -84,6 +86,24 @@ export async function POST(request: NextRequest) {
     return apiError(400, "invalid_payload", "Valid to, subject and body fields are required.");
   }
   try {
+    // Owner, 2026-12-17: a client gets email only in client hours (8:00–18:00 LA); outside them it waits
+    // in the queue and goes at the next 8:00. A reply to a client who wrote within the hour goes at once.
+    // Mail to suppliers and partners (no project, not a client in the CRM) is not held.
+    const held = await holdForClientHours(
+      {
+        channel: "email",
+        to,
+        subject,
+        body: messageBody,
+        kind: "manual_email",
+        legacyOrderId: body?.legacy_order_id ?? null,
+        legacyClientId: body?.legacy_client_id ?? null,
+        actorUserId: auth.session.user.user_id,
+        meta: { threadId: body?.thread_id ?? null, inReplyTo: body?.in_reply_to ?? null },
+      },
+      { audience: body?.audience === "staff" ? "staff" : "client", onlyKnownClients: true },
+    );
+    if (held) return apiSuccess(held);
     const sent = await sendPrimaryGmail({
       to,
       subject,
