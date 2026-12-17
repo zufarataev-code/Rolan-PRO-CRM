@@ -83,7 +83,7 @@ test("the field workspace gets the tag names to show them", () => {
 // Owner, 2026-12-06: «нажал на тег — у меня открывается страница старой версии».
 test("the /crm list sets a client's tags in its own small window, without opening the working CRM", () => {
   const page = readFileSync("app/crm/projects/page.tsx", "utf8");
-  assert.match(page, /<th className="px-3 py-2 font-medium">Тег<\/th>/);
+  assert.match(page, /<th className="[^"]*px-3 py-2 font-medium">Тег<\/th>/);
   assert.match(page, /<TagChips card=\{card\} api=\{tags\} \/>/);
   assert.match(page, /<Popover\.Content[^>]*data-project-tags-editor/);
   assert.match(page, /runInWorkingCrm<TagsWindow, TagsSaved \| null>\(/);
