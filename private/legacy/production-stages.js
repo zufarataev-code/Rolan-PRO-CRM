@@ -3526,6 +3526,17 @@ function projectDirectionAddService(oid, directionKey, offeringId, catalogId = '
   state._directionWindow = { ...(state._directionWindow || {}), oid, key: directionKey, step: 'services', pick: '' };
   openProjectDirectionWindow(oid, directionKey, 'services');
 }
+// Owner, 2026-12-17 (voice): «когда после направления плёнку выберем на замере — система сразу
+// предлагает назначить дату замера; и такая же кнопка, что клиент выберет на месте — тогда сразу
+// окно внести замеры». The service goes in without a film, then the next step opens by itself.
+function projectDirectionAddFilmLater(oid, directionKey, offeringId, mode) {
+  projectDirectionAddService(oid, directionKey, offeringId, '');
+  const o = getOrder(oid);
+  if (!o || !projectLines(o).concat(projectPendingSizedServices(o)).some(item => (item.offeringId || item.id) === offeringId)) return;
+  if (mode === 'onsite') { projectDirectionWindowMeasure(oid, directionKey); return; }
+  state._directionWindow = null;
+  scheduleMeasurementPrompt(oid);
+}
 function projectDirectionAddHtml(o, directionKey) {
   const w = state._directionWindow || {};
   const picked = w.oid === o.id && w.key === directionKey && w.pick ? serviceOffering(w.pick) : null;
@@ -3535,7 +3546,8 @@ function projectDirectionAddHtml(o, directionKey) {
     const order = films.filter(film => !(warehouseCatalogStockStats(film.id).availableSqft > 0));
     const filmBtn = film => `<button type="button" class="rp-dirwin-pick" onclick="projectDirectionAddService('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','${jsQuote(film.id)}')"><b>${academyEsc(catalogLabel(film))}</b><span>${warehouseCatalogStockStats(film.id).availableSqft > 0 ? `${warehouseCatalogStockStats(film.id).availableSqft.toFixed(0)} sq ft на складе` : 'под заказ'}</span></button>`;
     return `<div class="rp-dirwin-adder"><div class="rp-dirwin-group">${academyEsc(picked.name)} — какая плёнка?</div>
-      <button type="button" class="rp-dirwin-pick soft" onclick="projectDirectionAddService('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','')"><b>Уточним на замере</b><span>плёнку выберет замер или менеджер</span></button>
+      <button type="button" class="rp-dirwin-pick soft" data-film-later="visit" onclick="projectDirectionAddFilmLater('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','visit')"><b>Уточним на замере</b><span>плёнку выберет замер — сразу назначим дату замера</span></button>
+      <button type="button" class="rp-dirwin-pick soft" data-film-later="onsite" onclick="projectDirectionAddFilmLater('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','onsite')"><b>Клиент выберет на месте</b><span>сразу откроется окно замера — внесите размеры</span></button>
       ${stock.length ? `<div class="rp-dirwin-sub">На складе</div>${stock.map(filmBtn).join('')}` : ''}
       ${order.length ? `<div class="rp-dirwin-sub">Нет на складе — под заказ</div>${order.map(filmBtn).join('')}` : ''}
       <button type="button" class="btn-ghost w-full mt-2" onclick="state._directionWindow.pick=''; openProjectDirectionWindow('${o.id}','${jsQuote(directionKey)}','services')">← Другая услуга</button></div>`;
