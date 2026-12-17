@@ -1747,6 +1747,10 @@
   .measure-path:not(.on):hover { border-color:#0891b2; }
   @media (max-width:520px) { .measure-paths { grid-template-columns:1fr; } }
   .project-feed-top { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:stretch; }
+  .project-feed-deposit { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 10px; border:1px solid #e5e7eb; border-radius:10px; margin-top:8px; }
+  .project-feed-deposit input { width:120px; }
+  .project-feed-deposit select { width:auto; }
+  .project-feed-deposit-label { font-size:13px; color:#475569; }
   .project-feed-top > .project-feed-gate { max-width:260px; display:flex; flex-direction:column; justify-content:center; }
   .project-feed-top > .project-feed-gate[open] { grid-column:1 / -1; max-width:none; }
   .project-feed-next { background:#fff; border:1px solid #D9DEE6; border-radius:6px; padding:8px 10px; display:flex; align-items:center; gap:12px; min-width:0; }
@@ -18699,6 +18703,10 @@ function ensureVerifiedMeasurementsForStatus(o, status, openMeasurement = true) 
 }
 function ensureProductionReadyForInstallation(o) {
   if (o.installationForced) return true;
+  // Owner, 2026-12-17: «клиент апрувнул, а я не могу назначить монтаж… сними
+  // ограничения, я хочу провести всю логику». In «Режим наладки» (and «Режим
+  // внедрения») the crew and dates are booked without the production checks.
+  if (typeof crmImportMode === 'function' && crmImportMode()) return true;
   const issues = projectProductionReadiness(o);
   if (!issues.length) return true;
   alert(`До назначения монтажа завершите подготовку производства: ${issues.join(', ')}.`);
@@ -19701,18 +19709,78 @@ function kpOnlinePaymentMethod(method) {
  * поиска по заказам. Карта отмечается процессингом, здесь — переводы,
  * Zelle, чеки и наличные.
  */
+// Owner, 2026-12-17 (call): «у нас везде должны быть фильтра. День, неделя, месяц. Везде, везде. Будь это
+// проекты, будь это счета». The same periods as the new screens (src/features/crm-shell/period.ts), and the
+// choice is kept under the same key in this browser.
+const CRM_LIST_PERIODS = [['today', 'Сегодня'], ['yesterday', 'Вчера'], ['week', 'Эта неделя'], ['lastweek', 'Прошлая неделя'], ['month', 'Этот месяц'], ['lastmonth', 'Прошлый месяц'], ['all', 'Всё время']];
+function crmListPeriod(screen) {
+  state.crmListPeriods = state.crmListPeriods || {};
+  if (!state.crmListPeriods[screen]) {
+    let saved = '';
+    try { saved = localStorage.getItem('rp-crm-period:' + screen) || ''; } catch (error) { saved = ''; }
+    state.crmListPeriods[screen] = CRM_LIST_PERIODS.some(([id]) => id === saved) ? saved : 'all';
+  }
+  return state.crmListPeriods[screen];
+}
+function crmListPeriodSet(screen, period) {
+  state.crmListPeriods = state.crmListPeriods || {};
+  state.crmListPeriods[screen] = period;
+  try { localStorage.setItem('rp-crm-period:' + screen, period); } catch (error) { /* not kept, still works */ }
+  render();
+}
+function crmListPeriodRange(period, now = new Date()) {
+  const day = (offset) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+  const monday = day(-((now.getDay() + 6) % 7));
+  const shift = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  if (period === 'today') return [day(0), day(1)];
+  if (period === 'yesterday') return [day(-1), day(0)];
+  if (period === 'week') return [monday, shift(monday, 7)];
+  if (period === 'lastweek') return [shift(monday, -7), monday];
+  if (period === 'month') return [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)];
+  if (period === 'lastmonth') return [new Date(now.getFullYear(), now.getMonth() - 1, 1), new Date(now.getFullYear(), now.getMonth(), 1)];
+  return null;
+}
+function crmListInPeriod(value, period) {
+  const range = crmListPeriodRange(period);
+  if (!range) return true;
+  if (!value) return false;
+  // A bare day (2026-12-16) is that day here, not the day before as UTC would make it in Los Angeles.
+  const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value).trim());
+  const date = bare ? new Date(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3])) : new Date(value);
+  const at = date.getTime();
+  return Number.isFinite(at) && at >= range[0].getTime() && at < range[1].getTime();
+}
+function crmListPeriodRows(screen, rows, dateOf) {
+  const period = crmListPeriod(screen);
+  return rows.filter(row => crmListInPeriod(dateOf(row), period));
+}
+function crmListPeriodBar(screen, rows, dateOf, label = 'Период') {
+  const period = crmListPeriod(screen);
+  return `<div class="crm-list-period flex gap-2 flex-wrap items-center" role="group" aria-label="${academyEsc(label)}">
+    <span class="text-xs font-semibold text-gray-500">${academyEsc(label)}</span>
+    ${CRM_LIST_PERIODS.map(([id, title]) => `<button class="${period === id ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="crmListPeriodSet('${screen}','${id}')">${title} · ${rows.filter(row => crmListInPeriod(dateOf(row), id)).length}</button>`).join('')}
+  </div>`;
+}
+
 function renderPaymentsDue() {
   const canRecord = currentUser()?.role === 'owner';
-  const orders = financialOrders()
+  let orders = financialOrders()
     .filter(o => !['cancelled'].includes(o.status))
     .map(o => ({ o, revenue: orderRevenue(o), paid: orderPaidTotal(o) }))
     .filter(x => x.revenue > 0 && x.paid < x.revenue - 0.01)
     .sort((a, b) => (b.revenue - b.paid) - (a.revenue - a.paid));
+  const allDue = orders;
+  const dueDate = x => x.o.createdAt;
+  const periodBar = crmListPeriodBar('payments-due', allDue, dueDate, 'Проект создан');
+  orders = crmListPeriodRows('payments-due', allDue, dueDate);
 
   const totalDue = orders.reduce((s, x) => s + (x.revenue - x.paid), 0);
 
-  if (!orders.length) {
+  if (!allDue.length) {
     return `<div class="card"><div class="empty-state"><div class="icon">✅</div><div>Все заказы оплачены.</div></div></div>`;
+  }
+  if (!orders.length) {
+    return `<div class="card">${periodBar}<div class="empty-state"><div class="icon">✅</div><div>За этот период неоплаченных заказов нет.</div></div></div>`;
   }
 
   return `
@@ -19723,6 +19791,7 @@ function renderPaymentsDue() {
         <p class="text-sm text-gray-500">Zelle, переводы, чеки и наличные отмечаются здесь вручную. Карта — автоматически.</p>
       </div>
     </div>
+    <div class="mb-3">${periodBar}</div>
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
         <thead><tr class="text-xs text-gray-500 border-b">
@@ -20235,6 +20304,8 @@ function openRequiredOrderWorkflowStep(o, newStatus) {
 }
 
 function ensureOrderWorkflowTransition(o, newStatus, openWorkspace = true) {
+  // «Режим наладки» / «Режим внедрения»: no step checks, the owner walks the whole chain.
+  if (typeof crmImportMode === 'function' && crmImportMode()) return true;
   const issues = orderWorkflowTransitionIssues(o, newStatus);
   if (!issues.length) return true;
   alert('Нельзя перейти на этап «' + T(newStatus) + '»:\n\n• ' + issues.join('\n• '));
@@ -23047,18 +23118,20 @@ function renderProposalsRegistry() {
   const all = proposalRegistryRecords();
   const query = String(state.proposalRegistrySearch || '').trim().toLowerCase();
   const activeStatus = state.proposalRegistryStatus || 'all';
-  const rows = all.filter(record => {
+  const proposalDate = record => record.sortAt;
+  const inPeriod = crmListPeriodRows('proposals', all, proposalDate);
+  const rows = inPeriod.filter(record => {
     if (activeStatus !== 'all' && record.kind !== activeStatus) return false;
     if (!query) return true;
     return [record.title, record.clientName, record.clientEmail, record.clientPhone, record.order?.number, record.manager?.name]
       .filter(Boolean).join(' ').toLowerCase().includes(query);
   });
-  const counts = all.reduce((acc, record) => {
+  const counts = inPeriod.reduce((acc, record) => {
     acc[record.kind] = (acc[record.kind] || 0) + 1;
     return acc;
   }, {});
   const filterOptions = [
-    ['all', 'Все', all.length],
+    ['all', 'Все', inPeriod.length],
     ['draft', 'Черновики', counts.draft || 0],
     ['sent', 'Отправлены', counts.sent || 0],
     ['viewed', 'Просмотрены', counts.viewed || 0],
@@ -23079,6 +23152,7 @@ function renderProposalsRegistry() {
       <div class="flex gap-2 flex-wrap mt-4">
         ${filterOptions.map(([key, label, count]) => `<button class="${activeStatus === key ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="proposalRegistrySetStatus('${key}')">${label} · ${count}</button>`).join('')}
       </div>
+      <div class="mt-3">${crmListPeriodBar('proposals', all, proposalDate, 'Отправлено')}</div>
       <div class="mt-3">
         <input id="proposal-registry-search" type="search" placeholder="Поиск: клиент, email, телефон, заказ или менеджер" value="${academyEsc(state.proposalRegistrySearch || '')}" oninput="state.proposalRegistrySearch=this.value; render();">
       </div>
@@ -30725,8 +30799,8 @@ function serviceOfferingPricingEditorHtml(offering, per, sized) {
       <div class="service-pricing-block-head"><span class="service-pricing-block-icon">$</span><div><div class="service-pricing-block-title">Цена для клиента</div><div class="service-pricing-block-copy">То, что видит менеджер и что попадает в КП.</div></div></div>
       <div class="service-pricing-list-price"><label>Цена по прайсу, $ / ${academyEsc(per)}</label>${input('pricePerSqft', offering.pricePerSqft, 'не задана')}<div class="service-pricing-field-help">Подставляется в проект по умолчанию.</div></div>
       <div class="service-pricing-corridor">
-        <div><label>Минимальная цена менеджера</label>${input('minPricePerUnit', offering.minPricePerUnit, 'без минимума')}<div class="service-pricing-field-help">Ниже продать нельзя.</div></div>
-        <div><label>Максимальная цена менеджера</label>${input('maxPricePerUnit', offering.maxPricePerUnit, 'без максимума')}<div class="service-pricing-field-help">Выше продать нельзя.</div></div>
+        <div><label>Минимальная цена менеджера</label>${input('minPricePerUnit', offering.minPricePerUnit, 'без минимума')}<div class="service-pricing-field-help">Ориентир, не запрет: продажи ниже вы увидите в статистике «Ниже минимума».</div></div>
+        <div><label>Максимальная цена менеджера</label>${input('maxPricePerUnit', offering.maxPricePerUnit, 'без максимума')}<div class="service-pricing-field-help">Ориентир, не запрет.</div></div>
       </div>
     </div>
     <div class="service-pricing-costs">
@@ -31555,11 +31629,7 @@ function projectCardSetPrice(oid, key, value) {
   const offering = serviceOffering(line.offeringId);
   const range = projectServicePriceRange(offering);
   if (line.kind === 'quantity' && !range) { preservePositionForNextRender(); render(); return; }
-  if (range && ((range.min > 0 && price < range.min) || (range.max > 0 && price > range.max))) {
-    alert(`Цена «${offering.name}»: от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}.`);
-    preservePositionForNextRender(); render();
-    return;
-  }
+  // Owner, 2026-12-17: min/max is a marker for statistics, not a block.
   const source = line.sources[0];
   if (line.kind === 'windows') line.windows.forEach(win => { win.pricePerSqft = price; });
   else if (line.kind === 'quantity') {
@@ -31844,7 +31914,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
       </div>
       ${selected && (edit || plan) ? `<div class="project-service-edit">
         ${line.kind === 'windows' ? `<label>Замер<button type="button" class="btn-ghost w-full mt-1" onclick="openManagerMeasureModal('${o.id}')">${line.windows.length} ${projectWindowsWord(line.windows.length)}</button></label>` : edit && source ? `<label>Количество<input type="number" min="0" step="${line.unit === 'lft' ? '0.5' : '1'}" value="${Number(line.qty) || 0}" onchange="projectCardSetQty('${o.id}','${jsQuote(source.id)}',this.value)"></label>` : '<span></span>'}
-        ${edit ? `<label>Цена${priceEditable ? `<input type="number" min="${range?.min || 0}" ${range?.max ? `max="${range.max}"` : ''} step="0.25" value="${Math.round(unitPrice * 100) / 100}" aria-label="Цена: ${academyEsc(line.name)}" onchange="projectCardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"> <span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${range ? `<span class="block text-xs text-gray-500">от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}</span>` : ''}` : `<div class="project-service-value">${line.kind === 'included' ? 'в пакете' : fmtMoney(unitPrice)}</div>`}</label>` : ''}
+        ${edit ? `<label>Цена${priceEditable ? `<input type="number" min="0" step="0.25" value="${Math.round(unitPrice * 100) / 100}" aria-label="Цена: ${academyEsc(line.name)}" onchange="projectCardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"> <span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${range && range.min > 0 ? `<span class="block text-xs text-gray-500">ориентир: минимум ${fmtMoney(range.min)}</span>` : ''}` : `<div class="project-service-value">${line.kind === 'included' ? 'в пакете' : fmtMoney(unitPrice)}</div>`}</label>` : ''}
         ${plan ? `<label>Исполнитель${projectCardCrewPicker(o, line)}</label><label>Дата<input type="datetime-local" class="${date ? '' : 'project-card-missing'}" value="${date}" onchange="projectCardSetDate('${o.id}','${jsQuote(line.key)}',this.value)"></label>` : `<label>Состояние<div class="project-service-value">${academyEsc(statusLabel)}</div></label>`}
         <label>${tracking ? 'Ход работ' : 'Действия'}<div class="flex gap-1 mt-1">${tracking ? projectServiceProgressCell(o, line) : ''}${deletable ? `<button class="btn-ghost text-red-600" onclick="projectCardDeleteService('${o.id}','${jsQuote(source.id)}')">Удалить</button>` : ''}</div></label>
       </div>` : ''}
@@ -33561,7 +33631,7 @@ function renderProjectEstimateWorkspace(o) {
       ${canSeeInternalEconomics ? `<div class="project-estimate-kpi"><span>Себестоимость</span><strong class="text-red-600">${fmtMoney(pss.total)}</strong></div><div class="project-estimate-kpi"><span>Валовая прибыль / маржа</span><strong class="${margin >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(margin)} · ${marginPct.toFixed(1)}%</strong></div>` : ''}
     </div>
     <div class="project-estimate-quick">
-      <div class="project-estimate-section-head"><div><h4>Объём и расчёт</h4><div class="text-xs text-gray-500">Одна услуга может считаться быстро по общей площади, другая — подробно по комнатам и окнам. Обе входят в один итог проекта и одно КП.</div></div>${pendingSizedServices.length ? `<button class="btn-primary text-sm" onclick="openProjectDirectionWindow('${o.id}','${jsQuote(offeringServiceType(pendingSizedServices[0]))}','services')">Выбрать способ расчёта</button>` : '<span class="tag bg-emerald-50 text-emerald-700">Все услуги рассчитаны</span>'}</div>
+      <div class="project-estimate-section-head"><div><h4>Объём и расчёт</h4><div class="text-xs text-gray-500">Площадь каждой услуги считается по комнатам и окнам. Все услуги входят в один итог проекта и одно КП.</div></div>${pendingSizedServices.length ? `<button class="btn-primary text-sm" onclick="openProjectDirectionWindow('${o.id}','${jsQuote(offeringServiceType(pendingSizedServices[0]))}','services')">Добавить комнаты и окна</button>` : '<span class="tag bg-emerald-50 text-emerald-700">Все услуги рассчитаны</span>'}</div>
       <div class="project-estimate-quick-grid">
         <div class="project-estimate-quick-card"><span>Услуги проекта</span><strong>${academyEsc(orderServiceSummaryLabel(o))}</strong></div>
         <div class="project-estimate-quick-card"><span>Плёнка</span><strong>${selectedFilms.length ? selectedFilms.map(academyEsc).join(', ') : 'не выбрана'}</strong></div>
@@ -42760,7 +42830,17 @@ function financePeriodRange() {
   const mode = state.accountingPeriod || 'this_month';
   const now = new Date();
   let start = new Date(2000, 0, 1), end = new Date(2100, 0, 1);
-  if (mode === 'this_month') {
+  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — day and week modes beside the months.
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  if (mode === 'today' || mode === 'yesterday') {
+    const back = mode === 'yesterday' ? 1 : 0;
+    start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+    end = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 23, 59, 59, 999);
+  } else if (mode === 'this_week' || mode === 'last_week') {
+    const back = mode === 'last_week' ? 7 : 0;
+    start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - back);
+    end = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - back + 6, 23, 59, 59, 999);
+  } else if (mode === 'this_month') {
     start = new Date(now.getFullYear(), now.getMonth(), 1);
     end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
   } else if (mode === 'last_month') {
@@ -43270,7 +43350,7 @@ function renderAccountingOverloadedBackup() {
   const accountTotal = accounts.reduce((s,a) => s + financeAccountBalance(a.id), 0);
   const unallocatedIncome = periodRows.filter(r => r.type === 'income' && r.accountId === 'fin_unallocated').reduce((s,r) => s + r.amount, 0);
   const unallocatedExpense = periodRows.filter(r => r.type === 'expense' && r.accountId === 'fin_unallocated').reduce((s,r) => s + r.amount, 0);
-  const periodSelect = `<select onchange="state.accountingPeriod=this.value; render();" class="w-auto" style="background:#fff;color:#0f172a;border-color:rgba(255,255,255,.65)"><option value="this_month" ${range.mode==='this_month'?'selected':''}>Этот месяц</option><option value="last_month" ${range.mode==='last_month'?'selected':''}>Прошлый месяц</option><option value="this_year" ${range.mode==='this_year'?'selected':''}>Этот год</option><option value="all" ${range.mode==='all'?'selected':''}>Всё время</option></select>`;
+  const periodSelect = `<select onchange="state.accountingPeriod=this.value; render();" class="w-auto" style="background:#fff;color:#0f172a;border-color:rgba(255,255,255,.65)">${[['today','Сегодня'],['yesterday','Вчера'],['this_week','Эта неделя'],['last_week','Прошлая неделя']].map(([value, label]) => `<option value="${value}" ${range.mode===value?'selected':''}>${label}</option>`).join('')}<option value="this_month" ${range.mode==='this_month'?'selected':''}>Этот месяц</option><option value="last_month" ${range.mode==='last_month'?'selected':''}>Прошлый месяц</option><option value="this_year" ${range.mode==='this_year'?'selected':''}>Этот год</option><option value="all" ${range.mode==='all'?'selected':''}>Всё время</option></select>`;
   const categoryFilterOptions = FINANCE_CATEGORY_OPTIONS.map(([key,label]) => `<option value="${key}" ${state.financeFilterCategory===key?'selected':''}>${academyEsc(label)}</option>`).join('');
   const accountFilterOptions = accounts.map(a => `<option value="${a.id}" ${state.financeFilterAccount===a.id?'selected':''}>${academyEsc(a.name)}</option>`).join('');
   const tabButton = (key, label) => `<button class="ops-tab ${tab===key?'active':''}" onclick="state.accountingTab='${key}';render();">${label}</button>`;
@@ -43339,7 +43419,7 @@ function renderAccounting() {
   const accountTotal = accounts.reduce((sum,account) => sum + financeAccountBalance(account.id), 0);
   const unallocatedRows = periodRows.filter(row => row.accountId === 'fin_unallocated');
   const unallocatedTotal = unallocatedRows.reduce((sum,row) => sum + row.amount, 0);
-  const periodSelect = `<select onchange="state.accountingPeriod=this.value; render();" class="w-auto"><option value="this_month" ${range.mode==='this_month'?'selected':''}>Этот месяц</option><option value="last_month" ${range.mode==='last_month'?'selected':''}>Прошлый месяц</option><option value="this_year" ${range.mode==='this_year'?'selected':''}>Этот год</option><option value="all" ${range.mode==='all'?'selected':''}>Всё время</option></select>`;
+  const periodSelect = `<select onchange="state.accountingPeriod=this.value; render();" class="w-auto">${[['today','Сегодня'],['yesterday','Вчера'],['this_week','Эта неделя'],['last_week','Прошлая неделя']].map(([value, label]) => `<option value="${value}" ${range.mode===value?'selected':''}>${label}</option>`).join('')}<option value="this_month" ${range.mode==='this_month'?'selected':''}>Этот месяц</option><option value="last_month" ${range.mode==='last_month'?'selected':''}>Прошлый месяц</option><option value="this_year" ${range.mode==='this_year'?'selected':''}>Этот год</option><option value="all" ${range.mode==='all'?'selected':''}>Всё время</option></select>`;
   const categoryFilterOptions = FINANCE_CATEGORY_OPTIONS.map(([key,label]) => `<option value="${key}" ${state.financeFilterCategory===key?'selected':''}>${academyEsc(label)}</option>`).join('');
   const accountFilterOptions = accounts.map(account => `<option value="${account.id}" ${state.financeFilterAccount===account.id?'selected':''}>${academyEsc(account.name)}</option>`).join('');
 
@@ -43628,6 +43708,7 @@ function renderReports() {
     </div>
   </div>
 
+  ${isOwner && typeof belowMinimumReportHtml === 'function' ? belowMinimumReportHtml(orders) : ''}
   ${!isOwner ? '' : `
   <div class="card mt-4">
     <h3 class="font-semibold mb-3 text-slate-800">📊 P&L по продуктам (каталог)</h3>

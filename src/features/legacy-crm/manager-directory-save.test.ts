@@ -43,8 +43,8 @@ test('A: a manager\'s save with a differently normalised directory succeeds; the
 
 test('A: the manager\'s project lines are still checked against the stored directory', () => {
   const current = stored();
-  // Above the owner's corridor of the stored service ($10–$20): refused as before.
-  assert.match(prepareServiceSolutions(current, managerSave(current, newProject(25)), false, ['m'])!, /выше разрешённого максимума 20\.00/);
+  // Above the owner's max of the stored service ($10–$20): saved, min/max is only a marker (2026-12-17).
+  assert.equal(prepareServiceSolutions(current, managerSave(current, newProject(25)), false, ['m']), null);
   // A service only the manager's browser knows is not in the stored directory.
   const unknown = newProject();
   unknown.measurements.rooms[0].windows[0].offeringId = 'seeded';
