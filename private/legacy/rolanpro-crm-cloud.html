@@ -16726,16 +16726,15 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
         const later = clientHoursScheduledLabel(providerResult);
         if (later) {
           recordCommunicationDispatch(o, 'sms', 'scheduled', smsBody, `Ждёт рабочего времени, уйдёт ${later} → ${c.phone}`, { sendAt: providerResult.send_at, queueId: providerResult.queue_id });
-          reachedClient = true;
           notes.push(`SMS уйдёт ${later} → ${c.phone}`);
         } else {
         logSms(o.clientId, o.id, c.phone, smsBody, 'auto');
         const status = smsCfg.method === 'twilio' ? (providerResult?.status || 'queued') : 'sent';
         const dispatch = recordCommunicationDispatch(o, 'sms', status, smsBody, status === 'queued' ? `Twilio принял SMS; ждём статус доставки → ${c.phone}` : `SMS → ${c.phone}`, providerResult ? {twilioSid:providerResult.sid} : {});
         if (providerResult?.sid) dispatch.id = `msg_${providerResult.sid}`;
-        reachedClient = true;
         notes.push(status === 'queued' ? `SMS в очереди Twilio → ${c.phone}` : `SMS → ${c.phone}`);
         }
+        reachedClient = true;
       } catch (e) {
         const err = e.message || String(e);
         recordCommunicationDispatch(o, 'sms', 'failed', smsBody, err);
