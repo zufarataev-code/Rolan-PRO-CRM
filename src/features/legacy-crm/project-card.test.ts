@@ -105,8 +105,8 @@ test('while priced, the card shows services with quantity and price only; a per-
   const zone = c.renderProjectCardServices(project(), { money: true, economics: true, manage: true });
   assert.match(zone, /onchange="projectCardSetQty\('o','z',this\.value\)"/, 'the selected quantity is edited in its service panel');
   assert.match(out, /onchange="projectCardSetPrice\('o','offering:a1',this\.value\)"/, 'the per-sq-ft price of the windows is edited in the row');
-  assert.match(out, /от \$12\.00 до \$20\.00/);
-  // Owner, 2026-10-26: the manager types any price by hand; a range, when set, only bounds it.
+  assert.match(out, /ориентир: минимум \$12\.00/);
+  // Owner, 2026-12-17: the manager types any price by hand; the minimum is only a reference.
   assert.match(zone, /projectCardSetPrice\('o','line:z'/, 'a quantity price is typed by hand');
   assert.match(out, /data-project-pending="a3"[\s\S]*ждёт замера[\s\S]*projectCardRemovePending\('o','a3'\)/);
   // Services are added through the cashier (Owner, 2026-10-19), which returns to the card.
@@ -198,14 +198,16 @@ test('a quick line planned in its row keeps its own crew and start date for pay'
   assert.deepEqual(plain([refused.status, refused.installerIds ?? null, refused.installationAt ?? null, refused.extraServices[0].installerIds ?? null]), ['proposal_accepted', null, null, null]);
 });
 
-test('prices in the row respect the owner\'s range; windows of a service share their price', () => {
+test('a price in the row outside min/max is saved (a marker, not a block); windows of a service share their price', () => {
   const { c, calls } = load();
   const o = project();
   c.db.orders.push(o);
   c.getOrder = (id: string) => c.db.orders.find((item: Row) => item.id === id);
   c.projectCardSetPrice('o', 'offering:a1', '25');
-  assert.ok(calls.some(call => call.startsWith('alert:Цена «A1 8 mil»: от $12.00 до $20.00')));
-  assert.deepEqual(plain(o.measurements.rooms[0].windows.map((item: Row) => item.pricePerSqft)), [14, 14]);
+  assert.ok(!calls.some(call => call.startsWith('alert:')), 'no refusal above the max');
+  assert.deepEqual(plain(o.measurements.rooms[0].windows.map((item: Row) => item.pricePerSqft)), [25, 25]);
+  c.projectCardSetPrice('o', 'offering:a1', '9');
+  assert.deepEqual(plain(o.measurements.rooms[0].windows.map((item: Row) => item.pricePerSqft)), [9, 9], 'below the minimum is saved too');
   c.projectCardSetPrice('o', 'offering:a1', '16');
   assert.deepEqual(plain(o.measurements.rooms[0].windows.map((item: Row) => item.pricePerSqft)), [16, 16]);
   c.projectCardSetPrice('o', 'line:z', '90');

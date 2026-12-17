@@ -70,13 +70,15 @@ test("a typed size with a missing side is not one square foot, and a no-film ser
   assert.equal(row.catalogId, "");
 });
 
-test("a manager cannot save a price outside the service corridor", () => {
+test("the service min/max does not block a manager's price; only a broken price is refused", () => {
+  // Owner, 2026-12-17: the minimum is a marker for his statistics, not a block.
   const offerings = [{ id: "sp", name: "Solar Prime", minPricePerUnit: 8, maxPricePerUnit: 20 }];
   const line = {
     offeringId: "sp", offeringName: "Solar Prime", serviceId: "solar_film", label: "Solar Prime",
     unit: "each", qty: 1, unitPrice: 1,
   };
-  assert.match(fastOrderPriceError([line], offerings, false) ?? "", /ниже разрешённого минимума/);
+  assert.equal(fastOrderPriceError([line], offerings, false), null);
+  assert.equal(fastOrderPriceError([{ ...line, unitPrice: 25 }], offerings, false), null);
   assert.equal(fastOrderPriceError([line], offerings, true), null);
 });
 
