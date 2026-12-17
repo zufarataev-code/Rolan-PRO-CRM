@@ -134,3 +134,31 @@ test("the CRM screens show the deadline, the invoice and who orders film", () =>
   assert.match(html, /if\(\['ordered','received'\]\.includes\(status\)&&typeof filmOrderCloseTask==='function'\)filmOrderCloseTask\(p\)/);
   assert.match(stages, /projectCardSyncCrew\(o\);\s*\/\/[^\n]*\n\s*if \(typeof projectFilmOrderSync === 'function'\) projectFilmOrderSync\(o, \{ createMissing: true \}\);/);
 });
+
+test("a cancelled film request closes its task, and a restored one opens it again", () => {
+  const ctx = sandbox();
+  const order = { id: "o1", number: "R-1" };
+  ctx.db.orders.push(order);
+  ctx.db.purchaseRequests.push({ id: "pr1", number: "PUR-1", kind: "film", orderId: "o1", status: "draft", itemNameSnapshot: "SP-35", qty: 30, unit: "м", responsibleId: null });
+  ctx.projectFilmOrderSync(order);
+  const task = ctx.db.tasks[0];
+  assert.equal(task.status, "open");
+  ctx.db.purchaseRequests[0].status = "cancelled";
+  assert.equal(ctx.projectFilmOrderSync(order), true);
+  assert.equal(task.status, "done");
+  assert.equal(task.closedReason, "purchase_cancelled");
+  ctx.db.purchaseRequests[0].status = "draft";
+  ctx.projectFilmOrderSync(order);
+  assert.equal(task.status, "open");
+  assert.equal(task.closedReason, undefined);
+  assert.equal(ctx.db.tasks.length, 1);
+});
+
+test("every way a film request is cancelled or an installation date moves keeps the task in step", () => {
+  assert.match(html, /function projectCardSyncCrew\(o\) \{[\s\S]*?refreshManualFilmNeededBy\(o\);[\s\S]*?if \(typeof projectFilmOrderSync === 'function'\) projectFilmOrderSync\(o\);\n\}/);
+  assert.match(html, /function cancelPurchaseRequest\(id\)\{[^\n]*filmOrderCloseTask\(p,'purchase_cancelled'\)/);
+  assert.match(html, /function cancelManualFilmDraft\([\s\S]*?filmOrderCloseTask\(request, 'purchase_cancelled'\);\n  return true;/);
+  assert.match(html, /cancelledRequestIds\.push\(request\.id\)/);
+  assert.match(html, /function archiveProject\([\s\S]*?filmOrderCloseTask\(request, 'purchase_cancelled'\);\n    cancelledRequestIds\.push/);
+  assert.match(html, /function restoreProject\([\s\S]*?projectFilmOrderSync\(o\);\n  state\.modal = null;/);
+});

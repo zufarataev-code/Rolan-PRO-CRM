@@ -24478,6 +24478,7 @@ function archiveProject(oid) {
     request.status = 'cancelled';
     request.note = `${request.note || ''} ${PROJECT_ARCHIVE_NOTE}`.trim();
     request.updatedAt = now;
+    if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request, 'purchase_cancelled');
     cancelledRequestIds.push(request.id);
   });
   o.timeline = o.timeline || [];
@@ -24509,6 +24510,8 @@ function restoreProject(oid) {
   o.timeline.push({ at: now, key: 'project_restored', by: state.currentUserId, note: 'Восстановлен из архива' });
   db.archivedOrders = archivedOrders().filter(order => order.id !== oid);
   if (!db.orders.some(order => order.id === oid)) db.orders.push(o);
+  // Restored film drafts get their «order film» task back.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
   state.modal = null;
   save();
   openOrder(o.id);
@@ -31769,6 +31772,8 @@ function projectCardSyncCrew(o) {
   projectCardPublishCrew(o);
   // A moved service date moves the deadline of its film purchase request too.
   refreshManualFilmNeededBy(o);
+  // Owner, 2026-12-17: a moved installation moves the film order's deadline and task, from every date field.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
 }
 function projectCardPublishCrew(o) {
   const list = o.serviceSchedules || [];
@@ -32998,6 +33003,7 @@ function cancelManualFilmDraft(o, catalogId, reason) {
   request.status = 'cancelled';
   request.note = `${request.note || ''} Отменено: ${reason}.`.trim();
   request.updatedAt = new Date().toISOString();
+  if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request, 'purchase_cancelled');
   return true;
 }
 
@@ -47321,7 +47327,7 @@ async function sendPurchaseRequest(id) {
 }
 function openPurchaseRequestVendorModal(id){if(!['owner','manager'].includes(currentUser()?.role))return alert('Закупки доступны владельцу и менеджеру.');const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft')return;state.modal=`<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content p-6" style="max-width:30rem"><h3 class="font-semibold text-lg">Поставщик для ${academyEsc(p.number)}</h3><p class="text-sm text-gray-500 mb-4">${academyEsc(p.itemNameSnapshot||'Материал')}</p><label>Поставщик</label><select id="pr-edit-vendor"><option value="">Выберите</option>${db.vendors.filter(v=>v.active!==false).map(v=>`<option value="${v.id}" ${p.vendorId===v.id?'selected':''}>${academyEsc(v.name)}</option>`).join('')}</select><div class="flex gap-2 justify-end mt-5"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="savePurchaseRequestVendor('${p.id}')">Сохранить</button></div></div></div>`;render();}
 function savePurchaseRequestVendor(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);const vendorId=document.getElementById('pr-edit-vendor')?.value||'';if(!p||p.status!=='draft'||!vendorId)return alert('Выберите поставщика.');p.vendorId=vendorId;if(p.source==='auto_reorder'){const item=p.kind==='film'?getCatalogItem(p.itemId):ensureSupplies().find(x=>x.id===p.itemId);if(item)item.vendorId=vendorId;}p.updatedAt=new Date().toISOString();save();closeModal();render();}
-function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;save();render();}
+function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;if(typeof filmOrderCloseTask==='function')filmOrderCloseTask(p,'purchase_cancelled');save();render();}
 function setPurchaseRequestStatus(id,status) { const p=(db.purchaseRequests||[]).find(x=>x.id===id);if(!p)return;if(!['owner','manager'].includes(currentUser()?.role)&&!(typeof purchaseUserCanWork==='function'&&purchaseUserCanWork(p)))return alert('Закупки доступны владельцу и менеджеру.');p.status=status;p.updatedAt=new Date().toISOString();if(['ordered','received'].includes(status)&&typeof filmOrderCloseTask==='function')filmOrderCloseTask(p);save();render(); }
 function receivePurchaseRequest(id) {
   if (!['owner','manager'].includes(currentUser()?.role)) return alert('Закупки доступны владельцу и менеджеру.');

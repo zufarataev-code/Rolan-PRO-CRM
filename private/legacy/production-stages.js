@@ -10026,6 +10026,11 @@ function projectFilmOrderSync(o, { createMissing = false } = {}) {
       if (!activeProjectFilmPurchaseRequest(o.id, catalogId) && projectShortFilmRequest(o, catalogId)) changed = true;
     });
   }
+  // A cancelled request (by hand, by archiving the project, or a draft the project no longer needs)
+  // must not leave its «order film» task open and overdue.
+  (db.purchaseRequests || []).forEach(p => {
+    if (p && p.kind === 'film' && p.orderId === o.id && p.status === 'cancelled' && filmOrderCloseTask(p, 'purchase_cancelled')) changed = true;
+  });
   const installAt = projectFirstInstallAt(o);
   const neededBy = filmOrderNeededBy(installAt);
   const responsible = procurementResponsibleId();
@@ -10057,6 +10062,11 @@ function projectFilmOrderSync(o, { createMissing = false } = {}) {
           link: `#/order/${o.id}`, readAt: null, createdAt: now });
       }
       changed = true;
+    } else if (task.status === 'done' && task.closedReason === 'purchase_cancelled') {
+      // The request came back (a restored project): its task opens again.
+      task.status = 'open'; task.doneAt = null; delete task.closedReason;
+      if (dueAt) task.dueAt = dueAt;
+      task.notes = notes; changed = true;
     } else if (task.status !== 'done' && dueAt && task.dueAt !== dueAt) {
       task.dueAt = dueAt; task.notes = notes; changed = true;
     }
@@ -10171,10 +10181,14 @@ function markPurchaseInvoicePaid(id) {
   save();
   render();
 }
-/** «Заказано» / «Получено» close the responsible person's task. */
-function filmOrderCloseTask(p) {
-  const task = filmOrderTask(p.id);
-  if (task && task.status !== 'done') { task.status = 'done'; task.doneAt = new Date().toISOString(); }
+/** «Заказано» / «Получено» close the responsible person's task; a cancelled request closes it too. */
+function filmOrderCloseTask(p, reason = '') {
+  const task = p ? filmOrderTask(p.id) : null;
+  if (!task || task.status === 'done') return false;
+  task.status = 'done';
+  task.doneAt = new Date().toISOString();
+  if (reason) task.closedReason = reason;
+  return true;
 }
 function filmOrderInvoiceLinkHtml(p) {
   if (!p?.invoice?.url) return '';
