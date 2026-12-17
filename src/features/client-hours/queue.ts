@@ -240,16 +240,19 @@ const senders = {
       legacyOrderId: row.legacyOrderId,
       legacyClientId: row.legacyClientId,
     });
-    await prisma.activityLog.create({
-      data: {
-        actor_user_id: row.actorUserId,
-        entity_type: "gmail_message",
-        entity_id: null,
-        action_key: "gmail.message.sent",
-        message: `Email sent to ${row.to} at the start of client hours.`,
-        metadata: { gmail_message_id: sent.id, legacy_order_id: row.legacyOrderId ?? null, client_hours_queue_id: row.id },
-      },
-    });
+    // Gmail already sent it: a failed log line must not count as a failed send (that would resend it).
+    await prisma.activityLog
+      .create({
+        data: {
+          actor_user_id: row.actorUserId,
+          entity_type: "gmail_message",
+          entity_id: null,
+          action_key: "gmail.message.sent",
+          message: `Email sent to ${row.to} at the start of client hours.`,
+          metadata: { gmail_message_id: sent.id, legacy_order_id: row.legacyOrderId ?? null, client_hours_queue_id: row.id },
+        },
+      })
+      .catch((error) => console.error("[client-hours] activity log failed", error instanceof Error ? error.message : error));
     return sent.id ?? null;
   },
 };
@@ -260,7 +263,7 @@ export async function runClientMessageQueueCycle(now = new Date()) {
   if (running) return null;
   running = true;
   try {
-    return await runClientQueueCycle({ now, settings: await readClientHoursSettings(), store, senders });
+    return await runClientQueueCycle({ now, settings: await readClientHoursSettings(), store, senders, clock: () => new Date() });
   } finally {
     running = false;
   }

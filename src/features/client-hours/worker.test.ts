@@ -117,3 +117,38 @@ test("Saturday: only projects with the weekend agreed go out; the rest wait for 
   await runClientQueueCycle({ now: la("2026-12-21T08:00:30"), settings: DEFAULT_CLIENT_HOURS, store: world.store, senders });
   assert.deepEqual(sent, ["agreed", "plain", "late"]);
 });
+
+test("sent but not marked sent (database error): never sent a second time", async () => {
+  const world = memoryStore([row("x")]);
+  world.store.markSent = async () => { throw new Error("db down"); };
+  const failures: string[] = [];
+  const markFailed = world.store.markFailed;
+  world.store.markFailed = async (id, result) => { failures.push(result.error); return markFailed(id, result); };
+  let sends = 0;
+  const senders = { sms: async () => { sends += 1; return "SM"; }, whatsapp: async () => "WA", email: async () => "gm" };
+  const first = await runClientQueueCycle({ now: la("2026-12-18T09:00:00"), settings: DEFAULT_CLIENT_HOURS, store: world.store, senders });
+  assert.equal(first.unrecorded, 1);
+  assert.equal(first.retried, 0);
+  assert.equal(world.rows[0].status, "failed");
+  assert.match(failures[0], /Повторно не отправляется/);
+  await runClientQueueCycle({ now: la("2026-12-18T09:20:00"), settings: DEFAULT_CLIENT_HOURS, store: world.store, senders });
+  assert.equal(sends, 1);
+});
+
+test("a batch that runs past 18:00 stops; the rest waits for the morning", async () => {
+  const world = memoryStore([row("a"), row("b"), row("c")]);
+  const times = [la("2026-12-18T17:59:50"), la("2026-12-18T17:59:58"), la("2026-12-18T18:00:02")];
+  let tick = 0;
+  const sent: string[] = [];
+  const senders = { sms: async (item: QueueRow) => { sent.push(item.id); return "SM"; }, whatsapp: async () => "WA", email: async () => "gm" };
+  await runClientQueueCycle({ now: times[0], settings: DEFAULT_CLIENT_HOURS, store: world.store, senders, clock: () => times[Math.min(tick++, 2)] });
+  assert.deepEqual(sent, ["a", "b"]);
+  assert.equal(world.rows[2].status ?? "queued", "queued");
+});
+
+test("two different photos with the same caption are two messages, not a double click", () => {
+  const at = la("2026-12-18T08:00:00");
+  const photo = (url: string) => ({ channel: "whatsapp" as const, to: "+18185550100", body: "", meta: { media: [{ url }] } });
+  assert.notEqual(clientMessageDedupeKey(photo("https://x/1.jpg"), at), clientMessageDedupeKey(photo("https://x/2.jpg"), at));
+  assert.equal(clientMessageDedupeKey(photo("https://x/1.jpg"), at), clientMessageDedupeKey(photo("https://x/1.jpg"), at));
+});
