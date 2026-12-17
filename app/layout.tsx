@@ -5,6 +5,7 @@ import "./globals.css";
 import "./proposal-premium.css";
 import "./proposal-services.css";
 import "./proposal-smart-story.css";
+import { DatePickerOpener } from "@/components/date-picker-opener";
 import { PwaRegistration } from "@/components/pwa-registration";
 import { CRM_THEME_SCRIPT } from "@/features/crm-shell/theme-preference";
 
@@ -42,7 +43,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html lang="ru" suppressHydrationWarning>
       <head><script id="rolanpro-crm-theme" dangerouslySetInnerHTML={{ __html: CRM_THEME_SCRIPT }} /></head>
-      <body><PwaRegistration />{children}</body>
+      <body><PwaRegistration /><DatePickerOpener />{children}</body>
     </html>
   );
 }

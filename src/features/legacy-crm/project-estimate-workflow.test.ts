@@ -355,8 +355,8 @@ test("project estimate uses the canonical measurement basis", () => {
   assert.doesNotMatch(estimateRenderer, /1\. Быстрый ввод проекта/);
   assert.doesNotMatch(estimateRenderer, /Плёнка со склада<\/th>/);
   assert.match(estimateRenderer, /Объём и расчёт/);
-  assert.match(estimateRenderer, /Одна услуга может считаться быстро по общей площади, другая — подробно по комнатам и окнам/);
-  assert.match(estimateRenderer, /Выбрать способ расчёта/);
+  assert.match(estimateRenderer, /Площадь каждой услуги считается по комнатам и окнам/);
+  assert.match(estimateRenderer, /Добавить комнаты и окна/);
   assert.match(estimateRenderer, /Обязательная основа расчёта и КП/);
 });
 
@@ -463,7 +463,7 @@ test("quick calculation lines belong to their service and enter the canonical pr
   assert.match(revenue, /filter\(line => !line\.quickProjectLine \|\| projectQuickLineIsActive\(o, line\)\)/);
   assert.match(source, /const allowedQuickLines = new Set\(projectEstimateQuickLinesForBasis\(order\)\)/);
   assert.match(source, /line\.kind === 'quick' && !\(line\.sources \|\| \[\]\)\.some\(source => allowedQuickLines\.has\(source\)\)/);
-  assert.match(source, /Обе входят в один итог проекта и одно КП/);
+  assert.match(source, /Все услуги входят в один итог проекта и одно КП/);
 });
 
 test("the canonical proposal is built from the same project service lines as the estimate", () => {

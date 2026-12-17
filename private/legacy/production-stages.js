@@ -1100,8 +1100,9 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     const priceUnit = sumInput ? priceMode.label : `${priceMode.label}${line.kind === 'windows' && coefficient !== 1 ? ` × ${coefficient} сложность` : ''}`;
     // Review r1: an excluded direction's line is not priced from the card.
     const priceEditable = edit && !line.excluded && line.kind !== 'included' && (line.kind === 'windows' || line.kind === 'work' || line.kind === 'quick' || line.kind === 'quantity');
-    const priceInput = cls => `<input type="number" ${cls ? `class="${cls}" ` : ''}min="${sumInput ? 0 : range?.min || 0}" ${range?.max && !sumInput ? `max="${range.max}"` : ''} step="0.25" inputmode="decimal" value="${Math.round(unitPrice * 100) / 100}" aria-label="${sumInput ? 'Сумма' : 'Цена'}: ${academyEsc(line.name)}" onchange="projectCardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)">`;
-    const rangeHint = range ? `<span class="block text-xs text-gray-500">от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}${sumInput && line.unitShort ? ` за ${academyEsc(line.unitShort)}` : ''}</span>` : '';
+    // Owner, 2026-12-17: min/max is a marker for the owner's statistics, never a bound on the input.
+    const priceInput = cls => `<input type="number" ${cls ? `class="${cls}" ` : ''}min="0" step="0.25" inputmode="decimal" value="${Math.round(unitPrice * 100) / 100}" aria-label="${sumInput ? 'Сумма' : 'Цена'}: ${academyEsc(line.name)}" onchange="projectCardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)">`;
+    const rangeHint = range && range.min > 0 ? `<span class="block text-xs text-gray-500">ориентир: минимум ${fmtMoney(range.min)}${sumInput && line.unitShort ? ` за ${academyEsc(line.unitShort)}` : ''}</span>` : '';
     const priceField = `<label>${sumInput ? 'Сумма' : 'Цена'}${priceEditable ? `${priceInput('')} <span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${rangeHint}${projectLinePriceResultHtml(o.id, line.key)}` : `<div class="project-service-value">${line.kind === 'included' ? 'в пакете' : fmtMoney(unitPrice)}</div>`}</label>`;
     // The price is changed right in the collapsed row too — no «Изменить направление → замер → цена».
     const inlinePrice = priceEditable && !CLOSED_PROJECT_STATUSES.includes(o.status);
@@ -1142,7 +1143,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
       </div>` : ''}
     </div>`;
   };
-  const pendingRow = offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const directionKey = projectLineDirectionInfo({ offeringId: offering.id, direction: offeringServiceType(offering) }).key; return `<div class="project-service-pending" data-project-pending="${academyEsc(offering.id)}"><div class="project-service-pending-main"><div><b>${academyEsc(offering.name)}</b><span>Материал: ${film ? academyEsc(catalogLabel(film)) : 'не выбран'} · выберите способ расчёта</span></div>${edit ? `<button class="btn-ghost text-xs text-red-600" onclick="projectCardRemovePending('${o.id}','${jsQuote(offering.id)}')">Убрать</button>` : ''}</div>${edit ? `<div class="project-service-pending-actions"><button class="btn-primary text-xs" onclick="projectCardEdit(()=>projectSetServiceMeasurementMode('${o.id}','${jsQuote(offering.id)}','quick'))">⚡ Быстро · общая площадь</button><button class="btn-ghost text-xs" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">▦ Подробно · комнаты и окна</button></div>` : ''}</div>`; };
+  const pendingRow = offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const directionKey = projectLineDirectionInfo({ offeringId: offering.id, direction: offeringServiceType(offering) }).key; return `<div class="project-service-pending" data-project-pending="${academyEsc(offering.id)}"><div class="project-service-pending-main"><div><b>${academyEsc(offering.name)}</b><span>Материал: ${film ? academyEsc(catalogLabel(film)) : 'не выбран'} · добавьте комнаты и окна</span></div>${edit ? `<button class="btn-ghost text-xs text-red-600" onclick="projectCardRemovePending('${o.id}','${jsQuote(offering.id)}')">Убрать</button>` : ''}</div>${edit ? `<div class="project-service-pending-actions"><button class="btn-primary text-xs" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">▦ Комнаты и окна</button></div>` : ''}</div>`; };
   const directionCards = directions.map(direction => {
     const directionLines = direction.lines;
     const excluded = projectDirectionExcluded(o,direction.key);
@@ -2339,8 +2340,12 @@ function projectChooseDetailedService(oid, offeringId, directionKey) {
   projectDirectionWindowMeasure(oid, directionKey);
 }
 
+// «Быстро · общая площадь» is no longer offered for a new service (owner,
+// 2026-12-17: «убери быструю площадь, это не нужно»): area comes from rooms and
+// windows only, so there is no method to choose. A service that an older project
+// already prices by total area keeps its quick editor, so no data is lost.
 function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
-  const mode = projectServiceMeasurementMode(o, offering);
+  const mode = projectServiceMeasurementMode(o, offering) || 'detailed';
   const line = projectQuickLines(o).find(item => item.offeringId === offering.id);
   const windows = measureAllWindows(o).filter(({ win }) => win.offeringId === offering.id);
   const area = windows.reduce((sum, { win }) => sum + windowActualAreaSqft(win), 0);
@@ -2354,15 +2359,23 @@ function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
     </div><div class="rp-service-mode-note">${selected ? `Материал: ${academyEsc(catalogLabel(selected))}. ` : ''}Быстрый расчёт хранится как строка этой услуги и остаётся в проекте, даже если другая услуга рассчитана подробно.</div>` : '';
   const detailedEditor = mode === 'detailed' ? `<div class="rp-service-mode-note"><b>${windows.length} ${projectWindowsWord(windows.length)} · ${area.toFixed(2)} sq ft.</b> Плёнку можно задать для всей услуги, комнаты или отдельного окна.</div><button type="button" class="btn-ghost w-full" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть комнаты и окна' : '+ Добавить комнату и окна'}</button>` : '';
   return `<section class="rp-service-mode" data-offering-mode="${academyEsc(offering.id)}">
-    <div class="rp-service-mode-head"><div><b>${academyEsc(offering.name)}</b><span>${mode === 'quick' ? 'Быстрый расчёт по общей площади' : mode === 'detailed' ? 'Подробный замер по комнатам и окнам' : 'Сначала выберите способ расчёта'}</span></div>${edit ? `<button type="button" class="rp-dirwin-remove" onclick="projectDirectionRemovePending('${o.id}','${jsQuote(directionKey)}','${jsQuote(offering.id)}')" aria-label="Убрать ${academyEsc(offering.name)}">✕</button>` : ''}</div>
-    <div class="rp-service-mode-switch">
-      <button type="button" class="${mode === 'quick' ? 'on' : ''}" aria-pressed="${mode === 'quick'}" onclick="projectSetServiceMeasurementMode('${o.id}','${jsQuote(offering.id)}','quick')">⚡ Быстро · общая площадь</button>
-      <button type="button" class="${mode === 'detailed' ? 'on' : ''}" aria-pressed="${mode === 'detailed'}" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">▦ Подробно · комнаты и окна</button>
-    </div>
+    <div class="rp-service-mode-head"><div><b>${academyEsc(offering.name)}</b><span>${mode === 'quick' ? 'Расчёт по общей площади (сохранён в проекте)' : 'Комнаты и окна'}</span></div>${edit ? `<button type="button" class="rp-dirwin-remove" onclick="projectDirectionRemovePending('${o.id}','${jsQuote(directionKey)}','${jsQuote(offering.id)}')" aria-label="Убрать ${academyEsc(offering.name)}">✕</button>` : ''}</div>
     ${quickEditor}${detailedEditor}
   </section>`;
 }
 
+// Owner, 2026-12-17 (voice): «вопрос замера — это кто идёт: либо менеджер вносит замер,
+// либо назначить консультацию». Asked once, while the direction has no windows yet. A
+// project already past «Новый» books the measurer's visit instead, so the funnel never steps back.
+function projectDirectionWhoMeasuresHtml(o, directionKey) {
+  const fresh = !o.status || o.status === 'new';
+  const visit = fresh
+    ? `<button type="button" class="rp-dirwin-who" data-who="visit" onclick="state._directionWindow=null; scheduleConsultationPrompt('${o.id}')"><b>📞 Назначить консультацию</b><span>Дата, время и кто едет. Клиент получит уведомление.</span></button>`
+    : `<button type="button" class="rp-dirwin-who" data-who="visit" onclick="state._directionWindow=null; scheduleMeasurementPrompt('${o.id}')"><b>📐 Назначить выезд замерщика</b><span>Дата, время и кто едет.</span></button>`;
+  return `<div class="rp-dirwin-whomeasures" data-who-measures><div class="rp-dirwin-group">Кто делает замер?</div>
+    <button type="button" class="rp-dirwin-who" data-who="manager" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')"><b>📏 Внесу размеры сам</b><span>Размеры уже есть — откроются окна и размеры.</span></button>
+    ${visit}</div>`;
+}
 function projectDirectionWindowHtml(o, directionKey, step) {
   const tone = rpDir(directionKey);
   const money = orderUserCanSeeMoney(o, currentUser());
@@ -2387,7 +2400,7 @@ function projectDirectionWindowHtml(o, directionKey, step) {
     body = `<p class="rp-dirwin-hint">Только окна этого направления. Окна других направлений — в их окнах.</p>
       ${[...rooms.values()].map(({ room, list }) => `<div class="rp-dirwin-group">${academyEsc(room.name || 'Помещение')} · ${list.length} ${projectWindowsWord(list.length)}</div>${list.map(win => `<div class="rp-dirwin-row"><div><b>${academyEsc(win.name || 'Окно')}</b><span>${academyEsc(size(win))}</span></div><div class="rp-dirwin-num">${windowMeasurementIsVerified(win) ? '<span class="rp-dirwin-ok">✓ точно</span>' : '<span class="rp-dirwin-wait">от клиента</span>'}</div></div>`).join('')}`).join('') || '<div class="rp-dirwin-empty">Окон этого направления пока нет.</div>'}
       ${unsized ? `<div class="rp-dirwin-warn">Без размеров: ${unsized} ${projectWindowsWord(unsized)}</div>` : ''}
-      <button type="button" class="btn-ghost w-full mt-2" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть замер этого направления' : '+ Внести окна этого направления'}</button>`;
+      ${windows.length || !edit ? `<button type="button" class="btn-ghost w-full mt-2" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть замер этого направления' : '+ Внести окна этого направления'}</button>` : projectDirectionWhoMeasuresHtml(o, directionKey)}`;
   } else if (step === 'price') {
     const cost = direction.lines.reduce((sum, line) => sum + (Number(line.materialCost) || 0) + (Number(line.installerPay) || 0), 0);
     // Owner, 2026-10-26: the manager sees the price sheet and types a price by hand.
@@ -3174,6 +3187,8 @@ function projectStartInstallation(oid) {
   if (o.status !== 'proposal_accepted') {
     if (projectPaidWithoutProposal(o)) projectAcceptPaidWithoutProposal(oid);
     else if (premiumProposalFormed(getPremiumProposalByOrder(oid))) projectAcceptProposalOffline(oid, { openDeposit: false });
+    // «Режим наладки» (owner, 2026-12-17): the crew is booked without a KP or a payment first.
+    else if (typeof crmImportMode === 'function' && crmImportMode()) changeStatus(oid, 'proposal_accepted', state.currentUserId, { openWorkspace: false, openMeasurement: false, openPayment: false });
     else { alert('Монтаж назначают после согласия клиента: сформируйте КП или отметьте оплату.'); return; }
     if (getOrder(oid)?.status !== 'proposal_accepted') return;
   }
@@ -3244,6 +3259,49 @@ function projectOrderShortFilm(oid, catalogId) {
   openProjectProductionWorkspace(oid);
 }
 
+// ---------- ПРОШЛЫЕ ПРОЕКТЫ КЛИЕНТА (Owner, 2026-12-17) ----------
+// «Нашёл клиента, повторного. Хочу создать проект» — the card of a repeat client's project shows
+// what was done for this client before: date, service, film and sum, each row opens that project.
+function projectPastDate(p) {
+  return String(p?.installationDoneAt || p?.installationAt || p?.createdAt || '');
+}
+function projectClientPastProjects(o) {
+  if (!o?.clientId) return [];
+  const mine = String(o.createdAt || '');
+  return (db?.orders || []).filter(p => p && p.id !== o.id && p.clientId === o.clientId
+    && !(typeof orderIsHistoricalDraft === 'function' && orderIsHistoricalDraft(p))
+    && (!mine || String(p.createdAt || '') <= mine))
+    .sort((a, b) => projectPastDate(b).localeCompare(projectPastDate(a)));
+}
+function projectPastServices(p) {
+  let titles = [];
+  try { titles = projectDirectionGroups(p).map(group => group.title).filter(Boolean); } catch (error) { titles = []; }
+  if (!titles.length && p?.leadIntentServiceLabel) titles = [p.leadIntentServiceLabel];
+  return [...new Set(titles)];
+}
+function projectPastFilms(p) {
+  const ids = new Set();
+  (p?.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(win => { if (win?.catalogId) ids.add(win.catalogId); }));
+  Object.values(p?.offeringCatalogIds || {}).forEach(id => { if (id) ids.add(id); });
+  Object.values(p?.projectFilmByScope || {}).forEach(id => { if (id) ids.add(id); });
+  (p?.extraServices || []).forEach(line => { if (line?.catalogId) ids.add(line.catalogId); });
+  return [...ids].map(id => getCatalogItem(id)).filter(Boolean).map(film => catalogLabel(film));
+}
+function projectPastProjectsHtml(o, money) {
+  const past = projectClientPastProjects(o);
+  if (!past.length) return '';
+  const shown = past.slice(0, 5);
+  const row = p => {
+    const services = projectPastServices(p).join(', ') || 'Услуги не указаны';
+    const films = projectPastFilms(p).join(', ');
+    return `<button type="button" class="project-past-row" data-past-project="${academyEsc(p.id)}" onclick="openOrder('${jsQuote(p.id)}')">
+      <span class="project-past-top"><b>${academyEsc(fmtDate(projectPastDate(p)))}</b><span>${academyEsc(p.number || '')}</span>${money && orderUserCanSeeMoney(p, currentUser()) ? `<b class="project-past-sum">${fmtMoney(orderRevenue(p))}</b>` : ''}</span>
+      <span class="project-past-what">${academyEsc(services)}${films ? ` · ${academyEsc(films)}` : ''}</span>
+    </button>`;
+  };
+  return `<div class="project-feed-section project-past" data-project-feed="past"><div class="project-feed-head"><h3>Прошлые проекты</h3><span class="project-feed-chip">${past.length}</span></div>
+    ${shown.map(row).join('')}${past.length > shown.length ? `<div class="project-feed-empty">Ещё ${past.length - shown.length} — в карточке клиента</div>` : ''}</div>`;
+}
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);
   const { canManage, canSeeMoney, measureAction, recentTimeline } = ctx;
@@ -3284,7 +3342,7 @@ function projectFeedHtml(o, c, u, ctx) {
   const proposalBody = (proposal ? projectFeedRow(`КП ${academyEsc(proposal.number || '')}`, fmtMoney(premiumProposalCalc(proposal)?.total || orderRevenue(o))) : '<div class="project-feed-empty">КП ещё не собрано</div>') + (projectProposalOptionalOfferings(o).length ? projectFeedRow(`<span class="quiet">Опции для клиента: ${projectProposalOptionalOfferings(o).map(item => academyEsc(item.offering.name)).join(', ')}</span>`) : '') + ((o.kpClientOptions || []).length ? projectFeedRow(`Клиент выбрал: ${o.kpClientOptions.map(item => academyEsc(item.title)).join(', ')}`, '') : '');
   const payBody = `${proposalBody}<div class="project-feed-divider"></div>${projectFeedRow('Аванс', o.depositReceived ? `✓ ${fmtMoneyCents(orderExpectedDeposit(o) || 0)}` : fmtMoneyCents(orderExpectedDeposit(o)))}${projectFeedRow('Оплачено', fmtMoneyCents(paid))}${projectFeedRow('Остаток', fmtMoneyCents(orderDebt(o)),orderDebt(o) > 0 ? 'total' : '')}${invoices.length ? projectFeedRow(`Invoice: ${invoices.map(inv => academyEsc(inv.number)).join(', ')}`, '') : ''}`;
   const installBody = groups.length
-    ? groups.map(group => { const plan = projectServiceAssignment(o, group); const crew = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', '); return projectFeedRow(academyEsc(group.name), plan?.installationAt ? `${fmtDateTime(plan.installationAt)}${crew ? ' · ' + academyEsc(crew) : ''}` : '<span class="quiet">не назначено</span>'); }).join('')
+    ? groups.map(group => { const plan = projectServiceAssignment(o, group); const crew = (plan?.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', '); return projectFeedRow(academyEsc(group.name), plan?.installationAt ? `${installRangeText(plan) || fmtDateTime(plan.installationAt)}${crew ? ' · ' + academyEsc(crew) : ''}` : '<span class="quiet">не назначено</span>'); }).join('')
     : '<div class="project-feed-empty">Сначала добавьте услуги</div>';
   const docs = `<div class="project-feed-chips">
       <button type="button" class="project-feed-doc" onclick="projectCardOpenWorkspace('documents')">${money ? 'КП и документы' : 'Документы'}</button>
@@ -3299,6 +3357,8 @@ function projectFeedHtml(o, c, u, ctx) {
   return `<div class="project-feed">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
+    ${projectPastProjectsHtml(o, money)}
+    ${projectRunningDepositHtml(o, { canManage, money })}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${lines.length || projectPendingSizedServices(o).length || canManage ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
@@ -3376,25 +3436,41 @@ function projectForceInstallation(oid) {
 // wall switch, a second remote, a 10-year warranty at $5/month. Services marked
 // «Опция в КП» in the directory go to the KP unticked; the client ticks them on
 // his page; «Забрать выбор клиента» puts the ticked ones into the project.
+// Owner, 2026-12-17: «зачем у нас ставится Silicon day, если его не выбирали — бред». An option goes to
+// the KP only when the manager ticks it. A project whose KP already went out with the old
+// «all ticked» rule keeps it (kpOptionsExcluded), so a KP sent before is rebuilt the same.
+function projectProposalOptionsOptIn(o) {
+  if (Array.isArray(o?.kpOptionsOffered)) return true;
+  const sent = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o?.id) : null;
+  return !sent?.canonicalProposalId;
+}
+function projectProposalOptionOffered(o, offeringId) {
+  return projectProposalOptionsOptIn(o) ? (o?.kpOptionsOffered || []).includes(offeringId) : !(o?.kpOptionsExcluded || []).includes(offeringId);
+}
 function projectProposalOptionalOfferings(o, { all = false } = {}) {
   const inProject = new Set([o?.offeringId, ...(o?.offeringIds || []), ...projectLines(o).map(line => line.offeringId)].filter(Boolean));
-  const excluded = new Set(o?.kpOptionsExcluded || []);
   const directions = projectDirectionGroups(o).filter(direction => !projectDirectionExcluded(o, direction.key)).map(direction => direction.key);
   const seen = new Set();
   const out = [];
   directions.forEach(key => serviceOfferingsFor(serviceOfferingDirection(key)).forEach(offering => {
     if (seen.has(offering.id) || !offering.proposalOptional || offering.active === false || serviceOfferingIsDraft(offering) || !(Number(offering.pricePerSqft) > 0) || serviceOfferingNeedsSizes(offering) || inProject.has(offering.id)) return;
     seen.add(offering.id);
-    if (all || !excluded.has(offering.id)) out.push({ offering, direction: key });
+    if (all || projectProposalOptionOffered(o, offering.id)) out.push({ offering, direction: key });
   }));
   return out;
 }
 function projectProposalOptionToggle(oid, offeringId, offered) {
   const o = getOrder(oid);
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
-  const set = new Set(o.kpOptionsExcluded || []);
-  if (offered) set.delete(offeringId); else set.add(offeringId);
-  o.kpOptionsExcluded = [...set];
+  if (projectProposalOptionsOptIn(o)) {
+    const set = new Set(o.kpOptionsOffered || []);
+    if (offered) set.add(offeringId); else set.delete(offeringId);
+    o.kpOptionsOffered = [...set];
+  } else {
+    const set = new Set(o.kpOptionsExcluded || []);
+    if (offered) set.delete(offeringId); else set.add(offeringId);
+    o.kpOptionsExcluded = [...set];
+  }
   save();
   if (typeof openProposalWizard === 'function' && state._proposalWizard?.oid === oid) openProposalWizard(oid, 'compose');
 }
@@ -3405,10 +3481,9 @@ function projectProposalOptionPriceText(offering) {
 function projectProposalOptionsHtml(o) {
   const rows = projectProposalOptionalOfferings(o, { all: true });
   if (!rows.length) return `<div class="rp-kpwin-options"><div class="rp-kpwin-options-head">Опции для клиента</div><div class="rp-dirwin-hint">Отметьте в «Услугах и ценах» услуги как «Опция в КП» — например, голосовое управление, выключатель, второй пульт, расширенную гарантию. Клиент выберет их сам в КП.</div></div>`;
-  const excluded = new Set(o.kpOptionsExcluded || []);
   return `<div class="rp-kpwin-options"><div class="rp-kpwin-options-head">Опции для клиента — он отмечает сам</div>
-    ${rows.map(({ offering, direction }) => { const tone = rpDir(direction); return `<label class="rp-kpwin-option" style="--dir-color:${academyEsc(tone.color)}"><input type="checkbox" ${excluded.has(offering.id) ? '' : 'checked'} onchange="projectProposalOptionToggle('${o.id}','${jsQuote(offering.id)}',this.checked)"><span class="rp-kpwin-dot"></span><span class="flex-1">${academyEsc(offering.name)}</span><b>${projectProposalOptionPriceText(offering)}</b></label>`; }).join('')}
-    <div class="rp-dirwin-hint">Отмеченные попадут в КП без галочки — клиент добавит то, что ему нужно, сумма и аванс пересчитаются.</div></div>`;
+    ${rows.map(({ offering, direction }) => { const tone = rpDir(direction); return `<label class="rp-kpwin-option" style="--dir-color:${academyEsc(tone.color)}"><input type="checkbox" ${projectProposalOptionOffered(o, offering.id) ? 'checked' : ''} onchange="projectProposalOptionToggle('${o.id}','${jsQuote(offering.id)}',this.checked)"><span class="rp-kpwin-dot"></span><span class="flex-1">${academyEsc(offering.name)}</span><b>${projectProposalOptionPriceText(offering)}</b></label>`; }).join('')}
+    <div class="rp-dirwin-hint">Ничего не добавляется само: отметьте опцию — она попадёт в КП без галочки, клиент добавит то, что ему нужно, сумма и аванс пересчитаются.</div></div>`;
 }
 /** KP lines for the options: optional, unticked; a subscription shows its monthly price and adds $0 now. */
 function projectProposalOptionItems(o) {
@@ -3498,14 +3573,46 @@ function projectDirectionPickService(oid, directionKey, offeringId) {
   }
   projectDirectionAddService(oid, directionKey, offeringId, '');
 }
+// Owner, 2026-12-17 (screenshot): «направление Солнцезащитная, услуга Солнцезащитная и Magnetron —
+// что за тупость». The direction's empty blank — a per-sq-ft film service with no film chosen yet —
+// is replaced by the film service picked later: it takes the blank's windows and area, not a second row.
+function projectDirectionBlankOffering(o, directionKey, exceptId = '') {
+  if (!o) return null;
+  const home = serviceOfferingDirection(directionKey);
+  const windows = typeof measureAllWindows === 'function' ? measureAllWindows(o) : [];
+  const blanks = [...new Set([o.offeringId, ...(o.offeringIds || [])].filter(Boolean))].map(serviceOffering)
+    .filter(offering => offering && offering.id !== exceptId && serviceOfferingNeedsSizes(offering) && serviceOfferingInDirection(offering, home)
+      && serviceCashierFilms(offering).length && !(o.offeringCatalogIds || {})[offering.id]
+      && !windows.some(({ win }) => win.offeringId === offering.id && win.catalogId));
+  return blanks.length === 1 ? blanks[0] : null;
+}
+function projectDirectionNameKey(value) {
+  return String(value || '').toLowerCase().replace(/ё/g, 'е').replace(/пленка|film/g, '').replace(/\s+/g, ' ').trim();
+}
+/** The film service a direction is sold by: its only one, or the one named like the direction. */
+function projectDirectionMainOffering(o, directionKey) {
+  const list = projectDirectionAddableOfferings(o, directionKey).filter(offering => serviceOfferingNeedsSizes(offering) && serviceCashierFilms(offering).length);
+  if (list.length === 1) return list[0];
+  const title = projectDirectionNameKey(primaryServiceInfo(directionKey)?.title);
+  const named = list.filter(offering => title && projectDirectionNameKey(offering.name) === title);
+  return named.length === 1 ? named[0] : null;
+}
 function projectDirectionAddService(oid, directionKey, offeringId, catalogId = '') {
   const o = getOrder(oid);
   const offering = serviceOffering(offeringId);
   if (!o || !offering || !orderUserCanSeeMoney(o, currentUser())) return;
   const film = catalogId && serviceCashierFilms(offering).some(item => item.id === catalogId) ? getCatalogItem(catalogId) : null;
+  const blank = serviceOfferingNeedsSizes(offering) ? projectDirectionBlankOffering(o, directionKey, offering.id) : null;
   projectCardEdit(() => {
     if (film) o.offeringCatalogIds = { ...(o.offeringCatalogIds || {}), [offering.id]: film.id };
+    // The blank's windows are freed first, so the new service takes them (and their sq ft).
+    if (blank) measureAllWindows(o).forEach(({ win }) => { if (win.offeringId === blank.id) win.offeringId = ''; });
     projectAddOfferingLine(oid, offering.id, directionKey);
+    if (blank) {
+      projectForgetOffering(o, blank.id);
+      o.timeline = o.timeline || [];
+      o.timeline.push({ at: new Date().toISOString(), key: 'service_replaced', by: state.currentUserId, note: `«${blank.name}» заменена на «${offering.name}»${film ? ` · ${catalogLabel(film)}` : ''}` });
+    }
     if (film) (o.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(win => {
       if (win.offeringId === offering.id && !win.catalogId) { win.catalogId = film.id; win.filmType = catalogLabel(film); }
     }));
@@ -3513,6 +3620,17 @@ function projectDirectionAddService(oid, directionKey, offeringId, catalogId = '
   });
   state._directionWindow = { ...(state._directionWindow || {}), oid, key: directionKey, step: 'services', pick: '' };
   openProjectDirectionWindow(oid, directionKey, 'services');
+}
+// Owner, 2026-12-17 (voice): «когда после направления плёнку выберем на замере — система сразу
+// предлагает назначить дату замера; и такая же кнопка, что клиент выберет на месте — тогда сразу
+// окно внести замеры». The service goes in without a film, then the next step opens by itself.
+function projectDirectionAddFilmLater(oid, directionKey, offeringId, mode) {
+  projectDirectionAddService(oid, directionKey, offeringId, '');
+  const o = getOrder(oid);
+  if (!o || !projectLines(o).concat(projectPendingSizedServices(o)).some(item => (item.offeringId || item.id) === offeringId)) return;
+  if (mode === 'onsite') { projectDirectionWindowMeasure(oid, directionKey); return; }
+  state._directionWindow = null;
+  scheduleMeasurementPrompt(oid);
 }
 function projectDirectionAddHtml(o, directionKey) {
   const w = state._directionWindow || {};
@@ -3523,18 +3641,33 @@ function projectDirectionAddHtml(o, directionKey) {
     const order = films.filter(film => !(warehouseCatalogStockStats(film.id).availableSqft > 0));
     const filmBtn = film => `<button type="button" class="rp-dirwin-pick" onclick="projectDirectionAddService('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','${jsQuote(film.id)}')"><b>${academyEsc(catalogLabel(film))}</b><span>${warehouseCatalogStockStats(film.id).availableSqft > 0 ? `${warehouseCatalogStockStats(film.id).availableSqft.toFixed(0)} sq ft на складе` : 'под заказ'}</span></button>`;
     return `<div class="rp-dirwin-adder"><div class="rp-dirwin-group">${academyEsc(picked.name)} — какая плёнка?</div>
-      <button type="button" class="rp-dirwin-pick soft" onclick="projectDirectionAddService('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','')"><b>Уточним на замере</b><span>плёнку выберет замер или менеджер</span></button>
+      <button type="button" class="rp-dirwin-pick soft" data-film-later="visit" onclick="projectDirectionAddFilmLater('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','visit')"><b>Уточним на замере</b><span>плёнку выберет замер — сразу назначим дату замера</span></button>
+      <button type="button" class="rp-dirwin-pick soft" data-film-later="onsite" onclick="projectDirectionAddFilmLater('${o.id}','${jsQuote(directionKey)}','${jsQuote(picked.id)}','onsite')"><b>Клиент выберет на месте</b><span>сразу откроется окно замера — внесите размеры</span></button>
       ${stock.length ? `<div class="rp-dirwin-sub">На складе</div>${stock.map(filmBtn).join('')}` : ''}
       ${order.length ? `<div class="rp-dirwin-sub">Нет на складе — под заказ</div>${order.map(filmBtn).join('')}` : ''}
       <button type="button" class="btn-ghost w-full mt-2" onclick="state._directionWindow.pick=''; openProjectDirectionWindow('${o.id}','${jsQuote(directionKey)}','services')">← Другая услуга</button></div>`;
   }
   const list = projectDirectionAddableOfferings(o, directionKey);
   if (!list.length) return '<div class="rp-dirwin-hint">Все услуги направления уже в проекте.</div>';
+  const blank = projectDirectionBlankOffering(o, directionKey);
+  const replaces = offering => (blank && serviceOfferingNeedsSizes(offering) ? ` · встанет вместо «${academyEsc(blank.name)}»` : '');
   return `<div class="rp-dirwin-adder"><div class="rp-dirwin-group">Добавить услугу</div>
-    ${list.map(offering => `<button type="button" class="rp-dirwin-pick" onclick="projectDirectionPickService('${o.id}','${jsQuote(directionKey)}','${jsQuote(offering.id)}')"><b>${academyEsc(offering.name)}${offering.proposalOptional ? ' <small>опция в КП</small>' : ''}</b><span>${fmtMoney(Number(offering.pricePerSqft) || 0)} / ${offering.monthly ? 'мес' : academyEsc(serviceOfferingUnitShort(offering))}${serviceOfferingNeedsSizes(offering) ? ' · по замеру' : ''}</span></button>`).join('')}
+    ${list.map(offering => `<button type="button" class="rp-dirwin-pick" onclick="projectDirectionPickService('${o.id}','${jsQuote(directionKey)}','${jsQuote(offering.id)}')"><b>${academyEsc(offering.name)}${offering.proposalOptional ? ' <small>опция в КП</small>' : ''}</b><span>${fmtMoney(Number(offering.pricePerSqft) || 0)} / ${offering.monthly ? 'мес' : academyEsc(serviceOfferingUnitShort(offering))}${serviceOfferingNeedsSizes(offering) ? ' · по замеру' : ''}${replaces(offering)}</span></button>`).join('')}
   </div>`;
 }
 /** «+ Добавить направление»: a short list; the chosen direction opens its own window. */
+// Owner, 2026-12-17 (phone, voice): «нажал кнопку, и у меня сразу должны быть направления
+// выбрать… условно плёнку… и далее кнопка замера». A direction with one service that is
+// sold by the film opens straight on «какая плёнка?», so the manager taps direction → film.
+function projectDirectionPickerChoose(oid, directionKey) {
+  closeModal();
+  const o = getOrder(oid);
+  if (!o) return;
+  // Owner, 2026-12-17: no «услуга» step named like the direction — its main film service opens on films.
+  const main = projectDirectionMainOffering(o, directionKey);
+  if (main) state._directionWindow = { oid, key: directionKey, step: 'services', pick: main.id };
+  openProjectDirectionWindow(oid, directionKey, 'services');
+}
 function openProjectDirectionPicker(oid) {
   const o = getOrder(oid);
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
@@ -3543,7 +3676,7 @@ function openProjectDirectionPicker(oid) {
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:56rem" onclick="event.stopPropagation()" data-rp-keep-layout>
     <button type="button" class="workspace-back mb-2" onclick="closeModal()">← К проекту</button>
     <h3 class="font-black text-xl">Какое направление?</h3>
-    <div class="rp-dir-pos mt-3">${options.map(direction => { const tone = rpDir(direction.id); return `<button type="button" class="rp-dir-pos-card" style="--dir-color:${academyEsc(tone.color)}" onclick="closeModal(); openProjectDirectionWindow('${o.id}','${jsQuote(direction.id)}','services')"><b>${direction.icon} ${academyEsc(direction.title)}</b><span>${academyEsc(direction.desc || 'Услуги и расчёт этого направления')}</span></button>`; }).join('') || '<div class="rp-dirwin-hint">Все направления уже в проекте.</div>'}</div>
+    <div class="rp-dir-pos mt-3">${options.map(direction => { const tone = rpDir(direction.id); return `<button type="button" class="rp-dir-pos-card" style="--dir-color:${academyEsc(tone.color)}" onclick="projectDirectionPickerChoose('${o.id}','${jsQuote(direction.id)}')"><b>${direction.icon} ${academyEsc(direction.title)}</b><span>${academyEsc(direction.desc || 'Услуги и расчёт этого направления')}</span></button>`; }).join('') || '<div class="rp-dirwin-hint">Все направления уже в проекте.</div>'}</div>
   </div></div>`;
   render();
 }
@@ -3566,8 +3699,11 @@ function projectTagDefaults() {
     { id: 'postponed', label: 'Отложил', color: '#0891b2' },
     { id: 'lost', label: 'Отказ', color: '#334155' },
     { id: 'vip', label: 'VIP', color: '#059669' },
+    // Owner, 2026-12-17: a new project of a client who already has one is tagged «Повторный» by itself.
+    projectRepeatTag(),
   ];
 }
+function projectRepeatTag() { return { id: 'repeat', label: 'Повторный', color: '#4f46e5' }; }
 /** Owner and manager set a client's tags; the field workspace of a measurer or an installer only shows them. */
 function projectTagsEditable() {
   if (typeof currentUser !== 'function') return true;
@@ -3575,7 +3711,9 @@ function projectTagsEditable() {
 }
 function projectTagDictionary() {
   const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
-  return (own && own.length ? own : projectTagDefaults()).filter(tag => tag && tag.id && tag.label);
+  const list = (own && own.length ? own : projectTagDefaults()).filter(tag => tag && tag.id && tag.label);
+  // A team that keeps its own list still sees «Повторный», since the CRM sets it itself.
+  return list.some(tag => tag.id === 'repeat') ? list : [...list, projectRepeatTag()];
 }
 function projectTagInfo(id) {
   return projectTagDictionary().find(tag => tag.id === id) || { id, label: id, color: '#64748b' };
@@ -4378,7 +4516,7 @@ function installWindowHtml(o) {
   const w = state._installWindow || {};
   const rows = installWindowRows(o);
   const plannedCount = rows.filter(row => row.planned).length;
-  const readinessIssues = o.status === 'proposal_accepted' && typeof projectProductionReadiness === 'function'
+  const readinessIssues = o.status === 'proposal_accepted' && typeof projectProductionReadiness === 'function' && !(typeof crmImportMode === 'function' && crmImportMode())
     ? projectProductionReadiness(o)
     : [];
   const readinessBox = readinessIssues.length ? `<div class="rp-dirwin-warn" style="background:#eff6ff;border-color:#60a5fa;color:#1e3a8a">
@@ -4426,6 +4564,7 @@ function installWindowHtml(o) {
         <div class="install-chips">${chips}</div>
         ${installDateTimeHtml(d)}
         <div class="install-quicks">${quick}</div>
+        ${d.installationAt ? `<div class="install-span" data-install-span>Монтажник увидит срок: <b>${academyEsc(installRangeText(d))}</b>${installSpanDays(d) > 1 ? ` · ${installSpanDays(d)} ${projectPlural(installSpanDays(d), 'день', 'дня', 'дней')}` : ''}</div>` : ''}
         <label class="install-note">Заметка бригаде<input value="${academyEsc(d.note || '')}" placeholder="доступ, парковка, что взять" onchange="installDraftSet('note', this.value)"></label>
       </div>
       <div class="rp-dirwin-foot install-foot">
@@ -4478,7 +4617,10 @@ function installDraftSet(field, value) {
   if (field === 'note') { d.note = String(value || '').slice(0, 300); return; }
   if (d._parts) { delete d._parts[field === 'installationAt' ? 'start' : 'end']; if (field === 'installationAt') delete d._parts.end; }
   const at = value ? new Date(value) : null;
+  // Owner, 2026-12-17: moving the start keeps how long the work takes, so a 3-day job stays 3 days.
+  const lasted = Date.parse(d.endsAt || '') - Date.parse(d.installationAt || '');
   d[field] = at && !Number.isNaN(at.getTime()) ? at.toISOString() : '';
+  if (field === 'installationAt' && d.installationAt && lasted > 0) d.endsAt = new Date(Date.parse(d.installationAt) + lasted).toISOString();
   if (field === 'installationAt' && d.installationAt && (!d.endsAt || Date.parse(d.endsAt) <= Date.parse(d.installationAt))) d.endsAt = new Date(Date.parse(d.installationAt) + 8 * 3600 * 1000).toISOString();
   installRerender();
 }
@@ -4492,6 +4634,14 @@ function installDraftDuration(hours, days = 0) {
   const span = days > 0 ? (days - 1) * 24 * 3600 * 1000 + 8 * 3600 * 1000 : hours * 3600 * 1000;
   d.endsAt = new Date(start + span).toISOString();
   installRerender();
+}
+/** Calendar days the work spans, start day included. */
+function installSpanDays(plan) {
+  const start = Date.parse(plan?.installationAt || '');
+  const end = installPlanEnd(plan);
+  if (Number.isNaN(start) || !end) return 0;
+  const day = value => { const date = new Date(value); return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()); };
+  return Math.round((day(end) - day(start)) / 86400000) + 1;
 }
 function installDraftAfterPrevious() {
   const w = state._installWindow;
@@ -4872,7 +5022,7 @@ function projectPriceRowHtml(o, directionKey, line) {
   const list = projectLineListPrice(line);
   const manual = projectLinePriceIsManual(o, line);
   const range = projectServicePriceRange(serviceOffering(line.offeringId));
-  const bound = range ? `можно от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}` : '';
+  const bound = range && range.min > 0 ? `ориентир: минимум ${fmtMoney(range.min)}` : '';
   const value = Math.round(projectLineUnitPrice(o, line) * 100) / 100;
   return `<div class="rp-dirwin-row rp-price-row ${manual ? 'manual' : ''}" data-price-line="${academyEsc(line.key)}">
     <div class="rp-price-main"><b>${academyEsc(line.name)}</b><span>${academyEsc(projectLineQtyText(line))}${list != null ? ` · прайс ${unit ? fmtSqftPrice(list) : fmtMoney(list)}${unit ? ' / ' + academyEsc(unit) : ''}` : ''}${bound ? ` · ${bound}` : ''}</span></div>
@@ -4922,17 +5072,16 @@ function projectSetLinePrice(oid, key, value, opts = {}) {
   if (!Number.isFinite(price) || price < 0) return refuse(`Цена «${line.name}» не сохранена: введите число от 0${line.kind === 'quick' ? ' — сумму в долларах' : ''}.`);
   const offering = serviceOffering(line.offeringId);
   const range = projectServicePriceRange(offering);
-  // A quick row is typed as its sum; the corridor is per unit.
+  // Owner, 2026-12-17: the minimum is a marker for his statistics, not a block. A quick row is
+  // typed as its sum; the rate is per unit. A price under the minimum is saved and noted.
   const rate = line.kind === 'quick' ? (Number(line.qty) > 0 ? price / Number(line.qty) : null) : price;
-  if (range && rate != null && ((range.min > 0 && rate < range.min - 0.005) || (range.max > 0 && rate > range.max + 0.005))) {
-    return refuse(`Цена «${offering.name}»: от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}${line.kind === 'quick' ? ` за ${line.unitShort || 'ед.'} (сейчас ${fmtMoney(Math.round(rate * 100) / 100)})` : ''}`);
-  }
+  const belowMin = range && rate != null && range.min > 0 && rate < range.min - 0.005;
   if (!projectApplyLineUnitPrice(line, price)) return refuse(`Цена «${line.name}» не сохранена: у услуги нет строки для цены. Откройте услугу и проверьте её.`);
   // Review r1 (b1): no amount in the history line — field roles read the project's history.
   projectEstimateMarkChanged(o, `Изменена цена «${line.name}»`);
   save();
   // save() puts the change in the queue; the cloud indicator shows when the server has it.
-  if (typeof projectLinePriceResult === 'function') projectLinePriceResult(oid, key, 'ok', `Цена принята в CRM: ${fmtMoney(price)}${line.kind === 'quick' ? ' за услугу' : ''}. Перед отправкой КП подтвердите расчёт заново. Запись на сервере показывает индикатор синхронизации.`);
+  if (typeof projectLinePriceResult === 'function') projectLinePriceResult(oid, key, 'ok', `Цена принята в CRM: ${fmtMoney(price)}${line.kind === 'quick' ? ' за услугу' : ''}.${belowMin ? ` Это ниже минимума ${fmtMoney(range.min)}${line.unitShort ? ` за ${line.unitShort}` : ''}, владелец увидит это в статистике.` : ''} Перед отправкой КП подтвердите расчёт заново. Запись на сервере показывает индикатор синхронизации.`);
   if (typeof cloudStatus === 'function') cloudStatus('Цена принята в CRM', 'green');
   return true;
 }
@@ -5011,19 +5160,7 @@ function projectSetTotal(oid, value, opts = {}) {
     return false;
   }
   const factor = (target - fixed) / movable;
-  // The owner's price corridor from «Услуги и цены» still binds everyone but the owner.
-  if (!opts.force && currentUser()?.role !== 'owner') {
-    // The corridor is per unit: every window's own rate, and a quick row's sum divided by its quantity.
-    const ratesAfter = line => line.kind === 'windows' ? line.windows.map(win => projectWindowRate(o, win) * factor)
-      : line.kind === 'quick' ? (Number(line.qty) > 0 ? [Number(line.price) * factor / Number(line.qty)] : [])
-      : [projectLineUnitPrice(o, line) * factor];
-    const blocked = adjustable.find(line => { const range = projectServicePriceRange(serviceOffering(line.offeringId)); return range && ratesAfter(line).some(price => (range.min > 0 && price < range.min - 0.005) || (range.max > 0 && price > range.max + 0.005)); });
-    if (blocked) {
-      const range = projectServicePriceRange(serviceOffering(blocked.offeringId));
-      alert(`Итог ${fmtMoney(target)} выводит цену «${blocked.name}» за рамки прайса: от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}. Такую сумму утверждает владелец.`);
-      return false;
-    }
-  }
+  // Owner, 2026-12-17: the min/max of «Услуги и цены» is a marker for statistics, not a block.
   // The prices before the first manual total are kept, so «↺ вернуть цены» restores exactly them:
   // each window's own value (also «no own rate») and each row's price, custom work included.
   // A total that is no longer the manual one (a line was repriced or added since) starts a fresh snapshot.
@@ -7798,7 +7935,7 @@ function renderQuickEntryLegacy() {
     const tone = toneOf(line.dir);
     const range = offering ? projectServicePriceRange(offering) : null;
     const actualUnit = Number(line.qty) > 0 ? (Number(line.price) || 0) / Number(line.qty) : 0;
-    const unitHint = offering ? `${actualUnit > 0 ? `сейчас ${fmtMoney(actualUnit)} · ` : ''}прайс ${fmtMoney(Number(offering.pricePerSqft) || Number(range?.min) || 0)} / ${serviceOfferingNeedsSizes(offering) ? 'sq ft' : academyEsc(serviceOfferingUnitShort(offering))}${range?.min ? ` · коридор от ${fmtMoney(range.min)}` : ''}` : 'выберите услугу';
+    const unitHint = offering ? `${actualUnit > 0 ? `сейчас ${fmtMoney(actualUnit)} · ` : ''}прайс ${fmtMoney(Number(offering.pricePerSqft) || Number(range?.min) || 0)} / ${serviceOfferingNeedsSizes(offering) ? 'sq ft' : academyEsc(serviceOfferingUnitShort(offering))}${range?.min ? ` · минимум ${fmtMoney(range.min)}` : ''}` : 'выберите услугу';
     const calc = quickEntryLineCalc(line, f.complexity);
     const hiredOn = Number(line.hired) > 0;
     const calcParts = [];
@@ -9671,4 +9808,106 @@ function historySetLaborHours(oid, userId, value) {
   const hours = Math.max(0, Number(value) || 0);
   if (hours > 0) o.laborHours[userId] = hours; else delete o.laborHours[userId];
   save();
+}
+
+/**
+ * Owner, 2026-12-17: «минимум — это не запрет, а маркер, насколько меньше продал менеджер».
+ * The lines of a project priced under their service minimum, per unit: a window service by its
+ * sq ft rate (before the complexity coefficient), a counted service by its unit price, a quick
+ * row by its sum ÷ quantity. shortfall = (minimum − rate) × quantity.
+ */
+function projectBelowMinimumLines(o) {
+  if (!o || typeof projectLines !== 'function') return [];
+  const out = [];
+  for (const line of projectLines(o)) {
+    if (line.excluded || !['windows', 'quantity', 'quick'].includes(line.kind)) continue;
+    const range = projectServicePriceRange(serviceOffering(line.offeringId));
+    if (!range || !(range.min > 0)) continue;
+    const qty = Number(line.qty) || 0;
+    if (!(qty > 0)) continue;
+    const rate = line.kind === 'quick' ? (Number(line.price) || 0) / qty : projectLineUnitPrice(o, line);
+    if (!(rate < range.min - 0.005)) continue;
+    out.push({
+      key: line.key,
+      name: line.name,
+      unit: line.kind === 'windows' ? 'sq ft' : (line.unitShort || 'ед.'),
+      qty,
+      rate: Math.round(rate * 100) / 100,
+      min: range.min,
+      shortfall: Math.round((range.min - rate) * qty * 100) / 100,
+    });
+  }
+  return out;
+}
+
+/** Owner's report «Ниже минимума»: by manager, then the projects themselves. Owner only. */
+function belowMinimumReportHtml(orders) {
+  if (currentUser()?.role !== 'owner') return '';
+  const byManager = new Map();
+  const projects = [];
+  for (const o of orders || []) {
+    const lines = projectBelowMinimumLines(o);
+    if (!lines.length) continue;
+    const shortfall = Math.round(lines.reduce((sum, line) => sum + line.shortfall, 0) * 100) / 100;
+    const key = o.managerId || '';
+    const row = byManager.get(key) || { name: getUser(key)?.name || 'Без менеджера', projects: 0, shortfall: 0 };
+    row.projects += 1;
+    row.shortfall += shortfall;
+    byManager.set(key, row);
+    projects.push({ o, lines, shortfall });
+  }
+  const managers = [...byManager.values()].sort((a, b) => b.shortfall - a.shortfall);
+  projects.sort((a, b) => String(b.o.createdAt || '').localeCompare(String(a.o.createdAt || '')));
+  const body = !projects.length
+    ? '<div class="text-sm text-gray-500">Все проекты проданы не ниже минимума услуг.</div>'
+    : `<div class="overflow-x-auto"><table class="w-full text-sm">
+        <thead><tr class="text-xs text-gray-500"><th class="text-left p-2">Менеджер</th><th class="text-left p-2">Проектов ниже минимума</th><th class="text-left p-2">Недобор до минимума</th></tr></thead>
+        <tbody>${managers.map(m => `<tr class="border-t"><td class="p-2 font-medium">${academyEsc(m.name)}</td><td class="p-2">${m.projects}</td><td class="p-2 font-semibold text-red-700">${fmtMoney(Math.round(m.shortfall * 100) / 100)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <div class="mt-3 space-y-2">${projects.slice(0, 15).map(({ o, lines, shortfall }) => `
+        <div class="border-t pt-2 text-sm"><button type="button" class="font-medium text-blue-700" onclick="openOrder('${o.id}')">${academyEsc(o.number || o.id)} · ${academyEsc(getClient(o.clientId)?.name || '')}</button>
+          <span class="text-gray-500"> · ${academyEsc(getUser(o.managerId)?.name || 'без менеджера')} · недобор ${fmtMoney(shortfall)}</span>
+          ${lines.map(line => `<div class="text-xs text-gray-600">${academyEsc(line.name)}: ${fmtMoney(line.rate)} вместо ${fmtMoney(line.min)} за ${academyEsc(line.unit)} × ${Math.round(line.qty * 100) / 100}</div>`).join('')}
+        </div>`).join('')}</div>`;
+  return `<div class="card mt-4" data-below-minimum-report>
+    <h3 class="font-semibold mb-1 text-slate-800">Ниже минимума · по менеджерам</h3>
+    <p class="text-xs text-gray-500 mb-3">Минимум услуги не запрещает продажу. Здесь видно, сколько менеджер недобрал до минимума: (минимум − цена) × количество.</p>
+    ${body}
+  </div>`;
+}
+
+/**
+ * Owner, 2026-12-17: projects already running come into the CRM with the deposit already in.
+ * The manager marks «Аванс получен» and types the sum right in the card's row. It is a payment
+ * like any other (orderPayments + markOrderDepositReceived), so «получено» and «долг» agree.
+ * Not for a historical entry (its money is closed by the owner) or a closed project.
+ */
+function projectRunningDepositHtml(o, { canManage = false, money = false } = {}) {
+  if (!o || !canManage || !money || o.depositReceived || o.quickEntry || o.quickEntryDraft) return '';
+  // At «КП принято» the next-step card already asks for the deposit of the KP.
+  if (CLOSED_PROJECT_STATUSES.includes(o.status) || o.status === 'proposal_accepted' || o.paymentTerms === 'after_completion') return '';
+  const methods = typeof PAYMENT_METHODS !== 'undefined' ? PAYMENT_METHODS : [{ id: 'zelle', label: 'Zelle' }];
+  return `<div class="project-feed-deposit" data-project-feed="deposit">
+    <span class="project-feed-deposit-label">Аванс уже получен? Впишите сумму</span>
+    <input id="running-deposit-${o.id}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Сумма, $" aria-label="Сумма аванса">
+    <select id="running-deposit-method-${o.id}" aria-label="Способ оплаты">${methods.map(m => `<option value="${m.id}">${academyEsc(m.label)}</option>`).join('')}</select>
+    <button type="button" class="project-feed-btn" onclick="projectRecordRunningDeposit('${o.id}')">Аванс получен</button>
+  </div>`;
+}
+function projectRecordRunningDeposit(oid) {
+  const o = getOrder(oid);
+  if (!o || o.depositReceived || o.quickEntry || o.quickEntryDraft || !orderUserCanSeeMoney(o, currentUser())) return false;
+  if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return false;
+  const typed = String(document.getElementById(`running-deposit-${oid}`)?.value ?? '').trim().replace(',', '.');
+  const amount = Math.round((Number(typed) || 0) * 100) / 100;
+  if (!(amount > 0)) { alert('Впишите сумму аванса.'); return false; }
+  const method = document.getElementById(`running-deposit-method-${oid}`)?.value || 'zelle';
+  addOrderPayment(oid, { amount, method, note: 'Аванс' });
+  markOrderDepositReceived(o, amount);
+  save();
+  if (typeof syncServerDepositPaid === 'function') syncServerDepositPaid(o);
+  if (typeof cloudStatus === 'function') cloudStatus(`Аванс ${fmtMoney(amount)} записан в оплаты проекта`, 'green');
+  if (typeof preservePositionForNextRender === 'function') preservePositionForNextRender();
+  render();
+  return true;
 }

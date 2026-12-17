@@ -162,7 +162,12 @@ export function AddressFields({ parts, onChange, invalid, label = "Адрес п
         value={line}
         invalid={invalid}
         placeholder="Умный поиск: номер дома и улица"
-        onChange={(value) => { picked.current = false; setLine(value); }}
+        onChange={(value) => {
+          picked.current = false;
+          setLine(value);
+          // A cleared search line clears the address that will be saved, so the required check can run.
+          if (!value.trim() && joinAddress(parts)) set({ ...EMPTY_ADDRESS_PARTS });
+        }}
         onPick={(item) => {
           picked.current = true;
           const typed = splitAddress(line);
