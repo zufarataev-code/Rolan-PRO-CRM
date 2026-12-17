@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { MailIcon, MapPinIcon, PhoneIcon, SearchIcon } from "lucide-react";
+import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { money, plural } from "@/features/crm-shell/format";
 import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
+import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
+import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { cn } from "@/lib/utils";
 
 import styles from "./client-card.module.css";
@@ -104,19 +106,23 @@ function ClientCard({ client }: { client: CrmClientRow }) {
 
 export default function CrmClientsPage() {
   const { data, error, loading, reload } = useCrmData<CrmClients>("/api/v1/crm-ui/clients");
-  const [query, setQuery] = useState("");
+  const [query] = useCrmSearchQuery();
   const [segment, setSegment] = useState<Segment>("all");
+
+  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — clients by the day they were added.
+  const allClients = useMemo(() => data?.clients ?? [], [data]);
+  const periodState = useCrmPeriod("clients", allClients, (client) => client.createdAt);
 
   const clients = useMemo(() => {
     if (!data) return [];
     const needle = query.trim().toLowerCase();
-    return data.clients.filter((client) => {
+    return periodState.rows.filter((client) => {
       if (segment === "b2c" && client.b2b) return false;
       if (segment === "b2b" && !client.b2b) return false;
       if (segment === "regular" && !client.regular) return false;
       return !needle || client.search.includes(needle);
     });
-  }, [data, query, segment]);
+  }, [data, query, segment, periodState.rows]);
 
   const owner = data?.user.role === "owner";
   const segments: Array<[Segment, string, number]> = data
@@ -131,26 +137,15 @@ export default function CrmClientsPage() {
   return (
     <>
       <PageHeader title="Клиенты" sub={data ? `Всего: ${data.counts.all}` : "Карточки клиентов"} loading={loading} onReload={() => void reload()}>
-        <Button asChild>
-          <Link href={LEGACY_CLIENTS}>Новый клиент</Link>
+        <Button asChild className="rp-create">
+          <Link href={LEGACY_CLIENTS}>+ Клиент</Link>
         </Button>
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <label className="bg-card focus-within:ring-ring/40 mb-3 flex h-10 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
-            <SearchIcon className="text-muted-foreground size-4 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Имя, компания, телефон или адрес"
-              aria-label="Поиск клиента"
-              className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
-
+          <CrmPeriodFilter state={periodState} label="Добавлен" />
           <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0" role="tablist" aria-label="Группы клиентов">
             {segments.map(([key, title, count]) => {
               const active = key === segment;
@@ -181,15 +176,10 @@ export default function CrmClientsPage() {
             </div>
           ) : (
             <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
-              {query || segment !== "all" ? "Никого не нашлось" : "Клиентов пока нет"}
+              {query || segment !== "all" || periodState.filtered ? "Никого не нашлось" : "Клиентов пока нет"}
             </p>
           )}
 
-          <div className="mt-4 flex justify-center">
-            <Button asChild variant="ghost" size="sm" className="h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal">
-              <Link href={LEGACY_CLIENTS}>Прежний экран: адреса, портал, правка</Link>
-            </Button>
-          </div>
         </>
       ) : null}
     </>

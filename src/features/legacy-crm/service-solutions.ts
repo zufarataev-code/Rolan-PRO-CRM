@@ -147,6 +147,29 @@ function progressServiceIds(order: Row): Set<string> {
  * the one saved when the project chose the service (older choices: sq ft); a
  * service priced as a quantity line in this project is not waiting.
  */
+/** Why a live project may not leave «new». Null when sizes are present, or the project is a past job. */
+function liveProjectDimensionGap(order: Row, offerings: Row[]): string | null {
+  if (order.quickEntry === true || order.quickEntryDraft === true || order.quickProjectImportedCompleted === true || order.historyMode === true || order._imported === true) return null;
+  const names: string[] = [];
+  pendingSizedOfferings(order, offerings).forEach(id => {
+    const offering = offerings.find(item => item.id === id);
+    names.push(String(offering?.name || 'Услуга по площади'));
+  });
+  for (const line of rows(order.extraServices)) {
+    const label = String(line.label || line.offeringName || 'Услуга');
+    if (line.quickProjectLine === true && (line.unit === 'sqft' || line.unit == null)) {
+      const dims = (Number(line.widthIn) || 0) > 0 && (Number(line.heightIn) || 0) > 0 && (Number(line.count) || 0) > 0;
+      if (!dims && !((Number(line.qty) || 0) > 0)) names.push(label);
+    } else if (line.quickProjectLine !== true && line.unit && line.unit !== 'sqft' && !((Number(line.qty) || 0) > 0)) names.push(label);
+  }
+  rows(object(order.measurements).rooms).flatMap(room => rows(room.windows)).forEach(win => {
+    if (!((Number(win.width) || 0) > 0 && (Number(win.height) || 0) > 0)) names.push(String(win.name || 'Окно без размера'));
+  });
+  const hasWork = rows(order.extraServices).length > 0 || rows(object(order.measurements).rooms).some(room => rows(room.windows).length) || (Array.isArray(order.offeringIds) && order.offeringIds.length > 0);
+  if (!hasWork) names.push('нет услуг');
+  if (!names.length) return null;
+  return `Нельзя запустить проект без размеров: ${[...new Set(names)].join(', ')}.`;
+}
 function pendingSizedOfferings(order: Row, offerings: Row[]): string[] {
   const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
   const onWindows = new Set(windows.map(win => win.offeringId).filter(Boolean));
@@ -529,6 +552,11 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       ? projectDirectionMoves(savedOrder, order) : new Map<string, string>();
     const oldOrder = moves.size
       ? rekeyDirectionRecords(renameProjectDirections(savedOrder, moves, order.serviceType), moves) : savedOrder;
+    const wasNew = oldOrder.id !== undefined && String(oldOrder.status || 'new') === 'new';
+    if (!importing && wasNew && String(order.status || 'new') !== 'new') {
+      const gap = liveProjectDimensionGap(order, offerings);
+      if (gap) return gap;
+    }
     const manualTotalChanged = ['manualProjectTotal', 'manualProjectTotalBase'].some(field =>
       stableJson(order[field] ?? null) !== stableJson(oldOrder[field] ?? null));
     const pricingModeChanged = order.quickEntryPricingMode !== oldOrder.quickEntryPricingMode;
@@ -710,7 +738,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         else delete item.offeringMaterialCost;
       }
       // Customer price comes from the directory as a default, but a manager may
-      // override it inside the owner-defined corridor. Historical unchanged
+      // override it (the min/max is only a marker). Historical unchanged
       // prices stay valid so a later catalog edit never rewrites a signed job.
       if (offering && item.offeringId && !included) {
         const priceField = extras.includes(item) && item.type === 'offering' ? 'unitPrice' : 'pricePerSqft';
@@ -719,13 +747,8 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         if (submittedPrice !== undefined && submittedPrice !== null && submittedPrice !== '' && submittedPrice !== oldPrice) {
           const price = Number(submittedPrice);
           if (!Number.isFinite(price) || price < 0) return 'Цена услуги должна быть неотрицательным числом.';
-          const min = Number(offering.minPricePerUnit) || 0;
-          const max = Number(offering.maxPricePerUnit) || 0;
-          // The corridor protects manager discounts. The owner may deliberately
-          // set a project total outside it; the browser already grants that
-          // exception and the server must accept the same authorized write.
-          if (!owner && min > 0 && price < min) return `Цена «${offering.name}» ниже разрешённого минимума ${min.toFixed(2)}.`;
-          if (!owner && max > 0 && price > max) return `Цена «${offering.name}» выше разрешённого максимума ${max.toFixed(2)}.`;
+          // Owner, 2026-12-17: the service min/max is a marker for the owner's
+          // statistics (how far below the minimum a manager sold), never a block.
         }
       }
       // A service without sizes is «quantity × price» (Owner, 2026-10-05). The
@@ -752,6 +775,8 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         } else if (newService || sizeFreeOffering || wasQuantityLine || item.type === 'offering') {
           item.type = 'offering';
           const sameService = !packageDetached && wasQuantityLine && old.offeringId === item.offeringId;
+          // A service with a min/max takes the manager's typed price; since 2026-12-17 the
+          // min/max only marks it for the owner's statistics and never refuses it.
           const min = Number(offering?.minPricePerUnit) || 0;
           const max = Number(offering?.maxPricePerUnit) || 0;
           const corridorAllowsOverride = min > 0 || max > 0;
@@ -768,15 +793,13 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
             item.unit = old.unit;
             item.unitLabel = old.unitLabel;
             // Owner, 2026-10-26: on a saved line the manager types the price by
-            // hand; the owner's min/max corridor (checked below) still bounds it.
+            // hand (2026-12-17: the min/max is a marker, not a bound).
             item.unitPrice = (corridorAllowsOverride || honestLine) && Number.isFinite(submittedUnitPrice) && submittedUnitPrice >= 0
               ? submittedUnitPrice
               : old.unitPrice;
           }
           if (included) item.unitPrice = 0;
           const unitPrice = Number(item.unitPrice) || 0;
-          if (!owner && !included && min > 0 && unitPrice < min) return `Цена «${offering?.name || 'услуги'}» ниже разрешённого минимума ${min.toFixed(2)}.`;
-          if (!owner && !included && max > 0 && unitPrice > max) return `Цена «${offering?.name || 'услуги'}» выше разрешённого максимума ${max.toFixed(2)}.`;
           const qty = Number(item.qty);
           if (!Number.isFinite(qty) || qty < 0) return 'Количество услуги должно быть неотрицательным числом.';
           item.qty = qty;

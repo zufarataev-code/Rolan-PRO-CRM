@@ -72,7 +72,7 @@ test("ops summary counts active projects by stage from the working CRM", () => {
   const counts = Object.fromEntries(ops.stages.map((stage) => [stage.key, stage.count]));
   assert.deepEqual(counts, { lead: 1, survey: 1, proposal: 2, install: 7, closing: 0 });
   assert.equal(ops.stages[0].cards[0].client, "Ortiz");
-  assert.equal(ops.stages[0].cards[0].link, "/legacy-crm#/order/o1");
+  assert.equal(ops.stages[0].cards[0].link, "/crm/projects/o1");
 });
 
 test("receivables use only the approved estimate and skip cancelled or draft work", () => {

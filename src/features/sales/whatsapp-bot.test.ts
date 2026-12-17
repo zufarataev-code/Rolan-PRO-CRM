@@ -80,7 +80,7 @@ test("Twilio inbound route hands WhatsApp messages to the bot without blocking T
 
 test("inbox lets managers open and answer a new WhatsApp lead without a project", () => {
   const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
-  assert.match(legacy, /if \(!order && message\.channel === 'whatsapp' && user\.role === 'manager'\) return true;/);
+  assert.match(legacy, /if \(!order && user\.role === 'manager'\) return true;/);
   assert.match(legacy, /function openWhatsAppPhoneThread\(phone\)/);
   assert.match(legacy, /💬 Открыть переписку и ответить/);
   assert.match(legacy, /await sendWhatsAppViaTwilio\(phone, body, \{\}\)/);

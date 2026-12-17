@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import type { CrmTaskRow, CrmTasks } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
+import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
+import { rowsInPeriod } from "@/features/crm-shell/period";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import { cn } from "@/lib/utils";
 
@@ -78,33 +80,40 @@ export default function CrmTasksPage() {
   const [mineOnly, setMineOnly] = useState(false);
   const [showDone, setShowDone] = useState(false);
 
+  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — open tasks by their due day,
+  // done ones by the day they were done.
+  const openRows = useMemo(() => data?.open ?? [], [data]);
+  const periodState = useCrmPeriod("tasks", openRows, (task) => task.dueKey);
+  const doneRows = useMemo(() => (data ? rowsInPeriod(data.done, (task) => task.doneAt, periodState.period, periodState.day) : []), [data, periodState.period, periodState.day]);
+
   const groups = useMemo(() => {
     const result: Record<Bucket, CrmTaskRow[]> = { overdue: [], today: [], later: [], nodate: [] };
     if (!data || !today) return result;
-    for (const task of data.open) {
+    for (const task of periodState.rows) {
       if (mineOnly && !task.mine) continue;
       result[bucketOf(task, today)].push(task);
     }
     return result;
-  }, [data, today, mineOnly]);
+  }, [data, today, mineOnly, periodState.rows]);
 
-  const mineCount = data?.open.filter((task) => task.mine).length ?? 0;
-  const openCount = mineOnly ? mineCount : (data?.open.length ?? 0);
+  const mineCount = periodState.rows.filter((task) => task.mine).length;
+  const openCount = mineOnly ? mineCount : periodState.rows.length;
 
   return (
     <>
       <PageHeader title="Задачи" sub={data ? `Открыто: ${data.open.length}` : "Звонки, закупки, напоминания"} loading={loading || !today} onReload={() => void reload()}>
-        <Button asChild>
-          <Link href={LEGACY_TASKS}>Новая задача</Link>
+        <Button asChild className="rp-create">
+          <Link href={LEGACY_TASKS}>+ Задача</Link>
         </Button>
       </PageHeader>
       <LoadError message={error} />
       {(!data && loading) || !today ? <LoadingBlock /> : null}
       {data && today ? (
         <>
+          <CrmPeriodFilter state={periodState} label="Срок" />
           <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0" role="tablist" aria-label="Чьи задачи">
             {[
-              { id: false, title: "Все", count: data.open.length },
+              { id: false, title: "Все", count: periodState.rows.length },
               { id: true, title: "Мои", count: mineCount },
             ].map((chip) => {
               const active = chip.id === mineOnly;
@@ -144,17 +153,17 @@ export default function CrmTasksPage() {
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">{mineOnly ? "У вас открытых задач нет" : "Открытых задач нет"}</p>
+            <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">{periodState.filtered ? `За период «${periodState.title}» открытых задач нет` : mineOnly ? "У вас открытых задач нет" : "Открытых задач нет"}</p>
           )}
 
-          {data.doneTotal ? (
+          {data.doneTotal && (!periodState.filtered || doneRows.length) ? (
             <section className="mt-5">
               <Button variant="ghost" size="sm" onClick={() => setShowDone((value) => !value)} aria-expanded={showDone}>
-                {showDone ? "Скрыть выполненные" : `Выполненные: ${data.doneTotal}`}
+                {showDone ? "Скрыть выполненные" : `Выполненные: ${periodState.filtered ? doneRows.length : data.doneTotal}`}
               </Button>
               {showDone ? (
                 <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2">
-                  {data.done.map((task) => (
+                  {doneRows.map((task) => (
                     <TaskRow key={task.id} task={task} />
                   ))}
                 </div>
@@ -162,11 +171,6 @@ export default function CrmTasksPage() {
             </section>
           ) : null}
 
-          <div className="mt-4 flex justify-center">
-            <Button asChild variant="ghost" size="sm" className="h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal">
-              <Link href={LEGACY_TASKS}>Прежний экран: отметить, назначить, удалить</Link>
-            </Button>
-          </div>
         </>
       ) : null}
     </>

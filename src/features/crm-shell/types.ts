@@ -12,13 +12,25 @@ export type CrmProjectCard = {
   paid: number;
   debt: number;
   urgency: string;
+  /** How long the project has been open. Leads are not on this board. */
+  sla?: string;
+  sourceTag?: { code: string; label: string; color: string; detail?: string | null } | null;
   accent: { label: string; color: string } | null;
   next: string;
+  /** The working CRM's key of the next step, when it has one (add_services opens the service picker). */
+  nextKey?: string;
   installationAt: string;
+  /** When the project was made (ISO); the period filter of the projects list reads it. */
+  createdAt?: string;
   services: number;
   servicesDone: number;
   tags?: Array<{ label: string; color: string }>;
   tagIds?: string[];
+  /** Present on the main-screen priority rows. */
+  manager?: string;
+  managerId?: string;
+  /** Owner only: margin percent from the working economics, or null when it cannot be read. */
+  marginPct?: number | null;
 };
 
 /** A client's tag of the shared list: «Не дозвонился», «Думает», «Дорого»… */
@@ -44,8 +56,10 @@ export type CrmOverview = {
   owed?: { id: string; number: string; client: string; status: string; sum: number; paid: number; debt: number; done: boolean }[];
   owedTotal?: number;
   owedCount?: number;
+  /** Owner only. Null for a manager. Numbers are omitted when the working CRM cannot count them. */
+  ownerDesk?: { stockValue: number | null; team: number | null; marginPct: number | null } | null;
   attention: CrmProjectCard[];
-  installs: { id: string; number: string; client: string; at: string; crew: string[] }[];
+  installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
 };
 
 export type CrmProjectsBoard = {
@@ -133,6 +147,8 @@ export type CrmClientRow = {
   debt: number;
   portal: boolean;
   lastAt: string;
+  /** When the client was added (ISO); the period filter of the clients list reads it. */
+  createdAt?: string;
   recent: { id: string; number: string; status: string }[];
   /** Lower-case name, company, person, phone, email and every address, for the search box. */
   search: string;

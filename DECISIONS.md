@@ -2,6 +2,51 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-15 — Residential verified website phone inquiries
+
+Sales-confirmed first inquiries and recovered missed calls share one original
+lead transaction. Only newly signed Residential website-pool receipts with a
+matching production click qualify. Keep raw CallRail reporting, form and
+direct-ad acquisitions, proposal events and sales distinct. The new action
+uses one click identifier without contact data, and respects the CRM's
+existing delivery controls. An ambiguous result requires individual review.
+
+## 2026-12-15 — After the contact, the existing direction window; the implementation stripe stays off the screen
+
+- Owner, 2026-12-15. Creating a project saves the contact, then the project opens on the direction cards. A card opens that direction’s own window, the one the CRM already uses for its services. The short form does not keep a second service menu.
+- The yellow «Режим внедрения» line is not shown. The mode is not turned off: checks, client messages and stock follow it until the owner switches it in «Настройки».
+- New Year on the logo is snow falling over the letters. There is no cap. The existing «праздничный логотип» switch turns the snow off.
+- A live project does not leave «Новый» until every service has a size (width, height and count, or a quantity already typed). The missing lines are named. A measurement visit stays optional and a later visit overwrites those numbers. «Проект задним числом» is the existing completed-project card and does not require sizes.
+
+## 2026-12-15 — A new project asks for the contact, the type and the source; a permanent company can fill its own card
+
+- Owner, 2026-12-15. The short form does not save until it has a first name, a last name, a phone, an email, a project address, B2B or B2C, and a source. Each missing field is named under that field.
+- A permanent B2B client gets a link. The client opens it and types the company. That writes the same client card. It does not send mail or SMS, and it is not the full client portal. The portal people already open (`#/account/…`) stays the read-only chronology.
+- A project made from a website request, a call or WhatsApp keeps that source. Older projects keep the source they already have.
+- Owner, 2026-12-15: services are chosen as cards, direction then service then film, and the size and price are typed on that same form. A measurement visit is optional. The line is the existing quick line, not a second price list.
+
+## 2026-12-15 — The office cluster is one compact row, and the sidebar has no light streaks
+
+- Owner, 2026-12-15, from the live screen signed in as a manager. Weather, Los Angeles time, the workday, messages, the bell and the name sit on one row. On a computer the buttons are smaller so the row stays short. On a phone the row stays one line: the weather mark and degrees, the bell and the photo. The clock and the workday label stay off that phone row so it still fits.
+- The diagonal light under the menu is not part of the sidebar. The menu background is the plain dark green.
+
+## 2026-12-14 — The top bar shows the office weather, Los Angeles time, and the workday
+
+- The shared /crm bar shows Agoura Hills weather in °F from Open-Meteo (no key, cached 15 minutes on the server; hidden if the request fails), the America/Los_Angeles clock, and the manager's day from 08:00 to 17:00 Pacific (`OFFICE_HOURS`). One weather request per visit. On a computer the full bar sits with the bell and the name. On a phone the one-row bar stays (menu, logo, search, bell, name); only the weather icon and degrees stay in that row.
+
+## 2026-12-14 — A new project from /crm is the short form
+
+- Owner, 2026-12-14, from the live iPhone: «Создать проект» hung and then opened the old intake window, and /crm/projects showed only the ocean photo. The short form (name, phone, address, source, service) opens in the shell and saves one project into the same workspace the working CRM uses. It does not open /legacy-crm and does not notify the client. The working CRM frame stays parked off the screen until a section or a project card needs it.
+
+## 2026-12-14 — Release 1 shell is the ocean interior on the existing /crm frame
+
+- Owner approved the December 13 redesign for implementation on the CRM that is already running. Release 1 changes the shared frame and the main screen only. Sections keep their actions and data; they pick up the frame (sidebar, top bar, background, type).
+- One top bar replaces the per-screen strip «role · ROLANPRO / section / subtitle». Search, unread messages and the bell stay the working CRM's own counts and matches. The holiday mark follows the Los Angeles calendar (nearest holiday) and can be turned off on the device.
+- The main screen does not invent figures. A margin column appears for the owner only when the existing order economics returns one. Directions are the real revenue split. Installs are the real dates. Reviews and Academy stay in the menu and leave the main screen.
+- KP templates, integrations, the implementation-mode banner and phone numbers are unchanged. The release is one PR; rollback is not merging it, or the numbered rollback after a later merge.
+- Owner, 2026-12-14, before deploy: one of each chrome control. A redrawn screen does not also link to the old copy of itself. The new-project form does not keep the old title strip or a second create button. The frame scrolls once (the page, or the embedded section), not the window and the menu together.
+- Owner, 2026-12-14: one interface. Creating or opening a project stays on its /crm address inside the shell. Mail, the bank, and the control center open from the same menu without leaving it. The Plaid return address stays /legacy-crm/bank/oauth because that URL is registered with the bank. KP generation is unchanged; a canonical proposal editor opens in the same frame.
+
 ## 2026-12-11 — Every CRM update is a numbered release with one-step rollback
 
 - Owner, 2026-12-10, as a standing rule. A release is a commit merged into `main` and deployed by the deploy workflow; it gets a number `vYYYY.MM.DD-N` (Los Angeles date) and a GitHub Release once the server confirms it serves that commit.
@@ -982,3 +1027,18 @@ Owner: «давай так сделаем, чтобы тебе CRM была до
 - Reads come from the CRM workspace the team actually uses (projects, clients, cold-call base) and website leads. The only write is adding companies to the cold-call base with the browser's own CSV rule; status, calls, tags and assignee are never changed.
 - No deletes, payments, client messages, price or payroll changes, and no generic SQL through the gateway.
 - The in-CRM mascot uses the same actions with the signed-in user's rights and writes only after that user's «Да» (follow-up PR).
+
+## 2026-12-14 — One recovered phone inquiry per original CRM lead
+
+Treat a callback as history on the original missed CallRail lead. Count a real
+conversation once from the existing staff Reached outcome, including a return
+call outside CallRail. Keep attempts, confirmed contacts, qualification and
+sales separate. Use the original signed acquisition for website reporting.
+The aggregate is for reconciliation. CallRail retains ownership of the initial
+phone import, and the CRM keeps its existing verified Google milestones.
+
+## 2026-12-17 — A service's min/max price is a marker for the owner, never a block (Owner)
+
+- Owner, 2026-12-17: the manager enters the project sum; the CRM works out the price per unit from the size. The service minimum does not stop a sale below it; it marks how far below the manager sold, and the owner sees that in «Отчёты» → «Ниже минимума · по менеджерам». The maximum is a reference too.
+- The owner's own directory checks stay (min ≤ max, list price inside min/max, min not below direct cost).
+- A deposit already received on a running project is entered in the card as a normal payment marked «Аванс»; there is no separate deposit field.

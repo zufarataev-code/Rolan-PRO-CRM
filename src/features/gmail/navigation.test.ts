@@ -16,7 +16,7 @@ test("mail settings open the CRM settings for the owner and the CRM for a manage
 });
 
 test("the new menu opens the mail for the owner and managers", () => {
-  const mail = CRM_NAV.flatMap((group) => group.items).find((item) => item.href === "/mail");
+  const mail = CRM_NAV.flatMap((group) => group.items).find((item) => item.href === "/crm/mail");
   assert.ok(mail, "«Почта» is in the menu");
   assert.equal(mail?.ownerOnly, undefined);
 });

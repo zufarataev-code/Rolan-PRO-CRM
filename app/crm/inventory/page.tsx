@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, TriangleAlertIcon, UserIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { dateTime, money } from "@/features/crm-shell/format";
 import type { CrmFilmStock, CrmInventory, CrmPurchaseRow } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
+import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { cn } from "@/lib/utils";
 
 /** The working «Склад» section: receipts, issues, purchase requests, QR labels and edits still live there. */
@@ -103,6 +104,9 @@ function FilmCard({ film }: { film: CrmFilmStock }) {
 export default function CrmInventoryPage() {
   const { data, error, loading, reload } = useCrmData<CrmInventory>("/api/v1/crm-ui/inventory");
   const [tab, setTab] = useState<Tab>("overview");
+  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — stock movements by their day.
+  const allMoves = useMemo(() => data?.movements ?? [], [data]);
+  const movesState = useCrmPeriod("inventory-movements", allMoves, (move) => move.at);
 
   const tabs: Array<[Tab, string, number | null]> = data
     ? [
@@ -127,7 +131,7 @@ export default function CrmInventoryPage() {
   return (
     <>
       <PageHeader title="Склад" sub="Остатки, закупки под проекты и движения" loading={loading} onReload={() => void reload()}>
-        <Button asChild>
+        <Button asChild className="rp-create">
           <Link href={LEGACY_INVENTORY}>Приход, списание, заявка</Link>
         </Button>
       </PageHeader>
@@ -286,10 +290,11 @@ export default function CrmInventoryPage() {
             )
           ) : null}
 
+          {tab === "movements" ? <CrmPeriodFilter state={movesState} label="Дата" /> : null}
           {tab === "movements" ? (
-            data.movements.length ? (
+            movesState.rows.length ? (
               <div className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2">
-                {data.movements.map((move) => (
+                {movesState.rows.map((move) => (
                   <article key={move.id} className="bg-card flex min-w-0 items-start gap-3 rounded-lg border p-3 shadow-xs">
                     <span className={cn("mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full", move.receipt ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>
                       {move.receipt ? <ArrowDownIcon className="size-4" /> : <ArrowUpIcon className="size-4" />}
@@ -319,15 +324,10 @@ export default function CrmInventoryPage() {
                 ))}
               </div>
             ) : (
-              <Empty>Движений пока нет</Empty>
+              <Empty>{movesState.filtered ? `За период «${movesState.title}» движений нет` : "Движений пока нет"}</Empty>
             )
           ) : null}
 
-          <div className="mt-4 flex justify-center">
-            <Button asChild variant="ghost" size="sm" className="h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal">
-              <Link href={LEGACY_INVENTORY}>Прежний экран: приход, списание, QR, поставщики</Link>
-            </Button>
-          </div>
         </>
       ) : null}
     </>

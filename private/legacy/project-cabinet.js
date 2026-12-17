@@ -29,9 +29,9 @@ function projectCabinetToggle(on) {
 function projectCabinetEntryBar(o, u) {
   if (!o || !u) return '';
   // Managers get the edit button too (the window checks the lock itself).
-  if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div style="display:flex;justify-content:flex-end;gap:8px;margin:0 0 8px"><button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
+  if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div class="project-entry-bar"><button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
   if (u.role !== 'owner') return '';
-  return `<div style="display:flex;justify-content:flex-end;gap:8px;margin:0 0 8px"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта · кольца и тур</button><button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
+  return `<div class="project-entry-bar"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта</button><button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
 }
 
 function projectCabinetToggleTour(open) {
@@ -278,6 +278,9 @@ function projectCabinetHtml(o, c, u, opts = {}) {
   const canManage = !!opts.canManage;
   const oid = jsQuote(o.id);
   const address = orderAddress(o, c);
+  // Owner, 2026-12-17: the distance to the site is counted by itself when the project is opened.
+  if (canManage && typeof projectEnsureDistance === 'function') projectEnsureDistance(o);
+  const miles = Number(o.distanceKm) > 0 && (!o.distanceFor || o.distanceFor === address) ? Math.round(Number(o.distanceKm) / 1.609) : 0;
   const labels = { planned: ['wait', 'в плане'], in_progress: ['prog', 'в работе'], done: ['done', 'готово'] };
   const primary = model.primary;
   const works = model.lines.map(line => {
@@ -295,7 +298,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
   return `${projectCabinetCss()}<div class="rpc">
     <header class="rpc-card rpc-top">
       <button type="button" class="rpc-btn small ghost" onclick="state.view='orders'; location.hash=''; render();">← Проекты</button>
-      <h1>Проект ${academyEsc(o.number || '')}<small>${academyEsc(c?.name || 'Клиент')}${address ? ' · ' + academyEsc(address) : ''}</small></h1>
+      <h1>Проект ${academyEsc(o.number || '')}<small>${academyEsc(c?.name || 'Клиент')}${address ? ' · ' + academyEsc(address) : ''}${miles ? ` · ${miles} миль от офиса` : ''}</small></h1>
       ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
       <span class="rpc-chip">${academyEsc(statusLabel(o.status))}</span>
       <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать проект</button>
@@ -695,14 +698,8 @@ function projectEditorSetPrice(oid, key, value) {
     if (!(qty > 0)) { alert('Сначала укажите количество.'); return; }
     unit = total / qty;
   }
-  if (currentUser()?.role !== 'owner') {
-    const offering = serviceOffering(line.offeringId);
-    const range = projectServicePriceRange(offering);
-    if (range && ((range.min > 0 && unit < range.min - 0.005) || (range.max > 0 && unit > range.max + 0.005))) {
-      alert(`Цена «${offering.name}»: от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}.`);
-      return;
-    }
-  }
+  // Owner, 2026-12-17: the manager types the project sum, the CRM works out the price per unit;
+  // the service minimum is only a marker for the owner's statistics, never a block.
   if (!projectApplyLineUnitPrice(line, unit)) return;
   if (line.kind === 'quick') projectEstimateSyncQuickServices(o);
   projectEditorSaved(o, `Изменена сумма «${line.name}»: ${fmtMoney(total)}`);

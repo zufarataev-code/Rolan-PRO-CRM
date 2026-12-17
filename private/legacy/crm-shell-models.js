@@ -50,9 +50,17 @@ function crmShellNext(o) {
   let action = null;
   try { action = orderPrimaryNextAction(o); } catch (error) { action = null; }
   if (!action || !action.title) return null;
-  return { title: String(action.title), sub: String(action.sub || ''), variant: String(action.variant || '') };
+  return { title: String(action.title), sub: String(action.sub || ''), variant: String(action.variant || ''), key: String(action.key || '') };
 }
 
+function crmShellSla(o) {
+  const at = Date.parse(o.createdAt || '');
+  if (!Number.isFinite(at)) return '';
+  const hours = Math.max(0, Math.floor((Date.now() - at) / 3600000));
+  if (hours < 24) return `SLA ${hours} ч`;
+  const days = Math.floor(hours / 24);
+  return days > 2 ? `SLA ${days} д · просрочен` : `SLA ${days} д`;
+}
 function crmShellUrgency(o) {
   let urgency = null;
   try { urgency = orderKanbanUrgency(o); } catch (error) { urgency = null; }
@@ -85,9 +93,15 @@ function crmShellCard(o) {
     paid,
     debt: Math.max(0, revenue - paid),
     urgency: crmShellUrgency(o),
+    sla: crmShellSla(o),
+    sourceTag: o.sourceTag && o.sourceTag.code ? { code: String(o.sourceTag.code), label: String(o.sourceTag.label || ''), color: String(o.sourceTag.color || '#CBD5E1'), detail: o.sourceTag.detail || null } : null,
     accent: accent ? { label: String(accent.label || ''), color: String(accent.color || '') } : null,
     next: next ? next.title : '',
+    // Owner, 2026-12-17: «Добавить услуги проекта» opens the card with the service picker.
+    nextKey: next ? next.key : '',
     installationAt: o.installationAt || '',
+    // Owner, 2026-12-17: «фильтра день, неделя, месяц» — the projects list filters by the day the project was made.
+    createdAt: o.createdAt || '',
     services: lines.length,
     servicesDone: lines.filter(line => projectServiceProgress(o, line.key).status === 'done').length,
     // Owner, 2026-11-28: the client's tags on every project card.
@@ -107,14 +121,29 @@ function crmShellOverview(user) {
   const open = ORDER_KANBAN_FUNNEL.filter(stage => stage.id !== 'done').flatMap(stage => stage.statuses);
   const active = crmShellOrders(user).filter(order => open.includes(order.status));
   const time = value => { const at = value ? new Date(value).getTime() : NaN; return Number.isFinite(at) ? at : Infinity; };
-  const attention = active.map(crmShellCard)
-    .sort((a, b) => Number(!!b.urgency) - Number(!!a.urgency) || time(a.installationAt) - time(b.installationAt))
-    .slice(0, 6);
+  const attention = active.map(order => ({ order, card: crmShellCard(order) }))
+    .sort((a, b) => Number(!!b.card.urgency) - Number(!!a.card.urgency) || time(a.card.installationAt) - time(b.card.installationAt))
+    .slice(0, 8)
+    .map(row => {
+      const manager = getUser(row.order.managerId) || {};
+      let marginPct = null;
+      if (user.role === 'owner') {
+        try {
+          const econ = quickEntryEconomics(row.order);
+          if (econ && Number(econ.revenue) > 0 && Number.isFinite(Number(econ.marginPct))) marginPct = Math.round(Number(econ.marginPct) * 100);
+        } catch (error) { marginPct = null; }
+      }
+      return Object.assign({}, row.card, { manager: manager.name || '', managerId: row.order.managerId || '', marginPct });
+    });
   const now = Date.now();
   const installs = active.filter(order => order.installationAt && time(order.installationAt) >= now - 12 * 36e5 && time(order.installationAt) <= now + 7 * 864e5)
-    .sort((a, b) => time(a.installationAt) - time(b.installationAt)).slice(0, 6)
-    .map(order => ({ id: order.id, number: order.number || '', client: (getClient(order.clientId) || {}).name || 'Клиент', at: order.installationAt,
-      crew: (order.installerIds || []).map(id => (getUser(id) || {}).name).filter(Boolean) }));
+    .sort((a, b) => time(a.installationAt) - time(b.installationAt)).slice(0, 24)
+    .map(order => {
+      const client = getClient(order.clientId) || {};
+      return { id: order.id, number: order.number || '', client: client.name || 'Клиент', at: order.installationAt,
+        address: crmShellAddress(order, client),
+        crew: (order.installerIds || []).map(id => (getUser(id) || {}).name).filter(Boolean) };
+    });
   // Owner, 2026-12-07: «зелёная чёрточка на пол-экрана… замени на что-нибудь полезное». Instead of the chart of
   // paid weeks (one payment in a month is one bar across the whole card) the main screen names who still
   // owes money on a project the client has agreed to: finished installs first, then the largest debt.
@@ -126,8 +155,22 @@ function crmShellOverview(user) {
     .slice(0, 6)
     .map(row => ({ id: row.card.id, number: row.card.number, client: row.card.client, status: row.card.status, sum: row.card.sum, paid: row.card.paid, debt: row.card.debt, done: finished.includes(row.order.status) }));
   const owedTotal = debtors.reduce((sum, row) => sum + row.card.debt, 0);
+  let ownerDesk = null;
+  if (user.role === 'owner') {
+    let stockValue = null;
+    try {
+      const summary = inventorySummary();
+      const supplies = typeof ensureSupplies === 'function' ? ensureSupplies() : [];
+      stockValue = Object.values(summary || {}).reduce((sum, row) => sum + (Number(row && row.value) || 0), 0)
+        + supplies.reduce((sum, row) => sum + (Number(row.qty) || 0) * (Number(row.costPerUnit) || 0), 0);
+    } catch (error) { stockValue = null; }
+    let team = null;
+    try { team = (db.users || []).filter((person) => person && ['owner', 'manager', 'measurer', 'installer'].includes(person.role)).length; } catch (error) { team = null; }
+    const margins = attention.map((row) => row.marginPct).filter((value) => typeof value === 'number');
+    ownerDesk = { stockValue, team, marginPct: margins.length ? Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length) : null };
+  }
   return {
-    owed, owedTotal, owedCount: debtors.length,
+    owed, owedTotal, owedCount: debtors.length, ownerDesk,
     user: crmShellUser(user),
     activeCount: board.activeCount, activeRevenue: board.activeRevenue, activePaid: board.activePaid, awaiting: board.awaiting,
     reachedCount: board.reachedCount, lineTotal: board.lineTotal, lineDone: board.lineDone,
@@ -147,7 +190,7 @@ function crmShellProjects(user) {
   const columns = ORDER_KANBAN_FUNNEL.map(stage => {
     const items = orders.filter(order => stage.statuses.includes(order.status));
     const closed = stage.id === 'done';
-    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)).slice(0, 12) : items;
+    const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : items;
     return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
       sum: items.reduce((sum, order) => sum + (Number(orderKanbanRevenue(order)) || 0), 0),
       hidden: items.length - shown.length, cards: shown.map(crmShellCard) };
@@ -311,6 +354,8 @@ function crmShellClients(user) {
       debt: money.reduce((sum, o) => sum + (Number(orderDebt(o)) || 0), 0),
       portal: !!clientPortalAccess(c),
       lastAt: recent[0] ? (recent[0].createdAt || '') : '',
+      // The day the client was added (or, for an old card without it, of their first project): the period filter reads it.
+      createdAt: text(c.createdAt) || (recent.length ? text(recent[recent.length - 1].createdAt) : ''),
       recent: recent.slice(0, 3).map(o => ({ id: o.id, number: o.number || '', status: statusLabel(o.status) })),
       search: [clientDisplayName(c), c.name, c.companyName, clientPersonName(c), c.contactTitle, c.phone, c.email, c.address,
         ...book.map(a => `${a.label || ''} ${a.address || ''} ${a.unit || ''}`)].map(text).join(' ').toLowerCase(),
@@ -360,7 +405,8 @@ function crmShellInventory(user) {
   const supplyRows = supplies.map(s => ({ id: String(s.id), name: text(s.name) || 'Расходник', qty: r2(s.qty), min: s.minQty == null ? null : r2(s.minQty), unit: text(supplyUnitLabel(s.unit)), location: text(s.location), status: s.minQty != null && num(s.qty) <= num(s.minQty) ? (num(s.qty) <= 0 ? 'critical' : 'low') : 'ok' }))
     .sort((a, b) => (a.status === 'ok') - (b.status === 'ok') || a.name.localeCompare(b.name, 'ru'));
   const tools = ensureTools().map(t => ({ id: String(t.id), name: text(t.name) || 'Инструмент', number: text(t.invNumber), condition: text(toolConditionInfo(t.condition).label), problem: t.condition !== 'good', tone: t.condition === 'good' ? 'ok' : t.condition === 'worn' ? 'warn' : 'danger', holder: name(t.holderId) }));
-  const movements = (db.inventoryMovements || []).slice(0, 30).map(m => ({ id: String(m.id), at: text(m.at), receipt: m.direction === 'receipt', item: text(m.itemName) || 'Материал', qty: r2(m.qty), unit: text(m.unit), project: project(m.orderId), who: name(m.createdBy) || name(m.responsibleId) }));
+  // Newest first. Enough for «Прошлый месяц» in the period filter (Owner, 2026-12-17), not the whole history.
+  const movements = (db.inventoryMovements || []).slice(0, 400).map(m => ({ id: String(m.id), at: text(m.at), receipt: m.direction === 'receipt', item: text(m.itemName) || 'Материал', qty: r2(m.qty), unit: text(m.unit), project: project(m.orderId), who: name(m.createdBy) || name(m.responsibleId) }));
   return {
     user: crmShellUser(user),
     kpi: { stockValue: Math.round(stockValue), needs: needs.length, out: needs.filter(x => x.qty <= 0).length, active: active.length },
