@@ -67,6 +67,8 @@ function pastContext(orders: Array<Record<string, unknown>>) {
     fmtDate: (iso: string) => iso.slice(0, 10),
     fmtMoney: (v: number) => `$${v}`,
     orderRevenue: (o: { sum?: number }) => o.sum || 0,
+    currentUser: () => ({ id: "m1", role: "manager" }),
+    orderUserCanSeeMoney: (o: { hiddenMoney?: boolean }) => !o.hiddenMoney,
   });
   vm.runInContext(["projectPastDate", "projectClientPastProjects", "projectPastServices", "projectPastFilms", "projectPastProjectsHtml"].map((name) => fnFrom(stages, name)).join("\n"), ctx);
   return ctx;
@@ -88,6 +90,11 @@ test("«Прошлые проекты» shows date, service, film and sum, newes
   assert.doesNotMatch(out, /R-9|R-3/);
   assert.doesNotMatch(String(ctx.projectPastProjectsHtml(orders[3], false)), /\$/, "no sums without money rights");
   assert.equal(ctx.projectPastProjectsHtml(orders[2], true), "", "a first project shows no block");
+  // A manager sees the sum only of the past projects they may see money on.
+  (orders[0] as Record<string, unknown>).hiddenMoney = true;
+  const limited = String(ctx.projectPastProjectsHtml(orders[3], true));
+  assert.doesNotMatch(limited, /\$1800/, "no sum on a past project the viewer may not see money on");
+  assert.match(limited, /\$5200/);
 });
 
 test("the block sits under «Следующий шаг» and its rows wrap on a 390px phone", () => {

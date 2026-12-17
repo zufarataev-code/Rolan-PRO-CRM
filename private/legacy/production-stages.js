@@ -3292,7 +3292,7 @@ function projectPastProjectsHtml(o, money) {
     const services = projectPastServices(p).join(', ') || 'Услуги не указаны';
     const films = projectPastFilms(p).join(', ');
     return `<button type="button" class="project-past-row" data-past-project="${academyEsc(p.id)}" onclick="openOrder('${jsQuote(p.id)}')">
-      <span class="project-past-top"><b>${academyEsc(fmtDate(projectPastDate(p)))}</b><span>${academyEsc(p.number || '')}</span>${money ? `<b class="project-past-sum">${fmtMoney(orderRevenue(p))}</b>` : ''}</span>
+      <span class="project-past-top"><b>${academyEsc(fmtDate(projectPastDate(p)))}</b><span>${academyEsc(p.number || '')}</span>${money && orderUserCanSeeMoney(p, currentUser()) ? `<b class="project-past-sum">${fmtMoney(orderRevenue(p))}</b>` : ''}</span>
       <span class="project-past-what">${academyEsc(services)}${films ? ` · ${academyEsc(films)}` : ''}</span>
     </button>`;
   };
