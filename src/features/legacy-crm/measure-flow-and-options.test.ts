@@ -210,3 +210,10 @@ test('the install window, the installer\'s card and the project card show the pl
   const text = ctx.fmtInstallSpan(o);
   assert.match(text, /08:00 → .*3.*15:00/);
 });
+
+test("booking a measurer visit on a later-stage project keeps its stage", () => {
+  const body = fn(html, "confirmScheduleMeasurement");
+  assert.match(body, /if \(!o\.status \|\| PROJECT_PRE_PROPOSAL_STATUSES\.includes\(o\.status\)\) \{\n\s+changeStatus\(oid, 'measurement_scheduled'/);
+  assert.match(body, /key: 'measurement_booked'/);
+  assert.match(html, /measurement_booked: 'Назначен выезд замерщика'/);
+});

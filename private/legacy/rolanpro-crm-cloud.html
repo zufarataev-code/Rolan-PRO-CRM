@@ -8505,6 +8505,7 @@ const I18N = {
     consultation_scheduled: 'Консультация назначена',
     measurement_scheduled: 'Замер назначен',
     measurement_accepted: 'Замерщик принял',
+    measurement_booked: 'Назначен выезд замерщика',
     measurement_done: 'Замер выполнен',
     proposal_sent: 'КП отправлено',
     proposal_accepted: 'КП принято',
@@ -8935,6 +8936,7 @@ const I18N = {
     consultation_scheduled: 'Consultation scheduled',
     measurement_scheduled: 'Measurement scheduled',
     measurement_accepted: 'Measurer accepted',
+    measurement_booked: 'Measurer visit booked',
     measurement_done: 'Measurement done',
     proposal_sent: 'Proposal sent',
     proposal_accepted: 'Proposal accepted',
@@ -36322,7 +36324,16 @@ function confirmScheduleMeasurement(oid) {
   if (o.measureVisit && o.measurementAt !== at) { delete o.measureVisit.enRouteAt; delete o.measureVisit.enRouteBy; }
   o.measurementAt = at;
   closeModal();
-  changeStatus(oid, 'measurement_scheduled', state.currentUserId, { skipClientAuto: true });
+  // A project already past measurement (a direction added after the КП or during installation) only books
+  // the visit: the funnel must not step back to «Замер назначен».
+  if (!o.status || PROJECT_PRE_PROPOSAL_STATUSES.includes(o.status)) {
+    changeStatus(oid, 'measurement_scheduled', state.currentUserId, { skipClientAuto: true });
+  } else {
+    o.timeline = o.timeline || [];
+    o.timeline.push({ at: new Date().toISOString(), key: 'measurement_booked', by: state.currentUserId, note: `Назначен выезд замерщика: ${fmtDateTime(at)}` });
+    save();
+    render();
+  }
   notifyClientEventScheduled(oid, 'measure');
 }
 
