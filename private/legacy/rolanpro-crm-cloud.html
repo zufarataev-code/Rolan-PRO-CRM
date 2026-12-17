@@ -8177,13 +8177,31 @@
   .hist-distance { font-size: 12px; margin-top: -4px; }
   .hist-ok { color: #047857; }
   .hist-warn { color: #b45309; }
+  .hist-f input[type="date"] { cursor: pointer; }
+  .hist-f input[type="date"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; }
+  .hist-f input.hist-date-bad { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.15); }
   .hist-exp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 110px 24px; gap: 8px; align-items: end; }
   .hist-empty { font-size: 13px; color: #6b7280; }
   .hist-left { font-size: 13px; color: #047857; }
   .hist-left.due { color: #b45309; font-weight: 700; }
   .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .hist-foot-actions { display: flex; gap: 8px; }
+  /* Owner, 2026-12-16: each service carries its own costs; «Добавить проект» ends the entry card. */
+  .hist-costs { display: grid; gap: 8px; padding: 10px; border-radius: 8px; background: #f9fafb; border: 1px dashed #d1d5db; }
+  .hist-costs-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; color: #374151; }
+  .hist-costs-head span { font-size: 12px; color: #4b5563; text-align: right; }
+  .hist-todo { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: #fff7ed; color: #9a3412; }
+  .hist-todo.ok { background: #ecfdf5; color: #065f46; }
+  .hist-list-tag.wait { background: #e0f2fe; color: #075985; font-weight: 700; }
+  .hist-list-tag.costs { background: #fff7ed; color: #9a3412; font-weight: 700; }
+  .hist-list.hist-costs-list { border-color: #fdba74; }
+  .hist-client { display: grid; gap: 10px; }
+  .hist-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .hist-project-crew { padding: 10px 12px; margin-bottom: 10px; border: 1px dashed #10b981; border-radius: 8px; background: #f0fdf4; }
+  .hist-project-crew small { display: block; margin-top: 6px; }
+  .hist-sec .addr-autocomplete-wrap { margin-top: 4px; }
   @media (max-width: 560px) {
+    .hist-g3 { grid-template-columns: minmax(0, 1fr); }
     .hist-exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .hist-total { width: 100%; }
   }
@@ -32390,6 +32408,8 @@ function projectEstimateDeleteQuickLine(oid, lineId) {
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
   const removedCatalogId = projectHistoricalEntryLines(o).find(line => line.id === lineId)?.catalogId || '';
   o.extraServices = (o.extraServices || []).filter(line => line.id !== lineId);
+  // The removed service's own costs (Owner, 2026-12-16) leave with it.
+  o.extraExpenses = (o.extraExpenses || []).filter(expense => expense.serviceId !== `line:${lineId}`);
   syncProjectIncludedServices(o);
   if (removedCatalogId && !o.quickEntryDraft) reconcileManualFilmPurchase(o, removedCatalogId, 'позиция удалена из проекта');
   projectEstimateSyncQuickServices(o);

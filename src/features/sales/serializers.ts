@@ -8,6 +8,7 @@ import type {
   Task,
 } from "@prisma/client";
 
+import { sourceReason } from "@/features/leads/source-tag";
 import { getAllowedStageTransitions } from "@/features/sales/pipeline";
 
 function toNumber(value: { toString(): string } | null | undefined) {
@@ -47,6 +48,8 @@ export function serializeLead(lead: Lead & {
     source_tag_detail: lead.source_tag_detail,
     source_tag_method: lead.source_tag_method,
     source_tag_confidence: lead.source_tag_confidence == null ? null : Number(lead.source_tag_confidence),
+    // How the source was found, in words; the raw evidence itself stays on the server.
+    source_tag_reason: sourceReason({ code: lead.source_tag, method: lead.source_tag_method, raw: lead.source_raw }),
     notes: lead.notes,
     contact_tag: lead.contact_tag,
     converted: (lead._count?.deals ?? 0) > 0,
