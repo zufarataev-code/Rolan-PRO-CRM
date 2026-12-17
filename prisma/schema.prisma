@@ -1873,3 +1873,24 @@ model LeadSourceSetting {
 
   @@map("lead_source_settings")
 }
+
+/// «Подрядчики»: outside trades and service companies the team can call (painters, electricians, plumbers,
+/// handymen, subcontracting firms). A directory, not a payee list: no money moves from here.
+model Contractor {
+  contractor_id String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String   @default("") @db.VarChar(160)
+  company       String   @default("") @db.VarChar(160)
+  trades        String[] @default([]) @db.VarChar(40)
+  phone         String   @default("") @db.VarChar(40)
+  email         String   @default("") @db.VarChar(160)
+  area          String   @default("") @db.VarChar(160)
+  source        String   @default("") @db.VarChar(500)
+  notes         String   @default("") @db.Text
+  verified      Boolean  @default(false)
+  created_by    String?  @db.Uuid
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([created_at])
+  @@map("contractors")
+}
