@@ -97,9 +97,9 @@ export type FastOrderLine = {
 };
 
 /**
- * The same price corridor a manager hits on a normal save (prepareServiceSolutions):
- * a new line may not go under the minimum or over the maximum from the price list.
- * The owner is not limited. Empty means the price is allowed.
+ * Owner, 2026-12-17: the service min/max is a marker for the owner's statistics,
+ * not a block, so only a broken price (negative or not a number) is refused.
+ * Empty means the price is allowed.
  */
 export function fastOrderPriceError(
   lines: FastOrderLine[] | undefined,
@@ -111,12 +111,7 @@ export function fastOrderPriceError(
     const offering = (offerings ?? []).find((item) => String(item.id ?? "") === line.offeringId);
     if (!offering) continue;
     const price = Number(line.unitPrice);
-    const min = Number(offering.minPricePerUnit) || 0;
-    const max = Number(offering.maxPricePerUnit) || 0;
-    const name = String(offering.name ?? "услуги");
     if (!Number.isFinite(price) || price < 0) return "Цена услуги должна быть неотрицательным числом.";
-    if (min > 0 && price < min) return `Цена «${name}» ниже разрешённого минимума ${min.toFixed(2)}.`;
-    if (max > 0 && price > max) return `Цена «${name}» выше разрешённого максимума ${max.toFixed(2)}.`;
   }
   return null;
 }

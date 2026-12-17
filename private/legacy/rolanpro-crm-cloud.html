@@ -1743,6 +1743,10 @@
   .measure-path:not(.on):hover { border-color:#0891b2; }
   @media (max-width:520px) { .measure-paths { grid-template-columns:1fr; } }
   .project-feed-top { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:stretch; }
+  .project-feed-deposit { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 10px; border:1px solid #e5e7eb; border-radius:10px; margin-top:8px; }
+  .project-feed-deposit input { width:120px; }
+  .project-feed-deposit select { width:auto; }
+  .project-feed-deposit-label { font-size:13px; color:#475569; }
   .project-feed-top > .project-feed-gate { max-width:260px; display:flex; flex-direction:column; justify-content:center; }
   .project-feed-top > .project-feed-gate[open] { grid-column:1 / -1; max-width:none; }
   .project-feed-next { background:#fff; border:1px solid #D9DEE6; border-radius:6px; padding:8px 10px; display:flex; align-items:center; gap:12px; min-width:0; }
@@ -30626,8 +30630,8 @@ function serviceOfferingPricingEditorHtml(offering, per, sized) {
       <div class="service-pricing-block-head"><span class="service-pricing-block-icon">$</span><div><div class="service-pricing-block-title">Цена для клиента</div><div class="service-pricing-block-copy">То, что видит менеджер и что попадает в КП.</div></div></div>
       <div class="service-pricing-list-price"><label>Цена по прайсу, $ / ${academyEsc(per)}</label>${input('pricePerSqft', offering.pricePerSqft, 'не задана')}<div class="service-pricing-field-help">Подставляется в проект по умолчанию.</div></div>
       <div class="service-pricing-corridor">
-        <div><label>Минимальная цена менеджера</label>${input('minPricePerUnit', offering.minPricePerUnit, 'без минимума')}<div class="service-pricing-field-help">Ниже продать нельзя.</div></div>
-        <div><label>Максимальная цена менеджера</label>${input('maxPricePerUnit', offering.maxPricePerUnit, 'без максимума')}<div class="service-pricing-field-help">Выше продать нельзя.</div></div>
+        <div><label>Минимальная цена менеджера</label>${input('minPricePerUnit', offering.minPricePerUnit, 'без минимума')}<div class="service-pricing-field-help">Ориентир, не запрет: продажи ниже вы увидите в статистике «Ниже минимума».</div></div>
+        <div><label>Максимальная цена менеджера</label>${input('maxPricePerUnit', offering.maxPricePerUnit, 'без максимума')}<div class="service-pricing-field-help">Ориентир, не запрет.</div></div>
       </div>
     </div>
     <div class="service-pricing-costs">
@@ -31367,11 +31371,7 @@ function projectCardSetPrice(oid, key, value) {
   const offering = serviceOffering(line.offeringId);
   const range = projectServicePriceRange(offering);
   if (line.kind === 'quantity' && !range) { preservePositionForNextRender(); render(); return; }
-  if (range && ((range.min > 0 && price < range.min) || (range.max > 0 && price > range.max))) {
-    alert(`Цена «${offering.name}»: от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}.`);
-    preservePositionForNextRender(); render();
-    return;
-  }
+  // Owner, 2026-12-17: min/max is a marker for statistics, not a block.
   const source = line.sources[0];
   if (line.kind === 'windows') line.windows.forEach(win => { win.pricePerSqft = price; });
   else if (line.kind === 'quantity') {
@@ -31656,7 +31656,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
       </div>
       ${selected && (edit || plan) ? `<div class="project-service-edit">
         ${line.kind === 'windows' ? `<label>Замер<button type="button" class="btn-ghost w-full mt-1" onclick="openManagerMeasureModal('${o.id}')">${line.windows.length} ${projectWindowsWord(line.windows.length)}</button></label>` : edit && source ? `<label>Количество<input type="number" min="0" step="${line.unit === 'lft' ? '0.5' : '1'}" value="${Number(line.qty) || 0}" onchange="projectCardSetQty('${o.id}','${jsQuote(source.id)}',this.value)"></label>` : '<span></span>'}
-        ${edit ? `<label>Цена${priceEditable ? `<input type="number" min="${range?.min || 0}" ${range?.max ? `max="${range.max}"` : ''} step="0.25" value="${Math.round(unitPrice * 100) / 100}" aria-label="Цена: ${academyEsc(line.name)}" onchange="projectCardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"> <span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${range ? `<span class="block text-xs text-gray-500">от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}</span>` : ''}` : `<div class="project-service-value">${line.kind === 'included' ? 'в пакете' : fmtMoney(unitPrice)}</div>`}</label>` : ''}
+        ${edit ? `<label>Цена${priceEditable ? `<input type="number" min="0" step="0.25" value="${Math.round(unitPrice * 100) / 100}" aria-label="Цена: ${academyEsc(line.name)}" onchange="projectCardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)"> <span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${range && range.min > 0 ? `<span class="block text-xs text-gray-500">ориентир: минимум ${fmtMoney(range.min)}</span>` : ''}` : `<div class="project-service-value">${line.kind === 'included' ? 'в пакете' : fmtMoney(unitPrice)}</div>`}</label>` : ''}
         ${plan ? `<label>Исполнитель${projectCardCrewPicker(o, line)}</label><label>Дата<input type="datetime-local" class="${date ? '' : 'project-card-missing'}" value="${date}" onchange="projectCardSetDate('${o.id}','${jsQuote(line.key)}',this.value)"></label>` : `<label>Состояние<div class="project-service-value">${academyEsc(statusLabel)}</div></label>`}
         <label>${tracking ? 'Ход работ' : 'Действия'}<div class="flex gap-1 mt-1">${tracking ? projectServiceProgressCell(o, line) : ''}${deletable ? `<button class="btn-ghost text-red-600" onclick="projectCardDeleteService('${o.id}','${jsQuote(source.id)}')">Удалить</button>` : ''}</div></label>
       </div>` : ''}
@@ -43402,6 +43402,7 @@ function renderReports() {
     </div>
   </div>
 
+  ${isOwner && typeof belowMinimumReportHtml === 'function' ? belowMinimumReportHtml(orders) : ''}
   ${!isOwner ? '' : `
   <div class="card mt-4">
     <h3 class="font-semibold mb-3 text-slate-800">📊 P&L по продуктам (каталог)</h3>
