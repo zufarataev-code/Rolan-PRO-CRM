@@ -198,3 +198,94 @@ export function stageChoices(row: LeadRow, stages: LeadStage[]) {
   if (!choices.some((choice) => choice.code === row.stageCode)) choices.unshift({ code: row.stageCode, name: row.stageName });
   return choices;
 }
+
+/**
+ * The lead's stage scale beside its name (Owner, 2026-12-17): the five steps a lead takes before it
+ * becomes a project. The first four are set by hand; «Проект» comes from «Создать проект».
+ */
+export const LEAD_SCALE = [
+  { code: "NEW_LEAD", label: "Новый", color: "#2563EB", manual: true },
+  { code: "CONTACTING", label: "Связываемся", color: "#0891B2", manual: true },
+  { code: "CONTACTED", label: "Контакт", color: "#7C3AED", manual: true },
+  { code: "QUALIFIED", label: "Квалифицирован", color: "#D97706", manual: true },
+  { code: "PROJECT_CREATED", label: "Проект", color: "#059669", manual: false },
+] as const;
+
+/** Workflow stages that come after the project is created: the scale shows them as «Проект» reached. */
+const AFTER_PROJECT = ["PROJECT_CREATED", "CONSULTATION_SCHEDULED", "CONSULTATION_COMPLETED", "SURVEY_COMPLETED", "PROPOSAL_SENT", "CLOSED_WON"];
+
+/** Which step of the scale the lead stands on, or -1 for a closed lead (lost, spam, not qualified). */
+export function leadScaleStep(row: Pick<LeadRow, "stageCode" | "stageClosed" | "converted">) {
+  if (row.stageCode === "CLOSED_WON" || AFTER_PROJECT.includes(row.stageCode) || row.converted) return LEAD_SCALE.length - 1;
+  if (row.stageClosed) return -1;
+  if (row.stageCode === "LEAD") return 0;
+  const index = LEAD_SCALE.findIndex((step) => step.code === row.stageCode);
+  return index < 0 ? 0 : index;
+}
+
+/** Period filter on top of the leads screen, by the day the lead came in (the person's own time zone). */
+export const LEAD_PERIODS = [
+  { id: "today", title: "Сегодня" },
+  { id: "yesterday", title: "Вчера" },
+  { id: "week", title: "Эта неделя" },
+  { id: "lastweek", title: "Прошлая неделя" },
+  { id: "30d", title: "30 дней" },
+  { id: "all", title: "Всё время" },
+] as const;
+export type LeadPeriod = (typeof LEAD_PERIODS)[number]["id"];
+
+const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const addDays = (date: Date, days: number) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+/** Monday of the week that holds `date`. */
+const startOfWeek = (date: Date) => addDays(startOfDay(date), -((date.getDay() + 6) % 7));
+
+/** YYYY-MM-DD of a moment in local time: the key of one day in the day strip. */
+export function dayKey(at: string | Date) {
+  const date = typeof at === "string" ? new Date(at) : at;
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** [from, to) of a period in local time; null for «Всё время». */
+export function periodRange(period: string, now = new Date()): [Date, Date] | null {
+  const today = startOfDay(now);
+  switch (period) {
+    case "today": return [today, addDays(today, 1)];
+    case "yesterday": return [addDays(today, -1), today];
+    case "week": return [startOfWeek(now), addDays(startOfWeek(now), 7)];
+    case "lastweek": return [addDays(startOfWeek(now), -7), startOfWeek(now)];
+    case "30d": return [addDays(today, -29), addDays(today, 1)];
+    default: return null;
+  }
+}
+
+/** Leads that came in during the period; a picked day of the strip narrows it to that one day. */
+export function leadsInPeriod<T extends Pick<LeadRow, "receivedAt">>(rows: T[], period: string, day = "", now = new Date()) {
+  if (day) return rows.filter((row) => dayKey(row.receivedAt) === day);
+  const range = periodRange(period, now);
+  if (!range) return rows;
+  const [from, to] = range.map((date) => date.getTime());
+  return rows.filter((row) => {
+    const at = Date.parse(row.receivedAt);
+    return Number.isFinite(at) && at >= from && at < to;
+  });
+}
+
+const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+
+/** The seven days of «Эта неделя» or «Прошлая неделя» with their lead counts; empty for other periods. */
+export function weekDays<T extends Pick<LeadRow, "receivedAt">>(rows: T[], period: string, now = new Date()) {
+  if (period !== "week" && period !== "lastweek") return [];
+  const monday = addDays(startOfWeek(now), period === "lastweek" ? -7 : 0);
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const key = dayKey(row.receivedAt);
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const todayKey = dayKey(now);
+  return WEEKDAYS.map((weekday, index) => {
+    const date = addDays(monday, index);
+    const key = dayKey(date);
+    return { key, title: `${weekday} ${date.getDate()}`, count: counts.get(key) ?? 0, future: key > todayKey };
+  });
+}
