@@ -26268,6 +26268,7 @@ function renderTasksView() {
           ` : `<span class="text-xs font-medium ${responsible?.id===me.id?'text-blue-600':''}">${responsible ? responsible.name : '— не назначен —'}</span>`}
         </div>
         ${t.notes ? `<div class="text-xs text-gray-500 mt-1">${t.notes}</div>` : ''}
+        ${t.purchaseRequestId && typeof filmOrderTaskHtml === 'function' ? filmOrderTaskHtml(t) : ''}
       </div>
       <div class="flex items-center gap-1">
         ${isManager && responsible && responsible.telegramChatId && t.status !== 'done' ? `<button class="btn-ghost text-xs" title="Напомнить в Telegram" onclick="sendTaskReminder('${t.id}')">🔔</button>` : ''}
@@ -46897,6 +46898,8 @@ const PURCHASE_STATUS = {
   draft: ['Черновик', 'bg-slate-100 text-slate-700'],
   requested: ['Заявка', 'bg-amber-100 text-amber-800'],
   approved: ['Согласовано', 'bg-blue-100 text-blue-800'],
+  invoice_received: ['Счёт получен — ждёт оплаты', 'bg-orange-100 text-orange-800'],
+  paid: ['Оплачено', 'bg-cyan-100 text-cyan-800'],
   ordered: ['Заказано', 'bg-purple-100 text-purple-800'],
   received: ['Получено', 'bg-emerald-100 text-emerald-800'],
   cancelled: ['Отменено', 'bg-gray-100 text-gray-600'],
@@ -47007,7 +47010,7 @@ function renderManagerFilmStock() {
     .sort((a, b) => String(a.item?.name || '').localeCompare(String(b.item?.name || '')));
   return `<div class="card mb-4" data-manager-film-stock>
     <h2 class="font-semibold text-lg">🎞 Плёнка в наличии</h2>
-    <p class="text-sm text-gray-500 mb-3">Что сейчас лежит на складе. Закупку ведёт владелец.</p>
+    <p class="text-sm text-gray-500 mb-3">Что сейчас лежит на складе.</p>
     ${list.length ? `<div class="overflow-x-auto"><table class="w-full text-sm">
       <thead><tr class="text-xs text-gray-500"><th class="text-left p-2">Плёнка</th><th class="text-left p-2">Рулонов</th><th class="text-left p-2">Ширина</th><th class="text-left p-2">Остаток</th></tr></thead>
       <tbody>${list.map(row => `<tr class="border-t"><td class="p-2 font-medium">${academyEsc(row.item?.name || 'Плёнка без карточки')}</td><td class="p-2">${row.rolls}</td><td class="p-2">${[...row.widths].sort((a, b) => a - b).map(w => `${(w / 25.4).toFixed(0)}″`).join(', ') || '—'}</td><td class="p-2">${row.lengthM.toFixed(1)} м${row.sqft ? ` · ${Math.round(row.sqft)} sq ft` : ''}</td></tr>`).join('')}</tbody>
@@ -47015,7 +47018,7 @@ function renderManagerFilmStock() {
   </div>`;
 }
 function renderInventory() {
-  if (currentUser()?.role === 'manager') return renderManagerFilmStock();
+  if (currentUser()?.role === 'manager') return (typeof renderManagerFilmOrders === 'function' ? renderManagerFilmOrders() : '') + renderManagerFilmStock();
   const tab = state.inventoryTab || 'overview';
   const needs = warehouseNeedItems();
   const activePurchases = (db.purchaseRequests||[]).filter(x => !['received','cancelled'].includes(x.status)).length;
@@ -47064,22 +47067,27 @@ function renderWarehouseOverview() {
 }
 function renderPurchaseTable(rows, compact=false) {
   if (!rows.length) return `<div class="empty-state"><div class="icon">🧾</div><div>Активных заявок пока нет.</div></div>`;
-  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div></td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span></td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
+  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
 }
 function purchaseActionButtons(p) {
-  if (!['owner','manager'].includes(currentUser()?.role)) return '';
+  // Owner, 2026-12-17: the person who orders film attaches the supplier's invoice; the owner marks it paid.
+  const invoiceButton = typeof filmOrderCanAttachInvoice === 'function' && filmOrderCanAttachInvoice(p) && purchaseUserCanWork(p)
+    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${p.invoice ? 'Заменить счёт' : 'Приложить счёт'}</button>` : '';
+  if (p.status==='invoice_received') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>`:''}</div>`;
+  if (p.status==='paid') return purchaseUserCanWork(p) ? `<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>` : '';
+  if (!['owner','manager'].includes(currentUser()?.role)) return invoiceButton;
   if (p.status==='draft') {
     const sending=purchaseRequestSendsInFlight.has(p.id);
-    return `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-ghost text-xs" onclick="openPurchaseRequestVendorModal('${p.id}')">${p.vendorId?'Поставщик':'Назначить поставщика'}</button>${p.vendorId?`<button class="btn-primary text-xs" ${sending?'disabled':''} onclick="sendPurchaseRequest('${p.id}')">${sending?'Отправляется…':'Отправить поставщику'}</button>`:''}<button class="btn-ghost text-xs" onclick="cancelPurchaseRequest('${p.id}')">Отменить</button></div>`;
+    return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-ghost text-xs" onclick="openPurchaseRequestVendorModal('${p.id}')">${p.vendorId?'Поставщик':'Назначить поставщика'}</button>${p.vendorId?`<button class="btn-primary text-xs" ${sending?'disabled':''} onclick="sendPurchaseRequest('${p.id}')">${sending?'Отправляется…':'Отправить поставщику'}</button>`:''}<button class="btn-ghost text-xs" onclick="cancelPurchaseRequest('${p.id}')">Отменить</button></div>`;
   }
-  if (p.status==='requested') return `<button class="btn-ghost text-xs" onclick="setPurchaseRequestStatus('${p.id}','approved')">Согласовать</button>`;
-  if (p.status==='approved') return `<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>`;
+  if (p.status==='requested') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-ghost text-xs" onclick="setPurchaseRequestStatus('${p.id}','approved')">Согласовать</button></div>`;
+  if (p.status==='approved') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button></div>`;
   if (p.status==='ordered') return `<button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">Принять</button>`;
   return '';
 }
 function renderPurchaseRequests() {
   const rows=[...(db.purchaseRequests||[])].sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
-  return `<div class="card"><div class="flex items-center justify-between mb-3 gap-3 flex-wrap"><div><h3 class="font-semibold">Заявки и заказы на закупку</h3><p class="text-sm text-gray-500">Черновики формируются автоматически; внешняя отправка — только по явной команде.</p></div>${['owner','manager'].includes(currentUser()?.role)?'<button class="btn-primary text-sm" onclick="openPurchaseRequestModal()">+ Новая заявка</button>':''}</div>${renderPurchaseTable(rows)}</div>`;
+  return `<div class="card"><div class="flex items-center justify-between mb-3 gap-3 flex-wrap"><div><h3 class="font-semibold">Заявки и заказы на закупку</h3><p class="text-sm text-gray-500">Черновики формируются автоматически; внешняя отправка — только по явной команде.</p>${typeof procurementResponsibleControlHtml==='function'?procurementResponsibleControlHtml():''}</div>${['owner','manager'].includes(currentUser()?.role)?'<button class="btn-primary text-sm" onclick="openPurchaseRequestModal()">+ Новая заявка</button>':''}</div>${renderPurchaseTable(rows)}</div>`;
 }
 function openPurchaseRequestModal(kind='', itemId='', presetOrderId='', presetQty='', presetNote='', requirements=[], presetVendorId='') {
   if (!['owner','manager'].includes(currentUser()?.role)) return alert('Закупки доступны владельцу и менеджеру.');
@@ -47149,7 +47157,7 @@ async function sendPurchaseRequest(id) {
 function openPurchaseRequestVendorModal(id){if(!['owner','manager'].includes(currentUser()?.role))return alert('Закупки доступны владельцу и менеджеру.');const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft')return;state.modal=`<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content p-6" style="max-width:30rem"><h3 class="font-semibold text-lg">Поставщик для ${academyEsc(p.number)}</h3><p class="text-sm text-gray-500 mb-4">${academyEsc(p.itemNameSnapshot||'Материал')}</p><label>Поставщик</label><select id="pr-edit-vendor"><option value="">Выберите</option>${db.vendors.filter(v=>v.active!==false).map(v=>`<option value="${v.id}" ${p.vendorId===v.id?'selected':''}>${academyEsc(v.name)}</option>`).join('')}</select><div class="flex gap-2 justify-end mt-5"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="savePurchaseRequestVendor('${p.id}')">Сохранить</button></div></div></div>`;render();}
 function savePurchaseRequestVendor(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);const vendorId=document.getElementById('pr-edit-vendor')?.value||'';if(!p||p.status!=='draft'||!vendorId)return alert('Выберите поставщика.');p.vendorId=vendorId;if(p.source==='auto_reorder'){const item=p.kind==='film'?getCatalogItem(p.itemId):ensureSupplies().find(x=>x.id===p.itemId);if(item)item.vendorId=vendorId;}p.updatedAt=new Date().toISOString();save();closeModal();render();}
 function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;save();render();}
-function setPurchaseRequestStatus(id,status) { if(!['owner','manager'].includes(currentUser()?.role))return alert('Закупки доступны владельцу и менеджеру.');const p=db.purchaseRequests.find(x=>x.id===id);if(!p)return;p.status=status;p.updatedAt=new Date().toISOString();save();render(); }
+function setPurchaseRequestStatus(id,status) { const p=(db.purchaseRequests||[]).find(x=>x.id===id);if(!p)return;if(!['owner','manager'].includes(currentUser()?.role)&&!(typeof purchaseUserCanWork==='function'&&purchaseUserCanWork(p)))return alert('Закупки доступны владельцу и менеджеру.');p.status=status;p.updatedAt=new Date().toISOString();if(['ordered','received'].includes(status)&&typeof filmOrderCloseTask==='function')filmOrderCloseTask(p);save();render(); }
 function receivePurchaseRequest(id) {
   if (!['owner','manager'].includes(currentUser()?.role)) return alert('Закупки доступны владельцу и менеджеру.');
   const p=db.purchaseRequests.find(x=>x.id===id);if(!p)return;
@@ -48322,7 +48330,7 @@ async function confirmAddRoll() {
   }
   if (!roll) return;
   const rollCode = codes.length > 1 ? `${codes[0]} … ${codes[codes.length - 1]} (${codes.length} рулонов)` : codes[0];
-  if (request) { request.status = 'received'; request.updatedAt = new Date().toISOString(); }
+  if (request) { request.status = 'received'; request.updatedAt = new Date().toISOString(); if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request); }
   // Owner, 2026-12-04: film bought for a finished project is written off it on its install date.
   if (request?.orderId && typeof historyIssueFilmShortage === 'function') historyIssueFilmShortage(getOrder(request.orderId), request);
   save();

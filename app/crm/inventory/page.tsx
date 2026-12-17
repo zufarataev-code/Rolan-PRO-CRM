@@ -23,6 +23,8 @@ const PURCHASE_TONE: Record<CrmPurchaseRow["status"], "muted" | "warn" | "info" 
   draft: "muted",
   requested: "warn",
   approved: "info",
+  invoice_received: "warn",
+  paid: "info",
   ordered: "info",
   received: "ok",
   cancelled: "muted",
