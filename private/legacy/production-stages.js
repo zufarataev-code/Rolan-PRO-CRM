@@ -7220,7 +7220,7 @@ function renderHistoryEntryCard(o) {
   const revenue = orderRevenue(o);
   const installers = usersByRole('installer');
   const managers = db.users.filter(user => user.active !== false && ['manager', 'owner'].includes(user.role));
-  const measurers = db.users.filter(user => user.active !== false && ['measurer', 'owner'].includes(user.role));
+  const measurers = db.users.filter(user => user.active !== false && (['measurer', 'owner'].includes(user.role) || (typeof userHasRole === 'function' && userHasRole(user, 'measurer'))));
   const closed = CLOSED_PROJECT_STATUSES.includes(o.status) || o.quickProjectImportedCompleted;
   const address = orderAddress(o, client);
   const serviceDates = rows.map(row => row.date).filter(Boolean).sort();
@@ -8121,7 +8121,7 @@ function quickEntryManagers() {
 function quickEntryMeasurers() {
   // Владелец может сам выезжать на замер. Это не меняет его основную роль и
   // не создаёт вторую карточку сотрудника.
-  return db.users.filter(u => ['measurer', 'owner'].includes(u.role) && u.active !== false);
+  return db.users.filter(u => (['measurer', 'owner'].includes(u.role) || (typeof userHasRole === 'function' && userHasRole(u, 'measurer'))) && u.active !== false);
 }
 function quickEntrySources() {
   return [['google', 'Google Ads'], ['facebook', 'Facebook / Instagram'], ['website', 'Сайт'], ['referral', 'Рекомендация'], ['repeat', 'Повторный клиент'], ['cold_call', 'Холодный звонок'], ['direct', 'Прямой / другое']];
