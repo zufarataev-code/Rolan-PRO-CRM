@@ -48,18 +48,18 @@ export type LeadSourceEvidence = {
 };
 
 const TAGS: Record<LeadSourceCode, { label: string; color: string }> = {
-  meta: { label: "Facebook / Instagram", color: "#A78BFA" },
-  google_ads: { label: "Google Ads", color: "#86EFAC" },
-  google_lead_form: { label: "Google форма", color: "#67E8F9" },
-  website: { label: "Сайт", color: "#8FD0B4" },
-  call: { label: "Звонок", color: "#FDBA74" },
-  whatsapp: { label: "WhatsApp", color: "#4ADE80" },
-  telegram: { label: "Telegram", color: "#7DD3FC" },
-  email: { label: "Почта", color: "#FDE68A" },
-  yelp: { label: "Yelp", color: "#FCA5A5" },
-  referral: { label: "Рекомендация", color: "#F0ABFC" },
-  organic: { label: "Органика", color: "#A5F3FC" },
-  unknown: { label: "Не определён", color: "#CBD5E1" },
+  meta: { label: "Facebook / Instagram", color: "#2563EB" },
+  google_ads: { label: "Google Ads", color: "#D97706" },
+  google_lead_form: { label: "Google форма", color: "#EA580C" },
+  website: { label: "Сайт", color: "#0891B2" },
+  call: { label: "Звонок", color: "#DC2626" },
+  whatsapp: { label: "WhatsApp", color: "#059669" },
+  telegram: { label: "Telegram", color: "#0284C7" },
+  email: { label: "Почта", color: "#4F46E5" },
+  yelp: { label: "Yelp", color: "#BE123C" },
+  referral: { label: "Рекомендация", color: "#DB2777" },
+  organic: { label: "Органика", color: "#65A30D" },
+  unknown: { label: "Не определён", color: "#64748B" },
 };
 
 function text(value: string | null | undefined) {
@@ -85,8 +85,8 @@ function metaDetail(evidence: LeadSourceEvidence): "FB" | "IG" | null {
 
 /** Meta is one source in the rules, but the owner reads it as two: Facebook and Instagram. */
 const META_SPLIT = {
-  FB: { label: "Facebook", color: "#60A5FA" },
-  IG: { label: "Instagram", color: "#F472B6" },
+  FB: { label: "Facebook", color: "#2563EB" },
+  IG: { label: "Instagram", color: "#7C3AED" },
 } as const;
 
 function tag(code: LeadSourceCode, detail: "FB" | "IG" | null = null, method: LeadSourceTag["method"] = "rule", confidence: number | null = 1): LeadSourceTag {

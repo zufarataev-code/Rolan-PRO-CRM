@@ -364,24 +364,30 @@ export default function CrmLeadsPage() {
               );
             })}
           </div>
-          <div className="no-scrollbar -mx-3 mb-4 flex gap-2 overflow-x-auto px-3 py-1 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Источник">
-            <button type="button" aria-pressed={source === ""} className="crm-source-chip crm-source-chip-all" onClick={() => setSource("")}>
-              Все источники <span className="crm-source-count">{rows.length}</span>
-            </button>
+          <ol className="crm-source-stages" aria-label="Источник">
+            <li>
+              <button type="button" aria-pressed={source === ""} className="crm-overview-stage crm-source-stage" style={sourceStyle("#8FD0B4")} onClick={() => setSource("")}>
+                <span className="crm-overview-stage-name">Все источники</span>
+                <b className="crm-overview-stage-count">{rows.length}</b>
+                <span className="crm-source-share">все лиды</span>
+              </button>
+            </li>
             {LEAD_SOURCE_FILTERS.map((key) => {
               const count = rows.filter((row) => row.sourceKey === key).length;
               if (!count && source !== key) return null;
               const [code, detail] = key.split(":");
               const view = sourceView(code, detail);
               return (
-                <button key={key} type="button" aria-pressed={source === key} className="crm-source-chip" style={sourceStyle(view.color)} onClick={() => setSource(source === key ? "" : key)}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a 72px icon from /public */}
-                  <img src={view.icon} alt="" aria-hidden="true" className="crm-source-icon" width={72} height={72} />
-                  {view.label} <span className="crm-source-count">{count}</span>
-                </button>
+                <li key={key}>
+                  <button type="button" aria-pressed={source === key} className="crm-overview-stage crm-source-stage" style={sourceStyle(view.color)} onClick={() => setSource(source === key ? "" : key)}>
+                    <span className="crm-overview-stage-name">{view.label}</span>
+                    <b className="crm-overview-stage-count">{count}</b>
+                    <span className="crm-source-share">{rows.length ? `${Math.round((count / rows.length) * 100)}% лидов` : "—"}</span>
+                  </button>
+                </li>
               );
             })}
-          </div>
+          </ol>
           <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
             <summary className="cursor-pointer font-semibold">Лиды и проекты по источнику · 7 / 30 / 90 дней</summary>
             <div className="mt-2 grid gap-3 md:grid-cols-3">
