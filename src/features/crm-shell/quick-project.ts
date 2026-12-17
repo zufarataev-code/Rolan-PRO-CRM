@@ -51,6 +51,8 @@ export type QuickProjectInput = {
   lastName?: string;
   phone: string;
   address: string;
+  /** The same address laid out on the US card (street, apt/suite, city, state, ZIP). Read from `address` when absent. */
+  addressParts?: Partial<AddressParts>;
   email?: string;
   source?: string;
   serviceId?: string;
@@ -232,6 +234,7 @@ export type ClientHit = {
   phone: string;
   email: string;
   address: string;
+  addressParts: AddressParts;
   mailingAddress: string;
   whatsapp: string;
   telegram: string;
@@ -253,6 +256,28 @@ export function phonesWithWhatsApp(messages: Array<{ channel?: string; from?: st
     }
   }
   return keys;
+}
+
+/**
+ * A record's address on the US card. Uses its own street/city/state/ZIP when they were filled; a record that
+ * kept the whole line in one field (older projects, the short form before 2026-12-17) is laid out from it.
+ */
+export function storedAddressParts(record: Record<string, unknown>, prefix = "address"): AddressParts {
+  const field = (name: string) => text(record[`${prefix}${name}`]) || text(record[name.toLowerCase()]);
+  const line = text(record.address);
+  const stored: AddressParts = { street: field("Street"), unit: field("Unit"), city: field("City"), state: stateCode(field("State")), zip: field("Zip") };
+  const laidOut = Boolean(stored.city || stored.state || stored.zip);
+  if (laidOut) return stored;
+  return line ? splitAddress(line) : stored;
+}
+
+/** The parts the form sent, or the line laid out when the form sent none. */
+export function addressPartsFor(line: string, parts?: Partial<AddressParts>): AddressParts {
+  const given: AddressParts = {
+    street: text(parts?.street), unit: text(parts?.unit), city: text(parts?.city), state: stateCode(text(parts?.state)), zip: text(parts?.zip),
+  };
+  if (given.street || given.city || given.zip) return given;
+  return splitAddress(line);
 }
 
 export function searchClients(clients: Array<Record<string, unknown>>, query: string, whatsappPhones?: ReadonlySet<string>) {
@@ -285,6 +310,7 @@ export function searchClients(clients: Array<Record<string, unknown>>, query: st
       phone: phoneNumber,
       email: text(client.email),
       address: text(client.address),
+      addressParts: storedAddressParts(client),
       mailingAddress: text(client.mailingAddress),
       whatsapp,
       telegram: text(client.telegramUsername).replace(/^@/, ""),
@@ -308,7 +334,8 @@ export function buildQuickProject(
   const firstName = text(input.firstName) || text(input.name).split(/\s+/)[0] || "";
   const lastName = text(input.lastName) || text(input.name).split(/\s+/).slice(1).join(" ");
   const phone = text(input.phone);
-  const address = text(input.address);
+  const parts = addressPartsFor(text(input.address), input.addressParts);
+  const address = joinAddress(parts) || text(input.address);
   const email = text(input.email).toLowerCase();
   const service = INTAKE_SERVICES.find((item) => item.id === input.serviceId) ?? null;
   const source = QUICK_SOURCES.find((item) => item.id === input.source)?.id ?? "direct";
@@ -342,11 +369,11 @@ export function buildQuickProject(
   const addressRecord = {
     id: addressId,
     label: "Объект",
-    street: address,
-    unit: "",
-    city: "",
-    state: "",
-    zip: "",
+    street: parts.street || address,
+    unit: parts.unit,
+    city: parts.city,
+    state: parts.state,
+    zip: parts.zip,
     address,
     contactName: "",
     contactPhone: "",
@@ -355,7 +382,10 @@ export function buildQuickProject(
     createdAt,
   };
   const extras = (input.objectAddresses ?? []).map((line) => text(line)).filter((line) => line.length > 2 && line.toLowerCase() !== address.toLowerCase());
-  const extraRecords = extras.map((line, index) => ({ ...addressRecord, id: `${addressId}_${index + 1}`, label: `Объект ${index + 2}`, address: line, street: line, isPrimary: false }));
+  const extraRecords = extras.map((line, index) => {
+    const site = splitAddress(line);
+    return { ...addressRecord, ...site, street: site.street || line, id: `${addressId}_${index + 1}`, label: `Объект ${index + 2}`, address: joinAddress(site) || line, isPrimary: false };
+  });
   const contacts = (input.contacts ?? []).map((item) => ({
     name: text(item.name),
     role: text(item.role),
@@ -426,11 +456,11 @@ export function buildQuickProject(
       relationshipType: relationship,
       primaryAddressId: addressId,
       addresses: [addressRecord, ...extraRecords],
-      addressStreet: address,
-      addressUnit: "",
-      addressCity: "",
-      addressState: "",
-      addressZip: "",
+      addressStreet: parts.street || address,
+      addressUnit: parts.unit,
+      addressCity: parts.city,
+      addressState: parts.state,
+      addressZip: parts.zip,
       referralCode: `${(displayName || "CL").slice(0, 3).toUpperCase()}-${1000 + (now.getTime() % 9000)}`,
       referredBy: null,
       createdAt,
@@ -512,12 +542,13 @@ export function buildQuickProject(
     clientFlow: accountType === "b2b" || relationship === "regular" ? "account" : "retail",
     addressId: text(chosenAddress.id) || addressId,
     addressLabel: text(chosenAddress.label) || "Объект",
-    address,
-    addressStreet: address,
-    addressUnit: "",
-    addressCity: "",
-    addressState: "",
-    addressZip: "",
+    address: text(chosenAddress.address) || address,
+    addressStreet: text(chosenAddress.street) || parts.street || address,
+    addressUnit: text(chosenAddress.unit) || parts.unit,
+    addressCity: text(chosenAddress.city) || parts.city,
+    addressState: text(chosenAddress.state) || parts.state,
+    addressZip: text(chosenAddress.zip) || parts.zip,
   };
   return { client, updatedClient, order };
-}
+}import { joinAddress, splitAddress, stateCode, type AddressParts } from "./address-suggest";
+

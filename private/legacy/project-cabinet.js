@@ -278,6 +278,9 @@ function projectCabinetHtml(o, c, u, opts = {}) {
   const canManage = !!opts.canManage;
   const oid = jsQuote(o.id);
   const address = orderAddress(o, c);
+  // Owner, 2026-12-17: the distance to the site is counted by itself when the project is opened.
+  if (canManage && typeof projectEnsureDistance === 'function') projectEnsureDistance(o);
+  const miles = Number(o.distanceKm) > 0 && (!o.distanceFor || o.distanceFor === address) ? Math.round(Number(o.distanceKm) / 1.609) : 0;
   const labels = { planned: ['wait', 'в плане'], in_progress: ['prog', 'в работе'], done: ['done', 'готово'] };
   const primary = model.primary;
   const works = model.lines.map(line => {
@@ -295,7 +298,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
   return `${projectCabinetCss()}<div class="rpc">
     <header class="rpc-card rpc-top">
       <button type="button" class="rpc-btn small ghost" onclick="state.view='orders'; location.hash=''; render();">← Проекты</button>
-      <h1>Проект ${academyEsc(o.number || '')}<small>${academyEsc(c?.name || 'Клиент')}${address ? ' · ' + academyEsc(address) : ''}</small></h1>
+      <h1>Проект ${academyEsc(o.number || '')}<small>${academyEsc(c?.name || 'Клиент')}${address ? ' · ' + academyEsc(address) : ''}${miles ? ` · ${miles} миль от офиса` : ''}</small></h1>
       ${typeof projectTagsHtml === 'function' ? `<div data-cabinet-tags>${projectTagsHtml(o)}</div>` : ''}
       <span class="rpc-chip">${academyEsc(statusLabel(o.status))}</span>
       <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать проект</button>

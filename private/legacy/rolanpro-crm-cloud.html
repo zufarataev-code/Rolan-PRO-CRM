@@ -8179,6 +8179,10 @@
   .hist-danger { color: #b91c1c; }
   .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
   .hist-distance { font-size: 12px; margin-top: -4px; }
+  .project-film-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; margin: 8px 0; padding: 8px 10px; border: 1px solid #c7d7f2; border-radius: 10px; background: #f4f8ff; }
+  .project-film-pick { display: grid; gap: 3px; font-size: 12px; font-weight: 700; color: #1e3a8a; min-width: 230px; }
+  .project-film-pick select { font-weight: 500; }
+  .project-film-help { flex-basis: 100%; font-size: 11px; color: #475569; }
   .hist-ok { color: #047857; }
   .hist-warn { color: #b45309; }
   .hist-f input[type="date"] { cursor: pointer; }
@@ -20819,7 +20823,7 @@ function projectServicesNextAction(o) {
   // Services, estimate and proposal belong to the people who price the
   // project; a measurer keeps the measurement actions.
   if (!orderUserCanSeeMoney(o, currentUser())) return null;
-  if (!projectHasServices(o)) return { key: 'add_services', icon: '🧩', title: 'Добавить услуги проекта', sub: 'Что делаем у клиента — от услуг зависит, нужен ли замер и что войдёт в КП.', variant: 'primary', onclick: `document.querySelector('[data-project-card-services]')?.scrollIntoView({behavior:'smooth',block:'start'})` };
+  if (!projectHasServices(o)) return { key: 'add_services', icon: '🧩', title: 'Добавить услуги проекта', sub: 'Что делаем у клиента — от услуг зависит, нужен ли замер и что войдёт в КП.', variant: 'primary', onclick: `projectOpenAddServices('${o.id}')` };
   // Money received is the client's yes: it goes before the measurement step (audit, 2026-11-17).
   if (typeof projectPaidShortcutReady === 'function' && projectPaidShortcutReady(o)) return projectPaidWithoutProposalAction(o);
   if (!projectMeasurementSettled(o)) {
@@ -20831,6 +20835,17 @@ function projectServicesNextAction(o) {
   }
   if (!projectEstimateIsApproved(o)) return { icon: '✅', title: 'Расчёт готов → КП', sub: orderNeedsMeasurements(o) ? 'Размеры внесены. Проверьте количество и цены в «Услугах проекта» — и сформируйте КП.' : 'Замер не нужен: услуги без размеров. Проверьте количество и цены — и сформируйте КП.', variant: 'primary', onclick: `openProposalWizard('${o.id}')` };
   return projectProposalNextAction(o);
+}
+
+/**
+ * Owner, 2026-12-17: «есть знак „Добавить услуги проекта“, он не добавляется… через
+ * „Редактировать проект“ добавляется». The step only scrolled to the card's services
+ * block, which the overview and the new interface do not have; it now opens the same
+ * service picker as «+ Направление / услуга».
+ */
+function projectOpenAddServices(oid) {
+  if (typeof openProjectDirectionPicker === 'function') return openProjectDirectionPicker(oid);
+  return openServiceCashier(oid, 'card');
 }
 
 /** «Сформировать КП» until the link exists; then «Отправить КП», until it is shared. */
@@ -21235,6 +21250,19 @@ function parseHash() {
   // entry card — no stages, and nothing goes to the client while it is open.
   const plainEdit = h.match(/^#\/order\/([^/]+)\/edit\/?$/);
   state.plainEditOrderId = plainEdit ? plainEdit[1] : null;
+  // Owner, 2026-12-17: «Добавить услуги проекта» in the new interface opens the card with the service picker.
+  const addServices = h.match(/^#\/order\/([^/]+)\/services\/?$/);
+  if (addServices) {
+    const addServicesId = addServices[1];
+    let tries = 0;
+    const openWhenReady = () => {
+      if (typeof getOrder === 'function' && getOrder(addServicesId) && typeof currentUser === 'function' && currentUser()) {
+        try { if (history.replaceState) history.replaceState(null, '', `#/order/${addServicesId}`); } catch (error) { /* the address only */ }
+        projectOpenAddServices(addServicesId);
+      } else if (++tries < 40) setTimeout(openWhenReady, 250);
+    };
+    setTimeout(openWhenReady, 0);
+  }
   const canonicalProject = h.match(/^#\/projects\/([^/]+)$/);
   if (canonicalProject) { state.view = 'canonicalProjects'; state.canonicalProjectId = canonicalProject[1]; }
   else if (/^#\/projects\/?$/.test(h)) { state.view = 'canonicalProjects'; state.canonicalProjectId = null; }
@@ -29232,7 +29260,7 @@ function offeringServiceTypeIn(offering, serviceType) {
 
 /** What the line is called for the client: the service, else the film, else the direction. */
 function projectQuickLineLabel(line, catalog) {
-  return line?.offeringName || serviceOffering(line?.offeringId)?.name || (catalog ? catalogLabel(catalog) : (primaryServiceInfo(line?.serviceType)?.title || 'Позиция'));
+  return line?.offeringName || serviceOffering(line?.offeringId)?.name || (catalog ? catalogLabel(catalog) : ((line?.serviceType ? primaryServiceInfo(line.serviceType)?.title : '') || 'Позиция'));
 }
 
 /** Films are explicitly linked to the solution; an empty link list permits none. */
@@ -30194,6 +30222,8 @@ function serviceCashierHtml(c) {
 }
 
 function projectQuickLineFilms(line, { allowOutOfStock = false } = {}) {
+  // No direction yet: no film list, so nothing falls back to the first direction («Смарт»).
+  if (!line?.serviceType) return [];
   const films = projectQuickLineCatalog(line.serviceType, line.catalogId, line.offeringId, allowOutOfStock);
   if (!line.offeringId) return films;
   const allowed = serviceOfferingAllowedFilmIds(serviceOffering(line.offeringId));
@@ -30798,6 +30828,93 @@ function applyWindowOffering(win, offering) {
     }
   return win;
 }
+// Owner, 2026-12-17: «выбрать плёнку на весь проект, чтобы автоматически подставлялась сразу на все окна…
+// если требуется, то мы поменяем». One film per direction of the project (a project may have solar and
+// decorative at once). It fills every window and line of that direction that has no film or still has the
+// project's film; a film someone chose on one window or one room (filmFrom 'manual') is never overwritten.
+function projectFilmId(o, scope) {
+  const film = getCatalogItem(o?.projectFilmByScope?.[scope] || '');
+  return film && !film.archived ? film.id : '';
+}
+function projectFilmFits(scope, offeringId, film) {
+  if (!film || film.archived) return false;
+  const offering = serviceOffering(offeringId);
+  if (offering) return !serviceOfferingNoFilm(offering) && serviceOfferingAllowedFilmIds(offering).includes(film.id);
+  return serviceDirectionAllowsFilm(primaryServiceInfo(scope)?.catalogCategory, film);
+}
+/** The project's film for a window or line of this direction and service, '' when none is set or it does not fit. */
+function projectFilmFor(o, scope, offeringId = '') {
+  const id = projectFilmId(o, scope);
+  return id && projectFilmFits(scope, offeringId, getCatalogItem(id)) ? id : '';
+}
+/** Directions of the project that take film: its windows' and its lines'. */
+function projectFilmScopes(o) {
+  const scopes = [
+    ...measureAllWindows(o).map(({ win }) => win.measureScope || orderMeasureScope(o)),
+    ...projectHistoricalEntryLines(o).filter(line => line.quickProjectLine && line.serviceType && !line.noFilm).map(line => line.serviceType),
+  ].filter(scope => scope && primaryServiceInfo(scope)?.catalogCategory);
+  return [...new Set(scopes)];
+}
+function projectFilmChoices(scope, selectedId = '') {
+  const category = primaryServiceInfo(scope)?.catalogCategory;
+  return (db.settings.catalog || []).filter(film => (!film.archived || film.id === selectedId) && serviceDirectionAllowsFilm(category, film))
+    .sort((a, b) => catalogLabel(a).localeCompare(catalogLabel(b)));
+}
+function projectFilmBarHtml(o, scopes, editable = true) {
+  const list = (Array.isArray(scopes) ? scopes : [scopes]).filter(Boolean);
+  if (!o || !list.length || !orderUserCanSeeMoney(o, currentUser())) return '';
+  return `<div class="project-film-bar" data-project-film>${list.map(scope => {
+    const selected = projectFilmId(o, scope);
+    const films = projectFilmChoices(scope, selected);
+    const title = primaryServiceInfo(scope)?.title || '';
+    return `<label class="project-film-pick">Плёнка на весь проект${list.length > 1 ? ` · ${academyEsc(title)}` : ''}<select ${editable ? '' : 'disabled'} aria-label="Плёнка на весь проект" onchange="projectSetProjectFilm('${o.id}','${scope}',this.value)"><option value="">— не выбрана —</option>${films.map(film => {
+      const stock = warehouseCatalogStockStats(film.id).availableSqft;
+      return `<option value="${academyEsc(film.id)}" ${film.id === selected ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}${stock > 0 ? ` · ${stock.toFixed(0)} sq ft` : ' · под заказ'}</option>`;
+    }).join('')}</select></label>`;
+  }).join('')}<small class="project-film-help">Подставится во все окна и услуги проекта. На отдельном окне плёнку можно поменять — ручной выбор не перезапишется.</small></div>`;
+}
+function projectFilmRefresh(oid) {
+  if (document.querySelector('.manager-measure-modal')) return refreshManagerMeasureModal(oid);
+  if (state._directionWindow?.oid === oid && typeof openProjectDirectionWindow === 'function') return openProjectDirectionWindow(oid, state._directionWindow.key, state._directionWindow.step || 'services');
+  if (typeof historyRefresh === 'function') return historyRefresh(oid);
+  render();
+}
+function projectSetProjectFilm(oid, scope, catalogId) {
+  const o = getOrder(oid);
+  if (!o || !scope || !orderUserCanSeeMoney(o, currentUser())) return;
+  const film = catalogId ? getCatalogItem(catalogId) : null;
+  if (catalogId && (!film || !serviceDirectionAllowsFilm(primaryServiceInfo(scope)?.catalogCategory, film))) return;
+  o.projectFilmByScope = { ...(o.projectFilmByScope || {}), [scope]: film ? film.id : '' };
+  // Clearing the project film leaves the windows as they are; picking one fills what is not chosen by hand.
+  if (film) {
+    measureAllWindows(o).forEach(({ win }) => {
+      if ((win.measureScope || orderMeasureScope(o)) !== scope) return;
+      if (win.catalogId && win.filmFrom !== 'project') return;
+      if (!projectFilmFits(scope, win.offeringId, film)) return;
+      win.catalogId = film.id; win.filmType = catalogLabel(film); win.filmFrom = 'project'; win.filmOnSite = false;
+    });
+    const changed = new Set();
+    projectHistoricalEntryLines(o).forEach(line => {
+      if (!line.quickProjectLine || line.noFilm || line.serviceType !== scope || line.manualFilmName) return;
+      if (line.catalogId && line.filmFrom !== 'project') return;
+      if (!projectFilmFits(scope, line.offeringId, film) || line.catalogId === film.id) return;
+      if (line.catalogId) changed.add(line.catalogId);
+      line.catalogId = film.id; line.filmFrom = 'project';
+      line.label = projectQuickLineLabel(line, film);
+      if (Number(line.price) <= 0) line.unitPrice = Number(serviceOffering(line.offeringId)?.pricePerSqft || film.retailPerSqft || 0);
+      projectEstimateSyncQuickLine(line, 'catalogId');
+      changed.add(film.id);
+    });
+    if (changed.size) {
+      syncProjectIncludedServices(o);
+      projectEstimateSyncQuickServices(o);
+      if (!o.quickEntryDraft && typeof reconcileManualFilmPurchase === 'function') changed.forEach(id => reconcileManualFilmPurchase(o, id, 'в проекте выбрана плёнка на весь проект'));
+    }
+  }
+  invalidateProjectEstimate(o, `Плёнка на весь проект: ${film ? catalogLabel(film) : 'не выбрана'}`);
+  save();
+  projectFilmRefresh(oid);
+}
 /** Films of the window's direction that are not linked to its service yet (offered to the owner). */
 function projectWindowLinkableFilms(o, win, linked = []) {
   const category = primaryServiceInfo(win.measureScope || o.serviceType)?.catalogCategory;
@@ -30822,7 +30939,9 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
     if (value && (!offering || offering.active === false || !serviceOfferingNeedsSizes(offering) || canonicalServiceDirection(offering.direction) !== serviceOfferingDirection(win.measureScope || o.serviceType))) return;
     applyWindowOffering(win, offering);
     const catalogId = projectOfferingCatalogId(o, offering?.id);
+    const projectFilm = !catalogId && (!win.catalogId || win.filmFrom === 'project') ? projectFilmFor(o, win.measureScope || o.serviceType, offering?.id) : '';
     if (catalogId) { win.catalogId = catalogId; win.filmType = catalogLabel(getCatalogItem(catalogId)); }
+    else if (projectFilm) { win.catalogId = projectFilm; win.filmType = catalogLabel(getCatalogItem(projectFilm)); win.filmFrom = 'project'; }
     if (offering) {
       o.offeringIds = [...new Set([...(o.offeringIds || []), offering.id])];
       o.offeringUnits = { ...(o.offeringUnits || {}), [offering.id]: o.offeringUnits?.[offering.id] || serviceOfferingUnit(offering) };
@@ -30838,7 +30957,7 @@ function projectSetWindowSolution(oid, rid, wid, field, value, inMeasurement = f
       if (!confirm(`Привязать «${catalogLabel(film)}» к услуге «${offering.name}»? Плёнка станет доступна для этой услуги во всех проектах.`)) { if (inMeasurement) refreshManagerMeasureModal(oid); else refreshProjectEstimateWorkspace(oid); return; }
       offering.filmIds = [...new Set([...serviceOfferingFilmIds(offering), film.id])];
     }
-    win.catalogId = film.id; win.filmType = catalogLabel(film);
+    win.catalogId = film.id; win.filmType = catalogLabel(film); win.filmFrom = 'manual';
   } else return;
   invalidateProjectEstimate(o, 'Изменена услуга или материал');
   save();
@@ -32233,7 +32352,9 @@ function projectEstimateSyncQuickServices(o) {
   // (used only to render the first empty row) leaks into reports and proposals.
   const leadService = o.quickEntry ? '' : orderLeadIntentServiceId(o);
   o.serviceTypes = [...new Set([leadService, ...measuredServices, ...quickServices].filter(Boolean))];
-  o.serviceType = o.serviceTypes[0] || o.serviceType || 'smart_film';
+  // Owner, 2026-12-17: «почему у меня автоматически подтягивается смарт?» — no direction is
+  // made up: a project without services keeps an empty direction until one is chosen.
+  o.serviceType = o.serviceTypes[0] || (o.quickEntry ? '' : o.serviceType) || '';
 }
 
 function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOfferingId = '') {
@@ -32241,15 +32362,19 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return;
   const requestedOffering = serviceOffering(requestedOfferingId);
   const requestedService = ORDER_PRIMARY_SERVICES.find(service => service.id === requestedServiceType);
-  const serviceType = requestedOffering ? offeringServiceType(requestedOffering) : requestedService?.id || o.serviceTypes?.[0] || o.serviceType || 'smart_film';
-  const catalog = getCatalogItem(requestedOffering ? projectOfferingCatalogId(o, requestedOffering.id) : '') || null;
+  // Owner, 2026-12-17: a new line starts with no direction — the manager picks it (it used to be «Смарт»).
+  const serviceType = requestedOffering ? offeringServiceType(requestedOffering) : requestedService?.id || '';
+  const offeringFilm = requestedOffering ? projectOfferingCatalogId(o, requestedOffering.id) : '';
+  const projectFilm = offeringFilm || !serviceType ? '' : projectFilmFor(o, serviceType, requestedOffering?.id || '');
+  const catalog = getCatalogItem(offeringFilm || projectFilm) || null;
   const line = {
     id: uid(), quickProjectLine: true, measurementMode: 'quick', serviceType,
     offeringId: requestedOffering?.id || '', offeringName: requestedOffering?.name || '',
-    catalogId: catalog?.id || '', label: requestedOffering?.name || (catalog ? catalogLabel(catalog) : primaryServiceInfo(serviceType)?.title || 'Позиция'),
+    catalogId: catalog?.id || '', label: requestedOffering?.name || (catalog ? catalogLabel(catalog) : (serviceType ? primaryServiceInfo(serviceType)?.title : '') || 'Новая услуга'),
     qty: 0, unit: 'sqft', unitPrice: Number(requestedOffering?.pricePerSqft || catalog?.retailPerSqft || 0), price: 0, pricingMode: 'unit', startDate: '', endDate: '', installerIds: [],
     supplyItems: requestedOffering ? serviceOfferingSupplyItemsFor(requestedOffering, 0, []) : [],
   };
+  if (projectFilm) line.filmFrom = 'project';
   projectEstimateSyncQuickLine(line);
   o.extraServices = o.extraServices || [];
   o.extraServices.push(line);
@@ -32313,8 +32438,10 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
     line.unit = 'sqft';
     delete line.unitLabel;
     delete line.offeringMaterialCost;
-    const catalog = projectQuickLineCatalog(service.id)[0] || null;
+    const projectFilm = projectFilmFor(o, service.id);
+    const catalog = getCatalogItem(projectFilm) || projectQuickLineCatalog(service.id)[0] || null;
     line.catalogId = catalog?.id || '';
+    line.filmFrom = projectFilm ? 'project' : '';
     line.manualFilmName = '';
     line.label = projectQuickLineLabel(line, catalog);
     if (Number(line.price) <= 0) line.unitPrice = Number(catalog?.retailPerSqft || 0);
@@ -32326,6 +32453,7 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
     if (catalog && (!catalogCanBeSelected(catalog, line.catalogId) || !directionAllows || (!o.quickEntryDraft && warehouseCatalogStockStats(catalog.id).availableSqft <= 0 && !catalog.pendingPurchase))) return;
     if (catalog && line.offeringId && !serviceOfferingAllowedFilmIds(serviceOffering(line.offeringId)).includes(catalog.id) && catalog.id !== line.catalogId) return alert('Эта плёнка не подходит выбранной услуге.');
     line.catalogId = catalog?.id || '';
+    line.filmFrom = catalog ? 'manual' : '';
     if (catalog) {
       line.manualFilmName = '';
       line.label = projectQuickLineLabel(line, catalog);
@@ -32355,6 +32483,10 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
       if (currentUser()?.role === 'owner') line.offeringInstallerRate = Number(offering?.installerRatePerSqft) || 0;
       if (offering && !serviceOfferingAllowedFilmIds(offering).includes(line.catalogId) && previousOfferingId !== offering.id) line.catalogId = '';
       if (serviceOfferingNoFilm(offering)) { line.noFilm = true; line.catalogId = ''; } else delete line.noFilm;
+      if (!line.noFilm && (!line.catalogId || line.filmFrom === 'project')) {
+        const projectFilm = projectFilmFor(o, line.serviceType, line.offeringId);
+        if (projectFilm) { line.catalogId = projectFilm; line.filmFrom = 'project'; }
+      }
       line.manualFilmName = '';
       line.unitPrice = Number(offering?.pricePerSqft) || 0;
       line.pricingMode = 'unit';
@@ -32827,6 +32959,8 @@ function projectEstimateUpdateSetting(oid, field, value) {
   if (field === 'complexity') o.complexity = value || 'standard';
   else if (field === 'priceOverridePerSqft') o.priceOverridePerSqft = value === '' ? null : Math.max(0, parseFloat(value) || 0);
   else o[field] = Math.max(0, parseFloat(value) || 0);
+  // A distance typed by hand stays; the automatic count does not overwrite it.
+  if (field === 'distanceKm') { o.distanceSource = 'manual'; o.distanceFor = orderAddress(o, getClient(o.clientId)) || ''; }
   projectEstimateMarkChanged(o, 'Изменены параметры расчёта');
   save(); refreshProjectEstimateWorkspace(oid);
 }
@@ -33162,12 +33296,12 @@ function renderQuickProjectEntry(o) {
   const client = getClient(o.clientId);
   const rows = quickLines.map(line => {
     const catalog = line.unit === 'sqft' ? projectQuickLineFilms(line, { allowOutOfStock: o.quickEntryDraft }) : [];
-    const offerings = serviceOfferingsFor(serviceOfferingDirection(line.serviceType), { includeId: line.offeringId });
+    const offerings = line.serviceType ? serviceOfferingsFor(serviceOfferingDirection(line.serviceType), { includeId: line.offeringId }) : [];
     const offering = serviceOffering(line.offeringId);
     const selectedStock = line.unit === 'sqft' && line.catalogId ? warehouseCatalogStockStats(line.catalogId) : null;
     return `<tr>
-      <td data-label="Направление и услуга"><select aria-label="Направление" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','serviceType',this.value)">${filmDirections().map(service => `<option value="${service.id}" ${line.serviceType===service.id?'selected':''}>${service.icon} ${service.title}</option>`).join('')}</select><select aria-label="Услуга" class="mt-1" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','offeringId',this.value)"><option value="">${offerings.length ? 'Выберите услугу' : 'Услуг нет — «Услуги и цены»'}</option>${offerings.map(item => `<option value="${item.id}" ${line.offeringId===item.id?'selected':''}>${academyEsc(item.name)}${Number(item.pricePerSqft) > 0 ? ` · $${Number(item.pricePerSqft).toFixed(2)}/${academyEsc(serviceOfferingUnitShort(item))}` : ''}</option>`).join('')}</select>${offering && Number(offering.pricePerSqft) > 0 ? `<div class="text-xs text-gray-500">Цена услуги: ${fmtSqftPrice(offering.pricePerSqft)} / ${academyEsc(serviceOfferingUnitShort(offering))}</div>` : ''}<button class="btn-ghost text-red-600 quick-commercial-remove" onclick="projectEstimateDeleteQuickLine('${o.id}','${line.id}')">Удалить</button></td>
-      <td data-label="Материал">${projectLineUsesFilm(line) ? `<select onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId',this.value)"><option value="">${catalog.length ? 'Выберите плёнку со склада' : 'Нет плёнки этой категории на складе'}</option>${catalog.map(item => { const stock = warehouseCatalogStockStats(item.id); return `<option value="${item.id}" ${line.catalogId===item.id?'selected':''}>${academyEsc(catalogLabel(item))} · ${stock.lengthM.toFixed(1)} м</option>`; }).join('')}</select>${selectedStock ? `<div class="text-xs text-gray-500">Остаток: ${selectedStock.lengthM.toFixed(1)} м · ${selectedStock.availableSqft.toFixed(0)} sqft</div>` : ''}${projectQuickManualFilmName(line) ? '<div class="text-xs text-amber-700">Ручной ввод · не привязано к складу</div>' : ''}${manualFilmPurchaseStatusHtml(o, line)}<details class="quick-film-alternative" ${projectQuickManualFilmName(line) ? 'open' : ''}><summary>Плёнки нет в списке</summary><div class="quick-film-alternative-body"><button type="button" class="btn-ghost text-xs" onclick="openManualProjectFilmForm('${o.id}','${line.id}')">✍️ Вписать плёнку вручную и заказать</button>${currentUser()?.role === 'owner' ? `<button class="btn-ghost text-xs" onclick="openQuickProjectFilmForm('${o.id}','${line.id}')">+ Добавить плёнку на склад</button>` : ''}</div></details>` : `<div class="order-clean-note">Без плёнки · считается за ${academyEsc(serviceOfferingUnitShort(line))}</div>`}</td>
+      <td data-label="Направление и услуга"><select aria-label="Направление" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','serviceType',this.value)">${line.serviceType ? '' : '<option value="" selected disabled>Выберите направление</option>'}${filmDirections().map(service => `<option value="${service.id}" ${line.serviceType===service.id?'selected':''}>${service.icon} ${service.title}</option>`).join('')}</select><select aria-label="Услуга" class="mt-1" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','offeringId',this.value)"><option value="">${!line.serviceType ? 'Сначала направление' : offerings.length ? 'Выберите услугу' : 'Услуг нет — «Услуги и цены»'}</option>${offerings.map(item => `<option value="${item.id}" ${line.offeringId===item.id?'selected':''}>${academyEsc(item.name)}${Number(item.pricePerSqft) > 0 ? ` · $${Number(item.pricePerSqft).toFixed(2)}/${academyEsc(serviceOfferingUnitShort(item))}` : ''}</option>`).join('')}</select>${offering && Number(offering.pricePerSqft) > 0 ? `<div class="text-xs text-gray-500">Цена услуги: ${fmtSqftPrice(offering.pricePerSqft)} / ${academyEsc(serviceOfferingUnitShort(offering))}</div>` : ''}<button class="btn-ghost text-red-600 quick-commercial-remove" onclick="projectEstimateDeleteQuickLine('${o.id}','${line.id}')">Удалить</button></td>
+      <td data-label="Материал">${!line.serviceType ? '<span class="text-xs text-gray-500">Сначала выберите направление</span>' : projectLineUsesFilm(line) ? `<select onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId',this.value)"><option value="">${catalog.length ? 'Выберите плёнку со склада' : 'Нет плёнки этой категории на складе'}</option>${catalog.map(item => { const stock = warehouseCatalogStockStats(item.id); return `<option value="${item.id}" ${line.catalogId===item.id?'selected':''}>${academyEsc(catalogLabel(item))} · ${stock.lengthM.toFixed(1)} м</option>`; }).join('')}</select>${selectedStock ? `<div class="text-xs text-gray-500">Остаток: ${selectedStock.lengthM.toFixed(1)} м · ${selectedStock.availableSqft.toFixed(0)} sqft</div>` : ''}${projectQuickManualFilmName(line) ? '<div class="text-xs text-amber-700">Ручной ввод · не привязано к складу</div>' : ''}${manualFilmPurchaseStatusHtml(o, line)}<details class="quick-film-alternative" ${projectQuickManualFilmName(line) ? 'open' : ''}><summary>Плёнки нет в списке</summary><div class="quick-film-alternative-body"><button type="button" class="btn-ghost text-xs" onclick="openManualProjectFilmForm('${o.id}','${line.id}')">✍️ Вписать плёнку вручную и заказать</button>${currentUser()?.role === 'owner' ? `<button class="btn-ghost text-xs" onclick="openQuickProjectFilmForm('${o.id}','${line.id}')">+ Добавить плёнку на склад</button>` : ''}</div></details>` : `<div class="order-clean-note">Без плёнки · считается за ${academyEsc(serviceOfferingUnitShort(line))}</div>`}</td>
       <td data-label="Количество"><input type="number" min="0" step="0.01" value="${Number(line.qty || 0)}" placeholder="Количество" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','qty',this.value)"><div class="text-xs text-gray-500">${academyEsc(serviceOfferingUnitShort(line))}</div></td>
       <td data-label="Цена клиенту"><input type="number" min="0" step="1" value="${Number(line.price || 0)}" placeholder="Общая сумма" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','price',this.value)"><div class="quick-commercial-price">${Number(line.qty) > 0 && Number(line.price) > 0 ? `${fmtMoney(line.unitPrice)} / ${academyEsc(serviceOfferingUnitShort(line))}` : 'Цена за единицу появится автоматически'}</div></td>
     </tr>`;
@@ -33175,7 +33309,7 @@ function renderQuickProjectEntry(o) {
   const productionRows = quickLines.map(line => {
     const includedLines = (o.extraServices || []).filter(item => item.includedBy && item.quickIncludedByLineId === line.id);
     return `<div class="card">
-    <div class="font-bold text-sm">${academyEsc(primaryServiceInfo(line.serviceType)?.title || line.label || 'Услуга')}</div>
+    <div class="font-bold text-sm">${academyEsc((line.serviceType ? primaryServiceInfo(line.serviceType)?.title : '') || line.label || 'Услуга')}</div>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2">
       <div><label>Начало работ</label><input type="date" value="${projectQuickDateValue(line.startDate)}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','startDate',this.value)"></div>
       <div><label>Окончание работ</label><input type="date" min="${projectQuickDateValue(line.startDate)}" value="${projectQuickDateValue(line.endDate)}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','endDate',this.value)"></div>
@@ -33293,6 +33427,7 @@ function openQuickProjectEntry(oid, legacyForm = false) {
 
 function renderProjectEstimateWorkspace(o) {
   const canSeeInternalEconomics = orderUserCanSeeInternalEconomics(o, currentUser());
+  if (typeof projectEnsureDistance === 'function') projectEnsureDistance(o);
   const storedQuickLines = projectQuickLines(o);
   const quickLines = projectEstimateQuickLinesForBasis(o);
   const ignoredQuickLineCount = storedQuickLines.length - quickLines.length;
@@ -33412,7 +33547,7 @@ function renderProjectEstimateWorkspace(o) {
         <div><label>Сложность</label><select onchange="projectEstimateUpdateSetting('${o.id}','complexity',this.value)">${['standard','ladder','tower','alpinism'].map(key => `<option value="${key}" ${(o.complexity||'standard')===key?'selected':''}>${T('complexity'+key.charAt(0).toUpperCase()+key.slice(1))} ×${(Number(db.settings?.complexityCoefs?.[key]) || 1).toFixed(2)}</option>`).join('')}</select></div>
         <div><label>Цена продажи / sqft</label><input type="number" min="0" step="0.01" value="${o.priceOverridePerSqft == null ? '' : Number(Number(o.priceOverridePerSqft).toFixed(2))}" placeholder="Из каталога" onchange="projectEstimateUpdateSetting('${o.id}','priceOverridePerSqft',this.value)"></div>
         <div><label>Условия оплаты</label><select onchange="projectEstimateSetPaymentTerms('${o.id}',this.value)"><option value="deposit_before_work" ${(o.paymentTerms||'deposit_before_work')==='deposit_before_work'?'selected':''}>Аванс до производства</option><option value="after_completion" ${o.paymentTerms==='after_completion'?'selected':''}>Оплата после выполнения</option></select></div>
-        ${canSeeInternalEconomics ? `<div><label>Расстояние, км</label><input type="number" min="0" step="1" value="${Number(o.distanceKm || 0)}" onchange="projectEstimateUpdateSetting('${o.id}','distanceKm',this.value)"></div>` : ''}
+        ${canSeeInternalEconomics ? `<div><label>Расстояние, км</label><input type="number" min="0" step="1" value="${Number(o.distanceKm || 0)}" onchange="projectEstimateUpdateSetting('${o.id}','distanceKm',this.value)">${o.distanceSource === 'auto' ? '<small class="text-xs text-gray-500">посчитано по адресу</small>' : o.distanceSource === 'not_found' ? '<small class="text-xs" style="color:#92400e">адрес не найден на карте</small>' : ''}</div>` : ''}
       </div>
       ${o.paymentTerms === 'after_completion' ? `<label class="order-clean-note mt-2" style="display:flex;align-items:flex-start;gap:.6rem;border-color:#fcd34d;background:#fffbeb;color:#92400e"><input type="checkbox" style="width:auto;margin-top:.2rem" ${o.paymentTermsConfirmedAt?'checked':''} onchange="projectEstimateConfirmPostpay('${o.id}',this.checked)"><span><b>Ответственность менеджера.</b> Подтверждаю согласованную с клиентом оплату после выполненной работы. CRM разрешит производство без аванса и сохранит, кто принял решение.</span></label>` : ''}
       ${canSeeInternalEconomics ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-x-6">${costLines.map(([label, amount]) => `<div class="order-clean-list-row"><span>${label}</span><b>${fmtMoney(amount)}</b></div>`).join('')}</div><div class="order-clean-list-row mt-2" style="border-top:2px solid #cbd5e1"><span><b>Общая себестоимость проекта</b></span><b class="text-red-600">${fmtMoney(pss.total)}</b></div>` : ''}
@@ -34834,7 +34969,9 @@ function managerSolarFieldsHtml(oid, rid, w) {
 function managerWindowDefaults(o, room, opts = {}) {
   const requestedScope = opts.scopeKey || managerActiveMeasureScope(o);
   const activeOffering = managerActiveOffering(o);
-  const catalogId = opts.catalogId || projectOfferingCatalogId(o, activeOffering?.id) || room?.defaultCatalogByScope?.[requestedScope] || managerRoomCatalogId(room, requestedScope) || '';
+  const projectFilm = projectFilmFor(o, requestedScope, activeOffering?.id);
+  const roomOwn = room?.defaultCatalogByScope?.[requestedScope] || '';
+  const catalogId = opts.catalogId || projectOfferingCatalogId(o, activeOffering?.id) || roomOwn || projectFilm || managerRoomCatalogId(room, requestedScope) || '';
   const candidate = getCatalogItem(catalogId);
   const cat = candidate && (activeOffering ? serviceOfferingAllowsFilm(activeOffering, candidate) : serviceDirectionAllowsFilm(primaryServiceInfo(requestedScope)?.catalogCategory, candidate)) ? candidate : null;
   const scopeKey = requestedScope;
@@ -34870,6 +35007,12 @@ function managerWindowDefaults(o, room, opts = {}) {
   const offering = activeOffering || [o.offeringId || o.orderBuilder?.offeringId, ...(o.offeringIds || o.orderBuilder?.offeringIds || [])].map(serviceOffering).find(item => item && serviceOfferingNeedsSizes(item) && canonicalServiceDirection(item.direction) === serviceOfferingDirection(scopeKey));
   if (offering && offering.active !== false && canonicalServiceDirection(offering.direction) === serviceOfferingDirection(scopeKey)) applyWindowOffering(win, offering);
   if (cat && offering && serviceOfferingAllowedFilmIds(offering).includes(cat.id)) { win.catalogId = cat.id; win.filmType = catalogLabel(cat); }
+  // The project's film (Owner, 2026-12-17) fills a new window that got no film from its room or service.
+  if (!win.catalogId) {
+    const fill = projectFilmFor(o, scopeKey, win.offeringId);
+    if (fill) { win.catalogId = fill; win.filmType = catalogLabel(getCatalogItem(fill)); }
+  }
+  if (win.catalogId && win.catalogId === projectFilmId(o, scopeKey) && !roomOwn) win.filmFrom = 'project';
   syncWindowPanelsForType(win, scopeKey);
   return syncSmartWindowPlan(win, room?.name || '');
 }
@@ -35278,6 +35421,7 @@ function renderManagerMeasureModal(oid) {
         ${clientSizes ? measureClientSizesIntroHtml(o) : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
         ${managerWindowServicesBarHtml(oid, o)}
+        ${projectFilmBarHtml(o, activeScopeKey, orderUserCanManage(currentUser()))}
         ${clientSizes ? '' : typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
         ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
       </div>
@@ -35595,7 +35739,8 @@ function managerAddWindow(oid, rid) {
   const activeScope = managerActiveMeasureScope(o);
   const selected = document.getElementById('mm-room-film-' + rid)?.value || '';
   r.defaultCatalogByScope = r.defaultCatalogByScope || {};
-  if (selected) r.defaultCatalogByScope[activeScope] = selected;
+  // The project's film shown in the room's picker is not the room's own choice.
+  if (selected && !(selected === projectFilmId(o, activeScope) && !r.defaultCatalogByScope[activeScope])) r.defaultCatalogByScope[activeScope] = selected;
   const catalog = selected ? getCatalogItem(selected) : getCatalogItem(r.defaultCatalogByScope[activeScope] || '');
   const scopeKey = catalog ? measureScopeByCatalog(catalog) : activeScope;
   const objectKind = managerRoomAddKindValue(rid);
@@ -35936,6 +36081,7 @@ function managerApplyFilmToRoom(oid, rid, catalogId) {
   (r.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === activeScope).forEach(w => {
     w.catalogId = c?.id || null;
     w.filmType = c ? `${c.brand} — ${c.model}` : '';
+    w.filmFrom = c ? 'manual' : '';
     if (c) {
       w.measureScope = measureScopeByCatalog(c);
       w.winType = normalizeMeasureWindowTypeForScope(w.measureScope, w.winType);
@@ -38674,6 +38820,7 @@ function setWinCatalog(oid, rid, wid, catalogId) {
   const r = getOrder(oid).measurements.rooms.find(x=>x.id===rid);
   const w = r.windows.find(x=>x.id===wid);
   w.catalogId = catalogId || null;
+  w.filmFrom = catalogId ? 'manual' : '';
   if (catalogId) {
     const c = getCatalogItem(catalogId);
     if (c) {
@@ -38769,6 +38916,7 @@ function setOrderField(oid, field, val) {
   if (val === '' || val == null) { o[field] = null; }
   else if (['marketing','paid','distanceKm'].includes(field)) o[field] = parseFloat(val) || 0;
   else o[field] = val;
+  if (field === 'distanceKm') { o.distanceSource = 'manual'; o.distanceFor = orderAddress(o, getClient(o.clientId)) || ''; }
   if (['complexity','distanceKm','marketing','priceOverridePerSqft'].includes(field)) invalidateProjectEstimate(o, 'Изменены параметры экономики проекта');
   save(); render();
 }
