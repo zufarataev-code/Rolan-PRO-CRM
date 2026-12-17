@@ -18669,6 +18669,10 @@ function ensureVerifiedMeasurementsForStatus(o, status, openMeasurement = true) 
 }
 function ensureProductionReadyForInstallation(o) {
   if (o.installationForced) return true;
+  // Owner, 2026-12-17: «клиент апрувнул, а я не могу назначить монтаж… сними
+  // ограничения, я хочу провести всю логику». In «Режим наладки» (and «Режим
+  // внедрения») the crew and dates are booked without the production checks.
+  if (typeof crmImportMode === 'function' && crmImportMode()) return true;
   const issues = projectProductionReadiness(o);
   if (!issues.length) return true;
   alert(`До назначения монтажа завершите подготовку производства: ${issues.join(', ')}.`);
@@ -20190,6 +20194,8 @@ function openRequiredOrderWorkflowStep(o, newStatus) {
 }
 
 function ensureOrderWorkflowTransition(o, newStatus, openWorkspace = true) {
+  // «Режим наладки» / «Режим внедрения»: no step checks, the owner walks the whole chain.
+  if (typeof crmImportMode === 'function' && crmImportMode()) return true;
   const issues = orderWorkflowTransitionIssues(o, newStatus);
   if (!issues.length) return true;
   alert('Нельзя перейти на этап «' + T(newStatus) + '»:\n\n• ' + issues.join('\n• '));
