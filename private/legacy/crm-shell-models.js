@@ -100,6 +100,8 @@ function crmShellCard(o) {
     // Owner, 2026-12-17: «Добавить услуги проекта» opens the card with the service picker.
     nextKey: next ? next.key : '',
     installationAt: o.installationAt || '',
+    // Owner, 2026-12-17: «фильтра день, неделя, месяц» — the projects list filters by the day the project was made.
+    createdAt: o.createdAt || '',
     services: lines.length,
     servicesDone: lines.filter(line => projectServiceProgress(o, line.key).status === 'done').length,
     // Owner, 2026-11-28: the client's tags on every project card.
@@ -352,6 +354,8 @@ function crmShellClients(user) {
       debt: money.reduce((sum, o) => sum + (Number(orderDebt(o)) || 0), 0),
       portal: !!clientPortalAccess(c),
       lastAt: recent[0] ? (recent[0].createdAt || '') : '',
+      // The day the client was added (or, for an old card without it, of their first project): the period filter reads it.
+      createdAt: text(c.createdAt) || (recent.length ? text(recent[recent.length - 1].createdAt) : ''),
       recent: recent.slice(0, 3).map(o => ({ id: o.id, number: o.number || '', status: statusLabel(o.status) })),
       search: [clientDisplayName(c), c.name, c.companyName, clientPersonName(c), c.contactTitle, c.phone, c.email, c.address,
         ...book.map(a => `${a.label || ''} ${a.address || ''} ${a.unit || ''}`)].map(text).join(' ').toLowerCase(),
@@ -401,7 +405,8 @@ function crmShellInventory(user) {
   const supplyRows = supplies.map(s => ({ id: String(s.id), name: text(s.name) || 'Расходник', qty: r2(s.qty), min: s.minQty == null ? null : r2(s.minQty), unit: text(supplyUnitLabel(s.unit)), location: text(s.location), status: s.minQty != null && num(s.qty) <= num(s.minQty) ? (num(s.qty) <= 0 ? 'critical' : 'low') : 'ok' }))
     .sort((a, b) => (a.status === 'ok') - (b.status === 'ok') || a.name.localeCompare(b.name, 'ru'));
   const tools = ensureTools().map(t => ({ id: String(t.id), name: text(t.name) || 'Инструмент', number: text(t.invNumber), condition: text(toolConditionInfo(t.condition).label), problem: t.condition !== 'good', tone: t.condition === 'good' ? 'ok' : t.condition === 'worn' ? 'warn' : 'danger', holder: name(t.holderId) }));
-  const movements = (db.inventoryMovements || []).slice(0, 30).map(m => ({ id: String(m.id), at: text(m.at), receipt: m.direction === 'receipt', item: text(m.itemName) || 'Материал', qty: r2(m.qty), unit: text(m.unit), project: project(m.orderId), who: name(m.createdBy) || name(m.responsibleId) }));
+  // Newest first. Enough for «Прошлый месяц» in the period filter (Owner, 2026-12-17), not the whole history.
+  const movements = (db.inventoryMovements || []).slice(0, 400).map(m => ({ id: String(m.id), at: text(m.at), receipt: m.direction === 'receipt', item: text(m.itemName) || 'Материал', qty: r2(m.qty), unit: text(m.unit), project: project(m.orderId), who: name(m.createdBy) || name(m.responsibleId) }));
   return {
     user: crmShellUser(user),
     kpi: { stockValue: Math.round(stockValue), needs: needs.length, out: needs.filter(x => x.qty <= 0).length, active: active.length },

@@ -10,7 +10,7 @@ import {
   type CategoryRule,
 } from "./categories";
 import { decryptBankSecret, encryptBankSecret } from "./crypto";
-import { monthRange, runningBalances } from "./chronology";
+import { dayRange, monthRange, runningBalances } from "./chronology";
 import { BANK_OAUTH_NOT_REGISTERED } from "./oauth";
 import {
   createPlaidClient,
@@ -273,6 +273,9 @@ export type BankOverviewOptions = {
   direction?: "in" | "out" | null;
   /** `YYYY-MM`: one month, with «Пришло / Ушло» for it. */
   month?: string | null;
+  /** `YYYY-MM-DD` days of the period filter: from (included) to (not included). Wins over `month`. */
+  from?: string | null;
+  to?: string | null;
 };
 
 export async function bankOverview(options: BankOverviewOptions = {}) {
@@ -288,7 +291,8 @@ export async function bankOverview(options: BankOverviewOptions = {}) {
   const account = options.accountId
     ? connections.flatMap((connection) => connection.accounts).find((item) => item.account_id === options.accountId) ?? null
     : null;
-  const range = monthRange(options.month);
+  const days = dayRange(options.from, options.to);
+  const range = days ?? monthRange(options.month);
   const filterWhere = {
     account_id: options.accountId ? { in: account ? [account.account_id] : [] } : { in: accountIds },
     removed_at: null,
@@ -359,7 +363,9 @@ export async function bankOverview(options: BankOverviewOptions = {}) {
     // «Пришло / Ушло» for the chosen account, direction and month (all pages, not only this one).
     period: {
       accountId: account?.account_id ?? null,
-      month: range ? String(options.month) : null,
+      month: range && !days ? String(options.month) : null,
+      from: days ? String(options.from) : null,
+      to: days ? String(options.to) : null,
       direction: options.direction ?? null,
       incoming: Math.round(Math.abs(Number(incomingSum._sum.amount ?? 0)) * 100) / 100,
       incomingCount: incomingSum._count,
