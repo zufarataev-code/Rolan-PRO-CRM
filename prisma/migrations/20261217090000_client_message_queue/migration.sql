@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS "client_message_queue" (
   "actor_user_id" UUID,
   "meta" JSONB,
   "send_after" TIMESTAMPTZ(6) NOT NULL,
+  "weekend_agreed" BOOLEAN NOT NULL DEFAULT false,
   "status" VARCHAR(20) NOT NULL DEFAULT 'queued',
   "attempts" INTEGER NOT NULL DEFAULT 0,
   "last_error" VARCHAR(300),

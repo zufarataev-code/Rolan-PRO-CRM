@@ -1467,6 +1467,7 @@ export async function sendProposal(
           title: true,
           lead_id: true,
           assigned_manager_id: true,
+          legacy_order_id: true,
         },
       },
       client: {
@@ -1518,10 +1519,12 @@ export async function sendProposal(
   const channels: ProposalSendChannel[] = [];
   let delivered: { id?: string | null } = {};
   const meta = { proposalId: proposal.proposal_id };
+  // The CRM project, so a КП for a project with weekend work agreed may also go on Saturday or Sunday.
+  const legacyOrderId = proposal.deal?.legacy_order_id ?? null;
   if (emailOk) {
     try {
       const held = delivery.holdForClientHours
-        ? await delivery.holdForClientHours({ channel: "email", to: recipient, subject: message.subject, body: message.body, kind: "proposal", actorUserId: session.user.user_id, meta })
+        ? await delivery.holdForClientHours({ channel: "email", to: recipient, subject: message.subject, body: message.body, kind: "proposal", legacyOrderId, actorUserId: session.user.user_id, meta })
         : null;
       if (held) {
         channels.push({ channel: "email", to: recipient, ok: true, id: null, scheduledAt: held.send_at });
@@ -1545,7 +1548,7 @@ export async function sendProposal(
         const held = await delivery.holdForClientHours({
           channel: first,
           fallbackChannel: first === "whatsapp" && attempts.includes("sms") ? "sms" : null,
-          to: phone, body: sms, kind: "proposal", actorUserId: session.user.user_id, meta,
+          to: phone, body: sms, kind: "proposal", legacyOrderId, actorUserId: session.user.user_id, meta,
         });
         if (held) {
           channels.push({ channel: first, to: phone, ok: true, id: null, scheduledAt: held.send_at });

@@ -13,6 +13,7 @@ import {
   emailKey,
   isStaffRecipient,
   normalizeClientHoursSettings,
+  orderWeekendAgreed,
   phoneKey,
   staffContactsFromWorkspace,
   LIVE_CONVERSATION_MINUTES,
@@ -90,6 +91,7 @@ export async function queueClientMessage(draft: ClientMessageDraft, sendAt: Date
           actor_user_id: draft.actorUserId ?? null,
           meta: (draft.meta ?? undefined) as Prisma.InputJsonValue | undefined,
           send_after: sendAt,
+          weekend_agreed: draft.weekendAgreed === true,
         },
         select: { client_message_queue_id: true },
       });
@@ -132,9 +134,10 @@ export async function holdForClientHours(
   const to = draft.channel === "email" ? { email: draft.to } : { phone: draft.to };
   if (options.onlyKnownClients && !draft.legacyOrderId && !draft.legacyClientId && !isStaffRecipient(to, clientContactsFromWorkspace(payload))) return null;
   const staff = await isStaff(to, payload);
-  const decision = decideClientSend({ now, settings, staff, lastInboundAt: staff ? null : await lastInboundAt(to, now) });
+  const weekendAgreed = orderWeekendAgreed(payload, draft.legacyOrderId, now);
+  const decision = decideClientSend({ now, settings, staff, weekendAgreed, lastInboundAt: staff ? null : await lastInboundAt(to, now) });
   if (decision.send === "now") return null;
-  return queueClientMessage(draft, decision.sendAt, now);
+  return queueClientMessage({ ...draft, weekendAgreed }, decision.sendAt, now);
 }
 
 /** For marketing broadcasts: when a broadcast started now may go out (null = now). */
@@ -162,6 +165,7 @@ function asQueueRow(row: QueueDbRow): QueueRow {
     meta,
     attempts: row.attempts,
     sendAfter: row.send_after,
+    weekendAgreed: row.weekend_agreed,
   };
 }
 
@@ -173,9 +177,9 @@ const store: QueueStore = {
     });
     return stale.count;
   },
-  async due(now, limit) {
+  async due(now, limit, filter) {
     const rows = await prisma.clientMessageQueue.findMany({
-      where: { status: "queued", send_after: { lte: now } },
+      where: { status: "queued", send_after: { lte: now }, ...(filter?.onlyWeekendAgreed ? { weekend_agreed: true } : {}) },
       orderBy: [{ created_at: "asc" }],
       take: limit,
     });

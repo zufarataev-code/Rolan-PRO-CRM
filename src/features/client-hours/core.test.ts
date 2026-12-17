@@ -11,13 +11,15 @@ import {
   isStaffRecipient,
   nextClientSendAt,
   normalizeClientHoursSettings,
+  orderWeekendAgreed,
   staffContactsFromWorkspace,
 } from "./core";
 
 // Los Angeles is UTC-8 in December (PST) and UTC-7 in July (PDT).
 const la = (iso: string, offset = "-08:00") => new Date(`${iso}${offset}`);
 
-test("defaults: 8:00–18:00 Los Angeles, every day", () => {
+test("defaults: 8:00–18:00 Los Angeles, weekdays", () => {
+  assert.equal(DEFAULT_CLIENT_HOURS.weekends, false);
   assert.deepEqual(normalizeClientHoursSettings(undefined), DEFAULT_CLIENT_HOURS);
   assert.deepEqual(normalizeClientHoursSettings({ startHour: 9, endHour: 7 }), DEFAULT_CLIENT_HOURS);
   assert.deepEqual(normalizeClientHoursSettings({ startHour: "9", endHour: "17", weekends: false }), { enabled: true, startHour: 9, endHour: 17, weekends: false });
@@ -44,20 +46,61 @@ test("a night order waits for 8:00 the next morning", () => {
   assert.equal(nextClientSendAt(inside), inside);
 });
 
-test("weekends: same hours by default; when turned off, Friday evening waits for Monday", () => {
+test("weekends: by default Friday evening waits for Monday; «all clients on weekends» sends Saturday 8:00", () => {
   const fridayNight = la("2026-12-18T20:00:00");
-  assert.equal(nextClientSendAt(fridayNight).toISOString(), la("2026-12-19T08:00:00").toISOString());
-  const weekdaysOnly = { ...DEFAULT_CLIENT_HOURS, weekends: false };
-  assert.equal(nextClientSendAt(fridayNight, weekdaysOnly).toISOString(), la("2026-12-21T08:00:00").toISOString());
-  assert.equal(isClientSendWindow(la("2026-12-19T10:00:00"), weekdaysOnly), false);
+  assert.equal(nextClientSendAt(fridayNight).toISOString(), la("2026-12-21T08:00:00").toISOString());
+  assert.equal(isClientSendWindow(la("2026-12-19T10:00:00")), false);
+  const everyDay = { ...DEFAULT_CLIENT_HOURS, weekends: true };
+  assert.equal(nextClientSendAt(fridayNight, everyDay).toISOString(), la("2026-12-19T08:00:00").toISOString());
+});
+
+test("weekend agreed with the client: that project's messages go on Saturday and Sunday 8:00–18:00", () => {
+  const fridayNight = la("2026-12-18T20:00:00");
+  const agreed = decideClientSend({ now: fridayNight, settings: DEFAULT_CLIENT_HOURS, staff: false, weekendAgreed: true });
+  assert.deepEqual(agreed, { send: "later", sendAt: la("2026-12-19T08:00:00") });
+  const notAgreed = decideClientSend({ now: fridayNight, settings: DEFAULT_CLIENT_HOURS, staff: false, weekendAgreed: false });
+  assert.deepEqual(notAgreed, { send: "later", sendAt: la("2026-12-21T08:00:00") });
+  const saturdayNoon = la("2026-12-19T12:00:00");
+  assert.equal(decideClientSend({ now: saturdayNoon, settings: DEFAULT_CLIENT_HOURS, staff: false, weekendAgreed: true }).send, "now");
+  // Saturday night still waits for Sunday 8:00 even when agreed.
+  assert.deepEqual(decideClientSend({ now: la("2026-12-19T21:00:00"), settings: DEFAULT_CLIENT_HOURS, staff: false, weekendAgreed: true }), { send: "later", sendAt: la("2026-12-20T08:00:00") });
+});
+
+test("which projects have their weekend agreed", () => {
+  const now = la("2026-12-18T20:00:00");
+  const payload = {
+    orders: [
+      { id: "ticked", weekendAgreed: true },
+      { id: "unticked", weekendAgreed: false, installationAt: "2026-12-19T17:00:00Z" },
+      { id: "saturday-install", installationAt: "2026-12-19T17:00:00Z" },
+      { id: "sunday-measure", measurementAt: "2026-12-20T18:00:00Z" },
+      { id: "plan-on-sunday", serviceSchedules: [{ installationAt: "2026-12-20T17:00:00Z" }] },
+      { id: "weekday-install", installationAt: "2026-12-21T17:00:00Z" },
+      { id: "old-saturday", installationAt: "2026-11-07T17:00:00Z" },
+      { id: "plain" },
+    ],
+  };
+  const agreed = (id: string) => orderWeekendAgreed(payload, id, now);
+  assert.equal(agreed("ticked"), true);
+  assert.equal(agreed("unticked"), false);
+  assert.equal(agreed("saturday-install"), true);
+  assert.equal(agreed("sunday-measure"), true);
+  assert.equal(agreed("plan-on-sunday"), true);
+  assert.equal(agreed("weekday-install"), false);
+  assert.equal(agreed("old-saturday"), false);
+  assert.equal(agreed("plain"), false);
+  assert.equal(orderWeekendAgreed(payload, null, now), false);
+  assert.equal(orderWeekendAgreed(payload, "missing", now), false);
 });
 
 test("daylight saving change night: 8:00 is 8:00 local", () => {
+  // Both change nights fall on a Sunday, so weekends are on here.
+  const everyDay = { ...DEFAULT_CLIENT_HOURS, weekends: true };
   // 2027-03-14: clocks go forward at 2:00 in Los Angeles.
-  const sendAt = nextClientSendAt(la("2027-03-13T22:00:00"));
+  const sendAt = nextClientSendAt(la("2027-03-13T22:00:00"), everyDay);
   assert.equal(sendAt.toISOString(), la("2027-03-14T08:00:00", "-07:00").toISOString());
   // 2026-11-01: clocks go back.
-  const back = nextClientSendAt(la("2026-10-31T22:00:00", "-07:00"));
+  const back = nextClientSendAt(la("2026-10-31T22:00:00", "-07:00"), everyDay);
   assert.equal(back.toISOString(), la("2026-11-01T08:00:00").toISOString());
 });
 
@@ -67,7 +110,7 @@ test("label for the manager", () => {
   const early = la("2026-12-18T05:00:00");
   assert.equal(clientSendAtLabel(nextClientSendAt(early), early), "сегодня в 8:00");
   const friday = la("2026-12-18T20:00:00");
-  assert.equal(clientSendAtLabel(nextClientSendAt(friday, { ...DEFAULT_CLIENT_HOURS, weekends: false }), friday), "в понедельник в 8:00");
+  assert.equal(clientSendAtLabel(nextClientSendAt(friday), friday), "в понедельник в 8:00");
 });
 
 test("staff are recognised by phone or email and are never held", () => {

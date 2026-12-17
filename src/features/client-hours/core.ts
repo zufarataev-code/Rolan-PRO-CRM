@@ -18,7 +18,9 @@ export type ClientHoursSettings = {
   weekends: boolean;
 };
 
-export const DEFAULT_CLIENT_HOURS: ClientHoursSettings = { enabled: true, startHour: 8, endHour: 18, weekends: true };
+// Owner, 2026-12-17: weekends only for projects where weekend work was agreed with the client.
+// `weekends: true` means every client gets messages on Saturday and Sunday too.
+export const DEFAULT_CLIENT_HOURS: ClientHoursSettings = { enabled: true, startHour: 8, endHour: 18, weekends: false };
 
 /** A client who wrote to us within this many minutes is in a live conversation: replies go at once. */
 export const LIVE_CONVERSATION_MINUTES = 60;
@@ -40,7 +42,7 @@ export function normalizeClientHoursSettings(raw: unknown): ClientHoursSettings 
     enabled: row.enabled !== false,
     startHour: valid ? startHour : DEFAULT_CLIENT_HOURS.startHour,
     endHour: valid ? endHour : DEFAULT_CLIENT_HOURS.endHour,
-    weekends: row.weekends !== false,
+    weekends: row.weekends === true,
   };
 }
 
@@ -185,6 +187,47 @@ export function isStaffRecipient(to: { phone?: unknown; email?: unknown }, staff
   return Boolean(email && staff.emails.has(email));
 }
 
+/** Same hours on Saturday and Sunday for this message: all clients, or a project whose weekend work was agreed. */
+export function withWeekendAgreed(settings: ClientHoursSettings, weekendAgreed: boolean | null | undefined): ClientHoursSettings {
+  return weekendAgreed && !settings.weekends ? { ...settings, weekends: true } : settings;
+}
+
+const DAY_MS = 24 * 3600 * 1000;
+
+function isLaWeekend(value: unknown) {
+  if (typeof value !== "string" && !(value instanceof Date)) return false;
+  const date = new Date(value as string);
+  if (Number.isNaN(date.getTime())) return false;
+  const weekday = laWallClock(date).weekday;
+  return weekday === 0 || weekday === 6;
+}
+
+/**
+ * Owner, 2026-12-17: «если выходные согласовали, то да, если нет, то нет».
+ * A project's weekend messages are allowed when the manager ticked «Выходные согласованы»
+ * (`weekendAgreed: true`), or, when nobody ticked it either way, when a measure or install of this
+ * project is booked on a Saturday or Sunday within the coming week (the client agreed to that visit).
+ * `weekendAgreed: false` set by hand always wins.
+ */
+export function orderWeekendAgreed(payload: unknown, orderId: string | null | undefined, now = new Date()) {
+  if (!orderId || !payload || typeof payload !== "object") return false;
+  const orders = (payload as { orders?: unknown }).orders;
+  if (!Array.isArray(orders)) return false;
+  const order = orders.find((row) => row && typeof row === "object" && (row as { id?: unknown }).id === orderId) as Record<string, unknown> | undefined;
+  if (!order) return false;
+  if (order.weekendAgreed === true) return true;
+  if (order.weekendAgreed === false) return false;
+  const from = now.getTime() - 2 * DAY_MS;
+  const to = now.getTime() + 7 * DAY_MS;
+  const plans = Array.isArray(order.serviceSchedules) ? (order.serviceSchedules as Array<Record<string, unknown>>) : [];
+  const dates = [order.measurementAt, order.installationAt, ...plans.map((plan) => plan?.installationAt)];
+  return dates.some((value) => {
+    if (!isLaWeekend(value)) return false;
+    const at = new Date(value as string).getTime();
+    return at >= from && at <= to;
+  });
+}
+
 export type ClientSendDecision =
   | { send: "now"; reason: "in_hours" | "hours_off" | "staff" | "live_conversation" }
   | { send: "later"; sendAt: Date };
@@ -195,10 +238,13 @@ export function decideClientSend(input: {
   settings: ClientHoursSettings;
   staff: boolean;
   lastInboundAt?: Date | null;
+  /** The project's weekend work was agreed with the client (see orderWeekendAgreed). */
+  weekendAgreed?: boolean;
 }): ClientSendDecision {
   if (input.staff) return { send: "now", reason: "staff" };
   if (!input.settings.enabled) return { send: "now", reason: "hours_off" };
-  if (isClientSendWindow(input.now, input.settings)) return { send: "now", reason: "in_hours" };
+  const settings = withWeekendAgreed(input.settings, input.weekendAgreed);
+  if (isClientSendWindow(input.now, settings)) return { send: "now", reason: "in_hours" };
   if (isLiveConversation(input.lastInboundAt, input.now)) return { send: "now", reason: "live_conversation" };
-  return { send: "later", sendAt: nextClientSendAt(input.now, input.settings) };
+  return { send: "later", sendAt: nextClientSendAt(input.now, settings) };
 }

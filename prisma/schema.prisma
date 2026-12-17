@@ -1882,6 +1882,7 @@ model ClientMessageQueue {
   actor_user_id           String?   @db.Uuid
   meta                    Json?
   send_after              DateTime  @db.Timestamptz(6)
+  weekend_agreed          Boolean   @default(false)
   status                  String    @default("queued") @db.VarChar(20)
   attempts                Int       @default(0)
   last_error              String?   @db.VarChar(300)

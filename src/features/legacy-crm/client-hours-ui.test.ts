@@ -41,11 +41,11 @@ test("Настройки → Автосвязь: client hours 8:00–18:00 by de
   vm.createContext(ctx);
   vm.runInContext(fn("clientHoursSettings") + fn("setClientHoursValue"), ctx);
   const settings = (ctx.clientHoursSettings as () => Record<string, unknown>)();
-  assert.deepEqual({ ...settings }, { enabled: true, startHour: 8, endHour: 18, weekends: true });
+  assert.deepEqual({ ...settings }, { enabled: true, startHour: 8, endHour: 18, weekends: false });
   (ctx.setClientHoursValue as (k: string, v: unknown) => void)("endHour", "7");
   assert.equal((ctx.db as any).settings.clientHours.endHour, 18, "the end cannot be before the start");
-  (ctx.setClientHoursValue as (k: string, v: unknown) => void)("weekends", false);
-  assert.equal((ctx.db as any).settings.clientHours.weekends, false);
+  (ctx.setClientHoursValue as (k: string, v: unknown) => void)("weekends", true);
+  assert.equal((ctx.db as any).settings.clientHours.weekends, true);
   assert.match(html, /\$\{clientHoursSettingsBlock\(\)\}/);
   assert.match(fn("clientHoursSettingsBlock"), /Часы для клиентов/);
   assert.match(fn("loadClientHoursQueue"), /\/api\/v1\/integrations\/client-hours\/queue/);
@@ -59,4 +59,26 @@ test("КП written at night says it will go in working hours", () => {
     data: { proposal: { delivery: { delivered: [{ channel: "email", to: "c@example.com", scheduled_at: "2026-12-18T16:00:00Z" }], summary: "email (c@example.com) — уйдёт завтра в 8:00" } } },
   }, 2);
   assert.equal(text, "КП v2 уйдёт клиенту в рабочее время: email (c@example.com) — уйдёт завтра в 8:00.");
+});
+
+test("project card: «Выходные согласованы» lets this project's messages go on the weekend", () => {
+  const order: Record<string, any> = { id: "o1" };
+  let saved = 0;
+  const ctx: Record<string, unknown> = {
+    getOrder: () => order, currentUser: () => ({ id: "u1" }), orderUserCanManage: () => true, orderUserCanAccess: () => true,
+    save: () => { saved += 1; }, render() {}, academyEsc: (v: string) => v,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fn("projectWeekendAgreed") + fn("renderProjectWeekendControl") + fn("setProjectWeekendAgreed"), ctx);
+  const render = ctx.renderProjectWeekendControl as (o: unknown, m?: boolean) => string;
+  assert.match(render(order, true), /Выходные согласованы/);
+  assert.doesNotMatch(render(order, true), /px" checked/);
+  (ctx.setProjectWeekendAgreed as (id: string, v: boolean) => boolean)("o1", true);
+  assert.equal(order.weekendAgreed, true);
+  assert.match(render(order, true), /px" checked/);
+  (ctx.setProjectWeekendAgreed as (id: string, v: boolean) => boolean)("o1", false);
+  assert.equal("weekendAgreed" in order, false, "unticked goes back to «by the calendar», never a hard no");
+  assert.equal(saved, 2);
+  assert.match(html, /renderProjectWeekendControl\(o, true\)/);
+  assert.match(html, /renderProjectWeekendControl\(o, canManage\)/);
 });

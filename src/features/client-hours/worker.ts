@@ -2,7 +2,7 @@
 // queue.ts wires it to PostgreSQL, Twilio and Gmail; tests pass stand-ins.
 import { createHash } from "node:crypto";
 
-import { isClientSendWindow, type ClientHoursSettings } from "./core";
+import { isClientSendWindow, withWeekendAgreed, type ClientHoursSettings } from "./core";
 
 export type ClientChannel = "sms" | "whatsapp" | "email";
 
@@ -19,6 +19,8 @@ export type ClientMessageDraft = {
   legacyClientId?: string | null;
   actorUserId?: string | null;
   meta?: Record<string, unknown> | null;
+  /** The project's weekend work was agreed: this message may also go on Saturday and Sunday. */
+  weekendAgreed?: boolean;
 };
 
 export type QueueRow = ClientMessageDraft & { id: string; attempts: number; sendAfter: Date };
@@ -40,8 +42,8 @@ export function clientMessageDedupeKey(draft: Pick<ClientMessageDraft, "channel"
 export type QueueStore = {
   /** «sending» rows older than the cutoff become «failed» (never resent). Returns how many. */
   failStale(cutoff: Date, now: Date): Promise<number>;
-  /** Queued rows due by now, oldest first. */
-  due(now: Date, limit: number): Promise<QueueRow[]>;
+  /** Queued rows due by now, oldest first; onlyWeekendAgreed = on a weekend, only rows allowed on weekends. */
+  due(now: Date, limit: number, filter?: { onlyWeekendAgreed?: boolean }): Promise<QueueRow[]>;
   /** queued → sending; false if another server process took it first. */
   claim(id: string, now: Date): Promise<boolean>;
   markSent(id: string, result: { providerId: string | null; channel: ClientChannel; now: Date }): Promise<void>;
@@ -70,9 +72,12 @@ export async function runClientQueueCycle(input: {
   const { now, settings, store, senders } = input;
   const stale = await store.failStale(new Date(now.getTime() - QUEUE_STALE_SENDING_MINUTES * 60_000), now);
   const result: QueueCycleResult = { sent: 0, retried: 0, failed: 0, stale };
-  if (settings.enabled && !isClientSendWindow(now, settings)) return { ...result, skipped: "outside_hours" };
-  const rows = await store.due(now, QUEUE_BATCH);
+  if (settings.enabled && !isClientSendWindow(now, withWeekendAgreed(settings, true))) return { ...result, skipped: "outside_hours" };
+  // Saturday or Sunday with weekends off: only projects whose weekend work was agreed.
+  const onlyWeekendAgreed = settings.enabled && !isClientSendWindow(now, settings);
+  const rows = await store.due(now, QUEUE_BATCH, { onlyWeekendAgreed });
   for (const row of rows) {
+    if (onlyWeekendAgreed && !row.weekendAgreed) continue;
     if (!(await store.claim(row.id, now))) continue;
     const attempts = row.attempts + 1;
     try {

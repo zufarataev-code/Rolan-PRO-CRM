@@ -15,8 +15,10 @@ function memoryStore(rows: Array<QueueRow & { status?: string; claimedAt?: Date 
       for (const row of rows) if (row.status === "sending" && row.claimedAt && row.claimedAt < cutoff) { row.status = "failed"; count += 1; }
       return count;
     },
-    async due(now, limit) {
-      return rows.filter((row) => (row.status ?? "queued") === "queued" && row.sendAfter <= now).slice(0, limit);
+    async due(now, limit, filter) {
+      return rows
+        .filter((row) => (row.status ?? "queued") === "queued" && row.sendAfter <= now && (!filter?.onlyWeekendAgreed || row.weekendAgreed))
+        .slice(0, limit);
     },
     async claim(id, now) {
       const row = rows.find((item) => item.id === id)!;
@@ -94,4 +96,24 @@ test("with client hours turned off the queue goes at any hour", async () => {
     senders: { sms: async () => "SM", whatsapp: async () => null, email: async () => null },
   });
   assert.equal(done.sent, 1);
+});
+
+test("Saturday: only projects with the weekend agreed go out; the rest wait for Monday 8:00", async () => {
+  const saturday = la("2026-12-19T09:00:00");
+  const world = memoryStore([
+    row("plain", { sendAfter: la("2026-12-19T08:00:00") }),
+    row("agreed", { sendAfter: la("2026-12-19T08:00:00"), weekendAgreed: true }),
+  ]);
+  const sent: string[] = [];
+  const senders = { sms: async (item: QueueRow) => { sent.push(item.id); return "SM"; }, whatsapp: async () => "WA", email: async () => "gm" };
+  const result = await runClientQueueCycle({ now: saturday, settings: DEFAULT_CLIENT_HOURS, store: world.store, senders });
+  assert.equal(result.sent, 1);
+  assert.deepEqual(sent, ["agreed"]);
+  // Saturday night: nothing, even for the agreed project.
+  world.rows.push(row("late", { sendAfter: la("2026-12-19T19:00:00"), weekendAgreed: true }));
+  const night = await runClientQueueCycle({ now: la("2026-12-19T19:30:00"), settings: DEFAULT_CLIENT_HOURS, store: world.store, senders });
+  assert.equal(night.skipped, "outside_hours");
+  // Monday 8:00: the rest, in order.
+  await runClientQueueCycle({ now: la("2026-12-21T08:00:30"), settings: DEFAULT_CLIENT_HOURS, store: world.store, senders });
+  assert.deepEqual(sent, ["agreed", "plain", "late"]);
 });

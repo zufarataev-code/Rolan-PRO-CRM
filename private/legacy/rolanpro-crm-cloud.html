@@ -16114,7 +16114,8 @@ function clientHoursSettings() {
   if (s.enabled == null) s.enabled = true;
   if (!Number.isInteger(s.startHour)) s.startHour = 8;
   if (!Number.isInteger(s.endHour)) s.endHour = 18;
-  if (s.weekends == null) s.weekends = true;
+  // Owner, 2026-12-17: on Saturday and Sunday only projects whose weekend work was agreed.
+  if (s.weekends == null) s.weekends = false;
   return s;
 }
 function clientHoursHourLabel(hour) {
@@ -16172,12 +16173,12 @@ function clientHoursSettingsBlock() {
   return `
       <div class="mt-4 p-3 rounded-lg border bg-amber-50/60">
         <div class="font-medium text-sm mb-1">🕗 Часы для клиентов</div>
-        <p class="text-xs text-gray-600 mb-2">SMS, WhatsApp, письма и КП клиентам уходят только в эти часы (время Лос-Анджелеса). Написанное ночью ждёт и уходит в начале рабочего времени. Сотрудникам уведомления приходят сразу. Ответ клиенту, который написал нам в последний час, уходит сразу.</p>
+        <p class="text-xs text-gray-600 mb-2">SMS, WhatsApp, письма и КП клиентам уходят только в эти часы (время Лос-Анджелеса). Написанное ночью ждёт и уходит в начале рабочего времени. Сотрудникам уведомления приходят сразу. Ответ клиенту, который написал нам в последний час, уходит сразу. В субботу и воскресенье пишем только по проектам, где выходные согласованы с клиентом (отметка в проекте или замер/монтаж на выходных).</p>
         <div class="flex flex-wrap items-center gap-3 text-sm">
           <label class="flex items-center gap-2"><input type="checkbox" ${h.enabled ? 'checked' : ''} onchange="setClientHoursValue('enabled', this.checked)" style="width:16px;height:16px"> Включено</label>
           <label class="flex items-center gap-1">с <select onchange="setClientHoursValue('startHour', this.value)">${hours(0, 23, h.startHour)}</select></label>
           <label class="flex items-center gap-1">до <select onchange="setClientHoursValue('endHour', this.value)">${hours(1, 24, h.endHour)}</select></label>
-          <label class="flex items-center gap-2"><input type="checkbox" ${h.weekends ? 'checked' : ''} onchange="setClientHoursValue('weekends', this.checked)" style="width:16px;height:16px"> В субботу и воскресенье тоже</label>
+          <label class="flex items-center gap-2"><input type="checkbox" ${h.weekends ? 'checked' : ''} onchange="setClientHoursValue('weekends', this.checked)" style="width:16px;height:16px"> В выходные писать всем клиентам</label>
         </div>
         <div class="font-medium text-xs mt-3 mb-1">Ждут отправки <button class="btn-ghost text-xs" onclick="loadClientHoursQueue()">Обновить</button></div>
         <div id="client-hours-queue">${clientHoursQueueHtml()}</div>
@@ -16633,6 +16634,48 @@ function renderProjectClientNotificationControl(o, canManage = orderUserCanManag
         </span>
       </label>
     </div>`;
+}
+// Owner, 2026-12-17: «если выходные согласовали, то да, если нет, то нет».
+// Ticked: this project's client messages also go on Saturday and Sunday 8:00–18:00.
+// Not ticked: they still go on a weekend when a measure or install of this project is booked that weekend.
+function projectWeekendAgreed(o) {
+  return o?.weekendAgreed === true;
+}
+function renderProjectWeekendControl(o, canManage = orderUserCanManage(currentUser())) {
+  if (!o) return '';
+  const agreed = projectWeekendAgreed(o);
+  return `
+    <div class="mt-2 rounded-xl border p-3 ${agreed ? 'border-emerald-100 bg-emerald-50' : 'border-gray-200 bg-white'}" data-project-weekend-control>
+      <label class="flex items-start gap-3 ${canManage ? 'cursor-pointer' : ''}">
+        <input type="checkbox" style="width:20px;height:20px;flex:0 0 auto;margin-top:1px" ${agreed ? 'checked' : ''} ${canManage ? `onchange="setProjectWeekendAgreed('${academyEsc(o.id)}',this.checked)"` : 'disabled'} aria-label="Выходные согласованы">
+        <span class="min-w-0">
+          <strong class="block text-sm ${agreed ? 'text-emerald-900' : 'text-gray-800'}">Выходные согласованы</strong>
+          <span class="block text-xs mt-1 text-gray-600">${agreed ? 'Сообщения клиенту по этому проекту уходят и в субботу, и в воскресенье с 8:00 до 18:00.' : 'В выходные клиенту не пишем, всё ждёт понедельника 8:00. Если замер или монтаж стоит на субботу или воскресенье, в эти выходные напишем.'}</span>
+        </span>
+      </label>
+    </div>`;
+}
+function setProjectWeekendAgreed(orderId, agreed) {
+  const o = getOrder(orderId);
+  const user = currentUser();
+  if (!o || !user || !orderUserCanManage(user) || !orderUserCanAccess(o, user)) return false;
+  const next = agreed === true;
+  if (projectWeekendAgreed(o) === next) return true;
+  const at = new Date().toISOString();
+  if (next) o.weekendAgreed = true;
+  else delete o.weekendAgreed;
+  o.weekendAgreedUpdatedAt = at;
+  o.weekendAgreedUpdatedBy = user.id;
+  o.timeline = o.timeline || [];
+  o.timeline.push({
+    at,
+    key: next ? 'weekend_agreed' : 'weekend_not_agreed',
+    by: user.id,
+    note: next ? 'Выходные согласованы с клиентом: сообщения уходят и в субботу, и в воскресенье с 8:00 до 18:00' : 'Отметка «Выходные согласованы» снята',
+  });
+  save();
+  render();
+  return true;
 }
 function setProjectClientNotificationsMuted(orderId, muted) {
   const o = getOrder(orderId);
@@ -21083,6 +21126,7 @@ function renderOrderCommandCenter(o, c) {
     ${renderOrderActionCard({ icon: '📱', title: 'SMS клиенту', sub: c.phone ? c.phone : 'У клиента нет телефона', onclick: `openSmsComposer('${o.id}')`, disabled: !c.phone })}
     ${renderOrderActionCard({ icon: '💬', title: 'WhatsApp', sub: 'Быстрая переписка по заказу', href: whatsappLink(c.phone, `Здравствуйте, ${c.name}! Заказ ${o.number}: ${portalUrl || ''}`), disabled: !c.phone })}
     ${renderProjectClientNotificationControl(o, true)}
+    ${renderProjectWeekendControl(o, true)}
   `;
   const docsBody = `
     ${renderOrderActionCard({ icon: '➕', title: 'Замеры по объекту', sub: 'Комнаты, окна, размеры, пленка из каталога и проверка склада', onclick: `openManagerMeasureModal('${o.id}')`, variant: 'primary' })}
@@ -33634,6 +33678,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       </div>
       ${renderClientChannelDock(o, c, canManage)}
       ${renderProjectClientNotificationControl(o, canManage)}
+      ${renderProjectWeekendControl(o, canManage)}
     </div>`;
 
   const siteBody = `
