@@ -18,10 +18,18 @@
  * солнцезащитную плёнку не подтверждён, поэтому он не назван.
  */
 
+import {
+  FILM_CLOSE_TEXT,
+  FILM_SERVICES_TEXT,
+  L,
+  filmStoryPhotos,
+  storyText,
+  type FilmBenefit,
+  type FilmPain,
+  type FilmStory,
+  type Localized,
+} from "./film-story";
 import type { ProposalLanguage } from "./service-showcase";
-
-type Localized = { en: string; ru: string };
-const L = (en: string, ru: string): Localized => ({ en, ru });
 
 export const SOLAR_PHOTO_DIR = "/proposal/solar";
 
@@ -42,16 +50,7 @@ export const SOLAR_DEMO_TEXT = {
   promise: L("The sun stays outside. The view stays yours.", "Солнце остаётся снаружи. Вид остаётся вашим."),
 };
 
-export type SolarPain = {
-  key: string;
-  title: Localized;
-  problem: Localized;
-  solution: Localized;
-  /** Как сейчас: стекло без плёнки. */
-  problemPhoto: string;
-  /** Тот же кадр с солнцезащитной плёнкой. */
-  solutionPhoto: string;
-};
+export type SolarPain = FilmPain;
 
 export const SOLAR_PAINS: SolarPain[] = [
   {
@@ -129,14 +128,7 @@ export const SOLAR_PAIN_TEXT = {
   ),
 };
 
-export type SolarBenefit = {
-  key: string;
-  title: Localized;
-  text: Localized;
-  /** Фото; у карточки без фото — крупное слово. */
-  photo?: string;
-  big?: Localized;
-};
+export type SolarBenefit = FilmBenefit;
 
 export const SOLAR_HIDDEN_BENEFITS: SolarBenefit[] = [
   {
@@ -200,53 +192,27 @@ export const SOLAR_BENEFIT_TEXT = {
   title: L("Film does more than shade", "Плёнка делает больше, чем просто тень"),
 };
 
-export const SOLAR_SERVICES_TEXT = {
-  kicker: L("Your project", "Ваш проект"),
-  title: L("What's included and what it costs", "Что входит и сколько стоит"),
-  filmChoice: L("Choose the film", "Выберите плёнку"),
-  included: L("Included", "Входит в проект"),
-  options: L("Add if you like", "Добавьте, если нужно"),
-  techTitle: L("Technical part", "Техническая часть"),
-  techText: L(
-    "Your glass by room, glass type and the specs of each film.",
-    "Ваши стёкла по комнатам, тип стекла и характеристики каждой плёнки.",
-  ),
-  techButton: L("View technical part", "Ознакомиться с технической частью"),
-  noSpecs: L(
-    "Specs of this film are not in the catalog yet. Your manager will send them.",
-    "Характеристик этой плёнки пока нет в каталоге. Менеджер пришлёт их отдельно.",
-  ),
-};
+export const SOLAR_SERVICES_TEXT = FILM_SERVICES_TEXT;
 
-export const SOLAR_CLOSE_TEXT = {
-  kicker: L("Your total", "Итого"),
-  title: L("Your investment", "Ваша инвестиция"),
-  note: L("everything selected above", "всё, что выбрано выше"),
-  steps: [
-    { title: L("1. Approve", "1. Одобрить"), text: L("your choice", "ваш выбор") },
-    { title: L("2. Sign", "2. Подписать"), text: L("the agreement", "договор") },
-    { title: L("3. Pay", "3. Оплатить"), text: L("the deposit", "аванс") },
-  ],
-  approve: L("Approve proposal", "Одобрить предложение"),
-  pay: L("Go to payment", "Перейти к оплате"),
-  pdf: L("Download presentation (PDF)", "Скачать презентацию (PDF)"),
-  // Срок гарантии на солнцезащитную плёнку владелец ещё не подтвердил.
-  warranty: L(
-    "Warranty depends on the film you choose; its term is written in your agreement.",
-    "Гарантия зависит от выбранной плёнки; её срок указан в договоре.",
-  ),
-};
+export const SOLAR_CLOSE_TEXT = FILM_CLOSE_TEXT;
 
 export function solarText(text: Localized, language: ProposalLanguage) {
-  return language === "ru" ? text.ru : text.en;
+  return storyText(text, language);
 }
+
+export const SOLAR_STORY: FilmStory = {
+  direction: "solar",
+  demo: SOLAR_DEMO,
+  demoText: SOLAR_DEMO_TEXT,
+  pains: SOLAR_PAINS,
+  painText: SOLAR_PAIN_TEXT,
+  benefits: SOLAR_HIDDEN_BENEFITS,
+  benefitText: SOLAR_BENEFIT_TEXT,
+  servicesText: SOLAR_SERVICES_TEXT,
+  closeText: SOLAR_CLOSE_TEXT,
+};
 
 /** Все фото солнцезащитного КП — для проверки, что файлы на месте. */
 export function solarStoryPhotos(): string[] {
-  return [
-    SOLAR_DEMO.before,
-    SOLAR_DEMO.after,
-    ...SOLAR_PAINS.flatMap((pain) => [pain.problemPhoto, pain.solutionPhoto]),
-    ...SOLAR_HIDDEN_BENEFITS.flatMap((benefit) => (benefit.photo ? [benefit.photo] : [])),
-  ];
+  return filmStoryPhotos(SOLAR_STORY);
 }

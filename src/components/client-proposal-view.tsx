@@ -9,6 +9,10 @@ import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
+import { DECORATIVE_STORY } from "@/features/proposals/decorative-story";
+import type { FilmStory } from "@/features/proposals/film-story";
+import { SAFETY_STORY } from "@/features/proposals/safety-story";
+import { SOLAR_STORY } from "@/features/proposals/solar-story";
 import {
   proposalDirections,
   proposalItemDirection,
@@ -16,6 +20,13 @@ import {
   smartPassportLinks,
   type ProposalDirection,
 } from "@/features/proposals/service-showcase";
+
+/** Продающее КП по направлению: солнцезащитная, декоративная, защитная плёнка. */
+const FILM_STORIES: Record<string, FilmStory> = {
+  solar: SOLAR_STORY,
+  decorative: DECORATIVE_STORY,
+  safety: SAFETY_STORY,
+};
 
 type ClientProposalViewProps = {
   initialProposal: any;
@@ -657,6 +668,10 @@ export function ClientProposalView({
   // Солнцезащитная плёнка: тот же порядок — визуал, боль, о чём не знают,
   // услуги, итог (Owner, 2026-12-17). Смарт-КП выше не меняется.
   const isSolarStory = proposalDirections(proposal.items)[0] === "solar";
+  // Декоративная и защитная плёнка: та же схема, свои тексты и фото
+  // (Owner, 2026-12-17: «по этой логике по всем услугам и внедри в срм»).
+  const filmStory = FILM_STORIES[proposalDirections(proposal.items)[0] ?? ""] ?? null;
+  const isFilmStory = isSolarStory || Boolean(filmStory);
 
   function pickChoice(itemId: string) {
     setSelectionDirty(true);
@@ -777,7 +792,7 @@ export function ClientProposalView({
     </section>
   );
 
-  if (isSmartStory || isSolarStory) {
+  if (isSmartStory || isFilmStory) {
     const storyLines: SmartStoryLine[] = proposal.items.map((item: any) => {
       const title = proposalLineText(ru ? item.title_ru || item.title : item.title_en || item.title, language, ru ? "Услуга" : "Project Service");
       const filmName = item.film
@@ -832,7 +847,7 @@ export function ClientProposalView({
       filmColor: smartPassportLinks(proposal.items).color,
     };
 
-    if (isSolarStory) {
+    if (isFilmStory && filmStory) {
       // Чертежи окон по замеру — у строки, как в обычном КП.
       const drawings: Record<string, ReactNode> = {};
       for (const item of proposal.items) {
@@ -847,10 +862,11 @@ export function ClientProposalView({
         );
       }
       return (
-        <div className="client-proposal-shell is-smart-story is-solar-story">
-          <SolarPrintDeck {...storyProps} />
+        <div className={`client-proposal-shell is-smart-story is-solar-story is-${filmStory.direction}-story`}>
+          <SolarPrintDeck {...storyProps} story={filmStory} />
           <SolarProposalStory
             {...storyProps}
+            story={filmStory}
             drawings={drawings}
             locked={isLocked}
             saving={saving}

@@ -108,7 +108,7 @@ test("solar story shows each line's description and add-ons on the page and in t
     },
   ];
   const markup = renderToStaticMarkup(React.createElement(ClientProposalView as any, { initialProposal: { status: "sent", items } }));
-  assert.match(markup, /class="sps spl"/);
+  assert.match(markup, /class="sps spl is-solar"/);
   // Once on the services slide, once on the PDF price page.
   assert.ok((markup.match(/Removal of the old film included/g) || []).length >= 2);
   assert.ok((markup.match(/Ladder work/g) || []).length >= 2);
@@ -117,6 +117,6 @@ test("solar story shows each line's description and add-ons on the page and in t
 test("solar PDF gives the photo benefits and the text benefits their own Letter pages", () => {
   const story = readFileSync(path.join(root, "src/components/solar-proposal-story.tsx"), "utf8");
   const deck = story.slice(story.indexOf("export function SolarPrintDeck"));
-  const benefitPages = deck.match(/<h2>\{t\(SOLAR_BENEFIT_TEXT\.title\)\}<\/h2>/g) || [];
+  const benefitPages = deck.match(/<h2>\{t\(story\.benefitText\.title\)\}<\/h2>/g) || [];
   assert.equal(benefitPages.length, 2);
 });

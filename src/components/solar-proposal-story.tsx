@@ -5,17 +5,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SmartStoryLine } from "@/components/smart-proposal-story";
 import { DIRECTION_SHOWCASES, RP_LOGO_SRC, type ProposalLanguage } from "@/features/proposals/service-showcase";
 import { paginatePriceLines } from "@/features/proposals/smart-story";
-import {
-  SOLAR_BENEFIT_TEXT,
-  SOLAR_CLOSE_TEXT,
-  SOLAR_DEMO,
-  SOLAR_DEMO_TEXT,
-  SOLAR_HIDDEN_BENEFITS,
-  SOLAR_PAINS,
-  SOLAR_PAIN_TEXT,
-  SOLAR_SERVICES_TEXT,
-  solarText,
-} from "@/features/proposals/solar-story";
+import { storyText, type FilmStory } from "@/features/proposals/film-story";
+import { SOLAR_STORY } from "@/features/proposals/solar-story";
 
 /**
  * КП по солнцезащитной плёнке в продающем порядке (Owner, 2026-12-17: «Первая
@@ -27,6 +18,10 @@ import {
  *
  * Использует разметку и стили смарт-КП (`sps-*`, `spd-*`), сам смарт-КП не
  * меняется. Расчёты и сохранение выбора — в `ClientProposalView`.
+ *
+ * Та же страница показывает декоративную и защитную плёнку (Owner,
+ * 2026-12-17: «по этой логике по всем услугам и внедри в срм»): тексты и
+ * фото направления приходят в `story` (`film-story.ts`).
  */
 
 export type SolarStoryProps = {
@@ -48,6 +43,8 @@ export type SolarStoryProps = {
   approval: ReactNode;
   /** Чертежи окон по замеру для строки КП (id строки → чертежи). */
   drawings?: Record<string, ReactNode>;
+  /** Тексты и фото направления; по умолчанию — солнцезащитная плёнка. */
+  story?: FilmStory;
 };
 
 type Text = { en: string; ru: string };
@@ -58,6 +55,28 @@ const SunIcon = () => (
     <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
   </svg>
 );
+
+/** Декоративная: матовое стекло с полосой. */
+const FrostIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <rect x="4" y="3" width="16" height="18" rx="1.5" />
+    <path d="M4 10h16M4 14h16" />
+  </svg>
+);
+
+/** Защитная: щит. */
+const ShieldIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+);
+
+function DirectionIcon({ story }: { story: FilmStory }) {
+  if (story.direction === "decorative") return <FrostIcon />;
+  if (story.direction === "safety") return <ShieldIcon />;
+  return <SunIcon />;
+}
 
 function Kicker({ index, children, light = false }: { index: number; children: ReactNode; light?: boolean }) {
   return (
@@ -80,8 +99,8 @@ function SpecChips({ specs }: { specs?: string[] }) {
 }
 
 /** Страница 1: та же комната без плёнки и с плёнкой, линию можно двигать. */
-function SolarDemo({ language }: { language: ProposalLanguage }) {
-  const t = (text: Text) => solarText(text, language);
+function SolarDemo({ language, story }: { language: ProposalLanguage; story: FilmStory }) {
+  const t = (text: Text) => storyText(text, language);
   // 0 — всё «без плёнки», 100 — всё «с плёнкой».
   const [split, setSplit] = useState(50);
   const touched = useRef(false);
@@ -113,7 +132,7 @@ function SolarDemo({ language }: { language: ProposalLanguage }) {
     <header
       ref={frame}
       className="sps-demo spl-demo"
-      aria-label={t(SOLAR_DEMO_TEXT.slider)}
+      aria-label={t(story.demoText.slider)}
       onPointerDown={(event) => {
         if ((event.target as HTMLElement).closest("button, a, input")) return;
         moveTo(event.clientX);
@@ -121,25 +140,25 @@ function SolarDemo({ language }: { language: ProposalLanguage }) {
       }}
       onPointerMove={(event) => { if (event.buttons) moveTo(event.clientX); }}
     >
-      <img className="sps-demo-photo spl-before" src={SOLAR_DEMO.before} alt="" />
+      <img className="sps-demo-photo spl-before" src={story.demo.before} alt="" />
       <img
         className="sps-demo-photo spl-after"
-        src={SOLAR_DEMO.after}
+        src={story.demo.after}
         alt=""
         style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
       />
       <span className="spl-line" style={{ left: `${split}%` }} aria-hidden="true">
         <i />
       </span>
-      <span className="spl-label is-after">{t(SOLAR_DEMO_TEXT.afterLabel)}</span>
-      <span className="spl-label is-before">{t(SOLAR_DEMO_TEXT.beforeLabel)}</span>
+      <span className="spl-label is-after">{t(story.demoText.afterLabel)}</span>
+      <span className="spl-label is-before">{t(story.demoText.beforeLabel)}</span>
       <div className="sps-demo-scrim" aria-hidden="true" />
       <span className="sps-logo-cell">
         <img src={RP_LOGO_SRC} alt="RolanPRO" />
       </span>
       <div className="sps-demo-copy">
         <h1>
-          {t(SOLAR_DEMO_TEXT.title.lead)} <em>{t(SOLAR_DEMO_TEXT.title.accent)}</em>
+          {t(story.demoText.title.lead)} <em>{t(story.demoText.title.accent)}</em>
         </h1>
         <input
           className="spl-range"
@@ -147,7 +166,7 @@ function SolarDemo({ language }: { language: ProposalLanguage }) {
           min={0}
           max={100}
           value={split}
-          aria-label={t(SOLAR_DEMO_TEXT.slider)}
+          aria-label={t(story.demoText.slider)}
           onChange={(event) => {
             touched.current = true;
             setSplit(Number(event.target.value));
@@ -157,17 +176,17 @@ function SolarDemo({ language }: { language: ProposalLanguage }) {
           type="button"
           className="sps-power spl-toggle"
           aria-pressed={withFilm}
-          aria-label={withFilm ? t(SOLAR_DEMO_TEXT.toggleBack) : t(SOLAR_DEMO_TEXT.toggle)}
+          aria-label={withFilm ? t(story.demoText.toggleBack) : t(story.demoText.toggle)}
           onClick={() => {
             touched.current = true;
             setSplit(withFilm ? 0 : 100);
           }}
         >
-          <SunIcon />
+          <DirectionIcon story={story} />
         </button>
-        <p className="sps-demo-hint">{t(SOLAR_DEMO_TEXT.hint)}</p>
+        <p className="sps-demo-hint">{t(story.demoText.hint)}</p>
         <a className="sps-demo-down" href="#sps-pain">
-          <span>{t(SOLAR_DEMO_TEXT.scroll)}</span>
+          <span>{t(story.demoText.scroll)}</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </a>
       </div>
@@ -175,25 +194,25 @@ function SolarDemo({ language }: { language: ProposalLanguage }) {
   );
 }
 
-function SolarPain({ language }: { language: ProposalLanguage }) {
-  const t = (text: Text) => solarText(text, language);
+function SolarPain({ language, story }: { language: ProposalLanguage; story: FilmStory }) {
+  const t = (text: Text) => storyText(text, language);
   const [solved, setSolved] = useState<Record<string, boolean>>({});
 
   return (
     <section className="sps-section" id="sps-pain">
       <div className="sps-wrap">
-        <Kicker index={2}>{t(SOLAR_PAIN_TEXT.kicker)}</Kicker>
-        <h2>{t(SOLAR_PAIN_TEXT.title)}</h2>
-        <p className="sps-lead">{t(SOLAR_PAIN_TEXT.lead)}</p>
+        <Kicker index={2}>{t(story.painText.kicker)}</Kicker>
+        <h2>{t(story.painText.title)}</h2>
+        <p className="sps-lead">{t(story.painText.lead)}</p>
         <div className="sps-pains">
-          {SOLAR_PAINS.map((pain) => {
+          {story.pains.map((pain) => {
             const isSolved = Boolean(solved[pain.key]);
             return (
               <article key={pain.key} className={`sps-pain${isSolved ? " is-solved" : ""}`}>
                 <div className="sps-pain-pic">
                   <img src={pain.problemPhoto} alt="" loading="lazy" />
                   <img className="is-fix" src={pain.solutionPhoto} alt="" loading="lazy" />
-                  <span className="sps-tag">{isSolved ? t(SOLAR_PAIN_TEXT.solvedTag) : t(SOLAR_PAIN_TEXT.problemTag)}</span>
+                  <span className="sps-tag">{isSolved ? t(story.painText.solvedTag) : t(story.painText.problemTag)}</span>
                 </div>
                 <div className="sps-pain-body">
                   <h3>{t(pain.title)}</h3>
@@ -204,7 +223,7 @@ function SolarPain({ language }: { language: ProposalLanguage }) {
                     aria-pressed={isSolved}
                     onClick={() => setSolved((current) => ({ ...current, [pain.key]: !current[pain.key] }))}
                   >
-                    {isSolved ? t(SOLAR_PAIN_TEXT.back) : t(SOLAR_PAIN_TEXT.solve)}
+                    {isSolved ? t(story.painText.back) : t(story.painText.solve)}
                   </button>
                 </div>
               </article>
@@ -212,23 +231,23 @@ function SolarPain({ language }: { language: ProposalLanguage }) {
           })}
         </div>
         <div className="sps-quote">
-          <SunIcon />
-          <p>{t(SOLAR_PAIN_TEXT.quote)}</p>
+          <DirectionIcon story={story} />
+          <p>{t(story.painText.quote)}</p>
         </div>
       </div>
     </section>
   );
 }
 
-function SolarBenefits({ language }: { language: ProposalLanguage }) {
-  const t = (text: Text) => solarText(text, language);
+function SolarBenefits({ language, story }: { language: ProposalLanguage; story: FilmStory }) {
+  const t = (text: Text) => storyText(text, language);
   return (
     <section className="sps-section sps-benefits">
       <div className="sps-wrap">
-        <Kicker index={3}>{t(SOLAR_BENEFIT_TEXT.kicker)}</Kicker>
-        <h2>{t(SOLAR_BENEFIT_TEXT.title)}</h2>
+        <Kicker index={3}>{t(story.benefitText.kicker)}</Kicker>
+        <h2>{t(story.benefitText.title)}</h2>
         <div className="sps-bgrid">
-          {SOLAR_HIDDEN_BENEFITS.map((benefit) => (
+          {story.benefits.map((benefit) => (
             <article key={benefit.key} className={`sps-ben${benefit.photo ? "" : " is-text"}`}>
               {benefit.photo ? <img src={benefit.photo} alt="" loading="lazy" /> : null}
               <div className="sps-ben-body">
@@ -273,8 +292,9 @@ function SolarServices({
   onPick,
   onOpenTech,
   drawings = {},
-}: Pick<SolarStoryProps, "language" | "lines" | "facts" | "clientName" | "address" | "locked" | "saving" | "onToggle" | "onPick" | "drawings"> & { onOpenTech: () => void }) {
-  const t = (text: Text) => solarText(text, language);
+  story,
+}: Pick<SolarStoryProps, "language" | "lines" | "facts" | "clientName" | "address" | "locked" | "saving" | "onToggle" | "onPick" | "drawings"> & { onOpenTech: () => void; story: FilmStory }) {
+  const t = (text: Text) => storyText(text, language);
   const choices = lines.filter((line) => line.kind === "choice");
   const included = lines.filter((line) => line.kind === "film" || line.kind === "included");
   const options = lines.filter((line) => line.kind === "option");
@@ -283,8 +303,8 @@ function SolarServices({
   return (
     <section className="sps-section" id="project-scope">
       <div className="sps-wrap">
-        <Kicker index={4}>{t(SOLAR_SERVICES_TEXT.kicker)}</Kicker>
-        <h2>{t(SOLAR_SERVICES_TEXT.title)}</h2>
+        <Kicker index={4}>{t(story.servicesText.kicker)}</Kicker>
+        <h2>{t(story.servicesText.title)}</h2>
         <div className="sps-proj">
           <span><b>{clientName}</b></span>
           {address ? <span>{address}</span> : null}
@@ -293,7 +313,7 @@ function SolarServices({
 
         {choices.length ? (
           <>
-            <div className="sps-group">{t(SOLAR_SERVICES_TEXT.filmChoice)}</div>
+            <div className="sps-group">{t(story.servicesText.filmChoice)}</div>
             <div className="sps-lines">
               {choices.map((line) => (
                 <button
@@ -320,7 +340,7 @@ function SolarServices({
 
         {included.length ? (
           <>
-            <div className="sps-group">{t(SOLAR_SERVICES_TEXT.included)}</div>
+            <div className="sps-group">{t(story.servicesText.included)}</div>
             <div className="sps-lines">
               {included.map((line) => (
                 <div key={line.id} className={`sps-line${line.selected ? "" : " is-off"}`}>
@@ -340,7 +360,7 @@ function SolarServices({
 
         {options.length ? (
           <>
-            <div className="sps-group">{t(SOLAR_SERVICES_TEXT.options)}</div>
+            <div className="sps-group">{t(story.servicesText.options)}</div>
             <div className="sps-lines">
               {options.map((line) => (
                 <div
@@ -371,11 +391,11 @@ function SolarServices({
             <path d="M6 16h36M14 24h8M14 30h14M30 24v10M27 31l3 3 3-3" />
           </svg>
           <div>
-            <h3>{t(SOLAR_SERVICES_TEXT.techTitle)}</h3>
-            <p>{t(SOLAR_SERVICES_TEXT.techText)}</p>
+            <h3>{t(story.servicesText.techTitle)}</h3>
+            <p>{t(story.servicesText.techText)}</p>
           </div>
           <button type="button" className="sps-btn is-solid" onClick={onOpenTech}>
-            {t(SOLAR_SERVICES_TEXT.techButton)}
+            {t(story.servicesText.techButton)}
           </button>
         </div>
       </div>
@@ -384,9 +404,9 @@ function SolarServices({
 }
 
 /** Техническая часть: стёкла по комнатам (из замера) и характеристики каждой плёнки. */
-function SolarTechSheet({ open, onClose, lines, language }: { open: boolean; onClose: () => void; lines: SmartStoryLine[]; language: ProposalLanguage }) {
+function SolarTechSheet({ open, onClose, lines, language, story }: { open: boolean; onClose: () => void; lines: SmartStoryLine[]; language: ProposalLanguage; story: FilmStory }) {
   const ru = language === "ru";
-  const t = (text: Text) => solarText(text, language);
+  const t = (text: Text) => storyText(text, language);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -421,17 +441,17 @@ function SolarTechSheet({ open, onClose, lines, language }: { open: boolean; onC
                   <h3>{line.title}</h3>
                   {line.detail ? <p>{line.detail}</p> : null}
                   {line.scope?.length ? <p className="spl-scope">{line.scope.join(" · ")}</p> : null}
-                  {line.specs?.length ? <SpecChips specs={line.specs} /> : <p className="spl-nospecs">{t(SOLAR_SERVICES_TEXT.noSpecs)}</p>}
+                  {line.specs?.length ? <SpecChips specs={line.specs} /> : <p className="spl-nospecs">{t(story.servicesText.noSpecs)}</p>}
                 </div>
               </div>
             ))}
           </div>
           <div className="proposal-section-label spl-tech-label">{ru ? "Как проходит работа" : "How the work goes"}</div>
           <div className="sps-visits">
-            {DIRECTION_SHOWCASES.solar.steps.map((step) => (
+            {DIRECTION_SHOWCASES[story.direction].steps.map((step) => (
               <div key={step.title.en}>
-                <b>{solarText(step.title, language)}</b>
-                <span>{solarText(step.text, language)}</span>
+                <b>{storyText(step.title, language)}</b>
+                <span>{storyText(step.text, language)}</span>
               </div>
             ))}
           </div>
@@ -444,22 +464,22 @@ function SolarTechSheet({ open, onClose, lines, language }: { open: boolean; onC
   );
 }
 
-function SolarClose({ language, total, locked, approval, onPrint, code }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; onPrint: () => void; code: string }) {
-  const t = (text: Text) => solarText(text, language);
+function SolarClose({ language, total, locked, approval, onPrint, code, story }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; onPrint: () => void; code: string; story: FilmStory }) {
+  const t = (text: Text) => storyText(text, language);
   const [showApproval, setShowApproval] = useState(false);
   const approvalRef = useRef<HTMLDivElement>(null);
 
   return (
     <section className="sps-section sps-close" id="sps-close">
       <div className="sps-wrap">
-        <Kicker index={5} light>{t(SOLAR_CLOSE_TEXT.kicker)}</Kicker>
-        <h2>{t(SOLAR_CLOSE_TEXT.title)}</h2>
+        <Kicker index={5} light>{t(story.closeText.kicker)}</Kicker>
+        <h2>{t(story.closeText.title)}</h2>
         <div className="sps-total">
           <div className="sps-total-num">{total}</div>
-          <p>{t(SOLAR_CLOSE_TEXT.note)}</p>
+          <p>{t(story.closeText.note)}</p>
         </div>
         <div className="sps-steps">
-          {SOLAR_CLOSE_TEXT.steps.map((step, index) => (
+          {story.closeText.steps.map((step, index) => (
             <div key={step.title.en} className={(locked ? index === 2 : index === 0) ? "is-current" : undefined}>
               <b>{t(step.title)}</b>
               <span>{t(step.text)}</span>
@@ -467,7 +487,7 @@ function SolarClose({ language, total, locked, approval, onPrint, code }: { lang
           ))}
         </div>
         {locked ? (
-          <a className="sps-btn is-mint sps-go" href="#proposal-payment">{t(SOLAR_CLOSE_TEXT.pay)} →</a>
+          <a className="sps-btn is-mint sps-go" href="#proposal-payment">{t(story.closeText.pay)} →</a>
         ) : (
           <button
             type="button"
@@ -478,7 +498,7 @@ function SolarClose({ language, total, locked, approval, onPrint, code }: { lang
               window.setTimeout(() => approvalRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
             }}
           >
-            {t(SOLAR_CLOSE_TEXT.approve)}
+            {t(story.closeText.approve)}
           </button>
         )}
         <div ref={approvalRef} className="sps-approval" hidden={!locked && !showApproval}>
@@ -486,15 +506,15 @@ function SolarClose({ language, total, locked, approval, onPrint, code }: { lang
         </div>
         <div className="sps-warranty">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg>
-          <span>{t(SOLAR_CLOSE_TEXT.warranty)}</span>
+          <span>{t(story.closeText.warranty)}</span>
         </div>
         <div className="sps-small">
           <span>{code}</span>
-          <button type="button" onClick={onPrint}>{t(SOLAR_CLOSE_TEXT.pdf)}</button>
+          <button type="button" onClick={onPrint}>{t(story.closeText.pdf)}</button>
           <a href="tel:+14243250512">(424) 325-0512</a>
           <a href="https://rolan-pro.com" target="_blank" rel="noreferrer">rolan-pro.com</a>
         </div>
-        <p className="sps-future">{t(SOLAR_DEMO_TEXT.promise)}</p>
+        <p className="sps-future">{t(story.demoText.promise)}</p>
       </div>
     </section>
   );
@@ -534,25 +554,29 @@ function TotalBar({ language, total }: { language: ProposalLanguage; total: stri
 export function SolarProposalStory(props: SolarStoryProps) {
   const [techOpen, setTechOpen] = useState(false);
   const { language } = props;
+  const story = props.story ?? SOLAR_STORY;
 
   return (
-    <div className="sps spl">
-      <SolarDemo language={language} />
-      <SolarPain language={language} />
-      <SolarBenefits language={language} />
-      <SolarServices {...props} onOpenTech={() => setTechOpen(true)} />
-      <SolarClose language={language} total={props.total} locked={props.locked} approval={props.approval} onPrint={() => window.print()} code={props.code} />
+    <div className={`sps spl is-${story.direction}`}>
+      <SolarDemo language={language} story={story} />
+      <SolarPain language={language} story={story} />
+      <SolarBenefits language={language} story={story} />
+      <SolarServices {...props} story={story} onOpenTech={() => setTechOpen(true)} />
+      <SolarClose language={language} total={props.total} locked={props.locked} approval={props.approval} onPrint={() => window.print()} code={props.code} story={story} />
       <TotalBar language={language} total={props.total} />
-      <SolarTechSheet open={techOpen} onClose={() => setTechOpen(false)} lines={props.lines} language={language} />
+      <SolarTechSheet open={techOpen} onClose={() => setTechOpen(false)} lines={props.lines} language={language} story={story} />
     </div>
   );
 }
+
+/** Продающее КП для солнцезащитной, декоративной и защитной плёнки. */
+export const FilmProposalStory = SolarProposalStory;
 
 /* ---------------------------------------------------------------------- */
 /* PDF: та же презентация, что у смарт-КП, со страницами солнцезащитного.  */
 /* ---------------------------------------------------------------------- */
 
-type DeckProps = Pick<SolarStoryProps, "language" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total">;
+type DeckProps = Pick<SolarStoryProps, "language" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "story">;
 
 function DeckFooter({ code, page }: { code: string; page: number }) {
   return (
@@ -563,33 +587,33 @@ function DeckFooter({ code, page }: { code: string; page: number }) {
   );
 }
 
-export function SolarPrintDeck({ language, lines, clientName, address, code, preparedOn, validThrough, facts, total }: DeckProps) {
-  const t = (text: Text) => solarText(text, language);
+export function SolarPrintDeck({ language, lines, clientName, address, code, preparedOn, validThrough, facts, total, story = SOLAR_STORY }: DeckProps) {
+  const t = (text: Text) => storyText(text, language);
   const ru = language === "ru";
   const selected = lines.filter((line) => line.selected);
-  const photoBenefits = SOLAR_HIDDEN_BENEFITS.filter((benefit) => benefit.photo);
-  const textBenefits = SOLAR_HIDDEN_BENEFITS.filter((benefit) => !benefit.photo);
+  const photoBenefits = story.benefits.filter((benefit) => benefit.photo);
+  const textBenefits = story.benefits.filter((benefit) => !benefit.photo);
   const pricePages = paginatePriceLines(selected);
   let page = 0;
   const next = () => (page += 1);
 
   return (
-    <article className="proposal-print-document spd spl-deck" aria-label={ru ? "Презентация КП для печати" : "Printable proposal presentation"}>
+    <article className={`proposal-print-document spd spl-deck is-${story.direction}`} aria-label={ru ? "Презентация КП для печати" : "Printable proposal presentation"}>
       {/* Только для этого документа: страница без полей, фото до края. */}
       <style>{"@media print{@page{size:Letter portrait;margin:0}}"}</style>
 
       {/* 1. Обложка: без плёнки и с плёнкой */}
       <section className="spd-page spd-cover">
         <div className="spd-cover-photos">
-          <figure><img src={SOLAR_DEMO.before} alt="" /><figcaption>{t(SOLAR_DEMO_TEXT.beforeLabel)}</figcaption></figure>
-          <figure><img src={SOLAR_DEMO.after} alt="" /><figcaption>{t(SOLAR_DEMO_TEXT.afterLabel)}</figcaption></figure>
+          <figure><img src={story.demo.before} alt="" /><figcaption>{t(story.demoText.beforeLabel)}</figcaption></figure>
+          <figure><img src={story.demo.after} alt="" /><figcaption>{t(story.demoText.afterLabel)}</figcaption></figure>
         </div>
         <div className="spd-cover-shade" />
         <span className="spd-logo"><img src={RP_LOGO_SRC} alt="RolanPRO" /></span>
         <div className="spd-cover-copy">
           <div className="spd-eyebrow">{ru ? "Солнцезащитная плёнка · персональное предложение" : "Sun control film · personal proposal"}</div>
-          <h1>{t(SOLAR_DEMO_TEXT.title.lead)} <em>{t(SOLAR_DEMO_TEXT.title.accent)}</em></h1>
-          <p className="spd-tagline">{t(SOLAR_DEMO_TEXT.promise)}</p>
+          <h1>{t(story.demoText.title.lead)} <em>{t(story.demoText.title.accent)}</em></h1>
+          <p className="spd-tagline">{t(story.demoText.promise)}</p>
           <div className="spd-cover-meta">
             <div><span>{ru ? "Для" : "Prepared for"}</span><b>{clientName}</b>{address ? <small>{address}</small> : null}</div>
             <div><span>{ru ? "Предложение" : "Proposal"}</span><b>{code}</b><small>{ru ? "от" : "issued"} {preparedOn} · {ru ? "до" : "valid through"} {validThrough}</small></div>
@@ -599,12 +623,12 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
 
       {/* 2. Боль и решение */}
       <section className="spd-page">
-        <div className="spd-head"><span>02</span><h2>{t(SOLAR_PAIN_TEXT.title)}</h2></div>
+        <div className="spd-head"><span>02</span><h2>{t(story.painText.title)}</h2></div>
         <div className="spd-pains">
-          {SOLAR_PAINS.map((pain) => (
+          {story.pains.map((pain) => (
             <div key={pain.key} className="spd-pain">
-              <figure><img src={pain.problemPhoto} alt="" /><figcaption>{t(SOLAR_PAIN_TEXT.problemTag)}</figcaption></figure>
-              <figure><img src={pain.solutionPhoto} alt="" /><figcaption className="is-fix">{t(SOLAR_PAIN_TEXT.solvedTag)}</figcaption></figure>
+              <figure><img src={pain.problemPhoto} alt="" /><figcaption>{t(story.painText.problemTag)}</figcaption></figure>
+              <figure><img src={pain.solutionPhoto} alt="" /><figcaption className="is-fix">{t(story.painText.solvedTag)}</figcaption></figure>
               <div>
                 <h3>{t(pain.title)}</h3>
                 <p>{t(pain.problem)}</p>
@@ -613,13 +637,13 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
             </div>
           ))}
         </div>
-        <div className="spd-quote">{t(SOLAR_PAIN_TEXT.quote)}</div>
+        <div className="spd-quote">{t(story.painText.quote)}</div>
         <DeckFooter code={code} page={next() + 1} />
       </section>
 
       {/* 3. О чём не знают */}
       <section className="spd-page">
-        <div className="spd-head"><span>03</span><h2>{t(SOLAR_BENEFIT_TEXT.title)}</h2></div>
+        <div className="spd-head"><span>03</span><h2>{t(story.benefitText.title)}</h2></div>
         <div className="spd-bgrid">
           {photoBenefits.map((benefit) => (
             <figure key={benefit.key} className="spd-ben">
@@ -634,7 +658,7 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
       {/* 3b. Те же «о чём не знают» без фото — на своём листе: шесть карточек на одном
           листе Letter обрезались (у .spd-page фиксированная высота и overflow: hidden). */}
       <section className="spd-page">
-        <div className="spd-head"><span>03</span><h2>{t(SOLAR_BENEFIT_TEXT.title)}</h2></div>
+        <div className="spd-head"><span>03</span><h2>{t(story.benefitText.title)}</h2></div>
         <div className="spd-textben">
           {textBenefits.map((benefit) => (
             <div key={benefit.key}>
@@ -653,7 +677,7 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
         const offset = pricePages.slice(0, pageIndex).reduce((sum, part) => sum + part.length, 0);
         return (
           <section key={`price-${pageIndex}`} className="spd-page">
-            <div className="spd-head"><span>04</span><h2>{t(SOLAR_SERVICES_TEXT.title)}</h2></div>
+            <div className="spd-head"><span>04</span><h2>{t(story.servicesText.title)}</h2></div>
             {pageIndex === 0 ? <p className="spd-lead">{clientName}{address ? ` · ${address}` : ""}{facts.length ? ` · ${facts.join(" · ")}` : ""}</p> : null}
             {chunk.length ? (
               <table className="spd-table">
@@ -671,14 +695,14 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
             {last ? (
               <>
                 <div className="spd-total">
-                  <div><span>{t(SOLAR_CLOSE_TEXT.title)}</span><strong>{total}</strong></div>
+                  <div><span>{t(story.closeText.title)}</span><strong>{total}</strong></div>
                   <div className="spd-steps">
-                    {SOLAR_CLOSE_TEXT.steps.map((step) => (
+                    {story.closeText.steps.map((step) => (
                       <div key={step.title.en}><b>{t(step.title)}</b><span>{t(step.text)}</span></div>
                     ))}
                   </div>
                 </div>
-                <p className="spd-warranty">{t(SOLAR_CLOSE_TEXT.warranty)}</p>
+                <p className="spd-warranty">{t(story.closeText.warranty)}</p>
               </>
             ) : null}
             <DeckFooter code={code} page={next() + 1} />
@@ -688,11 +712,11 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
 
       {/* 5. Задняя обложка */}
       <section className="spd-page spd-back">
-        <img className="spd-back-photo" src={SOLAR_DEMO.after} alt="" />
+        <img className="spd-back-photo" src={story.demo.after} alt="" />
         <div className="spd-back-shade" />
         <div className="spd-back-copy">
           <span className="spd-logo is-static"><img src={RP_LOGO_SRC} alt="RolanPRO" /></span>
-          <h2>{t(SOLAR_DEMO_TEXT.promise)}</h2>
+          <h2>{t(story.demoText.promise)}</h2>
           <p>{ru ? "Мы приедем на бесплатный замер, проверим стекло и покажем образцы плёнки." : "We come for a free measurement, check your glass and show film samples."}</p>
           <div className="spd-contacts">
             <b>(424) 325-0512</b>
@@ -704,3 +728,6 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
     </article>
   );
 }
+
+/** PDF продающего КП для солнцезащитной, декоративной и защитной плёнки. */
+export const FilmPrintDeck = SolarPrintDeck;
