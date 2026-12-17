@@ -11620,6 +11620,14 @@ function filmCutPieceLabel(item) {
   const copy = Number(item.copyN || 1) > 1 ? ` #${item.copyN}` : '';
   return `${room} → ${win} · ${item.label || 'panel'}${copy}`;
 }
+/** Which opening a piece belongs to, printed inside its rectangle: «Окно 2 · Lite 1 #2». */
+function filmCutPieceWindowLabel(item) {
+  const win = String(item?.window?.name || '').trim();
+  const label = String(item?.label || '').trim();
+  const copy = Number(item?.copyN || 1) > 1 ? ` #${item.copyN}` : '';
+  const parts = [win, label && label !== win ? label : ''].filter(Boolean);
+  return `${parts.join(' · ') || 'Деталь'}${copy}`;
+}
 function filmCutGlassLabel(piece) {
   return `${filmCutInLabel(piece.glassWidthMm, 1)} × ${filmCutInLabel(piece.glassHeightMm, 1)}`;
 }
@@ -15524,7 +15532,7 @@ function filmCutContinuousRollHtml(run, runIndex, printMode = false) {
         ? `<div class="cut-continuous-waste" style="left:${leftPct.toFixed(3)}%;width:${widthPct.toFixed(3)}%;top:${pieceHeightPct.toFixed(3)}%;bottom:0"></div>`
         : '';
       return `<div class="cut-continuous-piece" title="${academyEsc(`${pieceNo} · ${filmCutPieceLabel(item)} · ${cutSize}`)}" style="left:${leftPct.toFixed(3)}%;width:${widthPct.toFixed(3)}%;top:0;height:${pieceHeightPct.toFixed(3)}%">
-        <b>${pieceNo} · ${academyEsc(item.label || item.window?.name || 'Деталь')}</b>
+        <b>${pieceNo} · ${academyEsc(filmCutPieceWindowLabel(item))}</b>
         <span>${academyEsc(cutSize)}</span>
         <span>${academyEsc(item.room || '')}</span>
       </div>${slotWaste}`;

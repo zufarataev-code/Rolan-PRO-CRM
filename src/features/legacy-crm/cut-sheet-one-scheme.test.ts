@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import vm from "node:vm";
 
 // Owner, 2026-12-17: «нужна понятная схема раскроя: старт, крой и всё, дублирующий список не нужен».
 const html = readFileSync(join(process.cwd(), "private/legacy/rolanpro-crm-cloud.html"), "utf8");
@@ -35,4 +36,16 @@ test("the roll scheme shows the start and the end, and no list of the same piece
 
 test("the 60/72 comparison still lives in the project workspace", () => {
   assert.match(body("filmCutVariantSummaryHtml"), /filmCutVariantCardHtml/);
+});
+
+test("each rectangle names its window, panel and copy, so the printed sheet maps back to the openings", () => {
+  const start = html.indexOf("function filmCutPieceWindowLabel(");
+  const end = html.indexOf("function filmCutGlassLabel(", start);
+  const ctx: Record<string, any> = {};
+  vm.createContext(ctx);
+  vm.runInContext(html.slice(start, end), ctx);
+  assert.equal(ctx.filmCutPieceWindowLabel({ window: { name: "Окно 2" }, label: "Lite 1", copyN: 2 }), "Окно 2 · Lite 1 #2");
+  assert.equal(ctx.filmCutPieceWindowLabel({ window: { name: "Окно 2" }, label: "Окно 2" }), "Окно 2");
+  assert.equal(ctx.filmCutPieceWindowLabel({}), "Деталь");
+  assert.match(html, /<b>\$\{pieceNo\} · \$\{academyEsc\(filmCutPieceWindowLabel\(item\)\)\}<\/b>/);
 });
