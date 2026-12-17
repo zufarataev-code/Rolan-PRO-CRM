@@ -4349,15 +4349,27 @@
     color: #1d4ed8;
     box-shadow: 0 1px 4px rgba(15,23,42,.12);
   }
-  .cut-roll-run-layout {
-    display: grid;
-    grid-template-columns: minmax(320px, 620px) minmax(240px, 1fr);
-    gap: 1rem;
-    align-items: start;
-  }
   .cut-continuous-wrap {
     position: relative;
+    max-width: 720px;
     padding-left: 3.35rem;
+  }
+  .cut-continuous-start,
+  .cut-continuous-end {
+    padding: .3rem .55rem;
+    border-radius: 6px 6px 0 0;
+    background: #059669;
+    color: #fff;
+    font-size: .72rem;
+    font-weight: 950;
+  }
+  .cut-continuous-start + .cut-continuous-scale {
+    border-radius: 0;
+  }
+  .cut-continuous-end {
+    margin-top: .35rem;
+    border-radius: 6px;
+    background: #0f172a;
   }
   .cut-continuous-scale {
     height: 26px;
@@ -4420,8 +4432,8 @@
     background: rgba(219,234,254,.94);
     color: #0f172a;
     padding: .35rem;
-    font-size: .65rem;
-    line-height: 1.15;
+    font-size: .74rem;
+    line-height: 1.2;
     transition: filter .15s ease, box-shadow .15s ease, transform .15s ease;
   }
   .cut-continuous-piece:nth-child(even) {
@@ -4442,7 +4454,7 @@
     text-overflow: ellipsis;
   }
   .cut-continuous-piece b {
-    font-size: .72rem;
+    font-size: .8rem;
     font-weight: 950;
   }
   .cut-continuous-waste {
@@ -11646,6 +11658,14 @@ function filmCutPieceLabel(item) {
   const copy = Number(item.copyN || 1) > 1 ? ` #${item.copyN}` : '';
   return `${room} → ${win} · ${item.label || 'panel'}${copy}`;
 }
+/** Which opening a piece belongs to, printed inside its rectangle: «Окно 2 · Lite 1 #2». */
+function filmCutPieceWindowLabel(item) {
+  const win = String(item?.window?.name || '').trim();
+  const label = String(item?.label || '').trim();
+  const copy = Number(item?.copyN || 1) > 1 ? ` #${item.copyN}` : '';
+  const parts = [win, label && label !== win ? label : ''].filter(Boolean);
+  return `${parts.join(' · ') || 'Деталь'}${copy}`;
+}
 function filmCutGlassLabel(piece) {
   return `${filmCutInLabel(piece.glassWidthMm, 1)} × ${filmCutInLabel(piece.glassHeightMm, 1)}`;
 }
@@ -15553,7 +15573,7 @@ function filmCutContinuousRollHtml(run, runIndex, printMode = false) {
         ? `<div class="cut-continuous-waste" style="left:${leftPct.toFixed(3)}%;width:${widthPct.toFixed(3)}%;top:${pieceHeightPct.toFixed(3)}%;bottom:0"></div>`
         : '';
       return `<div class="cut-continuous-piece" title="${academyEsc(`${pieceNo} · ${filmCutPieceLabel(item)} · ${cutSize}`)}" style="left:${leftPct.toFixed(3)}%;width:${widthPct.toFixed(3)}%;top:0;height:${pieceHeightPct.toFixed(3)}%">
-        <b>${pieceNo} · ${academyEsc(item.label || item.window?.name || 'Деталь')}</b>
+        <b>${pieceNo} · ${academyEsc(filmCutPieceWindowLabel(item))}</b>
         <span>${academyEsc(cutSize)}</span>
         <span>${academyEsc(item.room || '')}</span>
       </div>${slotWaste}`;
@@ -15567,118 +15587,42 @@ function filmCutContinuousRollHtml(run, runIndex, printMode = false) {
     marks.push(`<div class="cut-continuous-ruler-mark" style="top:${(cursor / total * 100).toFixed(3)}%">${(cursor / 1000).toFixed(2)} м</div>`);
     return `<div class="cut-continuous-segment" data-cut="Отрез ${cutNo} · ${filmCutInLabel(segmentLength, 1)}" style="top:${topPct.toFixed(3)}%;height:${heightPct.toFixed(3)}%">${pieces}${widthWaste}</div>`;
   }).join('');
-  const pieceRows = run.combos.flatMap(combo => (combo.items || []).map((item, itemIndex) => {
-    const pieceNo = `${combo.planIndex + 1}.${itemIndex + 1}`;
-    return `<div class="cut-roll-piece-row">
-      <div class="cut-roll-piece-no">${pieceNo}</div>
-      <div><b>${academyEsc(filmCutPieceLabel(item))}</b><div class="text-gray-500 mt-1">стекло ${filmCutGlassLabel(item)} · ${academyEsc(filmCutSourceLabel(item))}${item.rotated ? ' · поворот разрешён' : ''}</div></div>
-      <div class="cut-roll-piece-size">${filmCutSheetLabel(item)}</div>
-    </div>`;
-  })).join('');
+  // Owner 2026-12-17: installers need one clear scheme — start of the roll, cuts, pieces. No duplicate list beside it.
   return `<section class="cut-roll-run" style="--roll-detail-height:${detailHeight}px">
     <div class="cut-roll-run-head">
       <div>
         <div class="font-black">Рулон ${filmCutInLabel(rollWidth, 0)} · ${academyEsc(material)}</div>
-        <div class="text-xs text-gray-500 mt-1">Вытянуть <b>${(total / 1000).toFixed(2)} м / ${filmCutInLabel(total, 1)}</b> · ${run.combos.length} отрез(а) · детали идут сверху вниз по ходу рулона</div>
+        <div class="text-xs text-gray-500 mt-1">Отмотать <b>${(total / 1000).toFixed(2)} м / ${filmCutInLabel(total, 1)}</b> · ${run.combos.length} отрез(а)</div>
       </div>
       ${printMode ? '' : `<div class="cut-roll-run-controls" aria-label="Масштаб рулона"><button class="active" onclick="filmCutSetScale(this,'detail')">По длине</button><button onclick="filmCutSetScale(this,'fit')">Уместить</button></div>`}
     </div>
-    <div class="cut-roll-run-layout">
-      <div class="cut-continuous-wrap">
-        <div class="cut-continuous-scale"><span>0&quot;</span><span>Ширина рулона ${filmCutInLabel(rollWidth, 0)}</span><span>${filmCutInLabel(rollWidth, 0)}</span></div>
-        <div class="cut-continuous-canvas">${marks.join('')}${segments}</div>
-      </div>
-      <div>
-        <div class="text-xs font-black text-slate-500 uppercase mb-1">Детали внутри рулона</div>
-        <div class="cut-roll-piece-list">${pieceRows}</div>
-      </div>
+    <div class="cut-continuous-wrap">
+      <div class="cut-continuous-start">▼ СТАРТ — начало рулона</div>
+      <div class="cut-continuous-scale"><span>0&quot;</span><span>Ширина ${filmCutInLabel(rollWidth, 0)}</span><span>${filmCutInLabel(rollWidth, 0)}</span></div>
+      <div class="cut-continuous-canvas">${marks.join('')}${segments}</div>
+      <div class="cut-continuous-end">■ КОНЕЦ — ${(total / 1000).toFixed(2)} м, здесь отрезать рулон</div>
     </div>
   </section>`;
 }
 function renderCutSheetHtml(order, printMode = false, embedded = false) {
+  // Owner 2026-12-17: «нужна понятная схема: старт, крой и всё» — one roll scheme per material,
+  // no KPI tiles, no 60"/72" comparison and no duplicate table (those stay in the project workspace).
   const client = getClient(order.clientId) || {};
   const address = orderAddress(order, client);
   const plan = calcFilmPlan(order);
-  const variants = filmCutVariantPlansByCatalog(order);
-  const rows = (plan.combinations || []).flatMap((combo, comboIdx) =>
-    (combo.items || []).map((it, itemIdx) => {
-      const cat = it.catalogId ? getCatalogItem(it.catalogId) : null;
-      return `<tr class="border-t">
-        <td class="p-2 text-xs">${comboIdx + 1}.${itemIdx + 1}</td>
-        <td class="p-2">${academyEsc(filmCutPieceLabel(it))}</td>
-        <td class="p-2 text-xs">${filmCutInLabel(it.glassWidthMm, 1)} × ${filmCutInLabel(it.glassHeightMm, 1)}</td>
-        <td class="p-2 font-semibold">${filmCutSheetLabel(it)}${it.rotated ? ' · rotate' : ''}</td>
-        <td class="p-2 text-xs">${academyEsc(filmCutSourceLabel(it))}</td>
-        <td class="p-2 text-xs">${academyEsc(filmCutPlacementLabel(it))}</td>
-        <td class="p-2"><span class="tag">${filmCutInLabel(combo.rollWidth, 0)}</span></td>
-        <td class="p-2 font-semibold">${(combo.cutLengthMm / 1000).toFixed(2)} м</td>
-        <td class="p-2 text-xs">${cat ? academyEsc(`${cat.brand} — ${cat.model}`) : '—'}</td>
-      </tr>`;
-    })
-  ).join('');
-  const totals = Object.entries(plan.totals || {}).map(([rw, mm]) =>
-    `<div class="p-3 rounded-lg bg-slate-50 border flex justify-between gap-2"><span>Рулон ${filmCutInLabel(Number(rw), 0)}</span><b>${(mm/1000).toFixed(2)} м / ${filmCutInLabel(mm, 1)}</b></div>`
-  ).join('');
-  const variantBlocks = variants.length ? variants.map(group => {
-    const label = group.catalog ? `${group.catalog.brand} — ${group.catalog.model}` : 'Пленка не выбрана';
-    const widthsNote = group.catalog && catalogRollWidthsIn(group.catalog).length
-      ? `<span class="text-xs font-semibold ${catalogHasWideRoll(group.catalog) ? 'text-emerald-700' : 'text-amber-700'}" style="margin-left:8px">рулоны ${catalogRollWidthsIn(group.catalog).map(w => `${w}"`).join(' / ')}${catalogHasWideRoll(group.catalog) ? '' : ' · широкого 72" у этой модели нет'}</span>`
-      : '';
-    return `
-      <div class="rounded-lg border bg-white p-3">
-        <div class="font-black mb-2">${academyEsc(label)}${widthsNote}</div>
-        <div class="film-cut-variant-grid">${group.variants.map(filmCutVariantCardHtml).join('')}</div>
-      </div>`;
-  }).join('') : `<div class="text-sm text-gray-500">Нет размеров для расчета 60"/72".</div>`;
   const unfit = plan.unfit?.length ? `<div class="mt-3 p-3 rounded-lg border border-red-200 bg-red-50 text-red-700 font-semibold">Есть ${plan.unfit.length} лист(а), которые не помещаются на стандартный рулон 60"/72". Нужно деление панели или спец-рулон.</div>` : '';
   const empty = !plan.pieces.length;
+  const allowance = filmCutAllowanceMm() ? ` · запас ${filmCutInLabel(filmCutAllowanceMm(), 1)} с каждой стороны уже в размерах` : '';
   return `
     <div class="cut-sheet ${embedded ? 'mt-5' : ''} ${printMode ? '' : 'p-5'}">
-      ${embedded ? `<h2 class="text-xl font-black mb-3">🎞 Лист раскроя для специалистов по установке</h2>` : `
-      <div class="flex items-start justify-between gap-4 mb-5">
-        <div>
-          <div class="text-xs font-bold text-blue-700">ROLANPRO CUT SHEET</div>
-          <h1 class="text-2xl font-black">${academyEsc(order.number)} · ${academyEsc(client.name || '')}</h1>
-          <div class="text-sm text-gray-600 mt-1">${academyEsc(address || 'адрес не указан')}</div>
-        </div>
-        <div class="text-right text-sm">
-          <div><b>Allowance:</b> ${filmCutAllowanceMm() ? `${filmCutInLabel(filmCutAllowanceMm(), 1)} с каждой стороны` : '—'}</div>
-          <div><b>Листов:</b> ${plan.pieces.length}</div>
-          <div><b>Обновлено:</b> ${fmtDateTime(new Date().toISOString())}</div>
-        </div>
+      ${embedded ? `<h2 class="text-xl font-black mb-3">🎞 Схема раскроя</h2>` : `
+      <div class="mb-3">
+        <h1 class="text-2xl font-black">${academyEsc(order.number)} · ${academyEsc(client.name || '')}</h1>
+        <div class="text-sm text-gray-600 mt-1">${academyEsc(address || 'адрес не указан')}</div>
       </div>`}
-
-      ${empty ? `<div class="p-5 rounded-lg bg-slate-50 border text-center text-gray-500">Добавьте размеры окон/дверей — CRM сформирует схему раскроя.</div>` : `
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4 text-sm">
-          <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Стекло</div><div class="font-black text-lg">${plan.usefulSqft.toFixed(2)} sqft</div></div>
-          <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Листы + запас</div><div class="font-black text-lg">${plan.cutSqft.toFixed(2)} sqft</div></div>
-          <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Расход рулона</div><div class="font-black text-lg">${plan.consumedSqft.toFixed(2)} sqft</div></div>
-          <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Отход</div><div class="font-black text-lg ${plan.wastePct>30?'text-red-600':plan.wastePct>15?'text-amber-600':'text-emerald-700'}">${plan.wastePct.toFixed(1)}%</div></div>
-        </div>
-
-        <div class="cut-sheet-help mb-4">
-          <b>Как читать схему:</b> каждый большой контур ниже — цельный рулон одного материала и одной ширины. Ширина 60" или 72" идёт слева направо, общая длина рулона — сверху вниз. Цветные прямоугольники — листы окон/панелей, горизонтальные линии — места поперечного реза, серые зоны — отход. В каждом листе уже добавлен запас ${filmCutInLabel(filmCutAllowanceMm(), 1)} с каждой стороны.
-        </div>
-
-        <div class="mb-4">
-          <div class="font-black mb-2">60" / 72" варианты по складу</div>
-          <div class="space-y-2">${variantBlocks}</div>
-        </div>
-
-        <div class="mb-4">
-          <div class="font-black mb-2">Цельный рулон с раскладкой деталей</div>
-          <div class="text-xs text-gray-500 mb-2">CRM вытягивает фактическую длину рулона и последовательно укладывает внутрь все листы. Горизонтальные линии — места поперечного реза.</div>
-          ${filmCutRollRuns(plan).map((run, idx) => filmCutContinuousRollHtml(run, idx, printMode)).join('')}
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-4">${totals}</div>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead><tr class="text-xs text-gray-500"><th class="text-left p-1">№</th><th class="text-left p-1">Комната / элемент</th><th class="text-left p-1">Факт. стекло</th><th class="text-left p-1">Лист с запасом</th><th class="text-left p-1">Источник</th><th class="text-left p-1">Место</th><th class="text-left p-1">Рулон</th><th class="text-left p-1">Отрез</th><th class="text-left p-1">Материал</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
+      ${empty ? `<div class="p-5 rounded-lg bg-slate-50 border text-center text-gray-500">Добавьте размеры окон/дверей — CRM нарисует схему раскроя.</div>` : `
+        <div class="cut-sheet-help mb-3">Отматывайте рулон от <b>СТАРТА</b> вниз. Толстая линия — поперечный рез, слева метры от старта. В каждом прямоугольнике: номер, окно и размер листа${allowance}. Штриховка — отход.</div>
+        ${filmCutRollRuns(plan).map((run, idx) => filmCutContinuousRollHtml(run, idx, printMode)).join('')}
         ${unfit}
       `}
     </div>`;
@@ -15711,7 +15655,7 @@ function cutSheetVerticalPrintCss() {
   return `.cut-map-roll{width:100%;max-width:680px;margin:0 auto;border:0;min-height:0;overflow:visible;background:transparent}.cut-map-scale{position:static;height:24px;display:flex;justify-content:space-between;align-items:center;padding:0 8px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-bottom:0;border-radius:6px 6px 0 0;font-size:11px;font-weight:900}.cut-roll-body{position:relative;min-height:220px;border:2px solid #2563eb;border-radius:0 0 6px 6px;overflow:hidden;background:repeating-linear-gradient(90deg,rgba(37,99,235,.09) 0,rgba(37,99,235,.09) 18px,rgba(255,255,255,.86) 18px,rgba(255,255,255,.86) 36px),repeating-linear-gradient(0deg,rgba(148,163,184,.22) 0,rgba(148,163,184,.22) 1px,transparent 1px,transparent 22px),#fff}.cut-roll-body:after{content:'FILM ROLL LENGTH';position:absolute;left:10px;top:50%;transform:translateY(-50%) rotate(-90deg);transform-origin:left center;color:rgba(30,64,175,.18);font-weight:950;letter-spacing:.16em;font-size:11px}.cut-roll-length-tag{position:absolute;right:7px;bottom:7px;z-index:5;border:1px solid #bfdbfe;border-radius:6px;background:rgba(239,246,255,.94);color:#1d4ed8;padding:3px 8px;font-size:10px;font-weight:900}.cut-map-piece{position:absolute;top:0;bottom:auto;border:2px dashed rgba(30,64,175,.66);border-radius:4px;background:rgba(219,234,254,.9);color:#0f172a;padding:7px;display:flex;flex-direction:column;justify-content:flex-start;gap:2px;font-size:11px;line-height:1.12;overflow:hidden;z-index:3}.cut-map-piece:nth-of-type(odd){background:rgba(224,231,255,.92)}.cut-map-piece b,.cut-map-piece span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cut-map-waste{position:absolute;top:0;bottom:0;border-left:1px dashed #94a3b8;background:#f1f5f9;color:#64748b;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;font-weight:800;padding:5px;z-index:2}.cut-map-slot-waste{position:absolute;bottom:0;border-top:1px dashed #94a3b8;background:repeating-linear-gradient(45deg,rgba(148,163,184,.10) 0,rgba(148,163,184,.10) 6px,rgba(241,245,249,.68) 6px,rgba(241,245,249,.68) 12px);color:#64748b;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px;font-weight:900;padding:3px;z-index:1}@media print{.cut-roll-body{min-height:220px}.cut-sheet-strip{break-inside:avoid}}`;
 }
 function cutSheetContinuousPrintCss() {
-  return `.cut-roll-run{margin:12px 0;padding:12px;border:1px solid #dbe4ef;border-radius:6px;break-inside:avoid}.cut-roll-run-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:10px}.cut-roll-run-layout{display:grid;grid-template-columns:minmax(320px,620px) minmax(220px,1fr);gap:14px;align-items:start}.cut-continuous-wrap{position:relative;padding-left:48px}.cut-continuous-scale{height:24px;display:flex;justify-content:space-between;align-items:center;padding:0 7px;border:1px solid #bfdbfe;border-bottom:0;border-radius:4px 4px 0 0;background:#eff6ff;color:#1d4ed8;font-size:10px;font-weight:900}.cut-continuous-canvas{position:relative;height:var(--roll-detail-height,620px);min-height:420px;overflow:hidden;border:2px solid #2563eb;border-radius:0 0 4px 4px;background:repeating-linear-gradient(90deg,rgba(37,99,235,.08) 0,rgba(37,99,235,.08) 1px,transparent 1px,transparent 10%),#f8fbff}.cut-continuous-segment{position:absolute;left:0;right:0;border-top:2px solid #475569}.cut-continuous-segment:first-child{border-top:0}.cut-continuous-segment:after{content:attr(data-cut);position:absolute;right:4px;top:4px;z-index:7;padding:2px 5px;border-radius:6px;background:#0f172a;color:#fff;font-size:9px;font-weight:900}.cut-continuous-piece{position:absolute;z-index:4;overflow:hidden;border:2px solid #2563eb;border-radius:6px;background:#dbeafe;color:#0f172a;padding:5px;font-size:9px;line-height:1.15}.cut-continuous-piece b,.cut-continuous-piece span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cut-continuous-waste{position:absolute;z-index:2;border-left:1px dashed #94a3b8;background:repeating-linear-gradient(45deg,#e2e8f0 0,#e2e8f0 5px,#f8fafc 5px,#f8fafc 10px)}.cut-continuous-ruler-mark{position:absolute;left:-48px;width:42px;transform:translateY(-50%);color:#475569;font-size:9px;font-weight:900;text-align:right}.cut-roll-piece-list{display:grid;gap:4px}.cut-roll-piece-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px;padding:6px 0;border-bottom:1px solid #e2e8f0;font-size:10px}.cut-roll-piece-no{border-radius:5px;background:#eff6ff;color:#1d4ed8;padding:3px;font-weight:900}.cut-roll-piece-size{grid-column:2;color:#0f172a;font-weight:900}@media print{.cut-roll-run{break-inside:avoid}.cut-continuous-canvas{max-height:880px}}`;
+  return `.cut-continuous-start,.cut-continuous-end{padding:4px 8px;border-radius:4px 4px 0 0;background:#059669;color:#fff;font-size:11px;font-weight:900}.cut-continuous-end{margin-top:4px;border-radius:4px;background:#0f172a}.cut-roll-run{margin:12px 0;padding:12px;border:1px solid #dbe4ef;border-radius:6px;break-inside:avoid}.cut-roll-run-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:10px}.cut-roll-run-layout{display:grid;grid-template-columns:minmax(320px,620px) minmax(220px,1fr);gap:14px;align-items:start}.cut-continuous-wrap{position:relative;max-width:680px;padding-left:48px}.cut-continuous-scale{height:24px;display:flex;justify-content:space-between;align-items:center;padding:0 7px;border:1px solid #bfdbfe;border-bottom:0;border-radius:4px 4px 0 0;background:#eff6ff;color:#1d4ed8;font-size:10px;font-weight:900}.cut-continuous-canvas{position:relative;height:var(--roll-detail-height,620px);min-height:420px;overflow:hidden;border:2px solid #2563eb;border-radius:0 0 4px 4px;background:repeating-linear-gradient(90deg,rgba(37,99,235,.08) 0,rgba(37,99,235,.08) 1px,transparent 1px,transparent 10%),#f8fbff}.cut-continuous-segment{position:absolute;left:0;right:0;border-top:2px solid #475569}.cut-continuous-segment:first-child{border-top:0}.cut-continuous-segment:after{content:attr(data-cut);position:absolute;right:4px;top:4px;z-index:7;padding:2px 5px;border-radius:6px;background:#0f172a;color:#fff;font-size:9px;font-weight:900}.cut-continuous-piece{position:absolute;z-index:4;overflow:hidden;border:2px solid #2563eb;border-radius:6px;background:#dbeafe;color:#0f172a;padding:5px;font-size:9px;line-height:1.15}.cut-continuous-piece b,.cut-continuous-piece span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cut-continuous-waste{position:absolute;z-index:2;border-left:1px dashed #94a3b8;background:repeating-linear-gradient(45deg,#e2e8f0 0,#e2e8f0 5px,#f8fafc 5px,#f8fafc 10px)}.cut-continuous-ruler-mark{position:absolute;left:-48px;width:42px;transform:translateY(-50%);color:#475569;font-size:9px;font-weight:900;text-align:right}.cut-roll-piece-list{display:grid;gap:4px}.cut-roll-piece-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px;padding:6px 0;border-bottom:1px solid #e2e8f0;font-size:10px}.cut-roll-piece-no{border-radius:5px;background:#eff6ff;color:#1d4ed8;padding:3px;font-weight:900}.cut-roll-piece-size{grid-column:2;color:#0f172a;font-weight:900}@media print{.cut-roll-run{break-inside:avoid}.cut-continuous-canvas{max-height:880px}}`;
 }
 function printCutSheet(orderId) {
   const order = getOrder(orderId);
