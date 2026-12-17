@@ -71,6 +71,13 @@ export async function POST(request: NextRequest) {
         lastName: String(body.lastName ?? ""),
         phone: String(body.phone ?? ""),
         address: String(body.address ?? ""),
+        addressParts: body.addressParts && typeof body.addressParts === "object" ? {
+          street: String((body.addressParts as Record<string, unknown>).street ?? ""),
+          unit: String((body.addressParts as Record<string, unknown>).unit ?? ""),
+          city: String((body.addressParts as Record<string, unknown>).city ?? ""),
+          state: String((body.addressParts as Record<string, unknown>).state ?? ""),
+          zip: String((body.addressParts as Record<string, unknown>).zip ?? ""),
+        } : undefined,
         email: String(body.email ?? ""),
         source: String(body.source ?? "direct"),
         serviceId: String(body.serviceId ?? ""),

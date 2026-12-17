@@ -2399,6 +2399,7 @@ function projectDirectionWindowHtml(o, directionKey, step) {
   } else {
     const excludedDir = projectDirectionExcluded(o, directionKey);
     body = `<div class="rp-dirwin-sub">В проекте</div>
+      ${sizedOfferings.length && primaryServiceInfo(directionKey)?.catalogCategory && typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, directionKey, edit) : ''}
       ${sizedOfferings.map(offering => projectServiceMeasurementModeHtml(o, offering, directionKey, edit)).join('')}
       ${direction.lines.filter(line => !['quick','windows'].includes(line.kind)).map(lineRow).join('')}${direction.pending.filter(offering => !sizedIds.has(offering.id)).map(pendingRow).join('')}
       ${!direction.lines.length && !direction.pending.length ? '<div class="rp-dirwin-empty">Услуг пока нет — добавьте ниже.</div>' : ''}
@@ -5927,8 +5928,11 @@ async function historyComputeDistance(oid) {
   const office = db.settings.officeAddress;
   if (!address || !office || !historyAddressReadyForDistance(o, address)) return;
   try {
-    const [from, to] = await Promise.all([geocodeAddress(office), geocodeAddress(address)]);
-    if (!from || !to) { o.distanceSource = 'not_found'; save(); historyRefresh(oid); return; }
+    // Owner, 2026-12-17: «почему опять расстояние до объекта автоматически не считается». A failed lookup is kept
+    // in the CRM's map cache as { notFound: true }; that object used to pass as found and gave no distance at all.
+    const from = await projectGeocode(office);
+    const to = await projectGeocode(address);
+    if (!from || !to) { o.distanceSource = 'not_found'; o.distanceFor = address; save(); projectDistanceRefresh(oid); return; }
     const rad = deg => deg * Math.PI / 180;
     const dLat = rad(to.lat - from.lat), dLon = rad(to.lon - from.lon);
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(dLon / 2) ** 2;
@@ -5936,8 +5940,39 @@ async function historyComputeDistance(oid) {
     o.distanceKm = Math.round(km);
     o.distanceSource = 'auto';
     o.distanceFor = address;
-    save(); historyRefresh(oid);
+    save(); projectDistanceRefresh(oid);
   } catch (error) { console.warn('[distance]', error); }
+}
+/** The CRM's free map lookup (OpenStreetMap), then the free Photon lookup when it finds nothing. */
+async function projectGeocode(address) {
+  const hit = await geocodeAddress(address);
+  if (hit && !hit.notFound && Number.isFinite(Number(hit.lat)) && Number.isFinite(Number(hit.lon))) return { lat: Number(hit.lat), lon: Number(hit.lon) };
+  try {
+    const r = await fetch('https://photon.komoot.io/api/?limit=1&lang=en&q=' + encodeURIComponent(address));
+    const [lon, lat] = r.ok ? ((await r.json())?.features?.[0]?.geometry?.coordinates || []) : [];
+    if (Number.isFinite(lat) && Number.isFinite(lon)) return { lat, lon };
+  } catch (error) { console.warn('[distance] photon', error); }
+  return null;
+}
+function projectDistanceRefresh(oid) {
+  if (document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) return refreshQuickProjectEntry(oid);
+  if (document.querySelector('.manager-measure-modal')) return;
+  if (typeof refreshProjectEstimateWorkspace === 'function' && document.querySelector('[data-workspace="project-estimate"]')) return refreshProjectEstimateWorkspace(oid);
+  historyRefresh(oid);
+}
+/** Counts the distance once per address when a project is opened (new projects from the short form included):
+ *  only for an address that can be found (picked or with its ZIP), never over a distance typed by hand. */
+function projectEnsureDistance(o) {
+  if (!o || !['owner', 'manager'].includes(currentUser()?.role)) return;
+  const address = orderAddress(o, getClient(o.clientId));
+  if (!address || !historyAddressReadyForDistance(o, address)) return;
+  if (o.distanceFor === address && ['auto', 'not_found', 'manual'].includes(o.distanceSource)) return;
+  if (Number(o.distanceKm) > 0 && !o.distanceFor) return;
+  state._distanceTried = state._distanceTried || {};
+  const key = `${o.id}|${address}`;
+  if (state._distanceTried[key]) return;
+  state._distanceTried[key] = true;
+  setTimeout(() => historyComputeDistance(o.id), 0);
 }
 function historySetProjectDate(oid, edge, value) {
   const o = getOrder(oid);
@@ -5958,6 +5993,7 @@ function historySetWindowsFilm(oid, key, catalogId) {
   (line?.windows || []).forEach(win => {
     win.catalogId = film ? film.id : null;
     win.filmType = film ? `${film.brand} · ${film.model}` : '';
+    win.filmFrom = film ? 'manual' : '';
   });
   projectEstimateMarkChanged(o, `Плёнка «${line?.name || 'услуга'}»: ${film ? catalogLabel(film) : 'не указана'}`);
   save(); historyRefresh(oid);
@@ -6479,6 +6515,7 @@ function renderHistoryEntryCard(o) {
   const endDate = historyDateValue(o.installationDoneAt || o.projectEndedAt) || serviceDates[serviceDates.length - 1] || '';
   const miles = Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0;
   const distanceReady = historyAddressReadyForDistance(o, address);
+  if (editable) projectEnsureDistance(o);
   const distanceLine = address && !distanceReady ? '<span class="hist-warn">Выберите адрес из подсказок или впишите его с ZIP — тогда расстояние от офиса посчитается само.</span>'
     : o.distanceSource === 'not_found' ? '<span class="hist-warn">Адрес не найден на карте — проверьте написание.</span>'
     : miles > 0 && (!o.distanceFor || o.distanceFor === address) ? `<span class="hist-ok">от офиса ${academyEsc(db.settings.officeAddress || '')}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
@@ -6516,15 +6553,16 @@ function renderHistoryEntryCard(o) {
       <button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}')">Изменить размеры</button>
     </div>`;
     if (row.type === 'quick') {
-      const offerings = serviceOfferingsFor(serviceOfferingDirection(row.serviceType), { includeId: row.offeringId });
+      // Owner, 2026-12-17: a new service has no direction until the manager picks one (it used to show «Смарт»).
+      const offerings = row.serviceType ? serviceOfferingsFor(serviceOfferingDirection(row.serviceType), { includeId: row.offeringId }) : [];
       return `<div class="hist-svc" data-hist-row="${academyEsc(row.id)}">
       <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill man">без размеров</span></div>
       <div class="hist-g2">
-        <label class="hist-f">Направление<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','serviceType',this.value)">${filmDirections().map(service => `<option value="${service.id}" ${row.serviceType === service.id ? 'selected' : ''}>${academyEsc(service.title)}</option>`).join('')}</select></label>
-        <label class="hist-f">Услуга<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">— выберите —</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select></label>
+        <label class="hist-f">Направление<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','serviceType',this.value)">${row.serviceType ? '' : '<option value="" selected disabled>— выберите направление —</option>'}${filmDirections().map(service => `<option value="${service.id}" ${row.serviceType === service.id ? 'selected' : ''}>${academyEsc(service.title)}</option>`).join('')}</select></label>
+        <label class="hist-f">Услуга<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">${row.serviceType ? '— выберите —' : 'сначала направление'}</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select></label>
       </div>
       <div class="hist-g2">
-        ${row.usesFilm ? `<label class="hist-f">Плёнка<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select></label>` : historyPurchaseFieldHtml(o, row)}
+        ${!row.serviceType ? '<label class="hist-f">Плёнка<input disabled value="сначала выберите направление"></label>' : row.usesFilm ? `<label class="hist-f">Плёнка<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select></label>` : historyPurchaseFieldHtml(o, row)}
         <label class="hist-f">Метраж вручную, ${academyEsc(row.unit)}<input ${dis} type="number" min="0" step="0.01" value="${row.qty}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','qty',this.value)"></label>
       </div>
       <div class="hist-g2">
@@ -6580,6 +6618,7 @@ function renderHistoryEntryCard(o) {
 
     <section class="hist-sec">
       <h4><span class="hist-num">2</span>Услуги</h4>
+      ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
       ${projectCrew}
       ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
       ${editable ? `<button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button>` : ''}
@@ -6950,7 +6989,7 @@ function quickEntryExpensesTotal(f = quickEntryState().form) {
 }
 function quickEntryNewLine(keep = {}) {
   return {
-    key: uid(), date: keep.date || localDateKey(), endDate: keep.endDate || keep.date || localDateKey(), dir: keep.dir || filmDirections()[0]?.id || 'solar_film',
+    key: uid(), date: keep.date || localDateKey(), endDate: keep.endDate || keep.date || localDateKey(), dir: keep.dir || '', // Owner, 2026-12-17: no direction until the manager picks one (it was the first one, «Смарт»).
     offering: '', film: '', filmManual: '', qty: '', price: '', installers: [], hired: '', hiredName: '', supplies: [],
   };
 }
@@ -7093,7 +7132,7 @@ function quickEntryLineSkipReason(line) {
   const offering = serviceOffering(line?.offering);
   const anything = offering || Number(line?.price) > 0 || Number(line?.qty) > 0;
   if (!anything) return '';
-  if (!offering) return 'выберите услугу';
+  if (!offering) return line?.dir ? 'выберите услугу' : 'выберите направление';
   if (!(quickEntryEffectiveQty(line, offering) > 0)) return serviceOfferingNeedsSizes(offering) ? 'укажите sq ft' : 'укажите количество';
   if (!(Number(line.price) > 0)) return 'укажите сумму клиенту';
   const date = projectQuickDateValue(line.date);
@@ -7445,7 +7484,7 @@ function quickEntryNewOrder(f, client, address, { managerId, date, measurementDa
     measurements: { rooms: [] }, siteType: normalizeOrderSiteType(f.site) || 'RESIDENTIAL',
     extraServices: [], extraExpenses: [], timeline: [{ at, key: 'orderCreated', by: state.currentUserId, note: 'Черновик выполненного проекта · перенос задним числом' }],
     notes: String(f.notes || '').trim(), offeringIds: [], offeringCatalogIds: {}, offeringUnits: {},
-    offeringId: '', offeringName: '', serviceType: 'smart_film', serviceTypes: [], serviceCategory: '',
+    offeringId: '', offeringName: '', serviceType: '', serviceTypes: [], serviceCategory: '',
     serviceWorkflow: [], leadIntentServiceType: '', leadIntentServiceLabel: '', leadSource: f.source || client.source || 'direct',
     leadIntentCapturedAt: at, leadIntentConfidence: 'captured', executionVariant: 'standard_project', executionVariantLabel: 'Стандартный проект', executionRoute: [],
     recommendedAddons: [], tags: [client.accountType].filter(Boolean), accountType: client.accountType, relationshipType: client.relationshipType,
@@ -7688,7 +7727,7 @@ function quickEntryPreviewOrder(f = quickEntryState().form) {
     complexity: f.complexity || 'standard', distanceKm: 0, marketing: 0, paid: 0,
     measurements: { rooms: [] }, extraServices: [], extraExpenses: [], installerIds: [],
     offeringIds: [], offeringCatalogIds: {}, offeringUnits: {}, serviceTypes: [],
-    serviceType: prepared[0]?.line?.dir || 'smart_film', quickEntry: true,
+    serviceType: prepared[0]?.line?.dir || '', quickEntry: true,
   };
   prepared.forEach(item => {
     const built = quickEntryBuildLine(item);
@@ -7755,7 +7794,7 @@ function renderQuickEntryLegacy() {
 
   // Одна услуга проекта: направление → услуга → материал услуги → объём → сумма → дата; исполнители; расходники.
   const lineHtml = (line, i) => {
-    const offerings = serviceOfferingsFor(serviceOfferingDirection(line.dir));
+    const offerings = line.dir ? serviceOfferingsFor(serviceOfferingDirection(line.dir)) : [];
     const offering = serviceOffering(line.offering);
     const sized = offering ? serviceOfferingNeedsSizes(offering) : true;
     const films = offering && sized ? projectQuickLineFilms({ serviceType: line.dir, offeringId: line.offering, catalogId: line.film }, { allowOutOfStock: true }) : [];
@@ -7777,8 +7816,8 @@ function renderQuickEntryLegacy() {
         <div class="qe-grid qe-grid-line">
           <label>Начало работ<input id="qe-l${i}-date" type="date" value="${academyEsc(line.date)}" onchange="quickEntrySetLine(${i}, 'date', this.value)"></label>
           <label>Окончание<input id="qe-l${i}-endDate" type="date" min="${academyEsc(line.date)}" value="${academyEsc(line.endDate || line.date)}" onchange="quickEntrySetLine(${i}, 'endDate', this.value)"></label>
-          <label>Направление<select id="qe-l${i}-dir" onchange="quickEntrySetLine(${i}, 'dir', this.value)">${dirs.map(d => opt(d.id, d.title, line.dir)).join('')}</select></label>
-          <label>Услуга<select id="qe-l${i}-offering" onchange="quickEntrySetLine(${i}, 'offering', this.value)"><option value="">${offerings.length ? 'Выберите услугу' : 'В направлении нет услуг — добавьте в «Услуги и цены»'}</option>${offerings.map(item => opt(item.id, `${item.name} · ${fmtMoney(Number(item.pricePerSqft) || 0)}/${serviceOfferingNeedsSizes(item) ? 'sq ft' : serviceOfferingUnitShort(item)}`, line.offering)).join('')}</select></label>
+          <label>Направление<select id="qe-l${i}-dir" onchange="quickEntrySetLine(${i}, 'dir', this.value)">${line.dir ? '' : '<option value="" selected disabled>Выберите направление</option>'}${dirs.map(d => opt(d.id, d.title, line.dir)).join('')}</select></label>
+          <label>Услуга<select id="qe-l${i}-offering" onchange="quickEntrySetLine(${i}, 'offering', this.value)"><option value="">${!line.dir ? 'Сначала направление' : offerings.length ? 'Выберите услугу' : 'В направлении нет услуг — добавьте в «Услуги и цены»'}</option>${offerings.map(item => opt(item.id, `${item.name} · ${fmtMoney(Number(item.pricePerSqft) || 0)}/${serviceOfferingNeedsSizes(item) ? 'sq ft' : serviceOfferingUnitShort(item)}`, line.offering)).join('')}</select></label>
           ${sized && offering && serviceOfferingNoFilm(offering) ? `<label>Материал услуги<input readonly value="без плёнки · работа по площади${serviceOfferingHasSupplies(offering) ? ', расходники ниже' : ''}"></label>` : sized ? `<label>${offering ? `Материал услуги${serviceOfferingIncludes(offering).length ? ` · в пакете: ${academyEsc(serviceOfferingIncludes(offering).map(c => c.name).join(', '))}` : ''}` : 'Материал'}<select id="qe-l${i}-film" onchange="quickEntrySetLine(${i}, 'film', this.value)" ${offering ? '' : 'disabled'}><option value="">${offering ? 'выберите плёнку' : 'сначала услуга'}</option>${films.map(film => { const st = warehouseCatalogStockStats(film.id); return opt(film.id, `${catalogLabel(film)}${st.availableSqft > 0 ? ` · ${st.availableSqft.toFixed(0)} sq ft на складе` : ' · под заказ'}`, line.film); }).join('')}${opt('__manual', 'Другая — вписать название', line.film)}</select></label>` : `<label>Материал услуги<input readonly value="${academyEsc(offering && serviceOfferingIncludes(offering).length ? `в пакете: ${serviceOfferingIncludes(offering).map(c => c.name).join(', ')}` : (Number(offering?.materialCostPerUnit) > 0 ? `себестоимость ${fmtMoney(Number(offering.materialCostPerUnit))} / ${serviceOfferingUnitShort(offering)}` : 'Материал не нужен, только работа'))}"></label>`}
           ${line.film === '__manual' ? `<label>Название плёнки<input id="qe-l${i}-filmManual" value="${academyEsc(line.filmManual)}" placeholder="например, 3M Prestige 70"></label>` : ''}
           <label>Кол-во, ${sized ? 'sq ft' : academyEsc(quickEntryQtyUnit(offering))}<input id="qe-l${i}-qty" type="number" min="0" step="0.1" value="${academyEsc(line.qty)}" placeholder="${sized ? '' : '1'}" onchange="quickEntrySetLine(${i}, 'qty', this.value)"></label>
