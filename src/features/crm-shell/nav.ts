@@ -158,7 +158,7 @@ export function crmNavActive(pathname: string, href: string) {
  * Owner, 2026-12-08: «карточка в карточке — недопустимо». There is no second copy of the project drawn on top.
  */
 export function crmProjectFrame(pathname: string) {
-  const match = pathname.match(/^\/crm\/projects\/([^/]+)\/?$/);
+  const match = pathname.match(/^\/crm\/projects\/([^/]+)(\/services)?\/?$/);
   if (!match) return null;
   let id = "";
   try {
@@ -167,7 +167,14 @@ export function crmProjectFrame(pathname: string) {
     return null;
   }
   if (!id) return null;
-  return { title: "Проекты", src: `/legacy-crm#/order/${encodeURIComponent(id)}` };
+  // Owner, 2026-12-17: «Добавить услуги проекта» — the same card, opened with its service picker.
+  return { title: "Проекты", src: `/legacy-crm#/order/${encodeURIComponent(id)}${match[2] ? "/services" : ""}` };
+}
+
+/** Where a project's next-step button goes: the card, or the card with its service picker open. */
+export function crmProjectHref(card: { id: string; nextKey?: string }) {
+  const base = `/crm/projects/${encodeURIComponent(card.id)}`;
+  return card.nextKey === "add_services" ? `${base}/services` : base;
 }
 
 /** The message the working CRM sends to move this frame to another screen (src/features/legacy-crm/embed-frame.ts). */
