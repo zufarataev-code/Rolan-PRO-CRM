@@ -267,7 +267,19 @@ export function storedAddressParts(record: Record<string, unknown>, prefix = "ad
   const line = text(record.address);
   const stored: AddressParts = { street: field("Street"), unit: field("Unit"), city: field("City"), state: stateCode(field("State")), zip: field("Zip") };
   const laidOut = Boolean(stored.city || stored.state || stored.zip);
-  if (laidOut) return stored;
+  if (laidOut) {
+    // The short form kept the whole line in the street field, and a later backfill only filled the empty
+    // city/state/ZIP. Lay that street out too, so «364 N McCadden Pl, Los Angeles, CA 90004» is not doubled.
+    if (!stored.street.includes(",")) return stored;
+    const fromStreet = splitAddress(stored.street);
+    return {
+      street: fromStreet.street,
+      unit: stored.unit || fromStreet.unit,
+      city: stored.city || fromStreet.city,
+      state: stored.state || fromStreet.state,
+      zip: stored.zip || fromStreet.zip,
+    };
+  }
   return line ? splitAddress(line) : stored;
 }
 
