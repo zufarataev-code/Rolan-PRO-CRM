@@ -1100,8 +1100,9 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     const priceUnit = sumInput ? priceMode.label : `${priceMode.label}${line.kind === 'windows' && coefficient !== 1 ? ` × ${coefficient} сложность` : ''}`;
     // Review r1: an excluded direction's line is not priced from the card.
     const priceEditable = edit && !line.excluded && line.kind !== 'included' && (line.kind === 'windows' || line.kind === 'work' || line.kind === 'quick' || line.kind === 'quantity');
-    const priceInput = cls => `<input type="number" ${cls ? `class="${cls}" ` : ''}min="${sumInput ? 0 : range?.min || 0}" ${range?.max && !sumInput ? `max="${range.max}"` : ''} step="0.25" inputmode="decimal" value="${Math.round(unitPrice * 100) / 100}" aria-label="${sumInput ? 'Сумма' : 'Цена'}: ${academyEsc(line.name)}" onchange="projectCardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)">`;
-    const rangeHint = range ? `<span class="block text-xs text-gray-500">от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}${sumInput && line.unitShort ? ` за ${academyEsc(line.unitShort)}` : ''}</span>` : '';
+    // Owner, 2026-12-17: min/max is a marker for the owner's statistics, never a bound on the input.
+    const priceInput = cls => `<input type="number" ${cls ? `class="${cls}" ` : ''}min="0" step="0.25" inputmode="decimal" value="${Math.round(unitPrice * 100) / 100}" aria-label="${sumInput ? 'Сумма' : 'Цена'}: ${academyEsc(line.name)}" onchange="projectCardSetPrice('${o.id}','${jsQuote(line.key)}',this.value)">`;
+    const rangeHint = range && range.min > 0 ? `<span class="block text-xs text-gray-500">ориентир: минимум ${fmtMoney(range.min)}${sumInput && line.unitShort ? ` за ${academyEsc(line.unitShort)}` : ''}</span>` : '';
     const priceField = `<label>${sumInput ? 'Сумма' : 'Цена'}${priceEditable ? `${priceInput('')} <span class="text-xs text-gray-500">${academyEsc(priceUnit)}</span>${rangeHint}${projectLinePriceResultHtml(o.id, line.key)}` : `<div class="project-service-value">${line.kind === 'included' ? 'в пакете' : fmtMoney(unitPrice)}</div>`}</label>`;
     // The price is changed right in the collapsed row too — no «Изменить направление → замер → цена».
     const inlinePrice = priceEditable && !CLOSED_PROJECT_STATUSES.includes(o.status);
@@ -1142,7 +1143,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
       </div>` : ''}
     </div>`;
   };
-  const pendingRow = offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const directionKey = projectLineDirectionInfo({ offeringId: offering.id, direction: offeringServiceType(offering) }).key; return `<div class="project-service-pending" data-project-pending="${academyEsc(offering.id)}"><div class="project-service-pending-main"><div><b>${academyEsc(offering.name)}</b><span>Материал: ${film ? academyEsc(catalogLabel(film)) : 'не выбран'} · выберите способ расчёта</span></div>${edit ? `<button class="btn-ghost text-xs text-red-600" onclick="projectCardRemovePending('${o.id}','${jsQuote(offering.id)}')">Убрать</button>` : ''}</div>${edit ? `<div class="project-service-pending-actions"><button class="btn-primary text-xs" onclick="projectCardEdit(()=>projectSetServiceMeasurementMode('${o.id}','${jsQuote(offering.id)}','quick'))">⚡ Быстро · общая площадь</button><button class="btn-ghost text-xs" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">▦ Подробно · комнаты и окна</button></div>` : ''}</div>`; };
+  const pendingRow = offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const directionKey = projectLineDirectionInfo({ offeringId: offering.id, direction: offeringServiceType(offering) }).key; return `<div class="project-service-pending" data-project-pending="${academyEsc(offering.id)}"><div class="project-service-pending-main"><div><b>${academyEsc(offering.name)}</b><span>Материал: ${film ? academyEsc(catalogLabel(film)) : 'не выбран'} · добавьте комнаты и окна</span></div>${edit ? `<button class="btn-ghost text-xs text-red-600" onclick="projectCardRemovePending('${o.id}','${jsQuote(offering.id)}')">Убрать</button>` : ''}</div>${edit ? `<div class="project-service-pending-actions"><button class="btn-primary text-xs" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">▦ Комнаты и окна</button></div>` : ''}</div>`; };
   const directionCards = directions.map(direction => {
     const directionLines = direction.lines;
     const excluded = projectDirectionExcluded(o,direction.key);
@@ -2339,8 +2340,12 @@ function projectChooseDetailedService(oid, offeringId, directionKey) {
   projectDirectionWindowMeasure(oid, directionKey);
 }
 
+// «Быстро · общая площадь» is no longer offered for a new service (owner,
+// 2026-12-17: «убери быструю площадь, это не нужно»): area comes from rooms and
+// windows only, so there is no method to choose. A service that an older project
+// already prices by total area keeps its quick editor, so no data is lost.
 function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
-  const mode = projectServiceMeasurementMode(o, offering);
+  const mode = projectServiceMeasurementMode(o, offering) || 'detailed';
   const line = projectQuickLines(o).find(item => item.offeringId === offering.id);
   const windows = measureAllWindows(o).filter(({ win }) => win.offeringId === offering.id);
   const area = windows.reduce((sum, { win }) => sum + windowActualAreaSqft(win), 0);
@@ -2354,11 +2359,7 @@ function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
     </div><div class="rp-service-mode-note">${selected ? `Материал: ${academyEsc(catalogLabel(selected))}. ` : ''}Быстрый расчёт хранится как строка этой услуги и остаётся в проекте, даже если другая услуга рассчитана подробно.</div>` : '';
   const detailedEditor = mode === 'detailed' ? `<div class="rp-service-mode-note"><b>${windows.length} ${projectWindowsWord(windows.length)} · ${area.toFixed(2)} sq ft.</b> Плёнку можно задать для всей услуги, комнаты или отдельного окна.</div><button type="button" class="btn-ghost w-full" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">${windows.length ? 'Открыть комнаты и окна' : '+ Добавить комнату и окна'}</button>` : '';
   return `<section class="rp-service-mode" data-offering-mode="${academyEsc(offering.id)}">
-    <div class="rp-service-mode-head"><div><b>${academyEsc(offering.name)}</b><span>${mode === 'quick' ? 'Быстрый расчёт по общей площади' : mode === 'detailed' ? 'Подробный замер по комнатам и окнам' : 'Сначала выберите способ расчёта'}</span></div>${edit ? `<button type="button" class="rp-dirwin-remove" onclick="projectDirectionRemovePending('${o.id}','${jsQuote(directionKey)}','${jsQuote(offering.id)}')" aria-label="Убрать ${academyEsc(offering.name)}">✕</button>` : ''}</div>
-    <div class="rp-service-mode-switch">
-      <button type="button" class="${mode === 'quick' ? 'on' : ''}" aria-pressed="${mode === 'quick'}" onclick="projectSetServiceMeasurementMode('${o.id}','${jsQuote(offering.id)}','quick')">⚡ Быстро · общая площадь</button>
-      <button type="button" class="${mode === 'detailed' ? 'on' : ''}" aria-pressed="${mode === 'detailed'}" onclick="projectChooseDetailedService('${o.id}','${jsQuote(offering.id)}','${jsQuote(directionKey)}')">▦ Подробно · комнаты и окна</button>
-    </div>
+    <div class="rp-service-mode-head"><div><b>${academyEsc(offering.name)}</b><span>${mode === 'quick' ? 'Расчёт по общей площади (сохранён в проекте)' : 'Комнаты и окна'}</span></div>${edit ? `<button type="button" class="rp-dirwin-remove" onclick="projectDirectionRemovePending('${o.id}','${jsQuote(directionKey)}','${jsQuote(offering.id)}')" aria-label="Убрать ${academyEsc(offering.name)}">✕</button>` : ''}</div>
     ${quickEditor}${detailedEditor}
   </section>`;
 }
@@ -3186,6 +3187,8 @@ function projectStartInstallation(oid) {
   if (o.status !== 'proposal_accepted') {
     if (projectPaidWithoutProposal(o)) projectAcceptPaidWithoutProposal(oid);
     else if (premiumProposalFormed(getPremiumProposalByOrder(oid))) projectAcceptProposalOffline(oid, { openDeposit: false });
+    // «Режим наладки» (owner, 2026-12-17): the crew is booked without a KP or a payment first.
+    else if (typeof crmImportMode === 'function' && crmImportMode()) changeStatus(oid, 'proposal_accepted', state.currentUserId, { openWorkspace: false, openMeasurement: false, openPayment: false });
     else { alert('Монтаж назначают после согласия клиента: сформируйте КП или отметьте оплату.'); return; }
     if (getOrder(oid)?.status !== 'proposal_accepted') return;
   }
@@ -3355,6 +3358,7 @@ function projectFeedHtml(o, c, u, ctx) {
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
     ${projectPastProjectsHtml(o, money)}
+    ${projectRunningDepositHtml(o, { canManage, money })}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${lines.length || projectPendingSizedServices(o).length || canManage ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
     <!-- Owner, 2026-11-06: секции «Замер / Материалы / КП и оплата / Монтаж / Документы» убраны — кнопки этапов сверху открывают каждый шаг и несут его сводку. -->
@@ -4512,7 +4516,7 @@ function installWindowHtml(o) {
   const w = state._installWindow || {};
   const rows = installWindowRows(o);
   const plannedCount = rows.filter(row => row.planned).length;
-  const readinessIssues = o.status === 'proposal_accepted' && typeof projectProductionReadiness === 'function'
+  const readinessIssues = o.status === 'proposal_accepted' && typeof projectProductionReadiness === 'function' && !(typeof crmImportMode === 'function' && crmImportMode())
     ? projectProductionReadiness(o)
     : [];
   const readinessBox = readinessIssues.length ? `<div class="rp-dirwin-warn" style="background:#eff6ff;border-color:#60a5fa;color:#1e3a8a">
@@ -5018,7 +5022,7 @@ function projectPriceRowHtml(o, directionKey, line) {
   const list = projectLineListPrice(line);
   const manual = projectLinePriceIsManual(o, line);
   const range = projectServicePriceRange(serviceOffering(line.offeringId));
-  const bound = range ? `можно от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}` : '';
+  const bound = range && range.min > 0 ? `ориентир: минимум ${fmtMoney(range.min)}` : '';
   const value = Math.round(projectLineUnitPrice(o, line) * 100) / 100;
   return `<div class="rp-dirwin-row rp-price-row ${manual ? 'manual' : ''}" data-price-line="${academyEsc(line.key)}">
     <div class="rp-price-main"><b>${academyEsc(line.name)}</b><span>${academyEsc(projectLineQtyText(line))}${list != null ? ` · прайс ${unit ? fmtSqftPrice(list) : fmtMoney(list)}${unit ? ' / ' + academyEsc(unit) : ''}` : ''}${bound ? ` · ${bound}` : ''}</span></div>
@@ -5068,17 +5072,16 @@ function projectSetLinePrice(oid, key, value, opts = {}) {
   if (!Number.isFinite(price) || price < 0) return refuse(`Цена «${line.name}» не сохранена: введите число от 0${line.kind === 'quick' ? ' — сумму в долларах' : ''}.`);
   const offering = serviceOffering(line.offeringId);
   const range = projectServicePriceRange(offering);
-  // A quick row is typed as its sum; the corridor is per unit.
+  // Owner, 2026-12-17: the minimum is a marker for his statistics, not a block. A quick row is
+  // typed as its sum; the rate is per unit. A price under the minimum is saved and noted.
   const rate = line.kind === 'quick' ? (Number(line.qty) > 0 ? price / Number(line.qty) : null) : price;
-  if (range && rate != null && ((range.min > 0 && rate < range.min - 0.005) || (range.max > 0 && rate > range.max + 0.005))) {
-    return refuse(`Цена «${offering.name}»: от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}${line.kind === 'quick' ? ` за ${line.unitShort || 'ед.'} (сейчас ${fmtMoney(Math.round(rate * 100) / 100)})` : ''}`);
-  }
+  const belowMin = range && rate != null && range.min > 0 && rate < range.min - 0.005;
   if (!projectApplyLineUnitPrice(line, price)) return refuse(`Цена «${line.name}» не сохранена: у услуги нет строки для цены. Откройте услугу и проверьте её.`);
   // Review r1 (b1): no amount in the history line — field roles read the project's history.
   projectEstimateMarkChanged(o, `Изменена цена «${line.name}»`);
   save();
   // save() puts the change in the queue; the cloud indicator shows when the server has it.
-  if (typeof projectLinePriceResult === 'function') projectLinePriceResult(oid, key, 'ok', `Цена принята в CRM: ${fmtMoney(price)}${line.kind === 'quick' ? ' за услугу' : ''}. Перед отправкой КП подтвердите расчёт заново. Запись на сервере показывает индикатор синхронизации.`);
+  if (typeof projectLinePriceResult === 'function') projectLinePriceResult(oid, key, 'ok', `Цена принята в CRM: ${fmtMoney(price)}${line.kind === 'quick' ? ' за услугу' : ''}.${belowMin ? ` Это ниже минимума ${fmtMoney(range.min)}${line.unitShort ? ` за ${line.unitShort}` : ''}, владелец увидит это в статистике.` : ''} Перед отправкой КП подтвердите расчёт заново. Запись на сервере показывает индикатор синхронизации.`);
   if (typeof cloudStatus === 'function') cloudStatus('Цена принята в CRM', 'green');
   return true;
 }
@@ -5157,19 +5160,7 @@ function projectSetTotal(oid, value, opts = {}) {
     return false;
   }
   const factor = (target - fixed) / movable;
-  // The owner's price corridor from «Услуги и цены» still binds everyone but the owner.
-  if (!opts.force && currentUser()?.role !== 'owner') {
-    // The corridor is per unit: every window's own rate, and a quick row's sum divided by its quantity.
-    const ratesAfter = line => line.kind === 'windows' ? line.windows.map(win => projectWindowRate(o, win) * factor)
-      : line.kind === 'quick' ? (Number(line.qty) > 0 ? [Number(line.price) * factor / Number(line.qty)] : [])
-      : [projectLineUnitPrice(o, line) * factor];
-    const blocked = adjustable.find(line => { const range = projectServicePriceRange(serviceOffering(line.offeringId)); return range && ratesAfter(line).some(price => (range.min > 0 && price < range.min - 0.005) || (range.max > 0 && price > range.max + 0.005)); });
-    if (blocked) {
-      const range = projectServicePriceRange(serviceOffering(blocked.offeringId));
-      alert(`Итог ${fmtMoney(target)} выводит цену «${blocked.name}» за рамки прайса: от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}. Такую сумму утверждает владелец.`);
-      return false;
-    }
-  }
+  // Owner, 2026-12-17: the min/max of «Услуги и цены» is a marker for statistics, not a block.
   // The prices before the first manual total are kept, so «↺ вернуть цены» restores exactly them:
   // each window's own value (also «no own rate») and each row's price, custom work included.
   // A total that is no longer the manual one (a line was repriced or added since) starts a fresh snapshot.
@@ -7944,7 +7935,7 @@ function renderQuickEntryLegacy() {
     const tone = toneOf(line.dir);
     const range = offering ? projectServicePriceRange(offering) : null;
     const actualUnit = Number(line.qty) > 0 ? (Number(line.price) || 0) / Number(line.qty) : 0;
-    const unitHint = offering ? `${actualUnit > 0 ? `сейчас ${fmtMoney(actualUnit)} · ` : ''}прайс ${fmtMoney(Number(offering.pricePerSqft) || Number(range?.min) || 0)} / ${serviceOfferingNeedsSizes(offering) ? 'sq ft' : academyEsc(serviceOfferingUnitShort(offering))}${range?.min ? ` · коридор от ${fmtMoney(range.min)}` : ''}` : 'выберите услугу';
+    const unitHint = offering ? `${actualUnit > 0 ? `сейчас ${fmtMoney(actualUnit)} · ` : ''}прайс ${fmtMoney(Number(offering.pricePerSqft) || Number(range?.min) || 0)} / ${serviceOfferingNeedsSizes(offering) ? 'sq ft' : academyEsc(serviceOfferingUnitShort(offering))}${range?.min ? ` · минимум ${fmtMoney(range.min)}` : ''}` : 'выберите услугу';
     const calc = quickEntryLineCalc(line, f.complexity);
     const hiredOn = Number(line.hired) > 0;
     const calcParts = [];
@@ -9817,4 +9808,106 @@ function historySetLaborHours(oid, userId, value) {
   const hours = Math.max(0, Number(value) || 0);
   if (hours > 0) o.laborHours[userId] = hours; else delete o.laborHours[userId];
   save();
+}
+
+/**
+ * Owner, 2026-12-17: «минимум — это не запрет, а маркер, насколько меньше продал менеджер».
+ * The lines of a project priced under their service minimum, per unit: a window service by its
+ * sq ft rate (before the complexity coefficient), a counted service by its unit price, a quick
+ * row by its sum ÷ quantity. shortfall = (minimum − rate) × quantity.
+ */
+function projectBelowMinimumLines(o) {
+  if (!o || typeof projectLines !== 'function') return [];
+  const out = [];
+  for (const line of projectLines(o)) {
+    if (line.excluded || !['windows', 'quantity', 'quick'].includes(line.kind)) continue;
+    const range = projectServicePriceRange(serviceOffering(line.offeringId));
+    if (!range || !(range.min > 0)) continue;
+    const qty = Number(line.qty) || 0;
+    if (!(qty > 0)) continue;
+    const rate = line.kind === 'quick' ? (Number(line.price) || 0) / qty : projectLineUnitPrice(o, line);
+    if (!(rate < range.min - 0.005)) continue;
+    out.push({
+      key: line.key,
+      name: line.name,
+      unit: line.kind === 'windows' ? 'sq ft' : (line.unitShort || 'ед.'),
+      qty,
+      rate: Math.round(rate * 100) / 100,
+      min: range.min,
+      shortfall: Math.round((range.min - rate) * qty * 100) / 100,
+    });
+  }
+  return out;
+}
+
+/** Owner's report «Ниже минимума»: by manager, then the projects themselves. Owner only. */
+function belowMinimumReportHtml(orders) {
+  if (currentUser()?.role !== 'owner') return '';
+  const byManager = new Map();
+  const projects = [];
+  for (const o of orders || []) {
+    const lines = projectBelowMinimumLines(o);
+    if (!lines.length) continue;
+    const shortfall = Math.round(lines.reduce((sum, line) => sum + line.shortfall, 0) * 100) / 100;
+    const key = o.managerId || '';
+    const row = byManager.get(key) || { name: getUser(key)?.name || 'Без менеджера', projects: 0, shortfall: 0 };
+    row.projects += 1;
+    row.shortfall += shortfall;
+    byManager.set(key, row);
+    projects.push({ o, lines, shortfall });
+  }
+  const managers = [...byManager.values()].sort((a, b) => b.shortfall - a.shortfall);
+  projects.sort((a, b) => String(b.o.createdAt || '').localeCompare(String(a.o.createdAt || '')));
+  const body = !projects.length
+    ? '<div class="text-sm text-gray-500">Все проекты проданы не ниже минимума услуг.</div>'
+    : `<div class="overflow-x-auto"><table class="w-full text-sm">
+        <thead><tr class="text-xs text-gray-500"><th class="text-left p-2">Менеджер</th><th class="text-left p-2">Проектов ниже минимума</th><th class="text-left p-2">Недобор до минимума</th></tr></thead>
+        <tbody>${managers.map(m => `<tr class="border-t"><td class="p-2 font-medium">${academyEsc(m.name)}</td><td class="p-2">${m.projects}</td><td class="p-2 font-semibold text-red-700">${fmtMoney(Math.round(m.shortfall * 100) / 100)}</td></tr>`).join('')}</tbody>
+      </table></div>
+      <div class="mt-3 space-y-2">${projects.slice(0, 15).map(({ o, lines, shortfall }) => `
+        <div class="border-t pt-2 text-sm"><button type="button" class="font-medium text-blue-700" onclick="openOrder('${o.id}')">${academyEsc(o.number || o.id)} · ${academyEsc(getClient(o.clientId)?.name || '')}</button>
+          <span class="text-gray-500"> · ${academyEsc(getUser(o.managerId)?.name || 'без менеджера')} · недобор ${fmtMoney(shortfall)}</span>
+          ${lines.map(line => `<div class="text-xs text-gray-600">${academyEsc(line.name)}: ${fmtMoney(line.rate)} вместо ${fmtMoney(line.min)} за ${academyEsc(line.unit)} × ${Math.round(line.qty * 100) / 100}</div>`).join('')}
+        </div>`).join('')}</div>`;
+  return `<div class="card mt-4" data-below-minimum-report>
+    <h3 class="font-semibold mb-1 text-slate-800">Ниже минимума · по менеджерам</h3>
+    <p class="text-xs text-gray-500 mb-3">Минимум услуги не запрещает продажу. Здесь видно, сколько менеджер недобрал до минимума: (минимум − цена) × количество.</p>
+    ${body}
+  </div>`;
+}
+
+/**
+ * Owner, 2026-12-17: projects already running come into the CRM with the deposit already in.
+ * The manager marks «Аванс получен» and types the sum right in the card's row. It is a payment
+ * like any other (orderPayments + markOrderDepositReceived), so «получено» and «долг» agree.
+ * Not for a historical entry (its money is closed by the owner) or a closed project.
+ */
+function projectRunningDepositHtml(o, { canManage = false, money = false } = {}) {
+  if (!o || !canManage || !money || o.depositReceived || o.quickEntry || o.quickEntryDraft) return '';
+  // At «КП принято» the next-step card already asks for the deposit of the KP.
+  if (CLOSED_PROJECT_STATUSES.includes(o.status) || o.status === 'proposal_accepted' || o.paymentTerms === 'after_completion') return '';
+  const methods = typeof PAYMENT_METHODS !== 'undefined' ? PAYMENT_METHODS : [{ id: 'zelle', label: 'Zelle' }];
+  return `<div class="project-feed-deposit" data-project-feed="deposit">
+    <span class="project-feed-deposit-label">Аванс уже получен? Впишите сумму</span>
+    <input id="running-deposit-${o.id}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Сумма, $" aria-label="Сумма аванса">
+    <select id="running-deposit-method-${o.id}" aria-label="Способ оплаты">${methods.map(m => `<option value="${m.id}">${academyEsc(m.label)}</option>`).join('')}</select>
+    <button type="button" class="project-feed-btn" onclick="projectRecordRunningDeposit('${o.id}')">Аванс получен</button>
+  </div>`;
+}
+function projectRecordRunningDeposit(oid) {
+  const o = getOrder(oid);
+  if (!o || o.depositReceived || o.quickEntry || o.quickEntryDraft || !orderUserCanSeeMoney(o, currentUser())) return false;
+  if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return false;
+  const typed = String(document.getElementById(`running-deposit-${oid}`)?.value ?? '').trim().replace(',', '.');
+  const amount = Math.round((Number(typed) || 0) * 100) / 100;
+  if (!(amount > 0)) { alert('Впишите сумму аванса.'); return false; }
+  const method = document.getElementById(`running-deposit-method-${oid}`)?.value || 'zelle';
+  addOrderPayment(oid, { amount, method, note: 'Аванс' });
+  markOrderDepositReceived(o, amount);
+  save();
+  if (typeof syncServerDepositPaid === 'function') syncServerDepositPaid(o);
+  if (typeof cloudStatus === 'function') cloudStatus(`Аванс ${fmtMoney(amount)} записан в оплаты проекта`, 'green');
+  if (typeof preservePositionForNextRender === 'function') preservePositionForNextRender();
+  render();
+  return true;
 }

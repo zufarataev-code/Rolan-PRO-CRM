@@ -10,6 +10,7 @@ import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
+import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { cn } from "@/lib/utils";
 
 import styles from "./client-card.module.css";
@@ -113,16 +114,20 @@ export default function CrmClientsPage() {
   const [query] = useCrmSearchQuery();
   const [segment, setSegment] = useState<Segment>("all");
 
+  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — clients by the day they were added.
+  const allClients = useMemo(() => data?.clients ?? [], [data]);
+  const periodState = useCrmPeriod("clients", allClients, (client) => client.createdAt);
+
   const clients = useMemo(() => {
     if (!data) return [];
     const needle = query.trim().toLowerCase();
-    return data.clients.filter((client) => {
+    return periodState.rows.filter((client) => {
       if (segment === "b2c" && client.b2b) return false;
       if (segment === "b2b" && !client.b2b) return false;
       if (segment === "regular" && !client.regular) return false;
       return !needle || client.search.includes(needle);
     });
-  }, [data, query, segment]);
+  }, [data, query, segment, periodState.rows]);
 
   const owner = data?.user.role === "owner";
   const segments: Array<[Segment, string, number]> = data
@@ -145,6 +150,7 @@ export default function CrmClientsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
+          <CrmPeriodFilter state={periodState} label="Добавлен" />
           <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0" role="tablist" aria-label="Группы клиентов">
             {segments.map(([key, title, count]) => {
               const active = key === segment;
@@ -175,7 +181,7 @@ export default function CrmClientsPage() {
             </div>
           ) : (
             <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
-              {query || segment !== "all" ? "Никого не нашлось" : "Клиентов пока нет"}
+              {query || segment !== "all" || periodState.filtered ? "Никого не нашлось" : "Клиентов пока нет"}
             </p>
           )}
 

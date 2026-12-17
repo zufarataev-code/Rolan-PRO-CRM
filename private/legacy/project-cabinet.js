@@ -708,14 +708,8 @@ function projectEditorSetPrice(oid, key, value) {
     if (!(qty > 0)) { alert('Сначала укажите количество.'); return; }
     unit = total / qty;
   }
-  if (currentUser()?.role !== 'owner') {
-    const offering = serviceOffering(line.offeringId);
-    const range = projectServicePriceRange(offering);
-    if (range && ((range.min > 0 && unit < range.min - 0.005) || (range.max > 0 && unit > range.max + 0.005))) {
-      alert(`Цена «${offering.name}»: от ${fmtMoney(range.min)}${range.max ? ` до ${fmtMoney(range.max)}` : ''}.`);
-      return;
-    }
-  }
+  // Owner, 2026-12-17: the manager types the project sum, the CRM works out the price per unit;
+  // the service minimum is only a marker for the owner's statistics, never a block.
   if (!projectApplyLineUnitPrice(line, unit)) return;
   if (line.kind === 'quick') projectEstimateSyncQuickServices(o);
   projectEditorSaved(o, `Изменена сумма «${line.name}»: ${fmtMoney(total)}`);
