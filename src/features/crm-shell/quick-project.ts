@@ -303,39 +303,60 @@ export function searchClients(clients: Array<Record<string, unknown>>, query: st
     const hitEmail = q.includes("@") && email.includes(q);
     const hitPhone = phone.length >= 4 && digits(text(client.phone)).includes(phone);
     return hitName || hitEmail || hitPhone;
-  }).slice(0, 8).map((client): ClientHit => {
-    const full = text(client.name);
-    const firstName = text(client.firstName) || full.split(/\s+/)[0] || "";
-    const lastName = text(client.lastName) || full.split(/\s+/).slice(1).join(" ");
-    const phoneNumber = text(client.phone);
-    const phoneKey = digits(phoneNumber);
-    const storedWhatsapp = text(client.whatsappPhone);
-    const whatsapp = storedWhatsapp || (phoneKey && whatsappPhones?.has(phoneKey) ? phoneNumber : "");
-    const accountType = client.accountType === "b2b" ? "b2b" : client.accountType === "b2c" ? "b2c" : "";
-    const relationship = client.relationshipType === "regular" ? "regular" : client.relationshipType === "one_time" ? "one_time" : "";
-    const source = text(client.source);
-    return {
-      id: text(client.id),
-      name: full || `${firstName} ${lastName}`.trim() || "Клиент",
-      firstName,
-      lastName,
-      phone: phoneNumber,
-      email: text(client.email),
-      address: text(client.address),
-      addressParts: storedAddressParts(client),
-      mailingAddress: text(client.mailingAddress),
-      whatsapp,
-      telegram: text(client.telegramUsername).replace(/^@/, ""),
-      instagram: text(client.instagramUsername).replace(/^@/, ""),
-      facebook: text(client.facebookProfile),
-      accountType,
-      relationship,
-      source: QUICK_SOURCES.some((item) => item.id === source) ? source : "",
-    };
-  });
+  }).slice(0, 8).map((client) => clientHit(client, whatsappPhones));
+}
+
+/** One client as the new-project form fills it in (search hit, or «Новый проект для этого клиента»). */
+export function clientHit(client: Record<string, unknown>, whatsappPhones?: ReadonlySet<string>): ClientHit {
+  const full = text(client.name);
+  const firstName = text(client.firstName) || full.split(/\s+/)[0] || "";
+  const lastName = text(client.lastName) || full.split(/\s+/).slice(1).join(" ");
+  const phoneNumber = text(client.phone);
+  const phoneKey = digits(phoneNumber);
+  const storedWhatsapp = text(client.whatsappPhone);
+  const whatsapp = storedWhatsapp || (phoneKey && whatsappPhones?.has(phoneKey) ? phoneNumber : "");
+  const accountType = client.accountType === "b2b" ? "b2b" : client.accountType === "b2c" ? "b2c" : "";
+  const relationship = client.relationshipType === "regular" ? "regular" : client.relationshipType === "one_time" ? "one_time" : "";
+  const source = text(client.source);
+  return {
+    id: text(client.id),
+    name: full || `${firstName} ${lastName}`.trim() || "Клиент",
+    firstName,
+    lastName,
+    phone: phoneNumber,
+    email: text(client.email),
+    address: text(client.address),
+    addressParts: storedAddressParts(client),
+    mailingAddress: text(client.mailingAddress),
+    whatsapp,
+    telegram: text(client.telegramUsername).replace(/^@/, ""),
+    instagram: text(client.instagramUsername).replace(/^@/, ""),
+    facebook: text(client.facebookProfile),
+    accountType,
+    relationship,
+    source: QUICK_SOURCES.some((item) => item.id === source) ? source : "",
+  };
+}
+
+/** Owner, 2026-12-17: «Новый проект для этого клиента» opens the form with this client already chosen. */
+export function clientHitById(clients: Array<Record<string, unknown>>, id: string, whatsappPhones?: ReadonlySet<string>) {
+  const client = id ? clients.find((item) => text(item.id) === id) : undefined;
+  return client ? [clientHit(client, whatsappPhones)] : [];
 }
 
 const WORKFLOW = ["Консультация", "Замер", "КП", "Монтаж", "Сдача"];
+
+/** Tag id of a repeat client's project; the working CRM (production-stages.js) shows it as «Повторный». */
+export const REPEAT_CLIENT_TAG = "repeat";
+
+/**
+ * Owner, 2026-12-17 (voice): a new project for a client found in the list gets «Повторный» — only when that
+ * client already has a project. Imported history drafts that the owner has not closed yet do not count.
+ */
+export function clientProjectCount(orders: Array<Record<string, unknown>> | undefined, clientId: string) {
+  if (!clientId) return 0;
+  return (orders ?? []).filter((order) => text(order.clientId) === clientId && !(order.quickEntryDraft === true && order.quickProjectImportedCompleted !== true)).length;
+}
 
 export function buildQuickProject(
   payload: { clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; archivedOrders?: Array<Record<string, unknown>>; settings?: { pricePerM2?: number } },
@@ -549,6 +570,7 @@ export function buildQuickProject(
     timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: input.retroactive ? "Внесён задним числом из формы оболочки" : "Создан из формы оболочки" }],
     ...(input.retroactive ? { quickEntry: true, historyMode: true } : {}),
     tags: [service?.tag, accountType, relationship === "regular" ? "regular" : "one_time"].filter(Boolean),
+    ...(existing && clientProjectCount(payload.orders, clientId) > 0 ? { statusTags: [REPEAT_CLIENT_TAG], statusTagsUpdatedAt: createdAt } : {}),
     accountType,
     relationshipType: relationship,
     clientFlow: accountType === "b2b" || relationship === "regular" ? "account" : "retail",
