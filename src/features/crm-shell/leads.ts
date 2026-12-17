@@ -6,6 +6,7 @@
  */
 
 import { LEAD_CONTACT_TAGS, type LeadContactTagCode } from "@/features/sales/lead-stages";
+import { sourceView } from "@/features/leads/source-tag";
 
 export type LeadStage = { code: string; name: string; closed: boolean; manual: boolean };
 export { LEAD_CONTACT_TAGS };
@@ -25,6 +26,7 @@ export type ApiLead = {
   source_tag?: string | null;
   source_tag_detail?: string | null;
   source_tag_method?: string | null;
+  source_tag_reason?: string | null;
   notes: string | null;
   converted?: boolean;
   contact_tag?: LeadContactTagCode | null;
@@ -50,6 +52,10 @@ export type LeadRow = {
   sourceTag: string;
   sourceDetail: string | null;
   sourceMethod: string;
+  /** meta:FB, meta:IG, or the source code: what the source filter chips match. */
+  sourceKey: string;
+  /** How the source was found, one short line under the tag. */
+  sourceReason: string;
   converted: boolean;
   city: string;
   manager: string;
@@ -106,6 +112,8 @@ export function leadRows(leads: ApiLead[], stages: LeadStage[], now = Date.now()
         sourceTag: lead.source_tag || "unknown",
         sourceDetail: lead.source_tag_detail === "FB" || lead.source_tag_detail === "IG" ? lead.source_tag_detail : null,
         sourceMethod: lead.source_tag_method || "rule",
+        sourceKey: sourceView(lead.source_tag, lead.source_tag_detail).key,
+        sourceReason: lead.source_tag_reason || "",
         converted: Boolean(lead.converted),
         city: lead.city?.name_ru || "",
         manager: lead.assigned_manager?.full_name || "",
@@ -131,7 +139,7 @@ const TAG_FILTER_PREFIX = "tag:";
 export function filterLeads(rows: LeadRow[], filter: string, query: string, source = "") {
   const needle = query.trim().toLowerCase();
   return rows.filter((row) => {
-    if (source && row.sourceTag !== source) return false;
+    if (source && row.sourceKey !== source) return false;
     const inStage = filter === "active"
       ? !row.stageClosed
       : filter === "closed"

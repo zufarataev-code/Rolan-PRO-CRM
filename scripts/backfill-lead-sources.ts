@@ -1,55 +1,18 @@
 /**
- * Dry run by default. Prints how existing leads would be tagged.
- * Pass --write to update the database this process is connected to.
- * Do not point it at production.
+ * Dry run by default: prints how many untagged leads the rules can tag.
+ * Pass --write to tag them in the database this process is connected to.
+ * Production runs the same step on every deploy, after the database backup (prisma/seed.ts).
  */
 import { PrismaClient } from "@prisma/client";
 
-import { detectLeadSource } from "../src/features/leads/source-tag";
-import { sourceColumns } from "../src/features/leads/stamp-source";
+import { backfillLeadSources } from "../src/features/leads/backfill-sources";
 
 const write = process.argv.includes("--write");
 const prisma = new PrismaClient();
 
 async function main() {
-  const leads = await prisma.lead.findMany({
-    select: {
-      lead_id: true,
-      source: true,
-      external_source: true,
-      notes: true,
-      acquisition_touchpoints: { orderBy: { captured_at: "asc" }, take: 1 },
-    },
-  });
-  let changed = 0;
-  for (const lead of leads) {
-    const touch = lead.acquisition_touchpoints[0];
-    const tag = detectLeadSource({
-      channel: lead.external_source || lead.source,
-      utmSource: touch?.utm_source,
-      utmMedium: touch?.utm_medium,
-      utmCampaign: touch?.utm_campaign,
-      gclid: touch?.gclid,
-      gbraid: touch?.gbraid,
-      wbraid: touch?.wbraid,
-      fbclid: touch?.meta_fbclid,
-      referrer: touch?.landing_page,
-      message: lead.notes,
-    });
-    if (tag.code === "unknown" && !touch) continue;
-    changed += 1;
-    console.log(`${write ? "write" : "dry-run"} ${lead.lead_id} ${tag.code}${tag.detail ? ":" + tag.detail : ""}`);
-    if (write) {
-      await prisma.lead.update({ where: { lead_id: lead.lead_id }, data: sourceColumns(tag, {
-        channel: lead.external_source || lead.source,
-        utmSource: touch?.utm_source,
-        utmMedium: touch?.utm_medium,
-        gclid: touch?.gclid,
-        fbclid: touch?.meta_fbclid,
-      }) });
-    }
-  }
-  console.log(`${write ? "updated" : "would tag"} ${changed} of ${leads.length}`);
+  const result = await backfillLeadSources(prisma, { write });
+  console.log(`${write ? "tagged" : "would tag"} ${result.tagged} of ${result.checked} untagged leads`, result.found);
 }
 
 main().finally(() => prisma.$disconnect());

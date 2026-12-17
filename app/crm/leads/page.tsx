@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MailIcon, PhoneIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, MailIcon, PhoneIcon, PlusIcon } from "lucide-react";
+import type { CSSProperties } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { deliveryEventLabel } from "@/features/sales/lead-delivery";
 import { dateTime } from "@/features/crm-shell/format";
 import { filterLeads, LEAD_CONTACT_TAGS, leadFilters, leadRows, leadSourceSummary, OPEN_LEAD_STATUSES, REASON_STAGES, stageChoices, type ApiLead, type LeadContactTagCode, type LeadRow, type LeadStage } from "@/features/crm-shell/leads";
-import { LEAD_SOURCE_CODES, sourceChipLabel, sourceReport, sourceTagByCode } from "@/features/leads/source-tag";
+import { LEAD_SOURCE_FILTERS, sourceChipLabel, sourceReport, sourceView } from "@/features/leads/source-tag";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
@@ -160,27 +161,55 @@ function ContactTagControl({ row, onChanged }: { row: LeadRow; onChanged: () => 
   );
 }
 
-function SourceChip({ row, onChanged }: { row: LeadRow; onChanged: () => void }) {
-  const known = sourceTagByCode(row.sourceTag, row.sourceDetail);
-  const color = known?.color || "#CBD5E1";
-  const label = sourceChipLabel({ label: known?.label || "Неизвестно", detail: row.sourceDetail === "FB" || row.sourceDetail === "IG" ? row.sourceDetail : null, method: row.sourceMethod === "ai" ? "ai" : "rule" });
-  const save = async (code: string) => {
-    if (code === row.sourceTag) return;
-    await fetch(`/api/v1/leads/${encodeURIComponent(row.id)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ source_tag_code: code }),
-    });
+const sourceStyle = (color: string) => ({ "--crm-source": color }) as CSSProperties;
+
+/**
+ * Where the lead came from: a large coloured tag with its 3D icon and, under it, how the source was found.
+ * Tapping the tag opens the list of sources; a pick is saved as the manager's choice (Owner, 2026-12-17).
+ */
+function SourceTag({ row, onChanged }: { row: LeadRow; onChanged: () => void }) {
+  const view = sourceView(row.sourceTag, row.sourceDetail);
+  const label = sourceChipLabel({ label: view.label, detail: view.detail, method: row.sourceMethod === "ai" ? "ai" : "rule" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const save = async (key: string) => {
+    if (key === view.key) return;
+    const [code, detail] = key.split(":");
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/v1/leads/${encodeURIComponent(row.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ source_tag_code: code, source_tag_detail: detail ?? null }),
+      });
+      if (!response.ok) setError("Не удалось сменить источник. Обновите список и попробуйте ещё раз.");
+    } catch {
+      setError("Сервер не ответил. Проверьте связь и попробуйте ещё раз.");
+    }
+    setBusy(false);
     onChanged();
   };
+  // The Facebook-or-Instagram bucket is only for leads the rules could not split; a manager picks one of the two.
+  const choices = LEAD_SOURCE_FILTERS.filter((key) => key !== "meta" || view.key === "meta");
   return (
-    <label className="inline-flex min-h-8 items-center gap-1 rounded-md border px-2 text-xs font-bold" style={{ color, borderColor: color, background: `${color}22` }}>
-      {label}
-      <select aria-label={`Источник ${row.name}`} className="bg-transparent text-xs font-semibold" value={row.sourceTag} onChange={(event) => void save(event.target.value)}>
-        {LEAD_SOURCE_CODES.map((code) => <option key={code} value={code}>{sourceTagByCode(code)?.label}</option>)}
-      </select>
-    </label>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <label className="crm-source-tag" style={sourceStyle(view.color)} title="Сменить источник">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a 72px icon from /public, no resizing needed */}
+        <img src={view.icon} alt="" aria-hidden="true" className="crm-source-icon" width={72} height={72} />
+        <span>{label}</span>
+        {busy ? <Spinner /> : <ChevronDownIcon className="crm-source-chevron" aria-hidden="true" />}
+        <select aria-label={`Источник ${row.name}`} value={view.key} disabled={busy} onChange={(event) => void save(event.target.value)}>
+          {choices.map((key) => {
+            const [code, detail] = key.split(":");
+            return <option key={key} value={key}>{sourceView(code, detail).label}</option>;
+          })}
+        </select>
+      </label>
+      {row.sourceReason ? <span className="crm-source-reason">{row.sourceReason}</span> : null}
+      {error ? <p className="text-destructive w-full text-xs">{error}</p> : null}
+    </div>
   );
 }
 
@@ -190,12 +219,12 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
     <Card className="py-4">
       <CardContent className="grid gap-4 px-4 md:grid-cols-[minmax(0,1fr)_240px]">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
+          <SourceTag row={row} onChanged={onChanged} />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <b className="truncate text-base">{row.name}</b>
             {row.isNew && !row.stageClosed ? <Pill tone="ok">новый</Pill> : null}
             <Pill tone={row.stageClosed ? "muted" : "info"}>{row.stageName}</Pill>
             {row.contactTag ? <Pill tone={LEAD_CONTACT_TAGS.find((tag) => tag.code === row.contactTag)?.tone}>{LEAD_CONTACT_TAGS.find((tag) => tag.code === row.contactTag)?.name}</Pill> : null}
-            <SourceChip row={row} onChanged={onChanged} />
           </div>
           <div className="text-muted-foreground mt-0.5 text-xs">
             {row.sourceLabel} · {dateTime(row.receivedAt)}
@@ -335,15 +364,20 @@ export default function CrmLeadsPage() {
               );
             })}
           </div>
-          <div className="no-scrollbar -mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:px-0" aria-label="Источник">
-            <button type="button" className={cn("min-h-10 shrink-0 rounded-full border px-3 text-sm font-semibold", source === "" ? "bg-primary text-primary-foreground" : "bg-card")} onClick={() => setSource("")}>Все источники</button>
-            {LEAD_SOURCE_CODES.map((code) => {
-              const item = sourceTagByCode(code);
-              const count = rows.filter((row) => row.sourceTag === code).length;
-              if (!count && source !== code) return null;
+          <div className="no-scrollbar -mx-3 mb-4 flex gap-2 overflow-x-auto px-3 py-1 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Источник">
+            <button type="button" aria-pressed={source === ""} className="crm-source-chip crm-source-chip-all" onClick={() => setSource("")}>
+              Все источники <span className="crm-source-count">{rows.length}</span>
+            </button>
+            {LEAD_SOURCE_FILTERS.map((key) => {
+              const count = rows.filter((row) => row.sourceKey === key).length;
+              if (!count && source !== key) return null;
+              const [code, detail] = key.split(":");
+              const view = sourceView(code, detail);
               return (
-                <button key={code} type="button" className={cn("min-h-10 shrink-0 rounded-full border px-3 text-sm font-semibold", source === code ? "bg-primary text-primary-foreground" : "bg-card")} onClick={() => setSource(code)}>
-                  {item?.label} <span className="tabular-nums">{count}</span>
+                <button key={key} type="button" aria-pressed={source === key} className="crm-source-chip" style={sourceStyle(view.color)} onClick={() => setSource(source === key ? "" : key)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a 72px icon from /public */}
+                  <img src={view.icon} alt="" aria-hidden="true" className="crm-source-icon" width={72} height={72} />
+                  {view.label} <span className="crm-source-count">{count}</span>
                 </button>
               );
             })}
@@ -357,7 +391,7 @@ export default function CrmLeadsPage() {
                   <ul className="mt-1 text-xs">
                     {report[days].length ? report[days].map((item) => (
                       <li key={item.code} className="flex justify-between gap-2 border-t py-1">
-                        <span style={{ color: item.color }}>{item.label}</span>
+                        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" aria-hidden="true" style={{ backgroundColor: item.color, boxShadow: `0 0 6px ${item.color}` }} />{item.label}</span>
                         <span className="tabular-nums">{item.leads} лид. · {item.conversions} проект.</span>
                       </li>
                     )) : <li className="text-muted-foreground">Нет</li>}
