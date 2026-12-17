@@ -1862,6 +1862,13 @@
   .project-feed-row .quiet, .project-feed-row.quiet { color:#5A6577; }
   .project-feed-row .good { color:#15803D; font-weight:700; } .project-feed-row .warn { color:#B45309; font-weight:700; } .project-feed-row .bad { color:#B91C1C; font-weight:700; }
   .project-feed-empty { font-size:13px; color:#5A6577; }
+  /* Owner, 2026-12-17: «Прошлые проекты» of a repeat client — one tap opens that project. */
+  .project-past-row { display:flex; flex-direction:column; gap:2px; width:100%; min-height:48px; padding:8px 10px; text-align:left; border:1px solid #E8ECF1; border-radius:6px; background:#fff; color:#141A26; cursor:pointer; }
+  .project-past-row:hover { border-color:#b8c2d1; }
+  .project-past-top { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; font-size:13px; min-width:0; }
+  .project-past-top > span { color:#5A6577; }
+  .project-past-sum { margin-left:auto; }
+  .project-past-what { font-size:12.5px; color:#3d4757; overflow-wrap:anywhere; min-width:0; }
   .project-feed-divider { height:1px; background:#E8ECF1; margin:6px 0; }
   .project-feed-actions { display:flex; gap:8px; flex-wrap:wrap; }
   .project-feed-btn { flex:1 1 140px; min-height:44px; justify-content:center; }
@@ -43484,6 +43491,27 @@ function renderFinanceProjects(range) {
 }
 
 // ---------- REPORTS / ANALYTICS ----------
+// Owner, 2026-12-17 (voice, «как ты предложил»): statistics count repeat clients and their projects
+// apart — number and share. A project is repeat when its client had an earlier project (company
+// history, not only this manager's) or it carries the «Повторный» tag.
+function repeatClientStats(orders, history = orders) {
+  const firstAt = new Map();
+  [...(history || [])].forEach(o => {
+    if (!o?.clientId) return;
+    const at = String(o.createdAt || '');
+    if (!firstAt.has(o.clientId) || at < firstAt.get(o.clientId).at || (at === firstAt.get(o.clientId).at && String(o.id) < firstAt.get(o.clientId).id)) firstAt.set(o.clientId, { at, id: String(o.id) });
+  });
+  const isRepeat = o => (Array.isArray(o.statusTags) && o.statusTags.includes('repeat')) || (firstAt.has(o.clientId) && firstAt.get(o.clientId).id !== String(o.id));
+  const list = (orders || []).filter(o => o && o.clientId);
+  const repeatProjects = list.filter(isRepeat);
+  const clients = new Set(list.map(o => o.clientId));
+  const repeatClients = new Set(repeatProjects.map(o => o.clientId));
+  const share = (part, whole) => (whole ? Math.round(part / whole * 100) : 0);
+  return {
+    projects: list.length, repeatProjects: repeatProjects.length, repeatProjectShare: share(repeatProjects.length, list.length),
+    clients: clients.size, repeatClients: repeatClients.size, repeatClientShare: share(repeatClients.size, clients.size),
+  };
+}
 function renderReports() {
   const me = currentUser();
   const isOwner = me.role === 'owner';
@@ -43565,6 +43593,10 @@ function renderReports() {
     <div class="card"><div class="text-sm text-gray-500">${T('avgCycleDays')}</div><div class="text-2xl font-bold text-blue-600">${avgCycle.toFixed(1)}</div></div>
     <div class="card"><div class="text-sm text-gray-500">${isOwner ? T('totalClients') : 'Мои клиенты'}</div><div class="text-2xl font-bold text-slate-800">${myClients.length}</div></div>
   </div>
+  ${(() => { const r = repeatClientStats(orders, financialOrders(db.orders)); return `<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4" data-repeat-stats>
+    <div class="card"><div class="text-sm text-gray-500">Повторные клиенты</div><div class="text-2xl font-bold text-indigo-700">${r.repeatClients} <span class="text-base font-semibold text-gray-500">из ${r.clients} · ${r.repeatClientShare}%</span></div><div class="text-xs text-gray-500 mt-1">Новые: ${r.clients - r.repeatClients}</div></div>
+    <div class="card"><div class="text-sm text-gray-500">Проекты повторных клиентов</div><div class="text-2xl font-bold text-indigo-700">${r.repeatProjects} <span class="text-base font-semibold text-gray-500">из ${r.projects} · ${r.repeatProjectShare}%</span></div><div class="text-xs text-gray-500 mt-1">Первые проекты: ${r.projects - r.repeatProjects}</div></div>
+  </div>`; })()}
 
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
     <div class="card">

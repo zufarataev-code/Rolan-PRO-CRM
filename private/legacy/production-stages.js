@@ -3259,6 +3259,49 @@ function projectOrderShortFilm(oid, catalogId) {
   openProjectProductionWorkspace(oid);
 }
 
+// ---------- ПРОШЛЫЕ ПРОЕКТЫ КЛИЕНТА (Owner, 2026-12-17) ----------
+// «Нашёл клиента, повторного. Хочу создать проект» — the card of a repeat client's project shows
+// what was done for this client before: date, service, film and sum, each row opens that project.
+function projectPastDate(p) {
+  return String(p?.installationDoneAt || p?.installationAt || p?.createdAt || '');
+}
+function projectClientPastProjects(o) {
+  if (!o?.clientId) return [];
+  const mine = String(o.createdAt || '');
+  return (db?.orders || []).filter(p => p && p.id !== o.id && p.clientId === o.clientId
+    && !(typeof orderIsHistoricalDraft === 'function' && orderIsHistoricalDraft(p))
+    && (!mine || String(p.createdAt || '') <= mine))
+    .sort((a, b) => projectPastDate(b).localeCompare(projectPastDate(a)));
+}
+function projectPastServices(p) {
+  let titles = [];
+  try { titles = projectDirectionGroups(p).map(group => group.title).filter(Boolean); } catch (error) { titles = []; }
+  if (!titles.length && p?.leadIntentServiceLabel) titles = [p.leadIntentServiceLabel];
+  return [...new Set(titles)];
+}
+function projectPastFilms(p) {
+  const ids = new Set();
+  (p?.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(win => { if (win?.catalogId) ids.add(win.catalogId); }));
+  Object.values(p?.offeringCatalogIds || {}).forEach(id => { if (id) ids.add(id); });
+  Object.values(p?.projectFilmByScope || {}).forEach(id => { if (id) ids.add(id); });
+  (p?.extraServices || []).forEach(line => { if (line?.catalogId) ids.add(line.catalogId); });
+  return [...ids].map(id => getCatalogItem(id)).filter(Boolean).map(film => catalogLabel(film));
+}
+function projectPastProjectsHtml(o, money) {
+  const past = projectClientPastProjects(o);
+  if (!past.length) return '';
+  const shown = past.slice(0, 5);
+  const row = p => {
+    const services = projectPastServices(p).join(', ') || 'Услуги не указаны';
+    const films = projectPastFilms(p).join(', ');
+    return `<button type="button" class="project-past-row" data-past-project="${academyEsc(p.id)}" onclick="openOrder('${jsQuote(p.id)}')">
+      <span class="project-past-top"><b>${academyEsc(fmtDate(projectPastDate(p)))}</b><span>${academyEsc(p.number || '')}</span>${money && orderUserCanSeeMoney(p, currentUser()) ? `<b class="project-past-sum">${fmtMoney(orderRevenue(p))}</b>` : ''}</span>
+      <span class="project-past-what">${academyEsc(services)}${films ? ` · ${academyEsc(films)}` : ''}</span>
+    </button>`;
+  };
+  return `<div class="project-feed-section project-past" data-project-feed="past"><div class="project-feed-head"><h3>Прошлые проекты</h3><span class="project-feed-chip">${past.length}</span></div>
+    ${shown.map(row).join('')}${past.length > shown.length ? `<div class="project-feed-empty">Ещё ${past.length - shown.length} — в карточке клиента</div>` : ''}</div>`;
+}
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);
   const { canManage, canSeeMoney, measureAction, recentTimeline } = ctx;
@@ -3314,6 +3357,7 @@ function projectFeedHtml(o, c, u, ctx) {
   return `<div class="project-feed">
     ${o.canonicalLeadId ? `<div data-project-website-updates="${academyEsc(o.canonicalLeadId)}">${websiteLeadUpdatesHtml(o.canonicalLeadId)}</div>` : ''}
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
+    ${projectPastProjectsHtml(o, money)}
     ${projectRunningDepositHtml(o, { canManage, money })}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${lines.length || projectPendingSizedServices(o).length || canManage ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
@@ -3655,8 +3699,11 @@ function projectTagDefaults() {
     { id: 'postponed', label: 'Отложил', color: '#0891b2' },
     { id: 'lost', label: 'Отказ', color: '#334155' },
     { id: 'vip', label: 'VIP', color: '#059669' },
+    // Owner, 2026-12-17: a new project of a client who already has one is tagged «Повторный» by itself.
+    projectRepeatTag(),
   ];
 }
+function projectRepeatTag() { return { id: 'repeat', label: 'Повторный', color: '#4f46e5' }; }
 /** Owner and manager set a client's tags; the field workspace of a measurer or an installer only shows them. */
 function projectTagsEditable() {
   if (typeof currentUser !== 'function') return true;
@@ -3664,7 +3711,9 @@ function projectTagsEditable() {
 }
 function projectTagDictionary() {
   const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
-  return (own && own.length ? own : projectTagDefaults()).filter(tag => tag && tag.id && tag.label);
+  const list = (own && own.length ? own : projectTagDefaults()).filter(tag => tag && tag.id && tag.label);
+  // A team that keeps its own list still sees «Повторный», since the CRM sets it itself.
+  return list.some(tag => tag.id === 'repeat') ? list : [...list, projectRepeatTag()];
 }
 function projectTagInfo(id) {
   return projectTagDictionary().find(tag => tag.id === id) || { id, label: id, color: '#64748b' };
