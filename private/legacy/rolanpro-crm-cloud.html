@@ -42822,6 +42822,10 @@ function financeAccountTypeLabel(type) {
 }
 
 function financeDate(value) {
+  // A bare YYYY-MM-DD (the date input) is that calendar day in the viewer's time zone, not UTC midnight,
+  // so a payment dated today lands in «Сегодня» in Los Angeles too.
+  const bare = typeof value === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (bare) return new Date(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3]));
   const d = value ? new Date(value) : new Date();
   return Number.isNaN(d.getTime()) ? new Date() : d;
 }
