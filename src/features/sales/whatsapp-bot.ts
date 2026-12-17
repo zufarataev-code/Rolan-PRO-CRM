@@ -1,4 +1,5 @@
 import { onLeadCreated } from "@/features/core/events";
+import { stampLeadSource } from "@/features/leads/stamp-source";
 import { normalizeContactPhone } from "@/features/integrations/facebook-messenger-core";
 import {
   acquireFacebookMessengerLock,
@@ -81,6 +82,7 @@ async function ensureWhatsAppLead(phone: string, profileName: string | null | un
       },
       select: { lead_id: true, name: true, phone: true, assigned_manager_id: true },
     });
+    await stampLeadSource(tx, lead.lead_id, { channel: "whatsapp", message: "Написал в WhatsApp" });
     await onLeadCreated(tx, {
       actorUserId: actor.user_id,
       leadId: lead.lead_id,

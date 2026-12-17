@@ -209,15 +209,15 @@ test("every old section in the new menu is one the working CRM agrees to open by
 test("the owner reaches the control center from the new menu; a manager does not see it", () => {
   const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
   const owner = items("owner").find((item) => item.title === "Центр управления");
-  assert.equal(owner?.href, "/legacy-crm/control-center");
-  assert.ok(!items("manager").some((item) => item.href === "/legacy-crm/control-center"));
+  assert.equal(owner?.href, "/crm/control-center");
+  assert.ok(!items("manager").some((item) => item.href === "/crm/control-center"));
   assert.ok(!CRM_LEGACY_SECTIONS.some((item) => item.key === "control-center"));
 });
 
 test("the owner opens «Счета и карты» (BMO, Chase) from the new menu; a manager does not see it", () => {
   const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
-  assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/legacy-crm/bank");
-  assert.ok(!items("manager").some((item) => item.href === "/legacy-crm/bank"));
+  assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/crm/bank");
+  assert.ok(!items("manager").some((item) => item.href === "/crm/bank"));
 });
 
 // Server speed (Owner, 2026-12-09): the same question about the same data is calculated once for a few seconds.

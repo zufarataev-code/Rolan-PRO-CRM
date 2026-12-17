@@ -3,15 +3,15 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { CallrailError, callrailPayloadTypes, normalizeCallrailCall, verifyCallrailSignature } from "./callrail-core";
+import { CallrailError, callrailPayloadTypes, normalizeCallrailCall, normalizeCallrailCallback, verifyCallrailSignature } from "./callrail-core";
 
 const call = { id: 123, company_id: 456, direction: "inbound", start_time: "2026-11-01T10:00:00-08:00", duration: "63", answered: true, customer_phone_number: "(202) 555-0123", source_name: "Google Ads" };
 test("CallRail rejection diagnostics expose only fixed field types, never caller values", () => {
   assert.deepEqual(callrailPayloadTypes({ ...call, answered: null, note: "private note", signature: "private key" }), {
-    id: "number", call_id: "undefined", resource_id: "undefined", start_time: "string", duration: "string", answered: "null",
+    id: "number", call_id: "undefined", resource_id: "undefined", start_time: "string", duration: "string", answered: "null", direction: "string", call_type: "undefined", state: "undefined",
   });
   for (const input of [null, "private body", [call]]) assert.deepEqual(callrailPayloadTypes(input), {
-    id: "undefined", call_id: "undefined", resource_id: "undefined", start_time: "undefined", duration: "undefined", answered: "undefined",
+    id: "undefined", call_id: "undefined", resource_id: "undefined", start_time: "undefined", duration: "undefined", answered: "undefined", direction: "undefined", call_type: "undefined", state: "undefined",
   });
 });
 test("CallRail verifies the exact raw body and rejects missing, malformed or altered signatures", () => {
@@ -81,6 +81,60 @@ test("campaign attribution is joined to the actual click, never an unrelated fir
   assert.equal(topLevel.attribution.googleAdsCampaignId, "22");
   assert.equal(topLevel.attribution.sessionAttributes?.source_channel, "PHONE");
 });
+test("inbound metadata reports only provider-sent direction, first-call, voicemail and tracker values", () => {
+  const sent = normalizeCallrailCall({ ...call, first_call: true, voicemail: false, tracker_id: "TRK-1" }, "456")!;
+  assert.deepEqual([sent.direction, sent.first_call, sent.voicemail, sent.tracker_id], ["inbound", true, false, "TRK-1"]);
+  const absent = normalizeCallrailCall(call, "456")!;
+  assert.deepEqual([absent.direction, absent.first_call, absent.voicemail, absent.tracker_id], ["inbound", null, null, ""]);
+  const malformed = normalizeCallrailCall({ ...call, first_call: "true", voicemail: 1, tracker_id: "bad/id" }, "456")!;
+  assert.deepEqual([malformed.first_call, malformed.voicemail, malformed.tracker_id], [null, null, ""]);
+  assert.equal(normalizeCallrailCall({ ...call, tracker_id: 789 }, "456")?.tracker_id, "789");
+});
+
+const callback = { ...call, direction: "outbound", call_type: "outbound", voicemail: false, customer_name: "Private Person", tracking_phone_number: "+12025550999", caller_phone_number: "+12025550888", gclid: "private-click", source_name: "Google Ads", campaign: "private campaign", recording: "https://example.invalid/r.mp3", note: "private note" };
+test("outbound post-call callbacks return exactly the minimal metadata and no PII or marketing data", () => {
+  const result = normalizeCallrailCallback(callback, "456")!;
+  assert.deepEqual(result, { call_key: "456:123", call_id: "123", company_id: "456", started_at: "2026-11-01T18:00:00.000Z", duration: 63, answered: true, phone: "+12025550123", voicemail: false, spam: false, direction: "outbound" });
+  assert.doesNotMatch(JSON.stringify(result), /Private|private|2025550999|2025550888|example\.invalid|Google Ads/);
+  assert.equal(normalizeCallrailCallback({ ...callback, answered: null, spam: "true", voicemail: true }, "456")?.answered, null);
+  assert.equal(normalizeCallrailCallback({ ...callback, spam: "true", voicemail: true }, "456")?.spam, true);
+  assert.equal(normalizeCallrailCallback({ ...callback, voicemail: true }, "456")?.voicemail, true);
+});
+test("only exact outbound direction and call type are callbacks; inbound handling never accepts them", () => {
+  for (const change of [{ direction: "inbound" }, { direction: "Outbound" }, { direction: undefined }, { call_type: "inbound" }, { call_type: "missed" }, { call_type: "Outbound" }, { call_type: undefined }, { call_type: null }]) {
+    assert.equal(normalizeCallrailCallback({ ...callback, ...change }, "456"), null);
+  }
+  assert.equal(normalizeCallrailCallback(call, "456"), null);
+  assert.equal(normalizeCallrailCall(callback, "456"), null);
+  for (const input of [null, "private body", [callback]]) assert.throws(() => normalizeCallrailCallback(input, "456"), CallrailError);
+});
+test("callback company is validated before direction and the signed completion fields stay strict", () => {
+  for (const change of [{}, { direction: "inbound" }, { call_type: undefined }, { company_id: undefined }]) {
+    assert.throws(() => normalizeCallrailCallback({ ...callback, ...change }, "other"), CallrailError);
+  }
+  assert.throws(() => normalizeCallrailCallback(callback, ""), CallrailError);
+  for (const change of [{ id: "" }, { id: "invalid/id" }, { duration: -1 }, { duration: null }, { duration: "" }, { duration: 1.5 }, { answered: undefined }, { answered: "false" }, { start_time: undefined }, { start_time: "tomorrow" }, { start_time: "2099-01-01T00:00:00Z" }]) {
+    assert.throws(() => normalizeCallrailCallback({ ...callback, ...change }, "456"), CallrailError);
+  }
+  assert.equal(normalizeCallrailCallback({ ...callback, id: undefined, call_id: "CAL-offline-fixture" }, "456")?.call_key, "456:CAL-offline-fixture");
+});
+test("unfinished callback states are rejected while completed or unreported states pass", () => {
+  for (const state of ["in_progress", "ringing", "", null, "Completed"]) assert.throws(() => normalizeCallrailCallback({ ...callback, state }, "456"), CallrailError);
+  assert.ok(normalizeCallrailCallback({ ...callback, state: "completed" }, "456"));
+  assert.ok(normalizeCallrailCallback(callback, "456"));
+});
+test("callback phone comes only from customer_phone_number and is null when withheld or malformed", () => {
+  for (const customer_phone_number of ["anonymous", "Unknown <script>", "", undefined, null, 2025550123]) {
+    assert.equal(normalizeCallrailCallback({ ...callback, customer_phone_number }, "456")?.phone, null);
+  }
+  assert.equal(normalizeCallrailCallback({ ...callback, customer_phone_number: "+1 (202) 555-0123" }, "456")?.phone, "+12025550123");
+});
+test("callback voicemail is a real boolean or null, never inferred", () => {
+  for (const [voicemail, expected] of [[true, true], [false, false], ["true", null], [1, null], [undefined, null], [null, null]] as const) {
+    assert.equal(normalizeCallrailCallback({ ...callback, voicemail, duration: 0, answered: false }, "456")?.voicemail, expected);
+  }
+});
+
 test("call history remains visible and escaped on a handled project, only for office roles", () => {
   const source = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   const start = source.indexOf("function websiteLeadUpdatesHtml(");

@@ -107,7 +107,7 @@ async function main() {
     await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
-    for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}, {width: 375, height: 812}]) {
+    for (const viewport of [{width: 1440, height: 900}, {width: 1180, height: 820}, {width: 390, height: 844}, {width: 375, height: 812}]) {
       const phone = viewport.width < 500;
       const context = await browser.newContext({viewport, timezoneId: 'America/Los_Angeles', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
       await context.addInitScript('window.__name = window.__name || ((fn) => fn);');
@@ -154,7 +154,7 @@ async function main() {
         state.payload.clients = (state.payload.clients || []).filter((c: any) => c.id !== 'e2e-phone-client').concat({id: 'e2e-phone-client', name: 'Константин Александрович Великолепный-Широкоформатный', phone: '+13105550199', email: 'konstantin.aleksandrovich.velikolepny.office.manager@verylongcompanydomain-example.com', source: 'google', createdAt: now, address: '23456 Ventura Boulevard Building C Suite 1200, Woodland Hills, CA 91364-1234'});
         const win = (id: string, name: string) => ({id, name, width: 254, height: 254, qty: 1, pricePerSqft: 14});
         state.payload.orders = (state.payload.orders || []).filter((o: any) => o.id !== 'e2e-phone-order').concat({id: 'e2e-phone-order', number: 'R-261128-999', clientId: 'e2e-phone-client', status: 'measurement_done', createdAt: now, managerId: owner,
-          serviceType: 'solar_film', serviceTypes: ['solar_film', 'privacy_film'], installerIds: [], extraServices: [], extraExpenses: [], timeline: [],
+          serviceType: 'solar_film', serviceTypes: ['solar_film', 'privacy_film'], installerIds: [], extraServices: [], extraExpenses: [], timeline: [], statusTags: ['no_answer', 'hot'],
           comment: 'Клиент просит позвонить заранее за час до приезда, ворота с кодом, парковка только на улице напротив дома',
           measurements: {rooms: [{id: 'r1', name: 'Гостиная с панорамными окнами на втором этаже', windows: [win('w1', 'Большое панорамное окно слева от камина'), win('w2', 'Раздвижная дверь во двор')]}]}});
         assert.equal((await context.request.put(base + '/api/v1/legacy-crm/state', {data: state})).status(), 200);
@@ -169,15 +169,17 @@ async function main() {
       for (const [name, path] of screens) {
         await page.goto(base + path, {waitUntil: 'networkidle'});
         if (name === 'project') {
-          // The working card has one renderer at the same origin, with no enclosing CRM frame.
-          const open = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
+          // Owner, 2026-12-14: the card stays inside /crm. One frame, the working card inside it, no jump to the old page.
           const projectUrl = new URL(page.url());
-          if (projectUrl.origin !== new URL(base).origin || projectUrl.pathname !== '/legacy-crm' ||
-              projectUrl.searchParams.get('workspace') !== 'project' || projectUrl.hash !== `#/order/${firstProject}`) {
-            failures.push(`${name}@${label}: the project did not stay signed in on the same origin (${projectUrl.pathname})`);
+          if (projectUrl.origin !== new URL(base).origin || projectUrl.pathname !== `/crm/projects/${firstProject}`) {
+            failures.push(`${name}@${label}: the project did not stay signed in on the same origin (${projectUrl.pathname}${projectUrl.search}${projectUrl.hash})`);
           }
-          if (!open || await page.locator('.order-clean-shell').count() !== 1) failures.push(`${name}@${label}: one direct working card is required`);
-          if (await page.locator('iframe[src^="/legacy-crm"]').count()) failures.push(`${name}@${label}: duplicate workspace frame`);
+          const frames = await page.locator('iframe[src*="/legacy-crm"]').count();
+          if (frames !== 1) failures.push(`${name}@${label}: one working card frame is required, found ${frames}`);
+          const frame = await visibleFrame(page).catch(() => null);
+          const open = frame ? await frame.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false) : false;
+          const shells = frame ? await frame.locator('.order-clean-shell').count() : 0;
+          if (!open || shells !== 1) failures.push(`${name}@${label}: one working card inside the shell is required`);
         } else {
           await page.locator('main h1, h1').first().waitFor({state: 'visible', timeout: 20_000}).catch(() => failures.push(`${name}@${label}: no heading`));
         }
@@ -191,6 +193,26 @@ async function main() {
         }
         if (await installOffer.count()) failures.push(`${name}@${label}: the one-time install offer came back after «Не сейчас»`);
         await shot(page, `${name}-${label}`);
+      }
+      if (!phone) {
+        // Owner, 2026-12-17 (iPad landscape, «искривления»): in «Список» the heading row and every project row
+        // grew to about 300 px because the next-step column was squeezed to one letter. Rows stay compact.
+        await page.goto(base + '/crm/projects', {waitUntil: 'networkidle'});
+        await page.getByRole('tab', {name: /Список/}).first().click();
+        const table = page.locator('[data-project-list] table');
+        if (!(await table.waitFor({state: 'visible', timeout: 20_000}).then(() => true, () => false))) failures.push(`projects-list@${label}: the list did not show`);
+        else {
+          const heights = await table.evaluate((node: HTMLTableElement) => ({
+            head: Math.round(node.tHead?.getBoundingClientRect().height ?? 0),
+            rows: Array.from(node.tBodies[0]?.rows ?? []).map((row) => Math.round(row.getBoundingClientRect().height)),
+          }));
+          if (!heights.rows.length) failures.push(`projects-list@${label}: no project rows`);
+          if (heights.head > 60) failures.push(`projects-list@${label}: the heading row is ${heights.head} px tall`);
+          const tall = heights.rows.filter((height: number) => height > 120);
+          if (tall.length) failures.push(`projects-list@${label}: ${tall.length} rows taller than 120 px (${tall.slice(0, 5).join(', ')})`);
+        }
+        await shot(page, `projects-list-${label}`);
+        await page.getByRole('tab', {name: /Доска/}).first().click();
       }
       if (phone) {
         // «Список» on a phone: one card per project, nothing wider than the screen.
@@ -216,18 +238,23 @@ async function main() {
         // The project's working card, where windows are measured and the project is run.
         if (firstProject) {
           await page.goto(base + `/crm/projects/${encodeURIComponent(firstProject)}`, {waitUntil: 'networkidle'});
-          // One card (Owner, 2026-12-08): the address shows the working card itself, with no button to open it.
-          const direct = await page.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
-          if (!direct) failures.push(`project-card@${label}: the working card did not show directly`);
+          // One card inside the shell (Owner, 2026-12-14): the address stays /crm/projects/<id>.
+          const frame = await visibleFrame(page).catch(() => null);
+          const direct = frame ? await frame.locator('.app-shell[data-view="orderDetails"]').first().waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false) : false;
+          if (new URL(page.url()).pathname !== `/crm/projects/${firstProject}`) failures.push(`project-card@${label}: left the shell (${page.url()})`);
+          if (!direct) failures.push(`project-card@${label}: the working card did not show in the shell`);
           else {
             const layout = await sideways(page, viewport.width);
+            const inside = await sideways(frame, viewport.width);
             if (layout.scroll > layout.inner + 1 || layout.offenders.length) failures.push(`project-card@${label}: ${JSON.stringify(layout)}`);
+            if (inside.scroll > inside.inner + 1 || inside.offenders.length) failures.push(`project-card@${label} inside the frame: ${JSON.stringify(inside)}`);
             await shot(page, `project-card-${label}`);
           }
         }
         // The agent opened from a new screen: its own address in the one working CRM, not a second copy in a panel.
         await page.goto(base + '/crm', {waitUntil: 'networkidle'});
-        await page.getByRole('link', {name: 'Агент Rolan PRO'}).click();
+        await page.getByRole('button', {name: 'Открыть меню'}).click();
+        await page.getByRole('button', {name: 'Агент', exact: true}).click();
         await page.waitForURL(/\/crm\/agent\/?$/, {timeout: 30_000}).catch(() => failures.push(`agent@${label}: the mascot did not open /crm/agent`));
         const agent = await visibleFrame(page).catch(() => null);
         if (!agent) failures.push(`agent@${label}: the agent did not show`);
@@ -242,6 +269,7 @@ async function main() {
       }
       // The menu has a way out, and no button of the previous interface (Owner, 2026-12-07).
       if (phone) await page.getByRole('button', {name: 'Открыть меню'}).click();
+      else if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible().catch(() => false))) await page.locator('header.rp-crm-topbar details > summary').click();
       if (await page.getByRole('link', {name: 'Прежний интерфейс'}).count()) failures.push(`${label}: the previous interface button is back`);
       if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible())) failures.push(`${label}: no «Выйти»`);
       if (errors.length) failures.push(`${label}: ${errors.join('; ')}`);

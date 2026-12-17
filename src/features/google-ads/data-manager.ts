@@ -7,6 +7,8 @@ import { prisma } from "@/lib/db";
 import { GOOGLE_ADS_DEFAULT_SETTING_KEY } from "./conversion-events";
 import { buildHashedUserIdentifiers } from "./normalization";
 import { getGoogleAccessToken } from "./oauth";
+import { RESIDENTIAL } from "./residential-phone";
+import { recheckResidentialPhone } from "./residential-delivery";
 
 const DATA_MANAGER_EVENTS_ENDPOINT = "https://datamanager.googleapis.com/v1/events:ingest";
 const STALE_SUBMISSION_MS = 10 * 60 * 1000;
@@ -173,6 +175,7 @@ async function claimNextOutbox() {
       },
       {
         processing_status: "submitting",
+        action_id: { not: RESIDENTIAL.action },
         updated_at: { lte: staleBefore },
       },
     ],
@@ -222,6 +225,9 @@ export async function processNextConversionUpload() {
     where: { setting_key: GOOGLE_ADS_DEFAULT_SETTING_KEY },
     select: {
       upload_enabled: true,
+      conversion_owner_customer_id: true,
+      qualified_lead_action_id: true,
+      converted_lead_action_id: true,
       validate_only: true,
       cloud_project_id: true,
       login_customer_id: true,
@@ -240,7 +246,11 @@ export async function processNextConversionUpload() {
 
   const event = job.conversion_event;
   const touchpoint = event.attribution_touchpoint;
-  const consentSnapshot = await loadLatestConsent(event.lead_id ?? touchpoint?.lead_id ?? null, event.client_id ?? touchpoint?.client_id ?? null);
+  const phoneEvent = event.event_type === RESIDENTIAL.event || job.action_id === RESIDENTIAL.action;
+  const phoneClick = phoneEvent && ![settings?.qualified_lead_action_id, settings?.converted_lead_action_id].includes(RESIDENTIAL.action)
+    ? await recheckResidentialPhone(job, settings?.conversion_owner_customer_id) : null;
+  const consentSnapshot = await loadLatestConsent(event.lead_id ?? touchpoint?.lead_id ?? null,
+    phoneEvent ? null : event.client_id ?? touchpoint?.client_id ?? null);
   const consent = consentSnapshot
     ? {
         adUserData: toGoogleConsentStatus(consentSnapshot.ad_user_data),
@@ -252,12 +262,12 @@ export async function processNextConversionUpload() {
     ...buildHashedUserIdentifiers(event.lead?.email ?? touchpoint?.lead?.email, event.lead?.phone ?? touchpoint?.lead?.phone),
     ...buildHashedUserIdentifiers(event.client?.email ?? touchpoint?.client?.email, event.client?.phone ?? touchpoint?.client?.phone),
   ]);
-  const consented = consentSnapshot?.ad_user_data === "GRANTED" ? rawIdentifiers : [];
+  const consented = !phoneEvent && consentSnapshot?.ad_user_data === "GRANTED" ? rawIdentifiers : [];
   const protectedPhones = await servicePhoneHashes(prisma, "google", consented.flatMap(id => id.phoneNumber ? [id.phoneNumber] : []));
   const userIdentifiers = consented.filter(id => !id.phoneNumber || !protectedPhones.has(id.phoneNumber));
 
   const clickTooOld = Boolean(touchpoint && Date.now() - touchpoint.captured_at.getTime() > 90 * 86_400_000);
-  const adIdentifiers = {
+  const adIdentifiers: NonNullable<DataManagerRequestInput["adIdentifiers"]> = phoneEvent ? (phoneClick || {}) : {
     gclid: clickTooOld ? null : trimOrNull(touchpoint?.gclid),
     gbraid: clickTooOld ? null : trimOrNull(touchpoint?.gbraid),
     wbraid: clickTooOld ? null : trimOrNull(touchpoint?.wbraid),
@@ -267,13 +277,15 @@ export async function processNextConversionUpload() {
     adIdentifiers.gclid || adIdentifiers.gbraid || adIdentifiers.wbraid || adIdentifiers.sessionAttributes,
   );
 
-  if (!hasAdIdentifier && userIdentifiers.length === 0) {
+  if ((!hasAdIdentifier && userIdentifiers.length === 0) ||
+      (phoneEvent && (!phoneClick || clickTooOld || !touchpoint || !consentSnapshot ||
+        !["GRANTED", "UNKNOWN"].includes(consentSnapshot.ad_user_data)))) {
     await prisma.conversionUploadOutbox.update({
       where: { conversion_upload_outbox_id: job.conversion_upload_outbox_id },
       data: {
         processing_status: "suppressed",
         last_error: {
-          code: clickTooOld ? "click_too_old" : "no_usable_identifiers",
+          code: phoneEvent ? "residential_ineligible" : clickTooOld ? "click_too_old" : "no_usable_identifiers",
           message: "No permitted Google click identifier or consented customer identifier is available.",
         },
       },
@@ -291,13 +303,14 @@ export async function processNextConversionUpload() {
     transactionId: event.transaction_id,
     eventTimestamp: event.occurred_at.toISOString(),
     eventSource: event.event_source,
-    conversionValue: event.conversion_value == null ? null : Number(event.conversion_value.toString()),
-    currency: event.currency,
+    conversionValue: phoneEvent || event.conversion_value == null ? null : Number(event.conversion_value.toString()),
+    currency: phoneEvent ? null : event.currency,
     adIdentifiers,
     userIdentifiers,
     consent,
   });
 
+  let sent = false;
   try {
     const accessToken = await getGoogleAccessToken(["https://www.googleapis.com/auth/datamanager"]);
     const headers: Record<string, string> = {
@@ -306,6 +319,7 @@ export async function processNextConversionUpload() {
     };
     if (cloudProjectId) headers["x-goog-user-project"] = cloudProjectId;
 
+    sent = true;
     const response = await fetch(DATA_MANAGER_EVENTS_ENDPOINT, {
       signal: AbortSignal.timeout(30_000),
     method: "POST",
@@ -318,7 +332,7 @@ export async function processNextConversionUpload() {
       await prisma.conversionUploadOutbox.update({
         where: { conversion_upload_outbox_id: job.conversion_upload_outbox_id },
         data: {
-          processing_status: validateOnly ? "validated" : "submitted",
+          processing_status: validateOnly ? "validated" : phoneEvent && !responseBody?.requestId ? "needs_operator_action" : "submitted",
           submitted_at: new Date(),
           request_id: responseBody?.requestId ?? null,
           field_warnings: responseBody?.fieldWarnings?.length
@@ -328,14 +342,14 @@ export async function processNextConversionUpload() {
         },
       });
       return {
-        status: validateOnly ? ("validated" as const) : ("submitted" as const),
+        status: validateOnly ? ("validated" as const) : phoneEvent && !responseBody?.requestId ? ("needs_operator_action" as const) : ("submitted" as const),
         outboxId: job.conversion_upload_outbox_id,
         requestId: responseBody?.requestId ?? null,
         fieldWarnings: responseBody?.fieldWarnings ?? [],
       };
     }
 
-    const retryable = isRetryableDataManagerStatus(response.status);
+    const retryable = !phoneEvent && isRetryableDataManagerStatus(response.status);
     const nextRetryAt = retryable
       ? new Date(Date.now() + retryDelayMs(job.attempts))
       : job.next_retry_at;
@@ -344,7 +358,7 @@ export async function processNextConversionUpload() {
       data: {
         processing_status: retryable ? "retry" : "needs_operator_action",
         next_retry_at: nextRetryAt,
-        last_error: compactGoogleError(responseBody, response.status),
+        last_error: phoneEvent ? { code: "phone_import_error", status: response.status } : compactGoogleError(responseBody, response.status),
       },
     });
     return {
@@ -354,7 +368,7 @@ export async function processNextConversionUpload() {
     };
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Unknown Data Manager transport error.";
-    const permanentCredentialFailure =
+    const permanentCredentialFailure = (phoneEvent && sent) ||
       message.includes("credentials are not configured") || /OAuth token request failed \((400|401|403)\)/.test(message);
     const nextRetryAt = permanentCredentialFailure
       ? job.next_retry_at
@@ -366,8 +380,8 @@ export async function processNextConversionUpload() {
         processing_status: permanentCredentialFailure ? "needs_operator_action" : "retry",
         next_retry_at: nextRetryAt,
         last_error: {
-          code: permanentCredentialFailure ? "google_credentials" : "transport_error",
-          message: message.slice(0, 1000),
+          code: phoneEvent && sent ? "phone_import_unconfirmed" : permanentCredentialFailure ? "google_credentials" : "transport_error",
+          message: phoneEvent ? (sent ? "Verify the existing transaction before any retry." : "Check Google authentication.") : message.slice(0, 1000),
         },
       },
     });

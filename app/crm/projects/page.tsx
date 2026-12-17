@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { CheckIcon, LayoutGridIcon, ListIcon, SearchIcon, TagIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { CheckIcon, LayoutGridIcon, ListIcon, TagIcon, Trash2Icon } from "lucide-react";
 import { Popover } from "radix-ui";
 
 import { Button } from "@/components/ui/button";
 import { moneyShort } from "@/features/crm-shell/format";
+import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
+import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { ProjectCard } from "@/features/crm-shell/project-card";
 import type { CrmProjectCard, CrmProjectsBoard, CrmProjectTag } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
+import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { tagChipStyle } from "@/features/crm-shell/tag-colour";
@@ -37,9 +40,7 @@ function ColumnCards({ column }: { column: Column }) {
         <ProjectCard key={card.id} card={card} />
       ))}
       {column.hidden > 0 ? (
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/crm/section/orders">Ещё {column.hidden} — все проекты</Link>
-        </Button>
+        <p className="text-muted-foreground px-1 text-center text-xs">Ещё {column.hidden}</p>
       ) : null}
     </div>
   );
@@ -168,9 +169,29 @@ function TagChips({ card, api }: { card: CrmProjectCard; api?: TagsApi }) {
 }
 
 /** Every project in one table: number, client, the client's tag, stage, money, next step — and «В архив» for the owner. */
+/**
+ * Owner, 2026-12-17 (iPad): «выбрал режим список, и у меня не прогружаются проекты». Since 2026-12-14 the list
+ * holds every closed project too, and each row carries its own tag editor, so the whole history was drawn at
+ * once. The list now draws the first rows at once and the next ones as the person scrolls to them (or presses
+ * «Показать ещё»); the search box still looks through every project.
+ */
+const LIST_PAGE = 60;
+
 function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column[]; canArchive: boolean; onArchive: (card: CrmProjectCard) => void; tags: TagsApi }) {
-  const rows = columns.flatMap((column) => column.cards.map((card) => ({ card, column })));
-  if (!rows.length) return <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">Проектов нет.</p>;
+  const allRows = useMemo(() => columns.flatMap((column) => column.cards.map((card) => ({ card, column }))), [columns]);
+  const [limit, setLimit] = useState(LIST_PAGE);
+  const [more, setMore] = useState<HTMLElement | null>(null);
+  const rows = allRows.slice(0, limit);
+  const left = allRows.length - rows.length;
+  useEffect(() => {
+    if (!more || left <= 0 || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setLimit((current) => current + LIST_PAGE);
+    }, { rootMargin: "600px 0px" });
+    observer.observe(more);
+    return () => observer.disconnect();
+  }, [more, left]);
+  if (!allRows.length) return <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">Проектов нет.</p>;
   return (
     <>
     {/* Phone (Owner, 2026-11-28: «на телефоне заезжает за экран»): one card per project instead of a wide table. */}
@@ -181,6 +202,8 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
           <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="block">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <b>{card.number}</b>
+              {card.sla ? <span className="text-muted-foreground text-xs font-semibold">{card.sla}</span> : null}
+              {card.sourceTag ? <span className="rounded-md border px-1.5 text-[11px] font-bold" style={{ color: card.sourceTag.color, borderColor: card.sourceTag.color }}>{card.sourceTag.label}{card.sourceTag.detail ? ` · ${card.sourceTag.detail}` : ""}</span> : null}
               <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs"><i className="size-2 rounded-full" style={{ background: column.color }} />{column.title}</span>
               {card.accent ? <Pill tone="muted">{card.accent.label}</Pill> : null}
             </div>
@@ -204,28 +227,32 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
         </li>
       ))}
     </ul>
-    <div className="bg-card overflow-x-auto rounded-xl border max-md:hidden">
-      <table className="w-full min-w-[820px] text-sm">
+    {/* Owner, 2026-12-17 (iPad, «искривления»): the CRM lets long words break anywhere (overflow-wrap: anywhere),
+        so the table squeezed «Следующий шаг» to one letter and every row grew a letter per line. The table keeps
+        normal word breaks, headings on one line and a fixed least width per text column; a narrow screen scrolls
+        the table sideways instead. */}
+    <div className="bg-card overflow-x-auto rounded-xl border max-md:hidden" data-project-list>
+      <table className="w-full min-w-[960px] text-sm [overflow-wrap:normal]">
         <thead className="text-muted-foreground text-xs">
-          <tr className="text-left">
+          <tr className="text-left whitespace-nowrap">
             <th className="px-3 py-2 font-medium">Проект</th>
-            <th className="px-3 py-2 font-medium">Клиент · адрес</th>
-            <th className="px-3 py-2 font-medium">Тег</th>
+            <th className="min-w-[12rem] px-3 py-2 font-medium">Клиент · адрес</th>
+            <th className="min-w-[11rem] px-3 py-2 font-medium">Тег</th>
             <th className="px-3 py-2 font-medium">Стадия</th>
             <th className="px-3 py-2 text-right font-medium">Сумма</th>
             <th className="px-3 py-2 text-right font-medium">Долг</th>
-            <th className="px-3 py-2 font-medium">Следующий шаг</th>
+            <th className="min-w-[14rem] px-3 py-2 font-medium">Следующий шаг</th>
             {canArchive ? <th className="px-3 py-2" /> : null}
           </tr>
         </thead>
         <tbody>
           {rows.map(({ card, column }) => (
-            <tr key={card.id} className="border-t">
+            <tr key={card.id} className="border-t align-middle">
               <td className="px-3 py-2 whitespace-nowrap">
                 <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="font-semibold">{card.number}</Link>
               </td>
               <td className="px-3 py-2">
-                <div className="font-medium">{card.client}</div>
+                <div className="line-clamp-2 font-medium break-words">{card.client}</div>
                 {card.address ? <div className="text-muted-foreground truncate text-xs" style={{ maxWidth: 320 }}>{card.address}</div> : null}
               </td>
               <td className="px-3 py-2">
@@ -237,7 +264,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
               </td>
               <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{card.sum > 0 ? moneyShort(card.sum) : ""}</td>
               <td className={cn("px-3 py-2 text-right tabular-nums whitespace-nowrap", card.debt > 0 && "text-destructive")}>{card.debt > 0 ? moneyShort(card.debt) : ""}</td>
-              <td className="text-muted-foreground px-3 py-2 text-xs">{card.next}</td>
+              <td className="text-muted-foreground px-3 py-2 text-xs"><span className="line-clamp-2 break-words">{card.next}</span></td>
               {canArchive ? (
                 <td className="px-2 py-2 text-right">
                   <Button variant="ghost" size="sm" aria-label={`Удалить проект ${card.number} в архив`} onClick={() => onArchive(card)}>
@@ -250,13 +277,20 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
         </tbody>
       </table>
     </div>
+    {left > 0 ? (
+      <div ref={setMore} className="flex justify-center py-3">
+        <Button type="button" variant="outline" size="sm" onClick={() => setLimit((current) => current + LIST_PAGE)}>
+          Показать ещё · {left}
+        </Button>
+      </div>
+    ) : null}
     </>
   );
 }
 
 export default function CrmProjectsPage() {
   const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>("/api/v1/crm-ui/projects");
-  const [query, setQuery] = useState("");
+  const [query] = useCrmSearchQuery();
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
   const [view, setView] = useState<"board" | "list">("board");
@@ -326,6 +360,11 @@ export default function CrmProjectsPage() {
     if (fromHash) setStage(fromHash);
   }, []);
 
+  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — projects by the day they were made.
+  const allCards = useMemo(() => (data ? data.columns.flatMap((column) => column.cards) : []), [data]);
+  const periodState = useCrmPeriod("projects", allCards, (card) => card.createdAt);
+  const inPeriod = useMemo(() => (periodState.filtered ? new Set(periodState.rows.map((card) => card.id)) : null), [periodState.filtered, periodState.rows]);
+
   const columns = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!data) return [];
@@ -333,12 +372,12 @@ export default function CrmProjectsPage() {
       ...column,
       cards: column.cards.map((card) => (tagEdits[card.id] ? { ...card, tagIds: tagEdits[card.id].tagIds, tags: tagEdits[card.id].tags } : card)),
     }));
-    if (!needle) return all;
+    if (!needle && !inPeriod) return all;
     return all.map((column) => {
-      const cards = column.cards.filter((card) => `${card.client} ${card.number} ${card.address}`.toLowerCase().includes(needle));
+      const cards = column.cards.filter((card) => (!inPeriod || inPeriod.has(card.id)) && (!needle || `${card.client} ${card.number} ${card.address}`.toLowerCase().includes(needle)));
       return { ...column, cards, count: cards.length, sum: cards.reduce((sum, card) => sum + card.sum, 0), hidden: 0 };
     });
-  }, [data, query, tagEdits]);
+  }, [data, query, tagEdits, inPeriod]);
 
   const selected = columns.find((column) => column.id === stage) ?? columns.find((column) => column.count > 0) ?? columns[0];
   const activeCount = columns.filter((column) => column.id !== "done").reduce((sum, column) => sum + column.count, 0);
@@ -348,40 +387,30 @@ export default function CrmProjectsPage() {
   return (
     <div ref={(node) => setRoot(node?.closest<HTMLElement>(".rp-crm") ?? null)}>
       <PageHeader title="Проекты" sub={data ? `В работе: ${activeCount}` : "Воронка проектов"} loading={loading} onReload={() => void reload()}>
-        <div className="bg-muted inline-flex rounded-lg p-0.5" role="tablist" aria-label="Вид">
-          <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium", view === "board" ? "bg-card shadow-sm" : "text-muted-foreground")}>
+        <div className="rp-view-desk hidden bg-muted rounded-lg p-0.5 lg:inline-flex" role="tablist" aria-label="Вид">
+          <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap", view === "board" ? "bg-card shadow-sm" : "text-muted-foreground")}>
             <LayoutGridIcon className="size-4" /> Доска
           </button>
-          <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium", view === "list" ? "bg-card shadow-sm" : "text-muted-foreground")}>
+          <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap", view === "list" ? "bg-card shadow-sm" : "text-muted-foreground")}>
             <ListIcon className="size-4" /> Список
           </button>
         </div>
-        {/* Owner, 2026-12-06: «жму „Новый проект“ — он меня кидает на канбан, где я снова должен нажать». The
-            button opens the new-project window itself. */}
-        <Button asChild>
-          <Link href="/crm/section/newProject">Новый проект</Link>
-        </Button>
+        {/* The short form opens at once. The old window lived in the heavy working CRM and hung the phone. */}
+        <QuickProjectButton className="rp-create">Новый проект</QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <label className="rp-crm-surface focus-within:ring-ring/40 mb-4 flex h-11 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
-            <SearchIcon className="text-muted-foreground size-4 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Клиент, номер или адрес"
-              aria-label="Поиск проекта"
-              className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
-
+          <CrmPeriodFilter state={periodState} label="Создан" />
           {view === "list" ? (
             <ProjectList columns={columns} canArchive={canArchive} onArchive={archive} tags={{ list: tagList ?? data.tagList ?? [], root, save: saveTags }} />
           ) : null}
 
+          <div className="rp-phone-view mb-3 rounded-lg p-0.5" role="tablist" aria-label="Вид списка">
+            <button type="button" role="tab" aria-selected={view === "board"} onClick={() => chooseView("board")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "board" ? "bg-card" : "text-muted-foreground")}>Доска</button>
+            <button type="button" role="tab" aria-selected={view === "list"} onClick={() => chooseView("list")} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-semibold", view === "list" ? "bg-card" : "text-muted-foreground")}>Список</button>
+          </div>
           {/* Phone: stages as a row of chips, one stage on the screen at a time. */}
           <div className={cn("lg:hidden", view === "list" && "hidden")}>
             <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1" role="tablist" aria-label="Этапы воронки">
@@ -407,7 +436,7 @@ export default function CrmProjectsPage() {
               })}
             </div>
             {selected ? (
-              <section className="rp-crm-surface rounded-xl border p-3">
+              <section className="rp-crm-surface rp-kanban-col rounded-xl border p-3" style={{ "--col": selected.color } as CSSProperties}>
                 <ColumnHead column={selected} />
                 <ColumnCards column={selected} />
               </section>
@@ -417,7 +446,7 @@ export default function CrmProjectsPage() {
           {/* On narrower desktop windows only the board scrolls horizontally. */}
           <div className={cn("flex gap-2 overflow-x-auto pb-3 [scrollbar-width:thin] max-lg:hidden", view === "list" && "lg:hidden")}>
             {columns.map((column) => (
-              <section key={column.id} id={column.id} className="rp-crm-surface min-w-[164px] flex-1 basis-0 rounded-xl border p-2" style={{ borderTop: `3px solid ${column.color}` }}>
+              <section key={column.id} id={column.id} className="rp-crm-surface rp-kanban-col min-w-[164px] flex-1 basis-0 rounded-xl border p-2" style={{ "--col": column.color } as CSSProperties}>
                 <ColumnHead column={column} />
                 <ColumnCards column={column} />
               </section>

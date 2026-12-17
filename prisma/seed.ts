@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 import { provisionLegacyCrm } from "../scripts/provision-legacy-crm";
+import { backfillLeadSources } from "../src/features/leads/backfill-sources";
+import { backfillAddressParts } from "../src/features/legacy-crm/backfill-address-parts";
 import { sanitizeLegacyPayload, validateLegacyPayload } from "../src/features/legacy-crm/sanitize";
 import { ROLE_CODES, ROLE_NAMES } from "../src/lib/auth/constants";
 import { hashPassword } from "../src/lib/auth/password";
@@ -2715,6 +2717,29 @@ async function seedDevLegacyWorkspace() {
   });
 }
 
+/**
+ * Owner, 2026-12-17: older leads showed «Неизвестно». Each deploy (after the backup) tags the ones the rules
+ * can read; it never changes a set tag. A failure here is logged and never stops the deploy.
+ */
+async function tagOlderLeadSources() {
+  try {
+    const result = await backfillLeadSources(prisma, { write: true });
+    if (result.checked) console.log(`Lead sources: tagged ${result.tagged} of ${result.checked} untagged leads`, result.found);
+  } catch (error) {
+    console.error("Lead sources: older leads were not tagged", error instanceof Error ? error.message : error);
+  }
+}
+
+/** Older projects and clients get Street / Apt / City / State / ZIP from their one-line address (Owner, 2026-12-17). */
+async function fillOlderAddressParts() {
+  try {
+    const result = await backfillAddressParts(prisma, { write: true });
+    if (result.changed) console.log(`Address fields: filled for ${result.orders} projects, ${result.clients} clients, ${result.clientAddresses} client addresses`);
+  } catch (error) {
+    console.error("Address fields: older addresses were not laid out", error instanceof Error ? error.message : error);
+  }
+}
+
 async function main() {
   await seedRoles();
   if (process.env.NODE_ENV === "production") {
@@ -2726,6 +2751,8 @@ async function main() {
   }
   await seedStatusesAndReferences();
   await seedServiceReferences();
+  await tagOlderLeadSources();
+  await fillOlderAddressParts();
   await seedDevUsers();
   await seedDevLegacyWorkspace();
   await seedDevSalesData();

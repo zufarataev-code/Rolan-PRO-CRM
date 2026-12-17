@@ -8,6 +8,7 @@
 @import "../field/shadcn-variants.css";
 @import "../../styles/living-glass.css";
 @import "./living-logo.css";
+@import "./release-ocean.css";
 
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -40,6 +41,11 @@
 }
 
 .rp-crm {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   --radius: var(--lg-radius);
   --background: var(--lg-ground);
   --foreground: var(--lg-text);
@@ -100,16 +106,26 @@
 
 .rp-crm .rp-side-brand {
   width: var(--crm-sidebar-width);
-  scrollbar-color: #486b60 transparent;
+}
+
+.rp-crm .rp-side-scroll {
+  scrollbar-width: none;
+}
+
+.rp-crm .rp-side-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .rp-crm-topbar {
+  flex-shrink: 0;
   min-height: var(--crm-header-height);
   margin-inline-start: var(--crm-sidebar-width);
   padding-block-start: env(safe-area-inset-top);
 }
 
 .rp-crm-topbar-inner {
+  display: flex;
+  align-items: center;
   width: min(100%, 90rem);
   margin-inline: auto;
   padding-inline: var(--crm-gutter);
@@ -117,7 +133,11 @@
 
 .rp-main-brand {
   margin-inline-start: var(--crm-sidebar-width);
-  min-height: calc(100dvh - var(--crm-header-height));
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .rp-crm-content {
@@ -126,8 +146,36 @@
   padding: clamp(1rem, 2.1vw, 2rem) var(--crm-gutter) calc(var(--crm-dock-height) + 2rem);
 }
 
-.rp-crm-working-section {
-  inset: var(--crm-header-height) 0 var(--crm-dock-height) var(--crm-sidebar-width);
+.rp-crm-working-section.is-shown {
+  /* --crm-header-offset is the measured bar (it wraps on a phone). The fallback is the one-row height. */
+  inset: var(--crm-header-offset, var(--crm-header-height)) 0 var(--crm-dock-height) var(--crm-sidebar-width);
+}
+
+/* Not the current screen: out of the layout, not a fixed layer over the projects list. */
+.rp-crm-working-section.is-parked,
+.rp-crm-working-section[hidden] {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  position: absolute !important;
+  inset: auto !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  contain: strict !important;
+}
+
+.rp-crm-working-skeleton {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgb(214 236 226 / .98);
+  color: #071f1b;
+  font-weight: 700;
 }
 
 .rp-crm .rp-crm-dock [aria-current="page"] {
@@ -223,7 +271,7 @@
 
 @media (min-width: 1024px) {
   .rp-crm {
-    --crm-header-height: 3.75rem;
+    --crm-header-height: 3.15rem;
     --crm-sidebar-width: clamp(14rem, 18vw, 17rem);
     --crm-dock-height: 0px;
   }
@@ -254,4 +302,458 @@
     scroll-behavior: auto !important;
     transition: none !important;
   }
+}
+
+/*
+ * Lead source tags and filters. Owner, 2026-12-17: not oval, in the colours of the project funnel on the
+ * main page, the filters in a neat row on top. So a filter is built like a funnel stage (square corners,
+ * the card skin, a coloured dot, a big count, a glowing bar under it) and the lead's own tag is the same
+ * square tile in small. --crm-source comes from source-tag.ts, which uses the funnel's palette.
+ */
+.rp-crm .crm-source-stages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.625rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-crm .crm-source-stage {
+  --crm-source-overlay: color-mix(in srgb, var(--crm-source) 14%, transparent);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.7rem 0.75rem 0.65rem;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.rp-crm .crm-source-stage::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 0.35rem;
+  border-radius: 99px;
+  background: var(--crm-source);
+  box-shadow: 0 0 8px var(--crm-source), 0 0 16px var(--crm-source);
+}
+
+.rp-crm .crm-source-stage .crm-overview-stage-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-source-stage .crm-overview-stage-name::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--crm-source);
+  box-shadow: 0 0 6px var(--crm-source);
+}
+
+.rp-crm .crm-source-stage .crm-overview-stage-count {
+  font-family: Unbounded, "Wix Madefor Display", sans-serif;
+  font-size: 1.6rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.rp-crm .crm-source-share {
+  font-size: 0.72rem;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The chosen source: its colour on the frame and a light wash, like a stage on hover. */
+:root .rp-crm .crm-source-stage[aria-pressed="true"] {
+  border-color: var(--crm-source) !important;
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--crm-source) 34%, transparent), transparent 85%) !important;
+  box-shadow: inset 0 0 0 1px var(--crm-source), 0 0 18px color-mix(in srgb, var(--crm-source) 55%, transparent) !important;
+}
+
+@media (hover: hover) {
+  :root .rp-crm .crm-source-stage:not([aria-pressed="true"]):hover {
+    border-color: color-mix(in srgb, var(--crm-source) 75%, transparent) !important;
+  }
+}
+
+.rp-crm .crm-source-stage:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--crm-source) 60%, transparent);
+  outline-offset: 2px;
+}
+
+/* The tag on a lead card: the same square tile in small, with the source's 3D icon. */
+.rp-crm .crm-source-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.4rem;
+  padding: 0.25rem 0.7rem 0.4rem 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--crm-source) 75%, transparent);
+  border-radius: 4px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--crm-source) 30%, transparent), color-mix(in srgb, var(--crm-source) 6%, transparent) 85%);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--crm-source) 35%, transparent);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.rp-crm .crm-source-tag::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.35rem 0.18rem;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--crm-source);
+  box-shadow: 0 0 6px var(--crm-source), 0 0 12px var(--crm-source);
+}
+
+.rp-crm .crm-source-tag:focus-within {
+  outline: 3px solid color-mix(in srgb, var(--crm-source) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.rp-crm .crm-source-tag select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rp-crm .crm-source-icon {
+  flex: 0 0 auto;
+  width: 1.7rem;
+  height: 1.7rem;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.3));
+}
+
+/* The small tag beside the lead's name (Owner, 2026-12-17: less noise in the card). */
+.rp-crm .crm-source-tag-mini {
+  min-height: 1.9rem;
+  padding: 0.15rem 0.55rem 0.3rem 0.25rem;
+  font-size: 0.8rem;
+  box-shadow: none;
+}
+
+.rp-crm .crm-source-tag-mini .crm-source-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+/*
+ * The lead's stage scale beside its name: five square steps in the funnel's colours, the done ones with a
+ * glowing bar, the current one filled. --crm-step comes from LEAD_SCALE in crm-shell/leads.ts.
+ */
+.rp-crm .crm-lead-scale {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  gap: 0.25rem;
+  max-width: 46rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rp-crm .crm-lead-scale button {
+  position: relative;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.4rem 0.6rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--muted-foreground) 8%, transparent);
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.rp-crm .crm-lead-scale button::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.4rem 0.2rem;
+  height: 3px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
+}
+
+.rp-crm .crm-lead-scale button[data-state="done"] {
+  color: var(--foreground);
+}
+
+.rp-crm .crm-lead-scale button[data-state="done"]::after {
+  background: var(--crm-step);
+  box-shadow: 0 0 5px var(--crm-step);
+}
+
+.rp-crm .crm-lead-scale button[data-state="now"] {
+  border-color: var(--crm-step);
+  background: var(--crm-step);
+  color: #fff;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--crm-step) 60%, transparent);
+}
+
+.rp-crm .crm-lead-scale button[data-state="now"]::after {
+  background: rgb(255 255 255 / 0.85);
+}
+
+.rp-crm .crm-lead-scale button:disabled {
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .rp-crm .crm-lead-scale button:not(:disabled):not([data-state="now"]):hover {
+    border-color: var(--crm-step);
+  }
+}
+
+.rp-crm .crm-lead-scale button:focus-visible,
+.rp-crm .crm-lead-close select:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--crm-step, var(--primary)) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.rp-crm .crm-lead-close select {
+  height: 100%;
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rp-crm .crm-lead-closed {
+  justify-self: start;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid #dc2626;
+  border-radius: 4px;
+  background: color-mix(in srgb, #dc2626 18%, transparent);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .rp-crm .crm-lead-scale {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .rp-crm .crm-lead-scale button {
+    font-size: 0.66rem;
+  }
+
+  .rp-crm .crm-lead-close {
+    grid-column: 1 / -1;
+  }
+}
+
+/* «Дозвон» as one drop-down: the chosen answer in its colour, the real select laid over it. */
+.rp-crm .crm-lead-dozvon {
+  --crm-dz: #64748b;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--crm-dz) 80%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--crm-dz) 18%, transparent);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.rp-crm .crm-lead-dozvon small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-lead-dozvon select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rp-crm .crm-lead-dozvon:focus-within {
+  outline: 3px solid color-mix(in srgb, var(--crm-dz) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* Period on top of the leads: one segmented row, and the days of the chosen week under it. */
+.rp-crm .crm-lead-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0 0 0.6rem;
+}
+
+.rp-crm .crm-lead-period-label {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-lead-period-seg {
+  display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  scrollbar-width: none;
+}
+
+.rp-crm .crm-lead-period-seg button {
+  min-height: 2.4rem;
+  padding: 0 0.75rem;
+  border-right: 1px solid var(--border);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rp-crm .crm-lead-period-seg button:last-child {
+  border-right: 0;
+}
+
+.rp-crm .crm-lead-period-seg i {
+  margin-left: 0.35rem;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
+
+.rp-crm .crm-lead-period-seg button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.rp-crm .crm-lead-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.9rem;
+}
+
+.rp-crm .crm-lead-days button {
+  display: flex;
+  min-width: 4.2rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  padding: 0.35rem 0.55rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-lead-days b {
+  color: var(--foreground);
+  font-family: Unbounded, "Wix Madefor Display", sans-serif;
+  font-size: 0.95rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-crm .crm-lead-days button[aria-pressed="true"] {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.rp-crm .crm-lead-days button:disabled {
+  opacity: 0.45;
+}
+
+/*
+ * Calendar events. Owner, 2026-12-17: консультации, замеры, монтажи и рекламации each in its own colour,
+ * drawn like the square glowing tiles of the main screen. The tile keeps the card skin of the theme and
+ * takes the kind's colour (--crm-cal, from CALENDAR_KIND_COLORS in crm-shell/calendar.ts) on its frame,
+ * a light wash, a neon glow, a dot before the kind and a glowing bar at the bottom.
+ */
+.rp-crm .crm-cal-kinds {
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+}
+
+:root .rp-crm .crm-cal-event {
+  position: relative;
+  display: block;
+  padding: 0.6rem 0.65rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--crm-cal) 80%, transparent) !important;
+  border-radius: 4px !important;
+  background-image: linear-gradient(145deg, color-mix(in srgb, var(--crm-cal) 26%, transparent), color-mix(in srgb, var(--crm-cal) 4%, transparent) 85%) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crm-cal) 25%, transparent), 0 0 14px color-mix(in srgb, var(--crm-cal) 45%, transparent) !important;
+  transition: box-shadow 180ms ease;
+}
+
+:root .rp-crm a.crm-cal-event:hover {
+  box-shadow: inset 0 0 0 1px var(--crm-cal), 0 0 22px color-mix(in srgb, var(--crm-cal) 65%, transparent) !important;
+}
+
+.rp-crm .crm-cal-event::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.5rem 0.3rem;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--crm-cal);
+  box-shadow: 0 0 6px var(--crm-cal), 0 0 12px var(--crm-cal);
+}
+
+.rp-crm .crm-cal-event-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.rp-crm .crm-cal-event-kind::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--crm-cal);
+  box-shadow: 0 0 6px var(--crm-cal);
+}
+
+/* The short line of an event in a month cell: the same colour as a thin glowing frame. */
+.rp-crm .crm-cal-mini {
+  border: 1px solid color-mix(in srgb, var(--crm-cal) 70%, transparent);
+  border-inline-start-width: 3px;
+  border-inline-start-color: var(--crm-cal);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--crm-cal) 16%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--crm-cal) 35%, transparent);
+}
+
+.rp-crm a.crm-cal-event:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--crm-cal) 60%, transparent);
+  outline-offset: 2px;
 }
