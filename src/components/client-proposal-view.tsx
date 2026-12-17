@@ -790,6 +790,9 @@ export function ClientProposalView({
         .filter(Boolean)
         .join(" · ");
       const smart = proposalItemDirection(item) === "smart";
+      // Описание и доп. работы строки: клиент не должен одобрять цену, не видя, что в неё входит.
+      const description = proposalLineText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
+      const scope = [description && description !== title ? description : "", ...getAddonSummary(item.addons_snapshot, language)].filter(Boolean);
       const kind: SmartStoryLine["kind"] = choiceGroup(item)
         ? "choice"
         : item.is_optional
@@ -805,6 +808,7 @@ export function ClientProposalView({
         selected: Boolean(item.client_selected),
         kind,
         specs: itemSpecChips(item, language),
+        scope: scope.length ? scope : undefined,
         choiceGroup: choiceGroup(item) || undefined,
         color: smart ? smartFilmColor(`${title} ${filmName} ${item.title ?? ""} ${item.title_en ?? ""}`) : null,
       };

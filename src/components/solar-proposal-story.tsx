@@ -307,6 +307,7 @@ function SolarServices({
                   <div>
                     <h3>{line.title}</h3>
                     {line.detail ? <p>{line.detail}</p> : null}
+                  {line.scope?.length ? <p className="spl-scope">{line.scope.join(" · ")}</p> : null}
                     <SpecChips specs={line.specs} />
                     {drawings[line.id] ?? null}
                   </div>
@@ -326,6 +327,7 @@ function SolarServices({
                   <div>
                     <h3>{line.title}</h3>
                     {line.detail ? <p>{line.detail}</p> : null}
+                  {line.scope?.length ? <p className="spl-scope">{line.scope.join(" · ")}</p> : null}
                     <SpecChips specs={line.specs} />
                     {drawings[line.id] ?? null}
                   </div>
@@ -349,6 +351,7 @@ function SolarServices({
                   <div>
                     <h3>{line.title}</h3>
                     {line.detail ? <p>{line.detail}</p> : null}
+                  {line.scope?.length ? <p className="spl-scope">{line.scope.join(" · ")}</p> : null}
                     <SpecChips specs={line.specs} />
                     {drawings[line.id] ?? null}
                   </div>
@@ -417,6 +420,7 @@ function SolarTechSheet({ open, onClose, lines, language }: { open: boolean; onC
                 <div>
                   <h3>{line.title}</h3>
                   {line.detail ? <p>{line.detail}</p> : null}
+                  {line.scope?.length ? <p className="spl-scope">{line.scope.join(" · ")}</p> : null}
                   {line.specs?.length ? <SpecChips specs={line.specs} /> : <p className="spl-nospecs">{t(SOLAR_SERVICES_TEXT.noSpecs)}</p>}
                 </div>
               </div>
@@ -624,6 +628,13 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
             </figure>
           ))}
         </div>
+        <DeckFooter code={code} page={next() + 1} />
+      </section>
+
+      {/* 3b. Те же «о чём не знают» без фото — на своём листе: шесть карточек на одном
+          листе Letter обрезались (у .spd-page фиксированная высота и overflow: hidden). */}
+      <section className="spd-page">
+        <div className="spd-head"><span>03</span><h2>{t(SOLAR_BENEFIT_TEXT.title)}</h2></div>
         <div className="spd-textben">
           {textBenefits.map((benefit) => (
             <div key={benefit.key}>
@@ -650,7 +661,7 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
                   {chunk.map((line, index) => (
                     <tr key={line.id}>
                       <td className="spd-n">{String(offset + index + 1).padStart(2, "0")}</td>
-                      <td><b>{line.title}</b>{line.detail ? <small>{line.detail}</small> : null}{line.specs?.length ? <small data-item-specs>{line.specs.join(" · ")}</small> : null}</td>
+                      <td><b>{line.title}</b>{line.detail ? <small>{line.detail}</small> : null}{line.scope?.length ? <small>{line.scope.join(" · ")}</small> : null}{line.specs?.length ? <small data-item-specs>{line.specs.join(" · ")}</small> : null}</td>
                       <td className="spd-p">{line.price}</td>
                     </tr>
                   ))}

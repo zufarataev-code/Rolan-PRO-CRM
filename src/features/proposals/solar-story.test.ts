@@ -94,3 +94,29 @@ test("solar styles are loaded and scoped to the solar proposal", () => {
     assert.match(rule, /^\.spl\b/, `${rule.trim()} is scoped to .spl`);
   }
 });
+
+test("solar story shows each line's description and add-ons on the page and in the PDF", async () => {
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  (globalThis as any).React = React;
+  const { ClientProposalView } = await import("../../components/client-proposal-view");
+  const items = [
+    {
+      proposal_item_id: "a", client_selected: true, title_en: "Solar Window Film — Madico Sunscape Select 15",
+      description_en: "Removal of the old film included", line_price: 630, quantity: 42, unit_label: "sq ft",
+      addons_snapshot: [{ name_en: "Ladder work", quantity: 2 }],
+    },
+  ];
+  const markup = renderToStaticMarkup(React.createElement(ClientProposalView as any, { initialProposal: { status: "sent", items } }));
+  assert.match(markup, /class="sps spl"/);
+  // Once on the services slide, once on the PDF price page.
+  assert.ok((markup.match(/Removal of the old film included/g) || []).length >= 2);
+  assert.ok((markup.match(/Ladder work/g) || []).length >= 2);
+});
+
+test("solar PDF gives the photo benefits and the text benefits their own Letter pages", () => {
+  const story = readFileSync(path.join(root, "src/components/solar-proposal-story.tsx"), "utf8");
+  const deck = story.slice(story.indexOf("export function SolarPrintDeck"));
+  const benefitPages = deck.match(/<h2>\{t\(SOLAR_BENEFIT_TEXT\.title\)\}<\/h2>/g) || [];
+  assert.equal(benefitPages.length, 2);
+});
