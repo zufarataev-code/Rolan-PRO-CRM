@@ -24,9 +24,10 @@ test("a pasted list becomes unchecked contractors with phone, trades and area", 
       "",
       "; ;",
       "Сантехник Олег; https://example.com/post/1",
+      "Иван; маляр; (818) 000-0003; Encino",
     ].join("\n"),
   );
-  assert.equal(rows.length, 3);
+  assert.equal(rows.length, 4);
   assert.equal(rows[0].name, "Vladimir Handyman LA");
   assert.deepEqual(rows[0].trades, ["painter", "drywall"]);
   assert.equal(rows[0].phone, "+1 (747) 000-0000");
@@ -37,6 +38,9 @@ test("a pasted list becomes unchecked contractors with phone, trades and area", 
   assert.equal(rows[1].phone, "(818) 000-0001");
   assert.deepEqual(rows[2].trades, ["plumber"]);
   assert.equal(rows[2].source, "https://example.com/post/1");
+  assert.equal(rows[2].area, "");
+  assert.equal(rows[3].area, "Encino");
+  assert.equal(rows[3].notes, "");
 });
 
 const row = (patch: Partial<ContractorRow>): ContractorRow => ({

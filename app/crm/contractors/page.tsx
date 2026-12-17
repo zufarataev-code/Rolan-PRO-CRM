@@ -60,7 +60,8 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
         {children}
       </div>
     </div>,
-    document.body,
+    // Inside the CRM shell, so the dialog keeps the CRM colours (--card, --primary live on .rp-crm).
+    document.querySelector(".rp-crm") ?? document.body,
   );
 }
 

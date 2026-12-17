@@ -105,7 +105,7 @@ const EMAIL = /[^\s@;|]+@[^\s@;|]+\.[^\s@;|]+/;
 /**
  * «Вставить списком»: one contractor per line. Parts are split by «;», «|» or a tab.
  * The phone, the link and the e-mail are found anywhere in the line; the first other part is the name,
- * a part that names trades fills the trades, the rest goes to notes.
+ * a part that names trades fills the trades, the next part is the area, the rest goes to notes.
  * Example: «Vladimir Handyman LA; гипсокартон, покраска; (747) 000-0000; Северный Голливуд; бригада из 2 человек»
  */
 export function parseContractorList(pasted: string, defaults: Partial<ContractorInput> = {}): ContractorInput[] {
@@ -149,7 +149,7 @@ export function parseContractorList(pasted: string, defaults: Partial<Contractor
       trades: trades.length ? trades : tradesInText(name).length ? tradesInText(name) : defaults.trades,
       phone: phone || defaults.phone,
       email,
-      area: rest.length > 1 ? rest.shift() : defaults.area,
+      area: rest.shift() || defaults.area,
       source: source || defaults.source,
       notes: [rest.join("; "), defaults.notes].filter(Boolean).join("\n"),
       verified: false,
