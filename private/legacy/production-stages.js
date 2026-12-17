@@ -2437,8 +2437,11 @@ function premiumProposalFormed(prop) {
   // so an old local «Draft» with publishedAt passes both; a server link counts as published.
   return !!prop.publishedAt || !!prop.canonicalPublicUrl || (!!prop.status && prop.status !== 'Draft');
 }
+// Owner, 2026-12-17: «две кнопки: отправить и отправить. Зачем это дубль?» The step tab and the
+// preview's «Всё верно» only open the last step; the one button that sends is «Отправить клиенту».
+// So the step is named «Отправка» and the preview leads «к отправке», and «Отправить» means sending.
 function proposalWizardSteps() {
-  return [{ id: 'compose', label: 'Состав' }, { id: 'preview', label: 'Как увидит' }, { id: 'send', label: 'Отправить' }];
+  return [{ id: 'compose', label: 'Состав' }, { id: 'preview', label: 'Как увидит' }, { id: 'send', label: 'Отправка' }];
 }
 function proposalWizardActive(oid) {
   const w = state._proposalWizard;
@@ -2587,7 +2590,7 @@ function proposalWizardHtml(o, step) {
       ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
       ${proposalWizardPreviewHtml(url)}
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
-    foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — отправить →</button>`;
+    foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — к отправке →</button>`;
   } else if (step === 'send' && ready) {
     // Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет … просто кнопка „Отправить“ после
     // проверки и пусть написано „Отправлено“ … „Клиент согласен“ убери, эта логика устарела». One button: the
