@@ -7,6 +7,7 @@ import { PublicPaymentOptions } from "@/components/public-payment-options";
 import { PublicVisitCard } from "@/components/public-visit-card";
 import { PublicWarrantySummary } from "@/components/public-warranty-summary";
 import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
+import { proposalDirections } from "@/features/proposals/service-showcase";
 
 type Language = "en" | "ru";
 
@@ -25,19 +26,24 @@ export function PublicProposalPackage({
 }) {
   const [language, setLanguage] = useState<Language>(initialLanguage);
   const [paymentRefreshKey, setPaymentRefreshKey] = useState(0);
+  // Смарт-КП открывается демонстрацией во весь экран: переключатель языка
+  // плавает поверх неё, а карточка визита идёт после предложения.
+  const smartStory = proposalDirections(proposal?.items ?? [])[0] === "smart";
 
   return (
     <>
       <div
         aria-label="Proposal language"
+        className="proposal-screen-only"
         style={{
-          position: "sticky",
+          position: smartStory ? "fixed" : "sticky",
           top: 12,
+          right: smartStory ? 12 : undefined,
           zIndex: 30,
           display: "flex",
           justifyContent: "flex-end",
           gap: 6,
-          marginBottom: 10,
+          marginBottom: smartStory ? 0 : 10,
           pointerEvents: "none",
         }}
       >
@@ -51,7 +57,7 @@ export function PublicProposalPackage({
         </div>
       </div>
 
-      <PublicVisitCard accessToken={accessToken} language={language} />
+      {smartStory ? null : <PublicVisitCard accessToken={accessToken} language={language} />}
       <ClientProposalView
         key={language}
         initialProposal={proposal}
@@ -65,7 +71,12 @@ export function PublicProposalPackage({
           setTimeout(() => document.getElementById("proposal-payment")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
         }}
       />
-      <div id="proposal-payment">
+      {smartStory ? (
+        <div className="proposal-screen-only">
+          <PublicVisitCard accessToken={accessToken} language={language} />
+        </div>
+      ) : null}
+      <div id="proposal-payment" className="proposal-screen-only">
         <PublicPaymentOptions
           accessToken={accessToken}
           initialData={paymentOptions}
@@ -73,7 +84,9 @@ export function PublicProposalPackage({
           refreshKey={paymentRefreshKey}
         />
       </div>
-      <PublicWarrantySummary language={language} />
+      <div className="proposal-screen-only">
+        <PublicWarrantySummary language={language} />
+      </div>
     </>
   );
 }
