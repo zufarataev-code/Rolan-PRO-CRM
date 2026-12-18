@@ -350,3 +350,13 @@ test("the distance from the office is counted only for a picked address or one w
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(geocoded, 2, "an address with a ZIP is looked up (office and site)");
 });
+
+test("the card has «📐 Добавить замеры» next to «+ Услуга», so a past job takes window sizes even before any service", () => {
+  const empty = { ...order(), status: "new", quickEntry: true, _imported: false };
+  const { ctx } = sandbox(empty);
+  ctx.projectLines = () => [];
+  const card = ctx.renderHistoryEntryCard(empty);
+  assert.ok(card.includes("+ Услуга"));
+  assert.match(card, /data-hist-add-sizes onclick="openManagerMeasureModal\('o900'\)">📐 Добавить замеры</);
+  assert.match(card, /внесите замеры окон/);
+});

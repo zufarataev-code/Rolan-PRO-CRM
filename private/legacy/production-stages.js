@@ -5664,6 +5664,8 @@ function measureFieldsBarHtml(oid) {
 }
 
 // ---------- КАРТОЧКА ВВОДА ВЫПОЛНЕННОГО ПРОЕКТА (Owner, 2026-11-30) ----------
+// Owner, 2026-12-18: «обязательно нужна кнопка „Добавить замеры“. Размеры» — плёнку покупали, so a past job
+// takes window sizes from the card itself (section «Услуги»), not only from inside an added film service.
 // «Когда вносим задним числом или редактируем проект — открывается карточка ввода, в рамках одной
 // карточки меняем или удаляем: направление, плёнку, метраж (размеры — если есть, если нет — ставим,
 // что нет, и считаем как есть), исполнителей, расходы по проекту — все нужные значения. Этапы воронки
@@ -6749,8 +6751,8 @@ function renderHistoryEntryCard(o) {
       <h4><span class="hist-num">2</span>Услуги</h4>
       ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
       ${projectCrew}
-      ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
-      ${editable ? `<button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button>` : ''}
+      ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу или внесите замеры окон: плёнка и её списание посчитаются по размерам.</div>'}
+      ${editable ? `<div class="hist-add-row"><button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button><button type="button" class="hist-add" data-hist-add-sizes onclick="openManagerMeasureModal('${o.id}')">📐 Добавить замеры</button></div>` : ''}
     </section>
 
     <section class="hist-sec">
