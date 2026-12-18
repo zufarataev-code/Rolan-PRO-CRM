@@ -39,6 +39,10 @@ export function serializeLead(lead: Lead & {
     company_name: lead.company_name,
     company_type: lead.company_type,
     contact_title: lead.contact_title,
+    // The client's card for the measurement (Owner, 2026-12-17): the site, and a company's legal address.
+    site_address: lead.site_address,
+    legal_address: lead.legal_address,
+    legal_address_same: lead.legal_address_same,
     claimed_by_user_id: lead.claimed_by_user_id,
     claimed_at: lead.claimed_at,
     phone: lead.phone,

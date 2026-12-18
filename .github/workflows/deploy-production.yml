@@ -333,6 +333,40 @@ jobs:
           REMOTE
           } | ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s'
 
+      - name: Sync protected Zadarma configuration when supplied
+        env:
+          # «Позвонить» в карточке лида: Zadarma звонит менеджеру в приложение, затем клиенту, и пишет звонок в CRM.
+          ZADARMA_API_KEY: ${{ secrets.ZADARMA_API_KEY }}
+          ZADARMA_API_SECRET: ${{ secrets.ZADARMA_API_SECRET }}
+        run: |
+          set -euo pipefail
+          names=(ZADARMA_API_KEY ZADARMA_API_SECRET)
+          supplied=0
+          for name in "${names[@]}"; do if [ -n "${!name:-}" ]; then supplied=$((supplied + 1)); fi; done
+          if [ "$supplied" -eq 0 ]; then echo 'Zadarma secrets not supplied; retaining server configuration.'; exit 0; fi
+          [ "$supplied" -eq 2 ]
+          [[ "$ZADARMA_API_KEY" =~ ^[A-Za-z0-9]{8,64}$ ]]
+          [[ "$ZADARMA_API_SECRET" =~ ^[A-Za-z0-9]{8,64}$ ]]
+          {
+            printf 'set -euo pipefail\n'
+            for name in "${names[@]}"; do printf '%s=%q\n' "$name" "${!name}"; done
+            cat <<'REMOTE'
+          env_file=/home/runcloud/.rolanpro-crm.env.production.local
+          test -f "$env_file"
+          temporary_file="$(mktemp /home/runcloud/.rolanpro-crm.env.production.local.XXXXXX)"
+          trap 'rm -f "$temporary_file"' EXIT
+          awk '!/^ZADARMA_API_(KEY|SECRET)=/' "$env_file" > "$temporary_file"
+          for name in ZADARMA_API_KEY ZADARMA_API_SECRET; do printf '%s=%q\n' "$name" "${!name}" >> "$temporary_file"; done
+          chmod 600 "$temporary_file"
+          if cmp -s "$env_file" "$temporary_file"; then exit 0; fi
+          cp -p "$env_file" "$env_file.zadarma-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+          chmod 600 "$env_file".zadarma-backup-*
+          ls -1t "$env_file".zadarma-backup-* | tail -n +4 | xargs -r rm -f
+          mv "$temporary_file" "$env_file"
+          trap - EXIT
+          REMOTE
+          } | ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s'
+
       - name: Sync WhatsApp sender number
         env:
           # Public business number registered as the Twilio WhatsApp sender (not a secret).
