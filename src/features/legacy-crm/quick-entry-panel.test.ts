@@ -291,7 +291,7 @@ test('one-screen entry: many services in the form, committed through the histori
   const build = fn(stages, 'quickEntryBuildLine');
   assert.match(build, /if \(serviceOfferingNeedsSizes\(offering\)\)[\s\S]*quickProjectLine: true[\s\S]*\} else \{[\s\S]*projectOfferingLine\(offering, qty, src\.dir\)/, 'film services become quick lines, size-free ones directory lines');
   assert.match(build, /startDate: date, endDate, installerIds: installers, supplyItems/);
-  assert.match(fn(html, 'projectQuickCompletionIssues'), /expense\.type === 'subcontractor' && expense\.lineId === line\.id/, 'a hired specialist satisfies the installer rule');
+  assert.match(fn(html, 'projectQuickCompletionIssues'), /\['subcontractor', 'labor'\]\.includes\(expense\.type\) && expense\.lineId === line\.id/, 'a hired specialist or a hired worker satisfies the installer rule');
   const calc = fn(stages, 'quickEntryLineCalc');
   assert.match(calc, /installerRateForQuickLine\(null, ref\)/, 'line preview uses the service rate');
   assert.match(calc, /qty \* rate \* complexityFactor \/ n/, 'the preview applies the same complexity multiplier as payroll');

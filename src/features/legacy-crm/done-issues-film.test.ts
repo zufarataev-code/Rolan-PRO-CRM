@@ -23,6 +23,8 @@ function world(rolls: any[], rows: any[]) {
   const catalog: Record<string, any> = { f1: { id: "f1", costPerSqft: 2 }, f2: { id: "f2", costPerSqft: 3 } };
   const ctx: any = {
     state: { currentUserId: "owner" },
+    db: { users: [{ id: "owner", role: "owner" }, { id: "owner2", role: "owner" }, { id: "m1", role: "manager" }], notifications: [] as any[] },
+    uid: (() => { let n = 0; return () => `n${++n}`; })(),
     movements, requests,
     getCatalogItem: (id: string) => catalog[id] || null,
     inventoryByCatalogId: (id: string) => rolls.filter((roll) => roll.catalogId === id),
@@ -39,7 +41,7 @@ function world(rolls: any[], rows: any[]) {
     },
   };
   vm.createContext(ctx);
-  for (const name of ["historyDateValue", "historyTakeFilmFromRolls", "historyFilmMaterialCost", "historyIssueFilm", "historyIssueFilmShortage"]) vm.runInContext(fn(stages, name), ctx);
+  for (const name of ["historyDateValue", "historyTakeFilmFromRolls", "historyFilmMaterialCost", "historyFilmName", "historyNotifyFilmShortage", "historyIssueFilm", "historyIssueFilmShortage"]) vm.runInContext(fn(stages, name), ctx);
   return ctx;
 }
 
@@ -70,6 +72,19 @@ test("film the warehouse lacks becomes a purchase draft for the project, needed 
   assert.match(ctx.requests[0].note, /Монтаж 2026-11-20/);
   // Until the purchase arrives, the profit counts the film at its purchase price.
   assert.equal(o._inventoryMaterialCost, 300);
+  // Owner, 2026-12-18: «если на складе нет плёнки, только мне приходит уведомление». The one who pressed is not told.
+  const notices = ctx.db.notifications;
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].userId, "owner2");
+  assert.equal(notices[0].kind, "film_shortage");
+  assert.match(notices[0].body, /f2 — 100 sq ft/);
+});
+
+test("an owner already told at the manager's handover is not told again at the write-off", () => {
+  const ctx = world([], [{ key: "l1", catalogId: "f2", sqft: 100 }]);
+  const o: any = { id: "o1", _historyShortageNotifiedAt: "2026-12-18T10:00:00.000Z" };
+  assert.equal(ctx.historyIssueFilm(o, "2026-11-20").shortages.length, 1);
+  assert.equal(ctx.db.notifications.length, 0);
 });
 
 test("when that purchase is received, its film is written off the project on the install date", () => {
