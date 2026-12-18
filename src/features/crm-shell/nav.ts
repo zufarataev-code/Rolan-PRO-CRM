@@ -9,6 +9,7 @@ import {
   FileTextIcon,
   GiftIcon,
   GraduationCapIcon,
+  HardHatIcon,
   HandCoinsIcon,
   InboxIcon,
   KanbanSquareIcon,
@@ -50,7 +51,7 @@ const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false
 const NAV_IMAGES: Record<string, string> = {
   "Главная": "home", "Проекты": "projects", "Центр управления": "control", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
-  "Монтажники сейчас": "installers", "Склад": "inventory", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
+  "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
   "Ожидают оплаты": "due", "Деньги": "money", "Счета и карты": "bank", "Зарплата": "payroll", "Отчёты": "reports", "Команда": "team",
   "Академия": "academy", "Рефералы": "referrals", "Отзывы": "reviews", "Настройки": "settings",
 };
@@ -98,6 +99,7 @@ export const CRM_NAV: CrmNavGroup[] = [
       { title: "Задачи", href: "/crm/tasks", icon: CheckSquareIcon },
       section("Монтажники сейчас", "installerOps", MapPinIcon),
       { title: "Склад", href: "/crm/inventory", icon: BoxesIcon },
+      { title: "Подрядчики", href: "/crm/contractors", icon: HardHatIcon },
     ],
   },
   {
