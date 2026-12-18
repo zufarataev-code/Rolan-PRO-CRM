@@ -167,6 +167,15 @@
 - Часы Лос-Анджелеса в верхней полосе заполняются после открытия страницы, чтобы минута между сервером и телефоном не ломала страницу.
 - Дальше, отдельным «да» владельца на лиды: #763, затем #771. Деньги (#761, #762, #764, #765) не выкладываются.
 
+## 2026-12-15 — Единые коммуникации в нынешнем каркасе CRM (Codex, PR #773)
+
+- Запрос владельца: перенести почтовый опыт Agentic Inbox в текущий интерфейс CRM, объединить письма и чаты. Ветка `codex/unified-communications-20261215` от main `7ee35dd`. Не сливать без проверок.
+- Разведка: Gmail уже авторизован через Google Workspace, /crm/mail использует GmailMailbox, но он своей фиксированной оболочкой перекрывает каркас CRM. SMS/WhatsApp — существующий Twilio API и /crm/section/inbox. История ограничена: Gmail API выдаёт 200 сохранённых сообщений, синхронизация — максимум 100 за 30 дней, Twilio — 500. Не обещать полный архив.
+- На ветке реализован единый список /crm/mail: Gmail, SMS, WhatsApp, каналы, поиск по переписке, хронология, ссылки на вложения и подтверждённые проекты, независимые ошибки источников, статус подключения Gmail. Полный режим Gmail использует текущий компонент без второго логотипа, сохраняет действия и глубокие ссылки. Старый /mail перенаправляет с параметрами compose. Для ответов SMS/WhatsApp используется действующий экран; никаких новых отправок или автоматического прочтения в общем списке. Нет новой БД, изменений DNS, токенов, маршрутизации или клиентских данных.
+- У #713 есть общий TSX файл: меняем только вход/корень/глубокие ссылки, не строки писем или его CSS. Потребуется rebase и перекрёстное ревью.
+- Проверка исходного head `c3592c3`: 5/5 тестов feed; GitHub CI `49712326019` test/typecheck/build зелёный, clean DB/e2e красный только для Gmail 1440/390/375 (`Gmail covers the CRM viewport instead of its section`). Логи найдены. Исправлены root для loading/connect/connected (без устаревшего `rp-glass-route`, с явным embedded), сетка и размеры панели в native theme, регрессия проверяет геометрию фактического mailbox и сохранение навигации. Коммиты dd4a3b7, 6b9ecd0, b6a280f. Новый CI ещё не подтверждён. Независимое ревью запрошено, bridge сообщил исчерпание API credits. PR draft; не развёрнуто.
+- Дальше: CI, review, desktop/mobile и светлая/тёмная тема. Полная историческая синхронизация, Messenger/Instagram и защищённый серверный адаптер Agentic Inbox — отдельные этапы. Не копировать действующую почту в отдельный Worker без ролевой проверки и согласования. См. docs/UNIFIED_COMMUNICATIONS.md. Продакшен не трогали.
+
 ## 2026-12-15 — Verified Residential website calls
 
 - Codex on `codex/residential-phone-20261215` from `110ffd00`. CallRail's combined import can include repeats. Sales may also reach a missed caller on an ordinary phone. Evaluate the first inquiry once, using the original website tracking pool, exact Google account and Residential campaign, click evidence and the staff outcome. Check shared identities, overlapping forms, direct ad lines, invalid outcomes and consent before any bidding handoff.
