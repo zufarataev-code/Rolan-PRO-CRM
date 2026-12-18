@@ -1050,3 +1050,12 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - Owner, 2026-12-17: the manager enters the project sum; the CRM works out the price per unit from the size. The service minimum does not stop a sale below it; it marks how far below the manager sold, and the owner sees that in «Отчёты» → «Ниже минимума · по менеджерам». The maximum is a reference too.
 - The owner's own directory checks stay (min ≤ max, list price inside min/max, min not below direct cost).
 - A deposit already received on a running project is entered in the card as a normal payment marked «Аванс»; there is no separate deposit field.
+
+## 2026-12-18 — The owner can delete a project and its contact for good (Owner)
+
+- Owner, 2026-12-18 (voice): deleted projects should be removed completely, not archived, so the same phone and email can be used again to test new orders from different roles. Amends "2026-10-02 — Projects are deleted into an archive": a project archived the usual way is still never erased.
+- Only the owner, only through `POST /api/v1/legacy-crm/project-purge`, never through a browser save. Managers keep delete-to-archive.
+- The contact goes with the project when it has no other projects; otherwise the owner chooses this project only, or the contact with all its projects. The dialog says it cannot be undone.
+- Money records (`finance`), payroll, warehouse movements, vendor requests already sent, mail and ad clicks are kept; only their link to the project or contact goes.
+- Every permanent delete writes `project.purged` to the activity log: who, when, project numbers, counts. No client name, phone or email.
+- Deleted ids stay in `purgedRecords` so an open tab cannot bring them back, and a deleted project's number is never reused.
