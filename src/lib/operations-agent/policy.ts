@@ -34,6 +34,10 @@ export const OPERATIONS_AGENT_WRITE_ACTIONS = [
   "create_crm_project",
   "update_crm_project",
   "replace_crm_project_windows",
+  "edit_crm_project_window",
+  "set_crm_project_film",
+  "create_crm_proposal",
+  "update_crm_proposal",
   "add_stock_receipt",
 ] as const;
 

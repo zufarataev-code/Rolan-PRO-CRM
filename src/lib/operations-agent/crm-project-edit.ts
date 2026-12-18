@@ -45,7 +45,7 @@ export const phoneShapeProblem = (value: string) =>
   PHONE_SHAPE.test(value) ? "" : "phone: use digits and + ( ) - . only, e.g. (626) 555-0101.";
 const firstDate = (plans: Row[]) => plans.map((plan) => text(plan.installationAt, 40)).filter(Boolean).sort()[0] || "";
 /** Fields a client may not have: an empty value or «none» clears them (owner, 2026-12-18: «no» is not her last name). */
-const CLEARABLE = ["last_name", "company_name"];
+const CLEARABLE = ["last_name", "company_name", "email", "notes"];
 const CLEAR_WORDS = ["", "none", "-", "—", "нет"];
 const clears = (args: Row, key: string) => CLEARABLE.includes(key) && typeof args[key] === "string" && CLEAR_WORDS.includes(String(args[key]).trim().toLowerCase());
 const has = (args: Row, key: string) =>
@@ -145,7 +145,12 @@ export function planCrmProjectEdit(payload: Row, args: Row, input: { scope: Task
         client.phone = phone;
       }
     }
-    if (has(args, "email")) {
+    if (clears(args, "email")) {
+      if (text(client.email, 160)) {
+        note("email", client.email, "");
+        client.email = "";
+      }
+    } else if (has(args, "email")) {
       const email = text(args.email, 160).toLowerCase();
       if (!EMAIL.test(email)) return { ok: false, code: "invalid_payload", message: "email: check the address." };
       const other = clients.find((item) => text(item.id, 80) !== text(client.id, 80) && text(item.email, 160).toLowerCase() === email);
@@ -389,7 +394,7 @@ export function planCrmProjectEdit(payload: Row, args: Row, input: { scope: Task
 
   // ---- Notes ----
   if (has(args, "notes")) {
-    const notes = plainText(text(args.notes, 4000));
+    const notes = clears(args, "notes") ? "" : plainText(text(args.notes, 4000));
     if (notes !== text(order.notes, 4000)) { note("notes", order.notes, notes); order.notes = notes; }
   }
   if (has(args, "note_append")) {

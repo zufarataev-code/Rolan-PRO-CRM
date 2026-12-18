@@ -55,3 +55,11 @@ test("the guard runs on every CRM screen, inside the working CRM frame and on th
   assert.match(guard, /frame\.contentDocument/);
   assert.match(guard, /guardFieldContrast\(inner\)/);
 });
+
+test("a frame that is still loading (no root element yet) does not throw", async () => {
+  const { guardFieldContrast } = await import("./field-contrast");
+  const doc = { defaultView: {}, documentElement: null, head: null } as unknown as Document;
+  const stop = guardFieldContrast(doc);
+  assert.equal(typeof stop, "function");
+  stop();
+});
