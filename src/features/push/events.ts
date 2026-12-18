@@ -9,6 +9,8 @@ export type PushKind =
   | "assigned_measure"
   | "assigned_install"
   | "measurement_done"
+  | "measure_reminder"
+  | "measure_missed"
   | "proposal_viewed"
   | "proposal_accepted"
   | "deposit_paid"
