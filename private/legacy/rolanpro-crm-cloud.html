@@ -28405,12 +28405,45 @@ function measurerTaskOpen(o) { return o.status === 'measurement_scheduled' && !o
 function measurerVisibleOrders(userId) {
   return db.orders.filter(o => o.measurerId === userId && !orderIsHistoricalDraft(o));
 }
+// Owner, 2026-12-18: «сначала должны показываться новые; просроченные больше 3 дней
+// уходят в архив». Today first, then the coming days, then the last 3 days
+// overdue (newest first), then those without a date; older overdue ones go to
+// the archive and leave the main screen (still open, one tap away).
+function measurerArchiveDays() { return 3; }
+function measurerTaskArchived(o, now = Date.now()) {
+  if (!measurerTaskOpen(o) || !o.measurementAt) return false;
+  return localDateKey(o.measurementAt) < localDateKey(new Date(now - measurerArchiveDays() * 86400000));
+}
+function measurerTaskRank(o, todayKey) {
+  if (!o.measurementAt) return 3;
+  const key = localDateKey(o.measurementAt);
+  if (key === todayKey) return 0;
+  return key > todayKey ? 1 : 2;
+}
+function measurerOpenTasksOrdered(orders, now = Date.now()) {
+  const todayKey = localDateKey(new Date(now));
+  const open = (orders || []).filter(measurerTaskOpen);
+  const archive = open.filter(o => measurerTaskArchived(o, now))
+    .sort((a, b) => String(b.measurementAt || '').localeCompare(String(a.measurementAt || '')));
+  const main = open.filter(o => !measurerTaskArchived(o, now)).sort((a, b) => {
+    const ra = measurerTaskRank(a, todayKey);
+    const rb = measurerTaskRank(b, todayKey);
+    if (ra !== rb) return ra - rb;
+    if (ra === 2) return String(b.measurementAt).localeCompare(String(a.measurementAt));
+    return String(a.measurementAt || '').localeCompare(String(b.measurementAt || ''));
+  });
+  return { main, archive };
+}
+function measurerArchiveHtml(archive) {
+  if (!archive.length) return '';
+  return `<details class="mt-4" data-measurer-archive><summary class="field-section-head" style="cursor:pointer;list-style:none"><h3>🗄 Архив просроченных (${archive.length})</h3><span class="text-xs text-gray-500">старше ${measurerArchiveDays()} дней</span></summary>${renderMeasurerList(archive)}</details>`;
+}
 function renderMeasurerDashboard() {
   const u = currentUser();
   const now = new Date();
   const todayKey = localDateKey();
   const assigned = measurerVisibleOrders(u.id);
-  const open = assigned.filter(measurerTaskOpen).sort((a,b) => (a.measurementAt||'9999').localeCompare(b.measurementAt||'9999'));
+  const { main: open, archive } = measurerOpenTasksOrdered(assigned);
   const todayTasks = open.filter(o => o.measurementAt && localDateKey(o.measurementAt) === todayKey);
   const nextTask = open.find(o => o.measurementAt && localDateKey(o.measurementAt) >= todayKey) || open[0] || null;
   const nextClient = nextTask ? getClient(nextTask.clientId) : null;
@@ -28419,7 +28452,7 @@ function renderMeasurerDashboard() {
   const completedThisMonth = assigned.filter(o => o.measurementDoneAt && new Date(o.measurementDoneAt).getMonth()===now.getMonth() && new Date(o.measurementDoneAt).getFullYear()===now.getFullYear()).length;
   const nextAction = nextTask ? measurerOrderPrimaryAction(nextTask) : null;
   const title = todayTasks.length ? `Сегодня ${todayTasks.length} ${todayTasks.length === 1 ? 'выезд' : 'выезда'}` : nextTask ? `Ближайший замер — ${fieldDayLabel(nextTask.measurementAt)}` : 'Замеров пока нет';
-  const notes = [waitingAccept ? `ждут принятия: ${waitingAccept}` : '', overdue ? `просрочено: ${overdue}` : ''].filter(Boolean).join(' · ');
+  const notes = [waitingAccept ? `ждут принятия: ${waitingAccept}` : '', overdue ? `просрочено: ${overdue}` : '', archive.length ? `в архиве: ${archive.length}` : ''].filter(Boolean).join(' · ');
   return `
   <section class="field-day-hero" aria-label="Рабочий день замерщика">
     <div class="field-day-overline">${academyEsc(u.name)} · замерщик</div>
@@ -28456,10 +28489,11 @@ function renderMeasurerDashboard() {
 function renderMeasurerTasks() {
   const u = currentUser();
   const mine = measurerVisibleOrders(u.id);
-  // Open measurements first, by date; done ones after, newest first.
-  const open = mine.filter(measurerTaskOpen).sort((a,b) => (a.measurementAt||'9999').localeCompare(b.measurementAt||'9999'));
+  // Today and the coming days first; overdue over 3 days in the archive; done ones after, newest first.
+  const { main: open, archive } = measurerOpenTasksOrdered(mine);
   const done = mine.filter(o => !measurerTaskOpen(o)).sort((a,b) => String(b.measurementDoneAt || b.createdAt || '').localeCompare(String(a.measurementDoneAt || a.createdAt || '')));
   return `<div class="field-section-head"><h3>Мои замеры</h3><button type="button" onclick="selectAppView('calendar')">Календарь →</button></div>` + buildMeasurerRouteBar(u) + renderMeasurerList(open)
+    + measurerArchiveHtml(archive)
     + (done.length ? `<div class="field-section-head mt-4"><h3>Сданные</h3></div>` + renderMeasurerList(done.slice(0, 20)) : '');
 }
 function buildMeasurerRouteBar(u) {

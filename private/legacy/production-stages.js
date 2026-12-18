@@ -10392,15 +10392,23 @@ function windowFilmOnSiteNoteHtml(o, win) {
 function windowFilmQuickSelectHtml(o, room, win) {
   if (!projectUserCanPickFilm(o)) return '';
   const own = measureScopeInfo(win.measureScope || o.serviceType).key;
-  const films = (db.settings.catalog || []).filter(film => film && !film.archived && (measureScopeByCatalog(film) === own || projectOfferingForFilm(measureScopeByCatalog(film), film)));
+  // Owner, 2026-12-18 («не могу выбрать плёнку», Madico 14 mil on a protective
+  // window): a film placed «также в» this window's category is listed under it,
+  // and the window's own film always shows as chosen.
+  const ownCategory = windowScopeCategory(o, win);
+  const inOwn = film => measureScopeByCatalog(film) === own || (typeof catalogItemInCategory === 'function' && catalogItemInCategory(film, ownCategory));
+  const films = (db.settings.catalog || []).filter(film => film && !film.archived && (inOwn(film) || projectOfferingForFilm(measureScopeByCatalog(film), film)));
+  const current = !win.filmOnSite ? windowCatalog(win) : null;
+  if (current && !films.some(film => film.id === current.id)) films.unshift(current);
   const groups = {};
-  films.forEach(film => { const key = measureScopeInfo(measureScopeByCatalog(film)).short || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  films.forEach(film => { const key = (inOwn(film) ? measureScopeInfo(own).short : measureScopeInfo(measureScopeByCatalog(film)).short) || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  const chosen = current ? `<div class="text-xs" data-window-film-chosen style="color:#14675d;font-weight:800;margin-top:4px">✓ Плёнка: ${academyEsc(catalogShortLabel(current))}</div>` : '';
   return `<label class="manager-window-field" data-window-film-quick>Плёнка этого окна<select onchange="projectSetWindowFilm('${o.id}','${room.id}','${win.id}',this.value,true)">
-    <option value="">${windowCatalog(win) ? '' : 'Выберите плёнку'}</option>
+    <option value="">${current ? '' : 'Выберите плёнку'}</option>
     <option value="${windowFilmFromListValue()}">📚 Выбрать из общего списка…</option>
     <option value="${windowFilmOnSiteValue()}" ${win.filmOnSite ? 'selected' : ''}>🎨 Клиент выберет на месте</option>
     ${Object.keys(groups).map(key => `<optgroup label="${academyEsc(key)}">${groups[key].map(film => `<option value="${academyEsc(film.id)}" ${!win.filmOnSite && win.catalogId === film.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>`).join('')}
-  </select></label>${windowFilmOnSiteNoteHtml(o, win)}`;
+  </select></label>${chosen}${windowFilmOnSiteNoteHtml(o, win)}`;
 }
 /** Picks a sized service of the film's direction that sells this film (or the first one). */
 function projectOfferingForFilm(scopeKey, film) {
@@ -10618,12 +10626,12 @@ function projectPickWindowFilmFromList(catalogId) {
   const own = windowScopeCategory(o, win);
   let fits = catalogItemInCategory(film, own);
   if (!fits && !projectOfferingForFilm(measureScopeByCatalog(film), film)) {
-    if (!['owner', 'manager'].includes(currentUser()?.role)) {
-      alert(`«${catalogShortLabel(film)}» не относится к категории «${catLabel(own)}». Попросите менеджера добавить её в эту категорию на складе.`);
-      return false;
+    // Owner, 2026-12-18: the measurer on site puts the film on the window anyway;
+    // only the owner/manager also files it into this category of the warehouse.
+    if (['owner', 'manager'].includes(currentUser()?.role)) {
+      if (!confirm(`Добавить «${catalogShortLabel(film)}» также в категорию «${catLabel(own)}» и поставить на это окно?`)) return false;
+      film.extraCategories = [...new Set([...(Array.isArray(film.extraCategories) ? film.extraCategories : []), own])];
     }
-    if (!confirm(`Добавить «${catalogShortLabel(film)}» также в категорию «${catLabel(own)}» и поставить на это окно?`)) return false;
-    film.extraCategories = [...new Set([...(Array.isArray(film.extraCategories) ? film.extraCategories : []), own])];
     fits = true;
   }
   if (fits) {
