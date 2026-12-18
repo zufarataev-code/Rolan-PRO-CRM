@@ -2757,16 +2757,16 @@ function proposalWizardVariantsHtml(o, prop) {
       <div class="rp-kpwin-variant-rooms"><span>Что входит — снимите галочку с комнаты, которую убираем</span>${rooms || '<small>В замере нет комнат.</small>'}</div>
       <label class="rp-kpwin-variant-field"><span>Коэффициент цены плёнки: меньше 1 — скидка (весь дом), больше 1 — наценка (маленький метраж)</span><input type="number" min="0.5" max="2" step="0.05" value="${draft.coef}" onchange="proposalVariantDraftSet('${o.id}','coef',this.value)"></label>
       <div class="rp-kpwin-total"><div><span>Метраж варианта</span><b>${Math.round(calc?.area || 0)} sq ft</b></div><div><span>Цена варианта</span><b>${fmtMoneyCents(calc?.total || 0)}</b></div></div>
-      <button type="button" class="rp-kpwin-send" ${draft.saving ? 'disabled' : ''} onclick="proposalVariantCreate('${o.id}')">${draft.saving ? 'Публикуем…' : 'Создать вариант и получить ссылку'}</button>
+      <button type="button" class="rp-kpwin-send" ${draft.saving ? 'disabled' : ''} onclick="proposalVariantCreate('${o.id}')">${draft.saving ? 'Публикуем…' : 'Создать КП и получить ссылку'}</button>
       <div class="rp-kpwin-more"><button type="button" onclick="proposalVariantDraftCancel('${o.id}')">Отмена</button></div>
     </div>`;
   }
-  const add = !closed && !draft ? `<button type="button" class="rp-kpwin-variant-add" onclick="proposalVariantDraftStart('${o.id}')">+ Ещё вариант КП</button>` : '';
+  const add = !closed && !draft ? `<button type="button" class="rp-kpwin-variant-add" onclick="proposalVariantDraftStart('${o.id}')">+ Ещё КП по проекту</button>` : '';
   const hint = group.length > 1
-    ? (closed ? 'Клиент выбрал вариант — остальные закрыты.' : 'Клиент увидит все варианты на своей странице и согласует один. Остальные закроются сами.')
-    : 'Нужно ещё одно предложение по этому проекту (например, без фасада)? Сделайте вариант: уберите комнаты и задайте коэффициент.';
+    ? (closed ? 'Клиент одобрил одно КП — остальные закрыты.' : 'Каждое КП — полноценное, со своей ссылкой и отправкой; клиент видит только то, что ему отправили. Когда клиент одобрит одно, остальные КП проекта закроются: по проекту один договор.')
+    : 'Нужно второе полноценное КП по этому проекту (например, без фасада)? Уберите комнаты и задайте коэффициент — получите отдельное КП со своей ссылкой.';
   return `<section class="rp-kpwin-variants" data-kp-variants>
-      <div class="rp-kpwin-variants-head"><b>Варианты КП</b><small>${academyEsc(hint)}</small></div>
+      <div class="rp-kpwin-variants-head"><b>КП по проекту</b><small>${academyEsc(hint)}</small></div>
       ${group.length > 1 ? rows : ''}
       ${editor}${add}
     </section>`;

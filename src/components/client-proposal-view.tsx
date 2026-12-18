@@ -716,43 +716,12 @@ export function ClientProposalView({
     }));
   }
 
-  // Owner, 2026-12-18: «дайте мне два предложения» — the options of one project side by side.
-  const variants: Array<{ label: string; access_token: string; total: number; current: boolean; status: string }> =
-    Array.isArray(proposal.variants) ? proposal.variants : [];
-  const chosenStatuses = ["agreement_signed", "approved"];
-  const variantSwitcher = variants.length > 1 ? (
-    <div className="proposal-variants" aria-label={ru ? "Варианты КП" : "Your options"}>
-      <div className="proposal-section-label">{ru ? "Варианты" : "Your options"}</div>
-      <p className="row-meta">
-        {isSuperseded
-          ? (ru ? "Вы уже согласовали другой вариант этого проекта." : "You have already approved another option for this project.")
-          : (ru ? `Мы подготовили ${variants.length} варианта. Сравните и согласуйте подходящий.` : `We prepared ${variants.length} options for your project. Compare them and approve the one you prefer.`)}
-      </p>
-      <div className="proposal-variant-list">
-        {variants.map((variant) => {
-          const chosen = chosenStatuses.includes(variant.status);
-          const note = chosen
-            ? (ru ? "Согласован" : "Approved")
-            : variant.current
-              ? (ru ? "Вы смотрите этот вариант" : "You are viewing this option")
-              : variant.status === "superseded"
-                ? (ru ? "Закрыт" : "Closed")
-                : (ru ? "Открыть вариант" : "View option");
-          const body = (
-            <>
-              <strong>{variant.label}</strong>
-              <span>{formatCurrency(variant.total)}</span>
-              <small>{note}</small>
-            </>
-          );
-          return variant.current ? (
-            <div key={variant.access_token} className={`proposal-variant is-current${chosen ? " is-chosen" : ""}`}>{body}</div>
-          ) : (
-            <a key={variant.access_token} className={`proposal-variant${chosen ? " is-chosen" : ""}`} href={`/proposal/${variant.access_token}`}>{body}</a>
-          );
-        })}
-      </div>
-    </div>
+  // Owner, 2026-12-18: «два полноценных КП отправить» — every КП of a project is a full proposal of its own;
+  // the client sees only this one. When another КП of the project was approved, this one is closed.
+  const variantSwitcher = isSuperseded ? (
+    <p className="row-meta proposal-variants">
+      {ru ? "Вы уже согласовали другое предложение по этому проекту." : "You have already approved another proposal for this project. Please contact Rolan PRO to change your choice."}
+    </p>
   ) : null;
 
   const approvalPanel = (
@@ -841,7 +810,7 @@ export function ClientProposalView({
 
       <div className="proposal-builder-footer">
         <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
-          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isSuperseded ? (ru ? "Выбран другой вариант" : "Another option was approved") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
+          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isSuperseded ? (ru ? "Согласовано другое КП" : "Another proposal was approved") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
         </button>
       </div>
 

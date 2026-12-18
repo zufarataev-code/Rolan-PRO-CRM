@@ -6,7 +6,7 @@ import { ROLE_CODES } from "@/lib/auth/constants";
 import { logSalesActivity } from "@/features/sales/activity";
 import { serializeProposalDetail, serializeProposalListItem, serializePublicProposal } from "@/features/proposals/serializers";
 import { AGREEMENT_STATUSES, DEPOSIT_STATUSES, PROPOSAL_STATUSES } from "@/features/proposals/api";
-import { lockVariantGroup, summarizeVariants, supersedeOtherVariants, variantGroupWhere } from "@/features/proposals/variants";
+import { lockVariantGroup, supersedeOtherVariants } from "@/features/proposals/variants";
 import { onDepositPaid, onProposalApproved, onProposalSent } from "@/features/core/events";
 import { getServiceCalculatorBootstrap } from "@/features/calculator/bootstrap";
 import { calculateLineEconomics, calculateLineTotal, getServiceAddonById, getServiceTypeById } from "@/features/calculator/logic";
@@ -2021,26 +2021,9 @@ export async function getPublicProposal(accessToken: string, options: { countAsC
   });
   if (!proposal) return null;
 
-  // Owner, 2026-12-18: the other options of the same project, shown to the client side by side.
-  const group = proposal.variant_group;
-  const members = group
-    ? await prisma.proposal.findMany({
-        where: variantGroupWhere(group),
-        select: {
-          proposal_id: true,
-          access_token: true,
-          variant_label: true,
-          status: true,
-          selected_total_amount: true,
-          created_at: true,
-        },
-        take: 10,
-      })
-    : [];
   return {
     ...serializePublicProposal(proposal),
     variant_label: proposal.variant_label ?? null,
-    variants: group && members.length > 1 ? summarizeVariants(members, group, proposal.proposal_id) : [],
   };
 }
 

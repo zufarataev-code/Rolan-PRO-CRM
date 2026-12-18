@@ -5,7 +5,8 @@ import { PROPOSAL_STATUSES } from "@/features/proposals/api";
 /**
  * Owner, 2026-12-18: «по одному проекту несколько коммерческих предложений» — e.g. the whole house with a
  * good discount, and the house without the facade at a higher rate. The options of one project share
- * `variant_group` (the main КП's proposal_id). The client approves one option; the others close.
+ * `variant_group` (the main КП's proposal_id). Each option is a full КП with its own link and its own send; the client sees only
+ * the one he was sent. A project runs one contract, so when the client approves one КП the others close.
  */
 
 /** Statuses that mean the client (or the manager for him) already chose this option. */
@@ -49,32 +50,4 @@ export async function supersedeOtherVariants(tx: Prisma.TransactionClient, group
     data: { status: PROPOSAL_STATUSES.SUPERSEDED },
   });
   return closed.count;
-}
-
-export type ProposalVariantSummary = {
-  label: string;
-  access_token: string;
-  total: number;
-  current: boolean;
-  status: string;
-};
-
-/** The client's list of options: main first, then options in the order they were made. */
-export function summarizeVariants(
-  rows: { proposal_id: string; access_token: string; variant_label: string | null; status: string; selected_total_amount: unknown; created_at: Date }[],
-  group: string,
-  currentProposalId: string,
-): ProposalVariantSummary[] {
-  const sorted = [...rows].sort((a, b) => {
-    if (a.proposal_id === group) return -1;
-    if (b.proposal_id === group) return 1;
-    return a.created_at.getTime() - b.created_at.getTime();
-  });
-  return sorted.map((row, index) => ({
-    label: row.variant_label?.trim() || (row.proposal_id === group ? "Full scope" : `Option ${index + 1}`),
-    access_token: row.access_token,
-    total: Math.round(Number(row.selected_total_amount ?? 0) * 100) / 100,
-    current: row.proposal_id === currentProposalId,
-    status: row.status,
-  }));
 }

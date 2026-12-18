@@ -63,9 +63,9 @@ test("the project's КП stays the main one until the client picks an option; th
   assert.deepEqual(ctx.premiumProposalsForOrder("o").map((p: any) => p.id), ["v"]);
 });
 
-test("the КП window has «+ Ещё вариант КП»: rooms to keep, a coefficient, the live footage and price", () => {
+test("the КП window has «+ Ещё КП по проекту»: rooms to keep, a coefficient, the live footage and price", () => {
   const wizard = fnOf(stages, "proposalWizardVariantsHtml");
-  assert.match(wizard, /\+ Ещё вариант КП/);
+  assert.match(wizard, /\+ Ещё КП по проекту/);
   assert.match(wizard, /Метраж варианта/);
   assert.match(wizard, /Цена варианта/);
   assert.match(wizard, /proposalVariantDraftRoom/);
