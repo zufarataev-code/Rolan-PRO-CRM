@@ -6751,7 +6751,8 @@ function historyServiceCostsHtml(o, row, use) {
   const listed = (purchaseInField ? costs.filter(expense => expense.servicePurchase !== true) : costs).filter(expense => !historyIsLabor(expense));
   const labor = costs.filter(historyIsLabor).map(expense => historyLaborRowHtml(o, expense, editable)).join('');
   const film = historyRowFilmCost(o, row, use);
-  const total = costs.reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0) + film;
+  const supplies = historySuppliesHtml(o, row, editable);
+  const total = costs.reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0) + film + historyRowSupplyCost(o, row);
   const price = Number(row.price) || 0;
   const lines = listed.map(expense => `<div class="hist-exp" data-hist-service-cost="${academyEsc(expense.id)}">
       <label class="hist-f">Расход<select ${dis} onchange="historyUpdateServiceCost('${o.id}','${expense.id}','type',this.value)">${historyServiceCostTypes().map(type => `<option value="${type}" ${expense.type === type ? 'selected' : ''}>${academyEsc(historyServiceCostLabel(type))}</option>`).join('')}</select></label>
@@ -6762,6 +6763,7 @@ function historyServiceCostsHtml(o, row, use) {
   return `<div class="hist-costs" data-hist-costs="${academyEsc(serviceId)}">
       <div class="hist-costs-head"><b>Расходы этой услуги</b><span>${total > 0 ? fmtMoney(total) : 'пока нет'}${owner && price > 0 && total > 0 ? ` · от цены остаётся ${fmtMoney(price - total)} до зарплаты` : ''}</span></div>
       ${film > 0 ? `<div class="hist-use">Плёнка по закупке: <b>≈ ${fmtMoney(film)}</b> — ${Number(use.sqft).toFixed(0)} sq ft по цене склада</div>` : ''}
+      ${supplies}
       ${lines}
       ${labor ? `<div class="hist-labor-head">Оплата за работу: вы и внештатные</div>${labor}` : ''}
       ${editable ? `<div class="hist-add-row"><button type="button" class="hist-link" onclick="historyAddServiceCost('${o.id}','${jsQuote(serviceId)}','${purchaseInField ? 'electric' : 'material_purchase'}')">+ Расход услуги (закупка, электрик, доставка…)</button><button type="button" class="hist-link" data-hist-add-labor onclick="historyAddLabor('${o.id}','${jsQuote(serviceId)}')">+ Оплата исполнителю (вы или внештатный)</button></div>` : ''}
@@ -7200,6 +7202,77 @@ function historyStatsHtml(month, drafts = []) {
     ${drafts.length ? `<div class="hist-warn" data-hist-stats-drafts>В черновиках ${drafts.length} ${projectPlural(drafts.length, 'проект', 'проекта', 'проектов')} на ${fmtMoney(draftMoney)} — в статистику попадут после «Добавить проект».</div>` : ''}
   </section>`;
 }
+// ---------- РАСХОДНИКИ УСЛУГИ В КАРТОЧКЕ ВВОДА (Owner, 2026-12-18) ----------
+// «Расходники, силикон должны через склад идти… у каждой группы свой набор». Under each service: what it took
+// from the warehouse (its group's kit fills in by sq ft where a norm is set), and the rest of the kit one tap away.
+// A thing bought on the spot stays a service cost with a comment («+ Расход услуги»), without the warehouse.
+function historyQuickLine(o, row) {
+  return row?.type === 'quick' ? projectHistoricalEntryLines(o).find(line => line.id === row.id) || null : null;
+}
+function historySupplyById(id) {
+  return typeof ensureSupplies === 'function' ? ensureSupplies().find(supply => supply.id === id) || null : null;
+}
+function historyRowSupplyCost(o, row) {
+  return (historyQuickLine(o, row)?.supplyItems || []).reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(historySupplyById(item.supplyId)?.costPerUnit) || 0), 0);
+}
+function historySupplyLine(oid, lineId) {
+  const o = getOrder(oid);
+  const line = projectHistoricalEntryLines(o).find(item => item.id === lineId);
+  return historyServiceCostEditable(o) && line ? { o, line } : null;
+}
+function historyAddSupply(oid, lineId, supplyId) {
+  const found = historySupplyLine(oid, lineId);
+  if (!found || !historySupplyById(supplyId)) return;
+  found.line.supplyItems = Array.isArray(found.line.supplyItems) ? found.line.supplyItems : [];
+  found.line.supplyItems.push({ id: 'qsi_' + uid(), supplyId, qty: 1 });
+  projectEstimateMarkChanged(found.o, `Расходник услуги: ${historySupplyById(supplyId)?.name || ''}`);
+  save(); historyRefresh(oid);
+}
+function historyUpdateSupply(oid, lineId, itemId, value) {
+  const found = historySupplyLine(oid, lineId);
+  const item = (found?.line.supplyItems || []).find(entry => entry.id === itemId);
+  if (!item) return;
+  item.qty = Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+  // Typed by hand, it no longer follows the norm when the sq ft changes.
+  delete item.auto;
+  projectEstimateMarkChanged(found.o, 'Изменён расходник услуги');
+  save(); historyRefresh(oid);
+}
+function historyDeleteSupply(oid, lineId, itemId) {
+  const found = historySupplyLine(oid, lineId);
+  if (!found) return;
+  found.line.supplyItems = (found.line.supplyItems || []).filter(item => item.id !== itemId);
+  projectEstimateMarkChanged(found.o, 'Удалён расходник услуги');
+  save(); historyRefresh(oid);
+}
+function historySuppliesHtml(o, row, editable) {
+  const line = historyQuickLine(o, row);
+  if (!line) return '';
+  const owner = currentUser()?.role === 'owner';
+  const items = line.supplyItems || [];
+  const used = new Set(items.map(item => item.supplyId));
+  const kit = (typeof serviceKit === 'function' ? serviceKit(line.serviceType) : []).filter(item => !used.has(item.supplyId));
+  const others = (typeof ensureSupplies === 'function' ? ensureSupplies() : []).filter(supply => !used.has(supply.id) && !kit.some(item => item.supplyId === supply.id));
+  if (!items.length && !(editable && (kit.length || others.length))) return '';
+  const unit = supply => (typeof supplyUnitLabel === 'function' ? supplyUnitLabel(supply?.unit) : supply?.unit) || 'шт';
+  const rows = items.map(item => {
+    const supply = historySupplyById(item.supplyId);
+    const cost = (Number(item.qty) || 0) * (Number(supply?.costPerUnit) || 0);
+    return `<div class="hist-supply" data-hist-supply="${academyEsc(item.id)}">
+      <span class="hist-supply-name">${academyEsc(supply?.name || 'Расходник удалён со склада')}${item.auto ? ' <small>по норме</small>' : ''}</span>
+      <input ${editable ? '' : 'disabled'} type="number" min="0" step="0.01" value="${Number(item.qty) || 0}" aria-label="Сколько ушло" onchange="historyUpdateSupply('${o.id}','${line.id}','${item.id}',this.value)">
+      <span class="hist-muted">${academyEsc(unit(supply))}${owner ? ` · ${fmtMoney(cost)}` : ''}</span>
+      ${editable ? `<button type="button" class="hist-link hist-danger" aria-label="Убрать расходник" onclick="historyDeleteSupply('${o.id}','${line.id}','${item.id}')">✕</button>` : '<span></span>'}
+    </div>`;
+  }).join('');
+  return `<div class="hist-supplies" data-hist-supplies="${academyEsc(line.id)}">
+      <div class="hist-labor-head">Расходники со склада</div>
+      ${rows}
+      ${editable && kit.length ? `<div class="hist-add-row" data-hist-kit>${kit.map(item => `<button type="button" class="hist-chip" onclick="historyAddSupply('${o.id}','${line.id}','${jsQuote(item.supplyId)}')">+ ${academyEsc(item.supply.name)}</button>`).join('')}</div>` : ''}
+      ${editable && others.length ? `<select class="hist-supply-other" aria-label="Другой расходник со склада" onchange="if(this.value)historyAddSupply('${o.id}','${line.id}',this.value)"><option value="">+ Другой расходник со склада…</option>${others.map(supply => `<option value="${academyEsc(supply.id)}">${academyEsc(supply.name)}</option>`).join('')}</select>` : ''}
+    </div>`;
+}
+
 // ---------- ИСПОЛНИТЕЛИ, ЦЕНА ЗА SQ FT И ПРИБЫЛЬ ПРОЕКТА (Owner, 2026-12-18) ----------
 // «У каждой услуги может быть свой исполнитель… либо на весь проект, либо на каждую услугу.»
 // «Когда я пишу сумму проекта, система сама распределяет цену за квадратный фут.»
@@ -7306,6 +7379,7 @@ function historyEconomics(o) {
   const costs = (o.extraExpenses || []).filter(expense => !expense.stageDerived);
   const sum = list => list.reduce((total, expense) => total + (Number(expense.amount) || 0), 0);
   const materials = sum(costs.filter(expense => !historyIsLabor(expense)));
+  const supplies = rows.reduce((total, row) => total + historyRowSupplyCost(o, row), 0);
   const laborRows = costs.filter(historyIsLabor);
   const labor = sum(laborRows);
   let crew = { total: 0, byInstaller: [] };
@@ -7313,7 +7387,7 @@ function historyEconomics(o) {
     try { crew = orderInstallerPayoutBreakdown(o); } catch (error) { crew = { total: 0, byInstaller: [] }; }
   }
   const staff = Math.max(0, Number(crew.total) || 0);
-  const cost = film + materials + labor + staff;
+  const cost = film + supplies + materials + labor + staff;
   const gross = revenue - cost;
   const manager = getUser(o.managerId);
   const managerPct = manager?.payConfig?.type === 'commission' ? Math.max(0, Number(manager.payConfig.commissionPct) || 0) : 0;
@@ -7325,7 +7399,7 @@ function historyEconomics(o) {
   const net = beforeTax - tax;
   const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
   return {
-    revenue, film, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
+    revenue, film, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
     managerName: manager?.name || '', managerPct, managerPay, beforeTax, taxPct, tax, net,
     margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
   };
@@ -7340,7 +7414,8 @@ function historyEconomicsHtml(o, editable) {
       <h4><span class="hist-num">$</span>Прибыль проекта</h4>
       ${line('Сумма проекта', `${fmtMoney(e.revenue)}${e.sqft > 0 ? ` · ${e.sqft.toFixed(0)} sq ft · ${fmtMoneyCents(e.perSqft)} за sq ft` : ''}`)}
       ${e.film > 0 ? line('Плёнка по цене склада', fmtMoney(e.film)) : ''}
-      ${line('Материалы и расходы', fmtMoney(e.materials))}
+      ${e.supplies > 0 ? line('Расходники со склада', fmtMoney(e.supplies)) : ''}
+      ${line('Материалы и разовые расходы', fmtMoney(e.materials))}
       ${e.labor > 0 ? line(`Работа: ${laborNames || 'вы и внештатные'}`, fmtMoney(e.labor)) : ''}
       ${e.staff > 0 ? line(`Монтажники по зарплате${crewNames ? `: ${crewNames}` : ''}`, fmtMoney(e.staff)) : ''}
       ${line('Себестоимость', fmtMoney(e.cost), 'sub')}
@@ -7348,7 +7423,7 @@ function historyEconomicsHtml(o, editable) {
       ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% от суммы проекта`, fmtMoney(e.managerPay)) : ''}
       <div class="hist-econ-row"><span>Резерв на налоги, <input class="hist-econ-pct" type="number" min="0" max="100" step="0.5" value="${e.taxPct}" ${editable ? '' : 'disabled'} aria-label="Резерв на налоги, %" onchange="historySetTaxReservePct('${o.id}',this.value)"> %</span><b>${fmtMoney(e.tax)}</b></div>
       ${line('Чистыми', `${fmtMoney(e.net)} · маржа ${Math.round(e.margin * 100)}%`, `total ${e.net < 0 ? 'neg' : ''}`)}
-      <div class="hist-muted">Плёнка — по цене закупки со склада; монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
+      <div class="hist-muted">Плёнка и расходники — по цене закупки склада; монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
     </section>`;
 }
 

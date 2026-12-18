@@ -8269,6 +8269,12 @@
   .hist-labor-head { font-size: 12px; font-weight: 700; color: #374151; margin-top: 4px; }
   .hist-labor { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; align-items: end; padding: 8px; border-radius: 8px; background: #fff; border: 1px solid #e5e7eb; }
   .hist-labor-sum { align-self: center; font-size: 14px; color: #065f46; white-space: nowrap; }
+  .hist-supplies { display: grid; gap: 6px; }
+  .hist-supply { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto 24px; gap: 8px; align-items: center; font-size: 13px; }
+  .hist-supply input { min-height: 36px; }
+  .hist-supply-name small { color: #047857; }
+  .hist-chip { border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .hist-supply-other { max-width: 280px; min-height: 36px; font-size: 13px; }
   .hist-econ-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
   .hist-econ-row span { color: #374151; min-width: 0; }
   .hist-econ-row b { white-space: nowrap; }
@@ -29934,6 +29940,134 @@ function windowPerimeterLinearFt(win) {
 }
 
 /** Valid, size-free services included in a directory service. */
+// ---------- НАБОР РАСХОДНИКОВ НА ГРУППУ УСЛУГ (Owner, 2026-12-18) ----------
+// «У каждой группы свой набор расходников… самый большой набор у смарт-плёнки… у защитной плёнки это
+// силикон, салфетки и шампунь, ну и лезвие». A kit lists warehouse supplies with a norm per sq ft. A service
+// with no norms of its own takes its group's kit; a kit item without a norm is offered in one tap.
+const SERVICE_KIT_DIRECTIONS = [['smart', 'Смарт-плёнка'], ['protective', 'Защитная'], ['solar', 'Солнцезащитная'], ['decorative', 'Декоративная']];
+const STANDARD_CONSUMABLES = [
+  { name: 'Силикон', unit: 'pcs', category: 'installation', match: 'силикон', kits: ['smart', 'protective'] },
+  { name: 'Салфетки', unit: 'pack', category: 'cleaning', match: 'салфет', kits: ['smart', 'protective', 'solar', 'decorative'] },
+  { name: 'Шампунь для монтажного раствора', unit: 'pcs', category: 'installation', match: 'шампун', kits: ['smart', 'protective', 'solar', 'decorative'] },
+  { name: 'Лезвия', unit: 'pack', category: 'installation', match: 'лезви', kits: ['smart', 'protective', 'solar', 'decorative'] },
+  { name: 'Спирт', unit: 'l', category: 'cleaning', match: 'спирт', kits: ['smart'] },
+  { name: 'Выгонка (штапик)', unit: 'pcs', category: 'installation', match: 'выгонк', kits: [] },
+  { name: 'Кабель-канал', unit: 'm', category: 'electrical', match: 'кабель-канал|кабель канал|кабельканал', kits: ['smart'] },
+  { name: 'Гофра', unit: 'm', category: 'electrical', match: 'гофр', kits: ['smart'] },
+  { name: 'Провод', unit: 'm', category: 'electrical', match: 'провод', kits: ['smart'] },
+  { name: 'Блок питания', unit: 'pcs', category: 'electrical', match: 'блок питан|блоки питан', kits: ['smart'] },
+  { name: 'Коробка в стену', unit: 'pcs', category: 'electrical', match: 'коробк', kits: ['smart'] },
+];
+/** A group from a direction id or a line's serviceType (smart_film → smart). */
+function serviceKitDirection(value) {
+  const known = id => SERVICE_KIT_DIRECTIONS.some(([kit]) => kit === id);
+  if (known(value)) return value;
+  const direction = typeof serviceOfferingDirection === 'function' && value ? serviceOfferingDirection(value) : '';
+  return known(direction) ? direction : '';
+}
+function serviceKitStore() {
+  db.settings = db.settings || {};
+  if (!db.settings.serviceSupplyKits || typeof db.settings.serviceSupplyKits !== 'object') db.settings.serviceSupplyKits = {};
+  return db.settings.serviceSupplyKits;
+}
+/** The kit of a service group: each item with its warehouse supply and norm per sq ft. */
+function serviceKit(direction) {
+  const id = serviceKitDirection(direction);
+  if (!id) return [];
+  const list = Array.isArray(db.settings?.serviceSupplyKits?.[id]) ? db.settings.serviceSupplyKits[id] : [];
+  return list.map(item => ({ id: item.id, supplyId: item.supplyId || '', qtyPerSqft: Math.max(0, Number(item.qtyPerSqft) || 0), supply: ensureSupplies().find(candidate => candidate.id === item.supplyId) || null }))
+    .filter(item => item.supply);
+}
+function serviceKitCostPerSqft(direction) {
+  return serviceKit(direction).reduce((sum, item) => sum + item.qtyPerSqft * (Number(item.supply?.costPerUnit) || 0), 0);
+}
+function serviceKitCanEdit() {
+  return ['owner', 'manager'].includes(currentUser()?.role);
+}
+function standardConsumableFind(entry) {
+  const pattern = new RegExp(entry.match, 'i');
+  return ensureSupplies().find(supply => pattern.test(String(supply.name || '')));
+}
+/** Owner, 2026-12-18: «пока добавь то, что есть… в категорию расходник». Adds the usual consumables that the
+ *  warehouse does not have yet (at zero, to be received or priced later) and puts them in their groups' kits.
+ *  An item already on the warehouse is reused by name, so nothing is duplicated. */
+function addStandardConsumables() {
+  if (!serviceKitCanEdit()) return 0;
+  let added = 0;
+  STANDARD_CONSUMABLES.forEach(entry => {
+    let supply = standardConsumableFind(entry);
+    if (!supply) {
+      supply = { id: 'sup_' + uid(), name: entry.name, unit: entry.unit, qty: 0, minQty: 0, maxQty: 0, costPerUnit: 0, vendorId: null, category: entry.category, location: 'Warehouse', sku: 'RP-SUP-' + uid(), movements: [], note: '' };
+      ensureSupplies().push(supply);
+      added += 1;
+    }
+    const store = serviceKitStore();
+    entry.kits.forEach(direction => {
+      store[direction] = Array.isArray(store[direction]) ? store[direction] : [];
+      if (!store[direction].some(item => item.supplyId === supply.id)) store[direction].push({ id: 'kit_' + uid(), supplyId: supply.id, qtyPerSqft: 0 });
+    });
+  });
+  save();
+  if (typeof render === 'function') render();
+  return added;
+}
+function addServiceKitItem(direction) {
+  const id = serviceKitDirection(direction);
+  if (!serviceKitCanEdit() || !id) return;
+  const store = serviceKitStore();
+  store[id] = Array.isArray(store[id]) ? store[id] : [];
+  const used = new Set(store[id].map(item => item.supplyId));
+  const supply = ensureSupplies().find(candidate => !used.has(candidate.id));
+  if (!supply) return alert('Все расходники склада уже в этом наборе. Новый заводится кнопкой «+ Добавить расходник».');
+  store[id].push({ id: 'kit_' + uid(), supplyId: supply.id, qtyPerSqft: 0 });
+  save(); render();
+}
+function updateServiceKitItem(direction, itemId, field, value) {
+  const id = serviceKitDirection(direction);
+  const item = (serviceKitStore()[id] || []).find(entry => entry.id === itemId);
+  if (!serviceKitCanEdit() || !item) return;
+  if (field === 'supplyId' && ensureSupplies().some(supply => supply.id === value)) item.supplyId = value;
+  if (field === 'qtyPerSqft') item.qtyPerSqft = Math.max(0, Math.round((Number(value) || 0) * 10000) / 10000);
+  save(); render();
+}
+function removeServiceKitItem(direction, itemId) {
+  const id = serviceKitDirection(direction);
+  if (!serviceKitCanEdit() || !id) return;
+  serviceKitStore()[id] = (serviceKitStore()[id] || []).filter(entry => entry.id !== itemId);
+  save(); render();
+}
+function serviceKitsEditorHtml() {
+  const canEdit = serviceKitCanEdit();
+  const supplies = ensureSupplies();
+  const missing = STANDARD_CONSUMABLES.filter(entry => !standardConsumableFind(entry));
+  return `<div class="card mt-4" data-service-kits>
+    <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
+      <div>
+        <h3 class="font-semibold">🧩 Наборы расходников по группам услуг</h3>
+        <p class="text-sm text-gray-500">Норма на sq ft: набор сам встаёт в услугу проекта по её площади. Без нормы расходник добавляется в проект одной кнопкой, количество вписывается вручную.</p>
+      </div>
+      ${canEdit && missing.length ? `<button class="btn-primary text-sm" onclick="addStandardConsumables()">+ Стандартные расходники (${missing.length})</button>` : ''}
+    </div>
+    ${missing.length ? `<div class="text-xs text-gray-500 mb-2">Ещё нет на складе: ${missing.map(entry => academyEsc(entry.name)).join(', ')}. Кнопка заведёт их с нулевым остатком и разложит по наборам.</div>` : ''}
+    <div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+      ${SERVICE_KIT_DIRECTIONS.map(([direction, label]) => {
+        const items = serviceKit(direction);
+        const perSqft = serviceKitCostPerSqft(direction);
+        return `<div class="border rounded-lg p-3" data-service-kit="${direction}">
+          <div class="flex justify-between gap-2"><b>${label}</b><span class="text-xs text-gray-500">${perSqft > 0 ? `${fmtMoney(perSqft)} на sq ft` : 'норма не задана'}</span></div>
+          ${items.length ? items.map(item => `<div class="flex items-center gap-2 mt-2 flex-wrap">
+            <select ${canEdit ? '' : 'disabled'} style="flex:1 1 150px;min-width:0" onchange="updateServiceKitItem('${direction}','${item.id}','supplyId',this.value)">${supplies.map(supply => `<option value="${academyEsc(supply.id)}" ${supply.id === item.supplyId ? 'selected' : ''}>${academyEsc(supply.name)}</option>`).join('')}</select>
+            <input ${canEdit ? '' : 'disabled'} type="number" min="0" step="0.001" style="width:84px" value="${item.qtyPerSqft || ''}" placeholder="норма" title="Сколько ${academyEsc(supplyUnitLabel(item.supply.unit))} уходит на 1 sq ft" onchange="updateServiceKitItem('${direction}','${item.id}','qtyPerSqft',this.value)">
+            <span class="text-xs text-gray-500">${academyEsc(supplyUnitLabel(item.supply.unit))}/sq ft</span>
+            ${canEdit ? `<button type="button" class="btn-ghost text-xs" onclick="removeServiceKitItem('${direction}','${item.id}')">×</button>` : ''}
+          </div>`).join('') : '<div class="text-xs text-gray-500 mt-2">Набор пуст.</div>'}
+          ${canEdit && supplies.length ? `<button type="button" class="btn-ghost text-xs mt-2" onclick="addServiceKitItem('${direction}')">+ расходник в набор</button>` : ''}
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
+
 // ---------- РАСХОДНИКИ УСЛУГИ (Owner, 2026-11-05) ----------
 // Плёнка прикреплена к услуге по замеру; у любой услуги могут быть и расходники со
 // склада с нормой на единицу (силикон → туба на погонный фут, смарт → провод на
@@ -29950,11 +30084,16 @@ function serviceOfferingSupplyCostPerUnit(offering) {
   return serviceOfferingSupplies(offering).reduce((sum, item) => sum + item.qtyPerUnit * (Number(item.supply?.costPerUnit) || 0), 0);
 }
 /** Строки расходников услуги под объём: норма × количество (auto); ручные строки остаются. */
-function serviceOfferingSupplyItemsFor(offering, qty, existing = []) {
+function serviceOfferingSupplyItemsFor(offering, qty, existing = [], direction = '') {
   const manual = (existing || []).filter(item => !item.auto);
   const amount = Math.max(0, Number(qty) || 0);
-  const auto = serviceOfferingSupplies(offering).filter(item => item.supply && item.qtyPerUnit > 0)
-    .map(item => ({ id: 'qsi_' + uid(), supplyId: item.supplyId, qty: Math.round(item.qtyPerUnit * amount * 100) / 100, auto: true }));
+  let norms = serviceOfferingSupplies(offering).filter(item => item.supply && item.qtyPerUnit > 0);
+  // Owner, 2026-12-18: a per-sq-ft service with no norms of its own takes its group's kit.
+  const perSqft = () => !offering || /sq ?ft/.test(String(serviceOfferingUnitShort(offering) || ''));
+  if (direction && !serviceOfferingSupplies(offering).length && perSqft()) {
+    norms = serviceKit(direction).filter(item => item.qtyPerSqft > 0).map(item => ({ supplyId: item.supplyId, qtyPerUnit: item.qtyPerSqft, supply: item.supply }));
+  }
+  const auto = norms.map(item => ({ id: 'qsi_' + uid(), supplyId: item.supplyId, qty: Math.round(item.qtyPerUnit * amount * 100) / 100, auto: true }));
   return [...auto, ...manual];
 }
 function addServiceOfferingSupply(id) {
@@ -32765,7 +32904,7 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
     offeringId: requestedOffering?.id || '', offeringName: requestedOffering?.name || '',
     catalogId: catalog?.id || '', label: requestedOffering?.name || (catalog ? catalogLabel(catalog) : (serviceType ? primaryServiceInfo(serviceType)?.title : '') || 'Новая услуга'),
     qty: 0, unit: 'sqft', unitPrice: Number(requestedOffering?.pricePerSqft || catalog?.retailPerSqft || 0), price: 0, pricingMode: 'unit', startDate: '', endDate: '', installerIds: [],
-    supplyItems: requestedOffering ? serviceOfferingSupplyItemsFor(requestedOffering, 0, []) : [],
+    supplyItems: requestedOffering ? serviceOfferingSupplyItemsFor(requestedOffering, 0, [], serviceType) : [],
   };
   if (projectFilm) line.filmFrom = 'project';
   projectEstimateSyncQuickLine(line);
@@ -32888,7 +33027,7 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
       line.unitPrice = Number(offering?.pricePerSqft) || 0;
       line.pricingMode = 'unit';
       line.label = projectQuickLineLabel(line, getCatalogItem(line.catalogId));
-      if (offering) line.supplyItems = serviceOfferingSupplyItemsFor(offering, line.qty, line.supplyItems);
+      if (offering) line.supplyItems = serviceOfferingSupplyItemsFor(offering, line.qty, line.supplyItems, line.serviceType);
     }
   } else if (field === 'manualFilmName') {
     const manualName = String(value || '').trim();
@@ -32902,7 +33041,7 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
   } else if (['qty','unitPrice','price'].includes(field)) {
     line[field] = Math.max(0, Number(value) || 0);
     // Норма расходников услуги следует за объёмом (только строки «по норме», ручные не трогаем).
-    if (field === 'qty' && line.quickProjectLine && (line.supplyItems || []).some(item => item.auto)) line.supplyItems = serviceOfferingSupplyItemsFor(serviceOffering(line.offeringId), line.qty, line.supplyItems);
+    if (field === 'qty' && line.quickProjectLine && (line.supplyItems || []).some(item => item.auto)) line.supplyItems = serviceOfferingSupplyItemsFor(serviceOffering(line.offeringId), line.qty, line.supplyItems, line.serviceType);
   } else if (['startDate','endDate'].includes(field)) {
     const normalized = projectQuickDateValue(value);
     const nextStart = field === 'startDate' ? normalized : projectQuickDateValue(line.startDate);
@@ -48101,7 +48240,7 @@ function renderSupplies() {
         ${canEdit ? `<button class="btn-primary text-sm" onclick="addSupply()">+ Добавить расходник</button>` : ''}
       </div>
       <div class="empty-state"><div class="icon">🧰</div><div>Пока пусто. Добавьте то, что расходуется на объектах — система предупредит, когда закончится.</div></div>
-    </div>`;
+    </div>${serviceKitsEditorHtml()}`;
   }
 
   return `
@@ -48168,7 +48307,7 @@ function renderSupplies() {
       </table>
     </div>
     `}
-  </div>`;
+  </div>${serviceKitsEditorHtml()}`;
 }
 
 /**
