@@ -38628,18 +38628,18 @@ function openClientModal() {
       <div class="space-y-3">
         ${clientIdentityFieldsHtml('nc')}
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-          <input id="ncat-phone" placeholder="${T('phone')}" autocomplete="tel">
-          <input id="ncat-email" type="email" placeholder="${T('email')}" autocomplete="email">
+          <input id="nc-phone" placeholder="${T('phone')}" autocomplete="tel">
+          <input id="nc-email" type="email" placeholder="${T('email')}" autocomplete="email">
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-          <input id="ncat-whatsapp" type="tel" placeholder="WhatsApp (если отличается от телефона)">
-          <input id="ncat-telegram" placeholder="Telegram @username">
-          <input id="ncat-instagram" placeholder="Instagram @username">
-          <input id="ncat-facebook" placeholder="Facebook: ссылка или username">
+          <input id="nc-whatsapp" type="tel" placeholder="WhatsApp (если отличается от телефона)">
+          <input id="nc-telegram" placeholder="Telegram @username">
+          <input id="nc-instagram" placeholder="Instagram @username">
+          <input id="nc-facebook" placeholder="Facebook: ссылка или username">
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
           <select id="nc-preferred-channel"><option value="phone">Предпочитает: телефон</option><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option><option value="telegram">Telegram</option></select>
-          <select id="ncat-language"><option value="en">Язык клиента: English</option><option value="ru">Русский</option></select>
+          <select id="nc-language"><option value="en">Язык клиента: English</option><option value="ru">Русский</option></select>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
           <label class="flex items-center gap-2 rounded-lg border p-3 text-sm"><input id="nc-consent-sms" type="checkbox" style="width:18px;height:18px">Согласие на SMS</label>
@@ -38647,7 +38647,7 @@ function openClientModal() {
           <label class="flex items-center gap-2 rounded-lg border p-3 text-sm"><input id="nc-consent-whatsapp" type="checkbox" style="width:18px;height:18px">Согласие WhatsApp</label>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <select id="ncat-source">
+          <select id="nc-source">
             <option value="direct">${T('sourceDirect')}</option>
             <option value="google">${T('sourceGoogle')}</option>
             <option value="facebook">${T('sourceFacebook')}</option>
@@ -38662,13 +38662,13 @@ function openClientModal() {
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
           <input id="nc-address-label" placeholder="Название адреса: дом / офис / объект">
-          <input id="ncat-street" placeholder="Улица и номер дома">
+          <input id="nc-street" placeholder="Улица и номер дома">
         </div>
-        <input id="ncat-unit" placeholder="Unit / Apt / Suite (если есть)">
+        <input id="nc-unit" placeholder="Unit / Apt / Suite (если есть)">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <input id="ncat-city" placeholder="Город">
-          <input id="ncat-state" placeholder="Штат">
-          <input id="ncat-zip" placeholder="ZIP code">
+          <input id="nc-city" placeholder="Город">
+          <input id="nc-state" placeholder="Штат">
+          <input id="nc-zip" placeholder="ZIP code">
         </div>
       </div>
       <div class="flex gap-2 mt-4 justify-end">
@@ -39060,7 +39060,7 @@ function openNewCatalogItemModal(presetVendorId, presetCategory = 'solar') {
       <p class="text-xs text-gray-500 mb-4">Карточка в каталоге склада. Рулоны принимаются отдельно — «Принять рулон».</p>
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-xs">Категория (дом)</label><select id="ncat-category">${categories.map(k => `<option value="${k}" ${k === category ? 'selected' : ''}>${academyEsc(catLabel(k))}</option>`).join('')}</select></div>
-        <div><label class="text-xs">Бренд</label><input id="ncat-brand" list="ncat-brand-list" value="Rolan PRO" placeholder="Rolan PRO, 3M, LLumar…"><datalist id="nc-brand-list">${brands.map(b => `<option value="${academyEsc(b)}"></option>`).join('')}</datalist></div>
+        <div><label class="text-xs">Бренд</label><input id="ncat-brand" list="ncat-brand-list" value="Rolan PRO" placeholder="Rolan PRO, 3M, LLumar…"><datalist id="ncat-brand-list">${brands.map(b => `<option value="${academyEsc(b)}"></option>`).join('')}</datalist></div>
         <div class="col-span-2"><label class="text-xs">Название плёнки *</label><input id="ncat-name" placeholder="например, Privacy Prime Frost"></div>
         <div><label class="text-xs">Код / короткое имя</label><input id="ncat-code" placeholder="RP-PRV-FRS"></div>
         <div><label class="text-xs">Поставщик</label><select id="ncat-vendor"><option value="">не назначен</option>${vendors.map(v => `<option value="${academyEsc(v.id)}" ${v.id === presetVendorId ? 'selected' : ''}>${academyEsc(v.name)}</option>`).join('')}</select></div>
