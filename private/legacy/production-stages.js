@@ -3299,8 +3299,13 @@ function projectPastProjectsHtml(o, money) {
       <span class="project-past-what">${academyEsc(services)}${films ? ` · ${academyEsc(films)}` : ''}</span>
     </button>`;
   };
-  return `<div class="project-feed-section project-past" data-project-feed="past"><div class="project-feed-head"><h3>Прошлые проекты</h3><span class="project-feed-chip">${past.length}</span></div>
-    ${shown.map(row).join('')}${past.length > shown.length ? `<div class="project-feed-empty">Ещё ${past.length - shown.length} — в карточке клиента</div>` : ''}</div>`;
+  // Owner, 2026-12-17: «выбрал того же клиента, создал новый проект, а в нём подтягивается старое
+  // наполнение из истории заказа — так не должно быть». A new project shows nothing of the old ones:
+  // one closed line says the client is a repeat one; the old services, films and sums open only on a tap.
+  const n = past.length, tens = n % 100, ones = n % 10;
+  const count = ones === 1 && tens !== 11 ? `${n} прошлый проект` : ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? `${n} прошлых проекта` : `${n} прошлых проектов`;
+  return `<details class="project-feed-section project-past" data-project-feed="past"><summary class="project-past-summary">Повторный клиент · ${count}</summary>
+    ${shown.map(row).join('')}${past.length > shown.length ? `<div class="project-feed-empty">Ещё ${past.length - shown.length} — в карточке клиента</div>` : ''}</details>`;
 }
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);

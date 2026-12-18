@@ -74,7 +74,7 @@ function pastContext(orders: Array<Record<string, unknown>>) {
   return ctx;
 }
 
-test("«Прошлые проекты» shows date, service, film and sum, newest first; each row opens its project", () => {
+test("past projects stay behind one closed line; on a tap they show date, service, film and sum, newest first", () => {
   const orders = [
     { id: "o1", clientId: "c1", number: "R-1", createdAt: "2026-03-01", installationDoneAt: "2026-03-10", dirs: ["Солнцезащитная плёнка"], offeringCatalogIds: { a: "3M Prestige 70" }, sum: 1800 },
     { id: "o2", clientId: "c1", number: "R-2", createdAt: "2026-09-01", dirs: ["Smart Film"], sum: 5200 },
@@ -83,13 +83,18 @@ test("«Прошлые проекты» shows date, service, film and sum, newes
   ];
   const ctx = pastContext(orders);
   const out = String(ctx.projectPastProjectsHtml(orders[3], true));
-  assert.match(out, /Прошлые проекты/);
+  assert.match(out, /^<details class="project-feed-section project-past"/, "closed by default: a new project shows nothing of the old ones");
+  assert.doesNotMatch(out, /<details[^>]*\bopen\b/);
+  assert.match(out, /<summary class="project-past-summary">Повторный клиент · 2 прошлых проекта<\/summary>/);
+  const summary = out.slice(0, out.indexOf("</summary>"));
+  assert.doesNotMatch(summary, /\$|Солнцезащитная|Smart Film|3M/, "no old services, films or sums before the tap");
   assert.ok(out.indexOf("R-2") < out.indexOf("R-1"), "newest first");
   assert.match(out, /2026-03-10[\s\S]*R-1[\s\S]*\$1800[\s\S]*Солнцезащитная плёнка · 3M Prestige 70/);
   assert.match(out, /onclick="openOrder\('o1'\)"/);
   assert.doesNotMatch(out, /R-9|R-3/);
   assert.doesNotMatch(String(ctx.projectPastProjectsHtml(orders[3], false)), /\$/, "no sums without money rights");
   assert.equal(ctx.projectPastProjectsHtml(orders[2], true), "", "a first project shows no block");
+  assert.match(String(ctx.projectPastProjectsHtml({ id: "x", clientId: "c1", createdAt: "2026-04-01" }, true)), /Повторный клиент · 1 прошлый проект</);
   // A manager sees the sum only of the past projects they may see money on.
   (orders[0] as Record<string, unknown>).hiddenMoney = true;
   const limited = String(ctx.projectPastProjectsHtml(orders[3], true));
