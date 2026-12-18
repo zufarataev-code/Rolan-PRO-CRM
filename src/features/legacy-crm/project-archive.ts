@@ -1,7 +1,9 @@
 /**
  * Project archive (Owner, 2026-10-02): only the owner deletes projects, and a
- * deleted project is kept in `archivedOrders`, never erased. The server holds
- * this rule for every privileged save:
+ * deleted project is kept in `archivedOrders`. Owner, 2026-12-18: the owner can
+ * also delete a project for good («Удалить навсегда», see project-purge.ts); that
+ * goes through its own server route, never through a browser save. The server
+ * holds this rule for every privileged save:
  *  - a project in the archive is never also in `orders` (archive wins over a
  *    stale browser that still edits it);
  *  - a non-owner cannot change the archive or drop a project from `orders`.

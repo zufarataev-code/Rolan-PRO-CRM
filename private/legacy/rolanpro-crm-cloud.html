@@ -24435,6 +24435,9 @@ function projectNumberSequence() {
     const m = /-(\d+)$/.exec(String(o?.number || ''));
     if (m) top = Math.max(top, Number(m[1]));
   }
+  // A project deleted for good (owner, 2026-12-18) leaves only its top number, so it is never reused.
+  const purgedTop = Number(db.purgedRecords?.topNumber);
+  if (Number.isFinite(purgedTop)) top = Math.max(top, purgedTop);
   return top + 1;
 }
 
@@ -24459,6 +24462,9 @@ function openArchiveProjectModal(oid) {
       <div class="flex gap-2 mt-4 justify-end">
         <button class="btn-ghost" onclick="closeModal()">Отмена</button>
         <button class="btn-primary" style="background:#dc2626;border-color:#dc2626" onclick="archiveProject('${o.id}')">Удалить в архив</button>
+      </div>
+      <div class="mt-4 pt-3 border-t text-sm text-gray-600">Нужно стереть проект и контакт совсем, например после теста?
+        <button class="btn-ghost text-sm" style="color:#b91c1c" onclick="openPurgeProjectModal('${o.id}')">Удалить навсегда…</button>
       </div>
     </div>
   </div>`;
@@ -24526,19 +24532,108 @@ function openProjectArchive() {
       <td class="p-2 text-right">${fmtMoney(orderRevenue(o))}</td>
       <td class="p-2">${o.archive?.at ? fmtDateTime(o.archive.at) : '—'}${by ? `<div class="text-xs text-gray-500">${academyEsc(by)}</div>` : ''}</td>
       <td class="p-2 text-sm">${academyEsc(o.archive?.reason || '')}</td>
-      <td class="p-2 text-right"><button class="btn-primary text-sm" onclick="restoreProject('${o.id}')">Восстановить</button></td>
+      <td class="p-2 text-right whitespace-nowrap"><button class="btn-primary text-sm" onclick="restoreProject('${o.id}')">Восстановить</button>
+        <button class="btn-ghost text-sm" style="color:#b91c1c" onclick="openPurgeProjectModal('${o.id}')">Удалить навсегда</button></td>
     </tr>`;
   }).join('');
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal p-6" style="max-width: 56rem;">
       <h3 class="font-semibold text-lg mb-1">🗄 Архив проектов</h3>
-      <p class="text-sm text-gray-500 mb-3">Удалённые проекты со всеми данными. «Восстановить» возвращает проект в работу.</p>
+      <p class="text-sm text-gray-500 mb-3">Удалённые проекты со всеми данными. «Восстановить» возвращает проект в работу, «Удалить навсегда» стирает его из CRM без возврата.</p>
       ${rows ? `<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-gray-500"><th class="text-left p-2">Проект</th><th class="text-left p-2">Клиент</th><th class="text-right p-2">Сумма</th><th class="text-left p-2">Удалён</th><th class="text-left p-2">Причина</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="text-sm text-gray-500">Архив пуст.</div>'}
       <div class="flex justify-end mt-4"><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
     </div>
   </div>`;
   render();
+}
+
+// ---------- УДАЛИТЬ НАВСЕГДА (Owner, 2026-12-18) ----------
+// «Когда я удаляю проекты, они должны удаляться полностью. Не в архив, а полностью из
+// CRM-системы. Для того, чтобы я мог повторно создавать». Только владелец. Сервер
+// (/api/v1/legacy-crm/project-purge) стирает проект и, если у клиента нет других проектов
+// или владелец так выбрал, контакт со всем, что к ним привязано: КП, задачи, звонки, SMS,
+// уведомления, черновики закупок. Телефон и email снова свободны для нового заказа.
+// Вернуть нельзя. В журнал действий пишется кто, когда и какой проект — без данных клиента.
+let projectPurgeBusy = false;
+
+async function projectPurgeRequest(oid, options = {}) {
+  const response = await fetch('/api/v1/legacy-crm/project-purge', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ projectId: oid, withContact: !!options.withContact, dryRun: !!options.dryRun }),
+  });
+  if (response.status === 401) { location.assign('/login'); return null; }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result?.errors?.[0]?.message || 'Не получилось удалить проект. Попробуйте ещё раз.');
+  return result.data || null;
+}
+
+async function openPurgeProjectModal(oid) {
+  if (!projectArchiveOwnerOnly()) return;
+  let preview = null;
+  try { preview = await projectPurgeRequest(oid, { dryRun: true }); }
+  catch (error) { alert(error.message); return; }
+  if (!preview) return;
+  const number = academyEsc((preview.project_numbers || [])[0] || '');
+  const name = academyEsc(preview.client_name || 'клиент');
+  const others = Number(preview.other_project_count) || 0;
+  const scope = others
+    ? `<div class="mt-3 text-sm"><div class="mb-1">У клиента «${name}» есть ещё проекты: ${others}. Что удалить?</div>
+        <label class="flex gap-2 items-start mb-1"><input type="radio" name="purge-scope" value="project" checked> <span>Только этот проект. Контакт и другие его проекты остаются.</span></label>
+        <label class="flex gap-2 items-start"><input type="radio" name="purge-scope" value="contact"> <span>Проект и контакт вместе со всеми его проектами (ещё ${others}). Телефон и email станут свободны.</span></label></div>`
+    : `<p class="mt-3 text-sm">Контакт «${name}» удалится вместе с проектом: других проектов у него нет. Его телефон и email станут свободны для нового заказа.</p>`;
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content workspace-modal p-6" style="max-width: 34rem;">
+      <h3 class="font-semibold text-lg mb-1" style="color:#b91c1c">Удалить навсегда</h3>
+      <p class="text-sm text-gray-700"><b>${number}</b> · ${name}. Проект удалится из CRM полностью: КП, задачи, замеры, сообщения, платежи и звонки. <b>Вернуть его будет нельзя</b>, ни из архива, ни как-то ещё.</p>
+      ${scope}
+      <label class="flex gap-2 items-center mt-4 text-sm"><input type="checkbox" id="purge-ack" onchange="document.getElementById('purge-go').disabled=!this.checked"> Понимаю, что удаление нельзя отменить</label>
+      <div class="flex gap-2 mt-4 justify-end">
+        <button class="btn-ghost" onclick="closeModal()">Отмена</button>
+        <button id="purge-go" class="btn-primary" style="background:#b91c1c;border-color:#b91c1c" disabled onclick="purgeProjectForever('${academyEsc(oid)}')">Удалить навсегда</button>
+      </div>
+    </div>
+  </div>`;
+  render();
+}
+
+/** The server has erased them: this tab forgets them too, so no save of it sends them back. */
+function projectPurgeDropLocal(orderIds, clientId) {
+  const ids = new Set(orderIds || []);
+  db.orders = (db.orders || []).filter(order => !ids.has(order.id));
+  db.archivedOrders = archivedOrders().filter(order => !ids.has(order.id));
+  if (clientId) db.clients = (db.clients || []).filter(client => client.id !== clientId);
+  if (ids.has(state.openOrderId)) { state.view = 'orders'; state.openOrderId = null; location.hash = ''; }
+  if (clientId && state.selectedClientId === clientId) state.selectedClientId = null;
+}
+
+async function purgeProjectForever(oid) {
+  if (!projectArchiveOwnerOnly() || projectPurgeBusy) return;
+  if (!document.getElementById('purge-ack')?.checked) return;
+  const withContact = document.querySelector('input[name="purge-scope"]:checked')?.value === 'contact';
+  const button = document.getElementById('purge-go');
+  if (button) { button.disabled = true; button.textContent = 'Удаляем…'; }
+  projectPurgeBusy = true;
+  try {
+    const result = await projectPurgeRequest(oid, { withContact });
+    if (!result) return;
+    projectPurgeDropLocal(result.legacy_order_ids, result.legacy_client_id);
+    state.modal = null;
+    cacheCrmWorkspace();
+    if (typeof cloudPullRemoteChanges === 'function' && typeof cloudHasPendingChanges === 'function' && !cloudHasPendingChanges()) {
+      await cloudPullRemoteChanges().catch(error => console.warn('[purge] refresh failed', error));
+    }
+    render();
+    const numbers = (result.project_numbers || []).join(', ');
+    if (typeof cloudStatus === 'function') cloudStatus(`Проект ${numbers} удалён навсегда${result.contact_removed ? ' вместе с контактом' : ''}`, 'green');
+  } catch (error) {
+    alert(error.message);
+    if (button) { button.disabled = false; button.textContent = 'Удалить навсегда'; }
+  } finally {
+    projectPurgeBusy = false;
+  }
 }
 
 function renderOrders() {
