@@ -27,6 +27,7 @@ import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
 import { createCrmProject } from "@/lib/operations-agent/crm-projects";
 import { updateCrmProject } from "@/lib/operations-agent/crm-project-edit";
 import { replaceCrmProjectWindows } from "@/lib/operations-agent/crm-project-windows";
+import { createCrmProposal, editCrmProjectWindow, setCrmProjectFilm, updateCrmProposal } from "@/lib/operations-agent/crm-project-manager";
 import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
 import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
 
@@ -900,6 +901,25 @@ async function executeWrite(
         rooms: outcome.windows,
         rooms_before: outcome.windows_before,
       },
+      items: [outcome.project],
+    };
+  }
+
+  // A manager's changes on a project card: one window, the film, the КП draft. Same locks as the windows; never
+  // prices by hand, money, payroll or a message to the client.
+  if (action === "edit_crm_project_window" || action === "set_crm_project_film" || action === "create_crm_proposal" || action === "update_crm_proposal") {
+    const run = { edit_crm_project_window: editCrmProjectWindow, set_crm_project_film: setCrmProjectFilm, create_crm_proposal: createCrmProposal, update_crm_proposal: updateCrmProposal }[action];
+    const outcome = await run(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    const number = outcome.project.number || outcome.project.id;
+    return {
+      ok: true,
+      action,
+      summary: "Project " + number + ": " + outcome.summary,
+      entity_type: "crm_project",
+      entity_id: outcome.project.id,
+      updated: outcome.changed ? 1 : 0,
+      windows: outcome.detail,
       items: [outcome.project],
     };
   }
