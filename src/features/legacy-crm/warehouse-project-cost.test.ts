@@ -9,7 +9,10 @@ test('project material cost uses warehouse lot purchase cost with catalog fallba
   assert.match(html, /function filmInventoryMaterialCost\(catalogId, usage, catalogCostPerSqft = 0, report = null\)/);
   assert.match(html, /takeM \* lotCost \/ originalM/);
   assert.match(html, /mm2_to_sqft\(requirement\.width \* outstandingM \* 1000\) \* catalogCostPerSqft/);
-  assert.match(html, /filmInventoryMaterialCost\(id, usage\[id\], Number\(cat\.costPerSqft\) \|\| 0\)/);
+  assert.match(html, /filmInventoryMaterialCost\(id, usage\[id\], Number\(cat\.costPerSqft\) \|\| Number\(warehouseCatalogCostPerSqft\(id\)\) \|\| 0\)/);
+  // Owner's full test run, 2026-12-18: a model made in the CRM has no catalog cost, its price is on
+  // the rolls; a measured window then takes the stock cost instead of $0.
+  assert.match(html, /withWaste \* \(Number\(c\.costPerSqft\) \|\| Number\(warehouseCatalogCostPerSqft\(c\.id\)\) \|\| 0\)/);
 });
 
 test('quick project cost is derived from priced warehouse stock and employee rates', () => {
@@ -22,7 +25,8 @@ test('quick project cost is derived from priced warehouse stock and employee rat
   assert.match(html, /function projectQuickRequiredSqftByCatalog\(o, lines = projectQuickLines\(o\)\)/);
   assert.match(html, /demand\[line\.catalogId\] = \(demand\[line\.catalogId\] \|\| 0\) \+ requiredSqft/);
   assert.match(html, /function orderQuickLineMaterialCost\(o\)/);
-  assert.match(html, /sqftWithWaste \* warehouseCatalogCostPerSqft\(line\.catalogId, o\?\.quickEntry === true\)/);
+  assert.match(html, /const stockCost = Number\(warehouseCatalogCostPerSqft\(line\.catalogId, o\?\.quickEntry === true\)\) \|\| 0/);
+  assert.match(html, /sqftWithWaste \* \(stockCost > 0 \? stockCost : Math\.max\(0, Number\(catalog\?\.costPerSqft\) \|\| 0\)\)/, 'unpriced stock falls back to the model cost, never $0');
   assert.match(html, /return windowsCost \+ orderQuickLineMaterialCost\(o\)/, 'windows and active quick lines both count (Owner, 2026-12-18)');
   // One rates directory (2026-10-24): the service rate, no personal overrides.
   assert.match(html, /function installerRateForQuickLine\(_user, line\)/);

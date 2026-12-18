@@ -24,6 +24,7 @@ const PURCHASE_TONE: Record<CrmPurchaseRow["status"], "muted" | "warn" | "info" 
   requested: "warn",
   approved: "info",
   invoice_received: "warn",
+  owner_decision: "warn",
   paid: "info",
   ordered: "info",
   received: "ok",

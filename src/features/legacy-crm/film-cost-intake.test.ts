@@ -95,25 +95,33 @@ test("once a priced receipt is in stock the gap note goes away", () => {
 
 test("a priced narrow roll does not hide the unpriced wide roll the cut plan needs", () => {
   const api = load("html", {
-    cutCost: 0, quickPerSqft: { sp70: 2.5 }, usage: { sp70: { consumedSqft: 59, widths: { 1829: 10 } } },
+    cutCost: 0, quickPerSqft: {}, usage: { sp70: { consumedSqft: 59, widths: { 1829: 10 } } },
     rolls: { sp70: [
       { id: "r60", widthMm: 1524, remainingLengthM: 30, originalLengthM: 30, costTotal: 300 },
       { id: "r72", widthMm: 1829, remainingLengthM: 30, originalLengthM: 30, costTotal: 0 },
     ] },
   });
-  const gaps = api.orderFilmPriceGaps(project());
+  const gaps = api.orderFilmPriceGaps({ ...project(), extraServices: [] });
   assert.equal(gaps.length, 1);
   assert.equal(Math.round(gaps[0].sqft), Math.round(1829 * 10 * 1000 / 92903.04));
 });
 
 test("a cut plan longer than the priced stock names the shortage", () => {
   const api = load("html", {
-    cutCost: 0, quickPerSqft: { sp70: 2.5 }, usage: sixtyInchCut,
+    cutCost: 0, quickPerSqft: {}, usage: sixtyInchCut,
     rolls: { sp70: [{ id: "r1", widthMm: 1524, remainingLengthM: 4, originalLengthM: 30, costTotal: 300 }] },
   });
-  const gaps = api.orderFilmPriceGaps(project());
+  const gaps = api.orderFilmPriceGaps({ ...project(), extraServices: [] });
   assert.equal(gaps.length, 1);
   assert.equal(Math.round(gaps[0].sqft), Math.round(1500 * 6 * 1000 / 92903.04));
+});
+
+test("a stock price or the model's own cost fills an unpriced roll, so no gap is shown", () => {
+  const rolls = { sp70: [{ id: "r72", widthMm: 1829, remainingLengthM: 30, originalLengthM: 30, costTotal: 0 }] };
+  const usage = { sp70: { consumedSqft: 59, widths: { 1829: 10 } } };
+  assert.equal(load("html", { cutCost: 0, quickPerSqft: { sp70: 2.5 }, usage, rolls }).orderFilmPriceGaps(project()).length, 0);
+  const priced = { sp70: { id: "sp70", brand: "Rolan PRO", model: "Solar SP 70", costPerSqft: 1.8 } };
+  assert.equal(load("html", { cutCost: 0, quickPerSqft: {}, usage, rolls, catalog: priced }).orderFilmPriceGaps(project()).length, 0);
 });
 
 test("the project card shows the unpriced film and the estimate shows the picked film", () => {

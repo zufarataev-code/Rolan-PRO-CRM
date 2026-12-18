@@ -28,6 +28,8 @@ import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
 import { notifyStaffByTelegramAndEmail } from "@/features/proposals/staff-notice";
 import { addProposalViewedToWorkspace, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
 import type { CalculatorCard } from "@/features/calculator/types";
+import { proposalRecipientName } from "@/features/proposals/recipient";
+import { protectedPaymentInstructions } from "@/features/payments/public-options";
 import { depositPercentFromMode, legacyNoDepositUpfront, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
 
 type SessionLike = {
@@ -1509,14 +1511,17 @@ export async function sendProposal(
 
   const publicUrl = `${getEnv().appUrl.replace(/\/$/, "")}/proposal/${proposal.access_token}`;
   const message = buildProposalEmail({
-    clientName: proposal.client.name,
+    clientName: proposalRecipientName(proposal),
     proposalCode: proposal.proposal_code,
     proposalTitle: proposal.title,
     publicUrl,
     holidayLine: holidayGreetingLine(await getActiveHolidayDecor()),
+    paymentMethods: await protectedPaymentInstructions()
+      .then((pay) => ({ zelle: Boolean(pay.zelle_recipient), bank: Boolean(pay.bank_transfer_instructions) }))
+      .catch(() => null),
   });
   const sms = buildProposalSms({
-    clientName: proposal.client.name,
+    clientName: proposalRecipientName(proposal),
     proposalCode: proposal.proposal_code,
     proposalTitle: proposal.title,
     publicUrl,
@@ -1980,71 +1985,87 @@ export async function markDepositPaid(session: SessionLike, depositId: string) {
 }
 
 /**
- * The client's proposal page. The first time a client opens it, the КП is
- * marked viewed and the manager and owners are told (bell + phone push).
- * `countAsClientView: false` is for a CRM employee opening the link to check
- * it: that is not the client, so nothing is marked and nobody is told.
+ * The client's proposal page. Reading it never marks the КП viewed by itself:
+ * link previews (WhatsApp, iMessage, Telegram) and mail scanners fetch the link
+ * seconds after it is sent, and every КП showed «Клиент открыл КП» about 7 s
+ * after the send (Owner's full test run, 2026-12-18, PRC-100…104). The page
+ * marks the view from the client's browser instead (recordPublicProposalView,
+ * POST …/viewed), which bots do not run. `countAsClientView: true` is kept for
+ * the client's own actions (ticking options, approving), which are a real visit.
  */
 export async function getPublicProposal(accessToken: string, options: { countAsClientView?: boolean } = {}) {
-  const existing = await prisma.proposal.findUnique({
+  if (options.countAsClientView === true) {
+    await recordPublicProposalView(accessToken);
+  }
+  const proposal = await prisma.proposal.findUnique({
     where: {
       access_token: accessToken,
     },
     include: proposalInclude,
   });
 
-  if (!existing) {
-    return null;
+  return proposal ? serializePublicProposal(proposal) : null;
+}
+
+/**
+ * The first time the client really opens the page, the КП is marked viewed and
+ * the manager and owners are told (bell + phone push). Returns whether this
+ * call was the first view; false when the КП is unknown or already viewed.
+ */
+export async function recordPublicProposalView(accessToken: string) {
+  const existing = await prisma.proposal.findUnique({
+    where: {
+      access_token: accessToken,
+    },
+    select: { proposal_id: true, client_viewed_at: true },
+  });
+
+  if (!existing || existing.client_viewed_at) {
+    return false;
   }
 
-  let proposal = existing;
-
-  if (!existing.client_viewed_at && options.countAsClientView !== false) {
-    // Only the request that actually flips client_viewed_at counts: two tabs
-    // opening at once must not tell the manager twice.
-    const firstView = await prisma.$transaction(async (tx) => {
-      const marked = await tx.proposal.updateMany({
-        where: {
-          proposal_id: existing.proposal_id,
-          client_viewed_at: null,
-        },
-        data: {
-          client_viewed_at: new Date(),
-        },
-      });
-
-      if (marked.count !== 1) {
-        return false;
-      }
-
-      await createProposalEvent(tx, {
-        proposalId: existing.proposal_id,
-        actorType: "client",
-        eventKey: "proposal.viewed",
-        message: "Client opened the proposal page.",
-      });
-
-      return true;
+  // Only the request that actually flips client_viewed_at counts: two tabs
+  // opening at once must not tell the manager twice.
+  const firstView = await prisma.$transaction(async (tx) => {
+    const marked = await tx.proposal.updateMany({
+      where: {
+        proposal_id: existing.proposal_id,
+        client_viewed_at: null,
+      },
+      data: {
+        client_viewed_at: new Date(),
+      },
     });
 
-    proposal =
-      (await prisma.proposal.findUnique({
-        where: {
-          proposal_id: existing.proposal_id,
-        },
-        include: proposalInclude,
-      })) ?? existing;
+    if (marked.count !== 1) {
+      return false;
+    }
 
-    if (firstView) {
-      // Outside the transaction and never thrown: the client's page opens
-      // whatever happens to the notice.
-      await notifyProposalViewed(proposal).catch((error) =>
+    await createProposalEvent(tx, {
+      proposalId: existing.proposal_id,
+      actorType: "client",
+      eventKey: "proposal.viewed",
+      message: "Client opened the proposal page.",
+    });
+
+    return true;
+  });
+
+  if (firstView) {
+    const proposal = await prisma.proposal.findUnique({
+      where: { proposal_id: existing.proposal_id },
+      include: proposalInclude,
+    });
+    // Outside the transaction and never thrown: the client's page opens
+    // whatever happens to the notice.
+    if (proposal) {
+      await notifyProposalViewed({ ...proposal, client: { name: proposalRecipientName(proposal) } }).catch((error) =>
         console.error("[proposals] viewed notice failed", error instanceof Error ? error.message : error),
       );
     }
   }
 
-  return serializePublicProposal(proposal);
+  return firstView;
 }
 
 async function notifyProposalViewed(proposal: ViewedProposal) {
@@ -2224,7 +2245,7 @@ export async function updatePublicProposalSelections(
     },
   });
 
-  return getPublicProposal(accessToken);
+  return getPublicProposal(accessToken, { countAsClientView: true });
 }
 
 export async function signPublicAgreement(
@@ -2377,5 +2398,5 @@ export async function signPublicAgreement(
 
   await notifyProposalSigned(proposal);
 
-  return getPublicProposal(accessToken);
+  return getPublicProposal(accessToken, { countAsClientView: true });
 }

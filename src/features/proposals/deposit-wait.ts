@@ -22,6 +22,7 @@ import { getTwilioConfig } from "@/features/twilio/service";
 import { wallClock } from "@/lib/operations-agent/crm-tasks";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
+import { proposalRecipientName } from "@/features/proposals/recipient";
 
 type Row = Record<string, unknown>;
 
@@ -239,6 +240,7 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
       access_token: true,
       expires_at: true,
       selected_total_amount: true,
+      recipient_name: true,
       agreement: { select: { signed_at: true } },
       deposit: { select: { status: true, amount: true } },
       client: { select: { name: true, email: true, phone: true } },
@@ -306,7 +308,7 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
     if (action.kind === "remind") {
       const approvedAt = proposal.agreement!.signed_at!;
       const message = depositReminderMessage({
-        clientName: proposal.client.name,
+        clientName: proposalRecipientName(proposal),
         proposalCode: proposal.proposal_code,
         publicUrl: `${appUrl}/proposal/${proposal.access_token}`,
         daysLeft: action.daysLeft,

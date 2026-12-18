@@ -8592,6 +8592,7 @@ const I18N = {
     measurement_scheduled: 'Замер назначен',
     measurement_accepted: 'Замерщик принял',
     measurement_booked: 'Назначен выезд замерщика',
+    ai_gateway_edit: 'Изменено через ИИ-шлюз',
     measurement_done: 'Замер выполнен',
     proposal_sent: 'КП отправлено',
     proposal_accepted: 'КП принято',
@@ -9023,6 +9024,7 @@ const I18N = {
     measurement_scheduled: 'Measurement scheduled',
     measurement_accepted: 'Measurer accepted',
     measurement_booked: 'Measurer visit booked',
+    ai_gateway_edit: 'Changed through the AI gateway',
     measurement_done: 'Measurement done',
     proposal_sent: 'Proposal sent',
     proposal_accepted: 'Proposal accepted',
@@ -12136,6 +12138,10 @@ function confirmProjectMaterialIssue(orderId) {
   openProjectEstimateWorkspace(orderId);
 }
 
+// Owner's full test run, 2026-12-18: SP 70 was in stock with a priced roll, yet the project's film
+// cost was $0 and the margin read 70%. A film model made in the CRM starts with no catalog cost
+// (costPerSqft: null); its price lives on the received rolls. The cost per sq ft is the catalog's
+// when it is set, otherwise the priced stock of that model.
 function orderFilmCutMaterialCost(o) {
   const usage = filmPlanUsageByCatalog(o);
   const ids = Object.keys(usage).filter(id => id !== '__no_catalog');
@@ -12143,7 +12149,7 @@ function orderFilmCutMaterialCost(o) {
   return ids.reduce((sum, id) => {
     const cat = getCatalogItem(id);
     if (!cat) return sum;
-    return sum + filmInventoryMaterialCost(id, usage[id], Number(cat.costPerSqft) || 0);
+    return sum + filmInventoryMaterialCost(id, usage[id], Number(cat.costPerSqft) || Number(warehouseCatalogCostPerSqft(id)) || 0);
   }, 0);
 }
 
@@ -18974,7 +18980,7 @@ function windowFilmCost(w) {
   // include waste %
   const sqft = windowActualAreaSqft(w);
   const withWaste = sqft * (1 + (c.wastePct || 0) / 100);
-  return withWaste * c.costPerSqft;
+  return withWaste * (Number(c.costPerSqft) || Number(warehouseCatalogCostPerSqft(c.id)) || 0);
 }
 // ONE SOURCE OF INSTALLER RATES (Owner, 2026-10-24: «единый справочник… единый
 // источник правды»). A window or line of a directory service pays that service's
@@ -19623,6 +19629,8 @@ function markOrderDepositReceived(o, amount) {
   o.depositReceivedAt = new Date().toISOString();
   o.timeline = o.timeline || [];
   o.timeline.push({ at: o.depositReceivedAt, key: 'deposit_received', by: state.currentUserId || null, note: `Аванс ${fmtMoney(amount)}` });
+  // Owner, 2026-12-18: the deposit is in and the film is not on the shelf — the procurement person gets the task to order it.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o, { createMissing: true });
 }
 /** Before this payment nothing was paid, and it is at least the deposit the KP asks for. */
 function paymentCoversDeposit(o, amount) {
@@ -21168,9 +21176,12 @@ function orderPrimaryNextAction(o) {
   if (orderUserCanResolveClientRequests(o) && pendingClientRequests(o).length) {
     return { icon: '⚠️', title: 'Ответить на запрос клиента', sub: 'Клиент просит перенос или отмену. Сначала обработайте это, потом двигайте заказ дальше.', variant: 'warning', onclick: `if (!projectCardOpenWorkspace('request')) document.getElementById('client-requests-${o.id}')?.scrollIntoView({behavior:'smooth',block:'center'})` };
   }
+  // Owner, 2026-12-18 (voice): «если мы создаём проект вручную — человека уже проконсультировали, мы ему
+  // назначаем не консультацию, а замер». Consultations are booked from «Новые лиды»; a project's next step is the
+  // measurement: a visit, or the sizes entered right away (both paths are in the one measurement window).
   const byServices = projectServicesNextAction(o);
   if (byServices) return byServices;
-  if (o.status === 'new') return { icon: '📞', title: 'Назначить консультацию', sub: 'Событие попадёт в календарь, клиент получит время по SMS/email.', variant: 'primary', onclick: `scheduleConsultationPrompt('${o.id}')` };
+  if (o.status === 'new') return { icon: '📐', title: 'Назначить замер', sub: 'Выезд замерщика с датой и временем — или внесите размеры, если замер уже сделан.', variant: 'primary', onclick: `scheduleMeasurementPrompt('${o.id}')` };
   if (o.status === 'consultation_scheduled') return { icon: '📐', title: 'Назначить замер', sub: 'Выберите замерщика и точное время выезда.', variant: 'primary', onclick: `scheduleMeasurementPrompt('${o.id}')` };
   // Owner, 2026-12-17: «замерщик принял, взял в работу — поменялся статус, чтобы менеджер мог отслеживать».
   if (o.status === 'measurement_scheduled' && o.measurerId) {
@@ -24584,6 +24595,7 @@ function archiveProject(oid) {
     request.status = 'cancelled';
     request.note = `${request.note || ''} ${PROJECT_ARCHIVE_NOTE}`.trim();
     request.updatedAt = now;
+    if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request, 'purchase_cancelled');
     cancelledRequestIds.push(request.id);
   });
   o.timeline = o.timeline || [];
@@ -24615,6 +24627,8 @@ function restoreProject(oid) {
   o.timeline.push({ at: now, key: 'project_restored', by: state.currentUserId, note: 'Восстановлен из архива' });
   db.archivedOrders = archivedOrders().filter(order => order.id !== oid);
   if (!db.orders.some(order => order.id === oid)) db.orders.push(o);
+  // Restored film drafts get their «order film» task back.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
   state.modal = null;
   save();
   openOrder(o.id);
@@ -24742,10 +24756,12 @@ function renderOrders() {
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
       if (state.statusFilter && o.status !== state.statusFilter) return false;
+      // Owner, 2026-12-18: «заказы в производстве — это отдельная категория» (film being ordered or on its way).
+      if (state.productionOrdersFilter && !(typeof projectWaitingOnFilm === 'function' && projectWaitingOnFilm(o))) return false;
       if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
-      if (state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
-      if (state.dateTo) {
+      if (!state.productionOrdersFilter && state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
+      if (!state.productionOrdersFilter && state.dateTo) {
         const to = new Date(state.dateTo); to.setHours(23,59,59,999);
         if (o.createdAt > to.toISOString()) return false;
       }
@@ -24761,7 +24777,7 @@ function renderOrders() {
   const ordersView = state.ordersView || (isCompactViewport() ? 'list' : 'kanban');
   const totalArea = filtered.reduce((s,o)=>s+(orderActualAreaSqft(o) || orderPlannedAreaSqft(o)),0);
   const totalSum  = filtered.reduce((s,o)=>s+orderKanbanRevenue(o),0);
-  const hasFilters = state.search || state.statusFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
+  const hasFilters = state.search || state.statusFilter || state.productionOrdersFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
   // Owner, 2026-12-06 (screen of manager Danil: период «День», 0 проектов, пустой канбан): «мой менеджер не может
   // в проекте сделать ничего». An empty board under a filter looked like a CRM with no projects.
   const allVisibleCount = visibleOrdersForUser(u).filter(order => !orderIsHistoricalDraft(order)).length;
@@ -24777,6 +24793,7 @@ function renderOrders() {
       </div>
       <div class="orders-primary-actions">
         ${hasFilters ? `<button class="btn-ghost" onclick="clearOrderFilters()">✕ ${T('clearFilters')}</button>` : ''}
+        ${(() => { const waiting = typeof projectWaitingOnFilm === 'function' ? visibleOrdersForUser(u).filter(projectWaitingOnFilm).length : 0; return waiting || state.productionOrdersFilter ? `<button class="${state.productionOrdersFilter ? 'btn-primary' : 'btn-ghost'}" data-production-orders-filter onclick="state.productionOrdersFilter=!state.productionOrdersFilter; render();" title="Проекты, плёнку для которых заказывают или везут">⏳ Заказы в производстве${waiting ? ` (${waiting})` : ''}</button>` : ''; })()}
         <button class="btn-ghost" onclick="location.hash='#/projects'">📐 Проверенные замеры</button>
         ${currentUser()?.role === 'owner' && typeof wizImportOrders === 'function' && wizImportOrders().length ? `<button class="btn-ghost" onclick="openWizDirectionBulk()" title="Проверить направление проектов из TintWiz">🧾 Импорт TintWiz (${wizImportOrders().filter(o => !o._directionCheckedAt).length})</button>` : ''}
         ${currentUser()?.role === 'owner' ? `<button class="btn-ghost" onclick="openProjectArchive()">🗄 Архив${(db.archivedOrders || []).length ? ` (${db.archivedOrders.length})` : ''}</button>` : ''}
@@ -28978,6 +28995,7 @@ function renderInstallerList(tasks) {
           <div class="text-gray-500 mb-1">Площадь: <b class="text-slate-800">${orderActualAreaSqft(o).toFixed(2)} sqft</b></div>
           <div class="text-gray-500">Комнат: <b class="text-slate-800">${(o.measurements?.rooms||[]).length}</b></div>
           ${filmsList ? `<div class="text-gray-500 mt-1">Плёнки: ${filmsList}</div>` : ''}
+          ${typeof projectFilmMaterialBadgeHtml === 'function' ? projectFilmMaterialBadgeHtml(o) : ''}
           <div class="mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> ${fmtMoney(myPayout)}</div>
         </div>
         ${(() => { const next = installerOrderPrimaryAction(o); return `<div class="installer-card-actions mt-3" data-rp-keep-layout>
@@ -29280,8 +29298,12 @@ function renderOrderCleanProgress(o) {
   const measurementSkipped = settled && !orderNeedsMeasurements(o);
   // A booked visit still ahead stays the current step, as on the kanban.
   if (settled && !projectHasScheduledVisit(o)) activeStep = Math.max(activeStep, 3);
+  // Owner, 2026-12-18: a project goes from «Новый» straight to the measurement; the consultation belongs to the
+  // lead. Its step stays on the bar (it still opens the booking) but is not the current one.
+  const consultationSkipped = o.status === 'new' && !o.consultationAt;
+  if (consultationSkipped) activeStep = Math.max(activeStep, 2);
   // A visit that was booked stays on the bar: only an unbooked step is «не нужен».
-  const skippedStep = i => measurementSkipped && ((i === 1 && !o.consultationAt) || (i === 2 && !o.measurementAt));
+  const skippedStep = i => (i === 1 && consultationSkipped) || (measurementSkipped && ((i === 1 && !o.consultationAt) || (i === 2 && !o.measurementAt)));
   // Owner, 2026-11-05: шкала — ряд кнопок, у каждого этапа свой цвет, нажатие
   // открывает окно этого шага (замер, КП, производство, монтаж, акт, оплата…).
   const u = currentUser();
@@ -32149,6 +32171,8 @@ function projectCardSyncCrew(o) {
   projectCardPublishCrew(o);
   // A moved service date moves the deadline of its film purchase request too.
   refreshManualFilmNeededBy(o);
+  // Owner, 2026-12-17: a moved installation moves the film order's deadline and task, from every date field.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
 }
 function projectCardPublishCrew(o) {
   const list = o.serviceSchedules || [];
@@ -32932,7 +32956,10 @@ function orderQuickLineMaterialCost(o) {
   return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
     const sqftWithWaste = (Number(line.qty) || 0) * quickLineFilmFactor(line);
-    return sum + sqftWithWaste * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
+    // Owner's full test run, 2026-12-18: an unpriced roll in stock made the film $0 and the margin
+    // fake; the model's own purchase cost is the fallback, as for a measured window.
+    const stockCost = Number(warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true)) || 0;
+    return sum + sqftWithWaste * (stockCost > 0 ? stockCost : Math.max(0, Number(catalog?.costPerSqft) || 0));
   }, 0);
 }
 
@@ -32963,12 +32990,14 @@ function orderFilmPriceGaps(o) {
     const catalog = getCatalogItem(id);
     if (!catalog) return;
     const report = { unpricedSqft: 0 };
-    filmInventoryMaterialCost(id, usage[id], Number(catalog.costPerSqft) || 0, report);
+    filmInventoryMaterialCost(id, usage[id], Number(catalog.costPerSqft) || Number(warehouseCatalogCostPerSqft(id)) || 0, report);
     add(id, report.unpricedSqft);
   });
   projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).forEach(line => {
-    if (!getCatalogItem(line.catalogId)) return;
-    if (warehouseCatalogCostPerSqft(line.catalogId, historical) > 0) return;
+    const catalog = getCatalogItem(line.catalogId);
+    if (!catalog) return;
+    // Same fallback as orderQuickLineMaterialCost: stock price, else the model's own cost.
+    if (warehouseCatalogCostPerSqft(line.catalogId, historical) > 0 || (Number(catalog.costPerSqft) || 0) > 0) return;
     add(line.catalogId, (Number(line.qty) || 0) * quickLineFilmFactor(line));
   });
   return [...gaps.values()];
@@ -33428,6 +33457,7 @@ function cancelManualFilmDraft(o, catalogId, reason) {
   request.status = 'cancelled';
   request.note = `${request.note || ''} Отменено: ${reason}.`.trim();
   request.updatedAt = new Date().toISOString();
+  if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request, 'purchase_cancelled');
   return true;
 }
 
@@ -39691,7 +39721,7 @@ function copyPlannedToActual(oid) {
 // ---------- FILTERS ----------
 function clearOrderFilters() {
   state.search = ''; state.statusFilter = ''; state.managerFilter = ''; state.projectTagFilter = '';
-  state.dateFrom = ''; state.dateTo = '';
+  state.dateFrom = ''; state.dateTo = ''; state.productionOrdersFilter = false;
   state.ordersPeriod = 'all';
   render();
 }
@@ -41799,7 +41829,9 @@ function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
   if (mode === 'full') return calc.balanceDue;
   const pickedPct = premiumPickedDepositPercent(mode);
-  if (pickedPct !== null) return Math.min(premiumPercentDepositFor(calc.order, calc.total, pickedPct), calc.balanceDue);
+  // Owner's full test run, 2026-12-18: the КП said $29,99 and the client page $30.00 for a $300 job.
+  // A float total like 299.9999998 floored to 29.99, so the deposit is counted from whole cents.
+  if (pickedPct !== null) return Math.min(premiumPercentDepositFor(calc.order, Math.round(calc.total * 100) / 100, pickedPct), calc.balanceDue);
   if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, premiumCustomDepositLimit(calc.order, calc));
   if (mode === 'financing' || mode === 'after_completion') return 0;
   return Math.min(calc.deposit50, calc.balanceDue);
@@ -46910,7 +46942,7 @@ function renderDispatchMap(anchor, mode = 'week') {
 function openCalendarSchedulePicker() {
   const orders = visibleOrdersForUser(currentUser()).filter(order => !orderIsHistoricalDraft(order) && !['completed','review_received'].includes(order.status));
   if (!orders.length) return alert('Нет активных проектов для назначения.');
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:34rem" onclick="event.stopPropagation()"><div class="flex items-center justify-between gap-3"><h3 class="text-xl font-black">Назначить работу</h3><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div><div class="grid grid-cols-1 gap-3 mt-4"><label>Проект<select id="calendar-schedule-order">${orders.map(order => { const client = getClient(order.clientId); return `<option value="${order.id}">${academyEsc(order.number)} · ${academyEsc(client?.name || 'Без клиента')} · ${academyEsc(orderAddress(order, client) || 'без адреса')}</option>`; }).join('')}</select></label><label>Работа<select id="calendar-schedule-kind"><option value="consultation">Консультация</option><option value="measure">Замер</option><option value="install">Монтаж</option></select></label></div><div class="flex justify-end mt-4"><button class="btn-primary" onclick="confirmCalendarSchedulePicker()">Выбрать время →</button></div></div></div>`;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:34rem" onclick="event.stopPropagation()"><div class="flex items-center justify-between gap-3"><h3 class="text-xl font-black">Назначить работу</h3><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div><div class="grid grid-cols-1 gap-3 mt-4"><label>Проект<select id="calendar-schedule-order">${orders.map(order => { const client = getClient(order.clientId); return `<option value="${order.id}">${academyEsc(order.number)} · ${academyEsc(client?.name || 'Без клиента')} · ${academyEsc(orderAddress(order, client) || 'без адреса')}</option>`; }).join('')}</select></label><label>Работа<select id="calendar-schedule-kind"><option value="measure" selected>Замер</option><option value="install">Монтаж</option><option value="consultation">Консультация</option></select></label></div><div class="flex justify-end mt-4"><button class="btn-primary" onclick="confirmCalendarSchedulePicker()">Выбрать время →</button></div></div></div>`;
   render();
 }
 function confirmCalendarSchedulePicker() {
@@ -47609,6 +47641,7 @@ const PURCHASE_STATUS = {
   requested: ['Заявка', 'bg-amber-100 text-amber-800'],
   approved: ['Согласовано', 'bg-blue-100 text-blue-800'],
   invoice_received: ['Счёт получен — ждёт оплаты', 'bg-orange-100 text-orange-800'],
+  owner_decision: ['Ждёт решения: купить?', 'bg-amber-100 text-amber-800'],
   paid: ['Оплачено', 'bg-cyan-100 text-cyan-800'],
   ordered: ['Заказано', 'bg-purple-100 text-purple-800'],
   received: ['Получено', 'bg-emerald-100 text-emerald-800'],
@@ -47777,14 +47810,18 @@ function renderWarehouseOverview() {
 }
 function renderPurchaseTable(rows, compact=false) {
   if (!rows.length) return `<div class="empty-state"><div class="icon">🧾</div><div>Активных заявок пока нет.</div></div>`;
-  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
+  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}${typeof filmOrderEtaHtml==='function'?filmOrderEtaHtml(p):''}${typeof filmOrderDecisionHtml==='function'?filmOrderDecisionHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
 }
 function purchaseActionButtons(p) {
   // Owner, 2026-12-17: the person who orders film attaches the supplier's invoice; the owner marks it paid.
   const invoiceButton = typeof filmOrderCanAttachInvoice === 'function' && filmOrderCanAttachInvoice(p) && purchaseUserCanWork(p)
-    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${p.invoice ? 'Заменить счёт' : 'Приложить счёт'}</button>` : '';
+    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${typeof filmOrderOfferButtonLabel === 'function' ? filmOrderOfferButtonLabel(p) : 'Приложить счёт'}</button>` : '';
+  // Owner, 2026-12-18: the owner answers «Купить» / «Нет»; after «Купить» he pays outside the CRM and marks it.
+  if (p.status==='owner_decision') return `<div class="flex gap-2 flex-wrap justify-end">${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="decidePurchase('${p.id}','buy')">Купить</button><button class="btn-ghost text-xs" onclick="decidePurchase('${p.id}','no')">Нет</button>`:''}${invoiceButton}</div>`;
+  const etaButton = p.offer && typeof filmOrderSetEta === 'function' && purchaseUserCanWork(p) ? `<button class="btn-ghost text-xs" onclick="filmOrderSetEta('${p.id}')">Срок доставки</button>` : '';
+  if (p.status==='approved' && p.decision?.choice==='buy') return currentUser()?.role==='owner' ? `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>${etaButton}</div>` : `<div class="flex gap-2 flex-wrap justify-end items-center"><span class="text-xs text-gray-500">Ждёт оплаты владельцем</span>${etaButton}</div>`;
   if (p.status==='invoice_received') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>`:''}</div>`;
-  if (p.status==='paid') return purchaseUserCanWork(p) ? `<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>` : '';
+  if (p.status==='paid') return purchaseUserCanWork(p) ? `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>${etaButton}</div>` : '';
   if (!['owner','manager'].includes(currentUser()?.role)) return invoiceButton;
   if (p.status==='draft') {
     const sending=purchaseRequestSendsInFlight.has(p.id);
@@ -47792,7 +47829,7 @@ function purchaseActionButtons(p) {
   }
   if (p.status==='requested') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-ghost text-xs" onclick="setPurchaseRequestStatus('${p.id}','approved')">Согласовать</button></div>`;
   if (p.status==='approved') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button></div>`;
-  if (p.status==='ordered') return `<button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">Принять</button>`;
+  if (p.status==='ordered') return `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">${p.kind==='film'?'Плёнка пришла':'Принять'}</button>${etaButton}</div>`;
   return '';
 }
 function renderPurchaseRequests() {
@@ -47866,7 +47903,7 @@ async function sendPurchaseRequest(id) {
 }
 function openPurchaseRequestVendorModal(id){if(!['owner','manager'].includes(currentUser()?.role))return alert('Закупки доступны владельцу и менеджеру.');const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft')return;state.modal=`<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content p-6" style="max-width:30rem"><h3 class="font-semibold text-lg">Поставщик для ${academyEsc(p.number)}</h3><p class="text-sm text-gray-500 mb-4">${academyEsc(p.itemNameSnapshot||'Материал')}</p><label>Поставщик</label><select id="pr-edit-vendor"><option value="">Выберите</option>${db.vendors.filter(v=>v.active!==false).map(v=>`<option value="${v.id}" ${p.vendorId===v.id?'selected':''}>${academyEsc(v.name)}</option>`).join('')}</select><div class="flex gap-2 justify-end mt-5"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="savePurchaseRequestVendor('${p.id}')">Сохранить</button></div></div></div>`;render();}
 function savePurchaseRequestVendor(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);const vendorId=document.getElementById('pr-edit-vendor')?.value||'';if(!p||p.status!=='draft'||!vendorId)return alert('Выберите поставщика.');p.vendorId=vendorId;if(p.source==='auto_reorder'){const item=p.kind==='film'?getCatalogItem(p.itemId):ensureSupplies().find(x=>x.id===p.itemId);if(item)item.vendorId=vendorId;}p.updatedAt=new Date().toISOString();save();closeModal();render();}
-function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;save();render();}
+function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;if(typeof filmOrderCloseTask==='function')filmOrderCloseTask(p,'purchase_cancelled');save();render();}
 function setPurchaseRequestStatus(id,status) { const p=(db.purchaseRequests||[]).find(x=>x.id===id);if(!p)return;if(!['owner','manager'].includes(currentUser()?.role)&&!(typeof purchaseUserCanWork==='function'&&purchaseUserCanWork(p)))return alert('Закупки доступны владельцу и менеджеру.');p.status=status;p.updatedAt=new Date().toISOString();if(['ordered','received'].includes(status)&&typeof filmOrderCloseTask==='function')filmOrderCloseTask(p);save();render(); }
 function receivePurchaseRequest(id) {
   if (!['owner','manager'].includes(currentUser()?.role)) return alert('Закупки доступны владельцу и менеджеру.');
