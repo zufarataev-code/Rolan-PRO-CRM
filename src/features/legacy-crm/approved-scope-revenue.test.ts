@@ -492,9 +492,11 @@ test('merge review: the KP window\'s total and deposit agree with orderExpectedD
     projectEstimateIsApproved: () => true, getClient: () => ({ name: 'Kenya' }), projectDirectionGroups: () => [], projectDirectionExcluded: () => false,
     academyEsc: (v: unknown) => String(v ?? ''), jsQuote: (v: unknown) => String(v ?? ''), premiumProposalUrl: () => 'https://kp', orderUserCanSeeMoney: () => true, currentUser: () => ({}),
     CLOSED_PROJECT_STATUSES: [], projectEstimateReadiness: () => [], projectProposalOptionsHtml: () => '', projectFilmVariantsHtml: () => '',
+    // Owner, 2026-12-18: the internal cost lines are filled here; their gate has its own test.
+    proposalCostLineIssues: () => [], proposalCostLinesHtml: () => '', proposalWizardDepositPercentHtml: () => '',
     fmtMoney: (n: number) => `$${Math.round(Number(n) || 0)}`, fmtMoneyCents: (n: number) => `$${(Number(n) || 0).toFixed(2)}`,
   });
-  vm.runInContext([...['orderExpectedDeposit', 'premiumProposalCalc', 'premiumDepositFor', 'premiumPaymentDue', 'premiumNum', 'premiumClamp'].map(name => fn(html, name)),
+  vm.runInContext([...['orderExpectedDeposit', 'premiumProposalCalc', 'premiumDepositFor', 'proposalDepositPercents', 'premiumPickedDepositPercent', 'premiumPercentDepositFor', 'premiumPaymentDue', 'premiumNum', 'premiumClamp'].map(name => fn(html, name)),
     ...['projectScopePendingLines', 'projectScopeNewTotal', 'premiumProposalFormed', 'proposalWizardSteps', 'proposalWizardHtml', 'proposalWizardSummaryHtml', 'proposalWizardPreviewMode', 'proposalWizardPreviewHtml'].map(name => fn(stages, name))].join('\n'), ctx);
   const depositOf = (out: string) => out.match(/Аванс при подписи[^<]*<\/span><b>\$([\d.]+)<\/b>/)?.[1];
   ctx.accept();

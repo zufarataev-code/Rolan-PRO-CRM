@@ -83,7 +83,8 @@ test("manual formula expenses replace their automatic value and are not counted 
     /function orderManualExpensesTotal\(o\)[\s\S]*\.filter\(e => !\['gas','rent','consumables'\]\.includes\(e\.type\)\)/,
   );
   assert.match(source, /function orderRentExpense\(o\)[\s\S]*e\.type === 'rent'/);
-  assert.match(source, /function orderConsumablesExpense\(o\)[\s\S]*e\.type === 'consumables'/);
+  assert.match(source, /function orderConsumablesExpense\(o\)[\s\S]*orderExplicitExpense\(o, 'consumables'\)/);
+  assert.match(source, /function orderExplicitExpense\(o, type\)[\s\S]*e\.type === type && !e\.auto/);
 });
 
 test("proposal readiness validates the actual window instead of its room wrapper", () => {
