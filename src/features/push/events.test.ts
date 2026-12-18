@@ -167,3 +167,45 @@ test("a delivery is retried three times, and dropped when every device is gone",
   assert.equal(deliveryOutcome([gone], 1).status, "no_device");
   assert.equal(deliveryOutcome([], 1).status, "no_device");
 });
+
+// Owner, 2026-12-17: film ordering for a project — the procurement person, the invoice, the payment mark.
+const purchase = (patch: Record<string, unknown> = {}) => ({ id: "pr1", number: "PUR-0001", itemNameSnapshot: "SP-35", qty: 30, unit: "м", orderId: "o1", status: "requested", neededBy: "2026-12-01", ...patch });
+const withPurchases = (...purchaseRequests: Record<string, unknown>[]) => ({ ...workspace(order()), purchaseRequests });
+const byManager: LegacyPeople = { ...people, actorUserId: "U-MGR" };
+
+test("the procurement person gets a push when a film order is put on them", () => {
+  const events = legacyPushEvents(withPurchases(), withPurchases(purchase({ responsibleId: "mgr" })), people, NOW);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, "film_order");
+  assert.deepEqual(events[0].recipients, ["U-MGR"]);
+  assert.equal(events[0].body, "PUR-0001 · SP-35 · 30 м · нужно к 2026-12-01");
+  assert.equal(events[0].url, "/legacy-crm#/order/o1");
+  // Saving again changes nothing, and nobody is told about their own action.
+  assert.deepEqual(legacyPushEvents(withPurchases(purchase({ responsibleId: "mgr" })), withPurchases(purchase({ responsibleId: "mgr" })), people, NOW), []);
+  assert.deepEqual(legacyPushEvents(withPurchases(), withPurchases(purchase({ responsibleId: "mgr" })), byManager, NOW), []);
+});
+
+test("an attached invoice asks the owners to pay it; the CRM itself pays nothing", () => {
+  const before = withPurchases(purchase({ responsibleId: "mgr" }));
+  const invoice = { url: "https://vendor.example/inv.pdf", amount: 1234.5, attachedAt: "2026-11-25T10:00:00.000Z" };
+  const after = withPurchases(purchase({ responsibleId: "mgr", status: "invoice_received", invoice }));
+  const events = legacyPushEvents(before, after, byManager, NOW);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, "purchase_invoice");
+  assert.equal(events[0].title, "Оплатить счёт: PUR-0001");
+  assert.equal(events[0].body, "SP-35 · 30 м · $1,234.5");
+  assert.deepEqual(events[0].recipients, ["U-OWNER"]);
+  assert.equal(events[0].key, "legacy:purchase:invoice:pr1:2026-11-25T10:00:00.000Z");
+  assert.deepEqual(legacyPushEvents(after, after, byManager, NOW), []);
+  // A replaced invoice is a new request to pay.
+  const replaced = withPurchases(purchase({ responsibleId: "mgr", status: "invoice_received", invoice: { ...invoice, attachedAt: "2026-11-25T11:00:00.000Z" } }));
+  assert.equal(legacyPushEvents(after, replaced, byManager, NOW)[0]?.kind, "purchase_invoice");
+});
+
+test("the owner's paid mark tells the procurement person to place the order", () => {
+  const before = withPurchases(purchase({ responsibleId: "mgr", status: "invoice_received" }));
+  const after = withPurchases(purchase({ responsibleId: "mgr", status: "paid" }));
+  const events = legacyPushEvents(before, after, people, NOW);
+  assert.deepEqual(events.map((event) => [event.kind, event.recipients]), [["purchase_paid", ["U-MGR"]]]);
+  assert.equal(events[0].title, "Счёт оплачен — можно заказывать");
+});

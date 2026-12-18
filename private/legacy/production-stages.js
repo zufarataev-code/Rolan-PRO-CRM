@@ -2451,8 +2451,11 @@ function premiumProposalFormed(prop) {
   // so an old local «Draft» with publishedAt passes both; a server link counts as published.
   return !!prop.publishedAt || !!prop.canonicalPublicUrl || (!!prop.status && prop.status !== 'Draft');
 }
+// Owner, 2026-12-17: «две кнопки: отправить и отправить. Зачем это дубль?» The step tab and the
+// preview's «Всё верно» only open the last step; the one button that sends is «Отправить клиенту».
+// So the step is named «Отправка» and the preview leads «к отправке», and «Отправить» means sending.
 function proposalWizardSteps() {
-  return [{ id: 'compose', label: 'Состав' }, { id: 'preview', label: 'Как увидит' }, { id: 'send', label: 'Отправить' }];
+  return [{ id: 'compose', label: 'Состав' }, { id: 'preview', label: 'Как увидит' }, { id: 'send', label: 'Отправка' }];
 }
 function proposalWizardActive(oid) {
   const w = state._proposalWizard;
@@ -2601,7 +2604,7 @@ function proposalWizardHtml(o, step) {
       ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
       ${proposalWizardPreviewHtml(url)}
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
-    foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — отправить →</button>`;
+    foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — к отправке →</button>`;
   } else if (step === 'send' && ready) {
     // Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет … просто кнопка „Отправить“ после
     // проверки и пусть написано „Отправлено“ … „Клиент согласен“ убери, эта логика устарела». One button: the
@@ -3237,24 +3240,9 @@ function projectOrderShortFilm(oid, catalogId) {
   const catalog = getCatalogItem(catalogId);
   if (!o || !catalog || !orderUserCanManage(currentUser())) return;
   if (activeProjectFilmPurchaseRequest(o.id, catalogId)) { openProjectProductionWorkspace(oid); return; }
-  const usage = filmPlanUsageByCatalog(o, calcFilmPlan(o))[catalogId];
-  const stock = usage ? filmPlanInventoryStatus(catalogId, usage) : null;
-  const shortages = stock?.shortages || [];
-  const metres = Math.max(0.5, Math.ceil(shortages.reduce((sum, row) => sum + row.shortage, 0) * 1.1 * 2) / 2);
-  const now = new Date().toISOString();
-  const request = {
-    id: 'pr_' + uid(), number: purchaseRequestNumber(), kind: 'film', itemId: catalog.id,
-    itemNameSnapshot: catalogLabel(catalog), qty: metres, unit: 'м', orderId: o.id,
-    vendorId: catalog.vendorId || null, responsibleId: null, neededBy: null,
-    note: `Не хватает на проект ${o.number || ''}: ${usage ? usage.consumedSqft.toFixed(1) : '?'} sq ft по раскрою.`,
-    requirements: shortages.map(row => ({ widthMm: row.width, requiredM: row.need, availableM: row.available, shortageM: row.shortage })),
-    status: 'draft', source: 'project_production_shortage', requestedBy: state.currentUserId || null, createdAt: now, updatedAt: now,
-  };
-  db.purchaseRequests = db.purchaseRequests || [];
-  db.purchaseRequests.push(request);
-  o.purchaseRequestIds = Array.from(new Set([...(o.purchaseRequestIds || []), request.id]));
-  o.timeline = o.timeline || [];
-  o.timeline.push({ at: now, key: 'purchase_requested', by: state.currentUserId, note: `Заявка на закупку ${request.number}: ${request.itemNameSnapshot}, ${metres} м` });
+  projectShortFilmRequest(o, catalogId);
+  // Owner, 2026-12-17: the request goes straight to the person who orders film, with a task.
+  projectFilmOrderSync(o);
   save();
   openProjectProductionWorkspace(oid);
 }
@@ -3299,8 +3287,13 @@ function projectPastProjectsHtml(o, money) {
       <span class="project-past-what">${academyEsc(services)}${films ? ` · ${academyEsc(films)}` : ''}</span>
     </button>`;
   };
-  return `<div class="project-feed-section project-past" data-project-feed="past"><div class="project-feed-head"><h3>Прошлые проекты</h3><span class="project-feed-chip">${past.length}</span></div>
-    ${shown.map(row).join('')}${past.length > shown.length ? `<div class="project-feed-empty">Ещё ${past.length - shown.length} — в карточке клиента</div>` : ''}</div>`;
+  // Owner, 2026-12-17: «выбрал того же клиента, создал новый проект, а в нём подтягивается старое
+  // наполнение из истории заказа — так не должно быть». A new project shows nothing of the old ones:
+  // one closed line says the client is a repeat one; the old services, films and sums open only on a tap.
+  const n = past.length, tens = n % 100, ones = n % 10;
+  const count = ones === 1 && tens !== 11 ? `${n} прошлый проект` : ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? `${n} прошлых проекта` : `${n} прошлых проектов`;
+  return `<details class="project-feed-section project-past" data-project-feed="past"><summary class="project-past-summary">Повторный клиент · ${count}</summary>
+    ${shown.map(row).join('')}${past.length > shown.length ? `<div class="project-feed-empty">Ещё ${past.length - shown.length} — в карточке клиента</div>` : ''}</details>`;
 }
 function projectFeedHtml(o, c, u, ctx) {
   setTimeout(() => premiumSyncClientProposal(o.id), 0);
@@ -4674,6 +4667,8 @@ function installSaveService(oid, key) {
   const newlyPlanned = changes.some(({ entry }) => !installPlanComplete(entry));
   changes.forEach(({ entry, next }) => Object.assign(entry, next));
   projectCardSyncCrew(o);
+  // Owner, 2026-12-17: film the project lacks is ordered now, with a task due the day before the installation.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o, { createMissing: true });
   o.timeline = o.timeline || [];
   const first = changes[0].entry;
   o.timeline.push({ at: new Date().toISOString(), key: 'service_planned', by: state.currentUserId, note: `${whole ? `Весь проект (${keys.length})` : projectServiceGroups(o).find(group => group.id === key)?.name || 'Услуга'}: ${installRangeText(first)} · ${installCrewText(first)}` });
@@ -9910,4 +9905,307 @@ function projectRecordRunningDeposit(oid) {
   if (typeof preservePositionForNextRender === 'function') preservePositionForNextRender();
   render();
   return true;
+}
+
+/* ---------- Заказ недостающей плёнки к монтажу ----------
+ * Owner, 2026-12-17: «той плёнки, которой нет, нужно заказать… уходит информация человеку, кто ответственный
+ * за заказ… я поставлю Мишу за заказ плёнки… он будет присылать ссылку инвойса… как только он прикрепил
+ * инвойс, мне, руководителю, будет приходить уведомление оплатить… если стоит дата монтажа, то к этой дате
+ * должен быть таймер и задача». The CRM orders the film, the responsible person gets a task due before the
+ * installation, attaches the supplier's invoice, and the owner is told to pay. The CRM never pays anything.
+ */
+function procurementResponsibleId() {
+  const users = typeof activeUsers === 'function' ? activeUsers() : (db.users || []);
+  const chosen = db.settings?.procurement?.responsibleUserId;
+  if (chosen && users.some(u => u.id === chosen)) return chosen;
+  // Default until the owner picks someone: Миша (the owner's words), otherwise nobody — the owner sees the request.
+  const misha = users.find(u => ['manager', 'owner'].includes(u.role) && /(^|[\s(])(миша|михаил|misha|mikhail|michael)/i.test(String(u.name || '')));
+  return misha?.id || null;
+}
+function setProcurementResponsible(userId) {
+  if (currentUser()?.role !== 'owner') return;
+  db.settings.procurement = { ...(db.settings.procurement || {}), responsibleUserId: userId || null };
+  save();
+  render();
+}
+function procurementResponsibleControlHtml() {
+  const me = currentUser();
+  const current = procurementResponsibleId();
+  const person = current ? getUser(current) : null;
+  if (me?.role !== 'owner') return `<div class="text-sm text-gray-500" data-procurement-responsible>Заказ плёнки ведёт: <b>${academyEsc(person?.name || 'не назначен')}</b></div>`;
+  const options = activeUsers(['owner', 'manager']).map(u => `<option value="${u.id}" ${u.id === current ? 'selected' : ''}>${academyEsc(u.name)}</option>`).join('');
+  return `<label class="text-sm flex items-center gap-2 flex-wrap" data-procurement-responsible>Заказ плёнки ведёт
+    <select style="width:auto" onchange="setProcurementResponsible(this.value)"><option value="">— не назначен —</option>${options}</select></label>`;
+}
+/** The first planned, not yet done installation of the project ('' when none is planned). */
+function projectFirstInstallAt(o) {
+  const rows = typeof installWindowRows === 'function' ? installWindowRows(o) : [];
+  const times = rows.filter(row => row.planned && !row.done && row.plan?.installationAt).map(row => row.plan.installationAt)
+    .filter(value => !Number.isNaN(Date.parse(value))).sort((a, b) => Date.parse(a) - Date.parse(b));
+  return times[0] || '';
+}
+/** The film has to be in the shop the day before the installation, to be cut. */
+function filmOrderNeededBy(installAt) {
+  const time = Date.parse(installAt || '');
+  if (Number.isNaN(time)) return '';
+  const day = new Date(time);
+  day.setDate(day.getDate() - 1);
+  return localDateKey(day);
+}
+/** Whole days left until a date key (negative when it has passed). */
+function filmOrderDaysLeft(dateKey) {
+  if (!dateKey) return null;
+  const [y, m, d] = String(dateKey).split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return Math.round((new Date(y, m - 1, d).getTime() - today.getTime()) / 86400000);
+}
+/** A date key as a local day: new Date('2026-12-20') would be the evening before in Los Angeles. */
+function filmOrderDateText(dateKey) {
+  const [y, m, d] = String(dateKey || '').split('-').map(Number);
+  if (!y || !m || !d) return '—';
+  return new Date(y, m - 1, d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+}
+function filmOrderTimerText(dateKey) {
+  const days = filmOrderDaysLeft(dateKey);
+  if (days === null) return '';
+  if (days < 0) return `срок прошёл ${Math.abs(days)} дн. назад`;
+  if (days === 0) return 'нужно сегодня';
+  return `осталось ${days} дн.`;
+}
+/** Film the project lacks on the shelf: catalog ids whose stock does not cover the cut plan. */
+function projectShortFilmCatalogIds(o) {
+  const usage = filmPlanUsageByCatalog(o, calcFilmPlan(o));
+  return Object.entries(usage)
+    .filter(([catalogId, material]) => catalogId !== '__no_catalog' && getCatalogItem(catalogId) && !filmPlanInventoryStatus(catalogId, material).enough)
+    .map(([catalogId]) => catalogId);
+}
+/** A draft request for the film the project is short of (no save, no navigation). */
+function projectShortFilmRequest(o, catalogId) {
+  const catalog = getCatalogItem(catalogId);
+  if (!o || !catalog) return null;
+  const existing = activeProjectFilmPurchaseRequest(o.id, catalogId);
+  if (existing) return existing;
+  const usage = filmPlanUsageByCatalog(o, calcFilmPlan(o))[catalogId];
+  const stock = usage ? filmPlanInventoryStatus(catalogId, usage) : null;
+  const shortages = stock?.shortages || [];
+  const metres = Math.max(0.5, Math.ceil(shortages.reduce((sum, row) => sum + row.shortage, 0) * 1.1 * 2) / 2);
+  const now = new Date().toISOString();
+  const request = {
+    id: 'pr_' + uid(), number: purchaseRequestNumber(), kind: 'film', itemId: catalog.id,
+    itemNameSnapshot: catalogLabel(catalog), qty: metres, unit: 'м', orderId: o.id,
+    vendorId: catalog.vendorId || null, responsibleId: null, neededBy: null,
+    note: `Не хватает на проект ${o.number || ''}: ${usage ? usage.consumedSqft.toFixed(1) : '?'} sq ft по раскрою.`,
+    requirements: shortages.map(row => ({ widthMm: row.width, requiredM: row.need, availableM: row.available, shortageM: row.shortage })),
+    status: 'draft', source: 'project_production_shortage', requestedBy: state.currentUserId || null, createdAt: now, updatedAt: now,
+  };
+  db.purchaseRequests = db.purchaseRequests || [];
+  db.purchaseRequests.push(request);
+  o.purchaseRequestIds = Array.from(new Set([...(o.purchaseRequestIds || []), request.id]));
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: now, key: 'purchase_requested', by: state.currentUserId, note: `Заявка на закупку ${request.number}: ${request.itemNameSnapshot}, ${metres} м` });
+  return request;
+}
+function filmOrderTask(requestId) {
+  return (db.tasks || []).find(t => t && t.purchaseRequestId === requestId) || null;
+}
+function filmOrderInstallText(installAt) {
+  const time = Date.parse(installAt || '');
+  return Number.isNaN(time) ? '' : new Date(time).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+/**
+ * Brings the project's film orders in line with its installation date: missing film gets a request
+ * (createMissing), every open film request gets the procurement person, a «нужно к» date the day before
+ * the installation, and one task with that deadline. Returns true when something changed (the caller saves).
+ */
+function projectFilmOrderSync(o, { createMissing = false } = {}) {
+  if (!o) return false;
+  let changed = false;
+  if (createMissing) {
+    projectShortFilmCatalogIds(o).forEach(catalogId => {
+      if (!activeProjectFilmPurchaseRequest(o.id, catalogId) && projectShortFilmRequest(o, catalogId)) changed = true;
+    });
+  }
+  const installAt = projectFirstInstallAt(o);
+  const neededBy = filmOrderNeededBy(installAt);
+  const responsible = procurementResponsibleId();
+  const now = new Date().toISOString();
+  const open = (db.purchaseRequests || []).filter(p => p && p.kind === 'film' && p.orderId === o.id && !['received', 'cancelled'].includes(p.status));
+  db.tasks = db.tasks || [];
+  open.forEach(p => {
+    if (!p.responsibleId && responsible) { p.responsibleId = responsible; p.updatedAt = now; changed = true; }
+    // A date someone typed by hand stays; the date the CRM set follows the installation.
+    if (neededBy && (!p.neededBy || p.neededByAuto) && p.neededBy !== neededBy) { p.neededBy = neededBy; p.neededByAuto = true; p.updatedAt = now; changed = true; }
+    if (installAt && p.installAt !== installAt) { p.installAt = installAt; changed = true; }
+    if (!p.responsibleId) return;
+    const dueAt = p.neededBy ? `${p.neededBy}T09:00:00` : null;
+    const when = filmOrderInstallText(installAt);
+    const notes = `Заявка ${p.number}: запросите счёт у поставщика и приложите его в заявку — владельцу придёт уведомление оплатить.${when ? ` Монтаж ${when}.` : ''}`;
+    const task = filmOrderTask(p.id);
+    if (!task) {
+      db.tasks.push({
+        id: 't_' + uid(),
+        title: `Заказать плёнку: ${p.itemNameSnapshot || 'плёнка'} · ${p.qty} ${p.unit || 'м'} — ${o.number || 'проект'}`,
+        dueAt, teamIds: [p.responsibleId], responsibleId: p.responsibleId, clientId: o.clientId || null, notes,
+        status: 'open', createdAt: now, createdBy: state.currentUserId || null, doneAt: null,
+        source: 'film_order', purchaseRequestId: p.id, orderId: o.id,
+      });
+      if (p.responsibleId !== state.currentUserId) {
+        db.notifications.push({ id: uid(), userId: p.responsibleId, kind: 'film_order', orderId: o.id,
+          title: `Заказать плёнку для ${o.number || 'проекта'}`,
+          body: `${p.itemNameSnapshot || 'Плёнка'} · ${p.qty} ${p.unit || 'м'}${p.neededBy ? ` · нужно к ${filmOrderDateText(p.neededBy)}` : ''}. Запросите счёт у поставщика и приложите его в заявку ${p.number}.`,
+          link: `#/order/${o.id}`, readAt: null, createdAt: now });
+      }
+      changed = true;
+    } else if (task.status !== 'done' && dueAt && task.dueAt !== dueAt) {
+      task.dueAt = dueAt; task.notes = notes; changed = true;
+    }
+  });
+  return changed;
+}
+/** Statuses where the invoice can still be attached or replaced. */
+function filmOrderCanAttachInvoice(p) {
+  return p && ['draft', 'requested', 'approved', 'invoice_received'].includes(p.status);
+}
+function purchaseUserCanWork(p, user = currentUser()) {
+  return !!(user && p && (['owner', 'manager'].includes(user.role) || p.responsibleId === user.id));
+}
+function openPurchaseInvoiceModal(id) {
+  const p = (db.purchaseRequests || []).find(x => x.id === id);
+  if (!p || !purchaseUserCanWork(p)) return;
+  const o = p.orderId ? getOrder(p.orderId) : null;
+  const inv = p.invoice || {};
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content workspace-modal p-6" style="max-width:34rem">
+    <h3 class="font-semibold text-lg">Счёт поставщика · ${academyEsc(p.number)}</h3>
+    <p class="text-sm text-gray-500 mb-4">${academyEsc(p.itemNameSnapshot || 'Материал')} · ${p.qty} ${academyEsc(p.unit || '')}${o ? ` · ${academyEsc(warehouseOrderLabel(o))}` : ''}${p.neededBy ? ` · нужно к ${filmOrderDateText(p.neededBy)}` : ''}</p>
+    <div class="space-y-3">
+      <div><label>Ссылка на счёт</label><input id="pi-url" type="url" placeholder="https://…" value="${academyEsc(inv.url && !inv.fileKey ? inv.url : '')}"></div>
+      <div><label>Или файл счёта (PDF или фото)</label><input id="pi-file" type="file" accept="application/pdf,image/*"></div>
+      ${inv.fileName ? `<div class="text-xs text-gray-500">Сейчас приложен: ${academyEsc(inv.fileName)}</div>` : ''}
+      <div><label>Сумма счёта, $ (если знаете)</label><input id="pi-amount" type="number" min="0" step="0.01" value="${inv.amount ? Number(inv.amount) : ''}"></div>
+      <div><label>Комментарий</label><input id="pi-note" placeholder="Поставщик, срок отгрузки…" value="${academyEsc(inv.note || '')}"></div>
+    </div>
+    <p class="text-xs text-gray-500 mt-3">После сохранения владельцу придёт уведомление оплатить этот счёт. CRM сама ничего не оплачивает.</p>
+    <div class="flex justify-end gap-2 mt-4"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" id="pi-save" onclick="savePurchaseInvoice('${p.id}')">Приложить счёт</button></div>
+  </div></div>`;
+  render();
+}
+async function savePurchaseInvoice(id) {
+  const p = (db.purchaseRequests || []).find(x => x.id === id);
+  if (!p || !purchaseUserCanWork(p) || !filmOrderCanAttachInvoice(p)) return;
+  const link = String(document.getElementById('pi-url')?.value || '').trim();
+  const file = document.getElementById('pi-file')?.files?.[0] || null;
+  const amount = Number(document.getElementById('pi-amount')?.value) || 0;
+  const note = String(document.getElementById('pi-note')?.value || '').trim();
+  if (link && !/^https?:\/\//i.test(link)) return alert('Ссылка должна начинаться с https://');
+  if (!link && !file && !p.invoice) return alert('Вставьте ссылку на счёт или выберите файл.');
+  const button = document.getElementById('pi-save');
+  if (button) button.disabled = true;
+  let uploaded = null;
+  if (file) {
+    try {
+      crmUploadStatus(`Загружаю ${file.name}…`);
+      uploaded = await crmUploadMedia(file, 'purchase-invoices');
+    } catch (e) {
+      crmUploadStatus(null);
+      if (button) button.disabled = false;
+      return alert('Не удалось загрузить счёт: ' + e.message);
+    }
+    crmUploadStatus(null);
+  }
+  const now = new Date().toISOString();
+  const previous = p.invoice || {};
+  p.invoice = {
+    url: uploaded ? uploaded.url : (link || previous.url || ''),
+    fileKey: uploaded ? uploaded.key : (link ? '' : previous.fileKey || ''),
+    fileName: uploaded ? file.name : (link ? '' : previous.fileName || ''),
+    amount: amount > 0 ? amount : null,
+    note,
+    attachedAt: now,
+    attachedBy: state.currentUserId || null,
+  };
+  const firstTime = p.status !== 'invoice_received';
+  p.status = 'invoice_received';
+  p.updatedAt = now;
+  const o = p.orderId ? getOrder(p.orderId) : null;
+  if (o) {
+    o.timeline = o.timeline || [];
+    o.timeline.push({ at: now, key: 'purchase_invoice', by: state.currentUserId, note: `Счёт по ${p.number} приложен — ждёт оплаты` });
+  }
+  const task = filmOrderTask(p.id);
+  if (task && task.status !== 'done') task.notes = `${task.notes || ''} Счёт приложен ${fmtDate(now)} — ждёт оплаты владельцем.`.trim();
+  const who = getUser(state.currentUserId)?.name || 'Сотрудник';
+  activeUsers(['owner']).forEach(owner => {
+    if (owner.id === state.currentUserId) return;
+    db.notifications.push({ id: uid(), userId: owner.id, kind: 'purchase_invoice', orderId: p.orderId || null, purchaseRequestId: p.id,
+      title: `${firstTime ? 'Оплатить счёт' : 'Счёт обновлён'}: ${p.number}`,
+      body: `Счёт поставщика приложен (${who}): ${p.itemNameSnapshot || 'материал'} · ${p.qty} ${p.unit || ''}${amount > 0 ? ` · ${fmtMoney(amount)}` : ''}${o ? ` · ${warehouseOrderLabel(o)}` : ''}${p.neededBy ? ` · нужно к ${filmOrderDateText(p.neededBy)}` : ''}.`,
+      link: o ? `#/order/${o.id}` : null, readAt: null, createdAt: now });
+  });
+  save();
+  closeModal();
+  render();
+}
+/** The owner marks the invoice paid (the payment itself happens outside the CRM). */
+function markPurchaseInvoicePaid(id) {
+  if (currentUser()?.role !== 'owner') return;
+  const p = (db.purchaseRequests || []).find(x => x.id === id);
+  if (!p || p.status !== 'invoice_received') return;
+  if (!confirm(`Отметить, что счёт ${p.number} оплачен? CRM сама ничего не оплачивает — только записывает отметку.`)) return;
+  const now = new Date().toISOString();
+  p.status = 'paid';
+  p.paidAt = now;
+  p.paidBy = state.currentUserId || null;
+  p.updatedAt = now;
+  const o = p.orderId ? getOrder(p.orderId) : null;
+  if (o) {
+    o.timeline = o.timeline || [];
+    o.timeline.push({ at: now, key: 'purchase_paid', by: state.currentUserId, note: `Счёт по ${p.number} оплачен` });
+  }
+  if (p.responsibleId && p.responsibleId !== state.currentUserId) {
+    db.notifications.push({ id: uid(), userId: p.responsibleId, kind: 'purchase_paid', orderId: p.orderId || null, purchaseRequestId: p.id,
+      title: `Счёт оплачен: ${p.number}`,
+      body: `${p.itemNameSnapshot || 'Материал'} · ${p.qty} ${p.unit || ''}. Подтвердите заказ у поставщика и отметьте «Заказано».`,
+      link: o ? `#/order/${o.id}` : null, readAt: null, createdAt: now });
+  }
+  save();
+  render();
+}
+/** «Заказано» / «Получено» close the responsible person's task. */
+function filmOrderCloseTask(p) {
+  const task = filmOrderTask(p.id);
+  if (task && task.status !== 'done') { task.status = 'done'; task.doneAt = new Date().toISOString(); }
+}
+function filmOrderInvoiceLinkHtml(p) {
+  if (!p?.invoice?.url) return '';
+  const url = String(p.invoice.url);
+  if (!/^(https?:\/\/|\/api\/v1\/files\/view\?)/i.test(url)) return '';
+  return `<a class="link text-xs" href="${academyEsc(url)}" target="_blank" rel="noopener">🧾 Счёт${p.invoice.fileName ? `: ${academyEsc(p.invoice.fileName)}` : ''}</a>`;
+}
+/** Deadline line under a purchase request: «нужно к 11 янв · осталось 5 дн.». */
+function filmOrderDeadlineHtml(p) {
+  if (!p?.neededBy || ['received', 'cancelled'].includes(p.status)) return '';
+  const days = filmOrderDaysLeft(p.neededBy);
+  const tone = days !== null && days < 0 ? 'text-red-600 font-semibold' : days !== null && days <= 3 ? 'text-amber-700 font-semibold' : 'text-gray-500';
+  return `<div class="text-xs ${tone}" data-film-order-deadline>⏱ нужно к ${filmOrderDateText(p.neededBy)} · ${filmOrderTimerText(p.neededBy)}${p.installAt ? ` · монтаж ${filmOrderInstallText(p.installAt)}` : ''}</div>`;
+}
+/** The film order line on the responsible person's task: timer, status, invoice. */
+function filmOrderTaskHtml(t) {
+  const p = (db.purchaseRequests || []).find(x => x.id === t?.purchaseRequestId);
+  if (!p) return '';
+  const st = PURCHASE_STATUS[p.status] || PURCHASE_STATUS.requested;
+  const action = filmOrderCanAttachInvoice(p) && purchaseUserCanWork(p)
+    ? `<button class="btn-primary text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${p.invoice ? 'Заменить счёт' : 'Приложить счёт'}</button>` : '';
+  return `<div class="mt-2 flex flex-wrap items-center gap-2" data-film-order-task><span class="tag ${st[1]}">${st[0]}</span>${filmOrderDeadlineHtml(p)}${filmOrderInvoiceLinkHtml(p)}${action}</div>`;
+}
+/** The procurement person who is a manager sees the requests on him, beside the film in stock. */
+function renderManagerFilmOrders() {
+  const me = currentUser();
+  if (!me) return '';
+  const rows = (db.purchaseRequests || []).filter(p => p && p.responsibleId === me.id && !['received', 'cancelled'].includes(p.status))
+    .sort((a, b) => String(a.neededBy || '9999').localeCompare(String(b.neededBy || '9999')));
+  if (!rows.length && procurementResponsibleId() !== me.id) return '';
+  return `<div class="card mb-4" data-manager-film-orders><h2 class="font-semibold text-lg">🧾 Мои заказы плёнки</h2>
+    <p class="text-sm text-gray-500 mb-3">Запросите счёт у поставщика и приложите его — владельцу придёт уведомление оплатить.</p>
+    ${rows.length ? renderPurchaseTable(rows) : '<div class="text-sm text-gray-500">Сейчас заказывать нечего.</div>'}</div>`;
 }

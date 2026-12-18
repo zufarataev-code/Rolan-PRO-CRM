@@ -38,7 +38,7 @@ test('adding a service or measuring from the window comes back to it', () => {
 });
 
 test('the KP is one window: Состав → Как увидит → Отправить; the studio stays one tap away', () => {
-  assert.match(stages, /\{ id: 'compose', label: 'Состав' \}, \{ id: 'preview', label: 'Как увидит' \}, \{ id: 'send', label: 'Отправить' \}/);
+  assert.match(stages, /\{ id: 'compose', label: 'Состав' \}, \{ id: 'preview', label: 'Как увидит' \}, \{ id: 'send', label: 'Отправка' \}/);
   const wiz = slice(stages, 'function proposalWizardHtml(o, step)', '\n}\n');
   assert.match(wiz, /const tone = rpDir\(direction\.key\);/, 'directions keep their colours in the KP');
   // Owner, 2026-12-13: the preview is the full-size client page (kp-preview-full.test.ts).

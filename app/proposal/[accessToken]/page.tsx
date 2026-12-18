@@ -34,7 +34,11 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
         proposal={{ ...proposal, access_token: accessToken }}
         paymentOptions={paymentOptions}
         accessToken={accessToken}
-        initialLanguage={lang === "ru" ? "ru" : "en"}
+        // Owner, 2026-12-17: «все коммерческие предложения только на английском
+        // языке… проверка КП на русском может быть». The client always gets
+        // English; Russian is only for a signed-in manager checking the KP.
+        initialLanguage={employee && lang === "ru" ? "ru" : "en"}
+        allowRussian={employee}
         holiday={holiday}
       />
     </main>
