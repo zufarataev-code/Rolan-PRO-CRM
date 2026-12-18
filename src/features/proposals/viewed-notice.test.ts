@@ -6,7 +6,7 @@ import { pgNotificationEvents, PG_PUSH_TYPES } from "@/features/push/events";
 import { proposalListWhere } from "@/lib/operations-agent/proposals-read";
 import { MCP_TOOLS } from "@/lib/mcp/tools";
 
-import { addProposalViewedToWorkspace, PROPOSAL_VIEWED_TYPE, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "./viewed-notice";
+import { addProposalViewedToWorkspace, isLinkPreviewAgent, PROPOSAL_VIEWED_TYPE, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "./viewed-notice";
 
 const proposal: ViewedProposal = {
   proposal_id: "p1",
@@ -59,19 +59,38 @@ test("each viewed row becomes one push to its own person", () => {
 
 test("the public page marks a view only once, only for a client, and never fails on the notice", () => {
   const service = readFileSync("src/features/proposals/service.ts", "utf8");
-  const fn = service.match(/export async function getPublicProposal[\s\S]*?\n}\n/)?.[0] ?? "";
-  assert.match(fn, /countAsClientView !== false/);
+  // Owner's full test run, 2026-12-18: «Клиент открыл КП» came ~7 s after every send, from link
+  // previews. Loading the page or its API no longer counts; only the page's own report does.
+  const get = service.match(/export async function getPublicProposal[\s\S]*?\n}\n/)?.[0] ?? "";
+  assert.match(get, /countAsClientView === true/);
+  const fn = service.match(/export async function recordPublicProposalView[\s\S]*?\n}\n/)?.[0] ?? "";
   assert.match(fn, /updateMany\([\s\S]*client_viewed_at: null/);
   assert.match(fn, /marked\.count !== 1/);
-  assert.match(fn, /if \(firstView\)[\s\S]*notifyProposalViewed\(proposal\)\.catch/);
+  assert.match(fn, /if \(firstView\)[\s\S]*notifyProposalViewed\([\s\S]*\)\.catch/);
   // The notice is sent after the transaction, not inside it.
   assert.ok(fn.indexOf("notifyProposalViewed") > fn.lastIndexOf("return true;"));
 
   for (const file of ["app/proposal/[accessToken]/page.tsx", "app/api/public/proposals/[accessToken]/route.ts"]) {
     const source = readFileSync(file, "utf8");
-    assert.match(source, /isCrmEmployeeViewing\(\)/, file);
-    assert.match(source, /countAsClientView: !/, file);
+    assert.doesNotMatch(source, /countAsClientView: true/, `${file} never counts a plain load`);
   }
+  assert.match(readFileSync("app/proposal/[accessToken]/page.tsx", "utf8"), /reportView=\{!employee\}/);
+  const report = readFileSync("app/api/public/proposals/[accessToken]/viewed/route.ts", "utf8");
+  assert.match(report, /isLinkPreviewAgent\(request\.headers\.get\("user-agent"\)\)/);
+  assert.match(report, /isCrmEmployeeViewing\(\)/);
+  const page = readFileSync("src/components/public-proposal-package.tsx", "utf8");
+  assert.match(page, /document\.visibilityState !== "visible"/, "a hidden tab does not count");
+});
+
+test("link previews and empty agents never count as the client opening the КП", () => {
+  for (const agent of [
+    "facebookexternalhit/1.1", "WhatsApp/2.23.20", "TelegramBot (like TwitterBot)", "Slackbot-LinkExpanding 1.0",
+    "Mozilla/5.0 (compatible; Googlebot/2.1)", "curl/8.4.0", "python-requests/2.31", "", null,
+  ]) {
+    assert.equal(isLinkPreviewAgent(agent), true, String(agent));
+  }
+  assert.equal(isLinkPreviewAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1"), false);
+  assert.equal(isLinkPreviewAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"), false);
 });
 
 test("the AI gateway can read which КП the client opened, read-only", () => {

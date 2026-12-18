@@ -12138,6 +12138,10 @@ function confirmProjectMaterialIssue(orderId) {
   openProjectEstimateWorkspace(orderId);
 }
 
+// Owner's full test run, 2026-12-18: SP 70 was in stock with a priced roll, yet the project's film
+// cost was $0 and the margin read 70%. A film model made in the CRM starts with no catalog cost
+// (costPerSqft: null); its price lives on the received rolls. The cost per sq ft is the catalog's
+// when it is set, otherwise the priced stock of that model.
 function orderFilmCutMaterialCost(o) {
   const usage = filmPlanUsageByCatalog(o);
   const ids = Object.keys(usage).filter(id => id !== '__no_catalog');
@@ -12145,7 +12149,7 @@ function orderFilmCutMaterialCost(o) {
   return ids.reduce((sum, id) => {
     const cat = getCatalogItem(id);
     if (!cat) return sum;
-    return sum + filmInventoryMaterialCost(id, usage[id], Number(cat.costPerSqft) || 0);
+    return sum + filmInventoryMaterialCost(id, usage[id], Number(cat.costPerSqft) || Number(warehouseCatalogCostPerSqft(id)) || 0);
   }, 0);
 }
 
@@ -18967,7 +18971,7 @@ function windowFilmCost(w) {
   // include waste %
   const sqft = windowActualAreaSqft(w);
   const withWaste = sqft * (1 + (c.wastePct || 0) / 100);
-  return withWaste * c.costPerSqft;
+  return withWaste * (Number(c.costPerSqft) || Number(warehouseCatalogCostPerSqft(c.id)) || 0);
 }
 // ONE SOURCE OF INSTALLER RATES (Owner, 2026-10-24: «единый справочник… единый
 // источник правды»). A window or line of a directory service pays that service's
@@ -32955,7 +32959,10 @@ function orderQuickLineMaterialCost(o) {
   return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
     const sqftWithWaste = (Number(line.qty) || 0) * quickLineFilmFactor(line);
-    return sum + sqftWithWaste * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
+    // Owner's full test run, 2026-12-18: an unpriced roll in stock made the film $0 and the margin
+    // fake; the model's own purchase cost is the fallback, as for a measured window.
+    const stockCost = Number(warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true)) || 0;
+    return sum + sqftWithWaste * (stockCost > 0 ? stockCost : Math.max(0, Number(catalog?.costPerSqft) || 0));
   }, 0);
 }
 
@@ -41779,7 +41786,9 @@ function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
   if (mode === 'full') return calc.balanceDue;
   const pickedPct = premiumPickedDepositPercent(mode);
-  if (pickedPct !== null) return Math.min(premiumPercentDepositFor(calc.order, calc.total, pickedPct), calc.balanceDue);
+  // Owner's full test run, 2026-12-18: the КП said $29,99 and the client page $30.00 for a $300 job.
+  // A float total like 299.9999998 floored to 29.99, so the deposit is counted from whole cents.
+  if (pickedPct !== null) return Math.min(premiumPercentDepositFor(calc.order, Math.round(calc.total * 100) / 100, pickedPct), calc.balanceDue);
   if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, premiumCustomDepositLimit(calc.order, calc));
   if (mode === 'financing' || mode === 'after_completion') return 0;
   return Math.min(calc.deposit50, calc.balanceDue);
