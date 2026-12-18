@@ -26,7 +26,7 @@ function calcWorld() {
     orderSiteType: () => "COMMERCIAL", companyDepositFor: (total: number) => Math.min(total * 0.1, 1000),
   };
   vm.createContext(ctx);
-  vm.runInContext(["windowRetailPrice", "premiumNum", "premiumClamp", "premiumRoomIncluded", "premiumWindowIncluded", "premiumSelectedProductId", "premiumWindowPrice", "premiumServiceAmount", "premiumProposalCalc", "premiumDepositFor", "proposalDepositPercents", "premiumPickedDepositPercent", "premiumPercentDepositFor", "premiumPaymentDue", "premiumIsVariant", "premiumVariantCoef", "premiumProposalsForOrder"].map((name) => fnOf(html, name)).join(""), ctx);
+  vm.runInContext(["windowRetailPrice", "premiumNum", "premiumClamp", "premiumRoomIncluded", "premiumWindowIncluded", "premiumSelectedProductId", "premiumWindowPrice", "premiumServiceAmount", "premiumProposalCalc", "premiumDepositFor", "proposalDepositPercents", "premiumPickedDepositPercent", "premiumPercentDepositFor", "premiumPaymentDue", "premiumIsVariant", "premiumVariantCoef", "premiumProposalsForOrder", "premiumProposalLocked", "premiumProposalVariants", "premiumVariantLabel", "premiumApplyChosenVariant"].map((name) => fnOf(html, name)).join(""), ctx);
   return { ctx, order };
 }
 
@@ -59,8 +59,31 @@ test("the project's КП stays the main one until the client picks an option; th
   ctx.db.proposals.push(main, option);
   assert.deepEqual(ctx.premiumProposalsForOrder("o").map((p: any) => p.id), ["m"]);
   option.variantChosen = true;
+  assert.deepEqual(ctx.premiumProposalsForOrder("o").map((p: any) => p.id), ["v", "m"], "the chosen КП comes first; the other stays open");
   main.status = "Superseded";
   assert.deepEqual(ctx.premiumProposalsForOrder("o").map((p: any) => p.id), ["v"]);
+});
+
+test("the client approving one КП leaves the other КП open until the manager closes it (owner, 2026-12-18)", () => {
+  const { ctx, order } = calcWorld();
+  const main = { id: "m", orderId: "o", status: "Sent", version: 1, selections: { rooms: {}, windows: {}, products: {}, services: {} } };
+  const option: any = { id: "v", orderId: "o", status: "Sent", version: 1, variantOf: "m", variantLabel: "Without the facade", selections: { rooms: { facade: false }, windows: {}, products: {}, services: {} } };
+  ctx.db.proposals.push(main, option);
+  assert.equal(ctx.premiumApplyChosenVariant("o", option), true);
+  assert.equal(option.variantChosen, true);
+  assert.equal(main.status, "Sent", "the main КП is not closed by the client's pick");
+  assert.match((order as any).timeline.at(-1).note, /Without the facade/);
+});
+
+test("the КП window has «Закрыть КП»; the main КП closes only once another КП is chosen", () => {
+  const wizard = fnOf(stages, "proposalWizardVariantsHtml");
+  assert.match(wizard, /Закрыть КП/);
+  assert.match(wizard, /premiumIsVariant\(p\) \|\| closed/);
+  const close = stages.slice(stages.indexOf("\nasync function proposalVariantClose("), stages.indexOf("\nfunction closeProposalWizard("));
+  assert.ok(close.length > 100);
+  assert.match(close, /\/close`, \{ method: 'POST'/);
+  assert.match(close, /prop\.status = 'Superseded'/);
+  assert.ok(close.indexOf("response.ok") < close.indexOf("prop.status = 'Superseded'"), "closed locally only after the server closed it");
 });
 
 test("the КП window has «+ Ещё КП по проекту»: rooms to keep, a coefficient, the live footage and price", () => {
@@ -78,9 +101,10 @@ test("the КП window has «+ Ещё КП по проекту»: rooms to keep, 
   assert.match(snapshot, /variant_label/);
 });
 
-test("the CRM follows the client's pick: the chosen option becomes the project's КП, the others close", () => {
+test("the CRM follows the client's pick and keeps syncing the other open КП", () => {
   const sync = fnOf(stages, "premiumSyncClientVariants");
   assert.match(sync, /premiumApplyChosenVariant/);
   assert.match(sync, /premiumApplyServerProposalState/);
   assert.match(sync, /'Superseded'/);
+  assert.doesNotMatch(sync, /group\.some\(p => p\.variantChosen\)\) return/, "the other КП keep syncing after a pick");
 });

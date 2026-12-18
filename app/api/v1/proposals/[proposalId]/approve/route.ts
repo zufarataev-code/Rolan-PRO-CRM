@@ -30,7 +30,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   if (proposal === "variant_superseded") {
-    return apiError(409, "variant_superseded", "Клиент уже выбрал другой вариант КП по этому проекту.");
+    return apiError(409, "variant_superseded", "По проекту уже одобрено другое КП, или это КП закрыто.");
   }
 
   return apiSuccess({

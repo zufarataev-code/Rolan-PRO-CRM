@@ -1065,6 +1065,7 @@ phone import, and the CRM keeps its existing verified Google milestones.
 
 - Owner, 2026-12-18 (voice): one project can have several commercial proposals, e.g. the whole house with a good discount and the house without the facade (less footage, higher rate). The manager makes an option from the КП by removing rooms; footage and price recalculate.
 - An option is its own proposal row with its own link, grouped by `variant_group` (the main КП's id). Its deal is the main КП's deal; the deal value follows the main КП until the client chooses.
-- The client approves one option. Approval or signature locks the group and marks the others `superseded`; a superseded option cannot be sent, approved or signed again.
+- The client approves one option. Approval or signature locks the group (`FOR UPDATE`), so a second КП of the project cannot be approved too: one contract per project.
+- Owner, 2026-12-18 (via coordinator): approving one КП does not close the others. They stay open until the manager closes them with «Закрыть КП» (`POST /api/v1/proposals/:id/close`, status `superseded`). A КП the client approved is never closed this way; the main КП can be closed only once another КП was chosen. A closed КП cannot be sent, approved or signed again; the client page says it is closed.
 - In the legacy CRM an option is a proposal with `variantOf`, `variantLabel` and `priceCoef` (0.5–2, film price only). It becomes the project's КП only once the client picks it.
 

@@ -2725,7 +2725,7 @@ function proposalVariantDraftCalc(o, draft) {
 }
 function proposalVariantStatusRu(prop, group) {
   if (prop.variantChosen || (premiumProposalLocked(prop) && prop.status !== 'Superseded')) return '✓ клиент выбрал';
-  if (prop.status === 'Superseded' || group.some(other => other !== prop && (other.variantChosen || premiumProposalLocked(other)))) return 'закрыт — выбран другой';
+  if (prop.status === 'Superseded') return 'закрыт';
   if (prop.status === 'Viewed') return 'клиент открыл';
   if (prop.status && prop.status !== 'Draft') return 'отправлен';
   return prop.canonicalProposalId ? 'ссылка готова' : 'черновик';
@@ -2733,16 +2733,25 @@ function proposalVariantStatusRu(prop, group) {
 function proposalWizardVariantsHtml(o, prop) {
   if (!prop?.canonicalProposalId || typeof premiumProposalVariants !== 'function') return '';
   const group = premiumProposalVariants(o.id);
-  const closed = group.some(p => p.variantChosen || premiumProposalLocked(p));
+  // Owner, 2026-12-18: when the client approves one КП, the others stay open until the manager closes them.
+  const closed = group.some(p => p.variantChosen || (premiumProposalLocked(p) && p.status !== 'Superseded'));
   const draft = state._proposalVariantDraft && state._proposalVariantDraft.oid === o.id ? state._proposalVariantDraft : null;
   const rows = group.map((p, index) => {
     const calc = premiumProposalCalc(p);
     const coef = premiumIsVariant(p) ? ` · ×${premiumVariantCoef(p)}` : '';
-    const live = !closed && p.canonicalProposalId && p.status !== 'Superseded';
+    const chosen = p.variantChosen || (premiumProposalLocked(p) && p.status !== 'Superseded');
+    const open = !chosen && !!p.canonicalProposalId && p.status !== 'Superseded';
+    const live = !closed && open;
+    // The main КП closes only once another КП is chosen: until then it is the project's КП.
+    const canClose = open && group.length > 1 && (premiumIsVariant(p) || closed);
+    const actions = [
+      premiumIsVariant(p) && live ? `<button type="button" onclick="proposalVariantCopyLink('${o.id}','${jsQuote(p.token)}')">Ссылка</button><button type="button" onclick="proposalVariantSend('${o.id}','${jsQuote(p.token)}')">Отправить</button>` : '',
+      canClose ? `<button type="button" data-kp-variant-close onclick="proposalVariantClose('${o.id}','${jsQuote(p.token)}')">Закрыть КП</button>` : '',
+    ].join('');
     return `<div class="rp-kpwin-variant" data-kp-variant="${academyEsc(p.token)}">
       <div><b>${academyEsc(premiumVariantLabel(p, index))}</b><small>${Math.round(calc.area)} sq ft${coef} · ${academyEsc(proposalVariantStatusRu(p, group))}</small></div>
       <strong>${fmtMoney(calc.total)}</strong>
-      ${premiumIsVariant(p) && live ? `<span class="rp-kpwin-variant-actions"><button type="button" onclick="proposalVariantCopyLink('${o.id}','${jsQuote(p.token)}')">Ссылка</button><button type="button" onclick="proposalVariantSend('${o.id}','${jsQuote(p.token)}')">Отправить</button></span>` : ''}
+      ${actions ? `<span class="rp-kpwin-variant-actions">${actions}</span>` : ''}
     </div>`;
   }).join('');
   let editor = '';
@@ -2763,7 +2772,7 @@ function proposalWizardVariantsHtml(o, prop) {
   }
   const add = !closed && !draft ? `<button type="button" class="rp-kpwin-variant-add" onclick="proposalVariantDraftStart('${o.id}')">+ Ещё КП по проекту</button>` : '';
   const hint = group.length > 1
-    ? (closed ? 'Клиент одобрил одно КП — остальные закрыты.' : 'Каждое КП — полноценное, со своей ссылкой и отправкой; клиент видит только то, что ему отправили. Когда клиент одобрит одно, остальные КП проекта закроются: по проекту один договор.')
+    ? (closed ? 'Клиент одобрил одно КП. Остальные остаются открытыми, пока вы их не закроете кнопкой «Закрыть КП»; одобрить второе клиент не сможет — по проекту один договор.' : 'Каждое КП — полноценное, со своей ссылкой и отправкой; клиент видит только то, что ему отправили. Когда клиент одобрит одно, второе останется открытым, пока вы его не закроете кнопкой «Закрыть КП».')
     : 'Нужно второе полноценное КП по этому проекту (например, без фасада)? Уберите комнаты и задайте коэффициент — получите отдельное КП со своей ссылкой.';
   return `<section class="rp-kpwin-variants" data-kp-variants>
       <div class="rp-kpwin-variants-head"><b>КП по проекту</b><small>${academyEsc(hint)}</small></div>
@@ -2821,6 +2830,37 @@ async function proposalVariantSend(oid, token) {
   const result = await premiumSendCanonicalProposal(token, { quiet: true, anyContact: true });
   state._proposalSend = { oid, sending: false, result: result ? { ...result, text: `Вариант «${premiumVariantLabel(variant)}»: ${result.text || ''}`, at: new Date().toISOString() } : null };
   if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
+}
+/** Owner, 2026-12-18: the manager closes one КП of the project himself («Закрыть КП»). */
+async function proposalVariantClose(oid, token) {
+  const prop = getPremiumProposalByToken(token);
+  if (!prop || prop.orderId !== oid || !prop.canonicalProposalId || prop.status === 'Superseded') return;
+  const label = premiumVariantLabel(prop);
+  if (typeof confirm === 'function' && !confirm(`Закрыть КП «${label}»? Клиент больше не сможет его одобрить.`)) return;
+  let payload = null;
+  try {
+    const response = await fetch(`/api/v1/proposals/${encodeURIComponent(prop.canonicalProposalId)}/close`, { method: 'POST', credentials: 'same-origin' });
+    payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const text = payload?.error?.message || payload?.message || 'КП не закрылось — попробуйте ещё раз.';
+      if (typeof cloudStatus === 'function') cloudStatus(text, 'red'); else alert(text);
+      return;
+    }
+  } catch (error) {
+    if (typeof cloudStatus === 'function') cloudStatus('Нет связи с сервером — КП не закрылось.', 'red');
+    return;
+  }
+  const at = new Date().toISOString();
+  prop.status = 'Superseded';
+  prop.supersededAt = at;
+  const o = getOrder(oid);
+  if (o) {
+    o.timeline = o.timeline || [];
+    o.timeline.push({ at, key: 'premium_proposal_closed', by: state.currentUserId || null, note: `Менеджер закрыл КП «${label}»` });
+  }
+  save();
+  if (typeof cloudStatus === 'function') cloudStatus(`КП «${label}» закрыто`, 'green');
+  if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send'); else render();
 }
 function closeProposalWizard() {
   state._proposalVariantDraft = null;
@@ -3405,8 +3445,9 @@ function premiumSyncClientProposal(oid) {
 function premiumSyncClientVariants(oid) {
   if (typeof premiumProposalVariants !== 'function') return;
   const group = premiumProposalVariants(oid);
-  if (group.length < 2 || group.some(p => p.variantChosen)) return;
-  group.filter(p => premiumIsVariant(p) && p.canonicalProposalId && p.status !== 'Superseded').forEach(variant => {
+  if (group.length < 2) return;
+  // Owner, 2026-12-18: after the client approves one КП the others stay open, so their state keeps syncing.
+  group.filter(p => p.canonicalProposalId && p.status !== 'Superseded' && !p.variantChosen && !(premiumProposalLocked(p) && !premiumIsVariant(p))).forEach(variant => {
     const requestedId = variant.canonicalProposalId;
     fetch(`/api/v1/proposals/${encodeURIComponent(requestedId)}`, { credentials: 'include' })
       .then(response => (response.ok ? response.json() : null))
@@ -3420,7 +3461,7 @@ function premiumSyncClientVariants(oid) {
         }
         if (server.client_viewed_at && ['Draft', 'Sent'].includes(variant.status)) { variant.status = 'Viewed'; variant.viewedAt = variant.viewedAt || server.client_viewed_at; save(); }
         if (!['agreement_signed', 'approved'].includes(status)) return;
-        if (!premiumApplyChosenVariant(oid, variant)) return;
+        if (!premiumIsVariant(variant) || !premiumApplyChosenVariant(oid, variant)) return;
         save();
         premiumApplyServerProposalState(oid, server, requestedId);
         render();

@@ -6,7 +6,9 @@ import { PROPOSAL_STATUSES } from "@/features/proposals/api";
  * Owner, 2026-12-18: «по одному проекту несколько коммерческих предложений» — e.g. the whole house with a
  * good discount, and the house without the facade at a higher rate. The options of one project share
  * `variant_group` (the main КП's proposal_id). Each option is a full КП with its own link and its own send; the client sees only
- * the one he was sent. A project runs one contract, so when the client approves one КП the others close.
+ * the one he was sent. When the client approves one КП, the
+ * others stay open until the manager closes them («Закрыть КП»); while one КП is approved, another cannot
+ * be approved too, so a project still runs one contract.
  */
 
 /** Statuses that mean the client (or the manager for him) already chose this option. */
@@ -36,18 +38,4 @@ export async function lockVariantGroup(tx: Prisma.TransactionClient, proposalId:
   `;
   const otherChosen = members.some((row) => row.proposal_id !== proposalId && VARIANT_CHOSEN_STATUSES.includes(row.status));
   return { group, otherChosen };
-}
-
-/** After one option is approved, closes the other options of the project that are still open. */
-export async function supersedeOtherVariants(tx: Prisma.TransactionClient, group: string | null, chosenProposalId: string) {
-  if (!group) return 0;
-  const closed = await tx.proposal.updateMany({
-    where: {
-      ...variantGroupWhere(group),
-      proposal_id: { not: chosenProposalId },
-      status: { notIn: [...VARIANT_CHOSEN_STATUSES, PROPOSAL_STATUSES.SUPERSEDED] },
-    },
-    data: { status: PROPOSAL_STATUSES.SUPERSEDED },
-  });
-  return closed.count;
 }
