@@ -17,6 +17,7 @@ const iso = (h: number, m = 0) => new Date(at(h, m)).toISOString();
 function context(user: any, orders: any[], users: any[] = []) {
   const saves: number[] = [];
   const opened: string[] = [];
+  const redraws: number[] = [];
   const ctx: any = vm.createContext({
     state: { currentUserId: user.id },
     db: { orders, users, notifications: [] },
@@ -26,11 +27,13 @@ function context(user: any, orders: any[], users: any[] = []) {
     orderAddress: (o: any, c: any) => o.address || c?.address || "",
     save: () => saves.push(1),
     render: () => {},
+    renderBackground: () => redraws.push(1),
     academyEsc: (value: string) => String(value),
     pushInAppNotification: () => {},
     window: { open: (url: string) => opened.push(url) },
     saves,
     opened,
+    redraws,
   });
   vm.runInContext(stages.slice(stages.indexOf("function measureVisit(o)")), ctx);
   return ctx;
@@ -124,6 +127,34 @@ test("the sweep adds each entry to the bell once and saves only when something i
   assert.equal(ctx.db.notifications.length, 1);
   assert.equal(ctx.saves.length, 1);
   assert.equal(ctx.db.notifications[0].createdAt, new Date(at(9)).toISOString(), "dated when the window ended");
+});
+
+test("the badge turns yellow and red on screen with the clock alone, through the background redraw", () => {
+  const orders = [windowOrder()];
+  // The measurer gets no bell entry when the window opens or closes, yet the badge must move.
+  const ctx = context({ id: "m1", role: "measurer" }, orders, [{ id: "m1", role: "measurer" }]);
+  ctx.measureArrivalSweep(at(6, 0));
+  const first = ctx.redraws.length;
+  ctx.measureArrivalSweep(at(6, 30));
+  assert.equal(ctx.redraws.length, first, "nothing moved, no redraw");
+  ctx.measureArrivalSweep(at(8, 10));
+  assert.equal(ctx.redraws.length, first + 1, "window opened: yellow «Ждём» drawn");
+  ctx.measureArrivalSweep(at(9, 5));
+  assert.equal(ctx.redraws.length, first + 2, "window closed: red flag drawn");
+  assert.equal(ctx.saves.length, 0, "no bell entry for the measurer, nothing saved");
+  assert.match(stages, /function measureArrivalRedraw\(\) \{\n  if \(typeof renderBackground === 'function'\) renderBackground\(\);/, "waits while a form is being filled");
+});
+
+test("a client's accepted reschedule keeps the window length; a cancel drops the window", () => {
+  const ctx = context({ id: "mg1", role: "manager" }, []);
+  const o: any = windowOrder();
+  ctx.measureWindowMove(o, iso(10));
+  assert.equal(o.measurementWindowEndAt, iso(11), "8–9 moved to 10 becomes 10–11");
+  const exact: any = windowOrder({ measurementWindowEndAt: undefined });
+  ctx.measureWindowMove(exact, iso(10));
+  assert.equal("measurementWindowEndAt" in exact, false, "an exact time stays exact");
+  assert.match(legacy, /if \(req\.eventType === 'measure' && typeof measureWindowMove === 'function'\) measureWindowMove\(o, req\.requestedAt\);\n      o\[info\.field\] = req\.requestedAt;/);
+  assert.match(legacy, /o\[info\.field\] = null;\n      if \(req\.eventType === 'measure'\) delete o\.measurementWindowEndAt;/);
 });
 
 test("«Выехал» opens the route for the measurer, not on the office computer", () => {

@@ -9022,11 +9022,29 @@ function measureArrivalSweep(now = Date.now()) {
   db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
   const have = new Set(db.notifications.map(n => n && n.id));
   const fresh = measureArrivalAlertsFor(state.currentUserId, db.orders, db.users, now).filter(n => !have.has(n.id));
-  if (!fresh.length) return 0;
-  for (const n of fresh) db.notifications.push({ id: n.id, userId: n.userId, title: n.title, body: n.body, link: n.link, readAt: null, createdAt: new Date(n.at).toISOString() });
-  save();
-  if (typeof render === 'function') render();
+  if (fresh.length) {
+    for (const n of fresh) db.notifications.push({ id: n.id, userId: n.userId, title: n.title, body: n.body, link: n.link, readAt: null, createdAt: new Date(n.at).toISOString() });
+    save();
+  }
+  // Badges turn yellow or red with the clock alone, so redraw whenever a state moves,
+  // not only when the bell gets an entry.
+  const signature = measureArrivalSignature(db.orders, now);
+  const moved = signature !== state._measureArrivalSignature;
+  state._measureArrivalSignature = signature;
+  if (fresh.length || moved) measureArrivalRedraw();
   return fresh.length;
+}
+/** One line per booked measurement and its arrival state; changes only when a badge would. */
+function measureArrivalSignature(orders, now = Date.now()) {
+  return (orders || [])
+    .filter(o => o && o.status === 'measurement_scheduled')
+    .map(o => `${o.id}:${measureArrivalState(o, now)?.key || '-'}`)
+    .join('|');
+}
+/** Background redraw: waits while someone is typing in a form, so a modal keeps its edits. */
+function measureArrivalRedraw() {
+  if (typeof renderBackground === 'function') renderBackground();
+  else if (typeof render === 'function') render();
 }
 function measureArrivalStartSweep() {
   if (typeof setInterval !== 'function' || state._measureArrivalSweep) return;
@@ -9076,6 +9094,13 @@ function measureWindowClearError(id) {
  * The end of the window as ISO on the start's day: '' for an exact time,
  * null (with the error shown) when the end is not after the start.
  */
+/** A moved measurement keeps the length of its arrival window (8–9 moved to 10 becomes 10–11). */
+function measureWindowMove(o, nextStartIso) {
+  const w = measureWindow(o);
+  const next = Date.parse(nextStartIso || '');
+  if (!w || w.exact || !Number.isFinite(next)) { delete o.measurementWindowEndAt; return; }
+  o.measurementWindowEndAt = new Date(next + (w.end - w.start)).toISOString();
+}
 function measureReadWindowEnd(id, startIso) {
   const until = document.getElementById(id + '-until')?.value || '';
   if (!until) return '';

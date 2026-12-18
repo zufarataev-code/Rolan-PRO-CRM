@@ -21332,10 +21332,12 @@ function resolveClientScheduleRequest(orderId, requestId, accepted) {
   o.timeline = o.timeline || [];
   if (accepted) {
     if (req.type === 'reschedule' && info.field && req.requestedAt) {
+      if (req.eventType === 'measure' && typeof measureWindowMove === 'function') measureWindowMove(o, req.requestedAt);
       o[info.field] = req.requestedAt;
     }
     if (req.type === 'cancel' && info.field) {
       o[info.field] = null;
+      if (req.eventType === 'measure') delete o.measurementWindowEndAt;
       if (req.eventType === 'consultation' && o.status === 'consultation_scheduled') o.status = 'new';
       if (req.eventType === 'measure' && ['measurement_scheduled','measurement_done'].includes(o.status)) o.status = o.consultationAt ? 'consultation_scheduled' : 'new';
       if (req.eventType === 'install' && ['installation_scheduled','installation_accepted','installation_en_route','installation_in_progress'].includes(o.status)) o.status = 'proposal_accepted';
