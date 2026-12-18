@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { monthRange, runningBalances } from "./chronology";
+import { dayRange, monthRange, runningBalances } from "./chronology";
 
 // Owner, 2026-12-04: «интегрированы карты бизнес-счет. Это Бима и Chase Bank… сделать хронологию
 // платежей по этим двум счетам, и сделать приход в CRM».
@@ -67,4 +67,13 @@ test("money in that may be a client's payment leaves out Stripe payouts, transfe
   assert.doesNotMatch(body, /STRIPE_PAYOUT|TRANSFER/);
   const route = readFileSync(join(process.cwd(), "app/api/v1/finance/bank/income/route.ts"), "utf8");
   assert.match(route, /requireBankOwner/);
+});
+
+test("the period filter's days become a UTC date range; a wrong pair gives none", () => {
+  const range = dayRange("2026-12-14", "2026-12-21");
+  assert.equal(range?.gte.toISOString(), "2026-12-14T00:00:00.000Z");
+  assert.equal(range?.lt.toISOString(), "2026-12-21T00:00:00.000Z");
+  assert.equal(dayRange("2026-12-21", "2026-12-14"), null);
+  assert.equal(dayRange("2026-12", "2026-12-14"), null);
+  assert.equal(dayRange(null, null), null);
 });

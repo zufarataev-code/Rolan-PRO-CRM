@@ -75,6 +75,7 @@ test('the client KP draws the windows and counts openings, not square feet', asy
   assert.match(markup, /<b>Window 1<\/b>/, 'window names in the client language');
   assert.match(markup, /Living room/);
   assert.doesNotMatch(markup, /Гостиная/);
+  assert.doesNotMatch(markup, /Окно/, 'not even in the drawing label a screen reader reads');
 });
 
 test('saved Russian line text does not leak into the English customer proposal or print view', async () => {

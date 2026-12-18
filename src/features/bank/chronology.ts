@@ -17,6 +17,24 @@ export function monthRange(month: string | null | undefined): { gte: Date; lt: D
 }
 
 /**
+ * `YYYY-MM-DD` from (included) and to (not included) → the same days as UTC dates, as Plaid stores them.
+ * The CRM's period filter (Owner, 2026-12-17: «день, неделя, месяц… будь это проекты, будь это счета») sends
+ * the days of «Сегодня», «Эта неделя»… worked out in the owner's own time.
+ */
+export function dayRange(from: string | null | undefined, to: string | null | undefined): { gte: Date; lt: Date } | null {
+  const day = (value: string | null | undefined) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? ""));
+    if (!match) return null;
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    return Number.isNaN(date.getTime()) ? null : date;
+  };
+  const gte = day(from);
+  const lt = day(to);
+  if (!gte || !lt || lt.getTime() <= gte.getTime()) return null;
+  return { gte, lt };
+}
+
+/**
  * What the account held right after each posted operation, worked back from the
  * bank's current balance. `rows` are every operation of the account, newest
  * first. A checking account loses an outgoing amount; a card's debt grows by it.

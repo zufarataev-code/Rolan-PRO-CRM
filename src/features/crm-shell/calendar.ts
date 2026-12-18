@@ -67,10 +67,29 @@ export function dayParts(key: string) {
   };
 }
 
+/**
+ * One colour per kind of calendar event (Owner, 2026-12-17: «у каждого своё — консультации, замеры,
+ * монтажи, рекламации»). The working CRM's calendarEventPalette uses the same colours, so a measure is
+ * the same amber on the map, in the old calendar and here; монтаж and рекламация match the funnel.
+ */
+export const CALENDAR_KIND_COLORS = {
+  consultation: "#3b82f6",
+  measure: "#f5b82e",
+  install: "#22c55e",
+  complaint: "#ef4444",
+} as const;
+
+export type CalendarKind = keyof typeof CALENDAR_KIND_COLORS;
+
 export const CALENDAR_KINDS = [
-  { id: "all", title: "Все" },
-  { id: "consultation", title: "Консультации" },
-  { id: "measure", title: "Замеры" },
-  { id: "install", title: "Монтажи" },
-  { id: "complaint", title: "Рекламации" },
+  { id: "all", title: "Все", color: "#8FD0B4" },
+  { id: "consultation", title: "Консультации", color: CALENDAR_KIND_COLORS.consultation },
+  { id: "measure", title: "Замеры", color: CALENDAR_KIND_COLORS.measure },
+  { id: "install", title: "Монтажи", color: CALENDAR_KIND_COLORS.install },
+  { id: "complaint", title: "Рекламации", color: CALENDAR_KIND_COLORS.complaint },
 ] as const;
+
+/** The colour of an event: its kind's colour, whatever an older record carried. */
+export function calendarKindColor(kind: string, fallback = "#64748b") {
+  return (CALENDAR_KIND_COLORS as Record<string, string>)[kind] ?? fallback;
+}

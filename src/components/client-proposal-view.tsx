@@ -1,13 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { HolidayLogoAccent } from "@/components/holiday-decor";
 import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
-import type { ProposalDirection } from "@/features/proposals/service-showcase";
+import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
+import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
+import { DECORATIVE_STORY } from "@/features/proposals/decorative-story";
+import type { FilmStory } from "@/features/proposals/film-story";
+import { SAFETY_STORY } from "@/features/proposals/safety-story";
+import { SOLAR_STORY } from "@/features/proposals/solar-story";
+import {
+  proposalDirections,
+  proposalItemDirection,
+  smartFilmColor,
+  smartPassportLinks,
+  type ProposalDirection,
+} from "@/features/proposals/service-showcase";
+
+/** Продающее КП по направлению: солнцезащитная, декоративная, защитная плёнка. */
+const FILM_STORIES: Record<string, FilmStory> = {
+  solar: SOLAR_STORY,
+  decorative: DECORATIVE_STORY,
+  safety: SAFETY_STORY,
+};
 
 type ClientProposalViewProps = {
   initialProposal: any;
@@ -387,7 +406,7 @@ function WindowDrawing({ win, language }: { win: any; language: "en" | "ru" }) {
   const qty = Number(win?.quantity) || 1;
   return (
     <figure className="proposal-window-drawing">
-      <svg viewBox={`0 0 ${box + 76} ${box + 40}`} role="img" aria-label={`${win?.window_name || "Window"} ${formatInches(widthIn)} × ${formatInches(heightIn)}`}>
+      <svg viewBox={`0 0 ${box + 76} ${box + 40}`} role="img" aria-label={`${localizeItemText(String(win?.window_name || (ru ? "Окно" : "Window")), language)} ${formatInches(widthIn)} × ${formatInches(heightIn)}`}>
         <rect x={x0} y={y0} width={w} height={h} fill="#e0f2fe" stroke="#0f172a" strokeWidth="2" />
         {lines.map((line, index) => (
           <line key={index} {...line} stroke="#0f172a" strokeWidth="1.5" />
@@ -624,10 +643,265 @@ export function ClientProposalView({
   }
 
   const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved";
+
+  // Смарт-КП не показывает кнопку «Сохранить выбор»: плёнка и опции, которые
+  // клиент выбрал переключателем, сохраняются сами через секунду, чтобы
+  // менеджер видел выбор и до подписи, а обновление страницы его не теряло.
+  const [selectionDirty, setSelectionDirty] = useState(false);
+  useEffect(() => {
+    if (!selectionDirty || saving || isLocked) return;
+    const timer = window.setTimeout(() => {
+      setSelectionDirty(false);
+      void saveSelection();
+    }, 900);
+    return () => window.clearTimeout(timer);
+    // saveSelection читает текущий proposal из этого же рендера.
+  }, [selectionDirty, proposal.items, saving, isLocked]);
   const serviceIntro = serviceIntroFor(proposal.items, language);
   const filmsWithSpecs = uniqueFilmsWithSpecs(proposal.items);
   // КП по направлениям: своя обложка и свои шаги работы у каждого направления.
   const directionSteps = proposalDirectionSteps(proposal.items, language);
+
+  // Смарт-плёнка: КП в продающем порядке (Owner, 2026-12-16). Остальные
+  // направления показываются как раньше.
+  const isSmartStory = proposalDirections(proposal.items)[0] === "smart";
+  // Солнцезащитная плёнка: тот же порядок — визуал, боль, о чём не знают,
+  // услуги, итог (Owner, 2026-12-17). Смарт-КП выше не меняется.
+  const isSolarStory = proposalDirections(proposal.items)[0] === "solar";
+  // Декоративная и защитная плёнка: та же схема, свои тексты и фото
+  // (Owner, 2026-12-17: «по этой логике по всем услугам и внедри в срм»).
+  const filmStory = FILM_STORIES[proposalDirections(proposal.items)[0] ?? ""] ?? null;
+  const isFilmStory = isSolarStory || Boolean(filmStory);
+
+  function pickChoice(itemId: string) {
+    setSelectionDirty(true);
+    setProposal((current: any) => {
+      const picked = current.items.find((candidate: any) => candidate.proposal_item_id === itemId);
+      const group = choiceGroup(picked);
+      return {
+        ...current,
+        items: current.items.map((candidate: any) =>
+          group && choiceGroup(candidate) === group
+            ? { ...candidate, client_selected: candidate.proposal_item_id === itemId }
+            : candidate,
+        ),
+      };
+    });
+  }
+
+  function toggleItem(itemId: string, selected: boolean) {
+    setSelectionDirty(true);
+    setProposal((current: any) => ({
+      ...current,
+      items: current.items.map((candidate: any) =>
+        candidate.proposal_item_id === itemId ? { ...candidate, client_selected: selected } : candidate,
+      ),
+    }));
+  }
+
+  const approvalPanel = (
+    <section className="surface proposal-agreement-panel" id="proposal-approve">
+      <div className="proposal-side-total">
+        <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>
+        <strong>{formatCurrency(localSelectedTotal)}</strong>
+        <small>{ru ? `Включено ${selectedCount} из ${proposal.items.length} позиций` : `${selectedCount} of ${proposal.items.length} service lines included`}</small>
+      </div>
+      <div className="proposal-section-label">05 / {ru ? "Согласование" : "Approval"}</div>
+      <h2 className="surface-title">{ru ? "Согласовать коммерческое предложение" : "Approve your proposal"}</h2>
+      <p className="surface-subtitle">
+        {depositRequired
+          ? (ru ? "Согласование подтверждает выбранные услуги. Следующий шаг — аванс по проекту, после него мы назначим дату работ." : "Approval confirms the selected services. Next comes the project deposit; once it is in, we schedule the work.")
+          : (ru ? "Согласование подтверждает выбранные услуги. Менеджер свяжется с вами для назначения даты работ." : "Approval confirms the selected services. Your project manager will contact you to schedule the work.")}
+      </p>
+
+      <div className="proposal-item-grid">
+        <label className="calculator-field">
+          <span>{ru ? "Полное имя" : "Full Name"}</span>
+          <input
+            value={agreement.signer_name}
+            disabled={isLocked || saving}
+            onChange={(event) => setAgreement((current) => ({ ...current, signer_name: event.target.value }))}
+          />
+        </label>
+
+        <label className="calculator-field">
+          <span>Email</span>
+          <input
+            value={agreement.signer_email}
+            disabled={isLocked || saving}
+            onChange={(event) => setAgreement((current) => ({ ...current, signer_email: event.target.value }))}
+          />
+        </label>
+
+        <label className="calculator-field">
+          <span>{ru ? "Должность" : "Title"}</span>
+          <input
+            value={agreement.signer_title}
+            disabled={isLocked || saving}
+            onChange={(event) => setAgreement((current) => ({ ...current, signer_title: event.target.value }))}
+          />
+        </label>
+
+        <label className="calculator-field">
+          <span>{ru ? "Введите полное имя в качестве подписи" : "Type your full name as signature"}</span>
+          <input
+            value={agreement.signature_text}
+            disabled={isLocked || saving}
+            onChange={(event) => setAgreement((current) => ({ ...current, signature_text: event.target.value }))}
+          />
+        </label>
+      </div>
+
+      <label className="calculator-notes">
+        <span>{ru ? "Примечания клиента" : "Client Notes"}</span>
+        {/* rows задан явно: без него браузер тянул поле вниз, и блок
+            подтверждения согласия наезжал на него поверх. В остальных
+            местах системы у этого класса rows тоже проставлен. */}
+        <textarea
+          rows={4}
+          value={agreement.client_notes}
+          disabled={isLocked || saving}
+          onChange={(event) => setAgreement((current) => ({ ...current, client_notes: event.target.value }))}
+        />
+      </label>
+
+      <label className="calculator-checkbox-field">
+        <input
+          type="checkbox"
+          checked={agreement.accepted_terms}
+          disabled={isLocked || saving}
+          onChange={(event) =>
+            setAgreement((current) => ({ ...current, accepted_terms: event.target.checked }))
+          }
+        />
+        <span>{ru ? "Я подтверждаю выбранные услуги и согласен продолжить." : "I confirm the selected services and agree to proceed."}</span>
+      </label>
+
+      <div className="proposal-builder-footer">
+        <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
+          {isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
+        </button>
+      </div>
+
+      <div className="proposal-trust-note">
+        <strong>Rolan PRO</strong>
+        <span>Westlake Village, California</span>
+        <a href="tel:+14243250512">(424) 325-0512</a>
+        <a href="https://rolan-pro.com" target="_blank" rel="noreferrer">rolan-pro.com</a>
+      </div>
+    </section>
+  );
+
+  if (isSmartStory || isFilmStory) {
+    const storyLines: SmartStoryLine[] = proposal.items.map((item: any) => {
+      const title = proposalLineText(ru ? item.title_ru || item.title : item.title_en || item.title, language, ru ? "Услуга" : "Project Service");
+      const filmName = item.film
+        ? `${ru ? item.film.brand_name_ru || item.film.brand_name : item.film.brand_name_en || item.film.brand_name} ${ru ? item.film.model_name_ru || item.film.model_name : item.film.model_name_en || item.film.model_name}`.trim()
+        : "";
+      const facts = [...new Set([...getMeasurementSummary(item, language), ...getDynamicFieldSummary(item, language)])].slice(0, 3);
+      // Owner, 2026-12-17: всё, что видит клиент, — только на английском; русское
+      // название комнаты, которого нет в словаре, в английское КП не попадает.
+      const detail = [proposalLineText(item.room_name, language), filmName && !title.includes(filmName) ? filmName : "", ...facts]
+        .filter(Boolean)
+        .join(" · ");
+      const smart = proposalItemDirection(item) === "smart";
+      // Описание и доп. работы строки: клиент не должен одобрять цену, не видя, что в неё входит.
+      const description = proposalLineText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
+      const scope = [description && description !== title ? description : "", ...getAddonSummary(item.addons_snapshot, language)].filter(Boolean);
+      const kind: SmartStoryLine["kind"] = choiceGroup(item)
+        ? "choice"
+        : item.is_optional
+          ? "option"
+          : item.item_kind === "film"
+            ? "film"
+            : "included";
+      return {
+        id: String(item.proposal_item_id),
+        title,
+        detail,
+        price: itemPriceLabel(item, language),
+        selected: Boolean(item.client_selected),
+        kind,
+        specs: itemSpecChips(item, language),
+        scope: scope.length ? scope : undefined,
+        choiceGroup: choiceGroup(item) || undefined,
+        color: smart ? smartFilmColor(`${title} ${filmName} ${item.title ?? ""} ${item.title_en ?? ""}`) : null,
+      };
+    });
+    const storyFacts = [
+      projectSummary.rooms ? `${projectSummary.rooms} ${ru ? "помещ." : projectSummary.rooms === 1 ? "room" : "rooms"}` : "",
+      projectSummary.windows ? `${projectSummary.windows} ${ru ? "стёкол" : projectSummary.windows === 1 ? "glass" : "glasses"}` : "",
+      projectSummary.area ? `${projectSummary.area.toFixed(1)} sqft` : "",
+    ].filter(Boolean);
+    const storyProps = {
+      language,
+      items: proposal.items,
+      lines: storyLines,
+      clientName: proposal.client?.name ?? proposal.title,
+      address: proposal.client?.service_address || "",
+      code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
+      preparedOn: formatDate(proposal.created_at, language),
+      validThrough: formatDate(proposal.expires_at, language),
+      facts: storyFacts,
+      total: formatCurrency(localSelectedTotal),
+      filmColor: smartPassportLinks(proposal.items).color,
+    };
+
+    if (isFilmStory && filmStory) {
+      // Чертежи окон по замеру — у строки, как в обычном КП.
+      const drawings: Record<string, ReactNode> = {};
+      for (const item of proposal.items) {
+        const windows = snapshotWindows(item);
+        if (!windows.length) continue;
+        drawings[String(item.proposal_item_id)] = (
+          <div className="proposal-window-drawings" aria-label={ru ? "Схема окон" : "Window drawings"}>
+            {windows.map((win: any, index: number) => (
+              <WindowDrawing key={win?.window_id || index} win={win} language={language} />
+            ))}
+          </div>
+        );
+      }
+      return (
+        <div className={`client-proposal-shell is-smart-story is-solar-story is-${filmStory.direction}-story`}>
+          <SolarPrintDeck {...storyProps} story={filmStory} />
+          <SolarProposalStory
+            {...storyProps}
+            story={filmStory}
+            drawings={drawings}
+            locked={isLocked}
+            saving={saving}
+            onToggle={toggleItem}
+            onPick={pickChoice}
+            approval={
+              <>
+                {approvalPanel}
+                <p className="row-meta sps-message" role="status">{message}</p>
+              </>
+            }
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className="client-proposal-shell is-smart-story">
+        <SmartPrintDeck {...storyProps} />
+        <SmartProposalStory
+          {...storyProps}
+          locked={isLocked}
+          saving={saving}
+          onToggle={toggleItem}
+          onPick={pickChoice}
+          approval={
+            <>
+              {approvalPanel}
+              <p className="row-meta sps-message" role="status">{message}</p>
+            </>
+          }
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="client-proposal-shell">
@@ -1038,96 +1312,7 @@ export function ClientProposalView({
         </div>
 
         <aside className="client-proposal-side">
-          <section className="surface proposal-agreement-panel" id="proposal-approve">
-            <div className="proposal-side-total">
-              <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>
-              <strong>{formatCurrency(localSelectedTotal)}</strong>
-              <small>{ru ? `Включено ${selectedCount} из ${proposal.items.length} позиций` : `${selectedCount} of ${proposal.items.length} service lines included`}</small>
-            </div>
-            <div className="proposal-section-label">05 / {ru ? "Согласование" : "Approval"}</div>
-            <h2 className="surface-title">{ru ? "Согласовать коммерческое предложение" : "Approve your proposal"}</h2>
-            <p className="surface-subtitle">
-              {depositRequired
-                ? (ru ? "Согласование подтверждает выбранные услуги. Следующий шаг — аванс по проекту, после него мы назначим дату работ." : "Approval confirms the selected services. Next comes the project deposit; once it is in, we schedule the work.")
-                : (ru ? "Согласование подтверждает выбранные услуги. Менеджер свяжется с вами для назначения даты работ." : "Approval confirms the selected services. Your project manager will contact you to schedule the work.")}
-            </p>
-
-            <div className="proposal-item-grid">
-              <label className="calculator-field">
-                <span>{ru ? "Полное имя" : "Full Name"}</span>
-                <input
-                  value={agreement.signer_name}
-                  disabled={isLocked || saving}
-                  onChange={(event) => setAgreement((current) => ({ ...current, signer_name: event.target.value }))}
-                />
-              </label>
-
-              <label className="calculator-field">
-                <span>Email</span>
-                <input
-                  value={agreement.signer_email}
-                  disabled={isLocked || saving}
-                  onChange={(event) => setAgreement((current) => ({ ...current, signer_email: event.target.value }))}
-                />
-              </label>
-
-              <label className="calculator-field">
-                <span>{ru ? "Должность" : "Title"}</span>
-                <input
-                  value={agreement.signer_title}
-                  disabled={isLocked || saving}
-                  onChange={(event) => setAgreement((current) => ({ ...current, signer_title: event.target.value }))}
-                />
-              </label>
-
-              <label className="calculator-field">
-                <span>{ru ? "Введите полное имя в качестве подписи" : "Type your full name as signature"}</span>
-                <input
-                  value={agreement.signature_text}
-                  disabled={isLocked || saving}
-                  onChange={(event) => setAgreement((current) => ({ ...current, signature_text: event.target.value }))}
-                />
-              </label>
-            </div>
-
-            <label className="calculator-notes">
-              <span>{ru ? "Примечания клиента" : "Client Notes"}</span>
-              {/* rows задан явно: без него браузер тянул поле вниз, и блок
-                  подтверждения согласия наезжал на него поверх. В остальных
-                  местах системы у этого класса rows тоже проставлен. */}
-              <textarea
-                rows={4}
-                value={agreement.client_notes}
-                disabled={isLocked || saving}
-                onChange={(event) => setAgreement((current) => ({ ...current, client_notes: event.target.value }))}
-              />
-            </label>
-
-            <label className="calculator-checkbox-field">
-              <input
-                type="checkbox"
-                checked={agreement.accepted_terms}
-                disabled={isLocked || saving}
-                onChange={(event) =>
-                  setAgreement((current) => ({ ...current, accepted_terms: event.target.checked }))
-                }
-              />
-              <span>{ru ? "Я подтверждаю выбранные услуги и согласен продолжить." : "I confirm the selected services and agree to proceed."}</span>
-            </label>
-
-            <div className="proposal-builder-footer">
-              <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
-                {isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
-              </button>
-            </div>
-
-            <div className="proposal-trust-note">
-              <strong>Rolan PRO</strong>
-              <span>Westlake Village, California</span>
-              <a href="tel:+14243250512">(424) 325-0512</a>
-              <a href="https://rolan-pro.com" target="_blank" rel="noreferrer">rolan-pro.com</a>
-            </div>
-          </section>
+          {approvalPanel}
 
         </aside>
       </section>

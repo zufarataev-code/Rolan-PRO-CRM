@@ -21,12 +21,16 @@ test("a new project is a draft with an editable client, closed by the owner from
   assert.match(create, /quickEntryNewOrder\(/);
   assert.match(create, /s\.openId = o\.id/);
   const card = fn(stages, "renderHistoryEntryCard");
-  assert.match(card, /historySetClient\('\$\{o\.id\}','name'/);
-  assert.match(card, /historyCloseDraft\('\$\{o\.id\}'\)">Выполнен, но оплачен не весь/);
+  assert.match(card, /historyClientFieldsHtml\(o, client\)/);
+  const fields = fn(stages, "historyClientFieldsHtml");
+  assert.match(fields, /historySetClient\('\$\{o\.id\}','firstName'/);
+  assert.match(fields, /historySetClient\('\$\{o\.id\}','phone'/);
+  assert.match(card, /data-hist-add onclick="historyAddProject\('\$\{o\.id\}'\)">✓ Добавить проект/);
   assert.doesNotMatch(card, /openQuickProjectEntry\('\$\{o\.id\}', true\)/);
   const close = fn(stages, "historyCloseDraft");
   assert.match(close, /projectQuickCompletionIssues\(o\)/);
-  assert.match(close, /closeQuickProjectAsCompletedWith\(o,/);
+  assert.match(close, /closeQuickProjectAsCompletedWith\(current,/);
+  assert.match(close, /await cloudPersistConfirmed\(\)/, "the close waits for the server and puts the draft back if it is refused");
 });
 
 test("only an empty draft is deleted outright; anything with services goes through archive", () => {

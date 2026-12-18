@@ -181,8 +181,10 @@ test('project card exposes quick and detailed calculation per film service', () 
   assert.match(stages, /<small>Исполнитель<\/small>/);
   assert.match(stages, /<small>Дата<\/small>/);
   assert.match(stages, /project-card-service-measurement[^`]*projectServiceMeasurementModeHtml\(o, sizedOffering/, 'редактор расчёта открывается прямо в карточке');
-  assert.match(stages, /projectSetServiceMeasurementMode\('\$\{o\.id\}'.*'quick'/, 'для новой услуги быстрый расчёт доступен без лишнего окна');
-  assert.match(stages, /Быстро · общая площадь/);
+  assert.doesNotMatch(stages, /projectSetServiceMeasurementMode\('\$\{o\.id\}'.*'quick'/, 'новую услугу нельзя перевести на быструю площадь');
+  assert.doesNotMatch(stages, /Сначала выберите способ расчёта/, 'выбирать способ расчёта больше не нужно');
+  assert.match(stages, /▦ Комнаты и окна/);
+  assert.match(stages, /projectServiceMeasurementMode\(o, offering\) \|\| 'detailed'/, 'по умолчанию — комнаты и окна');
   assert.match(stages, /Подробно · комнаты и окна/);
   assert.match(stages, /Общая площадь, sq ft/);
   assert.match(stages, /Цена \/ sq ft/);
@@ -190,7 +192,7 @@ test('project card exposes quick and detailed calculation per film service', () 
   assert.match(html, /measuredSameService = measureAllWindows\(o\)\.filter\(\(\{ win \}\) => win\.offeringId === offeringId\)/);
   assert.match(html, /room\.windows = \(room\.windows \|\| \[\]\)\.filter\(win => win\.offeringId !== offeringId\)/);
   assert.match(html, /const totalScopeArea = measuredArea \+ quickArea/);
-  assert.match(html, /Обе входят в один итог проекта и одно КП/);
+  assert.match(html, /Все услуги входят в один итог проекта и одно КП/);
   assert.match(html, /@media \(max-width: 640px\)[\s\S]*\.rp-dirwin-steps \{ display:grid !important;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
   assert.match(html, /@media \(max-width: 640px\)[\s\S]*\.rp-service-mode-switch \{ grid-template-columns:1fr; \}/);
   assert.match(html, /@media \(max-width: 640px\)[\s\S]*\.rp-service-quick-grid \{ grid-template-columns:minmax\(0,1fr\); \}/);

@@ -603,6 +603,7 @@ export async function listLeads(managerId?: string) {
           full_name: true,
         },
       },
+      _count: { select: { deals: true } },
     },
     orderBy: {
       created_at: "desc",

@@ -6,8 +6,10 @@ import { useMemo, useState, type CSSProperties } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { ContractorsPanel } from "@/features/contractors/overview-panel";
 import { addDays } from "@/features/crm-shell/calendar";
 import { dateTime, money, plural } from "@/features/crm-shell/format";
+import { crmProjectHref } from "@/features/crm-shell/nav";
 import type { CrmOverview } from "@/features/crm-shell/types";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
@@ -240,7 +242,7 @@ function PriorityRow({ card, today, showMargin }: { card: Attention; today: stri
       <div className="tabular-nums">{card.sum > 0 ? money(card.sum) : "—"}</div>
       <div>
         {card.next ? (
-          <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="crm-next-btn">{card.next} <ArrowRightIcon aria-hidden="true" /></Link>
+          <Link href={crmProjectHref(card)} className="crm-next-btn">{card.next} <ArrowRightIcon aria-hidden="true" /></Link>
         ) : "—"}
       </div>
       <div className={cn("tabular-nums", late && "text-destructive")}>{dueText(card.installationAt, today) || "—"}</div>
@@ -374,7 +376,8 @@ export default function CrmOverviewPage() {
                       type="button"
                       role="tab"
                       aria-selected={filter === item.id}
-                      className={cn("crm-filter", filter === item.id && "is-on", item.id === "overdue" && item.count ? "is-late" : "", item.id === "today" && item.count ? "is-today" : "")}
+                      data-tone={item.id}
+                      className={cn("crm-filter", filter === item.id && "is-on")}
                       onClick={() => setFilter(item.id)}
                     >
                       {item.count ? `${item.count} ` : ""}{item.label}
@@ -458,6 +461,8 @@ export default function CrmOverviewPage() {
               </CardContent>
             </Card>
           </div>
+
+          <ContractorsPanel />
         </div>
       ) : null}
     </div>

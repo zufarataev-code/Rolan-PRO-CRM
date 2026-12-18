@@ -9,6 +9,7 @@ import {
   FileTextIcon,
   GiftIcon,
   GraduationCapIcon,
+  HardHatIcon,
   HandCoinsIcon,
   InboxIcon,
   KanbanSquareIcon,
@@ -50,7 +51,7 @@ const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false
 const NAV_IMAGES: Record<string, string> = {
   "Главная": "home", "Проекты": "projects", "Центр управления": "control", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
-  "Монтажники сейчас": "installers", "Склад": "inventory", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
+  "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
   "Ожидают оплаты": "due", "Деньги": "money", "Счета и карты": "bank", "Зарплата": "payroll", "Отчёты": "reports", "Команда": "team",
   "Академия": "academy", "Рефералы": "referrals", "Отзывы": "reviews", "Настройки": "settings",
 };
@@ -98,6 +99,7 @@ export const CRM_NAV: CrmNavGroup[] = [
       { title: "Задачи", href: "/crm/tasks", icon: CheckSquareIcon },
       section("Монтажники сейчас", "installerOps", MapPinIcon),
       { title: "Склад", href: "/crm/inventory", icon: BoxesIcon },
+      { title: "Подрядчики", href: "/crm/contractors", icon: HardHatIcon },
     ],
   },
   {
@@ -158,7 +160,7 @@ export function crmNavActive(pathname: string, href: string) {
  * Owner, 2026-12-08: «карточка в карточке — недопустимо». There is no second copy of the project drawn on top.
  */
 export function crmProjectFrame(pathname: string) {
-  const match = pathname.match(/^\/crm\/projects\/([^/]+)\/?$/);
+  const match = pathname.match(/^\/crm\/projects\/([^/]+)(\/services)?\/?$/);
   if (!match) return null;
   let id = "";
   try {
@@ -167,7 +169,14 @@ export function crmProjectFrame(pathname: string) {
     return null;
   }
   if (!id) return null;
-  return { title: "Проекты", src: `/legacy-crm#/order/${encodeURIComponent(id)}` };
+  // Owner, 2026-12-17: «Добавить услуги проекта» — the same card, opened with its service picker.
+  return { title: "Проекты", src: `/legacy-crm#/order/${encodeURIComponent(id)}${match[2] ? "/services" : ""}` };
+}
+
+/** Where a project's next-step button goes: the card, or the card with its service picker open. */
+export function crmProjectHref(card: { id: string; nextKey?: string }) {
+  const base = `/crm/projects/${encodeURIComponent(card.id)}`;
+  return card.nextKey === "add_services" ? `${base}/services` : base;
 }
 
 /** The message the working CRM sends to move this frame to another screen (src/features/legacy-crm/embed-frame.ts). */

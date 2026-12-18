@@ -20,6 +20,8 @@ import {
 } from "@/features/proposals/send-outcome";
 import { sendPrimaryGmail } from "@/features/gmail/service";
 import { getTwilioConfig, sendSms, sendWhatsApp } from "@/features/twilio/service";
+import { holdForClientHours } from "@/features/client-hours/queue";
+import type { ClientMessageDraft } from "@/features/client-hours/worker";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import { getEnv } from "@/lib/env";
 import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
@@ -1445,13 +1447,15 @@ export async function updateProposalItem(
 }
 
 /** Delivery channels used by sendProposal; tests pass stand-ins (no Gmail/Twilio calls). */
-const defaultProposalDelivery = { sendPrimaryGmail, sendWhatsApp, sendSms, getTwilioConfig };
+const defaultProposalDelivery = { sendPrimaryGmail, sendWhatsApp, sendSms, getTwilioConfig, holdForClientHours };
 
 export async function sendProposal(
   session: SessionLike,
   proposalId: string,
   delivery: Pick<typeof defaultProposalDelivery, "sendPrimaryGmail" | "sendWhatsApp" | "sendSms"> & {
     getTwilioConfig: () => { ready: boolean; whatsappReady: boolean };
+    /** Owner, 2026-12-17: outside client hours the КП link waits for 8:00. Tests may leave it out. */
+    holdForClientHours?: (draft: ClientMessageDraft) => Promise<{ send_at: string } | null>;
   } = defaultProposalDelivery,
 ) {
   const proposal = await prisma.proposal.findFirst({
@@ -1463,6 +1467,7 @@ export async function sendProposal(
           title: true,
           lead_id: true,
           assigned_manager_id: true,
+          legacy_order_id: true,
         },
       },
       client: {
@@ -1513,10 +1518,20 @@ export async function sendProposal(
   });
   const channels: ProposalSendChannel[] = [];
   let delivered: { id?: string | null } = {};
+  const meta = { proposalId: proposal.proposal_id };
+  // The CRM project, so a КП for a project with weekend work agreed may also go on Saturday or Sunday.
+  const legacyOrderId = proposal.deal?.legacy_order_id ?? null;
   if (emailOk) {
     try {
-      delivered = await delivery.sendPrimaryGmail({ to: recipient, subject: message.subject, body: message.body });
-      channels.push({ channel: "email", to: recipient, ok: true, id: delivered.id ?? null });
+      const held = delivery.holdForClientHours
+        ? await delivery.holdForClientHours({ channel: "email", to: recipient, subject: message.subject, body: message.body, kind: "proposal", legacyOrderId, actorUserId: session.user.user_id, meta })
+        : null;
+      if (held) {
+        channels.push({ channel: "email", to: recipient, ok: true, id: null, scheduledAt: held.send_at });
+      } else {
+        delivered = await delivery.sendPrimaryGmail({ to: recipient, subject: message.subject, body: message.body });
+        channels.push({ channel: "email", to: recipient, ok: true, id: delivered.id ?? null });
+      }
     } catch (error) {
       channels.push({ channel: "email", to: recipient, ok: false, error: error instanceof Error ? error.message : String(error) });
     }
@@ -1526,7 +1541,25 @@ export async function sendProposal(
     // WhatsApp first; outside the 24-hour window Twilio rejects free text
     // (needs a template), so SMS is the fallback and the link still arrives.
     const attempts: Array<"whatsapp" | "sms"> = [...(twilio.whatsappReady ? ["whatsapp" as const] : []), ...(twilio.ready ? ["sms" as const] : [])];
-    for (const phoneChannel of attempts) {
+    let phoneHeld = false;
+    if (attempts.length && delivery.holdForClientHours) {
+      const first = attempts[0];
+      try {
+        const held = await delivery.holdForClientHours({
+          channel: first,
+          fallbackChannel: first === "whatsapp" && attempts.includes("sms") ? "sms" : null,
+          to: phone, body: sms, kind: "proposal", legacyOrderId, actorUserId: session.user.user_id, meta,
+        });
+        if (held) {
+          channels.push({ channel: first, to: phone, ok: true, id: null, scheduledAt: held.send_at });
+          phoneHeld = true;
+        }
+      } catch (error) {
+        channels.push({ channel: first, to: phone, ok: false, error: error instanceof Error ? error.message : String(error) });
+        phoneHeld = true;
+      }
+    }
+    for (const phoneChannel of phoneHeld ? [] : attempts) {
       try {
         const sent = phoneChannel === "whatsapp"
           ? await delivery.sendWhatsApp({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id })

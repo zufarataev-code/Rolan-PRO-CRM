@@ -14,9 +14,14 @@ export type CrmProjectCard = {
   urgency: string;
   /** How long the project has been open. Leads are not on this board. */
   sla?: string;
+  sourceTag?: { code: string; label: string; color: string; detail?: string | null } | null;
   accent: { label: string; color: string } | null;
   next: string;
+  /** The working CRM's key of the next step, when it has one (add_services opens the service picker). */
+  nextKey?: string;
   installationAt: string;
+  /** When the project was made (ISO); the period filter of the projects list reads it. */
+  createdAt?: string;
   services: number;
   servicesDone: number;
   tags?: Array<{ label: string; color: string }>;
@@ -142,6 +147,8 @@ export type CrmClientRow = {
   debt: number;
   portal: boolean;
   lastAt: string;
+  /** When the client was added (ISO); the period filter of the clients list reads it. */
+  createdAt?: string;
   recent: { id: string; number: string; status: string }[];
   /** Lower-case name, company, person, phone, email and every address, for the search box. */
   search: string;
@@ -184,7 +191,7 @@ export type CrmPurchaseRow = {
   project: CrmProjectRef;
   responsible: string;
   vendor: string;
-  status: "draft" | "requested" | "approved" | "ordered" | "received" | "cancelled";
+  status: "draft" | "requested" | "approved" | "invoice_received" | "paid" | "ordered" | "received" | "cancelled";
   statusLabel: string;
   neededBy: string;
 };

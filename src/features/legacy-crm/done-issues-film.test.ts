@@ -88,7 +88,7 @@ test("when that purchase is received, its film is written off the project on the
 
 test("every way of closing a finished project takes its film; a received purchase finishes the write-off", () => {
   assert.match(fn(stages, "historyFinish"), /historyIssueFilm\(o, range\.endDate\);/);
-  assert.match(fn(stages, "historyCloseDraft"), /historyIssueFilm\(o, range\.endDate\);/);
+  assert.match(fn(stages, "historyCloseDraft"), /const closed = getOrder\(oid\);\n    if \(closed && historyIssueFilm\(closed, range\.endDate\)\) save\(\);/);
   assert.match(fn(stages, "historyMarkDone"), /historyIssueFilm\(o, projectQuickDateRange\(o\)\.endDate\);/);
   assert.match(stages, /if \(historyIssueFilm\(current, lastDate\)\) save\(\);/);
   assert.match(html, /historyIssueFilm\(o, range\.endDate\)\) save\(\);\n  closeModal\(\); openOrder\(oid\);/);

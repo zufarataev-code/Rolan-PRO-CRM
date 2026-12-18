@@ -70,13 +70,15 @@ test("a typed size with a missing side is not one square foot, and a no-film ser
   assert.equal(row.catalogId, "");
 });
 
-test("a manager cannot save a price outside the service corridor", () => {
+test("the service min/max does not block a manager's price; only a broken price is refused", () => {
+  // Owner, 2026-12-17: the minimum is a marker for his statistics, not a block.
   const offerings = [{ id: "sp", name: "Solar Prime", minPricePerUnit: 8, maxPricePerUnit: 20 }];
   const line = {
     offeringId: "sp", offeringName: "Solar Prime", serviceId: "solar_film", label: "Solar Prime",
     unit: "each", qty: 1, unitPrice: 1,
   };
-  assert.match(fastOrderPriceError([line], offerings, false) ?? "", /ниже разрешённого минимума/);
+  assert.equal(fastOrderPriceError([line], offerings, false), null);
+  assert.equal(fastOrderPriceError([{ ...line, unitPrice: 25 }], offerings, false), null);
   assert.equal(fastOrderPriceError([line], offerings, true), null);
 });
 
@@ -173,4 +175,26 @@ test("search finds a client and the form attaches that card instead of a copy", 
   assert.equal(attached.client, null);
   assert.equal(attached.order.clientId, "c1");
   assert.equal((attached.updatedClient?.addresses as Array<{ address: string }>).some((item) => item.address === "9 New St"), true);
+});
+
+// Owner, 2026-12-17: «выбрал того же клиента, создал новый проект, а в нём подтягивается старое наполнение
+// из истории заказа — так не должно быть». A new project for a found client starts empty.
+test("a new project for a found client at the same address carries nothing from the old project", () => {
+  const clients = [{ id: "c1", name: "Kenya Williams", firstName: "Kenya", lastName: "Williams", phone: "3105550199", addresses: [{ id: "a1", label: "Объект", address: "364 North McCadden Place, Los Angeles, CA 90004" }] }];
+  const old = {
+    id: "o_old", number: "R-261201-400", clientId: "c1", addressId: "a1", createdAt: "2026-12-01T10:00:00Z", status: "completed", paid: 2400,
+    measurements: { rooms: [{ id: "r1", name: "Гостиная", windows: [{ id: "w1", widthIn: 40, heightIn: 60, catalogId: "film_3m" }] }] },
+    extraServices: [{ id: "l1", serviceType: "solar_film", qty: 40, unit: "sqft", price: 12 }],
+    offeringCatalogIds: { solar: "film_3m" }, projectFilmByScope: { solar: "film_3m" }, invoices: [{ id: "i1" }],
+  };
+  const draft = buildQuickProject({ clients, orders: [old] }, {
+    clientId: "c1", firstName: "Kenya", lastName: "Williams", phone: "3105550199", address: "364 North McCadden Place, Los Angeles, CA 90004",
+  }, { legacyUserId: "u_m1" }, new Date("2026-12-17T20:00:00Z"));
+  const order = draft.order as Record<string, unknown>;
+  assert.equal(order.addressId, "a1", "the same address is reused");
+  assert.deepEqual(order.measurements, { rooms: [] });
+  assert.deepEqual(order.extraServices, []);
+  assert.equal(order.paid, 0);
+  for (const key of ["offeringCatalogIds", "projectFilmByScope", "invoices", "siteInfo", "kpOnline"]) assert.equal(order[key], undefined, key);
+  assert.notEqual(order.id, old.id);
 });

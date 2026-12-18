@@ -107,7 +107,7 @@ async function main() {
     await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
-    for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}, {width: 375, height: 812}]) {
+    for (const viewport of [{width: 1440, height: 900}, {width: 1180, height: 820}, {width: 390, height: 844}, {width: 375, height: 812}]) {
       const phone = viewport.width < 500;
       const context = await browser.newContext({viewport, timezoneId: 'America/Los_Angeles', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
       await context.addInitScript('window.__name = window.__name || ((fn) => fn);');
@@ -154,7 +154,7 @@ async function main() {
         state.payload.clients = (state.payload.clients || []).filter((c: any) => c.id !== 'e2e-phone-client').concat({id: 'e2e-phone-client', name: 'Константин Александрович Великолепный-Широкоформатный', phone: '+13105550199', email: 'konstantin.aleksandrovich.velikolepny.office.manager@verylongcompanydomain-example.com', source: 'google', createdAt: now, address: '23456 Ventura Boulevard Building C Suite 1200, Woodland Hills, CA 91364-1234'});
         const win = (id: string, name: string) => ({id, name, width: 254, height: 254, qty: 1, pricePerSqft: 14});
         state.payload.orders = (state.payload.orders || []).filter((o: any) => o.id !== 'e2e-phone-order').concat({id: 'e2e-phone-order', number: 'R-261128-999', clientId: 'e2e-phone-client', status: 'measurement_done', createdAt: now, managerId: owner,
-          serviceType: 'solar_film', serviceTypes: ['solar_film', 'privacy_film'], installerIds: [], extraServices: [], extraExpenses: [], timeline: [],
+          serviceType: 'solar_film', serviceTypes: ['solar_film', 'privacy_film'], installerIds: [], extraServices: [], extraExpenses: [], timeline: [], statusTags: ['no_answer', 'hot'],
           comment: 'Клиент просит позвонить заранее за час до приезда, ворота с кодом, парковка только на улице напротив дома',
           measurements: {rooms: [{id: 'r1', name: 'Гостиная с панорамными окнами на втором этаже', windows: [win('w1', 'Большое панорамное окно слева от камина'), win('w2', 'Раздвижная дверь во двор')]}]}});
         assert.equal((await context.request.put(base + '/api/v1/legacy-crm/state', {data: state})).status(), 200);
@@ -193,6 +193,26 @@ async function main() {
         }
         if (await installOffer.count()) failures.push(`${name}@${label}: the one-time install offer came back after «Не сейчас»`);
         await shot(page, `${name}-${label}`);
+      }
+      if (!phone) {
+        // Owner, 2026-12-17 (iPad landscape, «искривления»): in «Список» the heading row and every project row
+        // grew to about 300 px because the next-step column was squeezed to one letter. Rows stay compact.
+        await page.goto(base + '/crm/projects', {waitUntil: 'networkidle'});
+        await page.getByRole('tab', {name: /Список/}).first().click();
+        const table = page.locator('[data-project-list] table');
+        if (!(await table.waitFor({state: 'visible', timeout: 20_000}).then(() => true, () => false))) failures.push(`projects-list@${label}: the list did not show`);
+        else {
+          const heights = await table.evaluate((node: HTMLTableElement) => ({
+            head: Math.round(node.tHead?.getBoundingClientRect().height ?? 0),
+            rows: Array.from(node.tBodies[0]?.rows ?? []).map((row) => Math.round(row.getBoundingClientRect().height)),
+          }));
+          if (!heights.rows.length) failures.push(`projects-list@${label}: no project rows`);
+          if (heights.head > 60) failures.push(`projects-list@${label}: the heading row is ${heights.head} px tall`);
+          const tall = heights.rows.filter((height: number) => height > 120);
+          if (tall.length) failures.push(`projects-list@${label}: ${tall.length} rows taller than 120 px (${tall.slice(0, 5).join(', ')})`);
+        }
+        await shot(page, `projects-list-${label}`);
+        await page.getByRole('tab', {name: /Доска/}).first().click();
       }
       // Unified communications: use only synthetic read fixtures, never an actual provider or an outbound API.
       const gmailStatus = '**/api/v1/integrations/gmail/status';
