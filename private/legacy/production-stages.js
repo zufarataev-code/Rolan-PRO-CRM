@@ -9988,6 +9988,8 @@ function measureArrivalState(o, now = Date.now()) {
       : { ...w, key: 'on_time', tone: 'green', lateMinutes: 0, label: 'Приехал вовремя' };
   }
   if (o.status !== 'measurement_scheduled' || o.measurementDoneAt) return null;
+  // Owner, 2026-12-18: sizes confirmed on site are proof the measurer was there, so no «Не прибыл».
+  if ((o.timeline || []).some(entry => entry && entry.key === 'measurement_verified' && stamp(entry.at))) return null;
   const departed = Boolean(stamp(visit.enRouteAt));
   const until = measureClockText(w.end);
   if (now >= w.end) return { ...w, key: 'missed', tone: 'red', departed, label: `🚩 Не прибыл ${w.exact ? 'к' : 'до'} ${until}` };

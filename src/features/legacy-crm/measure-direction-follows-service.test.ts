@@ -119,3 +119,69 @@ test("in the dark theme a size field inside a light box is light, so its dark di
   assert.match(rule![2], /--lg-input: #ffffff;/);
   assert.match(html, /\.manager-window-field input\[type="number"\] \{ font-size:18px; font-weight:800;/);
 });
+
+// Owner, 2026-12-18 (on site, «Подтвердить 15 окон?»): only «Подтвердить» or «Отмена», no way to fix a size,
+// «И ещё 7» hidden, and every room read «Гостиная».
+test("the confirmation lists every window with editable sizes and numbered rooms", () => {
+  const open = fn("openManagerConfirmAllWindowMeasurements");
+  assert.doesNotMatch(open, /ready\.slice\(0, 8\)/, "every window is listed, none hidden behind «И ещё»");
+  assert.match(open, /managerConfirmEditWin\(/, "width, height and count are fields in the confirmation");
+  assert.match(open, /managerOpenWindowFromConfirm\(/, "«Править» opens the window in the form");
+  assert.match(open, /managerRoomNumberedName\(o, room\)/, "rooms carry their card's number");
+  assert.match(open, /<button class="btn-ghost" onclick="refreshManagerMeasureModal\(/, "«Отмена» goes back to the form");
+
+  const windowA = { id: "a", width: 762, height: 1270, qty: 2, actualWidth: 762, actualHeight: 1270 };
+  const living = { id: "r1", name: "Гостиная", windows: [windowA] };
+  const second = { id: "r2", name: "Гостиная", windows: [] };
+  const order = { id: "o1", measurements: { rooms: [living, second] } };
+  const calls: string[] = [];
+  const ctx = vm.createContext({
+    getOrder: () => order,
+    roomTermsForOrder: () => ({ defaultName: "Помещение" }),
+    measureInputToMm: (value: string) => Math.round(Number(value) * 25.4),
+    markWindowMeasurementUnverified: () => calls.push("unverified"),
+    syncWindowPanelsForType: () => {},
+    syncSmartWindowPlan: () => {},
+    syncOrderWindowRemovalService: () => {},
+    orderMeasureScope: () => "protective_film",
+    invalidateProjectEstimate: () => {},
+    save: () => calls.push("save"),
+    refreshManagerMeasureModal: () => calls.push("refresh"),
+  });
+  vm.runInContext([fn("managerRoomNumberedName"), fn("managerConfirmEditWin")].join("\n"), ctx);
+  const numbered = ctx.managerRoomNumberedName as (o: unknown, r: unknown) => string;
+  assert.equal(numbered(order, living), "1. Гостиная");
+  assert.equal(numbered(order, second), "2. Гостиная");
+
+  const edit = ctx.managerConfirmEditWin as (...args: unknown[]) => void;
+  edit("o1", "r1", "a", "height", "30");
+  assert.equal(windowA.height, 762);
+  assert.equal(windowA.actualHeight, 762, "the measured size follows the corrected one");
+  edit("o1", "r1", "a", "qty", "3");
+  assert.equal(windowA.qty, 3);
+  assert.deepEqual(calls, ["unverified", "save", "unverified", "save"], "saved at once, the list stays open with focus");
+});
+
+test("the confirmation fields are white with large dark digits in the dark theme", () => {
+  assert.match(LIVING_GLASS_CSS, /\.manager-measure-confirm-row/);
+  assert.match(html, /\.manager-measure-confirm-list \.manager-confirm-field input \{[^}]*font-size:18px/);
+});
+
+// Owner, 2026-12-18: after the sizes were confirmed the portal still said «Не прибыл к 09:00» and
+// «Выехал на замер».
+test("the measurer's confirmation hands the measurement in and clears «Не прибыл»", () => {
+  const confirmAll = fn("managerConfirmAllWindowMeasurements");
+  assert.match(confirmAll, /if \(managerConfirmHandsMeasurementIn\(o\)\) completeManagerMeasurement\(oid\);/);
+  let role = "measurer";
+  const ctx = vm.createContext({ currentUser: () => ({ role }), completeManagerMeasurement: () => {} });
+  vm.runInContext(fn("managerConfirmHandsMeasurementIn"), ctx);
+  const handsIn = ctx.managerConfirmHandsMeasurementIn as (o: unknown) => boolean;
+  assert.equal(handsIn({ status: "measurement_scheduled" }), true);
+  assert.equal(handsIn({ status: "measurement_done" }), false);
+  role = "manager";
+  assert.equal(handsIn({ status: "measurement_scheduled" }), false, "a manager confirming client sizes is not handing in a visit");
+
+  const stages = readFileSync("private/legacy/production-stages.js", "utf8");
+  const arrival = stages.slice(stages.indexOf("function measureArrivalState("), stages.indexOf("function measureArrivalToneCss("));
+  assert.match(arrival, /entry\.key === 'measurement_verified' && stamp\(entry\.at\)\)\) return null;/);
+});
