@@ -496,3 +496,27 @@ test("without the entry card's flag a past order still refuses a measurement vis
   assert.equal(ctx.state.modal, undefined);
   assert.ok(calls.some(c => c.startsWith("alert:")) && calls.includes("entry:o900"));
 });
+
+test("«Редактировать» on a live project only saves edits: no «Готово: смонтировано и оплачено», no stage moves", () => {
+  // Owner, 2026-12-18: «нажимаю редактировать… и он мне сразу предлагает „готово, смонтировано и оплачено". Мы даже монтаж не назначили».
+  const live: any = { ...order(), status: "measurement_done", _importSource: undefined, _imported: false, paid: 0, installationAt: null, installationDoneAt: null };
+  const { ctx } = sandbox(live);
+  ctx.state.plainEditOrderId = live.id;
+  assert.equal(ctx.historyLiveEdit(live), true);
+  const card = ctx.renderHistoryEntryCard(live);
+  assert.ok(card.includes("data-hist-save"), "one «Сохранить» closes the edit");
+  assert.ok(card.includes("data-hist-live-edit"), "the card says the stage does not change");
+  assert.doesNotMatch(card, /historyFinish|смонтировано и оплачено|historyMarkDone|Выполнен, но оплачен не весь/);
+  ctx.historyFinish(live.id);
+  ctx.historyMarkDone(live.id);
+  assert.equal(live.status, "measurement_done", "nothing closes the live project");
+  ctx.historySetProjectDate(live.id, "end", "2026-12-20");
+  assert.equal(live.installationDoneAt, null, "the end date does not mark it installed");
+  assert.ok(live.projectEndedAt, "the end date is kept apart");
+  // A finished project opened the same way still offers to close it.
+  const done: any = { ...order(), status: "installation_done", paid: 0 };
+  const other = sandbox(done);
+  other.ctx.state.plainEditOrderId = done.id;
+  assert.equal(other.ctx.historyLiveEdit(done), false);
+  assert.match(other.ctx.renderHistoryEntryCard(done), /data-hist-finish/);
+});
