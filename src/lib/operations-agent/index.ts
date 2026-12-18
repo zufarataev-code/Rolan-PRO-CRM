@@ -24,7 +24,9 @@ import { listProposalViews } from "@/lib/operations-agent/proposals-read";
 import { bankSummary, listCalls, listClientMessages, listServices } from "@/lib/operations-agent/services-read";
 import { CallAnalysisError, analyzeZadarmaCall, getStoredCallAnalysis } from "@/features/zadarma/call-analysis";
 import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
+import { createCrmProject } from "@/lib/operations-agent/crm-projects";
 import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
+import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
 const EXPENSE_ACTION_KEY = "finance.expense.recorded";
@@ -57,6 +59,8 @@ export type OperationsAgentResult = {
   skipped?: number;
   problems?: string[];
   project?: unknown;
+  company_form_path?: string | null;
+  receipt?: unknown;
 };
 
 export type AgentActor = {
@@ -814,6 +818,45 @@ async function executeWrite(
       task_id: outcome.task.id,
       added: outcome.added ? 1 : 0,
       items: [outcome.task],
+    };
+  }
+
+  // A new project, built by the same code as the shell's short form into the working CRM. Never changes an
+  // existing project and never writes to the client.
+  if (action === "create_crm_project") {
+    const outcome = await createCrmProject(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    return {
+      ok: true,
+      action,
+      summary: outcome.added
+        ? "Project " + outcome.project.number + " created for " + outcome.responsible + "."
+        : "This client already has the open project " + outcome.project.number + " at this address from today; nothing added.",
+      entity_type: "crm_project",
+      entity_id: outcome.project.id,
+      added: outcome.added ? 1 : 0,
+      company_form_path: outcome.company_form_path,
+      items: [outcome.project],
+    };
+  }
+
+  // A supplier invoice into the warehouse: rolls, movements and purchase receipts, as «Принять рулон» does.
+  // Owner's key only; the same invoice is never received twice. Pays nothing.
+  if (action === "add_stock_receipt") {
+    const outcome = await addStockReceipt(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    const { ok: _ok, added, rolls, ...rest } = outcome;
+    return {
+      ok: true,
+      action,
+      summary: added
+        ? "Invoice " + outcome.invoice_number + " received: " + rolls.length + " roll(s), " + outcome.total.toFixed(2) + " in total."
+        : "Invoice " + outcome.invoice_number + " was already received; nothing added.",
+      entity_type: "stock_receipt",
+      entity_id: outcome.invoice_number,
+      added: added ? rolls.length : 0,
+      receipt: rest,
+      items: rolls,
     };
   }
 
