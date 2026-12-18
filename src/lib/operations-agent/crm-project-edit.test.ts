@@ -155,3 +155,56 @@ test("nothing to change is not a write, and later statuses are refused", () => {
   assert.equal(plan(workspace(), { project: "o1" }).code, "invalid_payload");
   assert.equal(plan(workspace(), { project: "o1", status: "completed" }).code, "invalid_payload");
 });
+
+// Codex review of PR 808, finding 1: markup in a phone would run in the legacy CRM's pages.
+test("a phone with markup is refused and the card stays as it was", () => {
+  const bad = plan(workspace(), { project: "o1", phone: "1234567890<img src=x onerror=alert(1)>" });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.code, "invalid_payload");
+  const good = plan(workspace(), { project: "o1", phone: "+1 (626) 555-0199" });
+  assert.equal(good.ok, true);
+  assert.equal(good.payload.clients[0].phone, "+1 (626) 555-0199");
+});
+
+// Codex review of PR 808, finding 2: a service with no date yet is planned on its own, not by moving the others.
+test("moving the installation leaves a service with no date unplanned", () => {
+  const payload = workspace({
+    status: "installation_scheduled",
+    installationAt: "2026-12-22T16:00:00.000Z",
+    installerIds: ["u_i2"],
+    serviceSchedules: [
+      { id: "s1", installationAt: "2026-12-22T16:00:00.000Z", installerIds: ["u_i2"] },
+      { id: "s2", installationAt: "", installerIds: [] },
+    ],
+  });
+  const result = plan(payload, { project: "o1", installation_at: "2026-12-24 08:00" });
+  assert.equal(result.ok, true);
+  const order = result.payload.orders[0];
+  assert.equal(order.serviceSchedules[0].installationAt, "2026-12-24T16:00:00.000Z");
+  assert.equal(order.serviceSchedules[1].installationAt, "");
+  assert.equal(order.installationAt, "2026-12-24T16:00:00.000Z");
+  // A project's only service, still undated, takes the date.
+  const single = workspace({ status: "proposal_accepted", serviceSchedules: [{ id: "s1", installationAt: "", installerIds: [] }] });
+  const one = plan(single, { project: "o1", installation_at: "2026-12-24 08:00" });
+  assert.equal(one.ok, true);
+  assert.equal(one.payload.orders[0].serviceSchedules[0].installationAt, "2026-12-24T16:00:00.000Z");
+});
+
+// Codex review of PR 808, finding 3: a draft plan moves without touching the project's date, and is still a change.
+test("moving a draft installation plan of an accepted proposal is recorded as a change", () => {
+  const payload = workspace({
+    status: "proposal_accepted",
+    installationAt: "2026-12-22T16:00:00.000Z",
+    serviceSchedules: [
+      { id: "s1", installationAt: "2026-12-22T16:00:00.000Z", installerIds: ["u_i2"] },
+      { id: "s2", installationAt: "2026-12-23T16:00:00.000Z", installerIds: ["u_i2"] },
+    ],
+  });
+  const result = plan(payload, { project: "o1", installation_at: "2026-12-24 08:00" });
+  assert.equal(result.ok, true);
+  assert.equal(result.changed, true);
+  const order = result.payload.orders[0];
+  assert.equal(order.installationAt, "2026-12-22T16:00:00.000Z");
+  assert.equal(order.serviceSchedules[0].installationAt, "2026-12-24T16:00:00.000Z");
+  assert.ok(result.changes.some((item: Row) => item.field === "installation_at"));
+});

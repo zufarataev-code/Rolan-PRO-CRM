@@ -151,6 +151,11 @@ ${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {
   --lg-danger-text: #9a282d;
   --text: #153339;
   --text-muted: #405f65;
+  /* Owner, 2026-12-18: «темный зелёный графа и темные цифры, не видно» — a field inside a light box is
+     light too, so its dark digits read on site (#153339 on #fff, 12:1). */
+  --lg-input: #ffffff;
+  --lg-line: rgb(38 98 104 / .42);
+  --lg-divider: rgb(38 98 104 / .2);
   color: #153339;
 }
 
