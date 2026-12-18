@@ -5898,7 +5898,7 @@ function historyRows(o) {
   quick.forEach(line => {
     const group = groups.find(item => item.lines.includes(line)) || null;
     const assignment = group ? projectServiceAssignment(o, group) : { installerIds: line.installerIds || [], installationAt: line.startDate || '' };
-    rows.push({ type: 'quick', key: line.id, id: line.id, groupId: group?.id || '', installerIds: assignment.installerIds || line.installerIds || [], date: historyDateValue(assignment.installationAt || line.startDate), name: line.label || serviceOffering(line.offeringId)?.name || 'Услуга', serviceType: line.serviceType, offeringId: line.offeringId, catalogId: line.catalogId || '', qty: Number(line.qty) || 0, unit: serviceOfferingUnitShort(line) || 'sq ft', price: Number(line.price) || 0, usesFilm: projectLineUsesFilm(line) });
+    rows.push({ type: 'quick', key: line.id, id: line.id, groupId: group?.id || '', installerIds: assignment.installerIds || line.installerIds || [], date: historyDateValue(assignment.installationAt || line.startDate), name: line.label || serviceOffering(line.offeringId)?.name || 'Услуга', serviceType: line.serviceType, offeringId: line.offeringId, catalogId: line.catalogId || '', qty: Number(line.qty) || 0, unit: serviceOfferingUnitShort(line) || 'sq ft', price: Number(line.price) || 0, usesFilm: projectLineUsesFilm(line), measures: historyLineMeasures(line) });
   });
   return rows;
 }
@@ -5980,6 +5980,7 @@ function historyFilmUse(o, rows) {
   rows.filter(row => row.type === 'windows' && row.catalogId).forEach(row => { byCatalog[row.catalogId] = (byCatalog[row.catalogId] || 0) + (Number(row.qty) || 0); });
   rows.forEach(row => {
     if (row.type === 'windows' && row.catalogId && usage[row.catalogId] && byCatalog[row.catalogId] > 0) use[row.key] = { sqft: usage[row.catalogId].consumedSqft * (Number(row.qty) || 0) / byCatalog[row.catalogId], how: 'по раскрою' };
+    else if (row.type === 'quick' && row.usesFilm && /sq ?ft/.test(row.unit) && historyMeasuresComplete(row.measures)) use[row.key] = { sqft: Number(row.qty) || 0, how: `по замерам: ${historyMeasureCount(row.measures)} ${historyWindowsWord(historyMeasureCount(row.measures))}` };
     else if (row.type === 'quick' && row.usesFilm && /sq ?ft/.test(row.unit)) use[row.key] = { sqft: (Number(row.qty) || 0) * quickFilmAllowanceFactor(), how: `${Number(row.qty || 0)} + ${Math.round((quickFilmAllowanceFactor() - 1) * 100)}% запас` };
   });
   return use;
@@ -6407,6 +6408,7 @@ function renderQuickEntry() {
     </div>
     ${s.notice && !open ? `<div class="qe-notice" data-hist-notice>✓ ${academyEsc(s.notice)}</div>` : ''}
     ${open ? `<div class="order-workspace-modal-body hist-page hist-inline" data-workspace="quick-project">${renderHistoryEntryCard(open)}</div>` : ''}
+    ${historyStatsHtml(s.month, allDrafts)}
     ${submitted.length ? `<section class="card hist-list hist-costs-list" data-hist-costs-list><div class="hist-list-head"><b>${isOwner ? 'Внести расходы' : 'Переданы владельцу'} · ${submitted.length}</b><span class="qe-muted">${isOwner ? 'менеджер заполнил проект — впишите расходы и нажмите «Добавить проект»' : 'владелец впишет расходы и добавит проект в учёт'}</span></div>${submitted.map(o => row(o, true)).join('')}</section>` : ''}
     ${drafts.length ? `<section class="card hist-list"><div class="hist-list-head"><b>Черновики · ${drafts.length}</b><span class="qe-muted">в зарплату и отчёты не входят, пока не нажато «Добавить проект»</span></div>${drafts.map(o => row(o, true)).join('')}</section>` : ''}
     <section class="card hist-list">
@@ -6692,8 +6694,11 @@ function renderHistoryEntryCard(o) {
       </div>
       <div class="hist-g2">
         ${!row.serviceType ? '<label class="hist-f">Плёнка<input disabled value="сначала выберите направление"></label>' : row.usesFilm ? `<label class="hist-f">Плёнка<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select></label>` : historyPurchaseFieldHtml(o, row)}
-        <label class="hist-f">Метраж вручную, ${academyEsc(row.unit)}<input ${dis} type="number" min="0" step="0.01" value="${row.qty}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','qty',this.value)"></label>
+        ${row.measures.length
+          ? `<label class="hist-f">Метраж по замерам, ${academyEsc(row.unit)}<input disabled value="${Number(row.qty || 0).toFixed(2)}" title="Считается из замеров ниже"></label>`
+          : `<label class="hist-f">${row.usesFilm ? 'Квадратура (замеров нет)' : 'Метраж вручную'}, ${academyEsc(row.unit)}<input ${dis} type="number" min="0" step="0.01" value="${row.qty}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','qty',this.value)"></label>`}
       </div>
+      ${row.usesFilm ? historyMeasuresHtml(o, row, editable) : ''}
       <div class="hist-g2">
         <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${row.price}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','price',this.value)"></label>
         ${dateField(row)}
@@ -6701,7 +6706,7 @@ function renderHistoryEntryCard(o) {
       ${crew(row)}
       ${useLine(row)}
       ${historyServiceCostsHtml(o, row, filmUse[row.key])}
-      <div class="hist-svc-foot">${row.usesFilm ? `<button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}')">+ Добавить размеры (тогда точно)</button>` : '<span></span>'}${editable ? `<button type="button" class="hist-link hist-danger" onclick="historyRemoveLine('${o.id}','quick','${row.id}')">✕ Убрать услугу</button>` : ''}</div>
+      <div class="hist-svc-foot"><span></span>${editable ? `<button type="button" class="hist-link hist-danger" onclick="historyRemoveLine('${o.id}','quick','${row.id}')">✕ Убрать услугу</button>` : ''}</div>
     </div>`;
     }
     return `<div class="hist-svc" data-hist-row="${academyEsc(row.key)}">
@@ -6750,7 +6755,8 @@ function renderHistoryEntryCard(o) {
       ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
       ${projectCrew}
       ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
-      ${editable ? `<button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button>` : ''}
+      ${editable ? `<div class="hist-add-row" data-hist-add-measures><button type="button" class="hist-add hist-add-measures" onclick="historyAddMeasuredService('${o.id}')">📐 Добавить замеры</button><button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button></div>
+      <div class="hist-muted">Есть замеры — «Добавить замеры»: ширина и высота каждого окна, квадратура посчитается сама, плёнка спишется точно. Замеров нет — «+ Услуга» и впишите общую квадратуру.</div>` : ''}
     </section>
 
     <section class="hist-sec">
@@ -6802,6 +6808,180 @@ function renderHistoryEntryCard(o) {
   </div>`;
 }
 
+// ---------- ЗАМЕРЫ ПРЯМО В КАРТОЧКЕ ВВОДА (Owner, 2026-12-18) ----------
+// «В модуле выполненные заказы надо вводить в рамках одного окна все, никакую воронку. Единственное, обязательно
+// добавлять замеры. Кнопка должна быть „Добавить замеры“. Если замеров нету, то мы пишем просто квадратуру».
+// The old link «+ Добавить размеры» opened the funnel's measurement window, which refuses a draft, so sizes
+// could not be entered at all. Sizes now live on the service itself (line.measures): window, width and height
+// in inches, count. The service's sq ft is their sum and its film leaves the warehouse exactly as measured;
+// a service with no sizes keeps the typed sq ft and the no-size margin.
+function historyLineMeasures(line) {
+  return Array.isArray(line?.measures) ? line.measures.filter(m => m && typeof m === 'object') : [];
+}
+function historyMeasureSqft(m) {
+  const w = Math.max(0, Number(m?.w) || 0), h = Math.max(0, Number(m?.h) || 0), n = Math.max(1, Math.round(Number(m?.count) || 1));
+  return w * h / 144 * n;
+}
+function historyMeasuresSqft(list) {
+  return Math.round((list || []).reduce((sum, m) => sum + historyMeasureSqft(m), 0) * 100) / 100;
+}
+function historyMeasureCount(list) {
+  return (list || []).reduce((sum, m) => sum + Math.max(1, Math.round(Number(m?.count) || 1)), 0);
+}
+function historyMeasuresComplete(list) {
+  return !!(list || []).length && list.every(m => Number(m?.w) > 0 && Number(m?.h) > 0);
+}
+function historyWindowsWord(n) {
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return 'окон';
+  if (b === 1) return 'окно';
+  if (b >= 2 && b <= 4) return 'окна';
+  return 'окон';
+}
+function historyMeasuresHtml(o, row, editable) {
+  const dis = editable ? '' : 'disabled';
+  const list = row.measures || [];
+  const lineRow = (m, index) => `<div class="hist-measure" data-hist-measure="${academyEsc(m.id)}">
+      <label class="hist-f">Окно<input ${dis} value="${academyEsc(m.name || '')}" placeholder="Окно ${index + 1}" onchange="historySetMeasure('${o.id}','${row.id}','${m.id}','name',this.value)"></label>
+      <label class="hist-f">Ширина, in<input ${dis} type="number" min="0" step="0.125" value="${Number(m.w) > 0 ? Number(m.w) : ''}" onchange="historySetMeasure('${o.id}','${row.id}','${m.id}','w',this.value)"></label>
+      <label class="hist-f">Высота, in<input ${dis} type="number" min="0" step="0.125" value="${Number(m.h) > 0 ? Number(m.h) : ''}" onchange="historySetMeasure('${o.id}','${row.id}','${m.id}','h',this.value)"></label>
+      <label class="hist-f">Шт.<input ${dis} type="number" min="1" step="1" value="${Math.max(1, Math.round(Number(m.count) || 1))}" onchange="historySetMeasure('${o.id}','${row.id}','${m.id}','count',this.value)"></label>
+      <span class="hist-measure-sqft">${historyMeasureSqft(m).toFixed(2)} sq ft</span>
+      ${editable ? `<button type="button" class="hist-link hist-danger" aria-label="Убрать окно" onclick="historyRemoveMeasure('${o.id}','${row.id}','${m.id}')">✕</button>` : '<span></span>'}
+    </div>`;
+  if (!list.length) return editable ? `<div class="hist-measures" data-hist-measures="${academyEsc(row.id)}"><button type="button" class="hist-add hist-add-measures" onclick="historyAddMeasure('${o.id}','${row.id}')">📐 Добавить замеры</button><small class="hist-muted">Без замеров считаем по квадратуре и списываем плёнку с запасом.</small></div>` : '';
+  return `<div class="hist-measures" data-hist-measures="${academyEsc(row.id)}">
+      <div class="hist-measures-head"><b>Замеры</b><span>${historyMeasureCount(list)} ${historyWindowsWord(historyMeasureCount(list))} · ${historyMeasuresSqft(list).toFixed(2)} sq ft</span></div>
+      ${list.map(lineRow).join('')}
+      ${editable ? `<button type="button" class="hist-link" onclick="historyAddMeasure('${o.id}','${row.id}')">+ Ещё окно</button>` : ''}
+    </div>`;
+}
+function historyMeasureLine(oid, lineId) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o)) return null;
+  const line = projectHistoricalEntryLines(o).find(item => item.id === lineId);
+  return line ? { o, line } : null;
+}
+/** The service's sq ft follows its sizes; with no sizes left it keeps the last sum, which can be typed over. */
+function historyApplyMeasures(oid, line) {
+  const list = historyLineMeasures(line);
+  if (!list.length) { delete line.measures; projectEstimateMarkChanged(getOrder(oid), 'Замеры услуги убраны'); save(); historyRefresh(oid); return; }
+  projectEstimateUpdateQuickLine(oid, line.id, 'measuredQty', historyMeasuresSqft(list));
+}
+function historyAddMeasure(oid, lineId) {
+  const found = historyMeasureLine(oid, lineId);
+  if (!found) return;
+  const list = historyLineMeasures(found.line);
+  found.line.measures = [...list, { id: 'ms_' + uid(), name: '', w: 0, h: 0, count: 1 }];
+  projectEstimateMarkChanged(found.o, 'Добавлен замер окна');
+  save(); historyRefresh(oid);
+}
+function historySetMeasure(oid, lineId, measureId, field, value) {
+  const found = historyMeasureLine(oid, lineId);
+  if (!found || !['name', 'w', 'h', 'count'].includes(field)) return;
+  const m = historyLineMeasures(found.line).find(item => item.id === measureId);
+  if (!m) return;
+  if (field === 'name') m.name = String(value || '').trim().slice(0, 80);
+  else if (field === 'count') m.count = Math.max(1, Math.round(Number(value) || 1));
+  else m[field] = Math.max(0, Math.round((Number(value) || 0) * 1000) / 1000);
+  historyApplyMeasures(oid, found.line);
+}
+function historyRemoveMeasure(oid, lineId, measureId) {
+  const found = historyMeasureLine(oid, lineId);
+  if (!found) return;
+  found.line.measures = historyLineMeasures(found.line).filter(item => item.id !== measureId);
+  historyApplyMeasures(oid, found.line);
+}
+/** «📐 Добавить замеры» at the services: sizes go to the first film service that has neither sizes nor sq ft;
+ *  without one a new service is added (its direction and film are picked in it) and gets the first window. */
+function historyAddMeasuredService(oid) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o)) return;
+  const free = projectHistoricalEntryLines(o).find(line => projectLineUsesFilm(line) && !historyLineMeasures(line).length && !(Number(line.qty) > 0));
+  if (free) { historyAddMeasure(oid, free.id); return; }
+  const before = new Set(projectHistoricalEntryLines(o).map(line => line.id));
+  projectEstimateAddQuickLine(oid);
+  const added = projectHistoricalEntryLines(getOrder(oid)).find(line => !before.has(line.id));
+  if (added) historyAddMeasure(oid, added.id);
+}
+// ---------- СТАТИСТИКА ВЫПОЛНЕННЫХ (Owner, 2026-12-18) ----------
+// «У нас куча заказов, а ни одного реализованного заказа нету. Я не вижу статистику». Every completed project
+// counts here at once — revenue, paid, debt, sq ft and each direction — for the month and its year.
+// A draft is not company money until «Добавить проект» (orderIncludedInFinancialReports), so drafts are
+// shown apart with what they would add.
+function historyStatsDone() {
+  return new Set(['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received']);
+}
+function historyStatsOrders(start, end) {
+  const done = historyStatsDone();
+  return (db.orders || []).filter(o => {
+    if (!o || !done.has(o.status) || (o.quickEntryDraft && !o.quickProjectImportedCompleted)) return false;
+    if (typeof orderUserCanSeeMoney === 'function' && !orderUserCanSeeMoney(o, currentUser())) return false;
+    const at = new Date(o.installationDoneAt || o.installationAt || o.paidAt || o.createdAt);
+    return at >= start && at <= end;
+  });
+}
+// One render reads the month and its year: each project's service rows are worked out once per tick.
+function historyStatsRows(o) {
+  if (!historyStatsRows.cache) { historyStatsRows.cache = new Map(); queueMicrotask(() => { historyStatsRows.cache = null; }); }
+  const cache = historyStatsRows.cache;
+  if (!cache.has(o.id)) {
+    let rows = [];
+    try { rows = historyRows(o); } catch (error) { rows = []; }
+    cache.set(o.id, rows);
+  }
+  return cache.get(o.id);
+}
+function historyStats(orders) {
+  const total = { projects: 0, revenue: 0, paid: 0, sqft: 0, byService: {} };
+  (orders || []).forEach(o => {
+    const revenue = Number(orderRevenue(o)) || 0;
+    total.projects += 1;
+    total.revenue += revenue;
+    total.paid += Math.min(revenue, Math.max(0, Number(o.paid) || 0));
+    const rows = historyStatsRows(o);
+    const seen = new Set();
+    rows.forEach(row => {
+      const key = row.serviceType || (row.type === 'other' ? 'extra' : 'none');
+      const bucket = total.byService[key] = total.byService[key] || { key, projects: 0, revenue: 0, sqft: 0 };
+      const sqft = row.type === 'windows' || (row.type === 'quick' && /sq ?ft/.test(String(row.unit || ''))) ? Number(row.qty) || 0 : 0;
+      bucket.revenue += Number(row.price) || 0;
+      bucket.sqft += sqft;
+      total.sqft += sqft;
+      if (!seen.has(key)) { bucket.projects += 1; seen.add(key); }
+    });
+  });
+  total.debt = Math.max(0, total.revenue - total.paid);
+  total.services = Object.values(total.byService).sort((a, b) => b.revenue - a.revenue);
+  return total;
+}
+function historyStatsServiceTitle(key) {
+  if (key === 'extra') return 'Доп. работы';
+  if (key === 'none') return 'Без направления';
+  const info = typeof primaryServiceInfo === 'function' ? primaryServiceInfo(key) : null;
+  return info?.title || key;
+}
+function historyStatsHtml(month, drafts = []) {
+  const { start, end } = quickEntryMonthRange(month);
+  const yearStart = new Date(start.getFullYear(), 0, 1);
+  const yearEnd = new Date(start.getFullYear(), 11, 31, 23, 59, 59, 999);
+  const m = historyStats(historyStatsOrders(start, end));
+  const y = historyStats(historyStatsOrders(yearStart, yearEnd));
+  const sq = n => `${Math.round(n).toLocaleString('ru-RU')} sq ft`;
+  const draftMoney = (drafts || []).reduce((sum, o) => sum + (Number(orderRevenue(o)) || 0), 0);
+  const tile = (label, value, extra = '') => `<div class="hist-stat"><span>${label}</span><b>${value}</b>${extra ? `<small>${extra}</small>` : ''}</div>`;
+  return `<section class="card hist-stats" data-hist-stats>
+    <div class="hist-list-head"><b>Статистика выполненных · ${academyEsc(quickEntryMonthLabel(month))}</b><span class="qe-muted">за ${start.getFullYear()} год: ${y.projects} ${projectPlural(y.projects, 'проект', 'проекта', 'проектов')} · ${fmtMoney(y.revenue)} · ${sq(y.sqft)}</span></div>
+    <div class="hist-stat-grid">
+      ${tile('Проектов', String(m.projects))}
+      ${tile('Выручка', fmtMoney(m.revenue))}
+      ${tile('Оплачено', fmtMoney(m.paid), m.debt > 0.5 ? `долг ${fmtMoney(m.debt)}` : '')}
+      ${tile('Квадратура', sq(m.sqft))}
+    </div>
+    ${m.services.length ? `<div class="hist-stat-services">${m.services.map(item => `<div class="hist-stat-svc"><b>${academyEsc(historyStatsServiceTitle(item.key))}</b><span>${item.projects} ${projectPlural(item.projects, 'проект', 'проекта', 'проектов')}</span><span>${sq(item.sqft)}</span><span>${fmtMoney(item.revenue)}</span></div>`).join('')}</div>` : `<div class="qe-muted">За этот месяц выполненных проектов нет.</div>`}
+    ${drafts.length ? `<div class="hist-warn" data-hist-stats-drafts>В черновиках ${drafts.length} ${projectPlural(drafts.length, 'проект', 'проекта', 'проектов')} на ${fmtMoney(draftMoney)} — в статистику попадут после «Добавить проект».</div>` : ''}
+  </section>`;
+}
 // ---------- ИМПОРТ TINTWIZ: заглушка уходит, когда проект собран (Owner, 2026-11-29) ----------
 // «Зачем тут третья услуга „импорт Wiz“ — я добавил направление, размеры, услуги. Я эти заказы
 // редактирую и по итогу вывожу точные данные с TintWiz; на их основе идут учёт плёнки, зарплата».

@@ -85,7 +85,8 @@ test("a service with no sizes shows its film with the 25% margin: 300 → 375", 
   const { ctx } = sandbox(o);
   const card = ctx.renderHistoryEntryCard(o);
   assert.ok(card.includes("Плёнка уйдёт: <b>375 sq ft</b> — 300 + 25% запас"));
-  assert.ok(card.includes("без размеров") && card.includes("+ Добавить размеры (тогда точно)"));
+  assert.ok(card.includes("без размеров") && card.includes("📐 Добавить замеры") && card.includes("Квадратура (замеров нет)"));
+  assert.ok(!card.includes("openManagerMeasureModal('o900')\">+ Добавить"), "the funnel's measurement window refuses a draft, so it is not offered");
 });
 
 test("no-size film everywhere uses the one margin from the settings", () => {

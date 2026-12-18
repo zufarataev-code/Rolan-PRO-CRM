@@ -8215,6 +8215,25 @@
   .hist-danger { color: #b91c1c; }
   .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
   .hist-distance { font-size: 12px; margin-top: -4px; }
+  /* Owner, 2026-12-18: «кнопка должна быть „Добавить замеры“» — sizes typed straight into the service. */
+  .hist-add-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hist-add-measures { border-color: #10b981; color: #065f46; font-weight: 700; background: #ecfdf5; }
+  .hist-measures { display: grid; gap: 6px; padding: 8px 10px; border: 1px dashed #a7f3d0; border-radius: 10px; background: #f8fffb; }
+  .hist-measures-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #065f46; }
+  .hist-measure { display: grid; grid-template-columns: minmax(90px, 1.4fr) repeat(3, minmax(64px, 1fr)) auto auto; gap: 6px; align-items: end; }
+  .hist-measure-sqft { font-size: 12px; color: #374151; white-space: nowrap; padding-bottom: 8px; }
+  @media (max-width: 640px) { .hist-measure { grid-template-columns: 1fr 1fr 1fr; } }
+  /* Owner, 2026-12-18: «я не вижу статистику» — completed projects counted at once. */
+  .hist-stats { display: grid; gap: 10px; }
+  .hist-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .hist-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+  .hist-stat span { font-size: 12px; color: #6b7280; }
+  .hist-stat b { font-size: 18px; color: #111827; }
+  .hist-stat small { font-size: 12px; color: #b45309; }
+  .hist-stat-services { display: grid; gap: 4px; }
+  .hist-stat-svc { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 13px; padding: 6px 4px; border-top: 1px solid #f3f4f6; }
+  .hist-stat-svc span { text-align: right; color: #374151; }
+  @media (max-width: 640px) { .hist-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .project-film-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; margin: 8px 0; padding: 8px 10px; border: 1px solid #c7d7f2; border-radius: 10px; background: #f4f8ff; }
   .project-film-pick { display: grid; gap: 3px; font-size: 12px; font-weight: 700; color: #1e3a8a; min-width: 230px; }
   .project-film-pick select { font-weight: 500; }
@@ -29381,11 +29400,17 @@ function quickFilmAllowanceFactor() {
   const pct = Number(db?.settings?.pricingDefaults?.quickFilmAllowancePct);
   return 1 + (Number.isFinite(pct) && pct >= 0 ? pct : 25) / 100;
 }
+/** Owner, 2026-12-18: a service with its own sizes (line.measures, typed in the entry card) takes its film
+ *  exactly as measured; only a service with no sizes gets the margin above. */
+function quickLineFilmFactor(line) {
+  const measured = Array.isArray(line?.measures) && line.measures.some(m => Number(m?.w) > 0 && Number(m?.h) > 0);
+  return measured ? 1 : quickFilmAllowanceFactor();
+}
 function projectQuickRequiredSqftByCatalog(o, lines = projectQuickLines(o)) {
   return lines.reduce((demand, line) => {
     if (!line.catalogId) return demand;
     const catalog = getCatalogItem(line.catalogId);
-    const requiredSqft = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
+    const requiredSqft = (Number(line.qty) || 0) * quickLineFilmFactor(line);
     demand[line.catalogId] = (demand[line.catalogId] || 0) + requiredSqft;
     return demand;
   }, {});
@@ -31292,7 +31317,7 @@ function projectLines(o) {
     let installerPay = 0;
     if (kind === 'quick') {
       const catalog = getCatalogItem(line.catalogId);
-      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * quickFilmAllowanceFactor() * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
+      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * quickLineFilmFactor(line) * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
       if (line.unit === 'sqft') installerPay = qty * installerRateForQuickLine(null, line) * (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1);
     } else {
       // The same rates as orderAdditionalWorkPayoutForUser: a directory service
@@ -32551,7 +32576,7 @@ function projectQuickLineCatalog(serviceType, selectedCatalogId = '', offeringId
 function orderQuickLineMaterialCost(o) {
   return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
-    const sqftWithWaste = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
+    const sqftWithWaste = (Number(line.qty) || 0) * quickLineFilmFactor(line);
     return sum + sqftWithWaste * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
   }, 0);
 }
@@ -32651,6 +32676,10 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
   const o = getOrder(oid);
   const line = projectHistoricalEntryLines(o).find(item => item.id === lineId);
   if (!o || !line || !orderUserCanSeeMoney(o, currentUser())) return;
+  // Owner, 2026-12-18: a service with sizes takes its sq ft from them (field «measuredQty», from the entry
+  // card's sizes); the typed sq ft is only for a service with no sizes.
+  if (field === 'qty' && Array.isArray(line.measures) && line.measures.length) return;
+  if (field === 'measuredQty') field = 'qty';
   if (!o.quickEntry) {
     line.measurementMode = 'quick';
     const modeKey = line.offeringId || line.serviceType || '';
@@ -33366,7 +33395,10 @@ function projectQuickCompletionIssues(o) {
   if (quickLines.some(line => !line.offeringId)) issues.push('не выбрана конкретная услуга');
   if (quickLines.some(line => projectLineUsesFilm(line) && !line.catalogId && !projectQuickManualFilmName(line))) issues.push('не выбрана плёнка');
   if (quickLines.some(line => !String(line.label || '').trim())) issues.push('не указано название позиции');
-  if (quickLines.some(line => Number(line.qty) <= 0)) issues.push('не указано количество или метраж');
+  // Owner, 2026-12-18: «обязательно добавлять замеры… если замеров нету, то мы пишем просто квадратуру».
+  if (quickLines.some(line => Array.isArray(line.measures) && line.measures.some(m => !(Number(m?.w) > 0) || !(Number(m?.h) > 0)))) issues.push('в замерах не указаны ширина или высота окна');
+  if (quickLines.some(line => Number(line.qty) <= 0 && projectLineUsesFilm(line))) issues.push('у услуги нет ни замеров, ни квадратуры');
+  if (quickLines.some(line => Number(line.qty) <= 0 && !projectLineUsesFilm(line))) issues.push('не указано количество или метраж');
   if (includedLines.some(line => Number(line.qty) <= 0)) issues.push('не указано фактическое количество включённой работы');
   if (quickLines.some(line => Number(line.price) <= 0)) issues.push('не указана цена клиенту');
   if (quickLines.some(line => line.catalogId && warehouseCatalogStockStats(line.catalogId).availableSqft <= 0)) issues.push('выбранной плёнки нет на складе');
