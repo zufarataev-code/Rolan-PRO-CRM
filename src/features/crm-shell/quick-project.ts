@@ -1,4 +1,5 @@
 /** A project from the shell, in the same shape the working CRM stores for a new client and a new order. */
+import { purgedTopProjectNumber } from "../legacy-crm/project-purge";
 
 export const INTAKE_SERVICES = [
   { id: "smart_film", title: "Смарт плёнка", tag: "smart", category: "smart" },
@@ -361,7 +362,7 @@ export function clientProjectCount(orders: Array<Record<string, unknown>> | unde
 }
 
 export function buildQuickProject(
-  payload: { clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; archivedOrders?: Array<Record<string, unknown>>; settings?: { pricePerM2?: number } },
+  payload: { clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; archivedOrders?: Array<Record<string, unknown>>; purgedRecords?: unknown; settings?: { pricePerM2?: number } },
   input: QuickProjectInput,
   viewer: { legacyUserId: string },
   now = new Date(),
@@ -511,6 +512,8 @@ export function buildQuickProject(
     const match = /-(\d+)$/.exec(text(order.number));
     if (match) sequence = Math.max(sequence, Number(match[1]));
   }
+  // A project deleted for good keeps its number reserved (owner, 2026-12-18).
+  sequence = Math.max(sequence, purgedTopProjectNumber(payload as Record<string, unknown>));
   const number = `${prefix}${String(sequence + 1).padStart(3, "0")}`;
   const siteType = input.siteType === "COMMERCIAL" || input.siteType === "RESIDENTIAL"
     ? input.siteType
