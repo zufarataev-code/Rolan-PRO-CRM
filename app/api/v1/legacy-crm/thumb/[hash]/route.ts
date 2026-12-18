@@ -32,7 +32,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const { hash } = await context.params;
   if (!/^[A-Za-z0-9_-]{43}$/.test(hash)) return apiError(404, "not_found", "Preview not found.");
 
-  const headers = { "Cache-Control": "private, max-age=31536000, immutable", ETag: `"${hash}"` };
+  const headers = {
+    "Cache-Control": "private, max-age=31536000, immutable",
+    ETag: `"${hash}"`,
+    // A picture, never a page: no scripts even if opened directly.
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+  };
   if (request.headers.get("if-none-match")?.includes(hash)) return new NextResponse(null, { status: 304, headers });
 
   // A page shows many previews at once: the whole workspace is read only when this revision's

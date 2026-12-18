@@ -31,12 +31,16 @@ function fingerprint(value: string) {
   return createHash("sha256").update(value).digest("base64url");
 }
 
+// Only raster pictures leave the workspace as addresses: an SVG (or any other image type) can
+// carry a script, so it stays inline as before and is never served from our own address.
+const RASTER_PREVIEW = /^data:image\/(?:jpeg|png|webp|gif);base64,/;
+
 function isStoredPreview(record: Record<string, unknown>) {
   const dataUrl = record.dataUrl;
   return (
     typeof dataUrl === "string" &&
     dataUrl.length >= THUMB_MIN_LENGTH &&
-    dataUrl.startsWith("data:image/") &&
+    RASTER_PREVIEW.test(dataUrl) &&
     typeof record.url === "string" &&
     record.url.length > 0
   );
@@ -165,7 +169,7 @@ export function restoreWorkspaceThumbs(incoming: unknown, index: Index): { paylo
 
 /** The bytes and type of one stored preview. */
 export function decodePreview(dataUrl: string): { type: string; body: Buffer } | null {
-  const match = /^data:(image\/[\w.+-]+);base64,(.*)$/s.exec(dataUrl);
+  const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,(.*)$/s.exec(dataUrl);
   if (!match) return null;
   return { type: match[1], body: Buffer.from(match[2], "base64") };
 }

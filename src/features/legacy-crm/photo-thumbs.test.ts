@@ -95,6 +95,18 @@ test("a preview is served as its own picture", () => {
   assert.equal(preview?.type, "image/png");
   assert.equal(preview?.body.toString(), "png-bytes");
   assert.equal(decodePreview("data:text/html;base64,AAAA"), null);
+  assert.equal(decodePreview("data:image/svg+xml;base64,AAAA"), null, "an SVG can carry a script");
+});
+
+test("an SVG preview stays inside the workspace and the preview address never runs a script", () => {
+  resetThumbIndex();
+  const svg = "data:image/svg+xml;base64," + Buffer.from("<svg><script>x</script></svg>".repeat(THUMB_MIN_LENGTH)).toString("base64");
+  const stored = { orders: [{ id: "o1", photos: [{ id: "p1", url: "/api/v1/files/view?key=s", dataUrl: svg }] }] };
+  const sent = stubWorkspaceThumbs(stored, thumbIndex(stored, 11)) as typeof stored;
+  assert.equal(sent.orders[0]!.photos[0]!.dataUrl, svg);
+  const route = readFileSync("app/api/v1/legacy-crm/thumb/[hash]/route.ts", "utf8");
+  assert.match(route, /"Content-Security-Policy": "default-src 'none'; sandbox"/);
+  assert.match(route, /"X-Content-Type-Options": "nosniff"/);
 });
 
 test("the browser read and the save both go through the preview addresses", () => {
