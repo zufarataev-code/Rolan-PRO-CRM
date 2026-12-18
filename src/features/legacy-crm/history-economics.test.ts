@@ -75,14 +75,14 @@ test("a performer's pay is rate × unit; «за работу» ignores the count
   assert.equal(o.extraExpenses.length, 1, "a cost goes only on a service of this project");
 });
 
-test("the labor row sits under its service, separate from the material costs", () => {
+test("a payment to a performer is a row of the costs at the bottom, with who, for what and the rate", () => {
   const o = order({ extraServices: [line("smart", 86, 5000)] });
   const { ctx } = sandbox(o);
   ctx.historyAddLabor("o1", "line:smart");
-  const html = ctx.historyServiceCostsHtml(o, ctx.historyRows(o)[0], true);
-  assert.match(html, /Оплата за работу: вы и внештатные/);
+  const html = ctx.historyExpensesSectionHtml(o, ctx.historyRows(o), {}, 5);
+  assert.match(html, /<option value="labor" selected>Оплата исполнителю<\/option>/);
   assert.match(html, /historyUpdateLabor/);
-  assert.match(html, /data-hist-add-labor/);
+  assert.match(html, /data-hist-add-expense/);
 });
 
 test("a typed sum with no prices is shared by sq ft, cents kept, and each service shows its $/sq ft", () => {
