@@ -104,3 +104,21 @@ test("the terms are set per manager and shown where he works", () => {
   // His base salary is a fixed cost of the month, like any salary.
   assert.match(fn(stages, "syncTeamSalaryPlans"), /'commission' && typeof managerBaseSalary === 'function' \? managerBaseSalary\(user\)/);
 });
+
+// Owner, 2026-12-18: the installer's cabinet shows every line of a project he did, with what it pays.
+test("an installer sees each project line he was paid for this month, without the client's price", () => {
+  const ctx: any = {
+    calcUserPayoutForPeriod: () => ({ breakdown: [
+      { kind: "per_sqft", orderNumber: "R-261218-1", label: "Smart-плёнка · 86 sq ft", amount: 430, date: "2026-12-10T12:00:00", paid: false },
+      { kind: "per_sqft", orderNumber: "R-261218-1", label: "Подключение зоны · 2 зоны", amount: 120, date: "2026-12-10T12:00:00", paid: true },
+      { kind: "weekly_minimum", label: "Доплата до минимума", amount: 0, preliminary: true, pendingAmount: 90 },
+    ] }),
+    fmtMoney: (n: number) => `$${Number(n).toFixed(2)}`, fmtDate: (x: string) => String(x).slice(0, 10), academyEsc: (v: any) => String(v ?? ""),
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fn(stages, "installerAccrualStatementHtml"), ctx);
+  const out = ctx.installerAccrualStatementHtml({ id: "renat" }, new Date(2026, 11, 18));
+  for (const part of ["$550.00", "Smart-плёнка · 86 sq ft", "Подключение зоны · 2 зоны", "R-261218-1 · 2026-12-10", "К выплате", "Выплачено"]) assert.ok(out.includes(part), part);
+  assert.ok(!out.includes("Доплата до минимума"), "a preliminary top-up is not shown as accrued");
+  assert.match(html, /installerAccrualStatementHtml\(currentUser\(\)\)/);
+});

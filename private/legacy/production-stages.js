@@ -779,6 +779,22 @@ function managerPayStatementHtml(user, start, end, breakdown) {
     <div class="mgr-pay-math">За период: ${academyEsc(math)} = <b>${fmtMoney(salary + commission + other)}</b></div>
   </div>`;
 }
+/** Owner, 2026-12-18: «в кабинете монтажника — каждая строка проекта». The installer's own list of what
+ *  the CRM accrued him this month: project, service with its sq ft or zones, amount, paid or not. */
+function installerAccrualStatementHtml(user, day = new Date()) {
+  if (!user?.id) return '';
+  const at = new Date(day);
+  const start = new Date(at.getFullYear(), at.getMonth(), 1);
+  const end = new Date(at.getFullYear(), at.getMonth() + 1, 0, 23, 59, 59, 999);
+  const items = (calcUserPayoutForPeriod(user.id, start, end).breakdown || []).filter(item => !item.preliminary && Number(item.amount) > 0);
+  if (!items.length) return '';
+  const total = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const month = start.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+  return `<div class="card" data-installer-accruals><h3 class="font-semibold mb-1">Начислено в CRM за ${academyEsc(month)}: ${fmtMoney(total)}</h3>
+    <p class="text-xs text-gray-500 mb-2">Каждая строка — проект и услуга, которую вы делали. Цена клиента скрыта.</p>
+    ${items.map(item => `<div class="border-t py-2 flex justify-between gap-3"><div><div class="font-semibold">${academyEsc(item.label || '')}</div><div class="text-xs text-gray-500">${academyEsc(item.orderNumber || (item.kind === 'bonus' ? 'Бонус' : item.kind === 'weekly_minimum' ? 'Доплата до минимума' : ''))}${item.date ? ` · ${academyEsc(fmtDate(item.date))}` : ''}</div></div><div class="text-right"><div class="font-bold text-emerald-700">${fmtMoney(item.amount)}</div><div class="text-xs text-gray-500">${item.paid ? 'Выплачено' : 'К выплате'}</div></div></div>`).join('')}
+  </div>`;
+}
 function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders) {
   const u = getUser(userId);
   if (!u || !u.payConfig) return { total: 0, breakdown: [] };
