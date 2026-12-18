@@ -8707,7 +8707,7 @@ const I18N = {
     photoBefore: 'До монтажа',
     photoAfter: 'После монтажа',
     photoMeasurement: 'С замера',
-    photoSize: 'Не более 2 МБ',
+    photoSize: 'Фото сжимаются автоматически',
     photoCategoryAsk: 'Категория фото',
     deletePhoto: 'Удалить фото?',
     globalSearchPh: 'Глобальный поиск (заказ, клиент, телефон)…',
@@ -9138,7 +9138,7 @@ const I18N = {
     photoBefore: 'Before installation',
     photoAfter: 'After installation',
     photoMeasurement: 'Measurement',
-    photoSize: 'Max 2 MB',
+    photoSize: 'Photos are resized automatically',
     photoCategoryAsk: 'Photo category',
     deletePhoto: 'Delete photo?',
     globalSearchPh: 'Global search (order, client, phone)…',
@@ -14831,12 +14831,10 @@ function measureUploadWindowPhoto(orderId) {
   inp.onchange = async () => {
     const file = (inp.files || [])[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + file.name); return; }
-    const dataUrl = await new Promise(res => {
-      const r = new FileReader();
-      r.onload = () => res(r.result);
-      r.readAsDataURL(file);
-    });
+    // Owner, 2026-12-17: a phone photo from the site must never be refused for its size.
+    // The photo only feeds the window-type hint, so it is shrunk on the phone.
+    const dataUrl = await crmShrinkPhoto(file);
+    if (!dataUrl) { alert('Не удалось прочитать фото ' + file.name + '. Сделайте снимок ещё раз.'); return; }
     state.measureStudio = state.measureStudio || { orderId };
     state.measureStudio.photoDataUrl = dataUrl;
     state.measureStudio.photoName = file.name;
@@ -34435,7 +34433,7 @@ function renderOrderDetails(id) {
               <button class="btn-primary text-sm" onclick="setPhotoCategory(document.getElementById('ph-cat-${o.id}').value); addOrderPhoto('${o.id}')">📷 ${T('photosAttach')}</button>
             </div>` : ''}
         </div>
-        <div class="text-xs text-gray-500 mb-2">${__crmStorageEnabled === true ? 'Фото и видео сохраняются в оригинальном качестве' : T('photoSize')}</div>
+        <div class="text-xs text-gray-500 mb-2">${__crmStorageEnabled === false ? 'Хранилище не ответило — фото сожмутся на телефоне' : 'Фото и видео сохраняются в оригинальном качестве'}</div>
         ${(o.photos||[]).length === 0 ? `<div class="text-sm text-gray-500">${T('photosNone')}</div>` : `
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
             ${(o.photos||[]).map(p => `
@@ -39176,6 +39174,55 @@ async function crmStorageEnabled() {
   return __crmStorageEnabled;
 }
 setTimeout(() => { crmStorageEnabled(); }, 1500);
+// Owner, 2026-12-17: «не мог загрузить фотографии с объекта». The upload used to
+// decide between the storage and the old 2 MB in-order copy from a flag read once,
+// 1.5 s after the CRM opened. On a weak signal on site that one request failed and
+// every photo of the session was refused as «Не более 2 МБ». Now the check runs
+// again at the moment of the upload, and without storage the photo is shrunk on the
+// phone instead of refused.
+async function crmStorageReady() {
+  if (await crmStorageEnabled()) return true;
+  await new Promise(resolve => setTimeout(resolve, 800));
+  return crmStorageEnabled();
+}
+const CRM_MEDIA_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp', gif: 'image/gif', mov: 'video/quicktime', mp4: 'video/mp4', m4v: 'video/x-m4v', pdf: 'application/pdf' };
+function crmFileType(file) {
+  if (file?.type) return file.type;
+  const ext = String(file?.name || '').split('.').pop().toLowerCase();
+  return CRM_MEDIA_TYPES[ext] || 'application/octet-stream';
+}
+// A JPEG of the photo, at most maxSide px on the long side — a few hundred KB,
+// still sharp enough to read a tape measure or a window label.
+async function crmShrinkPhoto(file, maxSide = 2048, quality = 0.82) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const width = img.naturalWidth, height = img.naturalHeight;
+    if (!width || !height) return '';
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', quality);
+  } catch (e) {
+    return '';
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+async function crmPhotoEntriesWithoutStorage(files, makeEntry) {
+  const added = [];
+  for (const file of Array.from(files || [])) {
+    if (!crmFileType(file).startsWith('image/')) { alert('Видео сохраняются только через хранилище, оно сейчас не ответило. Попробуйте ещё раз: ' + file.name); continue; }
+    const dataUrl = await crmShrinkPhoto(file, 1600, 0.8);
+    if (!dataUrl) { alert('Не удалось прочитать фото ' + file.name + '. Сделайте снимок ещё раз.'); continue; }
+    added.push(makeEntry(file, dataUrl));
+  }
+  return added;
+}
 function crmUploadStatus(text) {
   let el = document.getElementById('crm-upload-status');
   if (!text) { if (el) el.remove(); return; }
@@ -39220,7 +39267,7 @@ async function crmMakeThumb(file, max = 480) {
   }
 }
 async function crmUploadMedia(file, scope) {
-  const type = file.type || 'application/octet-stream';
+  const type = crmFileType(file);
   const response = await fetch('/api/v1/files/upload-url', {
     method: 'POST',
     credentials: 'same-origin',
@@ -39265,14 +39312,13 @@ function managerWindowPhotoCount(order, roomId, windowId) {
 function addWindowMeasurementPhoto(oid, roomId, windowId) {
   const inp = document.createElement('input');
   inp.type = 'file';
-  const useStorage = __crmStorageEnabled === true;
-  inp.accept = useStorage ? 'image/*,video/*' : 'image/*';
+  inp.accept = 'image/*,video/*';
   inp.multiple = true;
   inp.onchange = async () => {
     const o = getOrder(oid);
     if (!o) return;
     o.photos = o.photos || [];
-    if (useStorage) {
+    if (await crmStorageReady()) {
       const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
         id: uid(), name: file.name, category: 'measurement', roomId, windowId, ...media,
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
@@ -39282,24 +39328,16 @@ function addWindowMeasurementPhoto(oid, roomId, windowId) {
       refreshManagerMeasureModal(oid);
       return;
     }
-    for (const file of Array.from(inp.files || [])) {
-      if (file.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + file.name); continue; }
-      const dataUrl = await new Promise(resolve => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.readAsDataURL(file);
-      });
-      o.photos.push({
-        id: uid(),
-        name: file.name,
-        category: 'measurement',
-        roomId,
-        windowId,
-        dataUrl,
-        uploadedAt: new Date().toISOString(),
-        uploadedBy: state.currentUserId,
-      });
-    }
+    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (file, dataUrl) => ({
+      id: uid(),
+      name: file.name,
+      category: 'measurement',
+      roomId,
+      windowId,
+      dataUrl,
+      uploadedAt: new Date().toISOString(),
+      uploadedBy: state.currentUserId,
+    })));
     save();
     refreshManagerMeasureModal(oid);
   };
@@ -39309,12 +39347,12 @@ function addOrderPhoto(oid) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   const cat = state.photoCategory || 'measurement';
   const inp = document.createElement('input');
-  const useStorage = __crmStorageEnabled === true;
-  inp.type = 'file'; inp.accept = useStorage ? 'image/*,video/*' : 'image/*'; inp.multiple = true;
+  inp.type = 'file'; inp.accept = 'image/*,video/*'; inp.multiple = true;
   inp.onchange = async () => {
     const o = getOrder(oid);
+    if (!o) return;
     o.photos = o.photos || [];
-    if (useStorage) {
+    if (await crmStorageReady()) {
       const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
         id: uid(), name: file.name, category: cat, ...media,
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
@@ -39323,19 +39361,11 @@ function addOrderPhoto(oid) {
       save(); render();
       return;
     }
-    for (const f of Array.from(inp.files || [])) {
-      if (f.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + f.name); continue; }
-      const dataUrl = await new Promise(res => {
-        const r = new FileReader();
-        r.onload = () => res(r.result);
-        r.readAsDataURL(f);
-      });
-      o.photos.push({
-        id: uid(), name: f.name, category: cat,
-        dataUrl, uploadedAt: new Date().toISOString(),
-        uploadedBy: state.currentUserId,
-      });
-    }
+    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
+      id: uid(), name: f.name, category: cat,
+      dataUrl, uploadedAt: new Date().toISOString(),
+      uploadedBy: state.currentUserId,
+    })));
     save(); render();
   };
   inp.click();
