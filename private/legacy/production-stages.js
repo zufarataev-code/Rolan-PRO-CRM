@@ -1323,6 +1323,66 @@ function projectCardVisits(o, lines = projectLines(o)) {
   return [...byVisit.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 
+// Owner, 2026-12-18 («СРМ тормозит», «Делай все»): a save sends only what changed since the
+// copy the server last confirmed (cloudBaseSnapshot), not the whole base of every project. The
+// server puts the changes onto that copy and saves through the same checks
+// (src/features/legacy-crm/workspace-patch.ts); when it cannot, the browser sends everything.
+function cloudPatchRecordId(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (typeof value.id === 'string' && value.id !== '') return value.id;
+  if (typeof value.id === 'number' && Number.isFinite(value.id)) return String(value.id);
+  return null;
+}
+function cloudPatchRecordIds(list) {
+  if (!Array.isArray(list)) return null;
+  const ids = [];
+  const seen = new Set();
+  for (const item of list) {
+    const id = cloudPatchRecordId(item);
+    if (id === null || seen.has(id)) return null;
+    seen.add(id);
+    ids.push(id);
+  }
+  return ids;
+}
+function cloudPatchIsObject(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+function cloudWorkspacePatch(base, next) {
+  if (!cloudPatchIsObject(base) || !cloudPatchIsObject(next)) return null;
+  const has = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+  const text = value => JSON.stringify(value === undefined ? null : value);
+  const patch = { keys: Object.keys(next), set: {}, arrays: {}, objects: {} };
+  if (patch.keys.some(key => key === '__proto__' || key === 'constructor' || key === 'prototype')) return null;
+  for (const key of patch.keys) {
+    const after = next[key];
+    if (!has(base, key)) { patch.set[key] = after; continue; }
+    const before = base[key];
+    const afterIds = cloudPatchRecordIds(after);
+    const beforeIds = afterIds && cloudPatchRecordIds(before);
+    if (afterIds && beforeIds) {
+      const was = new Map(before.map((item, index) => [beforeIds[index], item]));
+      const upsert = after.filter((item, index) => !was.has(afterIds[index]) || text(was.get(afterIds[index])) !== text(item));
+      const sameOrder = afterIds.length === beforeIds.length && afterIds.every((id, index) => id === beforeIds[index]);
+      if (upsert.length || !sameOrder) patch.arrays[key] = { ids: afterIds, upsert };
+      continue;
+    }
+    if (cloudPatchIsObject(after) && cloudPatchIsObject(before)) {
+      const set = {};
+      const del = Object.keys(before).filter(entry => !has(after, entry));
+      let changed = del.length > 0;
+      for (const entry of Object.keys(after)) {
+        if (entry === '__proto__') return null;
+        if (!has(before, entry) || text(before[entry]) !== text(after[entry])) { set[entry] = after[entry]; changed = true; }
+      }
+      if (changed) patch.objects[key] = { set, del };
+      continue;
+    }
+    if (text(before) !== text(after)) patch.set[key] = after;
+  }
+  return patch;
+}
+
 async function cloudPersist(options = {}) {
   if (!cloudReady) return false;
   if (cloudSaveInFlight) {
@@ -1334,17 +1394,31 @@ async function cloudPersist(options = {}) {
   cloudSaveInFlight = true;
   cloudStatus('Сохраняем…');
   let snapshot = JSON.parse(JSON.stringify(db));
+  let sendWhole = false;
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
+      const patch = !sendWhole && typeof cloudWorkspacePatch === 'function' && !cloudWorkspacePatch.paused && !cloudWorkspacePatch.off ? cloudWorkspacePatch(cloudBaseSnapshot, snapshot) : null;
       const response = await fetch('/api/v1/legacy-crm/state', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision: cloudRevision, payload: snapshot }),
+        body: JSON.stringify(patch ? { revision: cloudRevision, patch } : { revision: cloudRevision, payload: snapshot }),
       });
       const result = await response.json();
       if (response.status === 401) {
         location.assign('/login');
         return false;
+      }
+      // The server could not rebuild this save from the changes alone (or an older server
+      // version): the same save goes again with the whole workspace.
+      const patchCode = String(result?.errors?.[0]?.code || '');
+      if (patch && ((response.status === 422 && patchCode.startsWith('patch_')) || (response.status === 400 && patchCode === 'invalid_payload'))) {
+        sendWhole = true;
+        // Until this device next takes the workspace from the server, it saves whole.
+        if (patchCode === 'patch_base_mismatch' || patchCode === 'invalid_payload') cloudWorkspacePatch.paused = true;
+        // A field employee's or «view as employee» session always saves whole.
+        if (patchCode === 'patch_unavailable') cloudWorkspacePatch.off = true;
+        attempt--;
+        continue;
       }
       if (response.status === 409 && result?.errors?.[0]?.code === 'duplicate_client') {
         // The server refuses a second card for an existing phone/email. Undo
@@ -1381,6 +1455,7 @@ async function cloudPersist(options = {}) {
         if (projectCloseFinishedProjects().length + projectClaimServiceFollowUps()) snapshot = JSON.parse(JSON.stringify(db));
         cloudRevision = latestResult.data.revision;
         cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
+        if (typeof cloudWorkspacePatch === 'function') cloudWorkspacePatch.paused = false;
         localStorage.setItem('rolanpro_crm', JSON.stringify(db));
         continue;
       }

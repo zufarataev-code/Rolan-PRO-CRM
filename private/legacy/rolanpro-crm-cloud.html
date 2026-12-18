@@ -49962,6 +49962,7 @@ async function cloudPullRemoteChanges() {
   db = cloneCloudWorkspaceValue(merged);
   cloudRevision = result.data.revision;
   cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
+  if (typeof cloudWorkspacePatch === 'function') cloudWorkspacePatch.paused = false;
   migrateSchema();
   projectSettleChangedServices(false);
   cacheCrmWorkspace();
