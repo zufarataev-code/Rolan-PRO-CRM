@@ -58,6 +58,25 @@ export const sqftOf = (widthMm: number, heightMm: number, qty: number) => ((widt
 
 type WindowRow = { width: number; height: number; qty: number };
 
+/** Flat rows [{ room, width_in, height_in, qty, … }] grouped into rooms in the order rooms first appear. */
+export const FLAT_DEFAULT_ROOM = "Окна";
+export function roomsFromFlatWindows(value: unknown): Row[] {
+  if (!Array.isArray(value)) return [];
+  const rooms: Row[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const { room, ...windowRow } = raw as Row;
+    const name = typeof room === "string" && room.trim() ? room.trim() : FLAT_DEFAULT_ROOM;
+    let target = rooms.find((item) => item.name === name);
+    if (!target) {
+      target = { name, windows: [] as Row[] };
+      rooms.push(target);
+    }
+    (target.windows as Row[]).push(windowRow);
+  }
+  return rooms;
+}
+
 export type WindowsTotals = { rooms: number; rows: number; panes: number; sqft: number };
 
 /** Rooms, size rows, panes and square feet (glass size × count, no cutting allowance) of a list of rooms. */
@@ -145,10 +164,10 @@ export function planCrmProjectWindows(payload: Row, args: Row, input: { scope: T
   const before = rows((found.measurements as Row | undefined)?.rooms);
 
   const dryRun = args.dry_run === true || args.dry_run === "true";
-  const asked = rows(args.rooms);
+  const asked = rows(args.rooms).length ? rows(args.rooms) : roomsFromFlatWindows(args.windows);
   if (!asked.length) {
     if (dryRun) return { ok: true, changed: false, order: found, client, before, after: before };
-    return { ok: false, code: "invalid_payload", message: "rooms is required: [{ name, windows: [{ width_in, height_in, qty }] }]. Use dry_run: true to see the project's windows first." };
+    return { ok: false, code: "invalid_payload", message: "windows is required: [{ room, width_in, height_in, qty }]. Use dry_run: true to see the project's windows first." };
   }
   if (asked.length > MAX_ROOMS) return { ok: false, code: "invalid_payload", message: `rooms: at most ${MAX_ROOMS}.` };
 
