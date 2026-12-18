@@ -1,4 +1,6 @@
 import { getEnv } from "@/lib/env";
+import { proposalJobAddress, proposalRecipientName } from "@/features/proposals/recipient";
+import { clientEnglish, clientEnglishDeep } from "@/features/proposals/client-english";
 
 function toNumber(value: { toString(): string } | null | undefined) {
   return value ? Number(value.toString()) : 0;
@@ -123,7 +125,7 @@ export function serializeProposalListItem(proposal: any) {
     client: proposal.client
       ? {
           client_id: proposal.client.client_id,
-          name: proposal.client.name,
+          name: proposalRecipientName(proposal),
           email: proposal.client.email,
         }
       : null,
@@ -188,10 +190,10 @@ export function serializeProposalDetail(proposal: any) {
       ? {
           client_id: proposal.client.client_id,
           client_code: proposal.client.client_code,
-          name: proposal.client.name,
+          name: proposalRecipientName(proposal),
           phone: proposal.client.phone,
           email: proposal.client.email,
-          service_address: proposal.client.service_address,
+          service_address: proposalJobAddress(proposal),
         }
       : null,
     survey: proposal.survey
@@ -269,12 +271,13 @@ export function serializePublicProposal(proposal: any) {
     proposal_id: proposal.proposal_id,
     proposal_code: proposal.proposal_code,
     proposal_number: proposal.proposal_code,
-    title: proposal.title,
+    // Owner, 2026-12-18: the client's page is English only (client-english.ts).
+    title: clientEnglish(proposal.title, "Window Film Proposal"),
     status: proposal.status,
     currency: proposal.currency,
     subtotal_amount: toNumber(proposal.subtotal_amount),
     selected_total_amount: toNumber(proposal.selected_total_amount),
-    client_message: proposal.client_message,
+    client_message: clientEnglish(proposal.client_message, ""),
     sent_at: proposal.sent_at,
     client_viewed_at: proposal.client_viewed_at,
     client_updated_at: proposal.client_updated_at,
@@ -282,50 +285,50 @@ export function serializePublicProposal(proposal: any) {
     client: proposal.client
       ? {
           client_id: proposal.client.client_id,
-          name: proposal.client.name,
+          name: proposalRecipientName(proposal),
           email: proposal.client.email,
-          service_address: proposal.client.service_address,
+          service_address: proposalJobAddress(proposal),
         }
       : null,
     deal: proposal.deal
       ? {
           deal_id: proposal.deal.deal_id,
-          title: proposal.deal.title,
+          title: clientEnglish(proposal.deal.title, "Window Film Project"),
         }
       : null,
     items: (proposal.proposal_items ?? []).map((item: any) => ({
       proposal_item_id: item.proposal_item_id,
       item_kind: item.item_kind,
-      room_name: item.room_name,
-      zone_name: item.zone_name,
+      room_name: item.room_name == null ? item.room_name : clientEnglish(item.room_name, "Project Area"),
+      zone_name: item.zone_name == null ? item.zone_name : clientEnglish(item.zone_name, "Zone"),
       window_id: item.window_id,
-      title: item.title_en,
+      title: clientEnglish(item.title_en, "Window Film Service"),
       title_ru: item.title_ru,
-      title_en: item.title_en,
-      description: item.description_en,
+      title_en: clientEnglish(item.title_en, "Window Film Service"),
+      description: item.description_en == null ? item.description_en : clientEnglish(item.description_en, ""),
       description_ru: item.description_ru,
-      description_en: item.description_en,
-      measurement_snapshot: item.measurement_snapshot,
-      dynamic_fields: item.dynamic_fields,
-      addons_snapshot: item.addons_snapshot,
+      description_en: item.description_en == null ? item.description_en : clientEnglish(item.description_en, ""),
+      measurement_snapshot: clientEnglishDeep(item.measurement_snapshot),
+      dynamic_fields: clientEnglishDeep(item.dynamic_fields),
+      addons_snapshot: clientEnglishDeep(item.addons_snapshot),
       quantity: toNumber(item.quantity),
-      unit_label: item.unit_label,
+      unit_label: clientEnglish(item.unit_label, "item"),
       line_price: toNumber(item.line_price),
       is_optional: item.is_optional,
       client_selected: item.client_selected,
       measurement: item.measurement
         ? {
-            room_name: item.measurement.room_name,
-            office_name: item.measurement.office_name,
-            zone_name: item.measurement.zone_name,
+            room_name: clientEnglish(item.measurement.room_name, "Project Area"),
+            office_name: clientEnglish(item.measurement.office_name, ""),
+            zone_name: clientEnglish(item.measurement.zone_name, ""),
             floor: item.measurement.floor,
             window_id: item.measurement.window_id,
             width: toNumber(item.measurement.width),
             height: toNumber(item.measurement.height),
             sqft: toNumber(item.measurement.sqft),
-            glass_type: item.measurement.glass_type,
-            orientation: item.measurement.orientation,
-            access_type: item.measurement.access_type,
+            glass_type: clientEnglish(item.measurement.glass_type, ""),
+            orientation: clientEnglish(item.measurement.orientation, ""),
+            access_type: clientEnglish(item.measurement.access_type, ""),
           }
         : null,
       service_type: item.service_type

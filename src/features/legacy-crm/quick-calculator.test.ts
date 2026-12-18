@@ -46,11 +46,13 @@ test("smart needs zones and blocks; they are priced from «Услуги и це�
   assert.equal(priced.total, 100 * 65 + 4 * 50 + 1000 + 350 + 200);
 });
 
-test("protective film carries silicone by its area unless changed", () => {
+// Owner, 2026-12-18: «силикон… предлагается на месте клиенту, а не в коммерческом предложении».
+// Protective film no longer carries silicone by default; the measurer adds it on site.
+test("protective film carries no silicone unless the measurer adds it", () => {
   const ctx = load();
   const line = { ...ctx.quickCalcNewLine("protective"), sqft: 40 };
   assert.equal(line.offeringId, "a1", "silicone is not offered as the film");
-  assert.equal(ctx.quickCalcLineTotals(line).total, 40 * 15 + 40 * 5);
+  assert.equal(ctx.quickCalcLineTotals(line).total, 40 * 15);
   assert.equal(ctx.quickCalcLineTotals({ ...line, silicone: 10 }).total, 40 * 15 + 10 * 5);
 });
 
