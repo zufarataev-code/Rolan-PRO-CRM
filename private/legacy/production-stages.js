@@ -2479,6 +2479,12 @@ function openProposalWizard(oid, step = 'compose') {
 async function proposalWizardSendNow(oid) {
   const prop = getPremiumProposalByOrder(oid);
   if (!prop || (state._proposalSend && state._proposalSend.oid === oid && state._proposalSend.sending)) return;
+  const costIssues = proposalCostLineIssues(getOrder(oid));
+  if (costIssues.length) {
+    state._proposalSend = { oid, sending: false, result: { ok: false, text: `Не отправлено: ${costIssues.join(', ')}. Заполните их на шаге «Состав» (без расхода — 0).`, at: new Date().toISOString() } };
+    openProposalWizard(oid, 'send');
+    return;
+  }
   state._proposalSend = { oid, sending: true, result: null };
   openProposalWizard(oid, 'send');
   let result;
@@ -2491,6 +2497,12 @@ async function proposalWizardSendNow(oid) {
 async function proposalWizardCopyLink(oid) {
   const prop = getPremiumProposalByOrder(oid);
   if (!prop) return;
+  const costIssues = proposalCostLineIssues(getOrder(oid));
+  if (costIssues.length) {
+    state._proposalSend = { oid, sending: false, result: { ok: false, text: `Ссылка не выдана: ${costIssues.join(', ')}. Заполните их на шаге «Состав» (без расхода — 0).`, at: new Date().toISOString() } };
+    openProposalWizard(oid, 'send');
+    return;
+  }
   try { await navigator.clipboard.writeText(premiumProposalUrl(prop)); }
   catch (error) { state._proposalSend = { oid, sending: false, result: { ok: false, text: 'Ссылка не скопировалась — браузер не дал доступ к буферу.' } }; openProposalWizard(oid, 'send'); return; }
   premiumMarkProposalSent(prop.token, 'ссылка скопирована');
@@ -2505,7 +2517,7 @@ function closeProposalWizard() {
 }
 function proposalWizardLockedTap(oid) {
   const o = getOrder(oid);
-  const issues = o ? projectEstimateReadiness(o) : [];
+  const issues = o ? proposalWizardIssues(o) : [];
   const text = issues.length
     ? `Шаги откроются после сборки КП. Сначала: ${issues.join(', ')}`
     : 'Шаги откроются после сборки КП — нажмите «Собрать КП →» внизу';
@@ -2516,6 +2528,7 @@ function proposalWizardLockedTap(oid) {
 function proposalWizardBuild(oid) {
   const o = getOrder(oid);
   if (!o) return;
+  if (proposalCostLineIssues(o).length) { proposalWizardFocusCostLine(oid); return; }
   state._proposalWizard = { oid, step: 'preview', pending: true };
   if (projectEstimateIsApproved(o)) openProfessionalKP(oid); else approveProjectEstimateAndOpenProposal(oid);
   // Refused (issues, low-margin «нет»): the flag must not hijack a later studio.
@@ -2582,6 +2595,8 @@ function proposalWizardHtml(o, step) {
   // nothing at signing (financing, after completion) stays $0.
   const deposit = calc
     ? (Number(calc.paymentDue) > 0 && typeof orderExpectedDeposit === 'function' ? orderExpectedDeposit(o) : Number(calc.paymentDue) || 0)
+    : o.paymentTerms === 'after_completion' ? 0
+    : typeof premiumPercentDepositFor === 'function' ? premiumPercentDepositFor(o, total, proposalWizardDepositPercent(o, null))
     : (typeof companyDepositFor === 'function' ? companyDepositFor(total) : 0);
   // The KP rebuilt from the card can carry a new calculation that still waits for the client: both
   // sums are shown, each labelled, and the deposit says which one it is taken from.
@@ -2650,15 +2665,20 @@ function proposalWizardHtml(o, step) {
         <button type="button" class="rp-kpwin-edit" onclick="state._proposalWizard=null; openProjectDirectionWindow('${o.id}','${jsQuote(direction.key)}')">Изменить направление</button>
       </div>`;
     };
-    const issues = projectEstimateReadiness(o);
+    const estimateIssues = projectEstimateReadiness(o);
+    const issues = [...estimateIssues, ...proposalCostLineIssues(o)];
     body = `<p class="rp-dirwin-hint">КП собирается из посчитанных направлений. Цену строки можно поменять здесь; услуги и замер — в окне направления.</p>
       ${groups.map(row).join('') || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}
       ${projectProposalOptionsHtml(o)}
       ${projectFilmVariantsHtml(o)}
+      ${proposalCostLinesHtml(o)}
+      ${proposalWizardDepositPercentHtml(o, prop)}
       <div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>
       ${issues.length ? `<div class="rp-dirwin-warn">Чего не хватает: ${academyEsc(issues.join(', '))}</div>` : ''}`;
-    foot = issues.length
+    foot = estimateIssues.length
       ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="state._proposalWizard=null; openProjectEstimateWorkspace('${o.id}')">Показать, чего не хватает</button>`
+      : issues.length
+      ? `<button type="button" class="btn-primary rp-dirwin-next" data-kp-costs-needed style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="proposalWizardFocusCostLine('${o.id}')">Заполните расходы КП</button>`
       : ready
         ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','preview')">Далее: как увидит клиент →</button>`
         : `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="proposalWizardBuild('${o.id}')">Собрать КП →</button>`;
@@ -3107,6 +3127,22 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
   // A deposit marked in the CRM before the server could take it is sent again — only
   // once the server has the KP approved or signed (otherwise /pay answers 409 again).
   if (serverAccepted && o.depositReceived && dep?.deposit_id && dep.status !== 'paid' && typeof syncServerDepositPaid === 'function') setTimeout(() => syncServerDepositPaid(o), 0);
+  // Owner, 2026-12-18: an approved КП waits for the deposit; unpaid after the validity period, the server annuls it.
+  const tagsNow = Array.isArray(o.statusTags) ? o.statusTags.filter(Boolean) : [];
+  let tagsNext = tagsNow;
+  if (serverStatus === 'expired') {
+    if (prop.status !== 'Expired') { prop.status = 'Expired'; prop.expiredAt = new Date().toISOString(); changed = true; }
+    tagsNext = [...tagsNext.filter(tag => tag !== 'deposit_wait'), ...(tagsNext.includes('kp_expired') ? [] : ['kp_expired'])];
+  } else if (dep?.status === 'paid') {
+    tagsNext = tagsNext.filter(tag => tag !== 'deposit_wait');
+  } else if (serverAccepted && dep && Number(dep.amount) > 0) {
+    tagsNext = [...tagsNext.filter(tag => tag !== 'kp_expired'), ...(tagsNext.includes('deposit_wait') ? [] : ['deposit_wait'])];
+  }
+  if (tagsNext.length !== tagsNow.length || tagsNext.some(tag => !tagsNow.includes(tag))) {
+    o.statusTags = tagsNext;
+    o.statusTagsUpdatedAt = new Date().toISOString();
+    changed = true;
+  }
   if (dep?.status === 'paid' && !o.depositReceived) {
     const amount = Number(dep.amount) || 0;
     const date = String(dep.paid_at || new Date().toISOString()).slice(0, 10);
@@ -3697,6 +3733,14 @@ function projectTagDefaults() {
   ];
 }
 function projectRepeatTag() { return { id: 'repeat', label: 'Повторный', color: '#4f46e5' }; }
+// Owner, 2026-12-18: the server sets these two on the project itself (src/features/proposals/deposit-wait.ts):
+// the client approved the КП and the deposit is not paid yet; the КП was annulled after the validity period.
+function projectSystemTags() {
+  return [
+    { id: 'deposit_wait', label: 'Одобрено, ждёт аванс', color: '#d97706' },
+    { id: 'kp_expired', label: 'КП аннулировано', color: '#dc2626' },
+  ];
+}
 /** Owner and manager set a client's tags; the field workspace of a measurer or an installer only shows them. */
 function projectTagsEditable() {
   if (typeof currentUser !== 'function') return true;
@@ -3706,7 +3750,8 @@ function projectTagDictionary() {
   const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
   const list = (own && own.length ? own : projectTagDefaults()).filter(tag => tag && tag.id && tag.label);
   // A team that keeps its own list still sees «Повторный», since the CRM sets it itself.
-  return list.some(tag => tag.id === 'repeat') ? list : [...list, projectRepeatTag()];
+  const withRepeat = list.some(tag => tag.id === 'repeat') ? list : [...list, projectRepeatTag()];
+  return [...withRepeat, ...projectSystemTags().filter(tag => !withRepeat.some(item => item.id === tag.id))];
 }
 function projectTagInfo(id) {
   return projectTagDictionary().find(tag => tag.id === id) || { id, label: id, color: '#64748b' };
@@ -5253,6 +5298,169 @@ function proposalWizardSetPrice(oid, key, value) {
   state.modal = proposalWizardHtml(o, 'compose');
   render();
   return saved;
+}
+
+// Owner, 2026-12-18: «при создании КП у менеджера … галочка … какой депозит заложить» — 10% or 50%,
+// by the agreement with the client. The pick lives on the order until the КП exists, then on the КП.
+// The server recounts the amount from the selected scope; a house keeps the 10% / $1 000 legal ceiling.
+function proposalWizardDepositPercent(o, prop) {
+  const fromProp = typeof premiumPickedDepositPercent === 'function' ? premiumPickedDepositPercent(prop?.selections?.paymentMode) : null;
+  if (fromProp !== null) return fromProp;
+  const fromOrder = Number(o?.depositPercent);
+  if ([10, 50].includes(fromOrder)) return fromOrder;
+  return typeof proposalDefaultDepositPercent === 'function' ? proposalDefaultDepositPercent() : 50;
+}
+
+function proposalWizardDepositPercentEditable(o, prop) {
+  if (!o || o.paymentTerms === 'after_completion' || !orderUserCanSeeMoney(o, currentUser()) || CLOSED_PROJECT_STATUSES.includes(o.status)) return false;
+  if (prop && premiumProposalLocked(prop)) return false;
+  const mode = prop?.selections?.paymentMode;
+  return !mode || mode === 'deposit50' || /^pct\d+$/.test(mode);
+}
+
+// ---------- РАСХОДЫ КП (Owner, 2026-12-18) ----------
+// «Чтобы проект посчитать рентабельность, он должен посчитать себестоимость.» Before a КП goes
+// to the client the manager fills four internal cost lines (zero is an answer, an empty box is
+// not); «Прочее» is optional. They are ordinary project expenses (o.extraExpenses with
+// kpCostLine), so the cost price and the profitability of the project count them. They never
+// reach the client: the КП snapshot carries no expenses. No KPI is built on them.
+function proposalCostLineDefs() {
+  return [
+    { key: 'delivery', type: 'delivery', label: 'Доставка', required: true },
+    { key: 'consumables', type: 'consumables', label: 'Расходники', required: true },
+    { key: 'parking', type: 'parking', label: 'Парковка', required: true },
+    { key: 'trip', type: 'gas', label: 'Выезд', required: true },
+    { key: 'other', type: 'other', label: 'Прочее', required: false },
+  ];
+}
+function proposalCostLine(o, key) {
+  return (o?.extraExpenses || []).find(expense => expense && expense.kpCostLine === key) || null;
+}
+function proposalCostLinesMissing(o) {
+  return proposalCostLineDefs().filter(def => def.required && !proposalCostLine(o, def.key)).map(def => def.label);
+}
+function proposalCostLineIssues(o) {
+  if (!o) return [];
+  const missing = proposalCostLinesMissing(o);
+  return missing.length ? [`не заполнены расходы КП: ${missing.join(', ')}`] : [];
+}
+function proposalCostLinesTotal(o) {
+  return proposalCostLineDefs().reduce((sum, def) => sum + (Number(proposalCostLine(o, def.key)?.amount) || 0), 0);
+}
+function proposalWizardIssues(o) {
+  if (!o) return [];
+  const estimate = typeof projectEstimateReadiness === 'function' ? projectEstimateReadiness(o) : [];
+  return [...estimate, ...proposalCostLineIssues(o)];
+}
+function proposalCostLinesHtml(o) {
+  if (!o || !orderUserCanSeeMoney(o, currentUser())) return '';
+  const missing = new Set(proposalCostLinesMissing(o));
+  const field = def => {
+    const line = proposalCostLine(o, def.key);
+    const value = line ? String(Number(line.amount) || 0) : '';
+    const empty = def.required && missing.has(def.label);
+    return `<label class="${empty ? 'missing' : ''}" data-kp-cost="${def.key}"><span>${academyEsc(def.label)}${def.required ? '' : ' <small>(необязательно)</small>'}</span><input type="number" min="0" step="1" inputmode="decimal" value="${value}" placeholder="${def.required ? 'обязательно, $' : '$'}" aria-label="Расход КП: ${academyEsc(def.label)}" onchange="proposalWizardSetCostLine('${jsQuote(o.id)}','${def.key}',this.value)"></label>`;
+  };
+  let economics = '';
+  if (orderUserCanSeeInternalEconomics(o, currentUser())) {
+    const revenue = orderRevenue(o);
+    const cost = orderPSS(o).total;
+    const margin = revenue - cost;
+    economics = `<div class="rp-kpwin-costs-sum" data-kp-economics><span>Себестоимость проекта: <b>${fmtMoney(cost)}</b></span><span>Маржа: <b>${fmtMoney(margin)}</b></span><span>Рентабельность: <b>${revenue > 0 ? Math.round(margin / revenue * 1000) / 10 : 0}%</b></span></div>`;
+  }
+  return `<div class="rp-kpwin-costs" data-kp-costs>
+      <div class="rp-kpwin-costs-head"><span>Расходы по проекту — для себестоимости</span><small>Видит только команда, клиенту не показываются. Нет расхода — поставьте 0.</small></div>
+      <div class="rp-kpwin-costs-grid">${proposalCostLineDefs().map(field).join('')}</div>
+      <div class="rp-kpwin-costs-sum"><span>Итого эти расходы: <b>${fmtMoney(proposalCostLinesTotal(o))}</b></span>${missing.size ? `<span class="text-amber-700">Не заполнено: ${academyEsc([...missing].join(', '))}</span>` : ''}</div>
+      ${economics}
+    </div>`;
+}
+function proposalWizardSetCostLine(oid, key, value) {
+  const o = getOrder(oid);
+  const def = proposalCostLineDefs().find(item => item.key === key);
+  if (!o || !def || !orderUserCanSeeMoney(o, currentUser())) return;
+  const text = String(value ?? '').trim().replace(',', '.');
+  const existing = proposalCostLine(o, key);
+  o.extraExpenses = o.extraExpenses || [];
+  if (text === '') {
+    if (!existing) return;
+    o.extraExpenses = o.extraExpenses.filter(expense => expense !== existing);
+  } else {
+    const amount = Math.round(Number(text) * 100) / 100;
+    if (!Number.isFinite(amount) || amount < 0) { if (typeof cloudStatus === 'function') cloudStatus('Сумма расхода — число от 0', 'red'); return; }
+    if (existing) {
+      if (Number(existing.amount) === amount) return;
+      existing.amount = amount;
+      existing.updatedAt = new Date().toISOString();
+    } else {
+      o.extraExpenses.push({ id: uid(), type: def.type, label: def.label, amount, projectDirect: true, kpCostLine: key, createdAt: new Date().toISOString() });
+    }
+  }
+  save();
+  if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+}
+function proposalWizardFocusCostLine(oid) {
+  const o = getOrder(oid);
+  const first = proposalCostLineDefs().find(def => def.required && !proposalCostLine(o, def.key));
+  const input = first && document.querySelector(`[data-kp-cost="${first.key}"] input`);
+  if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); }
+  if (typeof cloudStatus === 'function') cloudStatus('Заполните расходы КП — без расхода поставьте 0', 'blue');
+}
+
+function proposalWizardDepositPercentHtml(o, prop) {
+  if (!proposalWizardDepositPercentEditable(o, prop)) return '';
+  const current = proposalWizardDepositPercent(o, prop);
+  const legalCap = orderSiteType(o) !== 'COMMERCIAL';
+  const button = pct => `<button type="button" class="rp-kpwin-view-btn${current === pct ? ' on' : ''}" data-kp-deposit-pct="${pct}" aria-pressed="${current === pct}" onclick="proposalWizardSetDepositPercent('${jsQuote(o.id)}', ${pct})">${pct}%</button>`;
+  return `<div class="rp-kpwin-deposit-pick" role="group" aria-label="Аванс по КП">
+      <span>Аванс по договорённости с клиентом</span>
+      <div class="rp-kpwin-views">${button(10)}${button(50)}</div>
+      ${legalCap && current > 10 ? '<small class="rp-dirwin-hint">Жилой объект: по закону Калифорнии аванс не больше 10% и не больше $1 000, клиенту уйдёт эта сумма.</small>' : ''}
+    </div>`;
+}
+
+async function proposalWizardSetDepositPercent(oid, pct) {
+  const o = getOrder(oid);
+  const prop = getPremiumProposalByOrder(oid);
+  if (!o || ![10, 50].includes(Number(pct)) || !proposalWizardDepositPercentEditable(o, prop) || state._proposalWizardDepositSaves?.has(oid)) return;
+  o.depositPercent = Number(pct);
+  if (!prop) {
+    save();
+    if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+    return;
+  }
+  const mode = 'pct' + Number(pct);
+  if (prop.selections?.paymentMode === mode) return;
+  const shared = premiumProposalShared(prop);
+  // A КП the client already has is not changed under them: a new version goes out.
+  const updated = shared
+    ? { id: 'pp_' + uid(), token: 'pp_' + uid() + uid(), orderId: oid, version: (prop.version || 1) + 1,
+        previousProposalId: prop.id, status: 'Draft', createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), taxPct: prop.taxPct, discount: prop.discount }
+    : prop;
+  const previous = prop.selections;
+  updated.selections = {
+    ...prop.selections,
+    ...(shared ? { signature: '', drawnSignature: '', agreements: {} } : {}),
+    paymentMode: mode, customDeposit: null,
+  };
+  const pending = state._proposalWizardDepositSaves ||= new Set();
+  pending.add(oid);
+  try {
+    if (prop.canonicalProposalId || shared) await premiumPublishCanonicalProposal(updated);
+    if (shared) {
+      updated.publishedAt = updated.lastPublishedAt;
+      db.proposals.push(updated);
+    }
+    save();
+    if (typeof cloudStatus === 'function') cloudStatus(`Аванс ${pct}% сохранён`, 'green');
+  } catch (error) {
+    if (!shared) prop.selections = previous;
+    alert('Аванс не сохранён: ' + (error?.message || error));
+  } finally {
+    pending.delete(oid);
+    if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+  }
 }
 
 function proposalWizardCanEditDeposit(o, prop) {
