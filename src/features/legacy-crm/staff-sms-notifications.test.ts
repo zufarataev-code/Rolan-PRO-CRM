@@ -18,7 +18,8 @@ test('status notifications also go by SMS to every recipient with a phone, witho
   const notify = fn('notifyStatusChange');
   assert.match(notify, /options\.skipSms !== true/);
   assert.match(notify, /filter\(u => u && u\.phone && u\.notifySms !== false && u\.id !== currentUser\(\)\?\.id\)/, 'opted-out staff and the actor are skipped');
-  assert.match(notify, /sendSmsViaTwilio\(u\.phone, smsBody, \{ orderId: order\.id, clientId: order\.clientId \|\| null \}\)/);
+  // Owner, 2026-12-17: team notices say audience 'staff', so client hours (8:00–18:00) never hold them.
+  assert.match(notify, /sendSmsViaTwilio\(u\.phone, smsBody, \{ orderId: order\.id, clientId: order\.clientId \|\| null, audience: 'staff' \}\)/);
   assert.match(notify, /Promise\.allSettled\(/, 'SMS delivery runs in the background');
   assert.match(notify, /key: failed\.length && !sent\.length \? 'sms_staff_failed' : 'sms_staff_sent'/);
   assert.ok(notify.indexOf('options.skipSms') < notify.indexOf('if (!deliveries.length) return'), 'the SMS pass does not depend on Telegram being configured');

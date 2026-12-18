@@ -16098,6 +16098,83 @@ function communicationMessages() {
   if (!Array.isArray(db.messages)) db.messages = [];
   return db.messages;
 }
+// Owner, 2026-12-17: «клиентов должны уведомлять в рабочее время, условно с 8 утра до 6 вечера». The server
+// reads db.settings.clientHours; a message to a client written outside these hours waits and goes at the start.
+function clientHoursSettings() {
+  const s = db.settings.clientHours || (db.settings.clientHours = {});
+  if (s.enabled == null) s.enabled = true;
+  if (!Number.isInteger(s.startHour)) s.startHour = 8;
+  if (!Number.isInteger(s.endHour)) s.endHour = 18;
+  // Owner, 2026-12-17: on Saturday and Sunday only projects whose weekend work was agreed.
+  if (s.weekends == null) s.weekends = false;
+  return s;
+}
+function clientHoursHourLabel(hour) {
+  return `${hour}:00`;
+}
+function setClientHoursValue(key, value) {
+  const s = clientHoursSettings();
+  if (key === 'startHour' || key === 'endHour') {
+    const next = { ...s, [key]: Number(value) };
+    if (!(next.endHour > next.startHour)) { alert('Конец рабочего времени должен быть позже начала.'); render(); return; }
+    s[key] = Number(value);
+  } else s[key] = Boolean(value);
+  save();
+  render();
+}
+let clientHoursQueue = null;
+async function loadClientHoursQueue() {
+  try {
+    const r = await fetch('/api/v1/integrations/client-hours/queue', { credentials: 'same-origin', cache: 'no-store' });
+    const payload = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(payload?.errors?.[0]?.message || `Очередь ${r.status}`);
+    clientHoursQueue = payload?.data?.messages || [];
+  } catch (e) {
+    clientHoursQueue = { error: e.message || String(e) };
+  }
+  const box = document.getElementById('client-hours-queue');
+  if (box) box.innerHTML = clientHoursQueueHtml();
+}
+async function cancelClientHoursMessage(id) {
+  if (!confirm('Не отправлять это сообщение клиенту?')) return;
+  const r = await fetch('/api/v1/integrations/client-hours/queue', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'cancel', id }) });
+  const payload = await r.json().catch(() => null);
+  if (!r.ok) alert(payload?.errors?.[0]?.message || 'Не получилось отменить.');
+  await loadClientHoursQueue();
+}
+function clientHoursQueueHtml() {
+  if (clientHoursQueue == null) return '<p class="text-xs text-gray-500">Загружаем очередь…</p>';
+  if (clientHoursQueue.error) return `<p class="text-xs text-rose-700">Очередь не загрузилась: ${academyEsc(clientHoursQueue.error)}</p>`;
+  if (!clientHoursQueue.length) return '<p class="text-xs text-gray-500">Сейчас ничего не ждёт отправки.</p>';
+  const channel = ch => ch === 'email' ? 'Email' : ch === 'whatsapp' ? 'WhatsApp' : 'SMS';
+  return `<div class="space-y-1">${clientHoursQueue.map(m => `
+    <div class="flex items-start gap-2 text-xs p-2 rounded border ${m.status === 'failed' ? 'bg-rose-50 border-rose-100' : 'bg-white'}">
+      <div class="flex-1 min-w-0">
+        <div><b>${channel(m.channel)}</b> → ${academyEsc(m.to)} · ${m.status === 'failed' ? 'не ушло: ' + academyEsc(m.last_error || '') : 'уйдёт ' + academyEsc(new Date(m.send_after).toLocaleString('ru-RU', { timeZone: 'America/Los_Angeles', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}</div>
+        <div class="text-gray-500 truncate">${academyEsc(m.subject ? m.subject + ' — ' : '')}${academyEsc(String(m.body || '').slice(0, 140))}</div>
+      </div>
+      ${m.status === 'queued' ? `<button class="btn-ghost text-xs" onclick="cancelClientHoursMessage('${academyEsc(m.id)}')">Не отправлять</button>` : ''}
+    </div>`).join('')}</div>`;
+}
+function clientHoursSettingsBlock() {
+  const h = clientHoursSettings();
+  const hours = (from, to, selected) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+    .map(x => `<option value="${x}" ${x === selected ? 'selected' : ''}>${clientHoursHourLabel(x)}</option>`).join('');
+  if (clientHoursQueue == null && ROLANPRO_CLOUD) setTimeout(loadClientHoursQueue, 0);
+  return `
+      <div class="mt-4 p-3 rounded-lg border bg-amber-50/60">
+        <div class="font-medium text-sm mb-1">🕗 Часы для клиентов</div>
+        <p class="text-xs text-gray-600 mb-2">SMS, WhatsApp, письма и КП клиентам уходят только в эти часы (время Лос-Анджелеса). Написанное ночью ждёт и уходит в начале рабочего времени. Сотрудникам уведомления приходят сразу. Ответ клиенту, который написал нам в последний час, уходит сразу. В субботу и воскресенье пишем только по проектам, где выходные согласованы с клиентом (отметка в проекте или замер/монтаж на выходных).</p>
+        <div class="flex flex-wrap items-center gap-3 text-sm">
+          <label class="flex items-center gap-2"><input type="checkbox" ${h.enabled ? 'checked' : ''} onchange="setClientHoursValue('enabled', this.checked)" style="width:16px;height:16px"> Включено</label>
+          <label class="flex items-center gap-1">с <select onchange="setClientHoursValue('startHour', this.value)">${hours(0, 23, h.startHour)}</select></label>
+          <label class="flex items-center gap-1">до <select onchange="setClientHoursValue('endHour', this.value)">${hours(1, 24, h.endHour)}</select></label>
+          <label class="flex items-center gap-2"><input type="checkbox" ${h.weekends ? 'checked' : ''} onchange="setClientHoursValue('weekends', this.checked)" style="width:16px;height:16px"> В выходные писать всем клиентам</label>
+        </div>
+        <div class="font-medium text-xs mt-3 mb-1">Ждут отправки <button class="btn-ghost text-xs" onclick="loadClientHoursQueue()">Обновить</button></div>
+        <div id="client-hours-queue">${clientHoursQueueHtml()}</div>
+      </div>`;
+}
 function communicationSettings() {
   const s = db.settings.communication || (db.settings.communication = {});
   s.channels = s.channels || {};
@@ -16201,10 +16278,13 @@ async function sendWhatsAppPhoneThreadMessage() {
   if (!phone || !body) return;
   if (button) { button.disabled = true; button.textContent = 'Отправляю…'; }
   try {
-    await sendWhatsAppViaTwilio(phone, body, {});
+    const result = await sendWhatsAppViaTwilio(phone, body, {});
     if (input) input.value = '';
     await syncTwilioMessages();
     refreshWhatsAppPhoneThread();
+    const later = clientHoursScheduledLabel(result);
+    const after = document.getElementById('whatsapp-phone-thread-notice');
+    if (later && after) { after.className = 'mb-2 rounded-lg p-2 text-sm bg-amber-50 text-amber-800'; after.textContent = `Сейчас нерабочее время: сообщение уйдёт ${later}.`; }
   } catch (e) {
     if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = 'Не отправилось: ' + e.message; }
   } finally {
@@ -16403,13 +16483,16 @@ async function sendClientConversationMessage() {
   const notice = document.getElementById('client-conversation-notice');
   if (button) { button.disabled = true; button.textContent = 'Отправляем…'; }
   try {
-    if (channel === 'whatsapp') await sendWhatsAppViaTwilio(phone, body, {orderId:o.id, clientId:c.id});
-    else await sendSmsViaTwilio(phone, body, {orderId:o.id, clientId:c.id});
+    const result = channel === 'whatsapp'
+      ? await sendWhatsAppViaTwilio(phone, body, {orderId:o.id, clientId:c.id})
+      : await sendSmsViaTwilio(phone, body, {orderId:o.id, clientId:c.id});
+    const later = clientHoursScheduledLabel(result);
+    if (later) { recordCommunicationDispatch(o, channel, 'scheduled', body, `Ждёт рабочего времени, уйдёт ${later} → ${phone}`, { sendAt: result.send_at, queueId: result.queue_id }); save(); }
     state.clientConversationDraft = '';
     if (input) input.value = '';
     await syncTwilioMessages();
     refreshClientConversationDialog();
-    if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-emerald-50 text-emerald-700'; notice.textContent = 'Сообщение принято Twilio.'; }
+    if (notice) { notice.className = later ? 'mb-2 rounded-lg p-2 text-sm bg-amber-50 text-amber-800' : 'mb-2 rounded-lg p-2 text-sm bg-emerald-50 text-emerald-700'; notice.textContent = later ? `Сейчас нерабочее время: сообщение уйдёт клиенту ${later}.` : 'Сообщение принято Twilio.'; }
   } catch (e) {
     if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = e.message || String(e); }
   } finally {
@@ -16443,6 +16526,7 @@ function communicationStatusLabel(status) {
     received: 'получено',
     undelivered: 'не доставлено',
     queued: 'очередь',
+    scheduled: 'ждёт рабочего времени',
     manual_required: 'нужно отправить',
     failed: 'ошибка',
     canceled: 'отменено',
@@ -16455,9 +16539,14 @@ function communicationStatusLabel(status) {
 }
 function communicationStatusClass(status) {
   if (status === 'sent' || status === 'delivered' || status === 'received' || status === 'logged' || status === 'opened') return 'bg-emerald-50 text-emerald-700 border-emerald-100';
-  if (status === 'manual_required' || status === 'queued' || status === 'draft') return 'bg-amber-50 text-amber-700 border-amber-100';
+  if (status === 'manual_required' || status === 'queued' || status === 'draft' || status === 'scheduled') return 'bg-amber-50 text-amber-700 border-amber-100';
   if (status === 'failed' || status === 'undelivered' || status === 'canceled') return 'bg-rose-50 text-rose-700 border-rose-100';
   return 'bg-slate-50 text-slate-500 border-slate-100';
+}
+// Owner, 2026-12-17: «клиентов должны уведомлять в рабочее время, условно с 8 утра до 6 вечера». Outside client
+// hours the server keeps the message in its queue and sends it at the next 8:00; it answers { scheduled, send_at_label }.
+function clientHoursScheduledLabel(result) {
+  return result && result.scheduled === true ? (result.send_at_label || 'в рабочее время') : '';
 }
 function recordCommunicationDispatch(o, channel, status, body, detail, meta = {}) {
   const msg = {
@@ -16537,6 +16626,48 @@ function renderProjectClientNotificationControl(o, canManage = orderUserCanManag
       </label>
     </div>`;
 }
+// Owner, 2026-12-17: «если выходные согласовали, то да, если нет, то нет».
+// Ticked: this project's client messages also go on Saturday and Sunday 8:00–18:00.
+// Not ticked: they still go on a weekend when a measure or install of this project is booked that weekend.
+function projectWeekendAgreed(o) {
+  return o?.weekendAgreed === true;
+}
+function renderProjectWeekendControl(o, canManage = orderUserCanManage(currentUser())) {
+  if (!o) return '';
+  const agreed = projectWeekendAgreed(o);
+  return `
+    <div class="mt-2 rounded-xl border p-3 ${agreed ? 'border-emerald-100 bg-emerald-50' : 'border-gray-200 bg-white'}" data-project-weekend-control>
+      <label class="flex items-start gap-3 ${canManage ? 'cursor-pointer' : ''}">
+        <input type="checkbox" style="width:20px;height:20px;flex:0 0 auto;margin-top:1px" ${agreed ? 'checked' : ''} ${canManage ? `onchange="setProjectWeekendAgreed('${academyEsc(o.id)}',this.checked)"` : 'disabled'} aria-label="Выходные согласованы">
+        <span class="min-w-0">
+          <strong class="block text-sm ${agreed ? 'text-emerald-900' : 'text-gray-800'}">Выходные согласованы</strong>
+          <span class="block text-xs mt-1 text-gray-600">${agreed ? 'Сообщения клиенту по этому проекту уходят и в субботу, и в воскресенье с 8:00 до 18:00.' : 'В выходные клиенту не пишем, всё ждёт понедельника 8:00. Если замер или монтаж стоит на субботу или воскресенье, в эти выходные напишем.'}</span>
+        </span>
+      </label>
+    </div>`;
+}
+function setProjectWeekendAgreed(orderId, agreed) {
+  const o = getOrder(orderId);
+  const user = currentUser();
+  if (!o || !user || !orderUserCanManage(user) || !orderUserCanAccess(o, user)) return false;
+  const next = agreed === true;
+  if (projectWeekendAgreed(o) === next) return true;
+  const at = new Date().toISOString();
+  if (next) o.weekendAgreed = true;
+  else delete o.weekendAgreed;
+  o.weekendAgreedUpdatedAt = at;
+  o.weekendAgreedUpdatedBy = user.id;
+  o.timeline = o.timeline || [];
+  o.timeline.push({
+    at,
+    key: next ? 'weekend_agreed' : 'weekend_not_agreed',
+    by: user.id,
+    note: next ? 'Выходные согласованы с клиентом: сообщения уходят и в субботу, и в воскресенье с 8:00 до 18:00' : 'Отметка «Выходные согласованы» снята',
+  });
+  save();
+  render();
+  return true;
+}
 function setProjectClientNotificationsMuted(orderId, muted) {
   const o = getOrder(orderId);
   const user = currentUser();
@@ -16583,12 +16714,18 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
         let providerResult = null;
         if (smsCfg.method === 'twilio') providerResult = await sendSmsViaTwilio(c.phone, smsBody, {orderId:o.id, clientId:c.id});
         else await sendSmsViaTextBelt(c.phone, smsBody);
+        const later = clientHoursScheduledLabel(providerResult);
+        if (later) {
+          recordCommunicationDispatch(o, 'sms', 'scheduled', smsBody, `Ждёт рабочего времени, уйдёт ${later} → ${c.phone}`, { sendAt: providerResult.send_at, queueId: providerResult.queue_id });
+          notes.push(`SMS уйдёт ${later} → ${c.phone}`);
+        } else {
         logSms(o.clientId, o.id, c.phone, smsBody, 'auto');
         const status = smsCfg.method === 'twilio' ? (providerResult?.status || 'queued') : 'sent';
         const dispatch = recordCommunicationDispatch(o, 'sms', status, smsBody, status === 'queued' ? `Twilio принял SMS; ждём статус доставки → ${c.phone}` : `SMS → ${c.phone}`, providerResult ? {twilioSid:providerResult.sid} : {});
         if (providerResult?.sid) dispatch.id = `msg_${providerResult.sid}`;
-        reachedClient = true;
         notes.push(status === 'queued' ? `SMS в очереди Twilio → ${c.phone}` : `SMS → ${c.phone}`);
+        }
+        reachedClient = true;
       } catch (e) {
         const err = e.message || String(e);
         recordCommunicationDispatch(o, 'sms', 'failed', smsBody, err);
@@ -16607,7 +16744,7 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
     if (emCfg.autoSend && clientEmailAllowed(c)) {
       if (ROLANPRO_CLOUD) {
         try {
-          await workMailApi('/messages', {
+          const mailResult = await workMailApi('/messages', {
             method: 'POST',
             body: JSON.stringify({
               to: c.email,
@@ -16617,9 +16754,11 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
               legacy_client_id: c.id,
             }),
           });
-          recordCommunicationDispatch(o, 'email', 'sent', emailBody, `Gmail принял письмо → ${c.email}`, { subject });
+          const later = clientHoursScheduledLabel(mailResult);
+          if (later) recordCommunicationDispatch(o, 'email', 'scheduled', emailBody, `Ждёт рабочего времени, уйдёт ${later} → ${c.email}`, { subject, sendAt: mailResult.send_at, queueId: mailResult.queue_id });
+          else recordCommunicationDispatch(o, 'email', 'sent', emailBody, `Gmail принял письмо → ${c.email}`, { subject });
           reachedClient = true;
-          notes.push(`Email → ${c.email}`);
+          notes.push(later ? `Email уйдёт ${later} → ${c.email}` : `Email → ${c.email}`);
         } catch (e) {
           const err = e.message || String(e);
           recordCommunicationDispatch(o, 'email', 'failed', emailBody, err, { subject });
@@ -16678,8 +16817,10 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
     } else if (wa.mode === 'twilio' && twilioServerStatus?.whatsappConnected) {
       try {
         const result = await sendWhatsAppViaTwilio(c.whatsappPhone || c.phone, body, {orderId:o.id, clientId:c.id});
-        recordCommunicationDispatch(o, 'whatsapp', result?.status || 'queued', body, `Twilio WhatsApp → ${c.whatsappPhone || c.phone}`, {twilioSid:result?.sid});
-        notes.push(`WhatsApp → ${c.whatsappPhone || c.phone}`);
+        const later = clientHoursScheduledLabel(result);
+        if (later) recordCommunicationDispatch(o, 'whatsapp', 'scheduled', body, `Ждёт рабочего времени, уйдёт ${later} → ${c.whatsappPhone || c.phone}`, { sendAt: result.send_at, queueId: result.queue_id });
+        else recordCommunicationDispatch(o, 'whatsapp', result?.status || 'queued', body, `Twilio WhatsApp → ${c.whatsappPhone || c.phone}`, {twilioSid:result?.sid});
+        notes.push(later ? `WhatsApp уйдёт ${later} → ${c.whatsappPhone || c.phone}` : `WhatsApp → ${c.whatsappPhone || c.phone}`);
       } catch (e) {
         const err = e.message || String(e);
         recordCommunicationDispatch(o, 'whatsapp', 'failed', body, err);
@@ -20662,7 +20803,7 @@ async function notifyStatusChange(order, options = {}) {
     const smsRecipients = [...recipientIds].map(getUser).filter(u => u && u.phone && u.notifySms !== false && u.id !== currentUser()?.id);
     if (smsRecipients.length) {
       const smsBody = `RolanPRO · ${order.number} — ${T(order.status)}. ${clientName}${client?.address ? ', ' + String(client.address).slice(0, 60) : ''}. Откройте CRM: ${location.origin}/legacy-crm#/order/${order.id}`;
-      Promise.allSettled(smsRecipients.map(u => sendSmsViaTwilio(u.phone, smsBody, { orderId: order.id, clientId: order.clientId || null }).then(() => ({ ok: true, name: u.name }), error => ({ ok: false, name: u.name, error })))).then(settled => {
+      Promise.allSettled(smsRecipients.map(u => sendSmsViaTwilio(u.phone, smsBody, { orderId: order.id, clientId: order.clientId || null, audience: 'staff' }).then(() => ({ ok: true, name: u.name }), error => ({ ok: false, name: u.name, error })))).then(settled => {
         const sent = settled.filter(r => r.value?.ok).map(r => r.value.name);
         const failed = settled.filter(r => !r.value?.ok).map(r => r.value?.name).filter(Boolean);
         if (!sent.length && !failed.length) return;
@@ -21098,6 +21239,7 @@ function renderOrderCommandCenter(o, c) {
     ${renderOrderActionCard({ icon: '📱', title: 'SMS клиенту', sub: c.phone ? c.phone : 'У клиента нет телефона', onclick: `openSmsComposer('${o.id}')`, disabled: !c.phone })}
     ${renderOrderActionCard({ icon: '💬', title: 'WhatsApp', sub: 'Быстрая переписка по заказу', href: whatsappLink(c.phone, `Здравствуйте, ${c.name}! Заказ ${o.number}: ${portalUrl || ''}`), disabled: !c.phone })}
     ${renderProjectClientNotificationControl(o, true)}
+    ${renderProjectWeekendControl(o, true)}
   `;
   const docsBody = `
     ${renderOrderActionCard({ icon: '➕', title: 'Замеры по объекту', sub: 'Комнаты, окна, размеры, пленка из каталога и проверка склада', onclick: `openManagerMeasureModal('${o.id}')`, variant: 'primary' })}
@@ -27285,6 +27427,7 @@ function renderSettings() {
           </div>
         </div>
       </div>
+      ${clientHoursSettingsBlock()}
       <div class="mt-4 p-3 rounded-lg border bg-slate-50">
         <div class="font-medium text-sm mb-2">WhatsApp</div>
         <select onchange="db.settings.communication.whatsapp.mode=this.value; save(); render();">
@@ -33770,6 +33913,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       </div>
       ${renderClientChannelDock(o, c, canManage)}
       ${renderProjectClientNotificationControl(o, canManage)}
+      ${renderProjectWeekendControl(o, canManage)}
     </div>`;
 
   const siteBody = `
@@ -42531,7 +42675,10 @@ function premiumProposalSignedOrApproved(order, prop) {
 /** UI stage 1 review r4: the confirmation names the channels the server really used (email / WhatsApp / SMS). */
 function premiumSendDeliveryText(payload, version) {
   const delivery = payload?.data?.proposal?.delivery || {};
-  const head = delivery.link_resent ? 'Ссылка на подписанное КП отправлена клиенту повторно' : `КП${version ? ' v' + version : ''} отправлено клиенту`;
+  const waits = Array.isArray(delivery.delivered) && delivery.delivered.length && delivery.delivered.every(item => item?.scheduled_at);
+  const head = waits
+    ? `КП${version ? ' v' + version : ''} уйдёт клиенту в рабочее время`
+    : delivery.link_resent ? 'Ссылка на подписанное КП отправлена клиенту повторно' : `КП${version ? ' v' + version : ''} отправлено клиенту`;
   return `${head}: ${delivery.summary || 'сервер не сообщил, по каким каналам'}.`;
 }
 // Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет». With opts.quiet the result is
@@ -45251,6 +45398,8 @@ async function sendSmsViaTwilio(to, body, context = {}) {
       to, body,
       orderId: context.orderId || null,
       clientId: context.clientId || null,
+      // Team notices say audience 'staff' and are never held for client hours.
+      audience: context.audience || null,
     })
   });
 }
@@ -45261,6 +45410,7 @@ async function sendWhatsAppViaTwilio(to, body, context = {}) {
       to, body, channel: 'whatsapp',
       orderId: context.orderId || null,
       clientId: context.clientId || null,
+      audience: context.audience || null,
     })
   });
 }
@@ -45539,7 +45689,7 @@ async function testTwilioConnection() {
   const to = prompt('Тестовый SMS придёт на номер (формат +1XXXXXXXXXX):', u?.phone || '');
   if (!to) return;
   try {
-    const r = await sendSmsViaTwilio(to, '✅ RolanPRO CRM — тест Twilio. Если получили это — настройка верна.');
+    const r = await sendSmsViaTwilio(to, '✅ RolanPRO CRM — тест Twilio. Если получили это — настройка верна.', { audience: 'staff' });
     await syncTwilioMessages();
     alert('Отправлено! SID: ' + (r.sid || 'OK'));
   } catch (e) {
@@ -45736,7 +45886,11 @@ async function sendComposedSms(orderId) {
     if (method === 'twilio') {
       const result = await sendSmsViaTwilio(c.phone, body, {orderId: o.id, clientId: c.id});
       await syncTwilioMessages();
-      alert(`Twilio принял SMS (${communicationStatusLabel(result?.status || 'queued')}). Это ещё не подтверждение доставки — итоговый статус появится в истории сообщений.`);
+      const later = clientHoursScheduledLabel(result);
+      if (later) recordCommunicationDispatch(o, 'sms', 'scheduled', body, `Ждёт рабочего времени, уйдёт ${later} → ${c.phone}`, { sendAt: result.send_at, queueId: result.queue_id });
+      alert(later
+        ? `Сейчас нерабочее время для клиентов. SMS уйдёт ${later}.`
+        : `Twilio принял SMS (${communicationStatusLabel(result?.status || 'queued')}). Это ещё не подтверждение доставки — итоговый статус появится в истории сообщений.`);
     } else if (method === 'textbelt') {
       await sendSmsViaTextBelt(c.phone, body);
       alert('SMS передано провайдеру');
@@ -45858,7 +46012,7 @@ async function sendWorkMailComposer() {
   }
   if (button) { button.disabled = true; button.textContent = 'Отправляем…'; }
   try {
-    await workMailApi('/messages', {
+    const mailResult = await workMailApi('/messages', {
       method: 'POST',
       body: JSON.stringify({
         to,
@@ -45868,12 +46022,17 @@ async function sendWorkMailComposer() {
         legacy_client_id: compose.clientId || null,
       }),
     });
+    const later = clientHoursScheduledLabel(mailResult);
     const order = compose.orderId ? getOrder(compose.orderId) : null;
     if (order) {
-      recordCommunicationDispatch(order, 'email', 'sent', body, `Gmail → ${to}`, { subject });
+      if (later) recordCommunicationDispatch(order, 'email', 'scheduled', body, `Ждёт рабочего времени, уйдёт ${later} → ${to}`, { subject, sendAt: mailResult.send_at, queueId: mailResult.queue_id });
+      else recordCommunicationDispatch(order, 'email', 'sent', body, `Gmail → ${to}`, { subject });
       save();
     }
-    if (notice) { notice.className = 'mt-3 p-3 rounded-lg text-sm bg-emerald-50 text-emerald-700'; notice.textContent = 'Письмо отправлено и добавлено в историю заказа.'; }
+    if (notice) {
+      notice.className = later ? 'mt-3 p-3 rounded-lg text-sm bg-amber-50 text-amber-800' : 'mt-3 p-3 rounded-lg text-sm bg-emerald-50 text-emerald-700';
+      notice.textContent = later ? `Сейчас нерабочее время для клиентов: письмо уйдёт ${later}.` : 'Письмо отправлено и добавлено в историю заказа.';
+    }
     const bodyInput = document.getElementById('work-mail-body');
     if (bodyInput) bodyInput.value = '';
     await loadWorkMailHistory(compose.orderId || '');
