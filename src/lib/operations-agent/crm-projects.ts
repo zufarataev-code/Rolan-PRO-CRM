@@ -6,6 +6,7 @@ import { buildQuickProject, clientHitById, INTAKE_SERVICES, intakeFieldErrors, Q
 import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { prisma } from "@/lib/db";
 
+import { phoneShapeProblem } from "./crm-project-edit";
 import { findPerson, plainText, teamOf, type TaskScope } from "./crm-tasks";
 import { readWorkspace } from "./legacy-workspace";
 import { legacyProjectSummary } from "./legacy-read";
@@ -97,6 +98,9 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
   const relationship = askedRelationship === "regular" || askedRelationship === "one_time" ? askedRelationship : known?.relationship === "regular" ? "regular" : "one_time";
   const rawSource = text(args.source, 40).toLowerCase() || known?.source || "direct";
   const source = QUICK_SOURCES.some((item) => item.id === rawSource) ? rawSource : "";
+  const typedPhone = text(args.phone, 40);
+  const phoneShape = typedPhone ? phoneShapeProblem(typedPhone) : "";
+  if (phoneShape) return { ok: false, code: "invalid_payload", message: phoneShape };
   const service = serviceIdFor(text(args.service, 60));
   if (service.problem) return { ok: false, code: "invalid_payload", message: service.problem };
   const fields = {

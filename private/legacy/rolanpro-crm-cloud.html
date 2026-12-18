@@ -3792,6 +3792,11 @@
   .act-signature-accept { display:flex; gap:.6rem; align-items:flex-start; font-size:.85rem; }
   .act-signature-accept input { width:20px; height:20px; flex:0 0 20px; margin-top:2px; }
   .manager-size-placeholder { border-color:#f59e0b !important; background:#fffbeb !important; }
+  /* Owner, 2026-12-18: sizes are typed on site, in the sun — big dark digits on a light field. */
+  .manager-window-field input[type="number"] { font-size:18px; font-weight:800; color:#0f172a; background-color:#fff; }
+  .manager-room-presets { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.5rem; }
+  .manager-room-preset { min-height:40px; padding:.35rem .7rem; border:1.5px solid #cbd5e1; border-radius:8px; background:#fff; color:#0f172a; font-size:.85rem; font-weight:700; cursor:pointer; }
+  .manager-room-preset:hover { border-color:#14675d; }
   .manager-size-placeholder::placeholder { color:#b45309; opacity:.75; }
   .manager-window-service-chips { display:flex; flex-wrap:wrap; gap:.4rem; }
   .manager-window-field label.manager-window-service-chip { --svc-color:#2563eb; --svc-bg:#eff6ff; display:inline-flex; align-items:center; gap:.5rem; margin:0; padding:.35rem .6rem; border:1.5px solid #dbe4ef; border-left:4px solid var(--svc-color); border-radius:4px; background:#fff; cursor:pointer; font-size:.8rem; font-weight:700; text-transform:none; line-height:1.25; color:#10213b; min-height:40px; }
@@ -12643,7 +12648,34 @@ function orderMeasureScope(order) {
   if (type === 'decorative_film') return 'decorative_film';
   if (tags.includes('privacy')) return 'privacy_film';
   if (tags.includes('decorative')) return 'decorative_film';
-  return 'solar_film';
+  if (type === 'solar_film' || tags.includes('solar')) return 'solar_film';
+  // Owner, 2026-12-18: «Я выбрал услугу по защитной пленке… у замерщика висит солнцезащитная».
+  // A project with no main direction of its own (a manual project keeps it empty until a
+  // service is chosen) is measured by the service that was chosen, never by a made-up solar.
+  return orderChosenDirection(order) || 'solar_film';
+}
+/** The direction the project's own choice points to: a chosen service, a listed direction, a measured window. */
+function orderChosenDirection(order) {
+  const valid = new Set(MEASURE_SCOPES.map(scope => scope.key));
+  const offerings = [order?.offeringId, ...(Array.isArray(order?.offeringIds) ? order.offeringIds : [])].filter(Boolean)
+    .map(id => serviceOffering(id)).filter(Boolean);
+  const candidates = [
+    ...offerings.filter(item => serviceOfferingNeedsSizes(item)).map(offeringServiceType),
+    ...offerings.map(offeringServiceType),
+    ...(Array.isArray(order?.serviceTypes) ? order.serviceTypes : []),
+    ...(order?.measurements?.rooms || []).flatMap(room => room.windows || []).map(win => win.measureScope),
+  ];
+  return candidates.find(value => value && valid.has(value)) || '';
+}
+/** Whether the project has a direction of its own, not only the solar fallback. */
+function orderHasOwnDirection(order) {
+  if (!order) return false;
+  if (order.measureScope) return true;
+  const type = order.serviceType;
+  const tags = order.tags || [];
+  if (MEASURE_SCOPES.some(scope => scope.key === type)) return true;
+  if (['smart', 'safety', 'security', 'privacy', 'decorative', 'solar'].some(tag => tags.includes(tag))) return true;
+  return !!orderChosenDirection(order);
 }
 function orderMeasureScopes(order) {
   const valid = new Set(MEASURE_SCOPES.map(scope => scope.key));
@@ -12680,9 +12712,10 @@ function managerSelectMeasureScope(oid, scopeKey) {
 function openManagerProjectServicesModal(oid) {
   const order = getOrder(oid);
   if (!order) return;
-  const selected = new Set(orderMeasureScopes(order));
+  // A direction the project never chose (the solar fallback) is not ticked for the manager.
+  const selected = new Set(orderHasOwnDirection(order) ? orderMeasureScopes(order) : []);
   const used = new Set(measureAllWindows(order).map(item => item.win.measureScope || orderMeasureScope(order)));
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${oid}')"><div class="modal-content workspace-modal p-6" style="max-width:44rem" onclick="event.stopPropagation()"><div class="flex items-start justify-between gap-3"><div><div class="text-xs font-black text-blue-700">УСЛУГИ ПРОЕКТА</div><h3 class="text-xl font-black">Что делаем на этом объекте?</h3><div class="mt-2"><span class="tag bg-amber-100 text-amber-900">Лид пришёл: ${academyEsc(orderLeadIntentLabel(order))}</span></div><p class="text-sm text-gray-500 mt-2">Добавленные услуги не меняют исходное направление лида.</p></div><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Назад</button></div><div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">${customerMeasureScopes().map(scope => `<label class="card flex items-start gap-3 cursor-pointer"><input class="manager-project-service" type="checkbox" value="${scope.key}" ${selected.has(scope.key)?'checked':''} ${used.has(scope.key)?'disabled':''} style="width:20px;height:20px;margin-top:2px"><span><span class="font-bold">${scope.icon} ${academyEsc(scope.short)}</span><span class="block text-xs text-gray-500 mt-1">${academyEsc(measureScopeCardDesc(scope.key))}</span>${used.has(scope.key)?'<span class="block text-xs text-blue-600 mt-1">Есть размеры — услуга сохранится</span>':''}</span></label>`).join('')}</div><div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Отмена</button><button class="btn-primary" onclick="saveManagerProjectServices('${oid}')">Сохранить услуги</button></div></div></div>`;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${oid}')"><div class="modal-content workspace-modal p-6" style="max-width:44rem" onclick="event.stopPropagation()"><div class="flex items-start justify-between gap-3"><div><div class="text-xs font-black text-blue-700">НАПРАВЛЕНИЯ ПРОЕКТА</div><h3 class="text-xl font-black">Что делаем на этом объекте?</h3><div class="mt-2"><span class="tag bg-amber-100 text-amber-900">Лид пришёл: ${academyEsc(orderLeadIntentLabel(order))}</span></div><p class="text-sm text-gray-500 mt-2">Добавленные услуги не меняют исходное направление лида.</p></div><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Назад</button></div><div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">${customerMeasureScopes().map(scope => `<label class="card flex items-start gap-3 cursor-pointer"><input class="manager-project-service" type="checkbox" value="${scope.key}" ${selected.has(scope.key)?'checked':''} ${used.has(scope.key)?'disabled':''} style="width:20px;height:20px;margin-top:2px"><span><span class="font-bold">${scope.icon} ${academyEsc(scope.short)}</span><span class="block text-xs text-gray-500 mt-1">${academyEsc(measureScopeCardDesc(scope.key))}</span>${used.has(scope.key)?'<span class="block text-xs text-blue-600 mt-1">Есть размеры — услуга сохранится</span>':''}</span></label>`).join('')}</div><div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Отмена</button><button class="btn-primary" onclick="saveManagerProjectServices('${oid}')">Сохранить услуги</button></div></div></div>`;
   render();
 }
 function saveManagerProjectServices(oid) {
@@ -12692,8 +12725,14 @@ function saveManagerProjectServices(oid) {
   const used = measureAllWindows(order).map(item => item.win.measureScope || orderMeasureScope(order));
   const services = Array.from(new Set([...chosen, ...used]));
   if (!services.length) return alert('Выберите хотя бы одну услугу');
+  // The main direction stays the one already chosen; a new main one is what was ticked,
+  // never simply the first card of the list (that made solar the main one).
+  const previousMain = orderHasOwnDirection(order) ? orderMeasureScope(order) : '';
+  const main = services.includes(previousMain) ? previousMain : (chosen.find(key => services.includes(key)) || services[0]);
+  services.sort((a, b) => (a === main ? -1 : b === main ? 1 : 0));
   order.serviceTypes = services;
-  order.serviceType = services[0];
+  order.serviceType = main;
+  if (order.measureScope && !services.includes(order.measureScope)) order.measureScope = main;
   const serviceTags = ORDER_PRIMARY_SERVICES.map(service => service.tag).filter(Boolean);
   order.tags = (order.tags || []).filter(tag => !serviceTags.includes(tag));
   services.forEach(scopeKey => {
@@ -12701,7 +12740,7 @@ function saveManagerProjectServices(oid) {
     if (service.tag && !order.tags.includes(service.tag)) order.tags.push(service.tag);
   });
   state._managerActiveScopeByOrder = state._managerActiveScopeByOrder || {};
-  state._managerActiveScopeByOrder[oid] = services[0];
+  state._managerActiveScopeByOrder[oid] = main;
   order.timeline = Array.isArray(order.timeline) ? order.timeline : [];
   order.timeline.push({
     at: new Date().toISOString(),
@@ -32103,6 +32142,41 @@ function managerRemoveMeasureScope(oid, scopeKey) {
   save(); preservePositionForNextRender(); render();
 }
 
+// Owner, 2026-12-18: «У замерщика должно быть добавить направление, либо сменить направление. И
+// достаточно удобно». The owner, the project's manager and its measurer change the direction right in
+// the measurement window: its windows move to the new direction, the old one's services and film leave.
+function managerCanChangeMeasureScope(o, user = currentUser()) {
+  if (!o || !user) return false;
+  if (typeof projectEditLocked === 'function' && projectEditLocked(o, user)) return false;
+  if (CLOSED_PROJECT_STATUSES.includes(o.status)) return false;
+  return orderUserOwns(o, user) || orderUserCanMeasure(o, user);
+}
+/** Any other direction; one the project already has takes the windows over (an open project only). */
+function managerChangeScopeTargets(o, fromKey) {
+  return MEASURE_SCOPES.filter(scope => scope.key !== fromKey && ORDER_PRIMARY_SERVICES.some(service => service.id === scope.key));
+}
+function openManagerChangeScopeModal(oid, fromKey) {
+  const o = getOrder(oid);
+  if (!o || !managerCanChangeMeasureScope(o)) return;
+  const from = measureScopeInfo(fromKey);
+  const count = typeof projectDirectionMoveWindows === 'function' ? projectDirectionMoveWindows(o, from.key).length : 0;
+  const targets = managerChangeScopeTargets(o, from.key);
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${oid}')"><div class="modal-content workspace-modal p-6" style="max-width:44rem" data-change-scope-modal onclick="event.stopPropagation()"><div class="flex items-start justify-between gap-3"><div><div class="text-xs font-black text-blue-700">СМЕНИТЬ НАПРАВЛЕНИЕ</div><h3 class="text-xl font-black">Вместо «${academyEsc(from.short)}»</h3><p class="text-sm text-gray-500 mt-2">${count ? `${count} ${typeof projectWindowsWord === 'function' ? projectWindowsWord(count) : 'окон'} с размерами перейдут в новое направление. ` : ''}Услуги и плёнка старого направления снимутся.</p></div><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Назад</button></div><div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">${targets.map(scope => `<button type="button" class="card flex items-start gap-3 text-left" data-change-scope-to="${scope.key}" onclick="managerChangeMeasureScope('${oid}','${from.key}','${scope.key}')">${rpDirPhoto(scope.key, 32, 'inline', scope.icon)}<span><span class="font-bold">${academyEsc(scope.short)}</span><span class="block text-xs text-gray-500 mt-1">${academyEsc(measureScopeCardDesc(scope.key))}</span></span></button>`).join('') }</div></div></div>`;
+  render();
+}
+function managerChangeMeasureScope(oid, fromKey, toKey) {
+  const o = getOrder(oid);
+  if (!o || !managerCanChangeMeasureScope(o) || typeof projectDirectionMoveApply !== 'function') return;
+  if (fromKey === toKey || !managerChangeScopeTargets(o, fromKey).some(scope => scope.key === toKey)) return;
+  let result = null;
+  projectCardEdit(() => { result = projectDirectionMoveApply(o, fromKey, toKey, state.currentUserId, 'замер'); });
+  if (!result || result.skipped) { if (result?.skipped && typeof projectDirectionSkipNote === 'function') alert(projectDirectionSkipNote(result)); refreshManagerMeasureModal(oid); return; }
+  state._managerActiveScopeByOrder = state._managerActiveScopeByOrder || {};
+  state._managerActiveScopeByOrder[oid] = toKey;
+  save();
+  refreshManagerMeasureModal(oid);
+}
+
 /** Price of a line: per sq ft for the windows of a service, per unit for a quantity service, the total for other work. */
 function projectCardSetPrice(oid, key, value) {
   const o = getOrder(oid);
@@ -36056,7 +36130,7 @@ function renderManagerMeasureModal(oid) {
           <div class="manager-measure-kpi"><div>Площадь стекла</div><div>${orderActualAreaSqft(o).toFixed(2)} sqft</div></div>
         </div>
         </details>
-        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
+        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Направление:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${key===activeScopeKey && managerCanChangeMeasureScope(o) ? `<button class="btn-ghost text-sm" data-change-scope="${key}" title="Сменить направление «${academyEsc(item.short)}»" onclick="openManagerChangeScopeModal('${oid}','${key}')">Сменить направление</button>` : ''}${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" data-add-scope onclick="openManagerProjectServicesModal('${oid}')">+ Добавить направление</button></div>
         ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
         ${clientSizes ? measureClientSizesIntroHtml(o) : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
@@ -36078,12 +36152,10 @@ function renderManagerMeasureModal(oid) {
               </div>
             </div>
             <div class="manager-add-room-card">
-              <label for="mm-room-preset" class="text-xs">${academyEsc(roomTerms.add)}</label>
-              <select id="mm-room-preset" class="mt-1">
-                ${roomPresetsForOrder(o).map(x => `<option value="${academyEsc(x)}">${academyEsc(x)}</option>`).join('')}
-              </select>
-              <input id="mm-room-custom" aria-label="${academyEsc(roomTerms.name)}" class="mt-2" placeholder="Или свое название">
-              <button class="btn-primary w-full mt-2" onclick="managerAddRoomFromForm('${oid}')">${academyEsc(roomTerms.add)}</button>
+              <div class="text-xs font-bold">${academyEsc(roomTerms.add)}</div>
+              ${managerRoomPresetChipsHtml(oid, o)}
+              <input id="mm-room-custom" aria-label="${academyEsc(roomTerms.name)}" class="mt-2" placeholder="Своё название" onkeydown="if(event.key==='Enter')managerAddRoomFromForm('${oid}')">
+              <button class="btn-ghost w-full mt-2" onclick="managerAddRoomFromForm('${oid}')">${academyEsc(roomTerms.add)}</button>
             </div>
           </aside>
 
@@ -36350,14 +36422,23 @@ function refreshManagerMeasureModalAfterFieldChange(oid) {
     refreshManagerMeasureModal(orderId);
   }, 0);
 }
-function managerAddRoomFromForm(oid) {
+function managerAddRoomFromForm(oid, presetName = '') {
   const o = getOrder(oid);
   if (!o) return;
   o.measurements = o.measurements || { rooms: [] };
-  const preset = document.getElementById('mm-room-preset')?.value || T('room');
-  const custom = (document.getElementById('mm-room-custom')?.value || '').trim();
+  o.measurements.rooms = o.measurements.rooms || [];
+  const custom = presetName ? '' : (document.getElementById('mm-room-custom')?.value || '').trim();
   const roomTerms = roomTermsForOrder(o);
-  const name = custom || (isCustomRoomPreset(preset) ? roomTerms.defaultName + ' ' + (o.measurements.rooms.length + 1) : preset);
+  const name = custom || (presetName && !isCustomRoomPreset(presetName) ? presetName : roomTerms.defaultName + ' ' + (o.measurements.rooms.length + 1));
+  // Owner, 2026-12-18: «одна карточка, одно название кнопки» — a room that is already there is
+  // opened, never added a second time.
+  const existing = managerFindRoomByName(o, name);
+  if (existing) {
+    state._managerActiveRoomByOrder = state._managerActiveRoomByOrder || {};
+    state._managerActiveRoomByOrder[oid] = existing.id;
+    refreshManagerMeasureModal(oid);
+    return;
+  }
   const activeScope = managerActiveMeasureScope(o);
   const defaultCatalogId = defaultCatalogIdForOrder(o) || null;
   const room = { id: uid(), name, windows: [], defaultCatalogId, defaultCatalogByScope: defaultCatalogId ? { [activeScope]: defaultCatalogId } : {} };
@@ -36367,6 +36448,21 @@ function managerAddRoomFromForm(oid) {
   state._managerActiveRoomByOrder[oid] = room.id;
   save();
   refreshManagerMeasureModal(oid);
+}
+/** The project's room with this name, ignoring case and spaces. */
+function managerFindRoomByName(o, name) {
+  const norm = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const wanted = norm(name);
+  return wanted ? (o?.measurements?.rooms || []).find(room => norm(room.name) === wanted) || null : null;
+}
+/**
+ * Owner, 2026-12-18: rooms are picked by cards only, no second list beside them. A preset that
+ * is already a room of the project is not offered again: its card is in the room list above.
+ */
+function managerRoomPresetChipsHtml(oid, o) {
+  const presets = roomPresetsForOrder(o).filter(name => !isCustomRoomPreset(name) && !managerFindRoomByName(o, name));
+  if (!presets.length) return '';
+  return `<div class="manager-room-presets" data-room-presets>${presets.map(name => `<button type="button" class="manager-room-preset" onclick="managerAddRoomFromForm('${oid}','${academyEsc(jsQuote(name))}')">+ ${academyEsc(name)}</button>`).join('')}</div>`;
 }
 function managerUpdateRoomName(oid, rid, value) {
   const r = getOrder(oid)?.measurements?.rooms?.find(x => x.id === rid);

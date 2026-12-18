@@ -36,6 +36,14 @@ const text = (value: unknown, max = 300) => (typeof value === "string" ? value.t
 const rows = (value: unknown): Row[] =>
   Array.isArray(value) ? value.filter((item): item is Row => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : [];
 const digits = (value: unknown) => text(value, 40).replace(/\D/g, "");
+/**
+ * A phone is digits and the usual marks (+ ( ) - . spaces) with an optional extension. Anything else is refused,
+ * not cleaned: the legacy CRM prints the phone into its pages, so markup in it would run there.
+ */
+export const PHONE_SHAPE = /^\+?[\d\s().-]+(?:\s*(?:ext\.?|x)\s*\d{1,6})?$/i;
+export const phoneShapeProblem = (value: string) =>
+  PHONE_SHAPE.test(value) ? "" : "phone: use digits and + ( ) - . only, e.g. (626) 555-0101.";
+const firstDate = (plans: Row[]) => plans.map((plan) => text(plan.installationAt, 40)).filter(Boolean).sort()[0] || "";
 const has = (args: Row, key: string) => args[key] !== undefined && args[key] !== null && !(typeof args[key] === "string" && !String(args[key]).trim());
 
 /** `2026-12-18 09:00` in Los Angeles, or an ISO time with its offset. */
@@ -121,6 +129,8 @@ export function planCrmProjectEdit(payload: Row, args: Row, input: { scope: Task
     if (!client) return { ok: false, code: "not_found", message: "The project has no client card to change." };
     if (has(args, "phone")) {
       const phone = text(args.phone, 40);
+      const shape = phoneShapeProblem(phone);
+      if (shape) return { ok: false, code: "invalid_payload", message: shape };
       if (digits(phone).length < 10) return { ok: false, code: "invalid_payload", message: "phone: give at least 10 digits." };
       const other = clients.find((item) => text(item.id, 80) !== text(client.id, 80) && digits(item.phone) === digits(phone));
       if (other) return { ok: false, code: "conflict", message: `phone ${phone} already belongs to another client (${text(other.name, 120)}); change it in the CRM.` };
@@ -303,18 +313,22 @@ export function planCrmProjectEdit(payload: Row, args: Row, input: { scope: Task
     }
     const lines = rows(order.extraServices).filter((line) => line.quickProjectLine === true);
     const plans = rows(order.serviceSchedules).map((item) => ({ ...item }));
-    const beforeAt = text(order.installationAt, 40);
+    // Before and after are read from the service plans when there are any: a draft plan of an accepted proposal
+    // does not touch the project's own date until «Подтвердить монтаж», yet a moved draft is still a change.
+    const beforeAt = plans.length ? firstDate(plans) || text(order.installationAt, 40) : text(order.installationAt, 40);
     const beforeCrew = Array.isArray(order.installerIds) ? (order.installerIds as unknown[]).map((id) => text(id, 80)).filter(Boolean) : [];
     if (plans.length) {
       const dated = plans.filter((plan) => text(plan.installationAt, 40));
-      const first = dated.map((plan) => text(plan.installationAt, 40)).sort()[0] || "";
+      const first = firstDate(dated);
       const shift = at && first ? Date.parse(at) - Date.parse(first) : 0;
       if (at && !first && plans.length > 1) {
         return { ok: false, code: "invalid_payload", message: "The services of this project have no dates yet; plan each service in the CRM card." };
       }
       for (const plan of plans) {
         const start = text(plan.installationAt, 40);
-        if (at) {
+        // A service with no date yet stays unplanned when the others move: planning it is its own decision
+        // (ensureProjectServicesPlanned in the card). Only a project's single undated service takes the date.
+        if (at && (start || !first)) {
           const next = start ? new Date(Date.parse(start) + shift).toISOString() : at;
           const endsAt = text(plan.endsAt, 40);
           if (endsAt && start) plan.endsAt = new Date(Date.parse(endsAt) + (Date.parse(next) - Date.parse(start))).toISOString();
@@ -343,7 +357,7 @@ export function planCrmProjectEdit(payload: Row, args: Row, input: { scope: Task
       if (at) order.installationAt = at;
       if (crew) order.installerIds = [...crew];
     }
-    const afterAt = text(order.installationAt, 40) || (at && plans.length ? plans.map((plan) => text(plan.installationAt, 40)).filter(Boolean).sort()[0] : "");
+    const afterAt = plans.length ? firstDate(plans) || text(order.installationAt, 40) : text(order.installationAt, 40);
     const names = (ids: string[]) => ids.map(nameOf).join(", ") || "—";
     if (at && afterAt !== beforeAt) note("installation_at", laText(beforeAt), laText(afterAt || at));
     if (crew) note("installers", names(beforeCrew), names(crew));
