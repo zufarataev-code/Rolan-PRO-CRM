@@ -47,6 +47,17 @@ jobs:
           echo "== CRM watcher log tail"; tail -n 20 "$CRM_LOG" 2>/dev/null || true
           echo "== kernel out-of-memory kills"; sudo -n dmesg -T 2>/dev/null | grep -iE "out of memory|killed process|oom-kill" | tail -n 20 || echo "dmesg not readable"
           REMOTE
+      - name: Photo upload limits (no file contents, no secrets)
+        run: |
+          ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
+          ENVF=/home/runcloud/webapps/rolanpro-crm/.env.production.local
+          echo "== Spaces keys present (yes/no only)"; for k in SPACES_ACCESS_KEY SPACES_SECRET_KEY SPACES_BUCKET SPACES_REGION LOCAL_MEDIA_DIR; do if grep -qE "^$k=.+" "$ENVF" 2>/dev/null; then echo "$k=yes"; else echo "$k=no"; fi; done
+          echo "== local media dir"; du -sh /home/runcloud/rolanpro-crm-media 2>/dev/null || echo none; find /home/runcloud/rolanpro-crm-media -type f -newermt '2026-12-10' 2>/dev/null | wc -l
+          echo "== nginx body limits"; sudo -n grep -rn "client_max_body_size" /etc/nginx-rc /etc/nginx 2>/dev/null | head -20 || grep -rn "client_max_body_size" /etc/nginx-rc /etc/nginx 2>/dev/null | head -20
+          echo "== nginx too-large errors (last)"; sudo -n grep -rh "too large body" /var/log/nginx-rc /var/log/nginx /home/runcloud/logs 2>/dev/null | tail -n 10 | sed -E 's/client: [0-9.]+/client: x/' || echo none
+          echo "== upload requests Dec 15-18 (status counts)"; sudo -n grep -rhE '"(PUT|POST) /api/(public/files|v1/files/upload-url|v1/files/config)' /var/log/nginx-rc /home/runcloud/logs 2>/dev/null | grep -E '1[5-8]/Dec/2026' | grep -oE '"(PUT|POST|GET) /api/[a-z0-9/_-]+[^"]*" [0-9]{3}' | sed -E 's/\?[^ ]*//' | sort | uniq -c | head -20
+          echo "== config GET Dec 17"; sudo -n grep -rhE '"GET /api/v1/files/config' /var/log/nginx-rc /home/runcloud/logs 2>/dev/null | grep '17/Dec/2026' | grep -oE '" [0-9]{3} ' | sort | uniq -c
+          REMOTE
       - name: CallRail ingress status (no caller data)
         run: |
           ssh -i "$HOME/.ssh/rolanpro_production" -o BatchMode=yes -o IdentitiesOnly=yes runcloud@143.110.136.211 'bash -s' <<'REMOTE'
