@@ -52,6 +52,10 @@ export async function POST(request: Request, context: RouteContext) {
     return apiError(400, "terms_required", "Client must accept the agreement terms.");
   }
 
+  if (proposal === "expired") {
+    return apiError(410, "proposal_expired", "This proposal has expired. Please contact Rolan PRO for an updated proposal.");
+  }
+
   if (proposal === "locked") {
     return apiError(409, "proposal_locked", "Proposal is already approved and can no longer be re-signed.");
   }

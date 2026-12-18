@@ -3110,6 +3110,22 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
   // A deposit marked in the CRM before the server could take it is sent again — only
   // once the server has the KP approved or signed (otherwise /pay answers 409 again).
   if (serverAccepted && o.depositReceived && dep?.deposit_id && dep.status !== 'paid' && typeof syncServerDepositPaid === 'function') setTimeout(() => syncServerDepositPaid(o), 0);
+  // Owner, 2026-12-18: an approved КП waits for the deposit; unpaid after the validity period, the server annuls it.
+  const tagsNow = Array.isArray(o.statusTags) ? o.statusTags.filter(Boolean) : [];
+  let tagsNext = tagsNow;
+  if (serverStatus === 'expired') {
+    if (prop.status !== 'Expired') { prop.status = 'Expired'; prop.expiredAt = new Date().toISOString(); changed = true; }
+    tagsNext = [...tagsNext.filter(tag => tag !== 'deposit_wait'), ...(tagsNext.includes('kp_expired') ? [] : ['kp_expired'])];
+  } else if (dep?.status === 'paid') {
+    tagsNext = tagsNext.filter(tag => tag !== 'deposit_wait');
+  } else if (serverAccepted && dep && Number(dep.amount) > 0) {
+    tagsNext = [...tagsNext.filter(tag => tag !== 'kp_expired'), ...(tagsNext.includes('deposit_wait') ? [] : ['deposit_wait'])];
+  }
+  if (tagsNext.length !== tagsNow.length || tagsNext.some(tag => !tagsNow.includes(tag))) {
+    o.statusTags = tagsNext;
+    o.statusTagsUpdatedAt = new Date().toISOString();
+    changed = true;
+  }
   if (dep?.status === 'paid' && !o.depositReceived) {
     const amount = Number(dep.amount) || 0;
     const date = String(dep.paid_at || new Date().toISOString()).slice(0, 10);
@@ -3700,6 +3716,14 @@ function projectTagDefaults() {
   ];
 }
 function projectRepeatTag() { return { id: 'repeat', label: 'Повторный', color: '#4f46e5' }; }
+// Owner, 2026-12-18: the server sets these two on the project itself (src/features/proposals/deposit-wait.ts):
+// the client approved the КП and the deposit is not paid yet; the КП was annulled after the validity period.
+function projectSystemTags() {
+  return [
+    { id: 'deposit_wait', label: 'Одобрено, ждёт аванс', color: '#d97706' },
+    { id: 'kp_expired', label: 'КП аннулировано', color: '#dc2626' },
+  ];
+}
 /** Owner and manager set a client's tags; the field workspace of a measurer or an installer only shows them. */
 function projectTagsEditable() {
   if (typeof currentUser !== 'function') return true;
@@ -3709,7 +3733,8 @@ function projectTagDictionary() {
   const own = Array.isArray(db?.settings?.projectTags) ? db.settings.projectTags : null;
   const list = (own && own.length ? own : projectTagDefaults()).filter(tag => tag && tag.id && tag.label);
   // A team that keeps its own list still sees «Повторный», since the CRM sets it itself.
-  return list.some(tag => tag.id === 'repeat') ? list : [...list, projectRepeatTag()];
+  const withRepeat = list.some(tag => tag.id === 'repeat') ? list : [...list, projectRepeatTag()];
+  return [...withRepeat, ...projectSystemTags().filter(tag => !withRepeat.some(item => item.id === tag.id))];
 }
 function projectTagInfo(id) {
   return projectTagDictionary().find(tag => tag.id === id) || { id, label: id, color: '#64748b' };

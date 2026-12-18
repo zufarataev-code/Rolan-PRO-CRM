@@ -19,6 +19,8 @@ type PaymentData = {
   reference?: string | null;
   currency: string;
   agreement_signed: boolean;
+  /** Owner, 2026-12-18: approved, but the deposit was not paid in time — the КП is annulled. */
+  expired?: boolean;
   suggested_base_amount: number;
   deposit: {
     deposit_id: string;
@@ -92,6 +94,18 @@ export function PublicPaymentOptions({
   if (!paid && baseAmount <= 0) {
     return <section className="proposal-section proposal-payment-section">
       <h2>{ru ? "Аванс не требуется" : "No deposit required"}</h2>
+    </section>;
+  }
+
+  if (data.expired && !paid) {
+    return <section className="proposal-section proposal-payment-section">
+      <h2>{ru ? "Срок КП истёк" : "This proposal has expired"}</h2>
+      <p>
+        {ru
+          ? "Аванс не был внесён в срок, поэтому КП больше не действует: цены и условия могли измениться. Свяжитесь с нами, и мы подготовим новое КП."
+          : "The deposit was not paid within the validity period, so this proposal is no longer active: prices and terms may have changed. Please contact us and we will prepare an updated proposal."}
+      </p>
+      <p><a href="tel:+14243250512">(424) 325-0512</a></p>
     </section>;
   }
 

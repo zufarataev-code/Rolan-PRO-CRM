@@ -68,6 +68,9 @@ export function depositReminderDays(env: NodeJS.ProcessEnv = process.env) {
   )].sort((a, b) => a - b);
 }
 
+/** A whole day, for counting the validity period. */
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
 export function proposalValidUntil(sentAt: Date, env: NodeJS.ProcessEnv = process.env) {
   return new Date(sentAt.getTime() + proposalValidityDays(env) * 24 * 60 * 60 * 1000);
 }

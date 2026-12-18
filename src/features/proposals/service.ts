@@ -28,7 +28,7 @@ import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
 import { notifyStaffByTelegramAndEmail } from "@/features/proposals/staff-notice";
 import { addProposalViewedToWorkspace, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
 import type { CalculatorCard } from "@/features/calculator/types";
-import { depositPercentFromMode, proposalSignatureRequired } from "@/features/proposals/approval-policy";
+import { depositPercentFromMode, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
 
 type SessionLike = {
   user: {
@@ -91,8 +91,12 @@ function isProposalApproved(status: string) {
   return status === PROPOSAL_STATUSES.APPROVED;
 }
 
+function isProposalExpired(status: string) {
+  return status === PROPOSAL_STATUSES.EXPIRED;
+}
+
 function isProposalPublicLocked(status: string) {
-  return status === PROPOSAL_STATUSES.AGREEMENT_SIGNED || isProposalApproved(status);
+  return status === PROPOSAL_STATUSES.AGREEMENT_SIGNED || isProposalApproved(status) || isProposalExpired(status);
 }
 
 function estimateLinePrice(serviceCode: string, sqft: number, thickness?: string | null) {
@@ -1725,7 +1729,7 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
       where: {
         proposal_id: proposalId,
         status: {
-          notIn: [PROPOSAL_STATUSES.AGREEMENT_SIGNED, PROPOSAL_STATUSES.APPROVED],
+          notIn: [PROPOSAL_STATUSES.AGREEMENT_SIGNED, PROPOSAL_STATUSES.APPROVED, PROPOSAL_STATUSES.EXPIRED],
         },
         selected_total_amount: { gt: 0 },
       },
@@ -2250,11 +2254,21 @@ export async function signPublicAgreement(
           assigned_manager_id: true,
         },
       },
+      deposit: {
+        select: {
+          status: true,
+          amount: true,
+        },
+      },
     },
   });
 
   if (!proposal) {
     return null;
+  }
+
+  if (isProposalExpired(proposal.status)) {
+    return "expired" as const;
   }
 
   if (signatureRequired && (!signerName || !signerEmail || !signatureText)) {
@@ -2269,6 +2283,14 @@ export async function signPublicAgreement(
   if (isProposalApproved(proposal.status)) {
     return "locked" as const;
   }
+
+  // Owner, 2026-12-18: an approved КП waits for its deposit for the validity period (5 days), then it is
+  // annulled (src/features/proposals/deposit-wait.ts). The client sees the date on the proposal page.
+  const approvedAt = new Date();
+  const depositOwed = proposal.deposit
+    ? proposal.deposit.status !== DEPOSIT_STATUSES.PAID && toNumber(proposal.deposit.amount) > 0
+    : toNumber(proposal.selected_total_amount) > 0;
+  const depositDueBy = depositOwed ? proposalValidUntil(approvedAt) : null;
 
   await prisma.$transaction(async (tx) => {
     await tx.agreement.upsert({
@@ -2304,7 +2326,8 @@ export async function signPublicAgreement(
       },
       data: {
         status: PROPOSAL_STATUSES.AGREEMENT_SIGNED,
-        client_updated_at: new Date(),
+        client_updated_at: approvedAt,
+        ...(depositDueBy ? { expires_at: depositDueBy } : {}),
       },
     });
 
@@ -2318,6 +2341,7 @@ export async function signPublicAgreement(
         signer_name: signerName,
         signer_email: signerEmail,
         signature: Boolean(signatureText),
+        deposit_due_by: depositDueBy?.toISOString() ?? null,
       },
     });
     await notifyManager(tx, {

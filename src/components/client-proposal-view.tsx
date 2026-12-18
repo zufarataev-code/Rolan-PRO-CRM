@@ -654,7 +654,9 @@ export function ClientProposalView({
     }
   }
 
-  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved";
+  // Owner, 2026-12-18: approved but unpaid after the validity period — annulled, nothing can be changed or paid.
+  const isExpired = proposal.status === "expired";
+  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired;
 
   // Смарт-КП не показывает кнопку «Сохранить выбор»: плёнка и опции, которые
   // клиент выбрал переключателем, сохраняются сами через секунду, чтобы
@@ -796,7 +798,7 @@ export function ClientProposalView({
 
       <div className="proposal-builder-footer">
         <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
-          {isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
+          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
         </button>
       </div>
 
