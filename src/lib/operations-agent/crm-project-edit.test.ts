@@ -222,3 +222,14 @@ test("an empty last name or «none» clears it, and the client's name follows", 
   const first = planCrmProjectEdit(workspace(), { project: "R-261218-477", first_name: "" }, { scope: null, source: "claude" });
   assert.equal(first.ok ? "" : first.code, "invalid_payload");
 });
+
+test("an empty email or notes, or «none», clears them", () => {
+  for (const value of ["", "none"]) {
+    const plan = planCrmProjectEdit(workspace({ notes: "Позвонить" }), { project: "R-261218-477", email: value, notes: value }, { scope: null, source: "claude" }, new Date("2026-12-18T22:30:00.000Z"));
+    assert.ok(plan.ok && plan.changed, `value ${JSON.stringify(value)}`);
+    if (!plan.ok || !plan.changed) continue;
+    assert.equal(plan.client?.email, "");
+    assert.equal((plan.payload as Row).orders[0].notes, "");
+    assert.ok(plan.changes.some((item) => item.field === "email"));
+  }
+});
