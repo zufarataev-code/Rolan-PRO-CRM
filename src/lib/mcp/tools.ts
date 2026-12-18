@@ -318,41 +318,29 @@ export const MCP_TOOLS: McpTool[] = [
     action: "replace_crm_project_windows",
     write: true,
     description:
-      "Replace the measured windows of an existing project in the working CRM with a list: rooms, each with its glass sizes as width × height in inches and how many. " +
-      "The rooms given become the project's rooms: a room with the same name as one the project has keeps it (a leading «2.» is ignored), a room not given is removed, and a glass of the same size in the same room keeps its film, glass type, side, photos and proposal choices. " +
-      "Each row is one glass (type «picture», one pane) unless a type is given. Sizes are marked as verified measurements unless verified is false. " +
-      "Use dry_run: true first to see the project's current windows and the totals before and after, without writing. The windows that were there are kept in the project and the change is written to its history. " +
-      "Refused once the proposal is accepted, for archived and closed projects. Cannot delete projects, set prices, record payments, change payroll or message the client.",
+      "Replace the measured windows of an existing project with a list of glass sizes in inches, each row with its room. " +
+      "The rooms in the list become the project's rooms: a room with the same name keeps its id, a room not in the list is removed, and a glass of the same size keeps its film, photos and proposal choices. " +
+      "Use dry_run: true first to see the current windows and the totals before and after, without writing. The old windows are kept in the project history. " +
+      "Refused once the proposal is accepted and for archived projects. Cannot delete projects, set prices, record payments or message the client.",
     inputSchema: {
       type: "object",
       properties: {
         project: { type: "string", description: "Project id or its number R-… (see find_crm_projects)." },
-        rooms: {
+        windows: {
           type: "array",
-          maxItems: 40,
-          description: "All rooms of the project after the change, in order.",
+          maxItems: 200,
+          description: "All glass sizes of the project after the change, one row per size, in order.",
           items: {
             type: "object",
             properties: {
-              name: { type: "string", description: "Room name, e.g. «Гостиная». The same name as an existing room keeps that room." },
-              windows: {
-                type: "array",
-                minItems: 1,
-                items: {
-                  type: "object",
-                  properties: {
-                    width_in: { type: "number", description: "Glass width in inches, e.g. 30." },
-                    height_in: { type: "number", description: "Glass height in inches, e.g. 50." },
-                    qty: { type: "integer", minimum: 1, description: "How many glasses of this size. Default 1." },
-                    width_mm: { type: "number", description: "Width in millimetres, instead of width_in." },
-                    height_mm: { type: "number", description: "Height in millimetres, instead of height_in." },
-                    name: { type: "string", description: "Optional label, e.g. «Окно 1»." },
-                    type: { type: "string", description: "Optional CRM window type, e.g. picture, single_hung, sliding_door. Default picture (one pane)." },
-                  },
-                },
-              },
+              room: { type: "string", description: "Room name, e.g. «Гостиная». The same name as an existing room keeps that room. Default «Окна»." },
+              width_in: { type: "number", description: "Glass width in inches, e.g. 30." },
+              height_in: { type: "number", description: "Glass height in inches, e.g. 50." },
+              qty: { type: "integer", description: "How many glasses of this size. Default 1." },
+              name: { type: "string", description: "Optional label, e.g. «Окно 1»." },
+              type: { type: "string", description: "Optional CRM window type, e.g. picture, sliding_door. Default picture (one pane)." },
             },
-            required: ["name", "windows"],
+            required: ["width_in", "height_in"],
           },
         },
         verified: { type: "boolean", description: "Mark the sizes as measured on site. Default true." },
