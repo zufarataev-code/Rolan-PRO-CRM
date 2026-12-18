@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildLeadCallHistory, callResultLabel, chooseLeadCallMode, dialReason, DIAL_REASON, extensionForUser, extensionNames, phoneKey } from "@/features/zadarma/lead-calls-core";
+import { buildLeadCallHistory, callResultLabel, chooseLeadCallMode, dialReason, DIAL_REASON, extensionForUser, extensionNames, phoneKey, usPhoneDigits } from "@/features/zadarma/lead-calls-core";
 
 const payload = {
   users: [
@@ -31,6 +31,12 @@ test("Zadarma rings only with keys, a pinned number and a US phone", () => {
   assert.equal(chooseLeadCallMode({ zadarmaReady: false, extension: "100", phone: "(805) 555-0100" }), "dial");
   assert.equal(chooseLeadCallMode({ zadarmaReady: true, extension: "", phone: "(805) 555-0100" }), "dial");
   assert.equal(chooseLeadCallMode({ zadarmaReady: true, extension: "100", phone: "555-0100" }), "dial");
+  // A foreign number or one with an extension is never cut down to ten digits and called as American.
+  assert.equal(chooseLeadCallMode({ zadarmaReady: true, extension: "100", phone: "+44 20 7946 0958" }), "dial");
+  assert.equal(chooseLeadCallMode({ zadarmaReady: true, extension: "100", phone: "(805) 555-0100 ext 12" }), "dial");
+  assert.equal(chooseLeadCallMode({ zadarmaReady: true, extension: "100", phone: "+1 805 555 0100" }), "callback");
+  assert.equal(usPhoneDigits("1 (805) 555-0100"), "8055550100");
+  assert.equal(usPhoneDigits("+44 20 7946 0958"), "");
   assert.equal(dialReason({ zadarmaReady: false, extension: "100", phone: "" }), DIAL_REASON.no_keys);
   assert.equal(dialReason({ zadarmaReady: true, extension: "", phone: "" }), DIAL_REASON.no_extension);
 });

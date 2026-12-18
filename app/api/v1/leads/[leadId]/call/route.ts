@@ -19,7 +19,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Lead call denied.");
   const { leadId } = await context.params;
   try {
-    const start = await startLeadCall(auth.session, leadId);
+    const body = (await request.json().catch(() => null)) as { dial?: unknown } | null;
+    const start = await startLeadCall(auth.session, leadId, { dialOnly: body?.dial === true });
     if (!start) return apiError(404, "not_found", "Лид не найден.");
     return apiSuccess(start);
   } catch (error) {

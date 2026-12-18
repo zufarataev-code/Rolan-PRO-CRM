@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDownIcon, MailIcon, PhoneIcon, PlusIcon } from "lucide-react";
 import type { CSSProperties } from "react";
@@ -248,12 +248,20 @@ function cardGaps(row: LeadRow) {
   });
 }
 
-function LeadCard({ row, stages, link, callMode, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
+function LeadCard({ row, stages, link, callMode, fill, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; fill?: boolean; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
   const canConvert = !row.stageClosed && OPEN_LEAD_STATUSES.includes(row.statusCode) && !link?.projectId;
   const [editing, setEditing] = useState(false);
   const [askedToFill, setAskedToFill] = useState(false);
   const [callTick, setCallTick] = useState(0);
   const gaps = cardGaps(row);
+  const ref = useRef<HTMLDivElement>(null);
+  // Sent here from the working CRM (#lead=<id>) because the card is not filled: open its form and show it.
+  useEffect(() => {
+    if (!fill) return;
+    setAskedToFill(true);
+    setEditing(true);
+    ref.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [fill]);
   // «Создать проект» leads to the measurement: with an unfilled card it opens the card instead.
   const convert = () => {
     if (gaps.length) {
@@ -264,6 +272,7 @@ function LeadCard({ row, stages, link, callMode, onChanged, onConvert }: { row: 
     onConvert(row);
   };
   return (
+    <div ref={ref} className="scroll-mt-20">
     <Card className="py-4">
       <CardContent className="grid gap-4 px-4 md:grid-cols-[minmax(0,1fr)_210px]">
         <div className="min-w-0">
@@ -356,6 +365,7 @@ function LeadCard({ row, stages, link, callMode, onChanged, onConvert }: { row: 
         </div>
       </CardContent>
     </Card>
+    </div>
   );
 }
 
@@ -369,6 +379,19 @@ export default function CrmLeadsPage() {
   const [source, setSource] = useState("");
   const [query] = useCrmSearchQuery();
   const router = useRouter();
+  // #lead=<id>: the working CRM sends a lead here to fill its card before the measurement.
+  const [fillId, setFillId] = useState("");
+  useEffect(() => {
+    const read = () => {
+      const match = /^#lead=(.+)$/.exec(window.location.hash);
+      if (!match) return;
+      setFillId(decodeURIComponent(match[1]));
+      setFilter("active");
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
 
   const stages = leads.data?.stages ?? [];
   const allRows = useMemo(() => leadRows(leads.data?.items ?? [], leads.data?.stages ?? []), [leads.data]);
@@ -521,7 +544,7 @@ export default function CrmLeadsPage() {
           {shown.length ? (
             <div className="grid gap-3">
               {shown.map((row) => (
-                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} callMode={callMode.data} onChanged={reload} onConvert={convert} />
+                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} callMode={callMode.data} fill={row.id === fillId} onChanged={reload} onConvert={convert} />
               ))}
             </div>
           ) : (

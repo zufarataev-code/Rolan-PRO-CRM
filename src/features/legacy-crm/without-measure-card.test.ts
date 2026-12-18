@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import vm from "node:vm";
 
@@ -42,4 +43,11 @@ test("the manager's sizes are not counted into a proposal until the card is full
   assert.match(html, /\$\{typeof orderClosedWithoutMeasureHtml === 'function' \? orderClosedWithoutMeasureHtml\(o\) : ''\}/);
   assert.match(fn(stages, "orderClosedWithoutMeasureHtml"), /Закрыт без замера\./);
   assert.doesNotMatch(stages.slice(stages.indexOf("// ---------- ЗАКРЫТ БЕЗ ЗАМЕРА"), stages.indexOf("function measureFieldPrefsKey(")), /crmTestingModeOn/);
+});
+
+test("working CRM sends a lead with an unfilled card to its form on «Лиды»", () => {
+  const html = readFileSync(join(process.cwd(), "private/legacy/rolanpro-crm-cloud.html"), "utf8");
+  assert.match(html, /claim\.code === 'lead_card_incomplete'[\s\S]{0,200}openLeadCardToFill\(leadId\)/);
+  assert.match(html, /'\/crm\/leads#lead=' \+ encodeURIComponent\(leadId\)/);
+  assert.match(html, /code: result\?\.errors\?\.\[0\]\?\.code/);
 });

@@ -24,3 +24,9 @@ test("the message names what is missing", () => {
   assert.equal(leadMeasureGapsMessage(["имя", "email"]), "Чтобы назначить замер, дозаполните карточку лида: имя, email.");
   assert.equal(leadMeasureGapsMessage([]), "");
 });
+
+test("the leads API returns the card's addresses, so a saved card stays filled", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("./serializers.ts", import.meta.url), "utf8");
+  for (const field of ["site_address", "legal_address", "legal_address_same"]) assert.match(source, new RegExp(`${field}: lead\\.${field}`));
+});

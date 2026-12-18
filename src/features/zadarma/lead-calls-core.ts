@@ -12,6 +12,17 @@ export function phoneKey(value: unknown) {
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
 
+/**
+ * A US number Zadarma can call back: ten digits, or eleven starting with 1. Anything else (a foreign number,
+ * an extension after the number) is "" — the device dials the stored number as it is.
+ */
+export function usPhoneDigits(value: unknown) {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  if (digits.length === 10) return digits;
+  if (digits.length === 11 && digits.startsWith("1")) return digits.slice(1);
+  return "";
+}
+
 function workspaceUsers(payload: unknown): Row[] {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
   const users = (payload as Row).users;
@@ -52,7 +63,7 @@ export type LeadCallStart = { mode: "callback"; extension: string; message: stri
  * device dials the number itself (tel:), and the manager marks the outcome by hand.
  */
 export function chooseLeadCallMode(input: { zadarmaReady: boolean; extension: string; phone: string }): "callback" | "dial" {
-  return input.zadarmaReady && /^\d{3}$/.test(input.extension) && phoneKey(input.phone).length === 10 ? "callback" : "dial";
+  return input.zadarmaReady && /^\d{3}$/.test(input.extension) && usPhoneDigits(input.phone) ? "callback" : "dial";
 }
 
 export const DIAL_REASON = {

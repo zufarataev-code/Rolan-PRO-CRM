@@ -48,7 +48,8 @@ export function LeadCallButton({ leadId, phone, mode, onCalled }: { leadId: stri
 
   // tel: opens straight from the tap; the record of the tap goes to the server alongside it.
   const viaPhone = () => {
-    void fetch(path, { method: "POST", credentials: "same-origin", keepalive: true })
+    // The phone is already dialling: this only writes the tap, so no Zadarma callback can start alongside it.
+    void fetch(path, { method: "POST", credentials: "same-origin", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dial: true }) })
       .then(() => onCalled())
       .catch(() => undefined);
     if (mode?.reason) setNote(mode.reason);

@@ -26806,6 +26806,11 @@ async function markLeadProcessed(leadId, statusCode = 'CONTACTED') {
  * «Создать проект» from a PostgreSQL lead: reserve it (it stays open), save the
  * project, then close it. See app/api/v1/leads/[leadId]/claim/route.ts.
  */
+// The lead's card with the form (name, last name, email, site and legal address with address search).
+function openLeadCardToFill(leadId) {
+  const target = '/crm/leads#lead=' + encodeURIComponent(leadId);
+  try { (window.top || window).location.assign(target); } catch (_) { window.location.assign(target); }
+}
 async function claimCanonicalLead(leadId, action) {
   try {
     const response = await fetch('/api/v1/leads/' + encodeURIComponent(leadId) + '/claim', {
@@ -26814,7 +26819,7 @@ async function claimCanonicalLead(leadId, action) {
       body: JSON.stringify({ action }),
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok) return { ok: false, message: result?.errors?.[0]?.message || 'Не удалось обновить заявку на сервере.' };
+    if (!response.ok) return { ok: false, code: result?.errors?.[0]?.code || '', message: result?.errors?.[0]?.message || 'Не удалось обновить заявку на сервере.' };
     return { ok: true };
   } catch (error) {
     console.warn('[Leads] claim ' + action + ' failed', error);
@@ -26953,6 +26958,11 @@ async function convertLeadOnce(leadId, options = {}) {
     // Reserve the lead; it stays open and visible until the project is saved.
     const claim = await claimCanonicalLead(leadId, 'claim');
     if (!claim.ok) {
+      // Owner, 2026-12-17: the card is filled before the measurement. Its form lives in the lead's card on «Лиды».
+      if (!silent && claim.code === 'lead_card_incomplete') {
+        if (confirm(claim.message + '\n\nОткрыть карточку лида, чтобы дозаполнить?')) openLeadCardToFill(leadId);
+        return;
+      }
       if (silent) return;
       alert(claim.message);
       fetchCanonicalLeads({ renderIfVisible: true });

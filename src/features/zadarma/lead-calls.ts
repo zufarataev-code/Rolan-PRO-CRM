@@ -1,7 +1,7 @@
 import { buildLeadAccessWhere, getRecordManagerScope } from "@/features/sales/access";
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 import {
-  buildLeadCallHistory, chooseLeadCallMode, DIAL_REASON, dialReason, extensionForUser, extensionNames, phoneKey,
+  buildLeadCallHistory, chooseLeadCallMode, DIAL_REASON, dialReason, extensionForUser, extensionNames, phoneKey, usPhoneDigits,
   type LeadCallClick, type LeadCallStart,
 } from "@/features/zadarma/lead-calls-core";
 import { getZadarmaConfig, requestZadarmaCallback } from "@/features/zadarma/service";
@@ -27,7 +27,7 @@ async function visibleLead(session: Session, leadId: string) {
  * webhook writes the call (duration, recording) to zadarma_calls; without Zadarma the device dials the number.
  * Every tap is written to the lead's history, so the card shows who called and when either way.
  */
-export async function startLeadCall(session: Session, leadId: string): Promise<LeadCallStart | null> {
+export async function startLeadCall(session: Session, leadId: string, options: { dialOnly?: boolean } = {}): Promise<LeadCallStart | null> {
   const lead = await visibleLead(session, leadId);
   if (!lead) return null;
   const phone = (lead.phone ?? "").trim();
@@ -36,16 +36,17 @@ export async function startLeadCall(session: Session, leadId: string): Promise<L
   const config = getZadarmaConfig();
   const extension = config.ready ? extensionForUser(await workspacePayload(), session.user.legacy_user_ids ?? []) : "";
   let start: LeadCallStart;
-  if (chooseLeadCallMode({ zadarmaReady: config.ready, extension, phone }) === "callback") {
+  // dialOnly: the phone is already dialling (tel:) — only write the tap, never start a second call through Zadarma.
+  if (!options.dialOnly && chooseLeadCallMode({ zadarmaReady: config.ready, extension, phone }) === "callback") {
     try {
-      await requestZadarmaCallback({ to: `+1${phoneKey(phone)}`, extension });
+      await requestZadarmaCallback({ to: `+1${usPhoneDigits(phone)}`, extension });
       start = { mode: "callback", extension, message: "Zadarma звонит вам в приложение — возьмите трубку, потом она соединит с клиентом." };
     } catch (error) {
       console.warn("[Zadarma] lead callback failed", error instanceof Error ? error.message : error);
       start = { mode: "dial", phone, message: DIAL_REASON.failed };
     }
   } else {
-    start = { mode: "dial", phone, message: dialReason({ zadarmaReady: config.ready, extension, phone }) };
+    start = { mode: "dial", phone, message: options.dialOnly ? "Звонок с телефона." : dialReason({ zadarmaReady: config.ready, extension, phone }) };
   }
 
   await prisma.activityLog.create({
