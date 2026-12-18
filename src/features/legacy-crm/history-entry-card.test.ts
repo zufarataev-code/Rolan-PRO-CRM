@@ -357,6 +357,49 @@ test("the card has «📐 Добавить замеры» next to «+ Услуг
   ctx.projectLines = () => [];
   const card = ctx.renderHistoryEntryCard(empty);
   assert.ok(card.includes("+ Услуга"));
-  assert.match(card, /data-hist-add-sizes onclick="openManagerMeasureModal\('o900'\)">📐 Добавить замеры</);
+  assert.match(card, /data-hist-add-sizes onclick="openManagerMeasureModal\('o900', \{ historyEntry: true \}\)">📐 Добавить замеры</);
   assert.match(card, /внесите замеры окон/);
+});
+
+/** The real measurement opener and footer from the CRM page, run on a past order still being typed in. */
+function measureSandbox(order: any) {
+  const pick = (start: string, end: string) => { const i = html.indexOf(start); const j = html.indexOf(end, i); assert.ok(i > 0 && j > i, start); return html.slice(i, j); };
+  const code = [
+    pick("function orderIsHistoricalDraft(o) {", "/** Historical imports become company money"),
+    pick("function openManagerMeasureModal(oid, opts = {}) {", "function managerSolarMeasurementIssues("),
+    pick("function managerMeasureFooterActionHtml(o) {", "let __managerMeasureFieldRefreshTimer"),
+  ].join("\n");
+  const calls: string[] = [];
+  const ctx: any = vm.createContext({
+    state: {}, alert: (m: string) => calls.push(`alert:${m}`), getOrder: () => order,
+    projectEditBlocked: () => false, openQuickProjectEntry: (id: string) => calls.push(`entry:${id}`),
+    renderManagerMeasureModal: (id: string) => `modal:${id}`, render: () => calls.push("render"),
+    measureVisitStartTicker: () => calls.push("visit-ticker"), measureVisitBarHtml: () => "<visit-bar>", measureClientSizesForm: () => false,
+    projectSyncServicesFromWindows: (id: string) => calls.push(`sync:${id}`), save: () => calls.push("save"), closeModal: () => calls.push("close"),
+    changeStatus: (_id: string, s: string) => calls.push(`status:${s}`), crmNotice: () => {}, preservePositionForNextRender: () => {},
+  });
+  vm.runInContext(code, ctx);
+  return { ctx, calls };
+}
+
+test("«📐 Добавить замеры» opens the sizes window for a past order being typed in; «Готово» goes back to its card, no funnel step", () => {
+  const draft = { id: "o900", status: "new", quickEntry: true, quickEntryDraft: true };
+  const { ctx, calls } = measureSandbox(draft);
+  ctx.openManagerMeasureModal("o900", { historyEntry: true });
+  assert.equal(ctx.state.modal, "modal:o900");
+  assert.ok(!calls.some(c => c.startsWith("alert:") || c === "visit-ticker"), calls.join(","));
+  const footer = ctx.managerMeasureFooterActionHtml(draft);
+  assert.match(footer, /managerMeasureBackToHistoryEntry\('o900'\)/);
+  assert.doesNotMatch(footer, /completeManagerMeasurement|<visit-bar>/);
+  ctx.managerMeasureBackToHistoryEntry("o900");
+  assert.deepEqual(calls.slice(-4), ["sync:o900", "save", "close", "entry:o900"]);
+  assert.ok(!calls.some(c => c.startsWith("status:")), "the funnel status never changes");
+});
+
+test("without the entry card's flag a past order still refuses a measurement visit", () => {
+  const draft = { id: "o900", status: "new", quickEntry: true, quickEntryDraft: true };
+  const { ctx, calls } = measureSandbox(draft);
+  ctx.openManagerMeasureModal("o900");
+  assert.equal(ctx.state.modal, undefined);
+  assert.ok(calls.some(c => c.startsWith("alert:")) && calls.includes("entry:o900"));
 });

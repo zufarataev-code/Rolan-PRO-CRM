@@ -35913,16 +35913,18 @@ function managerMeasureDetailsToggle(oid, key, open) {
   state._managerMeasureDetails[oid] = state._managerMeasureDetails[oid] || {};
   state._managerMeasureDetails[oid][key] = open;
 }
-function openManagerMeasureModal(oid) {
+function openManagerMeasureModal(oid, opts = {}) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   // One measurement window for every role (Owner, 2026-10-24, the mock-up «Одно
   // окно замера»): the measurer gets the same window without prices and may
   // leave the film to the manager (completeManagerMeasurement).
   const o = getOrder(oid);
-  if (orderIsHistoricalDraft(o)) { alert('Замер не назначается из черновика переноса. Продолжите перенос старого проекта.'); openQuickProjectEntry(oid); return; }
+  // Owner, 2026-12-18: a past order typed in through the entry card gets its window sizes from the card's
+  // «📐 Добавить замеры» — the sizes only, no measurement visit, no funnel step, nothing sent to the client.
+  if (orderIsHistoricalDraft(o) && !opts.historyEntry) { alert('Замер не назначается из черновика переноса. Продолжите перенос старого проекта.'); openQuickProjectEntry(oid); return; }
   state.modal = renderManagerMeasureModal(oid);
   render();
-  if (typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
+  if (!orderIsHistoricalDraft(o) && typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
 }
 function managerSolarMeasurementIssues(order) {
   const issues = [];
@@ -36018,6 +36020,8 @@ function managerMeasureNextWindow(oid, rid) {
  */
 function managerMeasureFooterActionHtml(o) {
   const oid = o.id;
+  // A past order being typed in: sizes only, back to its entry card — never «сдать замер» (that moves the funnel).
+  if (orderIsHistoricalDraft(o)) return `<button class="btn-primary manager-measure-exit" data-history-measure-done style="min-height:48px;flex:1 1 100%" onclick="managerMeasureBackToHistoryEntry('${oid}')">Готово — вернуться в карточку проекта</button>`;
   const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (open) {
     // Owner, 2026-12-10: «Выехал» / «Я на объекте» belong to the measurer; the manager confirms the client's sizes.
@@ -36028,6 +36032,13 @@ function managerMeasureFooterActionHtml(o) {
     return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
   }
   return `<button class="btn-primary manager-measure-exit" style="min-height:48px;flex:1 1 100%" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button>`;
+}
+/** Sizes of a past order are saved; the entry card opens again with services and film recounted from them. */
+function managerMeasureBackToHistoryEntry(oid) {
+  if (typeof projectSyncServicesFromWindows === 'function') projectSyncServicesFromWindows(oid);
+  save();
+  closeModal();
+  openQuickProjectEntry(oid);
 }
 /** Every field is saved as it changes; the button says so and leaves (Owner, 2026-10-24). */
 function managerMeasureSaveAndExit(oid) {

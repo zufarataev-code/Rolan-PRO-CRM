@@ -6889,7 +6889,7 @@ function renderHistoryEntryCard(o) {
       ${crew(row)}
       ${useLine(row)}
       ${historyServiceCostsHtml(o, row, filmUse[row.key])}
-      <button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}')">Изменить размеры</button>
+      <button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}', { historyEntry: true })">Изменить размеры</button>
     </div>`;
     if (row.type === 'quick') {
       // Owner, 2026-12-17: a new service has no direction until the manager picks one (it used to show «Смарт»).
@@ -6960,7 +6960,7 @@ function renderHistoryEntryCard(o) {
       ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
       ${projectCrew}
       ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу или внесите замеры окон: плёнка и её списание посчитаются по размерам.</div>'}
-      ${editable ? `<div class="hist-add-row"><button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button><button type="button" class="hist-add" data-hist-add-sizes onclick="openManagerMeasureModal('${o.id}')">📐 Добавить замеры</button></div>` : ''}
+      ${editable ? `<div class="hist-add-row"><button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button><button type="button" class="hist-add" data-hist-add-sizes onclick="openManagerMeasureModal('${o.id}', { historyEntry: true })">📐 Добавить замеры</button></div>` : ''}
     </section>
 
     <section class="hist-sec">
