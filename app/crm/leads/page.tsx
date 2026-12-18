@@ -11,7 +11,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { deliveryEventLabel } from "@/features/sales/lead-delivery";
 import { dateTime } from "@/features/crm-shell/format";
-import { filterLeads, LEAD_CONTACT_TAGS, LEAD_PERIODS, LEAD_SCALE, leadFilters, leadRows, leadScaleStep, leadsInPeriod, leadSourceSummary, OPEN_LEAD_STATUSES, REASON_STAGES, weekDays, type ApiLead, type LeadPeriod, type LeadContactTagCode, type LeadRow, type LeadStage } from "@/features/crm-shell/leads";
+import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
+import { filterLeads, LEAD_CONTACT_TAGS, LEAD_SCALE, leadFilters, leadRows, leadScaleStep, leadSourceSummary, OPEN_LEAD_STATUSES, REASON_STAGES, type ApiLead, type LeadContactTagCode, type LeadRow, type LeadStage } from "@/features/crm-shell/leads";
 import { LEAD_SOURCE_FILTERS, sourceChipLabel, sourceReport, sourceView } from "@/features/leads/source-tag";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
@@ -320,22 +321,19 @@ export default function CrmLeadsPage() {
   const links = useCrmData<CrmLeadLinks>("/api/v1/crm-ui/lead-links", { pollMs: 60000 });
   const [filter, setFilter] = useState("active");
   const [source, setSource] = useState("");
-  const [period, setPeriod] = useState<LeadPeriod>("all");
-  const [day, setDay] = useState("");
   const [query] = useCrmSearchQuery();
   const router = useRouter();
 
   const stages = leads.data?.stages ?? [];
   const allRows = useMemo(() => leadRows(leads.data?.items ?? [], leads.data?.stages ?? []), [leads.data]);
   // Everything below the period filter (stage chips, source tiles, the list) counts only the chosen days.
-  const rows = useMemo(() => leadsInPeriod(allRows, period, day), [allRows, period, day]);
-  const periodCounts = useMemo(() => new Map(LEAD_PERIODS.map((item) => [item.id, leadsInPeriod(allRows, item.id).length])), [allRows]);
-  const days = useMemo(() => weekDays(allRows, period), [allRows, period]);
+  const periodState = useCrmPeriod("leads", allRows, (row) => row.receivedAt);
+  const { period, day, rows } = periodState;
   const chips = useMemo(() => leadFilters(rows, stages), [rows, stages]);
   const shown = useMemo(() => filterLeads(rows, filter, query, source), [rows, filter, query, source]);
   const report = useMemo(() => sourceReport(allRows.map((row) => ({ code: row.sourceTag, createdAt: row.receivedAt, converted: row.converted }))), [allRows]);
   const sources = useMemo(() => leadSourceSummary(rows), [rows]);
-  const periodTitle = day ? days.find((item) => item.key === day)?.title ?? "этот день" : LEAD_PERIODS.find((item) => item.id === period)?.title ?? "";
+  const periodTitle = periodState.title;
   const reload = () => {
     void leads.reload();
     void links.reload();
@@ -367,39 +365,7 @@ export default function CrmLeadsPage() {
       {!leads.data && leads.loading ? <LoadingBlock /> : null}
       {leads.data ? (
         <>
-          <div className="crm-lead-period" role="group" aria-label="Период">
-            <span className="crm-lead-period-label">Период</span>
-            <div className="crm-lead-period-seg">
-              {LEAD_PERIODS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={period === item.id && !day}
-                  onClick={() => {
-                    setPeriod(item.id);
-                    setDay("");
-                  }}
-                >
-                  {item.title}
-                  <i>{periodCounts.get(item.id) ?? 0}</i>
-                </button>
-              ))}
-            </div>
-          </div>
-          {days.length ? (
-            <div className="crm-lead-days" role="group" aria-label="Дни недели">
-              <button type="button" aria-pressed={!day} onClick={() => setDay("")}>
-                {period === "lastweek" ? "Вся прошлая неделя" : "Вся неделя"}
-                <b>{periodCounts.get(period) ?? 0}</b>
-              </button>
-              {days.map((item) => (
-                <button key={item.key} type="button" aria-pressed={day === item.key} disabled={item.future} onClick={() => setDay(day === item.key ? "" : item.key)}>
-                  {item.title}
-                  <b>{item.future ? "—" : item.count}</b>
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <CrmPeriodFilter state={periodState} />
           <div className="no-scrollbar -mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:px-0" role="tablist" aria-label="Этап лида">
             {chips.map((chip) => {
               const active = chip.id === filter;

@@ -5,13 +5,15 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { AddressFields, AddressInput } from "@/features/crm-shell/address-input";
+import { EMPTY_ADDRESS_PARTS, joinAddress, type AddressParts } from "@/features/crm-shell/address-suggest";
 import { CHANNELS, COMPANY_TYPES, QUICK_SOURCES, intakeFieldErrors, type ClientHit } from "@/features/crm-shell/quick-project";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
 type Hit = ClientHit;
 
 /** Opens at once. The heavy working CRM is not loaded just to start a project. */
-export function QuickProjectButton({ children, className, initialOpen = false }: { children: ReactNode; className?: string; initialOpen?: boolean }) {
+export function QuickProjectButton({ children, className, initialOpen = false, clientId = "" }: { children: ReactNode; className?: string; initialOpen?: boolean; clientId?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(initialOpen);
   const [busy, setBusy] = useState(false);
@@ -24,7 +26,9 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [address, setAddress] = useState("");
+  const [addressParts, setAddressParts] = useState<AddressParts>(EMPTY_ADDRESS_PARTS);
+  const address = joinAddress(addressParts);
+  const [legalAddress, setLegalAddress] = useState("");
   const [mailingAddress, setMailingAddress] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [telegram, setTelegram] = useState("");
@@ -66,6 +70,42 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
     return () => window.clearTimeout(timer);
   }, [open, query]);
 
+  const pick = (hit: Hit) => {
+    setPicked(hit);
+    setQuery(hit.name);
+    setHits([]);
+    setFirstName(hit.firstName);
+    setLastName(hit.lastName);
+    setPhone(hit.phone);
+    setEmail(hit.email);
+    setAddressParts(hit.addressParts);
+    setMailingAddress(hit.mailingAddress);
+    setWhatsapp(hit.whatsapp);
+    setTelegram(hit.telegram);
+    setInstagram(hit.instagram);
+    setFacebook(hit.facebook);
+    if (hit.accountType) setAccountType(hit.accountType);
+    if (hit.relationship) setRelationship(hit.relationship);
+    if (hit.source) setSource(hit.source);
+  };
+
+  // Owner, 2026-12-17: «Новый проект для этого клиента» — the form opens with the client already chosen.
+  useEffect(() => {
+    if (!open || !clientId) return;
+    let live = true;
+    void fetch(`/api/v1/crm-ui/client-search?id=${encodeURIComponent(clientId)}`)
+      .then((response) => response.json())
+      .then((body: { data?: { clients?: Hit[] } }) => {
+        const hit = body.data?.clients?.[0];
+        if (live && hit) pick(hit);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, clientId]);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -98,13 +138,14 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
           lastName,
           phone: phone || picked?.phone || "",
           address,
+          addressParts,
           email,
           source,
           accountType,
           relationship: accountType === "b2b" ? relationship : "one_time",
           companyName: form.get("companyName"),
           companyType: form.get("companyType"),
-          legalAddress: form.get("legalAddress"),
+          legalAddress,
           mailingAddress,
           whatsapp,
           telegram,
@@ -137,7 +178,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
       }
       setOpen(false);
       await refreshWorkingCrm();
-      router.push(`/crm/projects/${encodeURIComponent(body.data.id)}`);
+      router.push(`/crm/projects/${encodeURIComponent(body.data.id)}/services`);
     } catch {
       setError("Не удалось создать проект");
       setBusy(false);
@@ -162,23 +203,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                 <ul className="rp-intake-hits">
                   {hits.map((hit) => (
                     <li key={hit.id}>
-                      <button type="button" onClick={() => {
-                        setPicked(hit);
-                        setQuery(hit.name);
-                        setFirstName(hit.firstName);
-                        setLastName(hit.lastName);
-                        setPhone(hit.phone);
-                        setEmail(hit.email);
-                        setAddress(hit.address);
-                        setMailingAddress(hit.mailingAddress);
-                        setWhatsapp(hit.whatsapp);
-                        setTelegram(hit.telegram);
-                        setInstagram(hit.instagram);
-                        setFacebook(hit.facebook);
-                        if (hit.accountType) setAccountType(hit.accountType);
-                        if (hit.relationship) setRelationship(hit.relationship);
-                        if (hit.source) setSource(hit.source);
-                      }}>
+                      <button type="button" onClick={() => pick(hit)}>
                         {hit.name}{hit.phone ? ` · ${hit.phone}` : ""}
                       </button>
                     </li>
@@ -206,10 +231,8 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                 <input name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" aria-invalid={Boolean(fieldErrors.email)} />
                 {fieldErrors.email ? <small className="rp-intake-error">{fieldErrors.email}</small> : null}
               </label>
-              <label className={fieldErrors.address ? "is-bad" : ""}>Адрес проекта
-                <input name="address" value={address} onChange={(event) => setAddress(event.target.value)} autoComplete="street-address" aria-invalid={Boolean(fieldErrors.address)} />
-                {fieldErrors.address ? <small className="rp-intake-error">{fieldErrors.address}</small> : null}
-              </label>
+              <AddressFields parts={addressParts} onChange={setAddressParts} invalid={Boolean(fieldErrors.address)} />
+              {fieldErrors.address ? <small className="rp-intake-error">{fieldErrors.address}</small> : null}
               <label className={fieldErrors.accountType ? "is-bad" : ""}>Тип клиента
                 <select name="accountType" value={accountType} onChange={(event) => setAccountType(event.target.value === "b2b" ? "b2b" : event.target.value === "b2c" ? "b2c" : "")} aria-invalid={Boolean(fieldErrors.accountType)}>
                   <option value="">Выберите тип</option>
@@ -247,12 +270,12 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                         {COMPANY_TYPES.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
                       </select>
                     </label>
-                    <label>Юридический адрес<textarea name="legalAddress" rows={2} /></label>
+                    <label>Юридический адрес<AddressInput name="legalAddress" value={legalAddress} onChange={setLegalAddress} /></label>
                     <div className="rp-intake-b2b">
                       <b>Адреса объектов</b>
                       {sites.map((site, index) => (
                         <label key={index}>Объект {index + 1}
-                          <input value={site} onChange={(event) => setSites((rows) => rows.map((row, i) => i === index ? event.target.value : row))} placeholder="Адрес объекта" />
+                          <AddressInput value={site} onChange={(value) => setSites((rows) => rows.map((row, i) => i === index ? value : row))} placeholder="Адрес объекта: номер дома и улица" />
                         </label>
                       ))}
                       <Button type="button" variant="outline" onClick={() => setSites((rows) => [...rows, ""])}>Ещё адрес</Button>
@@ -270,7 +293,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                     </div>
                   </div>
                 ) : null}
-                <label>Почтовый адрес<textarea name="mailingAddress" rows={2} value={mailingAddress} onChange={(event) => setMailingAddress(event.target.value)} /></label>
+                <label>Почтовый адрес<AddressInput name="mailingAddress" value={mailingAddress} onChange={setMailingAddress} /></label>
                 <label>WhatsApp<input name="whatsapp" inputMode="tel" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} /></label>
                 <label>Telegram<input name="telegram" value={telegram} onChange={(event) => setTelegram(event.target.value)} /></label>
                 <label>Instagram<input name="instagram" value={instagram} onChange={(event) => setInstagram(event.target.value)} /></label>
@@ -300,7 +323,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                   <p>Ссылка для постоянного клиента. Письмо и SMS отсюда не отправляются — скопируйте ссылку и передайте её сами.</p>
                   <input readOnly value={saved.link} aria-label="Ссылка для клиента" />
                   <Button type="button" onClick={() => void navigator.clipboard.writeText(saved.link)}>Скопировать ссылку</Button>
-                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}`); }}>Выбрать услуги</Button>
+                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}/services`); }}>Выбрать услуги</Button>
                 </div>
               ) : null}
             </div>

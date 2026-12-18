@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { HolidayLogoAccent } from "@/components/holiday-decor";
 import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
@@ -8,6 +8,11 @@ import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
+import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
+import { DECORATIVE_STORY } from "@/features/proposals/decorative-story";
+import type { FilmStory } from "@/features/proposals/film-story";
+import { SAFETY_STORY } from "@/features/proposals/safety-story";
+import { SOLAR_STORY } from "@/features/proposals/solar-story";
 import {
   proposalDirections,
   proposalItemDirection,
@@ -15,6 +20,13 @@ import {
   smartPassportLinks,
   type ProposalDirection,
 } from "@/features/proposals/service-showcase";
+
+/** Продающее КП по направлению: солнцезащитная, декоративная, защитная плёнка. */
+const FILM_STORIES: Record<string, FilmStory> = {
+  solar: SOLAR_STORY,
+  decorative: DECORATIVE_STORY,
+  safety: SAFETY_STORY,
+};
 
 type ClientProposalViewProps = {
   initialProposal: any;
@@ -394,7 +406,7 @@ function WindowDrawing({ win, language }: { win: any; language: "en" | "ru" }) {
   const qty = Number(win?.quantity) || 1;
   return (
     <figure className="proposal-window-drawing">
-      <svg viewBox={`0 0 ${box + 76} ${box + 40}`} role="img" aria-label={`${win?.window_name || "Window"} ${formatInches(widthIn)} × ${formatInches(heightIn)}`}>
+      <svg viewBox={`0 0 ${box + 76} ${box + 40}`} role="img" aria-label={`${localizeItemText(String(win?.window_name || (ru ? "Окно" : "Window")), language)} ${formatInches(widthIn)} × ${formatInches(heightIn)}`}>
         <rect x={x0} y={y0} width={w} height={h} fill="#e0f2fe" stroke="#0f172a" strokeWidth="2" />
         {lines.map((line, index) => (
           <line key={index} {...line} stroke="#0f172a" strokeWidth="1.5" />
@@ -653,6 +665,13 @@ export function ClientProposalView({
   // Смарт-плёнка: КП в продающем порядке (Owner, 2026-12-16). Остальные
   // направления показываются как раньше.
   const isSmartStory = proposalDirections(proposal.items)[0] === "smart";
+  // Солнцезащитная плёнка: тот же порядок — визуал, боль, о чём не знают,
+  // услуги, итог (Owner, 2026-12-17). Смарт-КП выше не меняется.
+  const isSolarStory = proposalDirections(proposal.items)[0] === "solar";
+  // Декоративная и защитная плёнка: та же схема, свои тексты и фото
+  // (Owner, 2026-12-17: «по этой логике по всем услугам и внедри в срм»).
+  const filmStory = FILM_STORIES[proposalDirections(proposal.items)[0] ?? ""] ?? null;
+  const isFilmStory = isSolarStory || Boolean(filmStory);
 
   function pickChoice(itemId: string) {
     setSelectionDirty(true);
@@ -773,17 +792,22 @@ export function ClientProposalView({
     </section>
   );
 
-  if (isSmartStory) {
+  if (isSmartStory || isFilmStory) {
     const storyLines: SmartStoryLine[] = proposal.items.map((item: any) => {
       const title = proposalLineText(ru ? item.title_ru || item.title : item.title_en || item.title, language, ru ? "Услуга" : "Project Service");
       const filmName = item.film
         ? `${ru ? item.film.brand_name_ru || item.film.brand_name : item.film.brand_name_en || item.film.brand_name} ${ru ? item.film.model_name_ru || item.film.model_name : item.film.model_name_en || item.film.model_name}`.trim()
         : "";
       const facts = [...new Set([...getMeasurementSummary(item, language), ...getDynamicFieldSummary(item, language)])].slice(0, 3);
-      const detail = [item.room_name ? String(item.room_name) : "", filmName && !title.includes(filmName) ? filmName : "", ...facts]
+      // Owner, 2026-12-17: всё, что видит клиент, — только на английском; русское
+      // название комнаты, которого нет в словаре, в английское КП не попадает.
+      const detail = [proposalLineText(item.room_name, language), filmName && !title.includes(filmName) ? filmName : "", ...facts]
         .filter(Boolean)
         .join(" · ");
       const smart = proposalItemDirection(item) === "smart";
+      // Описание и доп. работы строки: клиент не должен одобрять цену, не видя, что в неё входит.
+      const description = proposalLineText(ru ? item.description_ru || item.description : item.description_en || item.description, language);
+      const scope = [description && description !== title ? description : "", ...getAddonSummary(item.addons_snapshot, language)].filter(Boolean);
       const kind: SmartStoryLine["kind"] = choiceGroup(item)
         ? "choice"
         : item.is_optional
@@ -799,6 +823,7 @@ export function ClientProposalView({
         selected: Boolean(item.client_selected),
         kind,
         specs: itemSpecChips(item, language),
+        scope: scope.length ? scope : undefined,
         choiceGroup: choiceGroup(item) || undefined,
         color: smart ? smartFilmColor(`${title} ${filmName} ${item.title ?? ""} ${item.title_en ?? ""}`) : null,
       };
@@ -821,6 +846,42 @@ export function ClientProposalView({
       total: formatCurrency(localSelectedTotal),
       filmColor: smartPassportLinks(proposal.items).color,
     };
+
+    if (isFilmStory && filmStory) {
+      // Чертежи окон по замеру — у строки, как в обычном КП.
+      const drawings: Record<string, ReactNode> = {};
+      for (const item of proposal.items) {
+        const windows = snapshotWindows(item);
+        if (!windows.length) continue;
+        drawings[String(item.proposal_item_id)] = (
+          <div className="proposal-window-drawings" aria-label={ru ? "Схема окон" : "Window drawings"}>
+            {windows.map((win: any, index: number) => (
+              <WindowDrawing key={win?.window_id || index} win={win} language={language} />
+            ))}
+          </div>
+        );
+      }
+      return (
+        <div className={`client-proposal-shell is-smart-story is-solar-story is-${filmStory.direction}-story`}>
+          <SolarPrintDeck {...storyProps} story={filmStory} />
+          <SolarProposalStory
+            {...storyProps}
+            story={filmStory}
+            drawings={drawings}
+            locked={isLocked}
+            saving={saving}
+            onToggle={toggleItem}
+            onPick={pickChoice}
+            approval={
+              <>
+                {approvalPanel}
+                <p className="row-meta sps-message" role="status">{message}</p>
+              </>
+            }
+          />
+        </div>
+      );
+    }
 
     return (
       <div className="client-proposal-shell is-smart-story">

@@ -111,6 +111,14 @@ async function main() {
 
     if (opened) {
       await dialog.getByText('Дополнительно').click();
+      // Owner, 2026-12-17: «где нужно вносить дату, она работает криво». On the 390px phone a date
+      // field is a finger high, 16px (no zoom on tap) and inside the screen.
+      const dateField = await dialog.locator('input[name=birthday]').evaluate((input: HTMLElement) => {
+        const box = input.getBoundingClientRect();
+        return {height: box.height, right: box.right, font: parseFloat(getComputedStyle(input).fontSize), width: window.innerWidth};
+      }).catch(() => null);
+      if (!dateField) failures.push('create: the birthday date field is missing');
+      else if (dateField.height < 43 || dateField.font < 16 || dateField.right > dateField.width + 1) failures.push(`create: date field on the phone is ${Math.round(dateField.height)}px high, ${dateField.font}px text, right edge ${Math.round(dateField.right)} of ${dateField.width}`);
       await dialog.locator('select[name=accountType]').selectOption('b2b');
       const company = await dialog.locator('input[name=companyName]').waitFor({state: 'visible', timeout: 1_000}).then(() => true).catch(() => false);
       if (!company) failures.push('create: B2B company field did not open');
@@ -119,10 +127,13 @@ async function main() {
       await dialog.locator('input[name=lastName]').fill('Phone');
       await dialog.locator('input[name=phone]').fill('4245550199');
       await dialog.locator('input[name=email]').fill('e2e-phone@example.com');
-      await dialog.locator('input[name=address]').fill('1 Test Way');
+      await dialog.locator('input[name=addressStreet]').fill('1 Test Way');
+      await dialog.locator('input[name=addressCity]').fill('Los Angeles');
+      await dialog.locator('input[name=addressState]').fill('CA');
+      await dialog.locator('input[name=addressZip]').fill('90001');
       await dialog.locator('select[name=source]').selectOption('direct');
       await dialog.locator('button[type=submit]').click();
-      const saved = await page.waitForURL(/\/crm\/projects\/[^/]+$/, {timeout: 15_000}).then(() => true).catch(() => false);
+      const saved = await page.waitForURL(/\/crm\/projects\/[^/]+(\/services)?$/, {timeout: 15_000}).then(() => true).catch(() => false);
       if (!saved) failures.push(`create: save did not open the project (${page.url()})`);
       else if (/\/legacy-crm/.test(page.url())) failures.push('create: save left for /legacy-crm');
       await page.getByText('Открываю раздел').waitFor({state: 'hidden', timeout: 20_000}).catch(() => {});
