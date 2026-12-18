@@ -23,7 +23,7 @@ test('quick project cost is derived from priced warehouse stock and employee rat
   assert.match(html, /demand\[line\.catalogId\] = \(demand\[line\.catalogId\] \|\| 0\) \+ requiredSqft/);
   assert.match(html, /function orderQuickLineMaterialCost\(o\)/);
   assert.match(html, /sqftWithWaste \* warehouseCatalogCostPerSqft\(line\.catalogId, o\?\.quickEntry === true\)/);
-  assert.match(html, /return s \+ orderQuickLineMaterialCost\(o\)/);
+  assert.match(html, /return windowsCost \+ orderQuickLineMaterialCost\(o\)/, 'windows and active quick lines both count (Owner, 2026-12-18)');
   // One rates directory (2026-10-24): the service rate, no personal overrides.
   assert.match(html, /function installerRateForQuickLine\(_user, line\)/);
   assert.doesNotMatch(html, /pc\.ratesByCategory\?\.\[category\]/);
