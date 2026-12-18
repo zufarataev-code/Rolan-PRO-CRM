@@ -2582,6 +2582,8 @@ function proposalWizardHtml(o, step) {
   // nothing at signing (financing, after completion) stays $0.
   const deposit = calc
     ? (Number(calc.paymentDue) > 0 && typeof orderExpectedDeposit === 'function' ? orderExpectedDeposit(o) : Number(calc.paymentDue) || 0)
+    : o.paymentTerms === 'after_completion' ? 0
+    : typeof premiumPercentDepositFor === 'function' ? premiumPercentDepositFor(o, total, proposalWizardDepositPercent(o, null))
     : (typeof companyDepositFor === 'function' ? companyDepositFor(total) : 0);
   // The KP rebuilt from the card can carry a new calculation that still waits for the client: both
   // sums are shown, each labelled, and the deposit says which one it is taken from.
@@ -2655,6 +2657,7 @@ function proposalWizardHtml(o, step) {
       ${groups.map(row).join('') || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}
       ${projectProposalOptionsHtml(o)}
       ${projectFilmVariantsHtml(o)}
+      ${proposalWizardDepositPercentHtml(o, prop)}
       <div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>
       ${issues.length ? `<div class="rp-dirwin-warn">Чего не хватает: ${academyEsc(issues.join(', '))}</div>` : ''}`;
     foot = issues.length
@@ -5253,6 +5256,80 @@ function proposalWizardSetPrice(oid, key, value) {
   state.modal = proposalWizardHtml(o, 'compose');
   render();
   return saved;
+}
+
+// Owner, 2026-12-18: «при создании КП у менеджера … галочка … какой депозит заложить» — 10% or 50%,
+// by the agreement with the client. The pick lives on the order until the КП exists, then on the КП.
+// The server recounts the amount from the selected scope; a house keeps the 10% / $1 000 legal ceiling.
+function proposalWizardDepositPercent(o, prop) {
+  const fromProp = typeof premiumPickedDepositPercent === 'function' ? premiumPickedDepositPercent(prop?.selections?.paymentMode) : null;
+  if (fromProp !== null) return fromProp;
+  const fromOrder = Number(o?.depositPercent);
+  if ([10, 50].includes(fromOrder)) return fromOrder;
+  return typeof proposalDefaultDepositPercent === 'function' ? proposalDefaultDepositPercent() : 50;
+}
+
+function proposalWizardDepositPercentEditable(o, prop) {
+  if (!o || o.paymentTerms === 'after_completion' || !orderUserCanSeeMoney(o, currentUser()) || CLOSED_PROJECT_STATUSES.includes(o.status)) return false;
+  if (prop && premiumProposalLocked(prop)) return false;
+  const mode = prop?.selections?.paymentMode;
+  return !mode || mode === 'deposit50' || /^pct\d+$/.test(mode);
+}
+
+function proposalWizardDepositPercentHtml(o, prop) {
+  if (!proposalWizardDepositPercentEditable(o, prop)) return '';
+  const current = proposalWizardDepositPercent(o, prop);
+  const legalCap = orderSiteType(o) !== 'COMMERCIAL';
+  const button = pct => `<button type="button" class="rp-kpwin-view-btn${current === pct ? ' on' : ''}" data-kp-deposit-pct="${pct}" aria-pressed="${current === pct}" onclick="proposalWizardSetDepositPercent('${jsQuote(o.id)}', ${pct})">${pct}%</button>`;
+  return `<div class="rp-kpwin-deposit-pick" role="group" aria-label="Аванс по КП">
+      <span>Аванс по договорённости с клиентом</span>
+      <div class="rp-kpwin-views">${button(10)}${button(50)}</div>
+      ${legalCap && current > 10 ? '<small class="rp-dirwin-hint">Жилой объект: по закону Калифорнии аванс не больше 10% и не больше $1 000, клиенту уйдёт эта сумма.</small>' : ''}
+    </div>`;
+}
+
+async function proposalWizardSetDepositPercent(oid, pct) {
+  const o = getOrder(oid);
+  const prop = getPremiumProposalByOrder(oid);
+  if (!o || ![10, 50].includes(Number(pct)) || !proposalWizardDepositPercentEditable(o, prop) || state._proposalWizardDepositSaves?.has(oid)) return;
+  o.depositPercent = Number(pct);
+  if (!prop) {
+    save();
+    if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+    return;
+  }
+  const mode = 'pct' + Number(pct);
+  if (prop.selections?.paymentMode === mode) return;
+  const shared = premiumProposalShared(prop);
+  // A КП the client already has is not changed under them: a new version goes out.
+  const updated = shared
+    ? { id: 'pp_' + uid(), token: 'pp_' + uid() + uid(), orderId: oid, version: (prop.version || 1) + 1,
+        previousProposalId: prop.id, status: 'Draft', createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), taxPct: prop.taxPct, discount: prop.discount }
+    : prop;
+  const previous = prop.selections;
+  updated.selections = {
+    ...prop.selections,
+    ...(shared ? { signature: '', drawnSignature: '', agreements: {} } : {}),
+    paymentMode: mode, customDeposit: null,
+  };
+  const pending = state._proposalWizardDepositSaves ||= new Set();
+  pending.add(oid);
+  try {
+    if (prop.canonicalProposalId || shared) await premiumPublishCanonicalProposal(updated);
+    if (shared) {
+      updated.publishedAt = updated.lastPublishedAt;
+      db.proposals.push(updated);
+    }
+    save();
+    if (typeof cloudStatus === 'function') cloudStatus(`Аванс ${pct}% сохранён`, 'green');
+  } catch (error) {
+    if (!shared) prop.selections = previous;
+    alert('Аванс не сохранён: ' + (error?.message || error));
+  } finally {
+    pending.delete(oid);
+    if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+  }
 }
 
 function proposalWizardCanEditDeposit(o, prop) {

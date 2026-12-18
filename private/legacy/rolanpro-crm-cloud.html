@@ -2577,6 +2577,8 @@
   .rp-kpwin-line.warn { color: #b23a3a; }
   .rp-kpwin-edit { align-self: flex-start; background: none; border: 0; padding: .2rem 0; color: var(--dir-deep); font-weight: 800; font-size: .82rem; cursor: pointer; }
   .rp-kpwin-total { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .rp-kpwin-deposit-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .5rem 0; font-weight: 700; }
+  .rp-kpwin-deposit-pick small { flex-basis: 100%; font-weight: 500; }
   .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
   .rp-kpwin-frame { border: 1px solid #dbe4ef; border-radius: 6px; overflow: hidden; height: 560px; max-width: 420px; margin: 0 auto; width: 100%; background: #fff; }
@@ -33204,7 +33206,7 @@ function projectEstimateSetPaymentTerms(oid, terms) {
   const proposal = getPremiumProposalByOrder(oid);
   if (proposal && !premiumProposalLocked(proposal)) {
     proposal.selections = proposal.selections || premiumDefaultSelections(o);
-    proposal.selections.paymentMode = o.paymentTerms === 'after_completion' ? 'after_completion' : 'deposit50';
+    proposal.selections.paymentMode = o.paymentTerms === 'after_completion' ? 'after_completion' : proposalDefaultPaymentMode(o);
   }
   projectEstimateMarkChanged(o, 'Изменены условия оплаты проекта');
   save(); refreshProjectEstimateWorkspace(oid);
@@ -41082,7 +41084,7 @@ function premiumDefaultSelections(order) {
     windows: {},
     products: {},
     services: {},
-    paymentMode: order?.paymentTerms === 'after_completion' ? 'after_completion' : 'deposit50',
+    paymentMode: order?.paymentTerms === 'after_completion' ? 'after_completion' : proposalDefaultPaymentMode(order),
     customDeposit: null,
     signature: '',
     drawnSignature: '',
@@ -41276,9 +41278,32 @@ function premiumCustomDepositLimit(order, calc) {
     : calc.balanceDue;
   return Math.max(0, Math.floor(limit * 100 + 1e-8) / 100);
 }
+// Owner, 2026-12-18: the manager picks the deposit for each KP, 10% or 50%.
+// The default is 50% for now and will become 10% later — change only
+// proposalDefaultDepositPercent() below (and DEFAULT_DEPOSIT_PERCENT in
+// src/features/proposals/approval-policy.ts).
+// Functions, not constants: the wizard can call them before this line has run.
+function proposalDefaultDepositPercent() { return 50; }
+function proposalDepositPercents() { return [10, 50]; }
+/** The order's 10% / 50% pick from the КП window, or the default. */
+function proposalDefaultPaymentMode(order) {
+  const picked = Number(order?.depositPercent);
+  return 'pct' + (proposalDepositPercents().includes(picked) ? picked : proposalDefaultDepositPercent());
+}
+function premiumPickedDepositPercent(mode) {
+  const pct = /^pct(\d+)$/.exec(String(mode || ''));
+  return pct && proposalDepositPercents().includes(Number(pct[1])) ? Number(pct[1]) : null;
+}
+/** The manager's 10% / 50% pick. A house keeps the California ceiling: 10% or $1 000, whichever is less. */
+function premiumPercentDepositFor(order, total, pct) {
+  const raw = Math.round(Math.max(0, total) * pct) / 100;
+  return orderSiteType(order) === 'COMMERCIAL' ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
+}
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
   if (mode === 'full') return calc.balanceDue;
+  const pickedPct = premiumPickedDepositPercent(mode);
+  if (pickedPct !== null) return Math.min(premiumPercentDepositFor(calc.order, calc.total, pickedPct), calc.balanceDue);
   if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, premiumCustomDepositLimit(calc.order, calc));
   if (mode === 'financing' || mode === 'after_completion') return 0;
   return Math.min(calc.deposit50, calc.balanceDue);

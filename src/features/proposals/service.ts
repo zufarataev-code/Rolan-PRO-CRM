@@ -1,4 +1,4 @@
-import { calculateSuggestedDeposit } from "@/features/payments/policy";
+import { calculatePercentDeposit, calculateSuggestedDeposit, customDepositLimit } from "@/features/payments/policy";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
@@ -28,6 +28,7 @@ import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
 import { notifyStaffByTelegramAndEmail } from "@/features/proposals/staff-notice";
 import { addProposalViewedToWorkspace, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
 import type { CalculatorCard } from "@/features/calculator/types";
+import { depositPercentFromMode, proposalSignatureRequired } from "@/features/proposals/approval-policy";
 
 type SessionLike = {
   user: {
@@ -2173,14 +2174,18 @@ export async function updatePublicProposalSelections(
       where: { proposal_id: proposal.proposal_id },
       select: { deposit_id: true, status: true, payment_reference: true },
     });
-    if (deposit && deposit.status !== "paid" && (!deposit.payment_reference || deposit.payment_reference === "deposit50")) {
-      const amount = calculateSuggestedDeposit(toNumber(totals.selected_total_amount), proposal.property_type);
+    const pickedPercent = depositPercentFromMode(deposit?.payment_reference);
+    if (deposit && deposit.status !== "paid" && (pickedPercent !== null || !deposit.payment_reference || deposit.payment_reference === "deposit50")) {
+      // The manager's 10% / 50% pick follows the client's selection too.
+      const amount = pickedPercent !== null
+        ? calculatePercentDeposit(toNumber(totals.selected_total_amount), pickedPercent, proposal.property_type)
+        : calculateSuggestedDeposit(toNumber(totals.selected_total_amount), proposal.property_type);
       if (amount > 0) {
         await tx.deposit.update({
           where: { deposit_id: deposit.deposit_id },
           data: {
             amount,
-            legal_cap_amount: proposal.property_type === "residential" ? amount : null,
+            legal_cap_amount: proposal.property_type === "residential" ? customDepositLimit(toNumber(totals.selected_total_amount), proposal.property_type) : null,
           },
         });
       }
@@ -2221,14 +2226,19 @@ export async function updatePublicProposalSelections(
 export async function signPublicAgreement(
   accessToken: string,
   input: {
-    signer_name: string;
-    signer_email: string;
+    signer_name?: string | null;
+    signer_email?: string | null;
     signer_title?: string | null;
-    signature_text: string;
+    signature_text?: string | null;
     client_notes?: string | null;
     accepted_terms: boolean;
   },
+  options: { signatureRequired?: boolean } = {},
 ) {
+  const signatureRequired = options.signatureRequired ?? proposalSignatureRequired();
+  const signerName = input.signer_name?.trim() || null;
+  const signerEmail = input.signer_email?.trim().toLowerCase() || null;
+  const signatureText = signatureRequired ? input.signature_text?.trim() || null : null;
   const proposal = await prisma.proposal.findUnique({
     where: {
       access_token: accessToken,
@@ -2247,7 +2257,12 @@ export async function signPublicAgreement(
     return null;
   }
 
-  if (!input.accepted_terms) {
+  if (signatureRequired && (!signerName || !signerEmail || !signatureText)) {
+    return "signature_required" as const;
+  }
+
+  // Without a signature, pressing «Approve» is the client's acceptance.
+  if (signatureRequired && !input.accepted_terms) {
     return "terms_required" as const;
   }
 
@@ -2262,10 +2277,10 @@ export async function signPublicAgreement(
       },
       update: {
         status: AGREEMENT_STATUSES.SIGNED,
-        signer_name: input.signer_name.trim(),
-        signer_email: input.signer_email.trim().toLowerCase(),
+        signer_name: signerName,
+        signer_email: signerEmail,
         signer_title: input.signer_title?.trim() || null,
-        signature_text: input.signature_text.trim(),
+        signature_text: signatureText,
         client_notes: input.client_notes?.trim() || null,
         accepted_terms: true,
         signed_at: new Date(),
@@ -2273,10 +2288,10 @@ export async function signPublicAgreement(
       create: {
         proposal_id: proposal.proposal_id,
         status: AGREEMENT_STATUSES.SIGNED,
-        signer_name: input.signer_name.trim(),
-        signer_email: input.signer_email.trim().toLowerCase(),
+        signer_name: signerName,
+        signer_email: signerEmail,
         signer_title: input.signer_title?.trim() || null,
-        signature_text: input.signature_text.trim(),
+        signature_text: signatureText,
         client_notes: input.client_notes?.trim() || null,
         accepted_terms: true,
         signed_at: new Date(),
@@ -2297,19 +2312,22 @@ export async function signPublicAgreement(
     await createProposalEvent(tx, {
       proposalId: proposal.proposal_id,
       actorType: "client",
-      eventKey: "agreement.signed",
-      message: "Client signed the agreement.",
+      eventKey: signatureText ? "agreement.signed" : "proposal.approved",
+      message: signatureText ? "Client signed the agreement." : "Client approved the proposal without a signature.",
       metadata: {
-        signer_name: input.signer_name.trim(),
-        signer_email: input.signer_email.trim().toLowerCase(),
+        signer_name: signerName,
+        signer_email: signerEmail,
+        signature: Boolean(signatureText),
       },
     });
     await notifyManager(tx, {
       recipientUserId: proposal.deal.assigned_manager_id,
       proposalId: proposal.proposal_id,
       typeKey: "agreement.signed",
-      title: "Agreement signed",
-      message: `Клиент подписал agreement по proposal ${proposal.title}.`,
+      title: signatureText ? "Agreement signed" : "Proposal approved",
+      message: signatureText
+        ? `Клиент подписал agreement по proposal ${proposal.title}.`
+        : `Клиент одобрил КП ${proposal.title}. Ждём аванс.`,
     });
   });
 
@@ -2317,9 +2335,12 @@ export async function signPublicAgreement(
     entityType: "proposal",
     entityId: proposal.proposal_id,
     actionKey: "agreement.signed",
-    message: `Клиент подписал agreement по proposal ${proposal.title}.`,
+    message: signatureText
+      ? `Клиент подписал agreement по proposal ${proposal.title}.`
+      : `Клиент одобрил КП ${proposal.title}. Ждём аванс.`,
     metadata: {
       deal_id: proposal.deal.deal_id,
+      signature: Boolean(signatureText),
     },
   });
 
