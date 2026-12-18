@@ -24827,6 +24827,28 @@ function ordersPeriodDay(value, endOfDay) {
   if (endOfDay) day.setHours(23, 59, 59, 999);
   return day.getTime();
 }
+// Owner, 2026-12-18 (call): «открываю проекты, фильтр — выбрал замеры, этих замеров не видно. Они отображаются
+// только в календаре». The status list had «Замер назначен» and «Замер выполнен» as two exact statuses, so a measurement
+// done this morning left «Замер назначен». Now there is one «Замеры» choice, like the board's «Замер» column: with a
+// period it shows every project whose measurement falls in that period, whatever its stage (as the calendar does);
+// without a period, every project at the measurement stage and every booked measurement still before it.
+const ORDERS_MEASURE_FILTER = 'measurements';
+const ORDERS_MEASURE_STEP = ['measurement_scheduled', 'measurement_done'];
+function ordersStatusFilterValue(value) {
+  return ORDERS_MEASURE_STEP.includes(value) ? ORDERS_MEASURE_FILTER : (value || '');
+}
+function orderMatchesOrdersStatusFilter(o, filter, from, to) {
+  const value = ordersStatusFilterValue(filter);
+  if (!value) return true;
+  if (value !== ORDERS_MEASURE_FILTER) return o?.status === value;
+  const atStep = ORDERS_MEASURE_STEP.includes(o?.status);
+  if (from || to) {
+    // A measurement with a date counts on that date only; one at the stage without a date, on the day it was made.
+    if (o?.measurementAt) return orderInOrdersPeriod({ measurementAt: o.measurementAt }, from, to);
+    return atStep && orderInOrdersPeriod(o, from, to);
+  }
+  return atStep || (!!o?.measurementAt && ['new', 'consultation_scheduled'].includes(o?.status));
+}
 function orderInOrdersPeriod(o, from, to) {
   const start = from ? ordersPeriodDay(from, false) : null;
   const end = to ? ordersPeriodDay(to, true) : null;
@@ -24841,12 +24863,13 @@ function renderOrders() {
   const filtered = visibleOrdersForUser(u)
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
-      if (state.statusFilter && o.status !== state.statusFilter) return false;
+      if (state.statusFilter && !orderMatchesOrdersStatusFilter(o, state.statusFilter, state.dateFrom, state.dateTo)) return false;
       // Owner, 2026-12-18: «заказы в производстве — это отдельная категория» (film being ordered or on its way).
       if (state.productionOrdersFilter && !(typeof projectWaitingOnFilm === 'function' && projectWaitingOnFilm(o))) return false;
       if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
-      if (!state.productionOrdersFilter && (state.dateFrom || state.dateTo) && !orderInOrdersPeriod(o, state.dateFrom, state.dateTo)) return false;
+      // The «Замеры» choice reads the period itself: by the day of the measurement.
+      if (!state.productionOrdersFilter && ordersStatusFilterValue(state.statusFilter) !== ORDERS_MEASURE_FILTER && (state.dateFrom || state.dateTo) && !orderInOrdersPeriod(o, state.dateFrom, state.dateTo)) return false;
       const q = state.search.toLowerCase();
       if (!q) return true;
       const c = getClient(o.clientId);
@@ -24904,7 +24927,9 @@ function renderOrders() {
         <label>${T('status')}</label>
         <select onchange="state.statusFilter=this.value; render();">
           <option value="">${T('allStatuses')}</option>
-          ${STATUSES.map(s => `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
+          ${STATUSES.filter(s => s.key !== 'measurement_done').map(s => s.key === 'measurement_scheduled'
+            ? `<option value="${ORDERS_MEASURE_FILTER}" ${ordersStatusFilterValue(state.statusFilter)===ORDERS_MEASURE_FILTER?'selected':''}>Замеры (назначенные и сделанные)</option>`
+            : `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
         </select>
       </div>
       ${typeof projectTagDictionary === 'function' ? `<div class="orders-filter-field">
