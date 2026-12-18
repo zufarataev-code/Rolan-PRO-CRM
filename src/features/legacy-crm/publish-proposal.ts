@@ -46,6 +46,8 @@ export type LegacyProposalSnapshot = {
   lead_intent_service_code?: string | null;
   payment_due?: number | null;
   payment_mode?: string | null;
+  /** Owner, 2026-12-18: «Скрыть размеры в КП» until the client approves (features/proposals/hide-sizes.ts). */
+  hide_sizes?: boolean;
   title?: string;
   client?: {
     legacy_client_id?: string;
@@ -159,6 +161,7 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     leadIntentServiceCode,
     paymentDue,
     paymentMode,
+    hideSizes: typeof input.hide_sizes === "boolean" ? input.hide_sizes : null,
     items,
   };
 }
@@ -363,6 +366,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             property_type: snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential",
             recipient_name: snapshot.clientName,
             job_address: snapshot.address || null,
+            ...(snapshot.hideSizes === null ? {} : { hide_sizes: snapshot.hideSizes }),
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -381,6 +385,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             property_type: snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential",
             recipient_name: snapshot.clientName,
             job_address: snapshot.address || null,
+            hide_sizes: snapshot.hideSizes === true,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -458,4 +463,31 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
     proposal_code: result.proposal_code,
     public_url: `${getEnv().appUrl.replace(/\/$/, "")}/proposal/${result.access_token}`,
   };
+}
+
+/**
+ * Owner, 2026-12-18: «Скрыть размеры в коммерческом предложении». Turns the client's view of the sizes off or
+ * on for a published КП of a CRM project, any status: it changes only what the client page shows, never the
+ * price or the lines. After the client approves, the page shows the sizes whatever this says.
+ */
+export async function setLegacyProposalHideSizes(session: SessionLike, input: { token?: unknown; hide?: unknown }) {
+  const token = cleanText(input.token, 120);
+  if (!/^pp_[a-z0-9]+$/i.test(token) || typeof input.hide !== "boolean") throw new Error("Не указано КП или выбор.");
+  const proposal = await prisma.proposal.findFirst({
+    where: { access_token: token, deal: { legacy_order_id: { not: null } } },
+    select: { proposal_id: true, deal: { select: { assigned_manager_id: true } } },
+  });
+  if (!proposal) throw new Error("КП не найдено. Соберите его заново.");
+  const managerId = session.roles ? getRecordManagerScope({ user: session.user, roles: session.roles }) : undefined;
+  if (managerId) {
+    const mine = [managerId, ...(session.user.legacy_user_ids || [])];
+    const owner = proposal.deal?.assigned_manager_id;
+    if (owner && !mine.includes(owner)) throw new Error("Это КП ведёт другой менеджер.");
+  }
+  const updated = await prisma.proposal.update({
+    where: { proposal_id: proposal.proposal_id },
+    data: { hide_sizes: input.hide },
+    select: { hide_sizes: true },
+  });
+  return { hide_sizes: updated.hide_sizes };
 }
