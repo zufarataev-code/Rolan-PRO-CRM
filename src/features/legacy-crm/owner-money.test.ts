@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { hidesOwnerMoney, keepOwnerMoney, withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
+import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 
 // Owner, 2026-12-11 (step 1 of the CRM review): managers must not see company money or other people's pay.
 const workspace = () => ({
@@ -66,8 +67,33 @@ test("a manager's save keeps company money and every pay setting as stored", () 
   assert.deepEqual(next.orders, [{ id: "o1" }, { id: "o2" }], "the manager's own work is saved");
 });
 
+test("a manager's patch save is applied to the same view they read and still keeps company money", () => {
+  const stored = workspace();
+  const view = withoutOwnerMoney(stored, ["manager-1"]);
+  const patched = applyWorkspacePatch(view, {
+    keys: ["orders", "users", "payrollPayments"],
+    arrays: {
+      orders: { ids: ["o1", "o2"], upsert: [{ id: "o2" }] },
+      users: { ids: ["owner-1", "manager-1", "installer-1"], upsert: [{ id: "manager-1", name: "Manager", payConfig: { commissionPct: 50 } }] },
+      payrollPayments: { ids: ["p1"], upsert: [] },
+    },
+  });
+  assert.equal(patched.ok, true, "a patch built from the manager's view fits that view");
+  if (!patched.ok) return;
+  const next: Record<string, unknown> = { ...view, ...patched.payload };
+  keepOwnerMoney(stored, next);
+  assert.deepEqual(next.finance, stored.finance);
+  assert.deepEqual(next.opex, stored.opex);
+  assert.deepEqual(next.payrollPayments, stored.payrollPayments, "other people's pay records survive the save");
+  const cards = Object.fromEntries((next.users as Array<Record<string, unknown>>).map((card) => [card.id, card]));
+  assert.deepEqual(cards["manager-1"].payConfig, { commissionPct: 5 });
+  assert.deepEqual(cards["installer-1"].payConfig, { perSqft: 2 });
+  assert.deepEqual(next.orders, [{ id: "o1" }, { id: "o2" }]);
+});
+
 test("the state route hides money on read and keeps it on a manager's save", () => {
   const route = readFileSync("app/api/v1/legacy-crm/state/route.ts", "utf8");
   assert.match(route, /hidesOwnerMoney\(auth\.session\.roles\) \? withoutOwnerMoney\(payload, legacyUserIds\)/);
   assert.match(route, /isPrivileged && hidesOwnerMoney\(auth\.session\.roles\)\) \{\s*keepOwnerMoney\(currentWorkspace\.payload/);
+  assert.match(route, /hidesOwnerMoney\(auth\.session\.roles\)\s*\? withoutOwnerMoney\(directoryView, viewerLegacyIds\)/, "a patch save uses the manager's own view");
 });

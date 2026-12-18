@@ -201,7 +201,13 @@ export async function PUT(request: NextRequest) {
     const members = await loadDirectoryMembers((stored as { users?: unknown }).users ?? [], { persist: false });
     const viewerLegacyIds = members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds
       ?? auth.session.user.legacy_user_ids;
-    const view = stubWorkspaceThumbs(serviceSolutionsForViewer(applyEmployeeDirectory(stored, members),
+    const directoryView = applyEmployeeDirectory(stored, members);
+    // A manager's browser got the workspace without company money (see GET): the same view here,
+    // and keepOwnerMoney below keeps the server's values whatever the patch says.
+    const roleView = hidesOwnerMoney(auth.session.roles)
+      ? withoutOwnerMoney(directoryView, viewerLegacyIds)
+      : directoryView;
+    const view = stubWorkspaceThumbs(serviceSolutionsForViewer(roleView,
       auth.session.roles.includes(ROLE_CODES.OWNER),
       auth.session.roles.includes(ROLE_CODES.INSTALLER) ? viewerLegacyIds : []),
     thumbIndex(currentWorkspace.payload, currentWorkspace.revision)) as Record<string, unknown>;
