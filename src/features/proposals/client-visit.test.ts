@@ -100,3 +100,15 @@ test("«Выехал» for the measurer and the crew send the client the visit l
   assert.match(depart, /sendClientOperationalMessage\(o, subject, body, 'measure_en_route_client_notice'/);
   assert.match(stages, /o\.measureVisit = \{ \.\.\.measureVisit\(o\), startedAt: at/, "«Начал» keeps the departure time");
 });
+
+test("a measurement booked as a window shows the client the same window (Owner, 2026-12-18)", () => {
+  const data: any = payload();
+  data.orders[0] = { id: "o1", number: "R-1", clientId: "c1", managerId: "u_m", status: "measurement_scheduled", measurementAt: "2026-11-03T16:00:00Z", measurementWindowEndAt: "2026-11-03T17:00:00Z", timeline: [] };
+  assert.equal(publicVisitFromPayload(data, "o1", now)?.until, "2026-11-03T17:00:00.000Z");
+  data.orders[0].measurementWindowEndAt = "2026-11-03T15:00:00Z";
+  assert.equal(publicVisitFromPayload(data, "o1", now)?.until, null, "an end before the start is an exact time");
+  delete data.orders[0].measurementWindowEndAt;
+  assert.equal(publicVisitFromPayload(data, "o1", now)?.until, null);
+  const card = readFileSync("src/components/public-visit-card.tsx", "utf8");
+  assert.match(card, /visit\.until \? `\$\{start\}–\$\{new Date\(visit\.until\)/);
+});

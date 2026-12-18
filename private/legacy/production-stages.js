@@ -8795,9 +8795,12 @@ function measureVisitStart(oid) {
   if (!measureVisitCanAct(o) || measureVisit(o).startedAt) return;
   const at = new Date().toISOString();
   o.measureVisit = { ...measureVisit(o), startedAt: at, startedBy: state.currentUserId, finishedAt: null, minutes: null };
+  // Owner, 2026-12-18: arrival inside the window is on time; after it, CRM records the lateness.
+  const arrival = typeof measureArrivalState === 'function' ? measureArrivalState(o, Date.parse(at)) : null;
+  o.measureVisit.lateMinutes = arrival?.key === 'late' ? arrival.lateMinutes : 0;
   if (currentUser()?.role === 'measurer' && o.measurerId === state.currentUserId && !o.measurementAcceptedAt) o.measurementAcceptedAt = at;
   o.timeline = o.timeline || [];
-  o.timeline.push({ at, key: 'measure_visit_started', by: state.currentUserId, note: `Замерщик на объекте: ${currentUser()?.name || ''}`.trim() });
+  o.timeline.push({ at, key: 'measure_visit_started', by: state.currentUserId, note: [`Замерщик на объекте: ${currentUser()?.name || ''}`.trim(), arrival?.key === 'late' ? `опоздание ${measureVisitDurationText(arrival.lateMinutes)}` : arrival?.key === 'on_time' ? 'вовремя' : ''].filter(Boolean).join(' · ') });
   if (o.managerId && o.managerId !== state.currentUserId && typeof pushInAppNotification === 'function') {
     pushInAppNotification(o.managerId, `${o.number} · замер начался`, `${currentUser()?.name || 'Замерщик'} на объекте`, `#/order/${o.id}`);
   }
@@ -8812,6 +8815,8 @@ function measureVisitStart(oid) {
 function measureVisitDepart(oid) {
   const o = getOrder(oid);
   if (!measureVisitCanAct(o) || measureVisit(o).enRouteAt || measureVisit(o).startedAt) return;
+  // Owner, 2026-12-18: «Выехал» also opens the route — opened right in the tap, or the phone blocks it.
+  if (o.measurerId === state.currentUserId) measureVisitOpenRoute(o);
   const at = new Date().toISOString();
   o.measureVisit = { ...measureVisit(o), enRouteAt: at, enRouteBy: state.currentUserId };
   if (currentUser()?.role === 'measurer' && o.measurerId === state.currentUserId && !o.measurementAcceptedAt) o.measurementAcceptedAt = at;
@@ -8848,10 +8853,11 @@ function measureVisitBarHtml(o) {
   const visit = measureVisit(o);
   if (!visit.startedAt) {
     if (!measureVisitCanAct(o)) return '';
+    const arrival = typeof measureArrivalBannerHtml === 'function' ? measureArrivalBannerHtml(o) : '';
     const depart = visit.enRouteAt
       ? `<div class="measure-visit-chip" data-measure-visit="en-route" style="flex:1 1 100%;padding:8px 12px;border:1px solid #bbf7d0;background:#f0fdf4;font-weight:700">🚗 Выехал в ${academyEsc(new Date(visit.enRouteAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }))} · клиенту ушла ссылка</div>`
       : `<button type="button" class="btn-ghost measure-visit-depart" data-measure-visit="depart" style="min-height:48px;flex:1 1 100%;font-size:16px" onclick="measureVisitDepart('${o.id}')">🚗 Выехал на замер — сообщить клиенту</button>`;
-    return depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#16a34a !important;border-color:#16a34a !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
+    return arrival + depart + `<button type="button" class="btn-primary measure-visit-start" data-measure-visit="start" style="min-height:56px;flex:1 1 100%;font-size:17px;background:#16a34a !important;border-color:#16a34a !important" onclick="measureVisitStart('${o.id}')">▶ Я на объекте — начал замер</button>`;
   }
   const started = new Date(visit.startedAt);
   const time = started.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -8884,6 +8890,203 @@ function measureVisitStartTicker(oid) {
     if (!node) { clearInterval(state._measureVisitTicker); state._measureVisitTicker = null; return; }
     node.textContent = measureVisitDurationText(measureVisitMinutes(getOrder(oid)));
   }, 30000);
+}
+
+function measureVisitOpenRoute(o) {
+  const address = typeof orderAddress === 'function' ? orderAddress(o, typeof getClient === 'function' ? getClient(o.clientId) : null) : String(o?.address || '');
+  if (!address || typeof window === 'undefined' || typeof window.open !== 'function') return false;
+  window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}&travelmode=driving`, '_blank', 'noopener');
+  return true;
+}
+
+// ---------- ОКНО ПРИЕЗДА ЗАМЕРЩИКА: «ЖДЁМ» И КРАСНЫЙ ФЛАГ (Owner, 2026-12-18) ----------
+// «Менеджер ставит точное время или окно (например 8–9), клиент видит то же окно.
+// За час до начала, если „Выехал“ не нажат, — напоминание замерщику и менеджеру.
+// Началось окно, а замерщик не на объекте — жёлтое „Ждём“, это ещё не опоздание.
+// Окно закончилось — красный флаг, пуш владельцу и менеджеру. Приехал после окна —
+// CRM записывает опоздание.» For an exact time the window is that one minute:
+// not on site by 10:00 means red at once. «Прибыл» is «▶ Я на объекте — начал замер».
+function measureReminderMs() { return 60 * 60 * 1000; }
+/** The bell keeps a flag or reminder this long; older ones are history, not news. */
+function measureAlertFreshMs() { return 24 * 60 * 60 * 1000; }
+
+/** The arrival window of the booked measurement, or null without a time. */
+function measureWindow(o) {
+  const start = Date.parse(o?.measurementAt || '');
+  if (!Number.isFinite(start)) return null;
+  const until = Date.parse(o?.measurementWindowEndAt || '');
+  const end = Number.isFinite(until) && until > start ? until : start;
+  return { start, end, exact: end === start };
+}
+function measureClockText(ms) {
+  return new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+/** «08:00–09:00» for a window, «08:00» for an exact time. */
+function measureWindowTimeText(o) {
+  const w = measureWindow(o);
+  if (!w) return '';
+  return w.exact ? measureClockText(w.start) : `${measureClockText(w.start)}–${measureClockText(w.end)}`;
+}
+/** Date and arrival window as the team and the client see it: «18.12.2026, 08:00–09:00». */
+function measureWhenText(o) {
+  const w = measureWindow(o);
+  if (!w) return '';
+  const base = typeof fmtDateTime === 'function' ? fmtDateTime(o.measurementAt) : new Date(w.start).toLocaleString('ru-RU');
+  return w.exact ? base : `${base}–${measureClockText(w.end)}`;
+}
+/**
+ * Where the measurer stands against the window: on_time / late once on site;
+ * before that not_departed (the hour before, no «Выехал»), waiting (window open)
+ * and missed (window over). Null when there is nothing to show.
+ */
+function measureArrivalState(o, now = Date.now()) {
+  const w = measureWindow(o);
+  if (!w) return null;
+  if (typeof orderIsHistoricalDraft === 'function' && orderIsHistoricalDraft(o)) return null;
+  const visit = measureVisit(o);
+  // A «Выехал»/«Начал» from an earlier booking does not count for this one (as on the client page).
+  const since = w.start - 24 * 60 * 60 * 1000;
+  const stamp = value => { const t = Date.parse(value || ''); return Number.isFinite(t) && t >= since ? t : null; };
+  const arrived = stamp(visit.startedAt);
+  if (arrived) {
+    // The last minute of the window still counts («до 9:00» includes 9:00).
+    const late = arrived >= w.end + 60000 ? Math.max(1, Math.round((arrived - w.end) / 60000)) : 0;
+    return late
+      ? { ...w, key: 'late', tone: 'red', lateMinutes: late, label: `Опоздал на ${measureVisitDurationText(late)}` }
+      : { ...w, key: 'on_time', tone: 'green', lateMinutes: 0, label: 'Приехал вовремя' };
+  }
+  if (o.status !== 'measurement_scheduled' || o.measurementDoneAt) return null;
+  const departed = Boolean(stamp(visit.enRouteAt));
+  const until = measureClockText(w.end);
+  if (now >= w.end) return { ...w, key: 'missed', tone: 'red', departed, label: `🚩 Не прибыл ${w.exact ? 'к' : 'до'} ${until}` };
+  if (now >= w.start) return { ...w, key: 'waiting', tone: 'yellow', departed, label: `Ждём до ${until}` };
+  if (now >= w.start - measureReminderMs() && !departed) return { ...w, key: 'not_departed', tone: 'amber', departed, label: 'Скоро замер — ещё не выехал' };
+  return null;
+}
+function measureArrivalToneCss(tone) {
+  return {
+    green: 'background:#dcfce7;border-color:#86efac;color:#166534',
+    yellow: 'background:#fef9c3;border-color:#fde047;color:#854d0e',
+    amber: 'background:#ffedd5;border-color:#fdba74;color:#9a3412',
+    red: 'background:#fee2e2;border-color:#fca5a5;color:#991b1b',
+  }[tone] || '';
+}
+function measureArrivalBadgeHtml(o, now = Date.now()) {
+  const s = measureArrivalState(o, now);
+  if (!s) return '';
+  const esc = typeof academyEsc === 'function' ? academyEsc : String;
+  return `<span class="tag measure-arrival-badge" data-measure-arrival="${s.key}" style="border:1px solid;font-weight:700;${measureArrivalToneCss(s.tone)}">${esc(s.label)}</span>`;
+}
+/** A full-width line above the visit buttons while the measurer is awaited. */
+function measureArrivalBannerHtml(o, now = Date.now()) {
+  const s = measureArrivalState(o, now);
+  if (!s || !['not_departed', 'waiting', 'missed'].includes(s.key)) return '';
+  const esc = typeof academyEsc === 'function' ? academyEsc : String;
+  const hint = s.key === 'missed' ? ' · позвоните клиенту' : ` · окно ${measureWindowTimeText(o)}`;
+  return `<div class="measure-visit-chip" data-measure-arrival-banner="${s.key}" style="flex:1 1 100%;padding:8px 12px;border:1px solid;font-weight:700;${measureArrivalToneCss(s.tone)}">${esc(s.label + hint)}</div>`;
+}
+/**
+ * Bell entries for one person: the reminder an hour before (measurer and
+ * manager) and the red flag at the end of the window (owner and manager).
+ * Ids are fixed per booking, so every tab and phone adds each one only once.
+ */
+function measureArrivalAlertsFor(userId, orders, users, now = Date.now()) {
+  const me = (users || []).find(u => u && u.id === userId);
+  if (!me) return [];
+  const out = [];
+  for (const o of orders || []) {
+    const s = measureArrivalState(o, now);
+    if (!s || !['not_departed', 'missed'].includes(s.key)) continue;
+    const slot = measureWindowTimeText(o);
+    const number = o.number || 'Проект';
+    const measurer = (users || []).find(u => u && u.id === o.measurerId)?.name || 'Замерщик';
+    if (s.key === 'not_departed' && (o.measurerId === userId || o.managerId === userId)) {
+      out.push({ id: `n_measure_remind_${o.id}_${s.start}_${userId}`, userId, at: s.start - measureReminderMs(),
+        title: `${number} · замер ${slot} — ещё не выехал`,
+        body: o.measurerId === userId ? 'Через час замер. Нажмите «Выехал на замер», когда поедете — клиент получит ссылку.' : `${measurer} ещё не нажал «Выехал на замер».`,
+        link: `#/order/${o.id}` });
+    }
+    if (s.key === 'missed' && now - s.end < measureAlertFreshMs() && (me.role === 'owner' || o.managerId === userId)) {
+      out.push({ id: `n_measure_missed_${o.id}_${s.start}_${s.end}_${userId}`, userId, at: s.end,
+        title: `🚩 ${number} · замерщик не прибыл`,
+        body: `${measurer} не отметил «Я на объекте» ${s.exact ? 'к' : 'до'} ${measureClockText(s.end)}${s.departed ? ' (выехал)' : ''}.`,
+        link: `#/order/${o.id}` });
+    }
+  }
+  return out;
+}
+/** Adds the current user's due reminders and flags to the bell; saves only when something is new. */
+function measureArrivalSweep(now = Date.now()) {
+  if (typeof db === 'undefined' || !db || !Array.isArray(db.orders) || !state?.currentUserId) return 0;
+  if (typeof crmImportMode === 'function' && crmImportMode()) return 0;
+  db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+  const have = new Set(db.notifications.map(n => n && n.id));
+  const fresh = measureArrivalAlertsFor(state.currentUserId, db.orders, db.users, now).filter(n => !have.has(n.id));
+  if (!fresh.length) return 0;
+  for (const n of fresh) db.notifications.push({ id: n.id, userId: n.userId, title: n.title, body: n.body, link: n.link, readAt: null, createdAt: new Date(n.at).toISOString() });
+  save();
+  if (typeof render === 'function') render();
+  return fresh.length;
+}
+function measureArrivalStartSweep() {
+  if (typeof setInterval !== 'function' || state._measureArrivalSweep) return;
+  const tick = () => { try { measureArrivalSweep(); } catch (error) { console.warn('[measure-arrival]', error); } };
+  setTimeout(tick, 5000);
+  state._measureArrivalSweep = setInterval(tick, 60000);
+}
+
+// ---------- ОКНО ПРИЕЗДА В НАЗНАЧЕНИИ ЗАМЕРА ----------
+/** «Приедем с … до …»: exact time by default, quick +1/+2/+3 h, or any end time. */
+function measureWindowFieldHtml(id, startIso, endIso) {
+  const start = Date.parse(startIso || '');
+  const end = Date.parse(endIso || '');
+  const until = Number.isFinite(start) && Number.isFinite(end) && end > start ? scheduleLocalParts(endIso).time : '';
+  const chips = [[0, 'Точно ко времени'], [1, '+1 час'], [2, '+2 часа'], [3, '+3 часа']]
+    .map(([hours, label]) => `<button type="button" class="sched-chip ${hours === 0 && !until ? 'on' : ''}" data-window-hours="${hours}" onclick="measureWindowChip('${id}',${hours})">${label}</button>`).join('');
+  return `<div class="sched-dt" data-measure-window="${id}">
+    <div class="sched-dt-label">Окно приезда <span class="sched-req">клиент увидит то же время</span></div>
+    <div class="sched-dt-chips">${chips}</div>
+    <div class="sched-dt-row"><label>Приеду до<input type="time" id="${id}-until" step="900" value="${until}" oninput="measureWindowClearError('${id}')"></label></div>
+    <div class="sched-error" id="${id}-until-error" hidden></div>
+  </div>`;
+}
+function measureWindowChip(id, hours) {
+  const time = document.getElementById(id + '-time')?.value || '';
+  const input = document.getElementById(id + '-until');
+  if (!input) return;
+  if (hours && !time) {
+    const box = document.getElementById(id + '-until-error');
+    if (box) { box.textContent = 'Сначала выберите время начала.'; box.hidden = false; }
+    return;
+  }
+  if (!hours) input.value = '';
+  else {
+    const [h, m] = time.split(':').map(Number);
+    const total = Math.min(23 * 60 + 45, h * 60 + m + hours * 60);
+    input.value = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  }
+  document.querySelectorAll(`[data-measure-window="${id}"] .sched-chip`).forEach(chip => chip.classList.toggle('on', Number(chip.dataset.windowHours) === hours));
+  measureWindowClearError(id);
+}
+function measureWindowClearError(id) {
+  const box = document.getElementById(id + '-until-error');
+  if (box) box.hidden = true;
+}
+/**
+ * The end of the window as ISO on the start's day: '' for an exact time,
+ * null (with the error shown) when the end is not after the start.
+ */
+function measureReadWindowEnd(id, startIso) {
+  const until = document.getElementById(id + '-until')?.value || '';
+  if (!until) return '';
+  const date = scheduleLocalParts(startIso).date;
+  const end = date ? new Date(`${date}T${until}`) : null;
+  if (end && !Number.isNaN(end.getTime()) && end.getTime() > Date.parse(startIso)) return end.toISOString();
+  const box = document.getElementById(id + '-until-error');
+  const text = 'Окно должно заканчиваться позже начала. Для точного времени нажмите «Точно ко времени».';
+  if (box) { box.textContent = text; box.hidden = false; } else if (typeof alert === 'function') alert(text);
+  document.getElementById(id + '-until')?.focus?.();
+  return null;
 }
 
 // ---------------------------------------------------------------------------

@@ -20850,7 +20850,8 @@ async function notifyClientEventScheduled(orderId, type) {
   const info = orderEventInfo(type);
   if (!o || !c || !info.field || !o[info.field]) return;
   const link = await clientVisitLink(orderId);
-  const when = fmtDateTime(o[info.field]);
+  // Owner, 2026-12-18: a measurement booked as a window reaches the client as the same window.
+  const when = type === 'measure' && typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o[info.field]) : fmtDateTime(o[info.field]);
   const subject = `${info.title} RolanPRO назначен(а) — ${o.number}`;
   const body = `Здравствуйте, ${c.name || ''}!\n\n${info.title} по заказу ${o.number} назначен(а) на ${when}.\nАдрес: ${orderAddress(o, c) || 'уточняется'}.\n\n${link ? `Кто к вам приедет и перенос времени: ${link}` : `Вы можете попросить перенос или отмену через кабинет заказа.${clientNoticePortalText(o)}`}\n\nRolanPRO`;
   const statusKey = type === 'consultation' ? 'consultation_scheduled' : type === 'measure' ? 'measurement_scheduled' : 'installation_scheduled';
@@ -20949,9 +20950,14 @@ function orderPrimaryNextAction(o) {
   // Owner, 2026-12-17: «замерщик принял, взял в работу — поменялся статус, чтобы менеджер мог отслеживать».
   if (o.status === 'measurement_scheduled' && o.measurerId) {
     const who = getUser(o.measurerId)?.name || 'Замерщик';
+    const when = typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt);
+    // Owner, 2026-12-18: the window is open — yellow «Ждём»; the window is over — red flag.
+    const arrival = typeof measureArrivalState === 'function' ? measureArrivalState(o) : null;
+    if (arrival?.key === 'missed') return { icon: '🚩', title: `${who} не прибыл`, sub: `${arrival.exact ? 'Замер был на' : 'Окно приезда'} ${measureWindowTimeText(o)}, на объекте он не отметился${arrival.departed ? ' (выехал)' : ''}. Позвоните замерщику и клиенту.`, variant: 'warning', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+    if (arrival?.key === 'waiting') return { icon: '⏳', title: 'Ждём замерщика', sub: `Окно приезда ${measureWindowTimeText(o)} · ${who}${arrival.departed ? ' выехал' : ' ещё не нажал «Выехал»'}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
     return o.measurementAcceptedAt
-      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${fmtDateTime(o.measurementAt)}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` }
-      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${fmtDateTime(o.measurementAt)}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${when}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` }
+      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${when}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
   }
   if (o.status === 'measurement_scheduled') return { icon: '👷', title: 'Назначить замерщика', sub: 'Без ответственного замерщик не увидит задачу в своём кабинете.', variant: 'warning', onclick: `openAssignTeam('${o.id}')` };
   if (o.status === 'measurement_done' && !projectEstimateIsApproved(o)) return { icon: '🧮', title: 'Рассчитать проект', sub: orderUserCanSeeInternalEconomics(o, currentUser()) ? 'Проверьте цену, расходы и маржу до формирования КП.' : 'Проверьте размеры, услуги и цену клиенту до формирования КП.', variant: 'primary', onclick: `openProjectEstimateWorkspace('${o.id}')` };
@@ -21003,9 +21009,9 @@ function orderPrimaryNextAction(o) {
 }
 /** The measurer's own step on the project card (Owner, 2026-10-24: the card spoke to the manager). */
 function measurerOrderPrimaryAction(o) {
-  if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${fmtDateTime(o.measurementAt)} · менеджер увидит, что вы взяли замер в работу.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}')` };
+  if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt)} · менеджер увидит, что вы взяли замер в работу.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}')` };
   // Owner, 2026-11-28: like the crew — «Выехал» tells the client who is coming and closes self-service changes.
-  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на замер', sub: 'Клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
+  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на замер', sub: 'Откроется навигация, клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
   if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '▶', title: 'Я на объекте — начал', sub: 'CRM засечёт время замера и откроет окно замера.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openMeasurerV25ForOrder('${o.id}')` };
   if (o.status === 'measurement_scheduled') return { icon: '📐', title: measureAllWindows(o).length ? 'Продолжить замер' : 'Начать замер', sub: 'Окна, размеры и стекло. «Завершить замер» — внизу замера.', variant: 'primary', onclick: `openMeasurerV25ForOrder('${o.id}')` };
   return { icon: '✓', title: 'Замер сдан', sub: 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.', variant: 'success', onclick: `openMeasurerV25ForOrder('${o.id}')` };
@@ -21082,7 +21088,7 @@ function renderOrderCommandCenter(o, c) {
       </div>`).join('') : `<div class="text-sm text-gray-500">Пока нет запланированных событий</div>`}
     <div class="grid grid-cols-1 gap-2">
       ${renderOrderActionCard({ icon: '📞', title: 'Консультация', sub: o.consultationAt ? fmtDateTime(o.consultationAt) : 'Назначить время консультации', onclick: `scheduleConsultationPrompt('${o.id}')` })}
-      ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? fmtDateTime(o.measurementAt) : 'Назначить замерщика и дату', onclick: `scheduleMeasurementPrompt('${o.id}')` })}
+      ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? (typeof measureWhenText === 'function' ? measureWhenText(o) : fmtDateTime(o.measurementAt)) : 'Назначить замерщика и дату', onclick: `scheduleMeasurementPrompt('${o.id}')` })}
       ${renderOrderActionCard({ icon: '🔧', title: 'Монтаж', sub: o.installationAt ? fmtInstallSpan(o) : 'Назначить бригаду и дату', onclick: `scheduleInstallationPrompt('${o.id}')` })}
       ${renderOrderActionCard({ icon: '👷', title: 'Команда заказа', sub: 'Менеджер, замерщик, специалисты по установке', onclick: `openAssignTeam('${o.id}')` })}
     </div>`;
@@ -28025,8 +28031,9 @@ function renderMeasurerDashboard() {
     <p>${notes ? academyEsc(notes[0].toUpperCase() + notes.slice(1)) : 'Все замеры приняты'}</p>
     ${nextTask ? `
       <div class="field-day-next">
-        <div class="field-day-time">${nextTask.measurementAt ? new Date(nextTask.measurementAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}) : '—'}<small style="display:block;font-size:11px;font-weight:600;opacity:.8">${academyEsc(fieldDayLabel(nextTask.measurementAt))}</small></div>
+        <div class="field-day-time">${nextTask.measurementAt ? (typeof measureWindowTimeText === 'function' ? measureWindowTimeText(nextTask) : new Date(nextTask.measurementAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})) : '—'}<small style="display:block;font-size:11px;font-weight:600;opacity:.8">${academyEsc(fieldDayLabel(nextTask.measurementAt))}</small></div>
         <div>
+          ${typeof measureArrivalBadgeHtml === 'function' ? measureArrivalBadgeHtml(nextTask) : ''}
           <strong>${academyEsc(nextClient?.name || nextTask.number)}</strong>
           <span>${academyEsc(orderAddress(nextTask, nextClient) || 'Адрес не указан')}</span>
         </div>
@@ -28106,8 +28113,9 @@ function renderMeasurerList(tasks) {
           ${scopes.map(key => { const d = rpDir(key); return `<span class="tag" style="background:${d.tint};color:${d.deep};border-color:${d.color}44">${rpDirPhoto(key, 18, 'inline', measureScopeInfo(key).icon)} ${academyEsc(measureScopeInfo(key).short)}</span>`; }).join('')}
         </div>
         <div class="mt-3 text-sm bg-blue-50 border-l-4 border-blue-500 p-2 rounded flex justify-between gap-2">
-          <span>📅 ${fmtDateTime(o.measurementAt)}</span>${open ? `<b>${academyEsc(fieldDayLabel(o.measurementAt))}</b>` : ''}
+          <span>📅 ${typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt)}</span>${open ? `<b>${academyEsc(fieldDayLabel(o.measurementAt))}</b>` : ''}
         </div>
+        ${typeof measureArrivalBadgeHtml === 'function' && measureArrivalBadgeHtml(o) ? `<div class="mt-2">${measureArrivalBadgeHtml(o)}</div>` : ''}
         ${windows ? `<div class="mt-2 text-sm text-gray-600">${windows} ${windows === 1 ? 'окно' : windows < 5 ? 'окна' : 'окон'} · <b>${sqft.toFixed(1)} sq ft</b></div>` : ''}
         </div>
         <div class="field-task-actions" data-rp-keep-layout>
@@ -33841,7 +33849,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${projectAddress ? renderOrderActionCard({ icon: '🧭', title: 'Открыть маршрут', sub: projectAddress, href: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(projectAddress)}` }) : ''}
       ` : `
       ${renderOrderActionCard({ icon: '📞', title: 'Консультация', sub: o.consultationAt ? fmtDateTime(o.consultationAt) : 'назначить', onclick: `scheduleConsultationPrompt('${o.id}')`, disabled: !canManage })}
-      ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? fmtDateTime(o.measurementAt) : 'назначить', onclick: `scheduleMeasurementPrompt('${o.id}')`, disabled: !canManage })}
+      ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? (typeof measureWhenText === 'function' ? measureWhenText(o) : fmtDateTime(o.measurementAt)) : 'назначить', onclick: `scheduleMeasurementPrompt('${o.id}')`, disabled: !canManage })}
       ${renderOrderActionCard({ icon: '🏭', title: o.productionReadyAt ? 'Производство готово' : projectProductionPrepared(o) ? 'Производство не нужно' : 'Подготовка производства', sub: o.productionReadyAt ? fmtDateTime(o.productionReadyAt) : projectProductionPrepared(o) ? 'нет плёнки для раскроя' : 'раскрой, материал и склад', onclick: `openProjectProductionWorkspace('${o.id}')`, disabled: !canManage || !['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'].includes(o.status), variant: projectProductionPrepared(o) ? 'success' : 'warning' })}
       ${renderOrderActionCard({ icon: '🔧', title: 'Монтаж', sub: o.installationAt ? fmtInstallSpan(o) : !projectProposalAccepted(o) ? 'сначала примите КП' : unverifiedMeasurements.length ? `можно запланировать · уточнить на объекте: ${unverifiedMeasurements.length}` : projectProductionPrepared(o) ? 'назначить исполнителей и даты' : 'можно запланировать · публикация после производства', onclick: `scheduleInstallationPrompt('${o.id}')`, disabled: !canManage || !projectProposalAccepted(o), variant: !projectProposalAccepted(o) || unverifiedMeasurements.length || !projectProductionPrepared(o) ? 'warning' : 'soft' })}
       ${o.status !== 'proposal_accepted' && typeof projectInstallShortcutHtml === 'function' ? projectInstallShortcutHtml(o, primary) : ''}
@@ -36294,6 +36302,7 @@ function scheduleMeasurementPrompt(oid) {
       <label>${T('measurer')}</label>
       <select id="msch-measurer">${opts}</select>
       ${scheduleDateTimeHtml('msch', o?.measurementAt, 'Когда замер')}
+      ${typeof measureWindowFieldHtml === 'function' ? measureWindowFieldHtml('msch', o?.measurementAt, o?.measurementWindowEndAt) : ''}
       <p class="text-xs text-gray-500 mt-2">Замерщик увидит задачу без финансовых данных. Менеджер получит уведомление, когда замерщик примет заказ.</p>
       <div class="flex gap-2 mt-4 justify-end">
         <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
@@ -36341,12 +36350,17 @@ function confirmScheduleMeasurement(oid) {
   const o = getOrder(oid);
   const at = scheduleReadDateTime('msch', 'замера');
   if (!at) return;
+  // Owner, 2026-12-18: an exact time or an arrival window (8–9); the client sees the same.
+  const windowEnd = typeof measureReadWindowEnd === 'function' ? measureReadWindowEnd('msch', at) : '';
+  if (windowEnd === null) return;
   if (!measurementAddressReady(o)) return;
   o.measurerId = document.getElementById('msch-measurer').value;
   delete o.measurementAcceptedAt;
   // A new date is a new trip: the old «Выехал на замер» must not lock it for the client.
   if (o.measureVisit && o.measurementAt !== at) { delete o.measureVisit.enRouteAt; delete o.measureVisit.enRouteBy; }
   o.measurementAt = at;
+  if (windowEnd) o.measurementWindowEndAt = windowEnd;
+  else delete o.measurementWindowEndAt;
   closeModal();
   // A project already past measurement (a direction added after the КП or during installation) only books
   // the visit: the funnel must not step back to «Замер назначен».
@@ -36354,7 +36368,7 @@ function confirmScheduleMeasurement(oid) {
     changeStatus(oid, 'measurement_scheduled', state.currentUserId, { skipClientAuto: true });
   } else {
     o.timeline = o.timeline || [];
-    o.timeline.push({ at: new Date().toISOString(), key: 'measurement_booked', by: state.currentUserId, note: `Назначен выезд замерщика: ${fmtDateTime(at)}` });
+    o.timeline.push({ at: new Date().toISOString(), key: 'measurement_booked', by: state.currentUserId, note: `Назначен выезд замерщика: ${typeof measureWhenText === 'function' ? measureWhenText(o) : fmtDateTime(at)}` });
     save();
     render();
   }
@@ -45025,7 +45039,7 @@ function smsVars(o, statusKey = o.status) {
     orderNo: o.number,
     status: T(o.status),
     sum: fmtMoney(orderRevenue(o)),
-    date: scheduledAt ? fmtDateTime(scheduledAt) : '',
+    date: !scheduledAt ? '' : statusKey === 'measurement_scheduled' && typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(scheduledAt) : fmtDateTime(scheduledAt),
     portalUrl: clientPortalUrl(o.id),
     company: db.settings.companyName || 'RolanPRO',
     googleReview: db.settings.googleReviewUrl || clientPortalUrl(o.id),
@@ -46103,7 +46117,7 @@ function renderCalendarEventCard(ev, opts = {}) {
     <button class="calendar-event-card ${compact ? 'compact' : ''}" style="${calendarEventStyle(ev)}" onclick="${calendarOpenAction(o)}" title="${academyEsc(ev.info.title)} · ${academyEsc(o.number)}">
       <div class="calendar-event-top">
         <span class="calendar-event-kind">${ev.info.icon} ${academyEsc(ev.info.short)}</span>
-        <span class="calendar-event-time">${calendarTimeLabel(ev.dt)}</span>
+        <span class="calendar-event-time">${ev.kind === 'measure' && typeof measureWindow === 'function' && measureWindow(o) && !measureWindow(o).exact ? measureWindowTimeText(o) : calendarTimeLabel(ev.dt)}</span>
       </div>
       <div class="calendar-event-title">${academyEsc(o.number)} · ${academyEsc(c?.name || 'Без клиента')}</div>
       ${ev.service && typeof installWorkKindMeta === 'function' ? `<div class="calendar-service-stripe" style="--work-color:${installWorkKindMeta(ev.service.kind).color}">${academyEsc(ev.service.name)}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}</div>` : ''}
@@ -46114,6 +46128,7 @@ function renderCalendarEventCard(ev, opts = {}) {
         ${area ? `<span class="tag bg-white text-slate-600">${area.toFixed(0)} sqft</span>` : ''}
         ${showMoney ? `<span class="tag bg-white ${debt > 0 ? 'text-red-700' : 'text-emerald-700'}">${debt > 0 ? 'Долг ' + fmtMoney(debt) : fmtMoney(orderRevenue(o))}</span>` : ''}
         ${ev.kind === 'complaint' && ev.note ? `<span class="tag bg-red-50 text-red-700">${academyEsc(ev.note).slice(0, 28)}</span>` : ''}
+        ${ev.kind === 'measure' && typeof measureArrivalBadgeHtml === 'function' ? measureArrivalBadgeHtml(o) : ''}
       </div>
     </button>`;
 }
@@ -48956,6 +48971,8 @@ async function cloudBoot() {
     cloudReady = true;
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
+    // Owner, 2026-12-18: the measurement reminder and the red flag reach the bell.
+    if (typeof measureArrivalStartSweep === 'function') measureArrivalStartSweep();
     if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.
