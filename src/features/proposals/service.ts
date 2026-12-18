@@ -28,7 +28,7 @@ import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
 import { notifyStaffByTelegramAndEmail } from "@/features/proposals/staff-notice";
 import { addProposalViewedToWorkspace, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
 import type { CalculatorCard } from "@/features/calculator/types";
-import { depositPercentFromMode, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
+import { depositPercentFromMode, legacyNoDepositUpfront, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
 
 type SessionLike = {
   user: {
@@ -2252,6 +2252,7 @@ export async function signPublicAgreement(
         select: {
           deal_id: true,
           assigned_manager_id: true,
+          legacy_order_id: true,
         },
       },
       deposit: {
@@ -2287,9 +2288,15 @@ export async function signPublicAgreement(
   // Owner, 2026-12-18: an approved КП waits for its deposit for the validity period (5 days), then it is
   // annulled (src/features/proposals/deposit-wait.ts). The client sees the date on the proposal page.
   const approvedAt = new Date();
-  const depositOwed = proposal.deposit
-    ? proposal.deposit.status !== DEPOSIT_STATUSES.PAID && toNumber(proposal.deposit.amount) > 0
-    : toNumber(proposal.selected_total_amount) > 0;
+  // «Pay after completion» and financing owe nothing up front: no deposit date, no reminders, no annulment.
+  const workspace = proposal.deal.legacy_order_id
+    ? await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } })
+    : null;
+  const depositOwed = legacyNoDepositUpfront(workspace?.payload, proposal.deal.legacy_order_id, proposal.access_token)
+    ? false
+    : proposal.deposit
+      ? proposal.deposit.status !== DEPOSIT_STATUSES.PAID && toNumber(proposal.deposit.amount) > 0
+      : toNumber(proposal.selected_total_amount) > 0;
   const depositDueBy = depositOwed ? proposalValidUntil(approvedAt) : null;
 
   await prisma.$transaction(async (tx) => {

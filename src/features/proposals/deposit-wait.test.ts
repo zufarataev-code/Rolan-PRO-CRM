@@ -7,6 +7,7 @@ import {
   DEFAULT_DEPOSIT_PERCENT,
   depositPercentFromMode,
   depositReminderDays,
+  legacyNoDepositUpfront,
   proposalSignatureRequired,
   proposalValidityDays,
 } from "./approval-policy";
@@ -17,6 +18,7 @@ import {
   expiredProposalTask,
   isWaitingForDeposit,
   depositWaitSince,
+  latestProposalPerProject,
   planDepositWait,
   type DepositWaitRow,
 } from "./deposit-wait";
@@ -161,4 +163,56 @@ test("a КП approved before the release is never reminded or annulled on the fi
   const moved = { PROPOSAL_DEPOSIT_WAIT_SINCE: "2026-11-01" } as unknown as NodeJS.ProcessEnv;
   assert.deepEqual(planDepositWait([old], now, moved), [{ kind: "expire", proposalId: "p1" }]);
   assert.equal(depositWaitSince({ PROPOSAL_DEPOSIT_WAIT_SINCE: "nonsense" } as unknown as NodeJS.ProcessEnv).toISOString(), "2026-12-18T08:00:00.000Z");
+});
+
+// Codex review of #801: a КП that owes nothing up front must not wait for a deposit.
+test("pay after completion, financing, a received or waived deposit: no reminders, no annulment, no tag", () => {
+  const payload = {
+    orders: [
+      { id: "o_after", paymentTerms: "after_completion" },
+      { id: "o_received", paymentTerms: "deposit_before_work", depositReceived: true },
+      { id: "o_waived", depositWaivedAt: "2026-12-18T10:00:00.000Z" },
+      { id: "o_mode" },
+      { id: "o_deposit", paymentTerms: "deposit_before_work" },
+    ],
+    proposals: [
+      { token: "t_fin", orderId: "o_mode", selections: { paymentMode: "financing" } },
+      { token: "t_after", orderId: "o_mode", selections: { paymentMode: "after_completion" } },
+      { token: "t_pct", orderId: "o_deposit", selections: { paymentMode: "pct50" } },
+    ],
+  };
+  assert.equal(legacyNoDepositUpfront(payload, "o_after", "x"), true);
+  assert.equal(legacyNoDepositUpfront(payload, "o_received", "x"), true);
+  assert.equal(legacyNoDepositUpfront(payload, "o_waived", "x"), true);
+  assert.equal(legacyNoDepositUpfront(payload, "o_mode", "t_fin"), true);
+  assert.equal(legacyNoDepositUpfront(payload, "o_mode", "t_after"), true);
+  assert.equal(legacyNoDepositUpfront(payload, "o_deposit", "t_pct"), false);
+  assert.equal(legacyNoDepositUpfront(payload, "o_missing", "t_none"), false);
+  assert.equal(legacyNoDepositUpfront(null, "o_after", "x"), false);
+  assert.equal(legacyNoDepositUpfront(payload, null, "t_fin"), false);
+
+  const free = row({ depositStatus: null, depositAmount: 0, noDepositUpfront: true });
+  assert.equal(isWaitingForDeposit(free), false);
+  assert.deepEqual(planDepositWait([free], new Date(approvedAt.getTime() + 6 * DAY), env), [], "never annulled");
+  assert.deepEqual(planDepositWait([free], new Date(approvedAt.getTime() + 1 * DAY + 60_000), env), [], "never reminded");
+
+  const service = readFileSync("src/features/proposals/service.ts", "utf8");
+  assert.match(service, /const depositOwed = legacyNoDepositUpfront\(/, "approval sets no deposit date either");
+});
+
+// Codex review of #801: a new КП version gets its own deal, so the newest is counted per project.
+test("only the newest КП of a project waits; an older version is never reminded or annulled", () => {
+  const at = (h: number) => new Date(approvedAt.getTime() + h * 60 * 60 * 1000);
+  const latest = latestProposalPerProject([
+    { proposalId: "v1", legacyOrderId: "o1", createdAt: at(0) },
+    { proposalId: "v2", legacyOrderId: "o1", createdAt: at(5) },
+    { proposalId: "other", legacyOrderId: "o2", createdAt: at(1) },
+    { proposalId: "loose", legacyOrderId: null, createdAt: at(9) },
+  ]);
+  assert.equal(latest.get("o1"), "v2");
+  assert.equal(latest.get("o2"), "other");
+  assert.equal(latest.size, 2);
+  const runner = readFileSync("src/features/proposals/deposit-wait.ts", "utf8");
+  assert.match(runner, /where: \{ deal: \{ legacy_order_id: \{ in: orderIds \} \} \}/);
+  assert.match(runner, /latestByOrder\.get\(orderId\) !== proposal\.proposal_id\) continue;/);
 });

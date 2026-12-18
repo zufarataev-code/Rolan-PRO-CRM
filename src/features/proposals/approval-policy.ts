@@ -74,3 +74,27 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 export function proposalValidUntil(sentAt: Date, env: NodeJS.ProcessEnv = process.env) {
   return new Date(sentAt.getTime() + proposalValidityDays(env) * 24 * 60 * 60 * 1000);
 }
+
+/** Payment modes where the client owes nothing before the work (the CRM's premiumPaymentDue() is 0). */
+export const NO_UPFRONT_PAYMENT_MODES = ["after_completion", "financing"] as const;
+
+/**
+ * Whether the CRM project behind a КП asks for no deposit up front: the project's terms are «pay after
+ * completion», its deposit was received or waived, or the КП itself was made with «after completion» or
+ * financing. Such a КП never waits for a deposit: no deposit date, no reminders, no annulment.
+ * `payload` is the CRM workspace (orders and proposals); a missing project or КП means nothing is known.
+ */
+export function legacyNoDepositUpfront(payload: unknown, legacyOrderId: string | null | undefined, accessToken: string | null | undefined) {
+  if (!payload || typeof payload !== "object" || !legacyOrderId) return false;
+  const data = payload as { orders?: unknown; proposals?: unknown };
+  const order = (Array.isArray(data.orders) ? data.orders : []).find(
+    (item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && String((item as Record<string, unknown>).id || "") === legacyOrderId,
+  );
+  if (order && (order.paymentTerms === "after_completion" || order.depositReceived || order.depositWaivedAt)) return true;
+  if (!accessToken) return false;
+  const proposal = (Array.isArray(data.proposals) ? data.proposals : []).find(
+    (item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && String((item as Record<string, unknown>).token || "") === accessToken,
+  );
+  const selections = proposal?.selections && typeof proposal.selections === "object" ? (proposal.selections as Record<string, unknown>) : null;
+  return (NO_UPFRONT_PAYMENT_MODES as readonly string[]).includes(String(selections?.paymentMode || ""));
+}

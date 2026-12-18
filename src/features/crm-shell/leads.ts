@@ -20,6 +20,10 @@ export type ApiLead = {
   last_name?: string | null;
   company_name?: string | null;
   contact_title?: string | null;
+  customer_type?: string | null;
+  site_address?: string | null;
+  legal_address?: string | null;
+  legal_address_same?: boolean | null;
   claimed_at?: string | null;
   phone: string | null;
   email: string | null;
@@ -41,9 +45,22 @@ export type ApiLead = {
   status_flags?: { is_new?: boolean };
 };
 
+/** Карточка лида перед замером (Owner, 2026-12-17): what the manager fills on the first call. */
+export type LeadCard = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  company: boolean;
+  companyName: string;
+  siteAddress: string;
+  legalAddress: string;
+  legalSame: boolean;
+};
+
 export type LeadRow = {
   id: string;
   name: string;
+  card: LeadCard;
   person: string;
   company: string;
   phone: string;
@@ -104,6 +121,16 @@ export function leadRows(leads: ApiLead[], stages: LeadStage[], now = Date.now()
       return {
         id: lead.lead_id,
         name: lead.name || "Без имени",
+        card: {
+          firstName: lead.first_name || "",
+          lastName: lead.last_name || "",
+          email: lead.email || "",
+          company: String(lead.customer_type ?? "").toUpperCase() === "B2B" || Boolean(lead.company_name),
+          companyName: lead.company_name || "",
+          siteAddress: lead.site_address || "",
+          legalAddress: lead.legal_address || "",
+          legalSame: lead.legal_address_same !== false,
+        },
         person: [lead.first_name, lead.last_name].filter(Boolean).join(" "),
         company: [lead.company_name, lead.contact_title].filter(Boolean).join(" · "),
         phone: lead.phone || "",
