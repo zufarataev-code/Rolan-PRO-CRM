@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const html = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
 
 test('project material cost uses warehouse lot purchase cost with catalog fallback', () => {
-  assert.match(html, /function filmInventoryMaterialCost\(catalogId, usage, catalogCostPerSqft = 0\)/);
+  assert.match(html, /function filmInventoryMaterialCost\(catalogId, usage, catalogCostPerSqft = 0, report = null\)/);
   assert.match(html, /takeM \* lotCost \/ originalM/);
   assert.match(html, /mm2_to_sqft\(requirement\.width \* outstandingM \* 1000\) \* catalogCostPerSqft/);
   assert.match(html, /filmInventoryMaterialCost\(id, usage\[id\], Number\(cat\.costPerSqft\) \|\| 0\)/);

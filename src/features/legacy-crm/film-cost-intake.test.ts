@@ -20,7 +20,7 @@ function fn(source: string, name: string) {
 
 type Json = Record<string, any>;
 
-function load(file: "html" | "stages", world: { cutCost: number | null; quickPerSqft: Record<string, number>; stock?: Record<string, Json>; usage?: Json; catalog?: Record<string, Json> }) {
+function load(file: "html" | "stages", world: { cutCost: number | null; quickPerSqft: Record<string, number>; rolls?: Record<string, Json[]>; usage?: Json; catalog?: Record<string, Json> }) {
   const catalog = world.catalog ?? { sp70: { id: "sp70", brand: "Rolan PRO", model: "Solar SP 70", costPerSqft: 0 } };
   const context: Json = {
     getCatalogItem: (id: string) => catalog[id] ?? null,
@@ -30,13 +30,16 @@ function load(file: "html" | "stages", world: { cutCost: number | null; quickPer
     windowFilmCost: () => 0,
     quickLineFilmFactor: () => 1.1,
     warehouseCatalogCostPerSqft: (id: string) => world.quickPerSqft[id] ?? 0,
-    warehouseCatalogStockStats: (id: string) => world.stock?.[id] ?? { pricedSqft: 0 },
+    inventoryByCatalogId: (id: string) => world.rolls?.[id] ?? [],
+    filmCutRollFits: (rollWidthMm: number, widthMm: number) => Number(rollWidthMm) >= widthMm,
+    filmCutCanonicalRollWidthMm: (widthMm: number) => Number(widthMm),
+    mm2_to_sqft: (mm2: number) => mm2 / 92903.04,
     filmPlanUsageByCatalog: () => world.usage ?? {},
     projectIncludedDirectionOrder: (o: Json) => o,
     projectActiveQuickLines: (o: Json) => (o.extraServices || []).filter((line: Json) => line.quickProjectLine && line.active !== false),
   };
   vm.createContext(context);
-  const code = [fn(html, "orderQuickLineMaterialCost"), fn(html, "orderFilmPriceGaps"), fn(html, "orderFilmPriceGapNoteHtml"),
+  const code = [fn(html, "filmInventoryMaterialCost"), fn(html, "orderQuickLineMaterialCost"), fn(html, "orderFilmPriceGaps"), fn(html, "orderFilmPriceGapNoteHtml"),
     file === "html" ? fn(html, "orderFilmCost") : fn(stages, "orderFilmCost")].join("\n");
   vm.runInContext(`${code}\nthis.api = { orderFilmCost, orderFilmPriceGaps, orderFilmPriceGapNoteHtml };`, context);
   return context.api as { orderFilmCost: (o: Json) => number; orderFilmPriceGaps: (o: Json) => Json[]; orderFilmPriceGapNoteHtml: (o: Json) => string };
@@ -78,10 +81,39 @@ test("a film with no purchase price is named, not counted as a silent $0", () =>
   assert.match(api.orderFilmPriceGapNoteHtml(project()), /задним числом/);
 });
 
+// 1524 mm = 60" roll, 1829 mm = 72" roll; the cut plan needs 10 m at 1500 mm wide.
+const sixtyInchCut = { sp70: { consumedSqft: 30, widths: { 1500: 10 } } };
+
 test("once a priced receipt is in stock the gap note goes away", () => {
-  const api = load("html", { cutCost: 0, quickPerSqft: { sp70: 2.5 }, usage: { sp70: { consumedSqft: 30 } }, stock: { sp70: { pricedSqft: 300 } } });
+  const api = load("html", {
+    cutCost: 0, quickPerSqft: { sp70: 2.5 }, usage: sixtyInchCut,
+    rolls: { sp70: [{ id: "r1", widthMm: 1524, remainingLengthM: 30, originalLengthM: 30, costTotal: 300 }] },
+  });
   assert.equal(api.orderFilmPriceGaps(project()).length, 0);
   assert.equal(api.orderFilmPriceGapNoteHtml(project()), "");
+});
+
+test("a priced narrow roll does not hide the unpriced wide roll the cut plan needs", () => {
+  const api = load("html", {
+    cutCost: 0, quickPerSqft: { sp70: 2.5 }, usage: { sp70: { consumedSqft: 59, widths: { 1829: 10 } } },
+    rolls: { sp70: [
+      { id: "r60", widthMm: 1524, remainingLengthM: 30, originalLengthM: 30, costTotal: 300 },
+      { id: "r72", widthMm: 1829, remainingLengthM: 30, originalLengthM: 30, costTotal: 0 },
+    ] },
+  });
+  const gaps = api.orderFilmPriceGaps(project());
+  assert.equal(gaps.length, 1);
+  assert.equal(Math.round(gaps[0].sqft), Math.round(1829 * 10 * 1000 / 92903.04));
+});
+
+test("a cut plan longer than the priced stock names the shortage", () => {
+  const api = load("html", {
+    cutCost: 0, quickPerSqft: { sp70: 2.5 }, usage: sixtyInchCut,
+    rolls: { sp70: [{ id: "r1", widthMm: 1524, remainingLengthM: 4, originalLengthM: 30, costTotal: 300 }] },
+  });
+  const gaps = api.orderFilmPriceGaps(project());
+  assert.equal(gaps.length, 1);
+  assert.equal(Math.round(gaps[0].sqft), Math.round(1500 * 6 * 1000 / 92903.04));
 });
 
 test("the project card shows the unpriced film and the estimate shows the picked film", () => {

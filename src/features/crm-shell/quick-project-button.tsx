@@ -85,8 +85,9 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
     setTelegram(hit.telegram);
     setInstagram(hit.instagram);
     setFacebook(hit.facebook);
-    if (hit.companyName) setCompanyName(hit.companyName);
-    if (hit.legalAddress) setLegalAddress(hit.legalAddress);
+    // A second pick must not keep the first company's name or legal address.
+    setCompanyName(hit.companyName || "");
+    setLegalAddress(hit.legalAddress || "");
     if (hit.accountType) setAccountType(hit.accountType);
     if (hit.relationship) setRelationship(hit.relationship);
     if (hit.source) setSource(hit.source);

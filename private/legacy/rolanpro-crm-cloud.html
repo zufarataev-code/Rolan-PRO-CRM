@@ -12151,7 +12151,11 @@ function orderFilmCutMaterialCost(o) {
 // total purchase cost and original length, so consuming one metre consumes the
 // same share of that lot's cost. Narrower suitable rolls are used first; the
 // catalog cost remains a safe fallback for an unpriced lot or stock shortage.
-function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0) {
+// Owner, 2026-12-18: an optional report object collects the sqft that came out
+// at $0 (unpriced lot or shortage with no catalog price), with the same lot
+// allocation, so the estimate can name the film whose purchase price is missing.
+function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0, report = null) {
+  const unpriced = sqft => { if (report && !(catalogCostPerSqft > 0)) report.unpricedSqft = (report.unpricedSqft || 0) + sqft; };
   const rolls = inventoryByCatalogId(catalogId).map(roll => ({
     roll,
     remainingM: Math.max(0, Number(roll.remainingLengthM) || 0),
@@ -12160,7 +12164,10 @@ function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0) {
     .map(([width, lengthM]) => ({ width: Number(width) || 0, lengthM: Number(lengthM) || 0 }))
     .filter(item => item.width > 0 && item.lengthM > 0)
     .sort((a, b) => b.width - a.width);
-  if (!requirements.length) return (Number(usage?.consumedSqft) || 0) * catalogCostPerSqft;
+  if (!requirements.length) {
+    unpriced(Number(usage?.consumedSqft) || 0);
+    return (Number(usage?.consumedSqft) || 0) * catalogCostPerSqft;
+  }
 
   let total = 0;
   requirements.forEach(requirement => {
@@ -12181,12 +12188,14 @@ function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0) {
         total += takeM * lotCost / originalM;
       } else {
         total += mm2_to_sqft(requirement.width * takeM * 1000) * catalogCostPerSqft;
+        unpriced(mm2_to_sqft(requirement.width * takeM * 1000));
       }
       item.remainingM -= takeM;
       outstandingM -= takeM;
     });
     if (outstandingM > 0.001) {
       total += mm2_to_sqft(requirement.width * outstandingM * 1000) * catalogCostPerSqft;
+      unpriced(mm2_to_sqft(requirement.width * outstandingM * 1000));
     }
   });
   return total;
@@ -32948,13 +32957,14 @@ function orderFilmPriceGaps(o) {
   };
   let usage = {};
   try { usage = filmPlanUsageByCatalog(o) || {}; } catch (error) { usage = {}; }
+  // Same lot allocation and fallback as the cost itself (filmInventoryMaterialCost):
+  // a priced 60" roll does not hide an unpriced 72" roll the cut plan actually needs.
   Object.keys(usage).filter(id => id !== '__no_catalog').forEach(id => {
     const catalog = getCatalogItem(id);
     if (!catalog) return;
-    const stats = warehouseCatalogStockStats(id);
-    const known = stats.pricedSqft > 0 || (Number(catalog.costPerSqft) || 0) > 0
-      || (historical && warehouseCatalogCostPerSqft(id, true) > 0);
-    if (!known) add(id, Number(usage[id]?.consumedSqft) || 0);
+    const report = { unpricedSqft: 0 };
+    filmInventoryMaterialCost(id, usage[id], Number(catalog.costPerSqft) || 0, report);
+    add(id, report.unpricedSqft);
   });
   projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).forEach(line => {
     if (!getCatalogItem(line.catalogId)) return;
