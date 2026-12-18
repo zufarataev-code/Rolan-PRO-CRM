@@ -290,8 +290,8 @@ export const MCP_TOOLS: McpTool[] = [
       properties: {
         project: { type: "string", description: "Project id or its number R-… (see find_crm_projects)." },
         first_name: { type: "string", description: "Client's first name." },
-        last_name: { type: "string", description: "Client's last name." },
-        company_name: { type: "string", description: "Company, for a business client." },
+        last_name: { type: "string", description: "Client's last name. An empty string or «none» clears it." },
+        company_name: { type: "string", description: "Company, for a business client. An empty string or «none» clears it." },
         phone: { type: "string", description: "Client's phone, 10 digits (US)." },
         email: { type: "string", description: "Client's email." },
         address: { type: "string", description: "Project (object) address: street, city, state, ZIP." },
