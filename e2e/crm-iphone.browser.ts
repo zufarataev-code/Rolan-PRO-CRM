@@ -59,7 +59,12 @@ async function main() {
     await context.addInitScript('window.__name = window.__name || ((fn) => fn);');
     const page = await context.newPage();
     const errors: string[] = [];
-    page.on('pageerror', (error: Error) => errors.push(error.message));
+    page.on('pageerror', (error: Error) => {
+      // WebKit reports a link prefetch of the next screen's data (?_rsc=) that page.goto cuts off as
+      // "... due to access control checks". The screen itself still opens; every other page error counts.
+      if (/\?_rsc=\S* due to access control checks/.test(error.message)) return;
+      errors.push(error.message);
+    });
     page.on('framenavigated', (frame: any) => {
       if (frame === page.mainFrame() && /\/legacy-crm/.test(frame.url())) failures.push(`left the shell for ${frame.url()}`);
     });
