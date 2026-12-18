@@ -8771,7 +8771,7 @@ const I18N = {
     photoBefore: 'До монтажа',
     photoAfter: 'После монтажа',
     photoMeasurement: 'С замера',
-    photoSize: 'Не более 2 МБ',
+    photoSize: 'Фото сжимаются автоматически',
     photoCategoryAsk: 'Категория фото',
     deletePhoto: 'Удалить фото?',
     globalSearchPh: 'Глобальный поиск (заказ, клиент, телефон)…',
@@ -9203,7 +9203,7 @@ const I18N = {
     photoBefore: 'Before installation',
     photoAfter: 'After installation',
     photoMeasurement: 'Measurement',
-    photoSize: 'Max 2 MB',
+    photoSize: 'Photos are resized automatically',
     photoCategoryAsk: 'Photo category',
     deletePhoto: 'Delete photo?',
     globalSearchPh: 'Global search (order, client, phone)…',
@@ -14896,12 +14896,10 @@ function measureUploadWindowPhoto(orderId) {
   inp.onchange = async () => {
     const file = (inp.files || [])[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + file.name); return; }
-    const dataUrl = await new Promise(res => {
-      const r = new FileReader();
-      r.onload = () => res(r.result);
-      r.readAsDataURL(file);
-    });
+    // Owner, 2026-12-17: a phone photo from the site must never be refused for its size.
+    // The photo only feeds the window-type hint, so it is shrunk on the phone.
+    const dataUrl = await crmShrinkPhoto(file);
+    if (!dataUrl) { alert('Не удалось прочитать фото ' + file.name + '. Сделайте снимок ещё раз.'); return; }
     state.measureStudio = state.measureStudio || { orderId };
     state.measureStudio.photoDataUrl = dataUrl;
     state.measureStudio.photoName = file.name;
@@ -19612,6 +19610,8 @@ function markOrderDepositReceived(o, amount) {
   o.depositReceivedAt = new Date().toISOString();
   o.timeline = o.timeline || [];
   o.timeline.push({ at: o.depositReceivedAt, key: 'deposit_received', by: state.currentUserId || null, note: `Аванс ${fmtMoney(amount)}` });
+  // Owner, 2026-12-18: the deposit is in and the film is not on the shelf — the procurement person gets the task to order it.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o, { createMissing: true });
 }
 /** Before this payment nothing was paid, and it is at least the deposit the KP asks for. */
 function paymentCoversDeposit(o, amount) {
@@ -24576,6 +24576,7 @@ function archiveProject(oid) {
     request.status = 'cancelled';
     request.note = `${request.note || ''} ${PROJECT_ARCHIVE_NOTE}`.trim();
     request.updatedAt = now;
+    if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request, 'purchase_cancelled');
     cancelledRequestIds.push(request.id);
   });
   o.timeline = o.timeline || [];
@@ -24607,6 +24608,8 @@ function restoreProject(oid) {
   o.timeline.push({ at: now, key: 'project_restored', by: state.currentUserId, note: 'Восстановлен из архива' });
   db.archivedOrders = archivedOrders().filter(order => order.id !== oid);
   if (!db.orders.some(order => order.id === oid)) db.orders.push(o);
+  // Restored film drafts get their «order film» task back.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
   state.modal = null;
   save();
   openOrder(o.id);
@@ -24734,10 +24737,12 @@ function renderOrders() {
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
       if (state.statusFilter && o.status !== state.statusFilter) return false;
+      // Owner, 2026-12-18: «заказы в производстве — это отдельная категория» (film being ordered or on its way).
+      if (state.productionOrdersFilter && !(typeof projectWaitingOnFilm === 'function' && projectWaitingOnFilm(o))) return false;
       if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
-      if (state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
-      if (state.dateTo) {
+      if (!state.productionOrdersFilter && state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
+      if (!state.productionOrdersFilter && state.dateTo) {
         const to = new Date(state.dateTo); to.setHours(23,59,59,999);
         if (o.createdAt > to.toISOString()) return false;
       }
@@ -24753,7 +24758,7 @@ function renderOrders() {
   const ordersView = state.ordersView || (isCompactViewport() ? 'list' : 'kanban');
   const totalArea = filtered.reduce((s,o)=>s+(orderActualAreaSqft(o) || orderPlannedAreaSqft(o)),0);
   const totalSum  = filtered.reduce((s,o)=>s+orderKanbanRevenue(o),0);
-  const hasFilters = state.search || state.statusFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
+  const hasFilters = state.search || state.statusFilter || state.productionOrdersFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
   // Owner, 2026-12-06 (screen of manager Danil: период «День», 0 проектов, пустой канбан): «мой менеджер не может
   // в проекте сделать ничего». An empty board under a filter looked like a CRM with no projects.
   const allVisibleCount = visibleOrdersForUser(u).filter(order => !orderIsHistoricalDraft(order)).length;
@@ -24769,6 +24774,7 @@ function renderOrders() {
       </div>
       <div class="orders-primary-actions">
         ${hasFilters ? `<button class="btn-ghost" onclick="clearOrderFilters()">✕ ${T('clearFilters')}</button>` : ''}
+        ${(() => { const waiting = typeof projectWaitingOnFilm === 'function' ? visibleOrdersForUser(u).filter(projectWaitingOnFilm).length : 0; return waiting || state.productionOrdersFilter ? `<button class="${state.productionOrdersFilter ? 'btn-primary' : 'btn-ghost'}" data-production-orders-filter onclick="state.productionOrdersFilter=!state.productionOrdersFilter; render();" title="Проекты, плёнку для которых заказывают или везут">⏳ Заказы в производстве${waiting ? ` (${waiting})` : ''}</button>` : ''; })()}
         <button class="btn-ghost" onclick="location.hash='#/projects'">📐 Проверенные замеры</button>
         ${currentUser()?.role === 'owner' && typeof wizImportOrders === 'function' && wizImportOrders().length ? `<button class="btn-ghost" onclick="openWizDirectionBulk()" title="Проверить направление проектов из TintWiz">🧾 Импорт TintWiz (${wizImportOrders().filter(o => !o._directionCheckedAt).length})</button>` : ''}
         ${currentUser()?.role === 'owner' ? `<button class="btn-ghost" onclick="openProjectArchive()">🗄 Архив${(db.archivedOrders || []).length ? ` (${db.archivedOrders.length})` : ''}</button>` : ''}
@@ -28970,6 +28976,7 @@ function renderInstallerList(tasks) {
           <div class="text-gray-500 mb-1">Площадь: <b class="text-slate-800">${orderActualAreaSqft(o).toFixed(2)} sqft</b></div>
           <div class="text-gray-500">Комнат: <b class="text-slate-800">${(o.measurements?.rooms||[]).length}</b></div>
           ${filmsList ? `<div class="text-gray-500 mt-1">Плёнки: ${filmsList}</div>` : ''}
+          ${typeof projectFilmMaterialBadgeHtml === 'function' ? projectFilmMaterialBadgeHtml(o) : ''}
           <div class="mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> ${fmtMoney(myPayout)}</div>
         </div>
         ${(() => { const next = installerOrderPrimaryAction(o); return `<div class="installer-card-actions mt-3" data-rp-keep-layout>
@@ -32145,6 +32152,8 @@ function projectCardSyncCrew(o) {
   projectCardPublishCrew(o);
   // A moved service date moves the deadline of its film purchase request too.
   refreshManualFilmNeededBy(o);
+  // Owner, 2026-12-17: a moved installation moves the film order's deadline and task, from every date field.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
 }
 function projectCardPublishCrew(o) {
   const list = o.serviceSchedules || [];
@@ -33380,6 +33389,7 @@ function cancelManualFilmDraft(o, catalogId, reason) {
   request.status = 'cancelled';
   request.note = `${request.note || ''} Отменено: ${reason}.`.trim();
   request.updatedAt = new Date().toISOString();
+  if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request, 'purchase_cancelled');
   return true;
 }
 
@@ -34974,7 +34984,7 @@ function renderOrderDetails(id) {
               <button class="btn-primary text-sm" onclick="setPhotoCategory(document.getElementById('ph-cat-${o.id}').value); addOrderPhoto('${o.id}')">📷 ${T('photosAttach')}</button>
             </div>` : ''}
         </div>
-        <div class="text-xs text-gray-500 mb-2">${__crmStorageEnabled === true ? 'Фото и видео сохраняются в оригинальном качестве' : T('photoSize')}</div>
+        <div class="text-xs text-gray-500 mb-2">${__crmStorageEnabled === false ? 'Хранилище не ответило — фото сожмутся на телефоне' : 'Фото и видео сохраняются в оригинальном качестве'}</div>
         ${(o.photos||[]).length === 0 ? `<div class="text-sm text-gray-500">${T('photosNone')}</div>` : `
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
             ${(o.photos||[]).map(p => `
@@ -39637,7 +39647,7 @@ function copyPlannedToActual(oid) {
 // ---------- FILTERS ----------
 function clearOrderFilters() {
   state.search = ''; state.statusFilter = ''; state.managerFilter = ''; state.projectTagFilter = '';
-  state.dateFrom = ''; state.dateTo = '';
+  state.dateFrom = ''; state.dateTo = ''; state.productionOrdersFilter = false;
   state.ordersPeriod = 'all';
   render();
 }
@@ -39735,6 +39745,55 @@ async function crmStorageEnabled() {
   return __crmStorageEnabled;
 }
 setTimeout(() => { crmStorageEnabled(); }, 1500);
+// Owner, 2026-12-17: «не мог загрузить фотографии с объекта». The upload used to
+// decide between the storage and the old 2 MB in-order copy from a flag read once,
+// 1.5 s after the CRM opened. On a weak signal on site that one request failed and
+// every photo of the session was refused as «Не более 2 МБ». Now the check runs
+// again at the moment of the upload, and without storage the photo is shrunk on the
+// phone instead of refused.
+async function crmStorageReady() {
+  if (await crmStorageEnabled()) return true;
+  await new Promise(resolve => setTimeout(resolve, 800));
+  return crmStorageEnabled();
+}
+const CRM_MEDIA_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp', gif: 'image/gif', mov: 'video/quicktime', mp4: 'video/mp4', m4v: 'video/x-m4v', pdf: 'application/pdf' };
+function crmFileType(file) {
+  if (file?.type) return file.type;
+  const ext = String(file?.name || '').split('.').pop().toLowerCase();
+  return CRM_MEDIA_TYPES[ext] || 'application/octet-stream';
+}
+// A JPEG of the photo, at most maxSide px on the long side — a few hundred KB,
+// still sharp enough to read a tape measure or a window label.
+async function crmShrinkPhoto(file, maxSide = 2048, quality = 0.82) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const width = img.naturalWidth, height = img.naturalHeight;
+    if (!width || !height) return '';
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', quality);
+  } catch (e) {
+    return '';
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+async function crmPhotoEntriesWithoutStorage(files, makeEntry) {
+  const added = [];
+  for (const file of Array.from(files || [])) {
+    if (!crmFileType(file).startsWith('image/')) { alert('Видео сохраняются только через хранилище, оно сейчас не ответило. Попробуйте ещё раз: ' + file.name); continue; }
+    const dataUrl = await crmShrinkPhoto(file, 1600, 0.8);
+    if (!dataUrl) { alert('Не удалось прочитать фото ' + file.name + '. Сделайте снимок ещё раз.'); continue; }
+    added.push(makeEntry(file, dataUrl));
+  }
+  return added;
+}
 function crmUploadStatus(text) {
   let el = document.getElementById('crm-upload-status');
   if (!text) { if (el) el.remove(); return; }
@@ -39779,7 +39838,7 @@ async function crmMakeThumb(file, max = 480) {
   }
 }
 async function crmUploadMedia(file, scope) {
-  const type = file.type || 'application/octet-stream';
+  const type = crmFileType(file);
   const response = await fetch('/api/v1/files/upload-url', {
     method: 'POST',
     credentials: 'same-origin',
@@ -39824,14 +39883,13 @@ function managerWindowPhotoCount(order, roomId, windowId) {
 function addWindowMeasurementPhoto(oid, roomId, windowId) {
   const inp = document.createElement('input');
   inp.type = 'file';
-  const useStorage = __crmStorageEnabled === true;
-  inp.accept = useStorage ? 'image/*,video/*' : 'image/*';
+  inp.accept = 'image/*,video/*';
   inp.multiple = true;
   inp.onchange = async () => {
     const o = getOrder(oid);
     if (!o) return;
     o.photos = o.photos || [];
-    if (useStorage) {
+    if (await crmStorageReady()) {
       const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
         id: uid(), name: file.name, category: 'measurement', roomId, windowId, ...media,
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
@@ -39841,24 +39899,16 @@ function addWindowMeasurementPhoto(oid, roomId, windowId) {
       refreshManagerMeasureModal(oid);
       return;
     }
-    for (const file of Array.from(inp.files || [])) {
-      if (file.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + file.name); continue; }
-      const dataUrl = await new Promise(resolve => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.readAsDataURL(file);
-      });
-      o.photos.push({
-        id: uid(),
-        name: file.name,
-        category: 'measurement',
-        roomId,
-        windowId,
-        dataUrl,
-        uploadedAt: new Date().toISOString(),
-        uploadedBy: state.currentUserId,
-      });
-    }
+    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (file, dataUrl) => ({
+      id: uid(),
+      name: file.name,
+      category: 'measurement',
+      roomId,
+      windowId,
+      dataUrl,
+      uploadedAt: new Date().toISOString(),
+      uploadedBy: state.currentUserId,
+    })));
     save();
     refreshManagerMeasureModal(oid);
   };
@@ -39868,12 +39918,12 @@ function addOrderPhoto(oid) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   const cat = state.photoCategory || 'measurement';
   const inp = document.createElement('input');
-  const useStorage = __crmStorageEnabled === true;
-  inp.type = 'file'; inp.accept = useStorage ? 'image/*,video/*' : 'image/*'; inp.multiple = true;
+  inp.type = 'file'; inp.accept = 'image/*,video/*'; inp.multiple = true;
   inp.onchange = async () => {
     const o = getOrder(oid);
+    if (!o) return;
     o.photos = o.photos || [];
-    if (useStorage) {
+    if (await crmStorageReady()) {
       const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
         id: uid(), name: file.name, category: cat, ...media,
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
@@ -39882,19 +39932,11 @@ function addOrderPhoto(oid) {
       save(); render();
       return;
     }
-    for (const f of Array.from(inp.files || [])) {
-      if (f.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + f.name); continue; }
-      const dataUrl = await new Promise(res => {
-        const r = new FileReader();
-        r.onload = () => res(r.result);
-        r.readAsDataURL(f);
-      });
-      o.photos.push({
-        id: uid(), name: f.name, category: cat,
-        dataUrl, uploadedAt: new Date().toISOString(),
-        uploadedBy: state.currentUserId,
-      });
-    }
+    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
+      id: uid(), name: f.name, category: cat,
+      dataUrl, uploadedAt: new Date().toISOString(),
+      uploadedBy: state.currentUserId,
+    })));
     save(); render();
   };
   inp.click();
@@ -47523,6 +47565,7 @@ const PURCHASE_STATUS = {
   requested: ['Заявка', 'bg-amber-100 text-amber-800'],
   approved: ['Согласовано', 'bg-blue-100 text-blue-800'],
   invoice_received: ['Счёт получен — ждёт оплаты', 'bg-orange-100 text-orange-800'],
+  owner_decision: ['Ждёт решения: купить?', 'bg-amber-100 text-amber-800'],
   paid: ['Оплачено', 'bg-cyan-100 text-cyan-800'],
   ordered: ['Заказано', 'bg-purple-100 text-purple-800'],
   received: ['Получено', 'bg-emerald-100 text-emerald-800'],
@@ -47691,14 +47734,18 @@ function renderWarehouseOverview() {
 }
 function renderPurchaseTable(rows, compact=false) {
   if (!rows.length) return `<div class="empty-state"><div class="icon">🧾</div><div>Активных заявок пока нет.</div></div>`;
-  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
+  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}${typeof filmOrderEtaHtml==='function'?filmOrderEtaHtml(p):''}${typeof filmOrderDecisionHtml==='function'?filmOrderDecisionHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
 }
 function purchaseActionButtons(p) {
   // Owner, 2026-12-17: the person who orders film attaches the supplier's invoice; the owner marks it paid.
   const invoiceButton = typeof filmOrderCanAttachInvoice === 'function' && filmOrderCanAttachInvoice(p) && purchaseUserCanWork(p)
-    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${p.invoice ? 'Заменить счёт' : 'Приложить счёт'}</button>` : '';
+    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${typeof filmOrderOfferButtonLabel === 'function' ? filmOrderOfferButtonLabel(p) : 'Приложить счёт'}</button>` : '';
+  // Owner, 2026-12-18: the owner answers «Купить» / «Нет»; after «Купить» he pays outside the CRM and marks it.
+  if (p.status==='owner_decision') return `<div class="flex gap-2 flex-wrap justify-end">${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="decidePurchase('${p.id}','buy')">Купить</button><button class="btn-ghost text-xs" onclick="decidePurchase('${p.id}','no')">Нет</button>`:''}${invoiceButton}</div>`;
+  const etaButton = p.offer && typeof filmOrderSetEta === 'function' && purchaseUserCanWork(p) ? `<button class="btn-ghost text-xs" onclick="filmOrderSetEta('${p.id}')">Срок доставки</button>` : '';
+  if (p.status==='approved' && p.decision?.choice==='buy') return currentUser()?.role==='owner' ? `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>${etaButton}</div>` : `<div class="flex gap-2 flex-wrap justify-end items-center"><span class="text-xs text-gray-500">Ждёт оплаты владельцем</span>${etaButton}</div>`;
   if (p.status==='invoice_received') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>`:''}</div>`;
-  if (p.status==='paid') return purchaseUserCanWork(p) ? `<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>` : '';
+  if (p.status==='paid') return purchaseUserCanWork(p) ? `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>${etaButton}</div>` : '';
   if (!['owner','manager'].includes(currentUser()?.role)) return invoiceButton;
   if (p.status==='draft') {
     const sending=purchaseRequestSendsInFlight.has(p.id);
@@ -47706,7 +47753,7 @@ function purchaseActionButtons(p) {
   }
   if (p.status==='requested') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-ghost text-xs" onclick="setPurchaseRequestStatus('${p.id}','approved')">Согласовать</button></div>`;
   if (p.status==='approved') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button></div>`;
-  if (p.status==='ordered') return `<button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">Принять</button>`;
+  if (p.status==='ordered') return `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">${p.kind==='film'?'Плёнка пришла':'Принять'}</button>${etaButton}</div>`;
   return '';
 }
 function renderPurchaseRequests() {
@@ -47780,7 +47827,7 @@ async function sendPurchaseRequest(id) {
 }
 function openPurchaseRequestVendorModal(id){if(!['owner','manager'].includes(currentUser()?.role))return alert('Закупки доступны владельцу и менеджеру.');const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft')return;state.modal=`<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content p-6" style="max-width:30rem"><h3 class="font-semibold text-lg">Поставщик для ${academyEsc(p.number)}</h3><p class="text-sm text-gray-500 mb-4">${academyEsc(p.itemNameSnapshot||'Материал')}</p><label>Поставщик</label><select id="pr-edit-vendor"><option value="">Выберите</option>${db.vendors.filter(v=>v.active!==false).map(v=>`<option value="${v.id}" ${p.vendorId===v.id?'selected':''}>${academyEsc(v.name)}</option>`).join('')}</select><div class="flex gap-2 justify-end mt-5"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="savePurchaseRequestVendor('${p.id}')">Сохранить</button></div></div></div>`;render();}
 function savePurchaseRequestVendor(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);const vendorId=document.getElementById('pr-edit-vendor')?.value||'';if(!p||p.status!=='draft'||!vendorId)return alert('Выберите поставщика.');p.vendorId=vendorId;if(p.source==='auto_reorder'){const item=p.kind==='film'?getCatalogItem(p.itemId):ensureSupplies().find(x=>x.id===p.itemId);if(item)item.vendorId=vendorId;}p.updatedAt=new Date().toISOString();save();closeModal();render();}
-function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;save();render();}
+function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;if(typeof filmOrderCloseTask==='function')filmOrderCloseTask(p,'purchase_cancelled');save();render();}
 function setPurchaseRequestStatus(id,status) { const p=(db.purchaseRequests||[]).find(x=>x.id===id);if(!p)return;if(!['owner','manager'].includes(currentUser()?.role)&&!(typeof purchaseUserCanWork==='function'&&purchaseUserCanWork(p)))return alert('Закупки доступны владельцу и менеджеру.');p.status=status;p.updatedAt=new Date().toISOString();if(['ordered','received'].includes(status)&&typeof filmOrderCloseTask==='function')filmOrderCloseTask(p);save();render(); }
 function receivePurchaseRequest(id) {
   if (!['owner','manager'].includes(currentUser()?.role)) return alert('Закупки доступны владельцу и менеджеру.');
