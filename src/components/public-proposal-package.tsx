@@ -17,14 +17,19 @@ export function PublicProposalPackage({
   accessToken,
   initialLanguage = "en",
   holiday = null,
+  allowRussian = false,
 }: {
   proposal: any;
   paymentOptions: any;
   accessToken: string;
   initialLanguage?: Language;
   holiday?: HolidayDecor | null;
+  /** Only a signed-in CRM employee may switch the page to Russian to check it. */
+  allowRussian?: boolean;
 }) {
-  const [language, setLanguage] = useState<Language>(initialLanguage);
+  // Owner, 2026-12-17: everything the client sees is English only; the Russian
+  // switch is for the manager's check and never shown to the client.
+  const [language, setLanguage] = useState<Language>(allowRussian ? initialLanguage : "en");
   const [paymentRefreshKey, setPaymentRefreshKey] = useState(0);
   // Смарт-КП открывается демонстрацией во весь экран: переключатель языка
   // плавает поверх неё, а карточка визита идёт после предложения.
@@ -32,6 +37,7 @@ export function PublicProposalPackage({
 
   return (
     <>
+      {allowRussian ? (
       <div
         aria-label="Proposal language"
         className="proposal-screen-only"
@@ -56,6 +62,7 @@ export function PublicProposalPackage({
           </button>
         </div>
       </div>
+      ) : null}
 
       {smartStory ? null : <PublicVisitCard accessToken={accessToken} language={language} />}
       <ClientProposalView

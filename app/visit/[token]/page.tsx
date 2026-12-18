@@ -4,6 +4,7 @@ import path from "node:path";
 import { notFound } from "next/navigation";
 
 import { PublicVisitCard } from "@/components/public-visit-card";
+import { isCrmEmployeeViewing } from "@/features/proposals/viewer";
 import { orderIdFromVisitToken } from "@/features/visits/visit-token";
 
 import "../visit-brand.css";
@@ -34,7 +35,9 @@ export default async function ClientVisitPage({ params, searchParams }: PageProp
   const { token } = await params;
   const { lang } = await searchParams;
   if (!orderIdFromVisitToken(token)) notFound();
-  const ru = lang === "ru";
+  // Owner, 2026-12-17: everything the client sees is English only; Russian is
+  // left for a signed-in manager checking the page.
+  const ru = lang === "ru" && (await isCrmEmployeeViewing());
   return (
     <main className="visit-brand">
       <div className="visit-brand-inner">

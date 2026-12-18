@@ -13,7 +13,7 @@ import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 type Hit = ClientHit;
 
 /** Opens at once. The heavy working CRM is not loaded just to start a project. */
-export function QuickProjectButton({ children, className, initialOpen = false }: { children: ReactNode; className?: string; initialOpen?: boolean }) {
+export function QuickProjectButton({ children, className, initialOpen = false, clientId = "" }: { children: ReactNode; className?: string; initialOpen?: boolean; clientId?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(initialOpen);
   const [busy, setBusy] = useState(false);
@@ -69,6 +69,42 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
     }, 200);
     return () => window.clearTimeout(timer);
   }, [open, query]);
+
+  const pick = (hit: Hit) => {
+    setPicked(hit);
+    setQuery(hit.name);
+    setHits([]);
+    setFirstName(hit.firstName);
+    setLastName(hit.lastName);
+    setPhone(hit.phone);
+    setEmail(hit.email);
+    setAddressParts(hit.addressParts);
+    setMailingAddress(hit.mailingAddress);
+    setWhatsapp(hit.whatsapp);
+    setTelegram(hit.telegram);
+    setInstagram(hit.instagram);
+    setFacebook(hit.facebook);
+    if (hit.accountType) setAccountType(hit.accountType);
+    if (hit.relationship) setRelationship(hit.relationship);
+    if (hit.source) setSource(hit.source);
+  };
+
+  // Owner, 2026-12-17: «Новый проект для этого клиента» — the form opens with the client already chosen.
+  useEffect(() => {
+    if (!open || !clientId) return;
+    let live = true;
+    void fetch(`/api/v1/crm-ui/client-search?id=${encodeURIComponent(clientId)}`)
+      .then((response) => response.json())
+      .then((body: { data?: { clients?: Hit[] } }) => {
+        const hit = body.data?.clients?.[0];
+        if (live && hit) pick(hit);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, clientId]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -142,7 +178,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
       }
       setOpen(false);
       await refreshWorkingCrm();
-      router.push(`/crm/projects/${encodeURIComponent(body.data.id)}`);
+      router.push(`/crm/projects/${encodeURIComponent(body.data.id)}/services`);
     } catch {
       setError("Не удалось создать проект");
       setBusy(false);
@@ -167,23 +203,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                 <ul className="rp-intake-hits">
                   {hits.map((hit) => (
                     <li key={hit.id}>
-                      <button type="button" onClick={() => {
-                        setPicked(hit);
-                        setQuery(hit.name);
-                        setFirstName(hit.firstName);
-                        setLastName(hit.lastName);
-                        setPhone(hit.phone);
-                        setEmail(hit.email);
-                        setAddressParts(hit.addressParts);
-                        setMailingAddress(hit.mailingAddress);
-                        setWhatsapp(hit.whatsapp);
-                        setTelegram(hit.telegram);
-                        setInstagram(hit.instagram);
-                        setFacebook(hit.facebook);
-                        if (hit.accountType) setAccountType(hit.accountType);
-                        if (hit.relationship) setRelationship(hit.relationship);
-                        if (hit.source) setSource(hit.source);
-                      }}>
+                      <button type="button" onClick={() => pick(hit)}>
                         {hit.name}{hit.phone ? ` · ${hit.phone}` : ""}
                       </button>
                     </li>
@@ -303,7 +323,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                   <p>Ссылка для постоянного клиента. Письмо и SMS отсюда не отправляются — скопируйте ссылку и передайте её сами.</p>
                   <input readOnly value={saved.link} aria-label="Ссылка для клиента" />
                   <Button type="button" onClick={() => void navigator.clipboard.writeText(saved.link)}>Скопировать ссылку</Button>
-                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}`); }}>Выбрать услуги</Button>
+                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}/services`); }}>Выбрать услуги</Button>
                 </div>
               ) : null}
             </div>

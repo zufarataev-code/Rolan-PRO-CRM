@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { NextRequest } from "next/server";
 
-import { ensureCompanyIntake } from "@/features/crm-shell/company-intake";
+import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { buildQuickProject, fastOrderPriceError, intakeFieldErrors, staffCardId, type FastOrderLine } from "@/features/crm-shell/quick-project";
 import { CRM_SHELL_ROLES, crmShellResponse } from "@/features/crm-shell/server";
 import { ROLE_CODES } from "@/lib/auth/constants";
@@ -108,20 +108,7 @@ export async function POST(request: NextRequest) {
       return apiError(400, "invalid_payload", error instanceof Error ? error.message : "Проверьте поля");
     }
     const token = randomBytes(24).toString("hex");
-    const stampedAt = new Date().toISOString();
-    if (draft.client) draft.client = ensureCompanyIntake(draft.client, token, stampedAt) ?? draft.client;
-    if (draft.updatedClient) draft.updatedClient = ensureCompanyIntake(draft.updatedClient, token, stampedAt) ?? draft.updatedClient;
-    const intake = (draft.updatedClient ?? draft.client)?.companyIntake as { token?: string } | undefined;
-    const companyFormPath = intake?.token ? `/company-intake/${intake.token}` : null;
-    const next = structuredClone(payload) as typeof payload & Record<string, unknown>;
-    next.clients = [...(next.clients ?? [])];
-    next.orders = [...(next.orders ?? [])];
-    if (draft.client) next.clients.push(draft.client);
-    if (draft.updatedClient) {
-      const index = next.clients.findIndex((item) => item.id === draft.updatedClient?.id);
-      if (index >= 0) next.clients[index] = draft.updatedClient;
-    }
-    next.orders.push(draft.order);
+    const { next, companyFormPath } = withQuickProject(payload, draft, token, new Date().toISOString());
     const updated = await prisma.legacyWorkspace.updateMany({
       where: { workspace_id: "primary", revision: workspace.revision },
       data: {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -88,4 +89,14 @@ test("a new project keeps the picked fields, and an older one is laid out from i
   });
   assert.equal(storedAddressParts({ address: "364 North McCadden Place Los Angeles CA 90004" }).zip, "90004");
   assert.equal(storedAddressParts({ address: "whatever", addressCity: "Glendale", addressZip: "91203" }).city, "Glendale");
+  // A whole line left in the street field next to a backfilled city/state/ZIP is laid out, not doubled.
+  const doubled = storedAddressParts({ addressStreet: "364 N McCadden Pl, Los Angeles, CA 90004", addressCity: "Los Angeles", addressState: "CA", addressZip: "90004" });
+  assert.equal(doubled.street, "364 N McCadden Pl");
+  assert.equal(doubled.city, "Los Angeles");
+  assert.equal(doubled.zip, "90004");
+});
+
+test("clearing the smart search line clears the address the form will save", () => {
+  const source = readFileSync(new URL("./address-input.tsx", import.meta.url), "utf8");
+  assert.match(source, /if \(!value\.trim\(\) && joinAddress\(parts\)\) set\(\{ \.\.\.EMPTY_ADDRESS_PARTS \}\)/);
 });

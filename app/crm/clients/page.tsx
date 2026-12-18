@@ -90,6 +90,11 @@ function ClientCard({ client }: { client: CrmClientRow }) {
         </div>
       ) : null}
 
+      {/* Owner, 2026-12-17: a found client starts a new project here — the client is chosen, then directions. */}
+      <Button asChild className="w-full" data-new-project-for-client>
+        <Link href={`/crm/new-project/${encodeURIComponent(client.id)}`}>＋ Новый проект</Link>
+      </Button>
+
       {client.recent.length ? (
         <div className={styles.projects}>
           {client.recent.map((project) => (

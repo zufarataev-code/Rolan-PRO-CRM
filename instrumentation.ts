@@ -18,5 +18,15 @@ export async function register() {
     setTimeout(() => {
       loadLegacyPage().catch((error) => console.error("[legacy-crm] page warm-up failed", error));
     }, 20_000).unref?.();
+    // The new interface calculates every screen with the same CRM script on the server; preparing that script
+    // takes a second or two, so do it once here too, a little after the page, instead of on the first screen.
+    const { warmCrmEngine } = await import("./src/features/crm-shell/engine");
+    setTimeout(() => {
+      try {
+        warmCrmEngine();
+      } catch (error) {
+        console.error("[crm-shell] engine warm-up failed", error);
+      }
+    }, 30_000).unref?.();
   }
 }

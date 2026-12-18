@@ -456,7 +456,7 @@ function crmShellTasks(user) {
   const open = all.filter(t => t && t.status !== 'done').map(row)
     .sort((a, b) => (a.dueKey || '9999').localeCompare(b.dueKey || '9999') || (a.time || '99').localeCompare(b.time || '99'));
   const done = all.filter(t => t && t.status === 'done').map(row)
-    .sort((a, b) => b.doneAt.localeCompare(a.doneAt)).slice(0, 20);
+    .sort((a, b) => b.doneAt.localeCompare(a.doneAt)).slice(0, 400);
   return { user: crmShellUser(user), open, done, doneTotal: all.filter(t => t && t.status === 'done').length };
 }
 

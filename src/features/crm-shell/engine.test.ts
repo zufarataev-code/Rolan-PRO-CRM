@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 
-import { composeEngineSource, resolveTimeZone, runCrmEngine, type EngineViewer } from "./engine";
+import { composeEngineSource, ENGINE_INLINE_FILE_LIMIT, resolveTimeZone, runCrmEngine, slimEnginePayload, type EngineViewer } from "./engine";
 import { CRM_LEGACY_SECTIONS, crmNavFor, crmSectionSrc } from "./nav";
 import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmTeam, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
@@ -262,4 +262,26 @@ test("the same question about the same data is answered from memory, briefly, an
   const now = Date.now();
   t.mock.method(Date, "now", () => now + 16_000);
   assert.notEqual(ask({ orders: [1] }).run, first.run, "after a few seconds it is calculated again");
+});
+
+// CRM speed (Owner, 2026-12-16: «срм долго грузится»): stored pictures do not travel through every calculation.
+test("stored pictures stay out of the calculations, except the photos of the project page that shows them", () => {
+  const picture = `data:image/jpeg;base64,${"A".repeat(ENGINE_INLINE_FILE_LIMIT * 20)}`;
+  const withPhotos = JSON.parse(JSON.stringify(payload)) as { orders: { id: string; photos?: unknown[] }[] };
+  withPhotos.orders[0].photos = [{ id: "p1", dataUrl: picture, roomId: "" }];
+  withPhotos.orders[1].photos = [{ id: "p2", dataUrl: picture, roomId: "" }];
+  const before = JSON.stringify(withPhotos);
+
+  const slim = slimEnginePayload(withPhotos, { model: "overview" }) as typeof withPhotos;
+  assert.equal(JSON.stringify(withPhotos), before, "the workspace itself is not changed");
+  assert.equal((slim.orders[1].photos?.[0] as { dataUrl: string }).dataUrl, "data:image/jpeg;base64,");
+  assert.ok(JSON.stringify(slim).length < before.length - picture.length * 1.9, "both pictures are left out");
+  assert.equal(JSON.stringify(slimEnginePayload(payload, { model: "overview" })), JSON.stringify(payload), "a workspace without pictures is the same");
+
+  const viewer = { ...owner, timeZone: "America/Chicago" };
+  assert.deepEqual(runCrmEngine(withPhotos, viewer, { model: "overview" }, script), runCrmEngine(payload, viewer, { model: "overview" }, script));
+  const page = runCrmEngine<CrmProjectPage>(withPhotos, viewer, { model: "project", projectId: withPhotos.orders[0].id }, script);
+  assert.equal(page.project?.photos[0]?.url, picture, "the open project shows its own photo in full");
+  const other = slimEnginePayload(withPhotos, { model: "project", projectId: withPhotos.orders[0].id }) as typeof withPhotos;
+  assert.equal((other.orders[1].photos?.[0] as { dataUrl: string }).dataUrl, "data:image/jpeg;base64,", "other projects' photos are not carried along");
 });

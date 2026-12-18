@@ -191,7 +191,7 @@ export type CrmPurchaseRow = {
   project: CrmProjectRef;
   responsible: string;
   vendor: string;
-  status: "draft" | "requested" | "approved" | "ordered" | "received" | "cancelled";
+  status: "draft" | "requested" | "approved" | "invoice_received" | "paid" | "ordered" | "received" | "cancelled";
   statusLabel: string;
   neededBy: string;
 };
