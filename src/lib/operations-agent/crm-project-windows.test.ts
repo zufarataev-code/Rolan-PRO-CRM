@@ -135,3 +135,27 @@ test("the gateway lists replace_crm_project_windows as a write tool", () => {
   assert.ok(mcpToolListing(true).some((item: { name: string }) => item.name === "replace_crm_project_windows"));
   assert.ok(!mcpToolListing(false).some((item: { name: string }) => item.name === "replace_crm_project_windows"));
 });
+
+test("flat rows with a room each give the same result as rooms, and the tool schema stays shallow", () => {
+  const flat = [
+    ...rowsOf(CHANG.slice(0, 2)).map((row) => ({ room: "Гостиная", ...row })),
+    ...rowsOf(CHANG.slice(2)).map((row) => ({ room: "Спальня", ...row })),
+  ];
+  const plan = planCrmProjectWindows(workspace(), { project: "R-261218-477", windows: flat }, input, NOW);
+  assert.ok(plan.ok && plan.changed);
+  if (!plan.ok || !plan.changed) return;
+  const rooms = ((plan.order as Row).measurements as Row).rooms as Row[];
+  assert.deepEqual(windowsTotals(rooms), { rooms: 2, rows: 10, panes: 151, sqft: 199.81 });
+  assert.equal(rooms[0].id, "r1");
+
+  const noRoom = planCrmProjectWindows(workspace(), { project: "R-261218-477", windows: rowsOf(CHANG) }, input, NOW);
+  assert.ok(noRoom.ok && noRoom.changed);
+  if (!noRoom.ok || !noRoom.changed) return;
+  assert.deepEqual(((noRoom.order as Row).measurements as Row).rooms.map((room: Row) => room.name), ["Окна"]);
+
+  const depth = (value: unknown): number => (value && typeof value === "object" ? 1 + Math.max(0, ...Object.values(value).map(depth)) : 0);
+  const tool = mcpToolListing(true).find((item) => item.name === "replace_crm_project_windows");
+  assert.ok(tool);
+  assert.ok(depth(tool.inputSchema) <= 7, "the schema is no deeper than the other write tools");
+  assert.ok(tool.description.length < 843, "shorter than update_crm_project, the longest tool the app shows");
+});
