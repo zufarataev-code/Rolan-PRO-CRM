@@ -176,10 +176,10 @@ export function findVendor(payload: Row, supplier: string) {
 
 /** Rolls already received for this supplier invoice. */
 export function receivedBefore(payload: Row, supplier: string, invoice: string) {
+  // A supplier the CRM does not know yet has received nothing; a receipt with no supplier is someone else's.
   const vendor = findVendor(payload, supplier);
-  return rows(payload.warehouseReceipts).filter(
-    (receipt) => same(receipt.reference, invoice) && (vendor ? text(receipt.vendorId, 80) === text(vendor.id, 80) : !text(receipt.vendorId, 80)),
-  );
+  if (!vendor) return [];
+  return rows(payload.warehouseReceipts).filter((receipt) => same(receipt.reference, invoice) && text(receipt.vendorId, 80) === text(vendor.id, 80));
 }
 
 function catalogLabel(item: Row) {

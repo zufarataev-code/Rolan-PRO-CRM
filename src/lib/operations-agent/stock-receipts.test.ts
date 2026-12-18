@@ -107,6 +107,9 @@ test("receiving writes roll, movement and Finance receipt per roll, with the sam
   // The same invoice again is recognized, so nothing is received twice.
   assert.equal(receivedBefore(next, "Nexfil", "nl261217-d").length, 3);
   assert.equal(receivedBefore(next, "Madico", "NL261217-D").length, 0);
+  // A hand-made receipt with no supplier and the same number is not this supplier's invoice.
+  const handMade = { warehouseReceipts: [{ id: "r1", reference: "NL261217-D", vendorId: "" }], vendors: [] };
+  assert.equal(receivedBefore(handMade, "Nexfil", "NL261217-D").length, 0);
 });
 
 test("a roll code is needed for every roll", () => {

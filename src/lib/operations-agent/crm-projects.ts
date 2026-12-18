@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { Prisma } from "@prisma/client";
 
-import { buildQuickProject, INTAKE_SERVICES, intakeFieldErrors, QUICK_SOURCES } from "@/features/crm-shell/quick-project";
+import { buildQuickProject, clientHitById, INTAKE_SERVICES, intakeFieldErrors, QUICK_SOURCES } from "@/features/crm-shell/quick-project";
 import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { prisma } from "@/lib/db";
 
@@ -73,22 +73,38 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
     return { ok: false, code: "forbidden", message: "This key creates projects only for its own manager." };
   }
 
+  // An existing client keeps what its card already says unless the command names something else, the way
+  // the shell form opens filled in for «Новый проект для этого клиента».
+  // The card is found as the form finds it: by id, otherwise by the same phone, otherwise by the same email.
+  const clientId = text(args.client_id, 80);
+  const clients = rows(payload.clients);
+  const digits = (value: unknown) => text(value, 40).replace(/\D/g, "");
+  const phoneKey = digits(args.phone);
+  const emailKey = text(args.email, 160).toLowerCase();
+  const card = clientId
+    ? clients.find((item) => text(item.id, 80) === clientId)
+    : (phoneKey ? clients.find((item) => digits(item.phone) === phoneKey) : undefined) ?? (emailKey ? clients.find((item) => text(item.email, 160).toLowerCase() === emailKey) : undefined);
+  if (clientId && !card) return { ok: false, code: "not_found", message: `No CRM client with id ${clientId} (see find_crm_clients).` };
+  const known = card ? clientHitById([card], text(card.id, 80))[0] ?? null : null;
+  const knownCompany = card ? text(card.companyName, 160) : "";
   const name = plainText(text(args.name, 160));
-  const firstName = plainText(text(args.first_name, 80)) || name.split(/\s+/)[0] || "";
-  const lastName = plainText(text(args.last_name, 80)) || name.split(/\s+/).slice(1).join(" ");
-  const companyName = plainText(text(args.company_name, 160));
-  const accountType = text(args.account_type, 10).toLowerCase() === "b2b" || companyName ? "b2b" : "b2c";
-  const relationship = text(args.relationship, 20).toLowerCase() === "regular" ? "regular" : "one_time";
-  const rawSource = text(args.source, 40).toLowerCase() || "direct";
+  const firstName = plainText(text(args.first_name, 80)) || name.split(/\s+/)[0] || known?.firstName || "";
+  const lastName = plainText(text(args.last_name, 80)) || name.split(/\s+/).slice(1).join(" ") || known?.lastName || "";
+  const companyName = plainText(text(args.company_name, 160)) || knownCompany;
+  const askedType = text(args.account_type, 10).toLowerCase();
+  const accountType = askedType === "b2b" || askedType === "b2c" ? askedType : companyName || known?.accountType === "b2b" ? "b2b" : "b2c";
+  const askedRelationship = text(args.relationship, 20).toLowerCase();
+  const relationship = askedRelationship === "regular" || askedRelationship === "one_time" ? askedRelationship : known?.relationship === "regular" ? "regular" : "one_time";
+  const rawSource = text(args.source, 40).toLowerCase() || known?.source || "direct";
   const source = QUICK_SOURCES.some((item) => item.id === rawSource) ? rawSource : "";
   const service = serviceIdFor(text(args.service, 60));
   if (service.problem) return { ok: false, code: "invalid_payload", message: service.problem };
   const fields = {
-    clientId: text(args.client_id, 80),
+    clientId,
     firstName,
     lastName,
-    phone: text(args.phone, 40),
-    email: text(args.email, 160),
+    phone: text(args.phone, 40) || known?.phone || "",
+    email: text(args.email, 160) || known?.email || "",
     address: plainText(text(args.address, 300)),
     accountType,
     relationship,
@@ -129,11 +145,11 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
   }
 
   // Asked twice (a retry, a repeated command): the open project of the same client at the same address.
-  const clientId = text(draft.order.clientId, 80);
+  const orderClientId = text(draft.order.clientId, 80);
   const address = text(draft.order.address, 300).toLowerCase();
   const same = rows(payload.orders).find(
     (order) =>
-      text(order.clientId, 80) === clientId &&
+      text(order.clientId, 80) === orderClientId &&
       text(order.address, 300).toLowerCase() === address &&
       text(order.status, 40) === "new" &&
       now.getTime() - new Date(text(order.createdAt, 40)).getTime() < REPEAT_WINDOW_MS,

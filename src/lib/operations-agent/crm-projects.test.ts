@@ -103,3 +103,24 @@ test("the form and the gateway save a project through the same code", () => {
     assert.match(source, /withQuickProject\(/);
   }
 });
+
+test("a project for an existing client keeps what the client's card says", () => {
+  const data = workspace();
+  data.clients[0] = { ...data.clients[0], accountType: "b2b", relationshipType: "regular", source: "referral", companyName: "Lee Studio" };
+  const plan = planCrmProject(data, { client_id: "c1", address: "9 Oak Ave, Agoura Hills, CA 91301", service: "смарт" }, { scope: null, source: "claude" }, now);
+  assert.ok(plan.ok && plan.added);
+  if (!plan.ok || !plan.added) return;
+  const card = plan.draft.updatedClient as Row;
+  assert.equal(card.accountType, "b2b");
+  assert.equal(card.relationshipType, "regular");
+  assert.equal(card.source, "referral");
+  assert.equal(card.companyName, "Lee Studio");
+  assert.equal(card.email, "anna@example.com");
+  // Found by phone with nothing else named: the card stays as it is too.
+  const byPhone = planCrmProject(data, { phone: "8185550101", address: "9 Oak Ave, Agoura Hills, CA 91301", service: "смарт" }, { scope: null, source: "claude" }, now);
+  assert.ok(byPhone.ok && byPhone.added);
+  if (byPhone.ok && byPhone.added) assert.equal((byPhone.draft.updatedClient as Row).relationshipType, "regular");
+  // An id that is not a client is said plainly.
+  const missing = planCrmProject(data, { client_id: "nope", address: "9 Oak Ave", service: "смарт" }, { scope: null, source: "claude" }, now);
+  assert.equal(!missing.ok && missing.code, "not_found");
+});
