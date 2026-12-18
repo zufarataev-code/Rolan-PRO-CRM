@@ -2631,6 +2631,22 @@
   .rp-kpwin-send[disabled] { opacity: .65; cursor: progress; }
   .rp-kpwin-more { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
   .rp-kpwin-more button { background: none !important; border: 0 !important; padding: .25rem 0; color: #1d4ed8 !important; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  /* Owner, 2026-12-18: several КП options of one project (whole house / without the facade). */
+  .rp-kpwin-variants { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #e2e8f0; display: grid; gap: .6rem; }
+  .rp-kpwin-variants-head { display: grid; gap: .15rem; }
+  .rp-kpwin-variants-head small { color: #64748b; }
+  .rp-kpwin-variant { display: grid; grid-template-columns: 1fr auto; gap: .25rem .75rem; align-items: center; padding: .6rem .75rem; border: 1px solid #dbe3ee; border-radius: .75rem; background: #fff; color: #0f172a; }
+  .rp-kpwin-variant > div { display: grid; }
+  .rp-kpwin-variant small { color: #64748b; }
+  .rp-kpwin-variant-actions { grid-column: 1 / -1; display: flex; gap: 1rem; }
+  .rp-kpwin-variant-actions button { background: none; border: 0; padding: 0; color: #1d4ed8; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .rp-kpwin-variant-add { justify-self: start; padding: .55rem .9rem; border: 1px dashed #2563eb; border-radius: .75rem; background: #eef4ff; color: #1d4ed8; font-weight: 800; cursor: pointer; }
+  .rp-kpwin-variant-editor { display: grid; gap: .75rem; padding: .85rem; border: 1px solid #bfd3f5; border-radius: .9rem; background: #f6f9ff; color: #0f172a; }
+  .rp-kpwin-variant-field { display: grid; gap: .3rem; font-size: .85rem; color: #334155; }
+  .rp-kpwin-variant-field input { padding: .5rem .65rem; border: 1px solid #cbd5e1; border-radius: .6rem; font-size: 1rem; }
+  .rp-kpwin-variant-rooms { display: grid; gap: .35rem; font-size: .85rem; color: #334155; }
+  .rp-kpwin-variant-room { display: flex; align-items: center; gap: .5rem; font-size: .95rem; }
+  .rp-kpwin-variant-room small { color: #64748b; margin-left: auto; }
   @media (max-width: 640px) {
     .order-workspace-backdrop { padding:.5rem; }
     .rp-dirwin { width:calc(100vw - 1rem) !important;max-width:calc(100vw - 1rem) !important;box-sizing:border-box;overflow-x:hidden !important; }
@@ -23269,6 +23285,8 @@ async function loadProposalsRegistry(force = false) {
 function proposalRegistryKind(record) {
   const status = String(record.server?.status || record.local?.status || 'Draft').toLowerCase();
   if (['cancelled', 'canceled', 'expired'].includes(status)) return status === 'expired' ? 'expired' : 'cancelled';
+  // Owner, 2026-12-18: one of the project's options; the client approved another one.
+  if (status === 'superseded') return 'superseded';
   if (record.server?.deposit?.status === 'paid' || record.local?.stripe?.paid || ['deposit paid', 'paid in full'].includes(status)) return 'paid';
   const accepted = (record.server?.agreement_status && record.server.agreement_status !== 'pending')
     || ['agreement_signed', 'approved', 'accepted', 'payment pending', 'financing submitted', 'financing approved'].includes(status);
@@ -23291,6 +23309,7 @@ function proposalRegistryStatusMeta(kind) {
     paid: { label: 'Оплачено', cls: 'bg-emerald-200 text-emerald-900' },
     expired: { label: 'Истёк срок', cls: 'bg-rose-100 text-rose-800' },
     cancelled: { label: 'Отменено', cls: 'bg-gray-100 text-gray-600' },
+    superseded: { label: 'Выбран другой вариант', cls: 'bg-gray-100 text-gray-600' },
   })[kind] || { label: kind, cls: 'bg-gray-100 text-gray-700' };
 }
 
@@ -41754,14 +41773,111 @@ function premiumEnsureOrderIds(order) {
 function getPremiumProposalByToken(token) {
   return (db.proposals || []).find(p => p.token === token);
 }
+// Owner, 2026-12-18: «по одному проекту несколько коммерческих предложений» — «на весь дом» с хорошей
+// скидкой и «без фасадной части» с повышенным коэффициентом. A variant is a copy of the project's КП with
+// some rooms switched off and its own price coefficient; it lives beside the main КП (variantOf) and becomes
+// the project's КП only when the client approves it. The other options then close («Superseded»).
+function premiumIsVariant(prop) {
+  return !!prop?.variantOf;
+}
 function premiumProposalsForOrder(orderId) {
   return (db.proposals || [])
-    .filter(p => p.orderId === orderId && p.status !== 'Cancelled')
+    .filter(p => p.orderId === orderId && p.status !== 'Cancelled' && p.status !== 'Superseded' && (!premiumIsVariant(p) || p.variantChosen))
     .sort((a, b) => {
+      const chosen = (b.variantChosen ? 1 : 0) - (a.variantChosen ? 1 : 0);
+      if (chosen) return chosen;
       const v = (b.version || 1) - (a.version || 1);
       if (v) return v;
       return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
     });
+}
+/** The main КП of the project and its options, main first (options in the order they were made). */
+function premiumProposalVariants(orderId) {
+  const all = (db.proposals || []).filter(p => p.orderId === orderId && p.status !== 'Cancelled');
+  const chosen = all.find(p => premiumIsVariant(p) && p.variantChosen);
+  const main = chosen ? all.find(p => p.id === chosen.variantOf) : all
+    .filter(p => !premiumIsVariant(p) && p.status !== 'Superseded')
+    .sort((a, b) => ((b.version || 1) - (a.version || 1)) || (new Date(b.createdAt || 0) - new Date(a.createdAt || 0)))[0];
+  if (!main) return [];
+  const options = all.filter(p => p.variantOf === main.id)
+    .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+  return [main, ...options];
+}
+/** The price coefficient of an option: below 1 a discount (whole house), above 1 a markup (small footage). */
+function premiumVariantCoef(prop) {
+  const coef = Number(prop?.priceCoef);
+  return Number.isFinite(coef) && coef > 0 ? Math.min(Math.max(coef, 0.5), 2) : 1;
+}
+function premiumVariantLabel(prop, index = 0) {
+  if (prop?.variantLabel) return prop.variantLabel;
+  return premiumIsVariant(prop) ? `Option ${index + 1}` : 'Full scope';
+}
+/** «Ещё вариант КП»: a copy of the project's published КП with its own rooms and coefficient. */
+async function createPremiumProposalVariant(orderId, opts = {}) {
+  const order = getOrder(orderId);
+  if (!order || !orderUserCanViewProposal(order)) { alert('КП доступно только владельцу и назначенному менеджеру'); return null; }
+  const main = getPremiumProposalByOrder(orderId);
+  if (!main?.canonicalProposalId) { alert('Сначала опубликуйте основное КП проекта — вариант делается из него.'); return null; }
+  if (premiumIsVariant(main) || premiumProposalLocked(main)) { alert('Клиент уже выбрал КП по этому проекту. Новый вариант не нужен.'); return null; }
+  const rooms = opts.rooms || {};
+  if (!(order.measurements?.rooms || []).some(r => rooms[r.id] !== false)) { alert('Оставьте в варианте хотя бы одну комнату.'); return null; }
+  const selections = JSON.parse(JSON.stringify(main.selections || premiumDefaultSelections(order)));
+  (order.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = rooms[r.id] !== false; });
+  selections.agreements = { scope: false, payment: false, warranty: false, installation: false };
+  selections.signature = '';
+  selections.drawnSignature = '';
+  const now = new Date().toISOString();
+  const variant = {
+    id: 'pp_' + uid(),
+    token: 'pp_' + uid() + uid(),
+    orderId,
+    version: main.version || 1,
+    variantOf: main.id,
+    variantLabel: String(opts.label || '').trim().slice(0, 80) || null,
+    priceCoef: premiumVariantCoef({ priceCoef: opts.priceCoef }),
+    status: 'Draft',
+    createdAt: now,
+    expiresAt: main.expiresAt || new Date(Date.now() + 14 * 86400000).toISOString(),
+    taxPct: main.taxPct || 0,
+    // The main КП's $ discount was counted for its own scope; the option's price comes from its coefficient.
+    discount: 0,
+    selections,
+  };
+  db.proposals = db.proposals || [];
+  db.proposals.push(variant);
+  premiumHydrateProposal(variant, order);
+  try {
+    await premiumPublishCanonicalProposal(variant);
+  } catch (error) {
+    db.proposals = db.proposals.filter(p => p !== variant);
+    save();
+    alert('Вариант КП не опубликован:\n' + (error?.message || error));
+    return null;
+  }
+  variant.publishedAt = now;
+  order.timeline = order.timeline || [];
+  const calc = premiumProposalCalc(variant);
+  order.timeline.push({ at: now, key: 'premium_proposal_variant', by: state.currentUserId, note: `Вариант КП «${premiumVariantLabel(variant)}»: ${Math.round(calc.area)} sq ft, ${fmtMoney(calc.total)} (коэф. ×${variant.priceCoef})` });
+  save();
+  return variant;
+}
+/**
+ * The client approved one option on his page: it becomes the project's КП, the others close. Read from the
+ * server when the project opens (premiumSyncClientProposal).
+ */
+function premiumApplyChosenVariant(orderId, chosen) {
+  const order = getOrder(orderId);
+  const group = premiumProposalVariants(orderId);
+  if (!order || !chosen || !group.includes(chosen)) return false;
+  if (!premiumIsVariant(chosen)) return false;
+  if (chosen.variantChosen) return false;
+  chosen.variantChosen = true;
+  chosen.variantChosenAt = new Date().toISOString();
+  group.forEach(p => { if (p !== chosen && !premiumProposalLocked(p)) { p.status = 'Superseded'; p.supersededAt = chosen.variantChosenAt; } });
+  const offRooms = (order.measurements?.rooms || []).filter(r => !premiumRoomIncluded(chosen, r.id)).map(r => r.name).filter(Boolean);
+  order.timeline = order.timeline || [];
+  order.timeline.push({ at: chosen.variantChosenAt, key: 'premium_proposal_variant_chosen', by: null, note: `Клиент выбрал вариант КП «${premiumVariantLabel(chosen)}»${offRooms.length ? ' · не входят: ' + offRooms.join(', ') : ''}` });
+  return true;
 }
 function getPremiumProposalByOrder(orderId) {
   return premiumProposalsForOrder(orderId)[0] || null;
@@ -41907,13 +42023,18 @@ function premiumProposalCalc(prop) {
     percentBase: 0,
   };
   if (!order) return result;
+  // Owner, 2026-12-18: an option of the project's КП may carry its own price coefficient (same clamp as premiumVariantCoef).
+  const variantCoefRaw = Number(prop?.variantOf ? prop?.priceCoef : 1);
+  const variantCoef = Number.isFinite(variantCoefRaw) && variantCoefRaw > 0 ? Math.min(Math.max(variantCoefRaw, 0.5), 2) : 1;
+  result.variantCoef = variantCoef;
   (order.measurements?.rooms || []).forEach(r => {
     const roomOn = premiumRoomIncluded(prop, r.id);
     const room = { included: roomOn, windows: 0, qty: 0, area: 0, total: 0 };
     if (roomOn) result.includedRooms++;
     (r.windows || []).forEach(w => {
       const on = premiumWindowIncluded(prop, r.id, w.id);
-      const priced = premiumWindowPrice(prop, order, w);
+      const base = premiumWindowPrice(prop, order, w);
+      const priced = variantCoef === 1 ? base : { ...base, price: base.price * variantCoef, perSqft: base.perSqft * variantCoef, delta: base.price * variantCoef - base.original };
       result.byWindow[w.id] = { ...priced, included: on };
       if (!on) return;
       const qty = w.actualQty != null ? w.actualQty : (w.qty || 1);
@@ -43126,6 +43247,11 @@ function premiumCanonicalSnapshot(prop) {
     payment_mode: prop.selections.paymentMode || 'deposit50',
     // Owner, 2026-12-18: «Скрыть размеры в КП» — the project's choice carries to every new version.
     ...(typeof order.kpHideSizes === 'boolean' ? { hide_sizes: order.kpHideSizes } : {}),
+    // Owner, 2026-12-18: an option of the project points at its main КП; the client sees them side by side.
+    ...(premiumIsVariant(prop) ? {
+      variant_of_token: (db.proposals || []).find(p => p.id === prop.variantOf)?.token || null,
+      variant_label: premiumVariantLabel(prop),
+    } : {}),
     title: `ROLANPRO Proposal ${order.number || ''}`.trim(),
     client: {
       legacy_client_id: client.id,

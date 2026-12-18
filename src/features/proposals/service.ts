@@ -6,6 +6,7 @@ import { ROLE_CODES } from "@/lib/auth/constants";
 import { logSalesActivity } from "@/features/sales/activity";
 import { serializeProposalDetail, serializeProposalListItem, serializePublicProposal } from "@/features/proposals/serializers";
 import { AGREEMENT_STATUSES, DEPOSIT_STATUSES, PROPOSAL_STATUSES } from "@/features/proposals/api";
+import { lockVariantGroup, summarizeVariants, supersedeOtherVariants, variantGroupWhere } from "@/features/proposals/variants";
 import { onDepositPaid, onProposalApproved, onProposalSent } from "@/features/core/events";
 import { getServiceCalculatorBootstrap } from "@/features/calculator/bootstrap";
 import { calculateLineEconomics, calculateLineTotal, getServiceAddonById, getServiceTypeById } from "@/features/calculator/logic";
@@ -95,6 +96,10 @@ function isProposalApproved(status: string) {
 
 function isProposalExpired(status: string) {
   return status === PROPOSAL_STATUSES.EXPIRED;
+}
+
+function isProposalSuperseded(status: string) {
+  return status === PROPOSAL_STATUSES.SUPERSEDED;
 }
 
 function isProposalPublicLocked(status: string) {
@@ -1721,11 +1726,18 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
     return getProposalById(session, proposalId);
   }
 
+  // Owner, 2026-12-18: the client already chose another option of this project.
+  if (isProposalSuperseded(proposal.status)) {
+    return "variant_superseded" as const;
+  }
+
   if (toNumber(proposal.selected_total_amount) <= 0) {
     return "missing_selection" as const;
   }
 
   const outcome = await prisma.$transaction(async (tx) => {
+    const variants = await lockVariantGroup(tx, proposalId);
+    if (variants.otherChosen) return "variant_superseded" as const;
     // Conditional update: if the client signs online at the same moment, the
     // signature (AGREEMENT_SIGNED) stays and this approval changes nothing.
     // P0 review #6: the client's selection is re-checked in the same statement — a
@@ -1734,7 +1746,7 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
       where: {
         proposal_id: proposalId,
         status: {
-          notIn: [PROPOSAL_STATUSES.AGREEMENT_SIGNED, PROPOSAL_STATUSES.APPROVED, PROPOSAL_STATUSES.EXPIRED],
+          notIn: [PROPOSAL_STATUSES.AGREEMENT_SIGNED, PROPOSAL_STATUSES.APPROVED, PROPOSAL_STATUSES.EXPIRED, PROPOSAL_STATUSES.SUPERSEDED],
         },
         selected_total_amount: { gt: 0 },
       },
@@ -1752,6 +1764,7 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
         : ("unchanged" as const);
     }
 
+    await supersedeOtherVariants(tx, variants.group, proposalId);
     await onProposalApproved(tx, {
       actorUserId: session.user.user_id,
       proposalId,
@@ -1774,6 +1787,9 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
 
   if (outcome === "missing_selection") {
     return "missing_selection" as const;
+  }
+  if (outcome === "variant_superseded") {
+    return "variant_superseded" as const;
   }
   if (outcome !== "approved") {
     return getProposalById(session, proposalId);
@@ -2003,8 +2019,29 @@ export async function getPublicProposal(accessToken: string, options: { countAsC
     },
     include: proposalInclude,
   });
+  if (!proposal) return null;
 
-  return proposal ? serializePublicProposal(proposal) : null;
+  // Owner, 2026-12-18: the other options of the same project, shown to the client side by side.
+  const group = proposal.variant_group;
+  const members = group
+    ? await prisma.proposal.findMany({
+        where: variantGroupWhere(group),
+        select: {
+          proposal_id: true,
+          access_token: true,
+          variant_label: true,
+          status: true,
+          selected_total_amount: true,
+          created_at: true,
+        },
+        take: 10,
+      })
+    : [];
+  return {
+    ...serializePublicProposal(proposal),
+    variant_label: proposal.variant_label ?? null,
+    variants: group && members.length > 1 ? summarizeVariants(members, group, proposal.proposal_id) : [],
+  };
 }
 
 /**
@@ -2161,7 +2198,7 @@ export async function updatePublicProposalSelections(
     return null;
   }
 
-  if (isProposalPublicLocked(proposal.status)) {
+  if (isProposalPublicLocked(proposal.status) || isProposalSuperseded(proposal.status)) {
     return "locked" as const;
   }
 
@@ -2293,6 +2330,11 @@ export async function signPublicAgreement(
     return "expired" as const;
   }
 
+  // Owner, 2026-12-18: the client already approved another option of this project.
+  if (isProposalSuperseded(proposal.status)) {
+    return "variant_superseded" as const;
+  }
+
   if (signatureRequired && (!signerName || !signerEmail || !signatureText)) {
     return "signature_required" as const;
   }
@@ -2320,7 +2362,9 @@ export async function signPublicAgreement(
       : toNumber(proposal.selected_total_amount) > 0;
   const depositDueBy = depositOwed ? proposalValidUntil(approvedAt) : null;
 
-  await prisma.$transaction(async (tx) => {
+  const signed = await prisma.$transaction(async (tx) => {
+    const variants = await lockVariantGroup(tx, proposal.proposal_id);
+    if (variants.otherChosen) return "variant_superseded" as const;
     await tx.agreement.upsert({
       where: {
         proposal_id: proposal.proposal_id,
@@ -2360,6 +2404,7 @@ export async function signPublicAgreement(
     });
 
     await recalculateProposalTotals(tx, proposal.proposal_id);
+    await supersedeOtherVariants(tx, variants.group, proposal.proposal_id);
     await createProposalEvent(tx, {
       proposalId: proposal.proposal_id,
       actorType: "client",
@@ -2381,7 +2426,9 @@ export async function signPublicAgreement(
         ? `Клиент подписал agreement по proposal ${proposal.title}.`
         : `Клиент одобрил КП ${proposal.title}. Ждём аванс.`,
     });
+    return "signed" as const;
   });
+  if (signed === "variant_superseded") return "variant_superseded" as const;
 
   await logSalesActivity({
     entityType: "proposal",

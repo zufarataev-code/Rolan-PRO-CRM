@@ -657,7 +657,9 @@ export function ClientProposalView({
 
   // Owner, 2026-12-18: approved but unpaid after the validity period — annulled, nothing can be changed or paid.
   const isExpired = proposal.status === "expired";
-  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired;
+  // Owner, 2026-12-18: one of several options of the project; the client approved another one.
+  const isSuperseded = proposal.status === "superseded";
+  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired || isSuperseded;
 
   // Смарт-КП не показывает кнопку «Сохранить выбор»: плёнка и опции, которые
   // клиент выбрал переключателем, сохраняются сами через секунду, чтобы
@@ -714,6 +716,45 @@ export function ClientProposalView({
     }));
   }
 
+  // Owner, 2026-12-18: «дайте мне два предложения» — the options of one project side by side.
+  const variants: Array<{ label: string; access_token: string; total: number; current: boolean; status: string }> =
+    Array.isArray(proposal.variants) ? proposal.variants : [];
+  const chosenStatuses = ["agreement_signed", "approved"];
+  const variantSwitcher = variants.length > 1 ? (
+    <div className="proposal-variants" aria-label={ru ? "Варианты КП" : "Your options"}>
+      <div className="proposal-section-label">{ru ? "Варианты" : "Your options"}</div>
+      <p className="row-meta">
+        {isSuperseded
+          ? (ru ? "Вы уже согласовали другой вариант этого проекта." : "You have already approved another option for this project.")
+          : (ru ? `Мы подготовили ${variants.length} варианта. Сравните и согласуйте подходящий.` : `We prepared ${variants.length} options for your project. Compare them and approve the one you prefer.`)}
+      </p>
+      <div className="proposal-variant-list">
+        {variants.map((variant) => {
+          const chosen = chosenStatuses.includes(variant.status);
+          const note = chosen
+            ? (ru ? "Согласован" : "Approved")
+            : variant.current
+              ? (ru ? "Вы смотрите этот вариант" : "You are viewing this option")
+              : variant.status === "superseded"
+                ? (ru ? "Закрыт" : "Closed")
+                : (ru ? "Открыть вариант" : "View option");
+          const body = (
+            <>
+              <strong>{variant.label}</strong>
+              <span>{formatCurrency(variant.total)}</span>
+              <small>{note}</small>
+            </>
+          );
+          return variant.current ? (
+            <div key={variant.access_token} className={`proposal-variant is-current${chosen ? " is-chosen" : ""}`}>{body}</div>
+          ) : (
+            <a key={variant.access_token} className={`proposal-variant${chosen ? " is-chosen" : ""}`} href={`/proposal/${variant.access_token}`}>{body}</a>
+          );
+        })}
+      </div>
+    </div>
+  ) : null;
+
   const approvalPanel = (
     <section className="surface proposal-agreement-panel" id="proposal-approve">
       <div className="proposal-side-total">
@@ -721,6 +762,7 @@ export function ClientProposalView({
         <strong>{formatCurrency(localSelectedTotal)}</strong>
         <small>{ru ? `Включено ${selectedCount} из ${proposal.items.length} позиций` : `${selectedCount} of ${proposal.items.length} service lines included`}</small>
       </div>
+      {variantSwitcher}
       <div className="proposal-section-label">05 / {ru ? "Согласование" : "Approval"}</div>
       <h2 className="surface-title">{ru ? "Согласовать коммерческое предложение" : "Approve your proposal"}</h2>
       <p className="surface-subtitle">
@@ -799,7 +841,7 @@ export function ClientProposalView({
 
       <div className="proposal-builder-footer">
         <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
-          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
+          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isSuperseded ? (ru ? "Выбран другой вариант" : "Another option was approved") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
         </button>
       </div>
 

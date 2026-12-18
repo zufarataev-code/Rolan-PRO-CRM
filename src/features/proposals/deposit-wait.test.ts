@@ -213,6 +213,6 @@ test("only the newest КП of a project waits; an older version is never reminde
   assert.equal(latest.get("o2"), "other");
   assert.equal(latest.size, 2);
   const runner = readFileSync("src/features/proposals/deposit-wait.ts", "utf8");
-  assert.match(runner, /where: \{ deal: \{ legacy_order_id: \{ in: orderIds \} \} \}/);
+  assert.match(runner, /where: \{ deal: \{ legacy_order_id: \{ in: orderIds \} \}, status: \{ not: PROPOSAL_STATUSES\.SUPERSEDED \} \}/);
   assert.match(runner, /latestByOrder\.get\(orderId\) !== proposal\.proposal_id\) continue;/);
 });
