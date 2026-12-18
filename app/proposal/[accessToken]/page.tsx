@@ -20,7 +20,9 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
   // A manager checking the link from a signed-in browser is not the client.
   const employee = await isCrmEmployeeViewing();
   const [proposal, paymentOptions, holiday] = await Promise.all([
-    getPublicProposal(accessToken, { countAsClientView: !employee }),
+    // Rendering never counts as the client's visit (link previews render it too);
+    // the page itself reports the view from the client's browser.
+    getPublicProposal(accessToken),
     getPublicPaymentOptions(accessToken),
     getActiveHolidayDecor(),
   ]);
@@ -40,6 +42,7 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
         // English; Russian is only for a signed-in manager checking the KP.
         initialLanguage={employee && lang === "ru" ? "ru" : "en"}
         allowRussian={employee}
+        reportView={!employee}
         holiday={holiday}
         signatureRequired={proposalSignatureRequired()}
       />

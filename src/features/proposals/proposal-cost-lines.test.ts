@@ -17,7 +17,7 @@ function fn(source: string, name: string) {
   return source.slice(start + 1, source.indexOf("\n}", start) + 2);
 }
 
-function legacy(order: Record<string, any>, role = "manager") {
+function legacy(order: Record<string, any>, role = "manager", areaSqft = 10) {
   const saved: number[] = [];
   const context: any = vm.createContext({
     db: { settings: { pricingDefaults: { gasPerKm: 1, consumablesPerSqft: 2 } } },
@@ -31,7 +31,7 @@ function legacy(order: Record<string, any>, role = "manager") {
     orderUserCanSeeInternalEconomics: () => role === "owner",
     orderRevenue: () => 1000,
     orderPSS: (o: any) => ({ total: context.orderGasExpense(o) + context.orderConsumablesExpense(o) + context.orderManualExpensesTotal(o) }),
-    orderActualAreaSqft: () => 10,
+    orderActualAreaSqft: () => areaSqft,
     projectHistoricalEntryLines: () => [],
     fmtMoney: (value: number) => `$${value}`,
     academyEsc: (value: unknown) => String(value),
@@ -39,7 +39,7 @@ function legacy(order: Record<string, any>, role = "manager") {
     cloudStatus: () => undefined,
     openProposalWizard: () => undefined,
   });
-  for (const name of ["proposalCostLineDefs", "proposalCostLine", "proposalCostLinesMissing", "proposalCostLineIssues",
+  for (const name of ["proposalCostLineDefs", "proposalCostLine", "proposalCostLineAuto", "proposalCostLinesMissing", "proposalCostLineIssues",
     "proposalCostLinesTotal", "proposalCostLinesHtml", "proposalWizardSetCostLine"]) vm.runInContext(fn(stages, name), context);
   for (const name of ["orderExplicitExpense", "orderGasExpense", "orderConsumablesExpense", "orderManualExpensesTotal"]) {
     vm.runInContext(fn(cloud, name), context);
@@ -49,7 +49,7 @@ function legacy(order: Record<string, any>, role = "manager") {
 
 test("a КП cannot go out until the four required cost lines are filled; zero counts, «Прочее» is optional", () => {
   const order: Record<string, any> = { id: "o1", extraExpenses: [], distanceKm: 0 };
-  const crm = legacy(order);
+  const crm = legacy(order, "manager", 0);
   assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка", "Расходники", "Парковка", "Выезд"]);
   assert.match(crm.proposalCostLineIssues(order)[0], /не заполнены расходы КП: Доставка, Расходники, Парковка, Выезд/);
 
@@ -87,6 +87,19 @@ test("the cost lines count in the project cost price once, replacing the formula
   assert.equal(crm.orderConsumablesExpense(order), 25, "the КП line wins over an older consumables row");
   assert.equal(crm.orderManualExpensesTotal(order), 65, "delivery + parking + other, nothing counted twice");
   assert.equal(crm.orderPSS(order).total, 150);
+});
+
+// Owner's full test run, 2026-12-18: Расходники was asked twice, once in the calculation
+// ($/sq ft from the settings) and again as a КП cost line. The calculation's figure fills
+// the line until the manager types their own; it is counted once.
+test("Расходники comes from the calculation when the project has an area; a typed value wins", () => {
+  const order: Record<string, any> = { id: "o1", extraExpenses: [], distanceKm: 0 };
+  const crm = legacy(order, "manager", 10);
+  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка", "Парковка", "Выезд"]);
+  assert.equal(crm.proposalCostLinesTotal(order), 20, "10 sq ft × $2 from the calculation");
+  assert.match(crm.proposalCostLinesHtml(order), /Расходники <small>\(из расчёта \$20\)<\/small>/);
+  crm.proposalWizardSetCostLine("o1", "consumables", "35");
+  assert.equal(crm.proposalCostLinesTotal(order), 35);
 });
 
 test("only the owner sees cost price and profitability next to the lines; managers see the lines", () => {

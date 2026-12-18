@@ -1,6 +1,5 @@
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { getPublicProposal } from "@/features/proposals/service";
-import { isCrmEmployeeViewing } from "@/features/proposals/viewer";
 
 type RouteContext = {
   params: Promise<{
@@ -10,7 +9,8 @@ type RouteContext = {
 
 export async function GET(_request: Request, context: RouteContext) {
   const { accessToken } = await context.params;
-  const proposal = await getPublicProposal(accessToken, { countAsClientView: !(await isCrmEmployeeViewing()) });
+  // A GET is what link previews and mail scanners do, so it never counts as the client's visit.
+  const proposal = await getPublicProposal(accessToken);
 
   if (!proposal) {
     return apiError(404, "not_found", "Proposal was not found.");

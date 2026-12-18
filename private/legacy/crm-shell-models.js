@@ -100,6 +100,8 @@ function crmShellCard(o) {
     // Owner, 2026-12-17: «Добавить услуги проекта» opens the card with the service picker.
     nextKey: next ? next.key : '',
     installationAt: o.installationAt || '',
+    // Owner, 2026-12-18: «проекты, замеры, сегодня — не вижу сегодняшних замеров» — the period counts the visits too.
+    measurementAt: o.measurementAt || '',
     // Owner, 2026-12-17: «фильтра день, неделя, месяц» — the projects list filters by the day the project was made.
     createdAt: o.createdAt || '',
     services: lines.length,

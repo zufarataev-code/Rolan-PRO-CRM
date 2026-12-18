@@ -2490,17 +2490,15 @@ function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
   </section>`;
 }
 
-// Owner, 2026-12-17 (voice): «вопрос замера — это кто идёт: либо менеджер вносит замер,
-// либо назначить консультацию». Asked once, while the direction has no windows yet. A
-// project already past «Новый» books the measurer's visit instead, so the funnel never steps back.
+// Owner, 2026-12-17 (voice): «вопрос замера — это кто идёт: либо менеджер вносит замер, либо …». Asked once, while
+// the direction has no windows yet.
+// Owner, 2026-12-18 (voice): «я хотел выбрать замер, но он мне не дал и назначил только консультацию… если мы
+// создаём проект вручную — человека уже проконсультировали, назначаем не консультацию, а замер». The consultation
+// belongs to «Новые лиды»; here the second choice is always the measurer's visit.
 function projectDirectionWhoMeasuresHtml(o, directionKey) {
-  const fresh = !o.status || o.status === 'new';
-  const visit = fresh
-    ? `<button type="button" class="rp-dirwin-who" data-who="visit" onclick="state._directionWindow=null; scheduleConsultationPrompt('${o.id}')"><b>📞 Назначить консультацию</b><span>Дата, время и кто едет. Клиент получит уведомление.</span></button>`
-    : `<button type="button" class="rp-dirwin-who" data-who="visit" onclick="state._directionWindow=null; scheduleMeasurementPrompt('${o.id}')"><b>📐 Назначить выезд замерщика</b><span>Дата, время и кто едет.</span></button>`;
   return `<div class="rp-dirwin-whomeasures" data-who-measures><div class="rp-dirwin-group">Кто делает замер?</div>
-    <button type="button" class="rp-dirwin-who" data-who="manager" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')"><b>📏 Внесу размеры сам</b><span>Размеры уже есть — откроются окна и размеры.</span></button>
-    ${visit}</div>`;
+    <button type="button" class="rp-dirwin-who" data-who="manager" onclick="projectDirectionWindowMeasure('${o.id}','${jsQuote(directionKey)}')"><b>📏 Внесу размеры сам</b><span>Замер уже сделан или размеры есть — откроются окна и размеры.</span></button>
+    <button type="button" class="rp-dirwin-who" data-who="visit" onclick="state._directionWindow=null; scheduleMeasurementPrompt('${o.id}')"><b>📐 Назначить замер</b><span>Дата, время и замерщик. Клиент получит уведомление.</span></button></div>`;
 }
 function projectDirectionWindowHtml(o, directionKey, step) {
   const tone = rpDir(directionKey);
@@ -2595,7 +2593,9 @@ function openProposalWizard(oid, step = 'compose') {
   if (typeof projectFilmVariantsEnsureWindows === 'function' && projectFilmVariantsEnsureWindows(o)) save();
   const prop = getPremiumProposalByOrder(oid);
   const ready = projectEstimateIsApproved(o) && premiumProposalFormed(prop);
-  const current = ready ? step : 'compose';
+  // Owner's full test run, 2026-12-18: «Состав» showed ✓ and let the manager on, then the send failed on
+  // cost lines hidden behind it. While anything is missing the window stays on «Состав», where it shows.
+  const current = ready && !proposalWizardIssues(o).length ? step : 'compose';
   if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
   state._proposalWizard = { oid, step: current, pending: false };
   state.modal = proposalWizardHtml(o, current);
@@ -2722,7 +2722,7 @@ function proposalWizardHtml(o, step) {
   const deposit = calc
     ? (Number(calc.paymentDue) > 0 && typeof orderExpectedDeposit === 'function' ? orderExpectedDeposit(o) : Number(calc.paymentDue) || 0)
     : o.paymentTerms === 'after_completion' ? 0
-    : typeof premiumPercentDepositFor === 'function' ? premiumPercentDepositFor(o, total, proposalWizardDepositPercent(o, null))
+    : typeof premiumPercentDepositFor === 'function' ? premiumPercentDepositFor(o, Math.round((Number(total) || 0) * 100) / 100, proposalWizardDepositPercent(o, null))
     : (typeof companyDepositFor === 'function' ? companyDepositFor(total) : 0);
   // The KP rebuilt from the card can carry a new calculation that still waits for the client: both
   // sums are shown, each labelled, and the deposit says which one it is taken from.
@@ -2731,11 +2731,14 @@ function proposalWizardHtml(o, step) {
   // Owner, 2026-11-10 (iPad): «кнопки „Как увидит“ и „Отправить“ не реагируют». Until the
   // proposal is built they were silently disabled and looked like live tabs. Now a locked
   // step is visibly locked and a tap explains what to do — build the proposal below.
+  const wizardIssues = proposalWizardIssues(o);
   const tabs = steps.map((item, i) => {
-    const open = ready || i === 0;
-    const cls = `rp-dirwin-step ${i === index ? 'current' : i < index ? 'done' : ''} ${open ? '' : 'locked'}`;
+    const open = (ready && !wizardIssues.length) || i === 0;
+    const done = i < index && !wizardIssues.length;
+    const cls = `rp-dirwin-step ${i === index ? 'current' : done ? 'done' : ''} ${open ? '' : 'locked'}`;
     const onclick = open ? `openProposalWizard('${o.id}','${item.id}')` : `proposalWizardLockedTap('${o.id}')`;
-    return `<button type="button" class="${cls}" onclick="${onclick}" ${open ? '' : 'aria-disabled="true" title="Сначала соберите КП — кнопка внизу"'}>${i < index ? '✓' : open ? i + 1 : '🔒'} ${item.label}</button>`;
+    const mark = i === 0 && wizardIssues.length ? '!' : done ? '✓' : open ? i + 1 : '🔒';
+    return `<button type="button" class="${cls}" onclick="${onclick}" ${open ? '' : `aria-disabled="true" title="${wizardIssues.length ? 'Сначала заполните «Состав»' : 'Сначала соберите КП — кнопка внизу'}"`}>${mark} ${item.label}</button>`;
   }).join('');
   let body = '';
   let foot = '';
@@ -2743,6 +2746,7 @@ function proposalWizardHtml(o, step) {
     const url = premiumProposalUrl(prop);
     body = `${proposalWizardSummaryHtml(o, groups, total, deposit, client, totals)}
       ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
+      ${prop.canonicalProposalId ? proposalWizardSizesToggle(o, prop) : ''}
       ${proposalWizardPreviewHtml(url)}
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
     foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — к отправке →</button>`;
@@ -2797,6 +2801,7 @@ function proposalWizardHtml(o, step) {
       ${groups.map(row).join('') || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}
       ${projectProposalOptionsHtml(o)}
       ${projectFilmVariantsHtml(o)}
+      ${proposalSmartBaseNoteHtml(o)}
       ${proposalCostLinesHtml(o)}
       ${proposalWizardDepositPercentHtml(o, prop)}
       <div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>
@@ -3603,13 +3608,19 @@ function projectProposalOptionsOptIn(o) {
 function projectProposalOptionOffered(o, offeringId) {
   return projectProposalOptionsOptIn(o) ? (o?.kpOptionsOffered || []).includes(offeringId) : !(o?.kpOptionsExcluded || []).includes(offeringId);
 }
+// Owner, 2026-12-18: «Silicon Day… зачем? Силикон предлагается на месте клиенту, а не в коммерческом
+// предложении». Silicone (and its day rate) is never an option of the КП; the measurer offers it on
+// site and the manager adds it to the project as a service when the client agrees.
+function proposalOptionNeverInKp(offering) {
+  return /silicon|силикон/i.test(`${offering?.name || ''} ${offering?.nameEn || ''} ${offering?.id || ''}`);
+}
 function projectProposalOptionalOfferings(o, { all = false } = {}) {
   const inProject = new Set([o?.offeringId, ...(o?.offeringIds || []), ...projectLines(o).map(line => line.offeringId)].filter(Boolean));
   const directions = projectDirectionGroups(o).filter(direction => !projectDirectionExcluded(o, direction.key)).map(direction => direction.key);
   const seen = new Set();
   const out = [];
   directions.forEach(key => serviceOfferingsFor(serviceOfferingDirection(key)).forEach(offering => {
-    if (seen.has(offering.id) || !offering.proposalOptional || offering.active === false || serviceOfferingIsDraft(offering) || !(Number(offering.pricePerSqft) > 0) || serviceOfferingNeedsSizes(offering) || inProject.has(offering.id)) return;
+    if (seen.has(offering.id) || !offering.proposalOptional || proposalOptionNeverInKp(offering) || offering.active === false || serviceOfferingIsDraft(offering) || !(Number(offering.pricePerSqft) > 0) || serviceOfferingNeedsSizes(offering) || inProject.has(offering.id)) return;
     seen.add(offering.id);
     if (all || projectProposalOptionOffered(o, offering.id)) out.push({ offering, direction: key });
   }));
@@ -4014,7 +4025,8 @@ function quickCalcLineTotals(line) {
     if (line.multizone && parts.multizone) rows.push({ label: parts.multizone.name, sum: Number(parts.multizone.pricePerSqft) || 0 });
   }
   if (line.direction === 'protective' && parts.silicone) {
-    const siliconeSqft = line.silicone == null ? sqft : Math.max(0, Number(line.silicone) || 0);
+    // Silicone is agreed with the client on site (Owner, 2026-12-18), so it starts at 0, not at the film area.
+    const siliconeSqft = Math.max(0, Number(line.silicone) || 0);
     if (siliconeSqft) rows.push({ label: `${parts.silicone.name} · ${siliconeSqft} sq ft`, sum: siliconeSqft * (Number(parts.silicone.pricePerSqft) || 0) });
   }
   quickCalcExtras(line.direction).forEach(o => {
@@ -4068,7 +4080,7 @@ function quickCalcBodyHtml() {
         ${field(`Блоков питания *${parts.block ? ` · ${fmtMoney(parts.block.pricePerSqft)}` : ''}`, num('blocks', line.blocks || ''))}
         ${parts.multizone ? `<label class="flex items-center gap-2 text-sm mt-4"><input type="checkbox" ${line.multizone ? 'checked' : ''} onchange="quickCalcSet('${line.id}','multizone',this.checked)"> ${academyEsc(parts.multizone.name)} · ${fmtMoney(parts.multizone.pricePerSqft)}</label>` : ''}
       </div>` : ''}
-      ${line.direction === 'protective' && parts.silicone ? `<div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2" data-quick-silicone>${field(`${academyEsc(parts.silicone.name)}, sq ft · ${fmtMoney(parts.silicone.pricePerSqft)} / sq ft`, num('silicone', line.silicone == null ? (line.sqft || '') : line.silicone))}</div>` : ''}
+      ${line.direction === 'protective' && parts.silicone ? `<div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2" data-quick-silicone>${field(`${academyEsc(parts.silicone.name)}, sq ft · ${fmtMoney(parts.silicone.pricePerSqft)} / sq ft`, num('silicone', line.silicone == null ? '' : line.silicone))}</div>` : ''}
       ${extras.length ? `<details class="mt-2" ${Object.values(line.extras || {}).some(v => Number(v) > 0) ? 'open' : ''}><summary class="text-sm cursor-pointer">Доп. услуги (${extras.length})</summary><div class="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">${extras.map(o => field(`${academyEsc(o.name)} · ${fmtMoney(o.pricePerSqft)}${serviceOfferingUnitShort(o) ? ` / ${serviceOfferingUnitShort(o)}` : ''}`, num(`extra:${o.id}`, line.extras?.[o.id] || ''))).join('')}</div></details>` : ''}
       <div class="text-sm mt-2">${t.rows.map(r => `<div class="flex justify-between"><span>${academyEsc(r.label)}</span><span>${fmtMoney(r.sum)}</span></div>`).join('')}</div>
       ${t.errors.length ? `<div class="text-xs text-red-700 mt-1">${t.errors.join(' ')}</div>` : ''}
@@ -5466,8 +5478,18 @@ function proposalCostLineDefs() {
 function proposalCostLine(o, key) {
   return (o?.extraExpenses || []).find(expense => expense && expense.kpCostLine === key) || null;
 }
+// Owner's full test run, 2026-12-18: the calculation already counts «Расходники $3» from the area, and
+// the КП asked for «Расходники» again. When the calculation has that figure, it is the answer; the КП
+// box shows it and the manager types a number only to change it.
+function proposalCostLineAuto(o, def) {
+  if (def?.key !== 'consumables' || !o) return null;
+  const perSqft = Number(db.settings?.pricingDefaults?.consumablesPerSqft) || 0;
+  const area = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(o)) || 0 : 0;
+  const auto = Math.round(area * perSqft * 100) / 100;
+  return auto > 0 ? auto : null;
+}
 function proposalCostLinesMissing(o) {
-  return proposalCostLineDefs().filter(def => def.required && !proposalCostLine(o, def.key)).map(def => def.label);
+  return proposalCostLineDefs().filter(def => def.required && !proposalCostLine(o, def.key) && proposalCostLineAuto(o, def) === null).map(def => def.label);
 }
 function proposalCostLineIssues(o) {
   if (!o) return [];
@@ -5475,7 +5497,27 @@ function proposalCostLineIssues(o) {
   return missing.length ? [`не заполнены расходы КП: ${missing.join(', ')}`] : [];
 }
 function proposalCostLinesTotal(o) {
-  return proposalCostLineDefs().reduce((sum, def) => sum + (Number(proposalCostLine(o, def.key)?.amount) || 0), 0);
+  return proposalCostLineDefs().reduce((sum, def) => sum + (Number(proposalCostLine(o, def.key)?.amount ?? proposalCostLineAuto(o, def)) || 0), 0);
+}
+// Owner, 2026-12-18: «в КП формируется база… плёнка, электрика, блок питания,
+// чтобы клиент видел, за что он платит». A smart room sent without its power
+// supply or electrical line shows the client a base with a hole in it, so the
+// manager sees which part is missing before sending. A note, not a block: some
+// rooms really reuse an existing block.
+function proposalSmartBaseMissing(o) {
+  if (!o || typeof smartProjectRooms !== 'function') return [];
+  const rooms = smartProjectRooms(o) || [];
+  if (!rooms.length) return [];
+  const missing = [];
+  const noBlock = rooms.filter(item => !item.system?.powerBlockNeeded).map(item => item.room?.name || 'Помещение');
+  if (noBlock.length) missing.push(`блок питания (${noBlock.join(', ')})`);
+  if (!rooms.some(item => item.system?.electricianNeeded)) missing.push('электрические работы');
+  return missing;
+}
+function proposalSmartBaseNoteHtml(o) {
+  const missing = proposalSmartBaseMissing(o);
+  if (!missing.length) return '';
+  return `<div class="rp-dirwin-warn" data-kp-smart-base style="background:#fff7ed;border-color:#fb923c;color:#9a3412"><b>База смарт-КП неполная:</b> нет строки «${academyEsc(missing.join('», «'))}». Клиент видит плёнку, электрику, блок питания и схему подключения отдельными строками. Если это не нужно на объекте, отправляйте как есть.</div>`;
 }
 function proposalWizardIssues(o) {
   if (!o) return [];
@@ -5487,9 +5529,10 @@ function proposalCostLinesHtml(o) {
   const missing = new Set(proposalCostLinesMissing(o));
   const field = def => {
     const line = proposalCostLine(o, def.key);
+    const auto = line ? null : proposalCostLineAuto(o, def);
     const value = line ? String(Number(line.amount) || 0) : '';
     const empty = def.required && missing.has(def.label);
-    return `<label class="${empty ? 'missing' : ''}" data-kp-cost="${def.key}"><span>${academyEsc(def.label)}${def.required ? '' : ' <small>(необязательно)</small>'}</span><input type="number" min="0" step="1" inputmode="decimal" value="${value}" placeholder="${def.required ? 'обязательно, $' : '$'}" aria-label="Расход КП: ${academyEsc(def.label)}" onchange="proposalWizardSetCostLine('${jsQuote(o.id)}','${def.key}',this.value)"></label>`;
+    return `<label class="${empty ? 'missing' : ''}" data-kp-cost="${def.key}"><span>${academyEsc(def.label)}${auto !== null ? ` <small>(из расчёта ${fmtMoney(auto)})</small>` : def.required ? '' : ' <small>(необязательно)</small>'}</span><input type="number" min="0" step="1" inputmode="decimal" value="${value}" placeholder="${auto !== null ? `${auto}` : def.required ? 'обязательно, $' : '$'}" aria-label="Расход КП: ${academyEsc(def.label)}" onchange="proposalWizardSetCostLine('${jsQuote(o.id)}','${def.key}',this.value)"></label>`;
   };
   let economics = '';
   if (orderUserCanSeeInternalEconomics(o, currentUser())) {
@@ -5540,7 +5583,9 @@ function proposalWizardFocusCostLine(oid) {
 function proposalWizardDepositPercentHtml(o, prop) {
   if (!proposalWizardDepositPercentEditable(o, prop)) return '';
   const current = proposalWizardDepositPercent(o, prop);
-  const legalCap = orderSiteType(o) !== 'COMMERCIAL';
+  // Owner, 2026-12-18: «пока просто делаем аванс 10 и 50 на выбор менеджера». The California note
+  // shows only once the house ceiling is switched on (residentialDepositLegalCapOn, after the license).
+  const legalCap = orderSiteType(o) !== 'COMMERCIAL' && typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn();
   const button = pct => `<button type="button" class="rp-kpwin-view-btn${current === pct ? ' on' : ''}" data-kp-deposit-pct="${pct}" aria-pressed="${current === pct}" onclick="proposalWizardSetDepositPercent('${jsQuote(o.id)}', ${pct})">${pct}%</button>`;
   return `<div class="rp-kpwin-deposit-pick" role="group" aria-label="Аванс по КП">
       <span>Аванс по договорённости с клиентом</span>
@@ -5598,6 +5643,41 @@ function proposalWizardCanEditDeposit(o, prop) {
     && orderUserCanSeeMoney(o, currentUser()) && !CLOSED_PROJECT_STATUSES.includes(o.status)
     && o.paymentTerms !== 'after_completion'
     && ['deposit50', 'custom'].includes(prop.selections?.paymentMode || 'deposit50');
+}
+
+// Owner, 2026-12-18: «сделай кнопку „Скрыть размеры в коммерческом предложении“ … клиенты наши размеры
+// пересылают конкурентам … пока они approve не дадут нам, мы размеры им не показываем». The switch changes
+// only what the client's page shows (films, specs, total sq ft and price stay); the server takes the sizes
+// out of the page until the client approves. The choice is the project's and carries to new versions.
+function proposalWizardSizesToggle(o, prop) {
+  const on = o.kpHideSizes === true;
+  const busy = state._proposalSizesSaving === o.id;
+  return `<label class="rp-kpwin-sizes" data-kp-hide-sizes>
+    <input type="checkbox" ${on ? 'checked' : ''} ${busy ? 'disabled' : ''} onchange="proposalWizardSetHideSizes('${jsQuote(o.id)}','${jsQuote(prop.token)}',this.checked)">
+    <span><b>Скрыть размеры в КП</b><small>${on ? 'Клиент видит плёнку, характеристики, общую площадь и цену. Размеры и чертежи — после согласования.' : 'Сейчас клиент видит размеры окон и чертежи.'}</small></span>
+  </label>`;
+}
+
+async function proposalWizardSetHideSizes(oid, token, hide) {
+  const o = getOrder(oid);
+  const prop = getPremiumProposalByOrder(oid);
+  if (!o || prop?.token !== token || state._proposalSizesSaving) return;
+  state._proposalSizesSaving = oid;
+  try {
+    const response = await fetch('/api/v1/legacy-crm/proposals/sizes', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, hide: !!hide }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Сервер не сохранил выбор.');
+    o.kpHideSizes = payload?.data?.proposal?.hide_sizes === true;
+    save();
+    if (typeof cloudStatus === 'function') cloudStatus(o.kpHideSizes ? 'Размеры в КП скрыты' : 'Размеры в КП показаны', 'green');
+  } catch (error) {
+    alert('Не сохранено: ' + (error?.message || error));
+  } finally {
+    state._proposalSizesSaving = null;
+    if (state._proposalWizard?.oid === oid && state._proposalWizard.step === 'preview') openProposalWizard(oid, 'preview');
+  }
 }
 
 function proposalWizardDepositEditor(o, prop, calc, deposit) {
@@ -6028,11 +6108,10 @@ function orderClientCardGaps(o) {
   const b2b = clientAccountType(c) === 'b2b';
   const parsed = splitClientName(b2b ? (c.contactName || '') : (c.name || ''));
   const first = String(c.firstName || parsed.firstName || '').trim();
-  const last = String(c.lastName || parsed.lastName || '').trim();
   const email = String(c.email || '').trim();
   const gaps = [];
   if (!first) gaps.push('имя');
-  if (!last) gaps.push('фамилия');
+  // Owner, 2026-12-18: «убери запрет на заведение карточки без фамилии» — the first name alone is enough.
   if (!email) gaps.push('email');
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) gaps.push('правильный email');
   let address = '';
@@ -9944,6 +10023,13 @@ function measureArrivalState(o, now = Date.now()) {
       : { ...w, key: 'on_time', tone: 'green', lateMinutes: 0, label: 'Приехал вовремя' };
   }
   if (o.status !== 'measurement_scheduled' || o.measurementDoneAt) return null;
+  // Owner, 2026-12-18: sizes confirmed on site are proof the measurer was there, so no «Не прибыл».
+  // Codex review #813: only the assigned measurer's own confirmation, made around the visit
+  // (from 2 h before the window), counts; a manager confirming client sizes the evening before does not.
+  const onSiteFrom = w.start - 2 * 60 * 60 * 1000;
+  const verifiedOnSite = (o.timeline || []).some(entry => entry && entry.key === 'measurement_verified'
+    && o.measurerId && String(entry.by || '') === String(o.measurerId) && (stamp(entry.at) || 0) >= onSiteFrom);
+  if (verifiedOnSite) return null;
   const departed = Boolean(stamp(visit.enRouteAt));
   const until = measureClockText(w.end);
   if (now >= w.end) return { ...w, key: 'missed', tone: 'red', departed, label: `🚩 Не прибыл ${w.exact ? 'к' : 'до'} ${until}` };
@@ -10346,15 +10432,23 @@ function windowFilmOnSiteNoteHtml(o, win) {
 function windowFilmQuickSelectHtml(o, room, win) {
   if (!projectUserCanPickFilm(o)) return '';
   const own = measureScopeInfo(win.measureScope || o.serviceType).key;
-  const films = (db.settings.catalog || []).filter(film => film && !film.archived && (measureScopeByCatalog(film) === own || projectOfferingForFilm(measureScopeByCatalog(film), film)));
+  // Owner, 2026-12-18 («не могу выбрать плёнку», Madico 14 mil on a protective
+  // window): a film placed «также в» this window's category is listed under it,
+  // and the window's own film always shows as chosen.
+  const ownCategory = windowScopeCategory(o, win);
+  const inOwn = film => measureScopeByCatalog(film) === own || (typeof catalogItemInCategory === 'function' && catalogItemInCategory(film, ownCategory));
+  const films = (db.settings.catalog || []).filter(film => film && !film.archived && (inOwn(film) || projectOfferingForFilm(measureScopeByCatalog(film), film)));
+  const current = !win.filmOnSite ? windowCatalog(win) : null;
+  if (current && !films.some(film => film.id === current.id)) films.unshift(current);
   const groups = {};
-  films.forEach(film => { const key = measureScopeInfo(measureScopeByCatalog(film)).short || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  films.forEach(film => { const key = (inOwn(film) ? measureScopeInfo(own).short : measureScopeInfo(measureScopeByCatalog(film)).short) || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  const chosen = current ? `<div class="text-xs" data-window-film-chosen style="color:#14675d;font-weight:800;margin-top:4px">✓ Плёнка: ${academyEsc(catalogShortLabel(current))}</div>` : '';
   return `<label class="manager-window-field" data-window-film-quick>Плёнка этого окна<select onchange="projectSetWindowFilm('${o.id}','${room.id}','${win.id}',this.value,true)">
-    <option value="">${windowCatalog(win) ? '' : 'Выберите плёнку'}</option>
+    <option value="">${current ? '' : 'Выберите плёнку'}</option>
     <option value="${windowFilmFromListValue()}">📚 Выбрать из общего списка…</option>
     <option value="${windowFilmOnSiteValue()}" ${win.filmOnSite ? 'selected' : ''}>🎨 Клиент выберет на месте</option>
     ${Object.keys(groups).map(key => `<optgroup label="${academyEsc(key)}">${groups[key].map(film => `<option value="${academyEsc(film.id)}" ${!win.filmOnSite && win.catalogId === film.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>`).join('')}
-  </select></label>${windowFilmOnSiteNoteHtml(o, win)}`;
+  </select></label>${chosen}${windowFilmOnSiteNoteHtml(o, win)}`;
 }
 /** Picks a sized service of the film's direction that sells this film (or the first one). */
 function projectOfferingForFilm(scopeKey, film) {
@@ -10572,12 +10666,12 @@ function projectPickWindowFilmFromList(catalogId) {
   const own = windowScopeCategory(o, win);
   let fits = catalogItemInCategory(film, own);
   if (!fits && !projectOfferingForFilm(measureScopeByCatalog(film), film)) {
-    if (!['owner', 'manager'].includes(currentUser()?.role)) {
-      alert(`«${catalogShortLabel(film)}» не относится к категории «${catLabel(own)}». Попросите менеджера добавить её в эту категорию на складе.`);
-      return false;
+    // Owner, 2026-12-18: the measurer on site puts the film on the window anyway;
+    // only the owner/manager also files it into this category of the warehouse.
+    if (['owner', 'manager'].includes(currentUser()?.role)) {
+      if (!confirm(`Добавить «${catalogShortLabel(film)}» также в категорию «${catLabel(own)}» и поставить на это окно?`)) return false;
+      film.extraCategories = [...new Set([...(Array.isArray(film.extraCategories) ? film.extraCategories : []), own])];
     }
-    if (!confirm(`Добавить «${catalogShortLabel(film)}» также в категорию «${catLabel(own)}» и поставить на это окно?`)) return false;
-    film.extraCategories = [...new Set([...(Array.isArray(film.extraCategories) ? film.extraCategories : []), own])];
     fits = true;
   }
   if (fits) {

@@ -253,7 +253,7 @@ export const MCP_TOOLS: McpTool[] = [
     action: "create_crm_project",
     write: true,
     description:
-      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: first and last name, phone, email and address are required for a new client. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
+      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: a first name, phone, email and address are required for a new client; the last name is optional. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
     inputSchema: {
       type: "object",
       properties: {
@@ -274,6 +274,43 @@ export const MCP_TOOLS: McpTool[] = [
         idempotency_key: { type: "string", description: "Optional." },
       },
       required: ["phone", "email", "address"],
+    },
+  },
+  {
+    name: "update_crm_project",
+    action: "update_crm_project",
+    write: true,
+    description:
+      "Change an existing project in the working CRM with the same rules as the CRM card: the client's name, phone, email and company, the project address, the consultation, measurement and installation dates, the measurer, manager and installers, an early status and the notes. " +
+      "Booking a measurement needs the address and a measurer; it moves a new project or one at the consultation step to «measurement_scheduled», as «Назначить замер» does. " +
+      "Installation is planned only after the proposal is accepted, and the whole crew of the planned services moves with its date. Every change is written to the project's history as made through the gateway. " +
+      "Times are Los Angeles time unless an offset is given. Archived and closed projects are changed only in the CRM. Cannot delete projects, set prices, record payments, change payroll or message the client.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project id or its number R-… (see find_crm_projects)." },
+        first_name: { type: "string", description: "Client's first name." },
+        last_name: { type: "string", description: "Client's last name." },
+        company_name: { type: "string", description: "Company, for a business client." },
+        phone: { type: "string", description: "Client's phone, 10 digits (US)." },
+        email: { type: "string", description: "Client's email." },
+        address: { type: "string", description: "Project (object) address: street, city, state, ZIP." },
+        consultation_at: { type: "string", description: "Consultation date and time, e.g. 2026-12-19 09:00 (LA time), or ISO. Only before the measurement." },
+        measurement_at: { type: "string", description: "Measurement visit date and time, e.g. 2026-12-19 09:00 (LA time), or ISO." },
+        measurement_until: { type: "string", description: "Optional end of the measurement window: HH:MM the same day, ISO, or «none» to drop it." },
+        installation_at: { type: "string", description: "Installation date and time (only after the proposal is accepted)." },
+        measurer: { type: "string", description: "Measurer: CRM user id or name with the role measurer (see list_crm_team)." },
+        manager: { type: "string", description: "Manager of the project: CRM user id or name (see list_crm_team)." },
+        installers: {
+          oneOf: [{ type: "array", items: { type: "string" } }, { type: "string" }],
+          description: "Installers (ids or names, a list or comma-separated); replaces the crew of the planned services.",
+        },
+        status: { type: "string", enum: ["new", "consultation_scheduled", "measurement_scheduled"], description: "Only these early steps; later steps are made in the CRM." },
+        notes: { type: "string", description: "Replaces the project's notes for the team." },
+        note_append: { type: "string", description: "Adds a line to the project's notes for the team." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["project"],
     },
   },
   {

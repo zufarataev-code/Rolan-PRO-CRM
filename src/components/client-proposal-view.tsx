@@ -8,6 +8,7 @@ import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
+import { smartBaseLines } from "@/features/proposals/smart-base";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
 import { DECORATIVE_STORY } from "@/features/proposals/decorative-story";
 import type { FilmStory } from "@/features/proposals/film-story";
@@ -855,7 +856,9 @@ export function ClientProposalView({
     const storyProps = {
       language,
       items: proposal.items,
-      lines: storyLines,
+      // Owner, 2026-12-18: the smart base shows film, electrical, power supply and
+      // the wiring diagram as separate lines, so the client sees what they pay for.
+      lines: isSmartStory ? (smartBaseLines(storyLines, language) as SmartStoryLine[]) : storyLines,
       clientName: proposal.client?.name ?? proposal.title,
       address: proposal.client?.service_address || "",
       code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
