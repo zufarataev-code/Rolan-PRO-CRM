@@ -6,13 +6,13 @@ import { useMemo, useState, type MouseEvent } from "react";
 import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { clientEditorOpen, clientEditorReady, tapOpensCard, type ClientEditWindow } from "@/features/crm-shell/client-open";
+import { clientEditorReady, tapOpensCard, type ClientEditWindow } from "@/features/crm-shell/client-open";
 import { money, plural } from "@/features/crm-shell/format";
 import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
-import { readWorkingCrm, runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { runInWorkingCrm, workingShownTimes } from "@/features/crm-shell/working-frame";
 import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { cn } from "@/lib/utils";
 
@@ -125,22 +125,15 @@ export default function CrmClientsPage() {
 
   // The client's own edit window («Паспорт клиента») in the ONE working CRM of the visit, shown as «Клиенты».
   const openClient = (client: CrmClientRow) => {
+    // The window opens after the frame has re-read «Клиенты» for this tap, so the re-read cannot close it.
+    const shownAfter = workingShownTimes();
     router.push(LEGACY_CLIENTS);
     void runInWorkingCrm<ClientEditWindow, void>(
-      (win) => clientEditorReady(win, client.id),
+      (win) => clientEditorReady(win, client.id, shownAfter),
       (win) => win.openClientContactProfile?.(client.id),
       60000,
     ).then((done) => {
-      if (done === null) {
-        window.alert("Рабочая CRM не успела открыться. Нажмите на карточку клиента ещё раз.");
-        return;
-      }
-      // If the frame re-read its address just after, the window was closed under the person: open it again once.
-      window.setTimeout(() => {
-        readWorkingCrm<ClientEditWindow, void>((win) => {
-          if (clientEditorReady(win, client.id) && !clientEditorOpen(win)) win.openClientContactProfile?.(client.id);
-        });
-      }, 700);
+      if (done === null) window.alert("Рабочая CRM не успела открыться. Нажмите на карточку клиента ещё раз.");
     });
   };
   const [query] = useCrmSearchQuery();
