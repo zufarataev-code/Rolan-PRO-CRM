@@ -76,3 +76,18 @@ test("titles for the empty lines", () => {
   assert.equal(periodTitle("week"), "Эта неделя");
   assert.equal(periodTitle("unknown"), "Всё время");
 });
+
+// Owner, 2026-12-18 (call): «зашёл в проекты, замеры, сегодня — и не вижу замеров сегодняшних. А в календаре они есть».
+test("a project counts on the day it was made, measured or installed, once", () => {
+  const projects = [
+    { id: "made-earlier-measured-today", dates: [at(12, 10), at(12, 16, 9), ""] },
+    { id: "made-today-measured-today", dates: [at(12, 16, 6), at(12, 16, 10), ""] },
+    { id: "installed-tomorrow", dates: [at(12, 1), at(12, 5), at(12, 17)] },
+  ];
+  const shown = (period: string, day = "") => rowsInPeriod(projects, (row) => row.dates, period, day, now).map((row) => row.id);
+  assert.deepEqual(shown("today"), ["made-earlier-measured-today", "made-today-measured-today"]);
+  assert.deepEqual(shown("", "2026-12-16"), ["made-earlier-measured-today", "made-today-measured-today"]);
+  assert.equal(periodCounts(projects, (row) => row.dates, now).get("today"), 2);
+  const week = periodDays(projects, (row) => row.dates, "week", now);
+  assert.equal(week.find((day) => day.key === "2026-12-16")?.count, 2);
+});

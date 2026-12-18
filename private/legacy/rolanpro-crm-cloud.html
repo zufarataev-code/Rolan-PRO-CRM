@@ -24787,6 +24787,27 @@ async function purgeProjectForever(oid) {
   }
 }
 
+// Owner, 2026-12-18 (call): «зашёл в проекты, замеры, сегодня — и не вижу замеров сегодняшних. А в календаре
+// они есть». Two faults. The period's days were read as UTC: «2026-12-18» became the 17th, 4 PM in Los Angeles,
+// so «День» ended at midnight UTC and hid every project made after 4 PM the day before. And only the day the
+// project was made counted: a measurement or an installation booked for today did not. Now the days are this
+// browser's own, and a project shows in a period when it was made, measured or installed in it.
+function ordersPeriodDay(value, endOfDay) {
+  const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '').trim());
+  if (!bare) return null;
+  const day = new Date(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3]));
+  if (endOfDay) day.setHours(23, 59, 59, 999);
+  return day.getTime();
+}
+function orderInOrdersPeriod(o, from, to) {
+  const start = from ? ordersPeriodDay(from, false) : null;
+  const end = to ? ordersPeriodDay(to, true) : null;
+  return [o?.createdAt, o?.measurementAt, o?.installationAt].some(value => {
+    if (!value) return false;
+    const at = new Date(value).getTime();
+    return Number.isFinite(at) && (start == null || at >= start) && (end == null || at <= end);
+  });
+}
 function renderOrders() {
   const u = currentUser();
   const filtered = visibleOrdersForUser(u)
@@ -24797,11 +24818,7 @@ function renderOrders() {
       if (state.productionOrdersFilter && !(typeof projectWaitingOnFilm === 'function' && projectWaitingOnFilm(o))) return false;
       if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
-      if (!state.productionOrdersFilter && state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
-      if (!state.productionOrdersFilter && state.dateTo) {
-        const to = new Date(state.dateTo); to.setHours(23,59,59,999);
-        if (o.createdAt > to.toISOString()) return false;
-      }
+      if (!state.productionOrdersFilter && (state.dateFrom || state.dateTo) && !orderInOrdersPeriod(o, state.dateFrom, state.dateTo)) return false;
       const q = state.search.toLowerCase();
       if (!q) return true;
       const c = getClient(o.clientId);
@@ -24899,7 +24916,7 @@ function renderOrders() {
       ${ordersView === 'kanban' ? `<span class="orders-summary-dot"></span><span>Перетащите карточку или нажмите «Этап»</span>` : ''}
     </div>
     ${!filtered.length && hasFilters && allVisibleCount > 0 ? `<div class="orders-empty-filter" data-orders-empty-filter>
-      <span><b>Проекты скрыты фильтром.</b> ${state.dateFrom || state.dateTo ? `За период «${academyEsc(periodLabel)}» ничего не создано` : 'По этому поиску и фильтрам ничего нет'} — всего проектов: ${allVisibleCount}.</span>
+      <span><b>Проекты скрыты фильтром.</b> ${state.dateFrom || state.dateTo ? `За период «${academyEsc(periodLabel)}» нет ни новых проектов, ни замеров, ни монтажей` : 'По этому поиску и фильтрам ничего нет'} — всего проектов: ${allVisibleCount}.</span>
       <button class="btn-primary" onclick="clearOrderFilters()">Показать все проекты</button>
     </div>` : ''}
   </div>
