@@ -316,7 +316,8 @@ test("quick services keep legacy dates collapsed while normal scheduling sets th
   assert.match(source, /function projectQuickDateRange\(o\)/);
   assert.doesNotMatch(readiness, /у каждой услуги нужны даты начала и окончания/);
   assert.doesNotMatch(readiness, /у каждой услуги нужен исполнитель/);
-  assert.match(completionIssues, /у каждой услуги нужны даты начала и окончания/);
+  assert.match(completionIssues, /укажите начало и конец проекта или дату работ у услуги/);
+  assert.match(completionIssues, /projectQuickLineDates\(o, line\)/);
   assert.match(completionIssues, /окончание услуги не может быть раньше начала/);
   assert.match(updater, /\['startDate','endDate'\]\.includes\(field\)/);
   assert.match(updater, /Дата окончания услуги не может быть раньше даты начала/);

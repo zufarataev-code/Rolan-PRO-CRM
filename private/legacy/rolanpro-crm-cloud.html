@@ -8175,9 +8175,9 @@
   .hist-page { max-width: 760px; margin: 0 auto; }
   .hist-section { display: grid; gap: 14px; max-width: 980px; margin: 0 auto; }
   .hist-section .qe-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  .hist-inline { background: #fff; border: 1px solid #d7e6e2; border-radius: 16px; padding: 18px; width: 100%; max-width: 820px; margin: 0 auto; box-shadow: 0 8px 24px rgba(0,46,50,.06); }
+  .hist-inline { background: #fff; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 12px; padding: 18px; width: 100%; max-width: 820px; margin: 0 auto; box-shadow: 0 8px 24px rgba(0,46,50,.06); }
   .hist-client { width: 100%; }
-  .hist-muted { color: #64748b; font-size: .8rem; align-self: center; }
+  .hist-muted { color: var(--text-muted, #5F7468); font-size: .8rem; align-self: center; }
   .hist-list { display: grid; gap: 2px; padding: 12px; }
   .hist-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 6px 10px; }
   .emp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-bottom: 8px; }
@@ -8194,49 +8194,50 @@
   .hist-list-who, .hist-list-sum { display: grid; min-width: 0; }
   .hist-list-who small { color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hist-list-sum { text-align: right; }
-  .hist-list-tag { font-size: .72rem; text-align: center; padding: 3px 8px; border-radius: 999px; background: #e6f0ee; color: #004d4f; }
+  .hist-list-tag { font-size: .72rem; text-align: center; padding: 3px 8px; border-radius: 6px; background: var(--rp-input, #F3F8F5); color: #0E6B3E; }
   .hist-list-tag.draft { background: #fff4e0; color: #9a5b00; }
   @media (max-width: 720px) { .hist-list-row { grid-template-columns: 1fr auto; } .hist-list-when, .hist-list-tag { display: none; } }
   .hist-card { display: grid; gap: 12px; }
-  .hist-kicker { font-size: 12px; color: #047857; }
+  .hist-kicker { font-size: 12px; color: var(--rp-blue, #178A52); font-weight: 600; }
   .hist-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
   .hist-head h3 { font-size: 22px; font-weight: 800; margin: 0; }
   .hist-total { width: 170px; }
   .hist-total input { font-size: 18px; font-weight: 800; text-align: right; }
-  .hist-sec { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; background: #fff; display: grid; gap: 10px; }
-  .hist-sec h4 { font-size: 15px; font-weight: 800; display: flex; align-items: center; margin: 0; }
-  .hist-num { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: #e0f2fe; color: #0369a1; font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
-  .hist-f { display: grid; gap: 4px; font-size: 12px; color: #6b7280; min-width: 0; }
-  .hist-f input, .hist-f select { width: 100%; min-height: 38px; color: #111827; }
+  .hist-sec { border: 1px solid var(--rp-line, #DFEAE3); border-radius: 12px; padding: 14px; background: #fff; display: grid; gap: 10px; box-shadow: var(--rp-card-shadow, 0 1px 2px rgba(16,60,38,.05)); }
+  .hist-sec h4 { font-size: 15px; font-weight: 800; display: flex; align-items: center; margin: 0; color: var(--text, #11261B); }
+  .hist-sec-sum { margin-left: auto; font-size: 14px; color: var(--rp-blue, #178A52); }
+  .hist-num { display: inline-flex; width: 24px; height: 24px; border-radius: 6px; background: var(--rp-blue, #178A52); color: #fff; font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
+  .hist-f { display: grid; gap: 4px; font-size: 12px; color: var(--text-muted, #5F7468); min-width: 0; }
+  .hist-f input, .hist-f select { width: 100%; min-height: 38px; color: var(--text, #11261B); border-radius: 8px; }
   .hist-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .hist-svc { border: 1px solid #d1d5db; border-radius: 10px; padding: 10px; display: grid; gap: 10px; }
+  .hist-svc { border: 1px solid var(--rp-line, #DFEAE3); border-radius: 10px; background: #FBFDFC; padding: 10px; display: grid; gap: 10px; }
   .hist-svc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .hist-svc-head b { font-size: 14px; }
-  .hist-pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #f3f4f6; color: #374151; }
-  .hist-pill.ok { background: #ecfdf5; color: #047857; }
+  .hist-pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--rp-input, #F3F8F5); color: var(--text-muted, #5F7468); }
+  .hist-pill.ok { background: var(--rp-input, #F3F8F5); color: var(--rp-blue, #178A52); }
   .hist-pill.man { background: #fef3c7; color: #92400e; }
   .hist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 13px; color: #111827; cursor: pointer; }
-  .hist-chip.on { background: #ecfdf5; border-color: #10b981; color: #065f46; font-weight: 700; }
-  .hist-use { font-size: 12px; color: #4b5563; }
-  .hist-use b { color: #111827; }
+  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: #fff; font-size: 13px; color: var(--text, #11261B); cursor: pointer; }
+  .hist-chip.on { background: var(--rp-input, #F3F8F5); border-color: var(--rp-blue, #178A52); color: #0E6B3E; font-weight: 700; }
+  .hist-use { font-size: 12px; color: var(--text-muted, #5F7468); }
+  .hist-use b { color: var(--text, #11261B); }
   .hist-svc-foot { display: flex; justify-content: space-between; gap: 8px; }
-  .hist-link { background: none; border: 0; padding: 0; color: #0369a1; font-size: 13px; cursor: pointer; text-align: left; }
+  .hist-link { background: none; border: 0; padding: 0; color: var(--rp-blue, #178A52); font-weight: 600; font-size: 13px; cursor: pointer; text-align: left; }
   .hist-danger { color: #b91c1c; }
-  .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
+  .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: #fff; color: var(--text, #11261B); font-size: 13px; font-weight: 600; cursor: pointer; }
   .hist-distance { font-size: 12px; margin-top: -4px; }
   /* Owner, 2026-12-18: «кнопка должна быть „Добавить замеры“» — sizes typed straight into the service. */
   .hist-add-row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .hist-add-measures { border-color: #10b981; color: #065f46; font-weight: 700; background: #ecfdf5; }
-  .hist-measures { display: grid; gap: 6px; padding: 8px 10px; border: 1px dashed #a7f3d0; border-radius: 10px; background: #f8fffb; }
-  .hist-measures-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #065f46; }
+  .hist-add-measures { border-color: var(--rp-blue, #178A52); color: #fff; font-weight: 700; background: var(--rp-gradient, var(--rp-blue, #178A52)); }
+  .hist-measures { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: var(--rp-input, #F3F8F5); }
+  .hist-measures-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #0E6B3E; }
   .hist-measure { display: grid; grid-template-columns: minmax(90px, 1.4fr) repeat(3, minmax(64px, 1fr)) auto auto; gap: 6px; align-items: end; }
   .hist-measure-sqft { font-size: 12px; color: #374151; white-space: nowrap; padding-bottom: 8px; }
   @media (max-width: 640px) { .hist-measure { grid-template-columns: 1fr 1fr 1fr; } }
   /* Owner, 2026-12-18: «я не вижу статистику» — completed projects counted at once. */
   .hist-stats { display: grid; gap: 10px; }
   .hist-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-  .hist-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+  .hist-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 10px; background: #fff; }
   .hist-stat span { font-size: 12px; color: #6b7280; }
   .hist-stat b { font-size: 18px; color: #111827; }
   .hist-stat small { font-size: 12px; color: #b45309; }
@@ -8248,7 +8249,7 @@
   .project-film-pick { display: grid; gap: 3px; font-size: 12px; font-weight: 700; color: #1e3a8a; min-width: 230px; }
   .project-film-pick select { font-weight: 500; }
   .project-film-help { flex-basis: 100%; font-size: 11px; color: #475569; }
-  .hist-ok { color: #047857; }
+  .hist-ok { color: var(--rp-blue, #178A52); }
   .hist-warn { color: #b45309; }
   /* Owner, 2026-12-17: «выбрать дату — не открывается календарь». A click anywhere in a date or
      time field opens its picker (see openNativeDatePicker), and the calendar icon stays visible. */
@@ -8264,16 +8265,24 @@
   .hist-f input[type="date"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; }
   .hist-f input.hist-date-bad { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.15); }
   .hist-exp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 110px 24px; gap: 8px; align-items: end; }
-  .hist-empty { font-size: 13px; color: #6b7280; }
+  .hist-exp.with-service { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) 100px 24px; }
+  .hist-exp.hist-exp-labor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hist-exp-item { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: #fff; }
+  .hist-x { align-self: center; padding-bottom: 10px; }
+  .hist-auto-list { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: var(--rp-input, #F3F8F5); border: 1px solid var(--rp-line, #DFEAE3); }
+  .hist-auto { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; color: var(--text, #11261B); }
+  .hist-auto span { min-width: 0; }
+  .hist-auto b { white-space: nowrap; color: var(--rp-blue, #178A52); }
+  .hist-empty { font-size: 13px; color: var(--text-muted, #5F7468); }
   /* Owner, 2026-12-18: the owner's own work and a freelancer's, rate × unit, plus the project's profit. */
-  .hist-labor-head { font-size: 12px; font-weight: 700; color: #374151; margin-top: 4px; }
-  .hist-labor { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; align-items: end; padding: 8px; border-radius: 8px; background: #fff; border: 1px solid #e5e7eb; }
-  .hist-labor-sum { align-self: center; font-size: 14px; color: #065f46; white-space: nowrap; }
+  .hist-labor-head { font-size: 12px; font-weight: 700; color: var(--text, #11261B); margin-top: 4px; }
+  .hist-labor { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; align-items: end; }
+  .hist-labor-sum { align-self: center; font-size: 14px; color: var(--rp-blue, #178A52); white-space: nowrap; }
   .hist-supplies { display: grid; gap: 6px; }
   .hist-supply { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto 24px; gap: 8px; align-items: center; font-size: 13px; }
   .hist-supply input { min-height: 36px; }
-  .hist-supply-name small { color: #047857; }
-  .hist-chip { border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .hist-supply-name small { color: var(--rp-blue, #178A52); }
+  .hist-supplies .hist-chip { padding: 4px 10px; font-size: 12px; }
   .hist-supply-other { max-width: 280px; min-height: 36px; font-size: 13px; }
   .mgr-pay { border:1px solid rgba(16,185,129,.25); border-radius:12px; padding:10px 12px; margin:6px 0 10px; background:rgba(16,185,129,.05); }
 .mgr-pay-terms { font-size:13px; font-weight:600; color:#065f46; }
@@ -8288,30 +8297,27 @@
   .hist-econ-row span { color: #374151; min-width: 0; }
   .hist-econ-row b { white-space: nowrap; }
   .hist-econ-row.sub { font-weight: 700; }
-  .hist-econ-row.total { border-bottom: 0; font-size: 16px; color: #065f46; }
+  .hist-econ-row.total { border-bottom: 0; font-size: 16px; color: var(--rp-blue, #178A52); }
   .hist-econ-row.total.neg { color: #b91c1c; }
   .hist-econ-pct { width: 64px; min-height: 32px; padding: 2px 6px; }
-  .hist-left { font-size: 13px; color: #047857; }
+  .hist-left { font-size: 13px; color: var(--rp-blue, #178A52); }
   .hist-left.due { color: #b45309; font-weight: 700; }
   .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .hist-foot-actions { display: flex; gap: 8px; }
   /* Owner, 2026-12-16: each service carries its own costs; «Добавить проект» ends the entry card. */
-  .hist-costs { display: grid; gap: 8px; padding: 10px; border-radius: 8px; background: #f9fafb; border: 1px dashed #d1d5db; }
-  .hist-costs-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; color: #374151; }
-  .hist-costs-head span { font-size: 12px; color: #4b5563; text-align: right; }
   .hist-todo { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: #fff7ed; color: #9a3412; }
-  .hist-todo.ok { background: #ecfdf5; color: #065f46; }
-  .hist-list-tag.wait { background: #e0f2fe; color: #075985; font-weight: 700; }
+  .hist-todo.ok { background: var(--rp-input, #F3F8F5); color: #0E6B3E; border: 1px solid var(--rp-line, #DFEAE3); }
+  .hist-list-tag.wait { background: var(--rp-input, #F3F8F5); color: #0E6B3E; font-weight: 700; }
   .hist-list-tag.costs { background: #fff7ed; color: #9a3412; font-weight: 700; }
   .hist-list.hist-costs-list { border-color: #fdba74; }
   .hist-client { display: grid; gap: 10px; }
   .hist-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .hist-project-crew { padding: 10px 12px; margin-bottom: 10px; border: 1px dashed #10b981; border-radius: 8px; background: #f0fdf4; }
+  .hist-project-crew { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: var(--rp-input, #F3F8F5); }
   .hist-project-crew small { display: block; margin-top: 6px; }
   .hist-sec .addr-autocomplete-wrap { margin-top: 4px; }
   @media (max-width: 560px) {
     .hist-g3 { grid-template-columns: minmax(0, 1fr); }
-    .hist-exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .hist-exp, .hist-exp.with-service { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .hist-total { width: 100%; }
   }
   .rpb-view { display: flex; flex: none; border: 1px solid rgba(247, 248, 249, .3); border-radius: 2px; overflow: hidden; }
@@ -29565,6 +29571,36 @@ function projectQuickDateValue(value) {
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text ? '' : text;
 }
 
+/** Owner, 2026-12-18: «у нас там в начале есть начало проекта и конец по дате, и у каждой услуги дата
+ *  исполнения. Этого достаточно». A service without its own start or end takes its work date, then the
+ *  project's start and end: the card no longer stops on «у каждой услуги нужны даты начала и окончания». */
+function projectQuickLineDates(o, line) {
+  const day = value => projectQuickDateValue(String(value || '').slice(0, 10));
+  const projectStart = day(o?.projectStartedAt);
+  const projectEnd = day(o?.projectEndedAt || o?.installationDoneAt);
+  const ownStart = day(line?.startDate);
+  const ownEnd = day(line?.endDate);
+  const startDate = ownStart || ownEnd || projectStart || projectEnd;
+  const endDate = ownEnd || ownStart || projectEnd || projectStart;
+  return { startDate, endDate };
+}
+
+/** Writes the dates of projectQuickLineDates into the services that lack them: called when the project
+ *  is added, so payroll, the calendar and reports see a date on every service. */
+function projectQuickFillLineDates(o) {
+  let changed = false;
+  projectHistoricalEntryLines(o).forEach(line => {
+    const dates = projectQuickLineDates(o, line);
+    if (!projectQuickDateValue(line.startDate) && dates.startDate) { line.startDate = dates.startDate; changed = true; }
+    if (!projectQuickDateValue(line.endDate) && dates.endDate) { line.endDate = dates.endDate; changed = true; }
+    // A schedule saved before the dates (a crew picked first) keeps an empty start and would miss the calendar.
+    const plan = (o.serviceSchedules || []).find(item => item.id === `line:${line.id}`);
+    if (plan && !plan.installationAt && line.startDate) { plan.installationAt = `${projectQuickDateValue(line.startDate)}T09:00:00`; changed = true; }
+    if (plan && !plan.endsAt && line.endDate) { plan.endsAt = `${projectQuickDateValue(line.endDate)}T17:00:00`; changed = true; }
+  });
+  return changed;
+}
+
 function projectQuickDateRange(o) {
   const lines = projectHistoricalEntryLines(o);
   const starts = lines.map(line => projectQuickDateValue(line.startDate)).filter(Boolean).sort();
@@ -32951,6 +32987,8 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
   o.offeringMeasurementModes = { ...(o.offeringMeasurementModes || {}), [requestedOffering?.id || serviceType]: 'quick' };
   projectEstimateSyncQuickServices(o);
   projectEstimateMarkChanged(o, 'Добавлена быстрая позиция проекта');
+  // Owner, 2026-12-18: a service added to a completed project starts with the project's crew.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && typeof historyFillProjectCrew === 'function') historyFillProjectCrew(o);
   save(); refreshProjectQuickLineEditor(oid);
 }
 
@@ -33726,16 +33764,18 @@ function projectQuickCompletionIssues(o) {
     if (index >= 0) issues.splice(index, 1);
   });
   // Owner, 2026-11-05: услугу мог делать наёмный специалист (электрик) — он записан прямым расходом строки.
-  if (quickLines.some(line => (!Array.isArray(line.installerIds) || !line.installerIds.length) && !(o.extraExpenses || []).some(expense => expense.type === 'subcontractor' && expense.lineId === line.id))) {
+  // Owner, 2026-12-18: «это могут быть штатные или наёмные» — a hired person paid on the service counts too.
+  if (quickLines.some(line => (!Array.isArray(line.installerIds) || !line.installerIds.length) && !(o.extraExpenses || []).some(expense => ['subcontractor', 'labor'].includes(expense.type) && expense.lineId === line.id))) {
     issues.push('у каждой услуги нужен исполнитель');
   }
   if (o.measurerId && !projectQuickDateValue(o.historicalMeasurementDate)) {
     issues.push('нужна фактическая дата замера');
   }
-  if (quickLines.some(line => !projectQuickDateValue(line.startDate) || !projectQuickDateValue(line.endDate))) {
-    issues.push('у каждой услуги нужны даты начала и окончания');
+  const quickLineDates = quickLines.map(line => projectQuickLineDates(o, line));
+  if (quickLineDates.some(dates => !dates.startDate || !dates.endDate)) {
+    issues.push('укажите начало и конец проекта или дату работ у услуги');
   }
-  if (quickLines.some(line => projectQuickDateValue(line.startDate) > projectQuickDateValue(line.endDate))) {
+  if (quickLineDates.some(dates => dates.startDate && dates.endDate && dates.startDate > dates.endDate)) {
     issues.push('окончание услуги не может быть раньше начала');
   }
   if (quickLines.some(line => line.catalogId && warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true) <= 0)) {
@@ -34448,7 +34488,11 @@ function renderOrderDetails(id) {
       ? `<div class="card"><div class="text-lg font-bold mb-1">Проект ${academyEsc(archived.number || '')} в архиве</div><div class="text-sm text-gray-500 mb-3">${archived.archive?.reason ? academyEsc(archived.archive.reason) : 'Удалён владельцем'}</div><button class="btn-primary" onclick="restoreProject('${archived.id}')">Восстановить</button></div>`
       : `<div class="card">${T('empty')}</div>`;
   }
-  if (orderIsHistoricalDraft(o)) {
+  // Owner, 2026-12-18: «жму "Полная карточка" — кидает на окно "Продолжить перенос". Это не то».
+  // A draft opens its entry card, and «Полная карточка» opens the full card with what was entered;
+  // this placeholder stays only for a draft that neither card can show.
+  const draftCardOpens = state.historyFullCard?.[o.id] || (typeof projectIsHistory === 'function' && projectIsHistory(o) && typeof historyCardEditable === 'function' && historyCardEditable(o));
+  if (orderIsHistoricalDraft(o) && !draftCardOpens) {
     return `<div class="card max-w-2xl">
       <div class="text-xs font-bold uppercase tracking-wide text-blue-700 mb-1">Черновик переноса</div>
       <div class="text-xl font-bold mb-2">${academyEsc(o.number || 'Старый проект')}</div>
