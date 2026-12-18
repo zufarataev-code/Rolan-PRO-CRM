@@ -60,6 +60,11 @@ async function main() {
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (error: Error) => errors.push(error.message));
+    // A /crm screen starts fetching its menu links (Главная, Лиды, Проекты, Календарь...) in the background once it is
+    // on screen. Leaving a screen while those are still loading makes WebKit cancel them, and the last one in line then
+    // fails as "Fetch API cannot load /crm/calendar?_rsc=… due to access control checks" — an error from leaving, not
+    // from the screen. A person reads a screen before tapping on; the test waits the same way before it moves on.
+    const settle = () => page.waitForLoadState('networkidle', {timeout: 5_000}).catch(() => {});
     page.on('framenavigated', (frame: any) => {
       if (frame === page.mainFrame() && /\/legacy-crm/.test(frame.url())) failures.push(`left the shell for ${frame.url()}`);
     });
@@ -143,6 +148,7 @@ async function main() {
     }
 
     for (const [path, label] of [['/crm/leads', 'leads'], ['/crm/mail', 'mail']] as const) {
+      await settle();
       await page.goto(base + path, {waitUntil: 'domcontentloaded'});
       const tall = await page.evaluate(() => {
         const main = document.querySelector('.rp-main-brand');
@@ -155,6 +161,7 @@ async function main() {
       await page.screenshot({path: `${OUT}/${label}-iphone.png`});
     }
 
+    await settle();
     await page.goto(base + '/crm', {waitUntil: 'domcontentloaded'});
     const home = await page.getByRole('heading', {name: 'Пульт владельца'}).waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
     if (!home) failures.push('home: the owner desk is not on the phone');
@@ -166,6 +173,7 @@ async function main() {
     await noSideScroll(page, 'home', failures);
     await mask(page);
     await page.screenshot({path: `${OUT}/home-iphone.png`});
+    await settle();
 
     const desk = await browser.newContext({viewport: {width: 1280, height: 800}});
     await desk.addInitScript('window.__name = window.__name || ((fn) => fn);');
