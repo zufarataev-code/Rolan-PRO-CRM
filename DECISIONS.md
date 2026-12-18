@@ -1060,3 +1060,11 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - Money records (`finance`), payroll, warehouse movements, vendor requests already sent, mail and ad clicks are kept; only their link to the project or contact goes.
 - Every permanent delete writes `project.purged` to the activity log: who, when, project numbers, counts. No client name, phone or email.
 - Deleted ids stay in `purgedRecords` so an open tab cannot bring them back, and a deleted project's number is never reused.
+
+## 2026-12-18 — Several КП options for one project; the client approves one (Owner)
+
+- Owner, 2026-12-18 (voice): one project can have several commercial proposals, e.g. the whole house with a good discount and the house without the facade (less footage, higher rate). The manager makes an option from the КП by removing rooms; footage and price recalculate.
+- An option is its own proposal row with its own link, grouped by `variant_group` (the main КП's id). Its deal is the main КП's deal; the deal value follows the main КП until the client chooses.
+- The client approves one option. Approval or signature locks the group and marks the others `superseded`; a superseded option cannot be sent, approved or signed again.
+- In the legacy CRM an option is a proposal with `variantOf`, `variantLabel` and `priceCoef` (0.5–2, film price only). It becomes the project's КП only once the client picks it.
+

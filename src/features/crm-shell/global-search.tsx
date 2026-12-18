@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { SearchIcon } from "lucide-react";
 
 import { readWorkingCrm } from "@/features/crm-shell/working-frame";
@@ -41,6 +41,7 @@ function isHits(value: unknown): value is Hits {
 export function GlobalSearch() {
   const bar = useTopBar();
   const router = useRouter();
+  const pathname = usePathname();
   const listId = useId();
   const [hits, setHits] = useState<Hits | null>(null);
   const [open, setOpen] = useState(false);
@@ -52,6 +53,7 @@ export function GlobalSearch() {
   // or a picked result turns them off, also for an answer that arrives after that.
   const activeRef = useRef(false);
   const fieldRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const query = bar?.query ?? "";
   const wake = () => window.dispatchEvent(new Event("rp-crm-need-working"));
 
@@ -99,6 +101,36 @@ export function GlobalSearch() {
     if (expanded) fieldRef.current?.focus();
   }, [expanded]);
 
+  // Owner, 2026-12-18: «сверху выпадающий список, и ничего с ним сделать не могу». The results stayed open over
+  // the page until Escape, so a tap on a found client's card landed under them. A tap or click anywhere outside
+  // the search, or moving to another screen, now closes them. The typed text stays and keeps filtering the list.
+  useEffect(() => {
+    if (!open && !expanded) return;
+    const close = () => {
+      activeRef.current = false;
+      setOpen(false);
+      setExpanded(false);
+    };
+    const outside = (event: Event) => {
+      const root = rootRef.current;
+      if (root && event.target instanceof Node && root.contains(event.target)) return;
+      close();
+    };
+    // A tap inside a working CRM screen (an iframe) never reaches this document; the window losing focus shows it.
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      window.removeEventListener("blur", close);
+    };
+  }, [open, expanded]);
+
+  useEffect(() => {
+    activeRef.current = false;
+    setOpen(false);
+    setExpanded(false);
+  }, [pathname]);
+
   if (!bar) return null;
   const typed = query.trim().length > 0;
   const show = open && hits && typed && waiting === "no";
@@ -116,7 +148,7 @@ export function GlobalSearch() {
   };
 
   return (
-    <div className={expanded ? "rp-search is-open" : "rp-search"}>
+    <div ref={rootRef} className={expanded ? "rp-search is-open" : "rp-search"}>
       <button
         type="button"
         className="rp-search-toggle"

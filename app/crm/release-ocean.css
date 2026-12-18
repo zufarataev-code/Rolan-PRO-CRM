@@ -453,6 +453,33 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   font: inherit;
 }
 
+/*
+ * Owner, 2026-12-18: «на белом поле белые буквы». On a phone or iPad the top bar is dark and paints
+ * its text white with -webkit-text-fill-color, which every child inherits and which beats `color`.
+ * The search field, its results and the user menu are light boxes inside that bar, so each of them
+ * paints its own dark text again, in either theme.
+ */
+.rp-crm .rp-search-field,
+.rp-crm .rp-search-field input {
+  color: #0c2e28;
+  -webkit-text-fill-color: #0c2e28;
+  caret-color: #0c6e58;
+}
+.rp-crm .rp-search-field input::placeholder {
+  color: #5b7a73;
+  -webkit-text-fill-color: #5b7a73;
+  opacity: 1;
+}
+.rp-crm .rp-search-results,
+.rp-crm .rp-user-menu {
+  color: #123832;
+  -webkit-text-fill-color: currentColor;
+}
+.rp-crm .rp-search-results *,
+.rp-crm .rp-user-menu * {
+  -webkit-text-fill-color: currentColor;
+}
+
 .rp-crm .rp-search-results {
   position: absolute;
   z-index: 40;
@@ -548,6 +575,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
 }
 .rp-crm .rp-user-menu button {
   min-height: 34px;
+  color: #123832;
   padding: 0 0.5rem;
   border: 0;
   border-radius: 4px;

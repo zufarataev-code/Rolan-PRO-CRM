@@ -51,14 +51,20 @@ test("the signature is off by default and comes back with one setting", () => {
 });
 
 // Owner: «менеджер должен ставить в зависимости от договоренности с клиентом» — 10% or 50%, 50% for now.
-test("deposit 10% or 50%: 50% by default, commercial exact, a home held at the legal ceiling", () => {
+test("deposit 10% or 50%: 50% by default, exact for every project until the license switches the home ceiling on", () => {
   assert.equal(DEFAULT_DEPOSIT_PERCENT, 50);
   assert.equal(depositPercentFromMode(DEPOSIT_PERCENT_MODES[10]), 10);
   assert.equal(depositPercentFromMode("custom"), null);
   assert.equal(calculatePercentDeposit(8000, 50, "commercial"), 4000);
   assert.equal(calculatePercentDeposit(8000, 10, "commercial"), 800);
-  assert.equal(calculatePercentDeposit(8000, 50, "residential"), 800);
-  assert.equal(calculatePercentDeposit(20000, 50, "residential"), 1000);
+  // Owner, 2026-12-18: «как лицензию получим, сделаем это жесткое правило. Пока ... 10 и 50 на выбор менеджера».
+  const off = {};
+  assert.equal(calculatePercentDeposit(8000, 50, "residential", off), 4000);
+  assert.equal(calculatePercentDeposit(8000, 10, "residential", off), 800);
+  const on = { RESIDENTIAL_DEPOSIT_LEGAL_CAP: "on" };
+  assert.equal(calculatePercentDeposit(8000, 50, "residential", on), 800);
+  assert.equal(calculatePercentDeposit(20000, 50, "residential", on), 1000);
+  assert.equal(calculatePercentDeposit(8000, 50, "commercial", on), 4000, "a commercial job is never capped");
 });
 
 test("the КП is valid 5 days; reminders on days 1, 3 and 4 by default, set by one setting", () => {
@@ -213,6 +219,6 @@ test("only the newest КП of a project waits; an older version is never reminde
   assert.equal(latest.get("o2"), "other");
   assert.equal(latest.size, 2);
   const runner = readFileSync("src/features/proposals/deposit-wait.ts", "utf8");
-  assert.match(runner, /where: \{ deal: \{ legacy_order_id: \{ in: orderIds \} \} \}/);
+  assert.match(runner, /where: \{ deal: \{ legacy_order_id: \{ in: orderIds \} \}, status: \{ not: PROPOSAL_STATUSES\.SUPERSEDED \} \}/);
   assert.match(runner, /latestByOrder\.get\(orderId\) !== proposal\.proposal_id\) continue;/);
 });
