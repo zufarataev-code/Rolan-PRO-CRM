@@ -20379,10 +20379,19 @@ function focusExistingClientCard(client) {
 }
 function getOrder(id) { return db.orders.find(o => o.id === id); }
 function getOrderStatus(order) { return STATUSES.find(s => s.key === order.status) || STATUSES[0]; }
-function usersByRole(role) { return db.users.filter(u => u.role === role && u.active !== false); }
+function usersByRole(role) { return db.users.filter(u => userHasRole(u, role) && u.active !== false); }
+// Owner, 2026-12-17: «у нас должна быть возможность добавлять несколько ролей, например Зуфар —
+// он и замерщик, и монтажник». The main role (u.role) still decides menus, access and pay;
+// u.extraRoles (measurer / installer) puts the person into that role's pickers and lets them
+// do the jobs assigned to them in that role.
+function teamExtraRoleOptions() { return [{ role: 'measurer', name: 'Замерщик' }, { role: 'installer', name: 'Монтажник' }]; }
+function userExtraRoles(u) { return Array.isArray(u?.extraRoles) ? u.extraRoles.filter(role => role !== u.role && teamExtraRoleOptions().some(option => option.role === role)) : []; }
+function userHasRole(u, role) { return !!u && (u.role === role || userExtraRoles(u).includes(role)); }
+/** The team page groups people by their main role only, so nobody is listed twice. */
+function usersByMainRole(role) { return db.users.filter(u => u.role === role && u.active !== false); }
 // Every picker of people offers only working employees: an archived or
 // unlinked card stays for history but never as a candidate (Owner, 2026-10-20).
-function activeUsers(roles = null) { return (db.users || []).filter(u => u && u.active !== false && (!roles || roles.includes(u.role))); }
+function activeUsers(roles = null) { return (db.users || []).filter(u => u && u.active !== false && (!roles || roles.some(role => userHasRole(u, role)))); }
 function currentUser() { return state.currentUserId ? getUser(state.currentUserId) : null; }
 function orderUserCanManage(user = currentUser()) {
   return !!user && (user.role === 'manager' || user.role === 'owner');
@@ -20403,10 +20412,10 @@ function orderUserCanResolveClientRequests(order, user = currentUser()) {
   return orderUserCanManage(user) && orderUserOwns(order, user);
 }
 function orderUserCanMeasure(order, user = currentUser()) {
-  return !!order && !!user && user.role === 'measurer' && order.measurerId === user.id;
+  return !!order && !!user && (typeof userHasRole === 'function' ? userHasRole(user, 'measurer') : user.role === 'measurer') && order.measurerId === user.id;
 }
 function orderUserCanInstall(order, user = currentUser()) {
-  return !!order && !!user && user.role === 'installer' && (order.installerIds || []).includes(user.id);
+  return !!order && !!user && (typeof userHasRole === 'function' ? userHasRole(user, 'installer') : user.role === 'installer') && (order.installerIds || []).includes(user.id);
 }
 function orderUserCanAccess(order, user = currentUser()) {
   return orderUserOwns(order, user) || orderUserCanMeasure(order, user) || orderUserCanInstall(order, user);
@@ -23177,7 +23186,7 @@ function saveCanonicalPlanning() {
 function companyRatesBlockHtml(owner) {
   const s = db.settings || {};
   const managers = (db.users || []).filter(u => u.role === 'manager' && u.active !== false);
-  const installers = (db.users || []).filter(u => u.role === 'installer' && u.active !== false);
+  const installers = usersByRole('installer');
   const tax = Number(s.projectProfitTax?.ratePct);
   const field = (label, html, hint = '') => `<div><label>${label}</label>${html}${hint ? `<div class="text-xs text-gray-500 mt-1">${hint}</div>` : ''}</div>`;
   const num = (value, onchange, step = 1) => owner ? `<input type="number" min="0" step="${step}" value="${value ?? ''}" onchange="${onchange}">` : `<div class="font-black">${value ?? '—'}</div>`;
@@ -25124,9 +25133,9 @@ function renderTeam() {
     </div>` : ''}
     ${groups.map(g => `
       <div class="card">
-        <h3 class="font-semibold mb-3 text-slate-800">${g.title} — ${usersByRole(g.role).length}</h3>
+        <h3 class="font-semibold mb-3 text-slate-800">${g.title} — ${usersByMainRole(g.role).length}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          ${usersByRole(g.role).map(u => {
+          ${usersByMainRole(g.role).map(u => {
             const activeOrders = db.orders.filter(o => {
               // Владелец не ведёт заказы лично — у него в работе вся компания.
               if (g.role === 'owner') return !['completed','review_received'].includes(o.status);
@@ -25437,6 +25446,10 @@ function openTeamMemberEdit(userId) {
              ? 'Свою роль владельца менять нельзя, чтобы не потерять доступ к CRM.'
              : 'Роль сотрудника может изменить только владелец.'}</div>`}
 
+      ${isOwner ? `<label class="mt-3">Также работает как</label>
+        <div class="flex gap-4 flex-wrap">${teamExtraRoleOptions().map(option => `<label class="text-sm" style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="tm-edit-extra-role" value="${option.role}" style="width:auto" ${userExtraRoles(u).includes(option.role) ? 'checked' : ''}> ${academyEsc(option.name)}</label>`).join('')}</div>
+        <div class="text-xs text-gray-400 mt-1">Сотрудник появится в выборе замерщика или монтажника и сможет вести свои замеры и монтажи. Разделы и доступ остаются по основной роли.</div>` : ''}
+
       ${isOwner ? `<button class="btn-ghost text-sm w-full mt-2" onclick="openTeamMemberAccess('${u.id}')">🔑 Изменить пароль и доступ</button>` : ''}
 
       <div id="tm-edit-error" class="text-sm text-red-600 mt-3 hidden"></div>
@@ -25625,6 +25638,11 @@ async function submitTeamMemberEdit(userId) {
   u.phone = phone;
   u.notifySms = document.getElementById('tm-edit-sms')?.checked !== false;
   if (isOwner) { if (requestedSenior) u.installerLevel = 'senior'; else delete u.installerLevel; }
+  if (isOwner) {
+    const extraRoles = [...document.querySelectorAll('.tm-edit-extra-role:checked')].map(box => box.value)
+      .filter(role => role !== u.role && teamExtraRoleOptions().some(option => option.role === role));
+    if (extraRoles.length) u.extraRoles = extraRoles; else delete u.extraRoles;
+  }
   if (photo) u.photo = photo;
   else delete u.photo;
 
@@ -34057,7 +34075,7 @@ function quickProjectUpdateHeader(oid, field, value) {
       o.measurerId = null;
     } else {
       const user = getUser(value);
-      if (!user || user.active === false || !['measurer', 'owner'].includes(user.role)) return;
+      if (!user || user.active === false || !(['measurer', 'owner'].includes(user.role) || userHasRole(user, 'measurer'))) return;
       o.measurerId = user.id;
     }
   } else if (field === 'historicalMeasurementDate') {
@@ -34083,7 +34101,7 @@ function renderQuickProjectEntry(o) {
   const canCloseHistoricalProject = quickRole === 'owner';
   const canReassignHistoricalManager = quickRole === 'owner';
   const availableManagers = db.users.filter(user => user.active !== false && ['manager', 'owner'].includes(user.role));
-  const availableMeasurers = db.users.filter(user => user.active !== false && ['measurer', 'owner'].includes(user.role));
+  const availableMeasurers = db.users.filter(user => user.active !== false && (['measurer', 'owner'].includes(user.role) || userHasRole(user, 'measurer')));
   const client = getClient(o.clientId);
   const rows = quickLines.map(line => {
     const catalog = line.unit === 'sqft' ? projectQuickLineFilms(line, { allowOutOfStock: o.quickEntryDraft }) : [];
@@ -42075,14 +42093,20 @@ function premiumProposalCalc(prop) {
   result.balanceAfterPayment = Math.max(0, result.balanceDue - result.paymentDue);
   return result;
 }
+/**
+ * Owner, 2026-12-18: «Мы как лицензию получим, мы сделаем это жесткое правило. Пока просто делаем
+ * аванс 10 и 50 на выбор менеджера». Return true here (and RESIDENTIAL_DEPOSIT_LEGAL_CAP=on on the
+ * server) once the license is in, and a house is held again at 10% or $1 000, whichever is less.
+ */
+function residentialDepositLegalCapOn() { return false; }
 /** The KP's deposit for a project total: the company rule, a residential one capped at 10% / $1 000. */
 function premiumDepositFor(order, total) {
-  return orderSiteType(order) === 'RESIDENTIAL'
+  return orderSiteType(order) === 'RESIDENTIAL' && typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()
     ? Math.min(companyDepositFor(total), Math.min(total * 0.10, 1000))
     : companyDepositFor(total);
 }
 function premiumCustomDepositLimit(order, calc) {
-  const limit = orderSiteType(order) !== 'COMMERCIAL'
+  const limit = orderSiteType(order) !== 'COMMERCIAL' && typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()
     ? Math.min(calc.balanceDue, calc.total * 0.1, 1000)
     : calc.balanceDue;
   return Math.max(0, Math.floor(limit * 100 + 1e-8) / 100);
@@ -42103,10 +42127,10 @@ function premiumPickedDepositPercent(mode) {
   const pct = /^pct(\d+)$/.exec(String(mode || ''));
   return pct && proposalDepositPercents().includes(Number(pct[1])) ? Number(pct[1]) : null;
 }
-/** The manager's 10% / 50% pick. A house keeps the California ceiling: 10% or $1 000, whichever is less. */
+/** The manager's 10% / 50% pick. With the legal cap on, a house keeps the California ceiling: 10% or $1 000, whichever is less. */
 function premiumPercentDepositFor(order, total, pct) {
   const raw = Math.round(Math.max(0, total) * pct) / 100;
-  return orderSiteType(order) === 'COMMERCIAL' ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
+  return orderSiteType(order) === 'COMMERCIAL' || !(typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()) ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
 }
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
@@ -42572,7 +42596,7 @@ const PREMIUM_AGREEMENT_ITEMS = [
 function premiumRenderPayment(prop, calc) {
   const locked = premiumProposalLocked(prop);
   const mode = prop.selections.paymentMode || 'deposit50';
-  const depositLabel = orderSiteType(calc.order) === 'RESIDENTIAL' ? 'Legal Deposit (max 10% / $1,000)' : '50% Deposit';
+  const depositLabel = orderSiteType(calc.order) === 'RESIDENTIAL' ? (typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn() ? 'Legal Deposit (max 10% / $1,000)' : 'Deposit') : '50% Deposit';
   const paidScreen = ['Deposit Paid', 'Paid in Full', 'Financing Approved'].includes(prop.status);
   if (paidScreen) {
     return `
@@ -44691,6 +44715,7 @@ function renderReports() {
     </div>
   </div>
 
+  ${isOwner && typeof managerResultsReportHtml === 'function' ? managerResultsReportHtml(orders) : ''}
   ${isOwner && typeof belowMinimumReportHtml === 'function' ? belowMinimumReportHtml(orders) : ''}
   ${!isOwner ? '' : `
   <div class="card mt-4">

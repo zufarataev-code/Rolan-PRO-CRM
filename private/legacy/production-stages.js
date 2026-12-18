@@ -7525,7 +7525,7 @@ function renderHistoryEntryCard(o) {
   const revenue = orderRevenue(o);
   const installers = usersByRole('installer');
   const managers = db.users.filter(user => user.active !== false && ['manager', 'owner'].includes(user.role));
-  const measurers = db.users.filter(user => user.active !== false && ['measurer', 'owner'].includes(user.role));
+  const measurers = db.users.filter(user => user.active !== false && (['measurer', 'owner'].includes(user.role) || (typeof userHasRole === 'function' && userHasRole(user, 'measurer'))));
   const closed = CLOSED_PROJECT_STATUSES.includes(o.status) || o.quickProjectImportedCompleted;
   const address = orderAddress(o, client);
   const serviceDates = rows.map(row => row.date).filter(Boolean).sort();
@@ -8430,7 +8430,7 @@ function quickEntryManagers() {
 function quickEntryMeasurers() {
   // Владелец может сам выезжать на замер. Это не меняет его основную роль и
   // не создаёт вторую карточку сотрудника.
-  return db.users.filter(u => ['measurer', 'owner'].includes(u.role) && u.active !== false);
+  return db.users.filter(u => (['measurer', 'owner'].includes(u.role) || (typeof userHasRole === 'function' && userHasRole(u, 'measurer'))) && u.active !== false);
 }
 function quickEntrySources() {
   return [['google', 'Google Ads'], ['facebook', 'Facebook / Instagram'], ['website', 'Сайт'], ['referral', 'Рекомендация'], ['repeat', 'Повторный клиент'], ['cold_call', 'Холодный звонок'], ['direct', 'Прямой / другое']];
@@ -11356,6 +11356,7 @@ function historySetLaborHours(oid, userId, value) {
  */
 function projectBelowMinimumLines(o) {
   if (!o || typeof projectLines !== 'function') return [];
+  const coefficient = Number(db.settings?.complexityCoefs?.[o.complexity || 'standard'] ?? 1) || 1;
   const out = [];
   for (const line of projectLines(o)) {
     if (line.excluded || !['windows', 'quantity', 'quick'].includes(line.kind)) continue;
@@ -11373,6 +11374,9 @@ function projectBelowMinimumLines(o) {
       rate: Math.round(rate * 100) / 100,
       min: range.min,
       shortfall: Math.round((range.min - rate) * qty * 100) / 100,
+      // The money the project would have had at the minimum: a window line's price carries the
+      // complexity coefficient (windowRetailPrice), so its gap does too.
+      revenueGap: Math.round((range.min - rate) * qty * (line.kind === 'windows' ? coefficient : 1) * 100) / 100,
     });
   }
   return out;
@@ -11410,6 +11414,95 @@ function belowMinimumReportHtml(orders) {
   return `<div class="card mt-4" data-below-minimum-report>
     <h3 class="font-semibold mb-1 text-slate-800">Ниже минимума · по менеджерам</h3>
     <p class="text-xs text-gray-500 mb-3">Минимум услуги не запрещает продажу. Здесь видно, сколько менеджер недобрал до минимума: (минимум − цена) × количество.</p>
+    ${body}
+  </div>`;
+}
+
+/**
+ * Owner, 2026-12-18: «если менеджер продает меньше ... я потом это должен увидеть в его статистике
+ * в результативности. Сделал он там 40 проектов в месяц, из этих 40 проектов он продал меньше прайса
+ * вот столько, то есть маржинальность. KPI будет привязываться именно к чистой прибыли, а не к валам.»
+ * One manager's month: his projects, revenue, the project profit his pay is counted from
+ * (orderGrossProfitForCommission), how many were sold under a service minimum, the shortfall and
+ * what the profit and margin would have been at the minimum. A project falls in the month it was
+ * paid, else the month it was created.
+ */
+function managerResultsMonthKey(o) {
+  const at = new Date(o?.paidAt || o?.createdAt || '');
+  if (Number.isNaN(at.getTime())) return '';
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}`;
+}
+function managerResultsRows(orders, monthKey) {
+  const rows = new Map();
+  for (const o of orders || []) {
+    if (managerResultsMonthKey(o) !== monthKey) continue;
+    const revenue = Number(orderRevenue(o)) || 0;
+    if (!(revenue > 0)) continue;
+    const key = o.managerId || '';
+    const row = rows.get(key) || { managerId: key, name: getUser(key)?.name || 'Без менеджера', projects: 0, revenue: 0, profit: 0, below: 0, shortfall: 0 };
+    const lines = projectBelowMinimumLines(o);
+    row.projects += 1;
+    row.revenue += revenue;
+    row.profit += Number(orderGrossProfitForCommission(o)) || 0;
+    if (lines.length) {
+      row.below += 1;
+      row.shortfall += lines.reduce((sum, line) => sum + (Number(line.revenueGap ?? line.shortfall) || 0), 0);
+    }
+    rows.set(key, row);
+  }
+  const cents = value => Math.round(value * 100) / 100;
+  const pct = (part, whole) => whole > 0 ? Math.round(part / whole * 1000) / 10 : 0;
+  return [...rows.values()].map(row => ({
+    ...row,
+    revenue: cents(row.revenue),
+    profit: cents(row.profit),
+    shortfall: cents(row.shortfall),
+    marginPct: pct(row.profit, row.revenue),
+    profitAtMinimum: cents(row.profit + row.shortfall),
+    marginPctAtMinimum: pct(row.profit + row.shortfall, row.revenue + row.shortfall),
+  })).sort((a, b) => b.profit - a.profit);
+}
+function managerResultsShiftMonth(step) {
+  const [year, month] = String(state.managerResultsMonth || managerResultsMonthKey({ createdAt: new Date().toISOString() })).split('-').map(Number);
+  const at = new Date(year, month - 1 + step, 1);
+  state.managerResultsMonth = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}`;
+  render();
+}
+/** Owner's report «Результаты менеджеров»: profit, margin and sales under the minimum for a month. */
+function managerResultsReportHtml(orders) {
+  if (currentUser()?.role !== 'owner') return '';
+  const monthKey = state.managerResultsMonth || managerResultsMonthKey({ createdAt: new Date().toISOString() });
+  const [year, month] = monthKey.split('-').map(Number);
+  const label = new Date(year, month - 1, 1).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+  const rows = managerResultsRows(orders, monthKey);
+  const body = !rows.length
+    ? '<div class="text-sm text-gray-500">В этом месяце нет проектов с ценой.</div>'
+    : `<div class="overflow-x-auto"><table class="w-full text-sm">
+        <thead><tr class="text-xs text-gray-500">
+          <th class="text-left p-2">Менеджер</th><th class="text-left p-2">Проектов</th><th class="text-left p-2">Выручка</th>
+          <th class="text-left p-2">Прибыль проектов</th><th class="text-left p-2">Маржа</th>
+          <th class="text-left p-2">Ниже минимума</th><th class="text-left p-2">Недобор</th><th class="text-left p-2">Прибыль и маржа по минимуму</th>
+        </tr></thead>
+        <tbody>${rows.map(row => `<tr class="border-t" data-manager-results-row="${academyEsc(row.managerId)}">
+          <td class="p-2 font-medium">${academyEsc(row.name)}</td>
+          <td class="p-2">${row.projects}</td>
+          <td class="p-2">${fmtMoney(row.revenue)}</td>
+          <td class="p-2 font-semibold ${row.profit < 0 ? 'text-red-700' : 'text-slate-800'}">${fmtMoney(row.profit)}</td>
+          <td class="p-2">${row.marginPct}%</td>
+          <td class="p-2 ${row.below ? 'text-red-700 font-semibold' : 'text-gray-500'}">${row.below} из ${row.projects}</td>
+          <td class="p-2 ${row.shortfall > 0 ? 'text-red-700 font-semibold' : 'text-gray-500'}">${fmtMoney(row.shortfall)}</td>
+          <td class="p-2 text-gray-600">${fmtMoney(row.profitAtMinimum)} · ${row.marginPctAtMinimum}%</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+  return `<div class="card mt-4" data-manager-results-report>
+    <div class="flex items-center justify-between gap-2 mb-1">
+      <h3 class="font-semibold text-slate-800">Результаты менеджеров · ${academyEsc(label)}</h3>
+      <div class="flex gap-1">
+        <button type="button" class="btn-ghost" onclick="managerResultsShiftMonth(-1)" aria-label="Прошлый месяц">‹</button>
+        <button type="button" class="btn-ghost" onclick="managerResultsShiftMonth(1)" aria-label="Следующий месяц">›</button>
+      </div>
+    </div>
+    <p class="text-xs text-gray-500 mb-3">KPI считается от прибыли проекта, а не от выручки: цена минус плёнка, монтажники, бензин, расходники, доп. услуги и расходы по проекту. «Ниже минимума» и «Недобор» показывают, сколько проектов продано дешевле минимума услуги и сколько денег проект недополучил (с коэффициентом сложности). Последняя колонка: прибыль и маржа, если бы всё продали по минимуму. Месяц проекта: месяц оплаты, а без оплаты месяц создания.</p>
     ${body}
   </div>`;
 }
