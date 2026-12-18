@@ -20097,6 +20097,8 @@ function orderDebt(o) {
 let wizCleanupRunning = false;
 // On the hosted CRM this is only the startup cache, not the server save.
 function cacheCrmWorkspace() {
+  // A project shown first from its own small answer is never kept as the device copy.
+  if (db?.__scoped) return false;
   const serialized = JSON.stringify(db);
   try {
     localStorage.setItem('rolanpro_crm', serialized);
@@ -24842,6 +24844,28 @@ function ordersPeriodDay(value, endOfDay) {
   if (endOfDay) day.setHours(23, 59, 59, 999);
   return day.getTime();
 }
+// Owner, 2026-12-18 (call): «открываю проекты, фильтр — выбрал замеры, этих замеров не видно. Они отображаются
+// только в календаре». The status list had «Замер назначен» and «Замер выполнен» as two exact statuses, so a measurement
+// done this morning left «Замер назначен». Now there is one «Замеры» choice, like the board's «Замер» column: with a
+// period it shows every project whose measurement falls in that period, whatever its stage (as the calendar does);
+// without a period, every project at the measurement stage and every booked measurement still before it.
+const ORDERS_MEASURE_FILTER = 'measurements';
+const ORDERS_MEASURE_STEP = ['measurement_scheduled', 'measurement_done'];
+function ordersStatusFilterValue(value) {
+  return ORDERS_MEASURE_STEP.includes(value) ? ORDERS_MEASURE_FILTER : (value || '');
+}
+function orderMatchesOrdersStatusFilter(o, filter, from, to) {
+  const value = ordersStatusFilterValue(filter);
+  if (!value) return true;
+  if (value !== ORDERS_MEASURE_FILTER) return o?.status === value;
+  const atStep = ORDERS_MEASURE_STEP.includes(o?.status);
+  if (from || to) {
+    // A measurement with a date counts on that date only; one at the stage without a date, on the day it was made.
+    if (o?.measurementAt) return orderInOrdersPeriod({ measurementAt: o.measurementAt }, from, to);
+    return atStep && orderInOrdersPeriod(o, from, to);
+  }
+  return atStep || (!!o?.measurementAt && ['new', 'consultation_scheduled'].includes(o?.status));
+}
 function orderInOrdersPeriod(o, from, to) {
   const start = from ? ordersPeriodDay(from, false) : null;
   const end = to ? ordersPeriodDay(to, true) : null;
@@ -24856,12 +24880,13 @@ function renderOrders() {
   const filtered = visibleOrdersForUser(u)
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
-      if (state.statusFilter && o.status !== state.statusFilter) return false;
+      if (state.statusFilter && !orderMatchesOrdersStatusFilter(o, state.statusFilter, state.dateFrom, state.dateTo)) return false;
       // Owner, 2026-12-18: «заказы в производстве — это отдельная категория» (film being ordered or on its way).
       if (state.productionOrdersFilter && !(typeof projectWaitingOnFilm === 'function' && projectWaitingOnFilm(o))) return false;
       if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
-      if (!state.productionOrdersFilter && (state.dateFrom || state.dateTo) && !orderInOrdersPeriod(o, state.dateFrom, state.dateTo)) return false;
+      // The «Замеры» choice reads the period itself: by the day of the measurement.
+      if (!state.productionOrdersFilter && ordersStatusFilterValue(state.statusFilter) !== ORDERS_MEASURE_FILTER && (state.dateFrom || state.dateTo) && !orderInOrdersPeriod(o, state.dateFrom, state.dateTo)) return false;
       const q = state.search.toLowerCase();
       if (!q) return true;
       const c = getClient(o.clientId);
@@ -24919,7 +24944,9 @@ function renderOrders() {
         <label>${T('status')}</label>
         <select onchange="state.statusFilter=this.value; render();">
           <option value="">${T('allStatuses')}</option>
-          ${STATUSES.map(s => `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
+          ${STATUSES.filter(s => s.key !== 'measurement_done').map(s => s.key === 'measurement_scheduled'
+            ? `<option value="${ORDERS_MEASURE_FILTER}" ${ordersStatusFilterValue(state.statusFilter)===ORDERS_MEASURE_FILTER?'selected':''}>Замеры (назначенные и сделанные)</option>`
+            : `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
         </select>
       </div>
       ${typeof projectTagDictionary === 'function' ? `<div class="orders-filter-field">
@@ -50017,12 +50044,72 @@ function cloudLeaveDeviceView() {
   delete root.dataset.deviceCopy;
 }
 
+// ---------- ОДИН ПРОЕКТ ПРИ ОТКРЫТИИ (Owner, 2026-12-18) ----------
+// «СРМ тормозит», «Делай все». Ссылка на проект (#/order/<id>) открывается не ожидая
+// всей базы: сервер отдаёт базу этого входа, урезанную до одного проекта, и проект
+// показывается сразу, только для просмотра (как копия на устройстве). Вся база
+// приходит следом и заменяет его; из урезанной базы ничего не сохраняется.
+function cloudScopedProjectId() {
+  const match = String(location.hash || '').match(/^#\/order\/([^/?]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+function cloudScopedCard(me, payload) {
+  const users = Array.isArray(payload?.users) ? payload.users : [];
+  const ids = Array.isArray(me?.legacy_user_ids) ? me.legacy_user_ids : [];
+  const cards = ids.map(id => users.find(user => user?.id === id)).filter(Boolean);
+  const role = typeof teamLegacyRoleFromServer === 'function' ? teamLegacyRoleFromServer(me?.roles) : null;
+  const roleCards = Array.isArray(me?.roles) && me.roles.length === 1 && role ? cards.filter(card => card.role === role) : [];
+  const choices = roleCards.length ? roleCards : cards;
+  let remembered = null;
+  try { remembered = localStorage.getItem('rolanpro_cloud_card'); } catch (_) {}
+  return choices.find(card => card.id === remembered) || choices[0] || null;
+}
+async function cloudShowScopedProject(meRequest) {
+  const root = document.getElementById('app');
+  const projectId = cloudScopedProjectId();
+  if (!root || !projectId) return false;
+  try {
+    const [meResponse, scopedResponse] = await Promise.all([
+      meRequest.then(response => response.clone()),
+      fetch('/api/v1/legacy-crm/state?order=' + encodeURIComponent(projectId), { cache: 'no-store' }),
+    ]);
+    if (!meResponse.ok || !scopedResponse.ok) return false;
+    const me = (await meResponse.json())?.data?.user;
+    const payload = (await scopedResponse.json())?.data?.payload;
+    if (cloudReady || db || !me || me.must_change_password || !payload || typeof payload !== 'object') return false;
+    const card = cloudScopedCard(me, payload);
+    if (!card) return false;
+    Object.defineProperty(payload, '__scoped', { value: true });
+    db = payload;
+    state.currentUserId = card.id;
+    state.lang = card.lang || state.lang;
+    root.inert = true;
+    root.dataset.deviceCopy = '1';
+    parseHash();
+    renderNow();
+    cloudStatus('Открываем проект, загружаем остальное…');
+    return true;
+  } catch (error) {
+    console.warn('[Cloud CRM] project not shown first', error);
+    if (!cloudReady && db?.__scoped) {
+      root.inert = false;
+      delete root.dataset.deviceCopy;
+      root.innerHTML = '';
+      db = null;
+      state.currentUserId = null;
+    }
+    return false;
+  }
+}
+
 async function cloudBoot() {
   cloudStatus('Загрузка…');
-  cloudShowDeviceView();
+  const deviceCopyShown = cloudShowDeviceView();
   try {
+    const meRequest = fetch('/api/v1/auth/me', { cache: 'no-store' });
+    if (!deviceCopyShown && typeof cloudShowScopedProject === 'function') cloudShowScopedProject(meRequest);
     const [meResponse, stateResponse, consultationsResponse, leadsResponse] = await Promise.all([
-      fetch('/api/v1/auth/me', { cache: 'no-store' }),
+      meRequest,
       fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' }),
       fetch('/api/v1/consultations', { cache: 'no-store' }).catch(() => null),
       fetch('/api/v1/leads', { cache: 'no-store' }).catch(() => null),
