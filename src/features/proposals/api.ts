@@ -10,6 +10,8 @@ export const PROPOSAL_STATUSES = {
   APPROVED: "approved",
   // Owner, 2026-12-18: approved but the deposit was not paid within the validity period.
   EXPIRED: "expired",
+  // Owner, 2026-12-18: one of several options of a project; the client approved another option.
+  SUPERSEDED: "superseded",
 } as const;
 
 export const AGREEMENT_STATUSES = {

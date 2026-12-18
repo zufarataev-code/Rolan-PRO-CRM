@@ -1159,6 +1159,13 @@ model Proposal {
   // approves (src/features/proposals/hide-sizes.ts).
   hide_sizes                   Boolean        @default(false)
 
+  // Owner, 2026-12-18: «по одному проекту несколько коммерческих предложений» — e.g. the whole house with a
+  // discount and the house without the facade at a higher rate. Options of one project share variant_group
+  // (the first КП's proposal_id); the client sees them side by side and approves one, the others close
+  // (status «superseded»). variant_label is the option's English name for the client.
+  variant_group                String?        @db.Uuid
+  variant_label                String?        @db.VarChar(80)
+
   // Выбранный клиентом уровень пакета: essential | signature | prime
   selected_tier                String?        @db.VarChar(30)
   client_message               String?        @db.Text
@@ -1183,6 +1190,7 @@ model Proposal {
   @@index([client_id])
   @@index([survey_id])
   @@index([created_by])
+  @@index([variant_group])
   @@index([status])
   @@map("proposals")
 }

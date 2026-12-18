@@ -14,12 +14,14 @@ export function proposalSendMode(status: string): ProposalSendMode {
   if (status === PROPOSAL_STATUSES.APPROVED) return "locked";
   // Owner, 2026-12-18: an annulled КП is not sent again — prices may have changed, the manager makes a new one.
   if (status === PROPOSAL_STATUSES.EXPIRED) return "locked";
+  // Owner, 2026-12-18: the client picked another option of this project — this one is closed.
+  if (status === PROPOSAL_STATUSES.SUPERSEDED) return "locked";
   if (status === PROPOSAL_STATUSES.AGREEMENT_SIGNED) return "resend_link";
   return "send";
 }
 
 /** Statuses /send never writes «sent» over (also guards a signature made while the message was going out). */
-export const PROPOSAL_SEND_PROTECTED_STATUSES: string[] = [PROPOSAL_STATUSES.AGREEMENT_SIGNED, PROPOSAL_STATUSES.APPROVED, PROPOSAL_STATUSES.EXPIRED];
+export const PROPOSAL_SEND_PROTECTED_STATUSES: string[] = [PROPOSAL_STATUSES.AGREEMENT_SIGNED, PROPOSAL_STATUSES.APPROVED, PROPOSAL_STATUSES.EXPIRED, PROPOSAL_STATUSES.SUPERSEDED];
 
 export type ProposalSendChannel = {
   channel: "email" | "whatsapp" | "sms";

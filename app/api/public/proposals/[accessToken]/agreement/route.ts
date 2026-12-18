@@ -56,6 +56,10 @@ export async function POST(request: Request, context: RouteContext) {
     return apiError(410, "proposal_expired", "This proposal has expired. Please contact Rolan PRO for an updated proposal.");
   }
 
+  if (proposal === "variant_superseded") {
+    return apiError(409, "variant_superseded", "You have already approved another option of this project. Please contact Rolan PRO to change your choice.");
+  }
+
   if (proposal === "locked") {
     return apiError(409, "proposal_locked", "Proposal is already approved and can no longer be re-signed.");
   }

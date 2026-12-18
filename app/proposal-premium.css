@@ -1080,3 +1080,40 @@
     display: none;
   }
 }
+
+/* Owner, 2026-12-18: several options of one project (whole house / without the facade). */
+.proposal-variants {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 24px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #d8e2e9;
+}
+
+.proposal-variant-list {
+  display: grid;
+  gap: 8px;
+}
+
+.proposal-variant {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 12px 14px;
+  border: 1px solid #b9c9d4;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+  background: #ffffff;
+}
+
+.proposal-variant strong { font-size: 15px; }
+.proposal-variant span { font-weight: 800; text-align: right; }
+.proposal-variant small { grid-column: 1 / -1; color: #5b6b78; font-size: 12px; }
+a.proposal-variant:hover { border-color: var(--rp-blue); }
+.proposal-variant.is-current { border: 2px solid var(--rp-blue); background: #f2f9fd; }
+.proposal-variant.is-chosen small { color: #11805a; font-weight: 800; }
+
+@media print {
+  .proposal-variants { display: none; }
+}
