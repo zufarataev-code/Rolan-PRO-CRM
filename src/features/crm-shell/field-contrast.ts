@@ -135,15 +135,28 @@ export function checkField(el: HTMLElement, view: Window) {
   if (fix) el.setAttribute(MARK, fix);
 }
 
-/** Watch one document (this page or a frame's) and keep every text field readable. Returns a stop function. */
+/**
+ * Watch one document (this page or a frame's) and keep every text field readable. Returns a stop function.
+ * It never throws: a frame that is between pages (no document element yet) is skipped until its next load,
+ * and any error in the guard is swallowed so it can never break the screen it protects.
+ */
 export function guardFieldContrast(doc: Document): () => void {
+  try {
+    return startGuard(doc);
+  } catch {
+    return () => undefined;
+  }
+}
+
+function startGuard(doc: Document): () => void {
   const view = doc.defaultView;
-  if (!view) return () => undefined;
+  const rootEl = doc.documentElement;
+  if (!view || !rootEl) return () => undefined;
   if (!doc.getElementById(STYLE_ID)) {
     const style = doc.createElement("style");
     style.id = STYLE_ID;
     style.textContent = CONTRAST_CSS;
-    (doc.head ?? doc.documentElement).appendChild(style);
+    (doc.head ?? rootEl).appendChild(style);
   }
   const frames = new Map<HTMLIFrameElement, () => void>();
   const watchFrame = (frame: HTMLIFrameElement) => {
@@ -159,24 +172,25 @@ export function guardFieldContrast(doc: Document): () => void {
       frames.set(frame, inner && inner !== doc ? guardFieldContrast(inner) : () => undefined);
     };
     frame.addEventListener("load", attach);
+    frames.set(frame, () => undefined);
     attach();
   };
 
   let pending = 0;
   const scan = () => {
     pending = 0;
-    doc.querySelectorAll<HTMLElement>(FIELD_SELECTOR).forEach((el) => checkField(el, view));
-    doc.querySelectorAll<HTMLIFrameElement>("iframe").forEach(watchFrame);
+    try {
+      doc.querySelectorAll<HTMLElement>(FIELD_SELECTOR).forEach((el) => checkField(el, view));
+      doc.querySelectorAll<HTMLIFrameElement>("iframe").forEach(watchFrame);
+    } catch {
+      // A document that is being replaced can fail mid-scan; the next change scans again.
+    }
   };
   const schedule = () => {
     if (!pending) pending = view.setTimeout(scan, 120);
   };
-  const observer = new view.MutationObserver((records) => {
-    // Our own mark changes the field's attributes; ignore those so the guard never loops.
-    if (records.every((record) => record.type === "attributes" && record.attributeName === MARK)) return;
-    schedule();
-  });
-  observer.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-rp-crm-theme", "data-theme", "data-view", "open", "hidden"] });
+  const observer = new view.MutationObserver(schedule);
+  observer.observe(rootEl, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-rp-crm-theme", "data-theme", "data-view", "open", "hidden"] });
   view.addEventListener("resize", schedule);
   doc.addEventListener("focusin", schedule, true);
   scan();

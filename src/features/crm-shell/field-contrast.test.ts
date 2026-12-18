@@ -55,3 +55,19 @@ test("the guard runs on every CRM screen, inside the working CRM frame and on th
   assert.match(guard, /frame\.contentDocument/);
   assert.match(guard, /guardFieldContrast\(inner\)/);
 });
+
+test("a frame between pages (no document element yet) or a broken document never throws", async () => {
+  const { guardFieldContrast } = await import("./field-contrast");
+  const view = { MutationObserver: class {}, setTimeout, clearTimeout, getComputedStyle: () => ({}) };
+  const empty = { defaultView: view, documentElement: null, head: null } as unknown as Document;
+  assert.equal(typeof guardFieldContrast(empty), "function");
+  const broken = {
+    defaultView: view,
+    documentElement: {},
+    head: null,
+    getElementById: () => {
+      throw new Error("detached");
+    },
+  } as unknown as Document;
+  assert.doesNotThrow(() => guardFieldContrast(broken)());
+});
