@@ -18174,6 +18174,7 @@ function clientIdentityFromLead(l = {}) {
     companyName,
     companyType: CLIENT_COMPANY_TYPES.some(([key]) => key === pick('companyType', 'company_type')) ? pick('companyType', 'company_type') : '',
     contactTitle: pick('contactTitle', 'contact_title', 'jobTitle', 'job_title'),
+    ...(accountType === 'b2b' && pick('legalAddress', 'legal_address') ? { legalAddress: pick('legalAddress', 'legal_address') } : {}),
   };
   fields.name = clientDisplayName(fields) || pick('name');
   return fields;
@@ -26573,6 +26574,10 @@ function canonicalMessengerLeadRows() {
         companyName: lead.company_name || '',
         companyType: lead.company_type || '',
         contactTitle: lead.contact_title || '',
+        // Карточка лида перед замером (2026-12-17): the site address becomes the project address,
+        // a company's separate legal address goes to the client card.
+        address: lead.site_address || '',
+        legalAddress: lead.legal_address_same === false ? (lead.legal_address || '') : (lead.customer_type === 'B2B' ? (lead.site_address || '') : ''),
         statusCode: lead.pipeline_status?.status_code || '',
         stageCode: lead.outcome_stage || lead.pipeline_status?.status_code || '',
         stageName: canonicalLeadStages.find(stage => stage.code === (lead.outcome_stage || lead.pipeline_status?.status_code))?.name || lead.pipeline_status?.name_ru || '',

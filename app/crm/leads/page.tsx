@@ -16,6 +16,8 @@ import { filterLeads, LEAD_CONTACT_TAGS, LEAD_SCALE, leadFilters, leadRows, lead
 import { LEAD_SOURCE_FILTERS, sourceChipLabel, sourceReport, sourceView } from "@/features/leads/source-tag";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
+import { LeadCallButton, LeadCallHistory, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
+import { leadMeasureGaps } from "@/features/sales/lead-measure-ready";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
@@ -231,8 +233,36 @@ function SourceTag({ row, onChanged }: { row: LeadRow; onChanged: () => void }) 
   );
 }
 
-function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
+/** What the lead card still lacks before a measurement can be set (Owner, 2026-12-17). */
+function cardGaps(row: LeadRow) {
+  const card = row.card;
+  return leadMeasureGaps({
+    customer_type: card.company ? "B2B" : "B2C",
+    first_name: card.firstName,
+    last_name: card.lastName,
+    email: card.email,
+    company_name: card.company ? card.companyName : null,
+    site_address: card.siteAddress,
+    legal_address: card.legalAddress,
+    legal_address_same: card.legalSame,
+  });
+}
+
+function LeadCard({ row, stages, link, callMode, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
   const canConvert = !row.stageClosed && OPEN_LEAD_STATUSES.includes(row.statusCode) && !link?.projectId;
+  const [editing, setEditing] = useState(false);
+  const [askedToFill, setAskedToFill] = useState(false);
+  const [callTick, setCallTick] = useState(0);
+  const gaps = cardGaps(row);
+  // «Создать проект» leads to the measurement: with an unfilled card it opens the card instead.
+  const convert = () => {
+    if (gaps.length) {
+      setAskedToFill(true);
+      setEditing(true);
+      return;
+    }
+    onConvert(row);
+  };
   return (
     <Card className="py-4">
       <CardContent className="grid gap-4 px-4 md:grid-cols-[minmax(0,1fr)_210px]">
@@ -245,12 +275,12 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
               {row.manager ? ` · ${row.manager}` : ""}
             </span>
           </div>
-          <StageScale row={row} stages={stages} canConvert={canConvert} onConvert={() => onConvert(row)} onChanged={onChanged} />
+          <StageScale row={row} stages={stages} canConvert={canConvert} onConvert={convert} onChanged={onChanged} />
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {row.phone ? (
-              <a href={`tel:${row.phone}`} className="text-primary inline-flex min-h-8 items-center gap-1.5 font-semibold">
+              <span className="text-primary inline-flex min-h-8 items-center gap-1.5 font-semibold">
                 <PhoneIcon className="size-4" /> {row.phone}
-              </a>
+              </span>
             ) : null}
             {row.email ? (
               <a href={`mailto:${row.email}`} className="inline-flex min-h-8 min-w-0 items-center gap-1.5">
@@ -260,7 +290,28 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
             {row.city ? <span className="text-muted-foreground inline-flex min-h-8 items-center">{row.city}</span> : null}
           </div>
           {row.company || row.person ? <div className="mt-1 text-sm">{[row.company, row.person].filter(Boolean).join(" · ")}</div> : null}
+          {row.card.siteAddress ? <div className="text-muted-foreground mt-1 text-sm">Объект: {row.card.siteAddress}</div> : null}
           {row.message ? <p className="bg-muted mt-2 rounded-lg p-2.5 text-sm whitespace-pre-wrap">{row.message}</p> : null}
+          {editing ? (
+            <>
+              {askedToFill && gaps.length ? <p className="text-warning mt-2 text-xs font-medium">Чтобы назначить замер, дозаполните карточку клиента.</p> : null}
+              <LeadCardForm
+                leadId={row.id}
+                card={row.card}
+                onCancel={() => setEditing(false)}
+                onSaved={() => {
+                  setEditing(false);
+                  setAskedToFill(false);
+                  onChanged();
+                }}
+              />
+            </>
+          ) : !row.stageClosed ? (
+            <button type="button" className={cn("mt-2 inline-flex min-h-8 items-center text-xs font-medium underline-offset-2 hover:underline", gaps.length ? "text-warning" : "text-muted-foreground")} onClick={() => setEditing(true)}>
+              {gaps.length ? `Карточка клиента · для замера не хватает: ${gaps.join(", ")}` : "Карточка клиента заполнена · изменить"}
+            </button>
+          ) : null}
+          {row.phone ? <LeadCallHistory leadId={row.id} refreshKey={callTick} /> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}
           <details className="text-muted-foreground mt-2 text-xs">
             <summary className="cursor-pointer">Отправка в Facebook и Google</summary>
@@ -290,13 +341,7 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
         </div>
         <div className="grid content-start gap-2">
           <ContactSelect row={row} onChanged={onChanged} />
-          {row.phone ? (
-            <Button asChild variant="outline">
-              <a href={`tel:${row.phone}`}>
-                <PhoneIcon /> Позвонить
-              </a>
-            </Button>
-          ) : null}
+          {row.phone ? <LeadCallButton leadId={row.id} phone={row.phone} mode={callMode} onCalled={() => setCallTick((tick) => tick + 1)} /> : null}
           {link?.archived ? (
             <span className="text-muted-foreground text-sm">Проект в архиве{link.number ? ` · ${link.number}` : ""}</span>
           ) : link?.projectId ? (
@@ -304,7 +349,7 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
               <Link href={`/crm/projects/${encodeURIComponent(link.projectId)}`}>Открыть проект{link.number ? ` ${link.number}` : ""}</Link>
             </Button>
           ) : canConvert ? (
-            <Button onClick={() => onConvert(row)}>
+            <Button onClick={convert}>
               <PlusIcon /> Создать проект
             </Button>
           ) : null}
@@ -319,6 +364,7 @@ type WorkingWindow = Window & { canonicalLeadRow?: (id: string) => unknown; conv
 export default function CrmLeadsPage() {
   const leads = useCrmData<LeadsData>("/api/v1/leads", { pollMs: 10000 });
   const links = useCrmData<CrmLeadLinks>("/api/v1/crm-ui/lead-links", { pollMs: 60000 });
+  const callMode = useCrmData<LeadCallMode>("/api/v1/leads/call-mode", { pollMs: 300000 });
   const [filter, setFilter] = useState("active");
   const [source, setSource] = useState("");
   const [query] = useCrmSearchQuery();
@@ -475,7 +521,7 @@ export default function CrmLeadsPage() {
           {shown.length ? (
             <div className="grid gap-3">
               {shown.map((row) => (
-                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} onChanged={reload} onConvert={convert} />
+                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} callMode={callMode.data} onChanged={reload} onConvert={convert} />
               ))}
             </div>
           ) : (
