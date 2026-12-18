@@ -50,3 +50,17 @@ export function calculatePaymentAmount(baseAmount: number, method: PaymentMethod
 export function isPaymentMethod(value: unknown): value is PaymentMethod {
   return Object.values(PAYMENT_METHODS).includes(value as PaymentMethod);
 }
+
+/**
+ * Deposit chosen by the manager for one КП (Owner, 2026-12-18): 10% or 50% of
+ * the selected scope. Commercial jobs get exactly that percent. Residential home
+ * improvement keeps the California legal ceiling (B&P §7159.5: 10% or $1,000,
+ * whichever is less), so a 50% pick on a house is held at that ceiling.
+ */
+export function calculatePercentDeposit(total: number, percent: number, propertyType: string | null | undefined) {
+  const normalizedTotal = Math.max(0, Number.isFinite(total) ? total : 0);
+  const normalizedPercent = Math.min(100, Math.max(0, Number.isFinite(percent) ? percent : 0));
+  const raw = Math.round(normalizedTotal * normalizedPercent) / 100;
+  if (propertyType !== "residential") return raw;
+  return Math.min(raw, customDepositLimit(normalizedTotal, propertyType));
+}

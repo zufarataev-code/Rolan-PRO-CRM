@@ -1,7 +1,8 @@
 import { findAcquisitionTouchpoint } from "@/features/google-ads/attribution";
 import { Prisma } from "@prisma/client";
 
-import { customDepositLimit } from "@/features/payments/policy";
+import { calculatePercentDeposit, customDepositLimit } from "@/features/payments/policy";
+import { depositPercentFromMode } from "@/features/proposals/approval-policy";
 import { prisma } from "@/lib/db";
 import { buildClientReuseWhere, buildLeadScopeWhere, getRecordManagerScope } from "@/features/sales/access";
 import { getEnv } from "@/lib/env";
@@ -360,6 +361,8 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             subtotal_amount: total,
             selected_total_amount: selectedTotal,
             property_type: snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential",
+            recipient_name: snapshot.clientName,
+            job_address: snapshot.address || null,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -376,6 +379,8 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             subtotal_amount: total,
             selected_total_amount: selectedTotal,
             property_type: snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential",
+            recipient_name: snapshot.clientName,
+            job_address: snapshot.address || null,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -412,9 +417,15 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
     });
     const legalCap = snapshot.siteType === "RESIDENTIAL" ? Math.min(total * 0.1, 1_000) : null;
     const custom = snapshot.paymentMode === "custom";
-    const amount = custom
-      ? Math.min(snapshot.paymentDue, customDepositLimit(selectedTotal, snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential"))
-      : snapshot.paymentDue;
+    const propertyType = snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential";
+    // Owner, 2026-12-18: the manager picks 10% or 50% per КП. The server counts
+    // the amount itself from the selected scope instead of trusting the browser.
+    const pickedPercent = depositPercentFromMode(snapshot.paymentMode);
+    const amount = pickedPercent !== null
+      ? calculatePercentDeposit(selectedTotal, pickedPercent, propertyType)
+      : custom
+        ? Math.min(snapshot.paymentDue, customDepositLimit(selectedTotal, propertyType))
+        : snapshot.paymentDue;
     if ((amount > 0 || custom) && existingDeposit?.status !== "paid") {
       await tx.deposit.upsert({
         where: { proposal_id: proposal.proposal_id },

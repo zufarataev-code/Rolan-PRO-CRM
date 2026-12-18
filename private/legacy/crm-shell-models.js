@@ -107,7 +107,13 @@ function crmShellCard(o) {
     // Owner, 2026-11-28: the client's tags on every project card.
     tagIds: (Array.isArray(o.statusTags) ? o.statusTags : []).map(String),
     tags: (Array.isArray(o.statusTags) ? o.statusTags : []).map(id => { let tag = null; try { tag = projectTagInfo(id); } catch (error) { tag = null; } return tag ? { label: String(tag.label || ''), color: String(tag.color || '') } : null; }).filter(Boolean),
+    // Owner, 2026-12-17: «маркер по данному заказу… что данный заказ закрыт без замера».
+    withoutMeasure: crmShellWithoutMeasure(o),
   };
+}
+
+function crmShellWithoutMeasure(o) {
+  try { return typeof orderClosedWithoutMeasure === 'function' && orderClosedWithoutMeasure(o) === true; } catch (error) { return false; }
 }
 
 function crmShellUser(user) {
@@ -169,8 +175,11 @@ function crmShellOverview(user) {
     const margins = attention.map((row) => row.marginPct).filter((value) => typeof value === 'number');
     ownerDesk = { stockValue, team, marginPct: margins.length ? Math.round(margins.reduce((sum, value) => sum + value, 0) / margins.length) : null };
   }
+  // Owner, 2026-12-17: orders closed without a measurement — how many, for how much, and the conversion.
+  let withoutMeasure = null;
+  try { withoutMeasure = typeof closedWithoutMeasureStats === 'function' ? closedWithoutMeasureStats(crmShellOrders(user)) : null; } catch (error) { withoutMeasure = null; }
   return {
-    owed, owedTotal, owedCount: debtors.length, ownerDesk,
+    owed, owedTotal, owedCount: debtors.length, ownerDesk, withoutMeasure,
     user: crmShellUser(user),
     activeCount: board.activeCount, activeRevenue: board.activeRevenue, activePaid: board.activePaid, awaiting: board.awaiting,
     reachedCount: board.reachedCount, lineTotal: board.lineTotal, lineDone: board.lineDone,
@@ -227,6 +236,7 @@ function crmShellProject(user, projectId) {
       client: { name: client.name || 'Клиент', phone: client.phone || '', address: crmShellAddress(o, client) },
       manager: (getUser(o.managerId) || {}).name || '',
       measurer: (getUser(o.measurerId) || {}).name || '',
+      withoutMeasure: crmShellWithoutMeasure(o),
       canSeeMoney,
       revenue: model.revenue, paid: model.paid, paidPct: model.paidPct,
       stagePct: model.stagePct, stageDone: model.stageDone, stageTotal: model.stageTotal,

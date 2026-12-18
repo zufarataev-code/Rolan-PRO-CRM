@@ -20,6 +20,9 @@ function setup(send: (token: string, opts: Record<string, unknown>) => Promise<u
     state: { _proposalWizard: { oid: "o1" }, _proposalSend: null as any },
     getPremiumProposalByOrder: () => ({ token: "t1" }),
     premiumSendCanonicalProposal: send,
+    getOrder: () => ({ id: "o1" }),
+    // Owner, 2026-12-18: the internal cost lines are filled; their gate has its own test.
+    proposalCostLineIssues: () => [],
     openProposalWizard: () => { opened.push({ sending: (ctx as any).state._proposalSend?.sending, result: (ctx as any).state._proposalSend?.result }); },
     Date,
   });

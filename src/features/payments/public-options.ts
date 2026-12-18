@@ -11,7 +11,7 @@ function money(value: { toString(): string } | null | undefined) {
  * the CRM («Настройки → Оплата из КП»), so the client page never says «not
  * configured» while the CRM has the details (Owner, 2026-10-24).
  */
-async function protectedPaymentInstructions() {
+export async function protectedPaymentInstructions() {
   const envZelle = process.env.ROLANPRO_ZELLE_RECIPIENT?.trim() || null;
   const envBank = process.env.ROLANPRO_BANK_TRANSFER_INSTRUCTIONS?.trim() || null;
   if (envZelle && envBank) return { zelle_recipient: envZelle, bank_transfer_instructions: envBank };
@@ -67,6 +67,7 @@ export async function getPublicPaymentOptions(accessToken: string) {
     select: {
       proposal_id: true,
       proposal_code: true,
+      status: true,
       currency: true,
       selected_total_amount: true,
       property_type: true,
@@ -95,6 +96,8 @@ export async function getPublicPaymentOptions(accessToken: string) {
 
   if (!proposal) return null;
 
+  // Owner, 2026-12-18: an annulled КП (the deposit was not paid in time) is no longer payable.
+  const expired = proposal.status === "expired" && proposal.deposit?.status !== "paid";
   const instructions = await protectedPaymentInstructions();
   const cardReady = await isStripeCheckoutConfigured();
   const suggestedBaseAmount = calculateSuggestedDeposit(
@@ -123,6 +126,7 @@ export async function getPublicPaymentOptions(accessToken: string) {
     reference: proposal.proposal_code ?? null,
     currency: proposal.currency,
     agreement_signed: proposal.agreement?.status === "signed" && Boolean(proposal.agreement.signed_at),
+    expired,
     suggested_base_amount: suggestedBaseAmount,
     deposit: proposal.deposit
       ? {
@@ -139,7 +143,7 @@ export async function getPublicPaymentOptions(accessToken: string) {
         label: "Zelle",
         description: "Preferred — no processing fee.",
         instructions: instructions.zelle_recipient,
-        available: Boolean(instructions.zelle_recipient),
+        available: !expired && Boolean(instructions.zelle_recipient),
         payment_link: null,
       },
       {
@@ -147,7 +151,7 @@ export async function getPublicPaymentOptions(accessToken: string) {
         label: "Bank transfer",
         description: "Preferred — no processing fee.",
         instructions: instructions.bank_transfer_instructions,
-        available: Boolean(instructions.bank_transfer_instructions),
+        available: !expired && Boolean(instructions.bank_transfer_instructions),
         payment_link: null,
       },
       {
@@ -157,8 +161,8 @@ export async function getPublicPaymentOptions(accessToken: string) {
           ? `Credit card — a ${PAYMENT_SYSTEM_FEE_PERCENT}% card processing fee is added. Zelle and bank transfer have no fee.`
           : "Online payment is temporarily unavailable until the secure processor is configured.",
         instructions: null,
-        available: cardReady,
-        payment_link: verifiedOnlineCheckout ? proposal.deposit?.payment_link ?? null : null,
+        available: !expired && cardReady,
+        payment_link: !expired && verifiedOnlineCheckout ? proposal.deposit?.payment_link ?? null : null,
       },
     ],
   };
@@ -169,6 +173,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
     where: { access_token: accessToken },
     select: {
       proposal_id: true,
+      status: true,
       currency: true,
       selected_total_amount: true,
       property_type: true,
@@ -190,6 +195,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
   });
 
   if (!proposal) return null;
+  if (proposal.status === "expired") return "proposal_expired" as const;
   if (proposal.agreement?.status !== "signed" || !proposal.agreement.signed_at) {
     return "agreement_not_signed" as const;
   }

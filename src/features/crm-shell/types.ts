@@ -31,6 +31,19 @@ export type CrmProjectCard = {
   managerId?: string;
   /** Owner only: margin percent from the working economics, or null when it cannot be read. */
   marginPct?: number | null;
+  /** «Закрыт без замера»: counted from the sizes the manager typed, no measurer on site (Owner, 2026-12-17). */
+  withoutMeasure?: boolean;
+};
+
+/** Orders closed without a measurement beside the measured ones; a percent is null when there is nothing to count. */
+export type CrmWithoutMeasureStats = {
+  count: number;
+  sum: number;
+  agreed: number;
+  agreedSum: number;
+  conversionPct: number | null;
+  measuredCount: number;
+  measuredConversionPct: number | null;
 };
 
 /** A client's tag of the shared list: «Не дозвонился», «Думает», «Дорого»… */
@@ -58,6 +71,7 @@ export type CrmOverview = {
   owedCount?: number;
   /** Owner only. Null for a manager. Numbers are omitted when the working CRM cannot count them. */
   ownerDesk?: { stockValue: number | null; team: number | null; marginPct: number | null } | null;
+  withoutMeasure?: CrmWithoutMeasureStats | null;
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
 };
@@ -78,6 +92,7 @@ export type CrmProjectDetails = {
   client: { name: string; phone: string; address: string };
   manager: string;
   measurer: string;
+  withoutMeasure?: boolean;
   canSeeMoney: boolean;
   revenue: number;
   paid: number;
@@ -191,7 +206,7 @@ export type CrmPurchaseRow = {
   project: CrmProjectRef;
   responsible: string;
   vendor: string;
-  status: "draft" | "requested" | "approved" | "invoice_received" | "paid" | "ordered" | "received" | "cancelled";
+  status: "draft" | "requested" | "approved" | "invoice_received" | "owner_decision" | "paid" | "ordered" | "received" | "cancelled";
   statusLabel: string;
   neededBy: string;
 };

@@ -83,7 +83,8 @@ test("manual formula expenses replace their automatic value and are not counted 
     /function orderManualExpensesTotal\(o\)[\s\S]*\.filter\(e => !\['gas','rent','consumables'\]\.includes\(e\.type\)\)/,
   );
   assert.match(source, /function orderRentExpense\(o\)[\s\S]*e\.type === 'rent'/);
-  assert.match(source, /function orderConsumablesExpense\(o\)[\s\S]*e\.type === 'consumables'/);
+  assert.match(source, /function orderConsumablesExpense\(o\)[\s\S]*orderExplicitExpense\(o, 'consumables'\)/);
+  assert.match(source, /function orderExplicitExpense\(o, type\)[\s\S]*e\.type === type && !e\.auto/);
 });
 
 test("proposal readiness validates the actual window instead of its room wrapper", () => {
@@ -315,7 +316,8 @@ test("quick services keep legacy dates collapsed while normal scheduling sets th
   assert.match(source, /function projectQuickDateRange\(o\)/);
   assert.doesNotMatch(readiness, /у каждой услуги нужны даты начала и окончания/);
   assert.doesNotMatch(readiness, /у каждой услуги нужен исполнитель/);
-  assert.match(completionIssues, /у каждой услуги нужны даты начала и окончания/);
+  assert.match(completionIssues, /укажите начало и конец проекта или дату работ у услуги/);
+  assert.match(completionIssues, /projectQuickLineDates\(o, line\)/);
   assert.match(completionIssues, /окончание услуги не может быть раньше начала/);
   assert.match(updater, /\['startDate','endDate'\]\.includes\(field\)/);
   assert.match(updater, /Дата окончания услуги не может быть раньше даты начала/);

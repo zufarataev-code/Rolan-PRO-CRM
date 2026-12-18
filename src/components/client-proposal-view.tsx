@@ -8,6 +8,7 @@ import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
+import { smartBaseLines } from "@/features/proposals/smart-base";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
 import { DECORATIVE_STORY } from "@/features/proposals/decorative-story";
 import type { FilmStory } from "@/features/proposals/film-story";
@@ -35,6 +36,11 @@ type ClientProposalViewProps = {
   /** Today's holiday decor (Santa hat in December…), already filtered by the owner's switch. */
   holiday?: HolidayDecor | null;
   depositRequired?: boolean;
+  /**
+   * Owner, 2026-12-18: while the КП is reworked the client signs nothing —
+   * «Approve» goes straight to the deposit. True brings the signature back.
+   */
+  signatureRequired?: boolean;
 };
 
 function formatCurrency(value: number) {
@@ -555,6 +561,7 @@ export function ClientProposalView({
   onAgreementSigned,
   holiday = null,
   depositRequired = true,
+  signatureRequired = false,
 }: ClientProposalViewProps) {
   const ru = language === "ru";
   const [proposal, setProposal] = useState(initialProposal);
@@ -628,12 +635,18 @@ export function ClientProposalView({
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(agreement),
+          body: JSON.stringify(signatureRequired ? agreement : { approve_only: true }),
         }),
       );
 
       setProposal((current: any) => ({ ...updated, access_token: current.access_token }));
-      setMessage(ru ? "Договор успешно подписан. Теперь можно перейти к оплате." : "Agreement signed successfully. You can now continue to payment.");
+      setMessage(
+        signatureRequired
+          ? (ru ? "Договор успешно подписан. Теперь можно перейти к оплате." : "Agreement signed successfully. You can now continue to payment.")
+          : depositRequired
+            ? (ru ? "КП согласовано. Следующий шаг — аванс." : "Proposal approved. The next step is the deposit.")
+            : (ru ? "КП согласовано. Менеджер свяжется с вами." : "Proposal approved. Your project manager will contact you."),
+      );
       onAgreementSigned?.();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : (ru ? "Не удалось согласовать КП." : "Could not approve the proposal."));
@@ -642,7 +655,9 @@ export function ClientProposalView({
     }
   }
 
-  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved";
+  // Owner, 2026-12-18: approved but unpaid after the validity period — annulled, nothing can be changed or paid.
+  const isExpired = proposal.status === "expired";
+  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired;
 
   // Смарт-КП не показывает кнопку «Сохранить выбор»: плёнка и опции, которые
   // клиент выбрал переключателем, сохраняются сами через секунду, чтобы
@@ -714,6 +729,8 @@ export function ClientProposalView({
           : (ru ? "Согласование подтверждает выбранные услуги. Менеджер свяжется с вами для назначения даты работ." : "Approval confirms the selected services. Your project manager will contact you to schedule the work.")}
       </p>
 
+      {signatureRequired ? (
+      <>
       <div className="proposal-item-grid">
         <label className="calculator-field">
           <span>{ru ? "Полное имя" : "Full Name"}</span>
@@ -777,9 +794,12 @@ export function ClientProposalView({
         <span>{ru ? "Я подтверждаю выбранные услуги и согласен продолжить." : "I confirm the selected services and agree to proceed."}</span>
       </label>
 
+      </>
+      ) : null}
+
       <div className="proposal-builder-footer">
         <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
-          {isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
+          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
         </button>
       </div>
 
@@ -836,7 +856,9 @@ export function ClientProposalView({
     const storyProps = {
       language,
       items: proposal.items,
-      lines: storyLines,
+      // Owner, 2026-12-18: the smart base shows film, electrical, power supply and
+      // the wiring diagram as separate lines, so the client sees what they pay for.
+      lines: isSmartStory ? (smartBaseLines(storyLines, language) as SmartStoryLine[]) : storyLines,
       clientName: proposal.client?.name ?? proposal.title,
       address: proposal.client?.service_address || "",
       code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
@@ -845,6 +867,7 @@ export function ClientProposalView({
       facts: storyFacts,
       total: formatCurrency(localSelectedTotal),
       filmColor: smartPassportLinks(proposal.items).color,
+      signatureRequired,
     };
 
     if (isFilmStory && filmStory) {
@@ -1019,6 +1042,7 @@ export function ClientProposalView({
           </div>
         </section>
 
+        {signatureRequired ? (
         <section className="proposal-print-signatures">
           <div>
             <span>{proposal.agreement?.signer_name || (ru ? "Согласование клиента" : "Client approval")}</span>
@@ -1029,6 +1053,7 @@ export function ClientProposalView({
             <small>{ru ? "Подпись / дата" : "Signature / date"}</small>
           </div>
         </section>
+        ) : null}
 
         <footer className="proposal-print-footer">
           <strong>ROLANPRO</strong>
@@ -1104,7 +1129,7 @@ export function ClientProposalView({
             <div className="proposal-section-label">02 / {ru ? "Объём по замеру" : "Measured scope"}</div>
             <h2 className="surface-title">{ru ? "Проект по помещениям" : "Your project, room by room"}</h2>
             <p className="surface-subtitle">
-              {ru ? "Каждая позиция привязана к измеренному стеклу. Дополнительные услуги можно включить или убрать до подписания." : "Every line is tied to the measured glass. Optional services can be included or removed before signing."}
+              {ru ? `Каждая позиция привязана к измеренному стеклу. Дополнительные услуги можно включить или убрать до ${signatureRequired ? "подписания" : "согласования"}.` : `Every line is tied to the measured glass. Optional services can be included or removed before ${signatureRequired ? "signing" : "you approve"}.`}
             </p>
 
             {roomGroups.map((group) => (

@@ -34,6 +34,7 @@ import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
 import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
 import { hidesOwnerMoney, keepOwnerMoney, withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
+import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/features/legacy-crm/photo-thumbs";
 
 const WORKSPACE_ID = "primary";
 
@@ -107,7 +108,11 @@ export async function GET(request: NextRequest) {
   // (304). Server-side readers (the new interface, the field screens) call this
   // handler with their own request and always get the full body.
   if (request.nextUrl.pathname === "/api/v1/legacy-crm/state") {
-    return jsonWithEtag({ data, meta: {}, errors: [] }, request.headers.get("if-none-match"));
+    // Owner, 2026-12-18 («СРМ тормозит»): the browser gets previews of stored photos as short
+    // addresses, not as pictures inside the workspace (src/features/legacy-crm/photo-thumbs.ts).
+    const index = thumbIndex(workspace.payload, workspace.revision);
+    const browserData = { ...data, payload: stubWorkspaceThumbs(data.payload, index) };
+    return jsonWithEtag({ data: browserData, meta: {}, errors: [] }, request.headers.get("if-none-match"));
   }
   return apiSuccess(data);
 }
@@ -137,9 +142,8 @@ export async function PUT(request: NextRequest) {
     return apiError(403, "forbidden", "Legacy CRM workspace update denied.");
   }
 
-  const payload = sanitizeLegacyPayload(body.payload);
-
   if (body.revision === 0) {
+    const payload = sanitizeLegacyPayload(body.payload);
     if (!auth.session.roles.includes(ROLE_CODES.OWNER)) {
       return apiError(403, "forbidden", "Only the owner can initialize CRM data.");
     }
@@ -177,6 +181,14 @@ export async function PUT(request: NextRequest) {
       updated_at: currentWorkspace?.updated_at ?? null,
     });
   }
+
+  // The browser holds previews of stored photos as addresses (see GET): each is put back to the
+  // preview stored on the server before anything else reads the save.
+  body.payload = restoreWorkspaceThumbs(body.payload, thumbIndex(currentWorkspace.payload, currentWorkspace.revision)).payload;
+  if (!validateLegacyPayload(body.payload)) {
+    return apiError(400, "invalid_payload", "A valid CRM payload and revision are required.");
+  }
+  const payload = sanitizeLegacyPayload(body.payload);
 
   // P0 review #2: the field employee's cards are resolved by the server directory, as GET does
   // (a shared legacy id in the session is not the employee's own card). Read-only here. The

@@ -9,6 +9,8 @@ export type PushKind =
   | "assigned_measure"
   | "assigned_install"
   | "measurement_done"
+  | "measure_reminder"
+  | "measure_missed"
   | "proposal_viewed"
   | "proposal_accepted"
   | "deposit_paid"
@@ -16,6 +18,8 @@ export type PushKind =
   | "film_order"
   | "purchase_invoice"
   | "purchase_paid"
+  | "purchase_decision"
+  | "purchase_decided"
   | "test";
 
 export type PushEvent = {
@@ -259,7 +263,8 @@ function legacyPurchaseEvents(before: unknown, after: unknown, map: LegacyPeople
     const invoice = isObject(purchase.invoice) ? purchase.invoice : null;
     const prevInvoice = isObject(prev?.invoice) ? prev.invoice : null;
     const attachedAt = typeof invoice?.attachedAt === "string" ? invoice.attachedAt : "";
-    if (OPEN_PURCHASE(status) && attachedAt && attachedAt !== String(prevInvoice?.attachedAt ?? "")) {
+    // An invoice attached the old way (before «Купить» / «Нет»): the owners are asked to pay it.
+    if (status === "invoice_received" && attachedAt && attachedAt !== String(prevInvoice?.attachedAt ?? "")) {
       events.push({
         key: `legacy:purchase:invoice:${id}:${attachedAt}`,
         kind: "purchase_invoice",
@@ -267,6 +272,35 @@ function legacyPurchaseEvents(before: unknown, after: unknown, map: LegacyPeople
         body: [item, qty, purchaseMoney(invoice?.amount)].filter(Boolean).join(" · "),
         url,
         recipients: people([], map, map.ownerUserIds),
+      });
+    }
+
+    const offer = isObject(purchase.offer) ? purchase.offer : null;
+    const prevOffer = isObject(prev?.offer) ? prev.offer : null;
+    const offeredAt = typeof offer?.at === "string" ? offer.at : "";
+    if (status === "owner_decision" && offer && offeredAt && offeredAt !== String(prevOffer?.at ?? "")) {
+      events.push({
+        key: `legacy:purchase:decision:${id}:${offeredAt}`,
+        kind: "purchase_decision",
+        title: `Купить плёнку? ${number}`,
+        body: decisionBody(item, purchase, offer),
+        url,
+        recipients: people([], map, map.ownerUserIds),
+      });
+    }
+
+    const decision = isObject(purchase.decision) ? purchase.decision : null;
+    const prevDecision = isObject(prev?.decision) ? prev.decision : null;
+    const decidedAt = typeof decision?.at === "string" ? decision.at : "";
+    if (prev && decidedAt && decidedAt !== String(prevDecision?.at ?? "") && (decision?.choice === "buy" || decision?.choice === "no")) {
+      const buy = decision?.choice === "buy";
+      events.push({
+        key: `legacy:purchase:decided:${id}:${decidedAt}`,
+        kind: "purchase_decided",
+        title: buy ? `Владелец: купить ${number}` : `Владелец ответил «Нет»: ${number}`,
+        body: buy ? [item, qty, "после оплаты закажите у поставщика"].filter(Boolean).join(" · ") : [item, qty, typeof decision?.reason === "string" ? decision.reason : ""].filter(Boolean).join(" · "),
+        url,
+        recipients: people([responsible], map),
       });
     }
 
@@ -280,6 +314,49 @@ function legacyPurchaseEvents(before: unknown, after: unknown, map: LegacyPeople
         recipients: people([responsible], map),
       });
     }
+  }
+  return events;
+}
+
+function decisionBody(item: string, purchase: JsonObject, offer: JsonObject) {
+  const metres = Number(offer.qty ?? purchase.qty);
+  const unit = typeof purchase.unit === "string" ? purchase.unit : "м";
+  const eta = typeof offer.eta === "string" && offer.eta ? `привезут ${offer.eta}` : "";
+  return [item, metres > 0 ? `${metres} ${unit}`.trim() : "", purchaseMoney(offer.amount), eta].filter(Boolean).join(" · ");
+}
+
+/** How long the owner has to answer «Купить» / «Нет» before he is reminded once. */
+export const PURCHASE_DECISION_REMINDER_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Owner, 2026-12-18: «если ты не ответил за пару часов, напоминание». Looks at
+ * the old CRM as it is saved now (not a change) and returns one reminder per
+ * request that waits on the owner for two hours or more. The key holds the
+ * time the request was sent, so each request is reminded about once.
+ */
+export function purchaseDecisionReminderEvents(payload: unknown, ownerUserIds: string[], now = Date.now()): PushEvent[] {
+  if (!ownerUserIds.length) return [];
+  const events: PushEvent[] = [];
+  for (const purchase of purchasesOf(payload)) {
+    if (String(purchase.status ?? "") !== "owner_decision" || isObject(purchase.decision)) continue;
+    const offer = isObject(purchase.offer) ? purchase.offer : null;
+    const offeredAt = typeof offer?.at === "string" ? offer.at : "";
+    const sent = Date.parse(offeredAt);
+    if (!offer || Number.isNaN(sent) || now - sent < PURCHASE_DECISION_REMINDER_MS) continue;
+    // A request older than a day is not news for a phone any more; it stays in the CRM.
+    if (now - sent > 24 * 60 * 60 * 1000) continue;
+    const id = String(purchase.id ?? "");
+    if (!id) continue;
+    const number = typeof purchase.number === "string" && purchase.number ? purchase.number : "Заявка";
+    const item = typeof purchase.itemNameSnapshot === "string" && purchase.itemNameSnapshot ? purchase.itemNameSnapshot : "плёнка";
+    events.push({
+      key: `legacy:purchase:decision-reminder:${id}:${offeredAt}`,
+      kind: "purchase_decision",
+      title: `Напоминание: купить плёнку? ${number}`,
+      body: decisionBody(item, purchase, offer),
+      url: purchaseUrl(payload, purchase),
+      recipients: [...ownerUserIds],
+    });
   }
   return events;
 }

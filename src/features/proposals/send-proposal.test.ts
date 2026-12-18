@@ -153,7 +153,7 @@ test("/send on an unsigned KP still moves it to sent", async () => {
   assert.equal(world.row.status, "sent");
   assert.equal(result.status, "sent");
   const update = world.calls.find((c) => c.model === "proposal" && c.method === "updateMany");
-  assert.deepEqual(update?.args.where.status.notIn, ["agreement_signed", "approved"]);
+  assert.deepEqual(update?.args.where.status.notIn, ["agreement_signed", "approved", "expired"]);
   const event = world.calls.find((c) => c.model === "proposalEvent" && c.method === "create");
   assert.equal(event?.args.data.event_key, "proposal.sent");
 });

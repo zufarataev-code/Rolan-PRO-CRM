@@ -401,6 +401,11 @@ model Lead {
   notes                        String?           @db.Text
   /** Call outcome a manager marks by hand: REACHED / NOT_REACHED / WRONG_PHONE (see LEAD_CONTACT_TAGS). */
   contact_tag                  String?           @db.VarChar(20)
+  /** Адрес объекта одной строкой (умный поиск с подсказками). Обязателен перед замером. */
+  site_address                 String?           @db.Text
+  /** Юридический адрес компании (B2B), когда он не совпадает с адресом объекта. */
+  legal_address                String?           @db.Text
+  legal_address_same           Boolean           @default(true)
   /** Colored source chip. unknown until a rule, the AI stub, or a manager sets it. */
   source_tag                   String            @default("unknown") @db.VarChar(40)
   source_tag_detail            String?           @db.VarChar(8)
@@ -1141,6 +1146,13 @@ model Proposal {
   // Сегмент объекта. От него зависит и гарантия, и предельный размер аванса:
   // для жилья в Калифорнии аванс ограничен законом.
   property_type                String         @default("residential") @db.VarChar(20)
+
+  // Кому и куда это КП: имя и адрес объекта из проекта на момент публикации.
+  // У повторного клиента карточка находится по телефону или почте и может
+  // хранить старое имя и прошлый адрес; КП показывает эти поля, а карточку
+  // клиента только если их нет (старые КП).
+  recipient_name               String?        @db.VarChar(160)
+  job_address                  String?        @db.Text
 
   // Выбранный клиентом уровень пакета: essential | signature | prime
   selected_tier                String?        @db.VarChar(30)

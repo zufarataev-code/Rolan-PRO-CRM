@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ClientProposalView } from "@/components/client-proposal-view";
 import { PublicPaymentOptions } from "@/components/public-payment-options";
@@ -18,6 +18,8 @@ export function PublicProposalPackage({
   initialLanguage = "en",
   holiday = null,
   allowRussian = false,
+  signatureRequired = false,
+  reportView = false,
 }: {
   proposal: any;
   paymentOptions: any;
@@ -26,6 +28,10 @@ export function PublicProposalPackage({
   holiday?: HolidayDecor | null;
   /** Only a signed-in CRM employee may switch the page to Russian to check it. */
   allowRussian?: boolean;
+  /** Owner, 2026-12-18: no signature while the КП is reworked; «Approve» → deposit. */
+  signatureRequired?: boolean;
+  /** The page tells the CRM the client opened it; link previews never run this. */
+  reportView?: boolean;
 }) {
   // Owner, 2026-12-17: everything the client sees is English only; the Russian
   // switch is for the manager's check and never shown to the client.
@@ -34,6 +40,26 @@ export function PublicProposalPackage({
   // Смарт-КП открывается демонстрацией во весь экран: переключатель языка
   // плавает поверх неё, а карточка визита идёт после предложения.
   const smartStory = proposalDirections(proposal?.items ?? [])[0] === "smart";
+
+  // Owner's full test run, 2026-12-18: «Клиент открыл КП» came ~7 s after every
+  // send, from link previews. The view counts only when a real browser shows the
+  // page for a moment and the tab is visible.
+  useEffect(() => {
+    if (!reportView || proposal?.client_viewed_at) return;
+    let sent = false;
+    const report = () => {
+      if (sent || document.visibilityState !== "visible") return;
+      sent = true;
+      fetch(`/api/public/proposals/${encodeURIComponent(accessToken)}/viewed`, { method: "POST", keepalive: true }).catch(() => undefined);
+    };
+    const timer = window.setTimeout(report, 1500);
+    const onVisible = () => window.setTimeout(report, 1500);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [reportView, accessToken, proposal?.client_viewed_at]);
 
   return (
     <>
@@ -70,6 +96,7 @@ export function PublicProposalPackage({
         initialProposal={proposal}
         language={language}
         holiday={holiday}
+        signatureRequired={signatureRequired}
         depositRequired={(paymentOptions.deposit?.base_amount ?? paymentOptions.suggested_base_amount) > 0}
         onAgreementSigned={() => {
           setPaymentRefreshKey((value) => value + 1);
