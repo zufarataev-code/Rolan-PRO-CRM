@@ -98,7 +98,7 @@ test("each service shows what it took from the warehouse, offers the rest of its
   ctx.historyUpdateSupply("o1", "l1", "a", 3);
   assert.equal(o.extraServices[0].supplyItems[0].auto, undefined, "a hand-typed count stops following the norm");
   assert.equal(ctx.historyRowSupplyCost(o, row), 3 * 6 + 1 * 4);
-  html = ctx.historyServiceCostsHtml(o, row, null);
+  html = ctx.historyExpensesSectionHtml(o, [row], {}, 5);
   assert.match(html, /Расходники со склада/);
   const e = ctx.historyEconomics(o);
   assert.equal(e.supplies, 22);
