@@ -1830,6 +1830,10 @@
   .rp-kpwin-price { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; justify-content:flex-end; }
   .rp-kpwin-price label { display:flex; align-items:center; gap:.3rem; margin:0; }
   .rp-kpwin-price small { color:#64748b; font-size:.68rem; }
+  .rp-kpwin-sizes { display:flex; align-items:flex-start; gap:.55rem; margin:.6rem 0; padding:.6rem .75rem; border:1px solid #d7e3dc; border-radius:12px; background:#f6faf8; color:#0f172a; cursor:pointer; }
+  .rp-kpwin-sizes input { width:1.1rem; height:1.1rem; margin-top:.1rem; flex:none; }
+  .rp-kpwin-sizes span { display:flex; flex-direction:column; gap:.15rem; }
+  .rp-kpwin-sizes small { color:#64748b; font-size:.72rem; }
   .rp-kpwin-price input { width:6.5rem; min-height:40px; text-align:right; font-weight:800; }
   .project-feed-next .order-action-card > span:last-child { display:block; min-width:0; }
   .project-feed-next .order-action-card .order-action-title { display:block; white-space:normal; overflow-wrap:anywhere; }
@@ -43015,6 +43019,8 @@ function premiumCanonicalSnapshot(prop) {
     lead_intent_service_code: canonicalServiceCodeForOrderService(orderLeadIntentServiceId(order)) || null,
     payment_due: calc.paymentDue,
     payment_mode: prop.selections.paymentMode || 'deposit50',
+    // Owner, 2026-12-18: «Скрыть размеры в КП» — the project's choice carries to every new version.
+    ...(typeof order.kpHideSizes === 'boolean' ? { hide_sizes: order.kpHideSizes } : {}),
     title: `ROLANPRO Proposal ${order.number || ''}`.trim(),
     client: {
       legacy_client_id: client.id,
