@@ -225,6 +225,12 @@ async function reserveReceipt(
   }
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A receipt's id column takes only a database id; anything else is kept in the receipt's metadata. */
+export function receiptUuid(value: string | null | undefined): string | null {
+  return typeof value === "string" && UUID_PATTERN.test(value) ? value : null;
+}
+
 async function finishReceipt(
   auditId: string,
   input: HandleInput & { idempotencyKey: string },
@@ -243,8 +249,11 @@ async function finishReceipt(
     where: { activity_id: auditId },
     data: {
       entity_type: result.entity_type ?? "agent_request",
-      entity_id: result.entity_id ?? null,
-      project_id: result.project_id ?? null,
+      // These two columns hold database ids (UUID). A CRM project, task, invoice or call has its
+      // own kind of id (for example a project «o…»); it stays in `result` in the metadata below.
+      // Writing it here failed the whole receipt (Owner, 2026-12-18, server log).
+      entity_id: receiptUuid(result.entity_id),
+      project_id: receiptUuid(result.project_id),
       message: "CRM Operations Agent " + input.action + ": " + status,
       metadata: {
         idempotency_key: input.idempotencyKey,
