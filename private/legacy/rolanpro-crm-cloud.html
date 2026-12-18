@@ -41727,14 +41727,20 @@ function premiumProposalCalc(prop) {
   result.balanceAfterPayment = Math.max(0, result.balanceDue - result.paymentDue);
   return result;
 }
+/**
+ * Owner, 2026-12-18: «Мы как лицензию получим, мы сделаем это жесткое правило. Пока просто делаем
+ * аванс 10 и 50 на выбор менеджера». Return true here (and RESIDENTIAL_DEPOSIT_LEGAL_CAP=on on the
+ * server) once the license is in, and a house is held again at 10% or $1 000, whichever is less.
+ */
+function residentialDepositLegalCapOn() { return false; }
 /** The KP's deposit for a project total: the company rule, a residential one capped at 10% / $1 000. */
 function premiumDepositFor(order, total) {
-  return orderSiteType(order) === 'RESIDENTIAL'
+  return orderSiteType(order) === 'RESIDENTIAL' && typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()
     ? Math.min(companyDepositFor(total), Math.min(total * 0.10, 1000))
     : companyDepositFor(total);
 }
 function premiumCustomDepositLimit(order, calc) {
-  const limit = orderSiteType(order) !== 'COMMERCIAL'
+  const limit = orderSiteType(order) !== 'COMMERCIAL' && typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()
     ? Math.min(calc.balanceDue, calc.total * 0.1, 1000)
     : calc.balanceDue;
   return Math.max(0, Math.floor(limit * 100 + 1e-8) / 100);
@@ -41755,10 +41761,10 @@ function premiumPickedDepositPercent(mode) {
   const pct = /^pct(\d+)$/.exec(String(mode || ''));
   return pct && proposalDepositPercents().includes(Number(pct[1])) ? Number(pct[1]) : null;
 }
-/** The manager's 10% / 50% pick. A house keeps the California ceiling: 10% or $1 000, whichever is less. */
+/** The manager's 10% / 50% pick. With the legal cap on, a house keeps the California ceiling: 10% or $1 000, whichever is less. */
 function premiumPercentDepositFor(order, total, pct) {
   const raw = Math.round(Math.max(0, total) * pct) / 100;
-  return orderSiteType(order) === 'COMMERCIAL' ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
+  return orderSiteType(order) === 'COMMERCIAL' || !(typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()) ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
 }
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
@@ -42222,7 +42228,7 @@ const PREMIUM_AGREEMENT_ITEMS = [
 function premiumRenderPayment(prop, calc) {
   const locked = premiumProposalLocked(prop);
   const mode = prop.selections.paymentMode || 'deposit50';
-  const depositLabel = orderSiteType(calc.order) === 'RESIDENTIAL' ? 'Legal Deposit (max 10% / $1,000)' : '50% Deposit';
+  const depositLabel = orderSiteType(calc.order) === 'RESIDENTIAL' ? (typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn() ? 'Legal Deposit (max 10% / $1,000)' : 'Deposit') : '50% Deposit';
   const paidScreen = ['Deposit Paid', 'Paid in Full', 'Financing Approved'].includes(prop.status);
   if (paidScreen) {
     return `

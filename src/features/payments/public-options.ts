@@ -1,4 +1,4 @@
-import { calculatePaymentAmount, calculateSuggestedDeposit, customDepositLimit, isPaymentMethod, LEGACY_PAYMENT_SYSTEM_FEE_PERCENTS, PAYMENT_METHODS, PAYMENT_SYSTEM_FEE_PERCENT, type PaymentMethod } from "@/features/payments/policy";
+import { calculatePaymentAmount, calculateSuggestedDeposit, customDepositLimit, isPaymentMethod, residentialDepositLegalCapOn, LEGACY_PAYMENT_SYSTEM_FEE_PERCENTS, PAYMENT_METHODS, PAYMENT_SYSTEM_FEE_PERCENT, type PaymentMethod } from "@/features/payments/policy";
 import { createStripeDepositCheckout, isStripeCheckoutConfigured } from "@/features/payments/stripe-checkout";
 import { prisma } from "@/lib/db";
 
@@ -216,7 +216,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
       proposal_id: proposal.proposal_id,
       amount: suggestedAmount,
       status: "pending",
-      legal_cap_amount: proposal.property_type === "residential" ? suggestedAmount : null,
+      legal_cap_amount: proposal.property_type === "residential" && residentialDepositLegalCapOn() ? suggestedAmount : null,
     },
     select: {
       deposit_id: true,

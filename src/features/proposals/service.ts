@@ -1,4 +1,4 @@
-import { calculatePercentDeposit, calculateSuggestedDeposit, customDepositLimit } from "@/features/payments/policy";
+import { calculatePercentDeposit, calculateSuggestedDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
@@ -2189,7 +2189,7 @@ export async function updatePublicProposalSelections(
           where: { deposit_id: deposit.deposit_id },
           data: {
             amount,
-            legal_cap_amount: proposal.property_type === "residential" ? customDepositLimit(toNumber(totals.selected_total_amount), proposal.property_type) : null,
+            legal_cap_amount: proposal.property_type === "residential" && residentialDepositLegalCapOn() ? customDepositLimit(toNumber(totals.selected_total_amount), proposal.property_type) : null,
           },
         });
       }

@@ -1,7 +1,7 @@
 import { findAcquisitionTouchpoint } from "@/features/google-ads/attribution";
 import { Prisma } from "@prisma/client";
 
-import { calculatePercentDeposit, customDepositLimit } from "@/features/payments/policy";
+import { calculatePercentDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { depositPercentFromMode } from "@/features/proposals/approval-policy";
 import { prisma } from "@/lib/db";
 import { buildClientReuseWhere, buildLeadScopeWhere, getRecordManagerScope } from "@/features/sales/access";
@@ -222,7 +222,7 @@ export async function updateLegacyProposalDeposit(session: SessionLike, input: {
     const values = {
       amount,
       payment_reference: "custom",
-      legal_cap_amount: proposal.property_type === "residential" ? limit : null,
+      legal_cap_amount: proposal.property_type === "residential" && residentialDepositLegalCapOn() ? limit : null,
     };
     return tx.deposit.upsert({
       where: { proposal_id: proposal.proposal_id },
@@ -411,7 +411,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
       where: { proposal_id: proposal.proposal_id },
       select: { deposit_id: true, status: true },
     });
-    const legalCap = snapshot.siteType === "RESIDENTIAL" ? Math.min(total * 0.1, 1_000) : null;
+    const legalCap = snapshot.siteType === "RESIDENTIAL" && residentialDepositLegalCapOn() ? Math.min(total * 0.1, 1_000) : null;
     const custom = snapshot.paymentMode === "custom";
     const propertyType = snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential";
     // Owner, 2026-12-18: the manager picks 10% or 50% per КП. The server counts
