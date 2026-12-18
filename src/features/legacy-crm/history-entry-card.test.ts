@@ -19,7 +19,8 @@ function sandbox(order: any, role = "owner") {
     getUser: (id: string) => users.find(u => u.id === id),
     getOrder: () => order, getClient: () => ({ name: "Nathan Wannich" }), orderAddress: () => "9321 Cherokee Lane",
     usersByRole: (r: string) => users.filter(u => u.role === r),
-    orderUserCanSeeMoney: () => true, orderRevenue: () => 10448.51, fmtMoney: (n: number) => `$${n}`,
+    orderUserCanSeeMoney: () => true, orderRevenue: () => 10448.51, fmtMoney: (n: number) => `$${n}`, fmtMoneyCents: (n: number) => `$${n.toFixed(2)}`,
+    projectTotalAdjustableLines: () => [{ price: 5574 }],
     academyEsc: (v: any) => String(v ?? ""), jsQuote: (v: any) => String(v),
     projectHistoricalEntryLines: (o: any) => (o.extraServices || []).filter((l: any) => l.quickProjectLine),
     projectLines: () => [{ kind: "windows", key: "offering:mag", name: "Magnetron", windows: [{ id: "w", measureScope: "solar_film", catalogId: "sp70" }], qty: 493.56, price: 5574, offeringId: "mag" }],
@@ -85,7 +86,8 @@ test("a service with no sizes shows its film with the 25% margin: 300 → 375", 
   const { ctx } = sandbox(o);
   const card = ctx.renderHistoryEntryCard(o);
   assert.ok(card.includes("Плёнка уйдёт: <b>375 sq ft</b> — 300 + 25% запас"));
-  assert.ok(card.includes("без размеров") && card.includes("+ Добавить размеры (тогда точно)"));
+  assert.ok(card.includes("без размеров") && card.includes("📐 Добавить замеры") && card.includes("Квадратура (замеров нет)"));
+  assert.ok(!card.includes("openManagerMeasureModal('o900')\">+ Добавить"), "the funnel's measurement window refuses a draft, so it is not offered");
 });
 
 test("no-size film everywhere uses the one margin from the settings", () => {
