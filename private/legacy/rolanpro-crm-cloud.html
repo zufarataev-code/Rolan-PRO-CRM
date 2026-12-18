@@ -34045,6 +34045,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     </div>
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
     ${typeof projectDimensionGapsHtml === 'function' ? projectDimensionGapsHtml(o) : ''}
+    ${typeof orderClosedWithoutMeasureHtml === 'function' ? orderClosedWithoutMeasureHtml(o) : ''}
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
@@ -35860,6 +35861,9 @@ function completeManagerMeasurement(oid) {
     openProjectEstimateWorkspace(oid);
     return;
   }
+  // Owner, 2026-12-17: closing remotely, the manager fills the client's card first, as before a measurement.
+  const cardGaps = typeof orderClientCardGaps === 'function' ? orderClientCardGaps(o) : [];
+  if (cardGaps.length) { if (typeof openClientCardGapsPrompt === 'function') openClientCardGapsPrompt(o, cardGaps); return; }
   // Owner, 2026-12-10: sizes typed by the manager are the client's own. A visit somebody did start on site is
   // closed as before and stays a measurement.
   const visitStarted = typeof measureVisit === 'function' && Boolean(measureVisit(o).startedAt);
