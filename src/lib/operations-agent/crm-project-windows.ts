@@ -25,20 +25,20 @@ type Row = Record<string, unknown>;
 
 const WORKSPACE_ID = "primary";
 const MAX_ATTEMPTS = 4;
-const MM_PER_INCH = 25.4;
+export const MM_PER_INCH = 25.4;
 const SQFT_PER_M2 = 10.7639104;
 const MAX_ROOMS = 40;
 const MAX_ROWS = 200;
 const KEEP_REPLACED = 3;
 
 /** Before the proposal is accepted the windows are still being worked out; after it, the price stands on them. */
-const LOCKED_STATUSES = [
+export const LOCKED_STATUSES = [
   "proposal_accepted", "installation_scheduled", "installation_accepted", "installation_en_route", "installation_in_progress",
   "installation_done", "act_signed", "payment_received", "completed", "review_received",
 ];
-const SCOPES = ["solar_film", "protective_film", "decorative_film", "privacy_film", "smart_film"];
+export const SCOPES = ["solar_film", "protective_film", "decorative_film", "privacy_film", "smart_film"];
 /** Window types whose glass is one piece; anything else the CRM splits into sashes or cells by its own rules. */
-const KNOWN_TYPES = [
+export const KNOWN_TYPES = [
   "single_hung", "double_hung", "casement_single", "casement_double", "casement_triple", "picture", "panoramic", "sliding_window",
   "french_window", "transom", "single_door", "double_door", "sliding_door", "french_door_single", "french_door_double", "panoramic_door",
 ];
@@ -52,7 +52,7 @@ const num = (value: unknown) => (typeof value === "number" ? value : typeof valu
 const uid = () => randomBytes(6).toString("base64url").replace(/[-_]/g, "x").slice(0, 8).toLowerCase();
 const round2 = (value: number) => Math.round(value * 100) / 100;
 /** «2. Гостиная» and «гостиная» are the same room. */
-const roomKey = (name: unknown) => text(name, 160).replace(/^\d+\s*[.)]\s*/, "").toLowerCase();
+export const roomKey = (name: unknown) => text(name, 160).replace(/^\d+\s*[.)]\s*/, "").toLowerCase();
 
 export const sqftOf = (widthMm: number, heightMm: number, qty: number) => ((widthMm * heightMm) / 1_000_000) * SQFT_PER_M2 * qty;
 
@@ -112,7 +112,7 @@ export function windowsListing(rooms: Row[]) {
   }));
 }
 
-function scopeOf(order: Row) {
+export function scopeOf(order: Row) {
   const own = text(order.measureScope, 40);
   if (SCOPES.includes(own)) return own;
   const measured = rows((order.measurements as Row | undefined)?.rooms).flatMap((room) => rows(room.windows)).map((win) => text(win.measureScope, 40));
@@ -125,7 +125,7 @@ function scopeOf(order: Row) {
 }
 
 /** One size row: inches (width_in/height_in, or width/height with unit «in») or millimetres (width_mm/height_mm). */
-function readRow(raw: Row, where: string): { row?: WindowRow & { name: string; type: string }; problem?: string } {
+export function readRow(raw: Row, where: string): { row?: WindowRow & { name: string; type: string }; problem?: string } {
   const inches = num(raw.width_in) > 0 || num(raw.height_in) > 0 || (!(num(raw.width_mm) > 0) && text(raw.unit, 10).toLowerCase() !== "mm");
   const width = inches ? num(raw.width_in ?? raw.width) * MM_PER_INCH : num(raw.width_mm ?? raw.width);
   const height = inches ? num(raw.height_in ?? raw.height) * MM_PER_INCH : num(raw.height_mm ?? raw.height);
@@ -138,6 +138,26 @@ function readRow(raw: Row, where: string): { row?: WindowRow & { name: string; t
   const type = text(raw.type, 40);
   if (type && !KNOWN_TYPES.includes(type)) return { problem: `${where}: type is one of ${KNOWN_TYPES.join(", ")}.` };
   return { row: { width: round2(width), height: round2(height), qty, name: text(raw.name, 120), type } };
+}
+
+/**
+ * Windows or film changed: the cut check and an approved calculation are opened again, as the CRM's
+ * invalidateProjectEstimate does. The gateway cannot count the CRM's price fingerprint, so it reopens whenever the
+ * windows or film really changed; the manager confirms the calculation again in the CRM.
+ */
+export function reopenEstimate(order: Row, reason: string, by: string, nowIso: string) {
+  order.productionReadyAt = null;
+  order.productionReadyBy = null;
+  if (!order.projectEstimateApprovedAt) return;
+  order.projectEstimateApprovedAt = null;
+  order.projectEstimateApprovedBy = null;
+  const snapshot = order.projectEstimateSnapshot as Row | null | undefined;
+  if (snapshot && Array.isArray(snapshot.lines)) order.projectEstimateLastSnapshot = snapshot;
+  order.projectEstimateSnapshot = null;
+  order.projectEstimateFingerprint = null;
+  const timeline = rows(order.timeline);
+  timeline.push({ at: nowIso, key: "project_estimate_reopened", by, note: reason });
+  order.timeline = timeline;
 }
 
 export type WindowsPlan =
@@ -272,6 +292,7 @@ export function planCrmProjectWindows(payload: Row, args: Row, input: { scope: T
   // The windows that were there, so a wrong replace can be put back (the last few only).
   const replaced = rows(order.windowsReplaced);
   order.windowsReplaced = [...replaced, { at: nowIso, by, rooms: before }].slice(-KEEP_REPLACED);
+  reopenEstimate(order, "Окна проекта заменены через шлюз CRM — расчёт требует повторной проверки", by, nowIso);
   const was = windowsTotals(before);
   const now2 = windowsTotals(after);
   const who = input.source === "claude" ? "Claude" : input.source === "chatgpt" ? "ChatGPT" : "ИИ-ассистент";
