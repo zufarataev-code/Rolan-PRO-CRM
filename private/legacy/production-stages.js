@@ -6353,9 +6353,64 @@ function historyToggleServiceInstaller(oid, groupId, lineId, userId, enabled) {
   if (plan) plan.installerIds = apply(plan.installerIds);
   const line = lineId ? projectHistoricalEntryLines(o).find(item => item.id === lineId) : null;
   if (line) line.installerIds = apply(line.installerIds);
+  // A tick on the service itself makes its crew its own: the project's crew no longer overwrites it.
+  o.historyOwnCrew = { ...(o.historyOwnCrew || {}), [lineId || groupId]: true };
   // The project's crew is everyone who worked on any of its services.
   o.installerIds = [...new Set((o.serviceSchedules || []).flatMap(item => item.installerIds || []))];
   projectEstimateMarkChanged(o, `${enabled ? 'Добавлен' : 'Убран'} монтажник: ${getUser(userId)?.name || ''}`);
+  save(); historyRefresh(oid);
+}
+/** Owner, 2026-12-18: «выбираем исполнителей — они должны автоматически ставиться на весь проект. А если
+ *  в проекте несколько услуг и одну делал кто-то другой, я просто в этой услуге выбираю, кто именно делал.
+ *  Это могут быть штатные или наёмные». The project's crew goes on every service; a service picked on its
+ *  own («Другой исполнитель») keeps its own crew, and a hired person is paid in that service's costs. */
+function historyRowCrewKey(row) {
+  return row?.type === 'quick' ? row.id : (row?.groupId || row?.key || '');
+}
+function historyRowOwnCrew(o, row) {
+  return !!(o?.historyOwnCrew || {})[historyRowCrewKey(row)];
+}
+function historyProjectCrew(o) {
+  if (Array.isArray(o?.historyCrewIds)) return o.historyCrewIds;
+  const rows = historyRows(o).filter(row => (row.groupId || row.type === 'quick') && !historyRowOwnCrew(o, row) && (row.installerIds || []).length);
+  if (!rows.length) return [];
+  return [...new Set(rows.flatMap(row => row.installerIds || []))].filter(id => rows.every(row => (row.installerIds || []).includes(id)));
+}
+/** A service that has nobody yet and follows the project gets the project's crew (a service added later). */
+function historyFillProjectCrew(o) {
+  const crew = historyProjectCrew(o);
+  if (!crew.length) return false;
+  const lines = projectHistoricalEntryLines(o);
+  let changed = false;
+  historyRows(o).filter(row => (row.groupId || row.type === 'quick') && !historyRowOwnCrew(o, row)).forEach(row => {
+    const line = row.type === 'quick' ? lines.find(item => item.id === row.id) : null;
+    // A service's crew is on its line; the schedule may show the project's by default.
+    if ((line ? line.installerIds || [] : row.installerIds || []).length) return;
+    const plan = historySchedule(o, row.groupId);
+    if (plan) plan.installerIds = [...crew];
+    if (line) line.installerIds = [...crew];
+    changed = true;
+  });
+  if (changed) o.installerIds = [...new Set((o.serviceSchedules || []).flatMap(item => item.installerIds || []))];
+  return changed;
+}
+/** «Другой исполнитель» on a service (own = true), or «Как у проекта» back (own = false). */
+function historySetRowCrewOwn(oid, key, own) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o) || !key) return;
+  const next = { ...(o.historyOwnCrew || {}) };
+  if (own) next[key] = true; else delete next[key];
+  o.historyOwnCrew = next;
+  if (!own) {
+    const crew = historyProjectCrew(o);
+    const row = historyRows(o).find(item => historyRowCrewKey(item) === key);
+    const plan = row ? historySchedule(o, row.groupId) : null;
+    if (plan) plan.installerIds = [...crew];
+    const line = row?.type === 'quick' ? projectHistoricalEntryLines(o).find(item => item.id === row.id) : null;
+    if (line) line.installerIds = [...crew];
+    o.installerIds = [...new Set((o.serviceSchedules || []).flatMap(item => item.installerIds || []))];
+  }
+  projectEstimateMarkChanged(o, own ? 'У услуги свой исполнитель' : 'Исполнители услуги — как у проекта');
   save(); historyRefresh(oid);
 }
 /** Owner, 2026-12-16: «либо логика, что мы на весь проект назначаем одних исполнителей» — one tick puts
@@ -6365,7 +6420,9 @@ function historyToggleProjectInstaller(oid, userId, enabled) {
   if (!historyCardEditable(o) || getUser(userId)?.role !== 'installer') return;
   const apply = list => { const set = new Set(list || []); if (enabled) set.add(userId); else set.delete(userId); return [...set]; };
   const lines = projectHistoricalEntryLines(o);
-  historyRows(o).filter(row => row.groupId || row.type === 'quick').forEach(row => {
+  o.historyCrewIds = apply(historyProjectCrew(o));
+  // Owner, 2026-12-18: a service whose crew was picked on the service itself keeps it.
+  historyRows(o).filter(row => (row.groupId || row.type === 'quick') && !historyRowOwnCrew(o, row)).forEach(row => {
     const plan = historySchedule(o, row.groupId);
     if (plan) plan.installerIds = apply(plan.installerIds);
     const line = row.type === 'quick' ? lines.find(item => item.id === row.id) : null;
@@ -6728,6 +6785,7 @@ function historySectionOpen(oid) {
 async function historyCloseDraft(oid) {
   const o = getOrder(oid);
   if (!historyIsDraft(o) || currentUser()?.role !== 'owner') return false;
+  if (typeof projectQuickFillLineDates === 'function') projectQuickFillLineDates(o);
   const issues = projectQuickCompletionIssues(o);
   if (issues.length) { alert('Чтобы добавить проект, заполните: ' + issues.join(', ') + '.'); return false; }
   const revenue = orderRevenue(o);
@@ -7012,6 +7070,7 @@ async function historyAddProject(oid) {
     if (!done?.quickProjectImportedCompleted) return;
     s.notice = `${done.number} добавлен: учтён в зарплате, складе, расходах и отчётах.`;
   } else {
+    if (typeof projectQuickFillLineDates === 'function') projectQuickFillLineDates(o);
     const issues = projectQuickCompletionIssues(o);
     if (issues.length) { alert('Чтобы добавить проект, заполните: ' + issues.join(', ') + '.'); return; }
     o.historySubmittedAt = new Date().toISOString();
@@ -7079,17 +7138,23 @@ function renderHistoryEntryCard(o) {
     : miles > 0 && (!o.distanceFor || o.distanceFor === address) ? `<span class="hist-ok">от офиса ${academyEsc(db.settings.officeAddress || '')}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
     : address ? `<button type="button" class="hist-link" onclick="historyComputeDistance('${o.id}')">Посчитать расстояние от офиса</button>` : '';
   const directionTitle = type => { const info = primaryServiceInfo(type); return info ? info.title : '—'; };
-  const crew = row => `<div class="hist-f">Монтажники этой услуги<div class="hist-chips">${installers.length ? installers.map(user => {
+  const crewNames = ids => (ids || []).map(id => getUser(id)?.name).filter(Boolean).join(', ');
+  const crew = row => {
+    const key = jsQuote(historyRowCrewKey(row));
+    if (!historyRowOwnCrew(o, row)) return `<div class="hist-f hist-crew-same" data-hist-crew-same>Кто делал<div class="hist-crew-line"><span>${academyEsc(crewNames(row.installerIds) || 'никто не отмечен')} · <small>как у проекта</small></span>${editable ? `<button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',true)">Другой исполнитель</button>` : ''}</div></div>`;
+    return `<div class="hist-f" data-hist-crew-own>Кто делал эту услугу<div class="hist-chips">${installers.length ? installers.map(user => {
       const on = (row.installerIds || []).includes(user.id);
       return `<label class="hist-chip ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceInstaller('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div></div>`;
+    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div><small class="hist-muted">Штатные — отметкой. Наёмный — «+ Оплата исполнителю» в расходах услуги.${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
+  };
   const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${row.date || ''}" onchange="if(historyDateOk(this))historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
   const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
   // «Монтажники на весь проект»: an installer ticked here is on every service; per-service chips stay below.
-  const projectCrew = rows.length > 1 && editable && installers.length ? `<div class="hist-f hist-project-crew" data-hist-project-crew>Монтажники на весь проект<div class="hist-chips">${installers.map(user => {
-      const on = rows.filter(row => row.groupId || row.type === 'quick').every(row => (row.installerIds || []).includes(user.id));
+  const projectCrewIds = historyProjectCrew(o);
+  const projectCrew = rows.length && editable && installers.length ? `<div class="hist-f hist-project-crew" data-hist-project-crew>Исполнители проекта<div class="hist-chips">${installers.map(user => {
+      const on = projectCrewIds.includes(user.id);
       return `<label class="hist-chip ${on ? 'on' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleProjectInstaller('${o.id}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('')}</div><small class="hist-muted">Отметка здесь ставит монтажника на все услуги. Если у услуги свои исполнители — отметьте их у самой услуги.</small></div>` : '';
+    }).join('')}</div><small class="hist-muted">Отмеченные встают на все услуги. Одну услугу делал другой — «Другой исполнитель» у этой услуги (штатный или наёмный).</small></div>` : '';
   const serviceBlock = (row, index) => {
     if (row.type === 'windows') return `<div class="hist-svc" data-hist-row="${academyEsc(row.key)}">
       <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill ok">по размерам · ${row.count} ${row.count === 1 ? 'окно' : 'окон'}</span></div>

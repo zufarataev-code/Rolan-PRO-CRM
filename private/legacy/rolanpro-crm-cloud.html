@@ -29556,6 +29556,32 @@ function projectQuickDateValue(value) {
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text ? '' : text;
 }
 
+/** Owner, 2026-12-18: «у нас там в начале есть начало проекта и конец по дате, и у каждой услуги дата
+ *  исполнения. Этого достаточно». A service without its own start or end takes its work date, then the
+ *  project's start and end: the card no longer stops on «у каждой услуги нужны даты начала и окончания». */
+function projectQuickLineDates(o, line) {
+  const day = value => projectQuickDateValue(String(value || '').slice(0, 10));
+  const projectStart = day(o?.projectStartedAt);
+  const projectEnd = day(o?.projectEndedAt || o?.installationDoneAt);
+  const ownStart = day(line?.startDate);
+  const ownEnd = day(line?.endDate);
+  const startDate = ownStart || ownEnd || projectStart || projectEnd;
+  const endDate = ownEnd || ownStart || projectEnd || projectStart;
+  return { startDate, endDate };
+}
+
+/** Writes the dates of projectQuickLineDates into the services that lack them: called when the project
+ *  is added, so payroll, the calendar and reports see a date on every service. */
+function projectQuickFillLineDates(o) {
+  let changed = false;
+  projectHistoricalEntryLines(o).forEach(line => {
+    const dates = projectQuickLineDates(o, line);
+    if (!projectQuickDateValue(line.startDate) && dates.startDate) { line.startDate = dates.startDate; changed = true; }
+    if (!projectQuickDateValue(line.endDate) && dates.endDate) { line.endDate = dates.endDate; changed = true; }
+  });
+  return changed;
+}
+
 function projectQuickDateRange(o) {
   const lines = projectHistoricalEntryLines(o);
   const starts = lines.map(line => projectQuickDateValue(line.startDate)).filter(Boolean).sort();
@@ -32942,6 +32968,8 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
   o.offeringMeasurementModes = { ...(o.offeringMeasurementModes || {}), [requestedOffering?.id || serviceType]: 'quick' };
   projectEstimateSyncQuickServices(o);
   projectEstimateMarkChanged(o, 'Добавлена быстрая позиция проекта');
+  // Owner, 2026-12-18: a service added to a completed project starts with the project's crew.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && typeof historyFillProjectCrew === 'function') historyFillProjectCrew(o);
   save(); refreshProjectQuickLineEditor(oid);
 }
 
@@ -33717,16 +33745,18 @@ function projectQuickCompletionIssues(o) {
     if (index >= 0) issues.splice(index, 1);
   });
   // Owner, 2026-11-05: услугу мог делать наёмный специалист (электрик) — он записан прямым расходом строки.
-  if (quickLines.some(line => (!Array.isArray(line.installerIds) || !line.installerIds.length) && !(o.extraExpenses || []).some(expense => expense.type === 'subcontractor' && expense.lineId === line.id))) {
+  // Owner, 2026-12-18: «это могут быть штатные или наёмные» — a hired person paid on the service counts too.
+  if (quickLines.some(line => (!Array.isArray(line.installerIds) || !line.installerIds.length) && !(o.extraExpenses || []).some(expense => ['subcontractor', 'labor'].includes(expense.type) && expense.lineId === line.id))) {
     issues.push('у каждой услуги нужен исполнитель');
   }
   if (o.measurerId && !projectQuickDateValue(o.historicalMeasurementDate)) {
     issues.push('нужна фактическая дата замера');
   }
-  if (quickLines.some(line => !projectQuickDateValue(line.startDate) || !projectQuickDateValue(line.endDate))) {
-    issues.push('у каждой услуги нужны даты начала и окончания');
+  const quickLineDates = quickLines.map(line => projectQuickLineDates(o, line));
+  if (quickLineDates.some(dates => !dates.startDate || !dates.endDate)) {
+    issues.push('укажите начало и конец проекта или дату работ у услуги');
   }
-  if (quickLines.some(line => projectQuickDateValue(line.startDate) > projectQuickDateValue(line.endDate))) {
+  if (quickLineDates.some(dates => dates.startDate && dates.endDate && dates.startDate > dates.endDate)) {
     issues.push('окончание услуги не может быть раньше начала');
   }
   if (quickLines.some(line => line.catalogId && warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true) <= 0)) {
@@ -34439,7 +34469,11 @@ function renderOrderDetails(id) {
       ? `<div class="card"><div class="text-lg font-bold mb-1">Проект ${academyEsc(archived.number || '')} в архиве</div><div class="text-sm text-gray-500 mb-3">${archived.archive?.reason ? academyEsc(archived.archive.reason) : 'Удалён владельцем'}</div><button class="btn-primary" onclick="restoreProject('${archived.id}')">Восстановить</button></div>`
       : `<div class="card">${T('empty')}</div>`;
   }
-  if (orderIsHistoricalDraft(o)) {
+  // Owner, 2026-12-18: «жму "Полная карточка" — кидает на окно "Продолжить перенос". Это не то».
+  // A draft opens its entry card, and «Полная карточка» opens the full card with what was entered;
+  // this placeholder stays only for a draft that neither card can show.
+  const draftCardOpens = state.historyFullCard?.[o.id] || (typeof projectIsHistory === 'function' && projectIsHistory(o) && typeof historyCardEditable === 'function' && historyCardEditable(o));
+  if (orderIsHistoricalDraft(o) && !draftCardOpens) {
     return `<div class="card max-w-2xl">
       <div class="text-xs font-bold uppercase tracking-wide text-blue-700 mb-1">Черновик переноса</div>
       <div class="text-xl font-bold mb-2">${academyEsc(o.number || 'Старый проект')}</div>

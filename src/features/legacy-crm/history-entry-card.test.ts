@@ -53,7 +53,7 @@ test("finished, imported and after-the-fact projects are history; a live one is 
 test("the card shows direction, film, sq ft from sizes, price, crew, expenses and payment — no stages", () => {
   const { ctx } = sandbox(order());
   const card = ctx.renderHistoryEntryCard(order());
-  for (const part of ["Magnetron", "Солнцезащитная", "493.56", "по размерам", "historySetWindowsFilm", "historySetPrice", "+ Услуга", "Монтажники этой услуги", "historyToggleServiceInstaller", "historySetServiceDate", "Ринат", "Объект и сроки", "Начало проекта", "Конец проекта", "historySetAddress", "Плёнка уйдёт: <b>562 sq ft</b> — по раскрою", "Расходы проекта", "Оплачено клиентом", "historySetTotal"]) assert.ok(card.includes(part), part);
+  for (const part of ["Magnetron", "Солнцезащитная", "493.56", "по размерам", "historySetWindowsFilm", "historySetPrice", "+ Услуга", "Кто делал", "как у проекта", "historySetServiceDate", "Ринат", "Объект и сроки", "Начало проекта", "Конец проекта", "historySetAddress", "Плёнка уйдёт: <b>562 sq ft</b> — по раскрою", "Расходы проекта", "Оплачено клиентом", "historySetTotal"]) assert.ok(card.includes(part), part);
   assert.doesNotMatch(card, /Замер назначен|Сформировать КП|Подготовка производства/);
 });
 
@@ -266,14 +266,17 @@ test("the address uses the CRM's smart search and saves a picked suggestion once
   assert.ok(saved.includes("distance"), "the distance from the office is counted again");
 });
 
-test("one tick puts an installer on every service; each service keeps its own chips", () => {
+// Owner, 2026-12-18: «выбираем исполнителей — они должны автоматически ставиться на весь проект. А если …
+// одну делал кто-то другой, я просто в этой услуге выбираю, кто именно делал. Это могут быть штатные или наёмные».
+test("one tick puts an installer on every service; a service can have its own crew", () => {
   const o = draftWithPowerSupply();
   o.extraServices.push({ id: "q2", quickProjectLine: true, label: "Плёнка", serviceType: "solar_film", offeringId: "mag", qty: 100, price: 900, installerIds: [], startDate: "2026-12-15", endDate: "2026-12-15" });
   const { ctx } = draftSandbox(o);
   ctx.historyRefresh = () => {};
   const card = ctx.renderHistoryEntryCard(o);
-  assert.ok(card.includes("Монтажники на весь проект") && card.includes("historyToggleProjectInstaller('o900','i2',this.checked)"));
-  assert.ok(card.includes("Монтажники этой услуги"), "per-service crew stays");
+  assert.ok(card.includes("Исполнители проекта") && card.includes("historyToggleProjectInstaller('o900','i2',this.checked)"));
+  assert.ok(card.includes("как у проекта") && card.includes("historySetRowCrewOwn('o900','q2',true)"), "each service follows the project and can take another performer");
+  assert.ok(!card.includes("historyToggleServiceInstaller"), "no per-service chips until «Другой исполнитель»");
   ctx.historyToggleProjectInstaller("o900", "i2", true);
   for (const id of ["q1", "q2"]) assert.ok(o.extraServices.find((l: any) => l.id === id).installerIds.includes("i2"), id);
   assert.ok(o.serviceSchedules.every((p: any) => p.installerIds.includes("i2")));
@@ -282,6 +285,27 @@ test("one tick puts an installer on every service; each service keeps its own ch
   assert.ok(o.extraServices.every((l: any) => !l.installerIds.includes("i2")));
   ctx.historyToggleProjectInstaller("o900", "m1", true);
   assert.ok(o.extraServices.every((l: any) => !l.installerIds.includes("m1")), "only installers");
+
+  // «Другой исполнитель» on q2: its crew is its own and the project's ticks no longer touch it.
+  ctx.historyToggleProjectInstaller("o900", "i2", true);
+  ctx.historySetRowCrewOwn("o900", "q2", true);
+  const own = ctx.renderHistoryEntryCard(o);
+  assert.ok(own.includes("Кто делал эту услугу") && own.includes("historyToggleServiceInstaller('o900'"), "chips on the service");
+  assert.ok(own.includes("+ Оплата исполнителю"), "a hired performer is paid in the service's costs");
+  const q2 = () => o.extraServices.find((l: any) => l.id === "q2");
+  ctx.historyToggleServiceInstaller("o900", "", "q2", "i2", false);
+  assert.deepEqual([...q2().installerIds], []);
+  ctx.historyToggleProjectInstaller("o900", "i2", false);
+  ctx.historyToggleProjectInstaller("o900", "i2", true);
+  assert.deepEqual([...q2().installerIds], [], "the project's crew does not overwrite a service's own crew");
+  assert.ok(o.extraServices.find((l: any) => l.id === "q1").installerIds.includes("i2"));
+  ctx.historySetRowCrewOwn("o900", "q2", false);
+  assert.deepEqual([...q2().installerIds], ["i2"], "«Как у проекта» puts the project's crew back");
+
+  // A service added later starts with the project's crew.
+  o.extraServices.push({ id: "q3", quickProjectLine: true, label: "Ещё", serviceType: "solar_film", offeringId: "mag", qty: 10, price: 90, installerIds: [], startDate: "", endDate: "" });
+  assert.equal(ctx.historyFillProjectCrew(o), true);
+  assert.deepEqual([...o.extraServices.find((l: any) => l.id === "q3").installerIds], ["i2"]);
 });
 
 test("a film service shows what the warehouse holds and what happens when it is short", () => {
