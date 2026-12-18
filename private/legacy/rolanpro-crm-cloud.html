@@ -2577,6 +2577,16 @@
   .rp-kpwin-line.warn { color: #b23a3a; }
   .rp-kpwin-edit { align-self: flex-start; background: none; border: 0; padding: .2rem 0; color: var(--dir-deep); font-weight: 800; font-size: .82rem; cursor: pointer; }
   .rp-kpwin-total { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .rp-kpwin-deposit-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .5rem 0; font-weight: 700; }
+  .rp-kpwin-deposit-pick small { flex-basis: 100%; font-weight: 500; }
+  /* Owner, 2026-12-18: internal cost lines of the КП — staff only, never on the client page. */
+  .rp-kpwin-costs { margin: .6rem 0; padding: .7rem .85rem; border: 1px dashed #cbd5e1; border-radius: 6px; background: #f8fafc; color: #10213b; }
+  .rp-kpwin-costs-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; font-weight: 700; }
+  .rp-kpwin-costs-head small { font-weight: 500; color: #64748b; }
+  .rp-kpwin-costs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .5rem; margin-top: .5rem; }
+  .rp-kpwin-costs-grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; font-weight: 600; }
+  .rp-kpwin-costs-grid label.missing input { border-color: #d97706; background: #fffbeb; }
+  .rp-kpwin-costs-sum { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .5rem; font-size: .85rem; }
   .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
   .rp-kpwin-frame { border: 1px solid #dbe4ef; border-radius: 6px; overflow: hidden; height: 560px; max-width: 420px; margin: 0 auto; width: 100%; background: #fff; }
@@ -19046,13 +19056,19 @@ function orderFilmCost(o) {
   return s + orderQuickLineMaterialCost(o);
 }
 // Auto-formula expenses
+// Owner, 2026-12-18: the КП cost line («Выезд», «Расходники») is the planned figure and wins
+// over an older manual row of the same category; each category is still counted once.
+function orderExplicitExpense(o, type) {
+  const rows = (o?.extraExpenses || []).filter(e => e.type === type && !e.auto);
+  return rows.find(e => e.kpCostLine) || rows[0] || null;
+}
 function orderGasExpense(o) {
-  const explicit = (o.extraExpenses || []).find(e => e.type === 'gas' && !e.auto);
+  const explicit = orderExplicitExpense(o, 'gas');
   if (explicit) return Number(explicit.amount) || 0;
   return (o.distanceKm || 0) * (db.settings.pricingDefaults?.gasPerKm || 0);
 }
 function orderConsumablesExpense(o) {
-  const explicit = (o.extraExpenses || []).find(e => e.type === 'consumables' && !e.auto);
+  const explicit = orderExplicitExpense(o, 'consumables');
   if (explicit) return Number(explicit.amount) || 0;
   if (o?.quickProjectImportedCompleted === true && projectHistoricalEntryLines(o).length) return projectQuickSupplyCost(o);
   return orderActualAreaSqft(o) * (db.settings.pricingDefaults?.consumablesPerSqft || 0);
@@ -23138,8 +23154,12 @@ function proposalRegistryKind(record) {
   const status = String(record.server?.status || record.local?.status || 'Draft').toLowerCase();
   if (['cancelled', 'canceled', 'expired'].includes(status)) return status === 'expired' ? 'expired' : 'cancelled';
   if (record.server?.deposit?.status === 'paid' || record.local?.stripe?.paid || ['deposit paid', 'paid in full'].includes(status)) return 'paid';
-  if (record.server?.agreement_status && record.server.agreement_status !== 'pending') return 'accepted';
-  if (['agreement_signed', 'approved', 'accepted', 'payment pending', 'financing submitted', 'financing approved'].includes(status)) return 'accepted';
+  const accepted = (record.server?.agreement_status && record.server.agreement_status !== 'pending')
+    || ['agreement_signed', 'approved', 'accepted', 'payment pending', 'financing submitted', 'financing approved'].includes(status);
+  // Owner, 2026-12-18: the client approved but has not paid yet — the КП waits for the deposit
+  // for a few days, reminders go out, and then it is annulled.
+  if (accepted && record.server?.deposit && record.server.deposit.status !== 'paid' && Number(record.server.deposit.amount) > 0) return 'deposit_wait';
+  if (accepted) return 'accepted';
   if (record.server?.client_viewed_at || record.local?.viewedAt || status === 'viewed') return 'viewed';
   if (record.server?.sent_at || record.local?.sentAt || status === 'sent') return 'sent';
   return 'draft';
@@ -23151,6 +23171,7 @@ function proposalRegistryStatusMeta(kind) {
     sent: { label: 'Отправлено', cls: 'bg-blue-100 text-blue-800' },
     viewed: { label: 'Просмотрено', cls: 'bg-amber-100 text-amber-900' },
     accepted: { label: 'Принято', cls: 'bg-emerald-100 text-emerald-800' },
+    deposit_wait: { label: 'Одобрено, ждёт аванс', cls: 'bg-amber-100 text-amber-900' },
     paid: { label: 'Оплачено', cls: 'bg-emerald-200 text-emerald-900' },
     expired: { label: 'Истёк срок', cls: 'bg-rose-100 text-rose-800' },
     cancelled: { label: 'Отменено', cls: 'bg-gray-100 text-gray-600' },
@@ -23239,6 +23260,7 @@ function renderProposalsRegistry() {
     ['draft', 'Черновики', counts.draft || 0],
     ['sent', 'Отправлены', counts.sent || 0],
     ['viewed', 'Просмотрены', counts.viewed || 0],
+    ['deposit_wait', 'Ждут аванс', counts.deposit_wait || 0],
     ['accepted', 'Приняты', (counts.accepted || 0) + (counts.paid || 0)],
   ];
   return `
@@ -29369,7 +29391,7 @@ function projectEstimateServiceLabel(type) {
 
 function projectEstimateExpenseLabel(type) {
   return ({
-    gas: 'Транспорт / топливо', consumables: 'Расходные материалы', delivery: 'Доставка', helper: 'Помощник / субподряд',
+    gas: 'Транспорт / топливо', consumables: 'Расходные материалы', delivery: 'Доставка', parking: 'Парковка', helper: 'Помощник / субподряд',
     material_purchase: 'Разовая закупка материала', subcontractor: 'Наёмный специалист', tools: 'Инструмент / оборудование',
     electric: 'Электрик', connect: 'Подключение', rental: 'Аренда оборудования', permit: 'Разрешения', other: 'Другой расход',
   })[type] || 'Другой расход';
@@ -33324,7 +33346,7 @@ function projectEstimateSetPaymentTerms(oid, terms) {
   const proposal = getPremiumProposalByOrder(oid);
   if (proposal && !premiumProposalLocked(proposal)) {
     proposal.selections = proposal.selections || premiumDefaultSelections(o);
-    proposal.selections.paymentMode = o.paymentTerms === 'after_completion' ? 'after_completion' : 'deposit50';
+    proposal.selections.paymentMode = o.paymentTerms === 'after_completion' ? 'after_completion' : proposalDefaultPaymentMode(o);
   }
   projectEstimateMarkChanged(o, 'Изменены условия оплаты проекта');
   save(); refreshProjectEstimateWorkspace(oid);
@@ -33798,7 +33820,7 @@ function renderProjectEstimateWorkspace(o) {
     return catalog ? `${catalog.brand} · ${catalog.model}` : '';
   }), ...quickLines.map(line => line.catalogId ? catalogLabel(getCatalogItem(line.catalogId)) : line.label)].filter(Boolean))];
   const serviceTypes = ['washing','removal','silicone','electric','connect','warranty','custom'];
-  const expenseTypes = ['gas','consumables','delivery','material_purchase','helper','subcontractor','electric','tools','rental','permit','other'];
+  const expenseTypes = ['gas','consumables','delivery','parking','material_purchase','helper','subcontractor','electric','tools','rental','permit','other'];
   const materialRows = (o.measurements?.rooms || []).flatMap(room => (room.windows || []).map(win => {
     const cat = windowCatalog(win);
     const area = windowActualAreaSqft(win);
@@ -41212,7 +41234,7 @@ function premiumDefaultSelections(order) {
     windows: {},
     products: {},
     services: {},
-    paymentMode: order?.paymentTerms === 'after_completion' ? 'after_completion' : 'deposit50',
+    paymentMode: order?.paymentTerms === 'after_completion' ? 'after_completion' : proposalDefaultPaymentMode(order),
     customDeposit: null,
     signature: '',
     drawnSignature: '',
@@ -41406,9 +41428,32 @@ function premiumCustomDepositLimit(order, calc) {
     : calc.balanceDue;
   return Math.max(0, Math.floor(limit * 100 + 1e-8) / 100);
 }
+// Owner, 2026-12-18: the manager picks the deposit for each KP, 10% or 50%.
+// The default is 50% for now and will become 10% later — change only
+// proposalDefaultDepositPercent() below (and DEFAULT_DEPOSIT_PERCENT in
+// src/features/proposals/approval-policy.ts).
+// Functions, not constants: the wizard can call them before this line has run.
+function proposalDefaultDepositPercent() { return 50; }
+function proposalDepositPercents() { return [10, 50]; }
+/** The order's 10% / 50% pick from the КП window, or the default. */
+function proposalDefaultPaymentMode(order) {
+  const picked = Number(order?.depositPercent);
+  return 'pct' + (proposalDepositPercents().includes(picked) ? picked : proposalDefaultDepositPercent());
+}
+function premiumPickedDepositPercent(mode) {
+  const pct = /^pct(\d+)$/.exec(String(mode || ''));
+  return pct && proposalDepositPercents().includes(Number(pct[1])) ? Number(pct[1]) : null;
+}
+/** The manager's 10% / 50% pick. A house keeps the California ceiling: 10% or $1 000, whichever is less. */
+function premiumPercentDepositFor(order, total, pct) {
+  const raw = Math.round(Math.max(0, total) * pct) / 100;
+  return orderSiteType(order) === 'COMMERCIAL' ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
+}
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
   if (mode === 'full') return calc.balanceDue;
+  const pickedPct = premiumPickedDepositPercent(mode);
+  if (pickedPct !== null) return Math.min(premiumPercentDepositFor(calc.order, calc.total, pickedPct), calc.balanceDue);
   if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, premiumCustomDepositLimit(calc.order, calc));
   if (mode === 'financing' || mode === 'after_completion') return 0;
   return Math.min(calc.deposit50, calc.balanceDue);
@@ -42805,6 +42850,13 @@ async function premiumSendCanonicalProposal(token, opts = {}) {
   const order = getOrder(prop?.orderId);
   const client = getClient(order?.clientId) || {};
   if (!prop || !order) return opts.quiet ? { ok: false, text: 'КП не найдено. Обновите страницу CRM.' } : undefined;
+  // Owner, 2026-12-18: no КП leaves without the internal cost lines (zero is fine).
+  const costIssues = typeof proposalCostLineIssues === 'function' ? proposalCostLineIssues(order) : [];
+  if (costIssues.length) {
+    const text = `КП не отправлено: ${costIssues.join(', ')}. Заполните их в окне КП (без расхода — 0).`;
+    if (opts.quiet) return { ok: false, text };
+    alert(text); return;
+  }
   if (!client.email && !(opts.anyContact && client.phone)) {
     const text = opts.anyContact ? 'У клиента нет ни телефона, ни email. Добавьте контакт в карточке клиента и отправьте снова.' : 'Добавьте email клиента перед отправкой.';
     if (opts.quiet) return { ok: false, text };

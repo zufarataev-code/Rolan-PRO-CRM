@@ -1,3 +1,4 @@
+import { proposalSignatureRequired } from "@/features/proposals/approval-policy";
 import { signPublicAgreement } from "@/features/proposals/service";
 import { closeSaleIfReady } from "@/features/sales/close-sale";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
@@ -20,7 +21,12 @@ export async function POST(request: Request, context: RouteContext) {
       }
     | null;
 
-  if (!body?.signer_name || !body.signer_email || !body.signature_text) {
+  if (!body) {
+    return apiError(400, "invalid_payload", "Request body is required.");
+  }
+
+  const signatureRequired = proposalSignatureRequired();
+  if (signatureRequired && (!body.signer_name || !body.signer_email || !body.signature_text)) {
     return apiError(400, "invalid_payload", "signer_name, signer_email and signature_text are required.");
   }
 
@@ -32,14 +38,22 @@ export async function POST(request: Request, context: RouteContext) {
     signature_text: body.signature_text,
     client_notes: body.client_notes,
     accepted_terms: Boolean(body.accepted_terms),
-  });
+  }, { signatureRequired });
 
   if (!proposal) {
     return apiError(404, "not_found", "Proposal was not found.");
   }
 
+  if (proposal === "signature_required") {
+    return apiError(400, "invalid_payload", "signer_name, signer_email and signature_text are required.");
+  }
+
   if (proposal === "terms_required") {
     return apiError(400, "terms_required", "Client must accept the agreement terms.");
+  }
+
+  if (proposal === "expired") {
+    return apiError(410, "proposal_expired", "This proposal has expired. Please contact Rolan PRO for an updated proposal.");
   }
 
   if (proposal === "locked") {

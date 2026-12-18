@@ -8,6 +8,8 @@ export const PROPOSAL_STATUSES = {
   CLIENT_UPDATED: "client_updated",
   AGREEMENT_SIGNED: "agreement_signed",
   APPROVED: "approved",
+  // Owner, 2026-12-18: approved but the deposit was not paid within the validity period.
+  EXPIRED: "expired",
 } as const;
 
 export const AGREEMENT_STATUSES = {
