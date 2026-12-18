@@ -14,7 +14,9 @@ const SERVER_INFO = { name: "rolanpro-crm", title: "RolanPRO CRM", version: "1.0
 
 const INSTRUCTIONS =
   "RolanPRO CRM (window film company, Los Angeles). Search projects, clients, website leads and the cold-call base. " +
-  "add_cold_prospects adds companies to the cold-call base without duplicates; it appears only when the owner allowed writes for this key. " +
+  "Write tools appear only when the owner allowed writes for this key: add_cold_prospects adds companies to the cold-call base without duplicates, " +
+  "add_crm_task sets a task for a person of the team, create_crm_project creates a new project the same way the CRM's form does, " +
+  "and add_stock_receipt receives a supplier's invoice into the warehouse (the same invoice only once). " +
   "The connector cannot delete anything, pay, message clients, or change prices or payroll.";
 
 export type McpContext = {

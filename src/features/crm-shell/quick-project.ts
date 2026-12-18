@@ -80,6 +80,8 @@ export type QuickProjectInput = {
   lines?: FastOrderLine[];
   /** A finished job typed in afterwards. Sizes are not required. */
   retroactive?: boolean;
+  /** Where the project came from, for its history. The shell's form leaves it empty. */
+  createdNote?: string;
 };
 
 /** One row of the fast order: a service from the price list, with a size the manager typed or a quantity. */
@@ -567,7 +569,7 @@ export function buildQuickProject(
     },
     extraServices: rows,
     extraExpenses: [],
-    timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: input.retroactive ? "Внесён задним числом из формы оболочки" : "Создан из формы оболочки" }],
+    timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: text(input.createdNote) || (input.retroactive ? "Внесён задним числом из формы оболочки" : "Создан из формы оболочки") }],
     ...(input.retroactive ? { quickEntry: true, historyMode: true } : {}),
     tags: [service?.tag, accountType, relationship === "regular" ? "regular" : "one_time"].filter(Boolean),
     ...(existing && clientProjectCount(payload.orders, clientId) > 0 ? { statusTags: [REPEAT_CLIENT_TAG], statusTagsUpdatedAt: createdAt } : {}),
