@@ -19539,6 +19539,8 @@ function markOrderDepositReceived(o, amount) {
   o.depositReceivedAt = new Date().toISOString();
   o.timeline = o.timeline || [];
   o.timeline.push({ at: o.depositReceivedAt, key: 'deposit_received', by: state.currentUserId || null, note: `Аванс ${fmtMoney(amount)}` });
+  // Owner, 2026-12-18: the deposit is in and the film is not on the shelf — the procurement person gets the task to order it.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o, { createMissing: true });
 }
 /** Before this payment nothing was paid, and it is at least the deposit the KP asks for. */
 function paymentCoversDeposit(o, amount) {
@@ -24550,10 +24552,12 @@ function renderOrders() {
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
       if (state.statusFilter && o.status !== state.statusFilter) return false;
+      // Owner, 2026-12-18: «заказы в производстве — это отдельная категория» (film being ordered or on its way).
+      if (state.productionOrdersFilter && !(typeof projectWaitingOnFilm === 'function' && projectWaitingOnFilm(o))) return false;
       if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
-      if (state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
-      if (state.dateTo) {
+      if (!state.productionOrdersFilter && state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
+      if (!state.productionOrdersFilter && state.dateTo) {
         const to = new Date(state.dateTo); to.setHours(23,59,59,999);
         if (o.createdAt > to.toISOString()) return false;
       }
@@ -24569,7 +24573,7 @@ function renderOrders() {
   const ordersView = state.ordersView || (isCompactViewport() ? 'list' : 'kanban');
   const totalArea = filtered.reduce((s,o)=>s+(orderActualAreaSqft(o) || orderPlannedAreaSqft(o)),0);
   const totalSum  = filtered.reduce((s,o)=>s+orderKanbanRevenue(o),0);
-  const hasFilters = state.search || state.statusFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
+  const hasFilters = state.search || state.statusFilter || state.productionOrdersFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
   // Owner, 2026-12-06 (screen of manager Danil: период «День», 0 проектов, пустой канбан): «мой менеджер не может
   // в проекте сделать ничего». An empty board under a filter looked like a CRM with no projects.
   const allVisibleCount = visibleOrdersForUser(u).filter(order => !orderIsHistoricalDraft(order)).length;
@@ -24585,6 +24589,7 @@ function renderOrders() {
       </div>
       <div class="orders-primary-actions">
         ${hasFilters ? `<button class="btn-ghost" onclick="clearOrderFilters()">✕ ${T('clearFilters')}</button>` : ''}
+        ${(() => { const waiting = typeof projectWaitingOnFilm === 'function' ? visibleOrdersForUser(u).filter(projectWaitingOnFilm).length : 0; return waiting || state.productionOrdersFilter ? `<button class="${state.productionOrdersFilter ? 'btn-primary' : 'btn-ghost'}" data-production-orders-filter onclick="state.productionOrdersFilter=!state.productionOrdersFilter; render();" title="Проекты, плёнку для которых заказывают или везут">⏳ Заказы в производстве${waiting ? ` (${waiting})` : ''}</button>` : ''; })()}
         <button class="btn-ghost" onclick="location.hash='#/projects'">📐 Проверенные замеры</button>
         ${currentUser()?.role === 'owner' && typeof wizImportOrders === 'function' && wizImportOrders().length ? `<button class="btn-ghost" onclick="openWizDirectionBulk()" title="Проверить направление проектов из TintWiz">🧾 Импорт TintWiz (${wizImportOrders().filter(o => !o._directionCheckedAt).length})</button>` : ''}
         ${currentUser()?.role === 'owner' ? `<button class="btn-ghost" onclick="openProjectArchive()">🗄 Архив${(db.archivedOrders || []).length ? ` (${db.archivedOrders.length})` : ''}</button>` : ''}
@@ -28770,6 +28775,7 @@ function renderInstallerList(tasks) {
           <div class="text-gray-500 mb-1">Площадь: <b class="text-slate-800">${orderActualAreaSqft(o).toFixed(2)} sqft</b></div>
           <div class="text-gray-500">Комнат: <b class="text-slate-800">${(o.measurements?.rooms||[]).length}</b></div>
           ${filmsList ? `<div class="text-gray-500 mt-1">Плёнки: ${filmsList}</div>` : ''}
+          ${typeof projectFilmMaterialBadgeHtml === 'function' ? projectFilmMaterialBadgeHtml(o) : ''}
           <div class="mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> ${fmtMoney(myPayout)}</div>
         </div>
         ${(() => { const next = installerOrderPrimaryAction(o); return `<div class="installer-card-actions mt-3" data-rp-keep-layout>
@@ -39231,7 +39237,7 @@ function copyPlannedToActual(oid) {
 // ---------- FILTERS ----------
 function clearOrderFilters() {
   state.search = ''; state.statusFilter = ''; state.managerFilter = ''; state.projectTagFilter = '';
-  state.dateFrom = ''; state.dateTo = '';
+  state.dateFrom = ''; state.dateTo = ''; state.productionOrdersFilter = false;
   state.ordersPeriod = 'all';
   render();
 }
@@ -47070,6 +47076,7 @@ const PURCHASE_STATUS = {
   requested: ['Заявка', 'bg-amber-100 text-amber-800'],
   approved: ['Согласовано', 'bg-blue-100 text-blue-800'],
   invoice_received: ['Счёт получен — ждёт оплаты', 'bg-orange-100 text-orange-800'],
+  owner_decision: ['Ждёт решения: купить?', 'bg-amber-100 text-amber-800'],
   paid: ['Оплачено', 'bg-cyan-100 text-cyan-800'],
   ordered: ['Заказано', 'bg-purple-100 text-purple-800'],
   received: ['Получено', 'bg-emerald-100 text-emerald-800'],
@@ -47238,14 +47245,18 @@ function renderWarehouseOverview() {
 }
 function renderPurchaseTable(rows, compact=false) {
   if (!rows.length) return `<div class="empty-state"><div class="icon">🧾</div><div>Активных заявок пока нет.</div></div>`;
-  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
+  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}${typeof filmOrderEtaHtml==='function'?filmOrderEtaHtml(p):''}${typeof filmOrderDecisionHtml==='function'?filmOrderDecisionHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
 }
 function purchaseActionButtons(p) {
   // Owner, 2026-12-17: the person who orders film attaches the supplier's invoice; the owner marks it paid.
   const invoiceButton = typeof filmOrderCanAttachInvoice === 'function' && filmOrderCanAttachInvoice(p) && purchaseUserCanWork(p)
-    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${p.invoice ? 'Заменить счёт' : 'Приложить счёт'}</button>` : '';
+    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${typeof filmOrderOfferButtonLabel === 'function' ? filmOrderOfferButtonLabel(p) : 'Приложить счёт'}</button>` : '';
+  // Owner, 2026-12-18: the owner answers «Купить» / «Нет»; after «Купить» he pays outside the CRM and marks it.
+  if (p.status==='owner_decision') return `<div class="flex gap-2 flex-wrap justify-end">${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="decidePurchase('${p.id}','buy')">Купить</button><button class="btn-ghost text-xs" onclick="decidePurchase('${p.id}','no')">Нет</button>`:''}${invoiceButton}</div>`;
+  const etaButton = p.offer && typeof filmOrderSetEta === 'function' && purchaseUserCanWork(p) ? `<button class="btn-ghost text-xs" onclick="filmOrderSetEta('${p.id}')">Срок доставки</button>` : '';
+  if (p.status==='approved' && p.decision?.choice==='buy') return currentUser()?.role==='owner' ? `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>${etaButton}</div>` : `<div class="flex gap-2 flex-wrap justify-end items-center"><span class="text-xs text-gray-500">Ждёт оплаты владельцем</span>${etaButton}</div>`;
   if (p.status==='invoice_received') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>`:''}</div>`;
-  if (p.status==='paid') return purchaseUserCanWork(p) ? `<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>` : '';
+  if (p.status==='paid') return purchaseUserCanWork(p) ? `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>${etaButton}</div>` : '';
   if (!['owner','manager'].includes(currentUser()?.role)) return invoiceButton;
   if (p.status==='draft') {
     const sending=purchaseRequestSendsInFlight.has(p.id);
@@ -47253,7 +47264,7 @@ function purchaseActionButtons(p) {
   }
   if (p.status==='requested') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-ghost text-xs" onclick="setPurchaseRequestStatus('${p.id}','approved')">Согласовать</button></div>`;
   if (p.status==='approved') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button></div>`;
-  if (p.status==='ordered') return `<button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">Принять</button>`;
+  if (p.status==='ordered') return `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">${p.kind==='film'?'Плёнка пришла':'Принять'}</button>${etaButton}</div>`;
   return '';
 }
 function renderPurchaseRequests() {

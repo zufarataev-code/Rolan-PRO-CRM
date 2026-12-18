@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 
 import { pushConfig } from "./config";
-import { clip, legacyPushEvents, newLeadEvents, PG_PUSH_TYPES, pgNotificationEvents, textForRecipient, type PushEvent } from "./events";
+import { clip, legacyPushEvents, newLeadEvents, PG_PUSH_TYPES, pgNotificationEvents, purchaseDecisionReminderEvents, textForRecipient, type PushEvent } from "./events";
 import { sendWebPush, type PushSendResult, type VapidKeys } from "./web-push";
 
 /**
@@ -121,6 +121,21 @@ async function queuePostgresSources(now: Date) {
   for (let index = 0; index < events.length; index += PAGE_SIZE) await queuePushEvents(events.slice(index, index + PAGE_SIZE));
 }
 
+/** The old CRM is read for reminders at most this often. */
+const REMINDER_SCAN_MS = 10 * 60 * 1000;
+let lastReminderScan = 0;
+
+/** Owner, 2026-12-18: a film request the owner has not answered for two hours is pushed to him again. */
+async function queueLegacyReminders(now: Date) {
+  if (now.getTime() - lastReminderScan < REMINDER_SCAN_MS) return;
+  lastReminderScan = now.getTime();
+  const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } });
+  if (!workspace) return;
+  const owners = await activeUsersWithRole("OWNER");
+  const events = purchaseDecisionReminderEvents(workspace.payload, owners, now.getTime());
+  if (events.length) await queuePushEvents(events);
+}
+
 export type DeliveryOutcome = { status: "sent" | "queued" | "failed" | "no_device"; error?: string };
 
 /** What one delivery row becomes after one try on every device of its employee. */
@@ -182,6 +197,7 @@ export async function runPushCycle(now = new Date()) {
     // Nobody has a device turned on yet: nothing to look at.
     if (!(await prisma.pushSubscription.count())) return { skipped: false, sent: 0 };
     await queuePostgresSources(now).catch((error) => console.error("[push] scan failed", error instanceof Error ? error.message : error));
+    await queueLegacyReminders(now).catch((error) => console.error("[push] reminder scan failed", error instanceof Error ? error.message : error));
     const sent = await deliverQueued(keys, now);
     if (now.getTime() - lastCleanup > 60 * 60 * 1000) {
       lastCleanup = now.getTime();
