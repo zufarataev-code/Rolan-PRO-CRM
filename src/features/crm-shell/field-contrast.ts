@@ -138,7 +138,8 @@ export function checkField(el: HTMLElement, view: Window) {
 /** Watch one document (this page or a frame's) and keep every text field readable. Returns a stop function. */
 export function guardFieldContrast(doc: Document): () => void {
   const view = doc.defaultView;
-  if (!view) return () => undefined;
+  // A frame that is still loading can have no root element yet; its «load» calls us again.
+  if (!view || !doc.documentElement) return () => undefined;
   if (!doc.getElementById(STYLE_ID)) {
     const style = doc.createElement("style");
     style.id = STYLE_ID;
