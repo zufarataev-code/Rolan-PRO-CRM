@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 
 import { teamOf, type TaskScope } from "./crm-tasks";
-import { KNOWN_TYPES, LOCKED_STATUSES, MM_PER_INCH, readRow, roomKey, scopeOf, sqftOf, windowsListing, windowsTotals } from "./crm-project-windows";
+import { KNOWN_TYPES, LOCKED_STATUSES, MM_PER_INCH, readRow, reopenEstimate, roomKey, scopeOf, sqftOf, windowsListing, windowsTotals } from "./crm-project-windows";
 import { readWorkspace } from "./legacy-workspace";
 import { legacyProjectSummary } from "./legacy-read";
 
@@ -269,6 +269,7 @@ export function planEditWindow(payload: Row, args: Row, input: { scope: TaskScop
       const was = sizeOf(win);
       const changes: string[] = [];
       const sizeGiven = ["width_in", "height_in", "width_mm", "height_mm", "qty"].some((key) => given(args, key));
+      let dimsChanged = false;
       if (sizeGiven) {
         const read = readRow(
           {
@@ -281,19 +282,29 @@ export function planEditWindow(payload: Row, args: Row, input: { scope: TaskScop
           "window",
         );
         if (!read.row) return { ok: false, code: "invalid_payload", message: read.problem || "Invalid size." };
+        dimsChanged = Math.abs((Number(win.width) || 0) - read.row.width) > 0.01 || Math.abs((Number(win.height) || 0) - read.row.height) > 0.01;
         win.width = read.row.width;
         win.height = read.row.height;
         win.qty = read.row.qty;
+        // A size given here is a real size: the CRM stops showing the empty «enter size» fields.
+        if (win.sizePlaceholder && typeof win.sizePlaceholder === "object") {
+          const placeholder = win.sizePlaceholder as Row;
+          if (["width_in", "width_mm"].some((key) => given(args, key))) delete placeholder.width;
+          if (["height_in", "height_mm"].some((key) => given(args, key))) delete placeholder.height;
+          if (!placeholder.width && !placeholder.height) delete win.sizePlaceholder;
+        }
         changes.push(`размер ${was} → ${sizeOf(win)}`);
       }
       if (given(args, "type") && text(args.type, 40)) {
         const type = text(args.type, 40);
         if (!KNOWN_TYPES.includes(type)) return { ok: false, code: "invalid_payload", message: `type is one of ${KNOWN_TYPES.join(", ")}.` };
+        if (type !== text(win.winType, 40)) dimsChanged = true;
         win.winType = type;
         changes.push(`тип ${type}`);
       }
-      if (sizeGiven || given(args, "type")) {
-        setPanels(win);
+      // A new count alone keeps the measured panels (the cut); a new size or type lays them out again.
+      if (dimsChanged) setPanels(win);
+      if (sizeGiven || dimsChanged) {
         if (win.verificationStatus === "VERIFIED" || args.verified === true || args.verified === "true") verify(win);
       }
       if (given(args, "name") && text(args.name, 120)) {
@@ -333,6 +344,7 @@ export function planEditWindow(payload: Row, args: Row, input: { scope: TaskScop
   const summary = `${dryRun ? "Dry run, nothing written. " : ""}${note}. Project now ${after.panes} pane(s), ${after.sqft} sq ft.`;
   if (dryRun) return { ok: true, changed: false, order: open.found, client: open.client, detail, summary };
   stamp(order, open.by, input.source, note, now);
+  reopenEstimate(order, "Окно изменено через шлюз CRM — расчёт требует повторной проверки", open.by, nowIso);
   return { ok: true, changed: true, payload: withOrder(open), order, client: open.client, detail, summary };
 }
 
@@ -376,6 +388,7 @@ export function planSetFilm(payload: Row, args: Row, input: { scope: TaskScope; 
   const detail: Row = { film: { id: text(film.id, 80), label: filmLabel(film) }, windows: targets.length, sqft, dry_run: flag(args.dry_run) };
   if (flag(args.dry_run)) return { ok: true, changed: false, order: open.found, client: open.client, detail, summary: `Dry run, nothing written. ${note}.` };
   stamp(order, open.by, input.source, note, now);
+  reopenEstimate(order, "Плёнка изменена через шлюз CRM — расчёт требует повторной проверки", open.by, now.toISOString());
   return { ok: true, changed: true, payload: withOrder(open), order, client: open.client, detail, summary: `${note}.` };
 }
 
@@ -556,7 +569,8 @@ export function planProposal(payload: Row, args: Row, input: { scope: TaskScope;
       })),
     })),
     windows_without_film: noFilm,
-    next: "Prices are counted in the CRM from the catalog. The client link appears when the КП is published in the CRM (project → КП → send). Nothing was sent to the client.",
+    next: "Prices are counted in the CRM from the catalog. The client link appears when the КП is published in the CRM (project → КП → send); the CRM asks to confirm the calculation first if it is not confirmed. Nothing was sent to the client.",
+    estimate_confirmed: Boolean(order.projectEstimateApprovedAt),
     dry_run: flag(args.dry_run),
   };
   const head = mode === "create" ? `КП v${detail.version} (черновик) создано` : `КП v${detail.version} (черновик) изменено`;

@@ -165,3 +165,36 @@ test("the new actions are write actions with flat, short schemas", () => {
     assert.ok(!mcpToolListing(false).some((item: Row) => item.name === name));
   }
 });
+
+test("a new size clears the empty-size marks and reopens an approved calculation", () => {
+  const payload = workspace({
+    projectEstimateApprovedAt: "2026-12-18T19:00:00.000Z",
+    projectEstimateSnapshot: { lines: [{ id: "l1" }] },
+    projectEstimateFingerprint: "fp",
+    productionReadyAt: "2026-12-18T19:10:00.000Z",
+  });
+  payload.orders[0].measurements.rooms[0].windows[0].sizePlaceholder = { width: true, height: true };
+  const plan = planEditWindow(payload, { project: "R-261218-477", op: "change", window: "w1", width_in: 31, height_in: 51 }, input, NOW);
+  assert.ok(plan.ok && plan.payload);
+  if (!plan.ok || !plan.payload) return;
+  const order = orderOf(plan.payload);
+  assert.equal(order.measurements.rooms[0].windows[0].sizePlaceholder, undefined);
+  assert.equal(order.projectEstimateApprovedAt, null);
+  assert.equal(order.projectEstimateFingerprint, null);
+  assert.deepEqual(order.projectEstimateLastSnapshot, { lines: [{ id: "l1" }] });
+  assert.equal(order.productionReadyAt, null);
+  assert.equal(order.timeline.at(-1).key, "project_estimate_reopened");
+});
+
+test("a new count alone keeps the measured panels", () => {
+  const panels = [{ id: "p1", label: "Top", width: 300, height: 400 }, { id: "p2", label: "Bottom", width: 300, height: 500 }];
+  const payload = workspace();
+  payload.orders[0].measurements.rooms[0].windows[0] = win("w1", 30, 50, 1, { winType: "double_hung", panels, panelsAuto: false });
+  const plan = planEditWindow(payload, { project: "R-261218-477", op: "change", window: "w1", qty: 4 }, input, NOW);
+  assert.ok(plan.ok && plan.payload);
+  if (!plan.ok || !plan.payload) return;
+  const changed = windowsOf(plan.payload)[0];
+  assert.equal(changed.qty, 4);
+  assert.deepEqual(changed.panels, panels);
+  assert.equal(changed.panelsAuto, false);
+});

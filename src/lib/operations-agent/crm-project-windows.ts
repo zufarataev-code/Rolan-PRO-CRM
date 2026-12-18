@@ -140,6 +140,26 @@ export function readRow(raw: Row, where: string): { row?: WindowRow & { name: st
   return { row: { width: round2(width), height: round2(height), qty, name: text(raw.name, 120), type } };
 }
 
+/**
+ * Windows or film changed: the cut check and an approved calculation are opened again, as the CRM's
+ * invalidateProjectEstimate does. The gateway cannot count the CRM's price fingerprint, so it reopens whenever the
+ * windows or film really changed; the manager confirms the calculation again in the CRM.
+ */
+export function reopenEstimate(order: Row, reason: string, by: string, nowIso: string) {
+  order.productionReadyAt = null;
+  order.productionReadyBy = null;
+  if (!order.projectEstimateApprovedAt) return;
+  order.projectEstimateApprovedAt = null;
+  order.projectEstimateApprovedBy = null;
+  const snapshot = order.projectEstimateSnapshot as Row | null | undefined;
+  if (snapshot && Array.isArray(snapshot.lines)) order.projectEstimateLastSnapshot = snapshot;
+  order.projectEstimateSnapshot = null;
+  order.projectEstimateFingerprint = null;
+  const timeline = rows(order.timeline);
+  timeline.push({ at: nowIso, key: "project_estimate_reopened", by, note: reason });
+  order.timeline = timeline;
+}
+
 export type WindowsPlan =
   | { ok: true; changed: false; order: Row; client: Row | undefined; before: Row[]; after: Row[] }
   | { ok: true; changed: true; payload: Row; order: Row; client: Row | undefined; before: Row[]; after: Row[]; removedRooms: string[] }
@@ -272,6 +292,7 @@ export function planCrmProjectWindows(payload: Row, args: Row, input: { scope: T
   // The windows that were there, so a wrong replace can be put back (the last few only).
   const replaced = rows(order.windowsReplaced);
   order.windowsReplaced = [...replaced, { at: nowIso, by, rooms: before }].slice(-KEEP_REPLACED);
+  reopenEstimate(order, "Окна проекта заменены через шлюз CRM — расчёт требует повторной проверки", by, nowIso);
   const was = windowsTotals(before);
   const now2 = windowsTotals(after);
   const who = input.source === "claude" ? "Claude" : input.source === "chatgpt" ? "ChatGPT" : "ИИ-ассистент";
