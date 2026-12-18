@@ -6345,7 +6345,11 @@ function historySetPrice(oid, key, value) {
 function historySetTotal(oid, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
-  projectSetTotal(oid, value, { force: true });
+  // Owner, 2026-12-18: «пишу сумму проекта — система сама распределяет цену за квадратный фут».
+  // Services with prices move by one share (projectSetTotal); services with no price yet share the sum by sq ft.
+  const priced = projectTotalAdjustableLines(o).reduce((sum, line) => sum + (Number(line.price) || 0), 0);
+  if (priced > 0) projectSetTotal(oid, value, { force: true });
+  else historyDistributeTotal(o, value);
   historyRefresh(oid);
 }
 function historyRemoveLine(oid, type, id) {
@@ -6744,7 +6748,8 @@ function historyServiceCostsHtml(o, row, use) {
   const owner = currentUser()?.role === 'owner';
   const costs = historyServiceCosts(o, serviceId);
   const purchaseInField = row.type === 'quick' && !row.usesFilm;
-  const listed = purchaseInField ? costs.filter(expense => expense.servicePurchase !== true) : costs;
+  const listed = (purchaseInField ? costs.filter(expense => expense.servicePurchase !== true) : costs).filter(expense => !historyIsLabor(expense));
+  const labor = costs.filter(historyIsLabor).map(expense => historyLaborRowHtml(o, expense, editable)).join('');
   const film = historyRowFilmCost(o, row, use);
   const total = costs.reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0) + film;
   const price = Number(row.price) || 0;
@@ -6758,7 +6763,8 @@ function historyServiceCostsHtml(o, row, use) {
       <div class="hist-costs-head"><b>Расходы этой услуги</b><span>${total > 0 ? fmtMoney(total) : 'пока нет'}${owner && price > 0 && total > 0 ? ` · от цены остаётся ${fmtMoney(price - total)} до зарплаты` : ''}</span></div>
       ${film > 0 ? `<div class="hist-use">Плёнка по закупке: <b>≈ ${fmtMoney(film)}</b> — ${Number(use.sqft).toFixed(0)} sq ft по цене склада</div>` : ''}
       ${lines}
-      ${editable ? `<button type="button" class="hist-link" onclick="historyAddServiceCost('${o.id}','${jsQuote(serviceId)}','${purchaseInField ? 'electric' : 'material_purchase'}')">+ Расход услуги (закупка, электрик, доставка…)</button>` : ''}
+      ${labor ? `<div class="hist-labor-head">Оплата за работу: вы и внештатные</div>${labor}` : ''}
+      ${editable ? `<div class="hist-add-row"><button type="button" class="hist-link" onclick="historyAddServiceCost('${o.id}','${jsQuote(serviceId)}','${purchaseInField ? 'electric' : 'material_purchase'}')">+ Расход услуги (закупка, электрик, доставка…)</button><button type="button" class="hist-link" data-hist-add-labor onclick="historyAddLabor('${o.id}','${jsQuote(serviceId)}')">+ Оплата исполнителю (вы или внештатный)</button></div>` : ''}
     </div>`;
 }
 
@@ -6888,6 +6894,7 @@ function renderHistoryEntryCard(o) {
       </div>
       ${crew(row)}
       ${useLine(row)}
+      ${historyRateNoteHtml(row)}
       ${historyServiceCostsHtml(o, row, filmUse[row.key])}
       <button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}')">Изменить размеры</button>
     </div>`;
@@ -6913,6 +6920,7 @@ function renderHistoryEntryCard(o) {
       </div>
       ${crew(row)}
       ${useLine(row)}
+      ${historyRateNoteHtml(row)}
       ${historyServiceCostsHtml(o, row, filmUse[row.key])}
       <div class="hist-svc-foot"><span></span>${editable ? `<button type="button" class="hist-link hist-danger" onclick="historyRemoveLine('${o.id}','quick','${row.id}')">✕ Убрать услугу</button>` : ''}</div>
     </div>`;
@@ -6989,6 +6997,8 @@ function renderHistoryEntryCard(o) {
       ${serviceCostsTotal > 0 ? `<div class="hist-use">По услугам: <b>${fmtMoney(serviceCostsTotal)}</b> — вписано у каждой услуги</div>` : ''}
       ${editable ? `<button type="button" class="hist-add" onclick="projectQuickAddExpense('${o.id}','gas')">+ Расход на объект</button>` : ''}
     </section>` : ''}
+
+    ${owner ? historyEconomicsHtml(o, editable) : ''}
 
     <section class="hist-sec">
       <h4><span class="hist-num">5</span>Оплата</h4>
@@ -7190,6 +7200,158 @@ function historyStatsHtml(month, drafts = []) {
     ${drafts.length ? `<div class="hist-warn" data-hist-stats-drafts>В черновиках ${drafts.length} ${projectPlural(drafts.length, 'проект', 'проекта', 'проектов')} на ${fmtMoney(draftMoney)} — в статистику попадут после «Добавить проект».</div>` : ''}
   </section>`;
 }
+// ---------- ИСПОЛНИТЕЛИ, ЦЕНА ЗА SQ FT И ПРИБЫЛЬ ПРОЕКТА (Owner, 2026-12-18) ----------
+// «У каждой услуги может быть свой исполнитель… либо на весь проект, либо на каждую услугу.»
+// «Когда я пишу сумму проекта, система сама распределяет цену за квадратный фут.»
+// «Внизу прибыль, процент менеджеру, резерв на налоги и маржа.»
+// Staff installers stay on the service chips and on payroll as before. The owner's own work and a
+// freelancer's are a labour cost of the service: one more extraExpenses row (type labor, rate × qty),
+// so the card, the project costs and the reports keep reading one list of costs.
+function historyLaborUnits() {
+  return [['fixed', 'за работу'], ['each', 'за шт.'], ['zone', 'за зону'], ['sqft', 'за sq ft']];
+}
+function historyIsLabor(expense) {
+  return expense?.type === 'labor';
+}
+function historyLaborAmount(expense) {
+  const rate = Math.max(0, Number(expense?.laborRate) || 0);
+  const qty = expense?.laborUnit === 'fixed' || !expense?.laborUnit ? 1 : Math.max(0, Number(expense?.laborQty) || 0);
+  return Math.round(rate * qty * 100) / 100;
+}
+function historyLaborWho(expense) {
+  return expense?.performerKind === 'owner' ? 'Вы (владелец)' : (String(expense?.performerName || '').trim() || 'Внештатный');
+}
+function historyAddLabor(oid, serviceId) {
+  const o = getOrder(oid);
+  if (!historyServiceCostEditable(o) || !historyKnownServiceIds(o).has(serviceId)) return;
+  historyNewServiceCost(o, serviceId, 'labor', { workLabel: '', performerKind: 'freelance', performerName: '', laborUnit: 'fixed', laborRate: 0, laborQty: 1 });
+  projectEstimateMarkChanged(o, 'Добавлена оплата исполнителю');
+  save(); historyRefresh(oid);
+}
+function historyUpdateLabor(oid, expenseId, field, value) {
+  const o = getOrder(oid);
+  const expense = (o?.extraExpenses || []).find(item => item.id === expenseId);
+  if (!historyServiceCostEditable(o) || !historyIsLabor(expense)) return;
+  if (field === 'performerKind') expense.performerKind = value === 'owner' ? 'owner' : 'freelance';
+  else if (field === 'performerName') expense.performerName = String(value || '').trim().slice(0, 80);
+  else if (field === 'label') expense.workLabel = String(value || '').trim().slice(0, 160);
+  else if (field === 'laborUnit') {
+    expense.laborUnit = historyLaborUnits().some(([unit]) => unit === value) ? value : 'fixed';
+    if (expense.laborUnit === 'fixed') expense.laborQty = 1;
+  } else if (field === 'laborRate') expense.laborRate = Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+  else if (field === 'laborQty') expense.laborQty = Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+  else return;
+  expense.amount = historyLaborAmount(expense);
+  expense.label = ['Работа', historyLaborWho(expense), expense.workLabel].filter(Boolean).join(': ').slice(0, 200);
+  projectEstimateMarkChanged(o, `Оплата исполнителю: ${historyLaborWho(expense)} ${fmtMoney(expense.amount)}`);
+  save(); historyRefresh(oid);
+}
+function historyLaborRowHtml(o, expense, editable) {
+  const dis = editable ? '' : 'disabled';
+  const call = field => `historyUpdateLabor('${o.id}','${expense.id}','${field}',this.value)`;
+  const unit = expense.laborUnit || 'fixed';
+  return `<div class="hist-labor" data-hist-labor="${academyEsc(expense.id)}">
+      <label class="hist-f">Кто<select ${dis} onchange="${call('performerKind')}"><option value="owner" ${expense.performerKind === 'owner' ? 'selected' : ''}>Вы (владелец)</option><option value="freelance" ${expense.performerKind !== 'owner' ? 'selected' : ''}>Внештатный</option></select></label>
+      ${expense.performerKind === 'owner' ? '' : `<label class="hist-f">Имя<input ${dis} value="${academyEsc(expense.performerName || '')}" placeholder="кто делал" onchange="${call('performerName')}"></label>`}
+      <label class="hist-f">За что<input ${dis} value="${academyEsc(expense.workLabel || '')}" placeholder="например, шпаклёвка стены" onchange="${call('label')}"></label>
+      <label class="hist-f">Ставка, $<input ${dis} type="number" min="0" step="0.01" value="${Number(expense.laborRate) || 0}" onchange="${call('laborRate')}"></label>
+      <label class="hist-f">Как<select ${dis} onchange="${call('laborUnit')}">${historyLaborUnits().map(([value, label]) => `<option value="${value}" ${unit === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      ${unit === 'fixed' ? '' : `<label class="hist-f">Сколько<input ${dis} type="number" min="0" step="0.01" value="${Number(expense.laborQty) || 0}" onchange="${call('laborQty')}"></label>`}
+      <b class="hist-labor-sum">= ${fmtMoney(Number(expense.amount) || 0)}</b>
+      ${editable ? `<button type="button" class="hist-link hist-danger" aria-label="Удалить оплату" onclick="historyDeleteServiceCost('${o.id}','${expense.id}')">✕</button>` : ''}
+    </div>`;
+}
+function historyRowSqft(row) {
+  return /sq ?ft/.test(String(row?.unit || '')) ? Math.max(0, Number(row?.qty) || 0) : 0;
+}
+function historyRateNoteHtml(row) {
+  const sqft = historyRowSqft(row);
+  const price = Number(row?.price) || 0;
+  if (!(sqft > 0) || !(price > 0)) return '';
+  return `<div class="hist-use" data-hist-rate>Цена за sq ft: <b>${fmtMoneyCents(price / sqft)}</b> (${fmtMoney(price)} ÷ ${sqft.toFixed(0)} sq ft)</div>`;
+}
+/** A typed project sum with no priced services yet: shared between the services by their sq ft
+ *  (equally when none has sq ft); the last service takes the cents, so the sum stays the typed one. */
+function historyDistributeTotal(o, value) {
+  const target = Math.round(Math.max(0, Number(value) || 0) * 100);
+  const rows = historyRows(o);
+  if (!(target > 0) || !rows.length) return false;
+  const sqft = rows.reduce((sum, row) => sum + historyRowSqft(row), 0);
+  const weights = rows.map(row => sqft > 0 ? historyRowSqft(row) / sqft : 1 / rows.length);
+  const priced = rows.map((row, index) => ({ row, weight: weights[index] })).filter(item => item.weight > 0);
+  let left = target;
+  priced.forEach((item, index) => {
+    const cents = index === priced.length - 1 ? left : Math.round(target * item.weight);
+    left -= cents;
+    if (item.row.type === 'quick') projectEstimateUpdateQuickLine(o.id, item.row.id, 'price', cents / 100);
+    else projectSetLinePrice(o.id, item.row.key, cents / 100, { history: true });
+  });
+  return true;
+}
+function historyTaxReservePct() {
+  const value = db.settings?.projectTaxReservePct;
+  return value !== undefined && value !== null && value !== '' && Number(value) >= 0 ? Math.min(100, Number(value)) : 20;
+}
+function historySetTaxReservePct(oid, value) {
+  if (currentUser()?.role !== 'owner') return;
+  db.settings.projectTaxReservePct = Math.min(100, Math.max(0, Math.round((Number(value) || 0) * 10) / 10));
+  save(); historyRefresh(oid);
+}
+/** The project's money from start to end: what it took, what it cost, what is left. */
+function historyEconomics(o) {
+  const rows = historyRows(o);
+  const use = historyFilmUse(o, rows);
+  const revenue = Math.max(0, Number(orderRevenue(o)) || 0);
+  const film = rows.reduce((sum, row) => sum + historyRowFilmCost(o, row, use[row.key]), 0);
+  const costs = (o.extraExpenses || []).filter(expense => !expense.stageDerived);
+  const sum = list => list.reduce((total, expense) => total + (Number(expense.amount) || 0), 0);
+  const materials = sum(costs.filter(expense => !historyIsLabor(expense)));
+  const laborRows = costs.filter(historyIsLabor);
+  const labor = sum(laborRows);
+  let crew = { total: 0, byInstaller: [] };
+  if ((o.installerIds || []).length && typeof orderInstallerPayoutBreakdown === 'function') {
+    try { crew = orderInstallerPayoutBreakdown(o); } catch (error) { crew = { total: 0, byInstaller: [] }; }
+  }
+  const staff = Math.max(0, Number(crew.total) || 0);
+  const cost = film + materials + labor + staff;
+  const gross = revenue - cost;
+  const manager = getUser(o.managerId);
+  const managerPct = manager?.payConfig?.type === 'commission' ? Math.max(0, Number(manager.payConfig.commissionPct) || 0) : 0;
+  // Payroll pays a manager's percent of the project revenue (Зарплата); the card shows the same number.
+  const managerPay = revenue * managerPct / 100;
+  const beforeTax = gross - managerPay;
+  const taxPct = historyTaxReservePct();
+  const tax = Math.max(0, beforeTax) * taxPct / 100;
+  const net = beforeTax - tax;
+  const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
+  return {
+    revenue, film, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
+    managerName: manager?.name || '', managerPct, managerPay, beforeTax, taxPct, tax, net,
+    margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
+  };
+}
+function historyEconomicsHtml(o, editable) {
+  const e = historyEconomics(o);
+  if (!(e.revenue > 0) && !(e.cost > 0)) return '';
+  const line = (label, value, cls = '') => `<div class="hist-econ-row ${cls}"><span>${label}</span><b>${value}</b></div>`;
+  const crewNames = e.crew.filter(item => item.amount > 0).map(item => `${academyEsc(item.name)} ${fmtMoney(item.amount)}`).join(', ');
+  const laborNames = e.laborRows.filter(item => Number(item.amount) > 0).map(item => `${academyEsc(historyLaborWho(item))} ${fmtMoney(item.amount)}`).join(', ');
+  return `<section class="hist-sec hist-econ" data-hist-economics>
+      <h4><span class="hist-num">$</span>Прибыль проекта</h4>
+      ${line('Сумма проекта', `${fmtMoney(e.revenue)}${e.sqft > 0 ? ` · ${e.sqft.toFixed(0)} sq ft · ${fmtMoneyCents(e.perSqft)} за sq ft` : ''}`)}
+      ${e.film > 0 ? line('Плёнка по цене склада', fmtMoney(e.film)) : ''}
+      ${line('Материалы и расходы', fmtMoney(e.materials))}
+      ${e.labor > 0 ? line(`Работа: ${laborNames || 'вы и внештатные'}`, fmtMoney(e.labor)) : ''}
+      ${e.staff > 0 ? line(`Монтажники по зарплате${crewNames ? `: ${crewNames}` : ''}`, fmtMoney(e.staff)) : ''}
+      ${line('Себестоимость', fmtMoney(e.cost), 'sub')}
+      ${line('Валовая прибыль', fmtMoney(e.gross), 'sub')}
+      ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% от суммы проекта`, fmtMoney(e.managerPay)) : ''}
+      <div class="hist-econ-row"><span>Резерв на налоги, <input class="hist-econ-pct" type="number" min="0" max="100" step="0.5" value="${e.taxPct}" ${editable ? '' : 'disabled'} aria-label="Резерв на налоги, %" onchange="historySetTaxReservePct('${o.id}',this.value)"> %</span><b>${fmtMoney(e.tax)}</b></div>
+      ${line('Чистыми', `${fmtMoney(e.net)} · маржа ${Math.round(e.margin * 100)}%`, `total ${e.net < 0 ? 'neg' : ''}`)}
+      <div class="hist-muted">Плёнка — по цене закупки со склада; монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
+    </section>`;
+}
+
 // ---------- ИМПОРТ TINTWIZ: заглушка уходит, когда проект собран (Owner, 2026-11-29) ----------
 // «Зачем тут третья услуга „импорт Wiz“ — я добавил направление, размеры, услуги. Я эти заказы
 // редактирую и по итогу вывожу точные данные с TintWiz; на их основе идут учёт плёнки, зарплата».

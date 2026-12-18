@@ -8265,6 +8265,17 @@
   .hist-f input.hist-date-bad { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.15); }
   .hist-exp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 110px 24px; gap: 8px; align-items: end; }
   .hist-empty { font-size: 13px; color: #6b7280; }
+  /* Owner, 2026-12-18: the owner's own work and a freelancer's, rate × unit, plus the project's profit. */
+  .hist-labor-head { font-size: 12px; font-weight: 700; color: #374151; margin-top: 4px; }
+  .hist-labor { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; align-items: end; padding: 8px; border-radius: 8px; background: #fff; border: 1px solid #e5e7eb; }
+  .hist-labor-sum { align-self: center; font-size: 14px; color: #065f46; white-space: nowrap; }
+  .hist-econ-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+  .hist-econ-row span { color: #374151; min-width: 0; }
+  .hist-econ-row b { white-space: nowrap; }
+  .hist-econ-row.sub { font-weight: 700; }
+  .hist-econ-row.total { border-bottom: 0; font-size: 16px; color: #065f46; }
+  .hist-econ-row.total.neg { color: #b91c1c; }
+  .hist-econ-pct { width: 64px; min-height: 32px; padding: 2px 6px; }
   .hist-left { font-size: 13px; color: #047857; }
   .hist-left.due { color: #b45309; font-weight: 700; }
   .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -29397,7 +29408,7 @@ function projectEstimateExpenseLabel(type) {
   return ({
     gas: 'Транспорт / топливо', consumables: 'Расходные материалы', delivery: 'Доставка', parking: 'Парковка', helper: 'Помощник / субподряд',
     material_purchase: 'Разовая закупка материала', subcontractor: 'Наёмный специалист', tools: 'Инструмент / оборудование',
-    electric: 'Электрик', connect: 'Подключение', rental: 'Аренда оборудования', permit: 'Разрешения', other: 'Другой расход',
+    electric: 'Электрик', connect: 'Подключение', labor: 'Работа исполнителя', rental: 'Аренда оборудования', permit: 'Разрешения', other: 'Другой расход',
   })[type] || 'Другой расход';
 }
 

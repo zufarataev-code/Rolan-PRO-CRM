@@ -22,7 +22,7 @@ function sandbox(orders: any[], role = "owner") {
     currentUser: () => users.find(u => u.role === role), getUser: (id: string) => users.find(u => u.id === id),
     getOrder: (id: string) => orders.find(o => o.id === id), getClient: () => ({ name: "Nathan" }), orderAddress: () => "",
     usersByRole: (r: string) => users.filter(u => u.role === r), uid: () => `u${++n}`,
-    orderUserCanSeeMoney: () => true, fmtMoney: (v: number) => `$${Math.round(v)}`, fmtDate: (v: string) => String(v).slice(0, 10),
+    orderUserCanSeeMoney: () => true, fmtMoney: (v: number) => `$${Math.round(v)}`, fmtMoneyCents: (v: number) => `$${v.toFixed(2)}`, fmtDate: (v: string) => String(v).slice(0, 10),
     orderRevenue: (o: any) => (o.extraServices || []).reduce((s: number, l: any) => s + (Number(l.price) || 0), 0),
     academyEsc: (v: any) => String(v ?? ""), jsQuote: (v: any) => String(v),
     projectHistoricalEntryLines: (o: any) => (o.extraServices || []).filter((l: any) => l.quickProjectLine),
