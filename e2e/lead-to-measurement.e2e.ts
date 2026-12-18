@@ -121,6 +121,15 @@ test("manager lead stages are audited, concurrent-safe and cannot forge a sale",
       const stale = await call(manager, "POST", `${path}/claim`, { action: "claim" });
       assert.equal(stale.status, 409);
       assert.match(JSON.stringify(stale.json), /lead_conversion_confirmation_required/);
+      const empty = await call(manager, "POST", `${path}/claim`, { action: "claim", confirmed_by_manager: true });
+      assert.equal(empty.status, 409, "a project waits for the filled lead card");
+      assert.match(JSON.stringify(empty.json), /lead_card_incomplete/);
+      assert.equal((await call(manager, "PATCH", path, { email: "not-an-email" })).status, 400);
+      const card = await call(manager, "PATCH", path, { first_name: "Anna", last_name: "Card", email: "anna.card@example.com", site_address: "123 Main St, Agoura Hills, CA 91301" });
+      assert.equal(card.status, 200);
+      const filled = await prisma.lead.findUniqueOrThrow({ where: { lead_id: id } });
+      assert.equal(filled.name, "Anna Card");
+      assert.equal(filled.site_address, "123 Main St, Agoura Hills, CA 91301");
       const claims = await Promise.all([1, 2].map(() => call(manager, "POST", `${path}/claim`, { action: "claim", confirmed_by_manager: true })));
       assert.deepEqual(claims.map(item => item.status).sort(), [200, 409], "two tabs of the same manager cannot both reserve a lead");
       assert.equal((await call(manager, "POST", `${path}/claim`, { action: "claim", confirmed_by_manager: true })).status, 409, "a fresh reservation cannot be reacquired by its owner");

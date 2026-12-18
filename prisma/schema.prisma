@@ -401,6 +401,11 @@ model Lead {
   notes                        String?           @db.Text
   /** Call outcome a manager marks by hand: REACHED / NOT_REACHED / WRONG_PHONE (see LEAD_CONTACT_TAGS). */
   contact_tag                  String?           @db.VarChar(20)
+  /** Адрес объекта одной строкой (умный поиск с подсказками). Обязателен перед замером. */
+  site_address                 String?           @db.Text
+  /** Юридический адрес компании (B2B), когда он не совпадает с адресом объекта. */
+  legal_address                String?           @db.Text
+  legal_address_same           Boolean           @default(true)
   /** Colored source chip. unknown until a rule, the AI stub, or a manager sets it. */
   source_tag                   String            @default("unknown") @db.VarChar(40)
   source_tag_detail            String?           @db.VarChar(8)

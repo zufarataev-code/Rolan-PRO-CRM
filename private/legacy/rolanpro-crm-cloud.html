@@ -2577,6 +2577,16 @@
   .rp-kpwin-line.warn { color: #b23a3a; }
   .rp-kpwin-edit { align-self: flex-start; background: none; border: 0; padding: .2rem 0; color: var(--dir-deep); font-weight: 800; font-size: .82rem; cursor: pointer; }
   .rp-kpwin-total { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .rp-kpwin-deposit-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .5rem 0; font-weight: 700; }
+  .rp-kpwin-deposit-pick small { flex-basis: 100%; font-weight: 500; }
+  /* Owner, 2026-12-18: internal cost lines of the КП — staff only, never on the client page. */
+  .rp-kpwin-costs { margin: .6rem 0; padding: .7rem .85rem; border: 1px dashed #cbd5e1; border-radius: 6px; background: #f8fafc; color: #10213b; }
+  .rp-kpwin-costs-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; font-weight: 700; }
+  .rp-kpwin-costs-head small { font-weight: 500; color: #64748b; }
+  .rp-kpwin-costs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .5rem; margin-top: .5rem; }
+  .rp-kpwin-costs-grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; font-weight: 600; }
+  .rp-kpwin-costs-grid label.missing input { border-color: #d97706; background: #fffbeb; }
+  .rp-kpwin-costs-sum { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .5rem; font-size: .85rem; }
   .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
   .rp-kpwin-frame { border: 1px solid #dbe4ef; border-radius: 6px; overflow: hidden; height: 560px; max-width: 420px; margin: 0 auto; width: 100%; background: #fff; }
@@ -8215,6 +8225,25 @@
   .hist-danger { color: #b91c1c; }
   .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
   .hist-distance { font-size: 12px; margin-top: -4px; }
+  /* Owner, 2026-12-18: «кнопка должна быть „Добавить замеры“» — sizes typed straight into the service. */
+  .hist-add-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hist-add-measures { border-color: #10b981; color: #065f46; font-weight: 700; background: #ecfdf5; }
+  .hist-measures { display: grid; gap: 6px; padding: 8px 10px; border: 1px dashed #a7f3d0; border-radius: 10px; background: #f8fffb; }
+  .hist-measures-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #065f46; }
+  .hist-measure { display: grid; grid-template-columns: minmax(90px, 1.4fr) repeat(3, minmax(64px, 1fr)) auto auto; gap: 6px; align-items: end; }
+  .hist-measure-sqft { font-size: 12px; color: #374151; white-space: nowrap; padding-bottom: 8px; }
+  @media (max-width: 640px) { .hist-measure { grid-template-columns: 1fr 1fr 1fr; } }
+  /* Owner, 2026-12-18: «я не вижу статистику» — completed projects counted at once. */
+  .hist-stats { display: grid; gap: 10px; }
+  .hist-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .hist-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+  .hist-stat span { font-size: 12px; color: #6b7280; }
+  .hist-stat b { font-size: 18px; color: #111827; }
+  .hist-stat small { font-size: 12px; color: #b45309; }
+  .hist-stat-services { display: grid; gap: 4px; }
+  .hist-stat-svc { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 13px; padding: 6px 4px; border-top: 1px solid #f3f4f6; }
+  .hist-stat-svc span { text-align: right; color: #374151; }
+  @media (max-width: 640px) { .hist-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .project-film-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; margin: 8px 0; padding: 8px 10px; border: 1px solid #c7d7f2; border-radius: 10px; background: #f4f8ff; }
   .project-film-pick { display: grid; gap: 3px; font-size: 12px; font-weight: 700; color: #1e3a8a; min-width: 230px; }
   .project-film-pick select { font-weight: 500; }
@@ -8236,6 +8265,32 @@
   .hist-f input.hist-date-bad { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.15); }
   .hist-exp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 110px 24px; gap: 8px; align-items: end; }
   .hist-empty { font-size: 13px; color: #6b7280; }
+  /* Owner, 2026-12-18: the owner's own work and a freelancer's, rate × unit, plus the project's profit. */
+  .hist-labor-head { font-size: 12px; font-weight: 700; color: #374151; margin-top: 4px; }
+  .hist-labor { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; align-items: end; padding: 8px; border-radius: 8px; background: #fff; border: 1px solid #e5e7eb; }
+  .hist-labor-sum { align-self: center; font-size: 14px; color: #065f46; white-space: nowrap; }
+  .hist-supplies { display: grid; gap: 6px; }
+  .hist-supply { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto 24px; gap: 8px; align-items: center; font-size: 13px; }
+  .hist-supply input { min-height: 36px; }
+  .hist-supply-name small { color: #047857; }
+  .hist-chip { border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .hist-supply-other { max-width: 280px; min-height: 36px; font-size: 13px; }
+  .mgr-pay { border:1px solid rgba(16,185,129,.25); border-radius:12px; padding:10px 12px; margin:6px 0 10px; background:rgba(16,185,129,.05); }
+.mgr-pay-terms { font-size:13px; font-weight:600; color:#065f46; }
+.mgr-plan { margin-top:8px; }
+.mgr-plan-head { display:flex; justify-content:space-between; gap:8px; font-size:13px; flex-wrap:wrap; }
+.mgr-plan-track { height:10px; border-radius:6px; background:rgba(100,116,139,.18); margin:6px 0 4px; overflow:hidden; }
+.mgr-plan-track i { display:block; height:100%; background:linear-gradient(90deg,#10b981,#0ea5e9); border-radius:6px; }
+.mgr-plan-foot { font-size:12px; color:#64748b; }
+.mgr-pay-math { margin-top:8px; font-size:13px; }
+.pulse-my-pay { margin-top:14px; }
+.hist-econ-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+  .hist-econ-row span { color: #374151; min-width: 0; }
+  .hist-econ-row b { white-space: nowrap; }
+  .hist-econ-row.sub { font-weight: 700; }
+  .hist-econ-row.total { border-bottom: 0; font-size: 16px; color: #065f46; }
+  .hist-econ-row.total.neg { color: #b91c1c; }
+  .hist-econ-pct { width: 64px; min-height: 32px; padding: 2px 6px; }
   .hist-left { font-size: 13px; color: #047857; }
   .hist-left.due { color: #b45309; font-weight: 700; }
   .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -18174,6 +18229,7 @@ function clientIdentityFromLead(l = {}) {
     companyName,
     companyType: CLIENT_COMPANY_TYPES.some(([key]) => key === pick('companyType', 'company_type')) ? pick('companyType', 'company_type') : '',
     contactTitle: pick('contactTitle', 'contact_title', 'jobTitle', 'job_title'),
+    ...(accountType === 'b2b' && pick('legalAddress', 'legal_address') ? { legalAddress: pick('legalAddress', 'legal_address') } : {}),
   };
   fields.name = clientDisplayName(fields) || pick('name');
   return fields;
@@ -18959,7 +19015,7 @@ function orderInstallerPayoutForUser(o, userId) {
   const user = getUser(userId);
   const pc = user?.payConfig || {};
   if (pc.type === 'fixed_per_job') return Math.max(0, Number(pc.fixedPerJob) || 0);
-  if (pc.type === 'commission') return orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100 / installerIds.length;
+  if (pc.type === 'commission') return (typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, user) : orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100) / installerIds.length;
   if (pc.type !== 'per_sqft') return 0;
   const detailedPayout = measureAllWindows(o).reduce((sum, { win }) => {
     const crew = projectServiceCrew(o, win);
@@ -19045,13 +19101,19 @@ function orderFilmCost(o) {
   return s + orderQuickLineMaterialCost(o);
 }
 // Auto-formula expenses
+// Owner, 2026-12-18: the КП cost line («Выезд», «Расходники») is the planned figure and wins
+// over an older manual row of the same category; each category is still counted once.
+function orderExplicitExpense(o, type) {
+  const rows = (o?.extraExpenses || []).filter(e => e.type === type && !e.auto);
+  return rows.find(e => e.kpCostLine) || rows[0] || null;
+}
 function orderGasExpense(o) {
-  const explicit = (o.extraExpenses || []).find(e => e.type === 'gas' && !e.auto);
+  const explicit = orderExplicitExpense(o, 'gas');
   if (explicit) return Number(explicit.amount) || 0;
   return (o.distanceKm || 0) * (db.settings.pricingDefaults?.gasPerKm || 0);
 }
 function orderConsumablesExpense(o) {
-  const explicit = (o.extraExpenses || []).find(e => e.type === 'consumables' && !e.auto);
+  const explicit = orderExplicitExpense(o, 'consumables');
   if (explicit) return Number(explicit.amount) || 0;
   if (o?.quickProjectImportedCompleted === true && projectHistoricalEntryLines(o).length) return projectQuickSupplyCost(o);
   return orderActualAreaSqft(o) * (db.settings.pricingDefaults?.consumablesPerSqft || 0);
@@ -19151,12 +19213,15 @@ function orderPSS(o) {
   const managerPct = assignedManager?.payConfig?.type === 'commission'
     ? Math.max(0, Number(assignedManager.payConfig.commissionPct) || 0)
     : Math.max(0, Number(pd.managerPct) || 0);
-  const mgr = rev * managerPct / 100;
   const meas = rev * (pd.measurerPct || 0) / 100;
   const consum = orderConsumablesExpense(o);
   const rent = orderRentExpense(o);
   const extraSvcCost = orderExtraServicesCost(o);
   const manualExp = orderManualExpensesTotal(o);
+  // Owner, 2026-12-18: a manager may be paid a percent of the gross profit (project minus its direct costs).
+  const mgr = assignedManager?.payConfig?.type === 'commission' && typeof managerCommissionAmount === 'function'
+    ? managerCommissionAmount(o, assignedManager)
+    : rev * managerPct / 100;
   const marketing = orderAdAllocation(o);
   return {
     film, installers, gas, manager: mgr, measurer: meas,
@@ -20991,7 +21056,8 @@ async function notifyClientEventScheduled(orderId, type) {
   const info = orderEventInfo(type);
   if (!o || !c || !info.field || !o[info.field]) return;
   const link = await clientVisitLink(orderId);
-  const when = fmtDateTime(o[info.field]);
+  // Owner, 2026-12-18: a measurement booked as a window reaches the client as the same window.
+  const when = type === 'measure' && typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o[info.field]) : fmtDateTime(o[info.field]);
   const subject = `${info.title} RolanPRO назначен(а) — ${o.number}`;
   const body = `Здравствуйте, ${c.name || ''}!\n\n${info.title} по заказу ${o.number} назначен(а) на ${when}.\nАдрес: ${orderAddress(o, c) || 'уточняется'}.\n\n${link ? `Кто к вам приедет и перенос времени: ${link}` : `Вы можете попросить перенос или отмену через кабинет заказа.${clientNoticePortalText(o)}`}\n\nRolanPRO`;
   const statusKey = type === 'consultation' ? 'consultation_scheduled' : type === 'measure' ? 'measurement_scheduled' : 'installation_scheduled';
@@ -21090,9 +21156,14 @@ function orderPrimaryNextAction(o) {
   // Owner, 2026-12-17: «замерщик принял, взял в работу — поменялся статус, чтобы менеджер мог отслеживать».
   if (o.status === 'measurement_scheduled' && o.measurerId) {
     const who = getUser(o.measurerId)?.name || 'Замерщик';
+    const when = typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt);
+    // Owner, 2026-12-18: the window is open — yellow «Ждём»; the window is over — red flag.
+    const arrival = typeof measureArrivalState === 'function' ? measureArrivalState(o) : null;
+    if (arrival?.key === 'missed') return { icon: '🚩', title: `${who} не прибыл`, sub: `${arrival.exact ? 'Замер был на' : 'Окно приезда'} ${measureWindowTimeText(o)}, на объекте он не отметился${arrival.departed ? ' (выехал)' : ''}. Позвоните замерщику и клиенту.`, variant: 'warning', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+    if (arrival?.key === 'waiting') return { icon: '⏳', title: 'Ждём замерщика', sub: `Окно приезда ${measureWindowTimeText(o)} · ${who}${arrival.departed ? ' выехал' : ' ещё не нажал «Выехал»'}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
     return o.measurementAcceptedAt
-      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${fmtDateTime(o.measurementAt)}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` }
-      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${fmtDateTime(o.measurementAt)}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
+      ? { icon: '✅', title: 'Замер принят замерщиком', sub: `${who} взял замер в работу ${fmtDateTime(o.measurementAcceptedAt)} · выезд ${when}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` }
+      : { icon: '⏳', title: 'Ждём, когда замерщик примет', sub: `${who} ещё не принял замер на ${when}.`, variant: 'soft', onclick: `openMeasurerV25ForOrder('${o.id}')` };
   }
   if (o.status === 'measurement_scheduled') return { icon: '👷', title: 'Назначить замерщика', sub: 'Без ответственного замерщик не увидит задачу в своём кабинете.', variant: 'warning', onclick: `openAssignTeam('${o.id}')` };
   if (o.status === 'measurement_done' && !projectEstimateIsApproved(o)) return { icon: '🧮', title: 'Рассчитать проект', sub: orderUserCanSeeInternalEconomics(o, currentUser()) ? 'Проверьте цену, расходы и маржу до формирования КП.' : 'Проверьте размеры, услуги и цену клиенту до формирования КП.', variant: 'primary', onclick: `openProjectEstimateWorkspace('${o.id}')` };
@@ -21144,9 +21215,9 @@ function orderPrimaryNextAction(o) {
 }
 /** The measurer's own step on the project card (Owner, 2026-10-24: the card spoke to the manager). */
 function measurerOrderPrimaryAction(o) {
-  if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${fmtDateTime(o.measurementAt)} · менеджер увидит, что вы взяли замер в работу.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}')` };
+  if (o.status === 'measurement_scheduled' && !o.measurementAcceptedAt) return { icon: '✅', title: 'Принять замер', sub: `${typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt)} · менеджер увидит, что вы взяли замер в работу.`, variant: 'primary', onclick: `acceptMeasurementTask('${o.id}')` };
   // Owner, 2026-11-28: like the crew — «Выехал» tells the client who is coming and closes self-service changes.
-  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на замер', sub: 'Клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
+  if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt && !measureVisit(o).enRouteAt) return { icon: '🚗', title: 'Выехал на замер', sub: 'Откроется навигация, клиенту уйдёт ссылка: кто к нему едет. После этого перенос — только через менеджера.', variant: 'primary', onclick: `measureVisitDepart('${o.id}')` };
   if (o.status === 'measurement_scheduled' && typeof measureVisit === 'function' && !measureVisit(o).startedAt) return { icon: '▶', title: 'Я на объекте — начал', sub: 'CRM засечёт время замера и откроет окно замера.', variant: 'primary', onclick: `measureVisitStart('${o.id}'); openMeasurerV25ForOrder('${o.id}')` };
   if (o.status === 'measurement_scheduled') return { icon: '📐', title: measureAllWindows(o).length ? 'Продолжить замер' : 'Начать замер', sub: 'Окна, размеры и стекло. «Завершить замер» — внизу замера.', variant: 'primary', onclick: `openMeasurerV25ForOrder('${o.id}')` };
   return { icon: '✓', title: 'Замер сдан', sub: 'Расчёт и КП делает менеджер. Размеры можно открыть и посмотреть.', variant: 'success', onclick: `openMeasurerV25ForOrder('${o.id}')` };
@@ -21223,7 +21294,7 @@ function renderOrderCommandCenter(o, c) {
       </div>`).join('') : `<div class="text-sm text-gray-500">Пока нет запланированных событий</div>`}
     <div class="grid grid-cols-1 gap-2">
       ${renderOrderActionCard({ icon: '📞', title: 'Консультация', sub: o.consultationAt ? fmtDateTime(o.consultationAt) : 'Назначить время консультации', onclick: `scheduleConsultationPrompt('${o.id}')` })}
-      ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? fmtDateTime(o.measurementAt) : 'Назначить замерщика и дату', onclick: `scheduleMeasurementPrompt('${o.id}')` })}
+      ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? (typeof measureWhenText === 'function' ? measureWhenText(o) : fmtDateTime(o.measurementAt)) : 'Назначить замерщика и дату', onclick: `scheduleMeasurementPrompt('${o.id}')` })}
       ${renderOrderActionCard({ icon: '🔧', title: 'Монтаж', sub: o.installationAt ? fmtInstallSpan(o) : 'Назначить бригаду и дату', onclick: `scheduleInstallationPrompt('${o.id}')` })}
       ${renderOrderActionCard({ icon: '👷', title: 'Команда заказа', sub: 'Менеджер, замерщик, специалисты по установке', onclick: `openAssignTeam('${o.id}')` })}
     </div>`;
@@ -21326,10 +21397,12 @@ function resolveClientScheduleRequest(orderId, requestId, accepted) {
   o.timeline = o.timeline || [];
   if (accepted) {
     if (req.type === 'reschedule' && info.field && req.requestedAt) {
+      if (req.eventType === 'measure' && typeof measureWindowMove === 'function') measureWindowMove(o, req.requestedAt);
       o[info.field] = req.requestedAt;
     }
     if (req.type === 'cancel' && info.field) {
       o[info.field] = null;
+      if (req.eventType === 'measure') delete o.measurementWindowEndAt;
       if (req.eventType === 'consultation' && o.status === 'consultation_scheduled') o.status = 'new';
       if (req.eventType === 'measure' && ['measurement_scheduled','measurement_done'].includes(o.status)) o.status = o.consultationAt ? 'consultation_scheduled' : 'new';
       if (req.eventType === 'install' && ['installation_scheduled','installation_accepted','installation_en_route','installation_in_progress'].includes(o.status)) o.status = 'proposal_accepted';
@@ -22868,6 +22941,7 @@ function renderCanonicalInstallerWorkday() {
     </div>
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div class="card"><h3 class="font-semibold mb-3">История смен</h3>${history.length ? history.map(item => `<div class="border-t py-3 first:border-t-0"><div class="font-semibold">${academyEsc(item.installer_job?.position?.title || item.installer_job?.project?.title || 'Общая смена')}</div><div class="text-sm text-gray-600">${fmtDateTime(item.started_at)} · ${installerWorkdayHours(item.work_minutes)} · ${Number(item.miles_driven || 0).toFixed(1)} miles</div>${item.notes ? `<div class="text-xs text-gray-500 mt-1">${academyEsc(item.notes)}</div>` : ''}</div>`).join('') : '<div class="text-sm text-gray-500">Завершённые смены появятся здесь.</div>'}</div>
+      ${typeof installerAccrualStatementHtml === 'function' && currentUser() ? installerAccrualStatementHtml(currentUser()) : ''}
       <div class="card"><h3 class="font-semibold mb-1">Моя зарплата</h3><p class="text-xs text-gray-500 mb-3">Только ваши начисления. Цена клиента и маржа компании скрыты.</p>${payroll.length ? payroll.map(item => `<div class="border-t py-3 first:border-t-0 flex justify-between gap-3"><div><div class="font-semibold">${academyEsc(item.service_name)}</div><div class="text-xs text-gray-500">${academyEsc(item.project?.project_code || item.project?.title || 'Проект')} · ${Number(item.quantity_sqft || 0).toFixed(1)} sqft × ${installerWorkdayMoney(item.rate_per_sqft)} × ${Number(item.complexity_multiplier || 1)}</div></div><div class="text-right"><div class="font-bold text-emerald-700">${installerWorkdayMoney(item.amount)}</div><div class="text-xs text-gray-500">${item.status === 'paid' ? 'Выплачено' : 'К выплате'}</div></div></div>`).join('') : '<div class="text-sm text-gray-500">Начислений пока нет.</div>'}</div>
     </div>`;
 }
@@ -23129,8 +23203,12 @@ function proposalRegistryKind(record) {
   const status = String(record.server?.status || record.local?.status || 'Draft').toLowerCase();
   if (['cancelled', 'canceled', 'expired'].includes(status)) return status === 'expired' ? 'expired' : 'cancelled';
   if (record.server?.deposit?.status === 'paid' || record.local?.stripe?.paid || ['deposit paid', 'paid in full'].includes(status)) return 'paid';
-  if (record.server?.agreement_status && record.server.agreement_status !== 'pending') return 'accepted';
-  if (['agreement_signed', 'approved', 'accepted', 'payment pending', 'financing submitted', 'financing approved'].includes(status)) return 'accepted';
+  const accepted = (record.server?.agreement_status && record.server.agreement_status !== 'pending')
+    || ['agreement_signed', 'approved', 'accepted', 'payment pending', 'financing submitted', 'financing approved'].includes(status);
+  // Owner, 2026-12-18: the client approved but has not paid yet — the КП waits for the deposit
+  // for a few days, reminders go out, and then it is annulled.
+  if (accepted && record.server?.deposit && record.server.deposit.status !== 'paid' && Number(record.server.deposit.amount) > 0) return 'deposit_wait';
+  if (accepted) return 'accepted';
   if (record.server?.client_viewed_at || record.local?.viewedAt || status === 'viewed') return 'viewed';
   if (record.server?.sent_at || record.local?.sentAt || status === 'sent') return 'sent';
   return 'draft';
@@ -23142,6 +23220,7 @@ function proposalRegistryStatusMeta(kind) {
     sent: { label: 'Отправлено', cls: 'bg-blue-100 text-blue-800' },
     viewed: { label: 'Просмотрено', cls: 'bg-amber-100 text-amber-900' },
     accepted: { label: 'Принято', cls: 'bg-emerald-100 text-emerald-800' },
+    deposit_wait: { label: 'Одобрено, ждёт аванс', cls: 'bg-amber-100 text-amber-900' },
     paid: { label: 'Оплачено', cls: 'bg-emerald-200 text-emerald-900' },
     expired: { label: 'Истёк срок', cls: 'bg-rose-100 text-rose-800' },
     cancelled: { label: 'Отменено', cls: 'bg-gray-100 text-gray-600' },
@@ -23230,6 +23309,7 @@ function renderProposalsRegistry() {
     ['draft', 'Черновики', counts.draft || 0],
     ['sent', 'Отправлены', counts.sent || 0],
     ['viewed', 'Просмотрены', counts.viewed || 0],
+    ['deposit_wait', 'Ждут аванс', counts.deposit_wait || 0],
     ['accepted', 'Приняты', (counts.accepted || 0) + (counts.paid || 0)],
   ];
   return `
@@ -23823,6 +23903,7 @@ function renderPulseBusinessDashboard() {
       <div class="pulse-footnote">Стоимость проектов с датой оплаты. Поступления и расходы — в финансовых отчётах.</div>
     </article><div class="pulse-metrics">${rows.map(row => `<button type="button" class="pulse-metric" onclick="selectAppView('${row.view}')"><span class="pulse-metric-icon ${row.color}">${navIconSvg(row.icon)}</span><span class="pulse-metric-copy"><b>${row.label}</b><small>${row.note}</small></span><strong>${row.value}</strong><span class="pulse-arrow">›</span></button>`).join('')}
       <button type="button" class="pulse-report-link" onclick="selectAppView('reports')">Разобрать показатели ${navIconSvg('reports')}</button></div></div>
+    ${user.role !== 'owner' && user.payConfig?.type === 'commission' && typeof managerPayStatementHtml === 'function' ? `<div class="pulse-my-pay"><div class="pulse-caption">Моя зарплата и план · этот месяц</div>${managerPayStatementHtml(user, new Date(new Date().getFullYear(), new Date().getMonth(), 1), new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0, 23, 59, 59, 999))}<button type="button" class="pulse-report-link" onclick="selectAppView('payroll')">Подробно по проектам</button></div>` : ''}
     <details class="pulse-operations"><summary>Операционный центр · действия и монтажи</summary>${renderPrecisionManagerDashboard()}</details>
   </section>`;
 }
@@ -24435,6 +24516,9 @@ function projectNumberSequence() {
     const m = /-(\d+)$/.exec(String(o?.number || ''));
     if (m) top = Math.max(top, Number(m[1]));
   }
+  // A project deleted for good (owner, 2026-12-18) leaves only its top number, so it is never reused.
+  const purgedTop = Number(db.purgedRecords?.topNumber);
+  if (Number.isFinite(purgedTop)) top = Math.max(top, purgedTop);
   return top + 1;
 }
 
@@ -24459,6 +24543,9 @@ function openArchiveProjectModal(oid) {
       <div class="flex gap-2 mt-4 justify-end">
         <button class="btn-ghost" onclick="closeModal()">Отмена</button>
         <button class="btn-primary" style="background:#dc2626;border-color:#dc2626" onclick="archiveProject('${o.id}')">Удалить в архив</button>
+      </div>
+      <div class="mt-4 pt-3 border-t text-sm text-gray-600">Нужно стереть проект и контакт совсем, например после теста?
+        <button class="btn-ghost text-sm" style="color:#b91c1c" onclick="openPurgeProjectModal('${o.id}')">Удалить навсегда…</button>
       </div>
     </div>
   </div>`;
@@ -24526,19 +24613,108 @@ function openProjectArchive() {
       <td class="p-2 text-right">${fmtMoney(orderRevenue(o))}</td>
       <td class="p-2">${o.archive?.at ? fmtDateTime(o.archive.at) : '—'}${by ? `<div class="text-xs text-gray-500">${academyEsc(by)}</div>` : ''}</td>
       <td class="p-2 text-sm">${academyEsc(o.archive?.reason || '')}</td>
-      <td class="p-2 text-right"><button class="btn-primary text-sm" onclick="restoreProject('${o.id}')">Восстановить</button></td>
+      <td class="p-2 text-right whitespace-nowrap"><button class="btn-primary text-sm" onclick="restoreProject('${o.id}')">Восстановить</button>
+        <button class="btn-ghost text-sm" style="color:#b91c1c" onclick="openPurgeProjectModal('${o.id}')">Удалить навсегда</button></td>
     </tr>`;
   }).join('');
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal p-6" style="max-width: 56rem;">
       <h3 class="font-semibold text-lg mb-1">🗄 Архив проектов</h3>
-      <p class="text-sm text-gray-500 mb-3">Удалённые проекты со всеми данными. «Восстановить» возвращает проект в работу.</p>
+      <p class="text-sm text-gray-500 mb-3">Удалённые проекты со всеми данными. «Восстановить» возвращает проект в работу, «Удалить навсегда» стирает его из CRM без возврата.</p>
       ${rows ? `<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-gray-500"><th class="text-left p-2">Проект</th><th class="text-left p-2">Клиент</th><th class="text-right p-2">Сумма</th><th class="text-left p-2">Удалён</th><th class="text-left p-2">Причина</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="text-sm text-gray-500">Архив пуст.</div>'}
       <div class="flex justify-end mt-4"><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
     </div>
   </div>`;
   render();
+}
+
+// ---------- УДАЛИТЬ НАВСЕГДА (Owner, 2026-12-18) ----------
+// «Когда я удаляю проекты, они должны удаляться полностью. Не в архив, а полностью из
+// CRM-системы. Для того, чтобы я мог повторно создавать». Только владелец. Сервер
+// (/api/v1/legacy-crm/project-purge) стирает проект и, если у клиента нет других проектов
+// или владелец так выбрал, контакт со всем, что к ним привязано: КП, задачи, звонки, SMS,
+// уведомления, черновики закупок. Телефон и email снова свободны для нового заказа.
+// Вернуть нельзя. В журнал действий пишется кто, когда и какой проект — без данных клиента.
+let projectPurgeBusy = false;
+
+async function projectPurgeRequest(oid, options = {}) {
+  const response = await fetch('/api/v1/legacy-crm/project-purge', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ projectId: oid, withContact: !!options.withContact, dryRun: !!options.dryRun }),
+  });
+  if (response.status === 401) { location.assign('/login'); return null; }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result?.errors?.[0]?.message || 'Не получилось удалить проект. Попробуйте ещё раз.');
+  return result.data || null;
+}
+
+async function openPurgeProjectModal(oid) {
+  if (!projectArchiveOwnerOnly()) return;
+  let preview = null;
+  try { preview = await projectPurgeRequest(oid, { dryRun: true }); }
+  catch (error) { alert(error.message); return; }
+  if (!preview) return;
+  const number = academyEsc((preview.project_numbers || [])[0] || '');
+  const name = academyEsc(preview.client_name || 'клиент');
+  const others = Number(preview.other_project_count) || 0;
+  const scope = others
+    ? `<div class="mt-3 text-sm"><div class="mb-1">У клиента «${name}» есть ещё проекты: ${others}. Что удалить?</div>
+        <label class="flex gap-2 items-start mb-1"><input type="radio" name="purge-scope" value="project" checked> <span>Только этот проект. Контакт и другие его проекты остаются.</span></label>
+        <label class="flex gap-2 items-start"><input type="radio" name="purge-scope" value="contact"> <span>Проект и контакт вместе со всеми его проектами (ещё ${others}). Телефон и email станут свободны.</span></label></div>`
+    : `<p class="mt-3 text-sm">Контакт «${name}» удалится вместе с проектом: других проектов у него нет. Его телефон и email станут свободны для нового заказа.</p>`;
+  state.modal = `
+  <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-content workspace-modal p-6" style="max-width: 34rem;">
+      <h3 class="font-semibold text-lg mb-1" style="color:#b91c1c">Удалить навсегда</h3>
+      <p class="text-sm text-gray-700"><b>${number}</b> · ${name}. Проект удалится из CRM полностью: КП, задачи, замеры, сообщения, платежи и звонки. <b>Вернуть его будет нельзя</b>, ни из архива, ни как-то ещё.</p>
+      ${scope}
+      <label class="flex gap-2 items-center mt-4 text-sm"><input type="checkbox" id="purge-ack" onchange="document.getElementById('purge-go').disabled=!this.checked"> Понимаю, что удаление нельзя отменить</label>
+      <div class="flex gap-2 mt-4 justify-end">
+        <button class="btn-ghost" onclick="closeModal()">Отмена</button>
+        <button id="purge-go" class="btn-primary" style="background:#b91c1c;border-color:#b91c1c" disabled onclick="purgeProjectForever('${academyEsc(oid)}')">Удалить навсегда</button>
+      </div>
+    </div>
+  </div>`;
+  render();
+}
+
+/** The server has erased them: this tab forgets them too, so no save of it sends them back. */
+function projectPurgeDropLocal(orderIds, clientId) {
+  const ids = new Set(orderIds || []);
+  db.orders = (db.orders || []).filter(order => !ids.has(order.id));
+  db.archivedOrders = archivedOrders().filter(order => !ids.has(order.id));
+  if (clientId) db.clients = (db.clients || []).filter(client => client.id !== clientId);
+  if (ids.has(state.openOrderId)) { state.view = 'orders'; state.openOrderId = null; location.hash = ''; }
+  if (clientId && state.selectedClientId === clientId) state.selectedClientId = null;
+}
+
+async function purgeProjectForever(oid) {
+  if (!projectArchiveOwnerOnly() || projectPurgeBusy) return;
+  if (!document.getElementById('purge-ack')?.checked) return;
+  const withContact = document.querySelector('input[name="purge-scope"]:checked')?.value === 'contact';
+  const button = document.getElementById('purge-go');
+  if (button) { button.disabled = true; button.textContent = 'Удаляем…'; }
+  projectPurgeBusy = true;
+  try {
+    const result = await projectPurgeRequest(oid, { withContact });
+    if (!result) return;
+    projectPurgeDropLocal(result.legacy_order_ids, result.legacy_client_id);
+    state.modal = null;
+    cacheCrmWorkspace();
+    if (typeof cloudPullRemoteChanges === 'function' && typeof cloudHasPendingChanges === 'function' && !cloudHasPendingChanges()) {
+      await cloudPullRemoteChanges().catch(error => console.warn('[purge] refresh failed', error));
+    }
+    render();
+    const numbers = (result.project_numbers || []).join(', ');
+    if (typeof cloudStatus === 'function') cloudStatus(`Проект ${numbers} удалён навсегда${result.contact_removed ? ' вместе с контактом' : ''}`, 'green');
+  } catch (error) {
+    alert(error.message);
+    if (button) { button.disabled = false; button.textContent = 'Удалить навсегда'; }
+  } finally {
+    projectPurgeBusy = false;
+  }
 }
 
 function renderOrders() {
@@ -24881,7 +25057,7 @@ function renderTeam() {
               <div class="mt-1 flex items-center justify-between text-xs">
                 <span class="text-gray-500">Зарплата:</span>
                 <span class="text-emerald-700 font-semibold">${
-                  pc.type === 'commission' ? pc.commissionPct + '% от выручки'
+                  pc.type === 'commission' ? (typeof managerPayTermsText === 'function' ? managerPayTermsText(u) : pc.commissionPct + '% от выручки')
                   : pc.type === 'per_sqft' ? '$' + (pc.ratePerSqft || 0.30) + '/sqft'
                   : pc.type === 'fixed_per_job' ? '$' + (pc.fixedPerJob || 0) + '/заказ'
                   : pc.type === 'salary' ? '$' + (pc.monthlySalary || (pc.weeklySalary || 0) * 4.33 || 0) + '/мес'
@@ -26573,6 +26749,10 @@ function canonicalMessengerLeadRows() {
         companyName: lead.company_name || '',
         companyType: lead.company_type || '',
         contactTitle: lead.contact_title || '',
+        // Карточка лида перед замером (2026-12-17): the site address becomes the project address,
+        // a company's separate legal address goes to the client card.
+        address: lead.site_address || '',
+        legalAddress: lead.legal_address_same === false ? (lead.legal_address || '') : (lead.customer_type === 'B2B' ? (lead.site_address || '') : ''),
         statusCode: lead.pipeline_status?.status_code || '',
         stageCode: lead.outcome_stage || lead.pipeline_status?.status_code || '',
         stageName: canonicalLeadStages.find(stage => stage.code === (lead.outcome_stage || lead.pipeline_status?.status_code))?.name || lead.pipeline_status?.name_ru || '',
@@ -26801,6 +26981,11 @@ async function markLeadProcessed(leadId, statusCode = 'CONTACTED') {
  * «Создать проект» from a PostgreSQL lead: reserve it (it stays open), save the
  * project, then close it. See app/api/v1/leads/[leadId]/claim/route.ts.
  */
+// The lead's card with the form (name, last name, email, site and legal address with address search).
+function openLeadCardToFill(leadId) {
+  const target = '/crm/leads#lead=' + encodeURIComponent(leadId);
+  try { (window.top || window).location.assign(target); } catch (_) { window.location.assign(target); }
+}
 async function claimCanonicalLead(leadId, action) {
   try {
     const response = await fetch('/api/v1/leads/' + encodeURIComponent(leadId) + '/claim', {
@@ -26809,7 +26994,7 @@ async function claimCanonicalLead(leadId, action) {
       body: JSON.stringify({ action }),
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok) return { ok: false, message: result?.errors?.[0]?.message || 'Не удалось обновить заявку на сервере.' };
+    if (!response.ok) return { ok: false, code: result?.errors?.[0]?.code || '', message: result?.errors?.[0]?.message || 'Не удалось обновить заявку на сервере.' };
     return { ok: true };
   } catch (error) {
     console.warn('[Leads] claim ' + action + ' failed', error);
@@ -26948,6 +27133,11 @@ async function convertLeadOnce(leadId, options = {}) {
     // Reserve the lead; it stays open and visible until the project is saved.
     const claim = await claimCanonicalLead(leadId, 'claim');
     if (!claim.ok) {
+      // Owner, 2026-12-17: the card is filled before the measurement. Its form lives in the lead's card on «Лиды».
+      if (!silent && claim.code === 'lead_card_incomplete') {
+        if (confirm(claim.message + '\n\nОткрыть карточку лида, чтобы дозаполнить?')) openLeadCardToFill(leadId);
+        return;
+      }
       if (silent) return;
       alert(claim.message);
       fetchCanonicalLeads({ renderIfVisible: true });
@@ -28168,8 +28358,9 @@ function renderMeasurerDashboard() {
     <p>${notes ? academyEsc(notes[0].toUpperCase() + notes.slice(1)) : 'Все замеры приняты'}</p>
     ${nextTask ? `
       <div class="field-day-next">
-        <div class="field-day-time">${nextTask.measurementAt ? new Date(nextTask.measurementAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}) : '—'}<small style="display:block;font-size:11px;font-weight:600;opacity:.8">${academyEsc(fieldDayLabel(nextTask.measurementAt))}</small></div>
+        <div class="field-day-time">${nextTask.measurementAt ? (typeof measureWindowTimeText === 'function' ? measureWindowTimeText(nextTask) : new Date(nextTask.measurementAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})) : '—'}<small style="display:block;font-size:11px;font-weight:600;opacity:.8">${academyEsc(fieldDayLabel(nextTask.measurementAt))}</small></div>
         <div>
+          ${typeof measureArrivalBadgeHtml === 'function' ? measureArrivalBadgeHtml(nextTask) : ''}
           <strong>${academyEsc(nextClient?.name || nextTask.number)}</strong>
           <span>${academyEsc(orderAddress(nextTask, nextClient) || 'Адрес не указан')}</span>
         </div>
@@ -28249,8 +28440,9 @@ function renderMeasurerList(tasks) {
           ${scopes.map(key => { const d = rpDir(key); return `<span class="tag" style="background:${d.tint};color:${d.deep};border-color:${d.color}44">${rpDirPhoto(key, 18, 'inline', measureScopeInfo(key).icon)} ${academyEsc(measureScopeInfo(key).short)}</span>`; }).join('')}
         </div>
         <div class="mt-3 text-sm bg-blue-50 border-l-4 border-blue-500 p-2 rounded flex justify-between gap-2">
-          <span>📅 ${fmtDateTime(o.measurementAt)}</span>${open ? `<b>${academyEsc(fieldDayLabel(o.measurementAt))}</b>` : ''}
+          <span>📅 ${typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(o.measurementAt) : fmtDateTime(o.measurementAt)}</span>${open ? `<b>${academyEsc(fieldDayLabel(o.measurementAt))}</b>` : ''}
         </div>
+        ${typeof measureArrivalBadgeHtml === 'function' && measureArrivalBadgeHtml(o) ? `<div class="mt-2">${measureArrivalBadgeHtml(o)}</div>` : ''}
         ${windows ? `<div class="mt-2 text-sm text-gray-600">${windows} ${windows === 1 ? 'окно' : windows < 5 ? 'окна' : 'окон'} · <b>${sqft.toFixed(1)} sq ft</b></div>` : ''}
         </div>
         <div class="field-task-actions" data-rp-keep-layout>
@@ -29249,9 +29441,9 @@ function projectEstimateServiceLabel(type) {
 
 function projectEstimateExpenseLabel(type) {
   return ({
-    gas: 'Транспорт / топливо', consumables: 'Расходные материалы', delivery: 'Доставка', helper: 'Помощник / субподряд',
+    gas: 'Транспорт / топливо', consumables: 'Расходные материалы', delivery: 'Доставка', parking: 'Парковка', helper: 'Помощник / субподряд',
     material_purchase: 'Разовая закупка материала', subcontractor: 'Наёмный специалист', tools: 'Инструмент / оборудование',
-    electric: 'Электрик', connect: 'Подключение', rental: 'Аренда оборудования', permit: 'Разрешения', other: 'Другой расход',
+    electric: 'Электрик', connect: 'Подключение', labor: 'Работа исполнителя', rental: 'Аренда оборудования', permit: 'Разрешения', other: 'Другой расход',
   })[type] || 'Другой расход';
 }
 
@@ -29381,11 +29573,17 @@ function quickFilmAllowanceFactor() {
   const pct = Number(db?.settings?.pricingDefaults?.quickFilmAllowancePct);
   return 1 + (Number.isFinite(pct) && pct >= 0 ? pct : 25) / 100;
 }
+/** Owner, 2026-12-18: a service with its own sizes (line.measures, typed in the entry card) takes its film
+ *  exactly as measured; only a service with no sizes gets the margin above. */
+function quickLineFilmFactor(line) {
+  const measured = Array.isArray(line?.measures) && line.measures.some(m => Number(m?.w) > 0 && Number(m?.h) > 0);
+  return measured ? 1 : quickFilmAllowanceFactor();
+}
 function projectQuickRequiredSqftByCatalog(o, lines = projectQuickLines(o)) {
   return lines.reduce((demand, line) => {
     if (!line.catalogId) return demand;
     const catalog = getCatalogItem(line.catalogId);
-    const requiredSqft = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
+    const requiredSqft = (Number(line.qty) || 0) * quickLineFilmFactor(line);
     demand[line.catalogId] = (demand[line.catalogId] || 0) + requiredSqft;
     return demand;
   }, {});
@@ -29771,6 +29969,134 @@ function windowPerimeterLinearFt(win) {
 }
 
 /** Valid, size-free services included in a directory service. */
+// ---------- НАБОР РАСХОДНИКОВ НА ГРУППУ УСЛУГ (Owner, 2026-12-18) ----------
+// «У каждой группы свой набор расходников… самый большой набор у смарт-плёнки… у защитной плёнки это
+// силикон, салфетки и шампунь, ну и лезвие». A kit lists warehouse supplies with a norm per sq ft. A service
+// with no norms of its own takes its group's kit; a kit item without a norm is offered in one tap.
+const SERVICE_KIT_DIRECTIONS = [['smart', 'Смарт-плёнка'], ['protective', 'Защитная'], ['solar', 'Солнцезащитная'], ['decorative', 'Декоративная']];
+const STANDARD_CONSUMABLES = [
+  { name: 'Силикон', unit: 'pcs', category: 'installation', match: 'силикон', kits: ['smart', 'protective'] },
+  { name: 'Салфетки', unit: 'pack', category: 'cleaning', match: 'салфет', kits: ['smart', 'protective', 'solar', 'decorative'] },
+  { name: 'Шампунь для монтажного раствора', unit: 'pcs', category: 'installation', match: 'шампун', kits: ['smart', 'protective', 'solar', 'decorative'] },
+  { name: 'Лезвия', unit: 'pack', category: 'installation', match: 'лезви', kits: ['smart', 'protective', 'solar', 'decorative'] },
+  { name: 'Спирт', unit: 'l', category: 'cleaning', match: 'спирт', kits: ['smart'] },
+  { name: 'Выгонка (штапик)', unit: 'pcs', category: 'installation', match: 'выгонк', kits: [] },
+  { name: 'Кабель-канал', unit: 'm', category: 'electrical', match: 'кабель-канал|кабель канал|кабельканал', kits: ['smart'] },
+  { name: 'Гофра', unit: 'm', category: 'electrical', match: 'гофр', kits: ['smart'] },
+  { name: 'Провод', unit: 'm', category: 'electrical', match: 'провод', kits: ['smart'] },
+  { name: 'Блок питания', unit: 'pcs', category: 'electrical', match: 'блок питан|блоки питан', kits: ['smart'] },
+  { name: 'Коробка в стену', unit: 'pcs', category: 'electrical', match: 'коробк', kits: ['smart'] },
+];
+/** A group from a direction id or a line's serviceType (smart_film → smart). */
+function serviceKitDirection(value) {
+  const known = id => SERVICE_KIT_DIRECTIONS.some(([kit]) => kit === id);
+  if (known(value)) return value;
+  const direction = typeof serviceOfferingDirection === 'function' && value ? serviceOfferingDirection(value) : '';
+  return known(direction) ? direction : '';
+}
+function serviceKitStore() {
+  db.settings = db.settings || {};
+  if (!db.settings.serviceSupplyKits || typeof db.settings.serviceSupplyKits !== 'object') db.settings.serviceSupplyKits = {};
+  return db.settings.serviceSupplyKits;
+}
+/** The kit of a service group: each item with its warehouse supply and norm per sq ft. */
+function serviceKit(direction) {
+  const id = serviceKitDirection(direction);
+  if (!id) return [];
+  const list = Array.isArray(db.settings?.serviceSupplyKits?.[id]) ? db.settings.serviceSupplyKits[id] : [];
+  return list.map(item => ({ id: item.id, supplyId: item.supplyId || '', qtyPerSqft: Math.max(0, Number(item.qtyPerSqft) || 0), supply: ensureSupplies().find(candidate => candidate.id === item.supplyId) || null }))
+    .filter(item => item.supply);
+}
+function serviceKitCostPerSqft(direction) {
+  return serviceKit(direction).reduce((sum, item) => sum + item.qtyPerSqft * (Number(item.supply?.costPerUnit) || 0), 0);
+}
+function serviceKitCanEdit() {
+  return ['owner', 'manager'].includes(currentUser()?.role);
+}
+function standardConsumableFind(entry) {
+  const pattern = new RegExp(entry.match, 'i');
+  return ensureSupplies().find(supply => pattern.test(String(supply.name || '')));
+}
+/** Owner, 2026-12-18: «пока добавь то, что есть… в категорию расходник». Adds the usual consumables that the
+ *  warehouse does not have yet (at zero, to be received or priced later) and puts them in their groups' kits.
+ *  An item already on the warehouse is reused by name, so nothing is duplicated. */
+function addStandardConsumables() {
+  if (!serviceKitCanEdit()) return 0;
+  let added = 0;
+  STANDARD_CONSUMABLES.forEach(entry => {
+    let supply = standardConsumableFind(entry);
+    if (!supply) {
+      supply = { id: 'sup_' + uid(), name: entry.name, unit: entry.unit, qty: 0, minQty: 0, maxQty: 0, costPerUnit: 0, vendorId: null, category: entry.category, location: 'Warehouse', sku: 'RP-SUP-' + uid(), movements: [], note: '' };
+      ensureSupplies().push(supply);
+      added += 1;
+    }
+    const store = serviceKitStore();
+    entry.kits.forEach(direction => {
+      store[direction] = Array.isArray(store[direction]) ? store[direction] : [];
+      if (!store[direction].some(item => item.supplyId === supply.id)) store[direction].push({ id: 'kit_' + uid(), supplyId: supply.id, qtyPerSqft: 0 });
+    });
+  });
+  save();
+  if (typeof render === 'function') render();
+  return added;
+}
+function addServiceKitItem(direction) {
+  const id = serviceKitDirection(direction);
+  if (!serviceKitCanEdit() || !id) return;
+  const store = serviceKitStore();
+  store[id] = Array.isArray(store[id]) ? store[id] : [];
+  const used = new Set(store[id].map(item => item.supplyId));
+  const supply = ensureSupplies().find(candidate => !used.has(candidate.id));
+  if (!supply) return alert('Все расходники склада уже в этом наборе. Новый заводится кнопкой «+ Добавить расходник».');
+  store[id].push({ id: 'kit_' + uid(), supplyId: supply.id, qtyPerSqft: 0 });
+  save(); render();
+}
+function updateServiceKitItem(direction, itemId, field, value) {
+  const id = serviceKitDirection(direction);
+  const item = (serviceKitStore()[id] || []).find(entry => entry.id === itemId);
+  if (!serviceKitCanEdit() || !item) return;
+  if (field === 'supplyId' && ensureSupplies().some(supply => supply.id === value)) item.supplyId = value;
+  if (field === 'qtyPerSqft') item.qtyPerSqft = Math.max(0, Math.round((Number(value) || 0) * 10000) / 10000);
+  save(); render();
+}
+function removeServiceKitItem(direction, itemId) {
+  const id = serviceKitDirection(direction);
+  if (!serviceKitCanEdit() || !id) return;
+  serviceKitStore()[id] = (serviceKitStore()[id] || []).filter(entry => entry.id !== itemId);
+  save(); render();
+}
+function serviceKitsEditorHtml() {
+  const canEdit = serviceKitCanEdit();
+  const supplies = ensureSupplies();
+  const missing = STANDARD_CONSUMABLES.filter(entry => !standardConsumableFind(entry));
+  return `<div class="card mt-4" data-service-kits>
+    <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
+      <div>
+        <h3 class="font-semibold">🧩 Наборы расходников по группам услуг</h3>
+        <p class="text-sm text-gray-500">Норма на sq ft: набор сам встаёт в услугу проекта по её площади. Без нормы расходник добавляется в проект одной кнопкой, количество вписывается вручную.</p>
+      </div>
+      ${canEdit && missing.length ? `<button class="btn-primary text-sm" onclick="addStandardConsumables()">+ Стандартные расходники (${missing.length})</button>` : ''}
+    </div>
+    ${missing.length ? `<div class="text-xs text-gray-500 mb-2">Ещё нет на складе: ${missing.map(entry => academyEsc(entry.name)).join(', ')}. Кнопка заведёт их с нулевым остатком и разложит по наборам.</div>` : ''}
+    <div class="grid gap-3" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+      ${SERVICE_KIT_DIRECTIONS.map(([direction, label]) => {
+        const items = serviceKit(direction);
+        const perSqft = serviceKitCostPerSqft(direction);
+        return `<div class="border rounded-lg p-3" data-service-kit="${direction}">
+          <div class="flex justify-between gap-2"><b>${label}</b><span class="text-xs text-gray-500">${perSqft > 0 ? `${fmtMoney(perSqft)} на sq ft` : 'норма не задана'}</span></div>
+          ${items.length ? items.map(item => `<div class="flex items-center gap-2 mt-2 flex-wrap">
+            <select ${canEdit ? '' : 'disabled'} style="flex:1 1 150px;min-width:0" onchange="updateServiceKitItem('${direction}','${item.id}','supplyId',this.value)">${supplies.map(supply => `<option value="${academyEsc(supply.id)}" ${supply.id === item.supplyId ? 'selected' : ''}>${academyEsc(supply.name)}</option>`).join('')}</select>
+            <input ${canEdit ? '' : 'disabled'} type="number" min="0" step="0.001" style="width:84px" value="${item.qtyPerSqft || ''}" placeholder="норма" title="Сколько ${academyEsc(supplyUnitLabel(item.supply.unit))} уходит на 1 sq ft" onchange="updateServiceKitItem('${direction}','${item.id}','qtyPerSqft',this.value)">
+            <span class="text-xs text-gray-500">${academyEsc(supplyUnitLabel(item.supply.unit))}/sq ft</span>
+            ${canEdit ? `<button type="button" class="btn-ghost text-xs" onclick="removeServiceKitItem('${direction}','${item.id}')">×</button>` : ''}
+          </div>`).join('') : '<div class="text-xs text-gray-500 mt-2">Набор пуст.</div>'}
+          ${canEdit && supplies.length ? `<button type="button" class="btn-ghost text-xs mt-2" onclick="addServiceKitItem('${direction}')">+ расходник в набор</button>` : ''}
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
+
 // ---------- РАСХОДНИКИ УСЛУГИ (Owner, 2026-11-05) ----------
 // Плёнка прикреплена к услуге по замеру; у любой услуги могут быть и расходники со
 // склада с нормой на единицу (силикон → туба на погонный фут, смарт → провод на
@@ -29787,11 +30113,16 @@ function serviceOfferingSupplyCostPerUnit(offering) {
   return serviceOfferingSupplies(offering).reduce((sum, item) => sum + item.qtyPerUnit * (Number(item.supply?.costPerUnit) || 0), 0);
 }
 /** Строки расходников услуги под объём: норма × количество (auto); ручные строки остаются. */
-function serviceOfferingSupplyItemsFor(offering, qty, existing = []) {
+function serviceOfferingSupplyItemsFor(offering, qty, existing = [], direction = '') {
   const manual = (existing || []).filter(item => !item.auto);
   const amount = Math.max(0, Number(qty) || 0);
-  const auto = serviceOfferingSupplies(offering).filter(item => item.supply && item.qtyPerUnit > 0)
-    .map(item => ({ id: 'qsi_' + uid(), supplyId: item.supplyId, qty: Math.round(item.qtyPerUnit * amount * 100) / 100, auto: true }));
+  let norms = serviceOfferingSupplies(offering).filter(item => item.supply && item.qtyPerUnit > 0);
+  // Owner, 2026-12-18: a per-sq-ft service with no norms of its own takes its group's kit.
+  const perSqft = () => !offering || /sq ?ft/.test(String(serviceOfferingUnitShort(offering) || ''));
+  if (direction && !serviceOfferingSupplies(offering).length && perSqft()) {
+    norms = serviceKit(direction).filter(item => item.qtyPerSqft > 0).map(item => ({ supplyId: item.supplyId, qtyPerUnit: item.qtyPerSqft, supply: item.supply }));
+  }
+  const auto = norms.map(item => ({ id: 'qsi_' + uid(), supplyId: item.supplyId, qty: Math.round(item.qtyPerUnit * amount * 100) / 100, auto: true }));
   return [...auto, ...manual];
 }
 function addServiceOfferingSupply(id) {
@@ -31292,7 +31623,7 @@ function projectLines(o) {
     let installerPay = 0;
     if (kind === 'quick') {
       const catalog = getCatalogItem(line.catalogId);
-      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * quickFilmAllowanceFactor() * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
+      if (line.unit === 'sqft' && line.catalogId) materialCost = qty * quickLineFilmFactor(line) * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
       if (line.unit === 'sqft') installerPay = qty * installerRateForQuickLine(null, line) * (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1);
     } else {
       // The same rates as orderAdditionalWorkPayoutForUser: a directory service
@@ -32551,7 +32882,7 @@ function projectQuickLineCatalog(serviceType, selectedCatalogId = '', offeringId
 function orderQuickLineMaterialCost(o) {
   return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
-    const sqftWithWaste = (Number(line.qty) || 0) * quickFilmAllowanceFactor();
+    const sqftWithWaste = (Number(line.qty) || 0) * quickLineFilmFactor(line);
     return sum + sqftWithWaste * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
   }, 0);
 }
@@ -32602,7 +32933,7 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
     offeringId: requestedOffering?.id || '', offeringName: requestedOffering?.name || '',
     catalogId: catalog?.id || '', label: requestedOffering?.name || (catalog ? catalogLabel(catalog) : (serviceType ? primaryServiceInfo(serviceType)?.title : '') || 'Новая услуга'),
     qty: 0, unit: 'sqft', unitPrice: Number(requestedOffering?.pricePerSqft || catalog?.retailPerSqft || 0), price: 0, pricingMode: 'unit', startDate: '', endDate: '', installerIds: [],
-    supplyItems: requestedOffering ? serviceOfferingSupplyItemsFor(requestedOffering, 0, []) : [],
+    supplyItems: requestedOffering ? serviceOfferingSupplyItemsFor(requestedOffering, 0, [], serviceType) : [],
   };
   if (projectFilm) line.filmFrom = 'project';
   projectEstimateSyncQuickLine(line);
@@ -32651,6 +32982,10 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
   const o = getOrder(oid);
   const line = projectHistoricalEntryLines(o).find(item => item.id === lineId);
   if (!o || !line || !orderUserCanSeeMoney(o, currentUser())) return;
+  // Owner, 2026-12-18: a service with sizes takes its sq ft from them (field «measuredQty», from the entry
+  // card's sizes); the typed sq ft is only for a service with no sizes.
+  if (field === 'qty' && Array.isArray(line.measures) && line.measures.length) return;
+  if (field === 'measuredQty') field = 'qty';
   if (!o.quickEntry) {
     line.measurementMode = 'quick';
     const modeKey = line.offeringId || line.serviceType || '';
@@ -32721,7 +33056,7 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
       line.unitPrice = Number(offering?.pricePerSqft) || 0;
       line.pricingMode = 'unit';
       line.label = projectQuickLineLabel(line, getCatalogItem(line.catalogId));
-      if (offering) line.supplyItems = serviceOfferingSupplyItemsFor(offering, line.qty, line.supplyItems);
+      if (offering) line.supplyItems = serviceOfferingSupplyItemsFor(offering, line.qty, line.supplyItems, line.serviceType);
     }
   } else if (field === 'manualFilmName') {
     const manualName = String(value || '').trim();
@@ -32735,7 +33070,7 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
   } else if (['qty','unitPrice','price'].includes(field)) {
     line[field] = Math.max(0, Number(value) || 0);
     // Норма расходников услуги следует за объёмом (только строки «по норме», ручные не трогаем).
-    if (field === 'qty' && line.quickProjectLine && (line.supplyItems || []).some(item => item.auto)) line.supplyItems = serviceOfferingSupplyItemsFor(serviceOffering(line.offeringId), line.qty, line.supplyItems);
+    if (field === 'qty' && line.quickProjectLine && (line.supplyItems || []).some(item => item.auto)) line.supplyItems = serviceOfferingSupplyItemsFor(serviceOffering(line.offeringId), line.qty, line.supplyItems, line.serviceType);
   } else if (['startDate','endDate'].includes(field)) {
     const normalized = projectQuickDateValue(value);
     const nextStart = field === 'startDate' ? normalized : projectQuickDateValue(line.startDate);
@@ -33204,7 +33539,7 @@ function projectEstimateSetPaymentTerms(oid, terms) {
   const proposal = getPremiumProposalByOrder(oid);
   if (proposal && !premiumProposalLocked(proposal)) {
     proposal.selections = proposal.selections || premiumDefaultSelections(o);
-    proposal.selections.paymentMode = o.paymentTerms === 'after_completion' ? 'after_completion' : 'deposit50';
+    proposal.selections.paymentMode = o.paymentTerms === 'after_completion' ? 'after_completion' : proposalDefaultPaymentMode(o);
   }
   projectEstimateMarkChanged(o, 'Изменены условия оплаты проекта');
   save(); refreshProjectEstimateWorkspace(oid);
@@ -33366,7 +33701,10 @@ function projectQuickCompletionIssues(o) {
   if (quickLines.some(line => !line.offeringId)) issues.push('не выбрана конкретная услуга');
   if (quickLines.some(line => projectLineUsesFilm(line) && !line.catalogId && !projectQuickManualFilmName(line))) issues.push('не выбрана плёнка');
   if (quickLines.some(line => !String(line.label || '').trim())) issues.push('не указано название позиции');
-  if (quickLines.some(line => Number(line.qty) <= 0)) issues.push('не указано количество или метраж');
+  // Owner, 2026-12-18: «обязательно добавлять замеры… если замеров нету, то мы пишем просто квадратуру».
+  if (quickLines.some(line => Array.isArray(line.measures) && line.measures.some(m => !(Number(m?.w) > 0) || !(Number(m?.h) > 0)))) issues.push('в замерах не указаны ширина или высота окна');
+  if (quickLines.some(line => Number(line.qty) <= 0 && projectLineUsesFilm(line))) issues.push('у услуги нет ни замеров, ни квадратуры');
+  if (quickLines.some(line => Number(line.qty) <= 0 && !projectLineUsesFilm(line))) issues.push('не указано количество или метраж');
   if (includedLines.some(line => Number(line.qty) <= 0)) issues.push('не указано фактическое количество включённой работы');
   if (quickLines.some(line => Number(line.price) <= 0)) issues.push('не указана цена клиенту');
   if (quickLines.some(line => line.catalogId && warehouseCatalogStockStats(line.catalogId).availableSqft <= 0)) issues.push('выбранной плёнки нет на складе');
@@ -33678,7 +34016,7 @@ function renderProjectEstimateWorkspace(o) {
     return catalog ? `${catalog.brand} · ${catalog.model}` : '';
   }), ...quickLines.map(line => line.catalogId ? catalogLabel(getCatalogItem(line.catalogId)) : line.label)].filter(Boolean))];
   const serviceTypes = ['washing','removal','silicone','electric','connect','warranty','custom'];
-  const expenseTypes = ['gas','consumables','delivery','material_purchase','helper','subcontractor','electric','tools','rental','permit','other'];
+  const expenseTypes = ['gas','consumables','delivery','parking','material_purchase','helper','subcontractor','electric','tools','rental','permit','other'];
   const materialRows = (o.measurements?.rooms || []).flatMap(room => (room.windows || []).map(win => {
     const cat = windowCatalog(win);
     const area = windowActualAreaSqft(win);
@@ -33985,7 +34323,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${projectAddress ? renderOrderActionCard({ icon: '🧭', title: 'Открыть маршрут', sub: projectAddress, href: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(projectAddress)}` }) : ''}
       ` : `
       ${renderOrderActionCard({ icon: '📞', title: 'Консультация', sub: o.consultationAt ? fmtDateTime(o.consultationAt) : 'назначить', onclick: `scheduleConsultationPrompt('${o.id}')`, disabled: !canManage })}
-      ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? fmtDateTime(o.measurementAt) : 'назначить', onclick: `scheduleMeasurementPrompt('${o.id}')`, disabled: !canManage })}
+      ${renderOrderActionCard({ icon: '📐', title: 'Замер', sub: o.measurementAt ? (typeof measureWhenText === 'function' ? measureWhenText(o) : fmtDateTime(o.measurementAt)) : 'назначить', onclick: `scheduleMeasurementPrompt('${o.id}')`, disabled: !canManage })}
       ${renderOrderActionCard({ icon: '🏭', title: o.productionReadyAt ? 'Производство готово' : projectProductionPrepared(o) ? 'Производство не нужно' : 'Подготовка производства', sub: o.productionReadyAt ? fmtDateTime(o.productionReadyAt) : projectProductionPrepared(o) ? 'нет плёнки для раскроя' : 'раскрой, материал и склад', onclick: `openProjectProductionWorkspace('${o.id}')`, disabled: !canManage || !['proposal_accepted','installation_scheduled','installation_accepted','installation_en_route','installation_in_progress','installation_done','act_signed','payment_received','completed','review_received'].includes(o.status), variant: projectProductionPrepared(o) ? 'success' : 'warning' })}
       ${renderOrderActionCard({ icon: '🔧', title: 'Монтаж', sub: o.installationAt ? fmtInstallSpan(o) : !projectProposalAccepted(o) ? 'сначала примите КП' : unverifiedMeasurements.length ? `можно запланировать · уточнить на объекте: ${unverifiedMeasurements.length}` : projectProductionPrepared(o) ? 'назначить исполнителей и даты' : 'можно запланировать · публикация после производства', onclick: `scheduleInstallationPrompt('${o.id}')`, disabled: !canManage || !projectProposalAccepted(o), variant: !projectProposalAccepted(o) || unverifiedMeasurements.length || !projectProductionPrepared(o) ? 'warning' : 'soft' })}
       ${o.status !== 'proposal_accepted' && typeof projectInstallShortcutHtml === 'function' ? projectInstallShortcutHtml(o, primary) : ''}
@@ -34040,6 +34378,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     </div>
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
     ${typeof projectDimensionGapsHtml === 'function' ? projectDimensionGapsHtml(o) : ''}
+    ${typeof orderClosedWithoutMeasureHtml === 'function' ? orderClosedWithoutMeasureHtml(o) : ''}
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
@@ -35785,16 +36124,18 @@ function managerMeasureDetailsToggle(oid, key, open) {
   state._managerMeasureDetails[oid] = state._managerMeasureDetails[oid] || {};
   state._managerMeasureDetails[oid][key] = open;
 }
-function openManagerMeasureModal(oid) {
+function openManagerMeasureModal(oid, opts = {}) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   // One measurement window for every role (Owner, 2026-10-24, the mock-up «Одно
   // окно замера»): the measurer gets the same window without prices and may
   // leave the film to the manager (completeManagerMeasurement).
   const o = getOrder(oid);
-  if (orderIsHistoricalDraft(o)) { alert('Замер не назначается из черновика переноса. Продолжите перенос старого проекта.'); openQuickProjectEntry(oid); return; }
+  // Owner, 2026-12-18: a past order typed in through the entry card gets its window sizes from the card's
+  // «📐 Добавить замеры» — the sizes only, no measurement visit, no funnel step, nothing sent to the client.
+  if (orderIsHistoricalDraft(o) && !opts.historyEntry) { alert('Замер не назначается из черновика переноса. Продолжите перенос старого проекта.'); openQuickProjectEntry(oid); return; }
   state.modal = renderManagerMeasureModal(oid);
   render();
-  if (typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
+  if (!orderIsHistoricalDraft(o) && typeof measureVisitStartTicker === 'function') measureVisitStartTicker(oid);
 }
 function managerSolarMeasurementIssues(order) {
   const issues = [];
@@ -35855,6 +36196,9 @@ function completeManagerMeasurement(oid) {
     openProjectEstimateWorkspace(oid);
     return;
   }
+  // Owner, 2026-12-17: closing remotely, the manager fills the client's card first, as before a measurement.
+  const cardGaps = typeof orderClientCardGaps === 'function' ? orderClientCardGaps(o) : [];
+  if (cardGaps.length) { if (typeof openClientCardGapsPrompt === 'function') openClientCardGapsPrompt(o, cardGaps); return; }
   // Owner, 2026-12-10: sizes typed by the manager are the client's own. A visit somebody did start on site is
   // closed as before and stays a measurement.
   const visitStarted = typeof measureVisit === 'function' && Boolean(measureVisit(o).startedAt);
@@ -35890,6 +36234,8 @@ function managerMeasureNextWindow(oid, rid) {
  */
 function managerMeasureFooterActionHtml(o) {
   const oid = o.id;
+  // A past order being typed in: sizes only, back to its entry card — never «сдать замер» (that moves the funnel).
+  if (orderIsHistoricalDraft(o)) return `<button class="btn-primary manager-measure-exit" data-history-measure-done style="min-height:48px;flex:1 1 100%" onclick="managerMeasureBackToHistoryEntry('${oid}')">Готово — вернуться в карточку проекта</button>`;
   const open = !o.measurementDoneAt && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o.status);
   if (open) {
     // Owner, 2026-12-10: «Выехал» / «Я на объекте» belong to the measurer; the manager confirms the client's sizes.
@@ -35900,6 +36246,13 @@ function managerMeasureFooterActionHtml(o) {
     return `${visit}<button class="btn-primary manager-measure-finish" style="min-height:52px;flex:1 1 100%;font-size:16px" onclick="completeManagerMeasurement('${oid}')">${label}</button>`;
   }
   return `<button class="btn-primary manager-measure-exit" style="min-height:48px;flex:1 1 100%" onclick="managerMeasureSaveAndExit('${oid}')">Готово</button>`;
+}
+/** Sizes of a past order are saved; the entry card opens again with services and film recounted from them. */
+function managerMeasureBackToHistoryEntry(oid) {
+  if (typeof projectSyncServicesFromWindows === 'function') projectSyncServicesFromWindows(oid);
+  save();
+  closeModal();
+  openQuickProjectEntry(oid);
 }
 /** Every field is saved as it changes; the button says so and leaves (Owner, 2026-10-24). */
 function managerMeasureSaveAndExit(oid) {
@@ -36438,6 +36791,7 @@ function scheduleMeasurementPrompt(oid) {
       <label>${T('measurer')}</label>
       <select id="msch-measurer">${opts}</select>
       ${scheduleDateTimeHtml('msch', o?.measurementAt, 'Когда замер')}
+      ${typeof measureWindowFieldHtml === 'function' ? measureWindowFieldHtml('msch', o?.measurementAt, o?.measurementWindowEndAt) : ''}
       <p class="text-xs text-gray-500 mt-2">Замерщик увидит задачу без финансовых данных. Менеджер получит уведомление, когда замерщик примет заказ.</p>
       <div class="flex gap-2 mt-4 justify-end">
         <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
@@ -36485,12 +36839,17 @@ function confirmScheduleMeasurement(oid) {
   const o = getOrder(oid);
   const at = scheduleReadDateTime('msch', 'замера');
   if (!at) return;
+  // Owner, 2026-12-18: an exact time or an arrival window (8–9); the client sees the same.
+  const windowEnd = typeof measureReadWindowEnd === 'function' ? measureReadWindowEnd('msch', at) : '';
+  if (windowEnd === null) return;
   if (!measurementAddressReady(o)) return;
   o.measurerId = document.getElementById('msch-measurer').value;
   delete o.measurementAcceptedAt;
   // A new date is a new trip: the old «Выехал на замер» must not lock it for the client.
   if (o.measureVisit && o.measurementAt !== at) { delete o.measureVisit.enRouteAt; delete o.measureVisit.enRouteBy; }
   o.measurementAt = at;
+  if (windowEnd) o.measurementWindowEndAt = windowEnd;
+  else delete o.measurementWindowEndAt;
   closeModal();
   // A project already past measurement (a direction added after the КП or during installation) only books
   // the visit: the funnel must not step back to «Замер назначен».
@@ -36498,7 +36857,7 @@ function confirmScheduleMeasurement(oid) {
     changeStatus(oid, 'measurement_scheduled', state.currentUserId, { skipClientAuto: true });
   } else {
     o.timeline = o.timeline || [];
-    o.timeline.push({ at: new Date().toISOString(), key: 'measurement_booked', by: state.currentUserId, note: `Назначен выезд замерщика: ${fmtDateTime(at)}` });
+    o.timeline.push({ at: new Date().toISOString(), key: 'measurement_booked', by: state.currentUserId, note: `Назначен выезд замерщика: ${typeof measureWhenText === 'function' ? measureWhenText(o) : fmtDateTime(at)}` });
     save();
     render();
   }
@@ -38532,18 +38891,18 @@ function openClientModal() {
       <div class="space-y-3">
         ${clientIdentityFieldsHtml('nc')}
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-          <input id="ncat-phone" placeholder="${T('phone')}" autocomplete="tel">
-          <input id="ncat-email" type="email" placeholder="${T('email')}" autocomplete="email">
+          <input id="nc-phone" placeholder="${T('phone')}" autocomplete="tel">
+          <input id="nc-email" type="email" placeholder="${T('email')}" autocomplete="email">
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-          <input id="ncat-whatsapp" type="tel" placeholder="WhatsApp (если отличается от телефона)">
-          <input id="ncat-telegram" placeholder="Telegram @username">
-          <input id="ncat-instagram" placeholder="Instagram @username">
-          <input id="ncat-facebook" placeholder="Facebook: ссылка или username">
+          <input id="nc-whatsapp" type="tel" placeholder="WhatsApp (если отличается от телефона)">
+          <input id="nc-telegram" placeholder="Telegram @username">
+          <input id="nc-instagram" placeholder="Instagram @username">
+          <input id="nc-facebook" placeholder="Facebook: ссылка или username">
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
           <select id="nc-preferred-channel"><option value="phone">Предпочитает: телефон</option><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option><option value="telegram">Telegram</option></select>
-          <select id="ncat-language"><option value="en">Язык клиента: English</option><option value="ru">Русский</option></select>
+          <select id="nc-language"><option value="en">Язык клиента: English</option><option value="ru">Русский</option></select>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
           <label class="flex items-center gap-2 rounded-lg border p-3 text-sm"><input id="nc-consent-sms" type="checkbox" style="width:18px;height:18px">Согласие на SMS</label>
@@ -38551,7 +38910,7 @@ function openClientModal() {
           <label class="flex items-center gap-2 rounded-lg border p-3 text-sm"><input id="nc-consent-whatsapp" type="checkbox" style="width:18px;height:18px">Согласие WhatsApp</label>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <select id="ncat-source">
+          <select id="nc-source">
             <option value="direct">${T('sourceDirect')}</option>
             <option value="google">${T('sourceGoogle')}</option>
             <option value="facebook">${T('sourceFacebook')}</option>
@@ -38566,13 +38925,13 @@ function openClientModal() {
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
           <input id="nc-address-label" placeholder="Название адреса: дом / офис / объект">
-          <input id="ncat-street" placeholder="Улица и номер дома">
+          <input id="nc-street" placeholder="Улица и номер дома">
         </div>
-        <input id="ncat-unit" placeholder="Unit / Apt / Suite (если есть)">
+        <input id="nc-unit" placeholder="Unit / Apt / Suite (если есть)">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <input id="ncat-city" placeholder="Город">
-          <input id="ncat-state" placeholder="Штат">
-          <input id="ncat-zip" placeholder="ZIP code">
+          <input id="nc-city" placeholder="Город">
+          <input id="nc-state" placeholder="Штат">
+          <input id="nc-zip" placeholder="ZIP code">
         </div>
       </div>
       <div class="flex gap-2 mt-4 justify-end">
@@ -38964,7 +39323,7 @@ function openNewCatalogItemModal(presetVendorId, presetCategory = 'solar') {
       <p class="text-xs text-gray-500 mb-4">Карточка в каталоге склада. Рулоны принимаются отдельно — «Принять рулон».</p>
       <div class="grid grid-cols-2 gap-3">
         <div><label class="text-xs">Категория (дом)</label><select id="ncat-category">${categories.map(k => `<option value="${k}" ${k === category ? 'selected' : ''}>${academyEsc(catLabel(k))}</option>`).join('')}</select></div>
-        <div><label class="text-xs">Бренд</label><input id="ncat-brand" list="ncat-brand-list" value="Rolan PRO" placeholder="Rolan PRO, 3M, LLumar…"><datalist id="nc-brand-list">${brands.map(b => `<option value="${academyEsc(b)}"></option>`).join('')}</datalist></div>
+        <div><label class="text-xs">Бренд</label><input id="ncat-brand" list="ncat-brand-list" value="Rolan PRO" placeholder="Rolan PRO, 3M, LLumar…"><datalist id="ncat-brand-list">${brands.map(b => `<option value="${academyEsc(b)}"></option>`).join('')}</datalist></div>
         <div class="col-span-2"><label class="text-xs">Название плёнки *</label><input id="ncat-name" placeholder="например, Privacy Prime Frost"></div>
         <div><label class="text-xs">Код / короткое имя</label><input id="ncat-code" placeholder="RP-PRV-FRS"></div>
         <div><label class="text-xs">Поставщик</label><select id="ncat-vendor"><option value="">не назначен</option>${vendors.map(v => `<option value="${academyEsc(v.id)}" ${v.id === presetVendorId ? 'selected' : ''}>${academyEsc(v.name)}</option>`).join('')}</select></div>
@@ -41082,7 +41441,7 @@ function premiumDefaultSelections(order) {
     windows: {},
     products: {},
     services: {},
-    paymentMode: order?.paymentTerms === 'after_completion' ? 'after_completion' : 'deposit50',
+    paymentMode: order?.paymentTerms === 'after_completion' ? 'after_completion' : proposalDefaultPaymentMode(order),
     customDeposit: null,
     signature: '',
     drawnSignature: '',
@@ -41276,9 +41635,32 @@ function premiumCustomDepositLimit(order, calc) {
     : calc.balanceDue;
   return Math.max(0, Math.floor(limit * 100 + 1e-8) / 100);
 }
+// Owner, 2026-12-18: the manager picks the deposit for each KP, 10% or 50%.
+// The default is 50% for now and will become 10% later — change only
+// proposalDefaultDepositPercent() below (and DEFAULT_DEPOSIT_PERCENT in
+// src/features/proposals/approval-policy.ts).
+// Functions, not constants: the wizard can call them before this line has run.
+function proposalDefaultDepositPercent() { return 50; }
+function proposalDepositPercents() { return [10, 50]; }
+/** The order's 10% / 50% pick from the КП window, or the default. */
+function proposalDefaultPaymentMode(order) {
+  const picked = Number(order?.depositPercent);
+  return 'pct' + (proposalDepositPercents().includes(picked) ? picked : proposalDefaultDepositPercent());
+}
+function premiumPickedDepositPercent(mode) {
+  const pct = /^pct(\d+)$/.exec(String(mode || ''));
+  return pct && proposalDepositPercents().includes(Number(pct[1])) ? Number(pct[1]) : null;
+}
+/** The manager's 10% / 50% pick. A house keeps the California ceiling: 10% or $1 000, whichever is less. */
+function premiumPercentDepositFor(order, total, pct) {
+  const raw = Math.round(Math.max(0, total) * pct) / 100;
+  return orderSiteType(order) === 'COMMERCIAL' ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
+}
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
   if (mode === 'full') return calc.balanceDue;
+  const pickedPct = premiumPickedDepositPercent(mode);
+  if (pickedPct !== null) return Math.min(premiumPercentDepositFor(calc.order, calc.total, pickedPct), calc.balanceDue);
   if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, premiumCustomDepositLimit(calc.order, calc));
   if (mode === 'financing' || mode === 'after_completion') return 0;
   return Math.min(calc.deposit50, calc.balanceDue);
@@ -42675,6 +43057,13 @@ async function premiumSendCanonicalProposal(token, opts = {}) {
   const order = getOrder(prop?.orderId);
   const client = getClient(order?.clientId) || {};
   if (!prop || !order) return opts.quiet ? { ok: false, text: 'КП не найдено. Обновите страницу CRM.' } : undefined;
+  // Owner, 2026-12-18: no КП leaves without the internal cost lines (zero is fine).
+  const costIssues = typeof proposalCostLineIssues === 'function' ? proposalCostLineIssues(order) : [];
+  if (costIssues.length) {
+    const text = `КП не отправлено: ${costIssues.join(', ')}. Заполните их в окне КП (без расхода — 0).`;
+    if (opts.quiet) return { ok: false, text };
+    alert(text); return;
+  }
   if (!client.email && !(opts.anyContact && client.phone)) {
     const text = opts.anyContact ? 'У клиента нет ни телефона, ни email. Добавьте контакт в карточке клиента и отправьте снова.' : 'Добавьте email клиента перед отправкой.';
     if (opts.quiet) return { ok: false, text };
@@ -45172,7 +45561,7 @@ function smsVars(o, statusKey = o.status) {
     orderNo: o.number,
     status: T(o.status),
     sum: fmtMoney(orderRevenue(o)),
-    date: scheduledAt ? fmtDateTime(scheduledAt) : '',
+    date: !scheduledAt ? '' : statusKey === 'measurement_scheduled' && typeof measureWhenText === 'function' ? measureWhenText(o) || fmtDateTime(scheduledAt) : fmtDateTime(scheduledAt),
     portalUrl: clientPortalUrl(o.id),
     company: db.settings.companyName || 'RolanPRO',
     googleReview: db.settings.googleReviewUrl || clientPortalUrl(o.id),
@@ -46262,7 +46651,7 @@ function renderCalendarEventCard(ev, opts = {}) {
     <button class="calendar-event-card ${compact ? 'compact' : ''}" style="${calendarEventStyle(ev)}" onclick="${calendarOpenAction(o)}" title="${academyEsc(ev.info.title)} · ${academyEsc(o.number)}">
       <div class="calendar-event-top">
         <span class="calendar-event-kind">${ev.info.icon} ${academyEsc(ev.info.short)}</span>
-        <span class="calendar-event-time">${calendarTimeLabel(ev.dt)}</span>
+        <span class="calendar-event-time">${ev.kind === 'measure' && typeof measureWindow === 'function' && measureWindow(o) && !measureWindow(o).exact ? measureWindowTimeText(o) : calendarTimeLabel(ev.dt)}</span>
       </div>
       <div class="calendar-event-title">${academyEsc(o.number)} · ${academyEsc(c?.name || 'Без клиента')}</div>
       ${ev.service && typeof installWorkKindMeta === 'function' ? `<div class="calendar-service-stripe" style="--work-color:${installWorkKindMeta(ev.service.kind).color}">${academyEsc(ev.service.name)}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}</div>` : ''}
@@ -46273,6 +46662,7 @@ function renderCalendarEventCard(ev, opts = {}) {
         ${area ? `<span class="tag bg-white text-slate-600">${area.toFixed(0)} sqft</span>` : ''}
         ${showMoney ? `<span class="tag bg-white ${debt > 0 ? 'text-red-700' : 'text-emerald-700'}">${debt > 0 ? 'Долг ' + fmtMoney(debt) : fmtMoney(orderRevenue(o))}</span>` : ''}
         ${ev.kind === 'complaint' && ev.note ? `<span class="tag bg-red-50 text-red-700">${academyEsc(ev.note).slice(0, 28)}</span>` : ''}
+        ${ev.kind === 'measure' && typeof measureArrivalBadgeHtml === 'function' ? measureArrivalBadgeHtml(o) : ''}
       </div>
     </button>`;
 }
@@ -46698,9 +47088,19 @@ function openUserPayConfig(userId) {
       </select>
 
       <div id="pc-commission" class="pc-section mt-3" style="display:${pc.type==='commission'?'block':'none'}">
-        <label>% комиссии от выручки</label>
+        <label>% комиссии</label>
         <input id="pc-commissionPct" type="number" step="0.5" value="${pc.commissionPct||10}">
-        <p class="text-xs text-gray-500 mt-1">Начисляется когда заказ оплачен. Например 10% означает: заказ $5,000 → менеджер получает $500.</p>
+        <label class="mt-2">От чего считать процент</label>
+        <select id="pc-commissionBase">
+          <option value="revenue" ${pc.commissionBase!=='gross'?'selected':''}>От суммы проекта (выручки)</option>
+          <option value="gross" ${pc.commissionBase==='gross'?'selected':''}>От валовой прибыли проекта</option>
+        </select>
+        <p class="text-xs text-gray-500 mt-1">Начисляется когда заказ оплачен. Валовая прибыль = сумма проекта − плёнка, расходники, материалы, монтажники и исполнители. Пример: проект $5,000, валовая прибыль $2,038, 5% → $101.90.</p>
+        <label class="mt-2">Оклад в месяц ($), кроме процента</label>
+        <input id="pc-baseSalary" type="number" min="0" step="50" value="${Number(pc.baseSalary)||0}">
+        <label class="mt-2">План продаж в месяц ($)</label>
+        <input id="pc-salesPlan" type="number" min="0" step="1000" value="${Number(pc.salesPlan)||0}">
+        <p class="text-xs text-gray-500 mt-1">Менеджер видит счётчик плана и расчёт своей зарплаты в разделе «Зарплата» и на главном экране.</p>
       </div>
 
       <div id="pc-per_sqft" class="pc-section mt-3" style="display:${pc.type==='per_sqft'?'block':'none'}">
@@ -46752,6 +47152,10 @@ function saveUserPayConfig(userId) {
   const pc = u.payConfig = u.payConfig || {};
   pc.type = document.getElementById('pc-type').value;
   pc.commissionPct = parseFloat(document.getElementById('pc-commissionPct')?.value) || 0;
+  // Owner, 2026-12-18 (Данил): base salary, percent from the gross profit, monthly sales plan.
+  pc.commissionBase = document.getElementById('pc-commissionBase')?.value === 'gross' ? 'gross' : 'revenue';
+  pc.baseSalary = Math.max(0, parseFloat(document.getElementById('pc-baseSalary')?.value) || 0);
+  pc.salesPlan = Math.max(0, parseFloat(document.getElementById('pc-salesPlan')?.value) || 0);
   pc.ratePerSqft = 0; // personal rates removed 2026-10-24: the service directory pays
   pc.fixedPerJob = parseFloat(document.getElementById('pc-fixedPerJob')?.value) || 0;
   pc.monthlySalary = parseFloat(document.getElementById('pc-monthlySalary')?.value) || 0;
@@ -46772,7 +47176,8 @@ function saveUserPayConfig(userId) {
 // Calculate user payout for given period
 function payrollSalaryAccruals(user, startDate, endDate) {
   const pc = user?.payConfig || {};
-  const monthlySalary = Number(pc.monthlySalary) || Number(pc.weeklySalary || 0) * 4.33;
+  // Owner, 2026-12-18: a manager on a percent gets his own base salary («оклад $2000 + 5%»), not an old salary field.
+  const monthlySalary = pc.type === 'commission' ? Math.max(0, Number(pc.baseSalary) || 0) : Number(pc.monthlySalary) || Number(pc.weeklySalary || 0) * 4.33;
   const day = new Date(startDate); day.setHours(0, 0, 0, 0);
   const last = new Date(endDate); last.setHours(23, 59, 59, 999);
   const accruals = [];
@@ -46813,8 +47218,8 @@ function calcUserPayoutForPeriod(userId, startDate, endDate) {
     if (dt < startDate || dt > endDate) return;
     let amount = 0, label = '';
     if (pc.type === 'commission') {
-      amount = orderRevenue(o) * (pc.commissionPct || 0) / 100;
-      label = `${pc.commissionPct}% от ${fmtMoney(orderRevenue(o))}`;
+      amount = typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, u) : orderRevenue(o) * (pc.commissionPct || 0) / 100;
+      label = typeof managerCommissionLabel === 'function' ? managerCommissionLabel(o, u) : `${pc.commissionPct}% от ${fmtMoney(orderRevenue(o))}`;
     } else if (pc.type === 'per_sqft') {
       const installersCount = (o.installerIds||[]).length || 1;
       amount = orderInstallerPayoutForUser(o, u.id);
@@ -46980,6 +47385,7 @@ function renderPayroll() {
           ${p.total > 0 ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
         </div>
       </div>
+      ${typeof managerPayStatementHtml === 'function' ? managerPayStatementHtml(p.user, start, end, p.breakdown) : ''}
       ${p.breakdown.length ? '' : '<div class="text-sm text-gray-500">За период начислений нет.</div>'}
       <table class="w-full text-sm" ${p.breakdown.length ? '' : 'hidden'}>
         <thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Дата</th><th class="text-left p-1">Заказ</th><th class="text-left p-1">Описание</th><th class="text-left p-1">Сумма</th><th class="text-left p-1">Статус</th></tr></thead>
@@ -47894,7 +48300,7 @@ function renderSupplies() {
         ${canEdit ? `<button class="btn-primary text-sm" onclick="addSupply()">+ Добавить расходник</button>` : ''}
       </div>
       <div class="empty-state"><div class="icon">🧰</div><div>Пока пусто. Добавьте то, что расходуется на объектах — система предупредит, когда закончится.</div></div>
-    </div>`;
+    </div>${serviceKitsEditorHtml()}`;
   }
 
   return `
@@ -47961,7 +48367,7 @@ function renderSupplies() {
       </table>
     </div>
     `}
-  </div>`;
+  </div>${serviceKitsEditorHtml()}`;
 }
 
 /**
@@ -49115,6 +49521,8 @@ async function cloudBoot() {
     cloudReady = true;
     startCanonicalLeadsPolling();
     startLeadAutoProjects();
+    // Owner, 2026-12-18: the measurement reminder and the red flag reach the bell.
+    if (typeof measureArrivalStartSweep === 'function') measureArrivalStartSweep();
     if (cacheCrmWorkspace()) cloudRememberDeviceView();
     // Projects closed through their services: the owner/manager's CRM claims
     // their film write-off and notices; they run once the claim is saved.

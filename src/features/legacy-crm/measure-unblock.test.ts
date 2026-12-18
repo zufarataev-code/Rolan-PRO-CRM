@@ -19,7 +19,7 @@ function slice(src: string, from: string, to: string) {
 }
 
 test('one measurement window, two faces: next window, save and back, the measurer hands in without a film', () => {
-  assert.doesNotMatch(slice(html, 'function openManagerMeasureModal(oid) {', '\n}\n'), /openEngineeringMeasureStudio/);
+  assert.doesNotMatch(slice(html, 'function openManagerMeasureModal(oid, opts = {}) {', '\n}\n'), /openEngineeringMeasureStudio/);
   assert.match(slice(html, 'function openMeasurerV25ForOrder(oid) {', '\n}\n'), /openManagerMeasureModal\(oid\);/);
   // Owner, 2026-10-24: one button in the footer, not five.
   const footer = slice(html, 'function managerMeasureFooterActionHtml(o) {', '\n}\n');

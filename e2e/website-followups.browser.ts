@@ -74,6 +74,9 @@ async function main() {
       await setStage("NEW_LEAD");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
       await page.screenshot({ path: `test-results/website-followups/inbox-${width}.png`, fullPage: true });
+      // The card is filled before a measurement can be set (Owner, 2026-12-17).
+      await db.lead.update({ where: { lead_id: leadId }, data: { first_name: "Website", last_name: "Fixture", email: "website-fixture@example.com", site_address: "123 Main St, Agoura Hills, CA 91301" } });
+      await page.evaluate(() => (window as any).fetchCanonicalLeads?.());
       // Explicit real CRM conversion on disposable data, preserving canonicalLeadId.
       await page.locator(".card").filter({ hasText: "Website browser fixture" }).first().getByRole("button", { name: "➕ Создать проект", exact: true }).click();
       await page.locator(".project-feed [data-website-updates]").waitFor();
