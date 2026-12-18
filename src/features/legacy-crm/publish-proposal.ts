@@ -385,7 +385,9 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             property_type: snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential",
             recipient_name: snapshot.clientName,
             job_address: snapshot.address || null,
-            hide_sizes: snapshot.hideSizes === true,
+            // Owner, 2026-12-18 («Да» to sizes hidden from the start): a new КП hides the sizes unless the
+            // manager turned the switch off for this project.
+            hide_sizes: snapshot.hideSizes !== false,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -462,6 +464,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
     proposal_id: result.proposal_id,
     proposal_code: result.proposal_code,
     public_url: `${getEnv().appUrl.replace(/\/$/, "")}/proposal/${result.access_token}`,
+    hide_sizes: result.hide_sizes,
   };
 }
 
@@ -475,14 +478,30 @@ export async function setLegacyProposalHideSizes(session: SessionLike, input: { 
   if (!/^pp_[a-z0-9]+$/i.test(token) || typeof input.hide !== "boolean") throw new Error("Не указано КП или выбор.");
   const proposal = await prisma.proposal.findFirst({
     where: { access_token: token, deal: { legacy_order_id: { not: null } } },
-    select: { proposal_id: true, deal: { select: { assigned_manager_id: true } } },
+    select: { proposal_id: true, deal: { select: { legacy_order_id: true, assigned_manager_id: true } } },
   });
-  if (!proposal) throw new Error("КП не найдено. Соберите его заново.");
+  if (!proposal?.deal?.legacy_order_id) throw new Error("КП не найдено. Соберите его заново.");
   const managerId = session.roles ? getRecordManagerScope({ user: session.user, roles: session.roles }) : undefined;
   if (managerId) {
-    const mine = [managerId, ...(session.user.legacy_user_ids || [])];
-    const owner = proposal.deal?.assigned_manager_id;
-    if (owner && !mine.includes(owner)) throw new Error("Это КП ведёт другой менеджер.");
+    // The project's current manager decides, as for the deposit: the deal keeps whoever published the КП,
+    // while the CRM project may have been handed to another manager since.
+    const [scope] = await prisma.$queryRaw<{ orderExists: boolean; managerId: string | null; testingMode: boolean | null }[]>`
+      SELECT assigned.project IS NOT NULL AS "orderExists",
+             assigned.project ->> 'managerId' AS "managerId",
+             payload #>> '{settings,testingMode,on}' = 'true' AS "testingMode"
+      FROM legacy_workspaces
+      LEFT JOIN LATERAL (
+        SELECT project FROM jsonb_array_elements(payload -> 'orders') AS orders(project)
+        WHERE project ->> 'id' = ${proposal.deal.legacy_order_id}
+        LIMIT 1
+      ) assigned ON true
+      WHERE workspace_id = 'primary'
+    `;
+    if (!scope?.testingMode) {
+      const responsible = scope?.orderExists ? scope.managerId : proposal.deal.assigned_manager_id;
+      const mine = [managerId, ...(session.user.legacy_user_ids || [])];
+      if (!responsible || !mine.includes(responsible)) throw new Error("Это КП ведёт другой менеджер.");
+    }
   }
   const updated = await prisma.proposal.update({
     where: { proposal_id: proposal.proposal_id },
