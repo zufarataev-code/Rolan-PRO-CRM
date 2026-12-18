@@ -6,6 +6,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { ContractorsPanel } from "@/features/contractors/overview-panel";
 import { addDays } from "@/features/crm-shell/calendar";
 import { dateTime, money, plural } from "@/features/crm-shell/format";
 import { crmProjectHref } from "@/features/crm-shell/nav";
@@ -460,6 +461,8 @@ export default function CrmOverviewPage() {
               </CardContent>
             </Card>
           </div>
+
+          <ContractorsPanel />
         </div>
       ) : null}
     </div>
