@@ -50,6 +50,7 @@ function load() {
     windowActualAreaSqft: (win: Row) => Number(win.sqft) || 0,
     warehouseCatalogCostPerSqft: () => 2,
     quickFilmAllowanceFactor: () => 1.25,
+    quickLineFilmFactor: () => 1.25,
     filmRate: () => 2.5,
     filmCategory: () => 'other',
     installerServiceRateByCategory: (category: string) => ({ protective: 3, smart: 5 } as Row)[category] || 2.5,
