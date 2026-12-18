@@ -47,7 +47,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
   if (!current) return apiError(404, "not_found", "Preview not found.");
   let index = cachedThumbIndex(current.revision);
   if (!index) {
-    if (loading?.revision !== current.revision) loading = { revision: current.revision, index: readIndex() };
+    if (loading?.revision !== current.revision) {
+      const entry = { revision: current.revision, index: readIndex() };
+      loading = entry;
+      // A failed read is not kept: the next request reads again.
+      entry.index.catch(() => {
+        if (loading === entry) loading = null;
+      });
+    }
     index = await loading.index;
   }
   const dataUrl = index?.byHash.get(hash);

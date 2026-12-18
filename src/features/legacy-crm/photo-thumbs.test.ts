@@ -107,6 +107,7 @@ test("an SVG preview stays inside the workspace and the preview address never ru
   const route = readFileSync("app/api/v1/legacy-crm/thumb/[hash]/route.ts", "utf8");
   assert.match(route, /"Content-Security-Policy": "default-src 'none'; sandbox"/);
   assert.match(route, /"X-Content-Type-Options": "nosniff"/);
+  assert.match(route, /entry\.index\.catch\(\(\) => \{\s*if \(loading === entry\) loading = null;/, "a failed read is retried");
 });
 
 test("the browser read and the save both go through the preview addresses", () => {
