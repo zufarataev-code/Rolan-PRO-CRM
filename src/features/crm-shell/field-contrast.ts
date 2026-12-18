@@ -138,12 +138,14 @@ export function checkField(el: HTMLElement, view: Window) {
 /** Watch one document (this page or a frame's) and keep every text field readable. Returns a stop function. */
 export function guardFieldContrast(doc: Document): () => void {
   const view = doc.defaultView;
-  if (!view) return () => undefined;
+  // A frame that is being written (document.open) has no root element yet; its load event attaches us again.
+  const root = doc.documentElement;
+  if (!view || !root) return () => undefined;
   if (!doc.getElementById(STYLE_ID)) {
     const style = doc.createElement("style");
     style.id = STYLE_ID;
     style.textContent = CONTRAST_CSS;
-    (doc.head ?? doc.documentElement).appendChild(style);
+    (doc.head ?? root).appendChild(style);
   }
   const frames = new Map<HTMLIFrameElement, () => void>();
   const watchFrame = (frame: HTMLIFrameElement) => {
@@ -156,7 +158,13 @@ export function guardFieldContrast(doc: Document): () => void {
       } catch {
         inner = null; // another origin: not ours to paint
       }
-      frames.set(frame, inner && inner !== doc ? guardFieldContrast(inner) : () => undefined);
+      let stop: () => void = () => undefined;
+      try {
+        if (inner && inner !== doc) stop = guardFieldContrast(inner);
+      } catch {
+        stop = () => undefined; // a readability helper must never break the page
+      }
+      frames.set(frame, stop);
     };
     frame.addEventListener("load", attach);
     attach();
@@ -165,7 +173,14 @@ export function guardFieldContrast(doc: Document): () => void {
   let pending = 0;
   const scan = () => {
     pending = 0;
-    doc.querySelectorAll<HTMLElement>(FIELD_SELECTOR).forEach((el) => checkField(el, view));
+    if (!doc.documentElement) return;
+    doc.querySelectorAll<HTMLElement>(FIELD_SELECTOR).forEach((el) => {
+      try {
+        checkField(el, view);
+      } catch {
+        // skip a field that cannot be measured
+      }
+    });
     doc.querySelectorAll<HTMLIFrameElement>("iframe").forEach(watchFrame);
   };
   const schedule = () => {
@@ -176,7 +191,7 @@ export function guardFieldContrast(doc: Document): () => void {
     if (records.every((record) => record.type === "attributes" && record.attributeName === MARK)) return;
     schedule();
   });
-  observer.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-rp-crm-theme", "data-theme", "data-view", "open", "hidden"] });
+  observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-rp-crm-theme", "data-theme", "data-view", "open", "hidden"] });
   view.addEventListener("resize", schedule);
   doc.addEventListener("focusin", schedule, true);
   scan();

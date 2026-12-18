@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { backdrop, CONTRAST_CSS, contrastFix, FIELD_SELECTOR, parseColor } from "./field-contrast";
+import { backdrop, CONTRAST_CSS, contrastFix, FIELD_SELECTOR, guardFieldContrast, parseColor } from "./field-contrast";
 
 const white = parseColor("#ffffff");
 const nearWhite = parseColor("rgb(244, 255, 249)");
@@ -54,4 +54,24 @@ test("the guard runs on every CRM screen, inside the working CRM frame and on th
   const guard = readFileSync("src/features/crm-shell/field-contrast.ts", "utf8");
   assert.match(guard, /frame\.contentDocument/);
   assert.match(guard, /guardFieldContrast\(inner\)/);
+});
+
+test("a frame that is still being written (no root element yet) is skipped, not crashed on", () => {
+  let created = 0;
+  const writing = {
+    defaultView: {},
+    documentElement: null,
+    head: null,
+    getElementById: () => null,
+    createElement: () => {
+      created += 1;
+      return {};
+    },
+  } as unknown as Document;
+  const stop = guardFieldContrast(writing);
+  assert.equal(typeof stop, "function");
+  assert.doesNotThrow(stop);
+  assert.equal(created, 0);
+  const guard = readFileSync("src/features/crm-shell/field-contrast.ts", "utf8");
+  assert.match(guard, /a readability helper must never break the page/);
 });
