@@ -23131,8 +23131,12 @@ function proposalRegistryKind(record) {
   const status = String(record.server?.status || record.local?.status || 'Draft').toLowerCase();
   if (['cancelled', 'canceled', 'expired'].includes(status)) return status === 'expired' ? 'expired' : 'cancelled';
   if (record.server?.deposit?.status === 'paid' || record.local?.stripe?.paid || ['deposit paid', 'paid in full'].includes(status)) return 'paid';
-  if (record.server?.agreement_status && record.server.agreement_status !== 'pending') return 'accepted';
-  if (['agreement_signed', 'approved', 'accepted', 'payment pending', 'financing submitted', 'financing approved'].includes(status)) return 'accepted';
+  const accepted = (record.server?.agreement_status && record.server.agreement_status !== 'pending')
+    || ['agreement_signed', 'approved', 'accepted', 'payment pending', 'financing submitted', 'financing approved'].includes(status);
+  // Owner, 2026-12-18: the client approved but has not paid yet — the КП waits for the deposit
+  // for a few days, reminders go out, and then it is annulled.
+  if (accepted && record.server?.deposit && record.server.deposit.status !== 'paid' && Number(record.server.deposit.amount) > 0) return 'deposit_wait';
+  if (accepted) return 'accepted';
   if (record.server?.client_viewed_at || record.local?.viewedAt || status === 'viewed') return 'viewed';
   if (record.server?.sent_at || record.local?.sentAt || status === 'sent') return 'sent';
   return 'draft';
@@ -23144,6 +23148,7 @@ function proposalRegistryStatusMeta(kind) {
     sent: { label: 'Отправлено', cls: 'bg-blue-100 text-blue-800' },
     viewed: { label: 'Просмотрено', cls: 'bg-amber-100 text-amber-900' },
     accepted: { label: 'Принято', cls: 'bg-emerald-100 text-emerald-800' },
+    deposit_wait: { label: 'Одобрено, ждёт аванс', cls: 'bg-amber-100 text-amber-900' },
     paid: { label: 'Оплачено', cls: 'bg-emerald-200 text-emerald-900' },
     expired: { label: 'Истёк срок', cls: 'bg-rose-100 text-rose-800' },
     cancelled: { label: 'Отменено', cls: 'bg-gray-100 text-gray-600' },
@@ -23232,6 +23237,7 @@ function renderProposalsRegistry() {
     ['draft', 'Черновики', counts.draft || 0],
     ['sent', 'Отправлены', counts.sent || 0],
     ['viewed', 'Просмотрены', counts.viewed || 0],
+    ['deposit_wait', 'Ждут аванс', counts.deposit_wait || 0],
     ['accepted', 'Приняты', (counts.accepted || 0) + (counts.paid || 0)],
   ];
   return `
