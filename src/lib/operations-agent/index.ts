@@ -25,6 +25,7 @@ import { bankSummary, listCalls, listClientMessages, listServices } from "@/lib/
 import { CallAnalysisError, analyzeZadarmaCall, getStoredCallAnalysis } from "@/features/zadarma/call-analysis";
 import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
 import { createCrmProject } from "@/lib/operations-agent/crm-projects";
+import { updateCrmProject } from "@/lib/operations-agent/crm-project-edit";
 import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
 import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
 
@@ -61,6 +62,7 @@ export type OperationsAgentResult = {
   project?: unknown;
   company_form_path?: string | null;
   receipt?: unknown;
+  changes?: Array<{ field: string; from: string; to: string }>;
 };
 
 export type AgentActor = {
@@ -836,6 +838,27 @@ async function executeWrite(
       entity_id: outcome.project.id,
       added: outcome.added ? 1 : 0,
       company_form_path: outcome.company_form_path,
+      items: [outcome.project],
+    };
+  }
+
+  // A change to an existing project: client details, address, dates, people, an early status, notes. The
+  // same rules as the CRM card; every change is written to the project's history. Never deletes, never
+  // touches prices, payments or payroll, never writes to the client.
+  if (action === "update_crm_project") {
+    const outcome = await updateCrmProject(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    const number = outcome.project.number || outcome.project.id;
+    return {
+      ok: true,
+      action,
+      summary: outcome.changed
+        ? "Project " + number + " changed: " + outcome.changes.map((item) => item.field).join(", ") + "."
+        : "Project " + number + " already had these values; nothing changed.",
+      entity_type: "crm_project",
+      entity_id: outcome.project.id,
+      updated: outcome.changed ? 1 : 0,
+      changes: outcome.changes,
       items: [outcome.project],
     };
   }

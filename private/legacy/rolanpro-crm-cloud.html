@@ -8592,6 +8592,7 @@ const I18N = {
     measurement_scheduled: 'Замер назначен',
     measurement_accepted: 'Замерщик принял',
     measurement_booked: 'Назначен выезд замерщика',
+    ai_gateway_edit: 'Изменено через ИИ-шлюз',
     measurement_done: 'Замер выполнен',
     proposal_sent: 'КП отправлено',
     proposal_accepted: 'КП принято',
@@ -9023,6 +9024,7 @@ const I18N = {
     measurement_scheduled: 'Measurement scheduled',
     measurement_accepted: 'Measurer accepted',
     measurement_booked: 'Measurer visit booked',
+    ai_gateway_edit: 'Changed through the AI gateway',
     measurement_done: 'Measurement done',
     proposal_sent: 'Proposal sent',
     proposal_accepted: 'Proposal accepted',
@@ -21155,9 +21157,12 @@ function orderPrimaryNextAction(o) {
   if (orderUserCanResolveClientRequests(o) && pendingClientRequests(o).length) {
     return { icon: '⚠️', title: 'Ответить на запрос клиента', sub: 'Клиент просит перенос или отмену. Сначала обработайте это, потом двигайте заказ дальше.', variant: 'warning', onclick: `if (!projectCardOpenWorkspace('request')) document.getElementById('client-requests-${o.id}')?.scrollIntoView({behavior:'smooth',block:'center'})` };
   }
+  // Owner, 2026-12-18 (voice): «если мы создаём проект вручную — человека уже проконсультировали, мы ему
+  // назначаем не консультацию, а замер». Consultations are booked from «Новые лиды»; a project's next step is the
+  // measurement: a visit, or the sizes entered right away (both paths are in the one measurement window).
   const byServices = projectServicesNextAction(o);
   if (byServices) return byServices;
-  if (o.status === 'new') return { icon: '📞', title: 'Назначить консультацию', sub: 'Событие попадёт в календарь, клиент получит время по SMS/email.', variant: 'primary', onclick: `scheduleConsultationPrompt('${o.id}')` };
+  if (o.status === 'new') return { icon: '📐', title: 'Назначить замер', sub: 'Выезд замерщика с датой и временем — или внесите размеры, если замер уже сделан.', variant: 'primary', onclick: `scheduleMeasurementPrompt('${o.id}')` };
   if (o.status === 'consultation_scheduled') return { icon: '📐', title: 'Назначить замер', sub: 'Выберите замерщика и точное время выезда.', variant: 'primary', onclick: `scheduleMeasurementPrompt('${o.id}')` };
   // Owner, 2026-12-17: «замерщик принял, взял в работу — поменялся статус, чтобы менеджер мог отслеживать».
   if (o.status === 'measurement_scheduled' && o.measurerId) {
@@ -29274,8 +29279,12 @@ function renderOrderCleanProgress(o) {
   const measurementSkipped = settled && !orderNeedsMeasurements(o);
   // A booked visit still ahead stays the current step, as on the kanban.
   if (settled && !projectHasScheduledVisit(o)) activeStep = Math.max(activeStep, 3);
+  // Owner, 2026-12-18: a project goes from «Новый» straight to the measurement; the consultation belongs to the
+  // lead. Its step stays on the bar (it still opens the booking) but is not the current one.
+  const consultationSkipped = o.status === 'new' && !o.consultationAt;
+  if (consultationSkipped) activeStep = Math.max(activeStep, 2);
   // A visit that was booked stays on the bar: only an unbooked step is «не нужен».
-  const skippedStep = i => measurementSkipped && ((i === 1 && !o.consultationAt) || (i === 2 && !o.measurementAt));
+  const skippedStep = i => (i === 1 && consultationSkipped) || (measurementSkipped && ((i === 1 && !o.consultationAt) || (i === 2 && !o.measurementAt)));
   // Owner, 2026-11-05: шкала — ряд кнопок, у каждого этапа свой цвет, нажатие
   // открывает окно этого шага (замер, КП, производство, монтаж, акт, оплата…).
   const u = currentUser();
@@ -46857,7 +46866,7 @@ function renderDispatchMap(anchor, mode = 'week') {
 function openCalendarSchedulePicker() {
   const orders = visibleOrdersForUser(currentUser()).filter(order => !orderIsHistoricalDraft(order) && !['completed','review_received'].includes(order.status));
   if (!orders.length) return alert('Нет активных проектов для назначения.');
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:34rem" onclick="event.stopPropagation()"><div class="flex items-center justify-between gap-3"><h3 class="text-xl font-black">Назначить работу</h3><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div><div class="grid grid-cols-1 gap-3 mt-4"><label>Проект<select id="calendar-schedule-order">${orders.map(order => { const client = getClient(order.clientId); return `<option value="${order.id}">${academyEsc(order.number)} · ${academyEsc(client?.name || 'Без клиента')} · ${academyEsc(orderAddress(order, client) || 'без адреса')}</option>`; }).join('')}</select></label><label>Работа<select id="calendar-schedule-kind"><option value="consultation">Консультация</option><option value="measure">Замер</option><option value="install">Монтаж</option></select></label></div><div class="flex justify-end mt-4"><button class="btn-primary" onclick="confirmCalendarSchedulePicker()">Выбрать время →</button></div></div></div>`;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:34rem" onclick="event.stopPropagation()"><div class="flex items-center justify-between gap-3"><h3 class="text-xl font-black">Назначить работу</h3><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div><div class="grid grid-cols-1 gap-3 mt-4"><label>Проект<select id="calendar-schedule-order">${orders.map(order => { const client = getClient(order.clientId); return `<option value="${order.id}">${academyEsc(order.number)} · ${academyEsc(client?.name || 'Без клиента')} · ${academyEsc(orderAddress(order, client) || 'без адреса')}</option>`; }).join('')}</select></label><label>Работа<select id="calendar-schedule-kind"><option value="measure" selected>Замер</option><option value="install">Монтаж</option><option value="consultation">Консультация</option></select></label></div><div class="flex justify-end mt-4"><button class="btn-primary" onclick="confirmCalendarSchedulePicker()">Выбрать время →</button></div></div></div>`;
   render();
 }
 function confirmCalendarSchedulePicker() {
