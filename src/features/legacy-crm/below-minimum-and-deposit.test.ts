@@ -90,6 +90,15 @@ test('the owner sees each manager\'s month: project profit, margin, how many sol
   assert.match(out, />1 из 2</);
   assert.match(out, />\$250</);
   assert.match(out, /\$750 · 49\.7%/);
+  // Codex review: a window line's price carries the complexity coefficient, so the money it misses does too.
+  ctx.db.settings.complexityCoefs.hard = 1.5;
+  const [hard] = ctx.managerResultsRows([{ ...orders[0], complexity: 'hard' }], '2026-12');
+  // $600 for 100 sq ft at ×1.5 is a $4 base rate: $4 under the $8 minimum on 100 sq ft is $400 before the coefficient.
+  const [windows] = ctx.projectBelowMinimumLines({ id: 'a', complexity: 'hard' });
+  assert.equal(windows.shortfall, 400, 'the per-unit marker stays before the coefficient');
+  assert.equal(windows.revenueGap, 600, 'the project would have had $400 × 1.5 more');
+  assert.equal(hard.shortfall, 650, '$600 on the windows + $50 on the zone');
+  assert.equal(hard.profitAtMinimum, 950);
   ctx.managerResultsShiftMonth(1);
   assert.equal(ctx.state.managerResultsMonth, '2027-01');
   assert.equal(rendered, 1);

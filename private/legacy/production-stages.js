@@ -11032,6 +11032,7 @@ function historySetLaborHours(oid, userId, value) {
  */
 function projectBelowMinimumLines(o) {
   if (!o || typeof projectLines !== 'function') return [];
+  const coefficient = Number(db.settings?.complexityCoefs?.[o.complexity || 'standard'] ?? 1) || 1;
   const out = [];
   for (const line of projectLines(o)) {
     if (line.excluded || !['windows', 'quantity', 'quick'].includes(line.kind)) continue;
@@ -11049,6 +11050,9 @@ function projectBelowMinimumLines(o) {
       rate: Math.round(rate * 100) / 100,
       min: range.min,
       shortfall: Math.round((range.min - rate) * qty * 100) / 100,
+      // The money the project would have had at the minimum: a window line's price carries the
+      // complexity coefficient (windowRetailPrice), so its gap does too.
+      revenueGap: Math.round((range.min - rate) * qty * (line.kind === 'windows' ? coefficient : 1) * 100) / 100,
     });
   }
   return out;
@@ -11118,7 +11122,7 @@ function managerResultsRows(orders, monthKey) {
     row.profit += Number(orderGrossProfitForCommission(o)) || 0;
     if (lines.length) {
       row.below += 1;
-      row.shortfall += lines.reduce((sum, line) => sum + (Number(line.shortfall) || 0), 0);
+      row.shortfall += lines.reduce((sum, line) => sum + (Number(line.revenueGap ?? line.shortfall) || 0), 0);
     }
     rows.set(key, row);
   }
@@ -11174,7 +11178,7 @@ function managerResultsReportHtml(orders) {
         <button type="button" class="btn-ghost" onclick="managerResultsShiftMonth(1)" aria-label="Следующий месяц">›</button>
       </div>
     </div>
-    <p class="text-xs text-gray-500 mb-3">KPI считается от прибыли проекта, а не от выручки: цена минус плёнка, монтажники, бензин, расходники, доп. услуги и расходы по проекту. «Ниже минимума» и «Недобор» показывают, сколько проектов продано дешевле минимума услуги и на сколько. Последняя колонка: прибыль и маржа, если бы всё продали по минимуму. Месяц проекта: месяц оплаты, а без оплаты месяц создания.</p>
+    <p class="text-xs text-gray-500 mb-3">KPI считается от прибыли проекта, а не от выручки: цена минус плёнка, монтажники, бензин, расходники, доп. услуги и расходы по проекту. «Ниже минимума» и «Недобор» показывают, сколько проектов продано дешевле минимума услуги и сколько денег проект недополучил (с коэффициентом сложности). Последняя колонка: прибыль и маржа, если бы всё продали по минимуму. Месяц проекта: месяц оплаты, а без оплаты месяц создания.</p>
     ${body}
   </div>`;
 }
