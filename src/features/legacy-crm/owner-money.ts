@@ -1,0 +1,93 @@
+import { ROLE_CODES } from "@/lib/auth/constants";
+
+/**
+ * Owner, 2026-11-27: «менеджеру — только ... своя зарплата». Owner, 2026-12-11: step 1 of the
+ * CRM review («менеджеры видят зарплаты и финансы») — close it.
+ *
+ * Company money that belongs to the owner alone:
+ * - `finance`: bank and cash accounts and their movements («Учёт»);
+ * - `opex`: regular company payments, including salaries («Регулярные платежи»);
+ * - `payrollPayments` and `payrollBonuses`: payouts and bonuses of every employee;
+ * - the pay settings on every employee card (`payConfig`, `commissionPct`, `hourlyRate`).
+ *
+ * A manager (without the owner role) receives the workspace without them, except their own
+ * payouts, bonuses and pay settings. A manager's save never changes them: the server keeps
+ * the values it already has. The legacy interface already shows project economics to the
+ * owner only (orderUserCanSeeInternalEconomics), so nothing a manager works with disappears.
+ */
+
+type JsonObject = Record<string, unknown>;
+
+export const OWNER_ONLY_MONEY_KEYS = ["finance", "opex", "payrollPayments", "payrollBonuses"] as const;
+export const EMPLOYEE_PAY_FIELDS = ["payConfig", "commissionPct", "hourlyRate"] as const;
+
+const EMPTY_FINANCE = () => ({ version: 1, accounts: [], transactions: [], importedSources: [] });
+
+function isObject(value: unknown): value is JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** A manager who is not also the owner: the role that must not see company money. */
+export function hidesOwnerMoney(roles: readonly string[]) {
+  return roles.includes(ROLE_CODES.MANAGER) && !roles.includes(ROLE_CODES.OWNER);
+}
+
+function ownRecord(record: unknown, own: ReadonlySet<string>) {
+  if (!isObject(record)) return false;
+  return own.has(String(record.userId ?? record.user_id ?? record.employeeId ?? ""));
+}
+
+/** The workspace as a manager sees it: company money removed, their own pay kept. Pure. */
+export function withoutOwnerMoney<T extends JsonObject>(payload: T, ownLegacyIds: readonly string[]): T {
+  const own = new Set(ownLegacyIds.map(String));
+  const result: JsonObject = { ...payload };
+  // Empty, well-formed values: the legacy start-up code would otherwise fill a missing
+  // `opex` or `finance` with its demo defaults.
+  if ("finance" in payload) result.finance = EMPTY_FINANCE();
+  if ("opex" in payload) result.opex = [];
+  for (const key of ["payrollPayments", "payrollBonuses"] as const) {
+    if (key in payload) {
+      const value = payload[key];
+      result[key] = Array.isArray(value) ? value.filter((record) => ownRecord(record, own)) : [];
+    }
+  }
+  if (Array.isArray(payload.users)) {
+    result.users = payload.users.map((card) => {
+      if (!isObject(card) || own.has(String(card.id ?? ""))) return card;
+      const copy: JsonObject = { ...card };
+      for (const field of EMPLOYEE_PAY_FIELDS) delete copy[field];
+      return copy;
+    });
+  }
+  return result as T;
+}
+
+/**
+ * Before a manager's save is stored: company money and every pay setting stay exactly as
+ * they are on the server, whatever the manager's browser sent. Mutates `next`.
+ */
+export function keepOwnerMoney(current: JsonObject, next: JsonObject) {
+  for (const key of OWNER_ONLY_MONEY_KEYS) {
+    if (key in current) next[key] = current[key];
+    else delete next[key];
+  }
+  const currentCards = new Map(
+    (Array.isArray(current.users) ? current.users : [])
+      .filter(isObject)
+      .map((card) => [String(card.id ?? ""), card] as const),
+  );
+  if (!Array.isArray(next.users)) return next;
+  next.users = next.users.map((card) => {
+    if (!isObject(card)) return card;
+    const stored = currentCards.get(String(card.id ?? ""));
+    // A card the server does not have yet (a new employee from the directory) keeps its defaults.
+    if (!stored) return card;
+    const copy: JsonObject = { ...card };
+    for (const field of EMPLOYEE_PAY_FIELDS) {
+      if (field in stored) copy[field] = stored[field];
+      else delete copy[field];
+    }
+    return copy;
+  });
+  return next;
+}

@@ -249,6 +249,11 @@ async function matchLegacyRecord(addresses: string[]) {
 async function storeMessage(connection: GmailConnection, message: GmailMessageResource, explicit?: { orderId?: string | null; clientId?: string | null }) {
   if (!message.id || !message.threadId) return null;
   const headers = message.payload?.headers || [];
+  // A private mail (a password-recovery link) is never kept; a copy stored earlier is removed.
+  if (isPrivateCrmMail(headers)) {
+    await prisma.gmailMessage.deleteMany({ where: { gmail_message_id: message.id } });
+    return null;
+  }
   const from = senderParts(headerValue(headers, "From"));
   const recipients = parseEmailAddresses(headerValue(headers, "To"));
   const cc = parseEmailAddresses(headerValue(headers, "Cc"));
@@ -302,6 +307,10 @@ export async function syncPrimaryGmail() {
       newestHistoryId = message.historyId || newestHistoryId;
       await storeMessage(connection, message);
     }
+    // Password-recovery mails stored before 2026-12-11 (they carried a working link) are removed.
+    await prisma.gmailMessage.deleteMany({
+      where: { gmail_connection_id: connection.gmail_connection_id, subject: PASSWORD_RESET_SUBJECT },
+    });
     await prisma.gmailConnection.update({
       where: { gmail_connection_id: connection.gmail_connection_id },
       data: { last_synced_at: new Date(), history_id: newestHistoryId, sync_error: null },
@@ -340,7 +349,22 @@ export function encodeGmailHeader(value: string) {
     .join("\r\n ");
 }
 
-export function buildRawGmailMessage(input: { from: string; to: string; subject: string; body: string; inReplyTo?: string | null }) {
+/**
+ * Owner, 2026-12-11 (CRM review, step 1): a password-recovery mail goes out from the shared work
+ * mailbox, which managers read in the CRM («Почта»). Its link lets whoever opens it set the
+ * account's password, the owner's included. Such a mail is marked with this header: the CRM never
+ * stores it, and its copy in «Отправленные» is moved to the trash right after sending.
+ */
+export const PRIVATE_MAIL_HEADER = "X-RolanPRO-Private";
+export const PASSWORD_RESET_SUBJECT = "ROLANPRO CRM — восстановление пароля";
+
+/** True for a mail the CRM must not keep: marked private, or a password-recovery mail sent before the mark. */
+export function isPrivateCrmMail(headers: GmailHeader[] | undefined) {
+  if (headerValue(headers, PRIVATE_MAIL_HEADER)) return true;
+  return headerValue(headers, "Subject").trim() === PASSWORD_RESET_SUBJECT;
+}
+
+export function buildRawGmailMessage(input: { from: string; to: string; subject: string; body: string; inReplyTo?: string | null; privateKind?: string | null }) {
   const headers = [
     `From: ${safeHeader(input.from)}`,
     `To: ${safeHeader(input.to)}`,
@@ -349,6 +373,7 @@ export function buildRawGmailMessage(input: { from: string; to: string; subject:
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: 8bit",
   ];
+  if (input.privateKind) headers.push(`${PRIVATE_MAIL_HEADER}: ${safeHeader(input.privateKind)}`);
   if (input.inReplyTo) {
     headers.push(`In-Reply-To: ${safeHeader(input.inReplyTo)}`, `References: ${safeHeader(input.inReplyTo)}`);
   }
@@ -383,6 +408,37 @@ export async function sendPrimaryGmail(input: {
   const full = await gmailRequest<GmailMessageResource>(connection, `/messages/${encodeURIComponent(result.id)}?format=full`);
   await storeMessage(connection, full, { orderId: input.legacyOrderId, clientId: input.legacyClientId });
   return full;
+}
+
+/**
+ * Sends a private mail (see PRIVATE_MAIL_HEADER): nothing is stored in the CRM, and the copy in
+ * «Отправленные» of the shared mailbox is moved to the trash at once.
+ */
+export async function sendPrivatePrimaryGmail(input: { to: string; subject: string; body: string; privateKind: string }) {
+  const connection = await primaryGmailConnection();
+  if (!connection?.is_active) throw new Error("Gmail is not connected.");
+  const result = await gmailRequest<GmailMessageResource>(connection, "/messages/send", {
+    method: "POST",
+    body: JSON.stringify({
+      raw: buildRawGmailMessage({
+        from: connection.email_address,
+        to: input.to,
+        subject: input.subject,
+        body: input.body,
+        privateKind: input.privateKind,
+      }),
+    }),
+  });
+  if (!result.id) throw new Error("Gmail did not return the sent message id.");
+  // A mail to the shared mailbox itself is the same message as its inbox copy: it stays.
+  if (input.to.trim().toLowerCase() === connection.email_address.trim().toLowerCase()) return { id: result.id };
+  try {
+    await gmailRequest(connection, `/messages/${encodeURIComponent(result.id)}/trash`, { method: "POST" });
+  } catch (error) {
+    // The mail is delivered; the CRM still never shows it (storeMessage skips private mail).
+    console.error("[Gmail] could not move a private mail to the trash", error);
+  }
+  return { id: result.id };
 }
 
 export async function listPrimaryGmailLabels() {

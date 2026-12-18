@@ -33,6 +33,7 @@ import { dedupePendingEditRequests, editRequestUpdates } from "@/features/legacy
 import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
 import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
+import { hidesOwnerMoney, keepOwnerMoney, withoutOwnerMoney } from "@/features/legacy-crm/owner-money";
 import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/features/legacy-crm/photo-thumbs";
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
@@ -95,7 +96,8 @@ export async function GET(request: NextRequest) {
     members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds ??
     auth.session.user.legacy_user_ids;
   const responsePayload = isPrivilegedLegacyWorkspaceRole(auth.session.roles)
-    ? payload
+    // Owner, 2026-12-11: a manager does not see company finances or anyone else's pay.
+    ? (hidesOwnerMoney(auth.session.roles) ? withoutOwnerMoney(payload, legacyUserIds) : payload)
     : createFieldWorkspace(payload, auth.session.roles, legacyUserIds);
 
   const data = {
@@ -210,7 +212,13 @@ export async function PUT(request: NextRequest) {
     const members = await loadDirectoryMembers((stored as { users?: unknown }).users ?? [], { persist: false });
     const viewerLegacyIds = members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds
       ?? auth.session.user.legacy_user_ids;
-    const view = stubWorkspaceThumbs(serviceSolutionsForViewer(applyEmployeeDirectory(stored, members),
+    const directoryView = applyEmployeeDirectory(stored, members);
+    // A manager's browser got the workspace without company money (see GET): the same view here,
+    // and keepOwnerMoney below keeps the server's values whatever the patch says.
+    const roleView = hidesOwnerMoney(auth.session.roles)
+      ? withoutOwnerMoney(directoryView, viewerLegacyIds)
+      : directoryView;
+    const view = stubWorkspaceThumbs(serviceSolutionsForViewer(roleView,
       auth.session.roles.includes(ROLE_CODES.OWNER),
       auth.session.roles.includes(ROLE_CODES.INSTALLER) ? viewerLegacyIds : []),
     thumbIndex(currentWorkspace.payload, currentWorkspace.revision)) as Record<string, unknown>;
@@ -250,6 +258,11 @@ export async function PUT(request: NextRequest) {
           { actSignerLegacyIds },
         ),
       );
+  // Owner, 2026-12-11: a manager's browser no longer has company finances or other people's
+  // pay (see GET), so its save keeps the server's values for them.
+  if (isPrivileged && hidesOwnerMoney(auth.session.roles)) {
+    keepOwnerMoney(currentWorkspace.payload as Record<string, unknown>, mergedPayload as Record<string, unknown>);
+  }
   // A browser's signing attempt is a request, never stored data.
   for (const order of ((mergedPayload as Record<string, any>).orders || []) as Record<string, any>[]) {
     if (order && typeof order === "object" && "actSignatureAttempt" in order) delete order.actSignatureAttempt;
