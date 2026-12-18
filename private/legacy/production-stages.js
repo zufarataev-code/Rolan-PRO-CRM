@@ -9989,7 +9989,12 @@ function measureArrivalState(o, now = Date.now()) {
   }
   if (o.status !== 'measurement_scheduled' || o.measurementDoneAt) return null;
   // Owner, 2026-12-18: sizes confirmed on site are proof the measurer was there, so no «Не прибыл».
-  if ((o.timeline || []).some(entry => entry && entry.key === 'measurement_verified' && stamp(entry.at))) return null;
+  // Codex review #813: only the assigned measurer's own confirmation, made around the visit
+  // (from 2 h before the window), counts; a manager confirming client sizes the evening before does not.
+  const onSiteFrom = w.start - 2 * 60 * 60 * 1000;
+  const verifiedOnSite = (o.timeline || []).some(entry => entry && entry.key === 'measurement_verified'
+    && o.measurerId && String(entry.by || '') === String(o.measurerId) && (stamp(entry.at) || 0) >= onSiteFrom);
+  if (verifiedOnSite) return null;
   const departed = Boolean(stamp(visit.enRouteAt));
   const until = measureClockText(w.end);
   if (now >= w.end) return { ...w, key: 'missed', tone: 'red', departed, label: `🚩 Не прибыл ${w.exact ? 'к' : 'до'} ${until}` };

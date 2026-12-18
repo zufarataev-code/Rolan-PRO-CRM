@@ -183,5 +183,19 @@ test("the measurer's confirmation hands the measurement in and clears «Не п�
 
   const stages = readFileSync("private/legacy/production-stages.js", "utf8");
   const arrival = stages.slice(stages.indexOf("function measureArrivalState("), stages.indexOf("function measureArrivalToneCss("));
-  assert.match(arrival, /entry\.key === 'measurement_verified' && stamp\(entry\.at\)\)\) return null;/);
+  const start = Date.parse("2026-12-18T17:00:00Z");
+  const actx = vm.createContext({
+    measureWindow: () => ({ start, end: start, exact: true }),
+    measureVisit: () => ({}),
+    measureVisitDurationText: (m: number) => `${m}`,
+    measureClockText: () => "09:00",
+    measureReminderMs: () => 3600000,
+  });
+  vm.runInContext(arrival, actx);
+  const state = (timeline: unknown[]) => (actx.measureArrivalState as (o: unknown, now: number) => { key: string } | null)(
+    { status: "measurement_scheduled", measurerId: "u_z1", timeline }, start + 3600000);
+  assert.equal(state([{ key: "measurement_verified", by: "u_z1", at: "2026-12-18T17:40:00Z" }]), null, "the measurer confirmed on site");
+  // Codex review #813: a manager confirming client sizes the evening before is no proof of a visit.
+  assert.equal(state([{ key: "measurement_verified", by: "u_manager", at: "2026-12-18T17:40:00Z" }])?.key, "missed");
+  assert.equal(state([{ key: "measurement_verified", by: "u_z1", at: "2026-12-18T02:00:00Z" }])?.key, "missed");
 });
