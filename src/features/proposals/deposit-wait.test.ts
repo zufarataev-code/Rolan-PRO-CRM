@@ -16,6 +16,7 @@ import {
   depositReminderMessage,
   expiredProposalTask,
   isWaitingForDeposit,
+  depositWaitSince,
   planDepositWait,
   type DepositWaitRow,
 } from "./deposit-wait";
@@ -150,4 +151,14 @@ test("the working CRM knows both system tags and the КП registry filter «Жд
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   assert.match(html, /\['deposit_wait', 'Ждут аванс'/);
   assert.match(html, /function proposalDefaultDepositPercent\(\) \{\s*return 50;/);
+});
+
+test("a КП approved before the release is never reminded or annulled on the first run", () => {
+  const old = row({ approvedAt: new Date("2026-11-20T18:00:00.000Z"), expiresAt: null });
+  const now = new Date("2026-12-18T20:00:00.000Z");
+  assert.deepEqual(planDepositWait([old], now, env), []);
+  assert.equal(depositWaitSince(env).toISOString(), "2026-12-18T08:00:00.000Z");
+  const moved = { PROPOSAL_DEPOSIT_WAIT_SINCE: "2026-11-01" } as unknown as NodeJS.ProcessEnv;
+  assert.deepEqual(planDepositWait([old], now, moved), [{ kind: "expire", proposalId: "p1" }]);
+  assert.equal(depositWaitSince({ PROPOSAL_DEPOSIT_WAIT_SINCE: "nonsense" } as unknown as NodeJS.ProcessEnv).toISOString(), "2026-12-18T08:00:00.000Z");
 });

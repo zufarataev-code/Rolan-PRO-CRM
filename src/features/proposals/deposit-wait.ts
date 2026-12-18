@@ -57,12 +57,28 @@ export function depositWaitExpiresAt(row: Pick<DepositWaitRow, "approvedAt" | "e
   return row.expiresAt ?? new Date(row.approvedAt.getTime() + proposalValidityDays(env) * DAY_MS);
 }
 
+/**
+ * Reminders and annulment apply only to КП approved from the day this feature went live (2026-12-18, midnight Los
+ * Angeles). An older approved КП may have been paid outside the CRM (Zelle, check): on the first run after the
+ * release it must not be annulled at once, and its client must not get a reminder out of the blue. Such a КП keeps
+ * only the «Одобрено, ждёт аванс» tag. PROPOSAL_DEPOSIT_WAIT_SINCE (ISO date) moves the start.
+ */
+export const DEPOSIT_WAIT_DEFAULT_SINCE = "2026-12-18T08:00:00.000Z";
+
+export function depositWaitSince(env: NodeJS.ProcessEnv = process.env) {
+  const raw = env.PROPOSAL_DEPOSIT_WAIT_SINCE?.trim();
+  const parsed = raw ? new Date(raw) : null;
+  return parsed && Number.isFinite(parsed.getTime()) ? parsed : new Date(DEPOSIT_WAIT_DEFAULT_SINCE);
+}
+
 /** What to do now for each waiting КП: at most one reminder, or the annulment. */
 export function planDepositWait(rows: DepositWaitRow[], now: Date, env: NodeJS.ProcessEnv = process.env): DepositWaitAction[] {
   const reminderDays = depositReminderDays(env);
+  const since = depositWaitSince(env).getTime();
   const actions: DepositWaitAction[] = [];
   for (const row of rows) {
     if (!isWaitingForDeposit(row)) continue;
+    if (row.approvedAt.getTime() < since) continue;
     const expiresAt = depositWaitExpiresAt(row, env);
     if (now.getTime() >= expiresAt.getTime()) {
       if (row.lastCheckoutAt && now.getTime() - row.lastCheckoutAt.getTime() < CHECKOUT_GRACE_MS) continue;
