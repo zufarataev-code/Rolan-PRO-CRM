@@ -375,7 +375,8 @@ export default function CrmOverviewPage() {
                       type="button"
                       role="tab"
                       aria-selected={filter === item.id}
-                      className={cn("crm-filter", filter === item.id && "is-on", item.id === "overdue" && item.count ? "is-late" : "", item.id === "today" && item.count ? "is-today" : "")}
+                      data-tone={item.id}
+                      className={cn("crm-filter", filter === item.id && "is-on")}
                       onClick={() => setFilter(item.id)}
                     >
                       {item.count ? `${item.count} ` : ""}{item.label}

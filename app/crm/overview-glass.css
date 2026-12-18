@@ -298,18 +298,40 @@
   gap: clamp(0.75rem, 2cqi, 1.125rem);
 }
 
+/* Each filter keeps one colour, on light and dark cards alike: a tinted chip with a solid
+   border when it is off, a filled chip when it is on. The chip paints its own background,
+   so it never inherits the card's pale text and disappears. */
 .crm-filter {
-  min-height: 1.75rem;
-  padding: 0 0.55rem;
-  border: 1px solid rgb(0 46 50 / .16);
+  --crm-filter: #0c6b52;
+  --crm-filter-ink: #08372c;
+  --crm-filter-tint: #e3f4ec;
+  --crm-filter-on-ink: #ffffff;
+  min-height: 1.875rem;
+  padding: 0 0.7rem;
+  border: 1.5px solid var(--crm-filter);
   border-radius: 4px;
-  background: rgb(255 255 255 / .7);
-  font-size: 0.75rem;
-  font-weight: 650;
+  background: var(--crm-filter-tint);
+  color: var(--crm-filter-ink) !important;
+  -webkit-text-fill-color: var(--crm-filter-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .15s ease, box-shadow .15s ease, transform .15s ease;
 }
-.crm-filter.is-on { border-color: #0c6b52; background: #e7f6ef; }
-.crm-filter.is-late { color: #9b273d; border-color: #e7b3bc; }
-.crm-filter.is-today { color: #8a5a10; border-color: #efd3a4; }
+.crm-filter:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--crm-filter) 35%, transparent); }
+.crm-filter:focus-visible { outline: 2px solid var(--crm-filter); outline-offset: 2px; }
+.crm-filter.is-on {
+  background: var(--crm-filter);
+  color: var(--crm-filter-on-ink) !important;
+  -webkit-text-fill-color: var(--crm-filter-on-ink);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--crm-filter) 60%, transparent), inset 0 1px 0 rgb(255 255 255 / .25);
+}
+.crm-filter[data-tone="overdue"] { --crm-filter: #d6304a; --crm-filter-ink: #8e1428; --crm-filter-tint: #fde4e8; }
+.crm-filter[data-tone="today"] { --crm-filter: #2a6fd0; --crm-filter-ink: #134a93; --crm-filter-tint: #e2eefd; }
+.crm-filter[data-tone="all"] { --crm-filter: #f0b400; --crm-filter-ink: #6b4b00; --crm-filter-tint: #fff4cc; --crm-filter-on-ink: #2e2100; }
+.crm-filter[data-tone="mine"] { --crm-filter: #8a4fd6; --crm-filter-ink: #4f2492; --crm-filter-tint: #efe5fc; }
+.crm-filter[data-tone="acts"] { --crm-filter: #0a7f90; --crm-filter-ink: #075663; --crm-filter-tint: #ddf5f8; }
+.crm-filter[data-tone="installs"] { --crm-filter: #178257; --crm-filter-ink: #0b5a3c; --crm-filter-tint: #e0f5ec; }
 
 .crm-priority {
   display: none;
