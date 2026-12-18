@@ -20634,7 +20634,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   // The client's online signature (premiumApplyServerProposalState) is not sent to /approve again.
   if (newStatus === 'proposal_accepted') premiumMarkLatestProposalAccepted(o, { signedOnline: opts.proposalSignedOnline === true });
   // P0 round 7: the server approves every service's volume at «КП принято»; the amounts are frozen beside it.
-  if (newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(o, opts.signedProposalItems || null);
+  if (newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(o, opts.signedProposalItems || null, opts.signedProposalScope || null);
   o.timeline = o.timeline || [];
   o.timeline.push({ at: new Date().toISOString(), key: newStatus, by: by || state.currentUserId });
   // milestone fields

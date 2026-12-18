@@ -1710,7 +1710,7 @@ function projectFreezeApprovedAmount(o, serviceId, scope, amount, source, name =
  * An item counts when it is not optional or the client selected it. A service the signed items
  * do not name is left out (null): its current amount is frozen, as before.
  */
-function projectSignedProposalAmounts(o, items) {
+function projectSignedProposalAmounts(o, items, scope = null) {
   if (!Array.isArray(items) || !items.length) return null;
   const groups = projectServiceGroups(o);
   const byWindow = new Map();
@@ -1718,7 +1718,8 @@ function projectSignedProposalAmounts(o, items) {
   const amounts = {};
   items.forEach(item => {
     if (!item || typeof item !== 'object') return;
-    if (item.is_optional === true && item.client_selected !== true) return;
+    // Owner, 2026-12-18: a room the client took out of the КП leaves its required lines unselected.
+    if (item.is_optional === true ? item.client_selected !== true : item.client_selected === false) return;
     const price = Number(item.line_price);
     if (!Number.isFinite(price) || price < 0) return;
     const fields = item.dynamic_fields && typeof item.dynamic_fields === 'object' ? item.dynamic_fields : {};
@@ -1730,7 +1731,15 @@ function projectSignedProposalAmounts(o, items) {
     if (!key || !groups.some(group => group.id === key)) return;
     amounts[key] = Math.round(((amounts[key] || 0) + price) * 100) / 100;
   });
-  return Object.keys(amounts).length ? amounts : null;
+  if (!Object.keys(amounts).length) return null;
+  // Owner, 2026-12-18: the whole-scope discount the client signed is shared over the services by their amount.
+  const before = Number(scope?.price_before);
+  const discount = Number(scope?.discount);
+  if (before > 0 && discount > 0 && discount < before) {
+    const factor = (before - discount) / before;
+    Object.keys(amounts).forEach(key => { amounts[key] = Math.round(amounts[key] * factor * 100) / 100; });
+  }
+  return amounts;
 }
 /**
  * «КП принято» (by the manager, the client's link, the portal or the offline agreement): the
@@ -1739,10 +1748,10 @@ function projectSignedProposalAmounts(o, items) {
  * Round 8: the client's online signature freezes the amounts of the signed KP version
  * (signedItems = the server's items of that version) where they name the service.
  */
-function projectFreezeAcceptedAmounts(o, signedItems = null) {
+function projectFreezeAcceptedAmounts(o, signedItems = null, signedScope = null) {
   if (!o) return false;
   const at = new Date().toISOString();
-  const signed = projectSignedProposalAmounts(o, signedItems);
+  const signed = projectSignedProposalAmounts(o, signedItems, signedScope);
   o.serviceApprovedAmounts = Object.fromEntries(projectServiceGroups(o).map(group => {
     const identity = projectServiceIdentity(o, group.id);
     const fromKp = signed && Object.prototype.hasOwnProperty.call(signed, group.id);
@@ -3464,7 +3473,7 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
     // The client's signature is the acceptance; no manager confirmation is asked.
     // P0, 2026-12-06: it is already the server's acceptance — no extra /approve.
     // Round 8 (Codex review 7, blocker 2): the amounts frozen at the signature are the signed KP version's.
-    changeStatus(oid, 'proposal_accepted', null, { skipWorkflowGuard: true, openWorkspace: false, openMeasurement: false, openPayment: false, proposalSignedOnline: true, signedProposalItems: Array.isArray(server.items) ? server.items : null });
+    changeStatus(oid, 'proposal_accepted', null, { skipWorkflowGuard: true, openWorkspace: false, openMeasurement: false, openPayment: false, proposalSignedOnline: true, signedProposalItems: Array.isArray(server.items) ? server.items : null, signedProposalScope: server.scope?.current || null });
     changed = true;
   }
   // The server's own word on the KP: signed online or approved.

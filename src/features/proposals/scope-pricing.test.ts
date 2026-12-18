@@ -49,3 +49,9 @@ test("named variants are cleaned: a label, rooms without repeats, six at most", 
   assert.deepEqual(options[0], { label: "A", rooms: ["X"] });
   assert.ok(options.length <= 6);
 });
+
+test("a КП without rooms takes no whole-scope discount (the client page shows none)", () => {
+  const roomless: ScopeItem[] = [{ room_name: null, line_price: 1000, is_optional: false, client_selected: true }];
+  assert.deepEqual(scopeTotals(roomless, tenPercent), { base: 1000, full: false, discount: 0, total: 1000 });
+  assert.equal(scopeSummary(roomless, tenPercent), null);
+});

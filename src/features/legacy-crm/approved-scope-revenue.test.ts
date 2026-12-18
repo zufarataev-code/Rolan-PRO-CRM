@@ -220,12 +220,12 @@ test('round 7: a project accepted before (no frozen amount) never shows $0 for a
 test('round 7: every «КП принято» path freezes the approved amounts', () => {
   const change = fn(html, 'changeStatus');
   assert.match(change, /const statusBefore = o\.status;/);
-  assert.match(change, /if \(newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function'\) projectFreezeAcceptedAmounts\(o, opts\.signedProposalItems \|\| null\);/);
+  assert.match(change, /if \(newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function'\) projectFreezeAcceptedAmounts\(o, opts\.signedProposalItems \|\| null, opts\.signedProposalScope \|\| null\);/);
   // The client portal and the inline premium proposal set the status directly.
   assert.match(html, /o\.proposalConfirmedByClient = true;\n  if \(typeof projectFreezeAcceptedAmounts === 'function'\) projectFreezeAcceptedAmounts\(o\);/);
   assert.match(html, /order\.status = 'proposal_accepted';\n      if \(typeof projectFreezeAcceptedAmounts === 'function'\) projectFreezeAcceptedAmounts\(order\);/);
   // The client's link and the offline agreement go through changeStatus.
-  assert.match(stages, /changeStatus\(oid, 'proposal_accepted', null, \{[^}]*proposalSignedOnline: true, signedProposalItems: Array\.isArray\(server\.items\) \? server\.items : null \}\)/);
+  assert.match(stages, /changeStatus\(oid, 'proposal_accepted', null, \{[^}]*proposalSignedOnline: true, signedProposalItems: Array\.isArray\(server\.items\) \? server\.items : null, signedProposalScope: server\.scope\?\.current \|\| null \}\)/);
 });
 
 // ---------- Round 8 (Codex review 7) ----------
@@ -294,6 +294,28 @@ test('round 8 (blocker 2): the online signature freezes the signed KP version\'s
   // Without the server's items: the current prices, as before.
   ctx.projectFreezeAcceptedAmounts(order);
   assert.equal(order.serviceApprovedAmounts['line:q1'].amount, 360);
+});
+
+test('whole-scope КП: a room the client took out is not frozen, and the signed discount is shared over the services', () => {
+  const line: Row = { id: 'q1', quickProjectLine: true, measurementMode: 'quick', serviceType: 'solar_film', offeringId: 'black', qty: 100, unit: 'sqft', unitPrice: 10, price: 1000, pricingMode: 'unit' };
+  const extra: Row = { id: 'x', type: 'other', unit: 'fixed', qty: 1, price: 500 };
+  const order: Row = { id: 'o', status: 'proposal_accepted', serviceType: 'solar_film', measurements: { rooms: [] }, extraServices: [line, extra] };
+  const ctx = loadMoney(order);
+  ctx.approveAll();
+  // The client removed the room with the $500 line: the discount is gone, only $1,000 is signed.
+  ctx.projectFreezeAcceptedAmounts(order, [
+    { line_price: 1000, client_selected: true, dynamic_fields: { project_line_key: 'line:q1' } },
+    { line_price: 500, client_selected: false, dynamic_fields: { project_line_key: 'line:x' } },
+  ], { price_before: 1000, discount: 0, total: 1000 });
+  assert.deepEqual([order.serviceApprovedAmounts['line:q1'].amount, order.serviceApprovedAmounts['line:q1'].source], [1000, 'signed_proposal']);
+  assert.equal(order.serviceApprovedAmounts['line:x'].source, 'accepted_proposal', 'the removed room is not a signed amount');
+  // The whole scope with 10% off: $1,500 signed at $1,350, shared by amount.
+  ctx.projectFreezeAcceptedAmounts(order, [
+    { line_price: 1000, client_selected: true, dynamic_fields: { project_line_key: 'line:q1' } },
+    { line_price: 500, client_selected: true, dynamic_fields: { project_line_key: 'line:x' } },
+  ], { price_before: 1500, discount: 150, total: 1350 });
+  assert.equal(order.serviceApprovedAmounts['line:q1'].amount, 900);
+  assert.equal(order.serviceApprovedAmounts['line:x'].amount, 450);
 });
 
 test('round 8 (blocker 2): a project accepted before (no frozen amount) keeps a deleted service\'s amount and asks to confirm the removal', () => {

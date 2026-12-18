@@ -89,7 +89,8 @@ export function scopeDiscountFor(base: number, settings: ScopeSettings | null) {
 export function scopeTotals(items: ScopeItem[], settings: ScopeSettings | null) {
   const base = round2(items.reduce((sum, item) => sum + (item.client_selected ? Number(item.line_price) || 0 : 0), 0));
   const rooms = scopeRoomNames(items);
-  const full = rooms.every((room) => scopeRoomIncluded(items, room));
+  // A КП without rooms shows no whole-scope block, so it takes no discount either.
+  const full = rooms.length > 0 && rooms.every((room) => scopeRoomIncluded(items, room));
   const discount = full ? scopeDiscountFor(base, settings) : 0;
   return { base, full, discount, total: round2(base - discount) };
 }
@@ -110,7 +111,7 @@ export function scopeTotalForRooms(items: ScopeItem[], settings: ScopeSettings |
       return sum + (item.client_selected ? price : 0);
     }, 0),
   );
-  const full = rooms.every((room) => kept.has(room));
+  const full = rooms.length > 0 && rooms.every((room) => kept.has(room));
   const discount = full ? scopeDiscountFor(base, settings) : 0;
   return { base, full, discount, total: round2(base - discount) };
 }
