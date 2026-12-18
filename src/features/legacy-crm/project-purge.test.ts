@@ -267,3 +267,31 @@ test("a project number freed by a permanent delete is never given to a new proje
   db.purgedRecords = payload.purgedRecords;
   assert.equal(next(), 8, "R-7 was deleted for good, so the next project is R-8");
 });
+
+test("a stale tab cannot bring back a deleted project's task, call, message or notification", () => {
+  const current = { ...workspace(), purgedRecords: { orders: ["o1", "o2"], clients: ["c1"], topNumber: 2 } };
+  const stale = {
+    ...workspace(),
+    tasks: [{ id: "t1", orderId: "o1", title: "edited in another tab" }, { id: "t9", orderId: "o3" }],
+    calls: [{ id: "k1", clientId: "c1" }],
+    messages: [{ id: "m1", orderId: "o2" }],
+    notifications: [{ id: "n1", link: "#/order/o1" }, { id: "n3", link: "#/order/o3" }],
+    purchaseRequests: [{ id: "p1", orderId: "o1", status: "draft" }, { id: "p2", orderId: "o1", status: "ordered" }],
+    coldProspects: [{ id: "cp1", clientId: "c1" }],
+  };
+  const saved = enforcePurgeTombstones(current, stale) as Json;
+  assert.deepEqual(saved.tasks.map((t: Json) => t.id), ["t9"]);
+  assert.deepEqual(saved.calls, []);
+  assert.deepEqual(saved.messages, []);
+  assert.deepEqual(saved.notifications.map((n: Json) => n.id), ["n3"]);
+  assert.deepEqual(saved.purchaseRequests, [{ id: "p2", orderId: null, status: "ordered" }]);
+  assert.equal(saved.coldProspects[0].clientId, null);
+});
+
+test("the short project form never reuses a deleted project's number", () => {
+  const input = { firstName: "Тест", lastName: "Клиент", phone: "3105550123", address: "1 Main St", source: "direct", serviceId: "solar_film" };
+  const at = new Date("2026-12-18T18:00:00Z");
+  const payload = { clients: [], orders: [{ id: "o6", number: "R-261218-006" }], purgedRecords: { orders: ["o7"], clients: [], topNumber: 7 } };
+  const made = buildQuickProject(payload as any, input as any, { legacyUserId: "u1" }, at);
+  assert.equal(made.order.number, "R-261218-008");
+});

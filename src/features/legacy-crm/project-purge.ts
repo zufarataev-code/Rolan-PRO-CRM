@@ -167,5 +167,37 @@ export function enforcePurgeTombstones<T extends JsonRecord>(current: JsonRecord
     if (Array.isArray(result[key])) result[key] = (result[key] as unknown[]).filter(item => !(item && typeof item === "object" && orders.has(idOf(item as JsonRecord))));
   }
   if (Array.isArray(result.clients)) result.clients = (result.clients as unknown[]).filter(item => !(item && typeof item === "object" && clients.has(idOf(item as JsonRecord))));
+  // A stale tab that edited a task, call or message of a deleted project must not bring it back.
+  const belongs = (record: JsonRecord) => orders.has(text(record.orderId)) || clients.has(text(record.clientId));
+  for (const key of OWNED_LISTS) {
+    if (Array.isArray(result[key])) result[key] = (result[key] as unknown[]).filter(item => !(item && typeof item === "object" && belongs(item as JsonRecord)));
+  }
+  if (Array.isArray(result.notifications)) {
+    result.notifications = (result.notifications as unknown[]).filter(item => {
+      const match = /^#\/order\/(.+)$/.exec(text((item as JsonRecord | null)?.link));
+      return !(match && orders.has(match[1]));
+    });
+  }
+  if (Array.isArray(result.purchaseRequests)) {
+    const kept: unknown[] = [];
+    for (const item of result.purchaseRequests as unknown[]) {
+      const request = item as JsonRecord | null;
+      if (!request || typeof request !== "object" || !orders.has(text(request.orderId))) { kept.push(item); continue; }
+      if (OPEN_PURCHASE_STATUSES.has(text(request.status))) continue;
+      kept.push({ ...request, orderId: null });
+    }
+    result.purchaseRequests = kept;
+  }
+  if (Array.isArray(result.coldProspects)) {
+    result.coldProspects = (result.coldProspects as unknown[]).map(item => {
+      const prospect = item as JsonRecord | null;
+      return prospect && typeof prospect === "object" && clients.has(text(prospect.clientId)) ? { ...prospect, clientId: null } : item;
+    });
+  }
   return result as T;
+}
+
+/** The highest number of a project deleted for good, so no creation flow ever reuses it. */
+export function purgedTopProjectNumber(payload: JsonRecord | null | undefined): number {
+  return purgeTombstones(payload).topNumber;
 }
