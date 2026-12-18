@@ -6081,6 +6081,8 @@ function measureFieldsBarHtml(oid) {
 }
 
 // ---------- КАРТОЧКА ВВОДА ВЫПОЛНЕННОГО ПРОЕКТА (Owner, 2026-11-30) ----------
+// Owner, 2026-12-18: «обязательно нужна кнопка „Добавить замеры“. Размеры» — плёнку покупали, so a past job
+// takes window sizes from the card itself (section «Услуги»), not only from inside an added film service.
 // «Когда вносим задним числом или редактируем проект — открывается карточка ввода, в рамках одной
 // карточки меняем или удаляем: направление, плёнку, метраж (размеры — если есть, если нет — ставим,
 // что нет, и считаем как есть), исполнителей, расходы по проекту — все нужные значения. Этапы воронки
@@ -7107,7 +7109,7 @@ function renderHistoryEntryCard(o) {
       ${useLine(row)}
       ${historyRateNoteHtml(row)}
       ${historyServiceCostsHtml(o, row, filmUse[row.key])}
-      <button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}')">Изменить размеры</button>
+      <button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}', { historyEntry: true })">Изменить размеры</button>
     </div>`;
     if (row.type === 'quick') {
       // Owner, 2026-12-17: a new service has no direction until the manager picks one (it used to show «Смарт»).
