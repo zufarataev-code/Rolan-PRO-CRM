@@ -1941,9 +1941,10 @@ function orderFilmCost(o) {
   o=projectIncludedDirectionOrder(o);
   if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return Math.max(0, Number(o._historicalMaterialCost));
   if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return o._inventoryMaterialCost;
+  // Owner, 2026-12-18: windows (cut plan) and active quick lines are separate lines, so both count.
   const cutCost = orderFilmCutMaterialCost(o);
-  if (cutCost != null) return cutCost;
-  return orderQuickLineMaterialCost(o) + (o.measurements?.rooms || []).reduce((sum, room) => sum + (room.windows || []).reduce((part,win)=>part+windowFilmCost(win),0),0);
+  const windowsCost = cutCost != null ? cutCost : (o.measurements?.rooms || []).reduce((sum, room) => sum + (room.windows || []).reduce((part,win)=>part+windowFilmCost(win),0),0);
+  return windowsCost + orderQuickLineMaterialCost(o);
 }
 function orderInstallerPayout(o) {
   return orderInstallerPayoutBreakdown(projectIncludedDirectionOrder(o)).total;
@@ -7734,6 +7735,11 @@ function historyEconomics(o) {
   const use = historyFilmUse(o, rows);
   const revenue = Math.max(0, Number(orderRevenue(o)) || 0);
   const film = rows.reduce((sum, row) => sum + historyRowFilmCost(o, row, use[row.key]), 0);
+  // Owner, 2026-12-18: a film with no purchase price yet is shown, not silently $0 — the receipt can
+  // be entered later (задним числом) and the card recalculates.
+  const filmGaps = [...new Set(rows.filter(row => row?.catalogId && (Number(use[row.key]?.sqft) || 0) > 0
+    && historyRowFilmCost(o, row, use[row.key]) <= 0).map(row => row.catalogId))]
+    .map(id => (typeof catalogLabel === 'function' && typeof getCatalogItem === 'function' ? catalogLabel(getCatalogItem(id)) : '') || 'Плёнка');
   const costs = (o.extraExpenses || []).filter(expense => !expense.stageDerived);
   const sum = list => list.reduce((total, expense) => total + (Number(expense.amount) || 0), 0);
   const materials = sum(costs.filter(expense => !historyIsLabor(expense)));
@@ -7759,7 +7765,7 @@ function historyEconomics(o) {
   const net = beforeTax - tax;
   const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
   return {
-    revenue, film, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
+    revenue, film, filmGaps, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
     managerName: manager?.name || '', managerPct, managerBase, managerPay, beforeTax, taxPct, tax, net,
     margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
   };
@@ -7774,6 +7780,7 @@ function historyEconomicsHtml(o, editable) {
       <h4><span class="hist-num">$</span>Прибыль проекта</h4>
       ${line('Сумма проекта', `${fmtMoney(e.revenue)}${e.sqft > 0 ? ` · ${e.sqft.toFixed(0)} sq ft · ${fmtMoneyCents(e.perSqft)} за sq ft` : ''}`)}
       ${e.film > 0 ? line('Плёнка по цене склада', fmtMoney(e.film)) : ''}
+      ${e.filmGaps.length ? `<div class="hist-econ-row" data-film-price-gap><span>Цена закупки не внесена: ${e.filmGaps.map(academyEsc).join(', ')} — внесите приход на складе (можно задним числом), прибыль пересчитается</span><b>—</b></div>` : ''}
       ${e.supplies > 0 ? line('Расходники со склада', fmtMoney(e.supplies)) : ''}
       ${line('Материалы и разовые расходы', fmtMoney(e.materials))}
       ${e.labor > 0 ? line(`Работа: ${laborNames || 'вы и внештатные'}`, fmtMoney(e.labor)) : ''}

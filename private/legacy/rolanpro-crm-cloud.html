@@ -19098,11 +19098,17 @@ function orderInstallerPayoutPerPerson(o, userId = '') {
 function orderFilmCost(o) {
   if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return Math.max(0, Number(o._historicalMaterialCost));
   if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return o._inventoryMaterialCost;
+  // Owner, 2026-12-18: «если не учтем плёнку, не сможем посчитать прибыль». Windows (cut plan) and
+  // the active quick lines are separate lines of one project (a quick line goes inactive once windows
+  // of its service exist), so both costs count. The cut plan used to replace the quick lines, which
+  // left a sized quick line at $0 film cost as soon as any window with a film appeared.
   const cutCost = orderFilmCutMaterialCost(o);
-  if (cutCost != null) return cutCost;
-  let s = 0;
-  (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { s += windowFilmCost(w); }));
-  return s + orderQuickLineMaterialCost(o);
+  let windowsCost = cutCost;
+  if (windowsCost == null) {
+    windowsCost = 0;
+    (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { windowsCost += windowFilmCost(w); }));
+  }
+  return windowsCost + orderQuickLineMaterialCost(o);
 }
 // Auto-formula expenses
 // Owner, 2026-12-18: the КП cost line («Выезд», «Расходники») is the planned figure and wins
@@ -32921,6 +32927,49 @@ function orderQuickLineMaterialCost(o) {
   }, 0);
 }
 
+/**
+ * Films this project uses whose purchase price the warehouse does not know yet (Owner, 2026-12-18:
+ * «если на складе нету плёнки, проект всё равно должен создаться… я сделаю приход по этому проекту,
+ * хоть задним числом, и проект обновится в цифрах»). The project is never blocked; the cost of such a
+ * film counts as $0 until a priced receipt arrives, and then every figure recalculates by itself.
+ * Windows fall back to the catalog price; quick lines use only priced stock.
+ */
+function orderFilmPriceGaps(o) {
+  if (!o) return [];
+  if (o.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return [];
+  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return [];
+  const historical = o.quickEntry === true;
+  const gaps = new Map();
+  const add = (catalogId, sqft) => {
+    if (!catalogId || !(sqft > 0)) return;
+    const row = gaps.get(catalogId) || { catalogId, label: catalogLabel(getCatalogItem(catalogId)) || 'Плёнка', sqft: 0 };
+    row.sqft += sqft;
+    gaps.set(catalogId, row);
+  };
+  let usage = {};
+  try { usage = filmPlanUsageByCatalog(o) || {}; } catch (error) { usage = {}; }
+  Object.keys(usage).filter(id => id !== '__no_catalog').forEach(id => {
+    const catalog = getCatalogItem(id);
+    if (!catalog) return;
+    const stats = warehouseCatalogStockStats(id);
+    const known = stats.pricedSqft > 0 || (Number(catalog.costPerSqft) || 0) > 0
+      || (historical && warehouseCatalogCostPerSqft(id, true) > 0);
+    if (!known) add(id, Number(usage[id]?.consumedSqft) || 0);
+  });
+  projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).forEach(line => {
+    if (!getCatalogItem(line.catalogId)) return;
+    if (warehouseCatalogCostPerSqft(line.catalogId, historical) > 0) return;
+    add(line.catalogId, (Number(line.qty) || 0) * quickLineFilmFactor(line));
+  });
+  return [...gaps.values()];
+}
+function orderFilmPriceGapNoteHtml(o) {
+  const gaps = orderFilmPriceGaps(o);
+  if (!gaps.length) return '';
+  const names = gaps.map(gap => `${academyEsc(gap.label)} (${gap.sqft.toFixed(0)} sqft)`).join(', ');
+  return `<div class="order-clean-note mt-3" data-film-price-gap style="border-color:#fdba74;background:#fff7ed;color:#9a3412"><b>Цена закупки плёнки не внесена:</b> ${names}. Себестоимость и прибыль пока без этой плёнки. Проект работает дальше; внесите приход на складе (можно задним числом) — цифры пересчитаются сами.</div>`;
+}
+
 function projectEstimateSyncQuickLine(line, changedField = '') {
   line.qty = Math.max(0, Number(line.qty) || 0);
   line.unit = 'sqft';
@@ -34052,7 +34101,12 @@ function renderProjectEstimateWorkspace(o) {
   const selectedFilms = [...new Set([...measureAllWindows(o).map(({ win }) => {
     const catalog = windowCatalog(win);
     return catalog ? `${catalog.brand} · ${catalog.model}` : '';
-  }), ...quickLines.map(line => line.catalogId ? catalogLabel(getCatalogItem(line.catalogId)) : line.label)].filter(Boolean))];
+  }), ...quickLines.map(line => line.catalogId ? catalogLabel(getCatalogItem(line.catalogId)) : line.label),
+  // A film picked with the service (before sizes) is already the project's film, not «не выбрана».
+  ...pendingSizedServices.map(offering => {
+    const catalogId = projectOfferingCatalogId(o, offering.id);
+    return catalogId ? catalogLabel(getCatalogItem(catalogId)) : '';
+  })].filter(Boolean))];
   const serviceTypes = ['washing','removal','silicone','electric','connect','warranty','custom'];
   const expenseTypes = ['gas','consumables','delivery','parking','material_purchase','helper','subcontractor','electric','tools','rental','permit','other'];
   const materialRows = (o.measurements?.rooms || []).flatMap(room => (room.windows || []).map(win => {
@@ -34119,6 +34173,7 @@ function renderProjectEstimateWorkspace(o) {
       </div>
     </div>
     ${ignoredQuickLineCount ? `<div class="order-clean-note mt-3" style="border-color:#bfdbfe;background:#eff6ff;color:#1e40af"><b>Расчёт идёт по замеру.</b> ${ignoredQuickLineCount} черновик(а) быстрого ввода не участвуют в цене и КП, поэтому пустая строка больше не блокирует документ.</div>` : ''}
+    ${canSeeInternalEconomics ? orderFilmPriceGapNoteHtml(o) : ''}
     ${issues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>До КП нужно проверить:</b> ${issues.map(academyEsc).join(', ')}.</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Расчёт заполнен.</b> Проверьте цену клиенту и подтвердите переход к КП.</div>`}
     ${unverifiedMeasurements.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Предварительные размеры клиента.</b> По ним разрешено рассчитать проект и выпустить КП. Перед назначением монтажа потребуется внести и подтвердить точные размеры ${unverifiedMeasurements.length} окон.</div>` : ''}
 
