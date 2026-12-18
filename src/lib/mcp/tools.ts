@@ -253,7 +253,7 @@ export const MCP_TOOLS: McpTool[] = [
     action: "create_crm_project",
     write: true,
     description:
-      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: first and last name, phone, email and address are required for a new client. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
+      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: a first name, phone, email and address are required for a new client; the last name is optional. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
     inputSchema: {
       type: "object",
       properties: {

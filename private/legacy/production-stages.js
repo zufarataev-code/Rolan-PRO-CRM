@@ -6108,11 +6108,10 @@ function orderClientCardGaps(o) {
   const b2b = clientAccountType(c) === 'b2b';
   const parsed = splitClientName(b2b ? (c.contactName || '') : (c.name || ''));
   const first = String(c.firstName || parsed.firstName || '').trim();
-  const last = String(c.lastName || parsed.lastName || '').trim();
   const email = String(c.email || '').trim();
   const gaps = [];
   if (!first) gaps.push('имя');
-  if (!last) gaps.push('фамилия');
+  // Owner, 2026-12-18: «убери запрет на заведение карточки без фамилии» — the first name alone is enough.
   if (!email) gaps.push('email');
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) gaps.push('правильный email');
   let address = '';

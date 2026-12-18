@@ -18133,7 +18133,7 @@ function clientOrderMissingFields(c) {
   const parsed = splitClientName(c.name);
   const checks = [
     [c.firstName || parsed.firstName, 'имя'],
-    [c.lastName || parsed.lastName, 'фамилия'],
+    // Owner, 2026-12-18: «убери запрет на заведение карточки без фамилии» — first name alone is enough.
     [c.phone, 'телефон'],
     [c.email, 'почта'],
     [c.type, 'сегмент'],

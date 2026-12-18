@@ -7,7 +7,7 @@ const person = { customer_type: "B2C", first_name: "Anna", last_name: "Smith", e
 
 test("a private client needs first and last name, email and the site address", () => {
   assert.deepEqual(leadMeasureGaps(person), []);
-  assert.deepEqual(leadMeasureGaps({ customer_type: "B2C" }), ["имя", "фамилия", "email", "адрес объекта"]);
+  assert.deepEqual(leadMeasureGaps({ customer_type: "B2C" }), ["имя", "email", "адрес объекта"]);
   assert.deepEqual(leadMeasureGaps({ ...person, email: "anna@" }), ["правильный email"]);
   assert.deepEqual(leadMeasureGaps({ ...person, site_address: "  " }), ["адрес объекта"]);
 });

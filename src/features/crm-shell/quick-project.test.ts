@@ -84,7 +84,11 @@ test("the service min/max does not block a manager's price; only a broken price 
 
 test("a short project refuses an empty name or an unknown service", () => {
   assert.throws(() => buildQuickProject({ clients: [], orders: [] }, {
-    firstName: "А", lastName: "", phone: "3105550199", address: "1 Main St", source: "direct", serviceId: "solar_film",
+    firstName: "", lastName: "", phone: "3105550199", address: "1 Main St", source: "direct", serviceId: "solar_film",
+  }, { legacyUserId: "u1" }));
+  // Owner, 2026-12-18: «убери запрет на заведение карточки без фамилии» — a first name alone is enough.
+  assert.doesNotThrow(() => buildQuickProject({ clients: [], orders: [] }, {
+    firstName: "Chang", lastName: "", phone: "3105550199", email: "chang@example.com", address: "1 Main St", accountType: "b2c", source: "direct", serviceId: "solar_film",
   }, { legacyUserId: "u1" }));
   assert.throws(() => buildQuickProject({ clients: [], orders: [] }, {
     firstName: "Анна", lastName: "Иванова", phone: "3105550199", address: "1 Main St", source: "direct", serviceId: "nope",
@@ -129,7 +133,7 @@ test("a manager's project is filed on their manager card, not whichever card is 
 test("the short form names every missing required field instead of saving", () => {
   const missing = intakeFieldErrors({ accountType: "", relationship: "", source: "", serviceId: "", email: "" });
   assert.equal(missing.firstName, "Укажите имя");
-  assert.equal(missing.lastName, "Укажите фамилию");
+  assert.equal(missing.lastName, undefined, "Owner, 2026-12-18: a first name alone is enough, the last name is optional");
   assert.equal(missing.phone, "Укажите телефон");
   assert.equal(missing.email, "Укажите email");
   assert.equal(missing.address, "Укажите адрес проекта");
