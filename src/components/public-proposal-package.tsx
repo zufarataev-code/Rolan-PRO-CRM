@@ -18,6 +18,7 @@ export function PublicProposalPackage({
   initialLanguage = "en",
   holiday = null,
   allowRussian = false,
+  signatureRequired = false,
 }: {
   proposal: any;
   paymentOptions: any;
@@ -26,6 +27,8 @@ export function PublicProposalPackage({
   holiday?: HolidayDecor | null;
   /** Only a signed-in CRM employee may switch the page to Russian to check it. */
   allowRussian?: boolean;
+  /** Owner, 2026-12-18: no signature while the КП is reworked; «Approve» → deposit. */
+  signatureRequired?: boolean;
 }) {
   // Owner, 2026-12-17: everything the client sees is English only; the Russian
   // switch is for the manager's check and never shown to the client.
@@ -70,6 +73,7 @@ export function PublicProposalPackage({
         initialProposal={proposal}
         language={language}
         holiday={holiday}
+        signatureRequired={signatureRequired}
         depositRequired={(paymentOptions.deposit?.base_amount ?? paymentOptions.suggested_base_amount) > 0}
         onAgreementSigned={() => {
           setPaymentRefreshKey((value) => value + 1);

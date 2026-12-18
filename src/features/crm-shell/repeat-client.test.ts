@@ -50,8 +50,8 @@ test("«Новый проект для этого клиента» fills the for
 
 test("«Повторный» is in the tag list even when the team keeps its own list", () => {
   const ctx: any = vm.createContext({ db: { settings: { projectTags: [{ id: "hot", label: "Горячий", color: "#f00" }] } } });
-  vm.runInContext([fnFrom(stages, "projectTagDefaults"), fnFrom(stages, "projectRepeatTag"), fnFrom(stages, "projectTagDictionary"), fnFrom(stages, "projectTagInfo")].join("\n"), ctx);
-  assert.deepEqual(JSON.parse(JSON.stringify(ctx.projectTagDictionary().map((tag: { label: string }) => tag.label))), ["Горячий", "Повторный"]);
+  vm.runInContext([fnFrom(stages, "projectTagDefaults"), fnFrom(stages, "projectRepeatTag"), fnFrom(stages, "projectSystemTags"), fnFrom(stages, "projectTagDictionary"), fnFrom(stages, "projectTagInfo")].join("\n"), ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.projectTagDictionary().map((tag: { label: string }) => tag.label))), ["Горячий", "Повторный", "Одобрено, ждёт аванс", "КП аннулировано"]);
   assert.equal(ctx.projectTagInfo("repeat").label, "Повторный");
 });
 
