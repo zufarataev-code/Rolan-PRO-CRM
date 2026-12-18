@@ -2479,6 +2479,12 @@ function openProposalWizard(oid, step = 'compose') {
 async function proposalWizardSendNow(oid) {
   const prop = getPremiumProposalByOrder(oid);
   if (!prop || (state._proposalSend && state._proposalSend.oid === oid && state._proposalSend.sending)) return;
+  const costIssues = proposalCostLineIssues(getOrder(oid));
+  if (costIssues.length) {
+    state._proposalSend = { oid, sending: false, result: { ok: false, text: `Не отправлено: ${costIssues.join(', ')}. Заполните их на шаге «Состав» (без расхода — 0).`, at: new Date().toISOString() } };
+    openProposalWizard(oid, 'send');
+    return;
+  }
   state._proposalSend = { oid, sending: true, result: null };
   openProposalWizard(oid, 'send');
   let result;
@@ -2491,6 +2497,12 @@ async function proposalWizardSendNow(oid) {
 async function proposalWizardCopyLink(oid) {
   const prop = getPremiumProposalByOrder(oid);
   if (!prop) return;
+  const costIssues = proposalCostLineIssues(getOrder(oid));
+  if (costIssues.length) {
+    state._proposalSend = { oid, sending: false, result: { ok: false, text: `Ссылка не выдана: ${costIssues.join(', ')}. Заполните их на шаге «Состав» (без расхода — 0).`, at: new Date().toISOString() } };
+    openProposalWizard(oid, 'send');
+    return;
+  }
   try { await navigator.clipboard.writeText(premiumProposalUrl(prop)); }
   catch (error) { state._proposalSend = { oid, sending: false, result: { ok: false, text: 'Ссылка не скопировалась — браузер не дал доступ к буферу.' } }; openProposalWizard(oid, 'send'); return; }
   premiumMarkProposalSent(prop.token, 'ссылка скопирована');
@@ -2505,7 +2517,7 @@ function closeProposalWizard() {
 }
 function proposalWizardLockedTap(oid) {
   const o = getOrder(oid);
-  const issues = o ? projectEstimateReadiness(o) : [];
+  const issues = o ? proposalWizardIssues(o) : [];
   const text = issues.length
     ? `Шаги откроются после сборки КП. Сначала: ${issues.join(', ')}`
     : 'Шаги откроются после сборки КП — нажмите «Собрать КП →» внизу';
@@ -2516,6 +2528,7 @@ function proposalWizardLockedTap(oid) {
 function proposalWizardBuild(oid) {
   const o = getOrder(oid);
   if (!o) return;
+  if (proposalCostLineIssues(o).length) { proposalWizardFocusCostLine(oid); return; }
   state._proposalWizard = { oid, step: 'preview', pending: true };
   if (projectEstimateIsApproved(o)) openProfessionalKP(oid); else approveProjectEstimateAndOpenProposal(oid);
   // Refused (issues, low-margin «нет»): the flag must not hijack a later studio.
@@ -2652,16 +2665,20 @@ function proposalWizardHtml(o, step) {
         <button type="button" class="rp-kpwin-edit" onclick="state._proposalWizard=null; openProjectDirectionWindow('${o.id}','${jsQuote(direction.key)}')">Изменить направление</button>
       </div>`;
     };
-    const issues = projectEstimateReadiness(o);
+    const estimateIssues = projectEstimateReadiness(o);
+    const issues = [...estimateIssues, ...proposalCostLineIssues(o)];
     body = `<p class="rp-dirwin-hint">КП собирается из посчитанных направлений. Цену строки можно поменять здесь; услуги и замер — в окне направления.</p>
       ${groups.map(row).join('') || '<div class="rp-dirwin-empty">В проекте пока нет услуг.</div>'}
       ${projectProposalOptionsHtml(o)}
       ${projectFilmVariantsHtml(o)}
+      ${proposalCostLinesHtml(o)}
       ${proposalWizardDepositPercentHtml(o, prop)}
       <div class="rp-kpwin-total"><div><span>${totals.newTotal !== null ? 'Итого (утверждено)' : 'Итого'}</span><b>${fmtMoneyCents(total)}</b></div>${totals.newTotal !== null ? `<div data-kpwin-new-total><span>Новый расчёт — ждёт подтверждения клиента</span><b>${fmtMoneyCents(totals.newTotal)}</b></div>` : ''}<div><span>${totals.newTotal !== null ? 'Аванс при подписи (от утверждённой суммы)' : 'Аванс при подписи'}</span><b>${fmtMoneyCents(deposit)}</b></div></div>
       ${issues.length ? `<div class="rp-dirwin-warn">Чего не хватает: ${academyEsc(issues.join(', '))}</div>` : ''}`;
-    foot = issues.length
+    foot = estimateIssues.length
       ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="state._proposalWizard=null; openProjectEstimateWorkspace('${o.id}')">Показать, чего не хватает</button>`
+      : issues.length
+      ? `<button type="button" class="btn-primary rp-dirwin-next" data-kp-costs-needed style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="proposalWizardFocusCostLine('${o.id}')">Заполните расходы КП</button>`
       : ready
         ? `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','preview')">Далее: как увидит клиент →</button>`
         : `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="proposalWizardBuild('${o.id}')">Собрать КП →</button>`;
@@ -5299,6 +5316,95 @@ function proposalWizardDepositPercentEditable(o, prop) {
   if (prop && premiumProposalLocked(prop)) return false;
   const mode = prop?.selections?.paymentMode;
   return !mode || mode === 'deposit50' || /^pct\d+$/.test(mode);
+}
+
+// ---------- РАСХОДЫ КП (Owner, 2026-12-18) ----------
+// «Чтобы проект посчитать рентабельность, он должен посчитать себестоимость.» Before a КП goes
+// to the client the manager fills four internal cost lines (zero is an answer, an empty box is
+// not); «Прочее» is optional. They are ordinary project expenses (o.extraExpenses with
+// kpCostLine), so the cost price and the profitability of the project count them. They never
+// reach the client: the КП snapshot carries no expenses. No KPI is built on them.
+function proposalCostLineDefs() {
+  return [
+    { key: 'delivery', type: 'delivery', label: 'Доставка', required: true },
+    { key: 'consumables', type: 'consumables', label: 'Расходники', required: true },
+    { key: 'parking', type: 'parking', label: 'Парковка', required: true },
+    { key: 'trip', type: 'gas', label: 'Выезд', required: true },
+    { key: 'other', type: 'other', label: 'Прочее', required: false },
+  ];
+}
+function proposalCostLine(o, key) {
+  return (o?.extraExpenses || []).find(expense => expense && expense.kpCostLine === key) || null;
+}
+function proposalCostLinesMissing(o) {
+  return proposalCostLineDefs().filter(def => def.required && !proposalCostLine(o, def.key)).map(def => def.label);
+}
+function proposalCostLineIssues(o) {
+  if (!o) return [];
+  const missing = proposalCostLinesMissing(o);
+  return missing.length ? [`не заполнены расходы КП: ${missing.join(', ')}`] : [];
+}
+function proposalCostLinesTotal(o) {
+  return proposalCostLineDefs().reduce((sum, def) => sum + (Number(proposalCostLine(o, def.key)?.amount) || 0), 0);
+}
+function proposalWizardIssues(o) {
+  if (!o) return [];
+  const estimate = typeof projectEstimateReadiness === 'function' ? projectEstimateReadiness(o) : [];
+  return [...estimate, ...proposalCostLineIssues(o)];
+}
+function proposalCostLinesHtml(o) {
+  if (!o || !orderUserCanSeeMoney(o, currentUser())) return '';
+  const missing = new Set(proposalCostLinesMissing(o));
+  const field = def => {
+    const line = proposalCostLine(o, def.key);
+    const value = line ? String(Number(line.amount) || 0) : '';
+    const empty = def.required && missing.has(def.label);
+    return `<label class="${empty ? 'missing' : ''}" data-kp-cost="${def.key}"><span>${academyEsc(def.label)}${def.required ? '' : ' <small>(необязательно)</small>'}</span><input type="number" min="0" step="1" inputmode="decimal" value="${value}" placeholder="${def.required ? 'обязательно, $' : '$'}" aria-label="Расход КП: ${academyEsc(def.label)}" onchange="proposalWizardSetCostLine('${jsQuote(o.id)}','${def.key}',this.value)"></label>`;
+  };
+  let economics = '';
+  if (orderUserCanSeeInternalEconomics(o, currentUser())) {
+    const revenue = orderRevenue(o);
+    const cost = orderPSS(o).total;
+    const margin = revenue - cost;
+    economics = `<div class="rp-kpwin-costs-sum" data-kp-economics><span>Себестоимость проекта: <b>${fmtMoney(cost)}</b></span><span>Маржа: <b>${fmtMoney(margin)}</b></span><span>Рентабельность: <b>${revenue > 0 ? Math.round(margin / revenue * 1000) / 10 : 0}%</b></span></div>`;
+  }
+  return `<div class="rp-kpwin-costs" data-kp-costs>
+      <div class="rp-kpwin-costs-head"><span>Расходы по проекту — для себестоимости</span><small>Видит только команда, клиенту не показываются. Нет расхода — поставьте 0.</small></div>
+      <div class="rp-kpwin-costs-grid">${proposalCostLineDefs().map(field).join('')}</div>
+      <div class="rp-kpwin-costs-sum"><span>Итого эти расходы: <b>${fmtMoney(proposalCostLinesTotal(o))}</b></span>${missing.size ? `<span class="text-amber-700">Не заполнено: ${academyEsc([...missing].join(', '))}</span>` : ''}</div>
+      ${economics}
+    </div>`;
+}
+function proposalWizardSetCostLine(oid, key, value) {
+  const o = getOrder(oid);
+  const def = proposalCostLineDefs().find(item => item.key === key);
+  if (!o || !def || !orderUserCanSeeMoney(o, currentUser())) return;
+  const text = String(value ?? '').trim().replace(',', '.');
+  const existing = proposalCostLine(o, key);
+  o.extraExpenses = o.extraExpenses || [];
+  if (text === '') {
+    if (!existing) return;
+    o.extraExpenses = o.extraExpenses.filter(expense => expense !== existing);
+  } else {
+    const amount = Math.round(Number(text) * 100) / 100;
+    if (!Number.isFinite(amount) || amount < 0) { if (typeof cloudStatus === 'function') cloudStatus('Сумма расхода — число от 0', 'red'); return; }
+    if (existing) {
+      if (Number(existing.amount) === amount) return;
+      existing.amount = amount;
+      existing.updatedAt = new Date().toISOString();
+    } else {
+      o.extraExpenses.push({ id: uid(), type: def.type, label: def.label, amount, projectDirect: true, kpCostLine: key, createdAt: new Date().toISOString() });
+    }
+  }
+  save();
+  if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+}
+function proposalWizardFocusCostLine(oid) {
+  const o = getOrder(oid);
+  const first = proposalCostLineDefs().find(def => def.required && !proposalCostLine(o, def.key));
+  const input = first && document.querySelector(`[data-kp-cost="${first.key}"] input`);
+  if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); }
+  if (typeof cloudStatus === 'function') cloudStatus('Заполните расходы КП — без расхода поставьте 0', 'blue');
 }
 
 function proposalWizardDepositPercentHtml(o, prop) {

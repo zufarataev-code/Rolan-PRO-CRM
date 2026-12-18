@@ -2579,6 +2579,14 @@
   .rp-kpwin-total { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
   .rp-kpwin-deposit-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .5rem 0; font-weight: 700; }
   .rp-kpwin-deposit-pick small { flex-basis: 100%; font-weight: 500; }
+  /* Owner, 2026-12-18: internal cost lines of the КП — staff only, never on the client page. */
+  .rp-kpwin-costs { margin: .6rem 0; padding: .7rem .85rem; border: 1px dashed #cbd5e1; border-radius: 6px; background: #f8fafc; color: #10213b; }
+  .rp-kpwin-costs-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; font-weight: 700; }
+  .rp-kpwin-costs-head small { font-weight: 500; color: #64748b; }
+  .rp-kpwin-costs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .5rem; margin-top: .5rem; }
+  .rp-kpwin-costs-grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; font-weight: 600; }
+  .rp-kpwin-costs-grid label.missing input { border-color: #d97706; background: #fffbeb; }
+  .rp-kpwin-costs-sum { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .5rem; font-size: .85rem; }
   .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
   .rp-kpwin-frame { border: 1px solid #dbe4ef; border-radius: 6px; overflow: hidden; height: 560px; max-width: 420px; margin: 0 auto; width: 100%; background: #fff; }
@@ -19047,13 +19055,19 @@ function orderFilmCost(o) {
   return s + orderQuickLineMaterialCost(o);
 }
 // Auto-formula expenses
+// Owner, 2026-12-18: the КП cost line («Выезд», «Расходники») is the planned figure and wins
+// over an older manual row of the same category; each category is still counted once.
+function orderExplicitExpense(o, type) {
+  const rows = (o?.extraExpenses || []).filter(e => e.type === type && !e.auto);
+  return rows.find(e => e.kpCostLine) || rows[0] || null;
+}
 function orderGasExpense(o) {
-  const explicit = (o.extraExpenses || []).find(e => e.type === 'gas' && !e.auto);
+  const explicit = orderExplicitExpense(o, 'gas');
   if (explicit) return Number(explicit.amount) || 0;
   return (o.distanceKm || 0) * (db.settings.pricingDefaults?.gasPerKm || 0);
 }
 function orderConsumablesExpense(o) {
-  const explicit = (o.extraExpenses || []).find(e => e.type === 'consumables' && !e.auto);
+  const explicit = orderExplicitExpense(o, 'consumables');
   if (explicit) return Number(explicit.amount) || 0;
   if (o?.quickProjectImportedCompleted === true && projectHistoricalEntryLines(o).length) return projectQuickSupplyCost(o);
   return orderActualAreaSqft(o) * (db.settings.pricingDefaults?.consumablesPerSqft || 0);
@@ -29257,7 +29271,7 @@ function projectEstimateServiceLabel(type) {
 
 function projectEstimateExpenseLabel(type) {
   return ({
-    gas: 'Транспорт / топливо', consumables: 'Расходные материалы', delivery: 'Доставка', helper: 'Помощник / субподряд',
+    gas: 'Транспорт / топливо', consumables: 'Расходные материалы', delivery: 'Доставка', parking: 'Парковка', helper: 'Помощник / субподряд',
     material_purchase: 'Разовая закупка материала', subcontractor: 'Наёмный специалист', tools: 'Инструмент / оборудование',
     electric: 'Электрик', connect: 'Подключение', rental: 'Аренда оборудования', permit: 'Разрешения', other: 'Другой расход',
   })[type] || 'Другой расход';
@@ -33686,7 +33700,7 @@ function renderProjectEstimateWorkspace(o) {
     return catalog ? `${catalog.brand} · ${catalog.model}` : '';
   }), ...quickLines.map(line => line.catalogId ? catalogLabel(getCatalogItem(line.catalogId)) : line.label)].filter(Boolean))];
   const serviceTypes = ['washing','removal','silicone','electric','connect','warranty','custom'];
-  const expenseTypes = ['gas','consumables','delivery','material_purchase','helper','subcontractor','electric','tools','rental','permit','other'];
+  const expenseTypes = ['gas','consumables','delivery','parking','material_purchase','helper','subcontractor','electric','tools','rental','permit','other'];
   const materialRows = (o.measurements?.rooms || []).flatMap(room => (room.windows || []).map(win => {
     const cat = windowCatalog(win);
     const area = windowActualAreaSqft(win);
@@ -42706,6 +42720,13 @@ async function premiumSendCanonicalProposal(token, opts = {}) {
   const order = getOrder(prop?.orderId);
   const client = getClient(order?.clientId) || {};
   if (!prop || !order) return opts.quiet ? { ok: false, text: 'КП не найдено. Обновите страницу CRM.' } : undefined;
+  // Owner, 2026-12-18: no КП leaves without the internal cost lines (zero is fine).
+  const costIssues = typeof proposalCostLineIssues === 'function' ? proposalCostLineIssues(order) : [];
+  if (costIssues.length) {
+    const text = `КП не отправлено: ${costIssues.join(', ')}. Заполните их в окне КП (без расхода — 0).`;
+    if (opts.quiet) return { ok: false, text };
+    alert(text); return;
+  }
   if (!client.email && !(opts.anyContact && client.phone)) {
     const text = opts.anyContact ? 'У клиента нет ни телефона, ни email. Добавьте контакт в карточке клиента и отправьте снова.' : 'Добавьте email клиента перед отправкой.';
     if (opts.quiet) return { ok: false, text };

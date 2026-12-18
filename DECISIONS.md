@@ -2,6 +2,13 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-18 — The client approves a КП without signing; the deposit is 10% or 50%; an unpaid approval expires after 5 days; every КП carries its cost lines (Owner)
+
+- Owner, 2026-12-18 (calls). The client page shows no signature; «Approve» goes straight to the deposit. The signature returns with `PROPOSAL_SIGNATURE_REQUIRED=true`.
+- The manager picks a 10% or 50% deposit per КП, by agreement with the client; 50% is the default. A residential job still keeps the California ceiling (10% or $1 000, whichever is less).
+- An approved КП without the deposit is tagged «Одобрено, ждёт аванс». It stays valid 5 days from the approval (a setting); the client gets reminders; then the КП is annulled and the manager gets a task to make a new one, because terms may change.
+- Before a КП goes out the manager fills Доставка, Расходники, Парковка and Выезд (zero allowed; «Прочее» optional). They are internal project expenses, never shown to the client, and feed the project's cost price and profitability. No KPI is built on them.
+
 ## 2026-12-15 — Residential verified website phone inquiries
 
 Sales-confirmed first inquiries and recovered missed calls share one original
