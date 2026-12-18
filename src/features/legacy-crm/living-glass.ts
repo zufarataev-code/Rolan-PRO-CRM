@@ -31,7 +31,7 @@ export const LIGHT_BOXES = [
   "crm-notice-card", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
   "dispatch-map-canvas", "erp-intake-segment", "film-cut-variant-card", "install-chip", "install-progress",
   "install-quick", "manager-add-room-card", "manager-glass-card", "manager-measure-body",
-  "manager-measure-confirm-one", "manager-measure-footer", "manager-measure-header", "manager-measure-kpi",
+  "manager-measure-confirm-one", "manager-measure-confirm-row", "manager-measure-footer", "manager-measure-header", "manager-measure-kpi",
   "manager-measure-progress-no", "manager-measure-room", "manager-removal-check", "manager-results-panel",
   "manager-room-film-control", "manager-room-film-disclosure", "manager-room-focus", "manager-size-placeholder",
   "manager-smart-cashier-item", "manager-smart-control", "manager-smart-zone", "manager-window-card",

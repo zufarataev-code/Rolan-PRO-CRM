@@ -3783,6 +3783,15 @@
   .manager-measure-confirm-one b { color:#10213b; font-size:.82rem; }
   .manager-measure-confirm-list li span,
   .manager-measure-confirm-one span { color:#475569; font-size:.8rem; text-align:right; white-space:nowrap; }
+  .manager-measure-confirm-list { max-height:min(55vh,460px); }
+  .manager-measure-confirm-list li.manager-measure-confirm-row { display:block; }
+  .manager-confirm-row-head { display:flex; align-items:center; justify-content:space-between; gap:.6rem; }
+  .manager-confirm-row-head .manager-confirm-open { min-height:36px; padding:.3rem .7rem; font-size:.78rem; }
+  .manager-confirm-fields { display:flex; align-items:flex-end; gap:.5rem; margin-top:.45rem; }
+  .manager-confirm-field { display:flex; flex-direction:column; gap:.15rem; flex:1 1 0; min-width:0; }
+  .manager-confirm-field span { color:#475569; font-size:.7rem; font-weight:700; text-transform:uppercase; }
+  .manager-measure-confirm-list .manager-confirm-field input { width:100%; min-height:44px; font-size:18px; font-weight:800; color:#0f172a; background-color:#fff; border:1.5px solid #94a3b8; border-radius:4px; padding:.35rem .5rem; }
+  .manager-confirm-x { color:#475569; font-weight:800; padding-bottom:.7rem; }
   /* A later .grid rule beat .hidden, so a private (B2C) client saw «Название компании *» (Owner, 2026-10-23). */
   [id$="-company-block"].hidden { display:none !important; }
   .crm-notice-layer { position:fixed; inset:0; z-index:100000; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(15,23,42,.35); }
@@ -28400,12 +28409,45 @@ function measurerTaskOpen(o) { return o.status === 'measurement_scheduled' && !o
 function measurerVisibleOrders(userId) {
   return db.orders.filter(o => o.measurerId === userId && !orderIsHistoricalDraft(o));
 }
+// Owner, 2026-12-18: «сначала должны показываться новые; просроченные больше 3 дней
+// уходят в архив». Today first, then the coming days, then the last 3 days
+// overdue (newest first), then those without a date; older overdue ones go to
+// the archive and leave the main screen (still open, one tap away).
+function measurerArchiveDays() { return 3; }
+function measurerTaskArchived(o, now = Date.now()) {
+  if (!measurerTaskOpen(o) || !o.measurementAt) return false;
+  return localDateKey(o.measurementAt) < localDateKey(new Date(now - measurerArchiveDays() * 86400000));
+}
+function measurerTaskRank(o, todayKey) {
+  if (!o.measurementAt) return 3;
+  const key = localDateKey(o.measurementAt);
+  if (key === todayKey) return 0;
+  return key > todayKey ? 1 : 2;
+}
+function measurerOpenTasksOrdered(orders, now = Date.now()) {
+  const todayKey = localDateKey(new Date(now));
+  const open = (orders || []).filter(measurerTaskOpen);
+  const archive = open.filter(o => measurerTaskArchived(o, now))
+    .sort((a, b) => String(b.measurementAt || '').localeCompare(String(a.measurementAt || '')));
+  const main = open.filter(o => !measurerTaskArchived(o, now)).sort((a, b) => {
+    const ra = measurerTaskRank(a, todayKey);
+    const rb = measurerTaskRank(b, todayKey);
+    if (ra !== rb) return ra - rb;
+    if (ra === 2) return String(b.measurementAt).localeCompare(String(a.measurementAt));
+    return String(a.measurementAt || '').localeCompare(String(b.measurementAt || ''));
+  });
+  return { main, archive };
+}
+function measurerArchiveHtml(archive) {
+  if (!archive.length) return '';
+  return `<details class="mt-4" data-measurer-archive><summary class="field-section-head" style="cursor:pointer;list-style:none"><h3>🗄 Архив просроченных (${archive.length})</h3><span class="text-xs text-gray-500">старше ${measurerArchiveDays()} дней</span></summary>${renderMeasurerList(archive)}</details>`;
+}
 function renderMeasurerDashboard() {
   const u = currentUser();
   const now = new Date();
   const todayKey = localDateKey();
   const assigned = measurerVisibleOrders(u.id);
-  const open = assigned.filter(measurerTaskOpen).sort((a,b) => (a.measurementAt||'9999').localeCompare(b.measurementAt||'9999'));
+  const { main: open, archive } = measurerOpenTasksOrdered(assigned);
   const todayTasks = open.filter(o => o.measurementAt && localDateKey(o.measurementAt) === todayKey);
   const nextTask = open.find(o => o.measurementAt && localDateKey(o.measurementAt) >= todayKey) || open[0] || null;
   const nextClient = nextTask ? getClient(nextTask.clientId) : null;
@@ -28414,7 +28456,7 @@ function renderMeasurerDashboard() {
   const completedThisMonth = assigned.filter(o => o.measurementDoneAt && new Date(o.measurementDoneAt).getMonth()===now.getMonth() && new Date(o.measurementDoneAt).getFullYear()===now.getFullYear()).length;
   const nextAction = nextTask ? measurerOrderPrimaryAction(nextTask) : null;
   const title = todayTasks.length ? `Сегодня ${todayTasks.length} ${todayTasks.length === 1 ? 'выезд' : 'выезда'}` : nextTask ? `Ближайший замер — ${fieldDayLabel(nextTask.measurementAt)}` : 'Замеров пока нет';
-  const notes = [waitingAccept ? `ждут принятия: ${waitingAccept}` : '', overdue ? `просрочено: ${overdue}` : ''].filter(Boolean).join(' · ');
+  const notes = [waitingAccept ? `ждут принятия: ${waitingAccept}` : '', overdue ? `просрочено: ${overdue}` : '', archive.length ? `в архиве: ${archive.length}` : ''].filter(Boolean).join(' · ');
   return `
   <section class="field-day-hero" aria-label="Рабочий день замерщика">
     <div class="field-day-overline">${academyEsc(u.name)} · замерщик</div>
@@ -28451,10 +28493,11 @@ function renderMeasurerDashboard() {
 function renderMeasurerTasks() {
   const u = currentUser();
   const mine = measurerVisibleOrders(u.id);
-  // Open measurements first, by date; done ones after, newest first.
-  const open = mine.filter(measurerTaskOpen).sort((a,b) => (a.measurementAt||'9999').localeCompare(b.measurementAt||'9999'));
+  // Today and the coming days first; overdue over 3 days in the archive; done ones after, newest first.
+  const { main: open, archive } = measurerOpenTasksOrdered(mine);
   const done = mine.filter(o => !measurerTaskOpen(o)).sort((a,b) => String(b.measurementDoneAt || b.createdAt || '').localeCompare(String(a.measurementDoneAt || a.createdAt || '')));
   return `<div class="field-section-head"><h3>Мои замеры</h3><button type="button" onclick="selectAppView('calendar')">Календарь →</button></div>` + buildMeasurerRouteBar(u) + renderMeasurerList(open)
+    + measurerArchiveHtml(archive)
     + (done.length ? `<div class="field-section-head mt-4"><h3>Сданные</h3></div>` + renderMeasurerList(done.slice(0, 20)) : '');
 }
 function buildMeasurerRouteBar(u) {
@@ -36622,11 +36665,69 @@ function openManagerConfirmAllWindowMeasurements(oid) {
   if (!ready.length) { alert('Нет окон с внесёнными размерами, которые ждут подтверждения.'); return; }
   const missing = measureAllWindows(o).filter(({ win }) => !windowMeasurementIsVerified(win) && !windowSizeEntered(win));
   const unit = db.settings.inputUnits === 'inches' ? 'in' : 'мм';
-  const list = ready.slice(0, 8).map(({ room, win }) => `<li><b>${academyEsc(room.name || 'Помещение')} · ${academyEsc(win.name || 'Окно')}</b><span>${measureMmToInput(win.width)} × ${measureMmToInput(win.height)} ${unit} · ${Number(win.qty || 1)} шт.</span></li>`).join('');
-  const more = ready.length > 8 ? `<p class="text-sm text-gray-500">И ещё ${ready.length - 8}</p>` : '';
+  // Owner, 2026-12-18 (on site): «Подтвердить или Отмена» left no way to fix a size, and every room
+  // read «Гостиная». Every window is listed, its sizes can be corrected right here, and rooms carry
+  // the same number as their card so two rooms with one name stay apart.
+  const step = unit === 'in' ? '0.25' : '1';
+  const list = ready.map(({ room, win }) => {
+    const rid = jsQuote(room.id);
+    const wid = jsQuote(win.id);
+    const field = (key, label, value, attrs) => `<label class="manager-confirm-field"><span>${label}</span><input type="number" inputmode="decimal" ${attrs} value="${value}" aria-label="${academyEsc(label)}" onchange="managerConfirmEditWin('${jsQuote(oid)}','${rid}','${wid}','${key}',this.value)"></label>`;
+    return `<li class="manager-measure-confirm-row" data-confirm-window="${academyEsc(win.id)}"><div class="manager-confirm-row-head"><b>${academyEsc(managerRoomNumberedName(o, room))} · ${academyEsc(win.name || 'Окно')}</b><button type="button" class="btn-ghost manager-confirm-open" onclick="managerOpenWindowFromConfirm('${jsQuote(oid)}','${rid}','${wid}')">Править</button></div><div class="manager-confirm-fields">${field('width', `Ширина, ${unit}`, measureMmToInput(win.width), `step="${step}" min="0"`)}<span class="manager-confirm-x">×</span>${field('height', `Высота, ${unit}`, measureMmToInput(win.height), `step="${step}" min="0"`)}${field('qty', 'Шт.', Number(win.qty || 1), 'step="1" min="1"')}</div></li>`;
+  }).join('');
+  const more = '';
   const skipped = missing.length ? `<div class="alert alert-warning mt-3">Без размеров останутся: ${missing.length}. Они не будут допущены к производству и монтажу.</div>` : '';
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${jsQuote(oid)}')"><div class="modal-content workspace-modal p-5" style="max-width:38rem" onclick="event.stopPropagation()"><div class="flex items-start justify-between gap-3"><div><div class="text-xs font-bold text-blue-700 uppercase">Точный замер</div><h3 class="text-xl font-black mt-1">Подтвердить ${ready.length} ${projectPlural(ready.length, 'окно', 'окна', 'окон')}?</h3><p class="text-sm text-gray-500 mt-1">Проверьте размеры. После подтверждения они станут основанием для раскроя, заказ-наряда и монтажа.</p></div><button class="btn-ghost" onclick="refreshManagerMeasureModal('${jsQuote(oid)}')">Закрыть</button></div><ul class="manager-measure-confirm-list mt-4">${list}</ul>${more}${skipped}<div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="refreshManagerMeasureModal('${jsQuote(oid)}')">Отмена</button><button class="btn-primary" onclick="managerConfirmAllWindowMeasurements('${jsQuote(oid)}')">✓ Подтвердить точные размеры</button></div></div></div>`;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${jsQuote(oid)}')"><div class="modal-content workspace-modal p-5" style="max-width:38rem" onclick="event.stopPropagation()"><div class="flex items-start justify-between gap-3"><div><div class="text-xs font-bold text-blue-700 uppercase">Точный замер</div><h3 class="text-xl font-black mt-1">Подтвердить ${ready.length} ${projectPlural(ready.length, 'окно', 'окна', 'окон')}?</h3><p class="text-sm text-gray-500 mt-1">Проверьте размеры. После подтверждения они станут основанием для раскроя, заказ-наряда и монтажа.</p></div><button class="btn-ghost" onclick="refreshManagerMeasureModal('${jsQuote(oid)}')">Закрыть</button></div><ul class="manager-measure-confirm-list mt-4">${list}</ul>${more}${skipped}<div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="refreshManagerMeasureModal('${jsQuote(oid)}')">Отмена</button><button class="btn-primary" onclick="managerConfirmAllWindowMeasurements('${jsQuote(oid)}')">${managerConfirmHandsMeasurementIn(o) ? '✓ Подтвердить и сдать замер' : '✓ Подтвердить точные размеры'}</button></div></div></div>`;
   render();
+}
+/** «2. Гостиная» — the number of the room's card, so rooms that share a name stay apart. */
+function managerRoomNumberedName(o, room) {
+  const rooms = o?.measurements?.rooms || [];
+  const index = rooms.indexOf(room);
+  const name = room?.name || roomTermsForOrder(o).defaultName;
+  return index >= 0 ? `${index + 1}. ${name}` : name;
+}
+/**
+ * A size typed in the «Подтвердить N окон?» window. The window is updated the same way as in the
+ * measurement form, and the list is left as it is, so the next field keeps the focus.
+ */
+function managerConfirmEditWin(oid, rid, wid, field, val) {
+  const o = getOrder(oid);
+  const r = o?.measurements?.rooms?.find(x => x.id === rid);
+  const w = r?.windows?.find(x => x.id === wid);
+  if (!o || !r || !w) return;
+  if (field === 'qty') {
+    w.qty = Math.max(1, parseFloat(val) || 1);
+    markWindowMeasurementUnverified(w);
+  } else if (field === 'width' || field === 'height') {
+    const previous = Number(w[field]) || 0;
+    const next = measureInputToMm(val);
+    w[field] = next;
+    if (w.sizePlaceholder && next > 0) {
+      delete w.sizePlaceholder[field];
+      if (!w.sizePlaceholder.width && !w.sizePlaceholder.height) delete w.sizePlaceholder;
+    }
+    const actualField = field === 'width' ? 'actualWidth' : 'actualHeight';
+    if (Number(w[actualField]) <= 0 || Math.abs(Number(w[actualField]) - previous) < 1) w[actualField] = next;
+    markWindowMeasurementUnverified(w);
+    syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
+  } else return;
+  syncSmartWindowPlan(w, r.name || '');
+  syncOrderWindowRemovalService(o);
+  invalidateProjectEstimate(o, 'Изменены размеры окна при подтверждении замера');
+  save();
+}
+/** «Править» in the confirmation: back to the form, on that room, with the window's width in focus. */
+function managerOpenWindowFromConfirm(oid, rid, wid) {
+  state._managerActiveRoomByOrder = state._managerActiveRoomByOrder || {};
+  state._managerActiveRoomByOrder[oid] = rid;
+  refreshManagerMeasureModal(oid);
+  setTimeout(() => {
+    const input = document.getElementById(`mm-width-${wid}`);
+    if (!input) return;
+    input.scrollIntoView({ block: 'center' });
+    input.focus();
+  }, 0);
 }
 async function managerPersistVerifiedMeasurements(oid) {
   save();
@@ -36652,7 +36753,18 @@ async function managerConfirmAllWindowMeasurements(oid) {
   o.timeline.push({ at, key: 'measurement_verified', by: state.currentUserId, note: `Подтверждены точные размеры: ${ready.length} окон` });
   syncOrderWindowRemovalService(o);
   invalidateProjectEstimate(o, 'Точные размеры подтверждены — требуется проверить расчёт проекта');
-  return managerPersistVerifiedMeasurements(oid);
+  const persisted = await managerPersistVerifiedMeasurements(oid);
+  // Owner, 2026-12-18: sizes confirmed on site, yet the portal kept «Не прибыл к 09:00» and «Выехал на
+  // замер». The measurer's confirmation hands the measurement in at once; what is still missing is
+  // listed in the form, as with «Закончил — сдать замер».
+  if (managerConfirmHandsMeasurementIn(o)) completeManagerMeasurement(oid);
+  return persisted;
+}
+/** The measurer confirming every size of an open measurement also hands it in. */
+function managerConfirmHandsMeasurementIn(o) {
+  if (!o || o.measurementDoneAt || o.status !== 'measurement_scheduled') return false;
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'measurer') return false;
+  return typeof completeManagerMeasurement === 'function';
 }
 function openManagerConfirmWindowMeasurement(oid, rid, wid) {
   const o = getOrder(oid);
