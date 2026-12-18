@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { deliveryOutcome, readAllPages } from "./dispatcher";
-import { INSTALLER_JOB_TITLE, legacyPushEvents, MAX_EVENTS_PER_SAVE, newLeadEvents, pgNotificationEvents, stripMoney, textForRecipient, type LegacyPeople } from "./events";
+import { INSTALLER_JOB_TITLE, legacyPushEvents, MAX_EVENTS_PER_SAVE, newLeadEvents, pgNotificationEvents, PURCHASE_DECISION_REMINDER_MS, purchaseDecisionReminderEvents, stripMoney, textForRecipient, type LegacyPeople } from "./events";
 
 const NOW = Date.UTC(2026, 10, 25, 18);
 const TOMORROW = new Date(NOW + 24 * 3600 * 1000).toISOString();
@@ -208,4 +208,46 @@ test("the owner's paid mark tells the procurement person to place the order", ()
   const events = legacyPushEvents(before, after, people, NOW);
   assert.deepEqual(events.map((event) => [event.kind, event.recipients]), [["purchase_paid", ["U-MGR"]]]);
   assert.equal(events[0].title, "Счёт оплачен — можно заказывать");
+});
+
+// Owner, 2026-12-18: the request goes to the owner with «Купить» / «Нет»; a reminder after two hours.
+test("a filled film request asks the owners «Купить или нет» with the model, metres, amount and delivery date", () => {
+  const before = withPurchases(purchase({ responsibleId: "mgr", status: "draft" }));
+  const offer = { vendorId: "v1", qty: 32, amount: 480, eta: "2026-12-24", at: "2026-12-18T10:00:00.000Z" };
+  const after = withPurchases(purchase({ responsibleId: "mgr", status: "owner_decision", qty: 32, offer }));
+  const events = legacyPushEvents(before, after, byManager, NOW);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, "purchase_decision");
+  assert.equal(events[0].title, "Купить плёнку? PUR-0001");
+  assert.equal(events[0].body, "SP-35 · 32 м · $480 · привезут 2026-12-24");
+  assert.deepEqual(events[0].recipients, ["U-OWNER"]);
+  assert.deepEqual(legacyPushEvents(after, after, byManager, NOW), []);
+});
+
+test("the owner's answer goes to the procurement person", () => {
+  const offer = { qty: 32, amount: 480, eta: "2026-12-24", at: "2026-12-18T10:00:00.000Z" };
+  const before = withPurchases(purchase({ responsibleId: "mgr", status: "owner_decision", offer }));
+  const buy = withPurchases(purchase({ responsibleId: "mgr", status: "approved", offer, decision: { choice: "buy", at: "2026-12-18T11:00:00.000Z" } }));
+  const events = legacyPushEvents(before, buy, people, NOW);
+  assert.deepEqual(events.map((event) => [event.kind, event.title, event.recipients]), [["purchase_decided", "Владелец: купить PUR-0001", ["U-MGR"]]]);
+  const no = withPurchases(purchase({ responsibleId: "mgr", status: "draft", offer, decision: { choice: "no", at: "2026-12-18T11:00:00.000Z", reason: "дорого" } }));
+  const declined = legacyPushEvents(before, no, people, NOW);
+  assert.equal(declined[0].title, "Владелец ответил «Нет»: PUR-0001");
+  assert.match(declined[0].body, /дорого/);
+});
+
+test("an unanswered request reminds the owners once, after two hours", () => {
+  const sentAt = "2026-12-18T10:00:00.000Z";
+  const sent = Date.parse(sentAt);
+  const payload = withPurchases(purchase({ status: "owner_decision", offer: { qty: 30, amount: 600, eta: "2026-12-24", at: sentAt } }));
+  assert.deepEqual(purchaseDecisionReminderEvents(payload, ["U-OWNER"], sent + 60 * 60 * 1000), []);
+  const events = purchaseDecisionReminderEvents(payload, ["U-OWNER"], sent + PURCHASE_DECISION_REMINDER_MS + 1000);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].title, "Напоминание: купить плёнку? PUR-0001");
+  assert.equal(events[0].key, `legacy:purchase:decision-reminder:pr1:${sentAt}`);
+  assert.deepEqual(events[0].recipients, ["U-OWNER"]);
+  // Answered, or a day old: no reminder.
+  const answered = withPurchases(purchase({ status: "approved", offer: { at: sentAt }, decision: { choice: "buy", at: sentAt } }));
+  assert.deepEqual(purchaseDecisionReminderEvents(answered, ["U-OWNER"], sent + PURCHASE_DECISION_REMINDER_MS + 1000), []);
+  assert.deepEqual(purchaseDecisionReminderEvents(payload, ["U-OWNER"], sent + 25 * 60 * 60 * 1000), []);
 });
