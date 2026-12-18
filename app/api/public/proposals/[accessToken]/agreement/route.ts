@@ -57,7 +57,7 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   if (proposal === "variant_superseded") {
-    return apiError(409, "variant_superseded", "You have already approved another option of this project. Please contact Rolan PRO to change your choice.");
+    return apiError(409, "variant_superseded", "Another proposal for this project has already been approved, or this one was closed. Please contact Rolan PRO to change your choice.");
   }
 
   if (proposal === "locked") {

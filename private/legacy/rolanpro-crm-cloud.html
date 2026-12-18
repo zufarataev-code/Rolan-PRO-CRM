@@ -41891,7 +41891,7 @@ function premiumApplyChosenVariant(orderId, chosen) {
   if (chosen.variantChosen) return false;
   chosen.variantChosen = true;
   chosen.variantChosenAt = new Date().toISOString();
-  group.forEach(p => { if (p !== chosen && !premiumProposalLocked(p)) { p.status = 'Superseded'; p.supersededAt = chosen.variantChosenAt; } });
+  // Owner, 2026-12-18: the other КП of the project stay open until the manager closes them («Закрыть КП»).
   const offRooms = (order.measurements?.rooms || []).filter(r => !premiumRoomIncluded(chosen, r.id)).map(r => r.name).filter(Boolean);
   order.timeline = order.timeline || [];
   order.timeline.push({ at: chosen.variantChosenAt, key: 'premium_proposal_variant_chosen', by: null, note: `Клиент выбрал вариант КП «${premiumVariantLabel(chosen)}»${offRooms.length ? ' · не входят: ' + offRooms.join(', ') : ''}` });

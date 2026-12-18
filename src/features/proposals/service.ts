@@ -6,7 +6,7 @@ import { ROLE_CODES } from "@/lib/auth/constants";
 import { logSalesActivity } from "@/features/sales/activity";
 import { serializeProposalDetail, serializeProposalListItem, serializePublicProposal } from "@/features/proposals/serializers";
 import { AGREEMENT_STATUSES, DEPOSIT_STATUSES, PROPOSAL_STATUSES } from "@/features/proposals/api";
-import { lockVariantGroup, supersedeOtherVariants } from "@/features/proposals/variants";
+import { lockVariantGroup, VARIANT_CHOSEN_STATUSES } from "@/features/proposals/variants";
 import { onDepositPaid, onProposalApproved, onProposalSent } from "@/features/core/events";
 import { getServiceCalculatorBootstrap } from "@/features/calculator/bootstrap";
 import { calculateLineEconomics, calculateLineTotal, getServiceAddonById, getServiceTypeById } from "@/features/calculator/logic";
@@ -1693,6 +1693,46 @@ function serializeDepositRecord(deposit: {
   };
 }
 
+/**
+ * Owner, 2026-12-18: «второе КП остаётся открытым, пока менеджер сам его не закроет». The manager
+ * closes one КП of a project with several КП (button «Закрыть КП»). A КП the client already approved or
+ * signed is not closed here.
+ */
+export async function closeProposal(session: SessionLike, proposalId: string) {
+  const proposal = await prisma.proposal.findFirst({
+    where: buildProposalWhere(session, proposalId),
+    select: { proposal_id: true, status: true, variant_group: true },
+  });
+  if (!proposal) return null;
+  if (!proposal.variant_group) return "not_variant" as const;
+  if (isProposalSuperseded(proposal.status)) return getProposalById(session, proposalId);
+  if (VARIANT_CHOSEN_STATUSES.includes(proposal.status)) return "chosen" as const;
+
+  const closed = await prisma.$transaction(async (tx) => {
+    const changed = await tx.proposal.updateMany({
+      where: {
+        proposal_id: proposalId,
+        status: { notIn: [...VARIANT_CHOSEN_STATUSES, PROPOSAL_STATUSES.SUPERSEDED] },
+      },
+      data: { status: PROPOSAL_STATUSES.SUPERSEDED },
+    });
+    if (changed.count !== 1) return false;
+    await createProposalEvent(tx, {
+      proposalId,
+      actorUserId: session.user.user_id,
+      actorType: "manager",
+      eventKey: "proposal.closed",
+      message: "Менеджер закрыл это КП по проекту.",
+    });
+    return true;
+  });
+  if (!closed) {
+    const now = await prisma.proposal.findUnique({ where: { proposal_id: proposalId }, select: { status: true } });
+    if (now && VARIANT_CHOSEN_STATUSES.includes(now.status)) return "chosen" as const;
+  }
+  return getProposalById(session, proposalId);
+}
+
 export async function approveProposal(session: SessionLike, proposalId: string) {
   const proposal = await prisma.proposal.findFirst({
     where: buildProposalWhere(session, proposalId),
@@ -1764,7 +1804,7 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
         : ("unchanged" as const);
     }
 
-    await supersedeOtherVariants(tx, variants.group, proposalId);
+    // Owner, 2026-12-18: approving one КП of the project leaves the others open; the manager closes them.
     await onProposalApproved(tx, {
       actorUserId: session.user.user_id,
       proposalId,
@@ -2387,7 +2427,6 @@ export async function signPublicAgreement(
     });
 
     await recalculateProposalTotals(tx, proposal.proposal_id);
-    await supersedeOtherVariants(tx, variants.group, proposal.proposal_id);
     await createProposalEvent(tx, {
       proposalId: proposal.proposal_id,
       actorType: "client",

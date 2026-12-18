@@ -720,7 +720,7 @@ export function ClientProposalView({
   // the client sees only this one. When another КП of the project was approved, this one is closed.
   const variantSwitcher = isSuperseded ? (
     <p className="row-meta proposal-variants">
-      {ru ? "Вы уже согласовали другое предложение по этому проекту." : "You have already approved another proposal for this project. Please contact Rolan PRO to change your choice."}
+      {ru ? "Это КП закрыто. Если есть вопросы, свяжитесь с Rolan PRO." : "This proposal has been closed. Please contact Rolan PRO if you have any questions."}
     </p>
   ) : null;
 
@@ -810,7 +810,7 @@ export function ClientProposalView({
 
       <div className="proposal-builder-footer">
         <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
-          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isSuperseded ? (ru ? "Согласовано другое КП" : "Another proposal was approved") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
+          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isSuperseded ? (ru ? "КП закрыто" : "Proposal closed") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
         </button>
       </div>
 
