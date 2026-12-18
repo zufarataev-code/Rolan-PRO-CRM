@@ -25,7 +25,9 @@ test('production says how to fix what blocks it: approve the estimate, order the
   assert.match(modal, /projectReapproveEstimateFromProduction\('\$\{o\.id\}'\)/);
   assert.match(modal, /projectOrderShortFilm\('\$\{o\.id\}','\$\{catalogId\}'\)">Заказать плёнку под проект/);
   assert.match(fn(html, 'projectProductionReadiness'), /if \(!stock\.enough && !activeProjectFilmPurchaseRequest\(o\.id, catalogId\)\) issues\.push/);
-  const order = fn(stages, 'projectOrderShortFilm');
+  // Owner, 2026-12-17: the request itself is built by projectShortFilmRequest, also used when the installation is set.
+  assert.match(fn(stages, 'projectOrderShortFilm'), /projectShortFilmRequest\(o, catalogId\)/);
+  const order = fn(stages, 'projectShortFilmRequest');
   assert.match(order, /source: 'project_production_shortage'/);
   assert.match(order, /db\.purchaseRequests\.push\(request\);/);
 });
