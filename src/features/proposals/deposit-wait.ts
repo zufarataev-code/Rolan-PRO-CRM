@@ -249,7 +249,13 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
           legacy_order_id: true,
           assigned_manager_id: true,
           // A newer КП for the same deal replaces this one: the old version is never reminded or annulled.
-          proposals: { orderBy: { created_at: "desc" }, take: 1, select: { proposal_id: true } },
+          // Options the client did not pick (status «superseded», Owner 2026-12-18) never replace the chosen one.
+          proposals: {
+            where: { status: { not: PROPOSAL_STATUSES.SUPERSEDED } },
+            orderBy: { created_at: "desc" },
+            take: 1,
+            select: { proposal_id: true },
+          },
         },
       },
       proposal_events: {
@@ -265,7 +271,7 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
   const orderIds = [...new Set(proposals.map((proposal) => proposal.deal.legacy_order_id).filter((id): id is string => Boolean(id)))];
   const siblings = orderIds.length
     ? await prisma.proposal.findMany({
-        where: { deal: { legacy_order_id: { in: orderIds } } },
+        where: { deal: { legacy_order_id: { in: orderIds } }, status: { not: PROPOSAL_STATUSES.SUPERSEDED } },
         select: { proposal_id: true, created_at: true, deal: { select: { legacy_order_id: true } } },
       })
     : [];

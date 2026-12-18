@@ -2711,7 +2711,120 @@ async function proposalWizardCopyLink(oid) {
   state._proposalSend = { oid, sending: false, result: null, copiedAt: new Date().toISOString() };
   if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
 }
+// Owner, 2026-12-18: «клиент говорит, дайте мне два предложения. На весь дом и без фасадной части … если
+// фасадная часть, у нас метраж уменьшается, и там действует повышенный коэффициент. А на весь дом мы даем
+// хорошую скидку». «Кнопка сформировать ещё предложение … он просто удаляет какую-то комнату и получает
+// метраж». The send step lists the project's options; «+ Ещё вариант КП» copies the КП, the manager switches
+// rooms off and sets the coefficient, the footage and the price recount live, and the option gets its own link.
+function proposalVariantDraftCalc(o, draft) {
+  const main = getPremiumProposalByOrder(o.id);
+  if (!main) return null;
+  const selections = JSON.parse(JSON.stringify(main.selections || {}));
+  selections.rooms = selections.rooms || {};
+  (o.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = draft.rooms[r.id] !== false; });
+  return premiumProposalCalc({ orderId: o.id, selections, priceCoef: draft.coef, discount: 0, taxPct: main.taxPct || 0 });
+}
+function proposalVariantStatusRu(prop, group) {
+  if (prop.variantChosen || (premiumProposalLocked(prop) && prop.status !== 'Superseded')) return '✓ клиент выбрал';
+  if (prop.status === 'Superseded' || group.some(other => other !== prop && (other.variantChosen || premiumProposalLocked(other)))) return 'закрыт — выбран другой';
+  if (prop.status === 'Viewed') return 'клиент открыл';
+  if (prop.status && prop.status !== 'Draft') return 'отправлен';
+  return prop.canonicalProposalId ? 'ссылка готова' : 'черновик';
+}
+function proposalWizardVariantsHtml(o, prop) {
+  if (!prop?.canonicalProposalId || typeof premiumProposalVariants !== 'function') return '';
+  const group = premiumProposalVariants(o.id);
+  const closed = group.some(p => p.variantChosen || premiumProposalLocked(p));
+  const draft = state._proposalVariantDraft && state._proposalVariantDraft.oid === o.id ? state._proposalVariantDraft : null;
+  const rows = group.map((p, index) => {
+    const calc = premiumProposalCalc(p);
+    const coef = premiumIsVariant(p) ? ` · ×${premiumVariantCoef(p)}` : '';
+    const live = !closed && p.canonicalProposalId && p.status !== 'Superseded';
+    return `<div class="rp-kpwin-variant" data-kp-variant="${academyEsc(p.token)}">
+      <div><b>${academyEsc(premiumVariantLabel(p, index))}</b><small>${Math.round(calc.area)} sq ft${coef} · ${academyEsc(proposalVariantStatusRu(p, group))}</small></div>
+      <strong>${fmtMoney(calc.total)}</strong>
+      ${premiumIsVariant(p) && live ? `<span class="rp-kpwin-variant-actions"><button type="button" onclick="proposalVariantCopyLink('${o.id}','${jsQuote(p.token)}')">Ссылка</button><button type="button" onclick="proposalVariantSend('${o.id}','${jsQuote(p.token)}')">Отправить</button></span>` : ''}
+    </div>`;
+  }).join('');
+  let editor = '';
+  if (draft && !closed) {
+    const calc = proposalVariantDraftCalc(o, draft);
+    const rooms = (o.measurements?.rooms || []).map(r => {
+      const area = (r.windows || []).reduce((sum, w) => sum + (Number(windowActualAreaSqft(w)) || 0), 0);
+      return `<label class="rp-kpwin-variant-room"><input type="checkbox" ${draft.rooms[r.id] !== false ? 'checked' : ''} onchange="proposalVariantDraftRoom('${o.id}','${jsQuote(r.id)}',this.checked)"> ${academyEsc(r.name || 'Комната')} <small>${Math.round(area)} sq ft</small></label>`;
+    }).join('');
+    editor = `<div class="rp-kpwin-variant-editor" data-kp-variant-editor>
+      <label class="rp-kpwin-variant-field"><span>Название для клиента (по-английски)</span><input type="text" maxlength="80" value="${academyEsc(draft.label)}" placeholder="Without the facade" onchange="proposalVariantDraftSet('${o.id}','label',this.value)"></label>
+      <div class="rp-kpwin-variant-rooms"><span>Что входит — снимите галочку с комнаты, которую убираем</span>${rooms || '<small>В замере нет комнат.</small>'}</div>
+      <label class="rp-kpwin-variant-field"><span>Коэффициент цены плёнки: меньше 1 — скидка (весь дом), больше 1 — наценка (маленький метраж)</span><input type="number" min="0.5" max="2" step="0.05" value="${draft.coef}" onchange="proposalVariantDraftSet('${o.id}','coef',this.value)"></label>
+      <div class="rp-kpwin-total"><div><span>Метраж варианта</span><b>${Math.round(calc?.area || 0)} sq ft</b></div><div><span>Цена варианта</span><b>${fmtMoneyCents(calc?.total || 0)}</b></div></div>
+      <button type="button" class="rp-kpwin-send" ${draft.saving ? 'disabled' : ''} onclick="proposalVariantCreate('${o.id}')">${draft.saving ? 'Публикуем…' : 'Создать КП и получить ссылку'}</button>
+      <div class="rp-kpwin-more"><button type="button" onclick="proposalVariantDraftCancel('${o.id}')">Отмена</button></div>
+    </div>`;
+  }
+  const add = !closed && !draft ? `<button type="button" class="rp-kpwin-variant-add" onclick="proposalVariantDraftStart('${o.id}')">+ Ещё КП по проекту</button>` : '';
+  const hint = group.length > 1
+    ? (closed ? 'Клиент одобрил одно КП — остальные закрыты.' : 'Каждое КП — полноценное, со своей ссылкой и отправкой; клиент видит только то, что ему отправили. Когда клиент одобрит одно, остальные КП проекта закроются: по проекту один договор.')
+    : 'Нужно второе полноценное КП по этому проекту (например, без фасада)? Уберите комнаты и задайте коэффициент — получите отдельное КП со своей ссылкой.';
+  return `<section class="rp-kpwin-variants" data-kp-variants>
+      <div class="rp-kpwin-variants-head"><b>КП по проекту</b><small>${academyEsc(hint)}</small></div>
+      ${group.length > 1 ? rows : ''}
+      ${editor}${add}
+    </section>`;
+}
+function proposalVariantDraftStart(oid) {
+  const o = getOrder(oid);
+  if (!o) return;
+  const rooms = {};
+  (o.measurements?.rooms || []).forEach(r => { rooms[r.id] = true; });
+  state._proposalVariantDraft = { oid, label: '', rooms, coef: 1, saving: false };
+  openProposalWizard(oid, 'send');
+}
+function proposalVariantDraftRoom(oid, roomId, on) {
+  const draft = state._proposalVariantDraft;
+  if (!draft || draft.oid !== oid) return;
+  draft.rooms[roomId] = !!on;
+  openProposalWizard(oid, 'send');
+}
+function proposalVariantDraftSet(oid, key, value) {
+  const draft = state._proposalVariantDraft;
+  if (!draft || draft.oid !== oid) return;
+  if (key === 'label') draft.label = String(value || '').slice(0, 80);
+  if (key === 'coef') draft.coef = premiumVariantCoef({ priceCoef: Number(value) });
+  openProposalWizard(oid, 'send');
+}
+function proposalVariantDraftCancel(oid) {
+  state._proposalVariantDraft = null;
+  openProposalWizard(oid, 'send');
+}
+async function proposalVariantCreate(oid) {
+  const draft = state._proposalVariantDraft;
+  if (!draft || draft.oid !== oid || draft.saving) return;
+  draft.saving = true;
+  openProposalWizard(oid, 'send');
+  const variant = await createPremiumProposalVariant(oid, { label: draft.label, rooms: draft.rooms, priceCoef: draft.coef });
+  state._proposalVariantDraft = variant ? null : { ...draft, saving: false };
+  if (variant && typeof cloudStatus === 'function') cloudStatus(`Вариант «${premiumVariantLabel(variant)}» готов — у него своя ссылка`, 'green');
+  if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
+}
+async function proposalVariantCopyLink(oid, token) {
+  const variant = getPremiumProposalByToken(token);
+  if (!variant || variant.orderId !== oid) return;
+  try { await navigator.clipboard.writeText(premiumProposalUrl(variant)); }
+  catch (error) { alert('Ссылка не скопировалась — браузер не дал доступ к буферу.'); return; }
+  premiumMarkProposalSent(token, 'ссылка на вариант скопирована');
+  if (typeof cloudStatus === 'function') cloudStatus('Ссылка на вариант КП скопирована', 'green');
+  if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
+}
+async function proposalVariantSend(oid, token) {
+  const variant = getPremiumProposalByToken(token);
+  if (!variant || variant.orderId !== oid) return;
+  const result = await premiumSendCanonicalProposal(token, { quiet: true, anyContact: true });
+  state._proposalSend = { oid, sending: false, result: result ? { ...result, text: `Вариант «${premiumVariantLabel(variant)}»: ${result.text || ''}`, at: new Date().toISOString() } : null };
+  if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
+}
 function closeProposalWizard() {
+  state._proposalVariantDraft = null;
   state._proposalSend = null;
   if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
   state._proposalWizard = null;
@@ -2849,7 +2962,8 @@ function proposalWizardHtml(o, step) {
       <div class="rp-kpwin-more">
         <button type="button" onclick="proposalWizardCopyLink('${o.id}')">Скопировать ссылку</button>
         <button type="button" onclick="state._proposalWizard=null; openPremiumProposalManagerModal('${prop.token}')">Все настройки КП: оплата, версии</button>
-      </div>`;
+      </div>
+      ${proposalWizardVariantsHtml(o, prop)}`;
     foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
   } else {
     // UI stage 1 (b1): the price is typed right here, through the same projectSetLinePrice as the card.
@@ -3285,6 +3399,35 @@ function premiumSyncClientProposal(oid) {
     .then(response => (response.ok ? response.json() : null))
     .then(payload => { const server = payload?.data?.proposal; if (server) premiumApplyServerProposalState(oid, server, requestedId); })
     .catch(() => {});
+  premiumSyncClientVariants(oid);
+}
+// Owner, 2026-12-18: several КП options of one project. The client approves one option on his page: the CRM
+// reads each open option from the server, and the approved one becomes the project's КП (the others close).
+function premiumSyncClientVariants(oid) {
+  if (typeof premiumProposalVariants !== 'function') return;
+  const group = premiumProposalVariants(oid);
+  if (group.length < 2 || group.some(p => p.variantChosen)) return;
+  group.filter(p => premiumIsVariant(p) && p.canonicalProposalId && p.status !== 'Superseded').forEach(variant => {
+    const requestedId = variant.canonicalProposalId;
+    fetch(`/api/v1/proposals/${encodeURIComponent(requestedId)}`, { credentials: 'include' })
+      .then(response => (response.ok ? response.json() : null))
+      .then(payload => {
+        const server = payload?.data?.proposal;
+        if (!server || String(server.proposal_id || '') !== requestedId) return;
+        const status = String(server.status || '').toLowerCase();
+        if (status === 'superseded') {
+          if (variant.status !== 'Superseded') { variant.status = 'Superseded'; variant.supersededAt = new Date().toISOString(); save(); render(); }
+          return;
+        }
+        if (server.client_viewed_at && ['Draft', 'Sent'].includes(variant.status)) { variant.status = 'Viewed'; variant.viewedAt = variant.viewedAt || server.client_viewed_at; save(); }
+        if (!['agreement_signed', 'approved'].includes(status)) return;
+        if (!premiumApplyChosenVariant(oid, variant)) return;
+        save();
+        premiumApplyServerProposalState(oid, server, requestedId);
+        render();
+      })
+      .catch(() => {});
+  });
 }
 function premiumApplyServerProposalState(oid, server, requestedId = '') {
   const o = getOrder(oid);

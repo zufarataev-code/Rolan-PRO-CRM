@@ -434,6 +434,8 @@ export async function getDealCardById(dealId: string, managerId?: string) {
     prisma.proposal.findFirst({
       where: {
         deal_id: dealId,
+        // Options the client did not pick (Owner, 2026-12-18) are not the deal's proposal.
+        status: { not: "superseded" },
       },
       orderBy: {
         created_at: "desc",
@@ -917,6 +919,7 @@ export async function moveDealStage(input: MoveDealStageInput) {
       const proposal = await tx.proposal.findFirst({
         where: {
           deal_id: deal.deal_id,
+          status: { not: "superseded" },
         },
         orderBy: {
           updated_at: "desc",

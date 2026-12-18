@@ -29,6 +29,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return apiError(409, "missing_selection", "At least one selected proposal item is required before approval.");
   }
 
+  if (proposal === "variant_superseded") {
+    return apiError(409, "variant_superseded", "Клиент уже выбрал другой вариант КП по этому проекту.");
+  }
+
   return apiSuccess({
     proposal,
   });
