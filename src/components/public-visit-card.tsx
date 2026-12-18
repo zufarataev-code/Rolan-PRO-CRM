@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 type Visit = {
   type: "consultation" | "measure" | "install";
   at: string;
+  until?: string | null;
   address: string;
   crew?: Array<{ name: string; role: string; photo: string | null; phone?: string | null }>;
   locked?: "en_route" | "started" | null;
@@ -54,7 +55,9 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
     return <section className="proposal-section"><h2 style={{ margin: 0 }}>{ru ? "Сейчас визитов не запланировано" : "No visit is scheduled right now"}</h2><p style={{ opacity: 0.75 }}>{ru ? "Менеджер RolanPRO свяжется с вами." : "Your RolanPRO manager will contact you."}</p></section>;
   }
   const title = TITLES[visit.type][language];
-  const at = new Date(visit.at).toLocaleString(ru ? "ru-RU" : "en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const start = new Date(visit.at).toLocaleString(ru ? "ru-RU" : "en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+  // A measurement booked as a window (8–9) shows the same window the manager chose.
+  const at = visit.until ? `${start}–${new Date(visit.until).toLocaleTimeString(ru ? "ru-RU" : "en-US", { hour: "numeric", minute: "2-digit" })}` : start;
 
   async function send() {
     if (!mode) return;
