@@ -253,7 +253,7 @@ export const MCP_TOOLS: McpTool[] = [
     action: "create_crm_project",
     write: true,
     description:
-      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: first and last name, phone, email and address are required for a new client. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
+      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: a first name, phone, email and address are required for a new client; the last name is optional. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
     inputSchema: {
       type: "object",
       properties: {
@@ -290,8 +290,8 @@ export const MCP_TOOLS: McpTool[] = [
       properties: {
         project: { type: "string", description: "Project id or its number R-… (see find_crm_projects)." },
         first_name: { type: "string", description: "Client's first name." },
-        last_name: { type: "string", description: "Client's last name." },
-        company_name: { type: "string", description: "Company, for a business client." },
+        last_name: { type: "string", description: "Client's last name. An empty string or «none» clears it." },
+        company_name: { type: "string", description: "Company, for a business client. An empty string or «none» clears it." },
         phone: { type: "string", description: "Client's phone, 10 digits (US)." },
         email: { type: "string", description: "Client's email." },
         address: { type: "string", description: "Project (object) address: street, city, state, ZIP." },
@@ -308,6 +308,43 @@ export const MCP_TOOLS: McpTool[] = [
         status: { type: "string", enum: ["new", "consultation_scheduled", "measurement_scheduled"], description: "Only these early steps; later steps are made in the CRM." },
         notes: { type: "string", description: "Replaces the project's notes for the team." },
         note_append: { type: "string", description: "Adds a line to the project's notes for the team." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["project"],
+    },
+  },
+  {
+    name: "replace_crm_project_windows",
+    action: "replace_crm_project_windows",
+    write: true,
+    description:
+      "Replace the measured windows of an existing project with a list of glass sizes in inches, each row with its room. " +
+      "The rooms in the list become the project's rooms: a room with the same name keeps its id, a room not in the list is removed, and a glass of the same size keeps its film, photos and proposal choices. " +
+      "Use dry_run: true first to see the current windows and the totals before and after, without writing. The old windows are kept in the project history. " +
+      "Refused once the proposal is accepted and for archived projects. Cannot delete projects, set prices, record payments or message the client.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project id or its number R-… (see find_crm_projects)." },
+        windows: {
+          type: "array",
+          maxItems: 200,
+          description: "All glass sizes of the project after the change, one row per size, in order.",
+          items: {
+            type: "object",
+            properties: {
+              room: { type: "string", description: "Room name, e.g. «Гостиная». The same name as an existing room keeps that room. Default «Окна»." },
+              width_in: { type: "number", description: "Glass width in inches, e.g. 30." },
+              height_in: { type: "number", description: "Glass height in inches, e.g. 50." },
+              qty: { type: "integer", description: "How many glasses of this size. Default 1." },
+              name: { type: "string", description: "Optional label, e.g. «Окно 1»." },
+              type: { type: "string", description: "Optional CRM window type, e.g. picture, sliding_door. Default picture (one pane)." },
+            },
+            required: ["width_in", "height_in"],
+          },
+        },
+        verified: { type: "boolean", description: "Mark the sizes as measured on site. Default true." },
+        dry_run: { type: "boolean", description: "Only show the current windows and what would change; write nothing." },
         idempotency_key: { type: "string", description: "Optional." },
       },
       required: ["project"],

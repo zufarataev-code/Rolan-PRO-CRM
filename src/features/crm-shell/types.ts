@@ -20,6 +20,8 @@ export type CrmProjectCard = {
   /** The working CRM's key of the next step, when it has one (add_services opens the service picker). */
   nextKey?: string;
   installationAt: string;
+  /** The booked measurement (ISO); the period filter counts it with the day the project was made. */
+  measurementAt?: string;
   /** When the project was made (ISO); the period filter of the projects list reads it. */
   createdAt?: string;
   services: number;

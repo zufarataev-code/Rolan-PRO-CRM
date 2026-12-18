@@ -26,6 +26,7 @@ import { CallAnalysisError, analyzeZadarmaCall, getStoredCallAnalysis } from "@/
 import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
 import { createCrmProject } from "@/lib/operations-agent/crm-projects";
 import { updateCrmProject } from "@/lib/operations-agent/crm-project-edit";
+import { replaceCrmProjectWindows } from "@/lib/operations-agent/crm-project-windows";
 import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
 import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
 
@@ -63,6 +64,7 @@ export type OperationsAgentResult = {
   company_form_path?: string | null;
   receipt?: unknown;
   changes?: Array<{ field: string; from: string; to: string }>;
+  windows?: unknown;
 };
 
 export type AgentActor = {
@@ -868,6 +870,36 @@ async function executeWrite(
       entity_id: outcome.project.id,
       updated: outcome.changed ? 1 : 0,
       changes: outcome.changes,
+      items: [outcome.project],
+    };
+  }
+
+  // A project's measured windows, replaced from a list (room, W×H inches × count). Refused once the proposal is
+  // accepted; the windows that were there stay in the project. Never touches prices, money or the client.
+  if (action === "replace_crm_project_windows") {
+    const outcome = await replaceCrmProjectWindows(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    const number = outcome.project.number || outcome.project.id;
+    const totals = (t: { panes: number; sqft: number; rooms: number }) => t.panes + " pane(s), " + t.sqft + " sq ft in " + t.rooms + " room(s)";
+    return {
+      ok: true,
+      action,
+      summary: outcome.dry_run
+        ? "Dry run, nothing written. Project " + number + " has " + totals(outcome.before) + "; with these windows it would have " + totals(outcome.after) + "."
+        : outcome.changed
+          ? "Project " + number + " windows replaced: was " + totals(outcome.before) + ", now " + totals(outcome.after) + "."
+          : "Project " + number + " already has these windows; nothing changed.",
+      entity_type: "crm_project",
+      entity_id: outcome.project.id,
+      updated: outcome.changed ? 1 : 0,
+      windows: {
+        dry_run: outcome.dry_run,
+        before: outcome.before,
+        after: outcome.after,
+        removed_rooms: outcome.removed_rooms,
+        rooms: outcome.windows,
+        rooms_before: outcome.windows_before,
+      },
       items: [outcome.project],
     };
   }

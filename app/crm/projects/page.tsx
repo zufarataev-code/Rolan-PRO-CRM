@@ -369,8 +369,10 @@ export default function CrmProjectsPage() {
   }, []);
 
   // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — projects by the day they were made.
+  // Owner, 2026-12-18: «зашёл в проекты, замеры, сегодня — не вижу сегодняшних замеров, а в календаре они есть»:
+  // a project also counts on the day of its measurement and of its installation.
   const allCards = useMemo(() => (data ? data.columns.flatMap((column) => column.cards) : []), [data]);
-  const periodState = useCrmPeriod("projects", allCards, (card) => card.createdAt);
+  const periodState = useCrmPeriod("projects", allCards, (card) => [card.createdAt, card.measurementAt, card.installationAt]);
   const inPeriod = useMemo(() => (periodState.filtered ? new Set(periodState.rows.map((card) => card.id)) : null), [periodState.filtered, periodState.rows]);
 
   const columns = useMemo(() => {
@@ -412,7 +414,7 @@ export default function CrmProjectsPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <CrmPeriodFilter state={periodState} label="Создан" />
+          <CrmPeriodFilter state={periodState} label="Создан, замер или монтаж" />
           {withoutMeasureCount > 0 || withoutMeasure ? (
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <button

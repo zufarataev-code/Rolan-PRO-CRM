@@ -1323,6 +1323,66 @@ function projectCardVisits(o, lines = projectLines(o)) {
   return [...byVisit.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
 }
 
+// Owner, 2026-12-18 («СРМ тормозит», «Делай все»): a save sends only what changed since the
+// copy the server last confirmed (cloudBaseSnapshot), not the whole base of every project. The
+// server puts the changes onto that copy and saves through the same checks
+// (src/features/legacy-crm/workspace-patch.ts); when it cannot, the browser sends everything.
+function cloudPatchRecordId(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  if (typeof value.id === 'string' && value.id !== '') return value.id;
+  if (typeof value.id === 'number' && Number.isFinite(value.id)) return String(value.id);
+  return null;
+}
+function cloudPatchRecordIds(list) {
+  if (!Array.isArray(list)) return null;
+  const ids = [];
+  const seen = new Set();
+  for (const item of list) {
+    const id = cloudPatchRecordId(item);
+    if (id === null || seen.has(id)) return null;
+    seen.add(id);
+    ids.push(id);
+  }
+  return ids;
+}
+function cloudPatchIsObject(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+function cloudWorkspacePatch(base, next) {
+  if (!cloudPatchIsObject(base) || !cloudPatchIsObject(next)) return null;
+  const has = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+  const text = value => JSON.stringify(value === undefined ? null : value);
+  const patch = { keys: Object.keys(next), set: {}, arrays: {}, objects: {} };
+  if (patch.keys.some(key => key === '__proto__' || key === 'constructor' || key === 'prototype')) return null;
+  for (const key of patch.keys) {
+    const after = next[key];
+    if (!has(base, key)) { patch.set[key] = after; continue; }
+    const before = base[key];
+    const afterIds = cloudPatchRecordIds(after);
+    const beforeIds = afterIds && cloudPatchRecordIds(before);
+    if (afterIds && beforeIds) {
+      const was = new Map(before.map((item, index) => [beforeIds[index], item]));
+      const upsert = after.filter((item, index) => !was.has(afterIds[index]) || text(was.get(afterIds[index])) !== text(item));
+      const sameOrder = afterIds.length === beforeIds.length && afterIds.every((id, index) => id === beforeIds[index]);
+      if (upsert.length || !sameOrder) patch.arrays[key] = { ids: afterIds, upsert };
+      continue;
+    }
+    if (cloudPatchIsObject(after) && cloudPatchIsObject(before)) {
+      const set = {};
+      const del = Object.keys(before).filter(entry => !has(after, entry));
+      let changed = del.length > 0;
+      for (const entry of Object.keys(after)) {
+        if (entry === '__proto__') return null;
+        if (!has(before, entry) || text(before[entry]) !== text(after[entry])) { set[entry] = after[entry]; changed = true; }
+      }
+      if (changed) patch.objects[key] = { set, del };
+      continue;
+    }
+    if (text(before) !== text(after)) patch.set[key] = after;
+  }
+  return patch;
+}
+
 async function cloudPersist(options = {}) {
   if (!cloudReady) return false;
   if (cloudSaveInFlight) {
@@ -1334,17 +1394,31 @@ async function cloudPersist(options = {}) {
   cloudSaveInFlight = true;
   cloudStatus('Сохраняем…');
   let snapshot = JSON.parse(JSON.stringify(db));
+  let sendWhole = false;
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
+      const patch = !sendWhole && typeof cloudWorkspacePatch === 'function' && !cloudWorkspacePatch.paused && !cloudWorkspacePatch.off ? cloudWorkspacePatch(cloudBaseSnapshot, snapshot) : null;
       const response = await fetch('/api/v1/legacy-crm/state', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision: cloudRevision, payload: snapshot }),
+        body: JSON.stringify(patch ? { revision: cloudRevision, patch } : { revision: cloudRevision, payload: snapshot }),
       });
       const result = await response.json();
       if (response.status === 401) {
         location.assign('/login');
         return false;
+      }
+      // The server could not rebuild this save from the changes alone (or an older server
+      // version): the same save goes again with the whole workspace.
+      const patchCode = String(result?.errors?.[0]?.code || '');
+      if (patch && ((response.status === 422 && patchCode.startsWith('patch_')) || (response.status === 400 && patchCode === 'invalid_payload'))) {
+        sendWhole = true;
+        // Until this device next takes the workspace from the server, it saves whole.
+        if (patchCode === 'patch_base_mismatch' || patchCode === 'invalid_payload') cloudWorkspacePatch.paused = true;
+        // A field employee's or «view as employee» session always saves whole.
+        if (patchCode === 'patch_unavailable') cloudWorkspacePatch.off = true;
+        attempt--;
+        continue;
       }
       if (response.status === 409 && result?.errors?.[0]?.code === 'duplicate_client') {
         // The server refuses a second card for an existing phone/email. Undo
@@ -1381,6 +1455,7 @@ async function cloudPersist(options = {}) {
         if (projectCloseFinishedProjects().length + projectClaimServiceFollowUps()) snapshot = JSON.parse(JSON.stringify(db));
         cloudRevision = latestResult.data.revision;
         cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
+        if (typeof cloudWorkspacePatch === 'function') cloudWorkspacePatch.paused = false;
         localStorage.setItem('rolanpro_crm', JSON.stringify(db));
         continue;
       }
@@ -2746,6 +2821,7 @@ function proposalWizardHtml(o, step) {
     const url = premiumProposalUrl(prop);
     body = `${proposalWizardSummaryHtml(o, groups, total, deposit, client, totals)}
       ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
+      ${prop.canonicalProposalId ? proposalWizardSizesToggle(o, prop) : ''}
       ${proposalWizardPreviewHtml(url)}
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
     foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — к отправке →</button>`;
@@ -5644,6 +5720,41 @@ function proposalWizardCanEditDeposit(o, prop) {
     && ['deposit50', 'custom'].includes(prop.selections?.paymentMode || 'deposit50');
 }
 
+// Owner, 2026-12-18: «сделай кнопку „Скрыть размеры в коммерческом предложении“ … клиенты наши размеры
+// пересылают конкурентам … пока они approve не дадут нам, мы размеры им не показываем». The switch changes
+// only what the client's page shows (films, specs, total sq ft and price stay); the server takes the sizes
+// out of the page until the client approves. The choice is the project's and carries to new versions.
+function proposalWizardSizesToggle(o, prop) {
+  const on = o.kpHideSizes === true;
+  const busy = state._proposalSizesSaving === o.id;
+  return `<label class="rp-kpwin-sizes" data-kp-hide-sizes>
+    <input type="checkbox" ${on ? 'checked' : ''} ${busy ? 'disabled' : ''} onchange="proposalWizardSetHideSizes('${jsQuote(o.id)}','${jsQuote(prop.token)}',this.checked)">
+    <span><b>Скрыть размеры в КП</b><small>${on ? 'Клиент видит плёнку, характеристики, общую площадь и цену. Размеры и чертежи — после согласования.' : 'Сейчас клиент видит размеры окон и чертежи.'}</small></span>
+  </label>`;
+}
+
+async function proposalWizardSetHideSizes(oid, token, hide) {
+  const o = getOrder(oid);
+  const prop = getPremiumProposalByOrder(oid);
+  if (!o || prop?.token !== token || state._proposalSizesSaving) return;
+  state._proposalSizesSaving = oid;
+  try {
+    const response = await fetch('/api/v1/legacy-crm/proposals/sizes', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, hide: !!hide }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Сервер не сохранил выбор.');
+    o.kpHideSizes = payload?.data?.proposal?.hide_sizes === true;
+    save();
+    if (typeof cloudStatus === 'function') cloudStatus(o.kpHideSizes ? 'Размеры в КП скрыты' : 'Размеры в КП показаны', 'green');
+  } catch (error) {
+    alert('Не сохранено: ' + (error?.message || error));
+  } finally {
+    state._proposalSizesSaving = null;
+    if (state._proposalWizard?.oid === oid && state._proposalWizard.step === 'preview') openProposalWizard(oid, 'preview');
+  }
+}
+
 function proposalWizardDepositEditor(o, prop, calc, deposit) {
   if (!proposalWizardCanEditDeposit(o, prop)) return '';
   const max = premiumCustomDepositLimit(o, calc);
@@ -6072,11 +6183,10 @@ function orderClientCardGaps(o) {
   const b2b = clientAccountType(c) === 'b2b';
   const parsed = splitClientName(b2b ? (c.contactName || '') : (c.name || ''));
   const first = String(c.firstName || parsed.firstName || '').trim();
-  const last = String(c.lastName || parsed.lastName || '').trim();
   const email = String(c.email || '').trim();
   const gaps = [];
   if (!first) gaps.push('имя');
-  if (!last) gaps.push('фамилия');
+  // Owner, 2026-12-18: «убери запрет на заведение карточки без фамилии» — the first name alone is enough.
   if (!email) gaps.push('email');
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) gaps.push('правильный email');
   let address = '';
@@ -6313,9 +6423,16 @@ function historyIssueFilmShortage(o, request) {
   o._inventoryMaterialCost = historyFilmMaterialCost(o);
   return taken;
 }
+// Owner, 2026-12-18: «я захожу в проект, нажимаю редактировать… и он мне сразу предлагает „готово, смонтировано
+// и оплачено". Я же просто редактирую — мы даже монтаж не назначили». «Редактировать» on a live project (still in
+// the funnel) opens this card only to fix its facts: it never offers to close the project, never marks it
+// installed and moves no stage. Closing from this card stays for finished and after-the-fact projects.
+function historyLiveEdit(o) {
+  return !!o && typeof state !== 'undefined' && !!state?.plainEditOrderId && state.plainEditOrderId === o.id && !projectIsHistory(o);
+}
 function historyFinish(oid) {
   const o = getOrder(oid);
-  if (!o || currentUser()?.role !== 'owner') return;
+  if (!o || currentUser()?.role !== 'owner' || historyLiveEdit(o)) return;
   const range = projectQuickDateRange(o);
   const method = document.getElementById('hist-close-method-' + oid)?.value || 'zelle';
   const accountId = document.getElementById('hist-close-account-' + oid)?.value || null;
@@ -6669,7 +6786,8 @@ function historySetProjectDate(oid, edge, value) {
   const iso = value ? new Date(`${value}T12:00:00`).toISOString() : null;
   if (edge === 'start') o.projectStartedAt = iso;
   // A draft keeps its end date apart: the install dates become real only on «Добавить проект».
-  else if (historyIsDraft(o)) o.projectEndedAt = iso;
+  // A live project edited from «Редактировать» keeps it apart too: its installation is the funnel's.
+  else if (historyIsDraft(o) || historyLiveEdit(o)) o.projectEndedAt = iso;
   else { o.installationDoneAt = iso; o.installationAt = o.installationAt || iso; o.projectEndedAt = iso; }
   projectEstimateMarkChanged(o, `${edge === 'start' ? 'Начало' : 'Конец'} проекта изменён в карточке ввода`);
   save(); historyRefresh(oid);
@@ -6764,7 +6882,7 @@ function historyToggleInstaller(oid, userId, enabled) {
 }
 function historyMarkDone(oid) {
   const o = getOrder(oid);
-  if (!historyCardEditable(o) || CLOSED_PROJECT_STATUSES.includes(o.status)) return;
+  if (!historyCardEditable(o) || CLOSED_PROJECT_STATUSES.includes(o.status) || historyLiveEdit(o)) return;
   const at = o.installationAt || new Date().toISOString();
   o.status = Number(o.paid) >= orderRevenue(o) - 0.005 && orderRevenue(o) > 0 ? 'completed' : 'installation_done';
   o.installationDoneAt = o.installationDoneAt || at;
@@ -7355,6 +7473,7 @@ function renderHistoryEntryCard(o) {
   const owner = currentUser()?.role === 'owner';
   const paidShown = draft ? historyDraftPaid(o) : (Number(o.paid) || 0);
   const issues = draft && editable && typeof projectQuickCompletionIssues === 'function' ? projectQuickCompletionIssues(o) : [];
+  const liveEdit = historyLiveEdit(o);
   return `<div class="hist-card" data-history-card="${o.id}">
     <div class="hist-kicker">${academyEsc(o.number || '')} · ${closed ? 'выполнен' : 'ввод задним числом'} · без этапов · клиенту ничего не уходит</div>
     <div class="hist-head">
@@ -7418,9 +7537,12 @@ function renderHistoryEntryCard(o) {
       ? `Чтобы добавить проект, осталось: ${academyEsc(issues.join(', '))}.`
       : (owner ? (o.historySubmittedAt ? `Внести расходы: ${academyEsc(getUser(o.historySubmittedBy)?.name || 'менеджер')} передал проект ${fmtDate(o.historySubmittedAt)}. Впишите расходы внизу, проверьте оплату — и «Добавить проект».` : 'Всё заполнено. «Добавить проект» — и он попадёт в зарплату, склад, расходы и отчёты.')
         : (o.historySubmittedAt ? `Передан владельцу ${fmtDate(o.historySubmittedAt)} · ждёт подтверждения. Если что-то поменяли — нажмите «Добавить проект» ещё раз.` : 'Всё заполнено. «Добавить проект» передаст его владельцу на подтверждение.'))}</div>` : ''}
+    ${liveEdit ? '<div class="hist-muted" data-hist-live-edit>Правки сохраняются сразу. Этап проекта не меняется: монтаж и оплата идут своим порядком.</div>' : ''}
     <div class="hist-foot">
       <span><button type="button" class="hist-link" onclick="historyOpenFullCard('${o.id}')">Полная карточка</button>${owner ? ` · <button type="button" class="hist-link hist-danger" onclick="historyDeleteProject('${o.id}')">🗑 Удалить проект</button>` : ''}</span>
-      <div class="hist-foot-actions">${draft && editable
+      <div class="hist-foot-actions">${liveEdit
+        ? `<button type="button" class="btn-primary" data-hist-save onclick="historyDone()">✓ Сохранить</button>`
+        : draft && editable
         ? `<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button><button type="button" class="btn-primary" data-hist-add onclick="historyAddProject('${o.id}')">✓ Добавить проект</button>`
         : `${!closed && editable && !o.quickEntry ? `<button type="button" class="hist-link" onclick="historyMarkDone('${o.id}')">Выполнен, но оплачен не весь</button>` : ''}<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button>${editable && owner && !draft && !(o.status === 'completed' && Number(o.paid) >= orderRevenue(o) - 0.5) ? `<button type="button" class="btn-primary" data-hist-finish onclick="historyFinish('${o.id}')">✓ Готово: смонтировано и оплачено</button>` : ''}`}</div>
     </div>
@@ -9988,6 +10110,13 @@ function measureArrivalState(o, now = Date.now()) {
       : { ...w, key: 'on_time', tone: 'green', lateMinutes: 0, label: 'Приехал вовремя' };
   }
   if (o.status !== 'measurement_scheduled' || o.measurementDoneAt) return null;
+  // Owner, 2026-12-18: sizes confirmed on site are proof the measurer was there, so no «Не прибыл».
+  // Codex review #813: only the assigned measurer's own confirmation, made around the visit
+  // (from 2 h before the window), counts; a manager confirming client sizes the evening before does not.
+  const onSiteFrom = w.start - 2 * 60 * 60 * 1000;
+  const verifiedOnSite = (o.timeline || []).some(entry => entry && entry.key === 'measurement_verified'
+    && o.measurerId && String(entry.by || '') === String(o.measurerId) && (stamp(entry.at) || 0) >= onSiteFrom);
+  if (verifiedOnSite) return null;
   const departed = Boolean(stamp(visit.enRouteAt));
   const until = measureClockText(w.end);
   if (now >= w.end) return { ...w, key: 'missed', tone: 'red', departed, label: `🚩 Не прибыл ${w.exact ? 'к' : 'до'} ${until}` };
@@ -10390,15 +10519,23 @@ function windowFilmOnSiteNoteHtml(o, win) {
 function windowFilmQuickSelectHtml(o, room, win) {
   if (!projectUserCanPickFilm(o)) return '';
   const own = measureScopeInfo(win.measureScope || o.serviceType).key;
-  const films = (db.settings.catalog || []).filter(film => film && !film.archived && (measureScopeByCatalog(film) === own || projectOfferingForFilm(measureScopeByCatalog(film), film)));
+  // Owner, 2026-12-18 («не могу выбрать плёнку», Madico 14 mil on a protective
+  // window): a film placed «также в» this window's category is listed under it,
+  // and the window's own film always shows as chosen.
+  const ownCategory = windowScopeCategory(o, win);
+  const inOwn = film => measureScopeByCatalog(film) === own || (typeof catalogItemInCategory === 'function' && catalogItemInCategory(film, ownCategory));
+  const films = (db.settings.catalog || []).filter(film => film && !film.archived && (inOwn(film) || projectOfferingForFilm(measureScopeByCatalog(film), film)));
+  const current = !win.filmOnSite ? windowCatalog(win) : null;
+  if (current && !films.some(film => film.id === current.id)) films.unshift(current);
   const groups = {};
-  films.forEach(film => { const key = measureScopeInfo(measureScopeByCatalog(film)).short || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  films.forEach(film => { const key = (inOwn(film) ? measureScopeInfo(own).short : measureScopeInfo(measureScopeByCatalog(film)).short) || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  const chosen = current ? `<div class="text-xs" data-window-film-chosen style="color:#14675d;font-weight:800;margin-top:4px">✓ Плёнка: ${academyEsc(catalogShortLabel(current))}</div>` : '';
   return `<label class="manager-window-field" data-window-film-quick>Плёнка этого окна<select onchange="projectSetWindowFilm('${o.id}','${room.id}','${win.id}',this.value,true)">
-    <option value="">${windowCatalog(win) ? '' : 'Выберите плёнку'}</option>
+    <option value="">${current ? '' : 'Выберите плёнку'}</option>
     <option value="${windowFilmFromListValue()}">📚 Выбрать из общего списка…</option>
     <option value="${windowFilmOnSiteValue()}" ${win.filmOnSite ? 'selected' : ''}>🎨 Клиент выберет на месте</option>
     ${Object.keys(groups).map(key => `<optgroup label="${academyEsc(key)}">${groups[key].map(film => `<option value="${academyEsc(film.id)}" ${!win.filmOnSite && win.catalogId === film.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>`).join('')}
-  </select></label>${windowFilmOnSiteNoteHtml(o, win)}`;
+  </select></label>${chosen}${windowFilmOnSiteNoteHtml(o, win)}`;
 }
 /** Picks a sized service of the film's direction that sells this film (or the first one). */
 function projectOfferingForFilm(scopeKey, film) {
@@ -10616,12 +10753,12 @@ function projectPickWindowFilmFromList(catalogId) {
   const own = windowScopeCategory(o, win);
   let fits = catalogItemInCategory(film, own);
   if (!fits && !projectOfferingForFilm(measureScopeByCatalog(film), film)) {
-    if (!['owner', 'manager'].includes(currentUser()?.role)) {
-      alert(`«${catalogShortLabel(film)}» не относится к категории «${catLabel(own)}». Попросите менеджера добавить её в эту категорию на складе.`);
-      return false;
+    // Owner, 2026-12-18: the measurer on site puts the film on the window anyway;
+    // only the owner/manager also files it into this category of the warehouse.
+    if (['owner', 'manager'].includes(currentUser()?.role)) {
+      if (!confirm(`Добавить «${catalogShortLabel(film)}» также в категорию «${catLabel(own)}» и поставить на это окно?`)) return false;
+      film.extraCategories = [...new Set([...(Array.isArray(film.extraCategories) ? film.extraCategories : []), own])];
     }
-    if (!confirm(`Добавить «${catalogShortLabel(film)}» также в категорию «${catLabel(own)}» и поставить на это окно?`)) return false;
-    film.extraCategories = [...new Set([...(Array.isArray(film.extraCategories) ? film.extraCategories : []), own])];
     fits = true;
   }
   if (fits) {

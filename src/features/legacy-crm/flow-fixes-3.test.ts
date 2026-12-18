@@ -55,7 +55,10 @@ test('«Подтвердить все размеры» uses the CRM modal, saves
   assert.deepEqual(context.managerConfirmableWindows(order).map((x: Row) => x.win.id), ['a', 'b']);
   context.openManagerConfirmAllWindowMeasurements('o');
   assert.match(context.state.modal, /Подтвердить 2 окна/);
-  assert.match(context.state.modal, /Окно 1<\/b><span>72 × 60 in · 1 шт\./);
+  // Owner, 2026-12-18: sizes are fields in the confirmation itself, rooms carry their card's number.
+  assert.match(context.state.modal, /<b>1\. Гостиная · Окно 1<\/b>/);
+  assert.match(context.state.modal, /Ширина, in<\/span><input [^>]*value="72"/);
+  assert.match(context.state.modal, /Высота, in<\/span><input [^>]*value="60"/);
   assert.match(context.state.modal, /Без размеров останутся: 1/);
   assert.match(context.state.modal, /managerConfirmAllWindowMeasurements\('o'\)/);
   await context.managerConfirmAllWindowMeasurements('o');

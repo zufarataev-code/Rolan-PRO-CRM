@@ -1,6 +1,7 @@
 import { getEnv } from "@/lib/env";
 import { proposalJobAddress, proposalRecipientName } from "@/features/proposals/recipient";
 import { clientEnglish, clientEnglishDeep, createClientEnglishNamer } from "@/features/proposals/client-english";
+import { proposalSizesHidden, textWithoutSizes, withoutSizes } from "@/features/proposals/hide-sizes";
 
 function toNumber(value: { toString(): string } | null | undefined) {
   return value ? Number(value.toString()) : 0;
@@ -272,8 +273,13 @@ export function serializePublicProposal(proposal: any) {
   const roomName = createClientEnglishNamer("Room");
   const zoneName = createClientEnglishNamer("Zone");
   const namers = { room_name: roomName, zone_name: zoneName };
+  // Owner, 2026-12-18: «Скрыть размеры в КП» — until the client approves, no size leaves the server.
+  const hideSizes = proposalSizesHidden(proposal);
+  const sized = <T,>(value: T): T => (hideSizes ? withoutSizes(value) : value);
+  const sizedText = <T,>(value: T): T => (hideSizes ? textWithoutSizes(value) : value);
   return {
     proposal_id: proposal.proposal_id,
+    sizes_hidden: hideSizes,
     proposal_code: proposal.proposal_code,
     proposal_number: proposal.proposal_code,
     // Owner, 2026-12-18: the client's page is English only (client-english.ts).
@@ -307,15 +313,15 @@ export function serializePublicProposal(proposal: any) {
       room_name: item.room_name == null ? item.room_name : roomName(item.room_name),
       zone_name: item.zone_name == null ? item.zone_name : zoneName(item.zone_name),
       window_id: item.window_id,
-      title: clientEnglish(item.title_en, "Window Film Service"),
-      title_ru: item.title_ru,
-      title_en: clientEnglish(item.title_en, "Window Film Service"),
-      description: item.description_en == null ? item.description_en : clientEnglish(item.description_en, ""),
-      description_ru: item.description_ru,
-      description_en: item.description_en == null ? item.description_en : clientEnglish(item.description_en, ""),
-      measurement_snapshot: clientEnglishDeep(item.measurement_snapshot, namers),
-      dynamic_fields: clientEnglishDeep(item.dynamic_fields, namers),
-      addons_snapshot: clientEnglishDeep(item.addons_snapshot, namers),
+      title: sizedText(clientEnglish(item.title_en, "Window Film Service")),
+      title_ru: sizedText(item.title_ru),
+      title_en: sizedText(clientEnglish(item.title_en, "Window Film Service")),
+      description: item.description_en == null ? item.description_en : sizedText(clientEnglish(item.description_en, "")),
+      description_ru: sizedText(item.description_ru),
+      description_en: item.description_en == null ? item.description_en : sizedText(clientEnglish(item.description_en, "")),
+      measurement_snapshot: sized(clientEnglishDeep(item.measurement_snapshot, namers)),
+      dynamic_fields: sized(clientEnglishDeep(item.dynamic_fields, namers)),
+      addons_snapshot: sized(clientEnglishDeep(item.addons_snapshot, namers)),
       quantity: toNumber(item.quantity),
       unit_label: clientEnglish(item.unit_label, "item"),
       line_price: toNumber(item.line_price),
@@ -328,8 +334,8 @@ export function serializePublicProposal(proposal: any) {
             zone_name: zoneName(item.measurement.zone_name),
             floor: item.measurement.floor,
             window_id: item.measurement.window_id,
-            width: toNumber(item.measurement.width),
-            height: toNumber(item.measurement.height),
+            width: hideSizes ? 0 : toNumber(item.measurement.width),
+            height: hideSizes ? 0 : toNumber(item.measurement.height),
             sqft: toNumber(item.measurement.sqft),
             glass_type: clientEnglish(item.measurement.glass_type, ""),
             orientation: clientEnglish(item.measurement.orientation, ""),

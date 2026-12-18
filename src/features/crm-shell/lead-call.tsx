@@ -116,7 +116,7 @@ export function LeadCallHistory({ leadId, refreshKey }: { leadId: string; refres
 const input = "bg-card focus-visible:ring-ring/40 h-10 min-w-0 rounded-lg border px-3 text-sm outline-none focus-visible:ring-[3px]";
 
 /**
- * Карточка клиента перед замером (Owner, 2026-12-17): имя, фамилия, email и адрес объекта обязательны;
+ * Карточка клиента перед замером (Owner, 2026-12-17): имя, email и адрес объекта обязательны (фамилия — нет, 2026-12-18);
  * у компании ещё название и юридический адрес, который совпадает с адресом объекта или вводится отдельно.
  * Every address has the CRM's smart search with suggestions.
  */
@@ -177,7 +177,7 @@ export function LeadCardForm({ leadId, card, onSaved, onCancel }: { leadId: stri
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <input className={input} aria-label="Имя" placeholder="Имя *" value={form.firstName} onChange={set("firstName")} autoComplete="given-name" />
-        <input className={input} aria-label="Фамилия" placeholder="Фамилия *" value={form.lastName} onChange={set("lastName")} autoComplete="family-name" />
+        <input className={input} aria-label="Фамилия" placeholder="Фамилия" value={form.lastName} onChange={set("lastName")} autoComplete="family-name" />
         <input className={`${input} sm:col-span-2`} aria-label="Email" placeholder="Email *" type="email" inputMode="email" value={form.email} onChange={set("email")} autoComplete="email" />
         {form.company ? (
           <input className={`${input} sm:col-span-2`} aria-label="Название компании" placeholder="Название компании *" value={form.companyName} onChange={set("companyName")} autoComplete="organization" />
