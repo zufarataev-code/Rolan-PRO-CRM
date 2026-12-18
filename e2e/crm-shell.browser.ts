@@ -214,6 +214,82 @@ async function main() {
         await shot(page, `projects-list-${label}`);
         await page.getByRole('tab', {name: /Доска/}).first().click();
       }
+      // Unified communications: use only synthetic read fixtures, never an actual provider or an outbound API.
+      const gmailStatus = '**/api/v1/integrations/gmail/status';
+      const gmailMessages = '**/api/v1/integrations/gmail/messages';
+      const gmailLabels = '**/api/v1/integrations/gmail/labels';
+      const gmailRead = '**/api/v1/integrations/gmail/messages/synthetic-email';
+      let readRequests = 0;
+      const twilioMessages = '**/api/v1/integrations/twilio/messages';
+      const mockRead = (data: unknown) => async (route: any) =>
+        route.request().method() === 'GET' ? route.fulfill({json: {data}}) : route.abort();
+      await page.route(gmailStatus, mockRead({connected: true, email_address: 'office@example.test', last_synced_at: null, sync_error: null}));
+      await page.route(gmailMessages, mockRead({messages: [{
+        id: 'synthetic-email', thread_id: 'synthetic-thread', direction: 'inbound',
+        sender_email: 'customer@example.test', sender_name: 'Synthetic mail contact', recipient_emails: ['office@example.test'],
+        subject: 'Synthetic consultation', snippet: 'Synthetic mail body', body: 'Synthetic mail body',
+        is_unread: true, label_ids: ['INBOX', 'UNREAD'], sent_at: '2026-12-15T12:00:00Z', legacy_order_id: 'e2e-phone-order', attachments: [],
+      }]}));
+      await page.route(gmailLabels, mockRead({labels: []}));
+      await page.route(gmailRead, async (route: any) => {
+        if (route.request().method() !== 'PATCH' || route.request().postDataJSON()?.action !== 'read') return route.abort();
+        readRequests++;
+        return route.fulfill({json: {data: {message_id: 'synthetic-email', label_ids: ['INBOX'], is_unread: false}}});
+      });
+      await page.route(twilioMessages, mockRead({messages: [{
+        id: 'synthetic-sms', at: '2026-12-15T13:00:00Z', orderId: null, clientId: null, channel: 'sms',
+        direction: 'in', status: 'received', body: 'Synthetic SMS body', media: [],
+        meta: {from: '+15550100000', to: '+15550100001'},
+      }]}));
+      try {
+        await page.goto(base + '/crm/mail', {waitUntil: 'networkidle'});
+        const hub = page.getByRole('region', {name: 'Общий список переписок'});
+        await hub.getByRole('button', {name: /Synthetic mail contact/}).waitFor({state: 'visible', timeout: 20_000});
+        await hub.getByRole('button', {name: /Synthetic SMS body/}).waitFor({state: 'visible', timeout: 20_000});
+        await hub.getByRole('button', {name: 'SMS', exact: true}).click();
+        assert.equal(await hub.getByRole('button', {name: /Synthetic mail contact/}).count(), 0);
+        await hub.getByRole('button', {name: 'Все', exact: true}).click();
+        await hub.getByRole('button', {name: /Synthetic mail contact/}).click();
+        await hub.getByRole('link', {name: 'Открыть письмо'}).waitFor({state: 'visible'});
+        if (phone) {
+          const layout = await sideways(page, viewport.width);
+          if (layout.scroll > layout.inner || layout.offenders.length) failures.push(`communications@${label}: ${JSON.stringify(layout)}`);
+        }
+        await shot(page, `communications-${label}`);
+        assert.equal(readRequests, 0, 'Unified preview must not mark mail as read');
+        const [readResponse] = await Promise.all([
+          page.waitForResponse((response: any) => response.url().endsWith('/messages/synthetic-email') && response.request().method() === 'PATCH', {timeout: 20_000}),
+          hub.getByRole('link', {name: 'Открыть письмо'}).click(),
+        ]);
+        assert.ok(readResponse.ok(), 'Opening full mail must mark it read successfully');
+        assert.equal(readRequests, 1, 'Opening full mail must mark it read exactly once');
+        const fullMailBody = page.locator('[data-mail-embedded="true"] [class*="messageBody"]').filter({hasText: 'Synthetic mail body'});
+        await fullMailBody.waitFor({state: 'visible'});
+        const bodyBackground = await fullMailBody.evaluate((element: Element) => getComputedStyle(element).backgroundColor);
+        assert.equal(bodyBackground, 'rgba(0, 0, 0, 0)', 'Embedded email body must inherit the CRM panel background rather than the standalone dark chrome');
+        const embedded = await page.evaluate(() => {
+          const pane = document.querySelector<HTMLElement>('.rp-crm-content [data-mail-embedded="true"][data-mail-state="connected"]');
+          const toolbar = document.querySelector<HTMLElement>('.rp-crm-content nav[aria-label="Разделы коммуникаций"]');
+          const content = document.querySelector<HTMLElement>('.rp-crm-content');
+          if (!pane || !toolbar || !content) return false;
+          const box = pane.getBoundingClientRect();
+          const frame = content.getBoundingClientRect();
+          const tabs = toolbar.getBoundingClientRect();
+          return getComputedStyle(pane).position === 'relative'
+            && !pane.classList.contains('rp-glass-route')
+            && box.width > 0 && box.height > 0
+            && box.left >= frame.left - 1 && box.right <= frame.right + 1
+            && box.top >= tabs.bottom - 1;
+        });
+        if (!embedded) failures.push(`mail@${label}: Gmail covers the CRM viewport instead of its section`);
+        if (phone) {
+          const layout = await sideways(page, viewport.width);
+          if (layout.scroll > layout.inner || layout.offenders.length) failures.push(`mail@${label}: ${JSON.stringify(layout)}`);
+        }
+        await shot(page, `embedded-mail-${label}`);
+      } finally {
+        for (const pattern of [gmailStatus, gmailMessages, gmailLabels, gmailRead, twilioMessages]) await page.unroute(pattern);
+      }
       if (phone) {
         // «Список» on a phone: one card per project, nothing wider than the screen.
         await page.goto(base + '/crm/projects', {waitUntil: 'networkidle'});
