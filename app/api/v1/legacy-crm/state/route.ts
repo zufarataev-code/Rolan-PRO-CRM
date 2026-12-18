@@ -35,6 +35,7 @@ import { pushAfterLegacySave } from "@/features/push/dispatcher";
 import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
 import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/features/legacy-crm/photo-thumbs";
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
+import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
 
 const WORKSPACE_ID = "primary";
 
@@ -103,6 +104,16 @@ export async function GET(request: NextRequest) {
     revision: workspace.revision,
     updated_at: workspace.updated_at,
   };
+  // Owner, 2026-12-18 («Делай все»): a project opened by its link is shown first from the
+  // viewer's own workspace cut to that project (project-scope.ts); never cached, never saved.
+  const scopedProjectId = request.nextUrl.searchParams.get("order");
+  if (scopedProjectId !== null && request.nextUrl.pathname === "/api/v1/legacy-crm/state") {
+    const scoped = projectScopedWorkspace(stubWorkspaceThumbs(data.payload, thumbIndex(workspace.payload, workspace.revision)), scopedProjectId);
+    if (!scoped) return apiError(404, "project_not_found", "This project is not in your CRM workspace.");
+    const response = apiSuccess({ ...data, payload: scoped, scoped_project_id: scopedProjectId });
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
   // The browser's own request for the workspace may be answered «not modified»
   // (304). Server-side readers (the new interface, the field screens) call this
   // handler with their own request and always get the full body.

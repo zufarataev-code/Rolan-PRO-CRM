@@ -20082,6 +20082,8 @@ function orderDebt(o) {
 let wizCleanupRunning = false;
 // On the hosted CRM this is only the startup cache, not the server save.
 function cacheCrmWorkspace() {
+  // A project shown first from its own small answer is never kept as the device copy.
+  if (db?.__scoped) return false;
   const serialized = JSON.stringify(db);
   try {
     localStorage.setItem('rolanpro_crm', serialized);
@@ -49975,12 +49977,72 @@ function cloudLeaveDeviceView() {
   delete root.dataset.deviceCopy;
 }
 
+// ---------- ОДИН ПРОЕКТ ПРИ ОТКРЫТИИ (Owner, 2026-12-18) ----------
+// «СРМ тормозит», «Делай все». Ссылка на проект (#/order/<id>) открывается не ожидая
+// всей базы: сервер отдаёт базу этого входа, урезанную до одного проекта, и проект
+// показывается сразу, только для просмотра (как копия на устройстве). Вся база
+// приходит следом и заменяет его; из урезанной базы ничего не сохраняется.
+function cloudScopedProjectId() {
+  const match = String(location.hash || '').match(/^#\/order\/([^/?]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+function cloudScopedCard(me, payload) {
+  const users = Array.isArray(payload?.users) ? payload.users : [];
+  const ids = Array.isArray(me?.legacy_user_ids) ? me.legacy_user_ids : [];
+  const cards = ids.map(id => users.find(user => user?.id === id)).filter(Boolean);
+  const role = typeof teamLegacyRoleFromServer === 'function' ? teamLegacyRoleFromServer(me?.roles) : null;
+  const roleCards = Array.isArray(me?.roles) && me.roles.length === 1 && role ? cards.filter(card => card.role === role) : [];
+  const choices = roleCards.length ? roleCards : cards;
+  let remembered = null;
+  try { remembered = localStorage.getItem('rolanpro_cloud_card'); } catch (_) {}
+  return choices.find(card => card.id === remembered) || choices[0] || null;
+}
+async function cloudShowScopedProject(meRequest) {
+  const root = document.getElementById('app');
+  const projectId = cloudScopedProjectId();
+  if (!root || !projectId) return false;
+  try {
+    const [meResponse, scopedResponse] = await Promise.all([
+      meRequest.then(response => response.clone()),
+      fetch('/api/v1/legacy-crm/state?order=' + encodeURIComponent(projectId), { cache: 'no-store' }),
+    ]);
+    if (!meResponse.ok || !scopedResponse.ok) return false;
+    const me = (await meResponse.json())?.data?.user;
+    const payload = (await scopedResponse.json())?.data?.payload;
+    if (cloudReady || db || !me || me.must_change_password || !payload || typeof payload !== 'object') return false;
+    const card = cloudScopedCard(me, payload);
+    if (!card) return false;
+    Object.defineProperty(payload, '__scoped', { value: true });
+    db = payload;
+    state.currentUserId = card.id;
+    state.lang = card.lang || state.lang;
+    root.inert = true;
+    root.dataset.deviceCopy = '1';
+    parseHash();
+    renderNow();
+    cloudStatus('Открываем проект, загружаем остальное…');
+    return true;
+  } catch (error) {
+    console.warn('[Cloud CRM] project not shown first', error);
+    if (!cloudReady && db?.__scoped) {
+      root.inert = false;
+      delete root.dataset.deviceCopy;
+      root.innerHTML = '';
+      db = null;
+      state.currentUserId = null;
+    }
+    return false;
+  }
+}
+
 async function cloudBoot() {
   cloudStatus('Загрузка…');
-  cloudShowDeviceView();
+  const deviceCopyShown = cloudShowDeviceView();
   try {
+    const meRequest = fetch('/api/v1/auth/me', { cache: 'no-store' });
+    if (!deviceCopyShown && typeof cloudShowScopedProject === 'function') cloudShowScopedProject(meRequest);
     const [meResponse, stateResponse, consultationsResponse, leadsResponse] = await Promise.all([
-      fetch('/api/v1/auth/me', { cache: 'no-store' }),
+      meRequest,
       fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' }),
       fetch('/api/v1/consultations', { cache: 'no-store' }).catch(() => null),
       fetch('/api/v1/leads', { cache: 'no-store' }).catch(() => null),
