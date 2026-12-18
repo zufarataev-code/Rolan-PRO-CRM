@@ -138,7 +138,9 @@ test('reorder creates one supplier-linked draft and explicit send is required', 
 });
 
 test('procurement actions are restricted to owner and manager', () => {
-  assert.match(html, /function purchaseActionButtons\(p\) \{\s*if \(!\['owner','manager'\]\.includes\(currentUser\(\)\?\.role\)\) return '';/);
+  // Owner, 2026-12-17: others only get the invoice button on a request they are responsible for.
+  assert.match(html, /function purchaseActionButtons\(p\) \{[\s\S]*?if \(!\['owner','manager'\]\.includes\(currentUser\(\)\?\.role\)\) return invoiceButton;/);
+  assert.match(html, /const invoiceButton = [^\n]*purchaseUserCanWork\(p\)/);
   assert.match(html, /function openPurchaseRequestModal[\s\S]*?Закупки доступны владельцу и менеджеру/);
   assert.match(html, /async function sendPurchaseRequest[\s\S]*?Закупки доступны владельцу и менеджеру/);
   assert.match(html, /function openVendorModal\(id=''\) \{ if\(!\['owner','manager'\]/);

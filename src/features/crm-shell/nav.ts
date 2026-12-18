@@ -9,6 +9,7 @@ import {
   FileTextIcon,
   GiftIcon,
   GraduationCapIcon,
+  HardHatIcon,
   HandCoinsIcon,
   InboxIcon,
   KanbanSquareIcon,
@@ -50,7 +51,7 @@ const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false
 const NAV_IMAGES: Record<string, string> = {
   "Главная": "home", "Проекты": "projects", "Центр управления": "control", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
-  "Монтажники сейчас": "installers", "Склад": "inventory", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
+  "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
   "Ожидают оплаты": "due", "Деньги": "money", "Счета и карты": "bank", "Зарплата": "payroll", "Отчёты": "reports", "Команда": "team",
   "Академия": "academy", "Рефералы": "referrals", "Отзывы": "reviews", "Настройки": "settings",
 };
@@ -70,6 +71,9 @@ export const CRM_NAV: CrmNavGroup[] = [
     title: "Главное",
     items: [
       { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
+      // Owner, 2026-12-15: on a phone the dock was Главная / Проекты / Календарь, and «Новые лиды»
+      // sat under «Продажи», so it was off the first screen. It stays in the first group for owner and manager.
+      { title: "Новые лиды", href: "/crm/leads", icon: InboxIcon },
       { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
       // Owner, 2026-12-03 (call): «ты убрал панель контроля, она исчезла». The control center
       // (/legacy-crm/control-center: all projects by stage, week installs, who owes, services, agents)
@@ -80,7 +84,6 @@ export const CRM_NAV: CrmNavGroup[] = [
   {
     title: "Продажи",
     items: [
-      { title: "Новые лиды", href: "/crm/leads", icon: InboxIcon },
       section("Холодные звонки", "coldcalls", PhoneCallIcon),
       section("КП", "proposals", FileTextIcon),
       { title: "Клиенты", href: "/crm/clients", icon: UsersIcon },
@@ -96,6 +99,7 @@ export const CRM_NAV: CrmNavGroup[] = [
       { title: "Задачи", href: "/crm/tasks", icon: CheckSquareIcon },
       section("Монтажники сейчас", "installerOps", MapPinIcon),
       { title: "Склад", href: "/crm/inventory", icon: BoxesIcon },
+      { title: "Подрядчики", href: "/crm/contractors", icon: HardHatIcon },
     ],
   },
   {
@@ -156,7 +160,7 @@ export function crmNavActive(pathname: string, href: string) {
  * Owner, 2026-12-08: «карточка в карточке — недопустимо». There is no second copy of the project drawn on top.
  */
 export function crmProjectFrame(pathname: string) {
-  const match = pathname.match(/^\/crm\/projects\/([^/]+)\/?$/);
+  const match = pathname.match(/^\/crm\/projects\/([^/]+)(\/services)?\/?$/);
   if (!match) return null;
   let id = "";
   try {
@@ -165,7 +169,14 @@ export function crmProjectFrame(pathname: string) {
     return null;
   }
   if (!id) return null;
-  return { title: "Проекты", src: `/legacy-crm#/order/${encodeURIComponent(id)}` };
+  // Owner, 2026-12-17: «Добавить услуги проекта» — the same card, opened with its service picker.
+  return { title: "Проекты", src: `/legacy-crm#/order/${encodeURIComponent(id)}${match[2] ? "/services" : ""}` };
+}
+
+/** Where a project's next-step button goes: the card, or the card with its service picker open. */
+export function crmProjectHref(card: { id: string; nextKey?: string }) {
+  const base = `/crm/projects/${encodeURIComponent(card.id)}`;
+  return card.nextKey === "add_services" ? `${base}/services` : base;
 }
 
 /** The message the working CRM sends to move this frame to another screen (src/features/legacy-crm/embed-frame.ts). */

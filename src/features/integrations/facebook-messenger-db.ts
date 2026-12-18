@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 
 import { onLeadCreated } from "@/features/core/events";
+import { stampLeadSource } from "@/features/leads/stamp-source";
 import { ROLE_CODES } from "@/lib/auth/constants";
 
 import {
@@ -289,6 +290,7 @@ export async function createOrReuseFacebookMessengerLead(
     select: { lead_id: true, source: true },
   });
 
+  await stampLeadSource(tx, lead.lead_id, { channel: "messenger", utmSource: "facebook", message: notes });
   await onLeadCreated(tx, {
     actorUserId: actor.user_id,
     leadId: lead.lead_id,

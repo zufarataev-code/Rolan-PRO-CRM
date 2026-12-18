@@ -86,7 +86,10 @@ export function isPublicPath(pathname: string) {
     pathname === "/api/v1/agent" ||
     // MCP connector: the per-key URL is checked against the database in the route.
     pathname.startsWith("/api/mcp/") ||
-    pathname === "/api/v1/e2e/sentinel"
+    pathname === "/api/v1/e2e/sentinel" ||
+    pathname.startsWith("/api/v1/public/company-intake/") ||
+    // Twilio, CallRail, Telegram and the other providers post here with no session.
+    pathname.startsWith("/api/webhooks/")
   );
 }
 

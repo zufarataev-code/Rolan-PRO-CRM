@@ -1,15 +1,18 @@
 import { prisma } from "@/lib/db";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
+import { residentialReport } from "@/features/google-ads/residential-delivery";
+import { RESIDENTIAL } from "@/features/google-ads/residential-phone";
 import { CALLRAIL_ACTION } from "./callrail-core";
 import { afterMiss, CALLBACK_ACTION, missedInquiry } from "./callrail-recovery";
 
 // The website pool's numeric CallRail ID. Dedicated ad lines and unrecognised
 // tracker IDs must never become website acquisition candidates by inference.
-const WEBSITE_POOL = process.env.CALLRAIL_WEBSITE_TRACKER_ID?.trim() || "534634234";
+const WEBSITE_POOL = RESIDENTIAL.pool;
 
 export async function callrailRecoveryReport(now = new Date()) {
   const since = new Date(now.getTime() - 90 * 86400_000);
   const totals = {
+    residential: await residentialReport(now).catch(() => ({ unavailable: true })),
     since: since.toISOString(), through: now.toISOString(), missed_inquiries: 0,
     callback_attempts: 0, confirmed_contacts: 0, paid_website_candidates: 0,
     excluded_missing_phone: 0, excluded_wrong_phone: 0, excluded_shared_number: 0, awaiting_confirmation: 0, expired_unconfirmed: 0,

@@ -97,13 +97,15 @@ test("a manager cannot delete a completed service; the owner can", () => {
   assert.equal(o.extraServices.length, 0);
 });
 
-test("manager price stays inside the corridor; sized services return to the window", () => {
+test("manager types the sum outside min/max and it is kept; sized services return to the window", () => {
   const o: any = order("proposal_sent");
   const ctx = sandbox("manager", o);
   ctx.serviceOffering = () => ({ name: "Силикон" });
   ctx.projectServicePriceRange = () => ({ min: 10, max: 60 });
-  ctx.projectEditorSetPrice("o1", "k1", "200"); // 100 per unit > max
-  assert.equal(o.extraServices[0].price, 100);
+  ctx.projectEditorSetPrice("o1", "k1", "300"); // $150 per unit > max $60: a marker, not a block (2026-12-17)
+  assert.equal(o.extraServices[0].unitPrice === 50 && o.extraServices[0].price, 150, "the CRM works the unit price out of the sum");
+  ctx.projectEditorSetPrice("o1", "k1", "10"); // $5 per unit < min $10: saved too
+  assert.equal(o.extraServices[0].price, 5);
   const stages = readFileSync(join(process.cwd(), "private/legacy/production-stages.js"), "utf8");
   assert.match(stages, /returnTo === 'editor' && typeof openProjectEditor === 'function'\) openProjectEditor\(oid\);/);
 });

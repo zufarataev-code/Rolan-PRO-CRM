@@ -3,16 +3,20 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MailIcon, PhoneIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, MailIcon, PhoneIcon, PlusIcon } from "lucide-react";
+import type { CSSProperties } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { deliveryEventLabel } from "@/features/sales/lead-delivery";
 import { dateTime } from "@/features/crm-shell/format";
-import { filterLeads, LEAD_CONTACT_TAGS, leadFilters, leadRows, leadSourceSummary, OPEN_LEAD_STATUSES, REASON_STAGES, stageChoices, type ApiLead, type LeadContactTagCode, type LeadRow, type LeadStage } from "@/features/crm-shell/leads";
+import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
+import { filterLeads, LEAD_CONTACT_TAGS, LEAD_SCALE, leadFilters, leadRows, leadScaleStep, leadSourceSummary, OPEN_LEAD_STATUSES, REASON_STAGES, type ApiLead, type LeadContactTagCode, type LeadRow, type LeadStage } from "@/features/crm-shell/leads";
+import { LEAD_SOURCE_FILTERS, sourceChipLabel, sourceReport, sourceView } from "@/features/leads/source-tag";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
-import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
+import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
+import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
@@ -21,160 +25,227 @@ import { cn } from "@/lib/utils";
 type LeadsData = { items: ApiLead[]; stages: LeadStage[] };
 type Link_ = CrmLeadLinks["links"][string] | undefined;
 
-/** The stage of a lead: the same endpoint and the same rules as in the working CRM. */
-function StageControl({ row, stages, onChanged }: { row: LeadRow; stages: LeadStage[]; onChanged: () => void }) {
+/** Saves a change to one lead through the same endpoint and rules as the working CRM; returns the error text. */
+async function patchLead(id: string, body: Record<string, unknown>, fallback: string) {
+  try {
+    const response = await fetch(`/api/v1/leads/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(body),
+    });
+    if (response.ok) return "";
+    const answer = (await response.json().catch(() => null)) as { errors?: { message?: string }[] } | null;
+    return answer?.errors?.[0]?.message || fallback;
+  } catch {
+    return "Сервер не ответил. Проверьте связь и попробуйте ещё раз.";
+  }
+}
+
+const stepStyle = (color: string) => ({ "--crm-step": color }) as CSSProperties;
+
+/**
+ * The lead's stage as a scale beside its name (Owner, 2026-12-17): tap a step to move the lead there.
+ * «Проект» is reached through «Создать проект»; closing a lead (lost, spam, not qualified) asks for a reason.
+ */
+function StageScale({ row, stages, canConvert, onConvert, onChanged }: { row: LeadRow; stages: LeadStage[]; canConvert: boolean; onConvert: () => void; onChanged: () => void }) {
   const [pending, setPending] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const step = leadScaleStep(row);
+  const projectReached = step === LEAD_SCALE.length - 1;
 
   const save = async (code: string, why?: string) => {
     setBusy(true);
     setError("");
-    try {
-      const response = await fetch(`/api/v1/leads/${encodeURIComponent(row.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ pipeline_status_code: code, expected_status_codes: [row.statusCode], stage_reason: why }),
-      });
-      const body = (await response.json().catch(() => null)) as { errors?: { message?: string }[] } | null;
-      if (!response.ok) setError(body?.errors?.[0]?.message || "Не удалось сменить этап. Обновите список и попробуйте ещё раз.");
-      else {
-        setPending("");
-        setReason("");
-      }
-    } catch {
-      setError("Сервер не ответил. Проверьте связь и попробуйте ещё раз.");
+    const problem = await patchLead(row.id, { pipeline_status_code: code, expected_status_codes: [row.statusCode], stage_reason: why }, "Не удалось сменить этап. Обновите список и попробуйте ещё раз.");
+    setError(problem);
+    if (!problem) {
+      setPending("");
+      setReason("");
     }
     setBusy(false);
     onChanged();
   };
 
   const choose = (code: string) => {
-    if (code === row.stageCode) return setPending("");
+    if (!code || code === row.stageCode) return setPending("");
     if (REASON_STAGES.includes(code)) return setPending(code);
     void save(code);
   };
 
+  const closeChoices = stages.filter((stage) => REASON_STAGES.includes(stage.code));
+  const closedReason = step < 0 ? [...row.history].reverse().find((change) => change.reason)?.reason : "";
+
   return (
-    <div className="grid gap-1.5">
-      <label className="text-muted-foreground grid gap-1 text-xs font-medium">
-        Этап лида
-        <select
-          aria-label={`Этап лида ${row.name}`}
-          value={pending || row.stageCode}
-          disabled={row.stageLocked || busy}
-          onChange={(event) => choose(event.target.value)}
-          className="bg-card text-foreground focus-visible:ring-ring/40 h-10 w-full rounded-lg border px-2 text-sm font-medium outline-none focus-visible:ring-[3px] disabled:opacity-60"
-        >
-          {stageChoices(row, stages).map((stage) => (
-            <option key={stage.code} value={stage.code}>
-              {stage.name}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="mt-3 grid gap-1.5">
+      {step < 0 ? (
+        <span className="crm-lead-closed">
+          {row.stageName}
+          {closedReason ? ` · ${closedReason}` : ""}
+        </span>
+      ) : null}
+      <ol className="crm-lead-scale" aria-label={`Этап лида ${row.name}`}>
+        {LEAD_SCALE.map((item, index) => {
+          const state = index < step ? "done" : index === step ? "now" : undefined;
+          const disabled = row.stageLocked || busy || (item.manual ? projectReached : !canConvert);
+          return (
+            <li key={item.code}>
+              <button
+                type="button"
+                data-state={state}
+                aria-current={index === step ? "step" : undefined}
+                disabled={disabled}
+                title={item.manual ? item.label : "Создать проект"}
+                style={stepStyle(item.color)}
+                onClick={() => (item.manual ? choose(item.code) : onConvert())}
+              >
+                {item.label}
+              </button>
+            </li>
+          );
+        })}
+        {step >= 0 && !projectReached && !row.stageLocked ? (
+          <li className="crm-lead-close">
+            <select aria-label={`Закрыть лид ${row.name}`} value={pending} disabled={busy} onChange={(event) => choose(event.target.value)}>
+              <option value="">Закрыть…</option>
+              {closeChoices.map((stage) => (
+                <option key={stage.code} value={stage.code}>
+                  {stage.name}
+                </option>
+              ))}
+            </select>
+          </li>
+        ) : null}
+      </ol>
       {pending ? (
-        <div className="grid gap-1.5">
+        <div className="flex flex-wrap gap-2">
           <input
             value={reason}
             maxLength={500}
             onChange={(event) => setReason(event.target.value)}
             placeholder="Причина (обязательно)"
             aria-label="Причина"
-            className="bg-card focus-visible:ring-ring/40 h-10 rounded-lg border px-3 text-sm outline-none focus-visible:ring-[3px]"
+            className="bg-card focus-visible:ring-ring/40 h-10 min-w-0 flex-1 rounded-lg border px-3 text-sm outline-none focus-visible:ring-[3px]"
           />
-          <div className="flex gap-2">
-            <Button size="sm" disabled={busy || !reason.trim()} onClick={() => void save(pending, reason.trim())}>
-              {busy ? <Spinner /> : null} Сохранить
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPending("")}>
-              Отмена
-            </Button>
-          </div>
+          <Button size="sm" className="h-10" disabled={busy || !reason.trim()} onClick={() => void save(pending, reason.trim())}>
+            {busy ? <Spinner /> : null} Закрыть лид
+          </Button>
+          <Button size="sm" variant="ghost" className="h-10" disabled={busy} onClick={() => setPending("")}>
+            Отмена
+          </Button>
         </div>
       ) : null}
+      {busy && !pending ? <Spinner /> : null}
       {error ? <p className="text-destructive text-xs">{error}</p> : null}
     </div>
   );
 }
 
-const TAG_ACTIVE_CLASS: Record<LeadContactTagCode, string> = {
-  REACHED: "bg-success text-white border-success",
-  NOT_REACHED: "bg-warning text-white border-warning",
-  WRONG_PHONE: "bg-destructive text-white border-destructive",
+const CONTACT_COLORS: Record<LeadContactTagCode | "none", string> = {
+  none: "#64748B",
+  REACHED: "#059669",
+  NOT_REACHED: "#D97706",
+  WRONG_PHONE: "#DC2626",
 };
 
-/** Call outcome: one tap sets it, a second tap on the same chip clears it. The stage follows on the server. */
-function ContactTagControl({ row, onChanged }: { row: LeadRow; onChanged: () => void }) {
+/** Call outcome as a drop-down list: not called yet, reached, not reached, wrong number. The stage follows on the server. */
+function ContactSelect({ row, onChanged }: { row: LeadRow; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const current = LEAD_CONTACT_TAGS.find((tag) => tag.code === row.contactTag);
 
   const save = async (tag: LeadContactTagCode | null) => {
     setBusy(true);
     setError("");
-    try {
-      const response = await fetch(`/api/v1/leads/${encodeURIComponent(row.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ contact_tag: tag }),
-      });
-      const body = (await response.json().catch(() => null)) as { errors?: { message?: string }[] } | null;
-      if (!response.ok) setError(body?.errors?.[0]?.message || "Не удалось сохранить отметку. Обновите список и попробуйте ещё раз.");
-    } catch {
-      setError("Сервер не ответил. Проверьте связь и попробуйте ещё раз.");
-    }
+    setError(await patchLead(row.id, { contact_tag: tag }, "Не удалось сохранить отметку. Обновите список и попробуйте ещё раз."));
     setBusy(false);
     onChanged();
   };
 
   return (
-    <div className="grid gap-1.5">
-      <span className="text-muted-foreground text-xs font-medium">Дозвон</span>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Дозвон ${row.name}`}>
-        {LEAD_CONTACT_TAGS.map((tag) => {
-          const active = row.contactTag === tag.code;
-          return (
-            <button
-              key={tag.code}
-              type="button"
-              aria-pressed={active}
-              disabled={busy || row.stageLocked}
-              onClick={() => void save(active ? null : tag.code)}
-              className={cn(
-                "min-h-9 rounded-full border px-3 text-xs font-semibold transition-colors disabled:opacity-60",
-                active ? TAG_ACTIVE_CLASS[tag.code] : "bg-card text-foreground hover:bg-muted",
-              )}
-            >
+    <div className="grid gap-1">
+      <label className="crm-lead-dozvon" style={{ "--crm-dz": CONTACT_COLORS[row.contactTag ?? "none"] } as CSSProperties}>
+        <span>
+          <small>Дозвон</small>
+          {current?.name ?? "Не звонили"}
+        </span>
+        {busy ? <Spinner /> : <ChevronDownIcon className="size-4 opacity-70" aria-hidden="true" />}
+        <select
+          aria-label={`Дозвон ${row.name}`}
+          value={row.contactTag ?? ""}
+          disabled={busy || row.stageLocked}
+          onChange={(event) => void save((event.target.value || null) as LeadContactTagCode | null)}
+        >
+          <option value="">Не звонили</option>
+          {LEAD_CONTACT_TAGS.map((tag) => (
+            <option key={tag.code} value={tag.code}>
               {tag.name}
-            </button>
-          );
-        })}
-      </div>
+            </option>
+          ))}
+        </select>
+      </label>
       {error ? <p className="text-destructive text-xs">{error}</p> : null}
     </div>
   );
 }
 
+const sourceStyle = (color: string) => ({ "--crm-source": color }) as CSSProperties;
+
+/**
+ * Where the lead came from: a small coloured tag with its 3D icon beside the name.
+ * Tapping the tag opens the list of sources; a pick is saved as the manager's choice (Owner, 2026-12-17).
+ */
+function SourceTag({ row, onChanged }: { row: LeadRow; onChanged: () => void }) {
+  const view = sourceView(row.sourceTag, row.sourceDetail);
+  const label = sourceChipLabel({ label: view.label, detail: view.detail, method: row.sourceMethod === "ai" ? "ai" : "rule" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const save = async (key: string) => {
+    if (key === view.key) return;
+    const [code, detail] = key.split(":");
+    setBusy(true);
+    setError(await patchLead(row.id, { source_tag_code: code, source_tag_detail: detail ?? null }, "Не удалось сменить источник. Обновите список и попробуйте ещё раз."));
+    setBusy(false);
+    onChanged();
+  };
+  // The Facebook-or-Instagram bucket is only for leads the rules could not split; a manager picks one of the two.
+  const choices = LEAD_SOURCE_FILTERS.filter((key) => key !== "meta" || view.key === "meta");
+  return (
+    <>
+      <label className="crm-source-tag crm-source-tag-mini" style={sourceStyle(view.color)} title={row.sourceReason ? `${row.sourceReason}. Нажмите, чтобы сменить источник` : "Сменить источник"}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a 72px icon from /public, no resizing needed */}
+        <img src={view.icon} alt="" aria-hidden="true" className="crm-source-icon" width={72} height={72} />
+        <span>{label}</span>
+        {busy ? <Spinner /> : null}
+        <select aria-label={`Источник ${row.name}`} value={view.key} disabled={busy} onChange={(event) => void save(event.target.value)}>
+          {choices.map((key) => {
+            const [code, detail] = key.split(":");
+            return <option key={key} value={key}>{sourceView(code, detail).label}</option>;
+          })}
+        </select>
+      </label>
+      {error ? <p className="text-destructive w-full text-xs">{error}</p> : null}
+    </>
+  );
+}
+
 function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
-  const canConvert = !row.stageClosed && OPEN_LEAD_STATUSES.includes(row.statusCode);
+  const canConvert = !row.stageClosed && OPEN_LEAD_STATUSES.includes(row.statusCode) && !link?.projectId;
   return (
     <Card className="py-4">
-      <CardContent className="grid gap-4 px-4 md:grid-cols-[minmax(0,1fr)_240px]">
+      <CardContent className="grid gap-4 px-4 md:grid-cols-[minmax(0,1fr)_210px]">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <b className="truncate text-base">{row.name}</b>
-            {row.isNew && !row.stageClosed ? <Pill tone="ok">новый</Pill> : null}
-            <Pill tone={row.stageClosed ? "muted" : "info"}>{row.stageName}</Pill>
-            {row.contactTag ? <Pill tone={LEAD_CONTACT_TAGS.find((tag) => tag.code === row.contactTag)?.tone}>{LEAD_CONTACT_TAGS.find((tag) => tag.code === row.contactTag)?.name}</Pill> : null}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <b className="min-w-0 truncate text-base">{row.name}</b>
+            <SourceTag row={row} onChanged={onChanged} />
+            <span className="text-muted-foreground text-xs sm:ml-auto">
+              {dateTime(row.receivedAt)}
+              {row.manager ? ` · ${row.manager}` : ""}
+            </span>
           </div>
-          <div className="text-muted-foreground mt-0.5 text-xs">
-            {row.sourceLabel} · {dateTime(row.receivedAt)}
-            {row.city ? ` · ${row.city}` : ""}
-            {row.manager ? ` · ${row.manager}` : ""}
-          </div>
+          <StageScale row={row} stages={stages} canConvert={canConvert} onConvert={() => onConvert(row)} onChanged={onChanged} />
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {row.phone ? (
               <a href={`tel:${row.phone}`} className="text-primary inline-flex min-h-8 items-center gap-1.5 font-semibold">
@@ -186,6 +257,7 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
                 <MailIcon className="text-muted-foreground size-4 shrink-0" /> <span className="truncate">{row.email}</span>
               </a>
             ) : null}
+            {row.city ? <span className="text-muted-foreground inline-flex min-h-8 items-center">{row.city}</span> : null}
           </div>
           {row.company || row.person ? <div className="mt-1 text-sm">{[row.company, row.person].filter(Boolean).join(" · ")}</div> : null}
           {row.message ? <p className="bg-muted mt-2 rounded-lg p-2.5 text-sm whitespace-pre-wrap">{row.message}</p> : null}
@@ -217,8 +289,14 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
           ) : null}
         </div>
         <div className="grid content-start gap-2">
-          <ContactTagControl row={row} onChanged={onChanged} />
-          <StageControl row={row} stages={stages} onChanged={onChanged} />
+          <ContactSelect row={row} onChanged={onChanged} />
+          {row.phone ? (
+            <Button asChild variant="outline">
+              <a href={`tel:${row.phone}`}>
+                <PhoneIcon /> Позвонить
+              </a>
+            </Button>
+          ) : null}
           {link?.archived ? (
             <span className="text-muted-foreground text-sm">Проект в архиве{link.number ? ` · ${link.number}` : ""}</span>
           ) : link?.projectId ? (
@@ -228,13 +306,6 @@ function LeadCard({ row, stages, link, onChanged, onConvert }: { row: LeadRow; s
           ) : canConvert ? (
             <Button onClick={() => onConvert(row)}>
               <PlusIcon /> Создать проект
-            </Button>
-          ) : null}
-          {row.phone ? (
-            <Button asChild variant="outline">
-              <a href={`tel:${row.phone}`}>
-                <PhoneIcon /> Позвонить
-              </a>
             </Button>
           ) : null}
         </div>
@@ -249,14 +320,20 @@ export default function CrmLeadsPage() {
   const leads = useCrmData<LeadsData>("/api/v1/leads", { pollMs: 10000 });
   const links = useCrmData<CrmLeadLinks>("/api/v1/crm-ui/lead-links", { pollMs: 60000 });
   const [filter, setFilter] = useState("active");
+  const [source, setSource] = useState("");
   const [query] = useCrmSearchQuery();
   const router = useRouter();
 
   const stages = leads.data?.stages ?? [];
-  const rows = useMemo(() => leadRows(leads.data?.items ?? [], leads.data?.stages ?? []), [leads.data]);
+  const allRows = useMemo(() => leadRows(leads.data?.items ?? [], leads.data?.stages ?? []), [leads.data]);
+  // Everything below the period filter (stage chips, source tiles, the list) counts only the chosen days.
+  const periodState = useCrmPeriod("leads", allRows, (row) => row.receivedAt);
+  const { period, day, rows } = periodState;
   const chips = useMemo(() => leadFilters(rows, stages), [rows, stages]);
-  const shown = useMemo(() => filterLeads(rows, filter, query), [rows, filter, query]);
+  const shown = useMemo(() => filterLeads(rows, filter, query, source), [rows, filter, query, source]);
+  const report = useMemo(() => sourceReport(allRows.map((row) => ({ code: row.sourceTag, createdAt: row.receivedAt, converted: row.converted }))), [allRows]);
   const sources = useMemo(() => leadSourceSummary(rows), [rows]);
+  const periodTitle = periodState.title;
   const reload = () => {
     void leads.reload();
     void links.reload();
@@ -281,11 +358,14 @@ export default function CrmLeadsPage() {
 
   return (
     <div>
-      <PageHeader title="Новые лиды" sub={leads.data ? `Активных: ${rows.filter((row) => !row.stageClosed).length} · всего ${rows.length}` : "Заявки с сайта, звонков и рекламы"} loading={leads.loading} onReload={reload} />
+      <PageHeader title="Новые лиды" sub={leads.data ? `Активных: ${allRows.filter((row) => !row.stageClosed).length} · всего ${allRows.length}` : "Заявки с сайта, звонков и рекламы"} loading={leads.loading} onReload={reload}>
+        <NewLeadButton onCreated={reload} />
+      </PageHeader>
       <LoadError message={leads.error} />
       {!leads.data && leads.loading ? <LoadingBlock /> : null}
       {leads.data ? (
         <>
+          <CrmPeriodFilter state={periodState} />
           <div className="no-scrollbar -mx-3 mb-4 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:flex-wrap lg:px-0" role="tablist" aria-label="Этап лида">
             {chips.map((chip) => {
               const active = chip.id === filter;
@@ -304,6 +384,48 @@ export default function CrmLeadsPage() {
               );
             })}
           </div>
+          <ol className="crm-source-stages" aria-label="Источник">
+            <li>
+              <button type="button" aria-pressed={source === ""} className="crm-overview-stage crm-source-stage" style={sourceStyle("#8FD0B4")} onClick={() => setSource("")}>
+                <span className="crm-overview-stage-name">Все источники</span>
+                <b className="crm-overview-stage-count">{rows.length}</b>
+                <span className="crm-source-share">{period === "all" && !day ? "все лиды" : periodTitle.toLowerCase()}</span>
+              </button>
+            </li>
+            {LEAD_SOURCE_FILTERS.map((key) => {
+              const count = rows.filter((row) => row.sourceKey === key).length;
+              if (!count && source !== key) return null;
+              const [code, detail] = key.split(":");
+              const view = sourceView(code, detail);
+              return (
+                <li key={key}>
+                  <button type="button" aria-pressed={source === key} className="crm-overview-stage crm-source-stage" style={sourceStyle(view.color)} onClick={() => setSource(source === key ? "" : key)}>
+                    <span className="crm-overview-stage-name">{view.label}</span>
+                    <b className="crm-overview-stage-count">{count}</b>
+                    <span className="crm-source-share">{rows.length ? `${Math.round((count / rows.length) * 100)}% лидов` : "—"}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
+            <summary className="cursor-pointer font-semibold">Лиды и проекты по источнику · 7 / 30 / 90 дней</summary>
+            <div className="mt-2 grid gap-3 md:grid-cols-3">
+              {([7, 30, 90] as const).map((days) => (
+                <div key={days}>
+                  <b>{days} дней</b>
+                  <ul className="mt-1 text-xs">
+                    {report[days].length ? report[days].map((item) => (
+                      <li key={item.code} className="flex justify-between gap-2 border-t py-1">
+                        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" aria-hidden="true" style={{ backgroundColor: item.color, boxShadow: `0 0 6px ${item.color}` }} />{item.label}</span>
+                        <span className="tabular-nums">{item.leads} лид. · {item.conversions} проект.</span>
+                      </li>
+                    )) : <li className="text-muted-foreground">Нет</li>}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </details>
           {sources.length ? (
             <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
               <summary className="cursor-pointer font-semibold">Дозвон по источникам · {rows.filter((row) => row.contactTag).length} из {rows.length} отмечено</summary>
@@ -357,7 +479,7 @@ export default function CrmLeadsPage() {
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">{rows.length ? "По этому фильтру лидов нет." : "Все заявки обработаны. Новые лиды появятся здесь сами."}</p>
+            <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">{allRows.length ? (rows.length ? "По этому фильтру лидов нет." : `За период «${periodTitle}» лидов нет.`) : "Лидов пока нет. Нажмите «Новый лид», чтобы записать заявку."}</p>
           )}
         </>
       ) : null}

@@ -19,6 +19,14 @@ test("allows only the HMAC-protected operations agent endpoint through session m
   assert.equal(isPublicPath("/api/v1/agents"), false);
 });
 
+test("the company data form is public and nothing beside that path is", () => {
+  assert.equal(isPublicPath("/api/v1/public/company-intake/abc"), true);
+  assert.equal(isPublicPath("/api/webhooks/twilio/inbound"), true);
+  assert.equal(isPublicPath("/api/webhooks/twilio/status"), true);
+  assert.equal(isPublicPath("/api/v1/public/company-intake"), false);
+  assert.equal(isPublicPath("/api/v1/crm-ui/projects"), false);
+});
+
 test("lets the watcher reach only the exact health endpoint without a session", () => {
   assert.equal(isPublicPath("/api/health"), true);
   assert.equal(isPublicPath("/api/health/details"), false);

@@ -12,6 +12,10 @@ export type PushKind =
   | "proposal_viewed"
   | "proposal_accepted"
   | "deposit_paid"
+  | "client_message"
+  | "film_order"
+  | "purchase_invoice"
+  | "purchase_paid"
   | "test";
 
 export type PushEvent = {
@@ -195,8 +199,89 @@ export function legacyPushEvents(before: unknown, after: unknown, map: LegacyPeo
     }
   }
 
+  events.push(...legacyPurchaseEvents(before, after, map));
+
   const real = events.filter((event) => event.recipients.length > 0);
   return real.length > MAX_EVENTS_PER_SAVE ? [] : real;
+}
+
+const OPEN_PURCHASE = (status: string) => !["received", "cancelled"].includes(status);
+
+function purchasesOf(payload: unknown) {
+  const rows = isObject(payload) && Array.isArray(payload.purchaseRequests) ? payload.purchaseRequests : [];
+  return rows.filter(isObject);
+}
+
+function purchaseUrl(after: unknown, purchase: JsonObject) {
+  const orderId = String(purchase.orderId ?? "");
+  const order = orderId ? ordersOf(after).find((item) => String(item.id ?? "") === orderId) : undefined;
+  return order ? orderUrl(order) : "/legacy-crm";
+}
+
+function purchaseMoney(value: unknown) {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 ? `$${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "";
+}
+
+/**
+ * Owner, 2026-12-17: film that is missing for a project is ordered by the
+ * procurement person. They get a push when the order is put on them, the
+ * owners when the supplier's invoice is attached (to pay it), and the
+ * procurement person again once the owner marks the invoice paid. The CRM
+ * itself never pays anything.
+ */
+function legacyPurchaseEvents(before: unknown, after: unknown, map: LegacyPeople): PushEvent[] {
+  const previous = new Map(purchasesOf(before).map((purchase) => [String(purchase.id ?? ""), purchase]));
+  const events: PushEvent[] = [];
+  for (const purchase of purchasesOf(after)) {
+    const id = String(purchase.id ?? "");
+    if (!id) continue;
+    const prev = previous.get(id);
+    const status = String(purchase.status ?? "");
+    const number = typeof purchase.number === "string" && purchase.number ? purchase.number : "Заявка";
+    const item = typeof purchase.itemNameSnapshot === "string" && purchase.itemNameSnapshot ? purchase.itemNameSnapshot : "плёнка";
+    const qty = Number(purchase.qty) > 0 ? `${Number(purchase.qty)} ${typeof purchase.unit === "string" ? purchase.unit : ""}`.trim() : "";
+    const url = purchaseUrl(after, purchase);
+    const responsible = typeof purchase.responsibleId === "string" ? purchase.responsibleId : "";
+    const neededBy = typeof purchase.neededBy === "string" && purchase.neededBy ? `нужно к ${purchase.neededBy}` : "";
+
+    if (OPEN_PURCHASE(status) && responsible && responsible !== String(prev?.responsibleId ?? "")) {
+      events.push({
+        key: `legacy:purchase:assigned:${id}:${responsible}`,
+        kind: "film_order",
+        title: "Вам поручен заказ плёнки",
+        body: [number, item, qty, neededBy].filter(Boolean).join(" · "),
+        url,
+        recipients: people([responsible], map),
+      });
+    }
+
+    const invoice = isObject(purchase.invoice) ? purchase.invoice : null;
+    const prevInvoice = isObject(prev?.invoice) ? prev.invoice : null;
+    const attachedAt = typeof invoice?.attachedAt === "string" ? invoice.attachedAt : "";
+    if (OPEN_PURCHASE(status) && attachedAt && attachedAt !== String(prevInvoice?.attachedAt ?? "")) {
+      events.push({
+        key: `legacy:purchase:invoice:${id}:${attachedAt}`,
+        kind: "purchase_invoice",
+        title: `Оплатить счёт: ${number}`,
+        body: [item, qty, purchaseMoney(invoice?.amount)].filter(Boolean).join(" · "),
+        url,
+        recipients: people([], map, map.ownerUserIds),
+      });
+    }
+
+    if (prev && status === "paid" && String(prev.status ?? "") !== "paid") {
+      events.push({
+        key: `legacy:purchase:paid:${id}`,
+        kind: "purchase_paid",
+        title: "Счёт оплачен — можно заказывать",
+        body: [number, item, qty].filter(Boolean).join(" · "),
+        url,
+        recipients: people([responsible], map),
+      });
+    }
+  }
+  return events;
 }
 
 /* ---------- new CRM (PostgreSQL) ---------- */
@@ -240,6 +325,8 @@ const PG_TYPE_KINDS: Record<string, { kind: PushKind; withOwners: boolean; title
   "proposal.approved": { kind: "proposal_accepted", withOwners: true, title: "Клиент принял КП" },
   // Owner, 2026-11-26: the deposit is the signal to put the work on the calendar.
   "deposit.paid": { kind: "deposit_paid", withOwners: true, title: "Аванс получен — назначьте день монтажа" },
+  "lead.whatsapp_message": { kind: "client_message", withOwners: true, title: "Новое сообщение WhatsApp" },
+  "lead.sms_reply": { kind: "client_message", withOwners: true, title: "Новое SMS" },
 };
 
 export const PG_PUSH_TYPES = Object.keys(PG_TYPE_KINDS);
@@ -257,7 +344,7 @@ export function pgNotificationEvents(rows: PgNotificationRow[], ownerUserIds: st
       kind: rule.kind,
       title: rule.title,
       body: row.message || row.title,
-      url: rule.kind === "proposal_accepted" || rule.kind === "deposit_paid" || rule.kind === "measurement_done" ? "/crm/projects" : "/legacy-crm",
+      url: rule.kind === "client_message" ? "/crm/section/inbox" : rule.kind === "proposal_accepted" || rule.kind === "deposit_paid" || rule.kind === "measurement_done" ? "/crm/projects" : "/legacy-crm",
       recipients: [...recipients],
     });
   }

@@ -36,6 +36,21 @@ test("search waits until the working CRM can answer, then uses that answer", () 
   assert.match(readFileSync("src/features/crm-shell/global-search.tsx", "utf8"), /setInterval/);
 });
 
+// Owner, 2026-12-16: «перестал работать умный поиск». On a computer the field is always shown and the phone toggle
+// is hidden, so results must turn on from typing in the field, not only from the toggle.
+test("search results turn on from the field itself, and a slow start is said, not silent", () => {
+  const ui = readFileSync("src/features/crm-shell/global-search.tsx", "utf8");
+  const change = ui.slice(ui.indexOf("onChange={"), ui.indexOf("onFocus={"));
+  assert.match(change, /activeRef\.current = true/);
+  assert.match(ui.slice(ui.indexOf("onFocus={"), ui.indexOf("onKeyDown={")), /activeRef\.current = true/);
+  assert.doesNotMatch(ui, /expandedRef/);
+  assert.match(ui, /Загружаю поиск…/);
+  assert.match(ui, /Поиск ещё не загрузился/);
+  // An answer that arrives while waiting also cancels the "not loaded" note, so found results stay on screen.
+  assert.match(ui, /window\.clearInterval\(timer\);\n\s*window\.clearTimeout\(stop\);/);
+  assert.match(readFileSync("app/crm/release-ocean.css", "utf8"), /^\.rp-search-toggle \{ display: none; \}/m);
+});
+
 test("the shell switches the working CRM language through a function, and the embedded page follows the real bar height", () => {
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   assert.match(html, /function crmToggleUiLanguage\(\)/);
@@ -44,6 +59,18 @@ test("the shell switches the working CRM language through a function, and the em
   assert.doesNotMatch(shell, /win\.state\.lang/);
   assert.match(readFileSync("app/crm/crm.css", "utf8"), /--crm-header-offset/);
   assert.match(shell, /--crm-header-offset/);
+});
+
+test("the sidebar is plain and the header cluster is one row", () => {
+  const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
+  const css = readFileSync("app/crm/release-ocean.css", "utf8");
+  assert.doesNotMatch(shell, /rp-side-veins/);
+  assert.doesNotMatch(css, /rp-side-veins/);
+  assert.match(css, /\.rp-crm \.rp-bar-end \{\n  display: flex;/);
+  assert.match(css, /\[data-crm-unread\] a \{\n    width: 32px;/);
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  assert.match(html, /embedded \? 'position:absolute;right:14px;bottom:96px;z-index:70;'/);
+  assert.match(html, /\(Number\(db\.settings\?\.complexityCoefs\?\.\[k\]\) \|\| 1\)\.toFixed\(2\)/);
 });
 
 test("the ocean photograph is the /crm canvas and is not blurred", () => {
