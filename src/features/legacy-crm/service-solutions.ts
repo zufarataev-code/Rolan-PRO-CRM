@@ -845,7 +845,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
           && stableJson(plan) !== stableJson(rows(oldOrder.serviceSchedules).find(item => item.id === plan.id))) return 'Сначала согласуйте дополнительную услугу с клиентом.';
         if ((plan.externalExecutor === true || plan.stagesComplete !== undefined)
           && !rows(order.productionStages).some(stage => stage.serviceId === plan.id)) return 'Назначение подрядчика должно быть связано с этапом услуги.';
-        if (plan.installerIds.some((id: unknown)=>!rows(next.users).some(user=>user.id===id && user.role==='installer'))) return 'Исполнитель услуги должен быть специалистом по установке.';
+        if (plan.installerIds.some((id: unknown)=>!rows(next.users).some(user=>user.id===id && (user.role==='installer' || (Array.isArray(user.extraRoles) && user.extraRoles.includes('installer')))))) return 'Исполнитель услуги должен быть специалистом по установке.';
       }
     }
     const complete = completePlan;

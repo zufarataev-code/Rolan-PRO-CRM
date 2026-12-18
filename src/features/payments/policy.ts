@@ -23,9 +23,19 @@ export function calculateSuggestedDeposit(total: number, _propertyType?: string 
   return Math.round(Math.min(normalizedTotal * (DEPOSIT_PERCENT / 100), DEPOSIT_CAP_USD) * 100) / 100;
 }
 
+/**
+ * Owner, 2026-12-18: «Мы как лицензию получим, мы сделаем это жесткое правило. Пока просто делаем
+ * аванс 10 и 50 на выбор менеджера». Until then a house gets the manager's 10% or 50% like any
+ * other project. Turn the California ceiling (B&P §7159.5: 10% or $1,000, whichever is less) back
+ * on with RESIDENTIAL_DEPOSIT_LEGAL_CAP=on on the server and residentialDepositLegalCapOn() in the CRM.
+ */
+export function residentialDepositLegalCapOn(env: Record<string, string | undefined> = process.env) {
+  return String(env.RESIDENTIAL_DEPOSIT_LEGAL_CAP || "").trim().toLowerCase() === "on";
+}
+
 /** Maximum deposit in whole cents for the current scope. */
-export function customDepositLimit(total: number, propertyType: string | null | undefined) {
-  if (propertyType !== "residential") return Math.max(0, total);
+export function customDepositLimit(total: number, propertyType: string | null | undefined, env: Record<string, string | undefined> = process.env) {
+  if (propertyType !== "residential" || !residentialDepositLegalCapOn(env)) return Math.max(0, total);
   return Math.max(0, Math.floor(Math.min(total * DEPOSIT_PERCENT, DEPOSIT_CAP_USD * 100) + 1e-8) / 100);
 }
 
@@ -53,14 +63,14 @@ export function isPaymentMethod(value: unknown): value is PaymentMethod {
 
 /**
  * Deposit chosen by the manager for one КП (Owner, 2026-12-18): 10% or 50% of
- * the selected scope. Commercial jobs get exactly that percent. Residential home
- * improvement keeps the California legal ceiling (B&P §7159.5: 10% or $1,000,
- * whichever is less), so a 50% pick on a house is held at that ceiling.
+ * the selected scope. Commercial jobs get exactly that percent. A house gets the
+ * same until the California ceiling is switched on (residentialDepositLegalCapOn):
+ * then a 50% pick on a house is held at 10% or $1,000, whichever is less.
  */
-export function calculatePercentDeposit(total: number, percent: number, propertyType: string | null | undefined) {
+export function calculatePercentDeposit(total: number, percent: number, propertyType: string | null | undefined, env: Record<string, string | undefined> = process.env) {
   const normalizedTotal = Math.max(0, Number.isFinite(total) ? total : 0);
   const normalizedPercent = Math.min(100, Math.max(0, Number.isFinite(percent) ? percent : 0));
   const raw = Math.round(normalizedTotal * normalizedPercent) / 100;
-  if (propertyType !== "residential") return raw;
-  return Math.min(raw, customDepositLimit(normalizedTotal, propertyType));
+  if (propertyType !== "residential" || !residentialDepositLegalCapOn(env)) return raw;
+  return Math.min(raw, customDepositLimit(normalizedTotal, propertyType, env));
 }
