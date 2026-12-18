@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PublicProposalPackage } from "@/components/public-proposal-package";
 import { getActiveHolidayDecor } from "@/features/holidays/holiday-settings";
 import { getPublicPaymentOptions } from "@/features/payments/public-options";
+import { proposalSignatureRequired } from "@/features/proposals/approval-policy";
 import { getPublicProposal } from "@/features/proposals/service";
 import { isCrmEmployeeViewing } from "@/features/proposals/viewer";
 
@@ -40,6 +41,7 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
         initialLanguage={employee && lang === "ru" ? "ru" : "en"}
         allowRussian={employee}
         holiday={holiday}
+        signatureRequired={proposalSignatureRequired()}
       />
     </main>
   );

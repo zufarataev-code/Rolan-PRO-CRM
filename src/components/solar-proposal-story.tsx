@@ -7,6 +7,7 @@ import { DIRECTION_SHOWCASES, RP_LOGO_SRC, type ProposalLanguage } from "@/featu
 import { paginatePriceLines } from "@/features/proposals/smart-story";
 import { storyText, type FilmStory } from "@/features/proposals/film-story";
 import { SOLAR_STORY } from "@/features/proposals/solar-story";
+import { visibleCloseSteps } from "@/features/proposals/close-steps";
 
 /**
  * КП по солнцезащитной плёнке в продающем порядке (Owner, 2026-12-17: «Первая
@@ -45,6 +46,8 @@ export type SolarStoryProps = {
   drawings?: Record<string, ReactNode>;
   /** Тексты и фото направления; по умолчанию — солнцезащитная плёнка. */
   story?: FilmStory;
+  /** Owner, 2026-12-18: no signature for now — the steps read «Approve → Pay». */
+  signatureRequired?: boolean;
 };
 
 type Text = { en: string; ru: string };
@@ -464,7 +467,8 @@ function SolarTechSheet({ open, onClose, lines, language, story }: { open: boole
   );
 }
 
-function SolarClose({ language, total, locked, approval, onPrint, code, story }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; onPrint: () => void; code: string; story: FilmStory }) {
+function SolarClose({ language, total, locked, approval, onPrint, code, story, signatureRequired = false }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; onPrint: () => void; code: string; story: FilmStory; signatureRequired?: boolean }) {
+  const steps = visibleCloseSteps(story.closeText.steps, signatureRequired);
   const t = (text: Text) => storyText(text, language);
   const [showApproval, setShowApproval] = useState(false);
   const approvalRef = useRef<HTMLDivElement>(null);
@@ -479,8 +483,8 @@ function SolarClose({ language, total, locked, approval, onPrint, code, story }:
           <p>{t(story.closeText.note)}</p>
         </div>
         <div className="sps-steps">
-          {story.closeText.steps.map((step, index) => (
-            <div key={step.title.en} className={(locked ? index === 2 : index === 0) ? "is-current" : undefined}>
+          {steps.map((step, index) => (
+            <div key={step.title.en} className={(locked ? index === steps.length - 1 : index === 0) ? "is-current" : undefined}>
               <b>{t(step.title)}</b>
               <span>{t(step.text)}</span>
             </div>
@@ -562,7 +566,7 @@ export function SolarProposalStory(props: SolarStoryProps) {
       <SolarPain language={language} story={story} />
       <SolarBenefits language={language} story={story} />
       <SolarServices {...props} story={story} onOpenTech={() => setTechOpen(true)} />
-      <SolarClose language={language} total={props.total} locked={props.locked} approval={props.approval} onPrint={() => window.print()} code={props.code} story={story} />
+      <SolarClose language={language} total={props.total} locked={props.locked} approval={props.approval} onPrint={() => window.print()} code={props.code} story={story} signatureRequired={props.signatureRequired} />
       <TotalBar language={language} total={props.total} />
       <SolarTechSheet open={techOpen} onClose={() => setTechOpen(false)} lines={props.lines} language={language} story={story} />
     </div>
@@ -576,7 +580,7 @@ export const FilmProposalStory = SolarProposalStory;
 /* PDF: та же презентация, что у смарт-КП, со страницами солнцезащитного.  */
 /* ---------------------------------------------------------------------- */
 
-type DeckProps = Pick<SolarStoryProps, "language" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "story">;
+type DeckProps = Pick<SolarStoryProps, "language" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "story" | "signatureRequired">;
 
 function DeckFooter({ code, page }: { code: string; page: number }) {
   return (
@@ -587,7 +591,7 @@ function DeckFooter({ code, page }: { code: string; page: number }) {
   );
 }
 
-export function SolarPrintDeck({ language, lines, clientName, address, code, preparedOn, validThrough, facts, total, story = SOLAR_STORY }: DeckProps) {
+export function SolarPrintDeck({ language, lines, clientName, address, code, preparedOn, validThrough, facts, total, story = SOLAR_STORY, signatureRequired }: DeckProps) {
   const t = (text: Text) => storyText(text, language);
   const ru = language === "ru";
   const selected = lines.filter((line) => line.selected);
@@ -697,7 +701,7 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
                 <div className="spd-total">
                   <div><span>{t(story.closeText.title)}</span><strong>{total}</strong></div>
                   <div className="spd-steps">
-                    {story.closeText.steps.map((step) => (
+                    {visibleCloseSteps(story.closeText.steps, Boolean(signatureRequired)).map((step) => (
                       <div key={step.title.en}><b>{t(step.title)}</b><span>{t(step.text)}</span></div>
                     ))}
                   </div>
