@@ -11,6 +11,7 @@ import {
 } from "@/features/legacy-crm/sanitize";
 import { LEGACY_WORKSPACE_VIEW_ROLES } from "@/features/legacy-crm/api";
 import { enforceProjectArchive, legacyProjectsIncludingArchive } from "@/features/legacy-crm/project-archive";
+import { enforcePurgeTombstones } from "@/features/legacy-crm/project-purge";
 import { applyEmployeeDirectory, loadDirectoryMembers } from "@/features/team/directory";
 import {
   createFieldWorkspace,
@@ -202,9 +203,14 @@ export async function PUT(request: NextRequest) {
   }
   // A browser can edit phone, photo or pay settings on a card, but never the
   // employee's name, email, role or access — those are re-applied from PostgreSQL.
-  const nextPayload = applyEmployeeDirectory(
-    mergedPayload as Record<string, unknown>,
-    await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []),
+  // Owner, 2026-12-18: a project or contact deleted for good never comes back from a stale
+  // browser, and only the delete itself changes the list of deleted ids.
+  const nextPayload = enforcePurgeTombstones(
+    currentWorkspace.payload as Record<string, unknown>,
+    applyEmployeeDirectory(
+      mergedPayload as Record<string, unknown>,
+      await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []),
+    ),
   ) as typeof mergedPayload;
   // P0 review #8: one waiting owner request per project and manager.
   dedupePendingEditRequests(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
