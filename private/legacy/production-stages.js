@@ -5973,6 +5973,88 @@ function orderMeasurerSurveyAt(o) {
   return confirmed.length ? confirmed[confirmed.length - 1] : null;
 }
 
+// ---------- ЗАКРЫТ БЕЗ ЗАМЕРА (Owner, 2026-12-17) ----------
+// «Если менеджер удалённо закрыл… он должен внести все равно информацию клиента, внести замеры, и на
+// основании замеров у него должно сформироваться коммерческое предложение». «Не, пометку не надо, просто
+// нужно какой-то маркер по данному заказу, для статистики, и чтобы я понимал, что данный заказ закрыт без
+// замера». Nothing goes to the client and nobody is sent to measure again: the order only carries the mark.
+/** The order was counted from sizes the manager typed, and no measurer measured it on site. */
+function orderClosedWithoutMeasure(o) {
+  if (!o || o.measurementBy !== 'client') return false;
+  let visit = {};
+  try { visit = (typeof measureVisit === 'function' ? measureVisit(o) : null) || {}; } catch (_) { visit = {}; }
+  if (visit.finishedAt) return false;
+  let measured = false;
+  try {
+    measured = measureAllWindows(o).some(({ win }) => windowMeasurementIsVerified(win) && win.measurementVerifiedBy && win.measurementVerifiedBy === o.measurerId);
+  } catch (_) { measured = false; }
+  return !measured;
+}
+/**
+ * Statistics of «Закрыт без замера» beside the measured orders: how many, for how much, and how many of them
+ * the client agreed to (conversion). A measured order is one whose sizes a measurer handed in.
+ */
+function closedWithoutMeasureStats(orders) {
+  const revenue = o => { try { return Number(orderKanbanRevenue(o)) || 0; } catch (_) { return 0; } };
+  const agreedStatuses = ['proposal_accepted', 'installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress',
+    'installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'];
+  const agreed = o => agreedStatuses.includes(o.status);
+  const remote = (orders || []).filter(orderClosedWithoutMeasure);
+  const measured = (orders || []).filter(o => o && !orderClosedWithoutMeasure(o) && (o.measurementBy === 'survey' || (o.measurementBy !== 'client' && o.measurementDoneAt)));
+  const pct = (part, all) => (all.length ? Math.round((100 * part.length) / all.length) : null);
+  const remoteAgreed = remote.filter(agreed);
+  return {
+    count: remote.length,
+    sum: remote.reduce((sum, o) => sum + revenue(o), 0),
+    agreed: remoteAgreed.length,
+    agreedSum: remoteAgreed.reduce((sum, o) => sum + revenue(o), 0),
+    conversionPct: pct(remoteAgreed, remote),
+    measuredCount: measured.length,
+    measuredConversionPct: pct(measured.filter(agreed), measured),
+  };
+}
+/**
+ * Owner, 2026-12-17: «чтобы замер поставить, он должен карточку доработать… имя, фамилию обязательно, адрес
+ * электронной почты тоже обязательно… адрес объекта… если это компания… название компании… юридический
+ * адрес». The same card is required when the manager closes remotely and types the sizes himself. This is a
+ * rule about the data, not an access block, so «Режим наладки» does not lift it.
+ */
+function orderClientCardGaps(o) {
+  if (!o) return [];
+  const c = getClient(o.clientId) || {};
+  const b2b = clientAccountType(c) === 'b2b';
+  const parsed = splitClientName(b2b ? (c.contactName || '') : (c.name || ''));
+  const first = String(c.firstName || parsed.firstName || '').trim();
+  const last = String(c.lastName || parsed.lastName || '').trim();
+  const email = String(c.email || '').trim();
+  const gaps = [];
+  if (!first) gaps.push('имя');
+  if (!last) gaps.push('фамилия');
+  if (!email) gaps.push('email');
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) gaps.push('правильный email');
+  let address = '';
+  try { address = orderAddress(o, c) || ''; } catch (_) { address = o.address || ''; }
+  if (!String(address).trim()) gaps.push('адрес объекта');
+  if (b2b) {
+    if (!String(c.companyName || '').trim()) gaps.push('название компании');
+    if (!String(c.legalAddress || c.legal_address || '').trim()) gaps.push('юридический адрес');
+  }
+  return gaps;
+}
+/** The mark in the project card: internal, never in the proposal or anything the client sees. */
+function orderClosedWithoutMeasureHtml(o) {
+  if (!orderClosedWithoutMeasure(o)) return '';
+  const by = o.clientSizesEnteredBy && typeof getUser === 'function' ? (getUser(o.clientSizesEnteredBy) || {}).name : '';
+  return `<div class="order-clean-note" data-without-measure role="status" style="border-color:#c4b5fd;background:#f5f3ff;color:#5b21b6"><b>Закрыт без замера.</b> Размеры внесены со слов клиента${by ? ` (${academyEsc(by)})` : ''}, замерщик на объекте не был.</div>`;
+}
+/** What the manager sees when the card is not full yet: the list, and the client's card opens to fill it. */
+function openClientCardGapsPrompt(o, gaps) {
+  const text = `Чтобы рассчитать КП по размерам клиента, дозаполните карточку клиента: ${gaps.join(', ')}.`;
+  const onlyAddress = gaps.length === 1 && gaps[0] === 'адрес объекта';
+  if (onlyAddress) { alert(text + '\n\nАдрес объекта вносится в проекте.'); return; }
+  if (confirm(text + '\n\nОткрыть карточку клиента?') && typeof openClientContactProfile === 'function') openClientContactProfile(o.clientId, o.id);
+}
+
 function measureFieldPrefsKey() { return 'rp_measure_fields_' + (currentUser()?.id || ''); }
 function measureFieldPrefs() {
   // The short form «Размеры от клиента» has no on-site fields, whatever was switched on before.

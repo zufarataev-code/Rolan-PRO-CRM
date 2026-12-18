@@ -150,6 +150,9 @@ async function main() {
     for (const [path, label] of [['/crm/leads', 'leads'], ['/crm/mail', 'mail']] as const) {
       await settle();
       await page.goto(base + path, {waitUntil: 'domcontentloaded'});
+      // Let the screen's own requests finish: WebKit reports a request cut short by the next
+      // navigation as a page error ("due to access control checks"), which is not a CRM fault.
+      await page.waitForLoadState('networkidle', {timeout: 20_000}).catch(() => {});
       const tall = await page.evaluate(() => {
         const main = document.querySelector('.rp-main-brand');
         return main ? Math.round(main.getBoundingClientRect().height) : 0;

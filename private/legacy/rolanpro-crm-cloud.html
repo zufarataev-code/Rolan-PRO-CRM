@@ -18229,6 +18229,7 @@ function clientIdentityFromLead(l = {}) {
     companyName,
     companyType: CLIENT_COMPANY_TYPES.some(([key]) => key === pick('companyType', 'company_type')) ? pick('companyType', 'company_type') : '',
     contactTitle: pick('contactTitle', 'contact_title', 'jobTitle', 'job_title'),
+    ...(accountType === 'b2b' && pick('legalAddress', 'legal_address') ? { legalAddress: pick('legalAddress', 'legal_address') } : {}),
   };
   fields.name = clientDisplayName(fields) || pick('name');
   return fields;
@@ -26748,6 +26749,10 @@ function canonicalMessengerLeadRows() {
         companyName: lead.company_name || '',
         companyType: lead.company_type || '',
         contactTitle: lead.contact_title || '',
+        // Карточка лида перед замером (2026-12-17): the site address becomes the project address,
+        // a company's separate legal address goes to the client card.
+        address: lead.site_address || '',
+        legalAddress: lead.legal_address_same === false ? (lead.legal_address || '') : (lead.customer_type === 'B2B' ? (lead.site_address || '') : ''),
         statusCode: lead.pipeline_status?.status_code || '',
         stageCode: lead.outcome_stage || lead.pipeline_status?.status_code || '',
         stageName: canonicalLeadStages.find(stage => stage.code === (lead.outcome_stage || lead.pipeline_status?.status_code))?.name || lead.pipeline_status?.name_ru || '',
@@ -26976,6 +26981,11 @@ async function markLeadProcessed(leadId, statusCode = 'CONTACTED') {
  * «Создать проект» from a PostgreSQL lead: reserve it (it stays open), save the
  * project, then close it. See app/api/v1/leads/[leadId]/claim/route.ts.
  */
+// The lead's card with the form (name, last name, email, site and legal address with address search).
+function openLeadCardToFill(leadId) {
+  const target = '/crm/leads#lead=' + encodeURIComponent(leadId);
+  try { (window.top || window).location.assign(target); } catch (_) { window.location.assign(target); }
+}
 async function claimCanonicalLead(leadId, action) {
   try {
     const response = await fetch('/api/v1/leads/' + encodeURIComponent(leadId) + '/claim', {
@@ -26984,7 +26994,7 @@ async function claimCanonicalLead(leadId, action) {
       body: JSON.stringify({ action }),
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok) return { ok: false, message: result?.errors?.[0]?.message || 'Не удалось обновить заявку на сервере.' };
+    if (!response.ok) return { ok: false, code: result?.errors?.[0]?.code || '', message: result?.errors?.[0]?.message || 'Не удалось обновить заявку на сервере.' };
     return { ok: true };
   } catch (error) {
     console.warn('[Leads] claim ' + action + ' failed', error);
@@ -27123,6 +27133,11 @@ async function convertLeadOnce(leadId, options = {}) {
     // Reserve the lead; it stays open and visible until the project is saved.
     const claim = await claimCanonicalLead(leadId, 'claim');
     if (!claim.ok) {
+      // Owner, 2026-12-17: the card is filled before the measurement. Its form lives in the lead's card on «Лиды».
+      if (!silent && claim.code === 'lead_card_incomplete') {
+        if (confirm(claim.message + '\n\nОткрыть карточку лида, чтобы дозаполнить?')) openLeadCardToFill(leadId);
+        return;
+      }
       if (silent) return;
       alert(claim.message);
       fetchCanonicalLeads({ renderIfVisible: true });
@@ -34363,6 +34378,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     </div>
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
     ${typeof projectDimensionGapsHtml === 'function' ? projectDimensionGapsHtml(o) : ''}
+    ${typeof orderClosedWithoutMeasureHtml === 'function' ? orderClosedWithoutMeasureHtml(o) : ''}
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
@@ -36178,6 +36194,9 @@ function completeManagerMeasurement(oid) {
     openProjectEstimateWorkspace(oid);
     return;
   }
+  // Owner, 2026-12-17: closing remotely, the manager fills the client's card first, as before a measurement.
+  const cardGaps = typeof orderClientCardGaps === 'function' ? orderClientCardGaps(o) : [];
+  if (cardGaps.length) { if (typeof openClientCardGapsPrompt === 'function') openClientCardGapsPrompt(o, cardGaps); return; }
   // Owner, 2026-12-10: sizes typed by the manager are the client's own. A visit somebody did start on site is
   // closed as before and stays a measurement.
   const visitStarted = typeof measureVisit === 'function' && Boolean(measureVisit(o).startedAt);
