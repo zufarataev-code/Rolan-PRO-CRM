@@ -208,3 +208,17 @@ test("moving a draft installation plan of an accepted proposal is recorded as a 
   assert.equal(order.serviceSchedules[0].installationAt, "2026-12-24T16:00:00.000Z");
   assert.ok(result.changes.some((item: Row) => item.field === "installation_at"));
 });
+
+test("an empty last name or «none» clears it, and the client's name follows", () => {
+  for (const value of ["", "none", "  "]) {
+    const plan = planCrmProjectEdit(workspace(), { project: "R-261218-477", last_name: value }, { scope: null, source: "claude" }, new Date("2026-12-18T20:30:00.000Z"));
+    assert.ok(plan.ok && plan.changed, `last_name ${JSON.stringify(value)}`);
+    if (!plan.ok || !plan.changed) continue;
+    assert.equal(plan.client?.lastName, "");
+    assert.equal(plan.client?.name, "Chang");
+    assert.deepEqual(plan.changes.map((item) => item.field), ["last_name"]);
+  }
+  // A first name can't be cleared that way.
+  const first = planCrmProjectEdit(workspace(), { project: "R-261218-477", first_name: "" }, { scope: null, source: "claude" });
+  assert.equal(first.ok ? "" : first.code, "invalid_payload");
+});
