@@ -314,6 +314,55 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "replace_crm_project_windows",
+    action: "replace_crm_project_windows",
+    write: true,
+    description:
+      "Replace the measured windows of an existing project in the working CRM with a list: rooms, each with its glass sizes as width × height in inches and how many. " +
+      "The rooms given become the project's rooms: a room with the same name as one the project has keeps it (a leading «2.» is ignored), a room not given is removed, and a glass of the same size in the same room keeps its film, glass type, side, photos and proposal choices. " +
+      "Each row is one glass (type «picture», one pane) unless a type is given. Sizes are marked as verified measurements unless verified is false. " +
+      "Use dry_run: true first to see the project's current windows and the totals before and after, without writing. The windows that were there are kept in the project and the change is written to its history. " +
+      "Refused once the proposal is accepted, for archived and closed projects. Cannot delete projects, set prices, record payments, change payroll or message the client.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project id or its number R-… (see find_crm_projects)." },
+        rooms: {
+          type: "array",
+          maxItems: 40,
+          description: "All rooms of the project after the change, in order.",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", description: "Room name, e.g. «Гостиная». The same name as an existing room keeps that room." },
+              windows: {
+                type: "array",
+                minItems: 1,
+                items: {
+                  type: "object",
+                  properties: {
+                    width_in: { type: "number", description: "Glass width in inches, e.g. 30." },
+                    height_in: { type: "number", description: "Glass height in inches, e.g. 50." },
+                    qty: { type: "integer", minimum: 1, description: "How many glasses of this size. Default 1." },
+                    width_mm: { type: "number", description: "Width in millimetres, instead of width_in." },
+                    height_mm: { type: "number", description: "Height in millimetres, instead of height_in." },
+                    name: { type: "string", description: "Optional label, e.g. «Окно 1»." },
+                    type: { type: "string", description: "Optional CRM window type, e.g. picture, single_hung, sliding_door. Default picture (one pane)." },
+                  },
+                },
+              },
+            },
+            required: ["name", "windows"],
+          },
+        },
+        verified: { type: "boolean", description: "Mark the sizes as measured on site. Default true." },
+        dry_run: { type: "boolean", description: "Only show the current windows and what would change; write nothing." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["project"],
+    },
+  },
+  {
     name: "add_stock_receipt",
     action: "add_stock_receipt",
     write: true,
