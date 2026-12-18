@@ -84,7 +84,13 @@ export default function CrmTasksPage() {
   // done ones by the day they were done.
   const openRows = useMemo(() => data?.open ?? [], [data]);
   const periodState = useCrmPeriod("tasks", openRows, (task) => task.dueKey);
-  const doneRows = useMemo(() => (data ? rowsInPeriod(data.done, (task) => task.doneAt, periodState.period, periodState.day) : []), [data, periodState.period, periodState.day]);
+  // The server sends up to 400 recent completions so a past week or month is not cut short; with no
+  // period picked only the 20 newest are listed, as before.
+  const doneRows = useMemo(() => {
+    if (!data) return [];
+    const rows = rowsInPeriod(data.done, (task) => task.doneAt, periodState.period, periodState.day);
+    return periodState.filtered ? rows : rows.slice(0, 20);
+  }, [data, periodState.period, periodState.day, periodState.filtered]);
 
   const groups = useMemo(() => {
     const result: Record<Bucket, CrmTaskRow[]> = { overdue: [], today: [], later: [], nodate: [] };
