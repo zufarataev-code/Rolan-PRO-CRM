@@ -69,15 +69,23 @@ export function inCrmPeriod(value: string | Date | null | undefined, period: str
   return at >= range[0].getTime() && at < range[1].getTime();
 }
 
-/** Rows of the period; a picked day of the strip narrows it to that one day. */
-export function rowsInPeriod<T>(rows: T[], dateOf: (row: T) => string | Date | null | undefined, period: string, day = "", now = new Date()) {
-  if (day) return rows.filter((row) => periodDayKey(dateOf(row)) === day);
+/** One date of a row, or several (a project counts on the day it was made, measured and installed). */
+export type PeriodDateValue = string | Date | null | undefined;
+export type PeriodDateOf<T> = (row: T) => PeriodDateValue | PeriodDateValue[];
+const datesOf = <T,>(dateOf: PeriodDateOf<T>, row: T): PeriodDateValue[] => {
+  const value = dateOf(row);
+  return Array.isArray(value) ? value : [value];
+};
+
+/** Rows of the period; a picked day of the strip narrows it to that one day. A row with several dates counts once. */
+export function rowsInPeriod<T>(rows: T[], dateOf: PeriodDateOf<T>, period: string, day = "", now = new Date()) {
+  if (day) return rows.filter((row) => datesOf(dateOf, row).some((value) => periodDayKey(value) === day));
   if (!crmPeriodRange(period, now)) return rows;
-  return rows.filter((row) => inCrmPeriod(dateOf(row), period, now));
+  return rows.filter((row) => datesOf(dateOf, row).some((value) => inCrmPeriod(value, period, now)));
 }
 
 /** How many rows each period holds, for the numbers on the buttons. */
-export function periodCounts<T>(rows: T[], dateOf: (row: T) => string | Date | null | undefined, now = new Date()) {
+export function periodCounts<T>(rows: T[], dateOf: PeriodDateOf<T>, now = new Date()) {
   return new Map<string, number>(CRM_PERIODS.map((item) => [item.id, rowsInPeriod(rows, dateOf, item.id, "", now).length]));
 }
 
@@ -87,7 +95,7 @@ const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
  * The days under the period buttons: the seven days of «Эта неделя» / «Прошлая неделя», or every day of the
  * month for the months, each with its count; empty for the other periods. `future` days have nothing yet.
  */
-export function periodDays<T>(rows: T[], dateOf: (row: T) => string | Date | null | undefined, period: string, now = new Date()) {
+export function periodDays<T>(rows: T[], dateOf: PeriodDateOf<T>, period: string, now = new Date()) {
   let first: Date;
   let count: number;
   if (period === "week" || period === "lastweek") {
@@ -101,8 +109,9 @@ export function periodDays<T>(rows: T[], dateOf: (row: T) => string | Date | nul
   }
   const counts = new Map<string, number>();
   for (const row of rows) {
-    const key = periodDayKey(dateOf(row));
-    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+    for (const key of new Set(datesOf(dateOf, row).map((value) => periodDayKey(value)))) {
+      if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
   }
   const todayKey = periodDayKey(now);
   return Array.from({ length: count }, (_, index) => {

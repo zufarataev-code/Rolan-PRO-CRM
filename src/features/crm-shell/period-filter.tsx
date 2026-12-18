@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { CRM_PERIODS, periodCounts, periodDays, periodTitle, rowsInPeriod, type CrmPeriod } from "./period";
+import { CRM_PERIODS, periodCounts, periodDays, periodTitle, rowsInPeriod, type CrmPeriod, type PeriodDateOf } from "./period";
 
-type DateOf<T> = (row: T) => string | Date | null | undefined;
+type DateOf<T> = PeriodDateOf<T>;
 
 const STORAGE = "rp-crm-period:";
 
