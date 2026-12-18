@@ -17,7 +17,7 @@ import { Prisma } from "@prisma/client";
 import { clientBroadcastSendAt, queueClientMessage } from "@/features/client-hours/queue";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import { AGREEMENT_STATUSES, DEPOSIT_STATUSES, PROPOSAL_STATUSES } from "@/features/proposals/api";
-import { DAY_MS, depositReminderDays, proposalValidityDays } from "@/features/proposals/approval-policy";
+import { DAY_MS, depositReminderDays, legacyNoDepositUpfront, proposalValidityDays } from "@/features/proposals/approval-policy";
 import { getTwilioConfig } from "@/features/twilio/service";
 import { wallClock } from "@/lib/operations-agent/crm-tasks";
 import { prisma } from "@/lib/db";
@@ -42,13 +42,16 @@ export type DepositWaitRow = {
   /** Reminder days already sent for this approval. */
   remindedDays: number[];
   lastCheckoutAt: Date | null;
+  /** The CRM project asks for nothing before the work (pay after completion, financing, deposit received or waived). */
+  noDepositUpfront?: boolean;
 };
 
 export type DepositWaitAction = { kind: "remind"; proposalId: string; day: number; daysLeft: number; expiresAt: Date } | { kind: "expire"; proposalId: string };
 
 /** Whether a КП approved by the client still waits for its deposit. */
-export function isWaitingForDeposit(row: Pick<DepositWaitRow, "depositStatus" | "depositAmount" | "selectedTotal">) {
+export function isWaitingForDeposit(row: Pick<DepositWaitRow, "depositStatus" | "depositAmount" | "selectedTotal" | "noDepositUpfront">) {
   if (row.depositStatus === DEPOSIT_STATUSES.PAID) return false;
+  if (row.noDepositUpfront) return false;
   // No deposit row yet: the client has not opened the payment step; the deposit is still owed.
   return row.depositStatus ? row.depositAmount > 0 : row.selectedTotal > 0;
 }
@@ -206,6 +209,21 @@ function reminderDaysSent(events: Array<{ metadata: Prisma.JsonValue }>, approve
     .filter((day) => Number.isFinite(day));
 }
 
+/**
+ * The newest КП of each CRM project. A new version of a КП gets its own token and its own deal, so «newest» is
+ * counted across every КП that shares the project, not only within one deal. An older version is never reminded or
+ * annulled once a newer one exists, paid or not.
+ */
+export function latestProposalPerProject(list: Array<{ proposalId: string; legacyOrderId: string | null; createdAt: Date }>) {
+  const latest = new Map<string, { proposalId: string; createdAt: Date }>();
+  for (const item of list) {
+    if (!item.legacyOrderId) continue;
+    const current = latest.get(item.legacyOrderId);
+    if (!current || item.createdAt.getTime() > current.createdAt.getTime()) latest.set(item.legacyOrderId, item);
+  }
+  return new Map([...latest].map(([orderId, item]) => [orderId, item.proposalId]));
+}
+
 export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessEnv = process.env) {
   const proposals = await prisma.proposal.findMany({
     where: {
@@ -216,6 +234,7 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
     select: {
       proposal_id: true,
       proposal_code: true,
+      created_at: true,
       title: true,
       access_token: true,
       expires_at: true,
@@ -241,12 +260,28 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
     take: 500,
   });
 
+  const orderIds = [...new Set(proposals.map((proposal) => proposal.deal.legacy_order_id).filter((id): id is string => Boolean(id)))];
+  const siblings = orderIds.length
+    ? await prisma.proposal.findMany({
+        where: { deal: { legacy_order_id: { in: orderIds } } },
+        select: { proposal_id: true, created_at: true, deal: { select: { legacy_order_id: true } } },
+      })
+    : [];
+  const latestByOrder = latestProposalPerProject(
+    siblings.map((item) => ({ proposalId: item.proposal_id, legacyOrderId: item.deal.legacy_order_id, createdAt: item.created_at })),
+  );
+  const workspace = orderIds.length
+    ? await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true } })
+    : null;
+
   const rows: DepositWaitRow[] = [];
   const byId = new Map<string, (typeof proposals)[number]>();
   for (const proposal of proposals) {
     const approvedAt = proposal.agreement?.signed_at;
     if (!approvedAt) continue;
     if (proposal.deal.proposals[0] && proposal.deal.proposals[0].proposal_id !== proposal.proposal_id) continue;
+    const orderId = proposal.deal.legacy_order_id;
+    if (orderId && latestByOrder.get(orderId) && latestByOrder.get(orderId) !== proposal.proposal_id) continue;
     byId.set(proposal.proposal_id, proposal);
     rows.push({
       proposalId: proposal.proposal_id,
@@ -257,6 +292,7 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
       selectedTotal: Number(proposal.selected_total_amount),
       remindedDays: reminderDaysSent(proposal.proposal_events.filter((event) => event.event_key === "deposit.reminder"), approvedAt),
       lastCheckoutAt: proposal.proposal_events.find((event) => event.event_key === "payment.checkout_created")?.created_at ?? null,
+      noDepositUpfront: legacyNoDepositUpfront(workspace?.payload, orderId, proposal.access_token),
     });
   }
 
