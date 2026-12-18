@@ -2935,6 +2935,7 @@ function proposalWizardHtml(o, step) {
     body = `${proposalWizardSummaryHtml(o, groups, total, deposit, client, totals)}
       ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
       ${prop.canonicalProposalId ? proposalWizardSizesToggle(o, prop) : ''}
+      ${prop.canonicalProposalId && typeof proposalWizardScopeHtml === 'function' ? proposalWizardScopeHtml(o, prop) : ''}
       ${proposalWizardPreviewHtml(url)}
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
     foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — к отправке →</button>`;
@@ -5829,7 +5830,8 @@ async function proposalWizardSetDepositPercent(oid, pct) {
   const updated = shared
     ? { id: 'pp_' + uid(), token: 'pp_' + uid() + uid(), orderId: oid, version: (prop.version || 1) + 1,
         previousProposalId: prop.id, status: 'Draft', createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), taxPct: prop.taxPct, discount: prop.discount }
+        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), taxPct: prop.taxPct, discount: prop.discount,
+        ...(prop.scope ? { scope: JSON.parse(JSON.stringify(prop.scope)) } : {}) }
     : prop;
   const previous = prop.selections;
   updated.selections = {
@@ -5898,6 +5900,169 @@ async function proposalWizardSetHideSizes(oid, token, hide) {
   }
 }
 
+// Owner, 2026-12-18 (call): «Если они берут все, они получают скидку. Если они берут что-то меньше, то скидка
+// уходит и цена возрастает»; «разница, должна быть отдельная строка с разницей»; «Фасад это просто название
+// комнаты». The manager sets one discount for the whole scope (percent or amount) and may name variants by
+// unticking rooms. The client's page shows the whole scope (price before, discount, price after) beside each
+// variant with its difference, and the client can tick any room out: the discount then goes. The project's
+// price in the CRM stays the price before the discount; the server applies the discount (scope-pricing.ts).
+function proposalScopeDraftFor(o, prop) {
+  let draft = state._proposalScopeDraft;
+  if (!draft || draft.oid !== o.id || draft.token !== prop.token) {
+    const scope = prop.scope || {};
+    draft = state._proposalScopeDraft = {
+      oid: o.id, token: prop.token, saving: false, dirty: false,
+      mode: scope.mode === 'amount' ? 'amount' : 'percent',
+      value: Number(scope.value) > 0 ? Number(scope.value) : '',
+      options: (scope.options || []).map(option => ({ label: option.label || '', rooms: { ...(option.rooms || {}) } })),
+    };
+  }
+  return draft;
+}
+function proposalScopeDraftDiscount(draft, before) {
+  const value = Number(draft.value) || 0;
+  if (value <= 0 || before <= 0) return 0;
+  return Math.round((draft.mode === 'amount' ? Math.min(value, before) : before * Math.min(value, 90) / 100) * 100) / 100;
+}
+function proposalWizardScopeHtml(o, prop) {
+  if (!prop || (typeof premiumIsVariant === 'function' && premiumIsVariant(prop)) || !orderUserCanSeeMoney(o, currentUser())) return '';
+  const head = '<div class="rp-kpwin-variants-head"><b>Скидка за весь объём</b><small>Клиент видит цену до скидки, скидку и цену после. Уберёт любую комнату — скидка уходит, цена растёт. Варианты ниже клиент видит рядом, без скидки, со строкой разницы.</small></div>';
+  if (typeof premiumScopeBlocked === 'function' && premiumScopeBlocked(o)) {
+    return `<section class="rp-kpwin-variants" data-kp-scope>${head}<p class="rp-dirwin-hint">В этом КП клиент выбирает плёнку из вариантов — скидку за весь объём можно задать, когда плёнка выбрана.</p></section>`;
+  }
+  const locked = premiumProposalLocked(prop);
+  const draft = proposalScopeDraftFor(o, prop);
+  const calc = premiumProposalCalc(prop);
+  const before = Math.round((Number(calc.total) || 0) * 100) / 100;
+  const discount = proposalScopeDraftDiscount(draft, before);
+  const after = Math.round((before - discount) * 100) / 100;
+  const rooms = (o.measurements?.rooms || []).filter(r => premiumRoomIncluded(prop, r.id));
+  const priceFor = keep => premiumProposalCalc({ ...prop, selections: { ...prop.selections, rooms: { ...(prop.selections?.rooms || {}), ...Object.fromEntries(rooms.map(r => [r.id, keep.includes(r.id)])) } } }).total;
+  const sign = value => `${value > 0 ? '+' : value < 0 ? '−' : ''}${fmtMoneyCents(Math.abs(value))}`;
+  const options = draft.options.map((option, index) => {
+    const keep = rooms.filter(r => option.rooms[r.id] !== false).map(r => r.id);
+    const total = keep.length ? Math.round(priceFor(keep) * 100) / 100 : 0;
+    const roomBoxes = rooms.map(r => `<label class="rp-kpwin-variant-room"><input type="checkbox" ${option.rooms[r.id] !== false ? 'checked' : ''} ${locked ? 'disabled' : ''} onchange="proposalScopeOptionRoom('${jsQuote(o.id)}',${index},'${jsQuote(r.id)}',this.checked)"> ${academyEsc(r.name || 'Комната')}</label>`).join('');
+    const note = !keep.length ? '<small style="color:#b42318">Оставьте хотя бы одну комнату.</small>'
+      : keep.length === rooms.length ? '<small style="color:#b42318">Снимите хотя бы одну комнату — иначе это весь объём.</small>'
+      : `<small>Без скидки: ${fmtMoneyCents(total)} · разница со всем объёмом ${sign(total - after)}</small>`;
+    return `<div class="rp-kpwin-variant-editor" data-kp-scope-option="${index}">
+      <label class="rp-kpwin-variant-field"><span>Название варианта для клиента (по-английски)</span><input type="text" maxlength="80" value="${academyEsc(option.label)}" placeholder="Without the facade" ${locked ? 'disabled' : ''} onchange="proposalScopeOptionSet('${jsQuote(o.id)}',${index},this.value)"></label>
+      <div class="rp-kpwin-variant-rooms"><span>Что входит в вариант</span>${roomBoxes || '<small>В замере нет комнат.</small>'}</div>
+      ${note}
+      ${locked ? '' : `<div class="rp-kpwin-more"><button type="button" onclick="proposalScopeOptionRemove('${jsQuote(o.id)}',${index})">Убрать вариант</button></div>`}
+    </div>`;
+  }).join('');
+  const modeButton = (mode, label) => `<button type="button" class="rp-kpwin-view-btn${draft.mode === mode ? ' on' : ''}" aria-pressed="${draft.mode === mode}" ${locked ? 'disabled' : ''} onclick="proposalScopeSet('${jsQuote(o.id)}','mode','${mode}')">${label}</button>`;
+  const shared = premiumProposalShared(prop);
+  return `<section class="rp-kpwin-variants" data-kp-scope>
+    ${head}
+    <div class="rp-kpwin-deposit-pick" role="group" aria-label="Скидка за весь объём">
+      <span>Скидка</span>
+      <div class="rp-kpwin-views">${modeButton('percent', '%')}${modeButton('amount', '$')}</div>
+      <input type="number" min="0" ${draft.mode === 'percent' ? 'max="90" step="0.5"' : 'step="1"'} inputmode="decimal" value="${draft.value}" placeholder="${draft.mode === 'percent' ? 'например 10' : 'сумма, $'}" aria-label="Скидка за весь объём" ${locked ? 'disabled' : ''} onchange="proposalScopeSet('${jsQuote(o.id)}','value',this.value)">
+    </div>
+    <div class="rp-kpwin-total" data-kp-scope-total><div><span>Весь объём до скидки</span><b>${fmtMoneyCents(before)}</b></div><div><span>Скидка</span><b>${discount ? '−' + fmtMoneyCents(discount) : 'нет'}</b></div><div><span>Весь объём со скидкой</span><b>${fmtMoneyCents(after)}</b></div></div>
+    ${options}
+    ${locked ? '<p class="rp-dirwin-hint">Клиент уже одобрил КП — скидку и варианты меняют в новой версии.</p>' : `
+    ${rooms.length > 1 && draft.options.length < 6 ? `<button type="button" class="rp-kpwin-variant-add" onclick="proposalScopeOptionAdd('${jsQuote(o.id)}')">+ Вариант без части комнат</button>` : ''}
+    <button type="button" class="rp-kpwin-send" ${draft.saving || !draft.dirty ? 'disabled' : ''} onclick="proposalScopeSave('${jsQuote(o.id)}')">${draft.saving ? 'Сохраняем…' : shared ? 'Сохранить новой версией КП' : 'Сохранить в КП'}</button>
+    ${shared && draft.dirty ? '<small class="rp-dirwin-hint">КП уже у клиента: изменения уйдут новой версией, её нужно будет отправить.</small>' : ''}`}
+  </section>`;
+}
+function proposalScopeRefresh(oid) {
+  if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'preview');
+}
+function proposalScopeEditable(oid) {
+  const draft = state._proposalScopeDraft;
+  const prop = getPremiumProposalByOrder(oid);
+  return draft && draft.oid === oid && prop && draft.token === prop.token && !premiumProposalLocked(prop) && !draft.saving ? draft : null;
+}
+function proposalScopeSet(oid, key, value) {
+  const draft = proposalScopeEditable(oid);
+  if (!draft) return;
+  if (key === 'mode') draft.mode = value === 'amount' ? 'amount' : 'percent';
+  if (key === 'value') {
+    const number = Math.round((Number(value) || 0) * 100) / 100;
+    draft.value = number > 0 ? (draft.mode === 'percent' ? Math.min(number, 90) : number) : '';
+  }
+  draft.dirty = true;
+  proposalScopeRefresh(oid);
+}
+function proposalScopeOptionAdd(oid) {
+  const draft = proposalScopeEditable(oid);
+  if (!draft || draft.options.length >= 6) return;
+  draft.options.push({ label: '', rooms: {} });
+  draft.dirty = true;
+  proposalScopeRefresh(oid);
+}
+function proposalScopeOptionSet(oid, index, label) {
+  const draft = proposalScopeEditable(oid);
+  if (!draft?.options[index]) return;
+  draft.options[index].label = String(label || '').slice(0, 80);
+  draft.dirty = true;
+  proposalScopeRefresh(oid);
+}
+function proposalScopeOptionRoom(oid, index, roomId, on) {
+  const draft = proposalScopeEditable(oid);
+  if (!draft?.options[index]) return;
+  draft.options[index].rooms[roomId] = !!on;
+  draft.dirty = true;
+  proposalScopeRefresh(oid);
+}
+function proposalScopeOptionRemove(oid, index) {
+  const draft = proposalScopeEditable(oid);
+  if (!draft?.options[index]) return;
+  draft.options.splice(index, 1);
+  draft.dirty = true;
+  proposalScopeRefresh(oid);
+}
+async function proposalScopeSave(oid) {
+  const draft = proposalScopeEditable(oid);
+  const o = getOrder(oid);
+  const prop = getPremiumProposalByOrder(oid);
+  if (!draft || !o || !prop) return;
+  const rooms = (o.measurements?.rooms || []).filter(r => premiumRoomIncluded(prop, r.id));
+  const options = draft.options.map(option => ({ label: String(option.label || '').trim(), rooms: { ...option.rooms } }));
+  const broken = options.find(option => {
+    const keep = rooms.filter(r => option.rooms[r.id] !== false).length;
+    return !option.label || !keep || keep === rooms.length;
+  });
+  if (broken) {
+    alert('У каждого варианта нужно название по-английски, и в нём должна быть часть комнат — не все и не ни одной.');
+    return;
+  }
+  const scope = { mode: draft.mode, value: Number(draft.value) || 0, options };
+  const shared = premiumProposalShared(prop);
+  // A КП the client already has is not changed under them: a new version goes out (same as the deposit).
+  const updated = shared
+    ? { id: 'pp_' + uid(), token: 'pp_' + uid() + uid(), orderId: oid, version: (prop.version || 1) + 1,
+        previousProposalId: prop.id, status: 'Draft', createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), taxPct: prop.taxPct, discount: prop.discount,
+        selections: { ...prop.selections, signature: '', drawnSignature: '', agreements: {} } }
+    : prop;
+  const previous = prop.scope;
+  updated.scope = scope.value > 0 || options.length ? scope : null;
+  draft.saving = true;
+  proposalScopeRefresh(oid);
+  try {
+    await premiumPublishCanonicalProposal(updated);
+    if (shared) {
+      updated.publishedAt = updated.lastPublishedAt;
+      db.proposals.push(updated);
+    }
+    save();
+    state._proposalScopeDraft = null;
+    if (typeof cloudStatus === 'function') cloudStatus(shared ? 'Новая версия КП готова — отправьте её клиенту' : 'Скидка и варианты сохранены в КП', 'green');
+  } catch (error) {
+    if (!shared) prop.scope = previous;
+    draft.saving = false;
+    alert('Не сохранено: ' + (error?.message || error));
+  } finally {
+    proposalScopeRefresh(oid);
+  }
+}
+
 function proposalWizardDepositEditor(o, prop, calc, deposit) {
   if (!proposalWizardCanEditDeposit(o, prop)) return '';
   const max = premiumCustomDepositLimit(o, calc);
@@ -5928,7 +6093,8 @@ async function proposalWizardSaveDeposit(oid, token, form) {
   const updated = shared
     ? { id: 'pp_' + uid(), token: 'pp_' + uid() + uid(), orderId: oid, version: (prop.version || 1) + 1,
         previousProposalId: prop.id, status: 'Draft', createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), taxPct: prop.taxPct, discount: prop.discount }
+        expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(), taxPct: prop.taxPct, discount: prop.discount,
+        ...(prop.scope ? { scope: JSON.parse(JSON.stringify(prop.scope)) } : {}) }
     : { ...prop };
   updated.selections = {
     ...prop.selections,

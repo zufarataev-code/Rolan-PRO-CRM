@@ -1,3 +1,4 @@
+import { scopeSettingsOf, scopeSummary } from "@/features/proposals/scope-pricing";
 import { getEnv } from "@/lib/env";
 import { proposalJobAddress, proposalRecipientName } from "@/features/proposals/recipient";
 import { clientEnglish, clientEnglishDeep, createClientEnglishNamer } from "@/features/proposals/client-english";
@@ -156,6 +157,7 @@ export function serializeProposalDetail(proposal: any) {
     selected_total_amount: toNumber(proposal.selected_total_amount),
     client_message: proposal.client_message,
     notes: proposal.notes,
+    scope: scopeSummary(scopeRows(proposal), scopeSettingsOf(proposal)),
     sent_at: proposal.sent_at,
     client_viewed_at: proposal.client_viewed_at,
     client_updated_at: proposal.client_updated_at,
@@ -267,6 +269,25 @@ export function serializeProposalDetail(proposal: any) {
   };
 }
 
+function scopeRows(proposal: any) {
+  return (proposal.proposal_items ?? []).map((item: any) => ({
+    room_name: item.room_name ?? null,
+    line_price: toNumber(item.line_price),
+    is_optional: Boolean(item.is_optional),
+    client_selected: Boolean(item.client_selected),
+  }));
+}
+
+function publicScope(proposal: any, roomName: (name: string) => string) {
+  const summary = scopeSummary(scopeRows(proposal), scopeSettingsOf(proposal));
+  if (!summary) return null;
+  return {
+    ...summary,
+    options: summary.options.map((option) => ({ ...option, label: clientEnglish(option.label, "Option") })),
+    rooms: summary.rooms.map((room) => ({ ...room, room_name: roomName(room.room_name) })),
+  };
+}
+
 export function serializePublicProposal(proposal: any) {
   // One namer per proposal: an untranslatable room or zone keeps its own English label everywhere
   // (item, measurement, snapshot), so the smart-film plan still sees separate rooms.
@@ -307,6 +328,8 @@ export function serializePublicProposal(proposal: any) {
           title: clientEnglish(proposal.deal.title, "Window Film Project"),
         }
       : null,
+    // Owner, 2026-12-18: the whole scope with the discount next to the manager's named variants.
+    scope: publicScope(proposal, roomName),
     items: (proposal.proposal_items ?? []).map((item: any) => ({
       proposal_item_id: item.proposal_item_id,
       item_kind: item.item_kind,
