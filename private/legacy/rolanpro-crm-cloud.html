@@ -45303,6 +45303,13 @@ async function aiParsePhotoMeasurement(orderId, photoId) {
       sourceDataUrl = await new Promise(resolve => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
     } catch (e) {}
   }
+  // Owner, 2026-12-18: the preview may come as a server address (photo-thumbs.ts) — read the picture itself.
+  if (sourceDataUrl && !sourceDataUrl.startsWith('data:')) {
+    try {
+      const blob = await (await fetch(sourceDataUrl, { credentials: 'same-origin' })).blob();
+      sourceDataUrl = await new Promise(resolve => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
+    } catch (e) {}
+  }
   if (!sourceDataUrl.startsWith('data:image')) { alert('Фото не загружено как картинка'); return; }
   const [meta, base64] = sourceDataUrl.split(',');
   const mediaType = meta.match(/data:(image\/\w+);base64/)?.[1] || 'image/jpeg';
