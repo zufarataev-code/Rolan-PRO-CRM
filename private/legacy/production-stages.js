@@ -9048,6 +9048,9 @@ function measureArrivalRedraw() {
 }
 function measureArrivalStartSweep() {
   if (typeof setInterval !== 'function' || state._measureArrivalSweep) return;
+  // The screen just drawn already shows today's badges: remember them, so the first
+  // check redraws only if one changed since (no full redraw seconds after every open).
+  try { state._measureArrivalSignature = measureArrivalSignature(typeof db !== 'undefined' && db ? db.orders : [], Date.now()); } catch (error) { /* drawn on the next change */ }
   const tick = () => { try { measureArrivalSweep(); } catch (error) { console.warn('[measure-arrival]', error); } };
   setTimeout(tick, 5000);
   state._measureArrivalSweep = setInterval(tick, 60000);

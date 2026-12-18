@@ -145,6 +145,17 @@ test("the badge turns yellow and red on screen with the clock alone, through the
   assert.match(stages, /function measureArrivalRedraw\(\) \{\n  if \(typeof renderBackground === 'function'\) renderBackground\(\);/, "waits while a form is being filled");
 });
 
+test("opening the CRM does not redraw the screen it just drew; the first check redraws only a moved badge", () => {
+  const orders = [windowOrder({ measurementAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(), measurementWindowEndAt: new Date(Date.now() + 30 * 60 * 1000).toISOString() })];
+  const ctx = context({ id: "m1", role: "measurer" }, orders, [{ id: "m1", role: "measurer" }]);
+  const timers: Array<() => void> = [];
+  ctx.setTimeout = (fn: () => void) => timers.push(fn);
+  ctx.setInterval = () => 1;
+  ctx.measureArrivalStartSweep();
+  for (const run of timers) run();
+  assert.equal(ctx.redraws.length, 0, "the badge on screen is already the yellow «Ждём»");
+});
+
 test("a client's accepted reschedule keeps the window length; a cancel drops the window", () => {
   const ctx = context({ id: "mg1", role: "manager" }, []);
   const o: any = windowOrder();
