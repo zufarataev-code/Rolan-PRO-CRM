@@ -385,7 +385,9 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             property_type: snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential",
             recipient_name: snapshot.clientName,
             job_address: snapshot.address || null,
-            hide_sizes: snapshot.hideSizes === true,
+            // Owner, 2026-12-18 («Да» to sizes hidden from the start): a new КП hides the sizes unless the
+            // manager turned the switch off for this project.
+            hide_sizes: snapshot.hideSizes !== false,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -462,6 +464,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
     proposal_id: result.proposal_id,
     proposal_code: result.proposal_code,
     public_url: `${getEnv().appUrl.replace(/\/$/, "")}/proposal/${result.access_token}`,
+    hide_sizes: result.hide_sizes,
   };
 }
 

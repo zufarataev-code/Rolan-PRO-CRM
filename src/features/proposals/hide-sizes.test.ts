@@ -85,5 +85,10 @@ test("the КП window has the switch, and the project's choice goes into every p
   assert.match(stages, /\/api\/v1\/legacy-crm\/proposals\/sizes/);
   assert.match(cloud, /hide_sizes: order\.kpHideSizes/);
   const publish = readFileSync("src/features/legacy-crm/publish-proposal.ts", "utf8");
-  assert.match(publish, /hide_sizes: snapshot\.hideSizes === true/);
+  // Owner's «Да» (2026-12-18): a new КП starts with the sizes hidden unless the project's switch is off.
+  assert.match(publish, /hide_sizes: snapshot\.hideSizes !== false/);
+  assert.doesNotMatch(publish, /hide_sizes: snapshot\.hideSizes === true/);
+  assert.match(publish, /hide_sizes: result\.hide_sizes/);
+  // The switch in the КП window follows what the server saved.
+  assert.match(cloud, /sizesOrder\.kpHideSizes = payload\.data\.proposal\.hide_sizes/);
 });

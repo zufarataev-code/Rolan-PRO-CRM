@@ -43161,6 +43161,9 @@ async function premiumPublishCanonicalProposal(prop, chosenClientId = '') {
   prop.canonicalProposalId = payload.data.proposal.proposal_id;
   prop.proposalCode = payload.data.proposal.proposal_code || prop.proposalCode || null;
   prop.canonicalPublicUrl = payload.data.proposal.public_url;
+  // The switch shows what the client's page really does: a new КП starts with the sizes hidden.
+  const sizesOrder = getOrder(prop.orderId);
+  if (sizesOrder && typeof payload.data.proposal.hide_sizes === 'boolean') sizesOrder.kpHideSizes = payload.data.proposal.hide_sizes;
   // UI stage 1 review r1: when this version's content last reached the client link.
   prop.lastPublishedAt = new Date().toISOString();
   save();
