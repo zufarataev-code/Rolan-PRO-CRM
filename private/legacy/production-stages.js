@@ -2747,6 +2747,7 @@ function proposalWizardHtml(o, step) {
     const url = premiumProposalUrl(prop);
     body = `${proposalWizardSummaryHtml(o, groups, total, deposit, client, totals)}
       ${prop.canonicalProposalId && totals.newTotal === null ? proposalWizardDepositEditor(o, prop, calc, deposit) : ''}
+      ${prop.canonicalProposalId ? proposalWizardSizesToggle(o, prop) : ''}
       ${proposalWizardPreviewHtml(url)}
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
     foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — к отправке →</button>`;
@@ -5643,6 +5644,41 @@ function proposalWizardCanEditDeposit(o, prop) {
     && orderUserCanSeeMoney(o, currentUser()) && !CLOSED_PROJECT_STATUSES.includes(o.status)
     && o.paymentTerms !== 'after_completion'
     && ['deposit50', 'custom'].includes(prop.selections?.paymentMode || 'deposit50');
+}
+
+// Owner, 2026-12-18: «сделай кнопку „Скрыть размеры в коммерческом предложении“ … клиенты наши размеры
+// пересылают конкурентам … пока они approve не дадут нам, мы размеры им не показываем». The switch changes
+// only what the client's page shows (films, specs, total sq ft and price stay); the server takes the sizes
+// out of the page until the client approves. The choice is the project's and carries to new versions.
+function proposalWizardSizesToggle(o, prop) {
+  const on = o.kpHideSizes === true;
+  const busy = state._proposalSizesSaving === o.id;
+  return `<label class="rp-kpwin-sizes" data-kp-hide-sizes>
+    <input type="checkbox" ${on ? 'checked' : ''} ${busy ? 'disabled' : ''} onchange="proposalWizardSetHideSizes('${jsQuote(o.id)}','${jsQuote(prop.token)}',this.checked)">
+    <span><b>Скрыть размеры в КП</b><small>${on ? 'Клиент видит плёнку, характеристики, общую площадь и цену. Размеры и чертежи — после согласования.' : 'Сейчас клиент видит размеры окон и чертежи.'}</small></span>
+  </label>`;
+}
+
+async function proposalWizardSetHideSizes(oid, token, hide) {
+  const o = getOrder(oid);
+  const prop = getPremiumProposalByOrder(oid);
+  if (!o || prop?.token !== token || state._proposalSizesSaving) return;
+  state._proposalSizesSaving = oid;
+  try {
+    const response = await fetch('/api/v1/legacy-crm/proposals/sizes', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, hide: !!hide }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Сервер не сохранил выбор.');
+    o.kpHideSizes = payload?.data?.proposal?.hide_sizes === true;
+    save();
+    if (typeof cloudStatus === 'function') cloudStatus(o.kpHideSizes ? 'Размеры в КП скрыты' : 'Размеры в КП показаны', 'green');
+  } catch (error) {
+    alert('Не сохранено: ' + (error?.message || error));
+  } finally {
+    state._proposalSizesSaving = null;
+    if (state._proposalWizard?.oid === oid && state._proposalWizard.step === 'preview') openProposalWizard(oid, 'preview');
+  }
 }
 
 function proposalWizardDepositEditor(o, prop, calc, deposit) {
