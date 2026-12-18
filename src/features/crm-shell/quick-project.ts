@@ -217,7 +217,6 @@ export function intakeFieldErrors(input: {
   const errors: Record<string, string> = {};
   if (!text(input.clientId)) {
     if (text(input.firstName).length < 1) errors.firstName = "Укажите имя";
-    if (text(input.lastName).length < 1) errors.lastName = "Укажите фамилию";
     if (digits(text(input.phone)).length < 10) errors.phone = "Укажите телефон";
   }
   if (!EMAIL.test(text(input.email).toLowerCase())) errors.email = text(input.email) ? "Проверьте email" : "Укажите email";
@@ -386,7 +385,6 @@ export function buildQuickProject(
   const accountType = input.accountType === "b2b" ? "b2b" : "b2c";
   const relationship = input.relationship === "regular" ? "regular" : "one_time";
   if (firstName.length < 1 && text(input.name).length < 2) throw new Error("Укажите имя клиента");
-  if (accountType === "b2c" && lastName.length < 1 && !input.clientId) throw new Error("Укажите фамилию");
   if (digits(phone).length < 10 && !input.clientId) throw new Error("Укажите телефон");
   if (address.length < 3) throw new Error("Укажите адрес проекта");
   if (text(input.serviceId) && !service) throw new Error("Выберите услугу");

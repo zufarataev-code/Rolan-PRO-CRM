@@ -6109,11 +6109,10 @@ function orderClientCardGaps(o) {
   const b2b = clientAccountType(c) === 'b2b';
   const parsed = splitClientName(b2b ? (c.contactName || '') : (c.name || ''));
   const first = String(c.firstName || parsed.firstName || '').trim();
-  const last = String(c.lastName || parsed.lastName || '').trim();
   const email = String(c.email || '').trim();
   const gaps = [];
   if (!first) gaps.push('имя');
-  if (!last) gaps.push('фамилия');
+  // Owner, 2026-12-18: «убери запрет на заведение карточки без фамилии» — the first name alone is enough.
   if (!email) gaps.push('email');
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) gaps.push('правильный email');
   let address = '';
@@ -10031,6 +10030,13 @@ function measureArrivalState(o, now = Date.now()) {
       : { ...w, key: 'on_time', tone: 'green', lateMinutes: 0, label: 'Приехал вовремя' };
   }
   if (o.status !== 'measurement_scheduled' || o.measurementDoneAt) return null;
+  // Owner, 2026-12-18: sizes confirmed on site are proof the measurer was there, so no «Не прибыл».
+  // Codex review #813: only the assigned measurer's own confirmation, made around the visit
+  // (from 2 h before the window), counts; a manager confirming client sizes the evening before does not.
+  const onSiteFrom = w.start - 2 * 60 * 60 * 1000;
+  const verifiedOnSite = (o.timeline || []).some(entry => entry && entry.key === 'measurement_verified'
+    && o.measurerId && String(entry.by || '') === String(o.measurerId) && (stamp(entry.at) || 0) >= onSiteFrom);
+  if (verifiedOnSite) return null;
   const departed = Boolean(stamp(visit.enRouteAt));
   const until = measureClockText(w.end);
   if (now >= w.end) return { ...w, key: 'missed', tone: 'red', departed, label: `🚩 Не прибыл ${w.exact ? 'к' : 'до'} ${until}` };
@@ -10433,15 +10439,23 @@ function windowFilmOnSiteNoteHtml(o, win) {
 function windowFilmQuickSelectHtml(o, room, win) {
   if (!projectUserCanPickFilm(o)) return '';
   const own = measureScopeInfo(win.measureScope || o.serviceType).key;
-  const films = (db.settings.catalog || []).filter(film => film && !film.archived && (measureScopeByCatalog(film) === own || projectOfferingForFilm(measureScopeByCatalog(film), film)));
+  // Owner, 2026-12-18 («не могу выбрать плёнку», Madico 14 mil on a protective
+  // window): a film placed «также в» this window's category is listed under it,
+  // and the window's own film always shows as chosen.
+  const ownCategory = windowScopeCategory(o, win);
+  const inOwn = film => measureScopeByCatalog(film) === own || (typeof catalogItemInCategory === 'function' && catalogItemInCategory(film, ownCategory));
+  const films = (db.settings.catalog || []).filter(film => film && !film.archived && (inOwn(film) || projectOfferingForFilm(measureScopeByCatalog(film), film)));
+  const current = !win.filmOnSite ? windowCatalog(win) : null;
+  if (current && !films.some(film => film.id === current.id)) films.unshift(current);
   const groups = {};
-  films.forEach(film => { const key = measureScopeInfo(measureScopeByCatalog(film)).short || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  films.forEach(film => { const key = (inOwn(film) ? measureScopeInfo(own).short : measureScopeInfo(measureScopeByCatalog(film)).short) || 'Плёнка'; (groups[key] = groups[key] || []).push(film); });
+  const chosen = current ? `<div class="text-xs" data-window-film-chosen style="color:#14675d;font-weight:800;margin-top:4px">✓ Плёнка: ${academyEsc(catalogShortLabel(current))}</div>` : '';
   return `<label class="manager-window-field" data-window-film-quick>Плёнка этого окна<select onchange="projectSetWindowFilm('${o.id}','${room.id}','${win.id}',this.value,true)">
-    <option value="">${windowCatalog(win) ? '' : 'Выберите плёнку'}</option>
+    <option value="">${current ? '' : 'Выберите плёнку'}</option>
     <option value="${windowFilmFromListValue()}">📚 Выбрать из общего списка…</option>
     <option value="${windowFilmOnSiteValue()}" ${win.filmOnSite ? 'selected' : ''}>🎨 Клиент выберет на месте</option>
     ${Object.keys(groups).map(key => `<optgroup label="${academyEsc(key)}">${groups[key].map(film => `<option value="${academyEsc(film.id)}" ${!win.filmOnSite && win.catalogId === film.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>`).join('')}
-  </select></label>${windowFilmOnSiteNoteHtml(o, win)}`;
+  </select></label>${chosen}${windowFilmOnSiteNoteHtml(o, win)}`;
 }
 /** Picks a sized service of the film's direction that sells this film (or the first one). */
 function projectOfferingForFilm(scopeKey, film) {
@@ -10659,12 +10673,12 @@ function projectPickWindowFilmFromList(catalogId) {
   const own = windowScopeCategory(o, win);
   let fits = catalogItemInCategory(film, own);
   if (!fits && !projectOfferingForFilm(measureScopeByCatalog(film), film)) {
-    if (!['owner', 'manager'].includes(currentUser()?.role)) {
-      alert(`«${catalogShortLabel(film)}» не относится к категории «${catLabel(own)}». Попросите менеджера добавить её в эту категорию на складе.`);
-      return false;
+    // Owner, 2026-12-18: the measurer on site puts the film on the window anyway;
+    // only the owner/manager also files it into this category of the warehouse.
+    if (['owner', 'manager'].includes(currentUser()?.role)) {
+      if (!confirm(`Добавить «${catalogShortLabel(film)}» также в категорию «${catLabel(own)}» и поставить на это окно?`)) return false;
+      film.extraCategories = [...new Set([...(Array.isArray(film.extraCategories) ? film.extraCategories : []), own])];
     }
-    if (!confirm(`Добавить «${catalogShortLabel(film)}» также в категорию «${catLabel(own)}» и поставить на это окно?`)) return false;
-    film.extraCategories = [...new Set([...(Array.isArray(film.extraCategories) ? film.extraCategories : []), own])];
     fits = true;
   }
   if (fits) {

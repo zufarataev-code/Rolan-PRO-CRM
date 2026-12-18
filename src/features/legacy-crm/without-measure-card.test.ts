@@ -24,7 +24,7 @@ function gaps(client: Record<string, unknown>, order: Record<string, unknown> = 
 }
 
 test("a private client needs first and last name, email and the job site", () => {
-  assert.deepEqual(gaps({ name: "Anna" }, { id: "o1", clientId: "c1" }), ["фамилия", "email", "адрес объекта"]);
+  assert.deepEqual(gaps({ name: "Anna" }, { id: "o1", clientId: "c1" }), ["email", "адрес объекта"]);
   assert.deepEqual(gaps({ firstName: "Anna", lastName: "Card", email: "anna@" }), ["правильный email"]);
   assert.deepEqual(gaps({ name: "Anna Card", email: "anna@example.com" }), []);
 });

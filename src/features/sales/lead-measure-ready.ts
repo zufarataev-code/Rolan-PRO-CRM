@@ -1,6 +1,7 @@
 /**
  * Карточка лида перед замером (Owner, 2026-12-17): «лид приходит ужатый», на первом звонке менеджер
- * дозаполняет карточку, иначе замер не назначить. Обязательно: имя, фамилия, email, адрес объекта.
+ * дозаполняет карточку, иначе замер не назначить. Обязательно: имя, email, адрес объекта.
+ * Owner, 2026-12-18: фамилия не обязательна — «пока просто у нас имя»; карточка заводится по одному имени.
  * Для компании ещё название и юридический адрес — он может совпадать с адресом объекта или быть другим.
  * The same check runs in the lead card (to show what is missing) and on the server before «Создать проект».
  */
@@ -28,7 +29,6 @@ export function isCompanyLead(lead: Pick<LeadMeasureInput, "customer_type" | "co
 export function leadMeasureGaps(lead: LeadMeasureInput): string[] {
   const gaps: string[] = [];
   if (!filled(lead.first_name)) gaps.push("имя");
-  if (!filled(lead.last_name)) gaps.push("фамилия");
   if (!filled(lead.email)) gaps.push("email");
   else if (!EMAIL_PATTERN.test(String(lead.email).trim())) gaps.push("правильный email");
   if (!filled(lead.site_address)) gaps.push("адрес объекта");
