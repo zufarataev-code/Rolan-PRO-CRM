@@ -55,3 +55,14 @@ test("the guard runs on every CRM screen, inside the working CRM frame and on th
   assert.match(guard, /frame\.contentDocument/);
   assert.match(guard, /guardFieldContrast\(inner\)/);
 });
+
+test("a frame that has no root element yet is skipped, not thrown on", async () => {
+  const { guardFieldContrast } = await import("./field-contrast");
+  const empty = { defaultView: {}, documentElement: null, head: null } as unknown as Document;
+  const stop = guardFieldContrast(empty);
+  assert.equal(typeof stop, "function");
+  stop();
+  const guard = readFileSync("src/features/crm-shell/field-contrast.ts", "utf8");
+  assert.match(guard, /if \(!view \|\| !root\) return/);
+  assert.match(guard, /catch \{\n\s+\/\/ A frame mid-navigation must never break the page/);
+});

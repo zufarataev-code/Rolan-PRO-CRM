@@ -138,12 +138,15 @@ export function checkField(el: HTMLElement, view: Window) {
 /** Watch one document (this page or a frame's) and keep every text field readable. Returns a stop function. */
 export function guardFieldContrast(doc: Document): () => void {
   const view = doc.defaultView;
-  if (!view) return () => undefined;
+  // A frame that is still loading can have no root element yet. Painting it then threw and took
+  // the whole CRM shell down with it; its load event attaches the guard again once it is ready.
+  const root = doc.documentElement;
+  if (!view || !root) return () => undefined;
   if (!doc.getElementById(STYLE_ID)) {
     const style = doc.createElement("style");
     style.id = STYLE_ID;
     style.textContent = CONTRAST_CSS;
-    (doc.head ?? doc.documentElement).appendChild(style);
+    (doc.head ?? root).appendChild(style);
   }
   const frames = new Map<HTMLIFrameElement, () => void>();
   const watchFrame = (frame: HTMLIFrameElement) => {
@@ -156,7 +159,13 @@ export function guardFieldContrast(doc: Document): () => void {
       } catch {
         inner = null; // another origin: not ours to paint
       }
-      frames.set(frame, inner && inner !== doc ? guardFieldContrast(inner) : () => undefined);
+      let stop: () => void = () => undefined;
+      try {
+        if (inner && inner !== doc) stop = guardFieldContrast(inner);
+      } catch {
+        // A frame mid-navigation must never break the page around it; its load event retries.
+      }
+      frames.set(frame, stop);
     };
     frame.addEventListener("load", attach);
     attach();
@@ -176,7 +185,7 @@ export function guardFieldContrast(doc: Document): () => void {
     if (records.every((record) => record.type === "attributes" && record.attributeName === MARK)) return;
     schedule();
   });
-  observer.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-rp-crm-theme", "data-theme", "data-view", "open", "hidden"] });
+  observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-rp-crm-theme", "data-theme", "data-view", "open", "hidden"] });
   view.addEventListener("resize", schedule);
   doc.addEventListener("focusin", schedule, true);
   scan();
