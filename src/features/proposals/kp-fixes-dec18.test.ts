@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-import { clientEnglish, clientEnglishDeep } from "./client-english";
+import { clientEnglish, clientEnglishDeep, createClientEnglishNamer } from "./client-english";
 import { proposalPaymentLine } from "./email";
 import { proposalJobAddress, proposalRecipientName } from "./recipient";
 import { serializePublicProposal } from "./serializers";
@@ -113,9 +113,23 @@ test("the client's КП is English only: known Russian words are translated, the
   }
   const serializer = readFileSync("src/features/proposals/serializers.ts", "utf8");
   const publicPart = serializer.slice(serializer.indexOf("export function serializePublicProposal"));
-  for (const field of ["proposal.title", "item.title_en", "item.room_name", "item.unit_label", "item.measurement_snapshot"]) {
+  for (const field of ["proposal.title", "item.title_en", "item.unit_label", "item.measurement_snapshot"]) {
     assert.match(publicPart, new RegExp(`clientEnglish(?:Deep)?\\(${field.replace(".", "\\.")}`), field);
   }
+  assert.match(publicPart, /roomName\(item\.room_name\)/);
+});
+
+test("rooms that cannot be translated stay separate rooms for the smart-film plan", () => {
+  const roomName = createClientEnglishNamer("Room");
+  const namers = { room_name: roomName };
+  assert.equal(roomName("Кухня"), "Kitchen");
+  const parents = roomName("Спальня родителей");
+  const child = roomName("Спальня ребёнка");
+  assert.notEqual(parents, child);
+  assert.doesNotMatch(parents + child, /\p{Script=Cyrillic}/u);
+  assert.equal(roomName("спальня родителей"), parents, "the same room keeps its label");
+  const snapshot = clientEnglishDeep({ windows: [{ room_name: "Спальня родителей" }, { room_name: "Спальня ребёнка" }] }, namers) as any;
+  assert.deepEqual(snapshot.windows.map((win: any) => win.room_name), [parents, child]);
 });
 
 test("the smart КП shows its base by parts: film, electrical, power supply, then the wiring diagram", () => {

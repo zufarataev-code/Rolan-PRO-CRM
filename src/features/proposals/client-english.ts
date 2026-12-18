@@ -67,15 +67,42 @@ export function clientEnglish(text: unknown, fallback = ""): string {
 }
 
 /** Every string inside a snapshot (measurement drawing, film specs, materials) made client English. */
-export function clientEnglishDeep<T>(value: T, depth = 0): T {
+/**
+ * Names that identify a place (rooms, zones) must stay distinct after translation: the smart-film
+ * plan groups windows by room name, so «Спальня родителей» and «Спальня ребёнка» must not both turn
+ * into the same English fallback. A namer gives each untranslatable name its own stable label
+ * («Room 1», «Room 2») for the whole proposal.
+ */
+export type ClientEnglishNamer = (text: unknown) => string;
+
+export function createClientEnglishNamer(prefix: string): ClientEnglishNamer {
+  const labels = new Map<string, string>();
+  return (text: unknown) => {
+    const original = String(text ?? "").trim();
+    if (!original) return "";
+    const translated = clientEnglish(original, "");
+    if (translated) return translated;
+    const key = original.toLocaleLowerCase();
+    if (!labels.has(key)) labels.set(key, `${prefix} ${labels.size + 1}`);
+    return labels.get(key) as string;
+  };
+}
+
+export type ClientEnglishNamers = Partial<Record<string, ClientEnglishNamer>>;
+
+export function clientEnglishDeep<T>(value: T, namers: ClientEnglishNamers = {}, depth = 0): T {
   if (depth > 6 || value == null) return value;
   if (typeof value === "string") return clientEnglish(value, "") as unknown as T;
   if (Array.isArray(value)) {
-    return value.map((entry) => clientEnglishDeep(entry, depth + 1)).filter((entry) => entry !== "") as unknown as T;
+    return value.map((entry) => clientEnglishDeep(entry, namers, depth + 1)).filter((entry) => entry !== "") as unknown as T;
   }
   if (typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, clientEnglishDeep(entry, depth + 1)]),
+      Object.entries(value as Record<string, unknown>).map(([key, entry]) => {
+        const namer = namers[key];
+        if (namer && typeof entry === "string") return [key, namer(entry)];
+        return [key, clientEnglishDeep(entry, namers, depth + 1)];
+      }),
     ) as T;
   }
   return value;

@@ -1,6 +1,6 @@
 import { getEnv } from "@/lib/env";
 import { proposalJobAddress, proposalRecipientName } from "@/features/proposals/recipient";
-import { clientEnglish, clientEnglishDeep } from "@/features/proposals/client-english";
+import { clientEnglish, clientEnglishDeep, createClientEnglishNamer } from "@/features/proposals/client-english";
 
 function toNumber(value: { toString(): string } | null | undefined) {
   return value ? Number(value.toString()) : 0;
@@ -267,6 +267,11 @@ export function serializeProposalDetail(proposal: any) {
 }
 
 export function serializePublicProposal(proposal: any) {
+  // One namer per proposal: an untranslatable room or zone keeps its own English label everywhere
+  // (item, measurement, snapshot), so the smart-film plan still sees separate rooms.
+  const roomName = createClientEnglishNamer("Room");
+  const zoneName = createClientEnglishNamer("Zone");
+  const namers = { room_name: roomName, zone_name: zoneName };
   return {
     proposal_id: proposal.proposal_id,
     proposal_code: proposal.proposal_code,
@@ -299,8 +304,8 @@ export function serializePublicProposal(proposal: any) {
     items: (proposal.proposal_items ?? []).map((item: any) => ({
       proposal_item_id: item.proposal_item_id,
       item_kind: item.item_kind,
-      room_name: item.room_name == null ? item.room_name : clientEnglish(item.room_name, "Project Area"),
-      zone_name: item.zone_name == null ? item.zone_name : clientEnglish(item.zone_name, "Zone"),
+      room_name: item.room_name == null ? item.room_name : roomName(item.room_name),
+      zone_name: item.zone_name == null ? item.zone_name : zoneName(item.zone_name),
       window_id: item.window_id,
       title: clientEnglish(item.title_en, "Window Film Service"),
       title_ru: item.title_ru,
@@ -308,9 +313,9 @@ export function serializePublicProposal(proposal: any) {
       description: item.description_en == null ? item.description_en : clientEnglish(item.description_en, ""),
       description_ru: item.description_ru,
       description_en: item.description_en == null ? item.description_en : clientEnglish(item.description_en, ""),
-      measurement_snapshot: clientEnglishDeep(item.measurement_snapshot),
-      dynamic_fields: clientEnglishDeep(item.dynamic_fields),
-      addons_snapshot: clientEnglishDeep(item.addons_snapshot),
+      measurement_snapshot: clientEnglishDeep(item.measurement_snapshot, namers),
+      dynamic_fields: clientEnglishDeep(item.dynamic_fields, namers),
+      addons_snapshot: clientEnglishDeep(item.addons_snapshot, namers),
       quantity: toNumber(item.quantity),
       unit_label: clientEnglish(item.unit_label, "item"),
       line_price: toNumber(item.line_price),
@@ -318,9 +323,9 @@ export function serializePublicProposal(proposal: any) {
       client_selected: item.client_selected,
       measurement: item.measurement
         ? {
-            room_name: clientEnglish(item.measurement.room_name, "Project Area"),
+            room_name: roomName(item.measurement.room_name) || "Project Area",
             office_name: clientEnglish(item.measurement.office_name, ""),
-            zone_name: clientEnglish(item.measurement.zone_name, ""),
+            zone_name: zoneName(item.measurement.zone_name),
             floor: item.measurement.floor,
             window_id: item.measurement.window_id,
             width: toNumber(item.measurement.width),
