@@ -12,6 +12,9 @@ export async function register() {
     startMetaCapiSyncScheduler();
     const { startPushScheduler } = await import("./src/features/push/dispatcher");
     startPushScheduler();
+    // Owner, 2026-12-17: messages to clients written outside client hours wait in PostgreSQL and go at 8:00.
+    const { startClientMessageQueueScheduler } = await import("./src/features/client-hours/queue");
+    startClientMessageQueueScheduler();
     // The working CRM page is stitched once per release (src/features/legacy-crm/page-cache.ts).
     // Do it shortly after start, so the first person who opens the CRM does not wait for it.
     const { loadLegacyPage } = await import("./src/features/legacy-crm/page-cache");

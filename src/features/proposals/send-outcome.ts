@@ -1,3 +1,4 @@
+import { clientSendAtLabel } from "@/features/client-hours/core";
 import { PROPOSAL_STATUSES } from "@/features/proposals/api";
 
 /**
@@ -24,6 +25,8 @@ export type ProposalSendChannel = {
   ok: boolean;
   id?: string | null;
   error?: string;
+  /** Owner, 2026-12-17: written outside client hours — waits in the queue and goes at this time. */
+  scheduledAt?: string | null;
 };
 
 const CHANNEL_LABELS: Record<ProposalSendChannel["channel"], string> = {
@@ -36,14 +39,16 @@ const CHANNEL_LABELS: Record<ProposalSendChannel["channel"], string> = {
  * Review r4: the confirmation names only the channels that really delivered (never «corporate
  * email» when the email failed and only WhatsApp/SMS went out), and those that failed.
  */
-export function describeProposalSendChannels(channels: ProposalSendChannel[]) {
+export function describeProposalSendChannels(channels: ProposalSendChannel[], now = new Date()) {
   const delivered = channels.filter((item) => item.ok);
   const deliveredKinds = new Set(delivered.map((item) => item.channel));
   const failed = [...new Set(channels.filter((item) => !item.ok && !deliveredKinds.has(item.channel)).map((item) => item.channel))];
-  const deliveredLabel = delivered.map((item) => `${CHANNEL_LABELS[item.channel]} (${item.to})`).join(" + ");
+  const deliveredLabel = delivered
+    .map((item) => `${CHANNEL_LABELS[item.channel]} (${item.to})${item.scheduledAt ? ` — уйдёт ${clientSendAtLabel(new Date(item.scheduledAt), now)}` : ""}`)
+    .join(" + ");
   const failedLabel = failed.map((channel) => CHANNEL_LABELS[channel]).join(", ");
   return {
-    delivered: delivered.map((item) => ({ channel: item.channel, to: item.to })),
+    delivered: delivered.map((item) => ({ channel: item.channel, to: item.to, ...(item.scheduledAt ? { scheduled_at: item.scheduledAt } : {}) })),
     failed,
     summary: `${deliveredLabel || "никуда"}${failedLabel ? ` (не ушло: ${failedLabel})` : ""}`,
   };

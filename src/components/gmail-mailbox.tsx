@@ -356,7 +356,7 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
     setSending(true);
     setError("");
     try {
-      await gmailApi("/messages", {
+      const sent = await gmailApi<{ scheduled?: boolean; send_at_label?: string }>("/messages", {
         method: "POST",
         body: JSON.stringify({
           to: compose.to.trim(),
@@ -369,6 +369,8 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref }: { canConnec
       setCompose(null);
       await loadMailbox(false);
       setFolder("sent");
+      // Owner, 2026-12-17: clients get mail only in client hours; the server keeps it until then.
+      if (sent?.scheduled) setError(`Сейчас нерабочее время для клиентов: письмо уйдёт ${sent.send_at_label || "в 8:00"}.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Не удалось отправить письмо.");
     } finally { setSending(false); }
