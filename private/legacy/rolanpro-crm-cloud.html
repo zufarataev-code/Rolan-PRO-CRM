@@ -8175,9 +8175,9 @@
   .hist-page { max-width: 760px; margin: 0 auto; }
   .hist-section { display: grid; gap: 14px; max-width: 980px; margin: 0 auto; }
   .hist-section .qe-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  .hist-inline { background: #fff; border: 1px solid #d7e6e2; border-radius: 16px; padding: 18px; width: 100%; max-width: 820px; margin: 0 auto; box-shadow: 0 8px 24px rgba(0,46,50,.06); }
+  .hist-inline { background: #fff; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 12px; padding: 18px; width: 100%; max-width: 820px; margin: 0 auto; box-shadow: 0 8px 24px rgba(0,46,50,.06); }
   .hist-client { width: 100%; }
-  .hist-muted { color: #64748b; font-size: .8rem; align-self: center; }
+  .hist-muted { color: var(--text-muted, #5F7468); font-size: .8rem; align-self: center; }
   .hist-list { display: grid; gap: 2px; padding: 12px; }
   .hist-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 4px 6px 10px; }
   .emp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-bottom: 8px; }
@@ -8194,49 +8194,50 @@
   .hist-list-who, .hist-list-sum { display: grid; min-width: 0; }
   .hist-list-who small { color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hist-list-sum { text-align: right; }
-  .hist-list-tag { font-size: .72rem; text-align: center; padding: 3px 8px; border-radius: 999px; background: #e6f0ee; color: #004d4f; }
+  .hist-list-tag { font-size: .72rem; text-align: center; padding: 3px 8px; border-radius: 6px; background: var(--rp-input, #F3F8F5); color: #0E6B3E; }
   .hist-list-tag.draft { background: #fff4e0; color: #9a5b00; }
   @media (max-width: 720px) { .hist-list-row { grid-template-columns: 1fr auto; } .hist-list-when, .hist-list-tag { display: none; } }
   .hist-card { display: grid; gap: 12px; }
-  .hist-kicker { font-size: 12px; color: #047857; }
+  .hist-kicker { font-size: 12px; color: var(--rp-blue, #178A52); font-weight: 600; }
   .hist-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
   .hist-head h3 { font-size: 22px; font-weight: 800; margin: 0; }
   .hist-total { width: 170px; }
   .hist-total input { font-size: 18px; font-weight: 800; text-align: right; }
-  .hist-sec { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; background: #fff; display: grid; gap: 10px; }
-  .hist-sec h4 { font-size: 15px; font-weight: 800; display: flex; align-items: center; margin: 0; }
-  .hist-num { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: #e0f2fe; color: #0369a1; font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
-  .hist-f { display: grid; gap: 4px; font-size: 12px; color: #6b7280; min-width: 0; }
-  .hist-f input, .hist-f select { width: 100%; min-height: 38px; color: #111827; }
+  .hist-sec { border: 1px solid var(--rp-line, #DFEAE3); border-radius: 12px; padding: 14px; background: #fff; display: grid; gap: 10px; box-shadow: var(--rp-card-shadow, 0 1px 2px rgba(16,60,38,.05)); }
+  .hist-sec h4 { font-size: 15px; font-weight: 800; display: flex; align-items: center; margin: 0; color: var(--text, #11261B); }
+  .hist-sec-sum { margin-left: auto; font-size: 14px; color: var(--rp-blue, #178A52); }
+  .hist-num { display: inline-flex; width: 24px; height: 24px; border-radius: 6px; background: var(--rp-blue, #178A52); color: #fff; font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
+  .hist-f { display: grid; gap: 4px; font-size: 12px; color: var(--text-muted, #5F7468); min-width: 0; }
+  .hist-f input, .hist-f select { width: 100%; min-height: 38px; color: var(--text, #11261B); border-radius: 8px; }
   .hist-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .hist-svc { border: 1px solid #d1d5db; border-radius: 10px; padding: 10px; display: grid; gap: 10px; }
+  .hist-svc { border: 1px solid var(--rp-line, #DFEAE3); border-radius: 10px; background: #FBFDFC; padding: 10px; display: grid; gap: 10px; }
   .hist-svc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .hist-svc-head b { font-size: 14px; }
-  .hist-pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #f3f4f6; color: #374151; }
-  .hist-pill.ok { background: #ecfdf5; color: #047857; }
+  .hist-pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--rp-input, #F3F8F5); color: var(--text-muted, #5F7468); }
+  .hist-pill.ok { background: var(--rp-input, #F3F8F5); color: var(--rp-blue, #178A52); }
   .hist-pill.man { background: #fef3c7; color: #92400e; }
   .hist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #d1d5db; border-radius: 999px; font-size: 13px; color: #111827; cursor: pointer; }
-  .hist-chip.on { background: #ecfdf5; border-color: #10b981; color: #065f46; font-weight: 700; }
-  .hist-use { font-size: 12px; color: #4b5563; }
-  .hist-use b { color: #111827; }
+  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: #fff; font-size: 13px; color: var(--text, #11261B); cursor: pointer; }
+  .hist-chip.on { background: var(--rp-input, #F3F8F5); border-color: var(--rp-blue, #178A52); color: #0E6B3E; font-weight: 700; }
+  .hist-use { font-size: 12px; color: var(--text-muted, #5F7468); }
+  .hist-use b { color: var(--text, #11261B); }
   .hist-svc-foot { display: flex; justify-content: space-between; gap: 8px; }
-  .hist-link { background: none; border: 0; padding: 0; color: #0369a1; font-size: 13px; cursor: pointer; text-align: left; }
+  .hist-link { background: none; border: 0; padding: 0; color: var(--rp-blue, #178A52); font-weight: 600; font-size: 13px; cursor: pointer; text-align: left; }
   .hist-danger { color: #b91c1c; }
-  .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
+  .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: #fff; color: var(--text, #11261B); font-size: 13px; font-weight: 600; cursor: pointer; }
   .hist-distance { font-size: 12px; margin-top: -4px; }
   /* Owner, 2026-12-18: «кнопка должна быть „Добавить замеры“» — sizes typed straight into the service. */
   .hist-add-row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .hist-add-measures { border-color: #10b981; color: #065f46; font-weight: 700; background: #ecfdf5; }
-  .hist-measures { display: grid; gap: 6px; padding: 8px 10px; border: 1px dashed #a7f3d0; border-radius: 10px; background: #f8fffb; }
-  .hist-measures-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #065f46; }
+  .hist-add-measures { border-color: var(--rp-blue, #178A52); color: #fff; font-weight: 700; background: var(--rp-gradient, var(--rp-blue, #178A52)); }
+  .hist-measures { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: var(--rp-input, #F3F8F5); }
+  .hist-measures-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #0E6B3E; }
   .hist-measure { display: grid; grid-template-columns: minmax(90px, 1.4fr) repeat(3, minmax(64px, 1fr)) auto auto; gap: 6px; align-items: end; }
   .hist-measure-sqft { font-size: 12px; color: #374151; white-space: nowrap; padding-bottom: 8px; }
   @media (max-width: 640px) { .hist-measure { grid-template-columns: 1fr 1fr 1fr; } }
   /* Owner, 2026-12-18: «я не вижу статистику» — completed projects counted at once. */
   .hist-stats { display: grid; gap: 10px; }
   .hist-stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-  .hist-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+  .hist-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 10px; background: #fff; }
   .hist-stat span { font-size: 12px; color: #6b7280; }
   .hist-stat b { font-size: 18px; color: #111827; }
   .hist-stat small { font-size: 12px; color: #b45309; }
@@ -8248,7 +8249,7 @@
   .project-film-pick { display: grid; gap: 3px; font-size: 12px; font-weight: 700; color: #1e3a8a; min-width: 230px; }
   .project-film-pick select { font-weight: 500; }
   .project-film-help { flex-basis: 100%; font-size: 11px; color: #475569; }
-  .hist-ok { color: #047857; }
+  .hist-ok { color: var(--rp-blue, #178A52); }
   .hist-warn { color: #b45309; }
   /* Owner, 2026-12-17: «выбрать дату — не открывается календарь». A click anywhere in a date or
      time field opens its picker (see openNativeDatePicker), and the calendar icon stays visible. */
@@ -8264,16 +8265,24 @@
   .hist-f input[type="date"]::-webkit-calendar-picker-indicator { opacity: 1; cursor: pointer; }
   .hist-f input.hist-date-bad { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.15); }
   .hist-exp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 110px 24px; gap: 8px; align-items: end; }
-  .hist-empty { font-size: 13px; color: #6b7280; }
+  .hist-exp.with-service { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) 100px 24px; }
+  .hist-exp.hist-exp-labor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .hist-exp-item { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: #fff; }
+  .hist-x { align-self: center; padding-bottom: 10px; }
+  .hist-auto-list { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: var(--rp-input, #F3F8F5); border: 1px solid var(--rp-line, #DFEAE3); }
+  .hist-auto { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; color: var(--text, #11261B); }
+  .hist-auto span { min-width: 0; }
+  .hist-auto b { white-space: nowrap; color: var(--rp-blue, #178A52); }
+  .hist-empty { font-size: 13px; color: var(--text-muted, #5F7468); }
   /* Owner, 2026-12-18: the owner's own work and a freelancer's, rate × unit, plus the project's profit. */
-  .hist-labor-head { font-size: 12px; font-weight: 700; color: #374151; margin-top: 4px; }
-  .hist-labor { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; align-items: end; padding: 8px; border-radius: 8px; background: #fff; border: 1px solid #e5e7eb; }
-  .hist-labor-sum { align-self: center; font-size: 14px; color: #065f46; white-space: nowrap; }
+  .hist-labor-head { font-size: 12px; font-weight: 700; color: var(--text, #11261B); margin-top: 4px; }
+  .hist-labor { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; align-items: end; }
+  .hist-labor-sum { align-self: center; font-size: 14px; color: var(--rp-blue, #178A52); white-space: nowrap; }
   .hist-supplies { display: grid; gap: 6px; }
   .hist-supply { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto 24px; gap: 8px; align-items: center; font-size: 13px; }
   .hist-supply input { min-height: 36px; }
-  .hist-supply-name small { color: #047857; }
-  .hist-chip { border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .hist-supply-name small { color: var(--rp-blue, #178A52); }
+  .hist-supplies .hist-chip { padding: 4px 10px; font-size: 12px; }
   .hist-supply-other { max-width: 280px; min-height: 36px; font-size: 13px; }
   .mgr-pay { border:1px solid rgba(16,185,129,.25); border-radius:12px; padding:10px 12px; margin:6px 0 10px; background:rgba(16,185,129,.05); }
 .mgr-pay-terms { font-size:13px; font-weight:600; color:#065f46; }
@@ -8288,30 +8297,27 @@
   .hist-econ-row span { color: #374151; min-width: 0; }
   .hist-econ-row b { white-space: nowrap; }
   .hist-econ-row.sub { font-weight: 700; }
-  .hist-econ-row.total { border-bottom: 0; font-size: 16px; color: #065f46; }
+  .hist-econ-row.total { border-bottom: 0; font-size: 16px; color: var(--rp-blue, #178A52); }
   .hist-econ-row.total.neg { color: #b91c1c; }
   .hist-econ-pct { width: 64px; min-height: 32px; padding: 2px 6px; }
-  .hist-left { font-size: 13px; color: #047857; }
+  .hist-left { font-size: 13px; color: var(--rp-blue, #178A52); }
   .hist-left.due { color: #b45309; font-weight: 700; }
   .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .hist-foot-actions { display: flex; gap: 8px; }
   /* Owner, 2026-12-16: each service carries its own costs; «Добавить проект» ends the entry card. */
-  .hist-costs { display: grid; gap: 8px; padding: 10px; border-radius: 8px; background: #f9fafb; border: 1px dashed #d1d5db; }
-  .hist-costs-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; color: #374151; }
-  .hist-costs-head span { font-size: 12px; color: #4b5563; text-align: right; }
   .hist-todo { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: #fff7ed; color: #9a3412; }
-  .hist-todo.ok { background: #ecfdf5; color: #065f46; }
-  .hist-list-tag.wait { background: #e0f2fe; color: #075985; font-weight: 700; }
+  .hist-todo.ok { background: var(--rp-input, #F3F8F5); color: #0E6B3E; border: 1px solid var(--rp-line, #DFEAE3); }
+  .hist-list-tag.wait { background: var(--rp-input, #F3F8F5); color: #0E6B3E; font-weight: 700; }
   .hist-list-tag.costs { background: #fff7ed; color: #9a3412; font-weight: 700; }
   .hist-list.hist-costs-list { border-color: #fdba74; }
   .hist-client { display: grid; gap: 10px; }
   .hist-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .hist-project-crew { padding: 10px 12px; margin-bottom: 10px; border: 1px dashed #10b981; border-radius: 8px; background: #f0fdf4; }
+  .hist-project-crew { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: var(--rp-input, #F3F8F5); }
   .hist-project-crew small { display: block; margin-top: 6px; }
   .hist-sec .addr-autocomplete-wrap { margin-top: 4px; }
   @media (max-width: 560px) {
     .hist-g3 { grid-template-columns: minmax(0, 1fr); }
-    .hist-exp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .hist-exp, .hist-exp.with-service { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .hist-total { width: 100%; }
   }
   .rpb-view { display: flex; flex: none; border: 1px solid rgba(247, 248, 249, .3); border-radius: 2px; overflow: hidden; }
@@ -8764,7 +8770,7 @@ const I18N = {
     photoBefore: 'До монтажа',
     photoAfter: 'После монтажа',
     photoMeasurement: 'С замера',
-    photoSize: 'Не более 2 МБ',
+    photoSize: 'Фото сжимаются автоматически',
     photoCategoryAsk: 'Категория фото',
     deletePhoto: 'Удалить фото?',
     globalSearchPh: 'Глобальный поиск (заказ, клиент, телефон)…',
@@ -9195,7 +9201,7 @@ const I18N = {
     photoBefore: 'Before installation',
     photoAfter: 'After installation',
     photoMeasurement: 'Measurement',
-    photoSize: 'Max 2 MB',
+    photoSize: 'Photos are resized automatically',
     photoCategoryAsk: 'Photo category',
     deletePhoto: 'Delete photo?',
     globalSearchPh: 'Global search (order, client, phone)…',
@@ -14888,12 +14894,10 @@ function measureUploadWindowPhoto(orderId) {
   inp.onchange = async () => {
     const file = (inp.files || [])[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + file.name); return; }
-    const dataUrl = await new Promise(res => {
-      const r = new FileReader();
-      r.onload = () => res(r.result);
-      r.readAsDataURL(file);
-    });
+    // Owner, 2026-12-17: a phone photo from the site must never be refused for its size.
+    // The photo only feeds the window-type hint, so it is shrunk on the phone.
+    const dataUrl = await crmShrinkPhoto(file);
+    if (!dataUrl) { alert('Не удалось прочитать фото ' + file.name + '. Сделайте снимок ещё раз.'); return; }
     state.measureStudio = state.measureStudio || { orderId };
     state.measureStudio.photoDataUrl = dataUrl;
     state.measureStudio.photoName = file.name;
@@ -19604,6 +19608,8 @@ function markOrderDepositReceived(o, amount) {
   o.depositReceivedAt = new Date().toISOString();
   o.timeline = o.timeline || [];
   o.timeline.push({ at: o.depositReceivedAt, key: 'deposit_received', by: state.currentUserId || null, note: `Аванс ${fmtMoney(amount)}` });
+  // Owner, 2026-12-18: the deposit is in and the film is not on the shelf — the procurement person gets the task to order it.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o, { createMissing: true });
 }
 /** Before this payment nothing was paid, and it is at least the deposit the KP asks for. */
 function paymentCoversDeposit(o, amount) {
@@ -24565,6 +24571,7 @@ function archiveProject(oid) {
     request.status = 'cancelled';
     request.note = `${request.note || ''} ${PROJECT_ARCHIVE_NOTE}`.trim();
     request.updatedAt = now;
+    if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request, 'purchase_cancelled');
     cancelledRequestIds.push(request.id);
   });
   o.timeline = o.timeline || [];
@@ -24596,6 +24603,8 @@ function restoreProject(oid) {
   o.timeline.push({ at: now, key: 'project_restored', by: state.currentUserId, note: 'Восстановлен из архива' });
   db.archivedOrders = archivedOrders().filter(order => order.id !== oid);
   if (!db.orders.some(order => order.id === oid)) db.orders.push(o);
+  // Restored film drafts get their «order film» task back.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
   state.modal = null;
   save();
   openOrder(o.id);
@@ -24723,10 +24732,12 @@ function renderOrders() {
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
       if (state.statusFilter && o.status !== state.statusFilter) return false;
+      // Owner, 2026-12-18: «заказы в производстве — это отдельная категория» (film being ordered or on its way).
+      if (state.productionOrdersFilter && !(typeof projectWaitingOnFilm === 'function' && projectWaitingOnFilm(o))) return false;
       if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
-      if (state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
-      if (state.dateTo) {
+      if (!state.productionOrdersFilter && state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
+      if (!state.productionOrdersFilter && state.dateTo) {
         const to = new Date(state.dateTo); to.setHours(23,59,59,999);
         if (o.createdAt > to.toISOString()) return false;
       }
@@ -24742,7 +24753,7 @@ function renderOrders() {
   const ordersView = state.ordersView || (isCompactViewport() ? 'list' : 'kanban');
   const totalArea = filtered.reduce((s,o)=>s+(orderActualAreaSqft(o) || orderPlannedAreaSqft(o)),0);
   const totalSum  = filtered.reduce((s,o)=>s+orderKanbanRevenue(o),0);
-  const hasFilters = state.search || state.statusFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
+  const hasFilters = state.search || state.statusFilter || state.productionOrdersFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
   // Owner, 2026-12-06 (screen of manager Danil: период «День», 0 проектов, пустой канбан): «мой менеджер не может
   // в проекте сделать ничего». An empty board under a filter looked like a CRM with no projects.
   const allVisibleCount = visibleOrdersForUser(u).filter(order => !orderIsHistoricalDraft(order)).length;
@@ -24758,6 +24769,7 @@ function renderOrders() {
       </div>
       <div class="orders-primary-actions">
         ${hasFilters ? `<button class="btn-ghost" onclick="clearOrderFilters()">✕ ${T('clearFilters')}</button>` : ''}
+        ${(() => { const waiting = typeof projectWaitingOnFilm === 'function' ? visibleOrdersForUser(u).filter(projectWaitingOnFilm).length : 0; return waiting || state.productionOrdersFilter ? `<button class="${state.productionOrdersFilter ? 'btn-primary' : 'btn-ghost'}" data-production-orders-filter onclick="state.productionOrdersFilter=!state.productionOrdersFilter; render();" title="Проекты, плёнку для которых заказывают или везут">⏳ Заказы в производстве${waiting ? ` (${waiting})` : ''}</button>` : ''; })()}
         <button class="btn-ghost" onclick="location.hash='#/projects'">📐 Проверенные замеры</button>
         ${currentUser()?.role === 'owner' && typeof wizImportOrders === 'function' && wizImportOrders().length ? `<button class="btn-ghost" onclick="openWizDirectionBulk()" title="Проверить направление проектов из TintWiz">🧾 Импорт TintWiz (${wizImportOrders().filter(o => !o._directionCheckedAt).length})</button>` : ''}
         ${currentUser()?.role === 'owner' ? `<button class="btn-ghost" onclick="openProjectArchive()">🗄 Архив${(db.archivedOrders || []).length ? ` (${db.archivedOrders.length})` : ''}</button>` : ''}
@@ -28959,6 +28971,7 @@ function renderInstallerList(tasks) {
           <div class="text-gray-500 mb-1">Площадь: <b class="text-slate-800">${orderActualAreaSqft(o).toFixed(2)} sqft</b></div>
           <div class="text-gray-500">Комнат: <b class="text-slate-800">${(o.measurements?.rooms||[]).length}</b></div>
           ${filmsList ? `<div class="text-gray-500 mt-1">Плёнки: ${filmsList}</div>` : ''}
+          ${typeof projectFilmMaterialBadgeHtml === 'function' ? projectFilmMaterialBadgeHtml(o) : ''}
           <div class="mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> ${fmtMoney(myPayout)}</div>
         </div>
         ${(() => { const next = installerOrderPrimaryAction(o); return `<div class="installer-card-actions mt-3" data-rp-keep-layout>
@@ -29554,6 +29567,36 @@ function projectQuickDateValue(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return '';
   const date = new Date(`${text}T12:00:00Z`);
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text ? '' : text;
+}
+
+/** Owner, 2026-12-18: «у нас там в начале есть начало проекта и конец по дате, и у каждой услуги дата
+ *  исполнения. Этого достаточно». A service without its own start or end takes its work date, then the
+ *  project's start and end: the card no longer stops on «у каждой услуги нужны даты начала и окончания». */
+function projectQuickLineDates(o, line) {
+  const day = value => projectQuickDateValue(String(value || '').slice(0, 10));
+  const projectStart = day(o?.projectStartedAt);
+  const projectEnd = day(o?.projectEndedAt || o?.installationDoneAt);
+  const ownStart = day(line?.startDate);
+  const ownEnd = day(line?.endDate);
+  const startDate = ownStart || ownEnd || projectStart || projectEnd;
+  const endDate = ownEnd || ownStart || projectEnd || projectStart;
+  return { startDate, endDate };
+}
+
+/** Writes the dates of projectQuickLineDates into the services that lack them: called when the project
+ *  is added, so payroll, the calendar and reports see a date on every service. */
+function projectQuickFillLineDates(o) {
+  let changed = false;
+  projectHistoricalEntryLines(o).forEach(line => {
+    const dates = projectQuickLineDates(o, line);
+    if (!projectQuickDateValue(line.startDate) && dates.startDate) { line.startDate = dates.startDate; changed = true; }
+    if (!projectQuickDateValue(line.endDate) && dates.endDate) { line.endDate = dates.endDate; changed = true; }
+    // A schedule saved before the dates (a crew picked first) keeps an empty start and would miss the calendar.
+    const plan = (o.serviceSchedules || []).find(item => item.id === `line:${line.id}`);
+    if (plan && !plan.installationAt && line.startDate) { plan.installationAt = `${projectQuickDateValue(line.startDate)}T09:00:00`; changed = true; }
+    if (plan && !plan.endsAt && line.endDate) { plan.endsAt = `${projectQuickDateValue(line.endDate)}T17:00:00`; changed = true; }
+  });
+  return changed;
 }
 
 function projectQuickDateRange(o) {
@@ -32100,6 +32143,8 @@ function projectCardSyncCrew(o) {
   projectCardPublishCrew(o);
   // A moved service date moves the deadline of its film purchase request too.
   refreshManualFilmNeededBy(o);
+  // Owner, 2026-12-17: a moved installation moves the film order's deadline and task, from every date field.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
 }
 function projectCardPublishCrew(o) {
   const list = o.serviceSchedules || [];
@@ -32942,6 +32987,8 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
   o.offeringMeasurementModes = { ...(o.offeringMeasurementModes || {}), [requestedOffering?.id || serviceType]: 'quick' };
   projectEstimateSyncQuickServices(o);
   projectEstimateMarkChanged(o, 'Добавлена быстрая позиция проекта');
+  // Owner, 2026-12-18: a service added to a completed project starts with the project's crew.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && typeof historyFillProjectCrew === 'function') historyFillProjectCrew(o);
   save(); refreshProjectQuickLineEditor(oid);
 }
 
@@ -33333,6 +33380,7 @@ function cancelManualFilmDraft(o, catalogId, reason) {
   request.status = 'cancelled';
   request.note = `${request.note || ''} Отменено: ${reason}.`.trim();
   request.updatedAt = new Date().toISOString();
+  if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request, 'purchase_cancelled');
   return true;
 }
 
@@ -33717,16 +33765,18 @@ function projectQuickCompletionIssues(o) {
     if (index >= 0) issues.splice(index, 1);
   });
   // Owner, 2026-11-05: услугу мог делать наёмный специалист (электрик) — он записан прямым расходом строки.
-  if (quickLines.some(line => (!Array.isArray(line.installerIds) || !line.installerIds.length) && !(o.extraExpenses || []).some(expense => expense.type === 'subcontractor' && expense.lineId === line.id))) {
+  // Owner, 2026-12-18: «это могут быть штатные или наёмные» — a hired person paid on the service counts too.
+  if (quickLines.some(line => (!Array.isArray(line.installerIds) || !line.installerIds.length) && !(o.extraExpenses || []).some(expense => ['subcontractor', 'labor'].includes(expense.type) && expense.lineId === line.id))) {
     issues.push('у каждой услуги нужен исполнитель');
   }
   if (o.measurerId && !projectQuickDateValue(o.historicalMeasurementDate)) {
     issues.push('нужна фактическая дата замера');
   }
-  if (quickLines.some(line => !projectQuickDateValue(line.startDate) || !projectQuickDateValue(line.endDate))) {
-    issues.push('у каждой услуги нужны даты начала и окончания');
+  const quickLineDates = quickLines.map(line => projectQuickLineDates(o, line));
+  if (quickLineDates.some(dates => !dates.startDate || !dates.endDate)) {
+    issues.push('укажите начало и конец проекта или дату работ у услуги');
   }
-  if (quickLines.some(line => projectQuickDateValue(line.startDate) > projectQuickDateValue(line.endDate))) {
+  if (quickLineDates.some(dates => dates.startDate && dates.endDate && dates.startDate > dates.endDate)) {
     issues.push('окончание услуги не может быть раньше начала');
   }
   if (quickLines.some(line => line.catalogId && warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true) <= 0)) {
@@ -34439,7 +34489,11 @@ function renderOrderDetails(id) {
       ? `<div class="card"><div class="text-lg font-bold mb-1">Проект ${academyEsc(archived.number || '')} в архиве</div><div class="text-sm text-gray-500 mb-3">${archived.archive?.reason ? academyEsc(archived.archive.reason) : 'Удалён владельцем'}</div><button class="btn-primary" onclick="restoreProject('${archived.id}')">Восстановить</button></div>`
       : `<div class="card">${T('empty')}</div>`;
   }
-  if (orderIsHistoricalDraft(o)) {
+  // Owner, 2026-12-18: «жму "Полная карточка" — кидает на окно "Продолжить перенос". Это не то».
+  // A draft opens its entry card, and «Полная карточка» opens the full card with what was entered;
+  // this placeholder stays only for a draft that neither card can show.
+  const draftCardOpens = state.historyFullCard?.[o.id] || (typeof projectIsHistory === 'function' && projectIsHistory(o) && typeof historyCardEditable === 'function' && historyCardEditable(o));
+  if (orderIsHistoricalDraft(o) && !draftCardOpens) {
     return `<div class="card max-w-2xl">
       <div class="text-xs font-bold uppercase tracking-wide text-blue-700 mb-1">Черновик переноса</div>
       <div class="text-xl font-bold mb-2">${academyEsc(o.number || 'Старый проект')}</div>
@@ -34921,7 +34975,7 @@ function renderOrderDetails(id) {
               <button class="btn-primary text-sm" onclick="setPhotoCategory(document.getElementById('ph-cat-${o.id}').value); addOrderPhoto('${o.id}')">📷 ${T('photosAttach')}</button>
             </div>` : ''}
         </div>
-        <div class="text-xs text-gray-500 mb-2">${__crmStorageEnabled === true ? 'Фото и видео сохраняются в оригинальном качестве' : T('photoSize')}</div>
+        <div class="text-xs text-gray-500 mb-2">${__crmStorageEnabled === false ? 'Хранилище не ответило — фото сожмутся на телефоне' : 'Фото и видео сохраняются в оригинальном качестве'}</div>
         ${(o.photos||[]).length === 0 ? `<div class="text-sm text-gray-500">${T('photosNone')}</div>` : `
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
             ${(o.photos||[]).map(p => `
@@ -39584,7 +39638,7 @@ function copyPlannedToActual(oid) {
 // ---------- FILTERS ----------
 function clearOrderFilters() {
   state.search = ''; state.statusFilter = ''; state.managerFilter = ''; state.projectTagFilter = '';
-  state.dateFrom = ''; state.dateTo = '';
+  state.dateFrom = ''; state.dateTo = ''; state.productionOrdersFilter = false;
   state.ordersPeriod = 'all';
   render();
 }
@@ -39682,6 +39736,55 @@ async function crmStorageEnabled() {
   return __crmStorageEnabled;
 }
 setTimeout(() => { crmStorageEnabled(); }, 1500);
+// Owner, 2026-12-17: «не мог загрузить фотографии с объекта». The upload used to
+// decide between the storage and the old 2 MB in-order copy from a flag read once,
+// 1.5 s after the CRM opened. On a weak signal on site that one request failed and
+// every photo of the session was refused as «Не более 2 МБ». Now the check runs
+// again at the moment of the upload, and without storage the photo is shrunk on the
+// phone instead of refused.
+async function crmStorageReady() {
+  if (await crmStorageEnabled()) return true;
+  await new Promise(resolve => setTimeout(resolve, 800));
+  return crmStorageEnabled();
+}
+const CRM_MEDIA_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp', gif: 'image/gif', mov: 'video/quicktime', mp4: 'video/mp4', m4v: 'video/x-m4v', pdf: 'application/pdf' };
+function crmFileType(file) {
+  if (file?.type) return file.type;
+  const ext = String(file?.name || '').split('.').pop().toLowerCase();
+  return CRM_MEDIA_TYPES[ext] || 'application/octet-stream';
+}
+// A JPEG of the photo, at most maxSide px on the long side — a few hundred KB,
+// still sharp enough to read a tape measure or a window label.
+async function crmShrinkPhoto(file, maxSide = 2048, quality = 0.82) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const width = img.naturalWidth, height = img.naturalHeight;
+    if (!width || !height) return '';
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', quality);
+  } catch (e) {
+    return '';
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+async function crmPhotoEntriesWithoutStorage(files, makeEntry) {
+  const added = [];
+  for (const file of Array.from(files || [])) {
+    if (!crmFileType(file).startsWith('image/')) { alert('Видео сохраняются только через хранилище, оно сейчас не ответило. Попробуйте ещё раз: ' + file.name); continue; }
+    const dataUrl = await crmShrinkPhoto(file, 1600, 0.8);
+    if (!dataUrl) { alert('Не удалось прочитать фото ' + file.name + '. Сделайте снимок ещё раз.'); continue; }
+    added.push(makeEntry(file, dataUrl));
+  }
+  return added;
+}
 function crmUploadStatus(text) {
   let el = document.getElementById('crm-upload-status');
   if (!text) { if (el) el.remove(); return; }
@@ -39726,7 +39829,7 @@ async function crmMakeThumb(file, max = 480) {
   }
 }
 async function crmUploadMedia(file, scope) {
-  const type = file.type || 'application/octet-stream';
+  const type = crmFileType(file);
   const response = await fetch('/api/v1/files/upload-url', {
     method: 'POST',
     credentials: 'same-origin',
@@ -39771,14 +39874,13 @@ function managerWindowPhotoCount(order, roomId, windowId) {
 function addWindowMeasurementPhoto(oid, roomId, windowId) {
   const inp = document.createElement('input');
   inp.type = 'file';
-  const useStorage = __crmStorageEnabled === true;
-  inp.accept = useStorage ? 'image/*,video/*' : 'image/*';
+  inp.accept = 'image/*,video/*';
   inp.multiple = true;
   inp.onchange = async () => {
     const o = getOrder(oid);
     if (!o) return;
     o.photos = o.photos || [];
-    if (useStorage) {
+    if (await crmStorageReady()) {
       const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
         id: uid(), name: file.name, category: 'measurement', roomId, windowId, ...media,
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
@@ -39788,24 +39890,16 @@ function addWindowMeasurementPhoto(oid, roomId, windowId) {
       refreshManagerMeasureModal(oid);
       return;
     }
-    for (const file of Array.from(inp.files || [])) {
-      if (file.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + file.name); continue; }
-      const dataUrl = await new Promise(resolve => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.readAsDataURL(file);
-      });
-      o.photos.push({
-        id: uid(),
-        name: file.name,
-        category: 'measurement',
-        roomId,
-        windowId,
-        dataUrl,
-        uploadedAt: new Date().toISOString(),
-        uploadedBy: state.currentUserId,
-      });
-    }
+    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (file, dataUrl) => ({
+      id: uid(),
+      name: file.name,
+      category: 'measurement',
+      roomId,
+      windowId,
+      dataUrl,
+      uploadedAt: new Date().toISOString(),
+      uploadedBy: state.currentUserId,
+    })));
     save();
     refreshManagerMeasureModal(oid);
   };
@@ -39815,12 +39909,12 @@ function addOrderPhoto(oid) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   const cat = state.photoCategory || 'measurement';
   const inp = document.createElement('input');
-  const useStorage = __crmStorageEnabled === true;
-  inp.type = 'file'; inp.accept = useStorage ? 'image/*,video/*' : 'image/*'; inp.multiple = true;
+  inp.type = 'file'; inp.accept = 'image/*,video/*'; inp.multiple = true;
   inp.onchange = async () => {
     const o = getOrder(oid);
+    if (!o) return;
     o.photos = o.photos || [];
-    if (useStorage) {
+    if (await crmStorageReady()) {
       const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
         id: uid(), name: file.name, category: cat, ...media,
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
@@ -39829,19 +39923,11 @@ function addOrderPhoto(oid) {
       save(); render();
       return;
     }
-    for (const f of Array.from(inp.files || [])) {
-      if (f.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + f.name); continue; }
-      const dataUrl = await new Promise(res => {
-        const r = new FileReader();
-        r.onload = () => res(r.result);
-        r.readAsDataURL(f);
-      });
-      o.photos.push({
-        id: uid(), name: f.name, category: cat,
-        dataUrl, uploadedAt: new Date().toISOString(),
-        uploadedBy: state.currentUserId,
-      });
-    }
+    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
+      id: uid(), name: f.name, category: cat,
+      dataUrl, uploadedAt: new Date().toISOString(),
+      uploadedBy: state.currentUserId,
+    })));
     save(); render();
   };
   inp.click();
@@ -47470,6 +47556,7 @@ const PURCHASE_STATUS = {
   requested: ['Заявка', 'bg-amber-100 text-amber-800'],
   approved: ['Согласовано', 'bg-blue-100 text-blue-800'],
   invoice_received: ['Счёт получен — ждёт оплаты', 'bg-orange-100 text-orange-800'],
+  owner_decision: ['Ждёт решения: купить?', 'bg-amber-100 text-amber-800'],
   paid: ['Оплачено', 'bg-cyan-100 text-cyan-800'],
   ordered: ['Заказано', 'bg-purple-100 text-purple-800'],
   received: ['Получено', 'bg-emerald-100 text-emerald-800'],
@@ -47638,14 +47725,18 @@ function renderWarehouseOverview() {
 }
 function renderPurchaseTable(rows, compact=false) {
   if (!rows.length) return `<div class="empty-state"><div class="icon">🧾</div><div>Активных заявок пока нет.</div></div>`;
-  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
+  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}${typeof filmOrderEtaHtml==='function'?filmOrderEtaHtml(p):''}${typeof filmOrderDecisionHtml==='function'?filmOrderDecisionHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
 }
 function purchaseActionButtons(p) {
   // Owner, 2026-12-17: the person who orders film attaches the supplier's invoice; the owner marks it paid.
   const invoiceButton = typeof filmOrderCanAttachInvoice === 'function' && filmOrderCanAttachInvoice(p) && purchaseUserCanWork(p)
-    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${p.invoice ? 'Заменить счёт' : 'Приложить счёт'}</button>` : '';
+    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${typeof filmOrderOfferButtonLabel === 'function' ? filmOrderOfferButtonLabel(p) : 'Приложить счёт'}</button>` : '';
+  // Owner, 2026-12-18: the owner answers «Купить» / «Нет»; after «Купить» he pays outside the CRM and marks it.
+  if (p.status==='owner_decision') return `<div class="flex gap-2 flex-wrap justify-end">${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="decidePurchase('${p.id}','buy')">Купить</button><button class="btn-ghost text-xs" onclick="decidePurchase('${p.id}','no')">Нет</button>`:''}${invoiceButton}</div>`;
+  const etaButton = p.offer && typeof filmOrderSetEta === 'function' && purchaseUserCanWork(p) ? `<button class="btn-ghost text-xs" onclick="filmOrderSetEta('${p.id}')">Срок доставки</button>` : '';
+  if (p.status==='approved' && p.decision?.choice==='buy') return currentUser()?.role==='owner' ? `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>${etaButton}</div>` : `<div class="flex gap-2 flex-wrap justify-end items-center"><span class="text-xs text-gray-500">Ждёт оплаты владельцем</span>${etaButton}</div>`;
   if (p.status==='invoice_received') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>`:''}</div>`;
-  if (p.status==='paid') return purchaseUserCanWork(p) ? `<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>` : '';
+  if (p.status==='paid') return purchaseUserCanWork(p) ? `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>${etaButton}</div>` : '';
   if (!['owner','manager'].includes(currentUser()?.role)) return invoiceButton;
   if (p.status==='draft') {
     const sending=purchaseRequestSendsInFlight.has(p.id);
@@ -47653,7 +47744,7 @@ function purchaseActionButtons(p) {
   }
   if (p.status==='requested') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-ghost text-xs" onclick="setPurchaseRequestStatus('${p.id}','approved')">Согласовать</button></div>`;
   if (p.status==='approved') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button></div>`;
-  if (p.status==='ordered') return `<button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">Принять</button>`;
+  if (p.status==='ordered') return `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">${p.kind==='film'?'Плёнка пришла':'Принять'}</button>${etaButton}</div>`;
   return '';
 }
 function renderPurchaseRequests() {
@@ -47727,7 +47818,7 @@ async function sendPurchaseRequest(id) {
 }
 function openPurchaseRequestVendorModal(id){if(!['owner','manager'].includes(currentUser()?.role))return alert('Закупки доступны владельцу и менеджеру.');const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft')return;state.modal=`<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content p-6" style="max-width:30rem"><h3 class="font-semibold text-lg">Поставщик для ${academyEsc(p.number)}</h3><p class="text-sm text-gray-500 mb-4">${academyEsc(p.itemNameSnapshot||'Материал')}</p><label>Поставщик</label><select id="pr-edit-vendor"><option value="">Выберите</option>${db.vendors.filter(v=>v.active!==false).map(v=>`<option value="${v.id}" ${p.vendorId===v.id?'selected':''}>${academyEsc(v.name)}</option>`).join('')}</select><div class="flex gap-2 justify-end mt-5"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="savePurchaseRequestVendor('${p.id}')">Сохранить</button></div></div></div>`;render();}
 function savePurchaseRequestVendor(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);const vendorId=document.getElementById('pr-edit-vendor')?.value||'';if(!p||p.status!=='draft'||!vendorId)return alert('Выберите поставщика.');p.vendorId=vendorId;if(p.source==='auto_reorder'){const item=p.kind==='film'?getCatalogItem(p.itemId):ensureSupplies().find(x=>x.id===p.itemId);if(item)item.vendorId=vendorId;}p.updatedAt=new Date().toISOString();save();closeModal();render();}
-function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;save();render();}
+function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;if(typeof filmOrderCloseTask==='function')filmOrderCloseTask(p,'purchase_cancelled');save();render();}
 function setPurchaseRequestStatus(id,status) { const p=(db.purchaseRequests||[]).find(x=>x.id===id);if(!p)return;if(!['owner','manager'].includes(currentUser()?.role)&&!(typeof purchaseUserCanWork==='function'&&purchaseUserCanWork(p)))return alert('Закупки доступны владельцу и менеджеру.');p.status=status;p.updatedAt=new Date().toISOString();if(['ordered','received'].includes(status)&&typeof filmOrderCloseTask==='function')filmOrderCloseTask(p);save();render(); }
 function receivePurchaseRequest(id) {
   if (!['owner','manager'].includes(currentUser()?.role)) return alert('Закупки доступны владельцу и менеджеру.');
