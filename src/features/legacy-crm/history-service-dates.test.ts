@@ -48,6 +48,16 @@ test("with no date anywhere the card still asks for one, in plain words", () => 
   assert.ok(!issues.some((issue: string) => /у каждой услуги нужны даты начала и окончания/.test(issue)));
 });
 
+test("a schedule saved before the dates gets them too, so the job shows in the calendar", () => {
+  const ctx = sandbox();
+  const o: any = { projectStartedAt: "2026-12-10T20:00:00.000Z", projectEndedAt: "2026-12-12T20:00:00.000Z", extraServices: [line()],
+    serviceSchedules: [{ id: "line:l1", installerIds: ["i1"], installationAt: "", endsAt: "" }, { id: "line:other", installerIds: [], installationAt: "2026-11-01T09:00:00", endsAt: "" }] };
+  ctx.projectQuickFillLineDates(o);
+  assert.equal(o.serviceSchedules[0].installationAt, "2026-12-10T09:00:00");
+  assert.equal(o.serviceSchedules[0].endsAt, "2026-12-12T17:00:00");
+  assert.equal(o.serviceSchedules[1].installationAt, "2026-11-01T09:00:00", "a set date stays");
+});
+
 test("the dates are written into the services when the project is added", () => {
   assert.match(fn(stages, "historyCloseDraft"), /projectQuickFillLineDates\(o\);\s*const issues = projectQuickCompletionIssues\(o\)/);
   assert.match(fn(stages, "historyAddProject"), /projectQuickFillLineDates\(o\);\s*const issues = projectQuickCompletionIssues\(o\)/);

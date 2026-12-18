@@ -6348,6 +6348,8 @@ function historySetServiceDate(oid, groupId, lineId, value) {
 function historyToggleServiceInstaller(oid, groupId, lineId, userId, enabled) {
   const o = getOrder(oid);
   if (!historyCardEditable(o) || getUser(userId)?.role !== 'installer') return;
+  // The project's crew is fixed before this service's own ticks change what it would infer.
+  if (!Array.isArray(o.historyCrewIds)) o.historyCrewIds = historyProjectCrew(o);
   const plan = historySchedule(o, groupId);
   const apply = list => { const set = new Set(list || []); if (enabled) set.add(userId); else set.delete(userId); return [...set]; };
   if (plan) plan.installerIds = apply(plan.installerIds);
@@ -6398,6 +6400,8 @@ function historyFillProjectCrew(o) {
 function historySetRowCrewOwn(oid, key, own) {
   const o = getOrder(oid);
   if (!historyCardEditable(o) || !key) return;
+  // Keep the project's crew as it was before this service joins or leaves it.
+  if (!Array.isArray(o.historyCrewIds)) o.historyCrewIds = historyProjectCrew(o);
   const next = { ...(o.historyOwnCrew || {}) };
   if (own) next[key] = true; else delete next[key];
   o.historyOwnCrew = next;

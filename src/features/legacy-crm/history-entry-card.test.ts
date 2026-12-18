@@ -308,6 +308,20 @@ test("one tick puts an installer on every service; a service can have its own cr
   assert.deepEqual([...o.extraServices.find((l: any) => l.id === "q3").installerIds], ["i2"]);
 });
 
+test("«Как у проекта» on an older project brings back the crew the project had, not an empty one", () => {
+  const o = draftWithPowerSupply();
+  o.extraServices.push({ id: "q2", quickProjectLine: true, label: "Плёнка", serviceType: "solar_film", offeringId: "mag", qty: 100, price: 900, installerIds: [], startDate: "2026-12-15", endDate: "2026-12-15" });
+  const { ctx } = draftSandbox(o);
+  ctx.historyRefresh = () => {};
+  ctx.historyToggleProjectInstaller("o900", "i2", true);
+  delete o.historyCrewIds; // a project saved before the project crew was kept
+  ctx.historySetRowCrewOwn("o900", "q2", true);
+  ctx.historyToggleServiceInstaller("o900", "line:q2", "q2", "i1", true);
+  ctx.historyToggleServiceInstaller("o900", "line:q2", "q2", "i2", false);
+  ctx.historySetRowCrewOwn("o900", "q2", false);
+  assert.deepEqual([...o.extraServices.find((l: any) => l.id === "q2").installerIds], ["i2"]);
+});
+
 test("a film service shows what the warehouse holds and what happens when it is short", () => {
   const { ctx } = sandbox(order());
   ctx.warehouseCatalogStockStats = () => ({ availableSqft: 200 });

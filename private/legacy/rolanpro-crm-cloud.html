@@ -29578,6 +29578,10 @@ function projectQuickFillLineDates(o) {
     const dates = projectQuickLineDates(o, line);
     if (!projectQuickDateValue(line.startDate) && dates.startDate) { line.startDate = dates.startDate; changed = true; }
     if (!projectQuickDateValue(line.endDate) && dates.endDate) { line.endDate = dates.endDate; changed = true; }
+    // A schedule saved before the dates (a crew picked first) keeps an empty start and would miss the calendar.
+    const plan = (o.serviceSchedules || []).find(item => item.id === `line:${line.id}`);
+    if (plan && !plan.installationAt && line.startDate) { plan.installationAt = `${projectQuickDateValue(line.startDate)}T09:00:00`; changed = true; }
+    if (plan && !plan.endsAt && line.endDate) { plan.endsAt = `${projectQuickDateValue(line.endDate)}T17:00:00`; changed = true; }
   });
   return changed;
 }
