@@ -124,3 +124,13 @@ test("a project for an existing client keeps what the client's card says", () =>
   const missing = planCrmProject(data, { client_id: "nope", address: "9 Oak Ave", service: "смарт" }, { scope: null, source: "claude" }, now);
   assert.equal(!missing.ok && missing.code, "not_found");
 });
+
+// Codex review of PR 808: a phone is printed into the legacy CRM's pages, so markup in it would run there.
+test("a phone with anything but digits and phone marks is refused, not saved", () => {
+  const bad = planCrmProject(workspace(), args({ phone: "1234567890<img src=x onerror=alert(1)>" }), { scope: null, source: "claude" }, now);
+  assert.equal(bad.ok, false);
+  if (!bad.ok) assert.equal(bad.code, "invalid_payload");
+  for (const phone of ["+1 (818) 555-0199", "818.555.0199", "818-555-0199 ext. 12"]) {
+    assert.equal(planCrmProject(workspace(), args({ phone }), { scope: null, source: "claude" }, now).ok, true, phone);
+  }
+});
