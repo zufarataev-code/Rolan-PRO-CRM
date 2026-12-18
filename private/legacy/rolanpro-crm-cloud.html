@@ -44337,6 +44337,7 @@ function renderReports() {
     </div>
   </div>
 
+  ${isOwner && typeof managerResultsReportHtml === 'function' ? managerResultsReportHtml(orders) : ''}
   ${isOwner && typeof belowMinimumReportHtml === 'function' ? belowMinimumReportHtml(orders) : ''}
   ${!isOwner ? '' : `
   <div class="card mt-4">
