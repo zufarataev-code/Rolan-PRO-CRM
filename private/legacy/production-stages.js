@@ -7042,7 +7042,7 @@ function renderHistoryEntryCard(o) {
           ? `<label class="hist-f">Метраж по замерам, ${academyEsc(row.unit)}<input disabled value="${Number(row.qty || 0).toFixed(2)}" title="Считается из замеров ниже"></label>`
           : `<label class="hist-f">${row.usesFilm ? 'Квадратура (замеров нет)' : 'Метраж вручную'}, ${academyEsc(row.unit)}<input ${dis} type="number" min="0" step="0.01" value="${row.qty}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','qty',this.value)"></label>`}
       </div>
-      ${row.usesFilm ? historyMeasuresHtml(o, row, editable) : ''}
+      ${row.usesFilm || row.measures.length ? historyMeasuresHtml(o, row, editable) : ''}
       <div class="hist-g2">
         <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${row.price}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','price',this.value)"></label>
         ${dateField(row)}
@@ -7275,6 +7275,12 @@ function historyStatsRows(o) {
   if (!cache.has(o.id)) {
     let rows = [];
     try { rows = historyRows(o); } catch (error) { rows = []; }
+    // An ordinary project switched to detailed measurements keeps its old quick line, but the windows replace it
+    // (projectQuickLineIsActive), so revenue counts only the windows; the directions must count them once too.
+    if (!o.quickEntry && typeof projectQuickLineIsActive === 'function') {
+      const lines = new Map((o.extraServices || []).map(line => [line.id, line]));
+      rows = rows.filter(row => row.type !== 'quick' || projectQuickLineIsActive(o, lines.get(row.id)));
+    }
     cache.set(o.id, rows);
   }
   return cache.get(o.id);

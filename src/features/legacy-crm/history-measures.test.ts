@@ -148,3 +148,22 @@ test("completed projects count in the section's statistics at once: revenue, pai
   assert.ok(html2.includes("В черновиках 1 проект на $900 — в статистику попадут после «Добавить проект»"));
   assert.match(fn(stages, "renderQuickEntry"), /historyStatsHtml\(s\.month, allDrafts\)/, "the section shows it above the lists");
 });
+
+test("statistics count a superseded quick estimate once: the measured windows replace it", () => {
+  // An ordinary project switched from a quick estimate to detailed measurements keeps the old quick line,
+  // which revenue already leaves out; the directions and sq ft must leave it out too.
+  const o: any = { id: "p", number: "p", status: "completed", installationDoneAt: "2026-12-05T12:00:00Z", paid: 800,
+    extraServices: [{ id: "old", quickProjectLine: true, serviceType: "solar_film", qty: 100, unit: "sqft", price: 1000 }] };
+  const { ctx } = sandbox([o]);
+  ctx.projectQuickLineIsActive = (_o: any, line: any) => line?.id !== "old";
+  ctx.projectLines = () => [{ kind: "windows", key: "solar", name: "Окна", qty: 80, price: 800, direction: "solar_film", windows: [{ measureScope: "solar_film" }], sources: [] }];
+  const stats = ctx.historyStats([o]);
+  const solar = stats.services.find((s: any) => s.key === "solar_film");
+  assert.deepEqual({ ...solar }, { key: "solar_film", projects: 1, revenue: 800, sqft: 80 });
+  assert.equal(stats.sqft, 80);
+});
+
+test("sizes stay editable when a measured service is switched to one without film", () => {
+  // Otherwise the quantity stays locked to the sizes, the sizes are hidden, and a blank size blocks closing.
+  assert.match(stages, /\$\{row\.usesFilm \|\| row\.measures\.length \? historyMeasuresHtml\(o, row, editable\) : ''\}/);
+});
