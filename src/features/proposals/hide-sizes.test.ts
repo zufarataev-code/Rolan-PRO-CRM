@@ -92,3 +92,11 @@ test("the КП window has the switch, and the project's choice goes into every p
   // The switch in the КП window follows what the server saved.
   assert.match(cloud, /sizesOrder\.kpHideSizes = payload\.data\.proposal\.hide_sizes/);
 });
+
+test("the sizes switch belongs to the CRM project's current manager, not whoever published the КП", () => {
+  const publish = readFileSync("src/features/legacy-crm/publish-proposal.ts", "utf8");
+  const body = publish.slice(publish.indexOf("export async function setLegacyProposalHideSizes"));
+  assert.match(body, /assigned\.project ->> 'managerId'/);
+  assert.match(body, /scope\?\.orderExists \? scope\.managerId : proposal\.deal\.assigned_manager_id/);
+  assert.match(body, /testingMode/);
+});
