@@ -5,15 +5,16 @@ import vm from "node:vm";
 
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const block = stages.slice(stages.indexOf("function projectIsHistory(o) {"), stages.indexOf("// ---------- ИМПОРТ TINTWIZ"));
+const managerPay = stages.slice(stages.indexOf("// ---------- ЗАРПЛАТА МЕНЕДЖЕРА"), stages.indexOf("function calcUserPayoutForPeriod("));
 
 /** Owner, 2026-12-18: each service can have its own performer (staff, freelance or the owner, rate × unit),
  *  a typed project sum becomes a price per sq ft, and the card ends with the project's profit. */
-function sandbox(order: any, opts: { staff?: number; managerPct?: number } = {}) {
+function sandbox(order: any, opts: { staff?: number; managerPct?: number; gross?: boolean } = {}) {
   const calls: string[] = [];
   const users = [
     { id: "u_o1", role: "owner", name: "Zufar" },
     { id: "i1", role: "installer", name: "Ренат" },
-    { id: "m1", role: "manager", name: "Данил", payConfig: { type: "commission", commissionPct: opts.managerPct ?? 5 } },
+    { id: "m1", role: "manager", name: "Данил", payConfig: { type: "commission", commissionPct: opts.managerPct ?? 5, ...(opts.gross ? { commissionBase: "gross", baseSalary: 2000, salesPlan: 50000 } : {}) } },
   ];
   const quick = (o: any) => (o.extraServices || []).filter((l: any) => l.quickProjectLine);
   let counter = 0;
@@ -44,6 +45,7 @@ function sandbox(order: any, opts: { staff?: number; managerPct?: number } = {})
     orderInstallerPayoutBreakdown: () => ({ total: opts.staff ?? 0, byInstaller: opts.staff ? [{ name: "Ренат + Нурик", amount: opts.staff }] : [] }),
   });
   vm.runInContext(block, ctx);
+  if (opts.gross) vm.runInContext(managerPay, ctx);
   return { ctx, calls };
 }
 const line = (id: string, qty: number, price = 0, unit = "sq ft") => ({ id, quickProjectLine: true, label: id, qty, unit, price });
@@ -135,4 +137,28 @@ test("Zufar's smart project: $5000, 86 sq ft — cost, gross, manager, tax reser
   ctx.historySetTaxReservePct("o1", 25);
   assert.equal(ctx.db.settings.projectTaxReservePct, 25);
   assert.equal(ctx.historyEconomics(o).taxPct, 25);
+});
+
+// Owner, 2026-12-18 (Данил): «оклад у него $2000, и 5% от валовой прибыли».
+test("a manager paid from the gross profit: 5% of $2,038, and the card says so", () => {
+  const o = order({
+    extraServices: [line("smart", 86, 5000)],
+    extraExpenses: [
+      { id: "m", type: "material_purchase", amount: 1310, serviceId: "line:smart" },
+      { id: "f", type: "labor", performerKind: "freelance", laborUnit: "fixed", laborRate: 200, laborQty: 1, amount: 200, serviceId: "line:smart" },
+      { id: "w", type: "labor", performerKind: "owner", laborUnit: "each", laborRate: 300, laborQty: 2, amount: 600, serviceId: "line:smart" },
+    ],
+    installerIds: ["i1"],
+  });
+  const { ctx } = sandbox(o, { staff: 852, gross: true });
+  const e = ctx.historyEconomics(o);
+  assert.equal(e.gross, 2038);
+  assert.equal(e.managerBase, "gross");
+  assert.equal(e.managerPay, 101.9);
+  assert.equal(Math.round(e.tax * 100) / 100, 387.22);
+  assert.equal(Math.round(e.net * 100) / 100, 1548.88);
+  // Payroll takes the same gross from the card, so the card and «Зарплата» never disagree.
+  assert.equal(ctx.orderGrossProfitForCommission(o), 2038);
+  assert.equal(ctx.managerCommissionAmount(o, ctx.getUser("m1")), 101.9);
+  assert.ok(ctx.historyEconomicsHtml(o, true).includes("Менеджеру Данил: 5% от валовой прибыли"));
 });

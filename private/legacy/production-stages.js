@@ -383,7 +383,7 @@ function orderInstallerPayoutForUser(o, userId) {
   const user = historicalUser;
   const pc = user?.payConfig || {};
   if (pc.type === 'fixed_per_job') return Math.max(0, Number(pc.fixedPerJob) || 0);
-  if (pc.type === 'commission') return orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100 / installerIds.length;
+  if (pc.type === 'commission') return (typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, user) : orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100) / installerIds.length;
   if (pc.type !== 'per_sqft') return 0;
   const k = typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1;
   const detailedPayout = measureAllWindows(o).reduce((sum, { win }) => {
@@ -678,6 +678,107 @@ function renderInstallerPayExtras(user) {
   </div>`;
 }
 
+// ---------- ЗАРПЛАТА МЕНЕДЖЕРА: ОКЛАД, ПРОЦЕНТ ОТ ВАЛОВОЙ ПРИБЫЛИ, ПЛАН ПРОДАЖ ----------
+// Owner, 2026-12-18 (про Данила): «оклад у него $2000, и 5% от валовой прибыли… И план у него
+// счётчик… просто нужно математику, чтобы он видел свою зарплату». План — $50,000 продаж в месяц.
+// Each manager has his own terms: base salary a month, a percent, what the percent is taken from
+// (the project price or its gross profit) and a monthly sales plan.
+function managerCommissionBase(user) {
+  return user?.payConfig?.commissionBase === 'gross' ? 'gross' : 'revenue';
+}
+function managerCommissionPct(user) {
+  const pc = user?.payConfig || {};
+  return pc.type === 'commission' ? Math.max(0, Number(pc.commissionPct) || 0) : 0;
+}
+function managerBaseSalary(user) {
+  const pc = user?.payConfig || {};
+  return pc.type === 'commission' ? Math.max(0, Number(pc.baseSalary) || 0) : 0;
+}
+function managerSalesPlan(user) {
+  return Math.max(0, Number(user?.payConfig?.salesPlan) || 0);
+}
+/** Gross profit a manager's percent is taken from: the project price minus its direct costs. */
+function orderGrossProfitForCommission(o) {
+  // A project entered in the completed-projects card is paid from the same «Валовая прибыль» the card shows.
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && typeof historyEconomics === 'function') {
+    try { return Number(historyEconomics(o).gross) || 0; } catch (error) { /* falls back to the project cost below */ }
+  }
+  const part = fn => { try { return typeof fn === 'function' ? Number(fn(o)) || 0 : 0; } catch (error) { return 0; } };
+  const cost = [orderFilmCost, orderInstallerPayout, orderGasExpense, orderConsumablesExpense, orderExtraServicesCost, orderManualExpensesTotal]
+    .reduce((sum, fn) => sum + part(fn), 0);
+  return (Number(orderRevenue(o)) || 0) - cost;
+}
+function managerCommissionAmount(o, user, gross) {
+  const pct = managerCommissionPct(user);
+  if (!(pct > 0)) return 0;
+  if (managerCommissionBase(user) === 'gross') {
+    const base = gross === undefined || gross === null ? orderGrossProfitForCommission(o) : Number(gross) || 0;
+    // A project at a loss pays no percent; it never takes money back from the manager.
+    return Math.round(Math.max(0, base) * pct) / 100;
+  }
+  return (Number(orderRevenue(o)) || 0) * pct / 100;
+}
+function managerCommissionLabel(o, user, gross) {
+  const pct = managerCommissionPct(user);
+  if (managerCommissionBase(user) === 'gross') {
+    const base = gross === undefined || gross === null ? orderGrossProfitForCommission(o) : Number(gross) || 0;
+    return `${pct}% от валовой прибыли ${fmtMoney(base)} · проект ${fmtMoney(orderRevenue(o))}`;
+  }
+  return `${pct}% от ${fmtMoney(orderRevenue(o))}`;
+}
+/** «Оклад $2,000 / мес + 5% от валовой прибыли · план $50,000» */
+function managerPayTermsText(user) {
+  const pct = managerCommissionPct(user);
+  const parts = [];
+  if (managerBaseSalary(user) > 0) parts.push(`Оклад ${fmtMoney(managerBaseSalary(user))} / мес`);
+  parts.push(`${pct}% ${managerCommissionBase(user) === 'gross' ? 'от валовой прибыли' : 'от выручки'} проекта`);
+  const plan = managerSalesPlan(user);
+  return parts.join(' + ') + (plan > 0 ? ` · план ${fmtMoney(plan)} / мес` : '');
+}
+/** Sales plan of the month that holds `day`: paid projects of this manager against his plan. */
+function managerPlanProgress(user, day = new Date(), orders = db.orders) {
+  const at = new Date(day);
+  const start = new Date(at.getFullYear(), at.getMonth(), 1);
+  const end = new Date(at.getFullYear(), at.getMonth() + 1, 0, 23, 59, 59, 999);
+  let sold = 0, projects = 0, gross = 0;
+  (orders || []).forEach(o => {
+    if (!o || o.managerId !== user?.id || !o.paidAt) return;
+    const paid = new Date(o.paidAt);
+    if (!(paid >= start && paid <= end)) return;
+    sold += Number(orderRevenue(o)) || 0;
+    gross += orderGrossProfitForCommission(o);
+    projects += 1;
+  });
+  const plan = managerSalesPlan(user);
+  return { start, end, plan, sold, gross, projects, pct: plan > 0 ? sold / plan : 0, left: Math.max(0, plan - sold) };
+}
+/** What a manager sees in «Зарплата» and on his home screen: the terms, the plan counter and the sum. */
+function managerPayStatementHtml(user, start, end, breakdown) {
+  const pc = user?.payConfig || {};
+  if (pc.type !== 'commission') return '';
+  const items = Array.isArray(breakdown) ? breakdown : calcUserPayoutForPeriod(user.id, start, end).breakdown || [];
+  const sum = list => list.reduce((total, item) => total + (Number(item.amount) || 0), 0);
+  const salary = sum(items.filter(item => item.kind === 'salary'));
+  const commission = sum(items.filter(item => item.kind === 'commission'));
+  const other = sum(items.filter(item => !['salary', 'commission'].includes(item.kind)));
+  const plan = managerPlanProgress(user, end);
+  const month = plan.start.toLocaleDateString('ru-RU', { month: 'long' });
+  const pctText = `${Math.round(plan.pct * 100)}%`;
+  const math = [
+    salary > 0 ? `оклад ${fmtMoney(salary)}` : '',
+    `${managerCommissionPct(user)}% ${managerCommissionBase(user) === 'gross' ? 'от валовой прибыли' : 'от выручки'} ${fmtMoney(commission)}`,
+    other > 0 ? `бонусы ${fmtMoney(other)}` : '',
+  ].filter(Boolean).join(' + ');
+  return `<div class="mgr-pay" data-manager-pay="${academyEsc(user.id)}">
+    <div class="mgr-pay-terms">${academyEsc(managerPayTermsText(user))}</div>
+    ${plan.plan > 0 ? `<div class="mgr-plan" data-manager-plan>
+      <div class="mgr-plan-head"><span>План на ${academyEsc(month)}</span><b>${fmtMoney(plan.sold)} из ${fmtMoney(plan.plan)} · ${pctText}</b></div>
+      <div class="mgr-plan-track"><i style="width:${Math.min(100, Math.round(plan.pct * 100))}%"></i></div>
+      <div class="mgr-plan-foot">${plan.left > 0 ? `Осталось продать ${fmtMoney(plan.left)}` : 'План выполнен'} · ${plan.projects} оплаченных проектов · валовая прибыль ${fmtMoney(plan.gross)}</div>
+    </div>` : ''}
+    <div class="mgr-pay-math">За период: ${academyEsc(math)} = <b>${fmtMoney(salary + commission + other)}</b></div>
+  </div>`;
+}
 function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders) {
   const u = getUser(userId);
   if (!u || !u.payConfig) return { total: 0, breakdown: [] };
@@ -689,6 +790,14 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     total = Number(accruals.reduce((sum, x) => sum + x.amount, 0).toFixed(2));
     breakdown.push({ kind: 'salary', label: 'Оклад за выбранные дни', amount: total });
     return typeof payrollAddExtras === 'function' ? payrollAddExtras(u, startDate, endDate, orders, { total, breakdown }) : { total, breakdown };
+  }
+  // Owner, 2026-12-18: a manager on a percent may also have a base salary, accrued day by day like any salary.
+  if (pc.type === 'commission' && managerBaseSalary(u) > 0 && orders === db.orders) {
+    const base = Number(payrollSalaryAccruals(u, startDate, endDate).reduce((sum, x) => sum + x.amount, 0).toFixed(2));
+    if (base > 0) {
+      breakdown.push({ kind: 'salary', label: `Оклад ${fmtMoney(managerBaseSalary(u))} / мес за выбранные дни`, amount: base });
+      total += base;
+    }
   }
   // Commission / per-sqft / fixed-per-job — based on orders in period
   orders.forEach(original => {
@@ -726,8 +835,9 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     if (dt < startDate || dt > endDate) return;
     let amount = 0, label = '';
     if (pc.type === 'commission') {
-      amount = orderRevenue(o) * (pc.commissionPct || 0) / 100;
-      label = `${pc.commissionPct}% от ${fmtMoney(orderRevenue(o))}`;
+      const gross = managerCommissionBase(u) === 'gross' ? orderGrossProfitForCommission(o) : null;
+      amount = managerCommissionAmount(o, u, gross);
+      label = managerCommissionLabel(o, u, gross);
     } else if (pc.type === 'per_sqft') {
       const installersCount = (o.installerIds||[]).length || 1;
       amount = orderInstallerPayoutForUser(o, u.id);
@@ -4786,7 +4896,8 @@ function syncTeamSalaryPlans() {
   });
   db.users.forEach(user => {
     if (!user?.id) return;
-    const amount = user.payConfig?.type === 'salary' ? ratesMonthlySalary(user) : 0;
+    // A manager on a percent with a base salary: the base is a fixed cost of the month too.
+    const amount = user.payConfig?.type === 'salary' ? ratesMonthlySalary(user) : user.payConfig?.type === 'commission' && typeof managerBaseSalary === 'function' ? managerBaseSalary(user) : 0;
     const id = 'opx_salary_' + user.id;
     let plan = db.opex.find(item => item.id === id);
     if (!plan && !(amount > 0 && user.active !== false)) return;
@@ -4798,7 +4909,7 @@ function syncTeamSalaryPlans() {
 function ratesPayText(user) {
   const pc = user?.payConfig || {};
   if (pc.type === 'salary') return { text: `Оклад ${fmtMoney(ratesMonthlySalary(user))} / мес`, ok: ratesMonthlySalary(user) > 0 };
-  if (pc.type === 'commission') return { text: `${Number(pc.commissionPct) || 0}% от выручки проекта`, ok: Number(pc.commissionPct) > 0 };
+  if (pc.type === 'commission') return { text: managerPayTermsText(user), ok: Number(pc.commissionPct) > 0 };
   if (pc.type === 'per_sqft') return { text: 'Сдельно — ставка из услуги', ok: true };
   if (pc.type === 'fixed_per_job') return { text: `${fmtMoney(Number(pc.fixedPerJob) || 0)} за заказ`, ok: Number(pc.fixedPerJob) > 0 };
   if (pc.type === 'hourly') return { text: `${fmtMoney(Number(pc.hourlyRate) || 0)} / час`, ok: Number(pc.hourlyRate) > 0 };
@@ -7391,8 +7502,10 @@ function historyEconomics(o) {
   const gross = revenue - cost;
   const manager = getUser(o.managerId);
   const managerPct = manager?.payConfig?.type === 'commission' ? Math.max(0, Number(manager.payConfig.commissionPct) || 0) : 0;
-  // Payroll pays a manager's percent of the project revenue (Зарплата); the card shows the same number.
-  const managerPay = revenue * managerPct / 100;
+  // Payroll pays the manager the same number the card shows (Зарплата): a percent of the project
+  // price, or of this gross profit for a manager paid from it (Owner, 2026-12-18, Данил).
+  const managerBase = typeof managerCommissionBase === 'function' && manager ? managerCommissionBase(manager) : 'revenue';
+  const managerPay = typeof managerCommissionAmount === 'function' && manager ? managerCommissionAmount(o, manager, gross) : revenue * managerPct / 100;
   const beforeTax = gross - managerPay;
   const taxPct = historyTaxReservePct();
   const tax = Math.max(0, beforeTax) * taxPct / 100;
@@ -7400,7 +7513,7 @@ function historyEconomics(o) {
   const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
   return {
     revenue, film, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
-    managerName: manager?.name || '', managerPct, managerPay, beforeTax, taxPct, tax, net,
+    managerName: manager?.name || '', managerPct, managerBase, managerPay, beforeTax, taxPct, tax, net,
     margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
   };
 }
@@ -7420,7 +7533,7 @@ function historyEconomicsHtml(o, editable) {
       ${e.staff > 0 ? line(`Монтажники по зарплате${crewNames ? `: ${crewNames}` : ''}`, fmtMoney(e.staff)) : ''}
       ${line('Себестоимость', fmtMoney(e.cost), 'sub')}
       ${line('Валовая прибыль', fmtMoney(e.gross), 'sub')}
-      ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% от суммы проекта`, fmtMoney(e.managerPay)) : ''}
+      ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% ${e.managerBase === 'gross' ? 'от валовой прибыли' : 'от суммы проекта'}`, fmtMoney(e.managerPay)) : ''}
       <div class="hist-econ-row"><span>Резерв на налоги, <input class="hist-econ-pct" type="number" min="0" max="100" step="0.5" value="${e.taxPct}" ${editable ? '' : 'disabled'} aria-label="Резерв на налоги, %" onchange="historySetTaxReservePct('${o.id}',this.value)"> %</span><b>${fmtMoney(e.tax)}</b></div>
       ${line('Чистыми', `${fmtMoney(e.net)} · маржа ${Math.round(e.margin * 100)}%`, `total ${e.net < 0 ? 'neg' : ''}`)}
       <div class="hist-muted">Плёнка и расходники — по цене закупки склада; монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
@@ -8167,7 +8280,7 @@ function quickEntryPeople(month) {
   return db.users.filter(u => u.active !== false && u.payConfig?.type && u.role !== 'client').map(u => {
     const pay = calcUserPayoutForPeriod(u.id, start, end);
     const pc = u.payConfig;
-    const how = pc.type === 'salary' ? 'оклад' : pc.type === 'commission' ? `${pc.commissionPct || 0} % от выручки оплаченных` : pc.type === 'per_sqft' ? 'на сделке · по ставке услуги' : pc.type === 'fixed_per_job' ? `$${pc.fixedPerJob || 0} за заказ` : pc.type;
+    const how = pc.type === 'salary' ? 'оклад' : pc.type === 'commission' ? managerPayTermsText(u) : pc.type === 'per_sqft' ? 'на сделке · по ставке услуги' : pc.type === 'fixed_per_job' ? `$${pc.fixedPerJob || 0} за заказ` : pc.type;
     return { user: u, total: pay.total, how, jobs: pay.breakdown.filter(b => b.orderId).length };
   }).filter(p => p.total > 0 || p.user.payConfig.type === 'salary').sort((a, b) => b.total - a.total);
 }
