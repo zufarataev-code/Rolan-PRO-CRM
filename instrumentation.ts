@@ -18,6 +18,9 @@ export async function register() {
     // Owner, 2026-12-18: an approved КП waits for its deposit — reminders to the client, annulled after 5 days.
     const { startDepositWaitScheduler } = await import("./src/features/proposals/deposit-wait");
     startDepositWaitScheduler();
+    // Owner, 2026-12-19: «нужно, чтобы ты слушал и давал мне анализ» — every recorded call gets its text and review.
+    const { startAutoCallReviewScheduler } = await import("./src/features/zadarma/auto-review");
+    startAutoCallReviewScheduler();
     // The working CRM page is stitched once per release (src/features/legacy-crm/page-cache.ts).
     // Do it shortly after start, so the first person who opens the CRM does not wait for it.
     const { loadLegacyPage } = await import("./src/features/legacy-crm/page-cache");

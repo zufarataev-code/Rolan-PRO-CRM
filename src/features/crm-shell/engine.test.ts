@@ -262,6 +262,12 @@ test("the owner reaches the control center from the new menu; a manager does not
   assert.ok(!CRM_LEGACY_SECTIONS.some((item) => item.key === "control-center"));
 });
 
+test("the owner opens «Звонки команды» from the new menu; a manager does not see it", () => {
+  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
+  assert.equal(items("owner").find((item) => item.title === "Звонки команды")?.href, "/crm/calls");
+  assert.ok(!items("manager").some((item) => item.href === "/crm/calls"));
+});
+
 test("the owner opens «Счета и карты» (BMO, Chase) from the new menu; a manager does not see it", () => {
   const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
   assert.equal(items("owner").find((item) => item.title === "Счета и карты")?.href, "/crm/bank");

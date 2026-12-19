@@ -37,6 +37,8 @@ export function LeadCallButton({ leadId, phone, mode, onCalled }: { leadId: stri
 
   const viaZadarma = async (event: { preventDefault: () => void }) => {
     event.preventDefault();
+    // A link stays clickable while it waits: a second tap must not ask Zadarma for a second call.
+    if (busy) return;
     setBusy(true);
     setNote("");
     const { data, error } = await api<{ mode: "callback" | "dial"; message: string; phone?: string }>(path, { method: "POST" });

@@ -28,6 +28,19 @@ test("parses a fenced JSON answer and keeps only known tags", () => {
   assert.equal(result.tagLabel, "Тёплый");
   assert.equal(result.nextStep, "Отправить КП");
   assert.equal(result.score, 6);
+  assert.deepEqual(result.promises, []);
+  assert.equal(result.nextStepAgreed, null);
+});
+
+test("the review says what was promised, how the client sounded and whether a next step was set", () => {
+  const prompt = buildCallAnalysisPrompt({ transcript: "We will send the quote tomorrow", tags });
+  assert.match(prompt, /"promises"/);
+  assert.match(prompt, /"client_mood"/);
+  assert.match(prompt, /"next_step_agreed"/);
+  const result = parseCallAnalysis('{"summary":"Обсудили смарт-плёнку.","promises":["Прислать КП завтра"],"client_mood":"заинтересован","next_step_agreed":false}', tags);
+  assert.deepEqual(result.promises, ["Прислать КП завтра"]);
+  assert.equal(result.clientMood, "заинтересован");
+  assert.equal(result.nextStepAgreed, false);
 });
 
 test("unknown tag becomes null, score is clamped and broken JSON fails", () => {
