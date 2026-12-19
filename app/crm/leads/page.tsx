@@ -17,6 +17,7 @@ import { LEAD_SOURCE_FILTERS, sourceChipLabel, sourceReport, sourceView } from "
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LeadCallButton, LeadCallHistory, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
+import { leadToShow } from "@/features/crm-shell/task-links";
 import { leadMeasureGaps } from "@/features/sales/lead-measure-ready";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
@@ -248,7 +249,7 @@ function cardGaps(row: LeadRow) {
   });
 }
 
-function LeadCard({ row, stages, link, callMode, fill, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; fill?: boolean; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
+function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; fill?: boolean; show?: boolean; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
   const canConvert = !row.stageClosed && OPEN_LEAD_STATUSES.includes(row.statusCode) && !link?.projectId;
   const [editing, setEditing] = useState(false);
   const [askedToFill, setAskedToFill] = useState(false);
@@ -262,6 +263,10 @@ function LeadCard({ row, stages, link, callMode, fill, onChanged, onConvert }: {
     setEditing(true);
     ref.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [fill]);
+  // Sent here from a task (#show=<id>): only bring the card into view.
+  useEffect(() => {
+    if (show) ref.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [show]);
   // «Создать проект» leads to the measurement: with an unfilled card it opens the card instead.
   const convert = () => {
     if (gaps.length) {
@@ -273,7 +278,7 @@ function LeadCard({ row, stages, link, callMode, fill, onChanged, onConvert }: {
   };
   return (
     <div ref={ref} className="scroll-mt-20">
-    <Card className="py-4">
+    <Card className={cn("py-4", show && "ring-primary ring-2")}>
       <CardContent className="grid gap-4 px-4 md:grid-cols-[minmax(0,1fr)_210px]">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -381,8 +386,11 @@ export default function CrmLeadsPage() {
   const router = useRouter();
   // #lead=<id>: the working CRM sends a lead here to fill its card before the measurement.
   const [fillId, setFillId] = useState("");
+  // #show=<id>: a task sends its lead here to be seen (and called), without opening its form.
+  const [showId, setShowId] = useState("");
   useEffect(() => {
     const read = () => {
+      setShowId(leadToShow(window.location.hash));
       const match = /^#lead=(.+)$/.exec(window.location.hash);
       if (!match) return;
       setFillId(decodeURIComponent(match[1]));
@@ -395,6 +403,11 @@ export default function CrmLeadsPage() {
 
   const stages = leads.data?.stages ?? [];
   const allRows = useMemo(() => leadRows(leads.data?.items ?? [], leads.data?.stages ?? []), [leads.data]);
+  // A closed lead stands under «Закрытые»; the chips switch once, so the person can still pick another.
+  const shownLeadClosed = allRows.find((row) => row.id === showId)?.stageClosed;
+  useEffect(() => {
+    if (shownLeadClosed !== undefined) setFilter(shownLeadClosed ? "closed" : "active");
+  }, [showId, shownLeadClosed]);
   // Everything below the period filter (stage chips, source tiles, the list) counts only the chosen days.
   const periodState = useCrmPeriod("leads", allRows, (row) => row.receivedAt);
   const { period, day, rows } = periodState;
@@ -544,7 +557,7 @@ export default function CrmLeadsPage() {
           {shown.length ? (
             <div className="grid gap-3">
               {shown.map((row) => (
-                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} callMode={callMode.data} fill={row.id === fillId} onChanged={reload} onConvert={convert} />
+                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} callMode={callMode.data} fill={row.id === fillId} show={row.id === showId} onChanged={reload} onConvert={convert} />
               ))}
             </div>
           ) : (
