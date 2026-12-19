@@ -107,13 +107,14 @@ export function filmFootageBackedByMeasurements(item: {
   const windows = Array.isArray(snapshot?.windows) ? (snapshot.windows as Record<string, unknown>[]) : [];
   if (!windows.length) return false;
   const num = (value: unknown) => (typeof value === "number" ? value : Number(value));
-  if (!windows.every((win) => win && num(win.width) > 0 && num(win.height) > 0)) return false;
-  const sqft = windows.map((win) => num(win.sqft));
-  if (sqft.every((value) => Number.isFinite(value) && value > 0)) {
-    const total = sqft.reduce((sum, value) => sum + value, 0);
-    if (Math.abs(total - item.quantity) > Math.max(1, item.quantity * 0.03)) return false;
+  // Codex review (PR 836): every window carries its measured area (the CRM always sends `sqft`, worked out
+  // from width × height). A window without it is refused rather than skipping the check, and the line's
+  // footage must match the sum of the measured areas.
+  if (!windows.every((win) => win && num(win.width) > 0 && num(win.height) > 0 && Number.isFinite(num(win.sqft)) && num(win.sqft) > 0)) {
+    return false;
   }
-  return true;
+  const total = windows.reduce((sum, win) => sum + num(win.sqft), 0);
+  return Math.abs(total - item.quantity) <= Math.max(1, item.quantity * 0.03);
 }
 
 function normalizeSnapshot(input: LegacyProposalSnapshot) {

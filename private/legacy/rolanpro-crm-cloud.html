@@ -43622,8 +43622,19 @@ function premiumProposalIsReofferAfterAcceptance(order, prop) {
  * Money already received keeps the project where it is.
  */
 function premiumReopenAcceptedOrderForNewVersion(order, prop) {
-  if (!order || order.status !== 'proposal_accepted' || !premiumProposalIsReofferAfterAcceptance(order, prop)) return false;
+  if (!order || !premiumProposalIsReofferAfterAcceptance(order, prop)) return false;
   if (typeof orderPaidTotal === 'function' && orderPaidTotal(order) > 0) return false;
+  // Codex review (PR 836): an option the client chose («variantChosen») stays the project's КП ahead of any
+  // version number. The new version replaces it, so the old choice steps down: the wizard, payment sync and
+  // the options sync then follow the new version, never the old option's signature.
+  const replacedAt = new Date().toISOString();
+  (db.proposals || []).forEach(p => {
+    if (p === prop || p.orderId !== order.id || !p.variantChosen) return;
+    p.variantChosen = false;
+    p.variantReplacedAt = replacedAt;
+    p.variantReplacedByToken = prop.token || null;
+  });
+  if (order.status !== 'proposal_accepted') return false;
   order.status = 'proposal_sent';
   order.timeline = order.timeline || [];
   order.timeline.push({ at: new Date().toISOString(), key: 'proposal_reopened_new_version', by: state.currentUserId, note: `Клиенту отправлена новая версия КП v${prop.version || 1} — ждём согласия заново` });

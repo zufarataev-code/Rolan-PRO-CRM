@@ -50,7 +50,8 @@ test("server: a film line in sq ft is published only with measured windows that 
   assert.equal(filmFootageBackedByMeasurements({ ...film, measurementSnapshot: { windows: [{ width: 60, height: 0 }] } }), false, "a window without a height");
   assert.equal(filmFootageBackedByMeasurements({ ...film, measurementSnapshot: { windows: [{ width: 60, height: 48, sqft: 20 }] } }), false, "100 typed over 20 measured");
   assert.equal(filmFootageBackedByMeasurements({ ...film, measurementSnapshot: { windows: [{ width: 60, height: 48, sqft: 50 }, { width: 60, height: 48, sqft: 49.5 }] } }), true);
-  assert.equal(filmFootageBackedByMeasurements({ ...film, measurementSnapshot: { windows: [{ width: 60, height: 48 }] } }), true, "sizes without a stored area");
+  assert.equal(filmFootageBackedByMeasurements({ ...film, measurementSnapshot: { windows: [{ width: 60, height: 48 }] } }), false, "sizes without a measured area are refused");
+  assert.equal(filmFootageBackedByMeasurements({ ...film, quantity: 10000, measurementSnapshot: { windows: [{ width: 60, height: 48, sqft: 20 }, { width: 60, height: 48 }] } }), false, "one window without an area does not switch the check off");
   assert.equal(filmFootageBackedByMeasurements({ itemKind: "service", unitLabel: "sq ft", quantity: 5 }), true, "not a film line");
   assert.equal(filmFootageBackedByMeasurements({ itemKind: "film", unitLabel: "pcs", quantity: 2 }), true, "film counted in pieces");
 });
@@ -96,4 +97,29 @@ test("newest first: the record added last is on top, by its date, history line o
   assert.match(fn(html, "proposalRegistryRecords"), /\.sort\(\(a, b\) => crmCreatedAtMs\(b\) - crmCreatedAtMs\(a\)\);/);
   assert.match(fn(models, "crmShellProjects"), /\[\.\.\.items\]\.sort\(crmNewestFirst\)/);
   assert.match(fn(models, "crmShellClients"), /\.sort\(\(a, b\) => time\(b\.createdAt\) - time\(a\.createdAt\)/);
+});
+
+test("a new version after the client chose an option replaces that option as the project's КП", () => {
+  const order: any = { id: "o1", status: "proposal_accepted", timeline: [] };
+  const main: any = { id: "m", token: "pp_m", orderId: "o1", version: 1, status: "Superseded" };
+  const option: any = { id: "v", token: "pp_v", orderId: "o1", version: 1, variantOf: "m", variantChosen: true, status: "Accepted", lockedSnapshot: {} };
+  const next: any = { id: "n", token: "pp_n", orderId: "o1", version: 2, status: "Sent" };
+  const ctx: any = { db: { proposals: [main, option, next] }, state: { currentUserId: "u1" }, orderPaidTotal: () => 0 };
+  vm.createContext(ctx);
+  vm.runInContext(["premiumProposalLocked", "premiumIsVariant", "premiumProposalsForOrder", "getPremiumProposalByOrder", "premiumProposalIsReofferAfterAcceptance", "premiumReopenAcceptedOrderForNewVersion"].map((name) => fn(html, name)).join(""), ctx);
+  assert.equal(ctx.getPremiumProposalByOrder("o1").id, "v", "before: the chosen option leads");
+  assert.equal(ctx.premiumReopenAcceptedOrderForNewVersion(order, next), true);
+  assert.equal(order.status, "proposal_sent");
+  assert.equal(option.variantChosen, false);
+  assert.equal(option.variantReplacedByToken, "pp_n");
+  assert.equal(ctx.getPremiumProposalByOrder("o1").id, "n", "after: the new version is the project's КП");
+
+  // Paid: nothing moves, the chosen option keeps its place.
+  const paidOption: any = { ...option, variantChosen: true };
+  const paidOrder: any = { id: "o1", status: "proposal_accepted", timeline: [] };
+  ctx.db.proposals = [main, paidOption, next];
+  ctx.orderPaidTotal = () => 500;
+  assert.equal(ctx.premiumReopenAcceptedOrderForNewVersion(paidOrder, next), false);
+  assert.equal(paidOption.variantChosen, true);
+  assert.equal(paidOrder.status, "proposal_accepted");
 });
