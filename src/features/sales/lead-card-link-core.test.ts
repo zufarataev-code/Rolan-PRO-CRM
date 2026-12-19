@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
-  applyLeadCardToWorkspace, leadCardLinkSms, mergeLeadCard, readLeadCardInput, signLeadCardToken, verifyLeadCardToken,
+  applyLeadCardToWorkspace, isPlaceholderName, leadCardLinkSms, mergeLeadCard, readLeadCardInput, signLeadCardToken, verifyLeadCardToken,
 } from "@/features/sales/lead-card-link-core";
 import { isPublicPath } from "../../../middleware";
 
@@ -47,7 +47,7 @@ test("the form needs the first name, a real email and the address; the last name
 test("the client's answers fill empty fields; what the manager typed stays, and a different answer goes to notes", () => {
   const empty = { first_name: null, last_name: null, email: null, site_address: null, notes: null };
   assert.deepEqual(mergeLeadCard(empty, input, NOW).data, {
-    first_name: "Jessica", last_name: "Hersch", email: "jessica@example.com", site_address: input.siteAddress,
+    name: "Jessica Hersch", first_name: "Jessica", last_name: "Hersch", email: "jessica@example.com", site_address: input.siteAddress,
   });
   const typed = { ...empty, first_name: "Jessica", site_address: "22540 Jameson Dr, Calabasas, CA", notes: "Звонила с CallRail" };
   const merged = mergeLeadCard(typed, input, NOW);
@@ -56,6 +56,40 @@ test("the client's answers fill empty fields; what the manager typed stays, and 
   assert.equal(merged.data.email, "jessica@example.com");
   assert.equal(merged.data.notes, `Звонила с CallRail\nКлиент в анкете 2026-12-19 указал иначе — адрес объекта: ${input.siteAddress}.`);
   assert.deepEqual(mergeLeadCard({ ...empty, ...{ first_name: "jessica", last_name: "Hersch", email: "JESSICA@example.com", site_address: input.siteAddress } }, input, NOW).data, {});
+});
+
+test("a placeholder name is replaced: the lead heading follows the card, a company keeps its name", () => {
+  assert.equal(isPlaceholderName("CallRail caller"), true);
+  assert.equal(isPlaceholderName("CallRail caller (number withheld)"), true);
+  assert.equal(isPlaceholderName("(970) 618-7009", "+19706187009"), true);
+  assert.equal(isPlaceholderName("19706187009", "+19706187009"), true);
+  assert.equal(isPlaceholderName("Jessica H"), false);
+  const callrail = { name: "CallRail caller", phone: "+19706187009", customer_type: "B2C", first_name: null, last_name: null, email: null, site_address: null, notes: null };
+  assert.equal(mergeLeadCard(callrail, input, NOW).data.name, "Jessica Hersch");
+  const phoneNamed = { ...callrail, name: "+19706187009", first_name: "+19706187009" };
+  const fixed = mergeLeadCard(phoneNamed, input, NOW).data;
+  assert.equal(fixed.first_name, "Jessica", "a phone number in the first name counts as empty");
+  assert.equal(fixed.name, "Jessica Hersch");
+  assert.equal(fixed.notes, undefined);
+  const company = { ...callrail, name: "Acme LLC", customer_type: "B2B" };
+  assert.equal(mergeLeadCard(company, input, NOW).data.name, undefined, "a company lead keeps the company as its heading");
+  assert.equal(mergeLeadCard({ ...company, name: "CallRail caller" }, input, NOW).data.name, "Jessica Hersch");
+});
+
+test("a project client named by the call default takes the client's name; a typed name stays", () => {
+  const order = { id: "o1", clientId: "c1", canonicalLeadId: LEAD, address: "Somewhere" };
+  const fromCall = applyLeadCardToWorkspace({ clients: [{ id: "c1", name: "CallRail caller", firstName: "CallRail", lastName: "caller", phone: "+19706187009", accountType: "b2c" }], orders: [order] }, LEAD, input, NOW) as { clients: Array<Record<string, unknown>> };
+  assert.deepEqual([fromCall.clients[0].name, fromCall.clients[0].firstName, fromCall.clients[0].lastName], ["Jessica Hersch", "Jessica", "Hersch"]);
+  const byPhone = applyLeadCardToWorkspace({ clients: [{ id: "c1", name: "+19706187009", firstName: "+19706187009", lastName: "", phone: "+19706187009" }], orders: [order] }, LEAD, { ...input, lastName: "" }, NOW) as { clients: Array<Record<string, unknown>> };
+  assert.deepEqual([byPhone.clients[0].name, byPhone.clients[0].firstName, byPhone.clients[0].lastName], ["Jessica", "Jessica", ""]);
+  const typed = applyLeadCardToWorkspace({ clients: [{ id: "c1", name: "Jess Hersch", firstName: "Jess", lastName: "Hersch", phone: "+19706187009", email: "j@x.com", address: "A" }], orders: [order] }, LEAD, input, NOW);
+  assert.equal(typed, null, "a name a manager typed is kept and nothing else is empty");
+});
+
+test("the lead is saved only over the values just read, so a manager's edit in between is not overwritten", () => {
+  const source = readFileSync("src/features/sales/lead-card-link.ts", "utf8");
+  assert.match(source, /prisma\.lead\.updateMany\(\{\s*where: \{\s*lead_id: leadId,\s*name: lead\.name,/);
+  assert.doesNotMatch(source, /prisma\.lead\.update\(\{/);
 });
 
 test("a project already made from the lead gets the answers in its client card and its address", () => {

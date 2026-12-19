@@ -87,14 +87,37 @@ export async function saveLeadCardForm(token: string, body: Record<string, unkno
   if (!leadId) throw new LeadCardLinkError("not_found", "This link is not valid or has expired. Please ask us for a new one.", 404);
   const { input, error } = readLeadCardInput(body);
   if (!input) throw new LeadCardLinkError("invalid_payload", error ?? "Please check the form.");
-  const lead = await prisma.lead.findUnique({
-    where: { lead_id: leadId },
-    select: { lead_id: true, first_name: true, last_name: true, email: true, site_address: true, notes: true },
-  });
-  if (!lead) throw new LeadCardLinkError("not_found", "This link is not valid or has expired. Please ask us for a new one.", 404);
-
-  const { data, differs } = mergeLeadCard(lead, input, now);
-  if (Object.keys(data).length) await prisma.lead.update({ where: { lead_id: leadId }, data });
+  // The lead may be edited by a manager while the client types. Write only over the values just read
+  // (compare-and-set), and read again if they changed in between, so the manager's edit is never overwritten.
+  let data: ReturnType<typeof mergeLeadCard>["data"] = {};
+  let differs: string[] = [];
+  let leadSaved = false;
+  for (let attempt = 0; attempt < 4 && !leadSaved; attempt += 1) {
+    const lead = await prisma.lead.findUnique({
+      where: { lead_id: leadId },
+      select: { lead_id: true, name: true, phone: true, customer_type: true, first_name: true, last_name: true, email: true, site_address: true, notes: true },
+    });
+    if (!lead) throw new LeadCardLinkError("not_found", "This link is not valid or has expired. Please ask us for a new one.", 404);
+    ({ data, differs } = mergeLeadCard(lead, input, now));
+    if (!Object.keys(data).length) {
+      leadSaved = true;
+      break;
+    }
+    const updated = await prisma.lead.updateMany({
+      where: {
+        lead_id: leadId,
+        name: lead.name,
+        first_name: lead.first_name,
+        last_name: lead.last_name,
+        email: lead.email,
+        site_address: lead.site_address,
+        notes: lead.notes,
+      },
+      data,
+    });
+    leadSaved = updated.count === 1;
+  }
+  if (!leadSaved) throw new LeadCardLinkError("busy", "We could not save your answers just now. Please try again in a minute.", 409);
 
   let project = false;
   for (let attempt = 0; attempt < 4; attempt += 1) {
