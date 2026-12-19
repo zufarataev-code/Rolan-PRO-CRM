@@ -44,7 +44,12 @@ export const PHONE_SHAPE = /^\+?[\d\s().-]+(?:\s*(?:ext\.?|x)\s*\d{1,6})?$/i;
 export const phoneShapeProblem = (value: string) =>
   PHONE_SHAPE.test(value) ? "" : "phone: use digits and + ( ) - . only, e.g. (626) 555-0101.";
 const firstDate = (plans: Row[]) => plans.map((plan) => text(plan.installationAt, 40)).filter(Boolean).sort()[0] || "";
-const has = (args: Row, key: string) => args[key] !== undefined && args[key] !== null && !(typeof args[key] === "string" && !String(args[key]).trim());
+/** Fields a client may not have: an empty value or «none» clears them (owner, 2026-12-18: «no» is not her last name). */
+const CLEARABLE = ["last_name", "company_name", "email", "notes"];
+const CLEAR_WORDS = ["", "none", "-", "—", "нет"];
+const clears = (args: Row, key: string) => CLEARABLE.includes(key) && typeof args[key] === "string" && CLEAR_WORDS.includes(String(args[key]).trim().toLowerCase());
+const has = (args: Row, key: string) =>
+  args[key] !== undefined && args[key] !== null && (clears(args, key) || !(typeof args[key] === "string" && !String(args[key]).trim()));
 
 /** `2026-12-18 09:00` in Los Angeles, or an ISO time with its offset. */
 function readTime(value: unknown, field: string): { at: string; problem: string } {
@@ -140,7 +145,12 @@ export function planCrmProjectEdit(payload: Row, args: Row, input: { scope: Task
         client.phone = phone;
       }
     }
-    if (has(args, "email")) {
+    if (clears(args, "email")) {
+      if (text(client.email, 160)) {
+        note("email", client.email, "");
+        client.email = "";
+      }
+    } else if (has(args, "email")) {
       const email = text(args.email, 160).toLowerCase();
       if (!EMAIL.test(email)) return { ok: false, code: "invalid_payload", message: "email: check the address." };
       const other = clients.find((item) => text(item.id, 80) !== text(client.id, 80) && text(item.email, 160).toLowerCase() === email);
@@ -151,8 +161,8 @@ export function planCrmProjectEdit(payload: Row, args: Row, input: { scope: Task
       }
     }
     const firstName = has(args, "first_name") ? plainText(text(args.first_name, 80)) : text(client.firstName, 80);
-    const lastName = has(args, "last_name") ? plainText(text(args.last_name, 80)) : text(client.lastName, 80);
-    const companyName = has(args, "company_name") ? plainText(text(args.company_name, 160)) : text(client.companyName, 160);
+    const lastName = clears(args, "last_name") ? "" : has(args, "last_name") ? plainText(text(args.last_name, 80)) : text(client.lastName, 80);
+    const companyName = clears(args, "company_name") ? "" : has(args, "company_name") ? plainText(text(args.company_name, 160)) : text(client.companyName, 160);
     if (firstName !== text(client.firstName, 80)) { note("first_name", client.firstName, firstName); client.firstName = firstName; }
     if (lastName !== text(client.lastName, 80)) { note("last_name", client.lastName, lastName); client.lastName = lastName; }
     if (companyName !== text(client.companyName, 160)) { note("company_name", client.companyName, companyName); client.companyName = companyName; }
@@ -384,7 +394,7 @@ export function planCrmProjectEdit(payload: Row, args: Row, input: { scope: Task
 
   // ---- Notes ----
   if (has(args, "notes")) {
-    const notes = plainText(text(args.notes, 4000));
+    const notes = clears(args, "notes") ? "" : plainText(text(args.notes, 4000));
     if (notes !== text(order.notes, 4000)) { note("notes", order.notes, notes); order.notes = notes; }
   }
   if (has(args, "note_append")) {

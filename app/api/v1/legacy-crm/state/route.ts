@@ -34,6 +34,8 @@ import { buildLeadScopeWhere } from "@/features/sales/access";
 import { pushAfterLegacySave } from "@/features/push/dispatcher";
 import { jsonWithEtag } from "@/features/legacy-crm/json-etag";
 import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/features/legacy-crm/photo-thumbs";
+import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
+import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
 
 const WORKSPACE_ID = "primary";
 
@@ -102,6 +104,16 @@ export async function GET(request: NextRequest) {
     revision: workspace.revision,
     updated_at: workspace.updated_at,
   };
+  // Owner, 2026-12-18 («Делай все»): a project opened by its link is shown first from the
+  // viewer's own workspace cut to that project (project-scope.ts); never cached, never saved.
+  const scopedProjectId = request.nextUrl.searchParams.get("order");
+  if (scopedProjectId !== null && request.nextUrl.pathname === "/api/v1/legacy-crm/state") {
+    const scoped = projectScopedWorkspace(stubWorkspaceThumbs(data.payload, thumbIndex(workspace.payload, workspace.revision)), scopedProjectId);
+    if (!scoped) return apiError(404, "project_not_found", "This project is not in your CRM workspace.");
+    const response = apiSuccess({ ...data, payload: scoped, scoped_project_id: scopedProjectId });
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
   // The browser's own request for the workspace may be answered «not modified»
   // (304). Server-side readers (the new interface, the field screens) call this
   // handler with their own request and always get the full body.
@@ -127,10 +139,12 @@ export async function PUT(request: NextRequest) {
   }
 
   const body = (await request.json().catch(() => null)) as
-    | { payload?: unknown; revision?: number }
+    | { payload?: unknown; patch?: unknown; revision?: number }
     | null;
+  // Owner, 2026-12-18 («Делай все»): a save may send only its changes (workspace-patch.ts).
+  const isPatch = Boolean(body && body.payload === undefined && body.patch !== undefined);
 
-  if (!body || !Number.isInteger(body.revision) || !validateLegacyPayload(body.payload)) {
+  if (!body || !Number.isInteger(body.revision) || (!isPatch && !validateLegacyPayload(body.payload))) {
     return apiError(400, "invalid_payload", "A valid CRM payload and revision are required.");
   }
 
@@ -140,7 +154,16 @@ export async function PUT(request: NextRequest) {
     return apiError(403, "forbidden", "Legacy CRM workspace update denied.");
   }
 
+  // Field employees see only their projects and «view as employee» a derived copy: they keep
+  // sending the whole workspace, so the merge rules below see exactly what they always saw.
+  if (isPatch && (!isPrivileged || auth.session.preview || body.revision === 0)) {
+    return apiError(422, "patch_unavailable", "Send the whole CRM workspace for this save.");
+  }
+
   if (body.revision === 0) {
+    if (!validateLegacyPayload(body.payload)) {
+      return apiError(400, "invalid_payload", "A valid CRM payload and revision are required.");
+    }
     const payload = sanitizeLegacyPayload(body.payload);
     if (!auth.session.roles.includes(ROLE_CODES.OWNER)) {
       return apiError(403, "forbidden", "Only the owner can initialize CRM data.");
@@ -178,6 +201,24 @@ export async function PUT(request: NextRequest) {
       current_revision: currentWorkspace?.revision ?? null,
       updated_at: currentWorkspace?.updated_at ?? null,
     });
+  }
+
+  if (isPatch) {
+    // The browser's changes go onto the workspace as GET gave it at this revision (a copy: the
+    // checks below still compare with the stored workspace as it is).
+    const stored = structuredClone(currentWorkspace.payload) as Record<string, unknown>;
+    const members = await loadDirectoryMembers((stored as { users?: unknown }).users ?? [], { persist: false });
+    const viewerLegacyIds = members.find((member) => member.userId === auth.session.user.user_id)?.legacyUserIds
+      ?? auth.session.user.legacy_user_ids;
+    const view = stubWorkspaceThumbs(serviceSolutionsForViewer(applyEmployeeDirectory(stored, members),
+      auth.session.roles.includes(ROLE_CODES.OWNER),
+      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? viewerLegacyIds : []),
+    thumbIndex(currentWorkspace.payload, currentWorkspace.revision)) as Record<string, unknown>;
+    const patched = applyWorkspacePatch(view, body.patch);
+    if (!patched.ok) {
+      return apiError(422, "patch_base_mismatch", "Send the whole CRM workspace for this save.", { reason: patched.reason });
+    }
+    body.payload = patched.payload;
   }
 
   // The browser holds previews of stored photos as addresses (see GET): each is put back to the

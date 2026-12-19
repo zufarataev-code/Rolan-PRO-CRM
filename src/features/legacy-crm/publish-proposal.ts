@@ -1,7 +1,7 @@
 import { findAcquisitionTouchpoint } from "@/features/google-ads/attribution";
 import { Prisma } from "@prisma/client";
 
-import { calculatePercentDeposit, customDepositLimit } from "@/features/payments/policy";
+import { calculatePercentDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { depositPercentFromMode } from "@/features/proposals/approval-policy";
 import { prisma } from "@/lib/db";
 import { buildClientReuseWhere, buildLeadScopeWhere, getRecordManagerScope } from "@/features/sales/access";
@@ -48,6 +48,14 @@ export type LegacyProposalSnapshot = {
   payment_mode?: string | null;
   /** Owner, 2026-12-18: «Скрыть размеры в КП» until the client approves (features/proposals/hide-sizes.ts). */
   hide_sizes?: boolean;
+  /**
+   * Owner, 2026-12-18: «по одному проекту несколько коммерческих предложений» — an option of the same
+   * project (e.g. the whole house vs. without the facade). It names the project's main КП; the client sees
+   * the options side by side and approves one of them.
+   */
+  variant_of_token?: string | null;
+  /** The option's English name the client sees (e.g. "Without the facade"). */
+  variant_label?: string | null;
   title?: string;
   client?: {
     legacy_client_id?: string;
@@ -94,6 +102,11 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
   const leadIntentServiceCode = cleanText(input.lead_intent_service_code, 50).toUpperCase() || null;
   const paymentDue = cleanMoney(input.payment_due);
   const paymentMode = cleanText(input.payment_mode, 40) || null;
+  const variantOfToken = cleanText(input.variant_of_token, 120) || null;
+  const variantLabel = cleanText(input.variant_label, 80) || null;
+  if (variantOfToken && (!/^pp_[a-z0-9]+$/i.test(variantOfToken) || variantOfToken === token)) {
+    throw new Error("The main proposal of this option is invalid.");
+  }
   if (!/^pp_[a-z0-9]+$/i.test(token) || !legacyOrderId || !clientName) {
     throw new Error("Legacy proposal token, order and client are required.");
   }
@@ -162,6 +175,8 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     paymentDue,
     paymentMode,
     hideSizes: typeof input.hide_sizes === "boolean" ? input.hide_sizes : null,
+    variantOfToken,
+    variantLabel,
     items,
   };
 }
@@ -225,7 +240,7 @@ export async function updateLegacyProposalDeposit(session: SessionLike, input: {
     const values = {
       amount,
       payment_reference: "custom",
-      legal_cap_amount: proposal.property_type === "residential" ? limit : null,
+      legal_cap_amount: proposal.property_type === "residential" && residentialDepositLegalCapOn() ? limit : null,
     };
     return tx.deposit.upsert({
       where: { proposal_id: proposal.proposal_id },
@@ -245,6 +260,9 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
   if (existing && ["agreement_signed", "approved", "finalized"].includes(existing.status)) {
     throw new Error("A signed proposal cannot be overwritten. Create a new proposal version.");
   }
+  if (existing?.status === "superseded") {
+    throw new Error("Клиент выбрал другой вариант КП. Этот вариант закрыт.");
+  }
 
   const result = await prisma.$transaction(async (tx) => {
     const pipelineStatus = await tx.pipelineStatus.findUnique({
@@ -263,6 +281,39 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
 
     let clientId = existing?.client_id;
     let dealId = existing?.deal_id;
+    // An option belongs to the main КП's deal and client: one project, one deal.
+    let variantGroup: string | null = null;
+    if (snapshot.variantOfToken) {
+      const main = await tx.proposal.findUnique({
+        where: { access_token: snapshot.variantOfToken },
+        select: {
+          proposal_id: true,
+          deal_id: true,
+          client_id: true,
+          variant_group: true,
+          deal: { select: { legacy_order_id: true } },
+        },
+      });
+      if (!main || main.deal?.legacy_order_id !== snapshot.legacyOrderId) {
+        throw new Error("Сначала опубликуйте основное КП этого проекта.");
+      }
+      if (existing && existing.deal_id !== main.deal_id) throw new Error("Этот вариант относится к другому проекту.");
+      variantGroup = main.variant_group ?? main.proposal_id;
+      const chosen = await tx.proposal.findFirst({
+        where: {
+          OR: [{ variant_group: variantGroup }, { proposal_id: variantGroup }],
+          status: { in: ["agreement_signed", "approved", "finalized"] },
+          ...(existing ? { proposal_id: { not: existing.proposal_id } } : {}),
+        },
+        select: { proposal_id: true },
+      });
+      if (chosen) throw new Error("Клиент уже выбрал один из вариантов КП. Новый вариант не нужен.");
+      if (!main.variant_group) {
+        await tx.proposal.update({ where: { proposal_id: main.proposal_id }, data: { variant_group: variantGroup } });
+      }
+      clientId = main.client_id;
+      dealId = main.deal_id;
+    }
     if (!clientId || !dealId) {
       const contact = { email: snapshot.email, phone: snapshot.phone };
       await lockClientIdentity(tx, contact);
@@ -367,6 +418,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             recipient_name: snapshot.clientName,
             job_address: snapshot.address || null,
             ...(snapshot.hideSizes === null ? {} : { hide_sizes: snapshot.hideSizes }),
+            ...(variantGroup ? { variant_group: variantGroup, variant_label: snapshot.variantLabel } : {}),
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -385,7 +437,11 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             property_type: snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential",
             recipient_name: snapshot.clientName,
             job_address: snapshot.address || null,
-            hide_sizes: snapshot.hideSizes === true,
+            // Owner, 2026-12-18 («Да» to sizes hidden from the start): a new КП hides the sizes unless the
+            // manager turned the switch off for this project.
+            hide_sizes: snapshot.hideSizes !== false,
+            variant_group: variantGroup,
+            variant_label: variantGroup ? snapshot.variantLabel : null,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -420,7 +476,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
       where: { proposal_id: proposal.proposal_id },
       select: { deposit_id: true, status: true },
     });
-    const legalCap = snapshot.siteType === "RESIDENTIAL" ? Math.min(total * 0.1, 1_000) : null;
+    const legalCap = snapshot.siteType === "RESIDENTIAL" && residentialDepositLegalCapOn() ? Math.min(total * 0.1, 1_000) : null;
     const custom = snapshot.paymentMode === "custom";
     const propertyType = snapshot.siteType === "COMMERCIAL" ? "commercial" : "residential";
     // Owner, 2026-12-18: the manager picks 10% or 50% per КП. The server counts
@@ -453,7 +509,10 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
 
     await tx.deal.update({
       where: { deal_id: dealId! },
-      data: { estimated_value: total, pipeline_status_id: pipelineStatus.pipeline_status_id },
+      // An option does not change the deal's value: the main КП holds it until the client picks.
+      data: variantGroup
+        ? { pipeline_status_id: pipelineStatus.pipeline_status_id }
+        : { estimated_value: total, pipeline_status_id: pipelineStatus.pipeline_status_id },
     });
     return proposal;
   });
@@ -462,6 +521,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
     proposal_id: result.proposal_id,
     proposal_code: result.proposal_code,
     public_url: `${getEnv().appUrl.replace(/\/$/, "")}/proposal/${result.access_token}`,
+    hide_sizes: result.hide_sizes,
   };
 }
 
@@ -475,14 +535,30 @@ export async function setLegacyProposalHideSizes(session: SessionLike, input: { 
   if (!/^pp_[a-z0-9]+$/i.test(token) || typeof input.hide !== "boolean") throw new Error("Не указано КП или выбор.");
   const proposal = await prisma.proposal.findFirst({
     where: { access_token: token, deal: { legacy_order_id: { not: null } } },
-    select: { proposal_id: true, deal: { select: { assigned_manager_id: true } } },
+    select: { proposal_id: true, deal: { select: { legacy_order_id: true, assigned_manager_id: true } } },
   });
-  if (!proposal) throw new Error("КП не найдено. Соберите его заново.");
+  if (!proposal?.deal?.legacy_order_id) throw new Error("КП не найдено. Соберите его заново.");
   const managerId = session.roles ? getRecordManagerScope({ user: session.user, roles: session.roles }) : undefined;
   if (managerId) {
-    const mine = [managerId, ...(session.user.legacy_user_ids || [])];
-    const owner = proposal.deal?.assigned_manager_id;
-    if (owner && !mine.includes(owner)) throw new Error("Это КП ведёт другой менеджер.");
+    // The project's current manager decides, as for the deposit: the deal keeps whoever published the КП,
+    // while the CRM project may have been handed to another manager since.
+    const [scope] = await prisma.$queryRaw<{ orderExists: boolean; managerId: string | null; testingMode: boolean | null }[]>`
+      SELECT assigned.project IS NOT NULL AS "orderExists",
+             assigned.project ->> 'managerId' AS "managerId",
+             payload #>> '{settings,testingMode,on}' = 'true' AS "testingMode"
+      FROM legacy_workspaces
+      LEFT JOIN LATERAL (
+        SELECT project FROM jsonb_array_elements(payload -> 'orders') AS orders(project)
+        WHERE project ->> 'id' = ${proposal.deal.legacy_order_id}
+        LIMIT 1
+      ) assigned ON true
+      WHERE workspace_id = 'primary'
+    `;
+    if (!scope?.testingMode) {
+      const responsible = scope?.orderExists ? scope.managerId : proposal.deal.assigned_manager_id;
+      const mine = [managerId, ...(session.user.legacy_user_ids || [])];
+      if (!responsible || !mine.includes(responsible)) throw new Error("Это КП ведёт другой менеджер.");
+    }
   }
   const updated = await prisma.proposal.update({
     where: { proposal_id: proposal.proposal_id },

@@ -56,6 +56,59 @@ test('the owner sees «Ниже минимума» by manager; a manager does no
   assert.match(html, /\$\{isOwner && typeof belowMinimumReportHtml === 'function' \? belowMinimumReportHtml\(orders\) : ''\}/, 'the report is on the owner\'s «Отчёты»');
 });
 
+// Owner, 2026-12-18: «из этих 40 проектов он продал меньше прайса вот столько, то есть маржинальность.
+// KPI будет привязываться именно к чистой прибыли, а не к валам».
+test('the owner sees each manager\'s month: project profit, margin, how many sold under the minimum and by how much', () => {
+  const ctx = statsSandbox();
+  const revenue: Record<string, number> = { a: 760, b: 500, c: 300, d: 0 };
+  const profit: Record<string, number> = { a: 300, b: 200, c: 100, d: 0 };
+  let rendered = 0;
+  Object.assign(ctx, {
+    state: { managerResultsMonth: '2026-12' }, render: () => { rendered++; },
+    orderRevenue: (o: any) => revenue[o.id], orderGrossProfitForCommission: (o: any) => profit[o.id],
+  });
+  vm.runInContext(['managerResultsMonthKey', 'managerResultsRows', 'managerResultsShiftMonth', 'managerResultsReportHtml'].map(n => fn(stages, n)).join(''), ctx);
+  const orders = [
+    { id: 'a', managerId: 'm1', complexity: 'standard', paidAt: '2026-12-05T18:00:00' },
+    { id: 'b', managerId: 'm1', complexity: 'standard', createdAt: '2026-12-10T18:00:00' }, // not paid yet: its created month
+    { id: 'c', managerId: 'm1', complexity: 'standard', createdAt: '2026-12-01T10:00:00', paidAt: '2027-01-03T10:00:00' }, // paid in January
+    { id: 'd', managerId: 'm1', complexity: 'standard', createdAt: '2026-12-02T10:00:00' }, // no price yet
+  ];
+  const [row] = ctx.managerResultsRows(orders, '2026-12');
+  assert.equal(row.name, 'Даниил');
+  assert.equal(row.projects, 2);
+  assert.equal(row.revenue, 1260);
+  assert.equal(row.profit, 500, 'KPI is project profit, not revenue');
+  assert.equal(row.marginPct, 39.7);
+  assert.equal(row.below, 1);
+  assert.equal(row.shortfall, 250);
+  assert.equal(row.profitAtMinimum, 750);
+  assert.equal(row.marginPctAtMinimum, 49.7);
+  const out = ctx.managerResultsReportHtml(orders);
+  assert.match(out, /Результаты менеджеров/);
+  assert.match(out, /от прибыли проекта, а не от выручки/);
+  assert.match(out, />1 из 2</);
+  assert.match(out, />\$250</);
+  assert.match(out, /\$750 · 49\.7%/);
+  // Codex review: a window line's price carries the complexity coefficient, so the money it misses does too.
+  ctx.db.settings.complexityCoefs.hard = 1.5;
+  const [hard] = ctx.managerResultsRows([{ ...orders[0], complexity: 'hard' }], '2026-12');
+  // $600 for 100 sq ft at ×1.5 is a $4 base rate: $4 under the $8 minimum on 100 sq ft is $400 before the coefficient.
+  const [windows] = ctx.projectBelowMinimumLines({ id: 'a', complexity: 'hard' });
+  assert.equal(windows.shortfall, 400, 'the per-unit marker stays before the coefficient');
+  assert.equal(windows.revenueGap, 600, 'the project would have had $400 × 1.5 more');
+  assert.equal(hard.shortfall, 650, '$600 on the windows + $50 on the zone');
+  assert.equal(hard.profitAtMinimum, 950);
+  ctx.managerResultsShiftMonth(1);
+  assert.equal(ctx.state.managerResultsMonth, '2027-01');
+  assert.equal(rendered, 1);
+  assert.equal(ctx.managerResultsRows(orders, '2027-01')[0].projects, 1);
+  const asManager = statsSandbox('manager');
+  vm.runInContext(fn(stages, 'managerResultsReportHtml'), asManager);
+  assert.equal(asManager.managerResultsReportHtml(orders), '', 'a manager does not see the others');
+  assert.match(html, /\$\{isOwner && typeof managerResultsReportHtml === 'function' \? managerResultsReportHtml\(orders\) : ''\}/, 'the report is on the owner\'s «Отчёты»');
+});
+
 function depositSandbox(o: any, typed: string) {
   const calls: string[] = [];
   const ctx: any = {

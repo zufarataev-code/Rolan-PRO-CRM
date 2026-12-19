@@ -242,7 +242,7 @@ test('the server approval keeps a signature made at the same moment (AGREEMENT_S
   const service = readFileSync('src/features/proposals/service.ts', 'utf8');
   const approve = service.slice(service.indexOf('export async function approveProposal('), service.indexOf('export async function createDepositForProposal('));
   assert.match(approve, /if \(proposal\.project\?\.project_id \|\| isProposalPublicLocked\(proposal\.status\)\)/);
-  assert.match(approve, /tx\.proposal\.updateMany\(\{[\s\S]*notIn: \[PROPOSAL_STATUSES\.AGREEMENT_SIGNED, PROPOSAL_STATUSES\.APPROVED, PROPOSAL_STATUSES\.EXPIRED\][\s\S]*if \(changed\.count !== 1\) \{/);
+  assert.match(approve, /tx\.proposal\.updateMany\(\{[\s\S]*notIn: \[PROPOSAL_STATUSES\.AGREEMENT_SIGNED, PROPOSAL_STATUSES\.APPROVED, PROPOSAL_STATUSES\.EXPIRED, PROPOSAL_STATUSES\.SUPERSEDED\][\s\S]*if \(changed\.count !== 1\) \{/);
   assert.doesNotMatch(approve, /tx\.proposal\.update\(\{/);
 });
 

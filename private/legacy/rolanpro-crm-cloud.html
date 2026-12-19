@@ -2631,6 +2631,22 @@
   .rp-kpwin-send[disabled] { opacity: .65; cursor: progress; }
   .rp-kpwin-more { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
   .rp-kpwin-more button { background: none !important; border: 0 !important; padding: .25rem 0; color: #1d4ed8 !important; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  /* Owner, 2026-12-18: several КП options of one project (whole house / without the facade). */
+  .rp-kpwin-variants { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #e2e8f0; display: grid; gap: .6rem; }
+  .rp-kpwin-variants-head { display: grid; gap: .15rem; }
+  .rp-kpwin-variants-head small { color: #64748b; }
+  .rp-kpwin-variant { display: grid; grid-template-columns: 1fr auto; gap: .25rem .75rem; align-items: center; padding: .6rem .75rem; border: 1px solid #dbe3ee; border-radius: .75rem; background: #fff; color: #0f172a; }
+  .rp-kpwin-variant > div { display: grid; }
+  .rp-kpwin-variant small { color: #64748b; }
+  .rp-kpwin-variant-actions { grid-column: 1 / -1; display: flex; gap: 1rem; }
+  .rp-kpwin-variant-actions button { background: none; border: 0; padding: 0; color: #1d4ed8; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .rp-kpwin-variant-add { justify-self: start; padding: .55rem .9rem; border: 1px dashed #2563eb; border-radius: .75rem; background: #eef4ff; color: #1d4ed8; font-weight: 800; cursor: pointer; }
+  .rp-kpwin-variant-editor { display: grid; gap: .75rem; padding: .85rem; border: 1px solid #bfd3f5; border-radius: .9rem; background: #f6f9ff; color: #0f172a; }
+  .rp-kpwin-variant-field { display: grid; gap: .3rem; font-size: .85rem; color: #334155; }
+  .rp-kpwin-variant-field input { padding: .5rem .65rem; border: 1px solid #cbd5e1; border-radius: .6rem; font-size: 1rem; }
+  .rp-kpwin-variant-rooms { display: grid; gap: .35rem; font-size: .85rem; color: #334155; }
+  .rp-kpwin-variant-room { display: flex; align-items: center; gap: .5rem; font-size: .95rem; }
+  .rp-kpwin-variant-room small { color: #64748b; margin-left: auto; }
   @media (max-width: 640px) {
     .order-workspace-backdrop { padding:.5rem; }
     .rp-dirwin { width:calc(100vw - 1rem) !important;max-width:calc(100vw - 1rem) !important;box-sizing:border-box;overflow-x:hidden !important; }
@@ -20066,6 +20082,8 @@ function orderDebt(o) {
 let wizCleanupRunning = false;
 // On the hosted CRM this is only the startup cache, not the server save.
 function cacheCrmWorkspace() {
+  // A project shown first from its own small answer is never kept as the device copy.
+  if (db?.__scoped) return false;
   const serialized = JSON.stringify(db);
   try {
     localStorage.setItem('rolanpro_crm', serialized);
@@ -20363,10 +20381,19 @@ function focusExistingClientCard(client) {
 }
 function getOrder(id) { return db.orders.find(o => o.id === id); }
 function getOrderStatus(order) { return STATUSES.find(s => s.key === order.status) || STATUSES[0]; }
-function usersByRole(role) { return db.users.filter(u => u.role === role && u.active !== false); }
+function usersByRole(role) { return db.users.filter(u => userHasRole(u, role) && u.active !== false); }
+// Owner, 2026-12-17: «у нас должна быть возможность добавлять несколько ролей, например Зуфар —
+// он и замерщик, и монтажник». The main role (u.role) still decides menus, access and pay;
+// u.extraRoles (measurer / installer) puts the person into that role's pickers and lets them
+// do the jobs assigned to them in that role.
+function teamExtraRoleOptions() { return [{ role: 'measurer', name: 'Замерщик' }, { role: 'installer', name: 'Монтажник' }]; }
+function userExtraRoles(u) { return Array.isArray(u?.extraRoles) ? u.extraRoles.filter(role => role !== u.role && teamExtraRoleOptions().some(option => option.role === role)) : []; }
+function userHasRole(u, role) { return !!u && (u.role === role || userExtraRoles(u).includes(role)); }
+/** The team page groups people by their main role only, so nobody is listed twice. */
+function usersByMainRole(role) { return db.users.filter(u => u.role === role && u.active !== false); }
 // Every picker of people offers only working employees: an archived or
 // unlinked card stays for history but never as a candidate (Owner, 2026-10-20).
-function activeUsers(roles = null) { return (db.users || []).filter(u => u && u.active !== false && (!roles || roles.includes(u.role))); }
+function activeUsers(roles = null) { return (db.users || []).filter(u => u && u.active !== false && (!roles || roles.some(role => userHasRole(u, role)))); }
 function currentUser() { return state.currentUserId ? getUser(state.currentUserId) : null; }
 function orderUserCanManage(user = currentUser()) {
   return !!user && (user.role === 'manager' || user.role === 'owner');
@@ -20387,10 +20414,10 @@ function orderUserCanResolveClientRequests(order, user = currentUser()) {
   return orderUserCanManage(user) && orderUserOwns(order, user);
 }
 function orderUserCanMeasure(order, user = currentUser()) {
-  return !!order && !!user && user.role === 'measurer' && order.measurerId === user.id;
+  return !!order && !!user && (typeof userHasRole === 'function' ? userHasRole(user, 'measurer') : user.role === 'measurer') && order.measurerId === user.id;
 }
 function orderUserCanInstall(order, user = currentUser()) {
-  return !!order && !!user && user.role === 'installer' && (order.installerIds || []).includes(user.id);
+  return !!order && !!user && (typeof userHasRole === 'function' ? userHasRole(user, 'installer') : user.role === 'installer') && (order.installerIds || []).includes(user.id);
 }
 function orderUserCanAccess(order, user = currentUser()) {
   return orderUserOwns(order, user) || orderUserCanMeasure(order, user) || orderUserCanInstall(order, user);
@@ -23161,7 +23188,7 @@ function saveCanonicalPlanning() {
 function companyRatesBlockHtml(owner) {
   const s = db.settings || {};
   const managers = (db.users || []).filter(u => u.role === 'manager' && u.active !== false);
-  const installers = (db.users || []).filter(u => u.role === 'installer' && u.active !== false);
+  const installers = usersByRole('installer');
   const tax = Number(s.projectProfitTax?.ratePct);
   const field = (label, html, hint = '') => `<div><label>${label}</label>${html}${hint ? `<div class="text-xs text-gray-500 mt-1">${hint}</div>` : ''}</div>`;
   const num = (value, onchange, step = 1) => owner ? `<input type="number" min="0" step="${step}" value="${value ?? ''}" onchange="${onchange}">` : `<div class="font-black">${value ?? '—'}</div>`;
@@ -23269,6 +23296,8 @@ async function loadProposalsRegistry(force = false) {
 function proposalRegistryKind(record) {
   const status = String(record.server?.status || record.local?.status || 'Draft').toLowerCase();
   if (['cancelled', 'canceled', 'expired'].includes(status)) return status === 'expired' ? 'expired' : 'cancelled';
+  // Owner, 2026-12-18: one of the project's options; the client approved another one.
+  if (status === 'superseded') return 'superseded';
   if (record.server?.deposit?.status === 'paid' || record.local?.stripe?.paid || ['deposit paid', 'paid in full'].includes(status)) return 'paid';
   const accepted = (record.server?.agreement_status && record.server.agreement_status !== 'pending')
     || ['agreement_signed', 'approved', 'accepted', 'payment pending', 'financing submitted', 'financing approved'].includes(status);
@@ -23291,6 +23320,7 @@ function proposalRegistryStatusMeta(kind) {
     paid: { label: 'Оплачено', cls: 'bg-emerald-200 text-emerald-900' },
     expired: { label: 'Истёк срок', cls: 'bg-rose-100 text-rose-800' },
     cancelled: { label: 'Отменено', cls: 'bg-gray-100 text-gray-600' },
+    superseded: { label: 'Выбран другой вариант', cls: 'bg-gray-100 text-gray-600' },
   })[kind] || { label: kind, cls: 'bg-gray-100 text-gray-700' };
 }
 
@@ -24799,6 +24829,28 @@ function ordersPeriodDay(value, endOfDay) {
   if (endOfDay) day.setHours(23, 59, 59, 999);
   return day.getTime();
 }
+// Owner, 2026-12-18 (call): «открываю проекты, фильтр — выбрал замеры, этих замеров не видно. Они отображаются
+// только в календаре». The status list had «Замер назначен» and «Замер выполнен» as two exact statuses, so a measurement
+// done this morning left «Замер назначен». Now there is one «Замеры» choice, like the board's «Замер» column: with a
+// period it shows every project whose measurement falls in that period, whatever its stage (as the calendar does);
+// without a period, every project at the measurement stage and every booked measurement still before it.
+const ORDERS_MEASURE_FILTER = 'measurements';
+const ORDERS_MEASURE_STEP = ['measurement_scheduled', 'measurement_done'];
+function ordersStatusFilterValue(value) {
+  return ORDERS_MEASURE_STEP.includes(value) ? ORDERS_MEASURE_FILTER : (value || '');
+}
+function orderMatchesOrdersStatusFilter(o, filter, from, to) {
+  const value = ordersStatusFilterValue(filter);
+  if (!value) return true;
+  if (value !== ORDERS_MEASURE_FILTER) return o?.status === value;
+  const atStep = ORDERS_MEASURE_STEP.includes(o?.status);
+  if (from || to) {
+    // A measurement with a date counts on that date only; one at the stage without a date, on the day it was made.
+    if (o?.measurementAt) return orderInOrdersPeriod({ measurementAt: o.measurementAt }, from, to);
+    return atStep && orderInOrdersPeriod(o, from, to);
+  }
+  return atStep || (!!o?.measurementAt && ['new', 'consultation_scheduled'].includes(o?.status));
+}
 function orderInOrdersPeriod(o, from, to) {
   const start = from ? ordersPeriodDay(from, false) : null;
   const end = to ? ordersPeriodDay(to, true) : null;
@@ -24813,12 +24865,13 @@ function renderOrders() {
   const filtered = visibleOrdersForUser(u)
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
-      if (state.statusFilter && o.status !== state.statusFilter) return false;
+      if (state.statusFilter && !orderMatchesOrdersStatusFilter(o, state.statusFilter, state.dateFrom, state.dateTo)) return false;
       // Owner, 2026-12-18: «заказы в производстве — это отдельная категория» (film being ordered or on its way).
       if (state.productionOrdersFilter && !(typeof projectWaitingOnFilm === 'function' && projectWaitingOnFilm(o))) return false;
       if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
-      if (!state.productionOrdersFilter && (state.dateFrom || state.dateTo) && !orderInOrdersPeriod(o, state.dateFrom, state.dateTo)) return false;
+      // The «Замеры» choice reads the period itself: by the day of the measurement.
+      if (!state.productionOrdersFilter && ordersStatusFilterValue(state.statusFilter) !== ORDERS_MEASURE_FILTER && (state.dateFrom || state.dateTo) && !orderInOrdersPeriod(o, state.dateFrom, state.dateTo)) return false;
       const q = state.search.toLowerCase();
       if (!q) return true;
       const c = getClient(o.clientId);
@@ -24876,7 +24929,9 @@ function renderOrders() {
         <label>${T('status')}</label>
         <select onchange="state.statusFilter=this.value; render();">
           <option value="">${T('allStatuses')}</option>
-          ${STATUSES.map(s => `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
+          ${STATUSES.filter(s => s.key !== 'measurement_done').map(s => s.key === 'measurement_scheduled'
+            ? `<option value="${ORDERS_MEASURE_FILTER}" ${ordersStatusFilterValue(state.statusFilter)===ORDERS_MEASURE_FILTER?'selected':''}>Замеры (назначенные и сделанные)</option>`
+            : `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
         </select>
       </div>
       ${typeof projectTagDictionary === 'function' ? `<div class="orders-filter-field">
@@ -25105,9 +25160,9 @@ function renderTeam() {
     </div>` : ''}
     ${groups.map(g => `
       <div class="card">
-        <h3 class="font-semibold mb-3 text-slate-800">${g.title} — ${usersByRole(g.role).length}</h3>
+        <h3 class="font-semibold mb-3 text-slate-800">${g.title} — ${usersByMainRole(g.role).length}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          ${usersByRole(g.role).map(u => {
+          ${usersByMainRole(g.role).map(u => {
             const activeOrders = db.orders.filter(o => {
               // Владелец не ведёт заказы лично — у него в работе вся компания.
               if (g.role === 'owner') return !['completed','review_received'].includes(o.status);
@@ -25418,6 +25473,10 @@ function openTeamMemberEdit(userId) {
              ? 'Свою роль владельца менять нельзя, чтобы не потерять доступ к CRM.'
              : 'Роль сотрудника может изменить только владелец.'}</div>`}
 
+      ${isOwner ? `<label class="mt-3">Также работает как</label>
+        <div class="flex gap-4 flex-wrap">${teamExtraRoleOptions().map(option => `<label class="text-sm" style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="tm-edit-extra-role" value="${option.role}" style="width:auto" ${userExtraRoles(u).includes(option.role) ? 'checked' : ''}> ${academyEsc(option.name)}</label>`).join('')}</div>
+        <div class="text-xs text-gray-400 mt-1">Сотрудник появится в выборе замерщика или монтажника и сможет вести свои замеры и монтажи. Разделы и доступ остаются по основной роли.</div>` : ''}
+
       ${isOwner ? `<button class="btn-ghost text-sm w-full mt-2" onclick="openTeamMemberAccess('${u.id}')">🔑 Изменить пароль и доступ</button>` : ''}
 
       <div id="tm-edit-error" class="text-sm text-red-600 mt-3 hidden"></div>
@@ -25606,6 +25665,11 @@ async function submitTeamMemberEdit(userId) {
   u.phone = phone;
   u.notifySms = document.getElementById('tm-edit-sms')?.checked !== false;
   if (isOwner) { if (requestedSenior) u.installerLevel = 'senior'; else delete u.installerLevel; }
+  if (isOwner) {
+    const extraRoles = [...document.querySelectorAll('.tm-edit-extra-role:checked')].map(box => box.value)
+      .filter(role => role !== u.role && teamExtraRoleOptions().some(option => option.role === role));
+    if (extraRoles.length) u.extraRoles = extraRoles; else delete u.extraRoles;
+  }
   if (photo) u.photo = photo;
   else delete u.photo;
 
@@ -34038,7 +34102,7 @@ function quickProjectUpdateHeader(oid, field, value) {
       o.measurerId = null;
     } else {
       const user = getUser(value);
-      if (!user || user.active === false || !['measurer', 'owner'].includes(user.role)) return;
+      if (!user || user.active === false || !(['measurer', 'owner'].includes(user.role) || userHasRole(user, 'measurer'))) return;
       o.measurerId = user.id;
     }
   } else if (field === 'historicalMeasurementDate') {
@@ -34064,7 +34128,7 @@ function renderQuickProjectEntry(o) {
   const canCloseHistoricalProject = quickRole === 'owner';
   const canReassignHistoricalManager = quickRole === 'owner';
   const availableManagers = db.users.filter(user => user.active !== false && ['manager', 'owner'].includes(user.role));
-  const availableMeasurers = db.users.filter(user => user.active !== false && ['measurer', 'owner'].includes(user.role));
+  const availableMeasurers = db.users.filter(user => user.active !== false && (['measurer', 'owner'].includes(user.role) || userHasRole(user, 'measurer')));
   const client = getClient(o.clientId);
   const rows = quickLines.map(line => {
     const catalog = line.unit === 'sqft' ? projectQuickLineFilms(line, { allowOutOfStock: o.quickEntryDraft }) : [];
@@ -41754,14 +41818,111 @@ function premiumEnsureOrderIds(order) {
 function getPremiumProposalByToken(token) {
   return (db.proposals || []).find(p => p.token === token);
 }
+// Owner, 2026-12-18: «по одному проекту несколько коммерческих предложений» — «на весь дом» с хорошей
+// скидкой и «без фасадной части» с повышенным коэффициентом. A variant is a copy of the project's КП with
+// some rooms switched off and its own price coefficient; it lives beside the main КП (variantOf) and becomes
+// the project's КП only when the client approves it. The other options then close («Superseded»).
+function premiumIsVariant(prop) {
+  return !!prop?.variantOf;
+}
 function premiumProposalsForOrder(orderId) {
   return (db.proposals || [])
-    .filter(p => p.orderId === orderId && p.status !== 'Cancelled')
+    .filter(p => p.orderId === orderId && p.status !== 'Cancelled' && p.status !== 'Superseded' && (!premiumIsVariant(p) || p.variantChosen))
     .sort((a, b) => {
+      const chosen = (b.variantChosen ? 1 : 0) - (a.variantChosen ? 1 : 0);
+      if (chosen) return chosen;
       const v = (b.version || 1) - (a.version || 1);
       if (v) return v;
       return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
     });
+}
+/** The main КП of the project and its options, main first (options in the order they were made). */
+function premiumProposalVariants(orderId) {
+  const all = (db.proposals || []).filter(p => p.orderId === orderId && p.status !== 'Cancelled');
+  const chosen = all.find(p => premiumIsVariant(p) && p.variantChosen);
+  const main = chosen ? all.find(p => p.id === chosen.variantOf) : all
+    .filter(p => !premiumIsVariant(p) && p.status !== 'Superseded')
+    .sort((a, b) => ((b.version || 1) - (a.version || 1)) || (new Date(b.createdAt || 0) - new Date(a.createdAt || 0)))[0];
+  if (!main) return [];
+  const options = all.filter(p => p.variantOf === main.id)
+    .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+  return [main, ...options];
+}
+/** The price coefficient of an option: below 1 a discount (whole house), above 1 a markup (small footage). */
+function premiumVariantCoef(prop) {
+  const coef = Number(prop?.priceCoef);
+  return Number.isFinite(coef) && coef > 0 ? Math.min(Math.max(coef, 0.5), 2) : 1;
+}
+function premiumVariantLabel(prop, index = 0) {
+  if (prop?.variantLabel) return prop.variantLabel;
+  return premiumIsVariant(prop) ? `Option ${index + 1}` : 'Full scope';
+}
+/** «Ещё вариант КП»: a copy of the project's published КП with its own rooms and coefficient. */
+async function createPremiumProposalVariant(orderId, opts = {}) {
+  const order = getOrder(orderId);
+  if (!order || !orderUserCanViewProposal(order)) { alert('КП доступно только владельцу и назначенному менеджеру'); return null; }
+  const main = getPremiumProposalByOrder(orderId);
+  if (!main?.canonicalProposalId) { alert('Сначала опубликуйте основное КП проекта — вариант делается из него.'); return null; }
+  if (premiumIsVariant(main) || premiumProposalLocked(main)) { alert('Клиент уже выбрал КП по этому проекту. Новый вариант не нужен.'); return null; }
+  const rooms = opts.rooms || {};
+  if (!(order.measurements?.rooms || []).some(r => rooms[r.id] !== false)) { alert('Оставьте в варианте хотя бы одну комнату.'); return null; }
+  const selections = JSON.parse(JSON.stringify(main.selections || premiumDefaultSelections(order)));
+  (order.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = rooms[r.id] !== false; });
+  selections.agreements = { scope: false, payment: false, warranty: false, installation: false };
+  selections.signature = '';
+  selections.drawnSignature = '';
+  const now = new Date().toISOString();
+  const variant = {
+    id: 'pp_' + uid(),
+    token: 'pp_' + uid() + uid(),
+    orderId,
+    version: main.version || 1,
+    variantOf: main.id,
+    variantLabel: String(opts.label || '').trim().slice(0, 80) || null,
+    priceCoef: premiumVariantCoef({ priceCoef: opts.priceCoef }),
+    status: 'Draft',
+    createdAt: now,
+    expiresAt: main.expiresAt || new Date(Date.now() + 14 * 86400000).toISOString(),
+    taxPct: main.taxPct || 0,
+    // The main КП's $ discount was counted for its own scope; the option's price comes from its coefficient.
+    discount: 0,
+    selections,
+  };
+  db.proposals = db.proposals || [];
+  db.proposals.push(variant);
+  premiumHydrateProposal(variant, order);
+  try {
+    await premiumPublishCanonicalProposal(variant);
+  } catch (error) {
+    db.proposals = db.proposals.filter(p => p !== variant);
+    save();
+    alert('Вариант КП не опубликован:\n' + (error?.message || error));
+    return null;
+  }
+  variant.publishedAt = now;
+  order.timeline = order.timeline || [];
+  const calc = premiumProposalCalc(variant);
+  order.timeline.push({ at: now, key: 'premium_proposal_variant', by: state.currentUserId, note: `Вариант КП «${premiumVariantLabel(variant)}»: ${Math.round(calc.area)} sq ft, ${fmtMoney(calc.total)} (коэф. ×${variant.priceCoef})` });
+  save();
+  return variant;
+}
+/**
+ * The client approved one option on his page: it becomes the project's КП, the others close. Read from the
+ * server when the project opens (premiumSyncClientProposal).
+ */
+function premiumApplyChosenVariant(orderId, chosen) {
+  const order = getOrder(orderId);
+  const group = premiumProposalVariants(orderId);
+  if (!order || !chosen || !group.includes(chosen)) return false;
+  if (!premiumIsVariant(chosen)) return false;
+  if (chosen.variantChosen) return false;
+  chosen.variantChosen = true;
+  chosen.variantChosenAt = new Date().toISOString();
+  group.forEach(p => { if (p !== chosen && !premiumProposalLocked(p)) { p.status = 'Superseded'; p.supersededAt = chosen.variantChosenAt; } });
+  const offRooms = (order.measurements?.rooms || []).filter(r => !premiumRoomIncluded(chosen, r.id)).map(r => r.name).filter(Boolean);
+  order.timeline = order.timeline || [];
+  order.timeline.push({ at: chosen.variantChosenAt, key: 'premium_proposal_variant_chosen', by: null, note: `Клиент выбрал вариант КП «${premiumVariantLabel(chosen)}»${offRooms.length ? ' · не входят: ' + offRooms.join(', ') : ''}` });
+  return true;
 }
 function getPremiumProposalByOrder(orderId) {
   return premiumProposalsForOrder(orderId)[0] || null;
@@ -41907,13 +42068,18 @@ function premiumProposalCalc(prop) {
     percentBase: 0,
   };
   if (!order) return result;
+  // Owner, 2026-12-18: an option of the project's КП may carry its own price coefficient (same clamp as premiumVariantCoef).
+  const variantCoefRaw = Number(prop?.variantOf ? prop?.priceCoef : 1);
+  const variantCoef = Number.isFinite(variantCoefRaw) && variantCoefRaw > 0 ? Math.min(Math.max(variantCoefRaw, 0.5), 2) : 1;
+  result.variantCoef = variantCoef;
   (order.measurements?.rooms || []).forEach(r => {
     const roomOn = premiumRoomIncluded(prop, r.id);
     const room = { included: roomOn, windows: 0, qty: 0, area: 0, total: 0 };
     if (roomOn) result.includedRooms++;
     (r.windows || []).forEach(w => {
       const on = premiumWindowIncluded(prop, r.id, w.id);
-      const priced = premiumWindowPrice(prop, order, w);
+      const base = premiumWindowPrice(prop, order, w);
+      const priced = variantCoef === 1 ? base : { ...base, price: base.price * variantCoef, perSqft: base.perSqft * variantCoef, delta: base.price * variantCoef - base.original };
       result.byWindow[w.id] = { ...priced, included: on };
       if (!on) return;
       const qty = w.actualQty != null ? w.actualQty : (w.qty || 1);
@@ -41954,14 +42120,20 @@ function premiumProposalCalc(prop) {
   result.balanceAfterPayment = Math.max(0, result.balanceDue - result.paymentDue);
   return result;
 }
+/**
+ * Owner, 2026-12-18: «Мы как лицензию получим, мы сделаем это жесткое правило. Пока просто делаем
+ * аванс 10 и 50 на выбор менеджера». Return true here (and RESIDENTIAL_DEPOSIT_LEGAL_CAP=on on the
+ * server) once the license is in, and a house is held again at 10% or $1 000, whichever is less.
+ */
+function residentialDepositLegalCapOn() { return false; }
 /** The KP's deposit for a project total: the company rule, a residential one capped at 10% / $1 000. */
 function premiumDepositFor(order, total) {
-  return orderSiteType(order) === 'RESIDENTIAL'
+  return orderSiteType(order) === 'RESIDENTIAL' && typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()
     ? Math.min(companyDepositFor(total), Math.min(total * 0.10, 1000))
     : companyDepositFor(total);
 }
 function premiumCustomDepositLimit(order, calc) {
-  const limit = orderSiteType(order) !== 'COMMERCIAL'
+  const limit = orderSiteType(order) !== 'COMMERCIAL' && typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()
     ? Math.min(calc.balanceDue, calc.total * 0.1, 1000)
     : calc.balanceDue;
   return Math.max(0, Math.floor(limit * 100 + 1e-8) / 100);
@@ -41982,10 +42154,10 @@ function premiumPickedDepositPercent(mode) {
   const pct = /^pct(\d+)$/.exec(String(mode || ''));
   return pct && proposalDepositPercents().includes(Number(pct[1])) ? Number(pct[1]) : null;
 }
-/** The manager's 10% / 50% pick. A house keeps the California ceiling: 10% or $1 000, whichever is less. */
+/** The manager's 10% / 50% pick. With the legal cap on, a house keeps the California ceiling: 10% or $1 000, whichever is less. */
 function premiumPercentDepositFor(order, total, pct) {
   const raw = Math.round(Math.max(0, total) * pct) / 100;
-  return orderSiteType(order) === 'COMMERCIAL' ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
+  return orderSiteType(order) === 'COMMERCIAL' || !(typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()) ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
 }
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
@@ -42451,7 +42623,7 @@ const PREMIUM_AGREEMENT_ITEMS = [
 function premiumRenderPayment(prop, calc) {
   const locked = premiumProposalLocked(prop);
   const mode = prop.selections.paymentMode || 'deposit50';
-  const depositLabel = orderSiteType(calc.order) === 'RESIDENTIAL' ? 'Legal Deposit (max 10% / $1,000)' : '50% Deposit';
+  const depositLabel = orderSiteType(calc.order) === 'RESIDENTIAL' ? (typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn() ? 'Legal Deposit (max 10% / $1,000)' : 'Deposit') : '50% Deposit';
   const paidScreen = ['Deposit Paid', 'Paid in Full', 'Financing Approved'].includes(prop.status);
   if (paidScreen) {
     return `
@@ -43126,6 +43298,11 @@ function premiumCanonicalSnapshot(prop) {
     payment_mode: prop.selections.paymentMode || 'deposit50',
     // Owner, 2026-12-18: «Скрыть размеры в КП» — the project's choice carries to every new version.
     ...(typeof order.kpHideSizes === 'boolean' ? { hide_sizes: order.kpHideSizes } : {}),
+    // Owner, 2026-12-18: an option of the project points at its main КП; the client sees them side by side.
+    ...(premiumIsVariant(prop) ? {
+      variant_of_token: (db.proposals || []).find(p => p.id === prop.variantOf)?.token || null,
+      variant_label: premiumVariantLabel(prop),
+    } : {}),
     title: `ROLANPRO Proposal ${order.number || ''}`.trim(),
     client: {
       legacy_client_id: client.id,
@@ -43161,6 +43338,9 @@ async function premiumPublishCanonicalProposal(prop, chosenClientId = '') {
   prop.canonicalProposalId = payload.data.proposal.proposal_id;
   prop.proposalCode = payload.data.proposal.proposal_code || prop.proposalCode || null;
   prop.canonicalPublicUrl = payload.data.proposal.public_url;
+  // The switch shows what the client's page really does: a new КП starts with the sizes hidden.
+  const sizesOrder = getOrder(prop.orderId);
+  if (sizesOrder && typeof payload.data.proposal.hide_sizes === 'boolean') sizesOrder.kpHideSizes = payload.data.proposal.hide_sizes;
   // UI stage 1 review r1: when this version's content last reached the client link.
   prop.lastPublishedAt = new Date().toISOString();
   save();
@@ -44562,6 +44742,7 @@ function renderReports() {
     </div>
   </div>
 
+  ${isOwner && typeof managerResultsReportHtml === 'function' ? managerResultsReportHtml(orders) : ''}
   ${isOwner && typeof belowMinimumReportHtml === 'function' ? belowMinimumReportHtml(orders) : ''}
   ${!isOwner ? '' : `
   <div class="card mt-4">
@@ -49796,12 +49977,72 @@ function cloudLeaveDeviceView() {
   delete root.dataset.deviceCopy;
 }
 
+// ---------- ОДИН ПРОЕКТ ПРИ ОТКРЫТИИ (Owner, 2026-12-18) ----------
+// «СРМ тормозит», «Делай все». Ссылка на проект (#/order/<id>) открывается не ожидая
+// всей базы: сервер отдаёт базу этого входа, урезанную до одного проекта, и проект
+// показывается сразу, только для просмотра (как копия на устройстве). Вся база
+// приходит следом и заменяет его; из урезанной базы ничего не сохраняется.
+function cloudScopedProjectId() {
+  const match = String(location.hash || '').match(/^#\/order\/([^/?]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+function cloudScopedCard(me, payload) {
+  const users = Array.isArray(payload?.users) ? payload.users : [];
+  const ids = Array.isArray(me?.legacy_user_ids) ? me.legacy_user_ids : [];
+  const cards = ids.map(id => users.find(user => user?.id === id)).filter(Boolean);
+  const role = typeof teamLegacyRoleFromServer === 'function' ? teamLegacyRoleFromServer(me?.roles) : null;
+  const roleCards = Array.isArray(me?.roles) && me.roles.length === 1 && role ? cards.filter(card => card.role === role) : [];
+  const choices = roleCards.length ? roleCards : cards;
+  let remembered = null;
+  try { remembered = localStorage.getItem('rolanpro_cloud_card'); } catch (_) {}
+  return choices.find(card => card.id === remembered) || choices[0] || null;
+}
+async function cloudShowScopedProject(meRequest) {
+  const root = document.getElementById('app');
+  const projectId = cloudScopedProjectId();
+  if (!root || !projectId) return false;
+  try {
+    const [meResponse, scopedResponse] = await Promise.all([
+      meRequest.then(response => response.clone()),
+      fetch('/api/v1/legacy-crm/state?order=' + encodeURIComponent(projectId), { cache: 'no-store' }),
+    ]);
+    if (!meResponse.ok || !scopedResponse.ok) return false;
+    const me = (await meResponse.json())?.data?.user;
+    const payload = (await scopedResponse.json())?.data?.payload;
+    if (cloudReady || db || !me || me.must_change_password || !payload || typeof payload !== 'object') return false;
+    const card = cloudScopedCard(me, payload);
+    if (!card) return false;
+    Object.defineProperty(payload, '__scoped', { value: true });
+    db = payload;
+    state.currentUserId = card.id;
+    state.lang = card.lang || state.lang;
+    root.inert = true;
+    root.dataset.deviceCopy = '1';
+    parseHash();
+    renderNow();
+    cloudStatus('Открываем проект, загружаем остальное…');
+    return true;
+  } catch (error) {
+    console.warn('[Cloud CRM] project not shown first', error);
+    if (!cloudReady && db?.__scoped) {
+      root.inert = false;
+      delete root.dataset.deviceCopy;
+      root.innerHTML = '';
+      db = null;
+      state.currentUserId = null;
+    }
+    return false;
+  }
+}
+
 async function cloudBoot() {
   cloudStatus('Загрузка…');
-  cloudShowDeviceView();
+  const deviceCopyShown = cloudShowDeviceView();
   try {
+    const meRequest = fetch('/api/v1/auth/me', { cache: 'no-store' });
+    if (!deviceCopyShown && typeof cloudShowScopedProject === 'function') cloudShowScopedProject(meRequest);
     const [meResponse, stateResponse, consultationsResponse, leadsResponse] = await Promise.all([
-      fetch('/api/v1/auth/me', { cache: 'no-store' }),
+      meRequest,
       fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' }),
       fetch('/api/v1/consultations', { cache: 'no-store' }).catch(() => null),
       fetch('/api/v1/leads', { cache: 'no-store' }).catch(() => null),
@@ -49962,6 +50203,7 @@ async function cloudPullRemoteChanges() {
   db = cloneCloudWorkspaceValue(merged);
   cloudRevision = result.data.revision;
   cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
+  if (typeof cloudWorkspacePatch === 'function') cloudWorkspacePatch.paused = false;
   migrateSchema();
   projectSettleChangedServices(false);
   cacheCrmWorkspace();
