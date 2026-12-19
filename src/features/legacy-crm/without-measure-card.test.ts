@@ -51,3 +51,30 @@ test("working CRM sends a lead with an unfilled card to its form on «Лиды»
   assert.match(html, /'\/crm\/leads#lead=' \+ encodeURIComponent\(leadId\)/);
   assert.match(html, /code: result\?\.errors\?\.\[0\]\?\.code/);
 });
+
+test("client sizes that the measurer then confirmed on site count as measured, not dropped from both groups", () => {
+  const ctx: Record<string, unknown> = {
+    measureVisit: () => ({}),
+    measureAllWindows: (o: { windows?: unknown[] }) => (o.windows || []).map((win) => ({ win })),
+    windowMeasurementIsVerified: (win: { verified?: boolean }) => Boolean(win.verified),
+    orderKanbanRevenue: (o: { total?: number }) => o.total || 0,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fn(stages, "orderClosedWithoutMeasure") + fn(stages, "closedWithoutMeasureStats"), ctx);
+  const orders = [
+    { id: "remote", measurementBy: "client", measurerId: "m1", status: "proposal_sent", total: 100, windows: [{}] },
+    { id: "confirmed", measurementBy: "client", measurerId: "m1", status: "proposal_accepted", total: 200, windows: [{ verified: true, measurementVerifiedBy: "m1" }] },
+    { id: "survey", measurementBy: "survey", status: "completed", total: 300 },
+  ];
+  const stats = JSON.parse(vm.runInContext(`JSON.stringify(closedWithoutMeasureStats(${JSON.stringify(orders)}))`, ctx) as string) as Record<string, number>;
+  assert.equal(stats.count, 1);
+  assert.equal(stats.measuredCount, 2);
+  assert.equal(stats.measuredConversionPct, 100);
+});
+
+test("«Позвонить» through Zadarma keeps one callback in flight: a second tap does not ask Zadarma again", () => {
+  const call = readFileSync("src/features/crm-shell/lead-call.tsx", "utf8");
+  const via = call.slice(call.indexOf("const viaZadarma"), call.indexOf("const viaPhone"));
+  assert.ok(via.indexOf("if (calling.current) return;") > 0 && via.indexOf("if (calling.current) return;") < via.indexOf("api<"));
+  assert.match(via, /\.finally\(\(\) => \{\s*calling\.current = false;/);
+});
