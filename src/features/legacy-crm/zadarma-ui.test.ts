@@ -40,3 +40,19 @@ test("call reviews stay owner-only and never enter the shared workspace", () => 
   const service = readFileSync("src/features/zadarma/service.ts", "utf8");
   assert.match(service, /omit: \{ transcript: true, analysis: true \}/);
 });
+
+test("call review waits for the free self-hosted transcriber and polls while the window is open", () => {
+  assert.match(html, /if \(data\?\.status === 'queued'\)/);
+  assert.match(html, /coldAnalysisPoll = setTimeout\(\(\) => coldAnalyzeCall\(pbxCallId, false, true\), 30000\)/);
+  assert.match(html, /const stillShown = coldAnalysisWaitingFor === pbxCallId/, "a late reply for an earlier call must not touch the window of the call opened since");
+  assert.match(html, /на нашем сервере, бесплатно/);
+  const analysis = readFileSync("src/features/zadarma/call-analysis.ts", "utf8");
+  assert.match(analysis, /env\("CALL_TRANSCRIBE_PROVIDER"\)\.toLowerCase\(\) === "openai" \? "openai" : "local"/);
+  const worker = readFileSync("deploy/transcriber/worker.py", "utf8");
+  assert.match(worker, /fcntl\.flock\(lock_file, fcntl\.LOCK_EX \| fcntl\.LOCK_NB\)/);
+  assert.match(worker, /BUSY_MARKERS = \("next build", "npm ci"/);
+  const run = readFileSync("deploy/transcriber/run.sh", "utf8");
+  assert.match(run, /exec nice -n 19/);
+  const deploy = readFileSync(".github/workflows/deploy-production.yml", "utf8");
+  assert.match(deploy, /deploy\/transcriber\/setup\.sh/);
+});
