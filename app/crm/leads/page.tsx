@@ -16,6 +16,7 @@ import { filterLeads, LEAD_CONTACT_TAGS, LEAD_SCALE, leadFilters, leadRows, lead
 import { LEAD_SOURCE_FILTERS, sourceChipLabel, sourceReport, sourceView } from "@/features/leads/source-tag";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
+import { LeadAnalyticsPanel } from "@/features/crm-shell/lead-analytics-panel";
 import { LeadCallButton, LeadCallHistory, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
 import { leadMeasureGaps } from "@/features/sales/lead-measure-ready";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -516,6 +517,7 @@ export default function CrmLeadsPage() {
               );
             })}
           </ol>
+          <LeadAnalyticsPanel rows={rows} links={links.data?.links} periodTitle={periodTitle} />
           <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
             <summary className="cursor-pointer font-semibold">Лиды и проекты по источнику · 7 / 30 / 90 дней</summary>
             <div className="mt-2 grid gap-3 md:grid-cols-3">
