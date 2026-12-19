@@ -375,6 +375,7 @@ async function runWorker(
   const crm: Array<Record<string, unknown>> = [];
   const sent: string[] = [];
   const systemPrompts: string[] = [];
+  const assistantInputs: string[] = [];
   let assistantCalls = 0;
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: unknown, init?: { body?: string }) => {
@@ -382,6 +383,7 @@ async function runWorker(
     const body = init?.body ? JSON.parse(init.body) : {};
     if (url.includes("api.anthropic.com")) {
       if (typeof body.system === "string") systemPrompts.push(body.system);
+      assistantInputs.push(JSON.stringify(body.messages ?? []));
       return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(assistant(assistantCalls++)) }] }), { status: 200 });
     }
     if (url.startsWith("https://crm.test")) {
@@ -405,7 +407,7 @@ async function runWorker(
   } finally {
     globalThis.fetch = realFetch;
   }
-  return { crm, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls, kvWrites, systemPrompts };
+  return { crm, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls, kvWrites, systemPrompts, assistantInputs };
 }
 
 // Codex review of #728: «Call me tomorrow at 10, my number is 8185550100» from a customer with no name was
@@ -485,6 +487,24 @@ test("the bot still answers when KV writes fail", async () => {
     { kvWritesFail: true },
   );
   assert.deepEqual(result.sent, ["Hi, this is Gene from RolanPRO. Happy to help with smart film."]);
+});
+
+// Codex review of #843: messages at 0, 2 and 4 seconds are one burst, but the run for the last one read the
+// buffer at about 6.5 seconds and dropped the first message as «already answered». Nothing had answered it.
+test("a long burst keeps its first message until the burst is answered", async () => {
+  const result = await runWorker(
+    [
+      [{ sender: { id: "1" }, message: { mid: "m1", text: "My name is Alice" } }],
+      [{ sender: { id: "1" }, message: { mid: "m2", text: "I need solar film" } }],
+      [{ sender: { id: "1" }, message: { mid: "m3", text: "In Agoura Hills" } }],
+    ],
+    () => ({ reply: "Thanks, Alice.", stage: "qualifying", lead: {} }),
+    2000,
+  );
+  assert.equal(result.assistantCalls, 1, "one answer for the burst");
+  assert.match(result.assistantInputs[0], /My name is Alice/);
+  assert.match(result.assistantInputs[0], /I need solar film/);
+  assert.match(result.assistantInputs[0], /In Agoura Hills/);
 });
 
 test("one customer message costs two KV writes, not three", async () => {

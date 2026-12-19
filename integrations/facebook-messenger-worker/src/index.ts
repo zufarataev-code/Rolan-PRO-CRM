@@ -767,7 +767,24 @@ export function groupEventsBySender(events: MessengerEvent[]) {
   return result;
 }
 
-type BurstItem = { id: string; text: string; at: number; ad?: MessengerEvent["ad"] };
+export type BurstItem = { id: string; text: string; at: number; ad?: MessengerEvent["ad"] };
+
+/**
+ * The messages of the burst still waiting for an answer. Messages count as one burst while each came within two
+ * windows of the next one (and the newest within two windows of now). Anything before a longer pause was already
+ * answered by its own run. Working it out this way replaces the «clear the buffer» write (one KV write per
+ * message instead of two) and never drops the start of a long burst that nothing has answered yet.
+ */
+export function currentBurst(items: BurstItem[], now: number): BurstItem[] {
+  const limit = BURST_WINDOW_MS * 2;
+  let start = items.length;
+  let next = now;
+  while (start > 0 && next - items[start - 1].at < limit) {
+    next = items[start - 1].at;
+    start -= 1;
+  }
+  return items.slice(start);
+}
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -781,9 +798,7 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
     try {
       const raw = await env.CHAT.get(bufferKey);
       const items = raw ? JSON.parse(raw) as BurstItem[] : [];
-      // Only this burst: an item older than two windows was already answered by its own run. Ageing items
-      // out this way replaces the «clear the buffer» write (one KV write per message instead of two).
-      return Array.isArray(items) ? items.filter((item) => Date.now() - item.at < BURST_WINDOW_MS * 2) : [];
+      return Array.isArray(items) ? currentBurst(items, Date.now()) : [];
     } catch {
       return [];
     }
