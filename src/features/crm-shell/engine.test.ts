@@ -108,7 +108,7 @@ test("calendar events carry the coordinates the working map already found, and t
 test("clients are the working «Клиенты» list: own projects, money and addresses; a manager sees only clients of their projects", () => {
   const all = runCrmEngine<CrmClients>(payload, owner, { model: "clients" }, script);
   assert.deepEqual(all.counts, { all: 4, b2c: 2, b2b: 2, regular: 0 });
-  assert.deepEqual(all.clients.map((client) => client.id), ["c2", "c1", "c3", "c4"], "the latest project first, a client without projects last");
+  assert.deepEqual(all.clients.map((client) => client.id), ["c4", "c3", "c2", "c1"], "Owner, 2026-12-18: the client added last first");
   const acme = all.clients.find((client) => client.id === "c1");
   assert.deepEqual([acme?.b2b, acme?.projects, acme?.addresses, Math.round(acme?.debt ?? 0)], [true, 1, 1, 3236]);
   assert.deepEqual(acme?.recent, [{ id: "o1", number: "R-2604-001", status: "Монтаж назначен" }]);

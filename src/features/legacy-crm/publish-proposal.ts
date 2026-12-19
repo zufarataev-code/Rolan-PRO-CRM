@@ -91,6 +91,31 @@ export function choiceGroupOf(fields: unknown) {
   return typeof value === "string" ? value.trim().slice(0, 60) : "";
 }
 
+/**
+ * Owner, 2026-12-18: «метраж без замеров нельзя отправить… это жёсткое табу». A film line priced by sq ft
+ * reaches the client only with the measured windows it was counted from (width and height of each), and
+ * the windows add up to its footage. A typed total with no windows is refused here, not only in the CRM.
+ */
+export function filmFootageBackedByMeasurements(item: {
+  itemKind: string;
+  unitLabel: string;
+  quantity: number;
+  measurementSnapshot?: unknown;
+}): boolean {
+  if (item.itemKind !== "film" || !/sq\.?\s*ft/i.test(item.unitLabel)) return true;
+  const snapshot = item.measurementSnapshot as { windows?: unknown } | undefined;
+  const windows = Array.isArray(snapshot?.windows) ? (snapshot.windows as Record<string, unknown>[]) : [];
+  if (!windows.length) return false;
+  const num = (value: unknown) => (typeof value === "number" ? value : Number(value));
+  if (!windows.every((win) => win && num(win.width) > 0 && num(win.height) > 0)) return false;
+  const sqft = windows.map((win) => num(win.sqft));
+  if (sqft.every((value) => Number.isFinite(value) && value > 0)) {
+    const total = sqft.reduce((sum, value) => sum + value, 0);
+    if (Math.abs(total - item.quantity) > Math.max(1, item.quantity * 0.03)) return false;
+  }
+  return true;
+}
+
 function normalizeSnapshot(input: LegacyProposalSnapshot) {
   const token = cleanText(input.token, 120);
   const legacyOrderId = cleanText(input.legacy_order_id, 120);
@@ -155,6 +180,10 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
   });
   if (!items.some((item) => !item.isOptional || choiceGroupOf(item.dynamicFields))) {
     throw new Error("The proposal has no billable lines.");
+  }
+  const unmeasured = items.find((item) => !filmFootageBackedByMeasurements(item));
+  if (unmeasured) {
+    throw new Error(`КП не опубликовано: метраж «${unmeasured.titleEn}» не подтверждён размерами окон. Внесите окна с шириной и высотой в замер — метраж посчитается сам.`);
   }
 
   return {
