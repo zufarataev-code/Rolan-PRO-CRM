@@ -66,14 +66,36 @@ export function readLeadCardInput(body: Raw): { input?: LeadCardInput; error?: s
   return { input };
 }
 
-export type LeadCardRow = { first_name: string | null; last_name: string | null; email: string | null; site_address: string | null; notes: string | null };
+export type LeadCardRow = {
+  name?: string | null;
+  phone?: string | null;
+  customer_type?: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  email: string | null;
+  site_address: string | null;
+  notes: string | null;
+};
+
+/**
+ * A name nobody typed: empty, a phone number, the phone itself, or the default a call integration gives a caller it
+ * can't name ("CallRail caller"). The client's own answer replaces such a name; a name a person typed is kept.
+ */
+export function isPlaceholderName(value: unknown, phone?: unknown) {
+  const name = String(value ?? "").trim();
+  if (!name) return true;
+  if (/^[+\d\s().-]+$/.test(name)) return true;
+  const digits = (text: string) => text.replace(/\D/g, "");
+  if (phone && digits(name) && digits(name) === digits(String(phone))) return true;
+  return /^callrail caller\b/i.test(name) || /^лид \d/i.test(name);
+}
 
 /**
  * The lead update. Empty fields take the client's answers. A field the manager already filled is kept, and the
  * client's different answer goes to the notes, so nothing the manager typed is lost and nothing is hidden.
  */
 export function mergeLeadCard(row: LeadCardRow, input: LeadCardInput, now = new Date()) {
-  const data: Partial<Record<"first_name" | "last_name" | "email" | "site_address" | "notes", string>> = {};
+  const data: Partial<Record<"name" | "first_name" | "last_name" | "email" | "site_address" | "notes", string>> = {};
   const differs: string[] = [];
   const pairs = [
     ["first_name", input.firstName, "имя"],
@@ -81,11 +103,20 @@ export function mergeLeadCard(row: LeadCardRow, input: LeadCardInput, now = new 
     ["email", input.email, "email"],
     ["site_address", input.siteAddress, "адрес объекта"],
   ] as const;
+  // A first name that is really the phone number or a caller default counts as empty.
+  const empty = (key: (typeof pairs)[number][0], current: string) => !current || (key === "first_name" && isPlaceholderName(current, row.phone));
   for (const [key, value, title] of pairs) {
     if (!value) continue;
     const current = String(row[key] ?? "").trim();
-    if (!current) data[key] = value;
+    if (empty(key, current)) data[key] = value;
     else if (current.toLowerCase() !== value.toLowerCase()) differs.push(`${title}: ${value}`);
+  }
+  // The heading follows the card, as when a manager edits it: the person for a private client. A company keeps its
+  // company name; a name that is only a placeholder takes the person anyway.
+  if (data.first_name !== undefined || data.last_name !== undefined) {
+    const person = [data.first_name ?? row.first_name, data.last_name ?? row.last_name].map((part) => String(part ?? "").trim()).filter(Boolean).join(" ");
+    const b2b = String(row.customer_type ?? "").toUpperCase() === "B2B";
+    if (person && person !== String(row.name ?? "").trim() && (!b2b || isPlaceholderName(row.name, row.phone))) data.name = person;
   }
   if (differs.length) {
     const day = now.toISOString().slice(0, 10);
@@ -119,14 +150,23 @@ export function applyLeadCardToWorkspace(payload: Row, leadId: string, input: Le
       }
     };
     const b2b = String(next.accountType ?? "") === "b2b";
+    const fullName = [input.firstName, input.lastName].filter(Boolean).join(" ");
+    // A card made from a call holds the integration's default ("CallRail caller" split into first and last name) or
+    // the phone number. Nobody typed that, so the client's own name replaces it; a name a manager typed is kept.
+    const typedPerson = [next.firstName, next.lastName].map((part) => String(part ?? "").trim()).filter(Boolean).join(" ");
+    if (!b2b && fullName && typedPerson && isPlaceholderName(typedPerson, next.phone) && (isPlaceholderName(next.name, next.phone) || String(next.name ?? "").trim() === typedPerson)) {
+      next.firstName = input.firstName;
+      next.lastName = input.lastName;
+      next.name = fullName;
+      changed = true;
+    }
     fill("firstName", input.firstName);
     fill("lastName", input.lastName);
     fill("email", input.email);
     fill("address", input.siteAddress);
-    const fullName = [input.firstName, input.lastName].filter(Boolean).join(" ");
     if (b2b) fill("contactName", fullName);
     // A lead made from a call is named by its phone number until someone types a name.
-    else if (fullName && (!String(next.name ?? "").trim() || /^[+\d\s()-]+$/.test(String(next.name)) || String(next.name) === String(next.phone ?? ""))) {
+    else if (fullName && isPlaceholderName(next.name, next.phone) && next.name !== fullName) {
       next.name = fullName;
       changed = true;
     }
