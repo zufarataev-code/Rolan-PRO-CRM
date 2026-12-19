@@ -121,9 +121,10 @@ test("manager lead stages are audited, concurrent-safe and cannot forge a sale",
       const stale = await call(manager, "POST", `${path}/claim`, { action: "claim" });
       assert.equal(stale.status, 409);
       assert.match(JSON.stringify(stale.json), /lead_conversion_confirmation_required/);
+      // 2026-12-19: a project starts from a phone-only lead; the card is asked for at the measurement instead.
       const empty = await call(manager, "POST", `${path}/claim`, { action: "claim", confirmed_by_manager: true });
-      assert.equal(empty.status, 409, "a project waits for the filled lead card");
-      assert.match(JSON.stringify(empty.json), /lead_card_incomplete/);
+      assert.equal(empty.status, 200, "an unfilled lead card does not stop «Создать проект»");
+      assert.equal((await call(manager, "POST", `${path}/claim`, { action: "release" })).status, 200);
       assert.equal((await call(manager, "PATCH", path, { email: "not-an-email" })).status, 400);
       const card = await call(manager, "PATCH", path, { first_name: "Anna", last_name: "Card", email: "anna.card@example.com", site_address: "123 Main St, Agoura Hills, CA 91301" });
       assert.equal(card.status, 200);
