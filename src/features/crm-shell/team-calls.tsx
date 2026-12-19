@@ -17,6 +17,7 @@ type TeamCallsData = {
   zadarma: boolean;
   people: { extension: string; who: string }[];
   totals: { extension: string; who: string; calls: number; talks: number; seconds: number }[];
+  total: number;
   items: TeamCallRow[];
 };
 
@@ -183,6 +184,9 @@ export function TeamCalls() {
       {data ? (
         <Card className="py-2">
           <CardContent className="px-4">
+            {data.total > data.items.length ? (
+              <p className="text-muted-foreground border-b py-2 text-xs">{`Показаны последние ${data.items.length} из ${data.total} звонков за период. Итоги сверху — по всем.`}</p>
+            ) : null}
             {data.items.length ? data.items.map((row) => <TeamCall key={row.pbxCallId} row={row} />) : <p className="text-muted-foreground py-6 text-center text-sm">За этот период звонков нет.</p>}
           </CardContent>
         </Card>

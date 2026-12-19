@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { buildTeamCallRows, leadLookupTails, leadsByPhone, teamCallDays, teamCallExtension, teamCallTotals, type TeamCallRecord } from "@/features/zadarma/team-calls-core";
+import { buildTeamCallRows, leadLookupTails, leadsByPhone, teamCallDays, teamCallExtension, teamCallTotals, teamCallTotalsFromGroups, type TeamCallRecord } from "@/features/zadarma/team-calls-core";
 
 const names = new Map([["100", "Danil"], ["101", "Karina"]]);
 const call = (over: Partial<TeamCallRecord>): TeamCallRecord => ({
@@ -72,4 +72,21 @@ test("a second tap on «Позвонить» does not start a second Zadarma cal
   const calls = readFileSync("src/features/zadarma/lead-calls.ts", "utf8");
   assert.match(calls, /This call may be recorded/);
   assert.match(calls, /соединит с клиентом\. \$\{RECORDING_NOTICE\}/);
+});
+
+test("totals from database groups count the whole period and merge one extension's spellings", () => {
+  const names = new Map([["100", "Данил"]]);
+  assert.deepEqual(
+    teamCallTotalsFromGroups([
+      { internal_number: "100", calls: 250, talks: 200, seconds: 30000 },
+      { internal_number: " 100", calls: 100, talks: 50, seconds: 6000 },
+      { internal_number: "101", calls: 5, talks: 4, seconds: 600 },
+      { internal_number: null, calls: 2, talks: 0, seconds: 0 },
+    ], names),
+    [
+      { extension: "100", who: "Данил", calls: 350, talks: 250, seconds: 36000 },
+      { extension: "101", who: "вн. 101", calls: 5, talks: 4, seconds: 600 },
+      { extension: "—", who: "Без внутреннего номера", calls: 2, talks: 0, seconds: 0 },
+    ],
+  );
 });

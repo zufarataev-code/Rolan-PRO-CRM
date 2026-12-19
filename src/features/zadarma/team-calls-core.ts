@@ -44,6 +44,9 @@ export function reviewHeadline(value: unknown) {
   };
 }
 
+/** The list shows at most this many newest calls; the totals still count the whole period. */
+export const TEAM_CALL_LIST_LIMIT = 300;
+
 export const TEAM_CALL_DAYS = [7, 14, 30, 90] as const;
 
 /** Days of history the page shows: one of the offered spans, two weeks by default. */
@@ -104,16 +107,30 @@ export function buildTeamCallRows(calls: TeamCallRecord[], names: Map<string, st
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** Totals for the top of the page: calls, talks, minutes of talk, per employee. */
-export function teamCallTotals(rows: TeamCallRow[]) {
+/** Calls of one internal number in the period, as the database counts them (not limited by the list). */
+export type TeamCallGroup = { internal_number: string | null; calls: number; talks: number; seconds: number };
+
+/** Totals for the top of the page: calls, talks, minutes of talk, per employee, over the whole period. */
+export function teamCallTotalsFromGroups(groups: TeamCallGroup[], names: Map<string, string>) {
   const people = new Map<string, { who: string; calls: number; talks: number; seconds: number }>();
-  for (const row of rows) {
-    const key = row.extension || "—";
-    const person = people.get(key) ?? { who: row.who || "Без внутреннего номера", calls: 0, talks: 0, seconds: 0 };
-    person.calls += 1;
-    if (row.durationSeconds > 0) person.talks += 1;
-    person.seconds += row.durationSeconds;
+  for (const group of groups) {
+    const extension = (group.internal_number ?? "").replace(/\D/g, "");
+    const key = extension || "—";
+    const who = (extension && names.get(extension)) || (extension ? `вн. ${extension}` : "Без внутреннего номера");
+    const person = people.get(key) ?? { who, calls: 0, talks: 0, seconds: 0 };
+    person.calls += group.calls;
+    person.talks += group.talks;
+    person.seconds += group.seconds;
     people.set(key, person);
   }
   return [...people.entries()].map(([extension, person]) => ({ extension, ...person })).sort((a, b) => b.seconds - a.seconds);
+}
+
+/** The same totals from rows already loaded (used by tests and small lists). */
+export function teamCallTotals(rows: TeamCallRow[]) {
+  const names = new Map(rows.filter((row) => row.extension && row.who).map((row) => [row.extension, row.who] as const));
+  return teamCallTotalsFromGroups(
+    rows.map((row) => ({ internal_number: row.extension || null, calls: 1, talks: row.durationSeconds > 0 ? 1 : 0, seconds: row.durationSeconds })),
+    names,
+  );
 }

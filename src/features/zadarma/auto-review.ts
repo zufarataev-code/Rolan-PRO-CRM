@@ -1,6 +1,6 @@
 import { CallAnalysisError, analyzeZadarmaCall } from "@/features/zadarma/call-analysis";
 import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
-import { autoReviewBlocked, autoReviewEnabled, autoReviewSince, pickAutoReviewCalls } from "@/features/zadarma/auto-review-core";
+import { AUTO_REVIEW_MIN_SECONDS, autoReviewBlocked, autoReviewEnabled, autoReviewSince, exhaustedAutoReviewIds, pickAutoReviewCalls } from "@/features/zadarma/auto-review-core";
 import { getZadarmaConfig } from "@/features/zadarma/service";
 import { prisma } from "@/lib/db";
 
@@ -16,8 +16,17 @@ export async function runAutoCallReviewCycle(now = new Date()) {
   if (running || Date.now() < pausedUntil || !autoReviewEnabled() || !getZadarmaConfig().ready) return;
   running = true;
   try {
+    // Short calls and calls given up on are filtered in the query, before the limit, so they can't block newer ones.
+    const exhausted = exhaustedAutoReviewIds(attempts);
     const calls = await prisma.zadarmaCall.findMany({
-      where: { is_recorded: true, analyzed_at: null, started_at: { gte: autoReviewSince(now) }, ended_at: { not: null } },
+      where: {
+        is_recorded: true,
+        analyzed_at: null,
+        started_at: { gte: autoReviewSince(now) },
+        ended_at: { not: null },
+        duration_seconds: { gte: AUTO_REVIEW_MIN_SECONDS },
+        ...(exhausted.length ? { pbx_call_id: { notIn: exhausted } } : {}),
+      },
       orderBy: { started_at: "asc" },
       take: 50,
       select: { pbx_call_id: true, duration_seconds: true, is_recorded: true, analyzed_at: true },

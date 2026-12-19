@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { AUTO_REVIEW_MIN_SECONDS, autoReviewBlocked, autoReviewEnabled, autoReviewSince, pickAutoReviewCalls } from "@/features/zadarma/auto-review-core";
+import { AUTO_REVIEW_MIN_SECONDS, autoReviewBlocked, autoReviewEnabled, autoReviewSince, pickAutoReviewCalls, exhaustedAutoReviewIds } from "@/features/zadarma/auto-review-core";
 
 const call = (id: string, over: Partial<{ duration_seconds: number; is_recorded: boolean; analyzed_at: string | null }> = {}) => ({
   pbx_call_id: id, duration_seconds: 120, is_recorded: true, analyzed_at: null, ...over,
@@ -34,4 +34,8 @@ test("the server starts the review cycle and it uses the owner's review path, no
   assert.match(readFileSync("instrumentation.ts", "utf8"), /startAutoCallReviewScheduler\(\);/);
   const cycle = readFileSync("src/features/zadarma/auto-review.ts", "utf8");
   assert.match(cycle, /await analyzeZadarmaCall\(id, \{ tags: normalizeAnalysisTags\(null\) \}\);/);
+});
+
+test("calls given up on are listed so the query can leave them out", () => {
+  assert.deepEqual(exhaustedAutoReviewIds(new Map([["a", 2], ["b", 1], ["c", 3]])), ["a", "c"]);
 });

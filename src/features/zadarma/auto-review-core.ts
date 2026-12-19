@@ -31,6 +31,11 @@ export function pickAutoReviewCalls(calls: Candidate[], attempts: Map<string, nu
     .map((call) => call.pbx_call_id);
 }
 
+/** Calls the cycle has given up on: the query leaves them out, so they never hide newer calls. */
+export function exhaustedAutoReviewIds(attempts: Map<string, number>) {
+  return [...attempts.entries()].filter(([, count]) => count >= AUTO_REVIEW_MAX_ATTEMPTS).map(([id]) => id);
+}
+
 /** Errors that no retry fixes until someone changes the server: the cycle pauses instead of trying every call. */
 export function autoReviewBlocked(code: string) {
   return code === "analysis_not_configured" || code === "zadarma_not_configured";
