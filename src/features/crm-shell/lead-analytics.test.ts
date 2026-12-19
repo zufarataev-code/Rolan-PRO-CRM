@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { leadAnalytics, leadOutcome, type LeadAnalyticsRow } from "./lead-analytics";
+import type { CrmLeadLink } from "./types";
+
+const lead = (id: string, receivedAt: string, extra: Partial<LeadAnalyticsRow> = {}): LeadAnalyticsRow => ({
+  id,
+  receivedAt,
+  sourceTag: "website",
+  sourceDetail: null,
+  contactTag: null,
+  stageCode: "NEW_LEAD",
+  stageClosed: false,
+  converted: false,
+  ...extra,
+});
+
+const link = (stage: string, extra: Partial<CrmLeadLink> = {}): CrmLeadLink => ({ projectId: "p", number: "R-1", archived: false, stage, ordered: false, sum: 0, paid: 0, ...extra });
+
+test("a lead reaches each step only as far as its project went", () => {
+  assert.deepEqual(leadOutcome(lead("a", "2026-12-01")), { reached: false, project: false, measure: false, proposal: false, ordered: false, paid: false, sum: 0, paidSum: 0 });
+  assert.equal(leadOutcome(lead("a", "2026-12-01", { contactTag: "REACHED" })).reached, true);
+  const measured = leadOutcome(lead("a", "2026-12-01"), link("measure", { sum: 900 }));
+  assert.deepEqual([measured.reached, measured.project, measured.measure, measured.proposal, measured.ordered, measured.sum], [true, true, true, false, false, 0]);
+  const paid = leadOutcome(lead("a", "2026-12-01"), link("install", { ordered: true, sum: 2000, paid: 500 }));
+  assert.deepEqual([paid.measure, paid.proposal, paid.ordered, paid.paid, paid.sum, paid.paidSum], [true, true, true, true, 2000, 500]);
+});
+
+test("the funnel, the sources and the money add up from the leads and their projects", () => {
+  const rows = [
+    lead("w1", "2026-12-01T18:00:00Z"),
+    lead("w2", "2026-12-02T18:00:00Z", { contactTag: "REACHED" }),
+    lead("f1", "2026-12-02T19:00:00Z", { sourceTag: "meta", sourceDetail: "FB" }),
+    lead("f2", "2026-12-03T19:00:00Z", { sourceTag: "meta", sourceDetail: "FB", converted: true }),
+  ];
+  const links = { w2: link("proposal", { sum: 1500 }), f2: link("done", { ordered: true, sum: 3000, paid: 3000 }) };
+  const result = leadAnalytics(rows, links);
+  assert.deepEqual(result.funnel.map((step) => [step.key, step.count]), [["leads", 4], ["reached", 2], ["project", 2], ["measure", 2], ["proposal", 2], ["ordered", 1], ["paid", 1]]);
+  assert.equal(result.totals.conversion, 25);
+  assert.equal(result.totals.sum, 3000);
+  assert.equal(result.totals.averageOrder, 3000);
+  const fb = result.sources.find((source) => source.key === "meta:FB");
+  assert.ok(fb);
+  assert.deepEqual([fb.leads, fb.ordered, fb.conversion, fb.sum, fb.paidSum], [2, 1, 50, 3000, 3000]);
+  const site = result.sources.find((source) => source.key === "website");
+  assert.ok(site);
+  assert.deepEqual([site.leads, site.ordered, site.sum], [2, 0, 0]);
+});
+
+test("short periods go by day with quiet days as zeros, long ones by week", () => {
+  const short = leadAnalytics([lead("a", "2026-12-01"), lead("b", "2026-12-04")]);
+  assert.equal(short.dynamics.unit, "day");
+  assert.deepEqual(short.dynamics.buckets.map((bucket) => [bucket.key, bucket.leads]), [["2026-12-01", 1], ["2026-12-02", 0], ["2026-12-03", 0], ["2026-12-04", 1]]);
+  const long = leadAnalytics([lead("a", "2026-10-01"), lead("b", "2026-10-02"), lead("c", "2026-12-10")]);
+  assert.equal(long.dynamics.unit, "week");
+  assert.equal(long.dynamics.buckets[0].key, "2026-09-28");
+  assert.equal(long.dynamics.buckets[0].leads, 2);
+  assert.equal(long.dynamics.buckets.reduce((sum, bucket) => sum + bucket.leads, 0), 3);
+  assert.equal(long.dynamics.buckets.at(-1)?.key, "2026-12-07");
+});
+
+test("no leads, no division by zero", () => {
+  const empty = leadAnalytics([]);
+  assert.equal(empty.totals.conversion, 0);
+  assert.equal(empty.totals.averageOrder, 0);
+  assert.deepEqual(empty.dynamics.buckets, []);
+});

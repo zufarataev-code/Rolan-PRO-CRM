@@ -117,8 +117,23 @@ export type CrmProjectDetails = {
 
 export type CrmProjectPage = { user: CrmShellUser; project: CrmProjectDetails | null };
 
+/**
+ * A lead's project as the leads screen and its analytics see it: where it stands on the board (funnel column id:
+ * lead, consult, measure, proposal, install, payment, done), whether the client ordered (accepted the КП, went to
+ * installation or paid) and its money (0 when this person may not see the project's money).
+ */
+export type CrmLeadLink = {
+  projectId: string;
+  number: string;
+  archived: boolean;
+  stage: string;
+  ordered: boolean;
+  sum: number;
+  paid: number;
+};
+
 /** Leads that already have a project, by lead id. */
-export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, { projectId: string; number: string; archived: boolean }> };
+export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLink> };
 
 export type CrmCalendarEvent = {
   id: string;
