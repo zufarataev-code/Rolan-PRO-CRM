@@ -147,6 +147,8 @@ export function expiredProposalTask(input: {
     teamIds: [responsibleId],
     responsibleId,
     clientId: String(input.order.clientId || "") || null,
+    // The task opens its project from «Задачи» (Owner, 2026-12-19).
+    orderId: String(input.order.id || "") || null,
     notes: `КП${ref} аннулировано: клиент одобрил, но не внёс аванс за ${input.validityDays} дн. Условия могли измениться — проверьте цены и отправьте новое КП.`,
     status: "open",
     createdAt: input.now.toISOString(),

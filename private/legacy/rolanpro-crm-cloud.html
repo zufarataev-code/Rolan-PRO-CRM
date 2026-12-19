@@ -16171,7 +16171,7 @@ function saveCallOutcome(phone, clientId, orderId, outcome) {
         title: `📞 Перезвонить: ${c ? c.name : phone}`,
         dueAt: due.toISOString(),
         teamIds: [state.currentUserId], responsibleId: state.currentUserId,
-        clientId: clientId || null, notes: note,
+        clientId: clientId || null, orderId: orderId || null, phone: phone || null, notes: note,
         status: 'open', createdAt: new Date().toISOString(), createdBy: state.currentUserId, doneAt: null,
       });
     }
@@ -17080,6 +17080,7 @@ function createSalesAgentFollowUp(orderId) {
     teamIds: [o.managerId || state.currentUserId].filter(Boolean),
     responsibleId: o.managerId || state.currentUserId || null,
     clientId: o.clientId || null,
+    orderId: o.id,
     notes: `Заказ ${o.number}. Подготовить следующее касание: WhatsApp/SMS/Email.`,
     status: 'open',
     createdAt: new Date().toISOString(),
@@ -26739,6 +26740,42 @@ function coldOpenOrderFlow(id) {
 }
 
 // ---------- TASKS / PLANNER (so nothing gets forgotten: calls, purchases, follow-ups) ----------
+/**
+ * What a task is about, for its row: the client, the lead, the project and the number to ring. Older tasks kept
+ * only some of these, so the project is also found through the purchase request, the lead or the project number
+ * in the title, and the phone through the client, the lead or the cold contact (not when it asked not to be called).
+ */
+function taskLinkInfo(t) {
+  // Declared here: the shared engine runs this before the file's top-level constants would exist.
+  const projectNumber = /\bR-\d{4,6}-\d{2,4}\b/;
+  const callWords = /позвон|перезвон|звонок|звонк|созвон|связаться|набрать|call/i;
+
+  const text = value => String(value || '').trim();
+  const orders = Array.isArray(db.orders) ? db.orders : [];
+  let order = t.orderId ? getOrder(t.orderId) : null;
+  if (!order && t.purchaseRequestId) {
+    const request = (db.purchaseRequests || []).find(p => p && p.id === t.purchaseRequestId);
+    if (request && request.orderId) order = getOrder(request.orderId);
+  }
+  const leadId = text(t.leadId);
+  if (!order && leadId) order = orders.find(o => o && o.canonicalLeadId === leadId) || null;
+  if (!order) {
+    const number = projectNumber.exec(`${t.title || ''} ${t.notes || ''}`);
+    if (number) order = orders.find(o => o && o.number === number[0]) || null;
+  }
+  const client = t.clientId ? getClient(t.clientId) : (order && order.clientId ? getClient(order.clientId) : null);
+  const prospect = t.prospectId && Array.isArray(db.coldProspects) ? coldProspect(t.prospectId) : null;
+  const doNotCall = !!(prospect && (prospect.doNotCall || prospect.status === 'do_not_call'));
+  const lead = leadId ? ((state.leadsCache || []).find(l => l && l.id === leadId) || (typeof canonicalLeadRow === 'function' ? canonicalLeadRow(leadId) : null)) : null;
+  // A cold contact that asked not to be called gets no number, whichever record it would come from.
+  const phone = doNotCall ? '' : (text(t.phone) || text(client && client.phone) || text(lead && lead.phone) || text(prospect && prospect.phone));
+  const orderOpen = !!order && visibleOrdersForUser().some(o => o.id === order.id);
+  return {
+    client, leadId, order, orderOpen, phone,
+    call: callWords.test(text(t.title)) || !!t.zadarmaCallId || /^lead_/.test(text(t.source)),
+  };
+}
+
 function renderTasksView() {
   const me = currentUser();
   const isManager = me.role === 'owner' || me.role === 'manager';
@@ -26764,7 +26801,10 @@ function renderTasksView() {
   function taskRow(t) {
     const team = (t.teamIds || []).map(id => getUser(id)).filter(Boolean);
     const responsible = t.responsibleId ? getUser(t.responsibleId) : null;
-    const client = t.clientId ? getClient(t.clientId) : null;
+    // Owner, 2026-12-19: «нет ссылки на клиента… если написано позвонить клиенту, то тут уже логично нужно
+    // нажать и перейти». The client, lead and project open from the task, and a task with a number can be rung.
+    const link = taskLinkInfo(t);
+    const client = link.client;
     const overdue = bucketOf(t) === 'overdue';
     // Candidates for "исполнитель": the assigned team, or (if no team set) everyone
     const candidates = team.length ? team : activeUsers();
@@ -26776,7 +26816,9 @@ function renderTasksView() {
         <div class="flex flex-wrap items-center gap-2 mt-1 text-xs">
           ${t.dueAt ? `<span class="${overdue && t.status!=='done' ?'text-red-600 font-semibold':'text-gray-500'}">📅 ${fmtDate(t.dueAt)}</span>` : ''}
           ${team.length ? `<span class="tag bg-gray-100 text-gray-600">👥 ${team.map(u=>u.name).join(', ')}</span>` : isManager ? `<span class="tag bg-gray-100 text-gray-400">Вся команда</span>` : ''}
-          ${client ? `<span class="tag bg-amber-50 text-amber-700">👤 ${client.name}</span>` : ''}
+          ${client ? `<button type="button" class="tag bg-amber-50 text-amber-700" title="Открыть клиента" onclick="openClientContactProfile('${academyEsc(jsQuote(client.id))}')">👤 ${academyEsc(client.name)}</button>` : ''}
+          ${link.leadId ? `<button type="button" class="tag bg-sky-50 text-sky-700" title="Открыть лида" onclick="(window.top||window).location.assign('/crm/leads#show=${encodeURIComponent(link.leadId)}')">⚡ Лид</button>` : ''}
+          ${link.order ? (link.orderOpen ? `<button type="button" class="tag bg-emerald-50 text-emerald-700" title="Открыть проект" onclick="openOrder('${academyEsc(jsQuote(link.order.id))}')">📁 ${academyEsc(link.order.number || 'Проект')}</button>` : `<span class="tag bg-gray-100 text-gray-600">📁 ${academyEsc(link.order.number || 'Проект')}</span>`) : ''}
           ${t.source === 'rolan_agent' ? `<span class="tag bg-violet-50 text-violet-700">✨ Агент Rolan PRO</span>` : ''}
         </div>
         <div class="flex items-center gap-2 mt-1">
@@ -26792,6 +26834,7 @@ function renderTasksView() {
         ${t.purchaseRequestId && typeof filmOrderTaskHtml === 'function' ? filmOrderTaskHtml(t) : ''}
       </div>
       <div class="flex items-center gap-1">
+        ${link.phone && t.status !== 'done' ? `<button class="${link.call ? 'btn-primary' : 'btn-ghost'} text-xs" title="Позвонить ${academyEsc(link.phone)}" onclick="startManagedCall('${academyEsc(jsQuote(link.phone))}')">📞 Позвонить</button>` : ''}
         ${isManager && responsible && responsible.telegramChatId && t.status !== 'done' ? `<button class="btn-ghost text-xs" title="Напомнить в Telegram" onclick="sendTaskReminder('${t.id}')">🔔</button>` : ''}
         <button class="btn-ghost text-xs text-red-600" onclick="if(confirm('Удалить задачу?')) deleteTask('${t.id}')">✕</button>
       </div>

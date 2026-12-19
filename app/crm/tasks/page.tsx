@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { SparklesIcon, UserIcon, UsersIcon } from "lucide-react";
+import { BriefcaseIcon, SparklesIcon, UserIcon, UserRoundIcon, UsersIcon, ZapIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { CrmTaskRow, CrmTasks } from "@/features/crm-shell/types";
@@ -11,6 +11,9 @@ import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { rowsInPeriod } from "@/features/crm-shell/period";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
+import type { LeadCallMode } from "@/features/crm-shell/lead-call";
+import { leadHref, projectHref } from "@/features/crm-shell/task-links";
+import { TaskCallButton, useOpenClient } from "@/features/crm-shell/task-call";
 import { cn } from "@/lib/utils";
 
 /** The working «Задачи» section: adding, ticking off, assigning and reminders still live there. */
@@ -37,7 +40,16 @@ function dueLabel(task: CrmTaskRow) {
   return `${day}${task.time ? `, ${task.time}` : ""}`;
 }
 
-function TaskRow({ task, overdue }: { task: CrmTaskRow; overdue?: boolean }) {
+/** A chip that opens what the task is about. */
+const LINK_CHIP = "bg-card hover:bg-muted inline-flex min-h-8 max-w-full items-center gap-1 rounded-full border px-2.5 text-xs font-semibold";
+
+/**
+ * Owner, 2026-12-19: «в задачах пишется, что нужно сделать, но нет ссылки на клиента. В задаче, если написано
+ * позвонить клиенту, то тут уже логично нужно нажать и перейти». The client, lead and project open from the row,
+ * and a task with a phone has «Позвонить».
+ */
+function TaskRow({ task, overdue, callMode, openClient }: { task: CrmTaskRow; overdue?: boolean; callMode: LeadCallMode | null; openClient: (clientId: string) => void }) {
+  const callable = !task.done && Boolean(task.phone);
   return (
     <article className={cn("bg-card min-w-0 rounded-lg border p-3 shadow-xs", overdue && "border-destructive/40")}>
       <div className="flex items-start justify-between gap-2">
@@ -56,10 +68,32 @@ function TaskRow({ task, overdue }: { task: CrmTaskRow; overdue?: boolean }) {
           </span>
         ) : null}
       </div>
-      {task.client || task.agent || task.mine ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">
+      {task.client || task.leadId || task.project || task.prospect || task.agent || task.mine ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {task.mine ? <Pill tone="ok">Моя</Pill> : null}
-          {task.client ? <Pill tone="warn">{task.client}</Pill> : null}
+          {task.client && task.clientId ? (
+            <button type="button" className={LINK_CHIP} onClick={() => openClient(task.clientId)} title="Открыть клиента">
+              <UserRoundIcon className="size-3.5 shrink-0" />
+              <span className="truncate">{task.client}</span>
+            </button>
+          ) : null}
+          {task.leadId ? (
+            <Link className={LINK_CHIP} href={leadHref(task.leadId)} title="Открыть лида">
+              <ZapIcon className="size-3.5 shrink-0" />
+              <span className="truncate">{task.client ? "Лид" : "Открыть лида"}</span>
+            </Link>
+          ) : null}
+          {task.project ? (
+            task.project.open ? (
+              <Link className={LINK_CHIP} href={projectHref(task.project.id)} title="Открыть проект">
+                <BriefcaseIcon className="size-3.5 shrink-0" />
+                <span className="truncate">{task.project.label}</span>
+              </Link>
+            ) : (
+              <Pill tone="info">{task.project.label}</Pill>
+            )
+          ) : null}
+          {task.prospect ? <Pill tone="warn">{task.prospect.name}</Pill> : null}
           {task.agent ? (
             <Pill tone="info">
               <SparklesIcon className="mr-1 size-3" />
@@ -69,12 +103,20 @@ function TaskRow({ task, overdue }: { task: CrmTaskRow; overdue?: boolean }) {
         </div>
       ) : null}
       {task.notes ? <p className="text-muted-foreground mt-2 text-xs break-words">{task.notes}</p> : null}
+      {callable ? (
+        <div className="mt-2 flex">
+          <TaskCallButton leadId={task.leadId} phone={task.phone} mode={callMode} strong={task.call} />
+        </div>
+      ) : null}
     </article>
   );
 }
 
 export default function CrmTasksPage() {
   const { data, error, loading, reload } = useCrmData<CrmTasks>("/api/v1/crm-ui/tasks");
+  // How «Позвонить» goes for this user: through Zadarma or from the device.
+  const callMode = useCrmData<LeadCallMode>("/api/v1/leads/call-mode", { pollMs: 300000 });
+  const openClient = useOpenClient();
   // «Сегодня» is the viewer's own day, known only in the browser.
   const today = useViewerToday();
   const [mineOnly, setMineOnly] = useState(false);
@@ -152,7 +194,7 @@ export default function CrmTasksPage() {
                   </h2>
                   <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
                     {groups[bucket.id].map((task) => (
-                      <TaskRow key={task.id} task={task} overdue={bucket.id === "overdue"} />
+                      <TaskRow key={task.id} task={task} overdue={bucket.id === "overdue"} callMode={callMode.data} openClient={openClient} />
                     ))}
                   </div>
                 </section>
@@ -170,7 +212,7 @@ export default function CrmTasksPage() {
               {showDone ? (
                 <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-2">
                   {doneRows.map((task) => (
-                    <TaskRow key={task.id} task={task} />
+                    <TaskRow key={task.id} task={task} callMode={callMode.data} openClient={openClient} />
                   ))}
                 </div>
               ) : null}
