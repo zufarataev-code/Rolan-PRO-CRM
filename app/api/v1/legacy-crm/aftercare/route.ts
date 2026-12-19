@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 
-import { aftercareEmail, aftercareSms, aftercareUrl, normalizeAftercareFilms } from "@/features/aftercare/memo";
+import { aftercareEmail, aftercarePdfUrl, aftercareSms, aftercareUrl, normalizeAftercareFilms } from "@/features/aftercare/memo";
 import { requireRequestSession } from "@/lib/auth/server";
 import { getEnv } from "@/lib/env";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
@@ -18,6 +18,7 @@ export async function GET(request: NextRequest) {
   const orderNo = (params.get("orderNo") || "").slice(0, 40) || null;
   const clientName = (params.get("client") || "").slice(0, 80) || null;
   const url = aftercareUrl(getEnv().appUrl, films);
-  const email = aftercareEmail({ films, clientName, orderNo, url });
-  return apiSuccess({ films, url, sms: aftercareSms({ films, orderNo, url }), subject: email.subject, email: email.body });
+  const pdfUrl = aftercarePdfUrl(getEnv().appUrl);
+  const email = aftercareEmail({ films, clientName, orderNo, url, pdfUrl });
+  return apiSuccess({ films, url, pdfUrl, sms: aftercareSms({ films, orderNo, url, pdfUrl }), subject: email.subject, email: email.body });
 }

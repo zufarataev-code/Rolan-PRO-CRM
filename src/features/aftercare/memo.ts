@@ -136,8 +136,18 @@ export function aftercareUrl(baseUrl: string, rawFilms: unknown) {
   return `${base}/care?film=${normalizeAftercareFilms(rawFilms).join(",")}`;
 }
 
+/**
+ * The visual care guide (Owner, 2026-12-19: «сначала в PDF формате визуал, в виде презентации»):
+ * one PDF for every film type, in public/guides. The SMS and the email link to it.
+ */
+export const AFTERCARE_GUIDE_PDF_PATH = "/guides/rolanpro-film-care-guide.pdf";
+
+export function aftercarePdfUrl(baseUrl: string) {
+  return `${String(baseUrl || "").replace(/\/+$/, "")}${AFTERCARE_GUIDE_PDF_PATH}`;
+}
+
 /** A short SMS: the three things people ask on day one, and the link to the full guide. */
-export function aftercareSms(input: { films: unknown; orderNo?: string | null; url: string }) {
+export function aftercareSms(input: { films: unknown; orderNo?: string | null; url: string; pdfUrl?: string | null }) {
   const films = normalizeAftercareFilms(input.films);
   const order = input.orderNo ? ` (${input.orderNo})` : "";
   const tips: string[] = [];
@@ -149,19 +159,20 @@ export function aftercareSms(input: { films: unknown; orderNo?: string | null; u
   if (films.includes("smart")) {
     tips.push("smart film: no cleaning for 7 days, keep the power supply dry, never spray liquid on the film");
   }
-  return `Rolan PRO: your window film is installed${order}. Care tips: ${tips.join("; ")}. Full guide: ${input.url}`;
+  return `Rolan PRO: your window film is installed${order}. Care tips: ${tips.join("; ")}. Care guide: ${input.pdfUrl || input.url}`;
 }
 
 /** The whole guide as a plain-text email. */
-export function aftercareEmail(input: { films: unknown; clientName?: string | null; orderNo?: string | null; url: string }) {
+export function aftercareEmail(input: { films: unknown; clientName?: string | null; orderNo?: string | null; url: string; pdfUrl?: string | null }) {
   const name = String(input.clientName ?? "").trim();
   const order = input.orderNo ? ` for project ${input.orderNo}` : "";
   const sections = aftercareSections(input.films)
     .map((section) => `${section.title}\n${section.points.map((point) => `- ${point}`).join("\n")}`)
     .join("\n\n");
+  const guide = input.pdfUrl ? `Your care guide (PDF): ${input.pdfUrl}\n` : "";
   return {
     subject: `Caring for your new window film${input.orderNo ? ` - ${input.orderNo}` : ""}`,
-    body: `${name ? `Hi ${name},` : "Hello,"}\n\nThank you for choosing Rolan PRO. Your installation${order} is done. Here is how to care for the film so it dries clear and lasts.\n\n${sections}\n\nThe same guide online: ${input.url}\n\nRolan PRO`,
+    body: `${name ? `Hi ${name},` : "Hello,"}\n\nThank you for choosing Rolan PRO. Your installation${order} is done. Here is how to care for the film so it dries clear and lasts.\n\n${sections}\n\n${guide}The same guide online: ${input.url}\n\nRolan PRO`,
   };
 }
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { aftercareSections, aftercareTitle, normalizeAftercareFilms } from "@/features/aftercare/memo";
+import { AFTERCARE_GUIDE_PDF_PATH, aftercareSections, aftercareTitle, normalizeAftercareFilms } from "@/features/aftercare/memo";
 
 export const metadata: Metadata = {
   title: "Window film care | Rolan PRO",
@@ -24,6 +24,9 @@ export default async function FilmCarePage({ searchParams }: PageProps) {
         <img className="care-logo" src="/brand/rolan-pro-logo-dark.svg" alt="Rolan PRO" />
         <p className="legal-kicker">After your installation</p>
         <h1>{aftercareTitle(films)}</h1>
+        <a className="care-pdf" href={AFTERCARE_GUIDE_PDF_PATH} target="_blank" rel="noopener">
+          Open the care guide (PDF)
+        </a>
         {aftercareSections(films).map((section) => (
           <div key={section.title} data-care-section>
             <h2>{section.title}</h2>
