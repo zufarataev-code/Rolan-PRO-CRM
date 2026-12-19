@@ -264,7 +264,9 @@ function crmShellProject(user, projectId) {
  * Each link also says how far the project went (its funnel column), whether the client ordered and the money,
  * so the leads analytics counts «сколько заказали» from the same projects the board shows (Owner, 2026-12-19).
  */
-function crmShellLeadOutcome(order, user) {
+function crmShellLeadOutcome(order, user, archived) {
+  // An archived project leaves money and analytics (the archive window promises it); the link only keeps a second project from being made.
+  if (archived) return { stage: '', ordered: false, sum: 0, paid: 0 };
   // The client said yes: the КП is accepted, the job went to installation or further, or money came in.
   const orderedStatuses = ['proposal_accepted', 'installation_scheduled', 'installation_accepted', 'installation_en_route',
     'installation_in_progress', 'installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'];
@@ -292,10 +294,10 @@ function crmShellLeadLinks(user) {
   const visible = new Set(visibleOrdersForUser(user).map(order => order.id));
   const links = {};
   (db.archivedOrders || []).forEach(order => {
-    if (order && order.canonicalLeadId) links[order.canonicalLeadId] = { projectId: '', number: order.number || '', archived: true, ...crmShellLeadOutcome(order, user) };
+    if (order && order.canonicalLeadId) links[order.canonicalLeadId] = { projectId: '', number: order.number || '', archived: true, ...crmShellLeadOutcome(order, user, true) };
   });
   (db.orders || []).forEach(order => {
-    if (order && order.canonicalLeadId && visible.has(order.id)) links[order.canonicalLeadId] = { projectId: order.id, number: order.number || '', archived: false, ...crmShellLeadOutcome(order, user) };
+    if (order && order.canonicalLeadId && visible.has(order.id)) links[order.canonicalLeadId] = { projectId: order.id, number: order.number || '', archived: false, ...crmShellLeadOutcome(order, user, false) };
   });
   return { user: crmShellUser(user), links };
 }

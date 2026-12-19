@@ -17,7 +17,9 @@ const boardIndex = (stage: string | undefined) => (stage ? BOARD_ORDER.indexOf(s
 export type LeadAnalyticsRow = Pick<LeadRow, "id" | "sourceTag" | "sourceDetail" | "receivedAt" | "contactTag" | "stageCode" | "stageClosed" | "converted">;
 
 /** What became of one lead, step by step. */
-export function leadOutcome(row: LeadAnalyticsRow, link?: CrmLeadLink) {
+export function leadOutcome(row: LeadAnalyticsRow, given?: CrmLeadLink) {
+  // An archived project (a duplicate, a test) is out of the analytics, as the archive window promises.
+  const link = given && !given.archived ? given : undefined;
   const project = row.converted || !!link;
   const step = boardIndex(link?.stage);
   const paid = !!link && link.paid > 0;

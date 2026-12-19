@@ -25,6 +25,8 @@ test("a lead reaches each step only as far as its project went", () => {
   assert.deepEqual([measured.reached, measured.project, measured.measure, measured.proposal, measured.ordered, measured.sum], [true, true, true, false, false, 0]);
   const paid = leadOutcome(lead("a", "2026-12-01"), link("install", { ordered: true, sum: 2000, paid: 500 }));
   assert.deepEqual([paid.measure, paid.proposal, paid.ordered, paid.paid, paid.sum, paid.paidSum], [true, true, true, true, 2000, 500]);
+  const archived = leadOutcome(lead("a", "2026-12-01"), link("done", { archived: true, ordered: true, sum: 2000, paid: 2000 }));
+  assert.deepEqual([archived.project, archived.ordered, archived.sum, archived.paidSum], [false, false, 0, 0]);
 });
 
 test("the funnel, the sources and the money add up from the leads and their projects", () => {
