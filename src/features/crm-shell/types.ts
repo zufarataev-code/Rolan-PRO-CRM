@@ -200,6 +200,16 @@ export type CrmTaskRow = {
   mine: boolean;
   client: string;
   clientId: string;
+  /** The website/Facebook lead the task is about (PostgreSQL lead id); empty for other tasks. */
+  leadId: string;
+  /** The project the task is about; `open` — the viewer may open its card. */
+  project: CrmProjectRef;
+  /** The cold B2B contact the task is about. */
+  prospect: { id: string; name: string } | null;
+  /** The number to ring from the task: the client's, the lead's or the cold contact's. */
+  phone: string;
+  /** The task asks to call (title says so, a missed call, a lead's first contact): «Позвонить» comes first. */
+  call: boolean;
   notes: string;
   agent: boolean;
   done: boolean;
