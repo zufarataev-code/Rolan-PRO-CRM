@@ -184,7 +184,7 @@ test("a $0 window rate stays $0 in the KP: line price = KP price = deposit base"
     orderSiteType: () => "COMMERCIAL", companyDepositFor: (total: number) => Math.min(total * 0.1, 1000),
   };
   vm.createContext(ctx);
-  vm.runInContext(["windowRetailPrice", "premiumNum", "premiumClamp", "premiumRoomIncluded", "premiumWindowIncluded", "premiumSelectedProductId", "premiumWindowPrice", "premiumServiceAmount", "premiumProposalCalc", "premiumDepositFor", "premiumPaymentDue"].map((name) => fnOf(legacyCrm, name)).join(""), ctx);
+  vm.runInContext(["windowRetailPrice", "premiumNum", "premiumClamp", "premiumRoomIncluded", "premiumWindowIncluded", "premiumSelectedProductId", "premiumWindowPrice", "premiumServiceAmount", "premiumProposalCalc", "premiumDepositFor", "proposalDepositPercents", "premiumPickedDepositPercent", "premiumPercentDepositFor", "premiumPaymentDue"].map((name) => fnOf(legacyCrm, name)).join(""), ctx);
   const prop = { orderId: "o", selections: { rooms: {}, windows: {}, products: {}, services: {} } };
   // The project's line: $0 for the $0 window, the catalog $10 only for the window without a rate.
   const projectLine = ctx.windowRetailPrice(free, "standard") + ctx.windowRetailPrice(typed, "standard");

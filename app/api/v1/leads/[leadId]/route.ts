@@ -11,6 +11,9 @@ import { ensureQualifiedLeadConversion } from "@/features/google-ads/conversion-
 import { enqueueLeadStage } from "@/features/meta-capi/events";
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
 import { handleLeadMissedCall } from "@/features/sales/lead-first-touch";
+import { sourceTagByCode } from "@/features/leads/source-tag";
+import { normalizeLeadIdentity } from "@/features/sales/lead-identity";
+import { EMAIL_PATTERN } from "@/features/sales/lead-measure-ready";
 
 type RouteContext = {
   params: Promise<{
@@ -37,8 +40,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         assigned_manager_id?: string | null;
         pipeline_status_code?: string;
         stage_reason?: string;
+        source_tag_code?: string;
+        source_tag_detail?: string | null;
         /** Call outcome: REACHED / NOT_REACHED / WRONG_PHONE; null clears it. */
         contact_tag?: LeadContactTagCode | null;
+        /** Карточка лида перед замером (Owner, 2026-12-17): who the client is and where the site is. */
+        first_name?: string | null;
+        last_name?: string | null;
+        customer_type?: string | null;
+        company_name?: string | null;
+        site_address?: string | null;
+        legal_address?: string | null;
+        legal_address_same?: boolean;
         /**
          * Compare-and-set: the update applies only while the lead is in one of
          * these statuses. «Создать проект» claims an open lead this way, so a
@@ -65,6 +78,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (error) return apiError(400, "invalid_contact_tag", error);
   }
 
+  for (const key of ["first_name", "last_name", "customer_type", "company_name", "site_address", "legal_address"] as const) {
+    const value = body[key];
+    if (value !== undefined && value !== null && (typeof value !== "string" || value.length > 400)) {
+      return apiError(400, "invalid_payload", "Слишком длинное или неверное значение в карточке лида.");
+    }
+  }
+  if (body.legal_address_same !== undefined && typeof body.legal_address_same !== "boolean") {
+    return apiError(400, "invalid_payload", "legal_address_same must be true or false.");
+  }
+  if (typeof body.email === "string" && body.email.trim() && !EMAIL_PATTERN.test(body.email.trim())) {
+    return apiError(400, "invalid_email", "Email клиента выглядит неправильно.");
+  }
+  const identityChange = ["first_name", "last_name", "customer_type", "company_name"].some((key) => body[key as keyof typeof body] !== undefined);
+
   const managerId = getRecordManagerScope(auth.session);
   // Режим наладки: a manager also moves another manager's lead (and takes it over).
   const accessScope = await crmTestingModeOn() ? undefined : managerId;
@@ -83,6 +110,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     assigned_manager_id?: string | null;
     pipeline_status_id?: string;
     contact_tag?: string | null;
+    source_tag?: string;
+    source_tag_detail?: string | null;
+    source_tag_method?: string;
+    source_tag_confidence?: null;
+    source_tag_by?: string;
+    source_tag_at?: Date;
+    first_name?: string | null;
+    last_name?: string | null;
+    customer_type?: string;
+    company_name?: string | null;
+    site_address?: string | null;
+    legal_address?: string | null;
+    legal_address_same?: boolean;
   } = {};
 
   if (body.name !== undefined) data.name = body.name.trim();
@@ -91,6 +131,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   if (body.source !== undefined) data.source = body.source?.trim() || null;
   if (body.notes !== undefined) data.notes = body.notes?.trim() || null;
   if (body.contact_tag !== undefined) data.contact_tag = body.contact_tag;
+  if (body.site_address !== undefined) data.site_address = body.site_address?.trim().replace(/\s+/g, " ") || null;
+  if (body.legal_address !== undefined) data.legal_address = body.legal_address?.trim().replace(/\s+/g, " ") || null;
+  if (body.legal_address_same !== undefined) data.legal_address_same = body.legal_address_same;
+  if (typeof body.source_tag_code === "string") {
+    const chosen = sourceTagByCode(body.source_tag_code, body.source_tag_detail);
+    if (!chosen) return apiError(400, "invalid_source_tag", "Неизвестный источник.");
+    data.source_tag = chosen.code;
+    data.source_tag_detail = chosen.detail;
+    data.source_tag_method = "manual";
+    data.source_tag_confidence = null;
+    data.source_tag_by = auth.session.user.user_id;
+    data.source_tag_at = new Date();
+  }
   if (body.city_id !== undefined) data.city_id = body.city_id;
   if (body.assigned_manager_id !== undefined) data.assigned_manager_id = body.assigned_manager_id;
   // A manager who processes a lead from the shared queue takes it over.
@@ -116,6 +169,19 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       include: { pipeline_status: true },
     });
     if (!previous) return null;
+    if (identityChange) {
+      // The display name follows the card: the person for a private client, the company for a company.
+      const pick = (key: "first_name" | "last_name" | "customer_type" | "company_name") => (body[key] !== undefined ? body[key] : previous[key]);
+      const identity = normalizeLeadIdentity({ name: previous.name, first_name: pick("first_name"), last_name: pick("last_name"), customer_type: pick("customer_type"), company_name: pick("company_name"), company_type: previous.company_type, contact_title: previous.contact_title });
+      if (!("error" in identity)) {
+        const person = [identity.first_name, identity.last_name].filter(Boolean).join(" ");
+        data.first_name = identity.first_name;
+        data.last_name = identity.last_name;
+        data.customer_type = identity.customer_type;
+        data.company_name = identity.company_name;
+        data.name = identity.customer_type === "B2B" ? identity.name : person || identity.name;
+      }
+    }
     // A call outcome moves a fresh lead along by itself: reached → contact established, not reached → still trying.
     let stageCode = body.pipeline_status_code;
     if (body.contact_tag !== undefined && !body.pipeline_status_code) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 
-import { composeEngineSource, resolveTimeZone, runCrmEngine, type EngineViewer } from "./engine";
+import { composeEngineSource, ENGINE_INLINE_FILE_LIMIT, resolveTimeZone, runCrmEngine, slimEnginePayload, type EngineViewer } from "./engine";
 import { CRM_LEGACY_SECTIONS, crmNavFor, crmSectionSrc } from "./nav";
 import type { CrmCalendar, CrmClients, CrmInventory, CrmTasks, CrmLeadLinks, CrmOverview, CrmProjectPage, CrmProjectsBoard } from "./types";
 
@@ -62,9 +62,28 @@ test("a project with its own address shows it, and an unknown status is not work
 test("a lead that already has a project is linked to it, an archived one is marked", () => {
   const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, unknown>[]; archivedOrders?: Record<string, unknown>[] };
   changed.orders[0].canonicalLeadId = "lead-1";
-  changed.archivedOrders = [{ id: "old", number: "R-OLD", canonicalLeadId: "lead-2" }];
+  changed.archivedOrders = [{ id: "old", number: "R-OLD", canonicalLeadId: "lead-2", status: "payment_received", paid: 800, price: 800 }];
   const result = runCrmEngine<CrmLeadLinks>(changed, owner, { model: "leadLinks" }, script);
-  assert.deepEqual(result.links, { "lead-1": { projectId: "o1", number: "R-2604-001", archived: false }, "lead-2": { projectId: "", number: "R-OLD", archived: true } });
+  const { stage, ordered, sum, paid, ...link } = result.links["lead-1"];
+  assert.deepEqual(link, { projectId: "o1", number: "R-2604-001", archived: false });
+  assert.ok(["lead", "consult", "measure", "proposal", "install", "payment", "done"].includes(stage));
+  assert.equal(typeof ordered, "boolean");
+  assert.ok(sum >= paid && paid >= 0);
+  // An archived project is out of money and analytics, even a paid one: the link only stops a second project.
+  assert.deepEqual(result.links["lead-2"], { projectId: "", number: "R-OLD", archived: true, stage: "", ordered: false, sum: 0, paid: 0 });
+});
+
+test("a lead whose project was accepted or paid counts as ordered, with its money", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, unknown>[] };
+  changed.orders[0].canonicalLeadId = "lead-1";
+  changed.orders[0].status = "installation_scheduled";
+  changed.orders[1].canonicalLeadId = "lead-3";
+  changed.orders[1].status = "measurement_scheduled";
+  const result = runCrmEngine<CrmLeadLinks>(changed, owner, { model: "leadLinks" }, script);
+  assert.equal(result.links["lead-1"].stage, "install");
+  assert.equal(result.links["lead-1"].ordered, true);
+  assert.equal(result.links["lead-3"].stage, "measure");
+  assert.equal(result.links["lead-3"].ordered, result.links["lead-3"].paid > 0);
 });
 
 test("the calendar is the working calendar's events, with consultations booked from leads", () => {
@@ -239,4 +258,26 @@ test("the same question about the same data is answered from memory, briefly, an
   const now = Date.now();
   t.mock.method(Date, "now", () => now + 16_000);
   assert.notEqual(ask({ orders: [1] }).run, first.run, "after a few seconds it is calculated again");
+});
+
+// CRM speed (Owner, 2026-12-16: «срм долго грузится»): stored pictures do not travel through every calculation.
+test("stored pictures stay out of the calculations, except the photos of the project page that shows them", () => {
+  const picture = `data:image/jpeg;base64,${"A".repeat(ENGINE_INLINE_FILE_LIMIT * 20)}`;
+  const withPhotos = JSON.parse(JSON.stringify(payload)) as { orders: { id: string; photos?: unknown[] }[] };
+  withPhotos.orders[0].photos = [{ id: "p1", dataUrl: picture, roomId: "" }];
+  withPhotos.orders[1].photos = [{ id: "p2", dataUrl: picture, roomId: "" }];
+  const before = JSON.stringify(withPhotos);
+
+  const slim = slimEnginePayload(withPhotos, { model: "overview" }) as typeof withPhotos;
+  assert.equal(JSON.stringify(withPhotos), before, "the workspace itself is not changed");
+  assert.equal((slim.orders[1].photos?.[0] as { dataUrl: string }).dataUrl, "data:image/jpeg;base64,");
+  assert.ok(JSON.stringify(slim).length < before.length - picture.length * 1.9, "both pictures are left out");
+  assert.equal(JSON.stringify(slimEnginePayload(payload, { model: "overview" })), JSON.stringify(payload), "a workspace without pictures is the same");
+
+  const viewer = { ...owner, timeZone: "America/Chicago" };
+  assert.deepEqual(runCrmEngine(withPhotos, viewer, { model: "overview" }, script), runCrmEngine(payload, viewer, { model: "overview" }, script));
+  const page = runCrmEngine<CrmProjectPage>(withPhotos, viewer, { model: "project", projectId: withPhotos.orders[0].id }, script);
+  assert.equal(page.project?.photos[0]?.url, picture, "the open project shows its own photo in full");
+  const other = slimEnginePayload(withPhotos, { model: "project", projectId: withPhotos.orders[0].id }) as typeof withPhotos;
+  assert.equal((other.orders[1].photos?.[0] as { dataUrl: string }).dataUrl, "data:image/jpeg;base64,", "other projects' photos are not carried along");
 });

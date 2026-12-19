@@ -26,7 +26,7 @@ test("the manager's warehouse is the film on the shelf, without money", () => {
   assert.match(out, /<td class="p-2">2<\/td>/);
   assert.match(out, /15\.0 м · 246 sq ft/);
   assert.doesNotMatch(out, /999|\$/);
-  assert.match(html, /function renderInventory\(\) \{\s*if \(currentUser\(\)\?\.role === 'manager'\) return renderManagerFilmStock\(\);/);
+  assert.match(html, /function renderInventory\(\) \{\s*if \(currentUser\(\)\?\.role === 'manager'\) return \(typeof renderManagerFilmOrders === 'function' \? renderManagerFilmOrders\(\) : ''\) \+ renderManagerFilmStock\(\);/);
 });
 
 test("payroll shows the manager only his own row", () => {

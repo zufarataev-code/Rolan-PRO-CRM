@@ -107,7 +107,7 @@ async function main() {
     await prisma.user.update({where: {user_id: owner.user_id}, data: {must_change_password: false, password_hash: hashPassword(password)}});
     browser = await chromium.launch({headless: true});
     await mkdir(OUT, {recursive: true});
-    for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}, {width: 375, height: 812}]) {
+    for (const viewport of [{width: 1440, height: 900}, {width: 1180, height: 820}, {width: 390, height: 844}, {width: 375, height: 812}]) {
       const phone = viewport.width < 500;
       const context = await browser.newContext({viewport, timezoneId: 'America/Los_Angeles', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
       await context.addInitScript('window.__name = window.__name || ((fn) => fn);');
@@ -154,7 +154,7 @@ async function main() {
         state.payload.clients = (state.payload.clients || []).filter((c: any) => c.id !== 'e2e-phone-client').concat({id: 'e2e-phone-client', name: 'Константин Александрович Великолепный-Широкоформатный', phone: '+13105550199', email: 'konstantin.aleksandrovich.velikolepny.office.manager@verylongcompanydomain-example.com', source: 'google', createdAt: now, address: '23456 Ventura Boulevard Building C Suite 1200, Woodland Hills, CA 91364-1234'});
         const win = (id: string, name: string) => ({id, name, width: 254, height: 254, qty: 1, pricePerSqft: 14});
         state.payload.orders = (state.payload.orders || []).filter((o: any) => o.id !== 'e2e-phone-order').concat({id: 'e2e-phone-order', number: 'R-261128-999', clientId: 'e2e-phone-client', status: 'measurement_done', createdAt: now, managerId: owner,
-          serviceType: 'solar_film', serviceTypes: ['solar_film', 'privacy_film'], installerIds: [], extraServices: [], extraExpenses: [], timeline: [],
+          serviceType: 'solar_film', serviceTypes: ['solar_film', 'privacy_film'], installerIds: [], extraServices: [], extraExpenses: [], timeline: [], statusTags: ['no_answer', 'hot'],
           comment: 'Клиент просит позвонить заранее за час до приезда, ворота с кодом, парковка только на улице напротив дома',
           measurements: {rooms: [{id: 'r1', name: 'Гостиная с панорамными окнами на втором этаже', windows: [win('w1', 'Большое панорамное окно слева от камина'), win('w2', 'Раздвижная дверь во двор')]}]}});
         assert.equal((await context.request.put(base + '/api/v1/legacy-crm/state', {data: state})).status(), 200);
@@ -193,6 +193,102 @@ async function main() {
         }
         if (await installOffer.count()) failures.push(`${name}@${label}: the one-time install offer came back after «Не сейчас»`);
         await shot(page, `${name}-${label}`);
+      }
+      if (!phone) {
+        // Owner, 2026-12-17 (iPad landscape, «искривления»): in «Список» the heading row and every project row
+        // grew to about 300 px because the next-step column was squeezed to one letter. Rows stay compact.
+        await page.goto(base + '/crm/projects', {waitUntil: 'networkidle'});
+        await page.getByRole('tab', {name: /Список/}).first().click();
+        const table = page.locator('[data-project-list] table');
+        if (!(await table.waitFor({state: 'visible', timeout: 20_000}).then(() => true, () => false))) failures.push(`projects-list@${label}: the list did not show`);
+        else {
+          const heights = await table.evaluate((node: HTMLTableElement) => ({
+            head: Math.round(node.tHead?.getBoundingClientRect().height ?? 0),
+            rows: Array.from(node.tBodies[0]?.rows ?? []).map((row) => Math.round(row.getBoundingClientRect().height)),
+          }));
+          if (!heights.rows.length) failures.push(`projects-list@${label}: no project rows`);
+          if (heights.head > 60) failures.push(`projects-list@${label}: the heading row is ${heights.head} px tall`);
+          const tall = heights.rows.filter((height: number) => height > 120);
+          if (tall.length) failures.push(`projects-list@${label}: ${tall.length} rows taller than 120 px (${tall.slice(0, 5).join(', ')})`);
+        }
+        await shot(page, `projects-list-${label}`);
+        await page.getByRole('tab', {name: /Доска/}).first().click();
+      }
+      // Unified communications: use only synthetic read fixtures, never an actual provider or an outbound API.
+      const gmailStatus = '**/api/v1/integrations/gmail/status';
+      const gmailMessages = '**/api/v1/integrations/gmail/messages';
+      const gmailLabels = '**/api/v1/integrations/gmail/labels';
+      const gmailRead = '**/api/v1/integrations/gmail/messages/synthetic-email';
+      let readRequests = 0;
+      const twilioMessages = '**/api/v1/integrations/twilio/messages';
+      const mockRead = (data: unknown) => async (route: any) =>
+        route.request().method() === 'GET' ? route.fulfill({json: {data}}) : route.abort();
+      await page.route(gmailStatus, mockRead({connected: true, email_address: 'office@example.test', last_synced_at: null, sync_error: null}));
+      await page.route(gmailMessages, mockRead({messages: [{
+        id: 'synthetic-email', thread_id: 'synthetic-thread', direction: 'inbound',
+        sender_email: 'customer@example.test', sender_name: 'Synthetic mail contact', recipient_emails: ['office@example.test'],
+        subject: 'Synthetic consultation', snippet: 'Synthetic mail body', body: 'Synthetic mail body',
+        is_unread: true, label_ids: ['INBOX', 'UNREAD'], sent_at: '2026-12-15T12:00:00Z', legacy_order_id: 'e2e-phone-order', attachments: [],
+      }]}));
+      await page.route(gmailLabels, mockRead({labels: []}));
+      await page.route(gmailRead, async (route: any) => {
+        if (route.request().method() !== 'PATCH' || route.request().postDataJSON()?.action !== 'read') return route.abort();
+        readRequests++;
+        return route.fulfill({json: {data: {message_id: 'synthetic-email', label_ids: ['INBOX'], is_unread: false}}});
+      });
+      await page.route(twilioMessages, mockRead({messages: [{
+        id: 'synthetic-sms', at: '2026-12-15T13:00:00Z', orderId: null, clientId: null, channel: 'sms',
+        direction: 'in', status: 'received', body: 'Synthetic SMS body', media: [],
+        meta: {from: '+15550100000', to: '+15550100001'},
+      }]}));
+      try {
+        await page.goto(base + '/crm/mail', {waitUntil: 'networkidle'});
+        const hub = page.getByRole('region', {name: 'Общий список переписок'});
+        await hub.getByRole('button', {name: /Synthetic mail contact/}).waitFor({state: 'visible', timeout: 20_000});
+        await hub.getByRole('button', {name: /Synthetic SMS body/}).waitFor({state: 'visible', timeout: 20_000});
+        await hub.getByRole('button', {name: 'SMS', exact: true}).click();
+        assert.equal(await hub.getByRole('button', {name: /Synthetic mail contact/}).count(), 0);
+        await hub.getByRole('button', {name: 'Все', exact: true}).click();
+        await hub.getByRole('button', {name: /Synthetic mail contact/}).click();
+        await hub.getByRole('link', {name: 'Открыть письмо'}).waitFor({state: 'visible'});
+        if (phone) {
+          const layout = await sideways(page, viewport.width);
+          if (layout.scroll > layout.inner || layout.offenders.length) failures.push(`communications@${label}: ${JSON.stringify(layout)}`);
+        }
+        await shot(page, `communications-${label}`);
+        assert.equal(readRequests, 0, 'Unified preview must not mark mail as read');
+        const [readResponse] = await Promise.all([
+          page.waitForResponse((response: any) => response.url().endsWith('/messages/synthetic-email') && response.request().method() === 'PATCH', {timeout: 20_000}),
+          hub.getByRole('link', {name: 'Открыть письмо'}).click(),
+        ]);
+        assert.ok(readResponse.ok(), 'Opening full mail must mark it read successfully');
+        assert.equal(readRequests, 1, 'Opening full mail must mark it read exactly once');
+        const fullMailBody = page.locator('[data-mail-embedded="true"] [class*="messageBody"]').filter({hasText: 'Synthetic mail body'});
+        await fullMailBody.waitFor({state: 'visible'});
+        const bodyBackground = await fullMailBody.evaluate((element: Element) => getComputedStyle(element).backgroundColor);
+        assert.equal(bodyBackground, 'rgba(0, 0, 0, 0)', 'Embedded email body must inherit the CRM panel background rather than the standalone dark chrome');
+        const embedded = await page.evaluate(() => {
+          const pane = document.querySelector<HTMLElement>('.rp-crm-content [data-mail-embedded="true"][data-mail-state="connected"]');
+          const toolbar = document.querySelector<HTMLElement>('.rp-crm-content nav[aria-label="Разделы коммуникаций"]');
+          const content = document.querySelector<HTMLElement>('.rp-crm-content');
+          if (!pane || !toolbar || !content) return false;
+          const box = pane.getBoundingClientRect();
+          const frame = content.getBoundingClientRect();
+          const tabs = toolbar.getBoundingClientRect();
+          return getComputedStyle(pane).position === 'relative'
+            && !pane.classList.contains('rp-glass-route')
+            && box.width > 0 && box.height > 0
+            && box.left >= frame.left - 1 && box.right <= frame.right + 1
+            && box.top >= tabs.bottom - 1;
+        });
+        if (!embedded) failures.push(`mail@${label}: Gmail covers the CRM viewport instead of its section`);
+        if (phone) {
+          const layout = await sideways(page, viewport.width);
+          if (layout.scroll > layout.inner || layout.offenders.length) failures.push(`mail@${label}: ${JSON.stringify(layout)}`);
+        }
+        await shot(page, `embedded-mail-${label}`);
+      } finally {
+        for (const pattern of [gmailStatus, gmailMessages, gmailLabels, gmailRead, twilioMessages]) await page.unroute(pattern);
       }
       if (phone) {
         // «Список» on a phone: one card per project, nothing wider than the screen.

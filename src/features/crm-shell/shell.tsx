@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { CalendarDaysIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon } from "lucide-react";
+import { CalendarDaysIcon, InboxIcon, KanbanSquareIcon, LayoutDashboardIcon, MenuIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -14,6 +14,7 @@ import { LivingLogo, setHolidayLogoEnabled, useHolidayLogoEnabled, useLivingLogo
 import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
+import { guardFieldContrast } from "@/features/crm-shell/field-contrast";
 import { readWorkingCrm, runInWorkingCrm, saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
 import { OfficeBar } from "@/features/crm-shell/office-bar";
@@ -280,6 +281,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
+  // Owner, 2026-12-18: no light text on a light field anywhere in the CRM, frames included.
+  useEffect(() => guardFieldContrast(document), []);
+
   // The working CRM asks to move to another screen of this frame (it opened a project, or left the card):
   // the address follows, so a project always lives at /crm/projects/<id> and never as a card in a card.
   const router = useRouter();
@@ -300,6 +304,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
 
   const dock = [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
+    { title: "Новые лиды", label: "Лиды", href: "/crm/leads", icon: InboxIcon },
     { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
     { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
   ];
@@ -396,7 +401,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
       </div>
 
       <nav
-        className="rp-crm-dock fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="rp-crm-dock fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t pb-[env(safe-area-inset-bottom)] lg:hidden"
         aria-label="Быстрый переход"
       >
         {dock.map((item) => {
@@ -407,10 +412,11 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={cn("flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium", active ? "text-primary" : "text-muted-foreground")}
+              aria-label={item.title}
+              className={cn("flex min-h-14 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] font-medium leading-tight", active ? "text-primary" : "text-muted-foreground")}
             >
               <NavIcon item={item} Icon={Icon} size={26} />
-              {item.title}
+              {"label" in item ? item.label : item.title}
             </Link>
           );
         })}

@@ -15,6 +15,8 @@ export type VisitLock = "en_route" | "started" | null;
 export type PublicVisit = {
   type: VisitType;
   at: string;
+  /** End of the arrival window (Owner, 2026-12-18: «клиент видит то же окно»); null for an exact time. */
+  until: string | null;
   address: string;
   crew?: VisitCrewMember[];
   locked: VisitLock;
@@ -78,6 +80,13 @@ export function visitContact(payload: Row, order: Row): PublicVisit["contact"] {
   return { name: String(person.name || "").split(" ")[0] || "RolanPRO", phone: cleanPhone(person.phone) };
 }
 
+/** A measurement booked as a window (8–9): its end, when it is after the start. */
+export function visitWindowEnd(order: Row, visit: { type: VisitType; at: string }): string | null {
+  if (visit.type !== "measure") return null;
+  const end = Date.parse(String(order?.measurementWindowEndAt || ""));
+  return Number.isFinite(end) && end > Date.parse(visit.at) ? new Date(end).toISOString() : null;
+}
+
 function orderAddress(order: Row, client: Row | undefined) {
   const own = order.address || [order.addressStreet, order.addressCity, order.addressState, order.addressZip].filter(Boolean).join(", ");
   return String(own || client?.address || "");
@@ -88,7 +97,7 @@ export function publicVisitFromPayload(payload: Row, orderId: string, now = new 
   const visit = nextVisit(order, now);
   if (!order || !visit) return null;
   const client = (Array.isArray(payload.clients) ? payload.clients : []).find((item: Row) => item?.id === order.clientId);
-  return { ...visit, address: orderAddress(order, client), locked: visitLock(order, visit, now), contact: visitContact(payload, order), pending: pendingRequest(order, visit.type) };
+  return { ...visit, until: visitWindowEnd(order, visit), address: orderAddress(order, client), locked: visitLock(order, visit, now), contact: visitContact(payload, order), pending: pendingRequest(order, visit.type) };
 }
 
 export type VisitChangeInput = { action: "reschedule" | "cancel"; requestedAt?: string | null; reason: string };
@@ -129,7 +138,7 @@ export function applyVisitChange(payload: Row, orderId: string, input: VisitChan
       link: `#/order/${order.id}`, readAt: null, createdAt,
     });
   }
-  return { ...visit, address: orderAddress(order, client), locked: null, contact: visitContact(payload, order), pending: pendingRequest(order, visit.type) };
+  return { ...visit, until: visitWindowEnd(order, visit), address: orderAddress(order, client), locked: null, contact: visitContact(payload, order), pending: pendingRequest(order, visit.type) };
 }
 
 

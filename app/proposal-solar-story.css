@@ -1,0 +1,83 @@
+/*
+ * КП по солнцезащитной плёнке (Owner, 2026-12-17). Основа — стили смарт-КП
+ * (`.sps`, `.spd`); здесь только то, чего у смарт-КП нет: ползунок «без
+ * плёнки / с плёнкой» на первой странице и выбор плёнки строками. Все правила
+ * ограничены `.spl`, смарт-КП и остальные КП не меняются.
+ */
+
+.spl .spl-demo { touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+.spl .spl-after { transition: clip-path .9s ease; }
+.spl .spl-demo:active .spl-after { transition: none; }
+.spl .spl-line {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  background: #fff;
+  box-shadow: 0 0 12px #0006;
+  transition: left .9s ease;
+  pointer-events: none;
+}
+.spl .spl-demo:active .spl-line { transition: none; }
+.spl .spl-line i {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 6px 18px #0005;
+}
+.spl .spl-line i::before,
+.spl .spl-line i::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border-top: 2.5px solid var(--sps-em);
+  border-left: 2.5px solid var(--sps-em);
+}
+.spl .spl-line i::before { left: 11px; transform: rotate(-45deg); }
+.spl .spl-line i::after { right: 11px; transform: rotate(135deg); }
+.spl .spl-label {
+  position: absolute;
+  z-index: 3;
+  top: calc(76px + env(safe-area-inset-top));
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #ffffffe0;
+  color: var(--sps-em);
+  font-weight: 600;
+  font-size: 14px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+.spl .spl-label.is-after { left: max(4vw, 14px); }
+.spl .spl-label.is-before { right: max(4vw, 14px); }
+.spl .spl-range {
+  width: min(420px, 100%);
+  margin-top: 18px;
+  accent-color: var(--sps-acc);
+  cursor: pointer;
+}
+.spl .spl-toggle { width: 72px; height: 72px; margin-top: 14px; }
+.spl .spl-toggle svg { width: 32px; height: 32px; }
+.spl .spl-toggle[aria-pressed="true"] { background: var(--sps-acc); }
+
+.spl .spl-choice { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.spl .spl-choice[aria-pressed="true"] { border-color: var(--sps-em); box-shadow: 0 0 0 3px var(--sps-mint); }
+.spl .spl-tech-line { grid-template-columns: 1fr; }
+.spl .spl-nospecs { margin-top: 6px; font-size: 13px; font-style: italic; }
+.spl .spl-tech-label { margin: 24px 0 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spl .spl-after,
+  .spl .spl-line { transition: none; }
+}

@@ -1018,7 +1018,7 @@ export async function createProjectFromProposal(
           payment_status_id: paymentStatus.payment_status_id,
           city_id: proposal.client.city_id ?? null,
           title: proposal.title,
-          address: proposal.client.service_address ?? proposal.client.billing_address ?? null,
+          address: proposal.job_address?.trim() || proposal.client.service_address || proposal.client.billing_address || null,
           zip_code: proposal.client.zip_code ?? null,
           priority: "normal",
         },

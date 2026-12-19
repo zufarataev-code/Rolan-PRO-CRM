@@ -738,7 +738,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         else delete item.offeringMaterialCost;
       }
       // Customer price comes from the directory as a default, but a manager may
-      // override it inside the owner-defined corridor. Historical unchanged
+      // override it (the min/max is only a marker). Historical unchanged
       // prices stay valid so a later catalog edit never rewrites a signed job.
       if (offering && item.offeringId && !included) {
         const priceField = extras.includes(item) && item.type === 'offering' ? 'unitPrice' : 'pricePerSqft';
@@ -747,13 +747,8 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         if (submittedPrice !== undefined && submittedPrice !== null && submittedPrice !== '' && submittedPrice !== oldPrice) {
           const price = Number(submittedPrice);
           if (!Number.isFinite(price) || price < 0) return 'Цена услуги должна быть неотрицательным числом.';
-          const min = Number(offering.minPricePerUnit) || 0;
-          const max = Number(offering.maxPricePerUnit) || 0;
-          // The corridor protects manager discounts. The owner may deliberately
-          // set a project total outside it; the browser already grants that
-          // exception and the server must accept the same authorized write.
-          if (!owner && min > 0 && price < min) return `Цена «${offering.name}» ниже разрешённого минимума ${min.toFixed(2)}.`;
-          if (!owner && max > 0 && price > max) return `Цена «${offering.name}» выше разрешённого максимума ${max.toFixed(2)}.`;
+          // Owner, 2026-12-17: the service min/max is a marker for the owner's
+          // statistics (how far below the minimum a manager sold), never a block.
         }
       }
       // A service without sizes is «quantity × price» (Owner, 2026-10-05). The
@@ -780,6 +775,8 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         } else if (newService || sizeFreeOffering || wasQuantityLine || item.type === 'offering') {
           item.type = 'offering';
           const sameService = !packageDetached && wasQuantityLine && old.offeringId === item.offeringId;
+          // A service with a min/max takes the manager's typed price; since 2026-12-17 the
+          // min/max only marks it for the owner's statistics and never refuses it.
           const min = Number(offering?.minPricePerUnit) || 0;
           const max = Number(offering?.maxPricePerUnit) || 0;
           const corridorAllowsOverride = min > 0 || max > 0;
@@ -796,15 +793,13 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
             item.unit = old.unit;
             item.unitLabel = old.unitLabel;
             // Owner, 2026-10-26: on a saved line the manager types the price by
-            // hand; the owner's min/max corridor (checked below) still bounds it.
+            // hand (2026-12-17: the min/max is a marker, not a bound).
             item.unitPrice = (corridorAllowsOverride || honestLine) && Number.isFinite(submittedUnitPrice) && submittedUnitPrice >= 0
               ? submittedUnitPrice
               : old.unitPrice;
           }
           if (included) item.unitPrice = 0;
           const unitPrice = Number(item.unitPrice) || 0;
-          if (!owner && !included && min > 0 && unitPrice < min) return `Цена «${offering?.name || 'услуги'}» ниже разрешённого минимума ${min.toFixed(2)}.`;
-          if (!owner && !included && max > 0 && unitPrice > max) return `Цена «${offering?.name || 'услуги'}» выше разрешённого максимума ${max.toFixed(2)}.`;
           const qty = Number(item.qty);
           if (!Number.isFinite(qty) || qty < 0) return 'Количество услуги должно быть неотрицательным числом.';
           item.qty = qty;
@@ -850,7 +845,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
           && stableJson(plan) !== stableJson(rows(oldOrder.serviceSchedules).find(item => item.id === plan.id))) return 'Сначала согласуйте дополнительную услугу с клиентом.';
         if ((plan.externalExecutor === true || plan.stagesComplete !== undefined)
           && !rows(order.productionStages).some(stage => stage.serviceId === plan.id)) return 'Назначение подрядчика должно быть связано с этапом услуги.';
-        if (plan.installerIds.some((id: unknown)=>!rows(next.users).some(user=>user.id===id && user.role==='installer'))) return 'Исполнитель услуги должен быть специалистом по установке.';
+        if (plan.installerIds.some((id: unknown)=>!rows(next.users).some(user=>user.id===id && (user.role==='installer' || (Array.isArray(user.extraRoles) && user.extraRoles.includes('installer')))))) return 'Исполнитель услуги должен быть специалистом по установке.';
       }
     }
     const complete = completePlan;

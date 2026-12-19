@@ -62,7 +62,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       },
     }),
     prisma.proposal.findFirst({
-      where: { deal_id: dealId },
+      where: { deal_id: dealId, status: { not: "superseded" } },
       orderBy: { created_at: "desc" },
       select: {
         proposal_id: true,

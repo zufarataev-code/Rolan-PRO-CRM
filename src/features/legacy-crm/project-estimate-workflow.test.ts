@@ -83,7 +83,8 @@ test("manual formula expenses replace their automatic value and are not counted 
     /function orderManualExpensesTotal\(o\)[\s\S]*\.filter\(e => !\['gas','rent','consumables'\]\.includes\(e\.type\)\)/,
   );
   assert.match(source, /function orderRentExpense\(o\)[\s\S]*e\.type === 'rent'/);
-  assert.match(source, /function orderConsumablesExpense\(o\)[\s\S]*e\.type === 'consumables'/);
+  assert.match(source, /function orderConsumablesExpense\(o\)[\s\S]*orderExplicitExpense\(o, 'consumables'\)/);
+  assert.match(source, /function orderExplicitExpense\(o, type\)[\s\S]*e\.type === type && !e\.auto/);
 });
 
 test("proposal readiness validates the actual window instead of its room wrapper", () => {
@@ -315,7 +316,8 @@ test("quick services keep legacy dates collapsed while normal scheduling sets th
   assert.match(source, /function projectQuickDateRange\(o\)/);
   assert.doesNotMatch(readiness, /у каждой услуги нужны даты начала и окончания/);
   assert.doesNotMatch(readiness, /у каждой услуги нужен исполнитель/);
-  assert.match(completionIssues, /у каждой услуги нужны даты начала и окончания/);
+  assert.match(completionIssues, /укажите начало и конец проекта или дату работ у услуги/);
+  assert.match(completionIssues, /projectQuickLineDates\(o, line\)/);
   assert.match(completionIssues, /окончание услуги не может быть раньше начала/);
   assert.match(updater, /\['startDate','endDate'\]\.includes\(field\)/);
   assert.match(updater, /Дата окончания услуги не может быть раньше даты начала/);
@@ -355,8 +357,8 @@ test("project estimate uses the canonical measurement basis", () => {
   assert.doesNotMatch(estimateRenderer, /1\. Быстрый ввод проекта/);
   assert.doesNotMatch(estimateRenderer, /Плёнка со склада<\/th>/);
   assert.match(estimateRenderer, /Объём и расчёт/);
-  assert.match(estimateRenderer, /Одна услуга может считаться быстро по общей площади, другая — подробно по комнатам и окнам/);
-  assert.match(estimateRenderer, /Выбрать способ расчёта/);
+  assert.match(estimateRenderer, /Площадь каждой услуги считается по комнатам и окнам/);
+  assert.match(estimateRenderer, /Добавить комнаты и окна/);
   assert.match(estimateRenderer, /Обязательная основа расчёта и КП/);
 });
 
@@ -463,7 +465,7 @@ test("quick calculation lines belong to their service and enter the canonical pr
   assert.match(revenue, /filter\(line => !line\.quickProjectLine \|\| projectQuickLineIsActive\(o, line\)\)/);
   assert.match(source, /const allowedQuickLines = new Set\(projectEstimateQuickLinesForBasis\(order\)\)/);
   assert.match(source, /line\.kind === 'quick' && !\(line\.sources \|\| \[\]\)\.some\(source => allowedQuickLines\.has\(source\)\)/);
-  assert.match(source, /Обе входят в один итог проекта и одно КП/);
+  assert.match(source, /Все услуги входят в один итог проекта и одно КП/);
 });
 
 test("the canonical proposal is built from the same project service lines as the estimate", () => {

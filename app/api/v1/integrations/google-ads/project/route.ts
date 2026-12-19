@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
+import { stampLeadSource } from "@/features/leads/stamp-source";
 
 /** Owner reviews attribution/cost facts; no money total or consent is invented here. */
 export async function POST(request: NextRequest) {
@@ -92,6 +93,10 @@ export async function POST(request: NextRequest) {
         sessionAttributes: { source_channel: body.source_channel === "PHONE" ? "PHONE" : "WEB" },
         consent: body.ad_user_data === "GRANTED" ? { adUserData: "GRANTED", adPersonalization: "UNKNOWN", audienceMarketingEligible: false, source: body.consent_evidence.slice(0, 100) } : null,
       });
+      // A lead made here came from a Google Ads project the owner verified; tag it unless it already has a source.
+      if (lead.source_tag === "unknown" && lead.source_tag_method !== "manual") {
+        await stampLeadSource(tx, lead.lead_id, { channel: "google_ads", utmSource: "google", utmMedium: "cpc", gclid: original?.gclid ?? (typeof body.gclid === "string" && body.gclid.trim() ? body.gclid : null) });
+      }
       order.canonicalLeadId = lead.lead_id;
       await tx.legacyWorkspace.update({ where: { workspace_id: "primary" }, data: { payload } });
       await tx.acquisitionTouchpoint.update({ where: { acquisition_touchpoint_id: capture.acquisitionTouchpointId! }, data: { legacy_order_id: order.id } });

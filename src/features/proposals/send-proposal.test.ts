@@ -153,7 +153,30 @@ test("/send on an unsigned KP still moves it to sent", async () => {
   assert.equal(world.row.status, "sent");
   assert.equal(result.status, "sent");
   const update = world.calls.find((c) => c.model === "proposal" && c.method === "updateMany");
-  assert.deepEqual(update?.args.where.status.notIn, ["agreement_signed", "approved"]);
+  assert.deepEqual(update?.args.where.status.notIn, ["agreement_signed", "approved", "expired", "superseded"], "an option the client did not pick is not reopened");
   const event = world.calls.find((c) => c.model === "proposalEvent" && c.method === "create");
   assert.equal(event?.args.data.event_key, "proposal.sent");
+});
+
+// Owner, 2026-12-17: «клиентов должны уведомлять в рабочее время, условно с 8 утра до 6 вечера».
+test("a КП sent at night waits for 8:00 on every channel and is not sent now", async () => {
+  const world = fakeWorld("draft");
+  world.row.client.phone = "+1 818 555 0100";
+  world.delivery.getTwilioConfig = () => ({ ready: true, whatsappReady: true });
+  const sentNow: string[] = [];
+  world.delivery.sendPrimaryGmail = async () => { sentNow.push("email"); return { id: "g" }; };
+  world.delivery.sendWhatsApp = async () => { sentNow.push("whatsapp"); return { sid: "w" }; };
+  world.delivery.sendSms = async () => { sentNow.push("sms"); return { sid: "s" }; };
+  const held: any[] = [];
+  const sendAt = "2026-12-18T16:00:00.000Z";
+  (world.delivery as any).holdForClientHours = async (draft: any) => { held.push(draft); return { send_at: sendAt }; };
+  const service = await loadService(world.client);
+  const result: any = await service.sendProposal(owner, "p1", world.delivery as any);
+  assert.deepEqual(sentNow, []);
+  assert.deepEqual(held.map((d) => [d.channel, d.fallbackChannel ?? null, d.kind]), [["email", null, "proposal"], ["whatsapp", "sms", "proposal"]]);
+  assert.deepEqual(result.delivery.delivered, [
+    { channel: "email", to: "client@example.com", scheduled_at: sendAt },
+    { channel: "whatsapp", to: "+18185550100", scheduled_at: sendAt },
+  ]);
+  assert.match(result.delivery.summary, /email \(client@example\.com\) — уйдёт .* в 8:00/);
 });

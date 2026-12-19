@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 
 import { PublicProposalPackage } from "@/components/public-proposal-package";
+import { getActiveHolidayDecor } from "@/features/holidays/holiday-settings";
 import { getPublicPaymentOptions } from "@/features/payments/public-options";
+import { proposalSignatureRequired } from "@/features/proposals/approval-policy";
 import { getPublicProposal } from "@/features/proposals/service";
 import { isCrmEmployeeViewing } from "@/features/proposals/viewer";
 
@@ -17,9 +19,12 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
   const { lang } = await searchParams;
   // A manager checking the link from a signed-in browser is not the client.
   const employee = await isCrmEmployeeViewing();
-  const [proposal, paymentOptions] = await Promise.all([
-    getPublicProposal(accessToken, { countAsClientView: !employee }),
+  const [proposal, paymentOptions, holiday] = await Promise.all([
+    // Rendering never counts as the client's visit (link previews render it too);
+    // the page itself reports the view from the client's browser.
+    getPublicProposal(accessToken),
     getPublicPaymentOptions(accessToken),
+    getActiveHolidayDecor(),
   ]);
 
   if (!proposal || !paymentOptions) {
@@ -32,7 +37,14 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
         proposal={{ ...proposal, access_token: accessToken }}
         paymentOptions={paymentOptions}
         accessToken={accessToken}
-        initialLanguage={lang === "ru" ? "ru" : "en"}
+        // Owner, 2026-12-17: «все коммерческие предложения только на английском
+        // языке… проверка КП на русском может быть». The client always gets
+        // English; Russian is only for a signed-in manager checking the KP.
+        initialLanguage={employee && lang === "ru" ? "ru" : "en"}
+        allowRussian={employee}
+        reportView={!employee}
+        holiday={holiday}
+        signatureRequired={proposalSignatureRequired()}
       />
     </main>
   );

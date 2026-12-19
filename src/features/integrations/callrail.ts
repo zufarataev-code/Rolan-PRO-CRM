@@ -1,11 +1,13 @@
 import { prisma } from "@/lib/db";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
+import { phoneProof, RESIDENTIAL } from "@/features/google-ads/residential-phone";
 import { persistLeadAttribution } from "@/features/google-ads/attribution";
 import { OPEN_LEAD_STATUS_CODES } from "@/features/sales/lead-claim";
 import { legacyProjectsIncludingArchive } from "@/features/legacy-crm/project-archive";
 import { CALLRAIL_ACTION, CallrailError, type CallrailCall, type CallrailCallback } from "./callrail-core";
 import { attachEarlyCallbacks, callbackMatchKey, expirePendingCallbacks, recordCallback } from "./callrail-callback";
 import { CALLBACK_ACTION } from "./callrail-recovery";
+import { stampLeadSource } from "@/features/leads/stamp-source";
 
 export async function importCallrailCall(call: CallrailCall | CallrailCallback, signingKey: string) {
   return prisma.$transaction(async tx => {
@@ -43,10 +45,25 @@ export async function importCallrailCall(call: CallrailCall | CallrailCallback, 
         pipeline_status_id: status.pipeline_status_id, notes: (ambiguous ? "Общий номер: проверьте клиента и проект перед оформлением.\n" : "") + message, created_at: new Date(call.started_at),
       }, select: { lead_id: true, phone: true } });
       if (!ambiguous) await persistLeadAttribution(tx, lead.lead_id, call.attribution);
+      await stampLeadSource(tx, lead.lead_id, {
+        channel: "callrail",
+        callrailSource: call.source,
+        gclid: call.attribution?.gclid,
+        gbraid: call.attribution?.gbraid,
+        wbraid: call.attribution?.wbraid,
+        utmSource: call.attribution?.utmSource,
+        utmMedium: call.attribution?.utmMedium,
+        utmCampaign: call.attribution?.utmCampaign,
+      });
     }
     // Existing source, contact, consent, acquisition, assignment and stage stay intact.
     const { phone: _phone, name: _name, attribution: _attribution, ...metadata } = call;
-    const inbound = { ...metadata, ambiguous_contact: ambiguous || reviews.length > 0 };
+    const enroll = created && !matches.length && call.phone && call.first_call === true &&
+      call.tracker_id === RESIDENTIAL.pool && !call.spam &&
+      call.attribution.googleAdsCustomerId === RESIDENTIAL.account &&
+      call.attribution.googleAdsCampaignId === RESIDENTIAL.campaign;
+    const inbound = { ...metadata, ambiguous_contact: ambiguous || reviews.length > 0,
+      ...(enroll && call.phone ? { residential_proof: phoneProof(signingKey, call.call_key, call.phone) } : {}) };
     await tx.activityLog.create({ data: { entity_type: "lead", entity_id: lead.lead_id, action_key: CALLRAIL_ACTION, message, metadata: inbound } });
     if (created && !ambiguous && call.phone) {
       await attachEarlyCallbacks(tx, lead.lead_id, inbound, callbackMatchKey(call.company_id, call.phone, signingKey));

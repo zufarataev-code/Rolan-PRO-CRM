@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { phonesWithWhatsApp, searchClients } from "@/features/crm-shell/quick-project";
+import { clientHitById, phonesWithWhatsApp, searchClients } from "@/features/crm-shell/quick-project";
 import { CRM_SHELL_ROLES } from "@/features/crm-shell/server";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
@@ -14,7 +14,9 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "CRM access denied.");
   const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" } });
   const clients = (workspace?.payload as { clients?: Array<Record<string, unknown>> } | null)?.clients ?? [];
-  const query = new URL(request.url).searchParams.get("q") ?? "";
+  const params = new URL(request.url).searchParams;
+  const query = params.get("q") ?? "";
+  const id = params.get("id") ?? "";
   const messages = await prisma.twilioMessage.findMany({
     select: { from_number: true, to_number: true, raw_payload: true },
     orderBy: { sent_at: "desc" },
@@ -25,5 +27,5 @@ export async function GET(request: NextRequest) {
     from: message.from_number,
     to: message.to_number,
   })));
-  return apiSuccess({ clients: searchClients(clients, query, whatsappPhones) });
+  return apiSuccess({ clients: id ? clientHitById(clients, id, whatsappPhones) : searchClients(clients, query, whatsappPhones) });
 }

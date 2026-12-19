@@ -46,11 +46,13 @@ test('a window service takes the price per sq ft; the line shows it is manual', 
   assert.equal(vm.runInContext('projectLinePriceIsManual({ complexity: "standard" }, projectLines()[1])', ctx), true);
 });
 
-test('the owner corridor still bounds the hand price', () => {
+test('the service min/max no longer bounds the hand price (Owner, 2026-12-17)', () => {
   const { ctx } = load({ id: 'svc', name: 'Силикон', pricePerSqft: 5, minPricePerUnit: 4, maxPricePerUnit: 8 });
-  assert.equal(vm.runInContext("projectSetLinePrice('o','q','9')", ctx), false);
-  assert.match(ctx.alerts[0], /от \$4 до \$8/);
-  assert.equal(ctx.source.unitPrice, 5);
+  assert.equal(vm.runInContext("projectSetLinePrice('o','q','9')", ctx), true);
+  assert.equal(ctx.source.unitPrice, 9);
+  assert.equal(vm.runInContext("projectSetLinePrice('o','q','2')", ctx), true);
+  assert.equal(ctx.source.unitPrice, 2);
+  assert.deepEqual(ctx.alerts, []);
 });
 
 test('the server keeps a hand unit price without a corridor', () => {
@@ -142,13 +144,13 @@ test('a wrong price, a package row, a gone row, a closed project or no rights sa
   assert.equal(loadRow().projectSetLinePrice('missing', 'q', '6'), false);
 });
 
-test('the corridor is per unit: a quick row\'s sum is divided by its quantity', () => {
+test('a quick row takes any sum; under the minimum per unit it is noted, not refused', () => {
   const ctx = loadRow({ range: { minPricePerUnit: 5, maxPricePerUnit: 8 } });
-  assert.equal(ctx.projectSetLinePrice('o', 'f', '900'), false, '$9 per sq ft is over $8');
-  assert.match(ctx.calls[0], /Цена «Smart PDLC»: от \$5 до \$8 за sq ft \(сейчас \$9\)/);
-  assert.equal(ctx.quick.price, 600);
-  assert.equal(ctx.projectSetLinePrice('o', 'f', '700'), true, '$7 per sq ft fits');
-  assert.equal(ctx.quick.price, 700);
+  assert.equal(ctx.projectSetLinePrice('o', 'f', '900'), true, '$9 per sq ft over the max is saved');
+  assert.equal(ctx.quick.price, 900);
+  assert.equal(ctx.projectSetLinePrice('o', 'f', '400'), true, '$4 per sq ft under the min is saved');
+  assert.equal(ctx.quick.price, 400);
+  assert.match(ctx.projectLinePriceResultHtml('o', 'f'), /ниже минимума \$5 за sq ft, владелец увидит это в статистике/);
 });
 
 test('the card row and the KP «Состав» edit the price in place with the same setter', () => {

@@ -25,11 +25,14 @@ function WeatherMark({ code }: { code: number }) {
 
 /** Weather, Los Angeles time, and the manager's workday. One fetch for the visit. */
 export function OfficeBar() {
-  const [day, setDay] = useState<Workday>(() => workdayStatus(new Date()));
+  // The clock is filled in after mount. A minute that ticks between the server
+  // and the browser is a text mismatch, and the phone check treats that as a crash.
+  const [day, setDay] = useState<Workday | null>(null);
   const [weather, setWeather] = useState<Weather>(null);
 
   useEffect(() => {
     const tick = () => setDay(workdayStatus(new Date()));
+    tick();
     const timer = window.setInterval(tick, 30_000);
     return () => window.clearInterval(timer);
   }, []);
@@ -53,11 +56,11 @@ export function OfficeBar() {
           <b>{weather.tempF}°</b>
         </span>
       ) : null}
-      <time dateTime={day.clock}>{day.clock}</time>
+      <time dateTime={day?.clock ?? ""}>{day?.clock ?? "--:--"}</time>
       <span className="rp-office-meter" aria-hidden="true">
-        <i style={{ width: `${Math.round(day.progress * 100)}%` }} />
+        <i style={{ width: `${Math.round((day?.progress ?? 0) * 100)}%` }} />
       </span>
-      <span className="rp-office-left">{day.label}</span>
+      <span className="rp-office-left">{day?.label ?? ""}</span>
     </div>
   );
 }

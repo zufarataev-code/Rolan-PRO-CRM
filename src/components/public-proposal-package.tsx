@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ClientProposalView } from "@/components/client-proposal-view";
 import { PublicPaymentOptions } from "@/components/public-payment-options";
 import { PublicVisitCard } from "@/components/public-visit-card";
 import { PublicWarrantySummary } from "@/components/public-warranty-summary";
+import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
+import { proposalDirections } from "@/features/proposals/service-showcase";
 
 type Language = "en" | "ru";
 
@@ -14,27 +16,66 @@ export function PublicProposalPackage({
   paymentOptions,
   accessToken,
   initialLanguage = "en",
+  holiday = null,
+  allowRussian = false,
+  signatureRequired = false,
+  reportView = false,
 }: {
   proposal: any;
   paymentOptions: any;
   accessToken: string;
   initialLanguage?: Language;
+  holiday?: HolidayDecor | null;
+  /** Only a signed-in CRM employee may switch the page to Russian to check it. */
+  allowRussian?: boolean;
+  /** Owner, 2026-12-18: no signature while the КП is reworked; «Approve» → deposit. */
+  signatureRequired?: boolean;
+  /** The page tells the CRM the client opened it; link previews never run this. */
+  reportView?: boolean;
 }) {
-  const [language, setLanguage] = useState<Language>(initialLanguage);
+  // Owner, 2026-12-17: everything the client sees is English only; the Russian
+  // switch is for the manager's check and never shown to the client.
+  const [language, setLanguage] = useState<Language>(allowRussian ? initialLanguage : "en");
   const [paymentRefreshKey, setPaymentRefreshKey] = useState(0);
+  // Смарт-КП открывается демонстрацией во весь экран: переключатель языка
+  // плавает поверх неё, а карточка визита идёт после предложения.
+  const smartStory = proposalDirections(proposal?.items ?? [])[0] === "smart";
+
+  // Owner's full test run, 2026-12-18: «Клиент открыл КП» came ~7 s after every
+  // send, from link previews. The view counts only when a real browser shows the
+  // page for a moment and the tab is visible.
+  useEffect(() => {
+    if (!reportView || proposal?.client_viewed_at) return;
+    let sent = false;
+    const report = () => {
+      if (sent || document.visibilityState !== "visible") return;
+      sent = true;
+      fetch(`/api/public/proposals/${encodeURIComponent(accessToken)}/viewed`, { method: "POST", keepalive: true }).catch(() => undefined);
+    };
+    const timer = window.setTimeout(report, 1500);
+    const onVisible = () => window.setTimeout(report, 1500);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [reportView, accessToken, proposal?.client_viewed_at]);
 
   return (
     <>
+      {allowRussian ? (
       <div
         aria-label="Proposal language"
+        className="proposal-screen-only"
         style={{
-          position: "sticky",
+          position: smartStory ? "fixed" : "sticky",
           top: 12,
+          right: smartStory ? 12 : undefined,
           zIndex: 30,
           display: "flex",
           justifyContent: "flex-end",
           gap: 6,
-          marginBottom: 10,
+          marginBottom: smartStory ? 0 : 10,
           pointerEvents: "none",
         }}
       >
@@ -47,12 +88,15 @@ export function PublicProposalPackage({
           </button>
         </div>
       </div>
+      ) : null}
 
-      <PublicVisitCard accessToken={accessToken} language={language} />
+      {smartStory ? null : <PublicVisitCard accessToken={accessToken} language={language} />}
       <ClientProposalView
         key={language}
         initialProposal={proposal}
         language={language}
+        holiday={holiday}
+        signatureRequired={signatureRequired}
         depositRequired={(paymentOptions.deposit?.base_amount ?? paymentOptions.suggested_base_amount) > 0}
         onAgreementSigned={() => {
           setPaymentRefreshKey((value) => value + 1);
@@ -61,7 +105,12 @@ export function PublicProposalPackage({
           setTimeout(() => document.getElementById("proposal-payment")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
         }}
       />
-      <div id="proposal-payment">
+      {smartStory ? (
+        <div className="proposal-screen-only">
+          <PublicVisitCard accessToken={accessToken} language={language} />
+        </div>
+      ) : null}
+      <div id="proposal-payment" className="proposal-screen-only">
         <PublicPaymentOptions
           accessToken={accessToken}
           initialData={paymentOptions}
@@ -69,7 +118,9 @@ export function PublicProposalPackage({
           refreshKey={paymentRefreshKey}
         />
       </div>
-      <PublicWarrantySummary language={language} />
+      <div className="proposal-screen-only">
+        <PublicWarrantySummary language={language} />
+      </div>
     </>
   );
 }

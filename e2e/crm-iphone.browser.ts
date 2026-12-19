@@ -60,6 +60,11 @@ async function main() {
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (error: Error) => errors.push(error.message));
+    // A /crm screen starts fetching its menu links (Главная, Лиды, Проекты, Календарь...) in the background once it is
+    // on screen. Leaving a screen while those are still loading makes WebKit cancel them, and the last one in line then
+    // fails as "Fetch API cannot load /crm/calendar?_rsc=… due to access control checks" — an error from leaving, not
+    // from the screen. A person reads a screen before tapping on; the test waits the same way before it moves on.
+    const settle = () => page.waitForLoadState('networkidle', {timeout: 5_000}).catch(() => {});
     page.on('framenavigated', (frame: any) => {
       if (frame === page.mainFrame() && /\/legacy-crm/.test(frame.url())) failures.push(`left the shell for ${frame.url()}`);
     });
@@ -111,6 +116,14 @@ async function main() {
 
     if (opened) {
       await dialog.getByText('Дополнительно').click();
+      // Owner, 2026-12-17: «где нужно вносить дату, она работает криво». On the 390px phone a date
+      // field is a finger high, 16px (no zoom on tap) and inside the screen.
+      const dateField = await dialog.locator('input[name=birthday]').evaluate((input: HTMLElement) => {
+        const box = input.getBoundingClientRect();
+        return {height: box.height, right: box.right, font: parseFloat(getComputedStyle(input).fontSize), width: window.innerWidth};
+      }).catch(() => null);
+      if (!dateField) failures.push('create: the birthday date field is missing');
+      else if (dateField.height < 43 || dateField.font < 16 || dateField.right > dateField.width + 1) failures.push(`create: date field on the phone is ${Math.round(dateField.height)}px high, ${dateField.font}px text, right edge ${Math.round(dateField.right)} of ${dateField.width}`);
       await dialog.locator('select[name=accountType]').selectOption('b2b');
       const company = await dialog.locator('input[name=companyName]').waitFor({state: 'visible', timeout: 1_000}).then(() => true).catch(() => false);
       if (!company) failures.push('create: B2B company field did not open');
@@ -119,10 +132,13 @@ async function main() {
       await dialog.locator('input[name=lastName]').fill('Phone');
       await dialog.locator('input[name=phone]').fill('4245550199');
       await dialog.locator('input[name=email]').fill('e2e-phone@example.com');
-      await dialog.locator('input[name=address]').fill('1 Test Way');
+      await dialog.locator('input[name=addressStreet]').fill('1 Test Way');
+      await dialog.locator('input[name=addressCity]').fill('Los Angeles');
+      await dialog.locator('input[name=addressState]').fill('CA');
+      await dialog.locator('input[name=addressZip]').fill('90001');
       await dialog.locator('select[name=source]').selectOption('direct');
       await dialog.locator('button[type=submit]').click();
-      const saved = await page.waitForURL(/\/crm\/projects\/[^/]+$/, {timeout: 15_000}).then(() => true).catch(() => false);
+      const saved = await page.waitForURL(/\/crm\/projects\/[^/]+(\/services)?$/, {timeout: 15_000}).then(() => true).catch(() => false);
       if (!saved) failures.push(`create: save did not open the project (${page.url()})`);
       else if (/\/legacy-crm/.test(page.url())) failures.push('create: save left for /legacy-crm');
       await page.getByText('Открываю раздел').waitFor({state: 'hidden', timeout: 20_000}).catch(() => {});
@@ -132,7 +148,11 @@ async function main() {
     }
 
     for (const [path, label] of [['/crm/leads', 'leads'], ['/crm/mail', 'mail']] as const) {
+      await settle();
       await page.goto(base + path, {waitUntil: 'domcontentloaded'});
+      // Let the screen's own requests finish: WebKit reports a request cut short by the next
+      // navigation as a page error ("due to access control checks"), which is not a CRM fault.
+      await page.waitForLoadState('networkidle', {timeout: 20_000}).catch(() => {});
       const tall = await page.evaluate(() => {
         const main = document.querySelector('.rp-main-brand');
         return main ? Math.round(main.getBoundingClientRect().height) : 0;
@@ -144,6 +164,7 @@ async function main() {
       await page.screenshot({path: `${OUT}/${label}-iphone.png`});
     }
 
+    await settle();
     await page.goto(base + '/crm', {waitUntil: 'domcontentloaded'});
     const home = await page.getByRole('heading', {name: 'Пульт владельца'}).waitFor({state: 'visible', timeout: 20_000}).then(() => true).catch(() => false);
     if (!home) failures.push('home: the owner desk is not on the phone');
@@ -155,6 +176,7 @@ async function main() {
     await noSideScroll(page, 'home', failures);
     await mask(page);
     await page.screenshot({path: `${OUT}/home-iphone.png`});
+    await settle();
 
     const desk = await browser.newContext({viewport: {width: 1280, height: 800}});
     await desk.addInitScript('window.__name = window.__name || ((fn) => fn);');

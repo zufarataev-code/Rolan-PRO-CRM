@@ -31,7 +31,7 @@ export const LIGHT_BOXES = [
   "crm-notice-card", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
   "dispatch-map-canvas", "erp-intake-segment", "film-cut-variant-card", "install-chip", "install-progress",
   "install-quick", "manager-add-room-card", "manager-glass-card", "manager-measure-body",
-  "manager-measure-confirm-one", "manager-measure-footer", "manager-measure-header", "manager-measure-kpi",
+  "manager-measure-confirm-one", "manager-measure-confirm-row", "manager-measure-footer", "manager-measure-header", "manager-measure-kpi",
   "manager-measure-progress-no", "manager-measure-room", "manager-removal-check", "manager-results-panel",
   "manager-room-film-control", "manager-room-film-disclosure", "manager-room-focus", "manager-size-placeholder",
   "manager-smart-cashier-item", "manager-smart-control", "manager-smart-zone", "manager-window-card",
@@ -151,6 +151,11 @@ ${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {
   --lg-danger-text: #9a282d;
   --text: #153339;
   --text-muted: #405f65;
+  /* Owner, 2026-12-18: «темный зелёный графа и темные цифры, не видно» — a field inside a light box is
+     light too, so its dark digits read on site (#153339 on #fff, 12:1). */
+  --lg-input: #ffffff;
+  --lg-line: rgb(38 98 104 / .42);
+  --lg-divider: rgb(38 98 104 / .2);
   color: #153339;
 }
 
