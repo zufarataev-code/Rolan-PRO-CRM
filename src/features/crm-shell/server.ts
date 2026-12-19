@@ -9,6 +9,9 @@ import { runCrmEngine, type EngineRequest } from "@/features/crm-shell/engine";
 // endpoint. The new interface reads through it and never around it.
 import { GET as readLegacyState } from "../../../app/api/v1/legacy-crm/state/route";
 import { GET as readConsultations } from "../../../app/api/v1/consultations/route";
+import { prisma } from "@/lib/db";
+import { fillLeadPhones, leadIdsWithoutPhone } from "@/features/crm-shell/task-links";
+import type { CrmTaskRow } from "@/features/crm-shell/types";
 
 /** The new interface opens for the office first; field roles keep their working screens. */
 export const CRM_SHELL_ROLES = [ROLE_CODES.OWNER, ROLE_CODES.MANAGER] as const;
@@ -55,5 +58,27 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
   if (model.model === "calendar" && result.map && typeof result.map === "object") {
     result.map = { ...(result.map as Record<string, unknown>), key: getEnv().googleMapsApiKey };
   }
+  // A lead's task keeps the lead, not always its phone; the lead itself has it, so «Позвонить» works on old tasks too.
+  if (model.model === "tasks") result = await withLeadPhones(result);
   return apiSuccess(result);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function withLeadPhones(result: Record<string, unknown>) {
+  const groups = ["open", "done"] as const;
+  const all = groups.flatMap((key) => (Array.isArray(result[key]) ? (result[key] as CrmTaskRow[]) : []));
+  const ids = leadIdsWithoutPhone(all).filter((id) => UUID.test(id));
+  if (!ids.length) return result;
+  const leads = await prisma.lead
+    .findMany({ where: { lead_id: { in: ids } }, select: { lead_id: true, name: true, phone: true } })
+    .catch((error: unknown) => {
+      console.error("[crm-shell] lead phones for tasks", error);
+      return [];
+    });
+  if (!leads.length) return result;
+  const found = leads.map((lead) => ({ id: lead.lead_id, name: lead.name, phone: lead.phone }));
+  const next = { ...result };
+  for (const key of groups) if (Array.isArray(result[key])) next[key] = fillLeadPhones(result[key] as CrmTaskRow[], found);
+  return next;
 }
