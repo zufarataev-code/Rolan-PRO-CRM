@@ -16834,6 +16834,8 @@ function setProjectClientNotificationsMuted(orderId, muted) {
 // outside client hours (8:00–18:00 LA) it waits in the queue and goes at the next 8:00.
 // Off for one project: the checkbox in the project card; off for all: Настройки → Автосвязь.
 const AFTERCARE_LATE_DAYS = 14;
+// An automatic send in progress holds the project for 10 minutes; a reload in between lets the next close retry.
+const AFTERCARE_CLAIM_MS = 10 * 60 * 1000;
 function projectAftercareFilms(o) {
   const used = typeof projectDirectionsInUse === 'function' ? [...projectDirectionsInUse(o)] : [];
   return used.length ? used : [orderMeasureScope(o)].filter(Boolean);
@@ -16842,7 +16844,10 @@ function projectAftercareMemoOff(o) {
   return o?.aftercareMemoOff === true;
 }
 function projectAftercareSentAt(o) {
-  return o?.aftercareMemo?.sentAt || o?.aftercareMemo?.autoAt || '';
+  if (o?.aftercareMemo?.sentAt) return o.aftercareMemo.sentAt;
+  const claimed = o?.aftercareMemo?.autoAt || '';
+  const at = Date.parse(claimed);
+  return Number.isFinite(at) && Date.now() - at < AFTERCARE_CLAIM_MS ? claimed : '';
 }
 /** The automatic memo is owed: a closed status, not sent before, not switched off, installed recently. */
 function projectAftercareDue(o, statusKey) {
@@ -16882,11 +16887,14 @@ async function sendProjectAftercareMemo(orderId, opts = {}) {
     if (manual) alert('Памятка не отправлена: ' + (error.message || error));
     return false;
   }
-  const notes = await dispatchClientCommunication(o, memo.subject, memo.email, 'aftercare_memo', { manual, kind: 'aftercare', smsBody: memo.sms, emailBody: memo.email });
-  o.aftercareMemo = { ...(o.aftercareMemo || {}), sentAt: at, by: state.currentUserId || null, films: memo.films || [], manual };
+  let reached = false;
+  const notes = await dispatchClientCommunication(o, memo.subject, memo.email, 'aftercare_memo', { manual, kind: 'aftercare', smsBody: memo.sms, emailBody: memo.email, onDelivery: ok => { reached = ok === true; } });
+  // Marked sent only when SMS or email took it; otherwise the claim is released and a later close may retry.
+  if (reached) o.aftercareMemo = { ...(o.aftercareMemo || {}), sentAt: at, by: state.currentUserId || null, films: memo.films || [], manual };
+  else if (!manual) { const { autoAt, ...rest } = o.aftercareMemo || {}; o.aftercareMemo = rest; }
   save();
-  if (manual) { alert('Памятка по уходу: ' + ((notes || []).join('; ') || 'готово')); render(); }
-  return true;
+  if (manual) { alert('Памятка по уходу: ' + ((notes || []).join('; ') || (reached ? 'готово' : 'клиенту ничего не ушло'))); render(); }
+  return reached;
 }
 function setProjectAftercareMemoOff(orderId, off) {
   const o = getOrder(orderId);
@@ -17034,6 +17042,8 @@ async function dispatchClientCommunication(o, subject, body, timelineKey, opts =
     const recipients = new Set([shouldNotifyManager ? o.managerId : null, silent ? state.currentUserId : null].filter(Boolean));
     recipients.forEach(userId => pushInAppNotification(userId, notice.title, notice.body, `#/order/${o.id}`));
   }
+  // Callers that must know whether SMS or email was accepted (or queued for client hours) ask here.
+  if (typeof opts.onDelivery === 'function') opts.onDelivery(reachedClient);
 
   if (communicationChannelEnabled('whatsapp') && opts.manual === true) {
     const wa = cfg.whatsapp || {};
