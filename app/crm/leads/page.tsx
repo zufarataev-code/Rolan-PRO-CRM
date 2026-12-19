@@ -48,6 +48,50 @@ async function patchLead(id: string, body: Record<string, unknown>, fallback: st
 const stepStyle = (color: string) => ({ "--crm-step": color }) as CSSProperties;
 
 /**
+ * «Отправить клиенту анкету» (Owner, 2026-12-19): an SMS with a link where the client types the name, email and the
+ * site address themselves; the answers land in this card. Asks once before sending, because it reaches the client.
+ */
+function SendCardLink({ row, onSent }: { row: LeadRow; onSent: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const send = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/v1/leads/${encodeURIComponent(row.id)}/card-link`, { method: "POST", credentials: "same-origin" });
+      const answer = (await response.json().catch(() => null)) as { data?: { message?: string }; errors?: { message?: string }[] } | null;
+      if (!response.ok) setError(answer?.errors?.[0]?.message || "Анкета не ушла. Попробуйте ещё раз.");
+      else {
+        setNote(answer?.data?.message || "Анкета отправлена клиенту.");
+        setAsking(false);
+        onSent();
+      }
+    } catch {
+      setError("Сервер не ответил. Проверьте связь и попробуйте ещё раз.");
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="mt-1 text-xs" data-lead-card-link>
+      {note ? <p className="text-muted-foreground font-medium">{note}</p> : asking ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Отправить клиенту SMS со ссылкой на анкету на {row.phone}?</span>
+          <Button size="sm" disabled={busy} onClick={() => void send()}>{busy ? "Отправляю…" : "Отправить"}</Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setAsking(false)}>Отмена</Button>
+        </div>
+      ) : (
+        <button type="button" className="text-primary inline-flex min-h-8 items-center font-medium underline-offset-2 hover:underline" onClick={() => setAsking(true)}>
+          Отправить клиенту анкету по SMS — пусть сам впишет имя, email и адрес
+        </button>
+      )}
+      {error ? <p className="text-destructive mt-1 font-medium" role="alert">{error}</p> : null}
+    </div>
+  );
+}
+
+/**
  * The lead's stage as a scale beside its name (Owner, 2026-12-17): tap a step to move the lead there.
  * «Проект» is reached through «Создать проект»; closing a lead (lost, spam, not qualified) asks for a reason.
  */
@@ -263,15 +307,9 @@ function LeadCard({ row, stages, link, callMode, fill, onChanged, onConvert }: {
     setEditing(true);
     ref.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [fill]);
-  // «Создать проект» leads to the measurement: with an unfilled card it opens the card instead.
-  const convert = () => {
-    if (gaps.length) {
-      setAskedToFill(true);
-      setEditing(true);
-      return;
-    }
-    onConvert(row);
-  };
+  // «Создать проект» goes straight on, whatever the card still lacks (2026-12-19): the card is needed before the
+  // measurement, and the measurement dialog in the project asks for what is missing. Never back to this form.
+  const convert = () => onConvert(row);
   return (
     <div ref={ref} className="scroll-mt-20">
     <Card className="py-4">
@@ -321,6 +359,7 @@ function LeadCard({ row, stages, link, callMode, fill, onChanged, onConvert }: {
               {gaps.length ? `Карточка клиента · для замера не хватает: ${gaps.join(", ")}` : "Карточка клиента заполнена · изменить"}
             </button>
           ) : null}
+          {row.phone && gaps.length && !row.stageClosed && !editing ? <SendCardLink row={row} onSent={() => setCallTick((tick) => tick + 1)} /> : null}
           {row.phone ? <LeadCallHistory leadId={row.id} refreshKey={callTick} /> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}
           <details className="text-muted-foreground mt-2 text-xs">
