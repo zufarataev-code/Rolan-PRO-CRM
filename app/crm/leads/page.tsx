@@ -412,7 +412,12 @@ export default function CrmLeadsPage() {
   const periodState = useCrmPeriod("leads", allRows, (row) => row.receivedAt);
   const { period, day, rows } = periodState;
   const chips = useMemo(() => leadFilters(rows, stages), [rows, stages]);
-  const shown = useMemo(() => filterLeads(rows, filter, query, source), [rows, filter, query, source]);
+  // The lead a task linked to stays on the list even when the saved period, source or search would hide it.
+  const shown = useMemo(() => {
+    const list = filterLeads(rows, filter, query, source);
+    const linked = showId && !list.some((row) => row.id === showId) ? allRows.find((row) => row.id === showId) : undefined;
+    return linked ? [linked, ...list] : list;
+  }, [rows, allRows, filter, query, source, showId]);
   const report = useMemo(() => sourceReport(allRows.map((row) => ({ code: row.sourceTag, createdAt: row.receivedAt, converted: row.converted }))), [allRows]);
   const sources = useMemo(() => leadSourceSummary(rows), [rows]);
   const periodTitle = periodState.title;

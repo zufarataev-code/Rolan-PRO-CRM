@@ -152,7 +152,7 @@ test("a task opens what it is about: the client, the lead, the project, and «П
       { id: "a2", title: "AI follow-up", dueAt: "2026-11-24T10:00", status: "open", clientId: null, notes: "Заказ R-2604-001. Подготовить касание." },
       { id: "a3", title: "Связаться с новым лидом: Ann", dueAt: "2026-11-24T11:00", status: "open", clientId: null, leadId: "lead-1", phone: "+13105550111", source: "lead_auto_task" },
       { id: "a4", title: "Перезвонить холодному", dueAt: "2026-11-24T12:00", status: "open", prospectId: "cp1" },
-      { id: "a5", title: "Перезвонить отказнику", dueAt: "2026-11-24T13:00", status: "open", prospectId: "cp2" },
+      { id: "a5", title: "Перезвонить отказнику", dueAt: "2026-11-24T13:00", status: "open", prospectId: "cp2", clientId: "c4", phone: "+13235550104" },
       { id: "a6", title: "Купить ракель", dueAt: "2026-11-24T14:00", status: "open" },
     ],
   };

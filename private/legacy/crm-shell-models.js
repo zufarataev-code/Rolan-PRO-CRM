@@ -454,7 +454,8 @@ function crmShellTaskLinks(t, user) {
   const client = t.clientId ? getClient(t.clientId) : (order && order.clientId ? getClient(order.clientId) : null);
   const prospect = t.prospectId && Array.isArray(db.coldProspects) ? db.coldProspects.find(p => p && p.id === t.prospectId) : null;
   const doNotCall = !!(prospect && (prospect.doNotCall || prospect.status === 'do_not_call'));
-  const phone = text(t.phone) || text(client && client.phone) || (doNotCall ? '' : text(prospect && prospect.phone));
+  // A cold contact that asked not to be called gets no number, whichever record it would come from.
+  const phone = doNotCall ? '' : (text(t.phone) || text(client && client.phone) || text(prospect && prospect.phone));
   return {
     client,
     leadId,

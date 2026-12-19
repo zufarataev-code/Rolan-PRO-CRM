@@ -26720,7 +26720,8 @@ function taskLinkInfo(t) {
   const prospect = t.prospectId && Array.isArray(db.coldProspects) ? coldProspect(t.prospectId) : null;
   const doNotCall = !!(prospect && (prospect.doNotCall || prospect.status === 'do_not_call'));
   const lead = leadId ? ((state.leadsCache || []).find(l => l && l.id === leadId) || (typeof canonicalLeadRow === 'function' ? canonicalLeadRow(leadId) : null)) : null;
-  const phone = text(t.phone) || text(client && client.phone) || text(lead && lead.phone) || (doNotCall ? '' : text(prospect && prospect.phone));
+  // A cold contact that asked not to be called gets no number, whichever record it would come from.
+  const phone = doNotCall ? '' : (text(t.phone) || text(client && client.phone) || text(lead && lead.phone) || text(prospect && prospect.phone));
   const orderOpen = !!order && visibleOrdersForUser().some(o => o.id === order.id);
   return {
     client, leadId, order, orderOpen, phone,
