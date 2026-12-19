@@ -14,6 +14,7 @@ import { LivingLogo, setHolidayLogoEnabled, useHolidayLogoEnabled, useLivingLogo
 import { crmNavActive, crmNavFor, crmNavImage, crmAgentFrame, crmNavigateTarget, crmProjectFrame, crmSectionSrc, type CrmNavItem } from "@/features/crm-shell/nav";
 import { allFramesSaved, signedOut } from "@/features/crm-shell/logout";
 import { TopBarProvider, useTopBar } from "@/features/crm-shell/top-bar";
+import { guardFieldContrast } from "@/features/crm-shell/field-contrast";
 import { readWorkingCrm, runInWorkingCrm, saveWorkingFrame, WorkingSections } from "@/features/crm-shell/working-frame";
 import { UnreadBell } from "@/features/crm-shell/unread-bell";
 import { OfficeBar } from "@/features/crm-shell/office-bar";
@@ -279,6 +280,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   }, [root, pathname]);
 
   useEffect(() => setMenuOpen(false), [pathname]);
+
+  // Owner, 2026-12-18: no light text on a light field anywhere in the CRM, frames included.
+  useEffect(() => guardFieldContrast(document), []);
 
   // The working CRM asks to move to another screen of this frame (it opened a project, or left the card):
   // the address follows, so a project always lives at /crm/projects/<id> and never as a card in a card.

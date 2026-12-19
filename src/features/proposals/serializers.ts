@@ -1,4 +1,7 @@
 import { getEnv } from "@/lib/env";
+import { proposalJobAddress, proposalRecipientName } from "@/features/proposals/recipient";
+import { clientEnglish, clientEnglishDeep, createClientEnglishNamer } from "@/features/proposals/client-english";
+import { proposalSizesHidden, textWithoutSizes, withoutSizes } from "@/features/proposals/hide-sizes";
 
 function toNumber(value: { toString(): string } | null | undefined) {
   return value ? Number(value.toString()) : 0;
@@ -123,7 +126,7 @@ export function serializeProposalListItem(proposal: any) {
     client: proposal.client
       ? {
           client_id: proposal.client.client_id,
-          name: proposal.client.name,
+          name: proposalRecipientName(proposal),
           email: proposal.client.email,
         }
       : null,
@@ -188,10 +191,10 @@ export function serializeProposalDetail(proposal: any) {
       ? {
           client_id: proposal.client.client_id,
           client_code: proposal.client.client_code,
-          name: proposal.client.name,
+          name: proposalRecipientName(proposal),
           phone: proposal.client.phone,
           email: proposal.client.email,
-          service_address: proposal.client.service_address,
+          service_address: proposalJobAddress(proposal),
         }
       : null,
     survey: proposal.survey
@@ -265,16 +268,27 @@ export function serializeProposalDetail(proposal: any) {
 }
 
 export function serializePublicProposal(proposal: any) {
+  // One namer per proposal: an untranslatable room or zone keeps its own English label everywhere
+  // (item, measurement, snapshot), so the smart-film plan still sees separate rooms.
+  const roomName = createClientEnglishNamer("Room");
+  const zoneName = createClientEnglishNamer("Zone");
+  const namers = { room_name: roomName, zone_name: zoneName };
+  // Owner, 2026-12-18: «Скрыть размеры в КП» — until the client approves, no size leaves the server.
+  const hideSizes = proposalSizesHidden(proposal);
+  const sized = <T,>(value: T): T => (hideSizes ? withoutSizes(value) : value);
+  const sizedText = <T,>(value: T): T => (hideSizes ? textWithoutSizes(value) : value);
   return {
     proposal_id: proposal.proposal_id,
+    sizes_hidden: hideSizes,
     proposal_code: proposal.proposal_code,
     proposal_number: proposal.proposal_code,
-    title: proposal.title,
+    // Owner, 2026-12-18: the client's page is English only (client-english.ts).
+    title: clientEnglish(proposal.title, "Window Film Proposal"),
     status: proposal.status,
     currency: proposal.currency,
     subtotal_amount: toNumber(proposal.subtotal_amount),
     selected_total_amount: toNumber(proposal.selected_total_amount),
-    client_message: proposal.client_message,
+    client_message: clientEnglish(proposal.client_message, ""),
     sent_at: proposal.sent_at,
     client_viewed_at: proposal.client_viewed_at,
     client_updated_at: proposal.client_updated_at,
@@ -282,50 +296,50 @@ export function serializePublicProposal(proposal: any) {
     client: proposal.client
       ? {
           client_id: proposal.client.client_id,
-          name: proposal.client.name,
+          name: proposalRecipientName(proposal),
           email: proposal.client.email,
-          service_address: proposal.client.service_address,
+          service_address: proposalJobAddress(proposal),
         }
       : null,
     deal: proposal.deal
       ? {
           deal_id: proposal.deal.deal_id,
-          title: proposal.deal.title,
+          title: clientEnglish(proposal.deal.title, "Window Film Project"),
         }
       : null,
     items: (proposal.proposal_items ?? []).map((item: any) => ({
       proposal_item_id: item.proposal_item_id,
       item_kind: item.item_kind,
-      room_name: item.room_name,
-      zone_name: item.zone_name,
+      room_name: item.room_name == null ? item.room_name : roomName(item.room_name),
+      zone_name: item.zone_name == null ? item.zone_name : zoneName(item.zone_name),
       window_id: item.window_id,
-      title: item.title_en,
-      title_ru: item.title_ru,
-      title_en: item.title_en,
-      description: item.description_en,
-      description_ru: item.description_ru,
-      description_en: item.description_en,
-      measurement_snapshot: item.measurement_snapshot,
-      dynamic_fields: item.dynamic_fields,
-      addons_snapshot: item.addons_snapshot,
+      title: sizedText(clientEnglish(item.title_en, "Window Film Service")),
+      title_ru: sizedText(item.title_ru),
+      title_en: sizedText(clientEnglish(item.title_en, "Window Film Service")),
+      description: item.description_en == null ? item.description_en : sizedText(clientEnglish(item.description_en, "")),
+      description_ru: sizedText(item.description_ru),
+      description_en: item.description_en == null ? item.description_en : sizedText(clientEnglish(item.description_en, "")),
+      measurement_snapshot: sized(clientEnglishDeep(item.measurement_snapshot, namers)),
+      dynamic_fields: sized(clientEnglishDeep(item.dynamic_fields, namers)),
+      addons_snapshot: sized(clientEnglishDeep(item.addons_snapshot, namers)),
       quantity: toNumber(item.quantity),
-      unit_label: item.unit_label,
+      unit_label: clientEnglish(item.unit_label, "item"),
       line_price: toNumber(item.line_price),
       is_optional: item.is_optional,
       client_selected: item.client_selected,
       measurement: item.measurement
         ? {
-            room_name: item.measurement.room_name,
-            office_name: item.measurement.office_name,
-            zone_name: item.measurement.zone_name,
+            room_name: roomName(item.measurement.room_name) || "Project Area",
+            office_name: clientEnglish(item.measurement.office_name, ""),
+            zone_name: zoneName(item.measurement.zone_name),
             floor: item.measurement.floor,
             window_id: item.measurement.window_id,
-            width: toNumber(item.measurement.width),
-            height: toNumber(item.measurement.height),
+            width: hideSizes ? 0 : toNumber(item.measurement.width),
+            height: hideSizes ? 0 : toNumber(item.measurement.height),
             sqft: toNumber(item.measurement.sqft),
-            glass_type: item.measurement.glass_type,
-            orientation: item.measurement.orientation,
-            access_type: item.measurement.access_type,
+            glass_type: clientEnglish(item.measurement.glass_type, ""),
+            orientation: clientEnglish(item.measurement.orientation, ""),
+            access_type: clientEnglish(item.measurement.access_type, ""),
           }
         : null,
       service_type: item.service_type

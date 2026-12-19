@@ -253,7 +253,7 @@ export const MCP_TOOLS: McpTool[] = [
     action: "create_crm_project",
     write: true,
     description:
-      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: first and last name, phone, email and address are required for a new client. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
+      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: a first name, phone, email and address are required for a new client; the last name is optional. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
     inputSchema: {
       type: "object",
       properties: {
@@ -274,6 +274,193 @@ export const MCP_TOOLS: McpTool[] = [
         idempotency_key: { type: "string", description: "Optional." },
       },
       required: ["phone", "email", "address"],
+    },
+  },
+  {
+    name: "update_crm_project",
+    action: "update_crm_project",
+    write: true,
+    description:
+      "Change an existing project in the working CRM with the same rules as the CRM card: the client's name, phone, email and company, the project address, the consultation, measurement and installation dates, the measurer, manager and installers, an early status and the notes. " +
+      "Booking a measurement needs the address and a measurer; it moves a new project or one at the consultation step to «measurement_scheduled», as «Назначить замер» does. " +
+      "Installation is planned only after the proposal is accepted, and the whole crew of the planned services moves with its date. Every change is written to the project's history as made through the gateway. " +
+      "Times are Los Angeles time unless an offset is given. Archived and closed projects are changed only in the CRM. Cannot delete projects, set prices, record payments, change payroll or message the client.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project id or its number R-… (see find_crm_projects)." },
+        first_name: { type: "string", description: "Client's first name." },
+        last_name: { type: "string", description: "Client's last name. An empty string or «none» clears it." },
+        company_name: { type: "string", description: "Company, for a business client. An empty string or «none» clears it." },
+        phone: { type: "string", description: "Client's phone, 10 digits (US)." },
+        email: { type: "string", description: "Client's email. An empty string or «none» clears it." },
+        address: { type: "string", description: "Project (object) address: street, city, state, ZIP." },
+        consultation_at: { type: "string", description: "Consultation date and time, e.g. 2026-12-19 09:00 (LA time), or ISO. Only before the measurement." },
+        measurement_at: { type: "string", description: "Measurement visit date and time, e.g. 2026-12-19 09:00 (LA time), or ISO." },
+        measurement_until: { type: "string", description: "Optional end of the measurement window: HH:MM the same day, ISO, or «none» to drop it." },
+        installation_at: { type: "string", description: "Installation date and time (only after the proposal is accepted)." },
+        measurer: { type: "string", description: "Measurer: CRM user id or name with the role measurer (see list_crm_team)." },
+        manager: { type: "string", description: "Manager of the project: CRM user id or name (see list_crm_team)." },
+        installers: {
+          oneOf: [{ type: "array", items: { type: "string" } }, { type: "string" }],
+          description: "Installers (ids or names, a list or comma-separated); replaces the crew of the planned services.",
+        },
+        status: { type: "string", enum: ["new", "consultation_scheduled", "measurement_scheduled"], description: "Only these early steps; later steps are made in the CRM." },
+        notes: { type: "string", description: "Replaces the project's notes for the team. An empty string or «none» clears them." },
+        note_append: { type: "string", description: "Adds a line to the project's notes for the team." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["project"],
+    },
+  },
+  {
+    name: "replace_crm_project_windows",
+    action: "replace_crm_project_windows",
+    write: true,
+    description:
+      "Replace the measured windows of an existing project with a list of glass sizes in inches, each row with its room. " +
+      "The rooms in the list become the project's rooms: a room with the same name keeps its id, a room not in the list is removed, and a glass of the same size keeps its film, photos and proposal choices. " +
+      "Use dry_run: true first to see the current windows and the totals before and after, without writing. The old windows are kept in the project history. " +
+      "Refused once the proposal is accepted and for archived projects. Cannot delete projects, set prices, record payments or message the client.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project id or its number R-… (see find_crm_projects)." },
+        windows: {
+          type: "array",
+          maxItems: 200,
+          description: "All glass sizes of the project after the change, one row per size, in order.",
+          items: {
+            type: "object",
+            properties: {
+              room: { type: "string", description: "Room name, e.g. «Гостиная». The same name as an existing room keeps that room. Default «Окна»." },
+              width_in: { type: "number", description: "Glass width in inches, e.g. 30." },
+              height_in: { type: "number", description: "Glass height in inches, e.g. 50." },
+              qty: { type: "integer", description: "How many glasses of this size. Default 1." },
+              name: { type: "string", description: "Optional label, e.g. «Окно 1»." },
+              type: { type: "string", description: "Optional CRM window type, e.g. picture, sliding_door. Default picture (one pane)." },
+            },
+            required: ["width_in", "height_in"],
+          },
+        },
+        verified: { type: "boolean", description: "Mark the sizes as measured on site. Default true." },
+        dry_run: { type: "boolean", description: "Only show the current windows and what would change; write nothing." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["project"],
+    },
+  },
+  {
+    name: "edit_crm_project_window",
+    action: "edit_crm_project_window",
+    write: true,
+    description:
+      "Change one window of a project, as a manager does on the card: op add puts a new window in a room (a new room is made if needed), " +
+      "op change sets its size, count, type, name, side, film or moves it to another room, op remove takes it out (it stays saved in the project). " +
+      "Sizes in inches. dry_run: true shows the result without writing. Refused once the proposal is accepted and for archived projects.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project id or its number R-… (see find_crm_projects)." },
+        op: { type: "string", enum: ["add", "change", "remove"], description: "add, change or remove." },
+        window: { type: "string", description: "For change and remove: the window's id or name (replace_crm_project_windows with dry_run lists them)." },
+        room: { type: "string", description: "For add: the room to put it in. For change: the room to move it to." },
+        width_in: { type: "number", description: "Glass width in inches." },
+        height_in: { type: "number", description: "Glass height in inches." },
+        qty: { type: "integer", description: "How many glasses of this size." },
+        name: { type: "string", description: "Window label, e.g. «Окно 3»." },
+        type: { type: "string", description: "CRM window type, e.g. picture, sliding_door. Default picture for a new window." },
+        side: { type: "string", enum: ["in", "out"], description: "Film inside or outside." },
+        film: { type: "string", description: "A CRM catalog film: its id or brand and model." },
+        verified: { type: "boolean", description: "Mark the size as measured on site. Default true for a new window." },
+        dry_run: { type: "boolean", description: "Show the result; write nothing." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["project", "op"],
+    },
+  },
+  {
+    name: "set_crm_project_film",
+    action: "set_crm_project_film",
+    write: true,
+    description:
+      "Put a film from the CRM catalog on a project's windows: the whole project (it also becomes the project's film), one room, or listed windows. " +
+      "Only films in the catalog that are not archived; the price comes from the catalog as in the CRM. dry_run: true shows what would change. Refused once the proposal is accepted.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project id or its number R-…." },
+        film: { type: "string", description: "Catalog film id, or its brand and model, e.g. «Rolan PRO SP-05»." },
+        room: { type: "string", description: "Only this room." },
+        windows: { type: "array", maxItems: 200, items: { type: "string" }, description: "Only these windows (ids or names)." },
+        dry_run: { type: "boolean", description: "Show what would change; write nothing." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["project", "film"],
+    },
+  },
+  {
+    name: "create_crm_proposal",
+    action: "create_crm_proposal",
+    write: true,
+    description:
+      "Prepare a commercial proposal (КП) draft for a project from its windows, as the CRM's КП screen does: a new version after the last one. " +
+      "Choose rooms and windows to leave out, the film for all or for single windows, payment (deposit_10, deposit_50, full, custom with custom_deposit, after_completion, financing), " +
+      "hide_sizes and how many days it is valid. Prices come from the CRM catalog; no manual prices or discounts. Nothing is sent to the client: the client link appears when the КП is published in the CRM.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project id or its number R-…." },
+        exclude_rooms: { type: "array", items: { type: "string" }, description: "Rooms (names or ids) left out of the КП." },
+        exclude_windows: { type: "array", items: { type: "string" }, description: "Windows (names or ids) left out of the КП." },
+        include_rooms: { type: "array", items: { type: "string" }, description: "Rooms put back in." },
+        include_windows: { type: "array", items: { type: "string" }, description: "Windows put back in." },
+        film: { type: "string", description: "Catalog film for every window in the КП (id or brand and model)." },
+        window_films: {
+          type: "array",
+          maxItems: 200,
+          description: "Film for single windows.",
+          items: { type: "object", properties: { window: { type: "string" }, film: { type: "string" } }, required: ["window", "film"] },
+        },
+        payment: { type: "string", enum: ["deposit_10", "deposit_50", "full", "custom", "after_completion", "financing"], description: "How the client pays." },
+        custom_deposit: { type: "number", description: "Deposit in dollars for payment custom." },
+        hide_sizes: { type: "boolean", description: "Hide window sizes in the КП." },
+        expires_days: { type: "integer", description: "Days the КП is valid, 1–90. Default 14." },
+        dry_run: { type: "boolean", description: "Show the КП draft; write nothing." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["project"],
+    },
+  },
+  {
+    name: "update_crm_proposal",
+    action: "update_crm_proposal",
+    write: true,
+    description:
+      "Change the project's latest КП draft with the same fields as create_crm_proposal. Refused once the client has it (sent, viewed or signed): then create_crm_proposal makes a new version. Nothing is sent to the client.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project id or its number R-…." },
+        exclude_rooms: { type: "array", items: { type: "string" }, description: "Rooms left out of the КП." },
+        exclude_windows: { type: "array", items: { type: "string" }, description: "Windows left out of the КП." },
+        include_rooms: { type: "array", items: { type: "string" }, description: "Rooms put back in." },
+        include_windows: { type: "array", items: { type: "string" }, description: "Windows put back in." },
+        film: { type: "string", description: "Catalog film for every window in the КП." },
+        window_films: {
+          type: "array",
+          maxItems: 200,
+          description: "Film for single windows.",
+          items: { type: "object", properties: { window: { type: "string" }, film: { type: "string" } }, required: ["window", "film"] },
+        },
+        payment: { type: "string", enum: ["deposit_10", "deposit_50", "full", "custom", "after_completion", "financing"], description: "How the client pays." },
+        custom_deposit: { type: "number", description: "Deposit in dollars for payment custom." },
+        hide_sizes: { type: "boolean", description: "Hide window sizes in the КП." },
+        expires_days: { type: "integer", description: "Days the КП is valid from now, 1–90." },
+        dry_run: { type: "boolean", description: "Show the change; write nothing." },
+        idempotency_key: { type: "string", description: "Optional." },
+      },
+      required: ["project"],
     },
   },
   {

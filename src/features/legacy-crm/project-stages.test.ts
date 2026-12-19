@@ -88,7 +88,11 @@ test('the stage bar marks a measurement the services do not need as skipped', ()
   assert.match(bar, /order-clean-stage-btn skipped"[\s\S]*?stepMeasurement · не нужен/);
   assert.match(bar, /order-clean-stage-btn current"[\s\S]*?stepProposal/);
   const sized = { id: 'o', status: 'new', offeringIds: ['a1'], pending: [{ id: 'a1' }], needsSizes: true, issues: ['добавьте окна'] };
-  assert.doesNotMatch(c.renderOrderCleanProgress(sized), /не нужен/);
+  // Owner, 2026-12-18: a project made by hand skips the consultation, but a project that needs sizes still needs the measurement.
+  const sizedBar = c.renderOrderCleanProgress(sized);
+  assert.match(sizedBar, /order-clean-stage-btn skipped"[\s\S]*?stepConsultation · не нужен/);
+  assert.doesNotMatch(sizedBar, /stepMeasurement · не нужен/);
+  assert.match(sizedBar, /order-clean-stage-btn current"[\s\S]*?stepMeasurement/);
 });
 
 test('the kanban arrow skips consultation and measurement for a settled project', () => {

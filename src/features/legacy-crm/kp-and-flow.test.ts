@@ -100,6 +100,7 @@ test('deposit editor saves a fixed amount, preserves a shared version and leaves
   const button = { disabled: false };
   const form = { elements: { amount: { valueAsNumber: 125.50 } }, querySelector: () => button };
   let online = true;
+  let legalCap = true;
   let saved = 0;
   let id = 0;
   const c: any = vm.createContext({
@@ -107,6 +108,7 @@ test('deposit editor saves a fixed amount, preserves a shared version and leaves
     getOrder: () => order, getPremiumProposalByOrder: () => proposals.at(-1), orderUserCanSeeMoney: () => true,
     premiumProposalLocked: (p: Row) => p.status === 'Accepted', premiumProposalShared: (p: Row) => p.status !== 'Draft',
     premiumProposalCalc: () => ({ total: 2000, balanceDue: 2000 }), orderRevenue: () => 2000, orderSiteType: () => 'RESIDENTIAL',
+    residentialDepositLegalCapOn: () => legalCap,
     jsQuote: (s: string) => s, fmtMoneyCents: (n: number) => n.toFixed(2), save: () => { saved++; }, uid: () => String(++id),
     alert: (message: string) => alerts.push(message),
     fetch: async (_url: string, options: { method: string; body: string }) => {
@@ -123,6 +125,10 @@ test('deposit editor saves a fixed amount, preserves a shared version and leaves
   vm.runInContext(slice(html, 'function premiumCustomDepositLimit(', 'function premiumPaymentDue('), c);
   vm.runInContext(slice(stages, 'function proposalWizardCanEditDeposit(', '/** Owner, 2026-10-26: before sending'), c);
   assert.match(c.proposalWizardDepositEditor(order, prop, { total: 2000, balanceDue: 2000 }, 200), /max="200".*step="0.01"/);
+  // Owner, 2026-12-18: until the license the home ceiling is off, so the manager may ask up to the whole price.
+  legalCap = false;
+  assert.match(c.proposalWizardDepositEditor(order, prop, { total: 2000, balanceDue: 2000 }, 200), /max="2000".*step="0.01"/);
+  legalCap = true;
   await c.proposalWizardSaveDeposit(order.id, prop.token, form);
   assert.equal(prop.selections.customDeposit, 125.50);
   assert.equal(saved, 1);

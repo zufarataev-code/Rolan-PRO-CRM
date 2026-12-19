@@ -5,7 +5,21 @@ type ProposalEmailInput = {
   publicUrl: string;
   /** A seasonal closing line («🎄 Happy Holidays from Rolan PRO!»), empty outside the holidays. */
   holidayLine?: string | null;
+  /** Which no-fee methods are really set up (Zelle recipient, bank details); unknown → none named. */
+  paymentMethods?: { zelle: boolean; bank: boolean } | null;
 };
+
+/**
+ * Owner's full test run, 2026-12-18: the email said «Preferred payment methods are
+ * Zelle or bank transfer» while the client page said both are «not configured yet»
+ * and offered only a card. The email names only the methods the page will show.
+ */
+export function proposalPaymentLine(methods: ProposalEmailInput["paymentMethods"]) {
+  const named = [methods?.zelle ? "Zelle" : "", methods?.bank ? "bank transfer" : ""].filter(Boolean);
+  const card = "If you choose online card payment, the processing fee is shown before payment.";
+  if (!named.length) return card;
+  return `Preferred payment ${named.length > 1 ? "methods are" : "method is"} ${named.join(" or ")}. ${card}`;
+}
 
 /**
  * The same proposal link by SMS / WhatsApp. Owner, 2026-11-26: the proposal must
@@ -42,7 +56,7 @@ export function buildProposalEmail(input: ProposalEmailInput) {
       "",
       "The same page contains your proposal, selected scope of work, agreement/signature, warranty information, and payment instructions when the deposit is ready.",
       "",
-      "Preferred payment methods are Zelle or bank transfer. If you choose online payment processing, the applicable processing fee is shown before payment.",
+      proposalPaymentLine(input.paymentMethods),
       "",
       "This secure client page does not require access to the ROLANPRO CRM. You can also use Download proposal to save a PDF copy.",
       "",

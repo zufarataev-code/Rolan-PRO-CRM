@@ -72,18 +72,16 @@ function whoMeasures(status: string) {
   return String(ctx.projectDirectionWhoMeasuresHtml({ id: 'o1', status }, 'residential'));
 }
 
-test('«Кто делает замер?» offers the manager\'s own sizes or a consultation', () => {
-  const html = whoMeasures('new');
-  assert.match(html, /Кто делает замер\?/);
-  assert.match(html, /Внесу размеры сам[\s\S]*projectDirectionWindowMeasure\('o1','residential'\)|projectDirectionWindowMeasure\('o1','residential'\)[\s\S]*Внесу размеры сам/);
-  assert.match(html, /scheduleConsultationPrompt\('o1'\)/);
-  assert.match(html, /Назначить консультацию/);
-});
-
-test('past «Новый» the second choice books the measurer, so the funnel never steps back', () => {
-  const html = whoMeasures('consultation_done');
-  assert.doesNotMatch(html, /scheduleConsultationPrompt/);
-  assert.match(html, /scheduleMeasurementPrompt\('o1'\)/);
+// Owner, 2026-12-18 (voice): a project made by hand books the measurement, never a consultation.
+test('«Кто делает замер?» offers the manager\'s own sizes or the measurer\'s visit, never a consultation', () => {
+  for (const status of ['new', 'consultation_scheduled', 'consultation_done']) {
+    const html = whoMeasures(status);
+    assert.match(html, /Кто делает замер\?/);
+    assert.match(html, /Внесу размеры сам[\s\S]*projectDirectionWindowMeasure\('o1','residential'\)|projectDirectionWindowMeasure\('o1','residential'\)[\s\S]*Внесу размеры сам/);
+    assert.match(html, /scheduleMeasurementPrompt\('o1'\)/);
+    assert.match(html, /Назначить замер/);
+    assert.doesNotMatch(html, /scheduleConsultationPrompt|консультац/i);
+  }
 });
 
 test('the measure step asks «кто делает замер» only while the direction has no windows', () => {

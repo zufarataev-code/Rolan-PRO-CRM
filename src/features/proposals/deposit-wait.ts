@@ -22,6 +22,7 @@ import { getTwilioConfig } from "@/features/twilio/service";
 import { wallClock } from "@/lib/operations-agent/crm-tasks";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
+import { proposalRecipientName } from "@/features/proposals/recipient";
 
 type Row = Record<string, unknown>;
 
@@ -146,6 +147,8 @@ export function expiredProposalTask(input: {
     teamIds: [responsibleId],
     responsibleId,
     clientId: String(input.order.clientId || "") || null,
+    // The task opens its project from «Задачи» (Owner, 2026-12-19).
+    orderId: String(input.order.id || "") || null,
     notes: `КП${ref} аннулировано: клиент одобрил, но не внёс аванс за ${input.validityDays} дн. Условия могли измениться — проверьте цены и отправьте новое КП.`,
     status: "open",
     createdAt: input.now.toISOString(),
@@ -239,6 +242,7 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
       access_token: true,
       expires_at: true,
       selected_total_amount: true,
+      recipient_name: true,
       agreement: { select: { signed_at: true } },
       deposit: { select: { status: true, amount: true } },
       client: { select: { name: true, email: true, phone: true } },
@@ -247,7 +251,13 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
           legacy_order_id: true,
           assigned_manager_id: true,
           // A newer КП for the same deal replaces this one: the old version is never reminded or annulled.
-          proposals: { orderBy: { created_at: "desc" }, take: 1, select: { proposal_id: true } },
+          // Options the client did not pick (status «superseded», Owner 2026-12-18) never replace the chosen one.
+          proposals: {
+            where: { status: { not: PROPOSAL_STATUSES.SUPERSEDED } },
+            orderBy: { created_at: "desc" },
+            take: 1,
+            select: { proposal_id: true },
+          },
         },
       },
       proposal_events: {
@@ -263,7 +273,7 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
   const orderIds = [...new Set(proposals.map((proposal) => proposal.deal.legacy_order_id).filter((id): id is string => Boolean(id)))];
   const siblings = orderIds.length
     ? await prisma.proposal.findMany({
-        where: { deal: { legacy_order_id: { in: orderIds } } },
+        where: { deal: { legacy_order_id: { in: orderIds } }, status: { not: PROPOSAL_STATUSES.SUPERSEDED } },
         select: { proposal_id: true, created_at: true, deal: { select: { legacy_order_id: true } } },
       })
     : [];
@@ -306,7 +316,7 @@ export async function runDepositWaitCycle(now = new Date(), env: NodeJS.ProcessE
     if (action.kind === "remind") {
       const approvedAt = proposal.agreement!.signed_at!;
       const message = depositReminderMessage({
-        clientName: proposal.client.name,
+        clientName: proposalRecipientName(proposal),
         proposalCode: proposal.proposal_code,
         publicUrl: `${appUrl}/proposal/${proposal.access_token}`,
         daysLeft: action.daysLeft,

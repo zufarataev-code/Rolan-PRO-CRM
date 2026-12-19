@@ -8,6 +8,7 @@ import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
+import { smartBaseLines } from "@/features/proposals/smart-base";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
 import { DECORATIVE_STORY } from "@/features/proposals/decorative-story";
 import type { FilmStory } from "@/features/proposals/film-story";
@@ -656,7 +657,9 @@ export function ClientProposalView({
 
   // Owner, 2026-12-18: approved but unpaid after the validity period — annulled, nothing can be changed or paid.
   const isExpired = proposal.status === "expired";
-  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired;
+  // Owner, 2026-12-18: one of several options of the project; the client approved another one.
+  const isSuperseded = proposal.status === "superseded";
+  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired || isSuperseded;
 
   // Смарт-КП не показывает кнопку «Сохранить выбор»: плёнка и опции, которые
   // клиент выбрал переключателем, сохраняются сами через секунду, чтобы
@@ -713,6 +716,14 @@ export function ClientProposalView({
     }));
   }
 
+  // Owner, 2026-12-18: «два полноценных КП отправить» — every КП of a project is a full proposal of its own;
+  // the client sees only this one. When another КП of the project was approved, this one is closed.
+  const variantSwitcher = isSuperseded ? (
+    <p className="row-meta proposal-variants">
+      {ru ? "Вы уже согласовали другое предложение по этому проекту." : "You have already approved another proposal for this project. Please contact Rolan PRO to change your choice."}
+    </p>
+  ) : null;
+
   const approvalPanel = (
     <section className="surface proposal-agreement-panel" id="proposal-approve">
       <div className="proposal-side-total">
@@ -720,6 +731,7 @@ export function ClientProposalView({
         <strong>{formatCurrency(localSelectedTotal)}</strong>
         <small>{ru ? `Включено ${selectedCount} из ${proposal.items.length} позиций` : `${selectedCount} of ${proposal.items.length} service lines included`}</small>
       </div>
+      {variantSwitcher}
       <div className="proposal-section-label">05 / {ru ? "Согласование" : "Approval"}</div>
       <h2 className="surface-title">{ru ? "Согласовать коммерческое предложение" : "Approve your proposal"}</h2>
       <p className="surface-subtitle">
@@ -798,7 +810,7 @@ export function ClientProposalView({
 
       <div className="proposal-builder-footer">
         <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
-          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
+          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isSuperseded ? (ru ? "Согласовано другое КП" : "Another proposal was approved") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
         </button>
       </div>
 
@@ -855,7 +867,9 @@ export function ClientProposalView({
     const storyProps = {
       language,
       items: proposal.items,
-      lines: storyLines,
+      // Owner, 2026-12-18: the smart base shows film, electrical, power supply and
+      // the wiring diagram as separate lines, so the client sees what they pay for.
+      lines: isSmartStory ? (smartBaseLines(storyLines, language) as SmartStoryLine[]) : storyLines,
       clientName: proposal.client?.name ?? proposal.title,
       address: proposal.client?.service_address || "",
       code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),

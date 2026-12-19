@@ -1,4 +1,4 @@
-import { calculatePaymentAmount, calculateSuggestedDeposit, customDepositLimit, isPaymentMethod, LEGACY_PAYMENT_SYSTEM_FEE_PERCENTS, PAYMENT_METHODS, PAYMENT_SYSTEM_FEE_PERCENT, type PaymentMethod } from "@/features/payments/policy";
+import { calculatePaymentAmount, calculateSuggestedDeposit, customDepositLimit, isPaymentMethod, residentialDepositLegalCapOn, LEGACY_PAYMENT_SYSTEM_FEE_PERCENTS, PAYMENT_METHODS, PAYMENT_SYSTEM_FEE_PERCENT, type PaymentMethod } from "@/features/payments/policy";
 import { createStripeDepositCheckout, isStripeCheckoutConfigured } from "@/features/payments/stripe-checkout";
 import { prisma } from "@/lib/db";
 
@@ -11,7 +11,7 @@ function money(value: { toString(): string } | null | undefined) {
  * the CRM («Настройки → Оплата из КП»), so the client page never says «not
  * configured» while the CRM has the details (Owner, 2026-10-24).
  */
-async function protectedPaymentInstructions() {
+export async function protectedPaymentInstructions() {
   const envZelle = process.env.ROLANPRO_ZELLE_RECIPIENT?.trim() || null;
   const envBank = process.env.ROLANPRO_BANK_TRANSFER_INSTRUCTIONS?.trim() || null;
   if (envZelle && envBank) return { zelle_recipient: envZelle, bank_transfer_instructions: envBank };
@@ -216,7 +216,7 @@ export async function selectPublicPaymentMethod(accessToken: string, method: Pay
       proposal_id: proposal.proposal_id,
       amount: suggestedAmount,
       status: "pending",
-      legal_cap_amount: proposal.property_type === "residential" ? suggestedAmount : null,
+      legal_cap_amount: proposal.property_type === "residential" && residentialDepositLegalCapOn() ? suggestedAmount : null,
     },
     select: {
       deposit_id: true,

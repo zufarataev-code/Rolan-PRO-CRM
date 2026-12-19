@@ -1830,6 +1830,10 @@
   .rp-kpwin-price { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; justify-content:flex-end; }
   .rp-kpwin-price label { display:flex; align-items:center; gap:.3rem; margin:0; }
   .rp-kpwin-price small { color:#64748b; font-size:.68rem; }
+  .rp-kpwin-sizes { display:flex; align-items:flex-start; gap:.55rem; margin:.6rem 0; padding:.6rem .75rem; border:1px solid #d7e3dc; border-radius:12px; background:#f6faf8; color:#0f172a; cursor:pointer; }
+  .rp-kpwin-sizes input { width:1.1rem; height:1.1rem; margin-top:.1rem; flex:none; }
+  .rp-kpwin-sizes span { display:flex; flex-direction:column; gap:.15rem; }
+  .rp-kpwin-sizes small { color:#64748b; font-size:.72rem; }
   .rp-kpwin-price input { width:6.5rem; min-height:40px; text-align:right; font-weight:800; }
   .project-feed-next .order-action-card > span:last-child { display:block; min-width:0; }
   .project-feed-next .order-action-card .order-action-title { display:block; white-space:normal; overflow-wrap:anywhere; }
@@ -2627,6 +2631,22 @@
   .rp-kpwin-send[disabled] { opacity: .65; cursor: progress; }
   .rp-kpwin-more { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
   .rp-kpwin-more button { background: none !important; border: 0 !important; padding: .25rem 0; color: #1d4ed8 !important; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  /* Owner, 2026-12-18: several КП options of one project (whole house / without the facade). */
+  .rp-kpwin-variants { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #e2e8f0; display: grid; gap: .6rem; }
+  .rp-kpwin-variants-head { display: grid; gap: .15rem; }
+  .rp-kpwin-variants-head small { color: #64748b; }
+  .rp-kpwin-variant { display: grid; grid-template-columns: 1fr auto; gap: .25rem .75rem; align-items: center; padding: .6rem .75rem; border: 1px solid #dbe3ee; border-radius: .75rem; background: #fff; color: #0f172a; }
+  .rp-kpwin-variant > div { display: grid; }
+  .rp-kpwin-variant small { color: #64748b; }
+  .rp-kpwin-variant-actions { grid-column: 1 / -1; display: flex; gap: 1rem; }
+  .rp-kpwin-variant-actions button { background: none; border: 0; padding: 0; color: #1d4ed8; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  .rp-kpwin-variant-add { justify-self: start; padding: .55rem .9rem; border: 1px dashed #2563eb; border-radius: .75rem; background: #eef4ff; color: #1d4ed8; font-weight: 800; cursor: pointer; }
+  .rp-kpwin-variant-editor { display: grid; gap: .75rem; padding: .85rem; border: 1px solid #bfd3f5; border-radius: .9rem; background: #f6f9ff; color: #0f172a; }
+  .rp-kpwin-variant-field { display: grid; gap: .3rem; font-size: .85rem; color: #334155; }
+  .rp-kpwin-variant-field input { padding: .5rem .65rem; border: 1px solid #cbd5e1; border-radius: .6rem; font-size: 1rem; }
+  .rp-kpwin-variant-rooms { display: grid; gap: .35rem; font-size: .85rem; color: #334155; }
+  .rp-kpwin-variant-room { display: flex; align-items: center; gap: .5rem; font-size: .95rem; }
+  .rp-kpwin-variant-room small { color: #64748b; margin-left: auto; }
   @media (max-width: 640px) {
     .order-workspace-backdrop { padding:.5rem; }
     .rp-dirwin { width:calc(100vw - 1rem) !important;max-width:calc(100vw - 1rem) !important;box-sizing:border-box;overflow-x:hidden !important; }
@@ -3779,6 +3799,15 @@
   .manager-measure-confirm-one b { color:#10213b; font-size:.82rem; }
   .manager-measure-confirm-list li span,
   .manager-measure-confirm-one span { color:#475569; font-size:.8rem; text-align:right; white-space:nowrap; }
+  .manager-measure-confirm-list { max-height:min(55vh,460px); }
+  .manager-measure-confirm-list li.manager-measure-confirm-row { display:block; }
+  .manager-confirm-row-head { display:flex; align-items:center; justify-content:space-between; gap:.6rem; }
+  .manager-confirm-row-head .manager-confirm-open { min-height:36px; padding:.3rem .7rem; font-size:.78rem; }
+  .manager-confirm-fields { display:flex; align-items:flex-end; gap:.5rem; margin-top:.45rem; }
+  .manager-confirm-field { display:flex; flex-direction:column; gap:.15rem; flex:1 1 0; min-width:0; }
+  .manager-confirm-field span { color:#475569; font-size:.7rem; font-weight:700; text-transform:uppercase; }
+  .manager-measure-confirm-list .manager-confirm-field input { width:100%; min-height:44px; font-size:18px; font-weight:800; color:#0f172a; background-color:#fff; border:1.5px solid #94a3b8; border-radius:4px; padding:.35rem .5rem; }
+  .manager-confirm-x { color:#475569; font-weight:800; padding-bottom:.7rem; }
   /* A later .grid rule beat .hidden, so a private (B2C) client saw «Название компании *» (Owner, 2026-10-23). */
   [id$="-company-block"].hidden { display:none !important; }
   .crm-notice-layer { position:fixed; inset:0; z-index:100000; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(15,23,42,.35); }
@@ -3792,6 +3821,11 @@
   .act-signature-accept { display:flex; gap:.6rem; align-items:flex-start; font-size:.85rem; }
   .act-signature-accept input { width:20px; height:20px; flex:0 0 20px; margin-top:2px; }
   .manager-size-placeholder { border-color:#f59e0b !important; background:#fffbeb !important; }
+  /* Owner, 2026-12-18: sizes are typed on site, in the sun — big dark digits on a light field. */
+  .manager-window-field input[type="number"] { font-size:18px; font-weight:800; color:#0f172a; background-color:#fff; }
+  .manager-room-presets { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.5rem; }
+  .manager-room-preset { min-height:40px; padding:.35rem .7rem; border:1.5px solid #cbd5e1; border-radius:8px; background:#fff; color:#0f172a; font-size:.85rem; font-weight:700; cursor:pointer; }
+  .manager-room-preset:hover { border-color:#14675d; }
   .manager-size-placeholder::placeholder { color:#b45309; opacity:.75; }
   .manager-window-service-chips { display:flex; flex-wrap:wrap; gap:.4rem; }
   .manager-window-field label.manager-window-service-chip { --svc-color:#2563eb; --svc-bg:#eff6ff; display:inline-flex; align-items:center; gap:.5rem; margin:0; padding:.35rem .6rem; border:1.5px solid #dbe4ef; border-left:4px solid var(--svc-color); border-radius:4px; background:#fff; cursor:pointer; font-size:.8rem; font-weight:700; text-transform:none; line-height:1.25; color:#10213b; min-height:40px; }
@@ -8592,6 +8626,7 @@ const I18N = {
     measurement_scheduled: 'Замер назначен',
     measurement_accepted: 'Замерщик принял',
     measurement_booked: 'Назначен выезд замерщика',
+    ai_gateway_edit: 'Изменено через ИИ-шлюз',
     measurement_done: 'Замер выполнен',
     proposal_sent: 'КП отправлено',
     proposal_accepted: 'КП принято',
@@ -8770,7 +8805,7 @@ const I18N = {
     photoBefore: 'До монтажа',
     photoAfter: 'После монтажа',
     photoMeasurement: 'С замера',
-    photoSize: 'Не более 2 МБ',
+    photoSize: 'Фото сжимаются автоматически',
     photoCategoryAsk: 'Категория фото',
     deletePhoto: 'Удалить фото?',
     globalSearchPh: 'Глобальный поиск (заказ, клиент, телефон)…',
@@ -9023,6 +9058,7 @@ const I18N = {
     measurement_scheduled: 'Measurement scheduled',
     measurement_accepted: 'Measurer accepted',
     measurement_booked: 'Measurer visit booked',
+    ai_gateway_edit: 'Changed through the AI gateway',
     measurement_done: 'Measurement done',
     proposal_sent: 'Proposal sent',
     proposal_accepted: 'Proposal accepted',
@@ -9201,7 +9237,7 @@ const I18N = {
     photoBefore: 'Before installation',
     photoAfter: 'After installation',
     photoMeasurement: 'Measurement',
-    photoSize: 'Max 2 MB',
+    photoSize: 'Photos are resized automatically',
     photoCategoryAsk: 'Photo category',
     deletePhoto: 'Delete photo?',
     globalSearchPh: 'Global search (order, client, phone)…',
@@ -12136,6 +12172,10 @@ function confirmProjectMaterialIssue(orderId) {
   openProjectEstimateWorkspace(orderId);
 }
 
+// Owner's full test run, 2026-12-18: SP 70 was in stock with a priced roll, yet the project's film
+// cost was $0 and the margin read 70%. A film model made in the CRM starts with no catalog cost
+// (costPerSqft: null); its price lives on the received rolls. The cost per sq ft is the catalog's
+// when it is set, otherwise the priced stock of that model.
 function orderFilmCutMaterialCost(o) {
   const usage = filmPlanUsageByCatalog(o);
   const ids = Object.keys(usage).filter(id => id !== '__no_catalog');
@@ -12143,7 +12183,7 @@ function orderFilmCutMaterialCost(o) {
   return ids.reduce((sum, id) => {
     const cat = getCatalogItem(id);
     if (!cat) return sum;
-    return sum + filmInventoryMaterialCost(id, usage[id], Number(cat.costPerSqft) || 0);
+    return sum + filmInventoryMaterialCost(id, usage[id], Number(cat.costPerSqft) || Number(warehouseCatalogCostPerSqft(id)) || 0);
   }, 0);
 }
 
@@ -12637,7 +12677,34 @@ function orderMeasureScope(order) {
   if (type === 'decorative_film') return 'decorative_film';
   if (tags.includes('privacy')) return 'privacy_film';
   if (tags.includes('decorative')) return 'decorative_film';
-  return 'solar_film';
+  if (type === 'solar_film' || tags.includes('solar')) return 'solar_film';
+  // Owner, 2026-12-18: «Я выбрал услугу по защитной пленке… у замерщика висит солнцезащитная».
+  // A project with no main direction of its own (a manual project keeps it empty until a
+  // service is chosen) is measured by the service that was chosen, never by a made-up solar.
+  return orderChosenDirection(order) || 'solar_film';
+}
+/** The direction the project's own choice points to: a chosen service, a listed direction, a measured window. */
+function orderChosenDirection(order) {
+  const valid = new Set(MEASURE_SCOPES.map(scope => scope.key));
+  const offerings = [order?.offeringId, ...(Array.isArray(order?.offeringIds) ? order.offeringIds : [])].filter(Boolean)
+    .map(id => serviceOffering(id)).filter(Boolean);
+  const candidates = [
+    ...offerings.filter(item => serviceOfferingNeedsSizes(item)).map(offeringServiceType),
+    ...offerings.map(offeringServiceType),
+    ...(Array.isArray(order?.serviceTypes) ? order.serviceTypes : []),
+    ...(order?.measurements?.rooms || []).flatMap(room => room.windows || []).map(win => win.measureScope),
+  ];
+  return candidates.find(value => value && valid.has(value)) || '';
+}
+/** Whether the project has a direction of its own, not only the solar fallback. */
+function orderHasOwnDirection(order) {
+  if (!order) return false;
+  if (order.measureScope) return true;
+  const type = order.serviceType;
+  const tags = order.tags || [];
+  if (MEASURE_SCOPES.some(scope => scope.key === type)) return true;
+  if (['smart', 'safety', 'security', 'privacy', 'decorative', 'solar'].some(tag => tags.includes(tag))) return true;
+  return !!orderChosenDirection(order);
 }
 function orderMeasureScopes(order) {
   const valid = new Set(MEASURE_SCOPES.map(scope => scope.key));
@@ -12674,9 +12741,10 @@ function managerSelectMeasureScope(oid, scopeKey) {
 function openManagerProjectServicesModal(oid) {
   const order = getOrder(oid);
   if (!order) return;
-  const selected = new Set(orderMeasureScopes(order));
+  // A direction the project never chose (the solar fallback) is not ticked for the manager.
+  const selected = new Set(orderHasOwnDirection(order) ? orderMeasureScopes(order) : []);
   const used = new Set(measureAllWindows(order).map(item => item.win.measureScope || orderMeasureScope(order)));
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${oid}')"><div class="modal-content workspace-modal p-6" style="max-width:44rem" onclick="event.stopPropagation()"><div class="flex items-start justify-between gap-3"><div><div class="text-xs font-black text-blue-700">УСЛУГИ ПРОЕКТА</div><h3 class="text-xl font-black">Что делаем на этом объекте?</h3><div class="mt-2"><span class="tag bg-amber-100 text-amber-900">Лид пришёл: ${academyEsc(orderLeadIntentLabel(order))}</span></div><p class="text-sm text-gray-500 mt-2">Добавленные услуги не меняют исходное направление лида.</p></div><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Назад</button></div><div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">${customerMeasureScopes().map(scope => `<label class="card flex items-start gap-3 cursor-pointer"><input class="manager-project-service" type="checkbox" value="${scope.key}" ${selected.has(scope.key)?'checked':''} ${used.has(scope.key)?'disabled':''} style="width:20px;height:20px;margin-top:2px"><span><span class="font-bold">${scope.icon} ${academyEsc(scope.short)}</span><span class="block text-xs text-gray-500 mt-1">${academyEsc(measureScopeCardDesc(scope.key))}</span>${used.has(scope.key)?'<span class="block text-xs text-blue-600 mt-1">Есть размеры — услуга сохранится</span>':''}</span></label>`).join('')}</div><div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Отмена</button><button class="btn-primary" onclick="saveManagerProjectServices('${oid}')">Сохранить услуги</button></div></div></div>`;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${oid}')"><div class="modal-content workspace-modal p-6" style="max-width:44rem" onclick="event.stopPropagation()"><div class="flex items-start justify-between gap-3"><div><div class="text-xs font-black text-blue-700">НАПРАВЛЕНИЯ ПРОЕКТА</div><h3 class="text-xl font-black">Что делаем на этом объекте?</h3><div class="mt-2"><span class="tag bg-amber-100 text-amber-900">Лид пришёл: ${academyEsc(orderLeadIntentLabel(order))}</span></div><p class="text-sm text-gray-500 mt-2">Добавленные услуги не меняют исходное направление лида.</p></div><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Назад</button></div><div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">${customerMeasureScopes().map(scope => `<label class="card flex items-start gap-3 cursor-pointer"><input class="manager-project-service" type="checkbox" value="${scope.key}" ${selected.has(scope.key)?'checked':''} ${used.has(scope.key)?'disabled':''} style="width:20px;height:20px;margin-top:2px"><span><span class="font-bold">${scope.icon} ${academyEsc(scope.short)}</span><span class="block text-xs text-gray-500 mt-1">${academyEsc(measureScopeCardDesc(scope.key))}</span>${used.has(scope.key)?'<span class="block text-xs text-blue-600 mt-1">Есть размеры — услуга сохранится</span>':''}</span></label>`).join('')}</div><div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Отмена</button><button class="btn-primary" onclick="saveManagerProjectServices('${oid}')">Сохранить услуги</button></div></div></div>`;
   render();
 }
 function saveManagerProjectServices(oid) {
@@ -12686,8 +12754,14 @@ function saveManagerProjectServices(oid) {
   const used = measureAllWindows(order).map(item => item.win.measureScope || orderMeasureScope(order));
   const services = Array.from(new Set([...chosen, ...used]));
   if (!services.length) return alert('Выберите хотя бы одну услугу');
+  // The main direction stays the one already chosen; a new main one is what was ticked,
+  // never simply the first card of the list (that made solar the main one).
+  const previousMain = orderHasOwnDirection(order) ? orderMeasureScope(order) : '';
+  const main = services.includes(previousMain) ? previousMain : (chosen.find(key => services.includes(key)) || services[0]);
+  services.sort((a, b) => (a === main ? -1 : b === main ? 1 : 0));
   order.serviceTypes = services;
-  order.serviceType = services[0];
+  order.serviceType = main;
+  if (order.measureScope && !services.includes(order.measureScope)) order.measureScope = main;
   const serviceTags = ORDER_PRIMARY_SERVICES.map(service => service.tag).filter(Boolean);
   order.tags = (order.tags || []).filter(tag => !serviceTags.includes(tag));
   services.forEach(scopeKey => {
@@ -12695,7 +12769,7 @@ function saveManagerProjectServices(oid) {
     if (service.tag && !order.tags.includes(service.tag)) order.tags.push(service.tag);
   });
   state._managerActiveScopeByOrder = state._managerActiveScopeByOrder || {};
-  state._managerActiveScopeByOrder[oid] = services[0];
+  state._managerActiveScopeByOrder[oid] = main;
   order.timeline = Array.isArray(order.timeline) ? order.timeline : [];
   order.timeline.push({
     at: new Date().toISOString(),
@@ -14894,12 +14968,10 @@ function measureUploadWindowPhoto(orderId) {
   inp.onchange = async () => {
     const file = (inp.files || [])[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + file.name); return; }
-    const dataUrl = await new Promise(res => {
-      const r = new FileReader();
-      r.onload = () => res(r.result);
-      r.readAsDataURL(file);
-    });
+    // Owner, 2026-12-17: a phone photo from the site must never be refused for its size.
+    // The photo only feeds the window-type hint, so it is shrunk on the phone.
+    const dataUrl = await crmShrinkPhoto(file);
+    if (!dataUrl) { alert('Не удалось прочитать фото ' + file.name + '. Сделайте снимок ещё раз.'); return; }
     state.measureStudio = state.measureStudio || { orderId };
     state.measureStudio.photoDataUrl = dataUrl;
     state.measureStudio.photoName = file.name;
@@ -16090,7 +16162,7 @@ function saveCallOutcome(phone, clientId, orderId, outcome) {
         title: `📞 Перезвонить: ${c ? c.name : phone}`,
         dueAt: due.toISOString(),
         teamIds: [state.currentUserId], responsibleId: state.currentUserId,
-        clientId: clientId || null, notes: note,
+        clientId: clientId || null, orderId: orderId || null, phone: phone || null, notes: note,
         status: 'open', createdAt: new Date().toISOString(), createdBy: state.currentUserId, doneAt: null,
       });
     }
@@ -16999,6 +17071,7 @@ function createSalesAgentFollowUp(orderId) {
     teamIds: [o.managerId || state.currentUserId].filter(Boolean),
     responsibleId: o.managerId || state.currentUserId || null,
     clientId: o.clientId || null,
+    orderId: o.id,
     notes: `Заказ ${o.number}. Подготовить следующее касание: WhatsApp/SMS/Email.`,
     status: 'open',
     createdAt: new Date().toISOString(),
@@ -18077,7 +18150,7 @@ function clientOrderMissingFields(c) {
   const parsed = splitClientName(c.name);
   const checks = [
     [c.firstName || parsed.firstName, 'имя'],
-    [c.lastName || parsed.lastName, 'фамилия'],
+    // Owner, 2026-12-18: «убери запрет на заведение карточки без фамилии» — first name alone is enough.
     [c.phone, 'телефон'],
     [c.email, 'почта'],
     [c.type, 'сегмент'],
@@ -18967,7 +19040,7 @@ function windowFilmCost(w) {
   // include waste %
   const sqft = windowActualAreaSqft(w);
   const withWaste = sqft * (1 + (c.wastePct || 0) / 100);
-  return withWaste * c.costPerSqft;
+  return withWaste * (Number(c.costPerSqft) || Number(warehouseCatalogCostPerSqft(c.id)) || 0);
 }
 // ONE SOURCE OF INSTALLER RATES (Owner, 2026-10-24: «единый справочник… единый
 // источник правды»). A window or line of a directory service pays that service's
@@ -19610,6 +19683,8 @@ function markOrderDepositReceived(o, amount) {
   o.depositReceivedAt = new Date().toISOString();
   o.timeline = o.timeline || [];
   o.timeline.push({ at: o.depositReceivedAt, key: 'deposit_received', by: state.currentUserId || null, note: `Аванс ${fmtMoney(amount)}` });
+  // Owner, 2026-12-18: the deposit is in and the film is not on the shelf — the procurement person gets the task to order it.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o, { createMissing: true });
 }
 /** Before this payment nothing was paid, and it is at least the deposit the KP asks for. */
 function paymentCoversDeposit(o, amount) {
@@ -20008,6 +20083,8 @@ function orderDebt(o) {
 let wizCleanupRunning = false;
 // On the hosted CRM this is only the startup cache, not the server save.
 function cacheCrmWorkspace() {
+  // A project shown first from its own small answer is never kept as the device copy.
+  if (db?.__scoped) return false;
   const serialized = JSON.stringify(db);
   try {
     localStorage.setItem('rolanpro_crm', serialized);
@@ -20305,10 +20382,19 @@ function focusExistingClientCard(client) {
 }
 function getOrder(id) { return db.orders.find(o => o.id === id); }
 function getOrderStatus(order) { return STATUSES.find(s => s.key === order.status) || STATUSES[0]; }
-function usersByRole(role) { return db.users.filter(u => u.role === role && u.active !== false); }
+function usersByRole(role) { return db.users.filter(u => userHasRole(u, role) && u.active !== false); }
+// Owner, 2026-12-17: «у нас должна быть возможность добавлять несколько ролей, например Зуфар —
+// он и замерщик, и монтажник». The main role (u.role) still decides menus, access and pay;
+// u.extraRoles (measurer / installer) puts the person into that role's pickers and lets them
+// do the jobs assigned to them in that role.
+function teamExtraRoleOptions() { return [{ role: 'measurer', name: 'Замерщик' }, { role: 'installer', name: 'Монтажник' }]; }
+function userExtraRoles(u) { return Array.isArray(u?.extraRoles) ? u.extraRoles.filter(role => role !== u.role && teamExtraRoleOptions().some(option => option.role === role)) : []; }
+function userHasRole(u, role) { return !!u && (u.role === role || userExtraRoles(u).includes(role)); }
+/** The team page groups people by their main role only, so nobody is listed twice. */
+function usersByMainRole(role) { return db.users.filter(u => u.role === role && u.active !== false); }
 // Every picker of people offers only working employees: an archived or
 // unlinked card stays for history but never as a candidate (Owner, 2026-10-20).
-function activeUsers(roles = null) { return (db.users || []).filter(u => u && u.active !== false && (!roles || roles.includes(u.role))); }
+function activeUsers(roles = null) { return (db.users || []).filter(u => u && u.active !== false && (!roles || roles.some(role => userHasRole(u, role)))); }
 function currentUser() { return state.currentUserId ? getUser(state.currentUserId) : null; }
 function orderUserCanManage(user = currentUser()) {
   return !!user && (user.role === 'manager' || user.role === 'owner');
@@ -20329,10 +20415,10 @@ function orderUserCanResolveClientRequests(order, user = currentUser()) {
   return orderUserCanManage(user) && orderUserOwns(order, user);
 }
 function orderUserCanMeasure(order, user = currentUser()) {
-  return !!order && !!user && user.role === 'measurer' && order.measurerId === user.id;
+  return !!order && !!user && (typeof userHasRole === 'function' ? userHasRole(user, 'measurer') : user.role === 'measurer') && order.measurerId === user.id;
 }
 function orderUserCanInstall(order, user = currentUser()) {
-  return !!order && !!user && user.role === 'installer' && (order.installerIds || []).includes(user.id);
+  return !!order && !!user && (typeof userHasRole === 'function' ? userHasRole(user, 'installer') : user.role === 'installer') && (order.installerIds || []).includes(user.id);
 }
 function orderUserCanAccess(order, user = currentUser()) {
   return orderUserOwns(order, user) || orderUserCanMeasure(order, user) || orderUserCanInstall(order, user);
@@ -21155,9 +21241,12 @@ function orderPrimaryNextAction(o) {
   if (orderUserCanResolveClientRequests(o) && pendingClientRequests(o).length) {
     return { icon: '⚠️', title: 'Ответить на запрос клиента', sub: 'Клиент просит перенос или отмену. Сначала обработайте это, потом двигайте заказ дальше.', variant: 'warning', onclick: `if (!projectCardOpenWorkspace('request')) document.getElementById('client-requests-${o.id}')?.scrollIntoView({behavior:'smooth',block:'center'})` };
   }
+  // Owner, 2026-12-18 (voice): «если мы создаём проект вручную — человека уже проконсультировали, мы ему
+  // назначаем не консультацию, а замер». Consultations are booked from «Новые лиды»; a project's next step is the
+  // measurement: a visit, or the sizes entered right away (both paths are in the one measurement window).
   const byServices = projectServicesNextAction(o);
   if (byServices) return byServices;
-  if (o.status === 'new') return { icon: '📞', title: 'Назначить консультацию', sub: 'Событие попадёт в календарь, клиент получит время по SMS/email.', variant: 'primary', onclick: `scheduleConsultationPrompt('${o.id}')` };
+  if (o.status === 'new') return { icon: '📐', title: 'Назначить замер', sub: 'Выезд замерщика с датой и временем — или внесите размеры, если замер уже сделан.', variant: 'primary', onclick: `scheduleMeasurementPrompt('${o.id}')` };
   if (o.status === 'consultation_scheduled') return { icon: '📐', title: 'Назначить замер', sub: 'Выберите замерщика и точное время выезда.', variant: 'primary', onclick: `scheduleMeasurementPrompt('${o.id}')` };
   // Owner, 2026-12-17: «замерщик принял, взял в работу — поменялся статус, чтобы менеджер мог отслеживать».
   if (o.status === 'measurement_scheduled' && o.measurerId) {
@@ -23100,7 +23189,7 @@ function saveCanonicalPlanning() {
 function companyRatesBlockHtml(owner) {
   const s = db.settings || {};
   const managers = (db.users || []).filter(u => u.role === 'manager' && u.active !== false);
-  const installers = (db.users || []).filter(u => u.role === 'installer' && u.active !== false);
+  const installers = usersByRole('installer');
   const tax = Number(s.projectProfitTax?.ratePct);
   const field = (label, html, hint = '') => `<div><label>${label}</label>${html}${hint ? `<div class="text-xs text-gray-500 mt-1">${hint}</div>` : ''}</div>`;
   const num = (value, onchange, step = 1) => owner ? `<input type="number" min="0" step="${step}" value="${value ?? ''}" onchange="${onchange}">` : `<div class="font-black">${value ?? '—'}</div>`;
@@ -23208,6 +23297,8 @@ async function loadProposalsRegistry(force = false) {
 function proposalRegistryKind(record) {
   const status = String(record.server?.status || record.local?.status || 'Draft').toLowerCase();
   if (['cancelled', 'canceled', 'expired'].includes(status)) return status === 'expired' ? 'expired' : 'cancelled';
+  // Owner, 2026-12-18: one of the project's options; the client approved another one.
+  if (status === 'superseded') return 'superseded';
   if (record.server?.deposit?.status === 'paid' || record.local?.stripe?.paid || ['deposit paid', 'paid in full'].includes(status)) return 'paid';
   const accepted = (record.server?.agreement_status && record.server.agreement_status !== 'pending')
     || ['agreement_signed', 'approved', 'accepted', 'payment pending', 'financing submitted', 'financing approved'].includes(status);
@@ -23230,6 +23321,7 @@ function proposalRegistryStatusMeta(kind) {
     paid: { label: 'Оплачено', cls: 'bg-emerald-200 text-emerald-900' },
     expired: { label: 'Истёк срок', cls: 'bg-rose-100 text-rose-800' },
     cancelled: { label: 'Отменено', cls: 'bg-gray-100 text-gray-600' },
+    superseded: { label: 'Выбран другой вариант', cls: 'bg-gray-100 text-gray-600' },
   })[kind] || { label: kind, cls: 'bg-gray-100 text-gray-700' };
 }
 
@@ -24571,6 +24663,7 @@ function archiveProject(oid) {
     request.status = 'cancelled';
     request.note = `${request.note || ''} ${PROJECT_ARCHIVE_NOTE}`.trim();
     request.updatedAt = now;
+    if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request, 'purchase_cancelled');
     cancelledRequestIds.push(request.id);
   });
   o.timeline = o.timeline || [];
@@ -24602,6 +24695,8 @@ function restoreProject(oid) {
   o.timeline.push({ at: now, key: 'project_restored', by: state.currentUserId, note: 'Восстановлен из архива' });
   db.archivedOrders = archivedOrders().filter(order => order.id !== oid);
   if (!db.orders.some(order => order.id === oid)) db.orders.push(o);
+  // Restored film drafts get their «order film» task back.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
   state.modal = null;
   save();
   openOrder(o.id);
@@ -24723,19 +24818,61 @@ async function purgeProjectForever(oid) {
   }
 }
 
+// Owner, 2026-12-18 (call): «зашёл в проекты, замеры, сегодня — и не вижу замеров сегодняшних. А в календаре
+// они есть». Two faults. The period's days were read as UTC: «2026-12-18» became the 17th, 4 PM in Los Angeles,
+// so «День» ended at midnight UTC and hid every project made after 4 PM the day before. And only the day the
+// project was made counted: a measurement or an installation booked for today did not. Now the days are this
+// browser's own, and a project shows in a period when it was made, measured or installed in it.
+function ordersPeriodDay(value, endOfDay) {
+  const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '').trim());
+  if (!bare) return null;
+  const day = new Date(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3]));
+  if (endOfDay) day.setHours(23, 59, 59, 999);
+  return day.getTime();
+}
+// Owner, 2026-12-18 (call): «открываю проекты, фильтр — выбрал замеры, этих замеров не видно. Они отображаются
+// только в календаре». The status list had «Замер назначен» and «Замер выполнен» as two exact statuses, so a measurement
+// done this morning left «Замер назначен». Now there is one «Замеры» choice, like the board's «Замер» column: with a
+// period it shows every project whose measurement falls in that period, whatever its stage (as the calendar does);
+// without a period, every project at the measurement stage and every booked measurement still before it.
+const ORDERS_MEASURE_FILTER = 'measurements';
+const ORDERS_MEASURE_STEP = ['measurement_scheduled', 'measurement_done'];
+function ordersStatusFilterValue(value) {
+  return ORDERS_MEASURE_STEP.includes(value) ? ORDERS_MEASURE_FILTER : (value || '');
+}
+function orderMatchesOrdersStatusFilter(o, filter, from, to) {
+  const value = ordersStatusFilterValue(filter);
+  if (!value) return true;
+  if (value !== ORDERS_MEASURE_FILTER) return o?.status === value;
+  const atStep = ORDERS_MEASURE_STEP.includes(o?.status);
+  if (from || to) {
+    // A measurement with a date counts on that date only; one at the stage without a date, on the day it was made.
+    if (o?.measurementAt) return orderInOrdersPeriod({ measurementAt: o.measurementAt }, from, to);
+    return atStep && orderInOrdersPeriod(o, from, to);
+  }
+  return atStep || (!!o?.measurementAt && ['new', 'consultation_scheduled'].includes(o?.status));
+}
+function orderInOrdersPeriod(o, from, to) {
+  const start = from ? ordersPeriodDay(from, false) : null;
+  const end = to ? ordersPeriodDay(to, true) : null;
+  return [o?.createdAt, o?.measurementAt, o?.installationAt].some(value => {
+    if (!value) return false;
+    const at = new Date(value).getTime();
+    return Number.isFinite(at) && (start == null || at >= start) && (end == null || at <= end);
+  });
+}
 function renderOrders() {
   const u = currentUser();
   const filtered = visibleOrdersForUser(u)
     .filter(order => !orderIsHistoricalDraft(order))
     .filter(o => {
-      if (state.statusFilter && o.status !== state.statusFilter) return false;
+      if (state.statusFilter && !orderMatchesOrdersStatusFilter(o, state.statusFilter, state.dateFrom, state.dateTo)) return false;
+      // Owner, 2026-12-18: «заказы в производстве — это отдельная категория» (film being ordered or on its way).
+      if (state.productionOrdersFilter && !(typeof projectWaitingOnFilm === 'function' && projectWaitingOnFilm(o))) return false;
       if (state.projectTagFilter && !(o.statusTags || []).includes(state.projectTagFilter)) return false;
       if (u?.role === 'owner' && state.managerFilter && o.managerId !== state.managerFilter) return false;
-      if (state.dateFrom && o.createdAt < new Date(state.dateFrom).toISOString()) return false;
-      if (state.dateTo) {
-        const to = new Date(state.dateTo); to.setHours(23,59,59,999);
-        if (o.createdAt > to.toISOString()) return false;
-      }
+      // The «Замеры» choice reads the period itself: by the day of the measurement.
+      if (!state.productionOrdersFilter && ordersStatusFilterValue(state.statusFilter) !== ORDERS_MEASURE_FILTER && (state.dateFrom || state.dateTo) && !orderInOrdersPeriod(o, state.dateFrom, state.dateTo)) return false;
       const q = state.search.toLowerCase();
       if (!q) return true;
       const c = getClient(o.clientId);
@@ -24748,7 +24885,7 @@ function renderOrders() {
   const ordersView = state.ordersView || (isCompactViewport() ? 'list' : 'kanban');
   const totalArea = filtered.reduce((s,o)=>s+(orderActualAreaSqft(o) || orderPlannedAreaSqft(o)),0);
   const totalSum  = filtered.reduce((s,o)=>s+orderKanbanRevenue(o),0);
-  const hasFilters = state.search || state.statusFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
+  const hasFilters = state.search || state.statusFilter || state.productionOrdersFilter || state.projectTagFilter || (u?.role === 'owner' && state.managerFilter) || state.dateFrom || state.dateTo;
   // Owner, 2026-12-06 (screen of manager Danil: период «День», 0 проектов, пустой канбан): «мой менеджер не может
   // в проекте сделать ничего». An empty board under a filter looked like a CRM with no projects.
   const allVisibleCount = visibleOrdersForUser(u).filter(order => !orderIsHistoricalDraft(order)).length;
@@ -24764,6 +24901,7 @@ function renderOrders() {
       </div>
       <div class="orders-primary-actions">
         ${hasFilters ? `<button class="btn-ghost" onclick="clearOrderFilters()">✕ ${T('clearFilters')}</button>` : ''}
+        ${(() => { const waiting = typeof projectWaitingOnFilm === 'function' ? visibleOrdersForUser(u).filter(projectWaitingOnFilm).length : 0; return waiting || state.productionOrdersFilter ? `<button class="${state.productionOrdersFilter ? 'btn-primary' : 'btn-ghost'}" data-production-orders-filter onclick="state.productionOrdersFilter=!state.productionOrdersFilter; render();" title="Проекты, плёнку для которых заказывают или везут">⏳ Заказы в производстве${waiting ? ` (${waiting})` : ''}</button>` : ''; })()}
         <button class="btn-ghost" onclick="location.hash='#/projects'">📐 Проверенные замеры</button>
         ${currentUser()?.role === 'owner' && typeof wizImportOrders === 'function' && wizImportOrders().length ? `<button class="btn-ghost" onclick="openWizDirectionBulk()" title="Проверить направление проектов из TintWiz">🧾 Импорт TintWiz (${wizImportOrders().filter(o => !o._directionCheckedAt).length})</button>` : ''}
         ${currentUser()?.role === 'owner' ? `<button class="btn-ghost" onclick="openProjectArchive()">🗄 Архив${(db.archivedOrders || []).length ? ` (${db.archivedOrders.length})` : ''}</button>` : ''}
@@ -24792,7 +24930,9 @@ function renderOrders() {
         <label>${T('status')}</label>
         <select onchange="state.statusFilter=this.value; render();">
           <option value="">${T('allStatuses')}</option>
-          ${STATUSES.map(s => `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
+          ${STATUSES.filter(s => s.key !== 'measurement_done').map(s => s.key === 'measurement_scheduled'
+            ? `<option value="${ORDERS_MEASURE_FILTER}" ${ordersStatusFilterValue(state.statusFilter)===ORDERS_MEASURE_FILTER?'selected':''}>Замеры (назначенные и сделанные)</option>`
+            : `<option value="${s.key}" ${state.statusFilter===s.key?'selected':''}>${T(s.key)}</option>`).join('')}
         </select>
       </div>
       ${typeof projectTagDictionary === 'function' ? `<div class="orders-filter-field">
@@ -24832,7 +24972,7 @@ function renderOrders() {
       ${ordersView === 'kanban' ? `<span class="orders-summary-dot"></span><span>Перетащите карточку или нажмите «Этап»</span>` : ''}
     </div>
     ${!filtered.length && hasFilters && allVisibleCount > 0 ? `<div class="orders-empty-filter" data-orders-empty-filter>
-      <span><b>Проекты скрыты фильтром.</b> ${state.dateFrom || state.dateTo ? `За период «${academyEsc(periodLabel)}» ничего не создано` : 'По этому поиску и фильтрам ничего нет'} — всего проектов: ${allVisibleCount}.</span>
+      <span><b>Проекты скрыты фильтром.</b> ${state.dateFrom || state.dateTo ? `За период «${academyEsc(periodLabel)}» нет ни новых проектов, ни замеров, ни монтажей` : 'По этому поиску и фильтрам ничего нет'} — всего проектов: ${allVisibleCount}.</span>
       <button class="btn-primary" onclick="clearOrderFilters()">Показать все проекты</button>
     </div>` : ''}
   </div>
@@ -25021,9 +25161,9 @@ function renderTeam() {
     </div>` : ''}
     ${groups.map(g => `
       <div class="card">
-        <h3 class="font-semibold mb-3 text-slate-800">${g.title} — ${usersByRole(g.role).length}</h3>
+        <h3 class="font-semibold mb-3 text-slate-800">${g.title} — ${usersByMainRole(g.role).length}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          ${usersByRole(g.role).map(u => {
+          ${usersByMainRole(g.role).map(u => {
             const activeOrders = db.orders.filter(o => {
               // Владелец не ведёт заказы лично — у него в работе вся компания.
               if (g.role === 'owner') return !['completed','review_received'].includes(o.status);
@@ -25334,6 +25474,10 @@ function openTeamMemberEdit(userId) {
              ? 'Свою роль владельца менять нельзя, чтобы не потерять доступ к CRM.'
              : 'Роль сотрудника может изменить только владелец.'}</div>`}
 
+      ${isOwner ? `<label class="mt-3">Также работает как</label>
+        <div class="flex gap-4 flex-wrap">${teamExtraRoleOptions().map(option => `<label class="text-sm" style="display:flex;align-items:center;gap:8px"><input type="checkbox" class="tm-edit-extra-role" value="${option.role}" style="width:auto" ${userExtraRoles(u).includes(option.role) ? 'checked' : ''}> ${academyEsc(option.name)}</label>`).join('')}</div>
+        <div class="text-xs text-gray-400 mt-1">Сотрудник появится в выборе замерщика или монтажника и сможет вести свои замеры и монтажи. Разделы и доступ остаются по основной роли.</div>` : ''}
+
       ${isOwner ? `<button class="btn-ghost text-sm w-full mt-2" onclick="openTeamMemberAccess('${u.id}')">🔑 Изменить пароль и доступ</button>` : ''}
 
       <div id="tm-edit-error" class="text-sm text-red-600 mt-3 hidden"></div>
@@ -25522,6 +25666,11 @@ async function submitTeamMemberEdit(userId) {
   u.phone = phone;
   u.notifySms = document.getElementById('tm-edit-sms')?.checked !== false;
   if (isOwner) { if (requestedSenior) u.installerLevel = 'senior'; else delete u.installerLevel; }
+  if (isOwner) {
+    const extraRoles = [...document.querySelectorAll('.tm-edit-extra-role:checked')].map(box => box.value)
+      .filter(role => role !== u.role && teamExtraRoleOptions().some(option => option.role === role));
+    if (extraRoles.length) u.extraRoles = extraRoles; else delete u.extraRoles;
+  }
   if (photo) u.photo = photo;
   else delete u.photo;
 
@@ -26460,20 +26609,52 @@ async function coldOpenAnalysis(pbxCallId) {
     coldShowAnalysis(pbxCallId, data.transcript || '');
   } catch (e) { alert('Разбор недоступен: ' + e.message); }
 }
-async function coldAnalyzeCall(pbxCallId, force = false) {
-  if (!coldIsOwner()) { alert('Разбор звонков доступен владельцу'); return; }
-  state.modal = `<div class="modal-backdrop"><div class="modal-content workspace-modal p-6 text-center" style="max-width:460px"><div class="font-black text-lg">🧠 Слушаю и разбираю звонок…</div><div class="text-sm text-gray-500 mt-2">Расшифровка и разбор занимают до минуты.</div></div></div>`;
+// Расшифровка идёт бесплатно на нашем сервере (отдельный процесс Whisper), поэтому сервер может ответить
+// «в очереди». Пока окно ожидания открыто, раз в 30 секунд спрашиваем снова; закрыть окно можно в любой момент.
+let coldAnalysisPoll = null;
+let coldAnalysisWaitingFor = '';
+function coldAnalysisWaitText(data) {
+  if (!data.workerInstalled) return 'Запись поставлена в очередь, но расшифровщик на сервере ещё не установлен. Разбор появится после обновления CRM — тогда нажми «Разбор» ещё раз.';
+  if (data.waitsForNight) return 'Звонок длинный, поэтому расшифрую его ночью (22:00–07:00), чтобы CRM днём не тормозила. Утром нажми «Разбор» ещё раз.';
+  const min = Math.max(1, Math.round((Number(data.etaSeconds) || 0) / 60));
+  const speed = data.secondsPerAudioMinute ? ` Сервер тратит ~${Number(data.secondsPerAudioMinute)} сек на минуту записи.` : '';
+  return `${data.stage === 'working' ? 'Расшифровываю запись' : 'Запись в очереди'} на нашем сервере, бесплатно. Примерно ${min} мин.${speed} Окно можно закрыть: разбор сохранится, открой его потом кнопкой «Разбор».`;
+}
+function coldAnalysisWaitModal(pbxCallId, text) {
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div id="cold-analysis-wait" class="modal-content workspace-modal p-6 text-center" style="max-width:480px"><div class="font-black text-lg">🧠 Готовлю разбор звонка</div><div class="text-sm text-gray-600 mt-3">${academyEsc(text)}</div><button class="btn-ghost mt-4" onclick="closeModal()">Закрыть</button></div></div>`;
   render();
+}
+async function coldAnalyzeCall(pbxCallId, force = false, polling = false) {
+  if (!coldIsOwner()) { alert('Разбор звонков доступен владельцу'); return; }
+  clearTimeout(coldAnalysisPoll);
+  if (polling && (coldAnalysisWaitingFor !== pbxCallId || !document.getElementById('cold-analysis-wait'))) return;
+  if (!polling) {
+    coldAnalysisWaitingFor = pbxCallId;
+    state.modal = `<div class="modal-backdrop"><div class="modal-content workspace-modal p-6 text-center" style="max-width:460px"><div class="font-black text-lg">🧠 Слушаю и разбираю звонок…</div><div class="text-sm text-gray-500 mt-2">Скачиваю запись из Zadarma.</div></div></div>`;
+    render();
+  }
   try {
     const data = await zadarmaApi('/analyze/' + encodeURIComponent(pbxCallId), {
       method: 'POST',
-      body: JSON.stringify({ force, tags: coldCallTags(true).map(t => ({ id: t.id, label: t.label })) }),
+      body: JSON.stringify({ force: polling ? false : force, tags: coldCallTags(true).map(t => ({ id: t.id, label: t.label })) }),
     });
+    // Пока ждали ответ, владелец мог открыть другой звонок: тогда этот ответ окна не трогает.
+    const stillShown = coldAnalysisWaitingFor === pbxCallId && (!polling || !!document.getElementById('cold-analysis-wait'));
+    if (data?.status === 'queued') {
+      if (!stillShown) return;
+      coldAnalysisWaitModal(pbxCallId, coldAnalysisWaitText(data));
+      if (data.workerInstalled && !data.waitsForNight) coldAnalysisPoll = setTimeout(() => coldAnalyzeCall(pbxCallId, false, true), 30000);
+      return;
+    }
     if (!data?.analysis) throw new Error('пустой ответ');
     coldStoreAnalysis(pbxCallId, data.analysis, data.analyzedAt);
     save();
+    if (!stillShown) return;
+    coldAnalysisWaitingFor = '';
     coldShowAnalysis(pbxCallId, data.transcript || '');
   } catch (e) {
+    if (coldAnalysisWaitingFor !== pbxCallId || (polling && !document.getElementById('cold-analysis-wait'))) return;
+    coldAnalysisWaitingFor = '';
     closeModal();
     alert('Не получилось разобрать звонок: ' + e.message);
   }
@@ -26544,6 +26725,42 @@ function coldOpenOrderFlow(id) {
 }
 
 // ---------- TASKS / PLANNER (so nothing gets forgotten: calls, purchases, follow-ups) ----------
+/**
+ * What a task is about, for its row: the client, the lead, the project and the number to ring. Older tasks kept
+ * only some of these, so the project is also found through the purchase request, the lead or the project number
+ * in the title, and the phone through the client, the lead or the cold contact (not when it asked not to be called).
+ */
+function taskLinkInfo(t) {
+  // Declared here: the shared engine runs this before the file's top-level constants would exist.
+  const projectNumber = /\bR-\d{4,6}-\d{2,4}\b/;
+  const callWords = /позвон|перезвон|звонок|звонк|созвон|связаться|набрать|call/i;
+
+  const text = value => String(value || '').trim();
+  const orders = Array.isArray(db.orders) ? db.orders : [];
+  let order = t.orderId ? getOrder(t.orderId) : null;
+  if (!order && t.purchaseRequestId) {
+    const request = (db.purchaseRequests || []).find(p => p && p.id === t.purchaseRequestId);
+    if (request && request.orderId) order = getOrder(request.orderId);
+  }
+  const leadId = text(t.leadId);
+  if (!order && leadId) order = orders.find(o => o && o.canonicalLeadId === leadId) || null;
+  if (!order) {
+    const number = projectNumber.exec(`${t.title || ''} ${t.notes || ''}`);
+    if (number) order = orders.find(o => o && o.number === number[0]) || null;
+  }
+  const client = t.clientId ? getClient(t.clientId) : (order && order.clientId ? getClient(order.clientId) : null);
+  const prospect = t.prospectId && Array.isArray(db.coldProspects) ? coldProspect(t.prospectId) : null;
+  const doNotCall = !!(prospect && (prospect.doNotCall || prospect.status === 'do_not_call'));
+  const lead = leadId ? ((state.leadsCache || []).find(l => l && l.id === leadId) || (typeof canonicalLeadRow === 'function' ? canonicalLeadRow(leadId) : null)) : null;
+  // A cold contact that asked not to be called gets no number, whichever record it would come from.
+  const phone = doNotCall ? '' : (text(t.phone) || text(client && client.phone) || text(lead && lead.phone) || text(prospect && prospect.phone));
+  const orderOpen = !!order && visibleOrdersForUser().some(o => o.id === order.id);
+  return {
+    client, leadId, order, orderOpen, phone,
+    call: callWords.test(text(t.title)) || !!t.zadarmaCallId || /^lead_/.test(text(t.source)),
+  };
+}
+
 function renderTasksView() {
   const me = currentUser();
   const isManager = me.role === 'owner' || me.role === 'manager';
@@ -26569,7 +26786,10 @@ function renderTasksView() {
   function taskRow(t) {
     const team = (t.teamIds || []).map(id => getUser(id)).filter(Boolean);
     const responsible = t.responsibleId ? getUser(t.responsibleId) : null;
-    const client = t.clientId ? getClient(t.clientId) : null;
+    // Owner, 2026-12-19: «нет ссылки на клиента… если написано позвонить клиенту, то тут уже логично нужно
+    // нажать и перейти». The client, lead and project open from the task, and a task with a number can be rung.
+    const link = taskLinkInfo(t);
+    const client = link.client;
     const overdue = bucketOf(t) === 'overdue';
     // Candidates for "исполнитель": the assigned team, or (if no team set) everyone
     const candidates = team.length ? team : activeUsers();
@@ -26581,7 +26801,9 @@ function renderTasksView() {
         <div class="flex flex-wrap items-center gap-2 mt-1 text-xs">
           ${t.dueAt ? `<span class="${overdue && t.status!=='done' ?'text-red-600 font-semibold':'text-gray-500'}">📅 ${fmtDate(t.dueAt)}</span>` : ''}
           ${team.length ? `<span class="tag bg-gray-100 text-gray-600">👥 ${team.map(u=>u.name).join(', ')}</span>` : isManager ? `<span class="tag bg-gray-100 text-gray-400">Вся команда</span>` : ''}
-          ${client ? `<span class="tag bg-amber-50 text-amber-700">👤 ${client.name}</span>` : ''}
+          ${client ? `<button type="button" class="tag bg-amber-50 text-amber-700" title="Открыть клиента" onclick="openClientContactProfile('${academyEsc(jsQuote(client.id))}')">👤 ${academyEsc(client.name)}</button>` : ''}
+          ${link.leadId ? `<button type="button" class="tag bg-sky-50 text-sky-700" title="Открыть лида" onclick="(window.top||window).location.assign('/crm/leads#show=${encodeURIComponent(link.leadId)}')">⚡ Лид</button>` : ''}
+          ${link.order ? (link.orderOpen ? `<button type="button" class="tag bg-emerald-50 text-emerald-700" title="Открыть проект" onclick="openOrder('${academyEsc(jsQuote(link.order.id))}')">📁 ${academyEsc(link.order.number || 'Проект')}</button>` : `<span class="tag bg-gray-100 text-gray-600">📁 ${academyEsc(link.order.number || 'Проект')}</span>`) : ''}
           ${t.source === 'rolan_agent' ? `<span class="tag bg-violet-50 text-violet-700">✨ Агент Rolan PRO</span>` : ''}
         </div>
         <div class="flex items-center gap-2 mt-1">
@@ -26597,6 +26819,7 @@ function renderTasksView() {
         ${t.purchaseRequestId && typeof filmOrderTaskHtml === 'function' ? filmOrderTaskHtml(t) : ''}
       </div>
       <div class="flex items-center gap-1">
+        ${link.phone && t.status !== 'done' ? `<button class="${link.call ? 'btn-primary' : 'btn-ghost'} text-xs" title="Позвонить ${academyEsc(link.phone)}" onclick="startManagedCall('${academyEsc(jsQuote(link.phone))}')">📞 Позвонить</button>` : ''}
         ${isManager && responsible && responsible.telegramChatId && t.status !== 'done' ? `<button class="btn-ghost text-xs" title="Напомнить в Telegram" onclick="sendTaskReminder('${t.id}')">🔔</button>` : ''}
         <button class="btn-ghost text-xs text-red-600" onclick="if(confirm('Удалить задачу?')) deleteTask('${t.id}')">✕</button>
       </div>
@@ -27170,6 +27393,8 @@ async function convertLeadOnce(leadId, options = {}) {
     // request counts. A lead matched by email with another number never turns texts on for the old number.
     client.smsConsent = true;
   }
+  // The card filled on «Лиды» is not asked again (2026-12-19): an existing client without an email takes the lead's.
+  if (!createdClient && !String(client.email || '').trim() && String(l.email || '').trim()) client.email = String(l.email).trim();
   const num = 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(projectNumberSequence()).padStart(3, '0');
   const leadDirectionId = leadServiceDirectionId(l);
   const leadDirection = primaryServiceInfo(leadDirectionId);
@@ -28342,12 +28567,45 @@ function measurerTaskOpen(o) { return o.status === 'measurement_scheduled' && !o
 function measurerVisibleOrders(userId) {
   return db.orders.filter(o => o.measurerId === userId && !orderIsHistoricalDraft(o));
 }
+// Owner, 2026-12-18: «сначала должны показываться новые; просроченные больше 3 дней
+// уходят в архив». Today first, then the coming days, then the last 3 days
+// overdue (newest first), then those without a date; older overdue ones go to
+// the archive and leave the main screen (still open, one tap away).
+function measurerArchiveDays() { return 3; }
+function measurerTaskArchived(o, now = Date.now()) {
+  if (!measurerTaskOpen(o) || !o.measurementAt) return false;
+  return localDateKey(o.measurementAt) < localDateKey(new Date(now - measurerArchiveDays() * 86400000));
+}
+function measurerTaskRank(o, todayKey) {
+  if (!o.measurementAt) return 3;
+  const key = localDateKey(o.measurementAt);
+  if (key === todayKey) return 0;
+  return key > todayKey ? 1 : 2;
+}
+function measurerOpenTasksOrdered(orders, now = Date.now()) {
+  const todayKey = localDateKey(new Date(now));
+  const open = (orders || []).filter(measurerTaskOpen);
+  const archive = open.filter(o => measurerTaskArchived(o, now))
+    .sort((a, b) => String(b.measurementAt || '').localeCompare(String(a.measurementAt || '')));
+  const main = open.filter(o => !measurerTaskArchived(o, now)).sort((a, b) => {
+    const ra = measurerTaskRank(a, todayKey);
+    const rb = measurerTaskRank(b, todayKey);
+    if (ra !== rb) return ra - rb;
+    if (ra === 2) return String(b.measurementAt).localeCompare(String(a.measurementAt));
+    return String(a.measurementAt || '').localeCompare(String(b.measurementAt || ''));
+  });
+  return { main, archive };
+}
+function measurerArchiveHtml(archive) {
+  if (!archive.length) return '';
+  return `<details class="mt-4" data-measurer-archive><summary class="field-section-head" style="cursor:pointer;list-style:none"><h3>🗄 Архив просроченных (${archive.length})</h3><span class="text-xs text-gray-500">старше ${measurerArchiveDays()} дней</span></summary>${renderMeasurerList(archive)}</details>`;
+}
 function renderMeasurerDashboard() {
   const u = currentUser();
   const now = new Date();
   const todayKey = localDateKey();
   const assigned = measurerVisibleOrders(u.id);
-  const open = assigned.filter(measurerTaskOpen).sort((a,b) => (a.measurementAt||'9999').localeCompare(b.measurementAt||'9999'));
+  const { main: open, archive } = measurerOpenTasksOrdered(assigned);
   const todayTasks = open.filter(o => o.measurementAt && localDateKey(o.measurementAt) === todayKey);
   const nextTask = open.find(o => o.measurementAt && localDateKey(o.measurementAt) >= todayKey) || open[0] || null;
   const nextClient = nextTask ? getClient(nextTask.clientId) : null;
@@ -28356,7 +28614,7 @@ function renderMeasurerDashboard() {
   const completedThisMonth = assigned.filter(o => o.measurementDoneAt && new Date(o.measurementDoneAt).getMonth()===now.getMonth() && new Date(o.measurementDoneAt).getFullYear()===now.getFullYear()).length;
   const nextAction = nextTask ? measurerOrderPrimaryAction(nextTask) : null;
   const title = todayTasks.length ? `Сегодня ${todayTasks.length} ${todayTasks.length === 1 ? 'выезд' : 'выезда'}` : nextTask ? `Ближайший замер — ${fieldDayLabel(nextTask.measurementAt)}` : 'Замеров пока нет';
-  const notes = [waitingAccept ? `ждут принятия: ${waitingAccept}` : '', overdue ? `просрочено: ${overdue}` : ''].filter(Boolean).join(' · ');
+  const notes = [waitingAccept ? `ждут принятия: ${waitingAccept}` : '', overdue ? `просрочено: ${overdue}` : '', archive.length ? `в архиве: ${archive.length}` : ''].filter(Boolean).join(' · ');
   return `
   <section class="field-day-hero" aria-label="Рабочий день замерщика">
     <div class="field-day-overline">${academyEsc(u.name)} · замерщик</div>
@@ -28393,10 +28651,11 @@ function renderMeasurerDashboard() {
 function renderMeasurerTasks() {
   const u = currentUser();
   const mine = measurerVisibleOrders(u.id);
-  // Open measurements first, by date; done ones after, newest first.
-  const open = mine.filter(measurerTaskOpen).sort((a,b) => (a.measurementAt||'9999').localeCompare(b.measurementAt||'9999'));
+  // Today and the coming days first; overdue over 3 days in the archive; done ones after, newest first.
+  const { main: open, archive } = measurerOpenTasksOrdered(mine);
   const done = mine.filter(o => !measurerTaskOpen(o)).sort((a,b) => String(b.measurementDoneAt || b.createdAt || '').localeCompare(String(a.measurementDoneAt || a.createdAt || '')));
   return `<div class="field-section-head"><h3>Мои замеры</h3><button type="button" onclick="selectAppView('calendar')">Календарь →</button></div>` + buildMeasurerRouteBar(u) + renderMeasurerList(open)
+    + measurerArchiveHtml(archive)
     + (done.length ? `<div class="field-section-head mt-4"><h3>Сданные</h3></div>` + renderMeasurerList(done.slice(0, 20)) : '');
 }
 function buildMeasurerRouteBar(u) {
@@ -28965,6 +29224,7 @@ function renderInstallerList(tasks) {
           <div class="text-gray-500 mb-1">Площадь: <b class="text-slate-800">${orderActualAreaSqft(o).toFixed(2)} sqft</b></div>
           <div class="text-gray-500">Комнат: <b class="text-slate-800">${(o.measurements?.rooms||[]).length}</b></div>
           ${filmsList ? `<div class="text-gray-500 mt-1">Плёнки: ${filmsList}</div>` : ''}
+          ${typeof projectFilmMaterialBadgeHtml === 'function' ? projectFilmMaterialBadgeHtml(o) : ''}
           <div class="mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> ${fmtMoney(myPayout)}</div>
         </div>
         ${(() => { const next = installerOrderPrimaryAction(o); return `<div class="installer-card-actions mt-3" data-rp-keep-layout>
@@ -29267,8 +29527,12 @@ function renderOrderCleanProgress(o) {
   const measurementSkipped = settled && !orderNeedsMeasurements(o);
   // A booked visit still ahead stays the current step, as on the kanban.
   if (settled && !projectHasScheduledVisit(o)) activeStep = Math.max(activeStep, 3);
+  // Owner, 2026-12-18: a project goes from «Новый» straight to the measurement; the consultation belongs to the
+  // lead. Its step stays on the bar (it still opens the booking) but is not the current one.
+  const consultationSkipped = o.status === 'new' && !o.consultationAt;
+  if (consultationSkipped) activeStep = Math.max(activeStep, 2);
   // A visit that was booked stays on the bar: only an unbooked step is «не нужен».
-  const skippedStep = i => measurementSkipped && ((i === 1 && !o.consultationAt) || (i === 2 && !o.measurementAt));
+  const skippedStep = i => (i === 1 && consultationSkipped) || (measurementSkipped && ((i === 1 && !o.consultationAt) || (i === 2 && !o.measurementAt)));
   // Owner, 2026-11-05: шкала — ряд кнопок, у каждого этапа свой цвет, нажатие
   // открывает окно этого шага (замер, КП, производство, монтаж, акт, оплата…).
   const u = currentUser();
@@ -32083,6 +32347,41 @@ function managerRemoveMeasureScope(oid, scopeKey) {
   save(); preservePositionForNextRender(); render();
 }
 
+// Owner, 2026-12-18: «У замерщика должно быть добавить направление, либо сменить направление. И
+// достаточно удобно». The owner, the project's manager and its measurer change the direction right in
+// the measurement window: its windows move to the new direction, the old one's services and film leave.
+function managerCanChangeMeasureScope(o, user = currentUser()) {
+  if (!o || !user) return false;
+  if (typeof projectEditLocked === 'function' && projectEditLocked(o, user)) return false;
+  if (CLOSED_PROJECT_STATUSES.includes(o.status)) return false;
+  return orderUserOwns(o, user) || orderUserCanMeasure(o, user);
+}
+/** Any other direction; one the project already has takes the windows over (an open project only). */
+function managerChangeScopeTargets(o, fromKey) {
+  return MEASURE_SCOPES.filter(scope => scope.key !== fromKey && ORDER_PRIMARY_SERVICES.some(service => service.id === scope.key));
+}
+function openManagerChangeScopeModal(oid, fromKey) {
+  const o = getOrder(oid);
+  if (!o || !managerCanChangeMeasureScope(o)) return;
+  const from = measureScopeInfo(fromKey);
+  const count = typeof projectDirectionMoveWindows === 'function' ? projectDirectionMoveWindows(o, from.key).length : 0;
+  const targets = managerChangeScopeTargets(o, from.key);
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${oid}')"><div class="modal-content workspace-modal p-6" style="max-width:44rem" data-change-scope-modal onclick="event.stopPropagation()"><div class="flex items-start justify-between gap-3"><div><div class="text-xs font-black text-blue-700">СМЕНИТЬ НАПРАВЛЕНИЕ</div><h3 class="text-xl font-black">Вместо «${academyEsc(from.short)}»</h3><p class="text-sm text-gray-500 mt-2">${count ? `${count} ${typeof projectWindowsWord === 'function' ? projectWindowsWord(count) : 'окон'} с размерами перейдут в новое направление. ` : ''}Услуги и плёнка старого направления снимутся.</p></div><button class="btn-ghost" onclick="refreshManagerMeasureModal('${oid}')">Назад</button></div><div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">${targets.map(scope => `<button type="button" class="card flex items-start gap-3 text-left" data-change-scope-to="${scope.key}" onclick="managerChangeMeasureScope('${oid}','${from.key}','${scope.key}')">${rpDirPhoto(scope.key, 32, 'inline', scope.icon)}<span><span class="font-bold">${academyEsc(scope.short)}</span><span class="block text-xs text-gray-500 mt-1">${academyEsc(measureScopeCardDesc(scope.key))}</span></span></button>`).join('') }</div></div></div>`;
+  render();
+}
+function managerChangeMeasureScope(oid, fromKey, toKey) {
+  const o = getOrder(oid);
+  if (!o || !managerCanChangeMeasureScope(o) || typeof projectDirectionMoveApply !== 'function') return;
+  if (fromKey === toKey || !managerChangeScopeTargets(o, fromKey).some(scope => scope.key === toKey)) return;
+  let result = null;
+  projectCardEdit(() => { result = projectDirectionMoveApply(o, fromKey, toKey, state.currentUserId, 'замер'); });
+  if (!result || result.skipped) { if (result?.skipped && typeof projectDirectionSkipNote === 'function') alert(projectDirectionSkipNote(result)); refreshManagerMeasureModal(oid); return; }
+  state._managerActiveScopeByOrder = state._managerActiveScopeByOrder || {};
+  state._managerActiveScopeByOrder[oid] = toKey;
+  save();
+  refreshManagerMeasureModal(oid);
+}
+
 /** Price of a line: per sq ft for the windows of a service, per unit for a quantity service, the total for other work. */
 function projectCardSetPrice(oid, key, value) {
   const o = getOrder(oid);
@@ -32136,6 +32435,8 @@ function projectCardSyncCrew(o) {
   projectCardPublishCrew(o);
   // A moved service date moves the deadline of its film purchase request too.
   refreshManualFilmNeededBy(o);
+  // Owner, 2026-12-17: a moved installation moves the film order's deadline and task, from every date field.
+  if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
 }
 function projectCardPublishCrew(o) {
   const list = o.serviceSchedules || [];
@@ -32919,7 +33220,10 @@ function orderQuickLineMaterialCost(o) {
   return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
     const sqftWithWaste = (Number(line.qty) || 0) * quickLineFilmFactor(line);
-    return sum + sqftWithWaste * warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true);
+    // Owner's full test run, 2026-12-18: an unpriced roll in stock made the film $0 and the margin
+    // fake; the model's own purchase cost is the fallback, as for a measured window.
+    const stockCost = Number(warehouseCatalogCostPerSqft(line.catalogId, o?.quickEntry === true)) || 0;
+    return sum + sqftWithWaste * (stockCost > 0 ? stockCost : Math.max(0, Number(catalog?.costPerSqft) || 0));
   }, 0);
 }
 
@@ -33371,6 +33675,7 @@ function cancelManualFilmDraft(o, catalogId, reason) {
   request.status = 'cancelled';
   request.note = `${request.note || ''} Отменено: ${reason}.`.trim();
   request.updatedAt = new Date().toISOString();
+  if (typeof filmOrderCloseTask === 'function') filmOrderCloseTask(request, 'purchase_cancelled');
   return true;
 }
 
@@ -33874,7 +34179,7 @@ function quickProjectUpdateHeader(oid, field, value) {
       o.measurerId = null;
     } else {
       const user = getUser(value);
-      if (!user || user.active === false || !['measurer', 'owner'].includes(user.role)) return;
+      if (!user || user.active === false || !(['measurer', 'owner'].includes(user.role) || userHasRole(user, 'measurer'))) return;
       o.measurerId = user.id;
     }
   } else if (field === 'historicalMeasurementDate') {
@@ -33900,7 +34205,7 @@ function renderQuickProjectEntry(o) {
   const canCloseHistoricalProject = quickRole === 'owner';
   const canReassignHistoricalManager = quickRole === 'owner';
   const availableManagers = db.users.filter(user => user.active !== false && ['manager', 'owner'].includes(user.role));
-  const availableMeasurers = db.users.filter(user => user.active !== false && ['measurer', 'owner'].includes(user.role));
+  const availableMeasurers = db.users.filter(user => user.active !== false && (['measurer', 'owner'].includes(user.role) || userHasRole(user, 'measurer')));
   const client = getClient(o.clientId);
   const rows = quickLines.map(line => {
     const catalog = line.unit === 'sqft' ? projectQuickLineFilms(line, { allowOutOfStock: o.quickEntryDraft }) : [];
@@ -34965,7 +35270,7 @@ function renderOrderDetails(id) {
               <button class="btn-primary text-sm" onclick="setPhotoCategory(document.getElementById('ph-cat-${o.id}').value); addOrderPhoto('${o.id}')">📷 ${T('photosAttach')}</button>
             </div>` : ''}
         </div>
-        <div class="text-xs text-gray-500 mb-2">${__crmStorageEnabled === true ? 'Фото и видео сохраняются в оригинальном качестве' : T('photoSize')}</div>
+        <div class="text-xs text-gray-500 mb-2">${__crmStorageEnabled === false ? 'Хранилище не ответило — фото сожмутся на телефоне' : 'Фото и видео сохраняются в оригинальном качестве'}</div>
         ${(o.photos||[]).length === 0 ? `<div class="text-sm text-gray-500">${T('photosNone')}</div>` : `
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
             ${(o.photos||[]).map(p => `
@@ -36030,7 +36335,7 @@ function renderManagerMeasureModal(oid) {
           <div class="manager-measure-kpi"><div>Площадь стекла</div><div>${orderActualAreaSqft(o).toFixed(2)} sqft</div></div>
         </div>
         </details>
-        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Услуга:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" onclick="openManagerProjectServicesModal('${oid}')">+ Добавить услугу</button></div>
+        <div class="manager-measure-services" data-scroll-key="measure-services"><span class="text-xs font-bold text-slate-600">Направление:</span>${projectScopes.map(key => { const item = measureScopeInfo(key); return `<button class="btn-ghost text-sm ${key===activeScopeKey?'bg-blue-50 text-blue-700':''}" onclick="managerSelectMeasureScope('${oid}','${key}')">${rpDirPhoto(key, 20, 'inline', item.icon)} ${academyEsc(item.short)} · ${measureAllWindows(o).filter(x => (x.win.measureScope || orderMeasureScope(o))===key).length}</button>${key===activeScopeKey && managerCanChangeMeasureScope(o) ? `<button class="btn-ghost text-sm" data-change-scope="${key}" title="Сменить направление «${academyEsc(item.short)}»" onclick="openManagerChangeScopeModal('${oid}','${key}')">Сменить направление</button>` : ''}${projectScopes.length > 1 && measureScopeRemovable(o, key) ? `<button class="btn-ghost text-sm text-red-600" title="Убрать «${academyEsc(item.short)}» из проекта" aria-label="Убрать «${academyEsc(item.short)}» из проекта" onclick="managerRemoveMeasureScope('${oid}','${key}')">✕</button>` : ''}`; }).join('')}<button class="btn-ghost text-sm" data-add-scope onclick="openManagerProjectServicesModal('${oid}')">+ Добавить направление</button></div>
         ${projectSelectedSizedOfferings(o, activeScopeKey).length > 1 ? `<div class="manager-measure-services"><span class="text-xs font-bold text-slate-600">Конкретная услуга новых окон:</span>${projectSelectedSizedOfferings(o, activeScopeKey).map(offering => { const film = getCatalogItem(projectOfferingCatalogId(o, offering.id)); const count = managerOfferingWindowCount(o, offering.id); return `<button class="btn-ghost text-sm ${managerActiveOffering(o)?.id === offering.id ? 'bg-blue-50 text-blue-700' : ''}" onclick="managerSelectOffering('${oid}','${offering.id}')">${academyEsc(offering.name)}${film ? ` · ${academyEsc(catalogFilmModel(film) || catalogFilmName(film))}` : ''} · ${count}</button>${count ? '' : `<button class="btn-ghost text-sm text-red-600" data-remove-offering="${offering.id}" title="Убрать «${academyEsc(offering.name)}» из проекта" aria-label="Убрать «${academyEsc(offering.name)}» из проекта" onclick="managerRemoveOffering('${oid}','${offering.id}')">✕</button>`}`; }).join('')}</div>` : ''}
         ${clientSizes ? measureClientSizesIntroHtml(o) : managerMeasureProgressHtml(o, activeScopeKey)}
         ${typeof measureFieldsBarHtml === 'function' ? measureFieldsBarHtml(oid) : ''}
@@ -36052,12 +36357,10 @@ function renderManagerMeasureModal(oid) {
               </div>
             </div>
             <div class="manager-add-room-card">
-              <label for="mm-room-preset" class="text-xs">${academyEsc(roomTerms.add)}</label>
-              <select id="mm-room-preset" class="mt-1">
-                ${roomPresetsForOrder(o).map(x => `<option value="${academyEsc(x)}">${academyEsc(x)}</option>`).join('')}
-              </select>
-              <input id="mm-room-custom" aria-label="${academyEsc(roomTerms.name)}" class="mt-2" placeholder="Или свое название">
-              <button class="btn-primary w-full mt-2" onclick="managerAddRoomFromForm('${oid}')">${academyEsc(roomTerms.add)}</button>
+              <div class="text-xs font-bold">${academyEsc(roomTerms.add)}</div>
+              ${managerRoomPresetChipsHtml(oid, o)}
+              <input id="mm-room-custom" aria-label="${academyEsc(roomTerms.name)}" class="mt-2" placeholder="Своё название" onkeydown="if(event.key==='Enter')managerAddRoomFromForm('${oid}')">
+              <button class="btn-ghost w-full mt-2" onclick="managerAddRoomFromForm('${oid}')">${academyEsc(roomTerms.add)}</button>
             </div>
           </aside>
 
@@ -36324,14 +36627,23 @@ function refreshManagerMeasureModalAfterFieldChange(oid) {
     refreshManagerMeasureModal(orderId);
   }, 0);
 }
-function managerAddRoomFromForm(oid) {
+function managerAddRoomFromForm(oid, presetName = '') {
   const o = getOrder(oid);
   if (!o) return;
   o.measurements = o.measurements || { rooms: [] };
-  const preset = document.getElementById('mm-room-preset')?.value || T('room');
-  const custom = (document.getElementById('mm-room-custom')?.value || '').trim();
+  o.measurements.rooms = o.measurements.rooms || [];
+  const custom = presetName ? '' : (document.getElementById('mm-room-custom')?.value || '').trim();
   const roomTerms = roomTermsForOrder(o);
-  const name = custom || (isCustomRoomPreset(preset) ? roomTerms.defaultName + ' ' + (o.measurements.rooms.length + 1) : preset);
+  const name = custom || (presetName && !isCustomRoomPreset(presetName) ? presetName : roomTerms.defaultName + ' ' + (o.measurements.rooms.length + 1));
+  // Owner, 2026-12-18: «одна карточка, одно название кнопки» — a room that is already there is
+  // opened, never added a second time.
+  const existing = managerFindRoomByName(o, name);
+  if (existing) {
+    state._managerActiveRoomByOrder = state._managerActiveRoomByOrder || {};
+    state._managerActiveRoomByOrder[oid] = existing.id;
+    refreshManagerMeasureModal(oid);
+    return;
+  }
   const activeScope = managerActiveMeasureScope(o);
   const defaultCatalogId = defaultCatalogIdForOrder(o) || null;
   const room = { id: uid(), name, windows: [], defaultCatalogId, defaultCatalogByScope: defaultCatalogId ? { [activeScope]: defaultCatalogId } : {} };
@@ -36341,6 +36653,21 @@ function managerAddRoomFromForm(oid) {
   state._managerActiveRoomByOrder[oid] = room.id;
   save();
   refreshManagerMeasureModal(oid);
+}
+/** The project's room with this name, ignoring case and spaces. */
+function managerFindRoomByName(o, name) {
+  const norm = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const wanted = norm(name);
+  return wanted ? (o?.measurements?.rooms || []).find(room => norm(room.name) === wanted) || null : null;
+}
+/**
+ * Owner, 2026-12-18: rooms are picked by cards only, no second list beside them. A preset that
+ * is already a room of the project is not offered again: its card is in the room list above.
+ */
+function managerRoomPresetChipsHtml(oid, o) {
+  const presets = roomPresetsForOrder(o).filter(name => !isCustomRoomPreset(name) && !managerFindRoomByName(o, name));
+  if (!presets.length) return '';
+  return `<div class="manager-room-presets" data-room-presets>${presets.map(name => `<button type="button" class="manager-room-preset" onclick="managerAddRoomFromForm('${oid}','${academyEsc(jsQuote(name))}')">+ ${academyEsc(name)}</button>`).join('')}</div>`;
 }
 function managerUpdateRoomName(oid, rid, value) {
   const r = getOrder(oid)?.measurements?.rooms?.find(x => x.id === rid);
@@ -36496,11 +36823,69 @@ function openManagerConfirmAllWindowMeasurements(oid) {
   if (!ready.length) { alert('Нет окон с внесёнными размерами, которые ждут подтверждения.'); return; }
   const missing = measureAllWindows(o).filter(({ win }) => !windowMeasurementIsVerified(win) && !windowSizeEntered(win));
   const unit = db.settings.inputUnits === 'inches' ? 'in' : 'мм';
-  const list = ready.slice(0, 8).map(({ room, win }) => `<li><b>${academyEsc(room.name || 'Помещение')} · ${academyEsc(win.name || 'Окно')}</b><span>${measureMmToInput(win.width)} × ${measureMmToInput(win.height)} ${unit} · ${Number(win.qty || 1)} шт.</span></li>`).join('');
-  const more = ready.length > 8 ? `<p class="text-sm text-gray-500">И ещё ${ready.length - 8}</p>` : '';
+  // Owner, 2026-12-18 (on site): «Подтвердить или Отмена» left no way to fix a size, and every room
+  // read «Гостиная». Every window is listed, its sizes can be corrected right here, and rooms carry
+  // the same number as their card so two rooms with one name stay apart.
+  const step = unit === 'in' ? '0.25' : '1';
+  const list = ready.map(({ room, win }) => {
+    const rid = jsQuote(room.id);
+    const wid = jsQuote(win.id);
+    const field = (key, label, value, attrs) => `<label class="manager-confirm-field"><span>${label}</span><input type="number" inputmode="decimal" ${attrs} value="${value}" aria-label="${academyEsc(label)}" onchange="managerConfirmEditWin('${jsQuote(oid)}','${rid}','${wid}','${key}',this.value)"></label>`;
+    return `<li class="manager-measure-confirm-row" data-confirm-window="${academyEsc(win.id)}"><div class="manager-confirm-row-head"><b>${academyEsc(managerRoomNumberedName(o, room))} · ${academyEsc(win.name || 'Окно')}</b><button type="button" class="btn-ghost manager-confirm-open" onclick="managerOpenWindowFromConfirm('${jsQuote(oid)}','${rid}','${wid}')">Править</button></div><div class="manager-confirm-fields">${field('width', `Ширина, ${unit}`, measureMmToInput(win.width), `step="${step}" min="0"`)}<span class="manager-confirm-x">×</span>${field('height', `Высота, ${unit}`, measureMmToInput(win.height), `step="${step}" min="0"`)}${field('qty', 'Шт.', Number(win.qty || 1), 'step="1" min="1"')}</div></li>`;
+  }).join('');
+  const more = '';
   const skipped = missing.length ? `<div class="alert alert-warning mt-3">Без размеров останутся: ${missing.length}. Они не будут допущены к производству и монтажу.</div>` : '';
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${jsQuote(oid)}')"><div class="modal-content workspace-modal p-5" style="max-width:38rem" onclick="event.stopPropagation()"><div class="flex items-start justify-between gap-3"><div><div class="text-xs font-bold text-blue-700 uppercase">Точный замер</div><h3 class="text-xl font-black mt-1">Подтвердить ${ready.length} ${projectPlural(ready.length, 'окно', 'окна', 'окон')}?</h3><p class="text-sm text-gray-500 mt-1">Проверьте размеры. После подтверждения они станут основанием для раскроя, заказ-наряда и монтажа.</p></div><button class="btn-ghost" onclick="refreshManagerMeasureModal('${jsQuote(oid)}')">Закрыть</button></div><ul class="manager-measure-confirm-list mt-4">${list}</ul>${more}${skipped}<div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="refreshManagerMeasureModal('${jsQuote(oid)}')">Отмена</button><button class="btn-primary" onclick="managerConfirmAllWindowMeasurements('${jsQuote(oid)}')">✓ Подтвердить точные размеры</button></div></div></div>`;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)refreshManagerMeasureModal('${jsQuote(oid)}')"><div class="modal-content workspace-modal p-5" style="max-width:38rem" onclick="event.stopPropagation()"><div class="flex items-start justify-between gap-3"><div><div class="text-xs font-bold text-blue-700 uppercase">Точный замер</div><h3 class="text-xl font-black mt-1">Подтвердить ${ready.length} ${projectPlural(ready.length, 'окно', 'окна', 'окон')}?</h3><p class="text-sm text-gray-500 mt-1">Проверьте размеры. После подтверждения они станут основанием для раскроя, заказ-наряда и монтажа.</p></div><button class="btn-ghost" onclick="refreshManagerMeasureModal('${jsQuote(oid)}')">Закрыть</button></div><ul class="manager-measure-confirm-list mt-4">${list}</ul>${more}${skipped}<div class="flex justify-end gap-2 mt-5"><button class="btn-ghost" onclick="refreshManagerMeasureModal('${jsQuote(oid)}')">Отмена</button><button class="btn-primary" onclick="managerConfirmAllWindowMeasurements('${jsQuote(oid)}')">${managerConfirmHandsMeasurementIn(o) ? '✓ Подтвердить и сдать замер' : '✓ Подтвердить точные размеры'}</button></div></div></div>`;
   render();
+}
+/** «2. Гостиная» — the number of the room's card, so rooms that share a name stay apart. */
+function managerRoomNumberedName(o, room) {
+  const rooms = o?.measurements?.rooms || [];
+  const index = rooms.indexOf(room);
+  const name = room?.name || roomTermsForOrder(o).defaultName;
+  return index >= 0 ? `${index + 1}. ${name}` : name;
+}
+/**
+ * A size typed in the «Подтвердить N окон?» window. The window is updated the same way as in the
+ * measurement form, and the list is left as it is, so the next field keeps the focus.
+ */
+function managerConfirmEditWin(oid, rid, wid, field, val) {
+  const o = getOrder(oid);
+  const r = o?.measurements?.rooms?.find(x => x.id === rid);
+  const w = r?.windows?.find(x => x.id === wid);
+  if (!o || !r || !w) return;
+  if (field === 'qty') {
+    w.qty = Math.max(1, parseFloat(val) || 1);
+    markWindowMeasurementUnverified(w);
+  } else if (field === 'width' || field === 'height') {
+    const previous = Number(w[field]) || 0;
+    const next = measureInputToMm(val);
+    w[field] = next;
+    if (w.sizePlaceholder && next > 0) {
+      delete w.sizePlaceholder[field];
+      if (!w.sizePlaceholder.width && !w.sizePlaceholder.height) delete w.sizePlaceholder;
+    }
+    const actualField = field === 'width' ? 'actualWidth' : 'actualHeight';
+    if (Number(w[actualField]) <= 0 || Math.abs(Number(w[actualField]) - previous) < 1) w[actualField] = next;
+    markWindowMeasurementUnverified(w);
+    syncWindowPanelsForType(w, w.measureScope || orderMeasureScope(o));
+  } else return;
+  syncSmartWindowPlan(w, r.name || '');
+  syncOrderWindowRemovalService(o);
+  invalidateProjectEstimate(o, 'Изменены размеры окна при подтверждении замера');
+  save();
+}
+/** «Править» in the confirmation: back to the form, on that room, with the window's width in focus. */
+function managerOpenWindowFromConfirm(oid, rid, wid) {
+  state._managerActiveRoomByOrder = state._managerActiveRoomByOrder || {};
+  state._managerActiveRoomByOrder[oid] = rid;
+  refreshManagerMeasureModal(oid);
+  setTimeout(() => {
+    const input = document.getElementById(`mm-width-${wid}`);
+    if (!input) return;
+    input.scrollIntoView({ block: 'center' });
+    input.focus();
+  }, 0);
 }
 async function managerPersistVerifiedMeasurements(oid) {
   save();
@@ -36526,7 +36911,18 @@ async function managerConfirmAllWindowMeasurements(oid) {
   o.timeline.push({ at, key: 'measurement_verified', by: state.currentUserId, note: `Подтверждены точные размеры: ${ready.length} окон` });
   syncOrderWindowRemovalService(o);
   invalidateProjectEstimate(o, 'Точные размеры подтверждены — требуется проверить расчёт проекта');
-  return managerPersistVerifiedMeasurements(oid);
+  const persisted = await managerPersistVerifiedMeasurements(oid);
+  // Owner, 2026-12-18: sizes confirmed on site, yet the portal kept «Не прибыл к 09:00» and «Выехал на
+  // замер». The measurer's confirmation hands the measurement in at once; what is still missing is
+  // listed in the form, as with «Закончил — сдать замер».
+  if (managerConfirmHandsMeasurementIn(o)) completeManagerMeasurement(oid);
+  return persisted;
+}
+/** The measurer confirming every size of an open measurement also hands it in. */
+function managerConfirmHandsMeasurementIn(o) {
+  if (!o || o.measurementDoneAt || o.status !== 'measurement_scheduled') return false;
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'measurer') return false;
+  return typeof completeManagerMeasurement === 'function';
 }
 function openManagerConfirmWindowMeasurement(oid, rid, wid) {
   const o = getOrder(oid);
@@ -36832,6 +37228,10 @@ function scheduleMeasurementPrompt(oid) {
         <label class="font-semibold text-amber-900">Адрес объекта — без него замер не назначить</label>
         <input id="msch-address" placeholder="Улица, дом, город, CA, zip" autocomplete="street-address">
       </div>`}
+      ${measurementEmailMissing(o) ? `<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 mb-3" data-measure-email-required>
+        <label class="font-semibold text-amber-900">Email клиента — без него замер не назначить</label>
+        <input id="msch-email" type="email" inputmode="email" placeholder="name@example.com" autocomplete="email" value="${academyEsc(getClient(o?.clientId)?.email || '')}">
+      </div>` : ''}
       <label>${T('measurer')}</label>
       <select id="msch-measurer">${opts}</select>
       ${scheduleDateTimeHtml('msch', o?.measurementAt, 'Когда замер')}
@@ -36879,6 +37279,33 @@ function measurementAddressReady(o) {
   else o.address = typed;
   return true;
 }
+// Owner, 2026-12-17: before a measurement the client's card has a name and an email (the address is asked above).
+// The project is created without them (2026-12-19), so the measurement dialog asks for the email right here, in one
+// pass, and saves it in the client's card; anything else missing opens the client's card. Режим наладки included.
+function measurementEmailMissing(o) {
+  if (!o || typeof orderClientCardGaps !== 'function') return false;
+  return orderClientCardGaps(o).some(gap => gap === 'email' || gap === 'правильный email');
+}
+function measurementCardReady(o) {
+  if (!o || typeof orderClientCardGaps !== 'function') return true;
+  const c = getClient(o.clientId);
+  const field = document.getElementById('msch-email');
+  if (field && c) {
+    const typed = String(field.value || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(typed)) {
+      alert(typed ? 'Проверьте email клиента — в нём ошибка.' : 'Добавьте email клиента — без него замер не назначить.');
+      field.focus();
+      return false;
+    }
+    c.email = typed;
+  }
+  const rest = orderClientCardGaps(o).filter(gap => gap !== 'адрес объекта');
+  if (!rest.length) return true;
+  save(); // the address and email typed in the dialog stay
+  closeModal();
+  if (typeof openClientCardGapsPrompt === 'function') openClientCardGapsPrompt(o, rest, 'measure');
+  return false;
+}
 function confirmScheduleMeasurement(oid) {
   const o = getOrder(oid);
   const at = scheduleReadDateTime('msch', 'замера');
@@ -36887,7 +37314,9 @@ function confirmScheduleMeasurement(oid) {
   const windowEnd = typeof measureReadWindowEnd === 'function' ? measureReadWindowEnd('msch', at) : '';
   if (windowEnd === null) return;
   if (!measurementAddressReady(o)) return;
-  o.measurerId = document.getElementById('msch-measurer').value;
+  const measurerId = document.getElementById('msch-measurer').value;
+  if (!measurementCardReady(o)) return;
+  o.measurerId = measurerId;
   delete o.measurementAcceptedAt;
   // A new date is a new trip: the old «Выехал на замер» must not lock it for the client.
   if (o.measureVisit && o.measurementAt !== at) { delete o.measureVisit.enRouteAt; delete o.measureVisit.enRouteBy; }
@@ -39628,7 +40057,7 @@ function copyPlannedToActual(oid) {
 // ---------- FILTERS ----------
 function clearOrderFilters() {
   state.search = ''; state.statusFilter = ''; state.managerFilter = ''; state.projectTagFilter = '';
-  state.dateFrom = ''; state.dateTo = '';
+  state.dateFrom = ''; state.dateTo = ''; state.productionOrdersFilter = false;
   state.ordersPeriod = 'all';
   render();
 }
@@ -39726,6 +40155,55 @@ async function crmStorageEnabled() {
   return __crmStorageEnabled;
 }
 setTimeout(() => { crmStorageEnabled(); }, 1500);
+// Owner, 2026-12-17: «не мог загрузить фотографии с объекта». The upload used to
+// decide between the storage and the old 2 MB in-order copy from a flag read once,
+// 1.5 s after the CRM opened. On a weak signal on site that one request failed and
+// every photo of the session was refused as «Не более 2 МБ». Now the check runs
+// again at the moment of the upload, and without storage the photo is shrunk on the
+// phone instead of refused.
+async function crmStorageReady() {
+  if (await crmStorageEnabled()) return true;
+  await new Promise(resolve => setTimeout(resolve, 800));
+  return crmStorageEnabled();
+}
+const CRM_MEDIA_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', webp: 'image/webp', gif: 'image/gif', mov: 'video/quicktime', mp4: 'video/mp4', m4v: 'video/x-m4v', pdf: 'application/pdf' };
+function crmFileType(file) {
+  if (file?.type) return file.type;
+  const ext = String(file?.name || '').split('.').pop().toLowerCase();
+  return CRM_MEDIA_TYPES[ext] || 'application/octet-stream';
+}
+// A JPEG of the photo, at most maxSide px on the long side — a few hundred KB,
+// still sharp enough to read a tape measure or a window label.
+async function crmShrinkPhoto(file, maxSide = 2048, quality = 0.82) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const width = img.naturalWidth, height = img.naturalHeight;
+    if (!width || !height) return '';
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', quality);
+  } catch (e) {
+    return '';
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+async function crmPhotoEntriesWithoutStorage(files, makeEntry) {
+  const added = [];
+  for (const file of Array.from(files || [])) {
+    if (!crmFileType(file).startsWith('image/')) { alert('Видео сохраняются только через хранилище, оно сейчас не ответило. Попробуйте ещё раз: ' + file.name); continue; }
+    const dataUrl = await crmShrinkPhoto(file, 1600, 0.8);
+    if (!dataUrl) { alert('Не удалось прочитать фото ' + file.name + '. Сделайте снимок ещё раз.'); continue; }
+    added.push(makeEntry(file, dataUrl));
+  }
+  return added;
+}
 function crmUploadStatus(text) {
   let el = document.getElementById('crm-upload-status');
   if (!text) { if (el) el.remove(); return; }
@@ -39770,7 +40248,7 @@ async function crmMakeThumb(file, max = 480) {
   }
 }
 async function crmUploadMedia(file, scope) {
-  const type = file.type || 'application/octet-stream';
+  const type = crmFileType(file);
   const response = await fetch('/api/v1/files/upload-url', {
     method: 'POST',
     credentials: 'same-origin',
@@ -39815,14 +40293,13 @@ function managerWindowPhotoCount(order, roomId, windowId) {
 function addWindowMeasurementPhoto(oid, roomId, windowId) {
   const inp = document.createElement('input');
   inp.type = 'file';
-  const useStorage = __crmStorageEnabled === true;
-  inp.accept = useStorage ? 'image/*,video/*' : 'image/*';
+  inp.accept = 'image/*,video/*';
   inp.multiple = true;
   inp.onchange = async () => {
     const o = getOrder(oid);
     if (!o) return;
     o.photos = o.photos || [];
-    if (useStorage) {
+    if (await crmStorageReady()) {
       const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
         id: uid(), name: file.name, category: 'measurement', roomId, windowId, ...media,
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
@@ -39832,24 +40309,16 @@ function addWindowMeasurementPhoto(oid, roomId, windowId) {
       refreshManagerMeasureModal(oid);
       return;
     }
-    for (const file of Array.from(inp.files || [])) {
-      if (file.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + file.name); continue; }
-      const dataUrl = await new Promise(resolve => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.readAsDataURL(file);
-      });
-      o.photos.push({
-        id: uid(),
-        name: file.name,
-        category: 'measurement',
-        roomId,
-        windowId,
-        dataUrl,
-        uploadedAt: new Date().toISOString(),
-        uploadedBy: state.currentUserId,
-      });
-    }
+    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (file, dataUrl) => ({
+      id: uid(),
+      name: file.name,
+      category: 'measurement',
+      roomId,
+      windowId,
+      dataUrl,
+      uploadedAt: new Date().toISOString(),
+      uploadedBy: state.currentUserId,
+    })));
     save();
     refreshManagerMeasureModal(oid);
   };
@@ -39859,12 +40328,12 @@ function addOrderPhoto(oid) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   const cat = state.photoCategory || 'measurement';
   const inp = document.createElement('input');
-  const useStorage = __crmStorageEnabled === true;
-  inp.type = 'file'; inp.accept = useStorage ? 'image/*,video/*' : 'image/*'; inp.multiple = true;
+  inp.type = 'file'; inp.accept = 'image/*,video/*'; inp.multiple = true;
   inp.onchange = async () => {
     const o = getOrder(oid);
+    if (!o) return;
     o.photos = o.photos || [];
-    if (useStorage) {
+    if (await crmStorageReady()) {
       const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
         id: uid(), name: file.name, category: cat, ...media,
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
@@ -39873,19 +40342,11 @@ function addOrderPhoto(oid) {
       save(); render();
       return;
     }
-    for (const f of Array.from(inp.files || [])) {
-      if (f.size > 2 * 1024 * 1024) { alert(T('photoSize') + ': ' + f.name); continue; }
-      const dataUrl = await new Promise(res => {
-        const r = new FileReader();
-        r.onload = () => res(r.result);
-        r.readAsDataURL(f);
-      });
-      o.photos.push({
-        id: uid(), name: f.name, category: cat,
-        dataUrl, uploadedAt: new Date().toISOString(),
-        uploadedBy: state.currentUserId,
-      });
-    }
+    o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
+      id: uid(), name: f.name, category: cat,
+      dataUrl, uploadedAt: new Date().toISOString(),
+      uploadedBy: state.currentUserId,
+    })));
     save(); render();
   };
   inp.click();
@@ -41467,14 +41928,111 @@ function premiumEnsureOrderIds(order) {
 function getPremiumProposalByToken(token) {
   return (db.proposals || []).find(p => p.token === token);
 }
+// Owner, 2026-12-18: «по одному проекту несколько коммерческих предложений» — «на весь дом» с хорошей
+// скидкой и «без фасадной части» с повышенным коэффициентом. A variant is a copy of the project's КП with
+// some rooms switched off and its own price coefficient; it lives beside the main КП (variantOf) and becomes
+// the project's КП only when the client approves it. The other options then close («Superseded»).
+function premiumIsVariant(prop) {
+  return !!prop?.variantOf;
+}
 function premiumProposalsForOrder(orderId) {
   return (db.proposals || [])
-    .filter(p => p.orderId === orderId && p.status !== 'Cancelled')
+    .filter(p => p.orderId === orderId && p.status !== 'Cancelled' && p.status !== 'Superseded' && (!premiumIsVariant(p) || p.variantChosen))
     .sort((a, b) => {
+      const chosen = (b.variantChosen ? 1 : 0) - (a.variantChosen ? 1 : 0);
+      if (chosen) return chosen;
       const v = (b.version || 1) - (a.version || 1);
       if (v) return v;
       return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
     });
+}
+/** The main КП of the project and its options, main first (options in the order they were made). */
+function premiumProposalVariants(orderId) {
+  const all = (db.proposals || []).filter(p => p.orderId === orderId && p.status !== 'Cancelled');
+  const chosen = all.find(p => premiumIsVariant(p) && p.variantChosen);
+  const main = chosen ? all.find(p => p.id === chosen.variantOf) : all
+    .filter(p => !premiumIsVariant(p) && p.status !== 'Superseded')
+    .sort((a, b) => ((b.version || 1) - (a.version || 1)) || (new Date(b.createdAt || 0) - new Date(a.createdAt || 0)))[0];
+  if (!main) return [];
+  const options = all.filter(p => p.variantOf === main.id)
+    .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+  return [main, ...options];
+}
+/** The price coefficient of an option: below 1 a discount (whole house), above 1 a markup (small footage). */
+function premiumVariantCoef(prop) {
+  const coef = Number(prop?.priceCoef);
+  return Number.isFinite(coef) && coef > 0 ? Math.min(Math.max(coef, 0.5), 2) : 1;
+}
+function premiumVariantLabel(prop, index = 0) {
+  if (prop?.variantLabel) return prop.variantLabel;
+  return premiumIsVariant(prop) ? `Option ${index + 1}` : 'Full scope';
+}
+/** «Ещё вариант КП»: a copy of the project's published КП with its own rooms and coefficient. */
+async function createPremiumProposalVariant(orderId, opts = {}) {
+  const order = getOrder(orderId);
+  if (!order || !orderUserCanViewProposal(order)) { alert('КП доступно только владельцу и назначенному менеджеру'); return null; }
+  const main = getPremiumProposalByOrder(orderId);
+  if (!main?.canonicalProposalId) { alert('Сначала опубликуйте основное КП проекта — вариант делается из него.'); return null; }
+  if (premiumIsVariant(main) || premiumProposalLocked(main)) { alert('Клиент уже выбрал КП по этому проекту. Новый вариант не нужен.'); return null; }
+  const rooms = opts.rooms || {};
+  if (!(order.measurements?.rooms || []).some(r => rooms[r.id] !== false)) { alert('Оставьте в варианте хотя бы одну комнату.'); return null; }
+  const selections = JSON.parse(JSON.stringify(main.selections || premiumDefaultSelections(order)));
+  (order.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = rooms[r.id] !== false; });
+  selections.agreements = { scope: false, payment: false, warranty: false, installation: false };
+  selections.signature = '';
+  selections.drawnSignature = '';
+  const now = new Date().toISOString();
+  const variant = {
+    id: 'pp_' + uid(),
+    token: 'pp_' + uid() + uid(),
+    orderId,
+    version: main.version || 1,
+    variantOf: main.id,
+    variantLabel: String(opts.label || '').trim().slice(0, 80) || null,
+    priceCoef: premiumVariantCoef({ priceCoef: opts.priceCoef }),
+    status: 'Draft',
+    createdAt: now,
+    expiresAt: main.expiresAt || new Date(Date.now() + 14 * 86400000).toISOString(),
+    taxPct: main.taxPct || 0,
+    // The main КП's $ discount was counted for its own scope; the option's price comes from its coefficient.
+    discount: 0,
+    selections,
+  };
+  db.proposals = db.proposals || [];
+  db.proposals.push(variant);
+  premiumHydrateProposal(variant, order);
+  try {
+    await premiumPublishCanonicalProposal(variant);
+  } catch (error) {
+    db.proposals = db.proposals.filter(p => p !== variant);
+    save();
+    alert('Вариант КП не опубликован:\n' + (error?.message || error));
+    return null;
+  }
+  variant.publishedAt = now;
+  order.timeline = order.timeline || [];
+  const calc = premiumProposalCalc(variant);
+  order.timeline.push({ at: now, key: 'premium_proposal_variant', by: state.currentUserId, note: `Вариант КП «${premiumVariantLabel(variant)}»: ${Math.round(calc.area)} sq ft, ${fmtMoney(calc.total)} (коэф. ×${variant.priceCoef})` });
+  save();
+  return variant;
+}
+/**
+ * The client approved one option on his page: it becomes the project's КП, the others close. Read from the
+ * server when the project opens (premiumSyncClientProposal).
+ */
+function premiumApplyChosenVariant(orderId, chosen) {
+  const order = getOrder(orderId);
+  const group = premiumProposalVariants(orderId);
+  if (!order || !chosen || !group.includes(chosen)) return false;
+  if (!premiumIsVariant(chosen)) return false;
+  if (chosen.variantChosen) return false;
+  chosen.variantChosen = true;
+  chosen.variantChosenAt = new Date().toISOString();
+  group.forEach(p => { if (p !== chosen && !premiumProposalLocked(p)) { p.status = 'Superseded'; p.supersededAt = chosen.variantChosenAt; } });
+  const offRooms = (order.measurements?.rooms || []).filter(r => !premiumRoomIncluded(chosen, r.id)).map(r => r.name).filter(Boolean);
+  order.timeline = order.timeline || [];
+  order.timeline.push({ at: chosen.variantChosenAt, key: 'premium_proposal_variant_chosen', by: null, note: `Клиент выбрал вариант КП «${premiumVariantLabel(chosen)}»${offRooms.length ? ' · не входят: ' + offRooms.join(', ') : ''}` });
+  return true;
 }
 function getPremiumProposalByOrder(orderId) {
   return premiumProposalsForOrder(orderId)[0] || null;
@@ -41620,13 +42178,18 @@ function premiumProposalCalc(prop) {
     percentBase: 0,
   };
   if (!order) return result;
+  // Owner, 2026-12-18: an option of the project's КП may carry its own price coefficient (same clamp as premiumVariantCoef).
+  const variantCoefRaw = Number(prop?.variantOf ? prop?.priceCoef : 1);
+  const variantCoef = Number.isFinite(variantCoefRaw) && variantCoefRaw > 0 ? Math.min(Math.max(variantCoefRaw, 0.5), 2) : 1;
+  result.variantCoef = variantCoef;
   (order.measurements?.rooms || []).forEach(r => {
     const roomOn = premiumRoomIncluded(prop, r.id);
     const room = { included: roomOn, windows: 0, qty: 0, area: 0, total: 0 };
     if (roomOn) result.includedRooms++;
     (r.windows || []).forEach(w => {
       const on = premiumWindowIncluded(prop, r.id, w.id);
-      const priced = premiumWindowPrice(prop, order, w);
+      const base = premiumWindowPrice(prop, order, w);
+      const priced = variantCoef === 1 ? base : { ...base, price: base.price * variantCoef, perSqft: base.perSqft * variantCoef, delta: base.price * variantCoef - base.original };
       result.byWindow[w.id] = { ...priced, included: on };
       if (!on) return;
       const qty = w.actualQty != null ? w.actualQty : (w.qty || 1);
@@ -41667,14 +42230,20 @@ function premiumProposalCalc(prop) {
   result.balanceAfterPayment = Math.max(0, result.balanceDue - result.paymentDue);
   return result;
 }
+/**
+ * Owner, 2026-12-18: «Мы как лицензию получим, мы сделаем это жесткое правило. Пока просто делаем
+ * аванс 10 и 50 на выбор менеджера». Return true here (and RESIDENTIAL_DEPOSIT_LEGAL_CAP=on on the
+ * server) once the license is in, and a house is held again at 10% or $1 000, whichever is less.
+ */
+function residentialDepositLegalCapOn() { return false; }
 /** The KP's deposit for a project total: the company rule, a residential one capped at 10% / $1 000. */
 function premiumDepositFor(order, total) {
-  return orderSiteType(order) === 'RESIDENTIAL'
+  return orderSiteType(order) === 'RESIDENTIAL' && typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()
     ? Math.min(companyDepositFor(total), Math.min(total * 0.10, 1000))
     : companyDepositFor(total);
 }
 function premiumCustomDepositLimit(order, calc) {
-  const limit = orderSiteType(order) !== 'COMMERCIAL'
+  const limit = orderSiteType(order) !== 'COMMERCIAL' && typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()
     ? Math.min(calc.balanceDue, calc.total * 0.1, 1000)
     : calc.balanceDue;
   return Math.max(0, Math.floor(limit * 100 + 1e-8) / 100);
@@ -41695,16 +42264,18 @@ function premiumPickedDepositPercent(mode) {
   const pct = /^pct(\d+)$/.exec(String(mode || ''));
   return pct && proposalDepositPercents().includes(Number(pct[1])) ? Number(pct[1]) : null;
 }
-/** The manager's 10% / 50% pick. A house keeps the California ceiling: 10% or $1 000, whichever is less. */
+/** The manager's 10% / 50% pick. With the legal cap on, a house keeps the California ceiling: 10% or $1 000, whichever is less. */
 function premiumPercentDepositFor(order, total, pct) {
   const raw = Math.round(Math.max(0, total) * pct) / 100;
-  return orderSiteType(order) === 'COMMERCIAL' ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
+  return orderSiteType(order) === 'COMMERCIAL' || !(typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn()) ? raw : Math.min(raw, Math.floor(Math.min(total * 10, 100000) + 1e-8) / 100);
 }
 function premiumPaymentDue(prop, calc) {
   const mode = prop.selections.paymentMode || 'deposit50';
   if (mode === 'full') return calc.balanceDue;
   const pickedPct = premiumPickedDepositPercent(mode);
-  if (pickedPct !== null) return Math.min(premiumPercentDepositFor(calc.order, calc.total, pickedPct), calc.balanceDue);
+  // Owner's full test run, 2026-12-18: the КП said $29,99 and the client page $30.00 for a $300 job.
+  // A float total like 299.9999998 floored to 29.99, so the deposit is counted from whole cents.
+  if (pickedPct !== null) return Math.min(premiumPercentDepositFor(calc.order, Math.round(calc.total * 100) / 100, pickedPct), calc.balanceDue);
   if (mode === 'custom') return premiumClamp(premiumNum(prop.selections.customDeposit), 0, premiumCustomDepositLimit(calc.order, calc));
   if (mode === 'financing' || mode === 'after_completion') return 0;
   return Math.min(calc.deposit50, calc.balanceDue);
@@ -42162,7 +42733,7 @@ const PREMIUM_AGREEMENT_ITEMS = [
 function premiumRenderPayment(prop, calc) {
   const locked = premiumProposalLocked(prop);
   const mode = prop.selections.paymentMode || 'deposit50';
-  const depositLabel = orderSiteType(calc.order) === 'RESIDENTIAL' ? 'Legal Deposit (max 10% / $1,000)' : '50% Deposit';
+  const depositLabel = orderSiteType(calc.order) === 'RESIDENTIAL' ? (typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn() ? 'Legal Deposit (max 10% / $1,000)' : 'Deposit') : '50% Deposit';
   const paidScreen = ['Deposit Paid', 'Paid in Full', 'Financing Approved'].includes(prop.status);
   if (paidScreen) {
     return `
@@ -42835,6 +43406,13 @@ function premiumCanonicalSnapshot(prop) {
     lead_intent_service_code: canonicalServiceCodeForOrderService(orderLeadIntentServiceId(order)) || null,
     payment_due: calc.paymentDue,
     payment_mode: prop.selections.paymentMode || 'deposit50',
+    // Owner, 2026-12-18: «Скрыть размеры в КП» — the project's choice carries to every new version.
+    ...(typeof order.kpHideSizes === 'boolean' ? { hide_sizes: order.kpHideSizes } : {}),
+    // Owner, 2026-12-18: an option of the project points at its main КП; the client sees them side by side.
+    ...(premiumIsVariant(prop) ? {
+      variant_of_token: (db.proposals || []).find(p => p.id === prop.variantOf)?.token || null,
+      variant_label: premiumVariantLabel(prop),
+    } : {}),
     title: `ROLANPRO Proposal ${order.number || ''}`.trim(),
     client: {
       legacy_client_id: client.id,
@@ -42870,6 +43448,9 @@ async function premiumPublishCanonicalProposal(prop, chosenClientId = '') {
   prop.canonicalProposalId = payload.data.proposal.proposal_id;
   prop.proposalCode = payload.data.proposal.proposal_code || prop.proposalCode || null;
   prop.canonicalPublicUrl = payload.data.proposal.public_url;
+  // The switch shows what the client's page really does: a new КП starts with the sizes hidden.
+  const sizesOrder = getOrder(prop.orderId);
+  if (sizesOrder && typeof payload.data.proposal.hide_sizes === 'boolean') sizesOrder.kpHideSizes = payload.data.proposal.hide_sizes;
   // UI stage 1 review r1: when this version's content last reached the client link.
   prop.lastPublishedAt = new Date().toISOString();
   save();
@@ -44271,6 +44852,7 @@ function renderReports() {
     </div>
   </div>
 
+  ${isOwner && typeof managerResultsReportHtml === 'function' ? managerResultsReportHtml(orders) : ''}
   ${isOwner && typeof belowMinimumReportHtml === 'function' ? belowMinimumReportHtml(orders) : ''}
   ${!isOwner ? '' : `
   <div class="card mt-4">
@@ -45144,6 +45726,13 @@ async function aiParsePhotoMeasurement(orderId, photoId) {
   if (photo.url && photo.kind !== 'video' && (photo.size || 0) < 4.5 * 1024 * 1024) {
     try {
       const blob = await (await fetch(photo.url, { credentials: 'same-origin' })).blob();
+      sourceDataUrl = await new Promise(resolve => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
+    } catch (e) {}
+  }
+  // Owner, 2026-12-18: the preview may come as a server address (photo-thumbs.ts) — read the picture itself.
+  if (sourceDataUrl && !sourceDataUrl.startsWith('data:')) {
+    try {
+      const blob = await (await fetch(sourceDataUrl, { credentials: 'same-origin' })).blob();
       sourceDataUrl = await new Promise(resolve => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
     } catch (e) {}
   }
@@ -46815,7 +47404,7 @@ function renderDispatchMap(anchor, mode = 'week') {
 function openCalendarSchedulePicker() {
   const orders = visibleOrdersForUser(currentUser()).filter(order => !orderIsHistoricalDraft(order) && !['completed','review_received'].includes(order.status));
   if (!orders.length) return alert('Нет активных проектов для назначения.');
-  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:34rem" onclick="event.stopPropagation()"><div class="flex items-center justify-between gap-3"><h3 class="text-xl font-black">Назначить работу</h3><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div><div class="grid grid-cols-1 gap-3 mt-4"><label>Проект<select id="calendar-schedule-order">${orders.map(order => { const client = getClient(order.clientId); return `<option value="${order.id}">${academyEsc(order.number)} · ${academyEsc(client?.name || 'Без клиента')} · ${academyEsc(orderAddress(order, client) || 'без адреса')}</option>`; }).join('')}</select></label><label>Работа<select id="calendar-schedule-kind"><option value="consultation">Консультация</option><option value="measure">Замер</option><option value="install">Монтаж</option></select></label></div><div class="flex justify-end mt-4"><button class="btn-primary" onclick="confirmCalendarSchedulePicker()">Выбрать время →</button></div></div></div>`;
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content workspace-modal p-5" style="max-width:34rem" onclick="event.stopPropagation()"><div class="flex items-center justify-between gap-3"><h3 class="text-xl font-black">Назначить работу</h3><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div><div class="grid grid-cols-1 gap-3 mt-4"><label>Проект<select id="calendar-schedule-order">${orders.map(order => { const client = getClient(order.clientId); return `<option value="${order.id}">${academyEsc(order.number)} · ${academyEsc(client?.name || 'Без клиента')} · ${academyEsc(orderAddress(order, client) || 'без адреса')}</option>`; }).join('')}</select></label><label>Работа<select id="calendar-schedule-kind"><option value="measure" selected>Замер</option><option value="install">Монтаж</option><option value="consultation">Консультация</option></select></label></div><div class="flex justify-end mt-4"><button class="btn-primary" onclick="confirmCalendarSchedulePicker()">Выбрать время →</button></div></div></div>`;
   render();
 }
 function confirmCalendarSchedulePicker() {
@@ -47514,6 +48103,7 @@ const PURCHASE_STATUS = {
   requested: ['Заявка', 'bg-amber-100 text-amber-800'],
   approved: ['Согласовано', 'bg-blue-100 text-blue-800'],
   invoice_received: ['Счёт получен — ждёт оплаты', 'bg-orange-100 text-orange-800'],
+  owner_decision: ['Ждёт решения: купить?', 'bg-amber-100 text-amber-800'],
   paid: ['Оплачено', 'bg-cyan-100 text-cyan-800'],
   ordered: ['Заказано', 'bg-purple-100 text-purple-800'],
   received: ['Получено', 'bg-emerald-100 text-emerald-800'],
@@ -47682,14 +48272,18 @@ function renderWarehouseOverview() {
 }
 function renderPurchaseTable(rows, compact=false) {
   if (!rows.length) return `<div class="empty-state"><div class="icon">🧾</div><div>Активных заявок пока нет.</div></div>`;
-  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
+  return `<div class="overflow-x-auto"><table class="w-full text-sm procurement-table"><thead><tr class="text-xs text-gray-500 border-b"><th class="text-left p-2">Заявка</th><th class="text-left p-2">Материал</th><th class="text-left p-2">Проект</th><th class="text-left p-2">Ответственный</th><th class="text-left p-2">Статус</th>${compact?'':'<th></th>'}</tr></thead><tbody>${rows.map(p=>{const st=PURCHASE_STATUS[p.status]||PURCHASE_STATUS.requested;const o=getOrder(p.orderId);const u=getUser(p.responsibleId);return `<tr class="border-t"><td data-label="Заявка" class="p-2"><div class="font-medium">${p.number}</div><div class="text-xs text-gray-500">${fmtDate(p.createdAt)}</div></td><td data-label="Материал" class="p-2"><div>${academyEsc(p.itemNameSnapshot||'Материал')}</div><div class="text-xs text-gray-500">${p.qty} ${academyEsc(p.unit||'')}</div>${typeof filmOrderDeadlineHtml==='function'?filmOrderDeadlineHtml(p):''}${typeof filmOrderEtaHtml==='function'?filmOrderEtaHtml(p):''}${typeof filmOrderDecisionHtml==='function'?filmOrderDecisionHtml(p):''}</td><td data-label="Проект" class="p-2">${o?`<button class="link" onclick="openOrder('${o.id}')">${academyEsc(warehouseOrderLabel(o))}</button>`:'Общий запас'}</td><td data-label="Ответственный" class="p-2">${academyEsc(u?.name||'не назначен')}</td><td data-label="Статус" class="p-2"><span class="tag ${st[1]}">${st[0]}</span>${typeof filmOrderInvoiceLinkHtml==='function'?filmOrderInvoiceLinkHtml(p):''}</td>${compact?'':`<td class="p-2">${purchaseActionButtons(p)}</td>`}</tr>`}).join('')}</tbody></table></div>`;
 }
 function purchaseActionButtons(p) {
   // Owner, 2026-12-17: the person who orders film attaches the supplier's invoice; the owner marks it paid.
   const invoiceButton = typeof filmOrderCanAttachInvoice === 'function' && filmOrderCanAttachInvoice(p) && purchaseUserCanWork(p)
-    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${p.invoice ? 'Заменить счёт' : 'Приложить счёт'}</button>` : '';
+    ? `<button class="btn-ghost text-xs" onclick="openPurchaseInvoiceModal('${p.id}')">${typeof filmOrderOfferButtonLabel === 'function' ? filmOrderOfferButtonLabel(p) : 'Приложить счёт'}</button>` : '';
+  // Owner, 2026-12-18: the owner answers «Купить» / «Нет»; after «Купить» he pays outside the CRM and marks it.
+  if (p.status==='owner_decision') return `<div class="flex gap-2 flex-wrap justify-end">${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="decidePurchase('${p.id}','buy')">Купить</button><button class="btn-ghost text-xs" onclick="decidePurchase('${p.id}','no')">Нет</button>`:''}${invoiceButton}</div>`;
+  const etaButton = p.offer && typeof filmOrderSetEta === 'function' && purchaseUserCanWork(p) ? `<button class="btn-ghost text-xs" onclick="filmOrderSetEta('${p.id}')">Срок доставки</button>` : '';
+  if (p.status==='approved' && p.decision?.choice==='buy') return currentUser()?.role==='owner' ? `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>${etaButton}</div>` : `<div class="flex gap-2 flex-wrap justify-end items-center"><span class="text-xs text-gray-500">Ждёт оплаты владельцем</span>${etaButton}</div>`;
   if (p.status==='invoice_received') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}${currentUser()?.role==='owner'?`<button class="btn-primary text-xs" onclick="markPurchaseInvoicePaid('${p.id}')">Оплачено</button>`:''}</div>`;
-  if (p.status==='paid') return purchaseUserCanWork(p) ? `<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>` : '';
+  if (p.status==='paid') return purchaseUserCanWork(p) ? `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button>${etaButton}</div>` : '';
   if (!['owner','manager'].includes(currentUser()?.role)) return invoiceButton;
   if (p.status==='draft') {
     const sending=purchaseRequestSendsInFlight.has(p.id);
@@ -47697,7 +48291,7 @@ function purchaseActionButtons(p) {
   }
   if (p.status==='requested') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-ghost text-xs" onclick="setPurchaseRequestStatus('${p.id}','approved')">Согласовать</button></div>`;
   if (p.status==='approved') return `<div class="flex gap-2 flex-wrap justify-end">${invoiceButton}<button class="btn-primary text-xs" onclick="setPurchaseRequestStatus('${p.id}','ordered')">Заказано</button></div>`;
-  if (p.status==='ordered') return `<button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">Принять</button>`;
+  if (p.status==='ordered') return `<div class="flex gap-2 flex-wrap justify-end"><button class="btn-primary text-xs" onclick="receivePurchaseRequest('${p.id}')">${p.kind==='film'?'Плёнка пришла':'Принять'}</button>${etaButton}</div>`;
   return '';
 }
 function renderPurchaseRequests() {
@@ -47771,7 +48365,7 @@ async function sendPurchaseRequest(id) {
 }
 function openPurchaseRequestVendorModal(id){if(!['owner','manager'].includes(currentUser()?.role))return alert('Закупки доступны владельцу и менеджеру.');const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft')return;state.modal=`<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content p-6" style="max-width:30rem"><h3 class="font-semibold text-lg">Поставщик для ${academyEsc(p.number)}</h3><p class="text-sm text-gray-500 mb-4">${academyEsc(p.itemNameSnapshot||'Материал')}</p><label>Поставщик</label><select id="pr-edit-vendor"><option value="">Выберите</option>${db.vendors.filter(v=>v.active!==false).map(v=>`<option value="${v.id}" ${p.vendorId===v.id?'selected':''}>${academyEsc(v.name)}</option>`).join('')}</select><div class="flex gap-2 justify-end mt-5"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="savePurchaseRequestVendor('${p.id}')">Сохранить</button></div></div></div>`;render();}
 function savePurchaseRequestVendor(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);const vendorId=document.getElementById('pr-edit-vendor')?.value||'';if(!p||p.status!=='draft'||!vendorId)return alert('Выберите поставщика.');p.vendorId=vendorId;if(p.source==='auto_reorder'){const item=p.kind==='film'?getCatalogItem(p.itemId):ensureSupplies().find(x=>x.id===p.itemId);if(item)item.vendorId=vendorId;}p.updatedAt=new Date().toISOString();save();closeModal();render();}
-function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;save();render();}
+function cancelPurchaseRequest(id){if(!['owner','manager'].includes(currentUser()?.role))return;const p=db.purchaseRequests.find(x=>x.id===id);if(!p||p.status!=='draft'||!confirm(`Отменить черновик ${p.number}?`))return;if(p.source==='auto_reorder'){const need=warehouseNeedItems().find(x=>x.kind===p.kind&&x.id===p.itemId&&x.vendorId===p.vendorId);p.cancelledStockQty=need?Number(need.qty):null;}p.status='cancelled';p.cancelledAt=new Date().toISOString();p.cancelledBy=state.currentUserId;p.updatedAt=p.cancelledAt;if(typeof filmOrderCloseTask==='function')filmOrderCloseTask(p,'purchase_cancelled');save();render();}
 function setPurchaseRequestStatus(id,status) { const p=(db.purchaseRequests||[]).find(x=>x.id===id);if(!p)return;if(!['owner','manager'].includes(currentUser()?.role)&&!(typeof purchaseUserCanWork==='function'&&purchaseUserCanWork(p)))return alert('Закупки доступны владельцу и менеджеру.');p.status=status;p.updatedAt=new Date().toISOString();if(['ordered','received'].includes(status)&&typeof filmOrderCloseTask==='function')filmOrderCloseTask(p);save();render(); }
 function receivePurchaseRequest(id) {
   if (!['owner','manager'].includes(currentUser()?.role)) return alert('Закупки доступны владельцу и менеджеру.');
@@ -49493,12 +50087,72 @@ function cloudLeaveDeviceView() {
   delete root.dataset.deviceCopy;
 }
 
+// ---------- ОДИН ПРОЕКТ ПРИ ОТКРЫТИИ (Owner, 2026-12-18) ----------
+// «СРМ тормозит», «Делай все». Ссылка на проект (#/order/<id>) открывается не ожидая
+// всей базы: сервер отдаёт базу этого входа, урезанную до одного проекта, и проект
+// показывается сразу, только для просмотра (как копия на устройстве). Вся база
+// приходит следом и заменяет его; из урезанной базы ничего не сохраняется.
+function cloudScopedProjectId() {
+  const match = String(location.hash || '').match(/^#\/order\/([^/?]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+function cloudScopedCard(me, payload) {
+  const users = Array.isArray(payload?.users) ? payload.users : [];
+  const ids = Array.isArray(me?.legacy_user_ids) ? me.legacy_user_ids : [];
+  const cards = ids.map(id => users.find(user => user?.id === id)).filter(Boolean);
+  const role = typeof teamLegacyRoleFromServer === 'function' ? teamLegacyRoleFromServer(me?.roles) : null;
+  const roleCards = Array.isArray(me?.roles) && me.roles.length === 1 && role ? cards.filter(card => card.role === role) : [];
+  const choices = roleCards.length ? roleCards : cards;
+  let remembered = null;
+  try { remembered = localStorage.getItem('rolanpro_cloud_card'); } catch (_) {}
+  return choices.find(card => card.id === remembered) || choices[0] || null;
+}
+async function cloudShowScopedProject(meRequest) {
+  const root = document.getElementById('app');
+  const projectId = cloudScopedProjectId();
+  if (!root || !projectId) return false;
+  try {
+    const [meResponse, scopedResponse] = await Promise.all([
+      meRequest.then(response => response.clone()),
+      fetch('/api/v1/legacy-crm/state?order=' + encodeURIComponent(projectId), { cache: 'no-store' }),
+    ]);
+    if (!meResponse.ok || !scopedResponse.ok) return false;
+    const me = (await meResponse.json())?.data?.user;
+    const payload = (await scopedResponse.json())?.data?.payload;
+    if (cloudReady || db || !me || me.must_change_password || !payload || typeof payload !== 'object') return false;
+    const card = cloudScopedCard(me, payload);
+    if (!card) return false;
+    Object.defineProperty(payload, '__scoped', { value: true });
+    db = payload;
+    state.currentUserId = card.id;
+    state.lang = card.lang || state.lang;
+    root.inert = true;
+    root.dataset.deviceCopy = '1';
+    parseHash();
+    renderNow();
+    cloudStatus('Открываем проект, загружаем остальное…');
+    return true;
+  } catch (error) {
+    console.warn('[Cloud CRM] project not shown first', error);
+    if (!cloudReady && db?.__scoped) {
+      root.inert = false;
+      delete root.dataset.deviceCopy;
+      root.innerHTML = '';
+      db = null;
+      state.currentUserId = null;
+    }
+    return false;
+  }
+}
+
 async function cloudBoot() {
   cloudStatus('Загрузка…');
-  cloudShowDeviceView();
+  const deviceCopyShown = cloudShowDeviceView();
   try {
+    const meRequest = fetch('/api/v1/auth/me', { cache: 'no-store' });
+    if (!deviceCopyShown && typeof cloudShowScopedProject === 'function') cloudShowScopedProject(meRequest);
     const [meResponse, stateResponse, consultationsResponse, leadsResponse] = await Promise.all([
-      fetch('/api/v1/auth/me', { cache: 'no-store' }),
+      meRequest,
       fetch('/api/v1/legacy-crm/state', { cache: 'no-cache' }),
       fetch('/api/v1/consultations', { cache: 'no-store' }).catch(() => null),
       fetch('/api/v1/leads', { cache: 'no-store' }).catch(() => null),
@@ -49659,6 +50313,7 @@ async function cloudPullRemoteChanges() {
   db = cloneCloudWorkspaceValue(merged);
   cloudRevision = result.data.revision;
   cloudBaseSnapshot = cloneCloudWorkspaceValue(remotePayload);
+  if (typeof cloudWorkspacePatch === 'function') cloudWorkspacePatch.paused = false;
   migrateSchema();
   projectSettleChangedServices(false);
   cacheCrmWorkspace();

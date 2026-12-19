@@ -52,6 +52,18 @@ export function proposalViewedNotifications(proposal: ViewedProposal, ownerUserI
   }));
 }
 
+/**
+ * Link previews and mail scanners open the КП link right after it is sent. They
+ * are not the client, so their visit never counts as «Клиент открыл КП».
+ */
+const LINK_PREVIEW_AGENTS =
+  /bot\b|bot\/|crawler|spider|preview|facebookexternalhit|whatsapp|telegram|slack|discord|skype|linkedin|twitter|embedly|quora|pinterest|vkshare|google-|googleimageproxy|bingpreview|yahoo! slurp|outlook|microsoft office|ms-office|proofpoint|mimecast|barracuda|symantec|safelinks|curl|wget|python|node-fetch|axios|go-http|java\/|okhttp|headless|lighthouse|phantom/i;
+
+export function isLinkPreviewAgent(userAgent: string | null | undefined) {
+  const agent = String(userAgent ?? "").trim();
+  return !agent || LINK_PREVIEW_AGENTS.test(agent);
+}
+
 type Row = Record<string, any>;
 
 /**
