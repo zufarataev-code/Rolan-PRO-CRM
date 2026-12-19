@@ -144,6 +144,11 @@ test("the short form names every missing required field instead of saving", () =
     address: "1 Main St", accountType: "b2b", relationship: "", source: "website", serviceId: "solar_film",
   });
   assert.equal(b2b.relationship, "Укажите, постоянный это клиент или разовый");
+  assert.equal(b2b.companyName, "Укажите название компании", "a company card needs its name");
+  assert.equal(intakeFieldErrors({
+    firstName: "Анна", lastName: "Иванова", phone: "3105550199", email: "anna@example.com",
+    address: "1 Main St", accountType: "b2b", relationship: "regular", source: "website", companyName: "Rolan Design",
+  }).companyName, undefined);
   assert.deepEqual(intakeFieldErrors({
     clientId: "c1", email: "anna@example.com", address: "1 Main St", accountType: "b2c",
     source: "call", serviceId: "solar_film",
@@ -201,4 +206,21 @@ test("a new project for a found client at the same address carries nothing from 
   assert.equal(order.paid, 0);
   for (const key of ["offeringCatalogIds", "projectFilmByScope", "invoices", "siteInfo", "kpOnline"]) assert.equal(order[key], undefined, key);
   assert.notEqual(order.id, old.id);
+});
+
+test("a known client's B2B project keeps the company on the card", () => {
+  const clients = [{
+    id: "c1", name: "Anna Lee", firstName: "Anna", lastName: "Lee", phone: "3105550199", email: "anna@example.com",
+    accountType: "b2c", relationshipType: "one_time", addresses: [],
+  }];
+  const draft = buildQuickProject({ clients, orders: [] }, {
+    clientId: "c1", firstName: "Anna", lastName: "Lee", phone: "3105550199", email: "anna@example.com",
+    address: "1 Main St", accountType: "b2b", relationship: "one_time", source: "website",
+    companyName: "Lee Studio", legalAddress: "9 Oak Ave", companyType: "office",
+  }, { legacyUserId: "u_o1" }, new Date("2026-12-18T21:00:00Z"));
+  assert.equal(draft.updatedClient?.companyName, "Lee Studio");
+  assert.equal(draft.updatedClient?.legalAddress, "9 Oak Ave");
+  assert.equal(draft.updatedClient?.name, "Lee Studio");
+  const hit = searchClients([draft.updatedClient as Record<string, unknown>], "lee")[0];
+  assert.equal(hit?.companyName, "Lee Studio", "picking the client again fills the company");
 });

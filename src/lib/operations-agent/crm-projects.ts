@@ -114,6 +114,7 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
     relationship,
     source,
     serviceId: service.id,
+    companyName,
   };
   const errors = intakeFieldErrors(fields);
   if (Object.keys(errors).length) {

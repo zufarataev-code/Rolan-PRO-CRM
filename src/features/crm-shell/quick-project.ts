@@ -212,6 +212,7 @@ export function intakeFieldErrors(input: {
   relationship?: string;
   source?: string;
   serviceId?: string;
+  companyName?: string;
 }) {
   const errors: Record<string, string> = {};
   if (!text(input.clientId)) {
@@ -224,6 +225,9 @@ export function intakeFieldErrors(input: {
   if (input.accountType === "b2b" && input.relationship !== "regular" && input.relationship !== "one_time") {
     errors.relationship = "Укажите, постоянный это клиент или разовый";
   }
+  // Owner, 2026-12-17: «B2B — название компании и адрес компании». A company card without its name
+  // turned up in the CRM test run; the name is asked here, the rest can still come through the link.
+  if (input.accountType === "b2b" && text(input.companyName).length < 2) errors.companyName = "Укажите название компании";
   if (!QUICK_SOURCES.some((item) => item.id === input.source)) errors.source = "Укажите источник";
   return errors;
 }
@@ -245,6 +249,8 @@ export type ClientHit = {
   accountType: "" | "b2c" | "b2b";
   relationship: "" | "one_time" | "regular";
   source: string;
+  companyName: string;
+  legalAddress: string;
 };
 
 /** Last-10 phone keys that already have a WhatsApp message, in either direction. */
@@ -337,6 +343,8 @@ export function clientHit(client: Record<string, unknown>, whatsappPhones?: Read
     accountType,
     relationship,
     source: QUICK_SOURCES.some((item) => item.id === source) ? source : "",
+    companyName: text(client.companyName),
+    legalAddress: text(client.legalAddress),
   };
 }
 
@@ -382,8 +390,8 @@ export function buildQuickProject(
   if (text(input.serviceId) && !service) throw new Error("Выберите услугу");
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Проверьте email");
   const companyName = text(input.companyName);
-  // A permanent company can type its own name later, through the link. A one-off
-  // company without a name is still a person until that name is known.
+  // The form asks a company's name (intakeFieldErrors); a permanent company can still fill the rest of its
+  // details later, through the link.
 
   const clients = payload.clients ?? [];
   const phoneKey = digits(phone);
@@ -439,12 +447,19 @@ export function buildQuickProject(
     else book.push(addressRecord, ...extraRecords);
     const nextFirst = text(input.firstName) || text(existing.firstName);
     const nextLast = text(input.lastName) || text(existing.lastName);
+    const nextPerson = [nextFirst, nextLast].filter(Boolean).join(" ");
+    // A known client who becomes (or stays) a company keeps the company's name, type and legal address on
+    // the card; before, only a new card got them and a repeat B2B project left the company blank.
+    const nextCompany = accountType === "b2b" ? companyName || text(existing.companyName) : text(existing.companyName);
     updatedClient = {
       ...existing,
       addresses: book,
       firstName: nextFirst,
       lastName: nextLast,
-      name: [nextFirst, nextLast].filter(Boolean).join(" ") || text(existing.name),
+      name: (accountType === "b2b" ? nextCompany || nextPerson : nextPerson) || text(existing.name),
+      companyName: nextCompany,
+      companyType: accountType === "b2b" ? text(input.companyType) || text(existing.companyType) : text(existing.companyType),
+      legalAddress: accountType === "b2b" ? text(input.legalAddress) || text(existing.legalAddress) : text(existing.legalAddress),
       phone: text(input.phone) || text(existing.phone),
       accountType,
       type: accountType === "b2b" ? "commercial" : "residential",

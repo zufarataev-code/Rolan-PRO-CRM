@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
       relationship: String(body.relationship ?? ""),
       source: String(body.source ?? ""),
       serviceId: String(body.serviceId ?? ""),
+      companyName: String(body.companyName ?? ""),
     });
     if (Object.keys(fieldErrors).length) return apiError(400, "invalid_payload", "Проверьте отмеченные поля", { fields: fieldErrors });
     const lines = (Array.isArray(body.lines) ? body.lines as Array<Record<string, unknown>> : []).map((item): FastOrderLine => ({
