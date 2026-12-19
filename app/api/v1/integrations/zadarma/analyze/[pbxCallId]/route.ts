@@ -19,17 +19,17 @@ async function callId(context: RouteContext) {
 
 export async function GET(request: NextRequest, context: RouteContext) {
   const auth = await requireRequestSession(request, REVIEW_ROLES);
-  if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Only the owner can read call reviews.");
+  if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Разбор звонков доступен только владельцу.");
   const stored = await getStoredCallAnalysis(await callId(context));
-  if (!stored) return apiError(404, "call_not_found", "This call is not in the CRM.");
+  if (!stored) return apiError(404, "call_not_found", "Этого звонка нет в CRM.");
   return apiSuccess(stored);
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
   const auth = await requireRequestSession(request, REVIEW_ROLES);
-  if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Only the owner can run call reviews.");
+  if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Разбор звонков доступен только владельцу.");
   const id = await callId(context);
-  if (!id) return apiError(400, "call_id_required", "Call id is required.");
+  if (!id) return apiError(400, "call_id_required", "Не указан звонок.");
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   try {
@@ -43,8 +43,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return apiError(error.status, error.code, error.message);
     }
     if (error instanceof Error && /JSON|summary/.test(error.message)) {
-      return apiError(502, "analysis_unreadable", "AI returned an unreadable review. Try again.");
+      return apiError(502, "analysis_unreadable", "ИИ вернул нечитаемый разбор. Попробуй ещё раз.");
     }
-    return apiError(502, "analysis_failed", "Call review failed. Try again later.");
+    return apiError(502, "analysis_failed", "Разбор не получился. Попробуй позже.");
   }
 }
