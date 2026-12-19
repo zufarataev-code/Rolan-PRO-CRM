@@ -459,6 +459,46 @@ function crmShellInventory(user) {
   };
 }
 
+/**
+ * Owner, 2026-12-19: «в задачах пишется, что нужно сделать, но нет ссылки… если написано позвонить клиенту, то
+ * логично нажать и перейти». What a task is about, so the row can open it and ring it: the client, the lead, the
+ * project (its own orderId, the film order's project, the lead's project or the R-number in the title or notes) and
+ * the cold B2B contact, with the phone to ring. A project the viewer may not open is named but not linked.
+ */
+function crmShellTaskLinks(t, user) {
+  // Declared here: the shared engine runs this before the file's top-level constants would exist.
+  const projectNumber = /\bR-\d{4,6}-\d{2,4}\b/;
+  const callWords = /позвон|перезвон|звонок|звонк|созвон|связаться|набрать|call/i;
+
+  const text = value => String(value || '').trim();
+  const orders = Array.isArray(db.orders) ? db.orders : [];
+  const visible = new Set(visibleOrdersForUser(user).map(order => order.id));
+  let order = t.orderId ? orders.find(o => o && o.id === t.orderId) : null;
+  if (!order && t.purchaseRequestId) {
+    const request = (db.purchaseRequests || []).find(p => p && p.id === t.purchaseRequestId);
+    if (request && request.orderId) order = orders.find(o => o && o.id === request.orderId) || null;
+  }
+  const leadId = text(t.leadId);
+  if (!order && leadId) order = orders.find(o => o && o.canonicalLeadId === leadId) || null;
+  if (!order) {
+    const number = projectNumber.exec(`${t.title || ''} ${t.notes || ''}`);
+    if (number) order = orders.find(o => o && o.number === number[0]) || null;
+  }
+  const client = t.clientId ? getClient(t.clientId) : (order && order.clientId ? getClient(order.clientId) : null);
+  const prospect = t.prospectId && Array.isArray(db.coldProspects) ? db.coldProspects.find(p => p && p.id === t.prospectId) : null;
+  const doNotCall = !!(prospect && (prospect.doNotCall || prospect.status === 'do_not_call'));
+  // A cold contact that asked not to be called gets no number, whichever record it would come from.
+  const phone = doNotCall ? '' : (text(t.phone) || text(client && client.phone) || text(prospect && prospect.phone));
+  return {
+    client,
+    leadId,
+    project: order ? { id: String(order.id), label: text(order.number) || 'Проект', open: visible.has(order.id) } : null,
+    prospect: prospect ? { id: String(prospect.id), name: text(prospect.companyName) || text(prospect.contactName) || 'Холодный контакт' } : null,
+    phone,
+    call: callWords.test(`${t.title || ''}`) || !!t.zadarmaCallId || /^lead_/.test(text(t.source)),
+  };
+}
+
 /** Entry point of the server calculation: one workspace in, one JSON model out. */
 /** Tasks: the working «Задачи» section's own list (renderTasksView), with each due day in the viewer's time zone. */
 function crmShellTasks(user) {
@@ -481,7 +521,8 @@ function crmShellTasks(user) {
       time = at && Number.isFinite(at.getTime()) ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : `${timeMatch[1]}:${timeMatch[2]}`;
     }
     const team = (t.teamIds || []).map(name).filter(Boolean);
-    const client = t.clientId ? getClient(t.clientId) : null;
+    const links = crmShellTaskLinks(t, user);
+    const client = links.client;
     return {
       id: String(t.id),
       title: text(t.title) || 'Задача',
@@ -492,6 +533,11 @@ function crmShellTasks(user) {
       mine: t.responsibleId === user.id || (t.teamIds || []).includes(user.id),
       client: client ? text(clientDisplayName(client) || client.name) : '',
       clientId: client ? client.id : '',
+      leadId: links.leadId,
+      project: links.project,
+      prospect: links.prospect,
+      phone: links.phone,
+      call: links.call,
       notes: text(t.notes),
       agent: t.source === 'rolan_agent',
       done: t.status === 'done',
