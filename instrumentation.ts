@@ -12,11 +12,30 @@ export async function register() {
     startMetaCapiSyncScheduler();
     const { startPushScheduler } = await import("./src/features/push/dispatcher");
     startPushScheduler();
+    // Owner, 2026-12-17: messages to clients written outside client hours wait in PostgreSQL and go at 8:00.
+    const { startClientMessageQueueScheduler } = await import("./src/features/client-hours/queue");
+    startClientMessageQueueScheduler();
+    // Owner, 2026-12-18: an approved КП waits for its deposit — reminders to the client, annulled after 5 days.
+    const { startDepositWaitScheduler } = await import("./src/features/proposals/deposit-wait");
+    startDepositWaitScheduler();
+    // Owner, 2026-12-19: «нужно, чтобы ты слушал и давал мне анализ» — every recorded call gets its text and review.
+    const { startAutoCallReviewScheduler } = await import("./src/features/zadarma/auto-review");
+    startAutoCallReviewScheduler();
     // The working CRM page is stitched once per release (src/features/legacy-crm/page-cache.ts).
     // Do it shortly after start, so the first person who opens the CRM does not wait for it.
     const { loadLegacyPage } = await import("./src/features/legacy-crm/page-cache");
     setTimeout(() => {
       loadLegacyPage().catch((error) => console.error("[legacy-crm] page warm-up failed", error));
     }, 20_000).unref?.();
+    // The new interface calculates every screen with the same CRM script on the server; preparing that script
+    // takes a second or two, so do it once here too, a little after the page, instead of on the first screen.
+    const { warmCrmEngine } = await import("./src/features/crm-shell/engine");
+    setTimeout(() => {
+      try {
+        warmCrmEngine();
+      } catch (error) {
+        console.error("[crm-shell] engine warm-up failed", error);
+      }
+    }, 30_000).unref?.();
   }
 }

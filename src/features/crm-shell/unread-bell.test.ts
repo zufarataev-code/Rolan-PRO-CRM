@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
@@ -64,6 +64,24 @@ test("inside /crm the working CRM hides its own bell and client messages: one of
   const css = readFileSync("src/features/legacy-crm/embed-frame.ts", "utf8");
   assert.match(css, /\$\{ON\} \.app-topbar button\[onclick="openInboundMessagesInbox\(\)"\],/);
   assert.match(css, /\$\{ON\} \.app-topbar button\[onclick\*="state\.view='notifications'"\],/);
-  assert.match(html, /<button class="topbar-icon-btn relative" onclick="state\.view='notifications'; markAllRead\(\);">/);
+  assert.match(html, /<button class="topbar-icon-btn relative" onclick="state\.view='notifications'; markAllRead\(\);" title="Уведомления"/);
   assert.match(html, /onclick="openInboundMessagesInbox\(\)" title="Открыть входящие SMS и WhatsApp"/);
+});
+
+// Owner, 2026-12-13: «ты забыл про иконку сообщений сверху и уведомления».
+test("the messages and the bell on top are the colour 3D icons of the menu, with a visible count", () => {
+  const bell = readFileSync("src/features/crm-shell/unread-bell.tsx", "utf8");
+  assert.doesNotMatch(bell, /lucide-react/, "no line glyphs left on top");
+  assert.match(bell, /messages: "\/brand\/menu\/messages\.webp", notices: "\/brand\/menu\/bell\.webp"/);
+  assert.equal(bell.match(/<TopIcon src=\{UNREAD_ICONS\.(messages|notices)\} \/>/g)?.length, 2);
+  assert.match(bell, /<Badge count=\{counts\.messages\} \/>/);
+  assert.match(bell, /<Badge count=\{counts\.notices\} \/>/);
+  for (const name of ["messages", "bell"]) {
+    const file = `public/brand/menu/${name}.webp`;
+    assert.ok(existsSync(file), `${file} is in the repository`);
+    assert.ok(statSync(file).size < 8000, `${file} is small`);
+  }
+  // The top bar of the working CRM shows the same two pictures instead of the 💬 and 🔔 emoji.
+  assert.match(html, /<img class="topbar-3d-icon" src="\/brand\/menu\/messages\.webp"/);
+  assert.match(html, /<img class="topbar-3d-icon" src="\/brand\/menu\/bell\.webp"/);
 });

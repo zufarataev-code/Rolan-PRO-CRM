@@ -7,6 +7,7 @@ export const OPERATIONS_AGENT_READ_ACTIONS = [
   "list_cold_prospects",
   "find_crm_projects",
   "find_crm_clients",
+  "list_proposals",
   "list_services",
   "list_calls",
   "list_client_messages",
@@ -30,6 +31,14 @@ export const OPERATIONS_AGENT_WRITE_ACTIONS = [
   "upsert_cold_prospects",
   "transcribe_call",
   "add_crm_task",
+  "create_crm_project",
+  "update_crm_project",
+  "replace_crm_project_windows",
+  "edit_crm_project_window",
+  "set_crm_project_film",
+  "create_crm_proposal",
+  "update_crm_proposal",
+  "add_stock_receipt",
 ] as const;
 
 export type OperationsAgentReadAction = (typeof OPERATIONS_AGENT_READ_ACTIONS)[number];

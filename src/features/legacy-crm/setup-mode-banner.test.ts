@@ -16,11 +16,13 @@ test('Режим наладки puts no stripe over the screens; the owner switc
     vm.runInContext(fn(stages, 'crmImportBannerHtml'), ctx);
     return vm.runInContext('crmImportBannerHtml()', ctx) as string;
   };
-  for (const role of ['owner', 'manager', 'measurer', 'installer']) assert.equal(run(true, false, role), '', role);
-  // «Режим внедрения» still says that clients get nothing and stock is not written off.
-  assert.match(run(false, true, 'manager'), /Режим внедрения/);
-  assert.match(run(false, true, 'owner'), /setCrmImportMode\(false\)/);
+  for (const role of ['owner', 'manager', 'measurer', 'installer']) {
+    assert.equal(run(true, false, role), '', role);
+    assert.equal(run(false, true, role), '', `${role} sees no implementation-mode stripe`);
+  }
   // The switch itself stays where the owner sets the CRM up.
   assert.match(fn(stages, 'crmImportModePanelHtml'), /Режим наладки — все ограничения сняты/);
+  assert.match(fn(stages, 'crmImportModePanelHtml'), /Режим внедрения/);
+  assert.match(fn(stages, 'crmImportMode'), /importMode\?\.on === true/);
   assert.match(html, /settingsPanelAttrs\('import-mode'\)\}>\$\{typeof crmImportModePanelHtml === 'function'/);
 });

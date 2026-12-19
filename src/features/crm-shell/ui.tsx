@@ -1,29 +1,53 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { useTopBar } from "@/features/crm-shell/top-bar";
 import { cn } from "@/lib/utils";
 
-/** The same heading on every screen: title, one line of context, actions on the right. */
+/**
+ * Screen actions live in the shared top bar. The old title strip
+ * («Менеджер · RolanPro / раздел / подзаголовок») is not drawn.
+ * A section that does not exist still explains itself on the page.
+ */
 export function PageHeader({ title, sub, loading, onReload, children }: { title: string; sub?: string; loading?: boolean; onReload?: () => void; children?: ReactNode }) {
+  const bar = useTopBar();
+  const notice = title === "Раздел недоступен";
+  const setClaimed = bar?.setClaimed;
+  useEffect(() => {
+    if (!setClaimed || notice) return;
+    setClaimed(true);
+    return () => setClaimed(false);
+  }, [setClaimed, notice]);
+  const reload = onReload ? (
+    <Button variant="outline" size="icon" aria-label="Обновить" disabled={loading} onClick={onReload} className="rp-reload-desk">
+      {loading ? <Spinner /> : <RefreshCwIcon />}
+    </Button>
+  ) : null;
+  const reloadInMenu = onReload ? (
+    <Button type="button" variant="outline" aria-label="Обновить" disabled={loading} onClick={onReload} className="w-full">
+      {loading ? <Spinner /> : <RefreshCwIcon />} Обновить
+    </Button>
+  ) : null;
   return (
-    <header className="rp-coastal-page-header mb-4 flex flex-wrap items-end gap-x-3 gap-y-2 lg:mb-6">
-      <div className="rp-coastal-page-header-copy mr-auto min-w-0 basis-full sm:flex-1">
-        <h1 className="text-2xl leading-tight font-semibold tracking-tight lg:text-3xl">{title}</h1>
-        {sub ? <p className="rp-coastal-subtitle mt-0.5 text-sm">{sub}</p> : null}
-      </div>
-      {children}
-      {onReload ? (
-        <Button variant="outline" size="icon" aria-label="Обновить" disabled={loading} onClick={onReload}>
-          {loading ? <Spinner /> : <RefreshCwIcon />}
-        </Button>
+    <>
+      {/* The visible title strip is gone. The name stays an h1 for the screen reader and for the landing-page check. */}
+      <h1 className="rp-screen-title">{title}</h1>
+      {bar?.tools && !notice ? createPortal(<>{children}{reload}</>, bar.tools) : null}
+      {bar?.menuTools && !notice && reloadInMenu ? createPortal(reloadInMenu, bar.menuTools) : null}
+      {notice ? (
+        <p className="rp-crm-surface rounded border p-4 text-sm">
+          <b>{title}</b>
+          {sub ? <span className="text-muted-foreground mt-1 block">{sub}</span> : null}
+        </p>
       ) : null}
-    </header>
+    </>
   );
 }
 

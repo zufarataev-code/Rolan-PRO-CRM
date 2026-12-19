@@ -37,7 +37,7 @@ test("an unchanged workspace is answered «not modified» instead of the whole f
 });
 
 test("only the browser's own request may get «not modified»; server-side readers get the body", () => {
-  assert.match(stateRoute, /if \(request\.nextUrl\.pathname === "\/api\/v1\/legacy-crm\/state"\) \{\n\s*return jsonWithEtag\(\{ data, meta: \{\}, errors: \[\] \}, request\.headers\.get\("if-none-match"\)\);\n\s*\}\n\s*return apiSuccess\(data\);/);
+  assert.match(stateRoute, /if \(request\.nextUrl\.pathname === "\/api\/v1\/legacy-crm\/state"\) \{\n\s*[\s\S]*?return jsonWithEtag\(\{ data: browserData, meta: \{\}, errors: \[\] \}, request\.headers\.get\("if-none-match"\)\);\n\s*\}\n\s*return apiSuccess\(data\);/);
   assert.ok(stateRoute.indexOf("requireRequestSession(request, LEGACY_WORKSPACE_VIEW_ROLES)") < stateRoute.indexOf("jsonWithEtag("), "sign-in is checked first");
   // The browser now revalidates its copy instead of skipping its cache.
   assert.doesNotMatch(html, /fetch\('\/api\/v1\/legacy-crm\/state', \{ cache: 'no-store' \}\)/);
@@ -51,7 +51,7 @@ test("the sign-in key reaches the page before the CRM starts", async () => {
   assert.ok(key > 0 && key < served.indexOf("else if (ROLANPRO_CLOUD) cloudBoot();"), "set before cloudBoot runs");
   assert.ok(served.indexOf("<!--late-->") > served.indexOf("else if (ROLANPRO_CLOUD) cloudBoot();"));
   assert.notEqual(legacyPageForSession(page, "<!--late-->", "<script>window.__ROLANPRO_DEVICE_VIEW__ = \"k2\";</script>").etag, etag, "another sign-in, another page tag");
-  assert.match(pageRoute, /const headUi = `\$\{singleEntry\}\$\{CRM_THEME_HTML\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
+  assert.match(pageRoute, /const headUi = `\$\{singleEntry\}\$\{EMBED_FRAME_HEAD_HTML\}\$\{directProjectExit\}\$\{directProjectMenu\}\$\{CRM_THEME_HTML\}\$\{deviceViewUi\}`;\n\s*const \{ html: htmlWithCloudUi, etag \} = legacyPageForSession\(page, injectedUi, headUi\);/);
   // A field employee's workspace depends on today's assignments: no copy for them.
   assert.match(pageRoute, /const owner = session\.roles\.includes\(ROLE_CODES\.OWNER\);\n\s*if \(!owner && \(!isPrivilegedLegacyWorkspaceRole\(session\.roles\) \|\| session\.roles\.includes\(ROLE_CODES\.INSTALLER\)\)\) return "";\n\s*const identity/);
   assert.match(pageRoute, /session\.user\.user_id,\n\s*\[\.\.\.session\.roles\]\.sort\(\)\.join\(","\),[\s\S]*session\.preview \? "preview" : "own"/);

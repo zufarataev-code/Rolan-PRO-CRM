@@ -698,3 +698,22 @@ test('the field worker merge and stage settling do not record the same installat
   assert.equal(o.timeline.length, 1);
   assert.equal(o.timeline[0].by, 'i1');
 });
+
+// Owner, 2026-12-17: «Зуфар — он и замерщик, и монтажник». An extra installer role saves on the server too.
+test('an owner who also works as installer can be put on a stage and a service', () => {
+  const before = fixture(), next = structuredClone(before);
+  before.users.push({ id: 'z', role: 'owner', extraRoles: ['installer'] });
+  next.users.push({ id: 'z', role: 'owner', extraRoles: ['installer'] });
+  const crew = stages();
+  crew[0].installerIds = ['z', 'i1'];
+  crew[0].responsibleId = 'z';
+  next.orders[0].productionStages = crew;
+  assert.equal(prepareProductionStages(before, next, false, ['m']), null);
+  assert.equal(prepareServiceSolutions(before, next, false), null);
+  assert.ok(next.orders[0].serviceSchedules[0].installerIds.includes('z'));
+  const plain = structuredClone(before), plainNext = structuredClone(before);
+  plain.users.push({ id: 'n', role: 'owner' }); plainNext.users.push({ id: 'n', role: 'owner' });
+  const crew2 = stages(); crew2[0].installerIds = ['n', 'i1'];
+  plainNext.orders[0].productionStages = crew2;
+  assert.match(prepareProductionStages(plain, plainNext, false, ['m'])!, /действующих специалистов/, 'an owner without the extra role is still refused');
+});

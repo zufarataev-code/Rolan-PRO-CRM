@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { CallrailError, callrailPayloadTypes, normalizeCallrailCall, verifyCallrailSignature } from "@/features/integrations/callrail-core";
+import { CallrailError, callrailPayloadTypes, normalizeCallrailCallback, normalizeCallrailCall, verifyCallrailSignature } from "@/features/integrations/callrail-core";
 import { importCallrailCall } from "@/features/integrations/callrail";
 
 export const runtime = "nodejs";
@@ -27,9 +27,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400 });
   }
   try {
-    const call = normalizeCallrailCall(input, companyId);
-    if (!call) return NextResponse.json({ ok: true, ignored: true });
-    return NextResponse.json({ ok: true, ...await importCallrailCall(call) });
+    const call = normalizeCallrailCall(input, companyId) ?? normalizeCallrailCallback(input, companyId);
+    if (!call) {
+      console.warn("callrail_ignored", "unsupported_call_shape", callrailPayloadTypes(input));
+      return NextResponse.json({ ok: true, ignored: true });
+    }
+    return NextResponse.json({ ok: true, ...await importCallrailCall(call, key) });
   } catch (cause) {
     if (cause instanceof CallrailError) {
       console.warn("callrail_rejected", cause.code, callrailPayloadTypes(input));

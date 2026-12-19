@@ -29,6 +29,8 @@ function sandbox(user: any = { id: 'owner', role: 'owner' }) {
     orderUserCanSeeMoney: (_o: unknown, u: any) => !!u && (u.role === 'owner' || u.money === true),
     serviceOffering: (id: string) => OFFERINGS[id],
     serviceOfferingNeedsSizes: () => true,
+    // These projects carry their direction; the fallback to a chosen service is covered in measure-direction-follows-service.test.ts.
+    orderChosenDirection: () => '',
     canonicalCatalogCategory: (value: string) => value,
     getCatalogItem: (id: string) => CATALOG[id],
     mm2_to_sqft: (mm2: number) => mm2 / 92903.04,

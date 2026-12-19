@@ -62,10 +62,11 @@
 }
 
 .crm-overview-heading h2 {
-  font-size: clamp(0.9375rem, 2.6cqi, 1.0625rem);
-  font-weight: 650;
+  font-family: Unbounded, "Wix Madefor Display", sans-serif;
+  font-size: 1.125rem;
+  font-weight: 500;
   line-height: 1.3;
-  letter-spacing: -0.015em;
+  letter-spacing: 0;
 }
 
 .crm-overview-link {
@@ -111,6 +112,17 @@
   transition: background-color 180ms ease, border-color 180ms ease;
 }
 
+.crm-overview-stage::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 0.4rem;
+  border-radius: 99px;
+  background: var(--crm-overview-stage-color);
+  box-shadow: 0 0 8px var(--crm-overview-stage-color), 0 0 16px var(--crm-overview-stage-color);
+}
+
 .crm-overview-stage:hover {
   border-color: color-mix(in srgb, var(--crm-overview-stage-color) 70%, var(--border));
   background-color: var(--crm-overview-stage-overlay);
@@ -138,10 +150,17 @@
 }
 
 .crm-overview-stage-count {
-  font-size: clamp(1.25rem, 3.2cqi, 1.75rem);
-  font-weight: 650;
+  font-family: Unbounded, "Wix Madefor Display", sans-serif;
+  font-size: clamp(1.45rem, 3.4cqi, 1.85rem);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  line-height: 1.1;
+  color: #0c3d36;
+}
+
+.crm-overview-metrics .rp-display {
+  font-size: 1.35rem !important;
+  color: #0c3d36;
 }
 
 .crm-overview-month {
@@ -268,9 +287,95 @@
 }
 
 @container crm-overview (min-width: 42rem) {
-  .crm-overview-workspace {
-    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  .crm-overview-workspace,
+  .crm-overview-bottom {
+    grid-template-columns: minmax(0, 1.35fr) minmax(18rem, 0.85fr);
   }
+}
+
+.crm-overview-bottom {
+  display: grid;
+  gap: clamp(0.75rem, 2cqi, 1.125rem);
+}
+
+/* Each filter keeps one colour, on light and dark cards alike: a tinted chip with a solid
+   border when it is off, a filled chip when it is on. The chip paints its own background,
+   so it never inherits the card's pale text and disappears. */
+.crm-filter {
+  --crm-filter: #0c6b52;
+  --crm-filter-ink: #08372c;
+  --crm-filter-tint: #e3f4ec;
+  --crm-filter-on-ink: #ffffff;
+  min-height: 1.875rem;
+  padding: 0 0.7rem;
+  border: 1.5px solid var(--crm-filter);
+  border-radius: 4px;
+  background: var(--crm-filter-tint);
+  color: var(--crm-filter-ink) !important;
+  -webkit-text-fill-color: var(--crm-filter-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.crm-filter:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--crm-filter) 35%, transparent); }
+.crm-filter:focus-visible { outline: 2px solid var(--crm-filter); outline-offset: 2px; }
+.crm-filter.is-on {
+  background: var(--crm-filter);
+  color: var(--crm-filter-on-ink) !important;
+  -webkit-text-fill-color: var(--crm-filter-on-ink);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--crm-filter) 60%, transparent), inset 0 1px 0 rgb(255 255 255 / .25);
+}
+.crm-filter[data-tone="overdue"] { --crm-filter: #d6304a; --crm-filter-ink: #8e1428; --crm-filter-tint: #fde4e8; }
+.crm-filter[data-tone="today"] { --crm-filter: #2a6fd0; --crm-filter-ink: #134a93; --crm-filter-tint: #e2eefd; }
+.crm-filter[data-tone="all"] { --crm-filter: #f0b400; --crm-filter-ink: #6b4b00; --crm-filter-tint: #fff4cc; --crm-filter-on-ink: #2e2100; }
+.crm-filter[data-tone="mine"] { --crm-filter: #8a4fd6; --crm-filter-ink: #4f2492; --crm-filter-tint: #efe5fc; }
+.crm-filter[data-tone="acts"] { --crm-filter: #0a7f90; --crm-filter-ink: #075663; --crm-filter-tint: #ddf5f8; }
+.crm-filter[data-tone="installs"] { --crm-filter: #178257; --crm-filter-ink: #0b5a3c; --crm-filter-tint: #e0f5ec; }
+
+.crm-priority {
+  display: none;
+}
+.crm-priority-cards { display: grid; gap: 0.5rem; }
+.crm-priority-card {
+  display: block;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: rgb(255 255 255 / .55);
+}
+.crm-next-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 1.75rem;
+  padding: 0 0.55rem;
+  border: 1px solid #0c6b52;
+  border-radius: 4px;
+  color: #0c6b52;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.crm-next-btn svg { width: 0.8rem; height: 0.8rem; }
+
+@media (min-width: 1100px) {
+  .crm-priority {
+    display: grid;
+    grid-template-columns: minmax(8rem, 1.4fr) auto auto minmax(7rem, 1.2fr) auto auto;
+    gap: 0.45rem 0.6rem;
+    align-items: center;
+    font-size: 0.78rem;
+  }
+  .crm-priority.has-margin { grid-template-columns: minmax(8rem, 1.3fr) auto auto minmax(6rem, 1.1fr) auto auto auto; }
+  .crm-priority > span {
+    color: var(--muted-foreground);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .crm-priority-cards { display: none; }
 }
 
 @container crm-overview (min-width: 52rem) {
@@ -306,4 +411,26 @@
   flex-grow: 0;
   border-radius: 2px;
   background: rgb(5 40 36 / .79);
+}
+
+.crm-owner-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.crm-owner-tile {
+  display: grid;
+  gap: 0.15rem;
+  min-height: 4.5rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 6px;
+  border: 1px solid rgb(6 72 58 / .55);
+  background: rgb(198 228 216 / .98);
+  color: #071f1b;
+  text-decoration: none;
+}
+.crm-owner-tile b { font-size: 1.05rem; color: #071f1b; }
+.crm-owner-tile small { color: #14362f; }
+@media (min-width: 800px) {
+  .crm-owner-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

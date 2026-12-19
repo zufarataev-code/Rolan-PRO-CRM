@@ -68,7 +68,7 @@ export const SERVICES: ServiceEntry[] = [
 export type ProjectEntry = { name: string; state: "active" | "paused" | "planned"; note: string; link?: string };
 
 export const PROJECTS: ProjectEntry[] = [
-  { name: "CRM / ERP RolanPRO", state: "active", note: "Единый портал: лиды, проекты, касса, склад, деньги", link: "/legacy-crm" },
+  { name: "CRM / ERP RolanPRO", state: "active", note: "Единый портал: лиды, проекты, касса, склад, деньги", link: "/crm" },
   { name: "Бот-продажник", state: "active", note: "Messenger → запись на замер → CRM" },
   { name: "Реклама и контент-завод", state: "active", note: "Meta/Google Ads, ролики, группы FB" },
   { name: "Каталог и брендбук", state: "active", note: "ROLANPRO PRIME, упаковка, образцы" },

@@ -67,7 +67,7 @@ test('a published KP is «Отправлено» only after the manager shares i
   const prop: Row = { token: 't', orderId: 'o', status: 'Draft', version: 1, publishedAt: '2026-10-23T10:00:00Z' };
   const order: Row = { id: 'o', status: 'measurement_done' };
   const db: Row = { proposals: [prop] };
-  const c = run(slice('function premiumMarkLatestProposalAccepted(order, opts = {})', 'async function premiumSendCanonicalProposal(token)'), {
+  const c = run(slice('function premiumMarkLatestProposalAccepted(order, opts = {})', 'async function premiumSendCanonicalProposal(token, opts = {})'), {
     db,
     state: { currentUserId: 'u', modal: '' },
     getPremiumProposalByToken: () => prop,

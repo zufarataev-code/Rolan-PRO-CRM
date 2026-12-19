@@ -14,7 +14,7 @@ test("the left column is the client card: phone, WhatsApp, email and edit under 
   assert.match(html, /href="tel:/);
   assert.match(html, /openClientConversation\('\$\{o\.id\}','whatsapp'\)/);
   assert.match(html, /href="mailto:/);
-  assert.match(html, /openClientContactProfile\('\$\{jsQuote\(c\.id \|\| ''\)\}','\$\{o\.id\}'\)" data-project-client-card>👤 Карточка клиента<\/button>/);
+  assert.match(html, /openClientContactProfile\('\$\{jsQuote\(c\.id \|\| ''\)\}','\$\{o\.id\}'\)" data-project-client-card aria-label="Карточка клиента"/);
 });
 
 test("a collapsed service is one line with price, «Изменить» and a visible 🗑", () => {

@@ -45,7 +45,7 @@ test('the norm replaces the hand-typed material figure in the directory and in p
 
 test('project and quick-entry lines get the norm rows for film services', () => {
   const updater = fn(html, 'projectEstimateUpdateQuickLine');
-  assert.match(updater, /if \(offering\) line\.supplyItems = serviceOfferingSupplyItemsFor\(offering, line\.qty, line\.supplyItems\);/);
+  assert.match(updater, /if \(offering\) line\.supplyItems = serviceOfferingSupplyItemsFor\(offering, line\.qty, line\.supplyItems, line\.serviceType\);/);
   assert.match(updater, /field === 'qty' && line\.quickProjectLine && \(line\.supplyItems \|\| \[\]\)\.some\(item => item\.auto\)/, 'quantity changes re-apply the norm without touching manual rows');
   const setLine = fn(stages, 'quickEntrySetLine');
   assert.match(setLine, /if \(offering && serviceOfferingNeedsSizes\(offering\)\) \{\s*line\.supplies = serviceOfferingSupplyItemsFor\(offering, line\.qty, line\.supplies\)/);

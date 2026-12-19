@@ -1,10 +1,26 @@
 /**
  * Which CRM events go to a phone as a push, who gets each one, and what the
- * push says. Only these four kinds are pushed; everything else stays in the
+ * push says. Only the kinds below are pushed; everything else stays in the
  * CRM's bell. Pure functions, so every rule here is covered by tests.
  */
 
-export type PushKind = "new_lead" | "assigned_measure" | "assigned_install" | "measurement_done" | "proposal_accepted" | "deposit_paid" | "test";
+export type PushKind =
+  | "new_lead"
+  | "assigned_measure"
+  | "assigned_install"
+  | "measurement_done"
+  | "measure_reminder"
+  | "measure_missed"
+  | "proposal_viewed"
+  | "proposal_accepted"
+  | "deposit_paid"
+  | "client_message"
+  | "film_order"
+  | "purchase_invoice"
+  | "purchase_paid"
+  | "purchase_decision"
+  | "purchase_decided"
+  | "test";
 
 export type PushEvent = {
   /** Same key → one push per person, however many times the event is seen. */
@@ -187,8 +203,162 @@ export function legacyPushEvents(before: unknown, after: unknown, map: LegacyPeo
     }
   }
 
+  events.push(...legacyPurchaseEvents(before, after, map));
+
   const real = events.filter((event) => event.recipients.length > 0);
   return real.length > MAX_EVENTS_PER_SAVE ? [] : real;
+}
+
+const OPEN_PURCHASE = (status: string) => !["received", "cancelled"].includes(status);
+
+function purchasesOf(payload: unknown) {
+  const rows = isObject(payload) && Array.isArray(payload.purchaseRequests) ? payload.purchaseRequests : [];
+  return rows.filter(isObject);
+}
+
+function purchaseUrl(after: unknown, purchase: JsonObject) {
+  const orderId = String(purchase.orderId ?? "");
+  const order = orderId ? ordersOf(after).find((item) => String(item.id ?? "") === orderId) : undefined;
+  return order ? orderUrl(order) : "/legacy-crm";
+}
+
+function purchaseMoney(value: unknown) {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 ? `$${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "";
+}
+
+/**
+ * Owner, 2026-12-17: film that is missing for a project is ordered by the
+ * procurement person. They get a push when the order is put on them, the
+ * owners when the supplier's invoice is attached (to pay it), and the
+ * procurement person again once the owner marks the invoice paid. The CRM
+ * itself never pays anything.
+ */
+function legacyPurchaseEvents(before: unknown, after: unknown, map: LegacyPeople): PushEvent[] {
+  const previous = new Map(purchasesOf(before).map((purchase) => [String(purchase.id ?? ""), purchase]));
+  const events: PushEvent[] = [];
+  for (const purchase of purchasesOf(after)) {
+    const id = String(purchase.id ?? "");
+    if (!id) continue;
+    const prev = previous.get(id);
+    const status = String(purchase.status ?? "");
+    const number = typeof purchase.number === "string" && purchase.number ? purchase.number : "Заявка";
+    const item = typeof purchase.itemNameSnapshot === "string" && purchase.itemNameSnapshot ? purchase.itemNameSnapshot : "плёнка";
+    const qty = Number(purchase.qty) > 0 ? `${Number(purchase.qty)} ${typeof purchase.unit === "string" ? purchase.unit : ""}`.trim() : "";
+    const url = purchaseUrl(after, purchase);
+    const responsible = typeof purchase.responsibleId === "string" ? purchase.responsibleId : "";
+    const neededBy = typeof purchase.neededBy === "string" && purchase.neededBy ? `нужно к ${purchase.neededBy}` : "";
+
+    if (OPEN_PURCHASE(status) && responsible && responsible !== String(prev?.responsibleId ?? "")) {
+      events.push({
+        key: `legacy:purchase:assigned:${id}:${responsible}`,
+        kind: "film_order",
+        title: "Вам поручен заказ плёнки",
+        body: [number, item, qty, neededBy].filter(Boolean).join(" · "),
+        url,
+        recipients: people([responsible], map),
+      });
+    }
+
+    const invoice = isObject(purchase.invoice) ? purchase.invoice : null;
+    const prevInvoice = isObject(prev?.invoice) ? prev.invoice : null;
+    const attachedAt = typeof invoice?.attachedAt === "string" ? invoice.attachedAt : "";
+    // An invoice attached the old way (before «Купить» / «Нет»): the owners are asked to pay it.
+    if (status === "invoice_received" && attachedAt && attachedAt !== String(prevInvoice?.attachedAt ?? "")) {
+      events.push({
+        key: `legacy:purchase:invoice:${id}:${attachedAt}`,
+        kind: "purchase_invoice",
+        title: `Оплатить счёт: ${number}`,
+        body: [item, qty, purchaseMoney(invoice?.amount)].filter(Boolean).join(" · "),
+        url,
+        recipients: people([], map, map.ownerUserIds),
+      });
+    }
+
+    const offer = isObject(purchase.offer) ? purchase.offer : null;
+    const prevOffer = isObject(prev?.offer) ? prev.offer : null;
+    const offeredAt = typeof offer?.at === "string" ? offer.at : "";
+    if (status === "owner_decision" && offer && offeredAt && offeredAt !== String(prevOffer?.at ?? "")) {
+      events.push({
+        key: `legacy:purchase:decision:${id}:${offeredAt}`,
+        kind: "purchase_decision",
+        title: `Купить плёнку? ${number}`,
+        body: decisionBody(item, purchase, offer),
+        url,
+        recipients: people([], map, map.ownerUserIds),
+      });
+    }
+
+    const decision = isObject(purchase.decision) ? purchase.decision : null;
+    const prevDecision = isObject(prev?.decision) ? prev.decision : null;
+    const decidedAt = typeof decision?.at === "string" ? decision.at : "";
+    if (prev && decidedAt && decidedAt !== String(prevDecision?.at ?? "") && (decision?.choice === "buy" || decision?.choice === "no")) {
+      const buy = decision?.choice === "buy";
+      events.push({
+        key: `legacy:purchase:decided:${id}:${decidedAt}`,
+        kind: "purchase_decided",
+        title: buy ? `Владелец: купить ${number}` : `Владелец ответил «Нет»: ${number}`,
+        body: buy ? [item, qty, "после оплаты закажите у поставщика"].filter(Boolean).join(" · ") : [item, qty, typeof decision?.reason === "string" ? decision.reason : ""].filter(Boolean).join(" · "),
+        url,
+        recipients: people([responsible], map),
+      });
+    }
+
+    if (prev && status === "paid" && String(prev.status ?? "") !== "paid") {
+      events.push({
+        key: `legacy:purchase:paid:${id}`,
+        kind: "purchase_paid",
+        title: "Счёт оплачен — можно заказывать",
+        body: [number, item, qty].filter(Boolean).join(" · "),
+        url,
+        recipients: people([responsible], map),
+      });
+    }
+  }
+  return events;
+}
+
+function decisionBody(item: string, purchase: JsonObject, offer: JsonObject) {
+  const metres = Number(offer.qty ?? purchase.qty);
+  const unit = typeof purchase.unit === "string" ? purchase.unit : "м";
+  const eta = typeof offer.eta === "string" && offer.eta ? `привезут ${offer.eta}` : "";
+  return [item, metres > 0 ? `${metres} ${unit}`.trim() : "", purchaseMoney(offer.amount), eta].filter(Boolean).join(" · ");
+}
+
+/** How long the owner has to answer «Купить» / «Нет» before he is reminded once. */
+export const PURCHASE_DECISION_REMINDER_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Owner, 2026-12-18: «если ты не ответил за пару часов, напоминание». Looks at
+ * the old CRM as it is saved now (not a change) and returns one reminder per
+ * request that waits on the owner for two hours or more. The key holds the
+ * time the request was sent, so each request is reminded about once.
+ */
+export function purchaseDecisionReminderEvents(payload: unknown, ownerUserIds: string[], now = Date.now()): PushEvent[] {
+  if (!ownerUserIds.length) return [];
+  const events: PushEvent[] = [];
+  for (const purchase of purchasesOf(payload)) {
+    if (String(purchase.status ?? "") !== "owner_decision" || isObject(purchase.decision)) continue;
+    const offer = isObject(purchase.offer) ? purchase.offer : null;
+    const offeredAt = typeof offer?.at === "string" ? offer.at : "";
+    const sent = Date.parse(offeredAt);
+    if (!offer || Number.isNaN(sent) || now - sent < PURCHASE_DECISION_REMINDER_MS) continue;
+    // A request older than a day is not news for a phone any more; it stays in the CRM.
+    if (now - sent > 24 * 60 * 60 * 1000) continue;
+    const id = String(purchase.id ?? "");
+    if (!id) continue;
+    const number = typeof purchase.number === "string" && purchase.number ? purchase.number : "Заявка";
+    const item = typeof purchase.itemNameSnapshot === "string" && purchase.itemNameSnapshot ? purchase.itemNameSnapshot : "плёнка";
+    events.push({
+      key: `legacy:purchase:decision-reminder:${id}:${offeredAt}`,
+      kind: "purchase_decision",
+      title: `Напоминание: купить плёнку? ${number}`,
+      body: decisionBody(item, purchase, offer),
+      url: purchaseUrl(payload, purchase),
+      recipients: [...ownerUserIds],
+    });
+  }
+  return events;
 }
 
 /* ---------- new CRM (PostgreSQL) ---------- */
@@ -225,10 +395,15 @@ const PG_TYPE_KINDS: Record<string, { kind: PushKind; withOwners: boolean; title
   "project.manual_assigned": { kind: "assigned_install", withOwners: false, title: "Вам назначен проект" },
   "consultation.assigned": { kind: "assigned_measure", withOwners: false, title: "Вам назначен замер" },
   "survey.completed": { kind: "measurement_done", withOwners: false, title: "Замер внесён" },
+  // Owner, 2026-12-07: know the moment the client opens the КП. Each manager and
+  // owner has their own row (proposals/viewed-notice.ts), so no owners are added here.
+  "proposal.viewed": { kind: "proposal_viewed", withOwners: false, title: "Клиент открыл КП" },
   "agreement.signed": { kind: "proposal_accepted", withOwners: true, title: "Клиент принял КП" },
   "proposal.approved": { kind: "proposal_accepted", withOwners: true, title: "Клиент принял КП" },
   // Owner, 2026-11-26: the deposit is the signal to put the work on the calendar.
   "deposit.paid": { kind: "deposit_paid", withOwners: true, title: "Аванс получен — назначьте день монтажа" },
+  "lead.whatsapp_message": { kind: "client_message", withOwners: true, title: "Новое сообщение WhatsApp" },
+  "lead.sms_reply": { kind: "client_message", withOwners: true, title: "Новое SMS" },
 };
 
 export const PG_PUSH_TYPES = Object.keys(PG_TYPE_KINDS);
@@ -246,7 +421,7 @@ export function pgNotificationEvents(rows: PgNotificationRow[], ownerUserIds: st
       kind: rule.kind,
       title: rule.title,
       body: row.message || row.title,
-      url: rule.kind === "proposal_accepted" || rule.kind === "deposit_paid" || rule.kind === "measurement_done" ? "/crm/projects" : "/legacy-crm",
+      url: rule.kind === "client_message" ? "/crm/section/inbox" : rule.kind === "proposal_accepted" || rule.kind === "deposit_paid" || rule.kind === "measurement_done" ? "/crm/projects" : "/legacy-crm",
       recipients: [...recipients],
     });
   }

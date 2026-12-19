@@ -36,7 +36,7 @@ async function main() {
       await context.addCookies((await context.cookies()).map((cookie: any) => ({ ...cookie, secure: false })));
       const page = await context.newPage(), errors: string[] = [];
       page.on("pageerror", (error: Error) => errors.push(error.message));
-      await page.goto(base + "/legacy-crm?classic=1", { waitUntil: "networkidle" });
+      await page.goto(base + "/legacy-crm?workspace=project&check=1", { waitUntil: "networkidle" });
       await page.waitForFunction(() => typeof (window as any).selectAppView === "function");
       await page.evaluate(() => (window as any).selectAppView("leads"));
       await page.locator("[data-website-updates]").waitFor();
@@ -74,6 +74,9 @@ async function main() {
       await setStage("NEW_LEAD");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
       await page.screenshot({ path: `test-results/website-followups/inbox-${width}.png`, fullPage: true });
+      // The card is filled before a measurement can be set (Owner, 2026-12-17).
+      await db.lead.update({ where: { lead_id: leadId }, data: { first_name: "Website", last_name: "Fixture", email: "website-fixture@example.com", site_address: "123 Main St, Agoura Hills, CA 91301" } });
+      await page.evaluate(() => (window as any).fetchCanonicalLeads?.());
       // Explicit real CRM conversion on disposable data, preserving canonicalLeadId.
       await page.locator(".card").filter({ hasText: "Website browser fixture" }).first().getByRole("button", { name: "➕ Создать проект", exact: true }).click();
       await page.locator(".project-feed [data-website-updates]").waitFor();

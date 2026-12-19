@@ -9,6 +9,7 @@ type RouteContext = {
 
 export async function GET(_request: Request, context: RouteContext) {
   const { accessToken } = await context.params;
+  // A GET is what link previews and mail scanners do, so it never counts as the client's visit.
   const proposal = await getPublicProposal(accessToken);
 
   if (!proposal) {

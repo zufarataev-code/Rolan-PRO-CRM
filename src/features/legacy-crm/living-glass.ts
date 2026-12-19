@@ -15,6 +15,53 @@ const UI = `${OFFICE} :is(.app-content, .modal-content, .ai-agent-panel, .kanban
 const NON_DOCUMENT = ":not(.pdf-document, .pdf-document *, .gm-style, .gm-style *)";
 const FORM_FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea)';
 
+/**
+ * Owner, 2026-12-13: «на светлом фоне в некоторых окнах белые буквы, они не видны» (project card, dark theme:
+ * «КП и документы», Invoice, «Заказ-наряд», the total and the headings of «Состав проекта», «Расходы проекта»).
+ *
+ * The working CRM's own stylesheet paints these boxes white or near-white and gives them no text colour, and no
+ * layer of the new look repaints them. In the dark theme the text tokens are light, so the text inherited light
+ * on a light box. Inside such a box the ink is now the light theme's: the box stays as it is, its text reads.
+ * The list is checked against the stylesheet by living-glass-light-boxes.test.ts, so a new light box cannot be
+ * added without landing here or being repainted by a layer.
+ */
+export const LIGHT_BOXES = [
+  "account-order-card", "account-stat", "act-signature-pad", "addr-suggest-box", "addr-suggest-item",
+  "address-card-mini", "address-overlay-card", "address-overlay-head", "client-autofill-note", "client-request-card",
+  "crm-notice-card", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
+  "dispatch-map-canvas", "erp-intake-segment", "film-cut-variant-card", "install-chip", "install-progress",
+  "install-quick", "manager-add-room-card", "manager-glass-card", "manager-measure-body",
+  "manager-measure-confirm-one", "manager-measure-confirm-row", "manager-measure-footer", "manager-measure-header", "manager-measure-kpi",
+  "manager-measure-progress-no", "manager-measure-room", "manager-removal-check", "manager-results-panel",
+  "manager-room-film-control", "manager-room-film-disclosure", "manager-room-focus", "manager-size-placeholder",
+  "manager-smart-cashier-item", "manager-smart-control", "manager-smart-zone", "manager-window-card",
+  "manager-window-card-head", "manager-window-service-bar", "manager-window-type-btn", "map-area-stat",
+  "measure-mini-row", "measure-panel", "measure-photo-thumb", "measure-scope-btn", "measure-scope-icon",
+  "measure-smart-template", "measure-type-card", "ops-lane", "ops-stage-card", "order-addon-card",
+  "order-builder-preview", "order-clean-card", "order-clean-card-body", "order-clean-mini", "order-command-section",
+  "order-command-section-head", "order-passport-action", "order-passport-fact", "order-passport-side",
+  "order-service-icon", "order-variant-card", "order-workspace-tile", "portal-request-panel",
+  "project-card-crew-list", "project-cashier-flow", "project-command-metric", "project-direction-card",
+  "project-estimate-assignee", "project-estimate-kpi", "project-estimate-quick-card", "project-expense-row",
+  "project-expenses", "project-feed-check", "project-feed-context", "project-feed-doc", "project-feed-gate",
+  "project-feed-next", "project-feed-section", "project-feed-services", "project-more-menu-body",
+  "project-profit-card", "project-recommendation", "project-recommendations", "project-service-edit",
+  "project-service-fact", "project-service-footer", "project-service-ledger", "project-service-list", "qe-bar",
+  "qe-checks-card", "qe-client-results", "qe-client-selected", "qe-expenses", "qe-form", "qe-hired", "qe-pricing",
+  "qe-summary-profit", "qe-supply", "qe-supply-auto", "qe-svc", "quick-production-details", "rates-back",
+  "rates-group", "rates-row", "rates-row-missing", "rates-tile", "rates-tile-warn", "rp-dirwin-foot",
+  "rp-dirwin-owner", "rp-dirwin-pick", "rp-dirwin-row", "rp-dirwin-steps", "rp-intake-service", "rp-kpsum",
+  "rp-kpsum-contact", "rp-kpwin-dir", "rp-kpwin-frame", "rp-kpwin-full-btn", "rp-kpwin-views", "rp-service-mode",
+  "rp-wiz-direction", "service-direction-card-icon", "service-directory-body", "service-directory-head",
+  "service-directory-row", "service-editor-panel", "service-pricing-block-icon", "service-pricing-costs",
+  "service-pricing-metric", "smart-install-inline", "smart-install-plan", "smart-kp-row", "smart-room-diagram",
+  "smart-toggle", "tech-panel-chip", "work-item-card", "work-people", "work-type-chip",
+] as const;
+/** Light utility fills the layer does not darken (slate and gray ones it does). */
+const LIGHT_UTILITIES = ["amber", "blue", "cyan", "emerald", "green", "indigo", "orange", "purple", "red", "rose", "teal", "violet", "yellow", "sky"]
+  .flatMap((hue) => [`.bg-${hue}-50`, `.bg-${hue}-100`]);
+const LIGHT_BOX_SELECTOR = [...LIGHT_BOXES.map((name) => `.${name}`), ...LIGHT_UTILITIES, ".topbar-user-pill"].join(", ");
+
 export const LIVING_GLASS_CSS = `
 @font-face {
   font-family: Inter;
@@ -91,6 +138,25 @@ ${EMERALD} ${WORKSPACE} {
   --rpx-sunk: rgb(160 236 208 / .12);
   --brand-light: rgb(160 236 208 / .14);
   color-scheme: dark;
+}
+
+/* Dark theme: a box that stays light keeps dark ink (see LIGHT_BOXES). */
+${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {
+  --lg-text: #153339;
+  --lg-muted: #405f65;
+  --lg-accent: #14675d;
+  --lg-info-text: #205c8d;
+  --lg-success-text: #20664c;
+  --lg-warning-text: #805012;
+  --lg-danger-text: #9a282d;
+  --text: #153339;
+  --text-muted: #405f65;
+  /* Owner, 2026-12-18: «темный зелёный графа и темные цифры, не видно» — a field inside a light box is
+     light too, so its dark digits read on site (#153339 on #fff, 12:1). */
+  --lg-input: #ffffff;
+  --lg-line: rgb(38 98 104 / .42);
+  --lg-divider: rgb(38 98 104 / .2);
+  color: #153339;
 }
 
 ${EMBEDDED},

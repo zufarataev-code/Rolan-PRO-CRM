@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { MailIcon, MapPinIcon, PhoneIcon, SearchIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, type MouseEvent } from "react";
+import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { clientEditorReady, tapOpensCard, type ClientEditWindow } from "@/features/crm-shell/client-open";
 import { money, plural } from "@/features/crm-shell/format";
 import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
+import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
+import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
+import { CrmPeriodFilter, useCrmPeriod } from "@/features/crm-shell/period-filter";
 import { cn } from "@/lib/utils";
 
 import styles from "./client-card.module.css";
@@ -24,13 +29,20 @@ function whatsappHref(phone: string) {
   return `https://wa.me/${digits.length === 10 ? `1${digits}` : digits}`;
 }
 
-function ClientCard({ client }: { client: CrmClientRow }) {
+function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client: CrmClientRow) => void }) {
   const wa = whatsappHref(client.phone);
+  const openCard = (event: MouseEvent<HTMLElement>) => {
+    if (event.defaultPrevented) return;
+    if (!tapOpensCard(event.target instanceof Element ? event.target : null, window.getSelection()?.toString() ?? "")) return;
+    onOpen(client);
+  };
   return (
-    <article className={styles.card}>
+    <article className={cn(styles.card, "cursor-pointer")} onClick={openCard} data-client-card>
       <div className={styles.banner}>
         <div className="min-w-0">
-          <b className={styles.name}>{client.name}</b>
+          <button type="button" className={cn(styles.name, "text-left")} onClick={() => onOpen(client)} title="Открыть клиента">
+            {client.name}
+          </button>
           {client.representative ? <div className={styles.representative}>{client.representative}</div> : null}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1">
@@ -88,6 +100,11 @@ function ClientCard({ client }: { client: CrmClientRow }) {
         </div>
       ) : null}
 
+      {/* Owner, 2026-12-17: a found client starts a new project here — the client is chosen, then directions. */}
+      <Button asChild className="w-full" data-new-project-for-client>
+        <Link href={`/crm/new-project/${encodeURIComponent(client.id)}`}>＋ Новый проект</Link>
+      </Button>
+
       {client.recent.length ? (
         <div className={styles.projects}>
           {client.recent.map((project) => (
@@ -103,20 +120,37 @@ function ClientCard({ client }: { client: CrmClientRow }) {
 }
 
 export default function CrmClientsPage() {
+  const router = useRouter();
   const { data, error, loading, reload } = useCrmData<CrmClients>("/api/v1/crm-ui/clients");
-  const [query, setQuery] = useState("");
+
+  // The client's own edit window («Паспорт клиента») in the ONE working CRM of the visit, shown as «Клиенты».
+  const openClient = (client: CrmClientRow) => {
+    router.push(LEGACY_CLIENTS);
+    void runInWorkingCrm<ClientEditWindow, void>(
+      (win) => clientEditorReady(win, client.id),
+      (win) => win.openClientContactProfile?.(client.id),
+      60000,
+    ).then((done) => {
+      if (done === null) window.alert("Рабочая CRM не успела открыться. Нажмите на карточку клиента ещё раз.");
+    });
+  };
+  const [query] = useCrmSearchQuery();
   const [segment, setSegment] = useState<Segment>("all");
+
+  // Owner, 2026-12-17: «везде должны быть фильтра. День, неделя, месяц» — clients by the day they were added.
+  const allClients = useMemo(() => data?.clients ?? [], [data]);
+  const periodState = useCrmPeriod("clients", allClients, (client) => client.createdAt);
 
   const clients = useMemo(() => {
     if (!data) return [];
     const needle = query.trim().toLowerCase();
-    return data.clients.filter((client) => {
+    return periodState.rows.filter((client) => {
       if (segment === "b2c" && client.b2b) return false;
       if (segment === "b2b" && !client.b2b) return false;
       if (segment === "regular" && !client.regular) return false;
       return !needle || client.search.includes(needle);
     });
-  }, [data, query, segment]);
+  }, [data, query, segment, periodState.rows]);
 
   const owner = data?.user.role === "owner";
   const segments: Array<[Segment, string, number]> = data
@@ -131,26 +165,15 @@ export default function CrmClientsPage() {
   return (
     <>
       <PageHeader title="Клиенты" sub={data ? `Всего: ${data.counts.all}` : "Карточки клиентов"} loading={loading} onReload={() => void reload()}>
-        <Button asChild>
-          <Link href={LEGACY_CLIENTS}>Новый клиент</Link>
+        <Button asChild className="rp-create">
+          <Link href={LEGACY_CLIENTS}>+ Клиент</Link>
         </Button>
       </PageHeader>
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <>
-          <label className="bg-card focus-within:ring-ring/40 mb-3 flex h-10 items-center gap-2 rounded-lg border px-3 focus-within:ring-[3px] lg:max-w-sm">
-            <SearchIcon className="text-muted-foreground size-4 shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Имя, компания, телефон или адрес"
-              aria-label="Поиск клиента"
-              className="placeholder:text-muted-foreground h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
-
+          <CrmPeriodFilter state={periodState} label="Добавлен" />
           <div className="no-scrollbar -mx-3 mb-3 flex gap-2 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0" role="tablist" aria-label="Группы клиентов">
             {segments.map(([key, title, count]) => {
               const active = key === segment;
@@ -176,20 +199,15 @@ export default function CrmClientsPage() {
           {clients.length ? (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {clients.map((client) => (
-                <ClientCard key={client.id} client={client} />
+                <ClientCard key={client.id} client={client} onOpen={openClient} />
               ))}
             </div>
           ) : (
             <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
-              {query || segment !== "all" ? "Никого не нашлось" : "Клиентов пока нет"}
+              {query || segment !== "all" || periodState.filtered ? "Никого не нашлось" : "Клиентов пока нет"}
             </p>
           )}
 
-          <div className="mt-4 flex justify-center">
-            <Button asChild variant="ghost" size="sm" className="h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal">
-              <Link href={LEGACY_CLIENTS}>Прежний экран: адреса, портал, правка</Link>
-            </Button>
-          </div>
         </>
       ) : null}
     </>
