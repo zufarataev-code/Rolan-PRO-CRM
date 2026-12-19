@@ -47,7 +47,9 @@ test("the office opening /legacy-crm as a page lands on the same screen of /crm"
     ["#/section/clients", "/crm/clients"],
     ["#/section/tasks", "/crm/tasks"],
     ["#/section/quickEntry", "/crm/section/quickEntry"],
-    ["#/section/inventory", "/crm/section/inventory"],
+    ["#/section/inventory", "/crm/inventory"],
+    ["#/section/team", "/crm/team"],
+    ["#/section/payroll", "/crm/section/payroll"],
     ["#/service-pricing", "/crm/section/servicePricing"],
     ["#/installer-operations", "/crm/section/installerOps"],
     // The new frame has no such screen: the person stays in the working CRM.
