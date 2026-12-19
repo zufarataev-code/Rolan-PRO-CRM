@@ -1614,7 +1614,7 @@ export async function sendProposal(
         actorUserId: session.user.user_id,
         actorType: "manager",
         eventKey: "proposal.link_resent",
-        message: `Ссылка на подписанное КП отправлена клиенту повторно: ${sendReport.summary}. Статус и подпись не изменены.`,
+        message: `Ссылка на принятое КП отправлена клиенту повторно: ${sendReport.summary}. Статус и подпись не изменены.`,
         metadata: {
           recipient,
           phone,

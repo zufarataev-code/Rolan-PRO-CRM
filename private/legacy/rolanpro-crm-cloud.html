@@ -16742,8 +16742,10 @@ function projectClientAutoNotificationsMuted(o) {
   return o?.clientNotificationsMuted === true;
 }
 function projectClientAutoNotificationsAllowed(o) {
-  if (!o || projectClientAutoNotificationsMuted(o)) return false;
-  return !(typeof crmImportMode === 'function' && crmImportMode());
+  // Owner, 2026-12-18: «задним числом выполнен объект — в рамках карточки, а в воронке, в логике не нужно
+  // этого делать… это же чёткое разделение». Silence belongs to the past job itself (above), never to a
+  // CRM-wide mode: «Режим наладки» lifts checks, it does not make funnel projects «задним числом».
+  return !!o && !projectClientAutoNotificationsMuted(o);
 }
 function renderProjectClientNotificationControl(o, canManage = orderUserCanManage(currentUser())) {
   if (!o) return '';
@@ -20576,7 +20578,13 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   }
   // Owner, 2026-10-27: «режим внедрения» — old projects are entered without step checks or client messages.
   const importing = typeof crmImportMode === 'function' && crmImportMode();
-  if (importing) opts = { ...opts, skipWorkflowGuard: true, skipPaymentGuard: true, skipScheduleGuard: true, skipClientAuto: true, importing: true };
+  // Owner, 2026-12-18: the modes lift checks only. Backfill behaviour — no client or team messages, no stock
+  // taken at close — belongs to a project entered after the fact (or the explicit «Режим внедрения» switch for
+  // stock), never to a funnel project in «Режим наладки».
+  const backfill = typeof projectEnteredRetroactively === 'function' && projectEnteredRetroactively(o);
+  const skipStock = backfill || (typeof crmImportSwitchOn === 'function' && crmImportSwitchOn());
+  if (importing) opts = { ...opts, skipWorkflowGuard: true, skipPaymentGuard: true, skipScheduleGuard: true, importing: true };
+  if (importing && backfill) opts = { ...opts, skipClientAuto: true };
   // Entering installation needs every service planned. The plan is published
   // first (the project crew and date the later checks read) and taken back if
   // any check refuses.
@@ -20597,17 +20605,20 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
     render();
     return true;
   }
-  if (!opts.importing && (closesInstallation || newStatus === 'installation_done') && ['owner', 'manager'].includes(currentUser()?.role)) {
+  if (!(opts.importing && skipStock) && (closesInstallation || newStatus === 'installation_done') && ['owner', 'manager'].includes(currentUser()?.role)) {
     try {
       const issue = autoDeductInventoryForOrder(o);
       if (!issue.ok) {
-        alert('Монтаж не закрыт: ' + issue.shortages.map(entry => entry.warning).join('; '));
-        return refuse();
+        // «Режим наладки»: a shortage is shown, the close is not refused.
+        alert((opts.importing ? 'Склад: не всё списано — ' : 'Монтаж не закрыт: ') + issue.shortages.map(entry => entry.warning).join('; '));
+        if (!opts.importing) return refuse();
       }
     } catch (error) {
       console.error('Inventory deduct failed', error);
-      alert('Монтаж не закрыт: не удалось списать материал. Проверьте склад и повторите.');
-      return refuse();
+      if (!opts.importing) {
+        alert('Монтаж не закрыт: не удалось списать материал. Проверьте склад и повторите.');
+        return refuse();
+      }
     }
   }
   if (!opts.importing && statusBefore === 'new' && newStatus !== 'new' && typeof projectDimensionGaps === 'function' && projectDimensionGaps(o).length) { alert('Нельзя запустить проект в работу без размеров: ' + projectDimensionGaps(o).join(', ') + '. Замер на объекте не обязателен. Проект задним числом размеры не требует.'); return false; }
@@ -20657,7 +20668,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   save();
   // A field specialist's close is announced by the owner/manager CRM: the
   // server marks it, and that CRM sends the notices once (projectClaimServiceFollowUps).
-  if (!opts.importing && !(closesInstallation && !orderUserCanManage(currentUser()))) {
+  if (!(opts.importing && backfill) && !(closesInstallation && !orderUserCanManage(currentUser()))) {
     notifyStatusChange(o);
     if (!opts.skipClientAuto) autoNotifyClient(o, newStatus);
     if (newStatus === 'measurement_done' && statusBefore !== 'measurement_done') notifyManagerMeasurementIn(o);
@@ -20722,7 +20733,6 @@ function acceptMeasurementTask(orderId, openStudio = false) {
 
 // ---------- AUTO-NOTIFY CLIENT ON STATUS CHANGE ----------
 async function autoNotifyClient(o, statusKey) {
-  if (typeof crmImportMode === 'function' && crmImportMode()) return;
   if (!projectClientAutoNotificationsAllowed(o)) return;
   const c = getClient(o.clientId);
   if (!c) { console.log('[AutoNotify]', o.number, statusKey, '→ skip: no client'); return; }
@@ -21141,7 +21151,6 @@ async function clientVisitLink(orderId) {
   } catch (_) { return ''; }
 }
 async function notifyClientEventScheduled(orderId, type) {
-  if (typeof crmImportMode === 'function' && crmImportMode()) return;
   const o = getOrder(orderId);
   if (!projectClientAutoNotificationsAllowed(o)) return;
   const c = getClient(o?.clientId);
@@ -23365,8 +23374,11 @@ function proposalRegistryRecords() {
       total: record.server?.selected_total_amount ?? calc?.total ?? 0,
       publicUrl: record.server?.public_url || premiumProposalUrl(record.local),
       sortAt: record.server?.sent_at || record.local?.sentAt || record.server?.created_at || record.local?.createdAt || '',
+      // Owner, 2026-12-18: «КП… которых мы добавили недавно, они должны быть сверху» — the list goes by the day the КП
+      // was made, not the day it was sent (the period filter still reads the sending day).
+      createdAt: record.server?.created_at || record.local?.createdAt || record.server?.sent_at || record.local?.sentAt || '',
     };
-  }).sort((a, b) => new Date(b.sortAt || 0) - new Date(a.sortAt || 0));
+  }).sort((a, b) => crmCreatedAtMs(b) - crmCreatedAtMs(a));
 }
 
 function proposalRegistrySetStatus(status) {
@@ -24880,7 +24892,8 @@ function renderOrders() {
         || c?.name.toLowerCase().includes(q)
         || (c?.phone || '').toLowerCase().includes(q);
     })
-    .sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    // Owner, 2026-12-18: the project added last is on top, lead-made projects included.
+    .sort(crmNewestFirst);
 
   const ordersView = state.ordersView || (isCompactViewport() ? 'list' : 'kanban');
   const totalArea = filtered.reduce((s,o)=>s+(orderActualAreaSqft(o) || orderPlannedAreaSqft(o)),0);
@@ -25053,6 +25066,10 @@ function renderClients() {
     }
     return true;
   });
+  // Owner, 2026-12-18: the client added last is on top. An old card without its own date goes by its first project.
+  const clientAddedMs = c => crmCreatedAtMs(c) || orders.filter(o => o.clientId === c.id)
+    .reduce((first, o) => { const at = crmCreatedAtMs(o); return at && (!first || at < first) ? at : first; }, 0);
+  filtered.sort((a, b) => clientAddedMs(b) - clientAddedMs(a));
   const b2bCount = clients.filter(c => clientAccountType(c) === 'b2b').length;
   const b2cCount = clients.filter(c => clientAccountType(c) === 'b2c').length;
   const regularCount = clients.filter(c => clientRelationshipType(c) === 'regular').length;
@@ -29763,7 +29780,9 @@ function projectEstimateUpdateTaxProfile(oid, field, value) {
 }
 
 function projectEstimateReadiness(o) {
-  if (typeof crmImportMode === 'function' && crmImportMode()) return [];
+  // Owner, 2026-12-18: «метраж без замеров нельзя отправить… жёсткое табу» — no mode lifts it.
+  const footage = typeof projectFootageWithoutMeasureText === 'function' ? projectFootageWithoutMeasureText(o) : '';
+  if (typeof crmImportMode === 'function' && crmImportMode()) return footage ? [footage] : [];
   const issues = [];
   const windows = measureAllWindows(o);
   if (projectPendingSizedServices(o).length) issues.push('не выбран быстрый или подробный расчёт для всех услуг с размерами');
@@ -29779,6 +29798,7 @@ function projectEstimateReadiness(o) {
   // Owner, 2026-10-26: a Smart service missing in the price list never blocks the
   // project; the measurement shows it with «Создать услугу» right there.
   if (orderRevenue(o) <= 0) issues.push('сумма проекта равна нулю');
+  if (footage) issues.push(footage);
   return [...new Set(issues)];
 }
 
@@ -33327,6 +33347,12 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
   // Owner, 2026-12-18: a service with sizes takes its sq ft from them (field «measuredQty», from the entry
   // card's sizes); the typed sq ft is only for a service with no sizes.
   if (field === 'qty' && Array.isArray(line.measures) && line.measures.length) return;
+  // Owner, 2026-12-18: «вручную менять метраж будет вообще нельзя, он считается только из внесённых размеров».
+  if (field === 'qty' && typeof projectFootageNeedsMeasurements === 'function' && projectFootageNeedsMeasurements(o) && projectLineUsesFilm(line)) {
+    alert('Метраж плёнки вручную не меняется. Добавьте окна с размерами в замер — метраж посчитается из них.');
+    refreshProjectQuickLineEditor(oid);
+    return;
+  }
   if (field === 'measuredQty') field = 'qty';
   if (!o.quickEntry) {
     line.measurementMode = 'quick';
@@ -41908,8 +41934,32 @@ function premiumProposalNeedsNewVersion(order, prop) {
 }
 function premiumRequireEditable(prop) {
   if (!premiumProposalLocked(prop)) return true;
-  alert('Это предложение уже подписано. Для изменений создайте новую версию.');
+  // Owner, 2026-12-18: «клиенту показалось дорого… выбрать другую плёнку, скидку применить и повторно
+  // отправить». Until the client pays, the accepted КП opens as a new version with the same choices.
+  const order = typeof getOrder === 'function' ? getOrder(prop.orderId) : null;
+  const paid = !!order && typeof orderPaidTotal === 'function' && orderPaidTotal(order) > 0;
+  if (order && !paid) {
+    if (confirm('Клиент уже принял это КП. Сделать новую версию, чтобы поменять плёнку, скидку или окна и отправить заново?')) premiumStartEditableVersion(order.id);
+    return false;
+  }
+  alert('Клиент уже оплатил по этому КП. Для изменений создайте новую версию.');
   return false;
+}
+/** A new draft version of an accepted КП that keeps the client's choices, discount and tax; opens it in the КП window. */
+function premiumStartEditableVersion(orderId) {
+  const previous = getPremiumProposalByOrder(orderId);
+  const prop = ensurePremiumProposal(orderId, { newVersion: true });
+  if (!prop) return null;
+  if (previous && previous !== prop) {
+    prop.selections = JSON.parse(JSON.stringify(previous.selections || prop.selections || {}));
+    prop.discount = previous.discount || 0;
+    prop.taxPct = previous.taxPct || 0;
+    premiumHydrateProposal(prop, getOrder(orderId));
+  }
+  save();
+  if (typeof openProposalWizard === 'function') openProposalWizard(orderId, 'preview');
+  else openPremiumProposalManagerModal(prop.token);
+  return prop;
 }
 function premiumEnsureOrderIds(order) {
   let changed = false;
@@ -43427,6 +43477,8 @@ function premiumCanonicalSnapshot(prop) {
 async function premiumPublishCanonicalProposal(prop, chosenClientId = '') {
   const onSiteIssue = typeof projectFilmOnSiteProposalIssue === 'function' ? projectFilmOnSiteProposalIssue(getOrder(prop?.orderId)) : '';
   if (onSiteIssue) throw new Error(onSiteIssue);
+  const footageText = typeof projectFootageWithoutMeasureText === 'function' ? projectFootageWithoutMeasureText(getOrder(prop?.orderId)) : '';
+  if (footageText) throw new Error(`КП не опубликовано: ${footageText}.`);
   const snapshot = premiumCanonicalSnapshot(prop);
   if (chosenClientId) snapshot.client = { ...(snapshot.client || {}), client_id: chosenClientId };
   const response = await fetch('/api/v1/legacy-crm/proposals/publish', {
@@ -43663,7 +43715,40 @@ function premiumProposalSignedOrApproved(order, prop) {
   if (!prop) return false;
   if (premiumProposalLocked(prop)) return true;
   if (['confirmed', 'pending'].includes(prop.serverApproval?.status)) return true;
+  // Owner, 2026-12-18: «КП должно быть очень гибким… выбрать другую плёнку, скидку применить и повторно
+  // отправить». A newer version made after the client accepted an older one is a new offer, not the signed one.
+  if (premiumProposalIsReofferAfterAcceptance(order, prop)) return false;
   return order?.status === 'proposal_accepted' && getPremiumProposalByOrder(order.id)?.token === prop.token;
+}
+/** A version newer than one the client already accepted: the manager changed film, discount or windows after the «да». */
+function premiumProposalIsReofferAfterAcceptance(order, prop) {
+  if (!order || !prop || premiumProposalLocked(prop)) return false;
+  const version = Number(prop.version) || 1;
+  return (db.proposals || []).some(p => p !== prop && p.orderId === order.id && premiumProposalLocked(p) && (Number(p.version) || 1) < version);
+}
+/**
+ * Owner, 2026-12-18: «пока клиент не заплатил, КП живое». A new version sent after the client accepted an
+ * older one takes the project back to «КП отправлено» — the client agrees again to the new film or price.
+ * Money already received keeps the project where it is.
+ */
+function premiumReopenAcceptedOrderForNewVersion(order, prop) {
+  if (!order || !premiumProposalIsReofferAfterAcceptance(order, prop)) return false;
+  if (typeof orderPaidTotal === 'function' && orderPaidTotal(order) > 0) return false;
+  // Codex review (PR 836): an option the client chose («variantChosen») stays the project's КП ahead of any
+  // version number. The new version replaces it, so the old choice steps down: the wizard, payment sync and
+  // the options sync then follow the new version, never the old option's signature.
+  const replacedAt = new Date().toISOString();
+  (db.proposals || []).forEach(p => {
+    if (p === prop || p.orderId !== order.id || !p.variantChosen) return;
+    p.variantChosen = false;
+    p.variantReplacedAt = replacedAt;
+    p.variantReplacedByToken = prop.token || null;
+  });
+  if (order.status !== 'proposal_accepted') return false;
+  order.status = 'proposal_sent';
+  order.timeline = order.timeline || [];
+  order.timeline.push({ at: new Date().toISOString(), key: 'proposal_reopened_new_version', by: state.currentUserId, note: `Клиенту отправлена новая версия КП v${prop.version || 1} — ждём согласия заново` });
+  return true;
 }
 /** UI stage 1 review r4: the confirmation names the channels the server really used (email / WhatsApp / SMS). */
 function premiumSendDeliveryText(payload, version) {
@@ -43671,7 +43756,7 @@ function premiumSendDeliveryText(payload, version) {
   const waits = Array.isArray(delivery.delivered) && delivery.delivered.length && delivery.delivered.every(item => item?.scheduled_at);
   const head = waits
     ? `КП${version ? ' v' + version : ''} уйдёт клиенту в рабочее время`
-    : delivery.link_resent ? 'Ссылка на подписанное КП отправлена клиенту повторно' : `КП${version ? ' v' + version : ''} отправлено клиенту`;
+    : delivery.link_resent ? 'Ссылка на принятое КП отправлена клиенту повторно' : `КП${version ? ' v' + version : ''} отправлено клиенту`;
   return `${head}: ${delivery.summary || 'сервер не сообщил, по каким каналам'}.`;
 }
 // Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет». With opts.quiet the result is
@@ -43682,6 +43767,13 @@ async function premiumSendCanonicalProposal(token, opts = {}) {
   const order = getOrder(prop?.orderId);
   const client = getClient(order?.clientId) || {};
   if (!prop || !order) return opts.quiet ? { ok: false, text: 'КП не найдено. Обновите страницу CRM.' } : undefined;
+  // Owner, 2026-12-18: «метраж без замеров нельзя отправить» — film footage comes only from measured windows.
+  const footageText = typeof projectFootageWithoutMeasureText === 'function' ? projectFootageWithoutMeasureText(order) : '';
+  if (footageText) {
+    const text = `КП не отправлено: ${footageText}.`;
+    if (opts.quiet) return { ok: false, text };
+    alert(text); return;
+  }
   // Owner, 2026-12-18: no КП leaves without the internal cost lines (zero is fine).
   const costIssues = typeof proposalCostLineIssues === 'function' ? proposalCostLineIssues(order) : [];
   if (costIssues.length) {
@@ -43706,13 +43798,10 @@ async function premiumSendCanonicalProposal(token, opts = {}) {
   // Review r3 (blocker): POST /send writes «sent» over «agreement_signed» on the server, and /pay then
   // answers 409 proposal_not_approved. A signed or approved KP is resent as its link only — no /send,
   // no status change here or on the server.
-  if (shared && premiumProposalSignedOrApproved(order, prop)) {
-    if (opts.quiet) return { ok: false, text: 'Клиент уже принял это КП — повторная отправка не нужна. Ссылку можно скопировать ниже.' };
-    const url = premiumProposalUrl(prop);
-    const link = emailLink(client.email, `ROLANPRO proposal ${prop.proposalCode || order.number || ''}`.trim(), `Hi ${client.name || ''}, your ROLANPRO proposal: ${url}`);
-    if (/^mailto:/i.test(link)) window.location.href = link; else window.open(link, '_blank');
-    return;
-  }
+  // Owner, 2026-12-18: the manager accepted for the client and could not send the КП again. An accepted КП
+  // goes out again as its link (the server sends the link and keeps «принято»); a changed one goes out as a
+  // new version above.
+  const resendAccepted = shared && premiumProposalSignedOrApproved(order, prop);
   try {
     const published = shared ? { proposal_id: prop.canonicalProposalId } : await premiumPublishCanonicalProposal(prop);
     const response = await fetch(`/api/v1/proposals/${encodeURIComponent(published.proposal_id)}/send`, { method: 'POST' });
@@ -43723,6 +43812,7 @@ async function premiumSendCanonicalProposal(token, opts = {}) {
     prop.sentAt = prop.sentAt || new Date().toISOString();
     order.proposalSentAt = order.proposalSentAt || prop.sentAt;
     if (['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done'].includes(order.status)) order.status = 'proposal_sent';
+    if (!resendAccepted) premiumReopenAcceptedOrderForNewVersion(order, prop);
     save();
     if (opts.quiet) return { ok: true, text: premiumSendDeliveryText(payload) };
     openPremiumProposalManagerModal(token);
@@ -43849,6 +43939,7 @@ async function newPremiumProposalVersion(orderId, opts = {}) {
     const order = getOrder(orderId);
     order.proposalSentAt = order.proposalSentAt || prop.sentAt;
     if (['new', 'consultation_scheduled', 'measurement_scheduled', 'measurement_done'].includes(order.status)) order.status = 'proposal_sent';
+    if (opts.email) premiumReopenAcceptedOrderForNewVersion(order, prop);
     order.timeline = order.timeline || [];
     order.timeline.push({ at: prop.sentAt, key: 'premium_proposal_new_version', by: state.currentUserId, note: `Premium proposal v${prop.version || 1}` });
     save();
