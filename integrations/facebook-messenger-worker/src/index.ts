@@ -23,7 +23,7 @@ import {
   type LeadData,
 } from "./booking";
 import { CrmRequestError, postToCrm, type CrmEnv } from "./crm";
-import { CONVERSATION_RULES, FALLBACK_PROMPT, ROLANPRO_KNOWLEDGE } from "./knowledge";
+import { CONVERSATION_RULES, FALLBACK_PROMPT, ROLANPRO_KNOWLEDGE, SALES_PLAYBOOK } from "./knowledge";
 
 const ANTHROPIC_MODEL = "claude-haiku-4-5-20251001";
 const GRAPH_API = "https://graph.facebook.com/v21.0";
@@ -252,7 +252,7 @@ async function askAssistant(
     body: JSON.stringify({
       model: ANTHROPIC_MODEL,
       max_tokens: 800,
-      system: `${storedPrompt || env.SYS_PROMPT || FALLBACK_PROMPT}\n\n${ROLANPRO_KNOWLEDGE}\n\n${CRM_BOOKING_PROMPT}\n\n${CONVERSATION_RULES}\n\n${knownLeadFacts(lead)}\n\n${stateInstruction}`,
+      system: `${storedPrompt || env.SYS_PROMPT || FALLBACK_PROMPT}\n\n${ROLANPRO_KNOWLEDGE}\n\n${CRM_BOOKING_PROMPT}\n\n${CONVERSATION_RULES}\n\n${SALES_PLAYBOOK}\n\n${knownLeadFacts(lead)}\n\n${stateInstruction}`,
       messages: history,
     }),
   });

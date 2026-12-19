@@ -374,12 +374,14 @@ async function runWorker(
   };
   const crm: Array<Record<string, unknown>> = [];
   const sent: string[] = [];
+  const systemPrompts: string[] = [];
   let assistantCalls = 0;
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: unknown, init?: { body?: string }) => {
     const url = String(input);
     const body = init?.body ? JSON.parse(init.body) : {};
     if (url.includes("api.anthropic.com")) {
+      if (typeof body.system === "string") systemPrompts.push(body.system);
       return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(assistant(assistantCalls++)) }] }), { status: 200 });
     }
     if (url.startsWith("https://crm.test")) {
@@ -403,7 +405,7 @@ async function runWorker(
   } finally {
     globalThis.fetch = realFetch;
   }
-  return { crm, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls, kvWrites };
+  return { crm, sent, state: JSON.parse(kv.get("messenger:1") || "{}"), assistantCalls, kvWrites, systemPrompts };
 }
 
 // Codex review of #728: «Call me tomorrow at 10, my number is 8185550100» from a customer with no name was
@@ -492,4 +494,34 @@ test("one customer message costs two KV writes, not three", async () => {
   );
   assert.equal(result.sent.length, 1);
   assert.equal(result.kvWrites, 2, "the burst buffer and the conversation, no separate «clear» write");
+});
+
+// Dec 19: Zufar asked to train Gene on Danil's best calls: speak like a person, answer the question,
+// and bring product questions to a free measurement even when the lead left no contact.
+test("Gene gets the sales playbook on every reply, after the conversation rules", async () => {
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "How much is smart film?" } }]],
+    () => ({ reply: "It depends on the size of the glass.", stage: "qualifying", lead: {} }),
+  );
+  const system = result.systemPrompts[0] ?? "";
+  assert.match(system, /GENE'S SALES PLAYBOOK/);
+  assert.ok(
+    system.indexOf("GENE'S SALES PLAYBOOK") > system.indexOf("CONVERSATION RULES"),
+    "the playbook comes after the general rules, so it wins where they disagree",
+  );
+});
+
+test("Gene's playbook closes to a free measurement without pushing for a phone or giving discounts", async () => {
+  const { SALES_PLAYBOOK } = await import("../../../integrations/facebook-messenger-worker/src/knowledge");
+  assert.match(SALES_PLAYBOOK, /booked free on-site measurement\. Do this even when the lead form gave no phone/);
+  assert.match(SALES_PLAYBOOK, /never insist on a phone number/);
+  assert.match(SALES_PLAYBOOK, /Never give a final price, a per-foot rate, a discount, a promo or a sale/);
+  assert.match(SALES_PLAYBOOK, /Never lower the price yourself/);
+  assert.match(SALES_PLAYBOOK, /The minimum for a window-film project is \$500/);
+  assert.match(SALES_PLAYBOOK, /"stop"/);
+  assert.match(SALES_PLAYBOOK, /never promise dimming/);
+  assert.doesNotMatch(SALES_PLAYBOOK, /\$\d+\s*(?:\/|per)\s*(?:sq|square|ft|foot)/i, "no per-foot prices");
+  for (const filler of ["Great question", "Absolutely!", "I understand your concern"]) {
+    assert.ok(SALES_PLAYBOOK.includes(`"${filler}"`), `${filler} is listed only as a banned phrase`);
+  }
 });
