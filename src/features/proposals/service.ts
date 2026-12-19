@@ -1,3 +1,4 @@
+import { scopeRoomNames, scopeSettingsOf, scopeTotals } from "@/features/proposals/scope-pricing";
 import { calculatePercentDeposit, calculateSuggestedDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { Prisma } from "@prisma/client";
 
@@ -404,6 +405,52 @@ async function enforceProposalChoiceGroups(
   return chosenTitles;
 }
 
+class ScopeRoomsError extends Error {}
+
+/**
+ * Owner, 2026-12-18: the client takes rooms out of the КП (or back in). A room out: all its lines are off,
+ * film-variant choices excepted (they keep their own group). A room back in: its required lines are on again.
+ * Returns the rooms that are out now.
+ */
+async function applyScopeRooms(
+  tx: ProposalDbClient,
+  proposal: { proposal_id: string; scope_discount_percent: unknown; scope_discount_amount: unknown; scope_options: unknown },
+  requested: Array<{ key: string; included: boolean }> | undefined,
+) {
+  if (!requested?.length || !scopeSettingsOf(proposal)) return [];
+  const items = await tx.proposalItem.findMany({
+    where: { proposal_id: proposal.proposal_id },
+    select: { proposal_item_id: true, room_name: true, is_optional: true, client_selected: true, line_price: true, dynamic_fields: true },
+    orderBy: { sort_order: "asc" },
+  });
+  const rows = items.map((item) => ({ ...item, line_price: toNumber(item.line_price) }));
+  const rooms = scopeRoomNames(rows);
+  const wanted = new Map(requested.map((room) => [String(room.key), room.included === true]));
+  const keep = rooms.filter((room, index) =>
+    wanted.has(`r${index}`) ? wanted.get(`r${index}`) : rows.some((item) => !item.is_optional && item.room_name?.trim() === room && item.client_selected),
+  );
+  if (!keep.length) throw new ScopeRoomsError("Keep at least one room in the proposal.");
+  const inChoiceGroup = (item: (typeof rows)[number]) => {
+    const fields = item.dynamic_fields as Record<string, unknown> | null;
+    return Boolean(fields && typeof fields.choice_group === "string" && fields.choice_group);
+  };
+  const off: string[] = [];
+  const on: string[] = [];
+  rows.forEach((item) => {
+    const room = item.room_name?.trim();
+    if (!room || !rooms.includes(room) || inChoiceGroup(item)) return;
+    if (!keep.includes(room)) {
+      if (item.client_selected) off.push(item.proposal_item_id);
+    } else if (!item.is_optional && !item.client_selected) {
+      on.push(item.proposal_item_id);
+    }
+  });
+  const now = new Date();
+  if (off.length) await tx.proposalItem.updateMany({ where: { proposal_item_id: { in: off } }, data: { client_selected: false, selection_updated_at: now } });
+  if (on.length) await tx.proposalItem.updateMany({ where: { proposal_item_id: { in: on } }, data: { client_selected: true, selection_updated_at: now } });
+  return rooms.filter((room) => !keep.includes(room));
+}
+
 async function recalculateProposalTotals(tx: ProposalDbClient, proposalId: string) {
   const items = await tx.proposalItem.findMany({
     where: {
@@ -412,14 +459,21 @@ async function recalculateProposalTotals(tx: ProposalDbClient, proposalId: strin
     select: {
       line_price: true,
       client_selected: true,
+      room_name: true,
+      is_optional: true,
     },
+  });
+  const scope = await tx.proposal.findUnique({
+    where: { proposal_id: proposalId },
+    select: { scope_discount_percent: true, scope_discount_amount: true, scope_options: true },
   });
 
   const subtotal = items.reduce((sum, item) => sum + toNumber(item.line_price), 0);
-  const selectedTotal = items.reduce(
-    (sum, item) => sum + (item.client_selected ? toNumber(item.line_price) : 0),
-    0,
-  );
+  // Owner, 2026-12-18: the whole-scope discount counts only while every room is in (scope-pricing.ts).
+  const selectedTotal = scopeTotals(
+    items.map((item) => ({ ...item, line_price: toNumber(item.line_price) })),
+    scope ? scopeSettingsOf(scope) : null,
+  ).total;
 
   return tx.proposal.update({
     where: {
@@ -2160,6 +2214,8 @@ export async function updatePublicProposalSelections(
       client_selected: boolean;
     }>;
     client_message?: string | null;
+    /** Owner, 2026-12-18: the rooms the client keeps (keys of the КП's scope rooms: r0, r1, …). */
+    scope_rooms?: Array<{ key: string; included: boolean }>;
   },
 ) {
   const proposal = await prisma.proposal.findUnique({
@@ -2185,6 +2241,8 @@ export async function updatePublicProposalSelections(
     return "locked" as const;
   }
 
+  let removedRooms: string[] = [];
+  try {
   await prisma.$transaction(async (tx) => {
     for (const item of input.items) {
       await tx.proposalItem.updateMany({
@@ -2201,6 +2259,7 @@ export async function updatePublicProposalSelections(
       });
     }
     const chosenAlternatives = await enforceProposalChoiceGroups(tx, proposal.proposal_id, input.items);
+    removedRooms = await applyScopeRooms(tx, proposal, input.scope_rooms);
 
     await tx.proposal.update({
       where: {
@@ -2251,9 +2310,15 @@ export async function updatePublicProposalSelections(
       title: "Client updated proposal",
       message: chosenAlternatives.length
         ? `Клиент обновил выбор по proposal ${proposal.title}: ${chosenAlternatives.join("; ")}. В CRM нажмите «Забрать выбор клиента».`
-        : `Клиент обновил выбор услуг по proposal ${proposal.title}.`,
+        : removedRooms.length
+          ? `Клиент убрал из КП ${proposal.title}: ${removedRooms.join(", ")}. Скидка за весь объём не действует.`
+          : `Клиент обновил выбор услуг по proposal ${proposal.title}.`,
     });
   });
+  } catch (error) {
+    if (error instanceof ScopeRoomsError) return "no_rooms" as const;
+    throw error;
+  }
 
   await logSalesActivity({
     entityType: "proposal",

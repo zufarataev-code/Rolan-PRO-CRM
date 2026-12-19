@@ -6,6 +6,7 @@ import { HolidayLogoAccent } from "@/components/holiday-decor";
 import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
+import { ProposalScopePanel, localScope, type PublicScope } from "./proposal-scope-panel";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
 import { smartBaseLines } from "@/features/proposals/smart-base";
@@ -581,10 +582,15 @@ export function ClientProposalView({
     accepted_terms: Boolean(proposal.agreement?.accepted_terms),
   });
 
-  const localSelectedTotal = proposal.items.reduce(
-    (sum: number, item: any) => sum + (item.client_selected ? item.line_price : 0),
-    0,
-  );
+  // Owner, 2026-12-18: with a whole-scope discount the total follows the rooms the client keeps.
+  const scope = (proposal.scope ?? null) as PublicScope | null;
+  const liveScope = localScope(scope, proposal.items);
+  const localSelectedTotal = liveScope
+    ? liveScope.current.total
+    : proposal.items.reduce(
+        (sum: number, item: any) => sum + (item.client_selected ? item.line_price : 0),
+        0,
+      );
   const printableItems = proposal.items.filter((item: any) => item.client_selected);
   const selectedCount = printableItems.length;
   const projectSummary = getProjectSummary(proposal.items);
@@ -607,6 +613,7 @@ export function ClientProposalView({
               client_selected: item.client_selected,
             })),
             client_message: proposal.client_message,
+            ...(liveScope ? { scope_rooms: liveScope.rooms.map((room) => ({ key: scope?.rooms.find((candidate) => candidate.room_name === room.room_name)?.key ?? room.key, included: room.included })) } : {}),
           }),
         }),
       );
@@ -706,6 +713,22 @@ export function ClientProposalView({
     });
   }
 
+  /** The client keeps these rooms: their lines are on, the other rooms' lines (and extras) are off. */
+  function setScopeRooms(keep: string[]) {
+    if (!keep.length) return;
+    const rooms = new Set((scope?.rooms ?? []).map((room) => room.room_name));
+    setSelectionDirty(true);
+    setProposal((current: any) => ({
+      ...current,
+      items: current.items.map((candidate: any) => {
+        const room = String(candidate.room_name ?? "").trim();
+        if (!room || !rooms.has(room) || choiceGroup(candidate)) return candidate;
+        if (!keep.includes(room)) return candidate.client_selected ? { ...candidate, client_selected: false } : candidate;
+        return candidate.is_optional || candidate.client_selected ? candidate : { ...candidate, client_selected: true };
+      }),
+    }));
+  }
+
   function toggleItem(itemId: string, selected: boolean) {
     setSelectionDirty(true);
     setProposal((current: any) => ({
@@ -725,6 +748,10 @@ export function ClientProposalView({
   ) : null;
 
   const approvalPanel = (
+    <>
+    {scope ? (
+      <ProposalScopePanel scope={scope} items={proposal.items} disabled={isLocked || saving} ru={ru} onSetRooms={setScopeRooms} />
+    ) : null}
     <section className="surface proposal-agreement-panel" id="proposal-approve">
       <div className="proposal-side-total">
         <span>{ru ? "Итого по выбранным работам" : "Selected project total"}</span>
@@ -821,6 +848,7 @@ export function ClientProposalView({
         <a href="https://rolan-pro.com" target="_blank" rel="noreferrer">rolan-pro.com</a>
       </div>
     </section>
+    </>
   );
 
   if (isSmartStory || isFilmStory) {

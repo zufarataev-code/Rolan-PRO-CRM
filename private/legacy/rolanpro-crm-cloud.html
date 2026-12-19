@@ -20636,7 +20636,7 @@ function changeStatus(orderId, newStatus, by, opts = {}) {
   // The client's online signature (premiumApplyServerProposalState) is not sent to /approve again.
   if (newStatus === 'proposal_accepted') premiumMarkLatestProposalAccepted(o, { signedOnline: opts.proposalSignedOnline === true });
   // P0 round 7: the server approves every service's volume at «КП принято»; the amounts are frozen beside it.
-  if (newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(o, opts.signedProposalItems || null);
+  if (newStatus === 'proposal_accepted' && statusBefore !== 'proposal_accepted' && typeof projectFreezeAcceptedAmounts === 'function') projectFreezeAcceptedAmounts(o, opts.signedProposalItems || null, opts.signedProposalScope || null);
   o.timeline = o.timeline || [];
   o.timeline.push({ at: new Date().toISOString(), key: newStatus, by: by || state.currentUserId });
   // milestone fields
@@ -42025,6 +42025,8 @@ function ensurePremiumProposal(orderId, opts = {}) {
       expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(),
       taxPct: 0,
       discount: 0,
+      // Owner, 2026-12-18: the whole-scope discount and the named variants carry to the next version.
+      ...(previous?.scope ? { scope: JSON.parse(JSON.stringify(previous.scope)) } : {}),
       selections: premiumDefaultSelections(order),
     };
     db.proposals.push(prop);
@@ -43198,6 +43200,57 @@ function premiumWindowDrawingData(win) {
     panels, panel_layout: layout,
   };
 }
+// Owner, 2026-12-18 (call): «Если они берут все, они получают скидку. Если они берут что-то меньше, то скидка
+// уходит и цена возрастает» and «разница, должна быть отдельная строка с разницей». The manager sets one
+// discount for the whole scope (percent or amount) and may name variants by unticking rooms; the client's page
+// shows the whole scope with the discount beside each variant, and every room has its own tick. No room is
+// special: «Фасад это просто название комнаты». prop.scope = { mode: 'percent'|'amount', value, options:
+// [{ label, rooms: { roomId: false } }] }. The server applies the discount (src/features/proposals/scope-pricing.ts).
+function premiumScopeBlocked(order) {
+  // Film variants turn every film line into one client choice: rooms cannot be ticked one by one then.
+  return typeof projectFilmVariants === 'function' && projectFilmVariants(order).length >= 2;
+}
+function premiumScopeSettings(prop) {
+  const scope = prop?.scope;
+  if (!scope || (typeof premiumIsVariant === 'function' && premiumIsVariant(prop))) return null;
+  const value = Math.round((Number(scope.value) || 0) * 100) / 100;
+  const discount = value > 0 ? (scope.mode === 'amount' ? { amount: value } : { percent: Math.min(value, 90) }) : {};
+  const options = (Array.isArray(scope.options) ? scope.options : [])
+    .map(option => ({ label: String(option?.label || '').trim().slice(0, 80), rooms: option?.rooms || {} }))
+    .filter(option => option.label)
+    .slice(0, 6);
+  if (!discount.amount && !discount.percent && !options.length) return null;
+  return { ...discount, options };
+}
+function premiumScopeOn(prop, order) {
+  return !!premiumScopeSettings(prop) && !!order && !premiumScopeBlocked(order);
+}
+/** Each measured room's name on the client's page; a repeated name gets a number so rooms stay apart. */
+function premiumScopeRoomNames(order) {
+  const seen = {};
+  const names = {};
+  (order?.measurements?.rooms || []).forEach(room => {
+    const base = String(room.name || '').trim() || 'Project area';
+    seen[base] = (seen[base] || 0) + 1;
+    names[room.id] = seen[base] > 1 ? `${base} ${seen[base]}` : base;
+  });
+  return names;
+}
+function premiumScopeSnapshot(prop, order) {
+  const settings = premiumScopeSettings(prop);
+  if (!settings || !premiumScopeOn(prop, order)) return null;
+  const names = premiumScopeRoomNames(order);
+  const roomIds = (order.measurements?.rooms || []).map(room => room.id).filter(id => premiumRoomIncluded(prop, id));
+  const options = settings.options.map(option => {
+    const keep = roomIds.filter(id => option.rooms[id] !== false);
+    return keep.length && keep.length < roomIds.length ? { label: option.label, rooms: keep.map(id => names[id]) } : null;
+  }).filter(Boolean);
+  return {
+    ...(settings.percent ? { discount_percent: settings.percent } : {}),
+    ...(settings.amount ? { discount_amount: settings.amount } : {}),
+    options,
+  };
+}
 function projectProposalItemsFromEstimate(order, prop, calc) {
   // КП по направлениям (Owner, 2026-12-12): клиентское КП строит стандартный
   // чертёж смарт-помещения по одной из схем A–D. Для этого в снимок замера идёт
@@ -43217,19 +43270,26 @@ function projectProposalItemsFromEstimate(order, prop, calc) {
   };
   const allowedQuickLines = new Set(projectEstimateQuickLinesForBasis(order));
   const items = [];
+  // Owner, 2026-12-18: with a whole-scope discount each room is its own line, so the client can tick rooms.
+  const scopeNames = typeof premiumScopeOn === 'function' && premiumScopeOn(prop, order) ? premiumScopeRoomNames(order) : null;
+  const roomOfWindow = win => (order.measurements?.rooms || []).find(candidate => (candidate.windows || []).includes(win));
   projectLines(order).forEach(line => {
     if (line.kind === 'quick' && !(line.sources || []).some(source => allowedQuickLines.has(source))) return;
     if (line.kind === 'windows') {
-      const includedWindows = (line.windows || []).filter(win => {
-        const room = (order.measurements?.rooms || []).find(candidate => (candidate.windows || []).includes(win));
+      const lineWindows = (line.windows || []).filter(win => {
+        const room = roomOfWindow(win);
         return room && premiumWindowIncluded(prop, room.id, win.id);
       });
-      if (!includedWindows.length) return;
+      if (!lineWindows.length) return;
+      const windowGroups = scopeNames
+        ? [...new Set(lineWindows.map(win => roomOfWindow(win).id))].map(roomId => lineWindows.filter(win => roomOfWindow(win).id === roomId))
+        : [lineWindows];
+      windowGroups.forEach(includedWindows => {
       const measurements = includedWindows.map(win => {
-        const room = (order.measurements?.rooms || []).find(candidate => (candidate.windows || []).includes(win));
+        const room = roomOfWindow(win);
         const priced = calc.byWindow?.[win.id] || premiumWindowPrice(prop, order, win);
         return {
-          room_name: room?.name || 'Project area', window_id: win.id || null, window_name: win.name || null,
+          room_name: (scopeNames && room ? scopeNames[room.id] : room?.name) || 'Project area', window_id: win.id || null, window_name: win.name || null,
           width: premiumNum(win.actualWidth ?? win.width), height: premiumNum(win.actualHeight ?? win.height),
           quantity: premiumNum(win.actualQty ?? win.qty) || 1, sqft: Math.round(premiumNum(priced.area) * 100) / 100,
           glass_type: win.glassType || null, installation_side: win.side || null,
@@ -43262,6 +43322,7 @@ function projectProposalItemsFromEstimate(order, prop, calc) {
         measurement_snapshot: { windows: measurements },
         dynamic_fields: { project_line_key: line.key, offering_id: line.offeringId || null, materials, ...(filmSpecs.length ? { film_specs: filmSpecs } : {}) },
         item_kind: 'film',
+      });
       });
       return;
     }
@@ -43333,6 +43394,8 @@ function premiumCanonicalSnapshot(prop) {
     payment_mode: prop.selections.paymentMode || 'deposit50',
     // Owner, 2026-12-18: «Скрыть размеры в КП» — the project's choice carries to every new version.
     ...(typeof order.kpHideSizes === 'boolean' ? { hide_sizes: order.kpHideSizes } : {}),
+    // Owner, 2026-12-18: the whole-scope discount and the manager's named variants (null switches them off).
+    scope: typeof premiumScopeSnapshot === 'function' ? premiumScopeSnapshot(prop, order) : null,
     // Owner, 2026-12-18: an option of the project points at its main КП; the client sees them side by side.
     ...(premiumIsVariant(prop) ? {
       variant_of_token: (db.proposals || []).find(p => p.id === prop.variantOf)?.token || null,
