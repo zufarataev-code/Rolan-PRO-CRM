@@ -167,6 +167,8 @@ export function planTask(payload: Row, args: Row, input: { scope: TaskScope; sou
     teamIds: [person.id],
     responsibleId: person.id,
     clientId: project ? text(project.clientId, 80) || null : null,
+    // The task opens its project from «Задачи» (Owner, 2026-12-19).
+    orderId: project ? text(project.id, 80) || null : null,
     notes,
     status: "open",
     createdAt: now.toISOString(),

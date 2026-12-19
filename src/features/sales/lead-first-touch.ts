@@ -151,6 +151,8 @@ async function addLeadTask(input: { leadId: string; name: string; phone?: string
       responsibleId: person.id,
       clientId: null,
       leadId: input.leadId,
+      // «Позвонить» on the task rings this number (Owner, 2026-12-19).
+      phone: input.phone ? plainText(input.phone.slice(0, 40)) : null,
       notes,
       status: "open",
       createdAt: input.now.toISOString(),
