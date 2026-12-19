@@ -9,7 +9,6 @@ import { prisma } from "@/lib/db";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { enqueueLeadStage } from "@/features/meta-capi/events";
 import { crmTestingModeOn } from "@/features/legacy-crm/testing-mode";
-import { leadMeasureGaps, leadMeasureGapsMessage } from "@/features/sales/lead-measure-ready";
 
 type RouteContext = { params: Promise<{ leadId: string }> };
 
@@ -47,16 +46,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const testingMode = await crmTestingModeOn();
   const base = buildLeadAccessWhere(leadId, testingMode ? undefined : managerId);
 
-  // Карточка лида перед замером (Owner, 2026-12-17): a project (and its measurement) starts only from a filled
-  // card. This is his rule for the data, not an access block, so Режим наладки does not lift it.
-  if (action === "claim") {
-    const card = await prisma.lead.findFirst({
-      where: base,
-      select: { customer_type: true, first_name: true, last_name: true, email: true, company_name: true, site_address: true, legal_address: true, legal_address_same: true },
-    });
-    const gaps = card ? leadMeasureGaps(card) : [];
-    if (gaps.length) return apiError(409, "lead_card_incomplete", leadMeasureGapsMessage(gaps));
-  }
+  // Owner, 2026-12-17: the filled card (name, email, site address) is needed before the MEASUREMENT, not before
+  // the project. «Создать проект» works from a phone-only lead (Owner, 2026-11-21: a manager can always create a
+  // project); the measurement dialog in the project asks for what is still missing (2026-12-19).
 
   let where: Prisma.LeadWhereInput;
   let data: Prisma.LeadUncheckedUpdateManyInput;

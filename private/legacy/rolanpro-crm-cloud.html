@@ -27335,6 +27335,8 @@ async function convertLeadOnce(leadId, options = {}) {
     // request counts. A lead matched by email with another number never turns texts on for the old number.
     client.smsConsent = true;
   }
+  // The card filled on «Лиды» is not asked again (2026-12-19): an existing client without an email takes the lead's.
+  if (!createdClient && !String(client.email || '').trim() && String(l.email || '').trim()) client.email = String(l.email).trim();
   const num = 'R-' + localDateKey().slice(2).replace(/-/g,'') + '-' + String(projectNumberSequence()).padStart(3, '0');
   const leadDirectionId = leadServiceDirectionId(l);
   const leadDirection = primaryServiceInfo(leadDirectionId);
@@ -37177,6 +37179,10 @@ function scheduleMeasurementPrompt(oid) {
         <label class="font-semibold text-amber-900">Адрес объекта — без него замер не назначить</label>
         <input id="msch-address" placeholder="Улица, дом, город, CA, zip" autocomplete="street-address">
       </div>`}
+      ${measurementEmailMissing(o) ? `<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 mb-3" data-measure-email-required>
+        <label class="font-semibold text-amber-900">Email клиента — без него замер не назначить</label>
+        <input id="msch-email" type="email" inputmode="email" placeholder="name@example.com" autocomplete="email" value="${academyEsc(getClient(o?.clientId)?.email || '')}">
+      </div>` : ''}
       <label>${T('measurer')}</label>
       <select id="msch-measurer">${opts}</select>
       ${scheduleDateTimeHtml('msch', o?.measurementAt, 'Когда замер')}
@@ -37224,6 +37230,33 @@ function measurementAddressReady(o) {
   else o.address = typed;
   return true;
 }
+// Owner, 2026-12-17: before a measurement the client's card has a name and an email (the address is asked above).
+// The project is created without them (2026-12-19), so the measurement dialog asks for the email right here, in one
+// pass, and saves it in the client's card; anything else missing opens the client's card. Режим наладки included.
+function measurementEmailMissing(o) {
+  if (!o || typeof orderClientCardGaps !== 'function') return false;
+  return orderClientCardGaps(o).some(gap => gap === 'email' || gap === 'правильный email');
+}
+function measurementCardReady(o) {
+  if (!o || typeof orderClientCardGaps !== 'function') return true;
+  const c = getClient(o.clientId);
+  const field = document.getElementById('msch-email');
+  if (field && c) {
+    const typed = String(field.value || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(typed)) {
+      alert(typed ? 'Проверьте email клиента — в нём ошибка.' : 'Добавьте email клиента — без него замер не назначить.');
+      field.focus();
+      return false;
+    }
+    c.email = typed;
+  }
+  const rest = orderClientCardGaps(o).filter(gap => gap !== 'адрес объекта');
+  if (!rest.length) return true;
+  save(); // the address and email typed in the dialog stay
+  closeModal();
+  if (typeof openClientCardGapsPrompt === 'function') openClientCardGapsPrompt(o, rest, 'measure');
+  return false;
+}
 function confirmScheduleMeasurement(oid) {
   const o = getOrder(oid);
   const at = scheduleReadDateTime('msch', 'замера');
@@ -37232,7 +37265,9 @@ function confirmScheduleMeasurement(oid) {
   const windowEnd = typeof measureReadWindowEnd === 'function' ? measureReadWindowEnd('msch', at) : '';
   if (windowEnd === null) return;
   if (!measurementAddressReady(o)) return;
-  o.measurerId = document.getElementById('msch-measurer').value;
+  const measurerId = document.getElementById('msch-measurer').value;
+  if (!measurementCardReady(o)) return;
+  o.measurerId = measurerId;
   delete o.measurementAcceptedAt;
   // A new date is a new trip: the old «Выехал на замер» must not lock it for the client.
   if (o.measureVisit && o.measurementAt !== at) { delete o.measureVisit.enRouteAt; delete o.measureVisit.enRouteBy; }
