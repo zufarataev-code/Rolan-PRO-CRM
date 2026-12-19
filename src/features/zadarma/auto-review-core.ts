@@ -11,6 +11,8 @@ export const AUTO_REVIEW_MAX_AGE_DAYS = 3;
 export const AUTO_REVIEW_MAX_ATTEMPTS = 2;
 /** Calls per cycle, so one busy hour does not flood the speech and AI services. */
 export const AUTO_REVIEW_BATCH = 2;
+/** Calls a cycle may hand to the self-hosted speech queue; waiting in that queue costs nothing and does not use up the batch. */
+export const AUTO_REVIEW_QUEUE_LIMIT = 10;
 
 export function autoReviewEnabled(env: Record<string, string | undefined> = process.env) {
   return !["off", "0", "false", "no"].includes(String(env.ZADARMA_AUTO_REVIEW ?? "").trim().toLowerCase());

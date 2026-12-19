@@ -1,6 +1,6 @@
 import { CallAnalysisError, analyzeZadarmaCall } from "@/features/zadarma/call-analysis";
 import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
-import { AUTO_REVIEW_MIN_SECONDS, autoReviewBlocked, autoReviewEnabled, autoReviewSince, exhaustedAutoReviewIds, pickAutoReviewCalls } from "@/features/zadarma/auto-review-core";
+import { AUTO_REVIEW_BATCH, AUTO_REVIEW_MIN_SECONDS, AUTO_REVIEW_QUEUE_LIMIT, autoReviewBlocked, autoReviewEnabled, autoReviewSince, exhaustedAutoReviewIds, pickAutoReviewCalls } from "@/features/zadarma/auto-review-core";
 import { getZadarmaConfig } from "@/features/zadarma/service";
 import { prisma } from "@/lib/db";
 
@@ -31,9 +31,14 @@ export async function runAutoCallReviewCycle(now = new Date()) {
       take: 50,
       select: { pbx_call_id: true, duration_seconds: true, is_recorded: true, analyzed_at: true },
     });
-    for (const id of pickAutoReviewCalls(calls, attempts)) {
+    // A call still waiting for the server's speech-to-text (long calls wait for the night) does not take a
+    // review slot, so it never holds newer calls back; it is picked up again once its text is ready.
+    let reviewed = 0;
+    for (const id of pickAutoReviewCalls(calls, attempts, AUTO_REVIEW_QUEUE_LIMIT)) {
+      if (reviewed >= AUTO_REVIEW_BATCH) break;
       try {
-        await analyzeZadarmaCall(id, { tags: normalizeAnalysisTags(null) });
+        const result = await analyzeZadarmaCall(id, { tags: normalizeAnalysisTags(null) });
+        if (result.status !== "queued") reviewed += 1;
       } catch (error) {
         const code = error instanceof CallAnalysisError ? error.code : "";
         if (autoReviewBlocked(code)) {
@@ -43,6 +48,7 @@ export async function runAutoCallReviewCycle(now = new Date()) {
           return;
         }
         attempts.set(id, (attempts.get(id) ?? 0) + 1);
+        reviewed += 1;
         console.warn("[Zadarma] automatic call review failed", id, error instanceof Error ? error.message : error);
       }
     }
