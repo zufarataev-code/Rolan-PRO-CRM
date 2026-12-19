@@ -62,9 +62,28 @@ test("a project with its own address shows it, and an unknown status is not work
 test("a lead that already has a project is linked to it, an archived one is marked", () => {
   const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, unknown>[]; archivedOrders?: Record<string, unknown>[] };
   changed.orders[0].canonicalLeadId = "lead-1";
-  changed.archivedOrders = [{ id: "old", number: "R-OLD", canonicalLeadId: "lead-2" }];
+  changed.archivedOrders = [{ id: "old", number: "R-OLD", canonicalLeadId: "lead-2", status: "payment_received", paid: 800, price: 800 }];
   const result = runCrmEngine<CrmLeadLinks>(changed, owner, { model: "leadLinks" }, script);
-  assert.deepEqual(result.links, { "lead-1": { projectId: "o1", number: "R-2604-001", archived: false }, "lead-2": { projectId: "", number: "R-OLD", archived: true } });
+  const { stage, ordered, sum, paid, ...link } = result.links["lead-1"];
+  assert.deepEqual(link, { projectId: "o1", number: "R-2604-001", archived: false });
+  assert.ok(["lead", "consult", "measure", "proposal", "install", "payment", "done"].includes(stage));
+  assert.equal(typeof ordered, "boolean");
+  assert.ok(sum >= paid && paid >= 0);
+  // An archived project is out of money and analytics, even a paid one: the link only stops a second project.
+  assert.deepEqual(result.links["lead-2"], { projectId: "", number: "R-OLD", archived: true, stage: "", ordered: false, sum: 0, paid: 0 });
+});
+
+test("a lead whose project was accepted or paid counts as ordered, with its money", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, unknown>[] };
+  changed.orders[0].canonicalLeadId = "lead-1";
+  changed.orders[0].status = "installation_scheduled";
+  changed.orders[1].canonicalLeadId = "lead-3";
+  changed.orders[1].status = "measurement_scheduled";
+  const result = runCrmEngine<CrmLeadLinks>(changed, owner, { model: "leadLinks" }, script);
+  assert.equal(result.links["lead-1"].stage, "install");
+  assert.equal(result.links["lead-1"].ordered, true);
+  assert.equal(result.links["lead-3"].stage, "measure");
+  assert.equal(result.links["lead-3"].ordered, result.links["lead-3"].paid > 0);
 });
 
 test("the calendar is the working calendar's events, with consultations booked from leads", () => {

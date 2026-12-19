@@ -6349,8 +6349,9 @@ function orderClosedWithoutMeasureHtml(o) {
   return `<div class="order-clean-note" data-without-measure role="status" style="border-color:#c4b5fd;background:#f5f3ff;color:#5b21b6"><b>Закрыт без замера.</b> Размеры внесены со слов клиента${by ? ` (${academyEsc(by)})` : ''}, замерщик на объекте не был.</div>`;
 }
 /** What the manager sees when the card is not full yet: the list, and the client's card opens to fill it. */
-function openClientCardGapsPrompt(o, gaps) {
-  const text = `Чтобы рассчитать КП по размерам клиента, дозаполните карточку клиента: ${gaps.join(', ')}.`;
+function openClientCardGapsPrompt(o, gaps, purpose) {
+  const goal = purpose === 'measure' ? 'Чтобы назначить замер' : 'Чтобы рассчитать КП по размерам клиента';
+  const text = `${goal}, дозаполните карточку клиента: ${gaps.join(', ')}.`;
   const onlyAddress = gaps.length === 1 && gaps[0] === 'адрес объекта';
   if (onlyAddress) { alert(text + '\n\nАдрес объекта вносится в проекте.'); return; }
   if (confirm(text + '\n\nОткрыть карточку клиента?') && typeof openClientContactProfile === 'function') openClientContactProfile(o.clientId, o.id);
