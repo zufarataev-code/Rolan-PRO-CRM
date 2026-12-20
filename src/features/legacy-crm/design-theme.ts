@@ -95,7 +95,7 @@ html body .app-sidebar .nav-item {
 html body .app-sidebar .nav-item:hover { background: rgba(255,255,255,.07); color: #fff; }
 html body .app-sidebar .nav-item.active {
   background: var(--rp-gradient);
-  color: #fff;
+  color: var(--rp-gradient-text, #fff);
   box-shadow: 0 10px 22px -8px rgba(61,181,217,.75);
 }
 html body .app-sidebar .nav-item.active::before { display: none; }
@@ -243,7 +243,7 @@ html body .calendar-mode-switch button {
 }
 html body .calendar-mode-switch button.active {
   background: var(--rp-gradient);
-  color: #fff;
+  color: var(--rp-gradient-text, #fff);
   box-shadow: 0 8px 18px -12px rgba(46,95,168,.9);
 }
 html body .dispatch-workspace { overflow: hidden; box-shadow: var(--rp-card-shadow); }
@@ -292,7 +292,7 @@ html body .field-calendar-toggle {
   background: var(--rp-input);
 }
 html body .field-calendar-toggle button { border-radius: 5px; color: var(--text-muted); }
-html body .field-calendar-toggle button.active { background: var(--rp-gradient); color: #fff; }
+html body .field-calendar-toggle button.active { background: var(--rp-gradient); color: var(--rp-gradient-text, #fff); }
 
 /* Phone dock */
 html body .mobile-primary-nav {
@@ -312,7 +312,7 @@ html body .mobile-fab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--rp-gradient-text, #fff);
   background: var(--rp-gradient);
   box-shadow: 0 14px 28px -10px rgba(46,95,168,.95), 0 0 0 5px #F4F7FD;
 }

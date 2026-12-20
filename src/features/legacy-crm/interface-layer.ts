@@ -97,7 +97,7 @@ ${SHELL} .app-sidebar .nav-item.active .nav-icon { color: #178A52; }
 ${SHELL} .sidebar-user { background: var(--rpx-sunk); border-color: var(--rp-line); border-radius: 12px; color: var(--text); }
 ${SHELL} .sidebar-user .text-slate-400,
 ${SHELL} .sidebar-user-meta > :last-child { color: var(--text-muted); }
-${SHELL} .sidebar-avatar { background: var(--rp-gradient); border-radius: 10px; color: #fff; }
+${SHELL} .sidebar-avatar { background: var(--rp-gradient); border-radius: 10px; color: var(--rp-gradient-text, #fff); }
 ${SHELL} .sidebar-toggle-btn { background: var(--rpx-sunk); border-color: var(--rp-line); color: var(--text-muted); border-radius: 10px; }
 ${SHELL} .app-sidebar input,
 ${SHELL} .app-sidebar select { background-color: #fff; border-color: var(--rp-line); color: var(--text); }
@@ -163,7 +163,7 @@ ${SHELL} :is([class*="-toggle"], [class*="-switch"]):has(> button) {
   padding: 3px;
 }
 ${SHELL} :is([class*="-toggle"], [class*="-switch"]) > button { border-radius: 9px !important; }
-${SHELL} :is([class*="-toggle"], [class*="-switch"]) > button.active { background: var(--rp-gradient) !important; color: #fff !important; box-shadow: none; }
+${SHELL} :is([class*="-toggle"], [class*="-switch"]) > button.active { background: var(--rp-gradient) !important; color: var(--rp-gradient-text, #fff) !important; -webkit-text-fill-color: currentColor; box-shadow: none; }
 
 /* Projects: totals, funnel columns and project cards. */
 ${SHELL} .orders-kpi-card { border-radius: 14px !important; border-color: var(--rp-line); background: #fff; box-shadow: var(--rp-card-shadow); }
@@ -178,7 +178,7 @@ ${ON} body .pulse-heading > span,
 ${ON} body .pulse-heading p { color: var(--text-muted); }
 ${ON} body .pulse-period { border-radius: 12px; border-color: var(--rp-line); background: var(--rpx-sunk); padding: 3px; overflow: hidden; }
 ${ON} body .pulse-period button { border-radius: 9px !important; color: var(--text-muted); }
-${ON} body .pulse-period button.active { background: var(--rp-gradient); color: #fff; }
+${ON} body .pulse-period button.active { background: var(--rp-gradient); color: var(--rp-gradient-text, #fff); }
 ${ON} body .pulse-revenue { border-radius: 14px; border-color: var(--rp-line); box-shadow: var(--rp-card-shadow); }
 ${ON} body .pulse-total { color: #178A52; font-family: var(--rpx-display); letter-spacing: 0; }
 ${ON} body .pulse-metric { border-radius: 12px !important; }

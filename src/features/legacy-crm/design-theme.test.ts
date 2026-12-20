@@ -52,5 +52,5 @@ test("calendar uses the shared Rolan PRO surface and control language", () => {
   assert.match(DESIGN_THEME_CSS, /html body \.calendar-mode-switch button\.active \{[\s\S]*?background: var\(--rp-gradient\)/);
   assert.match(DESIGN_THEME_CSS, /html body \.calendar-event-card \{[\s\S]*?border-radius: 6px;[\s\S]*?background: #fff;/);
   assert.match(DESIGN_THEME_CSS, /html body \.calendar-event-card:hover,[\s\S]*?transform: none;/);
-  assert.match(DESIGN_THEME_CSS, /html body \.field-calendar-toggle button\.active \{ background: var\(--rp-gradient\); color: #fff; \}/);
+  assert.match(DESIGN_THEME_CSS, /html body \.field-calendar-toggle button\.active \{ background: var\(--rp-gradient\); color: var\(--rp-gradient-text, #fff\); \}/);
 });
