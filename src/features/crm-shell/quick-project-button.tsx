@@ -36,6 +36,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
   const [facebook, setFacebook] = useState("");
   const [source, setSource] = useState("");
   const [retroactive, setRetroactive] = useState(false);
+  const [fromTintwiz, setFromTintwiz] = useState(false);
   const [relationship, setRelationship] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<{ id: string; link: string } | null>(null);
@@ -120,6 +121,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
       accountType,
       relationship: accountType === "b2b" ? relationship : "one_time",
       source,
+      emailOptional: fromTintwiz || retroactive,
     });
     setFieldErrors(problems);
     if (Object.keys(problems).length) {
@@ -162,6 +164,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
           objectAddresses: extras,
           contacts: accountType === "b2b" ? contacts.filter((item) => item.name.trim()) : [],
           retroactive,
+          fromTintwiz,
         }),
       });
       const body = (await response.json().catch(() => null)) as { data?: { id?: string; companyFormPath?: string | null }; meta?: { fields?: Record<string, string> }; errors?: Array<{ message?: string }> } | null;
@@ -315,6 +318,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                 <label>День рождения<input name="birthday" type="date" /></label>
                 <label>Пожелания<textarea name="notes" rows={2} /></label>
               </details>
+              <label className="rp-intake-check"><input type="checkbox" checked={fromTintwiz} onChange={(event) => { setFromTintwiz(event.target.checked); if (event.target.checked) setFieldErrors(({ email: _email, ...rest }) => rest); }} /> Перенос из TintWiz — email клиента можно не вписывать.</label>
               <label className="rp-intake-check"><input type="checkbox" checked={retroactive} onChange={(event) => setRetroactive(event.target.checked)} /> Проект задним числом — уже выполненная работа. Размеры можно не вносить.</label>
               {error ? <p role="alert">{error}</p> : null}
               {saved ? (
