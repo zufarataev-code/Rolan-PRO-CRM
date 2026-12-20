@@ -74,7 +74,10 @@ test("the public page marks a view only once, only for a client, and never fails
     const source = readFileSync(file, "utf8");
     assert.doesNotMatch(source, /countAsClientView: true/, `${file} never counts a plain load`);
   }
-  assert.match(readFileSync("app/proposal/[accessToken]/page.tsx", "utf8"), /reportView=\{!employee\}/);
+  // A signed-in employee (or the CRM's team preview) is never the client, so it never reports a view.
+  const page = readFileSync("app/proposal/[accessToken]/page.tsx", "utf8");
+  assert.match(page, /const viewOnly = employee \|\| preview === "team";/);
+  assert.match(page, /reportView=\{!viewOnly\}/);
   const report = readFileSync("app/api/public/proposals/[accessToken]/viewed/route.ts", "utf8");
   assert.match(report, /isLinkPreviewAgent\(request\.headers\.get\("user-agent"\)\)/);
   assert.match(report, /isCrmEmployeeViewing\(\)/);
