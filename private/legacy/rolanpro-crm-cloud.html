@@ -24197,6 +24197,15 @@ function closeOrdersKanbanFullscreen() {
   try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch (_) {}
   render();
 }
+// Owner, 2026-12-20: «количество 5 — мне приходится удалять 1 и вставлять 5».
+// A number field that already holds a value (qty 1 and the like) selects it on
+// focus, so the first digit typed replaces it instead of landing next to it.
+function selectNumberFieldOnFocus(event) {
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement) || field.type !== 'number' || field.readOnly || field.disabled || field.value === '') return;
+  setTimeout(() => { if (document.activeElement === field) { try { field.select(); } catch (_) {} } }, 0);
+}
+document.addEventListener('focusin', selectNumberFieldOnFocus);
 document.addEventListener('fullscreenchange', () => {
   // Esc in browser full screen also closes the board overlay.
   if (!document.fullscreenElement && state.ordersKanbanFullscreen) {
