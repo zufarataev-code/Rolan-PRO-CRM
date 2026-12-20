@@ -29815,7 +29815,7 @@ function projectStageCurrentPercent(o, i, { windowsCount = 0, proposal = null, p
       const revenue = typeof orderRevenue === 'function' ? orderRevenue(o) : 0;
       return revenue > 0 ? clamp(paidTotal / revenue * 100) : 0;
     }
-    case 8: return o.status === 'done' ? 100 : 0;
+    case 8: return ['completed', 'review_received'].includes(o.status) ? 100 : 0;
     default: return 0;
   }
 }

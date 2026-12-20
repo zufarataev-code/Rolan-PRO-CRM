@@ -58,6 +58,16 @@ test('the proposal stage follows the proposal: draft 20, link 40, sent 60, viewe
   }
 });
 
+test('a closed project (completed) fills the last stage and shows 100%', () => {
+  const c = load(null, 8);
+  for (const status of ['completed', 'review_received']) {
+    assert.equal(c.projectStageCurrentPercent({ status }, 8, {}), 100, status);
+  }
+  assert.equal(c.projectStageCurrentPercent({ status: 'payment_received' }, 8, {}), 0);
+  const out = c.renderOrderCleanProgress({ id: 'o', status: 'completed', windows: [1] });
+  assert.match(out, /Проект выполнен на <b>100%<\/b>/);
+});
+
 test('payment is the paid share of the sum; a skipped stage is left out of the project percent', () => {
   const c = load(null, 7, 2000, 500);
   assert.equal(c.projectStageCurrentPercent({}, 7, { paidTotal: 500 }), 25);
