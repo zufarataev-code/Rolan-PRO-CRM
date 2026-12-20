@@ -9,7 +9,7 @@ test("measurement completion routes the manager into project calculation", () =>
   assert.match(source, /'✓ Размеры от клиента внесены — рассчитать'/);
   assert.match(
     source,
-    /function completeManagerMeasurement\(oid\)[\s\S]*changeStatus\(oid, 'measurement_done'\)/,
+    /function completeManagerMeasurement\(oid, backdateDay\)[\s\S]*changeStatus\(oid, 'measurement_done'\)/,
   );
   assert.match(
     source,
@@ -532,7 +532,7 @@ test("a manager can schedule from verified dimensions; on-site Solar facts warn 
   const technical = source.match(/function orderTechnicalMeasurementIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const warnings = source.match(/function orderInstallationTechnicalWarnings\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const blockers = source.match(/function orderInstallationBlockingTechnicalIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
-  const completion = source.match(/function completeManagerMeasurement\(oid\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const completion = source.match(/function completeManagerMeasurement\(oid, backdateDay\) \{[\s\S]*?\n\}/)?.[0] || "";
   const transitions = source.match(/function orderWorkflowTransitionIssues\(o, newStatus\) \{[\s\S]*?\n\}/)?.[0] || "";
 
   // Estimate/KP readiness: dimensions, quantity and warehouse film only.

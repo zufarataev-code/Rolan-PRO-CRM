@@ -7787,6 +7787,9 @@
     }
     .app-shell.role-measurer .mobile-primary-nav button,
     .app-shell.role-installer .mobile-primary-nav button { min-height: 54px; border-radius: 6px; color: #728197; font-size: .66rem; font-weight: 800; }
+    /* Owner, 2026-12-20: the measurer's five sections plus «Ещё» (all sections, logout) under the thumb. */
+    .app-shell.role-measurer .mobile-primary-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .app-shell.role-measurer .mobile-primary-nav button { font-size: .6rem; }
     .app-shell.role-measurer .mobile-primary-nav button.active,
     .app-shell.role-installer .mobile-primary-nav button.active { background: #e8f7fd; color: #1189bc; }
     .field-task-grid { grid-template-columns: 1fr; }
@@ -14901,7 +14904,37 @@ function measureStudioClose(orderId) {
   closeModal();
 }
 /** «Завершить замер» inside the studio: what is missing is shown right here, not in another window. */
-function measureStudioFinish(orderId) {
+// Owner, 2026-12-19: «просроченную задачу можно закрыть и сдать задним числом… уведомления клиенту
+// только по будущим задачам». A measurement whose planned day has passed is handed in with the day it
+// was really done; the client gets no «Замер выполнен» for it, the manager still hears of it.
+function measurementOverdueDayKey(o, now = new Date()) {
+  if (!o?.measurementAt || o.measurementDoneAt) return '';
+  const key = localDateKey(o.measurementAt);
+  return key && key < localDateKey(now) ? key : '';
+}
+function measurementBackdatePromptHtml(o, finishFn) {
+  const planned = measurementOverdueDayKey(o);
+  return `<div data-measure-backdate><b>Замер просрочен: план был ${academyEsc(fmtDate(o.measurementAt))}.</b>
+    <p class="text-xs mt-1">Укажите день, когда замер был сделан. Клиенту за прошедший день сообщение не уйдёт.</p>
+    <label class="text-xs mt-2 block">Фактический день замера</label>
+    <input type="date" id="measure-backdate-day" value="${planned}" max="${localDateKey()}">
+    <button type="button" class="btn-primary w-full mt-2" onclick="${finishFn}('${o.id}', document.getElementById('measure-backdate-day').value)">Сдать замер этим днём</button></div>`;
+}
+/** Writes the real day before the status changes: changeStatus keeps a date that is already set. */
+function measurementApplyBackdate(o, dayKey) {
+  const day = String(dayKey || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= localDateKey()) return false;
+  const planned = o.measurementAt ? new Date(o.measurementAt) : null;
+  const time = planned && Number.isFinite(planned.getTime()) ? `${String(planned.getHours()).padStart(2, '0')}:${String(planned.getMinutes()).padStart(2, '0')}` : '12:00';
+  const at = new Date(`${day}T${time}:00`).toISOString();
+  o.measurementDoneAt = at;
+  if (o.measurementBy === 'survey' || o.measurementSurveyAt) o.measurementSurveyAt = at;
+  o.measurementBackdated = true;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: new Date().toISOString(), key: 'measurement_backdated', by: state.currentUserId, note: `Замер сдан задним числом: ${fmtDate(at)}. Клиенту сообщение не отправлялось.` });
+  return true;
+}
+function measureStudioFinish(orderId, backdateDay) {
   if (state.measureStudio?.dirty && Number(document.getElementById('ms-w')?.value) > 0) {
     measureStudioSaveWindow(orderId);
     if (state.measureStudio?.dirty) return;
@@ -14922,10 +14955,15 @@ function measureStudioFinish(orderId) {
     } else alert('Чтобы сдать замер:\n\n• ' + list.join('\n• '));
     return;
   }
+  if (measurementOverdueDayKey(o) && backdateDay === undefined) {
+    if (box) { box.hidden = false; box.innerHTML = measurementBackdatePromptHtml(o, 'measureStudioFinish'); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+    backdateDay = measurementOverdueDayKey(o);
+  }
   if (u?.role === 'measurer' && o.measurerId === u.id && !o.measurementAcceptedAt) o.measurementAcceptedAt = new Date().toISOString();
   if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
+  const backdated = backdateDay ? measurementApplyBackdate(o, backdateDay) : false;
   closeModal();
-  changeStatus(orderId, 'measurement_done');
+  changeStatus(orderId, 'measurement_done', undefined, backdated ? { skipClientAuto: true } : {});
 }
 function measureSwapDims() {
   const w = document.getElementById('ms-w');
@@ -22260,9 +22298,12 @@ function renderAppShell() {
     ['reviews', T('reviews'), '⭐'],
     ...(role === 'owner' ? [['roleTesting', 'Проверка ролей', '👁'], ['settings', T('settings'), '⚙️']] : []),
   ] : (role === 'measurer') ? [
+    // Owner, 2026-12-19/20: «Календарь, Статистика, Зарплата, Задачи», all under the thumb (variant A).
     ['dashboard', 'Сегодня', '📊'],
     ['measurements', 'Замеры', '📐'],
     ['calendar', T('calendar'), '📅'],
+    ['analytics', 'Статистика', '📈'],
+    ['payroll', 'Зарплата', '💰'],
     ['tasks', 'Мои задачи', '✅'],
   ] : (role === 'installer') ? [
     ['dashboard', 'Сегодня', '🏠'],
@@ -22278,7 +22319,7 @@ function renderAppShell() {
   const mobileNavShortcuts = (role === 'manager' || role === 'owner') ? [
     ['dashboard', '⌂'], ['orders', '▣'], ['tasks', '✓'],
   ] : (role === 'measurer') ? [
-    ['dashboard', '⌂'], ['calendar', '□'], ['tasks', '✓'], ['measurements', '⌗'],
+    ['dashboard', '⌂'], ['calendar', '□'], ['analytics', '▥'], ['payroll', '$'], ['tasks', '✓'],
   ] : (role === 'installer') ? [
     ['dashboard', '⌂'], ['installations', '▣'], ['workday', '◷'], ['calendar', '□'],
   ] : [];
@@ -22388,7 +22429,7 @@ function renderAppShell() {
           <span>${academyEsc(label)}</span>
         </button>
       `).join('')}
-      ${mobileNavItems.length < 5 ? `<button type="button" class="${mobileOpen?'active':''}" onclick="toggleSidebar()" aria-label="Открыть все разделы">
+      ${mobileNavItems.length < 5 || role === 'measurer' ? `<button type="button" class="${mobileOpen?'active':''}" onclick="toggleSidebar()" aria-label="Открыть все разделы">
         <span class="mobile-primary-nav-icon">${navIconSvg('more', '•••')}</span>
         <span>Ещё</span>
       </button>` : ''}
@@ -22413,7 +22454,7 @@ function headerTitle() {
     case 'ratesCosts': return '🧾 Ставки и расходы';
     case 'installerOps': return '📍 Специалисты по установке сейчас';
     case 'workday': return '⏱ Рабочий день';
-    case 'analytics': return '📈 Аналитика по объектам';
+    case 'analytics': return u?.role === 'measurer' ? '📈 Статистика замеров' : '📈 Аналитика по объектам';
     case 'calendar': return T('calendar');
     case 'clients': return T('clients');
     case 'paymentsdue': return '💵 Ожидают оплаты';
@@ -22423,7 +22464,7 @@ function headerTitle() {
     case 'leads': return '📥 Новые лиды';
     case 'coldcalls': return '📞 Холодные звонки';
     case 'quickEntry': return '⚡ Выполненные проекты';
-    case 'payroll': return '💰 Зарплата';
+    case 'payroll': return u?.role === 'measurer' ? '💰 Моя зарплата' : '💰 Зарплата';
     case 'accounting': return '💵 Деньги';
     case 'reports': return T('reports');
     case 'team': return T('team');
@@ -22448,13 +22489,13 @@ function headerSubtitle() {
     case 'ratesCosts': return 'Одно место для зарплат, ставок за работу, постоянных и переменных расходов';
     case 'installerOps': return 'Активные смены, объекты и последнее добровольно переданное местоположение';
     case 'workday': return 'Смена, часы, пробег и личные начисления в одной истории';
-    case 'analytics': return 'Сданные объекты, метраж и заработок — без цен клиента';
+    case 'analytics': return u.role === 'measurer' ? 'Мои сданные замеры: окна, метраж, сдано в свой день' : 'Сданные объекты, метраж и заработок — без цен клиента';
     case 'orderDetails': return 'Единая карточка проекта: объект, услуги, замер, КП, монтаж, оплата и история';
     case 'clients': return 'Клиенты, адреса объектов, B2B/B2C и постоянные аккаунты';
     case 'coldcalls': return 'Поиск компаний, журнал обзвона, повторные звонки и перевод в B2B';
     case 'inventory': return 'Плёнка, расходники, остатки, приход и списание';
     case 'quickEntry': return 'Проекты задним числом: несколько услуг, свои даты и исполнители — зарплата и аналитика считаются после проверки';
-    case 'payroll': return 'Начисления, периоды, выплаты и задолженность по зарплате';
+    case 'payroll': return u.role === 'measurer' ? 'Мои начисления за замеры и выплаты' : 'Начисления, периоды, выплаты и задолженность по зарплате';
     case 'accounting': return 'Деньги компании из заказов, склада, зарплаты и фактических операций';
     case 'paymentsdue': return 'Zelle, переводы, чеки и наличные — отметить поступление';
     case 'measurements': return 'Задачи замерщика без финансовых данных';
@@ -22502,6 +22543,8 @@ function renderView() {
       case 'paymentsdue': return renderPaymentsDue();
       case 'measurements': return renderMeasurerTasks();
       case 'calendar': return renderCalendar();
+      case 'analytics': return renderMeasurerStats();
+      case 'payroll': return renderMeasurerPay();
       case 'tasks': return renderTasksView();
     }
   } else if (u.role === 'installer') {
@@ -28749,6 +28792,122 @@ function renderMeasurerList(tasks) {
     }).join('')}
   </div>
   `;
+}
+
+// Owner, 2026-12-19: «у замерщика: Календарь, Статистика, Зарплата, Задачи». His own numbers
+// only: measurements he handed in, windows, sq ft, how many on the planned day, by direction.
+function measurerStatsRows(orders, from, to) {
+  return (orders || []).filter(o => {
+    if (!o?.measurementDoneAt) return false;
+    const done = new Date(o.measurementDoneAt);
+    return (!from || done >= from) && (!to || done < to);
+  }).map(o => {
+    const windows = typeof measureAllWindows === 'function' ? measureAllWindows(o) : [];
+    const sqft = typeof orderMeasuredSqft === 'function' ? Number(orderMeasuredSqft(o)) || 0 : 0;
+    const scopes = [...new Set([...(typeof orderMeasureScopes === 'function' ? orderMeasureScopes(o) : []), ...windows.map(({ win }) => win?.measureScope).filter(Boolean)])];
+    const onTime = !o.measurementAt || localDateKey(o.measurementDoneAt) <= localDateKey(o.measurementAt);
+    return { order: o, date: o.measurementDoneAt, windows: windows.length, sqft, scopes, onTime, backdated: o.measurementBackdated === true };
+  }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+function measurerStatsSummary(rows) {
+  const byScope = {};
+  rows.forEach(row => (row.scopes.length ? row.scopes : ['other']).forEach(key => {
+    byScope[key] = byScope[key] || { count: 0, sqft: 0 };
+    byScope[key].count += 1;
+    byScope[key].sqft += row.sqft / Math.max(1, row.scopes.length || 1);
+  }));
+  return {
+    done: rows.length,
+    windows: rows.reduce((sum, row) => sum + row.windows, 0),
+    sqft: rows.reduce((sum, row) => sum + row.sqft, 0),
+    onTime: rows.filter(row => row.onTime).length,
+    byScope,
+  };
+}
+function measurerPeriodButtonsHtml(period) {
+  const periods = [['month', 'Этот месяц'], ['prev', 'Прошлый месяц'], ['quarter', '3 месяца'], ['all', 'Всё время']];
+  return `<div class="flex gap-2 flex-wrap mb-4" data-measurer-period>${periods.map(([key, label]) => `<button type="button" class="${key === period ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="state.measurerPeriod='${key}'; render()">${label}</button>`).join('')}</div>`;
+}
+function measurerPeriodRange(period) {
+  if (typeof installerAnalyticsRange === 'function') return installerAnalyticsRange(period);
+  const now = new Date();
+  return [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)];
+}
+function renderMeasurerStats() {
+  const u = currentUser();
+  const period = state.measurerPeriod || 'month';
+  const [from, to] = measurerPeriodRange(period);
+  const mine = measurerVisibleOrders(u.id);
+  const rows = measurerStatsRows(mine, from, to);
+  const sum = measurerStatsSummary(rows);
+  const open = mine.filter(measurerTaskOpen);
+  const overdue = open.filter(o => o.measurementAt && localDateKey(o.measurementAt) < localDateKey()).length;
+  const tile = (label, value, sub = '') => `<div class="card"><div class="text-xs text-gray-500">${label}</div><div class="text-2xl font-bold mt-1">${value}</div>${sub ? `<div class="text-xs text-gray-500 mt-1">${sub}</div>` : ''}</div>`;
+  const scopeName = key => key === 'other' ? 'Без направления' : (typeof measureScopeInfo === 'function' ? measureScopeInfo(key).short : key);
+  return `
+  ${measurerPeriodButtonsHtml(period)}
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4" data-measurer-stats>
+    ${tile('Замеров сдано', sum.done)}
+    ${tile('Окон', sum.windows, `${sum.sqft.toFixed(1)} sq ft`)}
+    ${tile('В свой день', sum.done ? `${Math.round(sum.onTime / sum.done * 100)}%` : '—', sum.done ? `${sum.onTime} из ${sum.done}` : '')}
+    ${tile('Открыто сейчас', open.length, overdue ? `просрочено: ${overdue}` : 'без просрочки')}
+  </div>
+  ${Object.keys(sum.byScope).length ? `<div class="card mb-4"><h3 class="font-semibold mb-3">По направлениям</h3><div class="space-y-2">${Object.entries(sum.byScope).sort((a, b) => b[1].count - a[1].count).map(([key, item]) => `<div class="flex items-center justify-between gap-3 text-sm"><span>${academyEsc(scopeName(key))}</span><span class="font-semibold">${item.count} · ${item.sqft.toFixed(1)} sq ft</span></div>`).join('')}</div></div>` : ''}
+  <h3 class="font-semibold mb-3">Сданные замеры</h3>
+  ${rows.length ? `<div class="space-y-2">${rows.map(row => {
+    const o = row.order;
+    const c = getClient(o.clientId);
+    return `<button type="button" class="card w-full text-left block" onclick="openOrder('${o.id}')">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0"><div class="font-semibold">${academyEsc(o.number || '')} · ${academyEsc(c?.name || 'Клиент')}</div><div class="text-xs text-gray-500 truncate">${academyEsc(orderAddress(o, c) || '—')}</div></div>
+        <div class="text-right shrink-0"><div class="font-bold">${fmtDate(row.date)}</div><div class="text-xs ${row.onTime ? 'text-emerald-700' : 'text-amber-700'}">${row.backdated ? 'задним числом' : row.onTime ? 'в свой день' : 'позже плана'}</div></div>
+      </div>
+      <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-gray-600"><span>${row.windows} ${row.windows === 1 ? 'окно' : row.windows > 1 && row.windows < 5 ? 'окна' : 'окон'}</span><span>${row.sqft.toFixed(1)} sq ft</span>${row.scopes.length ? `<span>${academyEsc(row.scopes.map(scopeName).join(', '))}</span>` : ''}</div>
+    </button>`;
+  }).join('')}</div>` : `<div class="card text-center text-gray-500">За выбранный период сданных замеров нет</div>`}`;
+}
+// His own pay only: what the CRM accrued for his measurements, what is paid, what is left.
+function measurerPayTermsText(user) {
+  const pc = user?.payConfig || {};
+  if (pc.type === 'fixed_per_job') return `${fmtMoney(Number(pc.fixedPerJob) || 0)} за каждый сданный замер`;
+  if (pc.type === 'hourly') return `${fmtMoney(Number(pc.hourlyRate) || 0)} в час`;
+  if (pc.type === 'salary') return `Оклад ${fmtMoney(Number(pc.monthlySalary) || 0)} в месяц`;
+  if (pc.type === 'commission' && typeof managerPayTermsText === 'function') return managerPayTermsText(user);
+  return 'Условия оплаты ещё не заданы — спросите у владельца';
+}
+function measurerPaySummary(items) {
+  const list = (items || []).filter(item => !item.preliminary && Number(item.amount) > 0);
+  const total = list.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const paid = list.filter(item => item.paid).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  return { list, total, paid, due: Math.max(0, total - paid) };
+}
+function renderMeasurerPay() {
+  const u = currentUser();
+  const period = state.measurerPeriod || 'month';
+  const [from, to] = measurerPeriodRange(period);
+  const start = from || new Date(2000, 0, 1);
+  const end = to ? new Date(to.getTime() - 1) : new Date();
+  const calc = typeof calcUserPayoutForPeriod === 'function' ? calcUserPayoutForPeriod(u.id, start, end) : { breakdown: [] };
+  const pay = measurerPaySummary(calc.breakdown);
+  const tile = (label, value, cls = '') => `<div class="card"><div class="text-xs text-gray-500">${label}</div><div class="text-2xl font-bold mt-1 ${cls}">${value}</div></div>`;
+  const kindLabel = item => item.kind === 'bonus' ? 'Бонус' : item.kind === 'weekly_minimum' ? 'Доплата до минимума' : item.kind === 'salary' ? 'Оклад' : '';
+  return `
+  ${measurerPeriodButtonsHtml(period)}
+  <div class="card mb-4" data-measurer-pay-terms><div class="text-xs text-gray-500">Мои условия</div><div class="font-semibold mt-1">${academyEsc(measurerPayTermsText(u))}</div></div>
+  <div class="grid grid-cols-3 gap-3 mb-4" data-measurer-pay>
+    ${tile('Начислено', fmtMoney(pay.total))}
+    ${tile('Выплачено', fmtMoney(pay.paid), 'text-emerald-700')}
+    ${tile('К выплате', fmtMoney(pay.due))}
+  </div>
+  <h3 class="font-semibold mb-3">За что начислено</h3>
+  ${pay.list.length ? `<div class="space-y-2">${pay.list.map(item => {
+    const o = item.orderId ? getOrder(item.orderId) : null;
+    const c = o ? getClient(o.clientId) : null;
+    return `<div class="card flex items-start justify-between gap-3">
+      <div class="min-w-0"><div class="font-semibold">${academyEsc(item.orderNumber || kindLabel(item) || 'Начисление')}${c?.name ? ' · ' + academyEsc(c.name) : ''}</div><div class="text-xs text-gray-500">${academyEsc(item.label || '')}${item.date ? ` · ${academyEsc(fmtDate(item.date))}` : ''}</div></div>
+      <div class="text-right shrink-0"><div class="font-bold">${fmtMoney(item.amount)}</div><div class="text-xs ${item.paid ? 'text-emerald-700' : 'text-gray-500'}">${item.paid ? 'Выплачено' : 'К выплате'}</div></div>
+    </div>`;
+  }).join('')}</div>` : `<div class="card text-center text-gray-500">За выбранный период начислений нет</div>`}`;
 }
 
 // ---------- INSTALLER VIEWS ----------
@@ -36539,7 +36698,7 @@ function managerSmartMeasurementIssues(order) {
   });
   return issues;
 }
-function completeManagerMeasurement(oid) {
+function completeManagerMeasurement(oid, backdateDay) {
   const o = getOrder(oid);
   if (!o) return;
   if (currentUser()?.role === 'measurer') {
@@ -36551,11 +36710,16 @@ function completeManagerMeasurement(oid) {
       else alert('Чтобы сдать замер:\n\n• ' + missing.join('\n• '));
       return;
     }
+    if (measurementOverdueDayKey(o) && backdateDay === undefined) {
+      if (box) { box.hidden = false; box.innerHTML = measurementBackdatePromptHtml(o, 'completeManagerMeasurement'); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+      backdateDay = measurementOverdueDayKey(o);
+    }
     if (!o.measurementAcceptedAt) o.measurementAcceptedAt = new Date().toISOString();
     if (typeof measureVisitFinish === 'function') measureVisitFinish(o);
     if (typeof measureMarkSurvey === 'function') measureMarkSurvey(o);
+    const backdated = backdateDay ? measurementApplyBackdate(o, backdateDay) : false;
     closeModal();
-    changeStatus(oid, 'measurement_done');
+    changeStatus(oid, 'measurement_done', undefined, backdated ? { skipClientAuto: true } : {});
     state.view = 'measurements';
     render();
     return;
