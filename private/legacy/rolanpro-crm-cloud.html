@@ -40382,7 +40382,12 @@ function addOrderPhotoAs(oid, category) {
   addOrderPhoto(oid);
 }
 function projectPhotosReopen(reopen) {
-  if (reopen && typeof projectCardOpenWorkspace === 'function') projectCardOpenWorkspace('history');
+  if (!reopen || typeof projectCardOpenWorkspace !== 'function') return;
+  // render() draws on the next animation frame. A frame callback queued after it runs once
+  // the card is redrawn, so the tile's template already holds the new photos.
+  const reopenNow = () => projectCardOpenWorkspace('history');
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(reopenNow);
+  else setTimeout(reopenNow, 0);
 }
 function renderProjectPhotoGallery(o, { canAdd = false, addCategories = ['before', 'after', 'measurement'] } = {}) {
   const photos = (o?.photos || []).filter(photo => photo && (photo.dataUrl || photo.url));

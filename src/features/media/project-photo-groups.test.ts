@@ -92,3 +92,26 @@ test("after an upload the open «Файлы и история» window is opened
   assert.match(lightbox, /setOrderPhotoCategory\(/);
   assert.doesNotMatch(lightbox, /p\.category\.charAt/);
 });
+
+test("the photo window is opened again only after the card is redrawn with the new photo", () => {
+  const frames: Array<() => void> = [];
+  const events: string[] = [];
+  const context: Record<string, unknown> = {
+    requestAnimationFrame: (fn: () => void) => frames.push(fn),
+    renderNow: () => events.push("redraw"),
+    projectCardOpenWorkspace: (key: string) => events.push(`open:${key}`),
+  };
+  vm.createContext(context);
+  vm.runInContext(
+    [
+      "let __renderScheduled = false;",
+      slice("function render() {", "\n}\n") + "\n}\n",
+      slice("function projectPhotosReopen(", "function renderProjectPhotoGallery("),
+      "render(); projectPhotosReopen(true); projectPhotosReopen(false);",
+    ].join("\n"),
+    context,
+  );
+  assert.deepEqual(events, []);
+  while (frames.length) frames.shift()!();
+  assert.deepEqual(events, ["redraw", "open:history"]);
+});
