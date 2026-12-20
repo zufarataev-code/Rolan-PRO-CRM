@@ -325,7 +325,7 @@ function legacyPurchaseEvents(before: unknown, after: unknown, map: LegacyPeople
       const prevEta = typeof prevOffer?.eta === "string" ? prevOffer.eta : "";
       if (!prevPickup || prevPickup.by !== pickup.by || prevPickup.address !== pickup.address || prevEta !== eta) {
         events.push({
-          key: `legacy:purchase:pickup:${id}:${pickup.by}:${eta}`,
+          key: `legacy:purchase:pickup:${id}:${pickup.by}:${eta}:${shortHash(pickup.address)}`,
           kind: "film_pickup",
           title: "Забрать плёнку у поставщика",
           body: [number, item, qty, eta ? `готова ${eta}` : "", pickup.address].filter(Boolean).join(" · "),
@@ -336,6 +336,13 @@ function legacyPurchaseEvents(before: unknown, after: unknown, map: LegacyPeople
     }
   }
   return events;
+}
+
+/** A short, stable tag of a text, so a corrected address is a new push and not a duplicate key. */
+function shortHash(text: string) {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i += 1) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
 }
 
 function filmPickupOf(purchase: JsonObject) {

@@ -227,6 +227,11 @@ test("the person picking paid film up at the supplier gets one push with the dat
   assert.deepEqual(legacyPushEvents(after, ordered, people, NOW).filter((event) => event.kind === "film_pickup"), []);
   const moved = withPurchases(purchase({ responsibleId: "mgr", status: "ordered", offer: { ...offer, eta: "2026-11-30" }, delivery }));
   assert.equal(legacyPushEvents(ordered, moved, people, NOW).filter((event) => event.kind === "film_pickup").length, 1);
+  // A corrected address is a new push with its own key (the dispatcher drops a repeated key).
+  const corrected = withPurchases(purchase({ responsibleId: "mgr", status: "ordered", offer: { ...offer, eta: "2026-11-30" }, delivery: { ...delivery, address: "Stockton, 2nd gate" } }));
+  const fix = legacyPushEvents(moved, corrected, people, NOW).filter((event) => event.kind === "film_pickup");
+  assert.equal(fix.length, 1);
+  assert.notEqual(fix[0].key, legacyPushEvents(ordered, moved, people, NOW).find((event) => event.kind === "film_pickup")?.key);
   // The supplier bringing it to the office needs no pickup push.
   const office = withPurchases(purchase({ responsibleId: "mgr", status: "paid", offer, delivery: { mode: "office" } }));
   assert.deepEqual(legacyPushEvents(before, office, people, NOW).filter((event) => event.kind === "film_pickup"), []);
