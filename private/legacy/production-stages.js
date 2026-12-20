@@ -5728,17 +5728,18 @@ function proposalWizardDepositPercentEditable(o, prop) {
 }
 
 // ---------- РАСХОДЫ КП (Owner, 2026-12-18) ----------
-// «Чтобы проект посчитать рентабельность, он должен посчитать себестоимость.» Before a КП goes
-// to the client the manager fills four internal cost lines (zero is an answer, an empty box is
-// not); «Прочее» is optional. They are ordinary project expenses (o.extraExpenses with
+// «Чтобы проект посчитать рентабельность, он должен посчитать себестоимость.» The manager can
+// fill internal cost lines on the КП. They are ordinary project expenses (o.extraExpenses with
 // kpCostLine), so the cost price and the profitability of the project count them. They never
 // reach the client: the КП snapshot carries no expenses. No KPI is built on them.
+// Owner, 2026-12-20: «ты пишешь обязательно и блокируешь… не на всех проектах нужна парковка».
+// No line is required and nothing waits on them: an empty box counts as $0.
 function proposalCostLineDefs() {
   return [
-    { key: 'delivery', type: 'delivery', label: 'Доставка', required: true },
-    { key: 'consumables', type: 'consumables', label: 'Расходники', required: true },
-    { key: 'parking', type: 'parking', label: 'Парковка', required: true },
-    { key: 'trip', type: 'gas', label: 'Выезд', required: true },
+    { key: 'delivery', type: 'delivery', label: 'Доставка', required: false },
+    { key: 'consumables', type: 'consumables', label: 'Расходники', required: false },
+    { key: 'parking', type: 'parking', label: 'Парковка', required: false },
+    { key: 'trip', type: 'gas', label: 'Выезд', required: false },
     { key: 'other', type: 'other', label: 'Прочее', required: false },
   ];
 }
@@ -5799,7 +5800,7 @@ function proposalCostLinesHtml(o) {
     const auto = line ? null : proposalCostLineAuto(o, def);
     const value = line ? String(Number(line.amount) || 0) : '';
     const empty = def.required && missing.has(def.label);
-    return `<label class="${empty ? 'missing' : ''}" data-kp-cost="${def.key}"><span>${academyEsc(def.label)}${auto !== null ? ` <small>(из расчёта ${fmtMoney(auto)})</small>` : def.required ? '' : ' <small>(необязательно)</small>'}</span><input type="number" min="0" step="1" inputmode="decimal" value="${value}" placeholder="${auto !== null ? `${auto}` : def.required ? 'обязательно, $' : '$'}" aria-label="Расход КП: ${academyEsc(def.label)}" onchange="proposalWizardSetCostLine('${jsQuote(o.id)}','${def.key}',this.value)"></label>`;
+    return `<label class="${empty ? 'missing' : ''}" data-kp-cost="${def.key}"><span>${academyEsc(def.label)}${auto !== null ? ` <small>(из расчёта ${fmtMoney(auto)})</small>` : ''}</span><input type="number" min="0" step="1" inputmode="decimal" value="${value}" placeholder="${auto !== null ? `${auto}` : '0'}" aria-label="Расход КП: ${academyEsc(def.label)}" onchange="proposalWizardSetCostLine('${jsQuote(o.id)}','${def.key}',this.value)"></label>`;
   };
   let economics = '';
   if (orderUserCanSeeInternalEconomics(o, currentUser())) {
@@ -5809,7 +5810,7 @@ function proposalCostLinesHtml(o) {
     economics = `<div class="rp-kpwin-costs-sum" data-kp-economics><span>Себестоимость проекта: <b>${fmtMoney(cost)}</b></span><span>Маржа: <b>${fmtMoney(margin)}</b></span><span>Рентабельность: <b>${revenue > 0 ? Math.round(margin / revenue * 1000) / 10 : 0}%</b></span></div>`;
   }
   return `<div class="rp-kpwin-costs" data-kp-costs>
-      <div class="rp-kpwin-costs-head"><span>Расходы по проекту — для себестоимости</span><small>Видит только команда, клиенту не показываются. Нет расхода — поставьте 0.</small></div>
+      <div class="rp-kpwin-costs-head"><span>Расходы по проекту — для себестоимости</span><small>Видит только команда, клиенту не показываются. Пусто — считается $0.</small></div>
       <div class="rp-kpwin-costs-grid">${proposalCostLineDefs().map(field).join('')}</div>
       <div class="rp-kpwin-costs-sum"><span>Итого эти расходы: <b>${fmtMoney(proposalCostLinesTotal(o))}</b></span>${missing.size ? `<span class="text-amber-700">Не заполнено: ${academyEsc([...missing].join(', '))}</span>` : ''}</div>
       ${economics}
