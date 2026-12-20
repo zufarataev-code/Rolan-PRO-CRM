@@ -15,6 +15,10 @@
 - Шаг «Отправка» КП: после согласования клиентом — только «✓ Клиент согласовал КП» и «Готово — к проекту»; до согласования — «Отправить клиенту» (после отправки — спокойная кнопка «Отправить ещё раз»), «Скопировать ссылку», а «Все настройки КП» и «Ещё КП по проекту» убраны под «Ещё: настройки КП, второе КП». Неотправленное КП закрывается кнопкой «Закрыть — отправлю позже».
 - Не сделано: скидка на всё КП уже в открытом PR 835; PR 836 тоже делает расходы КП необязательными — пересекается с этим PR. Несколько вариантов в одном КП со своей скидкой и гарантией (пример владельца: плёнка за $3000 с гарантией 5 лет или Madico за $7000 −25% = $3800 с пожизненной) — следующий шаг.
 - Проверки дополнения: все `src/**/*.test.ts` — 2019 прошли, 93 падения: 91 те же, что на `main` (нет `node_modules`), 2 мои исправлены (`kp-agreed-offline`, `living-glass-light-boxes` — у нового блока не было цвета текста). Новый `kp-estimate-basics.test.ts` (6 тестов).
+## 2026-12-19 — Контроль ответов в Gmail (Codex)
+
+- Ветка codex/mail-response-controls от 347bf201, draft PR в main. Почта и редактор на весь экран по кнопке, подпись из профиля, таймер и очередь по загруженным письмам. Пороги, исключения дат и цвета локальны для сотрудника в браузере. Только визуальные отметки, без автоответа, фоновых уведомлений, новых ящиков и Mailflare.
+- PR #844. Optional per-tab browser reminders while mail stays open. No external delivery. Paused when Gmail sync is missing or over 15 minutes old. Mock Chromium at 1440/390/375: fullscreen, draft retained on Escape, stale guard passed. 4/4 tests (src/components/mail-response.test.ts), isolated strict TypeScript for GmailMailbox passed. No deployment. Next: full CI, mobile/desktop review alongside #713, server-side history before automatic escalation.
 
 ## 2026-12-19 — «Звонки команды»: все звонки с 424, записи и автоматический разбор для владельца (Claude)
 
