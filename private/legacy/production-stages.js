@@ -12056,7 +12056,10 @@ function projectWaitingOnFilm(o) {
  * supplier's address on the delivery date. Once the film is paid or ordered that person gets a dated task;
  * «Плёнка пришла» (the warehouse receipt) closes it. Soft rules only: nothing is blocked.
  */
-const FILM_DELIVERY_MODES = { office: 'Поставщик привозит в офис', pickup: 'Забираем у поставщика' };
+/** The two ways film reaches the shop (a function: this module holds functions only). */
+function filmDeliveryModes() {
+  return { office: 'Поставщик привозит в офис', pickup: 'Забираем у поставщика' };
+}
 /** Who may drive for film: the active team without the owner. */
 function filmDeliveryDrivers() {
   const users = typeof activeUsers === 'function' ? activeUsers() : (db.users || []).filter(u => u && u.active !== false);
@@ -12072,7 +12075,7 @@ function filmDeliveryPlain(value) {
 }
 /** The delivery of a request: what was saved, else what this supplier had last time, else the office. */
 function filmDeliveryOf(p, vendorId = '') {
-  if (p?.delivery?.mode && FILM_DELIVERY_MODES[p.delivery.mode]) return p.delivery;
+  if (p?.delivery?.mode && filmDeliveryModes()[p.delivery.mode]) return p.delivery;
   const vendor = vendorId ? (db.vendors || []).find(v => v.id === vendorId) : filmDeliveryVendor(p);
   const remembered = vendor?.filmDelivery;
   if (remembered?.mode === 'pickup') return { mode: 'pickup', address: remembered.address || vendor.address || '', byUserId: remembered.byUserId || '' };
@@ -12089,7 +12092,7 @@ function filmDeliveryPersonId(p) {
 }
 function filmDeliveryText(p) {
   const d = filmDeliveryOf(p);
-  if (d.mode !== 'pickup') return `🏢 ${FILM_DELIVERY_MODES.office}`;
+  if (d.mode !== 'pickup') return `🏢 ${filmDeliveryModes().office}`;
   const who = d.byUserId ? getUser(d.byUserId)?.name : '';
   return `🚗 Забирает ${who || 'кто-то из команды (не назначен)'}${d.address ? ` · ${filmDeliveryPlain(d.address)}` : ''}`;
 }
@@ -12105,7 +12108,7 @@ function filmDeliveryFieldsHtml(p, vendorId = '') {
   const vendor = vendorId ? (db.vendors || []).find(v => v.id === vendorId) : filmDeliveryVendor(p);
   const byUserId = d.byUserId || (filmDeliveryDrivers().some(u => u.id === p?.responsibleId) ? p.responsibleId : '');
   const drivers = filmDeliveryDrivers().map(u => `<option value="${u.id}" ${u.id === byUserId ? 'selected' : ''}>${academyEsc(u.name)}</option>`).join('');
-  const modes = Object.entries(FILM_DELIVERY_MODES).map(([key, label]) => `<option value="${key}" ${key === d.mode ? 'selected' : ''}>${label}</option>`).join('');
+  const modes = Object.entries(filmDeliveryModes()).map(([key, label]) => `<option value="${key}" ${key === d.mode ? 'selected' : ''}>${label}</option>`).join('');
   const pickup = d.mode === 'pickup';
   return `<div class="md:col-span-2"><label>Как плёнка попадёт к нам</label><select id="fd-mode" onchange="document.querySelectorAll('[data-fd-pickup]').forEach(el=>el.style.display=this.value==='pickup'?'':'none')">${modes}</select></div>
       <div data-fd-pickup style="${pickup ? '' : 'display:none'}"><label>Кто забирает</label><select id="fd-by"><option value="">Выберите</option>${drivers}</select></div>
