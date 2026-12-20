@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import { prepareServiceSolutions } from "./service-solutions";
 
 // Owner, 2026-12-20: «смарт-плёнка состоит: подключение зоны, электромонтаж (блок и разводка), монтаж
 // плёнки, силикон»; «силикон… перечислить мы в перечне работ должны, чтобы клиент понимал, из чего стоит
@@ -105,4 +106,45 @@ test("the room card lists all four services; silicone reads «в пакете, �
   const create = fnOf(stages, "smartCreateOffering");
   assert.match(create, /role === 'silicone'\s*\n\s*\? \{ pricePerSqft: 0, installerRatePerSqft: price, noFilm: true \}/);
   assert.ok(fnOf(stages, "smartRoleDefaults").includes("silicone: { name: 'Силикон', unit: 'sqft', noFilm: true }"));
+});
+
+// Codex review on PR 855: the server must keep the Smart silicone line free (directory without
+// «входит в услугу») and accept silicone priced by area, for owners and managers alike.
+const smartServer = (siliconeUnit: string, parentDirection = 'smart'): Record<string, any> => ({
+  settings: {
+    serviceOfferings: [
+      { id: 'smart_install', direction: parentDirection, name: 'Монтаж смарт-плёнки', unit: 'sqft', pricePerSqft: 25, active: true },
+      { id: 'sil', direction: 'protective', name: 'Силикон', unit: siliconeUnit, pricePerSqft: 5, active: true },
+    ],
+    catalog: [],
+  },
+  users: [],
+  orders: [{ id: 'o', serviceType: 'smart_film', extraServices: [], measurements: { rooms: [{ id: 'r', windows: [{ id: 'w', offeringId: 'smart_install', measureScope: 'smart_film' }] }] } }],
+});
+const siliconeLine = (unit: string) => ({ id: 'sl', type: 'offering', offeringId: 'sil', serviceType: 'smart_film', unit, qty: 13.12, unitPrice: 0, price: 0, includedBy: 'smart_install', smartAuto: true, smartRole: 'silicone' });
+
+for (const owner of [true, false]) {
+  test(`server keeps Smart silicone free by lin ft and by area (${owner ? 'owner' : 'manager'})`, () => {
+    for (const unit of ['lft', 'sqft']) {
+      const next = smartServer(unit);
+      next.orders[0].extraServices = [siliconeLine(unit)];
+      if (unit !== 'sqft') (next.orders[0] as Record<string, unknown>).offeringUnits = { sil: unit };
+      assert.equal(prepareServiceSolutions(smartServer(unit), next, owner), null, unit);
+      const line = next.orders[0].extraServices[0] as Record<string, unknown>;
+      assert.deepEqual([line.includedBy, line.unit, line.unitPrice, line.price], ['smart_install', unit, 0, 0], unit);
+    }
+  });
+}
+
+test('server does not make silicone free outside a Smart package', () => {
+  const next = smartServer('lft', 'solar');
+  next.orders[0].extraServices = [siliconeLine('lft')];
+  (next.orders[0] as Record<string, unknown>).offeringUnits = { sil: 'lft' };
+  // A silicone line under a non-Smart parent is either refused or saved as an ordinary priced row.
+  const error = prepareServiceSolutions(smartServer('lft', 'solar'), next, true);
+  const line = next.orders[0].extraServices[0] as Record<string, unknown>;
+  if (error === null) {
+    assert.equal(line.includedBy, undefined);
+    assert.notEqual(line.price, 0);
+  } else assert.match(error, /направлению/);
 });
