@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
-  Archive,
+  Maximize2, Minimize2, Timer, Archive,
   ArrowLeft,
   CheckSquare,
   ChevronDown,
@@ -30,6 +30,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { cleanGmailLabelName, type GmailUserLabel } from "@/features/gmail/labels";
 
+import { classify, palette, review, type Kind } from "./mail-response";
+import ui from "./mail-response.module.css";
 import styles from "./gmail-mailbox.module.css";
 
 type GmailStatus = {
@@ -106,7 +108,7 @@ function isUpdateMessage(message: GmailMessage) {
   return /(call|звон|record|запис|delivery|payment|оплат|order|заказ|appointment|встреч|schedule)/i.test(`${message.subject} ${message.snippet}`);
 }
 
-export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = false }: { canConnect: boolean; homeHref: string; settingsHref: string; embedded?: boolean }) {
+export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, embedded = false }: { employee?: { id: string; name: string }; canConnect: boolean; homeHref: string; settingsHref: string; embedded?: boolean }) {
   const MailRoot = embedded ? "section" : "main";
   // Embedded mail inherits the CRM theme and must never mount the full-screen route shell.
   const routeClass = embedded ? "" : "rp-glass-route";
@@ -225,6 +227,70 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
     return true;
   }), [activeLabel, category, folder, searchingAll, viewMessages]);
 
+  const surface = useRef<HTMLElement | null>(null);
+  const editor = useRef<HTMLElement | null>(null);
+  const panel = useRef<HTMLDialogElement>(null);
+  const [wide,setWide] = useState(false);
+  const [large,setLarge] = useState(false);
+  const [now,setNow] = useState(0);
+  const [limits,setLimits] = useState([15,30,60,120]);
+  const [colors,setColors] = useState(palette);
+  const [days,setDays] = useState("");
+  const [signature,setSignature] = useState("");
+  const [notice,setNotice] = useState("");
+  useEffect(()=>{
+    // Escape transformed and clipped CRM containers without remounting the draft.
+    const el = large ? editor.current : wide ? surface.current : null;
+    if (!el || typeof el.showPopover !== "function") return;
+    const focus = document.activeElement;
+    el.setAttribute("popover","manual");
+    el.showPopover();
+    if (focus instanceof HTMLElement && el.contains(focus)) focus.focus();
+    return ()=>{
+      if (el.matches(":popover-open")) el.hidePopover();
+      el.removeAttribute("popover");
+    };
+  },[wide,large]);
+  const prefKey = "rp-mail-v1:" + employee?.id;
+  useEffect(()=>{
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick,30000);
+    return ()=>window.clearInterval(timer);
+  },[]);
+  useEffect(()=>{
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || panel.current?.open || labelName !== null) return;
+      if (large) setLarge(false);
+      else setWide(false);
+    };
+    window.addEventListener("keydown",escape);
+    return ()=>window.removeEventListener("keydown",escape);
+  },[large,labelName]);
+  useEffect(()=>{
+    if (!compose) setLarge(false);
+  },[compose]);
+  useEffect(()=>{
+    setSignature(employee?.name ? employee.name + "\nROLAN PRO\nrolan-pro.com" : "");
+    if (!employee) return;
+    try {
+      const pref = JSON.parse(localStorage.getItem(prefKey) || "{}");
+      if (typeof pref.signature==="string") setSignature(pref.signature);
+      if (typeof pref.days==="string") setDays(pref.days);
+      if (Array.isArray(pref.limits) && pref.limits.length===4 && pref.limits.every(Number.isSafeInteger)) setLimits(pref.limits);
+      if (pref.colors && Object.keys(palette).every(k=>/^#[0-9a-f]{6}$/i.test(pref.colors[k]))) setColors(pref.colors);
+    } catch { setNotice("Настройки браузера недоступны"); }
+  },[employee?.id,employee?.name,prefKey]);
+  const tags = useMemo(()=>new Map(labels.map(l=>[l.id,l.name])),[labels]);
+  const report = useMemo(()=>review([...new Map([...messages,...viewMessages].map(m=>[m.id,m])).values()],tags,now,limits,days.split(/[,\s]+/)),[messages,viewMessages,tags,now,limits,days]);
+  const late = report.queue.filter(item=>item.level>=3).length;
+  function badge(m:GmailMessage) {
+    if (m.direction!=="inbound" || m.label_ids.includes("DRAFT")) return null;
+    const kind = classify(m,tags);
+    const item = report.byId.get(m.id);
+    return <span className={ui.badges}><b style={{backgroundColor:colors[kind]}}>{kind}</b>
+      {item?.state && <b style={{backgroundColor:colors[item.state]}}>{item.state} · {item.minutes} мин</b>}</span>;
+  }
   const selected = viewMessages.find((message) => message.id === selectedId) || null;
   const allVisibleSelected = filtered.length > 0 && filtered.every((message) => selectedIds.has(message.id));
 
@@ -378,7 +444,7 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
         body: JSON.stringify({
           to: compose.to.trim(),
           subject: compose.subject.trim(),
-          body: compose.body.trim(),
+          body: [compose.body.trim(), signature.trim()].filter(Boolean).join("\n\n"),
           thread_id: compose.threadId || null,
           legacy_order_id: compose.orderId || null,
         }),
@@ -416,7 +482,7 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
   };
 
   return (
-    <MailRoot className={`${routeClass} ${styles.gmailApp} ${sidebarOpen ? "" : styles.sidebarCompact}`} data-mail-embedded={embedded || undefined} data-mail-state="connected" style={embeddedStyle}>
+    <MailRoot ref={surface} className={`${routeClass} ${styles.gmailApp} ${wide ? ui.wide : ""} ${sidebarOpen ? "" : styles.sidebarCompact}`} data-mail-embedded={embedded || undefined} data-mail-state="connected" style={wide ? undefined : embeddedStyle}>
       <header className={`${styles.topbar} rp-coastal-utility-ribbon`}>
         <div className={styles.brandArea}>
           <button type="button" className={`${styles.roundButton} ${styles.menuToggle}`} onClick={() => setSidebarOpen((value) => !value)} aria-label="Свернуть или развернуть папки" aria-expanded={sidebarOpen}><Menu /></button>
@@ -432,6 +498,8 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
           {query ? <button type="button" onClick={() => { setQuery(""); setSelectedId(null); setSelectedIds(new Set()); }} aria-label="Очистить поиск"><X /></button> : null}
         </div>
         <div className={styles.topActions}>
+          <button className={ui.control} type="button" title="Контроль ответов и подпись" aria-label="Контроль ответов и подпись" onClick={()=>panel.current?.showModal()}><Timer/><span aria-live="polite">{late || report.queue.length}</span></button>
+          <button className={ui.control} type="button" aria-label={wide?"Вернуть почту в CRM":"Почта на весь экран"} onClick={()=>setWide(!wide)}>{wide?<Minimize2/>:<Maximize2/>}</button>
           <Link href={settingsHref} className={styles.roundButton} title="Настройки"><Settings /></Link>
           <div className={styles.avatar} title={status.email_address || "Google Mail"}>{(status.email_address || "R").charAt(0).toUpperCase()}</div>
         </div>
@@ -509,14 +577,14 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
 
               <div className={styles.messageList} aria-busy={scopeLoading}>
                 {scopeLoading ? <div className={styles.emptyState} role="status">Загружаем письма…</div> : filtered.length ? filtered.map((message) => (
-                  <div key={message.id} className={styles.messageRow} data-mail-unread-incoming={message.is_unread && message.direction === "inbound" ? "true" : undefined} role="button" tabIndex={0} onClick={() => void selectMessage(message)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); void selectMessage(message); } }}>
+                  <div key={message.id} style={message.direction==="inbound" ? {borderInlineStart:"4px solid "+colors[report.byId.get(message.id)?.state ?? classify(message,tags)]} : undefined} className={styles.messageRow} data-mail-unread-incoming={message.is_unread && message.direction === "inbound" ? "true" : undefined} role="button" tabIndex={0} onClick={() => void selectMessage(message)} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); void selectMessage(message); } }}>
                     <input type="checkbox" checked={selectedIds.has(message.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggleSelected(message.id)} aria-label={`Выбрать письмо от ${displayContact(message)}`} />
                     <button type="button" disabled={pending.has(message.id)} onClick={(event) => {
                       event.stopPropagation();
                       void mutateMessage(message.id, { action: "star", starred: !starred(message) });
                     }} aria-label={starred(message) ? "Снять пометку" : "Пометить"} aria-pressed={starred(message)}><Star className={starred(message) ? styles.starred : ""} /></button>
                     <strong className={styles.contact}>{displayContact(message)}</strong>
-                    <span className={styles.subject}>{labels.filter(label => message.label_ids.includes(label.id)).map(label => <span className={styles.rowLabel} data-mail-label-tone={label.id.split("").reduce((tone, character) => (tone + character.charCodeAt(0)) % 4, 0)} key={label.id}>{label.name}</span>)}<strong>{message.subject || "(без темы)"}</strong><span> — {message.snippet || message.body}</span></span>
+                    <span className={styles.subject}>{badge(message)}{labels.filter(label => message.label_ids.includes(label.id)).map(label => <span className={styles.rowLabel} data-mail-label-tone={label.id.split("").reduce((tone, character) => (tone + character.charCodeAt(0)) % 4, 0)} key={label.id}>{label.name}</span>)}<strong>{message.subject || "(без темы)"}</strong><span> — {message.snippet || message.body}</span></span>
                     <span className={styles.attachmentMarker}>{message.attachments?.length ? <Paperclip aria-label="Есть вложение" /> : null}</span>
                     <time>{displayDate(message.sent_at, true)}</time>
                   </div>
@@ -527,6 +595,35 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
         </section>
       </div>
 
+      <dialog ref={panel} className={ui.panel}>
+        <button type="button" style={{float:"right"}} aria-label="Закрыть настройки" onClick={()=>panel.current?.close()}><X/></button>
+        <h2>Контроль ответов</h2>
+        <p>Ждут ответа · {report.queue.length}　 Просрочено · {late}</p>
+        <small>По загруженным письмам. Пн–Пт, 08:00–18:00, Лос-Анджелес. Среднее время ответа · {report.replies.length ? Math.round(report.replies.reduce((a,b)=>a+b,0)/report.replies.length)+" мин" : "нет данных"}</small>
+        <div className={ui.queue}>{report.queue.map(({last,minutes,level})=>
+          <button type="button" key={last.id} onClick={()=>{panel.current?.close();if (!viewMessages.some(m=>m.id===last.id)) {setQuery("");changeFolder("inbox");setCategory("primary");} void selectMessage(last);}}>
+            <strong>{last.sender_name || last.sender_email}</strong> · {last.subject} · {minutes} мин {level===4?"· Zufar":level===3?"· Daniel":""}
+          </button>)}</div>
+        <form onSubmit={event=>{
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const next = limits.map((_,i)=>Number(data.get("limit"+i)));
+          if(next.some((v,i)=>i>0 && v<=next[i-1])) {setNotice("Интервалы должны возрастать");return;}
+          const prefs = {signature:String(data.get("signature")||""),days:String(data.get("days")||""),limits:next,colors:Object.fromEntries(Object.keys(palette).map(k=>[k,String(data.get(k))])) as typeof palette};
+          setSignature(prefs.signature);setLimits(next);setDays(prefs.days);setColors(prefs.colors);
+          try {
+            if(employee) localStorage.setItem(prefKey,JSON.stringify(prefs));
+            setNotice(employee?"Сохранено в этом браузере":"Применено до перезагрузки");
+          } catch {setNotice("Применено до перезагрузки");}
+        }}>
+          <label>Подпись сотрудника<textarea name="signature" rows={4} maxLength={600} key={signature} defaultValue={signature}/></label>
+          <p>Пороги в минутах · только отметки в CRM, без рассылки</p>
+          <div className={ui.grid}>{["Ждёт","Задержка","Daniel","Zufar"].map((name,i)=><label key={name+limits[i]}>{name}<input type="number" required min={1} max={43200} name={"limit"+i} defaultValue={limits[i]}/></label>)}</div>
+          <label>Выходные дополнительно (ГГГГ-ММ-ДД через запятую)<input name="days" key={days} defaultValue={days}/></label>
+          <div className={ui.grid}>{(Object.keys(colors) as Kind[]).map(k=><label key={k+colors[k]}>{k}<input name={k} type="color" defaultValue={colors[k]}/></label>)}</div>
+          <button type="submit">Сохранить</button> <output>{notice}</output>
+        </form>
+      </dialog>
       {labelName !== null ? <div className={styles.labelDialogShade} onKeyDown={event => {
         if (event.key === "Escape" && !creatingLabel) setLabelName(null);
       }}>
@@ -541,11 +638,12 @@ export function GmailMailbox({ canConnect, homeHref, settingsHref, embedded = fa
         </form>
       </div> : null}
 
-      {compose ? <section className={styles.composeWindow} role="dialog" aria-label="Новое письмо">
-        <header><strong>{compose.threadId ? "Ответ" : "Новое сообщение"}</strong><button type="button" onClick={() => setCompose(null)} aria-label="Закрыть"><X /></button></header>
+      {compose ? <section ref={editor} className={[styles.composeWindow,large ? ui.large : ""].join(" ")} role="dialog" aria-label="Новое письмо">
+        <header><strong>{compose.threadId ? "Ответ" : "Новое сообщение"}</strong><button style={{marginLeft:"auto"}} type="button" aria-label={large?"Свернуть редактор":"Письмо на весь экран"} onClick={()=>setLarge(!large)}>{large?<Minimize2/>:<Maximize2/>}</button><button type="button" onClick={() => setCompose(null)} aria-label="Закрыть"><X /></button></header>
         <label><span>Кому</span><input value={compose.to} onChange={(event) => setCompose({ ...compose, to: event.target.value })} autoFocus /></label>
         <label><span>Тема</span><input value={compose.subject} onChange={(event) => setCompose({ ...compose, subject: event.target.value })} /></label>
         <textarea value={compose.body} onChange={(event) => setCompose({ ...compose, body: event.target.value })} placeholder="Напишите сообщение" />
+        {signature.trim() && <pre className={ui.signature}>{signature}</pre>}
         <footer><button type="button" onClick={() => void sendMessage()} disabled={sending}>{sending ? "Отправляем…" : "Отправить"}<ChevronDown /></button><span>Отправка через {status.email_address}</span></footer>
       </section> : null}
     </MailRoot>
