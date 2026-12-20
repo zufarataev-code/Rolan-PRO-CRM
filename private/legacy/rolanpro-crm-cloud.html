@@ -34328,8 +34328,12 @@ function closeQuickProjectAsCompletedWith(o, { requestedPaid = 0, paidDate = '',
   requestedPaid = Math.min(revenue, Math.max(0, Number(requestedPaid) || 0));
 
   const recordedAt = new Date().toISOString();
-  const startAt = `${range.startDate}T12:00:00.000Z`;
-  const endAt = `${range.endDate}T12:00:00.000Z`;
+  // Owner, 2026-12-20: a project closed without work dates must not get the date «T12:00:00.000Z» —
+  // payroll took that broken date into every week (#900 Nathan Wannich).
+  const startDay = projectQuickDateValue(range.startDate) || projectQuickDateValue(range.endDate);
+  const endDay = projectQuickDateValue(range.endDate) || startDay;
+  const startAt = startDay ? `${startDay}T12:00:00.000Z` : null;
+  const endAt = endDay ? `${endDay}T12:00:00.000Z` : null;
   const paidAt = paidDate ? `${paidDate}T12:00:00.000Z` : null;
   const existingLegacyPaid = Math.max(0, Number(o.paid) || 0);
   const payments = orderPayments(o);
@@ -34376,7 +34380,7 @@ function closeQuickProjectAsCompletedWith(o, { requestedPaid = 0, paidDate = '',
   o.timeline = o.timeline || [];
   o.timeline.push({ at: recordedAt, key: 'project_estimate_approved', by: state.currentUserId, note: `Импортированный расчёт подтверждён: ${fmtMoney(revenue)}` });
   if (o.paid > 0) o.timeline.push({ at: paidAt, key: 'payment_received', by: state.currentUserId, note: `${full ? 'Полная' : 'Частичная'} оплата ${fmtMoney(o.paid)} · перенос из старой CRM` });
-  o.timeline.push({ at: endAt, key: full ? 'completed' : 'act_signed', by: state.currentUserId, note: full ? 'Выполненный и оплаченный проект перенесён из старой CRM' : `Выполненный проект перенесён из старой CRM · долг ${fmtMoney(revenue - o.paid)}` });
+  o.timeline.push({ at: endAt || recordedAt, key: full ? 'completed' : 'act_signed', by: state.currentUserId, note: full ? 'Выполненный и оплаченный проект перенесён из старой CRM' : `Выполненный проект перенесён из старой CRM · долг ${fmtMoney(revenue - o.paid)}` });
   save();
 }
 
@@ -44984,6 +44988,7 @@ function renderReports() {
   const avgCycle = cycleDays.length ? cycleDays.reduce((s,d)=>s+d,0)/cycleDays.length : 0;
 
   return `
+  ${typeof renderReportsEarningsPeriod === 'function' ? renderReportsEarningsPeriod() : ''}
   <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
     <div class="card"><div class="text-sm text-gray-500">${T('revenue')} (${T('allTime')})</div><div class="text-2xl font-bold text-emerald-600">${fmtMoney(totalRevenue)}</div></div>
     <div class="card"><div class="text-sm text-gray-500">${T('avgOrderValue')}</div><div class="text-2xl font-bold text-slate-800">${fmtMoney(aov)}</div></div>
@@ -48198,6 +48203,11 @@ function payrollPaidForPeriod(userId, startDate, endDate, opts = {}) {
 function payrollShiftedRange(period, start, end, shift) {
   if (!shift) return { start, end };
   const from = new Date(start), to = new Date(end);
+  // Owner, 2026-12-20: «месяц год день» — a year moves by a whole year.
+  if (period === 'this_year' || period === 'last_year') {
+    const first = new Date(from.getFullYear() + shift, 0, 1);
+    return { start: first, end: new Date(first.getFullYear(), 11, 31, 23, 59, 59, 999) };
+  }
   if (period === 'this_month' || period === 'last_month') {
     const first = new Date(from.getFullYear(), from.getMonth() + shift, 1);
     return { start: first, end: new Date(first.getFullYear(), first.getMonth() + 1, 0, 23, 59, 59, 999) };
@@ -48239,6 +48249,9 @@ function renderPayroll() {
   } else if (period === 'today') {
     start = new Date(); start.setHours(0,0,0,0);
     end = new Date(start); end.setHours(23,59,59,999);
+  } else if (period === 'this_year' || period === 'last_year') {
+    start = new Date(now.getFullYear() - (period === 'last_year' ? 1 : 0), 0, 1);
+    end = new Date(start.getFullYear(), 11, 31, 23, 59, 59, 999);
   } else { start = new Date(now.getFullYear(), now.getMonth(), 1); end = now; }
   ({ start, end } = payrollShiftedRange(period, start, end, state.payrollShift || 0));
 
@@ -48266,6 +48279,8 @@ function renderPayroll() {
         <option value="last_week" ${period==='last_week'?'selected':''}>Прошлая неделя</option>
         <option value="this_month" ${period==='this_month'?'selected':''}>Этот месяц</option>
         <option value="last_month" ${period==='last_month'?'selected':''}>Прошлый месяц</option>
+        <option value="this_year" ${period==='this_year'?'selected':''}>Этот год</option>
+        <option value="last_year" ${period==='last_year'?'selected':''}>Прошлый год</option>
         <option value="custom" ${period==='custom'?'selected':''}>Свой период</option>
       </select>
       ${period === 'custom' ? `
@@ -48280,6 +48295,7 @@ function renderPayroll() {
       <div class="text-2xl font-bold text-red-600">${fmtMoney(totalPayroll)}</div>
     </div>
   </div>
+  ${viewer?.role === 'owner' && typeof earningsPeriodHtml === 'function' ? `<div class="card mb-4" data-payroll-earnings><h3 class="font-semibold mb-3">📊 Итоги за этот период: компания и сотрудники</h3>${earningsPeriodHtml(start, end)}</div>` : ''}
 
   ${payouts.length === 0 ? `
     <div class="card empty-state">
@@ -48303,6 +48319,7 @@ function renderPayroll() {
           ${p.total > 0 ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
         </div>
       </div>
+      ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}
       ${typeof managerPayStatementHtml === 'function' ? managerPayStatementHtml(p.user, start, end, p.breakdown) : ''}
       ${p.breakdown.length ? '' : '<div class="text-sm text-gray-500">За период начислений нет.</div>'}
       <table class="w-full text-sm" ${p.breakdown.length ? '' : 'hidden'}>

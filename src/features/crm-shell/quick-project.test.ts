@@ -202,3 +202,17 @@ test("a new project for a found client at the same address carries nothing from 
   for (const key of ["offeringCatalogIds", "projectFilmByScope", "invoices", "siteInfo", "kpOnline"]) assert.equal(order[key], undefined, key);
   assert.notEqual(order.id, old.id);
 });
+
+// Owner, 2026-12-20: «мы не берём email» — TintWiz cards often have none, and the running project still has to come in.
+test("a project moved from TintWiz may have no email; a new lead still needs one", () => {
+  const base = { firstName: "Frank", phone: "8055550199", address: "1 Main St, Malibu, CA 90265", accountType: "b2c", source: "direct" };
+  assert.equal(intakeFieldErrors({ ...base, email: "" }).email, "Укажите email");
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", emailOptional: true }), {});
+  assert.equal(intakeFieldErrors({ ...base, email: "frank@", emailOptional: true }).email, "Проверьте email");
+  const draft = buildQuickProject({ clients: [], orders: [] }, { firstName: "Frank", phone: "8055550199", address: "1 Main St, Malibu, CA 90265", fromTintwiz: true }, { legacyUserId: "u1" });
+  const order = draft.order as Record<string, any>;
+  assert.equal(order.importedFrom, "tintwiz");
+  assert.equal(order.historyMode, undefined, "a moved project is still running: stages and installation stay");
+  assert.equal(order.timeline[0].note, "Перенесён из TintWiz");
+  assert.equal((draft.client as Record<string, any>)?.email ?? "", "");
+});
