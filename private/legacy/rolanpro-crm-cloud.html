@@ -2583,6 +2583,34 @@
   .rp-kpwin-total { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
   .rp-kpwin-deposit-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .5rem 0; font-weight: 700; }
   .rp-kpwin-deposit-pick small { flex-basis: 100%; font-weight: 500; }
+  /* Owner, 2026-12-20: «дизайн этого бланка нужно улучшить» — the deposit as two clear choices with the sum. */
+  .rp-kp-deposit { display: block; margin: .6rem 0; padding: .7rem .85rem; border: 1px solid #dbe4ef; border-radius: 6px; background: #fff; color: #10213b; }
+  .rp-kp-deposit-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem .75rem; }
+  .rp-kp-deposit-head b { font-size: .95rem; font-weight: 900; }
+  .rp-kp-deposit-head small { flex-basis: auto; color: #64748b; font-weight: 500; }
+  .rp-kp-deposit-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .55rem; }
+  .rp-kp-deposit-opt { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; min-height: 56px; padding: .6rem .8rem; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #10213b; text-align: left; cursor: pointer; }
+  .rp-kp-deposit-opt b { font-size: 1.15rem; font-weight: 950; line-height: 1.1; }
+  .rp-kp-deposit-opt span { font-size: .78rem; font-weight: 700; color: #475569; }
+  .rp-kp-deposit-opt:hover { border-color: #002E32; }
+  .rp-kp-deposit-opt.on { background: #002E32; border-color: #002E32; color: #fff; }
+  .rp-kp-deposit-opt.on span { color: #D2E3DA; }
+  /* Owner, 2026-12-20: «в этом окне у нас аванс, цена сквер фит и расходы уже должны показываться». */
+  .project-estimate-kp-basics { margin-top: .9rem; padding: .85rem; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #0f172a; }
+  .project-estimate-kp-basics-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem .75rem; }
+  .project-estimate-kp-basics-head h4 { margin: 0; font-weight: 900; color: #0f172a; }
+  .project-estimate-kp-basics-head small { color: #64748b; }
+  .project-estimate-kp-basics-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .6rem; align-items: stretch; margin-top: .55rem; }
+  .project-estimate-kp-basics-row .rp-kp-deposit { margin: 0; }
+  /* Owner, 2026-12-20: «цена скв фит должна выделяться отдельным цветом». */
+  .project-estimate-sqft { display: flex; flex-direction: column; gap: .25rem; padding: .7rem .85rem; border: 2px solid #0f766e; border-radius: 6px; background: #f0fdfa; color: #0f172a; }
+  .project-estimate-sqft span { font-size: .78rem; font-weight: 900; color: #0f766e; }
+  .project-estimate-sqft input { font-size: 1.15rem; font-weight: 900; color: #0f172a; background: #fff; border: 1px solid #0f766e; }
+  .project-estimate-sqft small { color: #475569; font-size: .72rem; }
+  input.project-estimate-sqft-input { border: 1px solid #0f766e !important; background: #f0fdfa !important; color: #0f172a !important; font-weight: 800; }
+  @media (max-width: 700px) {
+    .project-estimate-kp-basics-row { grid-template-columns: minmax(0, 1fr); }
+  }
   /* Owner, 2026-12-18: internal cost lines of the КП — staff only, never on the client page. */
   .rp-kpwin-costs { margin: .6rem 0; padding: .7rem .85rem; border: 1px dashed #cbd5e1; border-radius: 6px; background: #f8fafc; color: #10213b; }
   .rp-kpwin-costs-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; font-weight: 700; }
@@ -2637,6 +2665,11 @@
   .rp-kpwin-send[disabled] { opacity: .65; cursor: progress; }
   .rp-kpwin-more { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
   .rp-kpwin-more button { background: none !important; border: 0 !important; padding: .25rem 0; color: #1d4ed8 !important; font-weight: 700; text-decoration: underline; cursor: pointer; }
+  /* Owner, 2026-12-20: a КП already sent is sent again only on purpose — the button is quiet. */
+  .rp-kpwin-send.again { background: #fff !important; color: #002E32 !important; border: 1px solid #cbd5e1; font-size: .95rem; padding: .75rem; }
+  .rp-kpwin-extra { margin-top: .5rem; border-top: 1px solid #e2e8f0; padding-top: .5rem; color: #10213b; }
+  .rp-kpwin-extra > summary { cursor: pointer; font-size: .85rem; font-weight: 700; color: #475569; }
+  .rp-kpwin-extra[open] > summary { margin-bottom: .4rem; }
   /* Owner, 2026-12-18: several КП options of one project (whole house / without the facade). */
   .rp-kpwin-variants { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #e2e8f0; display: grid; gap: .6rem; }
   .rp-kpwin-variants-head { display: grid; gap: .15rem; }
@@ -34346,6 +34379,24 @@ function openQuickProjectEntry(oid, legacyForm = false) {
   render();
 }
 
+// Owner, 2026-12-20: «в этом окне у нас аванс, цена сквер фит и расходы уже должны показываться, не
+// усложняя процесс». The three things the manager sets for the КП sit at the top of the window: the
+// price per sqft (its own colour), the 10% / 50% deposit and the project's extra costs.
+function projectEstimateKpBasicsHtml(o) {
+  if (!o || !orderUserCanSeeMoney(o, currentUser())) return '';
+  const catalogPrice = measureAllWindows(o).map(({ win }) => Number(windowCatalog(win)?.retailPerSqft)).find(value => value > 0);
+  const own = o.priceOverridePerSqft == null ? '' : Number(Number(o.priceOverridePerSqft).toFixed(2));
+  const price = `<label class="project-estimate-sqft" data-estimate-sqft><span>Цена продажи / sqft</span><input type="number" min="0" step="0.01" inputmode="decimal" value="${own}" placeholder="${catalogPrice ? `${catalogPrice} из каталога` : 'Из каталога'}" aria-label="Цена продажи за sqft" onchange="projectEstimateUpdateSetting('${o.id}','priceOverridePerSqft',this.value)"><small>${own === '' ? 'Пусто — цена плёнки из каталога.' : 'Для всех окон без своей цены. Сотрите, чтобы вернуть каталог.'}</small></label>`;
+  const prop = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
+  const deposit = typeof proposalWizardDepositPercentHtml === 'function' ? proposalWizardDepositPercentHtml(o, prop) : '';
+  const costs = typeof proposalCostLinesHtml === 'function' ? proposalCostLinesHtml(o) : '';
+  return `<section class="project-estimate-kp-basics" data-estimate-kp-basics>
+      <div class="project-estimate-kp-basics-head"><h4>Для КП</h4><small>Всё сохраняется сразу.</small></div>
+      <div class="project-estimate-kp-basics-row">${price}${deposit || '<div></div>'}</div>
+      ${costs}
+    </section>`;
+}
+
 function renderProjectEstimateWorkspace(o) {
   const canSeeInternalEconomics = orderUserCanSeeInternalEconomics(o, currentUser());
   if (typeof projectEnsureDistance === 'function') projectEnsureDistance(o);
@@ -34378,7 +34429,7 @@ function renderProjectEstimateWorkspace(o) {
       <td data-label="Помещение / окно"><div><b>${academyEsc(room.name || 'Комната')}</b><br><span class="text-gray-500">${academyEsc(win.name || 'Окно')}</span><br><span class="text-xs ${windowMeasurementIsVerified(win) ? 'text-emerald-700' : 'text-amber-700'}">${windowMeasurementIsVerified(win) ? '✓ точный замер' : 'размер клиента · предварительно'}</span></div></td>
       <td data-label="Услуга / материал">${projectWindowSolutionHtml(o, room, win)}<div class="text-xs mt-1">${academyEsc(cat ? `${cat.brand} ${cat.model}` : 'Плёнка не выбрана')}</div></td>
       <td data-label="Площадь, sqft" class="money">${area.toFixed(2)}</td>
-      <td data-label="Цена / sqft"><input aria-label="Цена за sqft" type="number" min="0" step="0.5" value="${Number(defaultPrice || 0)}" onchange="projectEstimateUpdateWindowPrice('${o.id}','${room.id}','${win.id}',this.value)"></td>
+      <td data-label="Цена / sqft"><input class="project-estimate-sqft-input" aria-label="Цена за sqft" type="number" min="0" step="0.5" value="${Number(defaultPrice || 0)}" onchange="projectEstimateUpdateWindowPrice('${o.id}','${room.id}','${win.id}',this.value)"></td>
       <td data-label="Клиенту" class="money"><b>${fmtMoney(windowRetailPrice(win, o.complexity || 'standard', o.priceOverridePerSqft))}</b></td>
       ${canSeeInternalEconomics ? `<td data-label="Себестоимость" class="money">${fmtMoney(windowFilmCost(win))}</td>` : ''}
     </tr>`;
@@ -34418,6 +34469,7 @@ function renderProjectEstimateWorkspace(o) {
       <div class="project-estimate-kpi"><span>Услуги</span><strong>${projectLines(o).filter(line => line.kind !== 'included').length}</strong></div>
       ${canSeeInternalEconomics ? `<div class="project-estimate-kpi"><span>Себестоимость</span><strong class="text-red-600">${fmtMoney(pss.total)}</strong></div><div class="project-estimate-kpi"><span>Валовая прибыль / маржа</span><strong class="${margin >= 0 ? 'text-emerald-700' : 'text-red-600'}">${fmtMoney(margin)} · ${marginPct.toFixed(1)}%</strong></div>` : ''}
     </div>
+    ${projectEstimateKpBasicsHtml(o)}
     <div class="project-estimate-quick">
       <div class="project-estimate-section-head"><div><h4>Объём и расчёт</h4><div class="text-xs text-gray-500">Площадь каждой услуги считается по комнатам и окнам. Все услуги входят в один итог проекта и одно КП.</div></div>${pendingSizedServices.length ? `<button class="btn-primary text-sm" onclick="openProjectDirectionWindow('${o.id}','${jsQuote(offeringServiceType(pendingSizedServices[0]))}','services')">Добавить комнаты и окна</button>` : '<span class="tag bg-emerald-50 text-emerald-700">Все услуги рассчитаны</span>'}</div>
       <div class="project-estimate-quick-grid">
@@ -34429,8 +34481,8 @@ function renderProjectEstimateWorkspace(o) {
         <div class="project-estimate-quick-card"><span>Доступ / сложность</span><strong>${T('complexity'+(o.complexity||'standard').charAt(0).toUpperCase()+(o.complexity||'standard').slice(1))} · ×${Number(db.settings.complexityCoefs?.[o.complexity||'standard'] || 1).toFixed(2)}</strong></div>
         <div class="project-estimate-quick-card"><span>Окна / двери</span><strong>${measureAllWindows(o).length} · ${fmtMoney(orderRevenue(o))}</strong></div>
         <div class="project-estimate-quick-card"><span>Исполнители</span><strong>${installerPay.byInstaller.length ? installerPay.byInstaller.map(row => academyEsc(row.name)).join(', ') : 'ставка категории · команда не назначена'}</strong></div>
-        <div class="project-estimate-quick-card"><span>Плёнка с отходом раскроя</span><strong>${fmtMoney(pss.film)}</strong></div>
-        <div class="project-estimate-quick-card"><span>Оплата бригады</span><strong>${fmtMoney(pss.installers)}</strong></div>
+        ${canSeeInternalEconomics ? `<div class="project-estimate-quick-card"><span>Плёнка с отходом раскроя</span><strong>${fmtMoney(pss.film)}</strong></div>
+        <div class="project-estimate-quick-card"><span>Оплата бригады</span><strong>${fmtMoney(pss.installers)}</strong></div>` : ''}
       </div>
     </div>
     ${ignoredQuickLineCount ? `<div class="order-clean-note mt-3" style="border-color:#bfdbfe;background:#eff6ff;color:#1e40af"><b>Расчёт идёт по замеру.</b> ${ignoredQuickLineCount} черновик(а) быстрого ввода не участвуют в цене и КП, поэтому пустая строка больше не блокирует документ.</div>` : ''}
@@ -34466,7 +34518,6 @@ function renderProjectEstimateWorkspace(o) {
       <div class="project-estimate-section-head"><div><h4>${canSeeInternalEconomics ? '5. Параметры и себестоимость' : '3. Параметры цены'}</h4><div class="text-xs text-gray-500">${canSeeInternalEconomics ? 'Владелец видит внутренние расходы и прибыль.' : 'Менеджер назначает только цену продажи, которая попадёт в КП.'}</div></div></div>
       <div class="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
         <div><label>Сложность</label><select onchange="projectEstimateUpdateSetting('${o.id}','complexity',this.value)">${['standard','ladder','tower','alpinism'].map(key => `<option value="${key}" ${(o.complexity||'standard')===key?'selected':''}>${T('complexity'+key.charAt(0).toUpperCase()+key.slice(1))} ×${(Number(db.settings?.complexityCoefs?.[key]) || 1).toFixed(2)}</option>`).join('')}</select></div>
-        <div><label>Цена продажи / sqft</label><input type="number" min="0" step="0.01" value="${o.priceOverridePerSqft == null ? '' : Number(Number(o.priceOverridePerSqft).toFixed(2))}" placeholder="Из каталога" onchange="projectEstimateUpdateSetting('${o.id}','priceOverridePerSqft',this.value)"></div>
         <div><label>Условия оплаты</label><select onchange="projectEstimateSetPaymentTerms('${o.id}',this.value)"><option value="deposit_before_work" ${(o.paymentTerms||'deposit_before_work')==='deposit_before_work'?'selected':''}>Аванс до производства</option><option value="after_completion" ${o.paymentTerms==='after_completion'?'selected':''}>Оплата после выполнения</option></select></div>
         ${canSeeInternalEconomics ? `<div><label>Расстояние, км</label><input type="number" min="0" step="1" value="${Number(o.distanceKm || 0)}" onchange="projectEstimateUpdateSetting('${o.id}','distanceKm',this.value)">${o.distanceSource === 'auto' ? '<small class="text-xs text-gray-500">посчитано по адресу</small>' : o.distanceSource === 'not_found' ? '<small class="text-xs" style="color:#92400e">адрес не найден на карте</small>' : ''}</div>` : ''}
       </div>

@@ -61,7 +61,7 @@ test("a failed send says so in the window; a second press while sending does not
 
 test("the send step: one button, the result, who it goes to; no external-app links and no manual consent", () => {
   const step = fn(stages, "proposalWizardHtml");
-  assert.match(step, /'Отправляем…' : sent \|\| run\?\.result\?\.ok \? 'Отправить ещё раз' : 'Отправить клиенту'/);
+  assert.match(step, /const sendLabel = run\?\.sending \? 'Отправляем…' : sent \|\| run\?\.result\?\.ok \? 'Отправить ещё раз' : 'Отправить клиенту'/);
   assert.match(step, /✓ Отправлено\$\{run\.result\.at/);
   assert.match(step, /<div class="rp-kpwin-failed" role="alert">Не отправлено/);
   assert.match(step, /<div class="rp-kpwin-to"><b>Кому<\/b>/);

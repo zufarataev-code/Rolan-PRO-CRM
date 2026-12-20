@@ -2955,15 +2955,30 @@ function proposalWizardHtml(o, step) {
         ? `<div class="rp-kpwin-sent" role="status">✓ ${academyEsc(premiumStatusLabelRu(prop.status, prop))}${prop.sentAt ? '<small>отправлено ' + when(prop.sentAt) + '</small>' : ''}</div>`
         : '<p class="rp-dirwin-hint">КП ещё не отправлено. Нажмите «Отправить клиенту» — здесь появится «Отправлено».</p>';
     const copied = run?.copiedAt ? `<div class="rp-kpwin-sent" role="status">✓ Ссылка скопирована${sent ? '' : ' · КП отмечено отправленным'}</div>` : '';
-    body = `${status}${copied}
-      <div class="rp-kpwin-to"><b>Кому</b>${academyEsc(client.name || 'Клиент')}${contacts ? ' · ' + contacts : ' · <span style="color:#b42318">нет телефона и email</span>'}</div>
-      <button type="button" class="rp-kpwin-send" ${run?.sending ? 'disabled' : ''} onclick="proposalWizardSendNow('${o.id}')">${run?.sending ? 'Отправляем…' : sent || run?.result?.ok ? 'Отправить ещё раз' : 'Отправить клиенту'}</button>
+    const to = `<div class="rp-kpwin-to"><b>Кому</b>${academyEsc(client.name || 'Клиент')}${contacts ? ' · ' + contacts : ' · <span style="color:#b42318">нет телефона и email</span>'}</div>`;
+    const done = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
+    // Owner, 2026-12-20: «у нас 10 кнопок, который путает… отправить — зачем этот повторять». The step
+    // shows only what its state needs: a КП the client accepted has nothing left to send; a sent one
+    // offers a quiet «Отправить ещё раз» and the link; settings and a second КП wait under «Ещё».
+    const accepted = typeof premiumProposalSignedOrApproved === 'function' ? premiumProposalSignedOrApproved(o, prop) : premiumProposalLocked(prop);
+    if (accepted) {
+      body = `<div class="rp-kpwin-sent" role="status" data-kp-accepted>✓ Клиент согласовал КП${['Payment Pending', 'Deposit Paid', 'Paid in Full', 'Financing Submitted', 'Financing Approved'].includes(prop.status) ? ' · ' + academyEsc(premiumStatusLabelRu(prop.status, prop)) : ''}<small>Отправлять его снова не нужно. Аванс и монтаж — в карточке проекта.</small></div>
+      ${to}`;
+      foot = done;
+    } else {
+      const sendLabel = run?.sending ? 'Отправляем…' : sent || run?.result?.ok ? 'Отправить ещё раз' : 'Отправить клиенту';
+      body = `${status}${copied}
+      ${to}
+      <button type="button" class="rp-kpwin-send${sent || run?.result?.ok ? ' again' : ''}" ${run?.sending ? 'disabled' : ''} onclick="proposalWizardSendNow('${o.id}')">${sendLabel}</button>
       <div class="rp-kpwin-more">
         <button type="button" onclick="proposalWizardCopyLink('${o.id}')">Скопировать ссылку</button>
-        <button type="button" onclick="state._proposalWizard=null; openPremiumProposalManagerModal('${prop.token}')">Все настройки КП: оплата, версии</button>
       </div>
-      ${proposalWizardVariantsHtml(o, prop)}`;
-    foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
+      <details class="rp-kpwin-extra"><summary>Ещё: настройки КП, второе КП</summary>
+        <div class="rp-kpwin-more"><button type="button" onclick="state._proposalWizard=null; openPremiumProposalManagerModal('${prop.token}')">Все настройки КП: оплата, версии</button></div>
+        ${proposalWizardVariantsHtml(o, prop)}
+      </details>`;
+      foot = sent || run?.result?.ok ? done : `<button type="button" class="btn-ghost rp-dirwin-next" style="background:#fff !important;border:1px solid #cbd5e1 !important;color:#002E32 !important" onclick="closeProposalWizard()">Закрыть — отправлю позже</button>`;
+    }
   } else {
     // UI stage 1 (b1): the price is typed right here, through the same projectSetLinePrice as the card.
     const priceEditable = orderUserCanSeeMoney(o, currentUser()) && !CLOSED_PROJECT_STATUSES.includes(o.status);
@@ -5784,6 +5799,13 @@ function proposalCostLinesHtml(o) {
 function proposalWizardCostRedraw(oid) {
   save();
   if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+  else proposalEstimateWorkspaceRedraw(oid);
+}
+// Owner, 2026-12-20: the same deposit and costs sit at the top of «Расчёт проекта перед КП»;
+// a change made there redraws that window in place.
+function proposalEstimateWorkspaceRedraw(oid) {
+  if (typeof document === 'undefined' || typeof refreshProjectEstimateWorkspace !== 'function') return;
+  if (document.querySelector('.order-workspace-modal-body[data-workspace="project-estimate"]')) refreshProjectEstimateWorkspace(oid);
 }
 function proposalCostAmount(value) {
   const text = String(value ?? '').trim().replace(',', '.');
@@ -5864,10 +5886,16 @@ function proposalWizardDepositPercentHtml(o, prop) {
   // Owner, 2026-12-18: «пока просто делаем аванс 10 и 50 на выбор менеджера». The California note
   // shows only once the house ceiling is switched on (residentialDepositLegalCapOn, after the license).
   const legalCap = orderSiteType(o) !== 'COMMERCIAL' && typeof residentialDepositLegalCapOn === 'function' && residentialDepositLegalCapOn();
-  const button = pct => `<button type="button" class="rp-kpwin-view-btn${current === pct ? ' on' : ''}" data-kp-deposit-pct="${pct}" aria-pressed="${current === pct}" onclick="proposalWizardSetDepositPercent('${jsQuote(o.id)}', ${pct})">${pct}%</button>`;
-  return `<div class="rp-kpwin-deposit-pick" role="group" aria-label="Аванс по КП">
-      <span>Аванс по договорённости с клиентом</span>
-      <div class="rp-kpwin-views">${button(10)}${button(50)}</div>
+  // Owner, 2026-12-20: «только дизайн этого бланка нужно улучшить». Two big choices with the sum the
+  // client pays, in the CRM's own colours; the phone layout no longer hides them (.rp-kpwin-views is
+  // hidden on narrow screens, so the deposit has its own classes).
+  const total = Math.round((Number(typeof orderRevenue === 'function' ? orderRevenue(o) : 0) || 0) * 100) / 100;
+  const amount = pct => typeof premiumPercentDepositFor === 'function' ? premiumPercentDepositFor(o, total, pct) : Math.round(total * pct) / 100;
+  const money = value => typeof fmtMoneyCents === 'function' ? fmtMoneyCents(value) : fmtMoney(value);
+  const option = pct => `<button type="button" class="rp-kp-deposit-opt${current === pct ? ' on' : ''}" data-kp-deposit-pct="${pct}" aria-pressed="${current === pct}" onclick="proposalWizardSetDepositPercent('${jsQuote(o.id)}', ${pct})"><b>${pct}%</b><span>${total > 0 ? `${money(amount(pct))} при согласовании` : 'от суммы проекта'}</span></button>`;
+  return `<div class="rp-kpwin-deposit-pick rp-kp-deposit" role="group" aria-label="Аванс по КП">
+      <div class="rp-kp-deposit-head"><b>Аванс</b><small>Сколько клиент платит, когда согласует КП</small></div>
+      <div class="rp-kp-deposit-opts">${option(10)}${option(50)}</div>
       ${legalCap && current > 10 ? '<small class="rp-dirwin-hint">Жилой объект: по закону Калифорнии аванс не больше 10% и не больше $1 000, клиенту уйдёт эта сумма.</small>' : ''}
     </div>`;
 }
@@ -5880,6 +5908,7 @@ async function proposalWizardSetDepositPercent(oid, pct) {
   if (!prop) {
     save();
     if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+    else proposalEstimateWorkspaceRedraw(oid);
     return;
   }
   const mode = 'pct' + Number(pct);
@@ -5913,6 +5942,7 @@ async function proposalWizardSetDepositPercent(oid, pct) {
   } finally {
     pending.delete(oid);
     if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+    else proposalEstimateWorkspaceRedraw(oid);
   }
 }
 
@@ -9924,7 +9954,24 @@ function projectFilmVariantCandidates(o) {
   const category = getCatalogItem((o.filmVariants || [])[0])?.category
     || windows.map(win => windowCatalog(win)?.category).find(Boolean)
     || primaryServiceInfo(o.serviceType)?.catalogCategory || '';
-  return (db.settings.catalog || []).filter(item => item && !item.archived && (allowed.size ? allowed.has(item.id) : (!category || item.category === category)));
+  const pool = (db.settings.catalog || []).filter(item => item && !item.archived && (allowed.size ? allowed.has(item.id) : (!category || item.category === category)));
+  // Owner, 2026-12-20: «под каждый вид серии свои плёнки: Magnitronic серия, Magnitronic Silver серия…
+  // Ceramic… Сейчас весь справочник выдаёт». The client chooses between films of one series: the
+  // series of the recommended film, else of the film on the windows. Films already offered stay in
+  // the list so the manager can take them off; a series with one film keeps the whole list.
+  const anchor = getCatalogItem((o.filmVariants || [])[0]) || windows.map(win => windowCatalog(win)).find(Boolean);
+  const series = projectFilmSeriesKey(anchor);
+  if (!series) return pool;
+  const offered = new Set(o.filmVariants || []);
+  const same = pool.filter(item => projectFilmSeriesKey(item) === series);
+  return same.length >= 2 ? pool.filter(item => projectFilmSeriesKey(item) === series || offered.has(item.id)) : pool;
+}
+/** A film's series: its brand and product line (Rolan PRO · Magnitronic Solar Prime, Rolan PRO MS · Vision). */
+function projectFilmSeriesKey(item) {
+  if (!item) return '';
+  const name = String(item.series || item.productName || '').trim();
+  if (!name) return '';
+  return `${String(item.brand || '').trim()}|${name}`.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
 }
 function projectFilmVariants(o) {
   const ids = [...new Set((o?.filmVariants || []).filter(id => getCatalogItem(id)))];
