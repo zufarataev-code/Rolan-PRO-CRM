@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
       relationship: String(body.relationship ?? ""),
       source: String(body.source ?? ""),
       serviceId: String(body.serviceId ?? ""),
+      emailOptional: body.fromTintwiz === true || body.retroactive === true,
     });
     if (Object.keys(fieldErrors).length) return apiError(400, "invalid_payload", "Проверьте отмеченные поля", { fields: fieldErrors });
     const lines = (Array.isArray(body.lines) ? body.lines as Array<Record<string, unknown>> : []).map((item): FastOrderLine => ({
@@ -103,6 +104,7 @@ export async function POST(request: NextRequest) {
         objectAddresses,
         lines,
         retroactive: body.retroactive === true,
+        fromTintwiz: body.fromTintwiz === true,
       }, { legacyUserId });
     } catch (error) {
       return apiError(400, "invalid_payload", error instanceof Error ? error.message : "Проверьте поля");
