@@ -13715,6 +13715,8 @@ function syncSmartRoomPlan(room) {
     if (room?.smartSystem) delete room.smartSystem;
     return null;
   }
+  // A room with no Smart plan yet: its defaults come from the owner's four-service rule below.
+  const freshRoom = !room?.smartSystem;
   metrics.windows.forEach(win => syncSmartWindowPlan(win, room?.name || ''));
   const legacy = metrics.windows.find(win => win.smart)?.smart || {};
   const current = room.smartSystem || {};
@@ -13734,9 +13736,11 @@ function syncSmartRoomPlan(room) {
     blockPlacement: current.blockPlacement || legacy.blockPlacement || 'ceiling',
     powerSupplyLocation: current.powerSupplyLocation || legacy.powerSupplyLocation || '',
     wirePath: current.wirePath || legacy.wirePath || '',
-    electricianNeeded: typeof current.electricianNeeded === 'boolean' ? current.electricianNeeded : legacy.electricianNeeded === true,
-    // The power block is offered, never imposed: it joins the KP when ticked.
-    powerBlockNeeded: current.powerBlockNeeded === true,
+    // Owner, 2026-12-20: «смарт-плёнка состоит: подключение зоны, электромонтаж (блок и разводка),
+    // монтаж плёнки, силикон». A room new to the Smart plan starts with the wiring and the power block
+    // ticked; a room already planned keeps what was ticked there, and either can still be unticked.
+    electricianNeeded: typeof current.electricianNeeded === 'boolean' ? current.electricianNeeded : freshRoom || legacy.electricianNeeded === true,
+    powerBlockNeeded: typeof current.powerBlockNeeded === 'boolean' ? current.powerBlockNeeded : freshRoom,
     notes: current.notes || '',
   };
   room.smartSystem = system;
@@ -30476,7 +30480,9 @@ function serviceOfferingMaterialCost(line) {
 
 /** The project's services that are a quantity, not measured windows (their unit is not sq ft). */
 function projectOfferingLines(o) {
-  return (o?.extraServices || []).filter(line => line.offeringId && !line.quickProjectLine && line.unit && line.unit !== 'sqft');
+  // A package line counted by area (Smart silicone, Owner 2026-12-20) is still a size-free row of the project:
+  // its area follows the parent's windows and it costs the client $0.
+  return (o?.extraServices || []).filter(line => line.offeringId && !line.quickProjectLine && line.unit && (line.unit !== 'sqft' || !!line.includedBy));
 }
 
 /** A project line for a service without sizes, priced from the service directory. */
@@ -30510,8 +30516,12 @@ function projectOfferingLine(offering, qty = 1, serviceType = '') {
 // projectOfferingLine rows then feed the existing estimate, proposal, payroll
 // and work order exactly like a row added by the cashier.
 function smartOfferingRole(offering) {
-  if (!offering || serviceOfferingNeedsSizes(offering)) return '';
+  if (!offering) return '';
   const name = String(offering.name || '').toLowerCase();
+  // Owner, 2026-12-20: silicone is one of the four Smart services. It may be priced by area
+  // («без плёнки», 2026-11-06) or by lin ft; either way it is listed in the package.
+  if (/силикон|silicone/.test(name) && (!serviceOfferingNeedsSizes(offering) || serviceOfferingNoFilm(offering))) return 'silicone';
+  if (serviceOfferingNeedsSizes(offering)) return '';
   const unit = serviceOfferingUnit(offering);
   if (/multi[\s-]?zone|мульти[\s-]?зон|мультиблок|multi controller/.test(name)) return 'multi';
   if (/электр|electric/.test(name)) return 'electric';
@@ -30566,7 +30576,37 @@ function smartCashierDesiredLines(o) {
   const electric = smartCashierOffering('electric');
   const electricQty = serviceOfferingUnit(electric) === 'fixed' ? (electricRooms.length ? 1 : 0) : electricRooms.length;
   add('electric', electric, electricQty, electricRooms);
+  // Owner, 2026-12-20: «силикон… перечислить мы в перечне работ должны, чтобы клиент понимал, из чего
+  // стоит проект». Silicone joins every Smart room as a package line of the film service on its windows:
+  // listed in the KP, $0 to the client, its own quantity for the crew's pay and the supplies.
+  const silicone = smartCashierOffering('silicone');
+  if (silicone) {
+    const unit = serviceOfferingUnit(silicone);
+    const byParent = new Map();
+    rooms.forEach(item => {
+      const parentId = smartRoomFilmOfferingId(item.room);
+      if (!parentId) return;
+      const windows = smartWindowsInRoom(item.room);
+      const qty = unit === 'sqft' ? item.system.areaSqft
+        : unit === 'lft' ? windows.reduce((sum, win) => sum + windowPerimeterLinearFt(win), 0)
+        : unit === 'piece' || unit === 'zone' ? item.system.zones
+        : 1;
+      const group = byParent.get(parentId) || { qty: 0, rooms: [] };
+      group.qty = unit === 'fixed' || unit === 'custom' ? 1 : group.qty + qty;
+      group.rooms.push(item);
+      byParent.set(parentId, group);
+    });
+    byParent.forEach((group, parentId) => {
+      const qty = Math.round(group.qty * 100) / 100;
+      if (!(qty > 0)) return;
+      desired.push({ key: `silicone:${silicone.id}:${parentId}`, role: 'silicone', offering: silicone, qty, roomIds: group.rooms.map(item => item.room.id), capacities: [], includedBy: parentId });
+    });
+  }
   return desired;
+}
+/** The film service on a room's Smart windows: the parent of the room's silicone package line. */
+function smartRoomFilmOfferingId(room) {
+  return smartWindowsInRoom(room).map(win => win.offeringId).find(Boolean) || '';
 }
 function smartCashierIssues(o) {
   const rooms = smartProjectRooms(o);
@@ -30608,15 +30648,21 @@ function syncSmartCashierServices(o) {
     // Migrate the same cashier row that an older project already added by
     // hand, instead of displaying a duplicate beside it.
     if (!line) line = o.extraServices.find(candidate => !candidate.smartAuto && !candidate.includedBy && !candidate.quickProjectLine && candidate.offeringId === item.offering.id);
+    // Silicone already in the package through the directory («входит в услугу») is the same line.
+    if (!line && item.includedBy) line = o.extraServices.find(candidate => !candidate.smartAuto && candidate.includedBy === item.includedBy && candidate.offeringId === item.offering.id && !candidate.quickIncludedByLineId);
     if (!line) {
       line = projectOfferingLine(item.offering, item.qty, 'smart_film');
       o.extraServices.push(line);
     }
     line.smartAuto = true;
     line.smartKey = item.key;
+    if (item.includedBy) {
+      line.includedBy = item.includedBy;
+      line.unitPrice = 0;
+    }
     if (projectServiceProgress(o, `line:${line.id}`).status !== 'done') {
       line.qty = item.qty;
-      line.price = Math.round((Number(line.unitPrice) || 0) * item.qty * 100) / 100;
+      line.price = item.includedBy ? 0 : Math.round((Number(line.unitPrice) || 0) * item.qty * 100) / 100;
       line.smartRoomIds = [...new Set(item.roomIds)];
       line.smartRole = item.role;
       line.smartCapacities = [...new Set(item.capacities.filter(Boolean))];
@@ -30624,7 +30670,11 @@ function syncSmartCashierServices(o) {
       line.label = `${item.offering.name}${suffix}`;
       line.offeringName = item.offering.name;
       delete line.qtyManual;
+      // The package sync recounts included lines from the directory's units; this quantity is the room's own.
+      if (item.includedBy) line.qtyManual = true;
     }
+    // A package line by area is not a measured service: the project must not wait for its own windows.
+    if (item.includedBy && serviceOfferingNeedsSizes(item.offering)) return;
     o.offeringIds = [...new Set([...(o.offeringIds || []), item.offering.id])];
     o.offeringUnits = { ...(o.offeringUnits || {}), [item.offering.id]: o.offeringUnits?.[item.offering.id] || serviceOfferingUnit(item.offering) };
     if (!(o.serviceTypes || []).includes('smart_film')) o.serviceTypes = [...(o.serviceTypes || [o.serviceType].filter(Boolean)), 'smart_film'];
