@@ -5,9 +5,9 @@ import vm from "node:vm";
 
 import { validateProjectDirectExpenses } from "../legacy-crm/project-direct-expenses";
 
-// Owner, 2026-12-18: four internal cost lines (Доставка, Расходники, Парковка, Выезд; «Прочее»
-// optional) are required before a КП goes out. Zero is an answer, an empty box is not. They feed
-// the project's cost price and profitability and never reach the client. No KPI.
+// Owner, 2026-12-18: internal cost lines (Доставка, Расходники, Парковка, Выезд, Прочее) feed the
+// project's cost price and profitability and never reach the client. No KPI.
+// Owner, 2026-12-20: none of them is required and nothing waits on them; an empty box is $0.
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const cloud = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
@@ -47,27 +47,29 @@ function legacy(order: Record<string, any>, role = "manager", areaSqft = 10, req
   return context;
 }
 
-test("a КП cannot go out until the four required cost lines are filled; zero counts, «Прочее» is optional", () => {
+test("no cost line is required: an empty КП never waits on them and an empty box counts as $0", () => {
   const order: Record<string, any> = { id: "o1", extraExpenses: [], distanceKm: 0 };
   const crm = legacy(order, "manager", 0);
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка", "Расходники", "Парковка", "Выезд"]);
-  assert.match(crm.proposalCostLineIssues(order)[0], /не заполнены расходы КП: Доставка, Расходники, Парковка, Выезд/);
+  assert.deepEqual([...crm.proposalCostLinesMissing(order)], []);
+  assert.deepEqual([...crm.proposalCostLineIssues(order)], []);
+  assert.equal(crm.proposalCostLinesTotal(order), 0);
+  const html = crm.proposalCostLinesHtml(order);
+  assert.doesNotMatch(html, /обязательно|Не заполнено|class="missing"/);
+  assert.match(html, /Пусто — считается \$0/);
 
   crm.proposalWizardSetCostLine("o1", "delivery", "0");
   crm.proposalWizardSetCostLine("o1", "consumables", "35");
   crm.proposalWizardSetCostLine("o1", "parking", "12,5");
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Выезд"]);
   crm.proposalWizardSetCostLine("o1", "trip", "60");
   assert.equal(crm.proposalCostLineIssues(order).length, 0);
   assert.equal(crm.proposalCostLinesTotal(order), 107.5);
 
-  // Clearing a box makes it unfilled again; a negative value is refused.
-  crm.proposalWizardSetCostLine("o1", "delivery", "");
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка"]);
-  crm.proposalWizardSetCostLine("o1", "delivery", "-5");
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка"]);
+  // Clearing a box removes the line; a negative value is refused.
   crm.proposalWizardSetCostLine("o1", "delivery", "20");
-  crm.proposalWizardSetCostLine("o1", "other", "");
+  crm.proposalWizardSetCostLine("o1", "delivery", "");
+  assert.equal(crm.proposalCostLine(order, "delivery"), null);
+  crm.proposalWizardSetCostLine("o1", "delivery", "-5");
+  assert.equal(crm.proposalCostLine(order, "delivery"), null);
   assert.equal(crm.proposalCostLineIssues(order).length, 0);
   assert.ok(order.extraExpenses.every((row: any) => typeof row.amount === "number" && row.projectDirect === true && row.kpCostLine));
 });
@@ -110,7 +112,7 @@ test("the cost lines count in the project cost price once, replacing the formula
 test("Расходники comes from the calculation when the project has an area; a typed value wins", () => {
   const order: Record<string, any> = { id: "o1", extraExpenses: [], distanceKm: 0 };
   const crm = legacy(order, "manager", 10);
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка", "Парковка", "Выезд"]);
+  assert.deepEqual([...crm.proposalCostLinesMissing(order)], []);
   assert.equal(crm.proposalCostLinesTotal(order), 20, "10 sq ft × $2 from the calculation");
   assert.match(crm.proposalCostLinesHtml(order), /Расходники <small>\(из расчёта \$20\)<\/small>/);
   crm.proposalWizardSetCostLine("o1", "consumables", "35");
@@ -127,7 +129,7 @@ test("only the owner sees cost price and profitability next to the lines; manage
   assert.match(owner, /Себестоимость проекта[\s\S]*Рентабельность/);
 });
 
-test("the КП window, its send and copy-link and the e-mail send all stop while lines are missing", () => {
+test("the КП window, its send and copy-link and the e-mail send still read the (now empty) cost issues", () => {
   const compose = stages.slice(stages.indexOf("\nfunction proposalWizardHtml("), stages.indexOf("\nfunction proposalWizardHtml(") + 20000);
   assert.match(compose, /const issues = \[\.\.\.estimateIssues, \.\.\.proposalCostLineIssues\(o\)\]/);
   assert.match(compose, /\$\{proposalCostLinesHtml\(o\)\}\s*\$\{proposalWizardDepositPercentHtml\(o, prop\)\}/);
