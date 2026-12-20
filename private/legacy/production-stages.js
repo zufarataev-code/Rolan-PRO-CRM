@@ -7682,12 +7682,24 @@ function renderHistoryEntryCard(o) {
   const paidShown = draft ? historyDraftPaid(o) : (Number(o.paid) || 0);
   const issues = draft && editable && typeof projectQuickCompletionIssues === 'function' ? projectQuickCompletionIssues(o) : [];
   const liveEdit = historyLiveEdit(o);
+  // Owner, 2026-12-20: «карточка проекта отличается от этапов CRM, мы вообще не применяем овальные окна (поля)… тени».
+  // The entry card wears the stage card's own parts: the header panel (kicker «Проект R-…», the client's name,
+  // three fact cells) and the same panels below it; the client's fields get their own panel.
   return `<div class="hist-card" data-history-card="${o.id}">
-    <div class="hist-kicker">${academyEsc(o.number || '')} · ${closed ? 'выполнен' : 'ввод задним числом'} · без этапов · клиенту ничего не уходит</div>
-    <div class="hist-head">
-      ${o.quickEntry && editable ? historyClientFieldsHtml(o, client) : `<div><h3>${academyEsc(client?.name || 'Без клиента')}</h3></div>`}
-      <label class="hist-f hist-total">Итог проекта, $<input ${editable && owner ? '' : 'disabled'} title="${owner ? '' : 'Итог складывается из цен услуг; вручную его меняет владелец'}" type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
+    <div class="hist-hero project-command-hero" data-hist-hero>
+      <div class="project-command-kicker hist-kicker">Проект ${academyEsc(o.number || '')} · ${closed ? 'выполнен' : 'ввод задним числом'} · без этапов · клиенту ничего не уходит</div>
+      <h1 class="project-command-title hist-title">${academyEsc(client?.name && client.name !== 'Новый клиент' ? client.name : 'Без клиента')}</h1>
+      ${address ? `<div class="project-command-meta">${academyEsc(address)}</div>` : ''}
+      <div class="project-command-facts hist-facts">
+        <label class="project-command-fact hist-fact hist-total">Итог проекта, $<input ${editable && owner ? '' : 'disabled'} title="${owner ? '' : 'Итог складывается из цен услуг; вручную его меняет владелец'}" type="number" min="0" step="0.01" value="${Math.round(revenue * 100) / 100}" onchange="historySetTotal('${o.id}',this.value)"></label>
+        <div class="project-command-fact hist-fact"><span>Оплачено</span><strong>${fmtMoney(paidShown)}</strong></div>
+        <div class="project-command-fact hist-fact"><span>Остаток</span><strong>${fmtMoney(Math.max(0, revenue - paidShown))}</strong></div>
+      </div>
     </div>
+    ${o.quickEntry && editable ? `<section class="hist-sec" data-hist-client-sec>
+      <h4>Клиент</h4>
+      ${historyClientFieldsHtml(o, client)}
+    </section>` : ''}
     ${typeof projectWizDirectionNoticeHtml === 'function' ? projectWizDirectionNoticeHtml(o) : ''}
 
     <section class="hist-sec">
