@@ -2955,6 +2955,14 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: .55rem;
   }
+  /* Owner, 2026-12-20: project photos by group («До» / «После» / «С замера»), in the card's own style. */
+  .project-photo-group { margin-top: .75rem; }
+  .project-photo-group-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .45rem; }
+  .project-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .45rem; }
+  .project-photo-tile { position: relative; display: block; padding: 0; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; background: transparent; aspect-ratio: 1 / 1; cursor: pointer; }
+  .project-photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .project-photo-video { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: 1.4rem; color: inherit; }
+  .project-photo-badge { position: absolute; top: 4px; left: 4px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; padding: 1px 5px; border-radius: 4px; }
   .order-clean-mini {
     border: 1px solid #e2e8f0;
     border-radius: 6px;
@@ -34710,9 +34718,9 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderOrderCleanMini('Рекламации', String((o.complaints || []).length || 0))}
     </div>
     <div class="order-clean-actions mt-3">
-      ${renderOrderActionCard({ icon: '📷', title: 'Добавить фото', sub: 'до / после / замер', onclick: `addOrderPhoto('${o.id}')`, disabled: !(canManage || canMeasure || (u.role==='installer' && (o.installerIds||[]).includes(u.id))) })}
       ${renderOrderActionCard({ icon: '💬', title: 'Комментарий', sub: 'в историю заказа', onclick: `openOrderCommentModal('${o.id}')` })}
     </div>
+    ${renderProjectPhotoGallery(o, { canAdd: canManage || canMeasure || (u.role==='installer' && (o.installerIds||[]).includes(u.id)) })}
     ${recentTimeline.length ? `<div class="mt-3">${renderOrderCleanRows(recentTimeline.map(ev => [T(ev.key), `${fmtDateTime(ev.at)}${ev.note ? ' · ' + academyEsc(ev.note).slice(0, 60) : ''}`]))}</div>` : `<div class="order-clean-note mt-3">История пока пустая.</div>`}`;
 
   return `
@@ -34766,8 +34774,8 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
           ${renderOrderActionCard(primary)}
           ${renderOrderActionCard({ icon: '🖨', title: 'Распечатать ТЗ', sub: hasMeasurements ? 'размеры, схема и раскрой' : 'услуги и количество', onclick: `printTechnicalSheet('${o.id}')`, disabled: !hasMeasurements && !projectLines(o).length })}
           ${projectAddress ? renderOrderActionCard({ icon: '🧭', title: 'Маршрут', sub: projectAddress, href: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(projectAddress)}` }) : ''}
-          ${renderOrderActionCard({ icon: '📷', title: 'Добавить фото', sub: 'до или после монтажа', onclick: `addOrderPhoto('${o.id}')` })}
         </div>
+        ${renderProjectPhotoGallery(o, { canAdd: true, addCategories: ['before', 'after'] })}
       </section>
       ${renderInstallerServiceProgress(o, u)}
       <div class="card p-0 overflow-hidden">
@@ -40327,6 +40335,9 @@ function addWindowMeasurementPhoto(oid, roomId, windowId) {
 function addOrderPhoto(oid) {
   if (typeof projectEditBlocked === 'function' && projectEditBlocked(oid)) return; // Owner, 2026-11-22: closed project needs the owner's approval.
   const cat = state.photoCategory || 'measurement';
+  // Owner, 2026-12-20: the «Файлы и история» window is a copy made when it opened — after the
+  // upload it is opened again, so the new photos show at once.
+  const reopenPhotos = !!document.querySelector('.order-workspace-modal [data-project-photos]');
   const inp = document.createElement('input');
   inp.type = 'file'; inp.accept = 'image/*,video/*'; inp.multiple = true;
   inp.onchange = async () => {
@@ -40339,7 +40350,7 @@ function addOrderPhoto(oid) {
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
       }));
       o.photos.push(...added);
-      save(); render();
+      save(); render(); projectPhotosReopen(reopenPhotos);
       return;
     }
     o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
@@ -40347,11 +40358,66 @@ function addOrderPhoto(oid) {
       dataUrl, uploadedAt: new Date().toISOString(),
       uploadedBy: state.currentUserId,
     })));
-    save(); render();
+    save(); render(); projectPhotosReopen(reopenPhotos);
   };
   inp.click();
 }
 function setPhotoCategory(cat) { state.photoCategory = cat; }
+
+// ---------- PROJECT PHOTOS: «До» / «После» / «С замера» ----------
+// Owner, 2026-12-20 (voice): «добавил фото… до и после ставлю, но я не вижу в проекте эти файлы».
+// The project card (and the installer's ТЗ-лист) only counted the photos and had one «Добавить фото»
+// with no choice, so every photo went in as «С замера» and none was shown. Now the card shows the
+// photos by group, each group has its own add button, and a photo's group can be changed.
+const PROJECT_PHOTO_GROUPS = [
+  { category: 'before', label: 'До монтажа', add: 'Фото до' },
+  { category: 'after', label: 'После монтажа', add: 'Фото после' },
+  { category: 'measurement', label: 'С замера', add: 'Фото замера' },
+];
+function projectPhotoCategoryLabel(category) {
+  return PROJECT_PHOTO_GROUPS.find(group => group.category === category)?.label || 'Другие';
+}
+function addOrderPhotoAs(oid, category) {
+  setPhotoCategory(category);
+  addOrderPhoto(oid);
+}
+function projectPhotosReopen(reopen) {
+  if (reopen && typeof projectCardOpenWorkspace === 'function') projectCardOpenWorkspace('history');
+}
+function renderProjectPhotoGallery(o, { canAdd = false, addCategories = ['before', 'after', 'measurement'] } = {}) {
+  const photos = (o?.photos || []).filter(photo => photo && (photo.dataUrl || photo.url));
+  const known = PROJECT_PHOTO_GROUPS.map(group => group.category);
+  const groups = [...PROJECT_PHOTO_GROUPS, { category: '', label: 'Другие', add: '' }];
+  const oid = jsQuote(o?.id || '');
+  const tile = photo => {
+    // A video whose frame could not be drawn keeps the video's own address: no picture for it.
+    const src = photo.kind === 'video' ? (photo.dataUrl && photo.dataUrl !== photo.url ? photo.dataUrl : '') : (photo.dataUrl || photo.url);
+    return `<button type="button" class="project-photo-tile" onclick="openPhotoLightbox('${oid}','${jsQuote(photo.id)}')" title="${academyEsc(photo.name || '')}">
+      ${src ? `<img src="${academyEsc(src)}" alt="" loading="lazy">` : '<span class="project-photo-video">▶</span>'}
+      ${photo.kind === 'video' ? '<span class="project-photo-badge">▶ видео</span>' : ''}
+    </button>`;
+  };
+  const sections = groups.map(group => {
+    const list = group.category ? photos.filter(photo => photo.category === group.category) : photos.filter(photo => !known.includes(photo.category));
+    if (!group.category && !list.length) return '';
+    const addButton = canAdd && group.add && addCategories.includes(group.category)
+      ? `<button type="button" class="btn-ghost text-sm" data-add-photo="${group.category}" onclick="addOrderPhotoAs('${oid}','${group.category}')">📷 ${group.add}</button>` : '';
+    if (!list.length && !addButton) return '';
+    return `<div class="project-photo-group" data-photo-group="${group.category || 'other'}">
+      <div class="project-photo-group-head"><b>${academyEsc(group.label)} <span class="text-gray-500 font-normal">${list.length}</span></b>${addButton}</div>
+      ${list.length ? `<div class="project-photo-grid">${list.map(tile).join('')}</div>` : '<div class="order-clean-note">Пока нет фото.</div>'}
+    </div>`;
+  }).join('');
+  return `<div class="project-photos mt-3" data-project-photos>${sections || '<div class="order-clean-note">Фото пока нет.</div>'}</div>`;
+}
+function setOrderPhotoCategory(oid, pid, category) {
+  const o = getOrder(oid);
+  const photo = (o?.photos || []).find(item => item.id === pid);
+  if (!photo || !PROJECT_PHOTO_GROUPS.some(group => group.category === category)) return;
+  photo.category = category;
+  save();
+  openPhotoLightbox(oid, pid);
+}
 function deleteOrderPhoto(oid, pid) {
   if (!confirm(T('deletePhoto'))) return;
   const o = getOrder(oid);
@@ -40371,7 +40437,8 @@ function openPhotoLightbox(oid, pid) {
         <div class="p-3 flex items-center justify-between">
           <div class="text-sm">
             <div class="font-medium">${p.name}</div>
-            <div class="text-xs text-gray-500">${T('photo' + p.category.charAt(0).toUpperCase() + p.category.slice(1))} • ${fmtDateTime(p.uploadedAt)}</div>
+            <div class="text-xs text-gray-500">${academyEsc(projectPhotoCategoryLabel(p.category))} • ${fmtDateTime(p.uploadedAt)}</div>
+            <div class="flex gap-1 flex-wrap mt-2" data-photo-category-switch>${PROJECT_PHOTO_GROUPS.map(group => `<button type="button" class="${p.category === group.category ? 'btn-primary' : 'btn-ghost'} text-xs" onclick="setOrderPhotoCategory('${jsQuote(oid)}','${jsQuote(pid)}','${group.category}')">${academyEsc(group.label)}</button>`).join('')}</div>
           </div>
           <div class="flex gap-2 flex-wrap">
             <button class="btn-ghost text-sm" onclick="aiParsePhotoMeasurement('${oid}','${pid}')" style="background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);">✨ Распознать размеры</button>
