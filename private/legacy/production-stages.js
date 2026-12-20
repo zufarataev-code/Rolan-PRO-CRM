@@ -6227,15 +6227,8 @@ function measureFieldGroups() {
 function measureClientSizesForm(user = currentUser()) {
   return !user || user.role !== 'measurer';
 }
-/** What the short form says above the rooms: whose sizes these are and who measures on site. */
-function measureClientSizesIntroHtml(o) {
-  const measurer = o?.measurerId ? getUser(o.measurerId) : null;
-  const canAssign = typeof orderUserCanManage === 'function' && orderUserCanManage() && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o?.status);
-  return `<div class="mm-client-sizes-intro" data-client-sizes-intro>
-    <span><b>Размеры со слов клиента.</b> Комната, окно, ширина, высота, количество — этого хватит для расчёта и КП. Точный замер на объекте делает замерщик в своём кабинете${measurer ? `: <b>${academyEsc(measurer.name || 'замерщик')}</b>` : ' — он ещё не назначен'}.</span>
-    ${canAssign ? `<button type="button" class="btn-ghost text-sm" data-client-sizes-assign onclick="closeModal(); scheduleMeasurementPrompt('${academyEsc(jsQuote(o.id))}')">${measurer ? 'Изменить выезд замерщика' : 'Назначить выезд замерщика'}</button>` : ''}
-  </div>`;
-}
+// Owner, 2026-12-20: «зачем внутри назначить замер, глупо, это шум, убери это» — the measure window has no block
+// that asks to assign a measurer; the measurer is assigned from the project card.
 /** The manager finished typing the client's sizes: the project is counted by them, nobody measured on site. */
 function measureMarkClientSizes(o) {
   if (!o) return;

@@ -23,7 +23,7 @@ function context(role: string, extra: Ctx = {}) {
     ...extra,
   };
   vm.createContext(ctx);
-  for (const name of ['measureClientSizesForm', 'measureClientSizesIntroHtml', 'measureMarkClientSizes', 'measureMarkSurvey', 'orderMeasurerSurveyAt',
+  for (const name of ['measureClientSizesForm', 'measureMarkClientSizes', 'measureMarkSurvey', 'orderMeasurerSurveyAt',
     'measureFieldGroups', 'measureFieldPrefsKey', 'measureFieldPrefs', 'measureHiddenClasses', 'measureFieldsBarHtml']) {
     vm.runInContext(name === 'measureFieldPrefsKey' ? stages.slice(stages.indexOf('function measureFieldPrefsKey('), stages.indexOf('\n', stages.indexOf('function measureFieldPrefsKey('))) : fn(stages, name), ctx);
   }
@@ -46,17 +46,9 @@ test('the measurement module is the measurer\'s; a manager and the owner get «�
   assert.match(run<string>(measurer, 'measureFieldsBarHtml("o1")'), /✓ Размеры и количество/);
 });
 
-test('the short form says whose sizes these are and who measures on site', () => {
-  const ctx = context('manager');
-  const assigned = run<string>(ctx, 'measureClientSizesIntroHtml({ id: "o1", status: "measurement_scheduled", measurerId: "u_z1" })');
-  assert.match(assigned, /Размеры со слов клиента/);
-  assert.match(assigned, /делает замерщик в своём кабинете: <b>Замерщик<\/b>/);
-  assert.match(assigned, /scheduleMeasurementPrompt\('o1'\)">Изменить выезд замерщика/);
-  const none = run<string>(ctx, 'measureClientSizesIntroHtml({ id: "o1", status: "new" })');
-  assert.match(none, /он ещё не назначен/);
-  assert.match(none, />Назначить выезд замерщика</);
-  // After the measurement stage there is nothing to assign from this form.
-  assert.doesNotMatch(run<string>(ctx, 'measureClientSizesIntroHtml({ id: "o1", status: "proposal_sent" })'), /data-client-sizes-assign/);
+test('the measure window has no «assign the measurer» block (Owner, 2026-12-20)', () => {
+  assert.doesNotMatch(html, /Назначить выезд замерщика|mm-client-sizes-intro|measureClientSizesIntroHtml/);
+  assert.doesNotMatch(stages, /Назначить выезд замерщика|measureClientSizesIntroHtml/);
 });
 
 test('the window draws the right face: title, steps, on-site blocks, confirming exact sizes', () => {
@@ -64,7 +56,7 @@ test('the window draws the right face: title, steps, on-site blocks, confirming 
   assert.match(modal, /const clientSizes = typeof measureClientSizesForm === 'function' && measureClientSizesForm\(\);/);
   assert.match(modal, /\$\{clientSizes \? 'РАЗМЕРЫ ОТ КЛИЕНТА' : 'ЗАМЕР ОБЪЕКТА'\}/);
   assert.match(modal, /data-measure-face="\$\{clientSizes \? 'client-sizes' : 'survey'\}"/);
-  assert.match(modal, /\$\{clientSizes \? measureClientSizesIntroHtml\(o\) : managerMeasureProgressHtml\(o, activeScopeKey\)\}/);
+  assert.match(modal, /\$\{clientSizes \? '' : managerMeasureProgressHtml\(o, activeScopeKey\)\}/);
   assert.match(modal, /\$\{clientSizes \? '' : typeof plaudMeasureBlockHtml === 'function'/);
   assert.match(modal, /\$\{clientSizes \? '' : typeof projectFilmOnSiteVariantsHtml === 'function'/);
   // Exact sizes are confirmed by the measurer: the manager sees whose size it is, with no button.
