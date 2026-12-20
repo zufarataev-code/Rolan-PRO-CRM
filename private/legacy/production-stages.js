@@ -414,7 +414,8 @@ function historicalProjectInstallerAccruals(o, user) {
   const completedLines = lines.map(line => {
     const sourceDates = (line.sources || []).map(source => projectQuickDateValue(source?.endDate)).filter(Boolean).sort();
     const completedOn = sourceDates[sourceDates.length - 1] || '';
-    const date = completedOn ? `${completedOn}T12:00:00.000Z` : line.installationAt || o.installationDoneAt || '';
+    // A broken date such as «T12:00:00.000Z» fell into every pay period (#900, Dec 2026): take the first real date.
+    const date = completedOn ? `${completedOn}T12:00:00.000Z` : [line.installationAt, o.installationDoneAt, o.installationAt].find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
     const visitDates = new Set();
     (line.sources || []).forEach(source => {
       const startValue = projectQuickDateValue(source?.startDate) || projectQuickDateValue(source?.endDate);
@@ -795,12 +796,60 @@ function installerAccrualStatementHtml(user, day = new Date()) {
     ${items.map(item => `<div class="border-t py-2 flex justify-between gap-3"><div><div class="font-semibold">${academyEsc(item.label || '')}</div><div class="text-xs text-gray-500">${academyEsc(item.orderNumber || (item.kind === 'bonus' ? 'Бонус' : item.kind === 'weekly_minimum' ? 'Доплата до минимума' : ''))}${item.date ? ` · ${academyEsc(fmtDate(item.date))}` : ''}</div></div><div class="text-right"><div class="font-bold text-emerald-700">${fmtMoney(item.amount)}</div><div class="text-xs text-gray-500">${item.paid ? 'Выплачено' : 'К выплате'}</div></div></div>`).join('')}
   </div>`;
 }
+/** The first value that is a real date. «T12:00:00.000Z» or garbage is not a date: comparing an
+ *  Invalid Date with a period is always false, so it used to land in every week (Owner, 2026-12-20). */
+function payrollDateValue(...values) {
+  for (const value of values) {
+    if (!value) continue;
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) return typeof value === 'string' ? value : date.toISOString();
+  }
+  return '';
+}
+/** Work marked done keeps counting when its own date is broken: the next real date of that work is used. */
+function payrollDoneDate(doneAt, ...fallbacks) {
+  return doneAt ? payrollDateValue(doneAt, ...fallbacks) : '';
+}
+/** Projects of this employee marked done with no real date anywhere: they fall into no pay period,
+ *  so the owner sees them and puts the date in the project. */
+function payrollUndatedWork(userId, orders = db.orders || []) {
+  return (orders || []).filter(o => {
+    if (!o || ['cancelled', 'lost'].includes(o.status)) return false;
+    const userLines = projectLines(o).filter(line => (line.installerIds || []).includes(userId));
+    if (!(o.installerIds || []).includes(userId) && !userLines.length) return false;
+    // A project closed from history without work dates keeps both done fields empty: it is still done work (review of PR #853).
+    if (o.quickProjectImportedCompleted === true) {
+      const lineDates = userLines.flatMap(line => [...(line.sources || []).map(source => source?.endDate), line.installationAt]);
+      return !payrollDateValue(...lineDates, o.installationDoneAt, o.installationAt);
+    }
+    return Boolean(o.installationDoneAt || o.actSignedAt)
+      && !payrollDoneDate(o.installationDoneAt || o.actSignedAt, o.installationDoneAt, o.actSignedAt, o.installationAt);
+  });
+}
+function payrollUndatedWorkHtml(userId) {
+  const list = payrollUndatedWork(userId);
+  if (!list.length) return '';
+  return `<div class="text-xs text-amber-800 bg-amber-50 rounded-lg p-2 mb-2" data-payroll-undated>⚠ Нет даты выполнения, поэтому не попадает ни в одну неделю: ${list.map(o => `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${o.id}')">${academyEsc(o.number || o.id)}</a>`).join(', ')}. Поставьте дату в проекте.</div>`;
+}
+/** What the installer's line was paid for when the project has no measured sq ft (services, stages, minimum). */
+function payrollWorkLabel(o) {
+  const area = typeof orderActualAreaSqft === 'function' ? orderActualAreaSqft(o) : 0;
+  if (area > 0) return `${area.toFixed(1)} sqft × ставки`;
+  const names = [...new Set((typeof projectLines === 'function' ? projectLines(o) : []).map(line => String(line.name || '').trim()).filter(Boolean))];
+  return names.length ? names.slice(0, 3).join(', ') + (names.length > 3 ? ` и ещё ${names.length - 3}` : '') : 'Работы по проекту';
+}
 function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders) {
   const u = getUser(userId);
   if (!u || !u.payConfig) return { total: 0, breakdown: [] };
   const pc = u.payConfig;
   const breakdown = [];
   let total = 0;
+  // Owner, 2026-12-20: a broken date («T12:00:00.000Z») compared with a period is never «outside»
+  // it, so old work landed in every week. Only a real date counts; work marked done with a
+  // broken date falls back to the next real date of that work.
+  const realDate = (...values) => { for (const value of values) { if (!value) continue; const date = new Date(value); if (!Number.isNaN(date.getTime())) return typeof value === 'string' ? value : date.toISOString(); } return ''; };
+  const doneDate = (doneAt, ...fallbacks) => (doneAt ? realDate(doneAt, ...fallbacks) : '');
+  const inPeriod = value => { const date = new Date(value); return !Number.isNaN(date.getTime()) && date >= startDate && date <= endDate; };
   if (pc.type === 'salary') {
     const accruals = payrollSalaryAccruals(u, startDate, endDate);
     total = Number(accruals.reduce((sum, x) => sum + x.amount, 0).toFixed(2));
@@ -819,7 +868,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
   orders.forEach(original => {
     let o = original;
     if (pc.type === 'per_sqft' && projectStages(o).length) {
-      projectStages(o).filter(s => s.status === 'done' && (s.installerIds || []).includes(userId) && new Date(s.doneAt) >= startDate && new Date(s.doneAt) <= endDate).forEach(s => {
+      projectStages(o).filter(s => s.status === 'done' && (s.installerIds || []).includes(userId) && inPeriod(s.doneAt)).forEach(s => {
         const amount = projectStageEmployeeAmount(o,s,userId);
         if (amount > 0) { breakdown.push({kind:'per_sqft',orderId:o.id,orderNumber:o.number,stageId:s.id,label:s.title,amount,date:s.doneAt}); total += amount; }
       });
@@ -828,8 +877,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     const historicalAccruals = typeof historicalProjectInstallerAccruals === 'function' ? historicalProjectInstallerAccruals(o, u) : [];
     if (historicalAccruals.length) {
       historicalAccruals.forEach(item => {
-        const dt = new Date(item.date);
-        if (dt < startDate || dt > endDate) return;
+        if (!inPeriod(item.date)) return;
         const paid = (original.payouts || []).filter(p => p.userId === u.id && p.paid && (p.accrualId || null) === item.accrualId).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
         breakdown.push({ ...item, paid: paid >= item.amount });
         total += item.amount;
@@ -837,18 +885,17 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       return;
     }
     let trigger, dateField;
-    if (pc.type === 'commission') { trigger = (u.id === o.managerId); dateField = o.paidAt; }
-    else if (pc.type === 'per_sqft') { trigger = (o.installerIds||[]).includes(u.id); dateField = o.installationDoneAt; }
+    if (pc.type === 'commission') { trigger = (u.id === o.managerId); dateField = realDate(o.paidAt); }
+    else if (pc.type === 'per_sqft') { trigger = (o.installerIds||[]).includes(u.id); dateField = doneDate(o.installationDoneAt, o.actSignedAt, o.installationAt); }
     else if (pc.type === 'fixed_per_job') {
       // Assignment is the source of truth: the owner may also perform a survey
       // without creating a duplicate employee card with the measurer role.
       // Owner, 2026-12-10: paid for a measurement made on site, not for sizes the manager typed from the client's words.
       if (u.id === o.measurerId) { dateField = typeof orderMeasurerSurveyAt === 'function' ? orderMeasurerSurveyAt(o) : o.measurementDoneAt; trigger = Boolean(dateField); }
-      else { trigger = (o.installerIds||[]).includes(u.id); dateField = o.installationDoneAt; }
+      else { trigger = (o.installerIds||[]).includes(u.id); dateField = doneDate(o.installationDoneAt, o.actSignedAt, o.installationAt); }
     } else return;
     if (!trigger || !dateField) return;
-    const dt = new Date(dateField);
-    if (dt < startDate || dt > endDate) return;
+    if (!inPeriod(dateField)) return;
     let amount = 0, label = '';
     if (pc.type === 'commission') {
       const gross = managerCommissionBase(u) === 'gross' ? orderGrossProfitForCommission(o) : null;
@@ -859,7 +906,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       amount = orderInstallerPayoutForUser(o, u.id);
       const extra = typeof installerVisitExtras === 'function' ? installerVisitExtras(o) : { topUp: 0, travel: { perPerson: 0 } };
       const k = typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1;
-      label = `${orderActualAreaSqft(o).toFixed(1)} sqft × ставки${k !== 1 ? ' ×' + k : ''}${installersCount>1?' ÷'+installersCount:''}${extra.topUp > 0 ? ' · минимум за выезд' : ''}${extra.travel.perPerson > 0 ? ` · дорога ${extra.travel.hours} ч × ${extra.travel.trips}` : ''}`;
+      label = `${typeof payrollWorkLabel === 'function' ? payrollWorkLabel(o) : `${orderActualAreaSqft(o).toFixed(1)} sqft × ставки`}${k !== 1 ? ' ×' + k : ''}${installersCount>1?' ÷'+installersCount:''}${extra.topUp > 0 ? ' · минимум за выезд' : ''}${extra.travel.perPerson > 0 ? ` · дорога ${extra.travel.hours} ч × ${extra.travel.trips}` : ''}`;
     } else if (pc.type === 'fixed_per_job') {
       amount = pc.fixedPerJob || 0;
       label = `Фикс $${pc.fixedPerJob}`;
@@ -12129,4 +12176,103 @@ function projectFilmMaterialBadgeHtml(o) {
 function projectWaitingOnFilm(o) {
   const closed = typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['completed', 'cancelled'];
   return !!o && !closed.includes(o.status) && projectOpenFilmRequests(o).length > 0;
+}
+
+// ---------- PERIOD EARNINGS: company and each employee ----------
+// Owner, 2026-12-20: «Раздел зарплаты нет и в аналитики нет … месяц год день … понимаешь?» and earlier
+// «Я должен увидеть статистику в разрезе недели сколько компания заработала и сотрудники».
+// One period — day, week, month or year, moved by ◀ ▶ — and what the company and each employee earned in it.
+function earningsPeriodRange(mode = 'week', shift = 0, today = new Date()) {
+  if (mode === 'day') {
+    const start = new Date(today); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() + (Number(shift) || 0));
+    const end = new Date(start); end.setHours(23, 59, 59, 999);
+    return { start, end };
+  }
+  return employeeCardRange(['week', 'month', 'year'].includes(mode) ? mode : 'week', Number(shift) || 0, today);
+}
+/** The day a project's work counts as done: installed, act signed, or paid — the first real date. */
+function earningsOrderDoneAt(o) {
+  return [o?.installationDoneAt, o?.actSignedAt, o?.paidAt].find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
+}
+function companyPeriodEarnings(start, end, { orders = db.orders || [], users = db.users || [], rows = null, onlyUserId = null } = {}) {
+  const inRange = value => {
+    if (!value) return false;
+    const date = typeof financeDate === 'function' ? financeDate(value) : new Date(value);
+    return !Number.isNaN(date.getTime()) && date >= start && date <= end;
+  };
+  const done = (typeof financialOrders === 'function' ? financialOrders(orders) : orders)
+    .filter(o => o && !['cancelled', 'lost'].includes(o.status) && inRange(earningsOrderDoneAt(o)));
+  const money = rows || (typeof financeAllRows === 'function' ? financeAllRows() : []);
+  const sum = (list, pick) => Number(list.reduce((total, item) => total + (Number(pick(item)) || 0), 0).toFixed(2));
+  const people = users
+    .filter(u => u && u.role !== 'owner' && u.active !== false && u.payConfig && (!onlyUserId || u.id === onlyUserId))
+    .map(u => {
+      const calc = calcUserPayoutForPeriod(u.id, start, end);
+      const earned = Math.max(0, Number(calc.total) || 0);
+      const paid = Math.max(0, typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(u.id, start, end)) || 0 : 0);
+      const jobs = new Set((calc.breakdown || []).filter(item => item.orderId && Number(item.amount) > 0).map(item => item.orderId)).size;
+      return { user: u, earned: Number(earned.toFixed(2)), paid: Number(paid.toFixed(2)), left: Number(Math.max(0, earned - paid).toFixed(2)), jobs };
+    })
+    .filter(p => p.earned > 0 || p.paid > 0)
+    .sort((a, b) => b.earned - a.earned);
+  return {
+    projects: done.length,
+    revenue: sum(done, orderRevenue),
+    profit: sum(done, orderMargin),
+    collected: sum(money.filter(row => row.type === 'income' && inRange(row.date)), row => row.amount),
+    spent: sum(money.filter(row => row.type === 'expense' && inRange(row.date)), row => row.amount),
+    payroll: sum(people, p => p.earned),
+    payrollPaid: sum(people, p => p.paid),
+    people,
+  };
+}
+function earningsPeriodControls(mode, shift, start, end, setter) {
+  const label = mode === 'day' ? fmtDate(start.toISOString())
+    : mode === 'year' ? String(start.getFullYear())
+    : mode === 'month' ? start.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
+    : `${fmtDate(start.toISOString())} — ${fmtDate(end.toISOString())}`;
+  return `<div class="flex items-center gap-2 flex-wrap" data-earnings-period>
+    <button type="button" class="btn-ghost text-sm" title="Предыдущий период" aria-label="Предыдущий период" onclick="${setter}(null,-1)">◀</button>
+    <select class="w-auto" onchange="${setter}(this.value,0)">${[['day', 'День'], ['week', 'Неделя'], ['month', 'Месяц'], ['year', 'Год']].map(([value, text]) => `<option value="${value}" ${mode === value ? 'selected' : ''}>${text}</option>`).join('')}</select>
+    <button type="button" class="btn-ghost text-sm" title="Следующий период" aria-label="Следующий период" onclick="${setter}(null,1)">▶</button>
+    <span class="text-sm text-gray-600">${academyEsc(label)}</span>
+    ${shift ? `<button type="button" class="btn-ghost text-xs" onclick="${setter}(null,null)">↺ к текущему</button>` : ''}
+  </div>`;
+}
+/** mode: a new mode (resets the shift); step: ◀ -1 / ▶ +1, null = back to the current period. */
+function reportsSetEarningsPeriod(mode, step) {
+  if (mode) { state.reportsPeriod = mode; state.reportsShift = 0; }
+  else if (step === null) state.reportsShift = 0;
+  else state.reportsShift = (Number(state.reportsShift) || 0) + step;
+  render();
+}
+function earningsPeriodHtml(start, end, { showCompany = true, onlyUserId = null } = {}) {
+  const s = companyPeriodEarnings(start, end, { onlyUserId });
+  const owner = currentUser()?.role === 'owner';
+  const kpi = (label, value, color, note = '') => `<div class="card"><div class="text-sm text-gray-500">${label}</div><div class="kpi-value ${color}">${fmtMoney(value)}</div>${note ? `<div class="text-xs text-gray-500 mt-1">${note}</div>` : ''}</div>`;
+  const company = showCompany ? `<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-3" data-company-earnings>
+      ${kpi('Выручка выполненных', s.revenue, 'text-slate-800', `${s.projects} объектов`)}
+      ${kpi('Заработала компания', s.profit, s.profit >= 0 ? 'text-emerald-700' : 'text-red-600', 'прибыль с объектов')}
+      ${kpi('Пришло денег', s.collected, 'text-emerald-700')}
+      ${kpi('Ушло денег', s.spent, 'text-red-600')}
+      ${kpi('Заработали сотрудники', s.payroll, 'text-blue-700', `выплачено ${fmtMoney(s.payrollPaid)}`)}
+    </div>
+    <p class="text-xs text-gray-500 mb-3">Прибыль с объектов — выручка выполненных объектов минус плёнка, монтажники, менеджер и прямые расходы проекта. Аренда офиса и другие общие расходы в ней не вычтены, они в «Ушло денег».</p>` : '';
+  const table = s.people.length ? `<div class="overflow-x-auto"><table class="w-full text-sm" data-employee-earnings>
+      <thead><tr class="text-xs text-gray-500"><th class="text-left p-2">Сотрудник</th><th class="text-right p-2">Объектов</th><th class="text-right p-2">Заработал</th><th class="text-right p-2">Выплачено</th><th class="text-right p-2">Осталось</th></tr></thead>
+      <tbody>${s.people.map(p => `<tr class="border-t ${owner ? 'cursor-pointer' : ''}" ${owner ? `onclick="openEmployeeCard('${p.user.id}')"` : ''}><td class="p-2"><div class="font-semibold">${academyEsc(p.user.name || '')}</div><div class="text-xs text-gray-500">${academyEsc(T(p.user.role))}</div></td><td class="p-2 text-right">${p.jobs}</td><td class="p-2 text-right font-bold text-emerald-700">${fmtMoney(p.earned)}</td><td class="p-2 text-right">${fmtMoney(p.paid)}</td><td class="p-2 text-right ${p.left > 0 ? 'text-amber-700 font-semibold' : 'text-gray-500'}">${fmtMoney(p.left)}</td></tr>`).join('')}</tbody>
+      ${s.people.length > 1 ? `<tfoot><tr class="border-t font-bold"><td class="p-2">Итого</td><td></td><td class="p-2 text-right text-emerald-700">${fmtMoney(s.payroll)}</td><td class="p-2 text-right">${fmtMoney(s.payrollPaid)}</td><td class="p-2 text-right">${fmtMoney(Math.max(0, s.payroll - s.payrollPaid))}</td></tr></tfoot>` : ''}
+    </table></div>` : '<div class="text-sm text-gray-500">За этот период сотрудникам ничего не начислено.</div>';
+  return `${company}<h4 class="font-semibold mb-2">Сколько заработал каждый сотрудник</h4>${table}`;
+}
+function renderReportsEarningsPeriod() {
+  const me = currentUser();
+  const mode = state.reportsPeriod || 'week';
+  const shift = Number(state.reportsShift) || 0;
+  const { start, end } = earningsPeriodRange(mode, shift);
+  const owner = me?.role === 'owner';
+  return `<div class="card mb-4" data-reports-earnings>
+    <div class="flex items-center justify-between gap-3 flex-wrap mb-3"><h3 class="font-semibold">📅 ${owner ? 'Сколько заработали компания и сотрудники' : 'Сколько я заработал'}</h3>${earningsPeriodControls(mode, shift, start, end, 'reportsSetEarningsPeriod')}</div>
+    ${earningsPeriodHtml(start, end, { showCompany: owner, onlyUserId: owner ? null : me?.id })}
+  </div>`;
 }
