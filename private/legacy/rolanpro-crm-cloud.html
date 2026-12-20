@@ -34302,8 +34302,12 @@ function closeQuickProjectAsCompletedWith(o, { requestedPaid = 0, paidDate = '',
   requestedPaid = Math.min(revenue, Math.max(0, Number(requestedPaid) || 0));
 
   const recordedAt = new Date().toISOString();
-  const startAt = `${range.startDate}T12:00:00.000Z`;
-  const endAt = `${range.endDate}T12:00:00.000Z`;
+  // Owner, 2026-12-20: a project closed without work dates must not get the date «T12:00:00.000Z» —
+  // payroll took that broken date into every week (#900 Nathan Wannich).
+  const startDay = projectQuickDateValue(range.startDate) || projectQuickDateValue(range.endDate);
+  const endDay = projectQuickDateValue(range.endDate) || startDay;
+  const startAt = startDay ? `${startDay}T12:00:00.000Z` : null;
+  const endAt = endDay ? `${endDay}T12:00:00.000Z` : null;
   const paidAt = paidDate ? `${paidDate}T12:00:00.000Z` : null;
   const existingLegacyPaid = Math.max(0, Number(o.paid) || 0);
   const payments = orderPayments(o);
@@ -34350,7 +34354,7 @@ function closeQuickProjectAsCompletedWith(o, { requestedPaid = 0, paidDate = '',
   o.timeline = o.timeline || [];
   o.timeline.push({ at: recordedAt, key: 'project_estimate_approved', by: state.currentUserId, note: `Импортированный расчёт подтверждён: ${fmtMoney(revenue)}` });
   if (o.paid > 0) o.timeline.push({ at: paidAt, key: 'payment_received', by: state.currentUserId, note: `${full ? 'Полная' : 'Частичная'} оплата ${fmtMoney(o.paid)} · перенос из старой CRM` });
-  o.timeline.push({ at: endAt, key: full ? 'completed' : 'act_signed', by: state.currentUserId, note: full ? 'Выполненный и оплаченный проект перенесён из старой CRM' : `Выполненный проект перенесён из старой CRM · долг ${fmtMoney(revenue - o.paid)}` });
+  o.timeline.push({ at: endAt || recordedAt, key: full ? 'completed' : 'act_signed', by: state.currentUserId, note: full ? 'Выполненный и оплаченный проект перенесён из старой CRM' : `Выполненный проект перенесён из старой CRM · долг ${fmtMoney(revenue - o.paid)}` });
   save();
 }
 
@@ -48212,6 +48216,7 @@ function renderPayroll() {
           ${p.total > 0 ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
         </div>
       </div>
+      ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}
       ${typeof managerPayStatementHtml === 'function' ? managerPayStatementHtml(p.user, start, end, p.breakdown) : ''}
       ${p.breakdown.length ? '' : '<div class="text-sm text-gray-500">За период начислений нет.</div>'}
       <table class="w-full text-sm" ${p.breakdown.length ? '' : 'hidden'}>

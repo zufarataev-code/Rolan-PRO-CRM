@@ -414,7 +414,8 @@ function historicalProjectInstallerAccruals(o, user) {
   const completedLines = lines.map(line => {
     const sourceDates = (line.sources || []).map(source => projectQuickDateValue(source?.endDate)).filter(Boolean).sort();
     const completedOn = sourceDates[sourceDates.length - 1] || '';
-    const date = completedOn ? `${completedOn}T12:00:00.000Z` : line.installationAt || o.installationDoneAt || '';
+    // A broken date such as «T12:00:00.000Z» fell into every pay period (#900, Dec 2026): take the first real date.
+    const date = completedOn ? `${completedOn}T12:00:00.000Z` : [line.installationAt, o.installationDoneAt, o.installationAt].find(value => value && !Number.isNaN(new Date(value).getTime())) || '';
     const visitDates = new Set();
     (line.sources || []).forEach(source => {
       const startValue = projectQuickDateValue(source?.startDate) || projectQuickDateValue(source?.endDate);
@@ -795,12 +796,52 @@ function installerAccrualStatementHtml(user, day = new Date()) {
     ${items.map(item => `<div class="border-t py-2 flex justify-between gap-3"><div><div class="font-semibold">${academyEsc(item.label || '')}</div><div class="text-xs text-gray-500">${academyEsc(item.orderNumber || (item.kind === 'bonus' ? 'Бонус' : item.kind === 'weekly_minimum' ? 'Доплата до минимума' : ''))}${item.date ? ` · ${academyEsc(fmtDate(item.date))}` : ''}</div></div><div class="text-right"><div class="font-bold text-emerald-700">${fmtMoney(item.amount)}</div><div class="text-xs text-gray-500">${item.paid ? 'Выплачено' : 'К выплате'}</div></div></div>`).join('')}
   </div>`;
 }
+/** The first value that is a real date. «T12:00:00.000Z» or garbage is not a date: comparing an
+ *  Invalid Date with a period is always false, so it used to land in every week (Owner, 2026-12-20). */
+function payrollDateValue(...values) {
+  for (const value of values) {
+    if (!value) continue;
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) return typeof value === 'string' ? value : date.toISOString();
+  }
+  return '';
+}
+/** Work marked done keeps counting when its own date is broken: the next real date of that work is used. */
+function payrollDoneDate(doneAt, ...fallbacks) {
+  return doneAt ? payrollDateValue(doneAt, ...fallbacks) : '';
+}
+/** Projects of this employee marked done with no real date anywhere: they fall into no pay period,
+ *  so the owner sees them and puts the date in the project. */
+function payrollUndatedWork(userId, orders = db.orders || []) {
+  return (orders || []).filter(o => o && !['cancelled', 'lost'].includes(o.status)
+    && ((o.installerIds || []).includes(userId) || projectLines(o).some(line => (line.installerIds || []).includes(userId)))
+    && (o.installationDoneAt || o.actSignedAt)
+    && !payrollDoneDate(o.installationDoneAt || o.actSignedAt, o.installationDoneAt, o.actSignedAt, o.installationAt));
+}
+function payrollUndatedWorkHtml(userId) {
+  const list = payrollUndatedWork(userId);
+  if (!list.length) return '';
+  return `<div class="text-xs text-amber-800 bg-amber-50 rounded-lg p-2 mb-2" data-payroll-undated>⚠ Нет даты выполнения, поэтому не попадает ни в одну неделю: ${list.map(o => `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${o.id}')">${academyEsc(o.number || o.id)}</a>`).join(', ')}. Поставьте дату в проекте.</div>`;
+}
+/** What the installer's line was paid for when the project has no measured sq ft (services, stages, minimum). */
+function payrollWorkLabel(o) {
+  const area = typeof orderActualAreaSqft === 'function' ? orderActualAreaSqft(o) : 0;
+  if (area > 0) return `${area.toFixed(1)} sqft × ставки`;
+  const names = [...new Set((typeof projectLines === 'function' ? projectLines(o) : []).map(line => String(line.name || '').trim()).filter(Boolean))];
+  return names.length ? names.slice(0, 3).join(', ') + (names.length > 3 ? ` и ещё ${names.length - 3}` : '') : 'Работы по проекту';
+}
 function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders) {
   const u = getUser(userId);
   if (!u || !u.payConfig) return { total: 0, breakdown: [] };
   const pc = u.payConfig;
   const breakdown = [];
   let total = 0;
+  // Owner, 2026-12-20: a broken date («T12:00:00.000Z») compared with a period is never «outside»
+  // it, so old work landed in every week. Only a real date counts; work marked done with a
+  // broken date falls back to the next real date of that work.
+  const realDate = (...values) => { for (const value of values) { if (!value) continue; const date = new Date(value); if (!Number.isNaN(date.getTime())) return typeof value === 'string' ? value : date.toISOString(); } return ''; };
+  const doneDate = (doneAt, ...fallbacks) => (doneAt ? realDate(doneAt, ...fallbacks) : '');
+  const inPeriod = value => { const date = new Date(value); return !Number.isNaN(date.getTime()) && date >= startDate && date <= endDate; };
   if (pc.type === 'salary') {
     const accruals = payrollSalaryAccruals(u, startDate, endDate);
     total = Number(accruals.reduce((sum, x) => sum + x.amount, 0).toFixed(2));
@@ -819,7 +860,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
   orders.forEach(original => {
     let o = original;
     if (pc.type === 'per_sqft' && projectStages(o).length) {
-      projectStages(o).filter(s => s.status === 'done' && (s.installerIds || []).includes(userId) && new Date(s.doneAt) >= startDate && new Date(s.doneAt) <= endDate).forEach(s => {
+      projectStages(o).filter(s => s.status === 'done' && (s.installerIds || []).includes(userId) && inPeriod(s.doneAt)).forEach(s => {
         const amount = projectStageEmployeeAmount(o,s,userId);
         if (amount > 0) { breakdown.push({kind:'per_sqft',orderId:o.id,orderNumber:o.number,stageId:s.id,label:s.title,amount,date:s.doneAt}); total += amount; }
       });
@@ -828,8 +869,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     const historicalAccruals = typeof historicalProjectInstallerAccruals === 'function' ? historicalProjectInstallerAccruals(o, u) : [];
     if (historicalAccruals.length) {
       historicalAccruals.forEach(item => {
-        const dt = new Date(item.date);
-        if (dt < startDate || dt > endDate) return;
+        if (!inPeriod(item.date)) return;
         const paid = (original.payouts || []).filter(p => p.userId === u.id && p.paid && (p.accrualId || null) === item.accrualId).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
         breakdown.push({ ...item, paid: paid >= item.amount });
         total += item.amount;
@@ -837,18 +877,17 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       return;
     }
     let trigger, dateField;
-    if (pc.type === 'commission') { trigger = (u.id === o.managerId); dateField = o.paidAt; }
-    else if (pc.type === 'per_sqft') { trigger = (o.installerIds||[]).includes(u.id); dateField = o.installationDoneAt; }
+    if (pc.type === 'commission') { trigger = (u.id === o.managerId); dateField = realDate(o.paidAt); }
+    else if (pc.type === 'per_sqft') { trigger = (o.installerIds||[]).includes(u.id); dateField = doneDate(o.installationDoneAt, o.actSignedAt, o.installationAt); }
     else if (pc.type === 'fixed_per_job') {
       // Assignment is the source of truth: the owner may also perform a survey
       // without creating a duplicate employee card with the measurer role.
       // Owner, 2026-12-10: paid for a measurement made on site, not for sizes the manager typed from the client's words.
       if (u.id === o.measurerId) { dateField = typeof orderMeasurerSurveyAt === 'function' ? orderMeasurerSurveyAt(o) : o.measurementDoneAt; trigger = Boolean(dateField); }
-      else { trigger = (o.installerIds||[]).includes(u.id); dateField = o.installationDoneAt; }
+      else { trigger = (o.installerIds||[]).includes(u.id); dateField = doneDate(o.installationDoneAt, o.actSignedAt, o.installationAt); }
     } else return;
     if (!trigger || !dateField) return;
-    const dt = new Date(dateField);
-    if (dt < startDate || dt > endDate) return;
+    if (!inPeriod(dateField)) return;
     let amount = 0, label = '';
     if (pc.type === 'commission') {
       const gross = managerCommissionBase(u) === 'gross' ? orderGrossProfitForCommission(o) : null;
@@ -859,7 +898,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       amount = orderInstallerPayoutForUser(o, u.id);
       const extra = typeof installerVisitExtras === 'function' ? installerVisitExtras(o) : { topUp: 0, travel: { perPerson: 0 } };
       const k = typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1;
-      label = `${orderActualAreaSqft(o).toFixed(1)} sqft × ставки${k !== 1 ? ' ×' + k : ''}${installersCount>1?' ÷'+installersCount:''}${extra.topUp > 0 ? ' · минимум за выезд' : ''}${extra.travel.perPerson > 0 ? ` · дорога ${extra.travel.hours} ч × ${extra.travel.trips}` : ''}`;
+      label = `${typeof payrollWorkLabel === 'function' ? payrollWorkLabel(o) : `${orderActualAreaSqft(o).toFixed(1)} sqft × ставки`}${k !== 1 ? ' ×' + k : ''}${installersCount>1?' ÷'+installersCount:''}${extra.topUp > 0 ? ' · минимум за выезд' : ''}${extra.travel.perPerson > 0 ? ` · дорога ${extra.travel.hours} ч × ${extra.travel.trips}` : ''}`;
     } else if (pc.type === 'fixed_per_job') {
       amount = pc.fixedPerJob || 0;
       label = `Фикс $${pc.fixedPerJob}`;
