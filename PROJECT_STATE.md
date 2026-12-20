@@ -1,10 +1,10 @@
 # ROLANPRO CRM — Current Project State
 
-## 2026-12-20 — Подсказки моделей при приёмке рулона
+## 2026-12-20 — Шкала этапов проекта: заливка 0–100% на каждом этапе и «Проект выполнен на N%» (Claude)
 
-- Ветка codex/inventory-brand-models. Подсказки учитывают категорию и бренд, при пустом бренде — поставщика. При смене производителя форма очищает несовместимую модель и код. Ручной ввод сохранён.
-- 21 тест по складу и каталогу прошёл. В изолированной форме Chromium 390 и 1440 проверены Johnson → Madico, код, партия и цена. До публикации нужны CI и проверка PR. Рабочие данные не изменялись.
-
+- Ветка `claude/project-thread-9rm9bu-stage-progress` от `5424617`. Владелец, 20.12: «этапы проекта должны иметь цветовой индикатор на каждом этапе… от 0 до 100»; макет одобрил («Да, так»), отдельный PR по его выбору. Сливать только по его «сливай».
+- `renderOrderCleanProgress` (`private/legacy/rolanpro-crm-cloud.html`): линия в кнопке этапа заливается цветом этапа — пройденный 100%, текущий по данным проекта (`projectStageCurrentPercent`: замер 30/70, КП 20/40/60/80/100, монтаж 30/70/100, оплата = доля оплаченного), будущий 0%. Над шкалой «Проект выполнен на N% · этап K из M»; пропущенный этап («не нужен») в процент не входит. Дизайн прежний, только заливка.
+- Проверки: новый `stage-progress-percent.test.ts` 4/4; `project-stages` 10/10, `stage-line-opens` 5/5, `project-layout-577` 9/9, `manual-project-measurement-next` 3/3; `node --check` скрипта. `project-cabinet.test.ts` падает и на `main` (без `tsx`). В браузере не смотрелось.
 
 ## 2026-12-20 — Календарь: карта без ошибки Google, неделя как канбан (7 столбцов), режим «День» (Claude)
 
@@ -3748,3 +3748,8 @@ Validation: full suite 625/625, focused voice/mobile/HTML tests 40/40, TypeScrip
 - Not in this PR: mascot tools with «Да» confirmation (next PR); Prisma-table Operations Agent actions are not exposed to the connector.
 - Deploy only after the Owner's «сливай»; then the Owner creates the connector address in the CRM and pastes it into Claude/ChatGPT.
 - Dec 18 2026: gateway writes `create_crm_project` and `add_stock_receipt` (Owner, 2026-12-17/18: «он создаёт проект в CRM», «включая склад»). Project: shell form's `buildQuickProject` + new shared `withQuickProject` (route `app/api/v1/crm-ui/projects` now saves through it too), same field rules, `createdVia: ai_gateway_*`, same client + address within 24 h = one project. Stock receipt: `src/lib/operations-agent/stock-receipts.ts` mirrors `confirmAddRoll` (catalog match/add, roll codes from `reserveRollCode`, `db.inventory` + `db.inventoryMovements` + `db.warehouseReceipts`), tax/fee/shipping spread over rolls by price, idempotent on supplier + invoice number, owner key only. Waits for «сливай».
+
+## 2026-12-20 — Подсказки моделей при приёмке рулона
+
+- Ветка codex/inventory-brand-models, PR #859. Подсказки учитывают категорию и бренд, при пустом бренде — поставщика. При смене производителя форма очищает несовместимую модель и код. Ручной ввод сохранён.
+- 21 тест по складу и каталогу прошёл. В изолированной форме Chromium 390 и 1440 проверены Johnson → Madico, код, партия и цена. До публикации нужны CI и проверка PR. Рабочие данные не изменялись.
