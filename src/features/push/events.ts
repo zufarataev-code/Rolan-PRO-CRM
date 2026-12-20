@@ -20,6 +20,7 @@ export type PushKind =
   | "purchase_paid"
   | "purchase_decision"
   | "purchase_decided"
+  | "film_pickup"
   | "test";
 
 export type PushEvent = {
@@ -314,8 +315,35 @@ function legacyPurchaseEvents(before: unknown, after: unknown, map: LegacyPeople
         recipients: people([responsible], map),
       });
     }
+
+    // Owner, 2026-12-20: the owner does not drive for film. When someone of the team picks
+    // the paid film up at the supplier, they get one push with the date and the address.
+    const pickup = filmPickupOf(purchase);
+    if (pickup && (status === "paid" || status === "ordered")) {
+      const prevPickup = prev && (String(prev.status ?? "") === "paid" || String(prev.status ?? "") === "ordered") ? filmPickupOf(prev) : null;
+      const eta = typeof offer?.eta === "string" ? offer.eta : "";
+      const prevEta = typeof prevOffer?.eta === "string" ? prevOffer.eta : "";
+      if (!prevPickup || prevPickup.by !== pickup.by || prevPickup.address !== pickup.address || prevEta !== eta) {
+        events.push({
+          key: `legacy:purchase:pickup:${id}:${pickup.by}:${eta}`,
+          kind: "film_pickup",
+          title: "Забрать плёнку у поставщика",
+          body: [number, item, qty, eta ? `готова ${eta}` : "", pickup.address].filter(Boolean).join(" · "),
+          url,
+          recipients: people([pickup.by], map),
+        });
+      }
+    }
   }
   return events;
+}
+
+function filmPickupOf(purchase: JsonObject) {
+  const delivery = isObject(purchase.delivery) ? purchase.delivery : null;
+  if (!delivery || delivery.mode !== "pickup") return null;
+  const by = typeof delivery.byUserId === "string" ? delivery.byUserId : "";
+  if (!by) return null;
+  return { by, address: typeof delivery.address === "string" ? delivery.address.trim() : "" };
 }
 
 function decisionBody(item: string, purchase: JsonObject, offer: JsonObject) {
