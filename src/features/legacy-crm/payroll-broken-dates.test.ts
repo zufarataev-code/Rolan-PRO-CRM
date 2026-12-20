@@ -50,6 +50,15 @@ test("work marked done with no real date is listed for the owner instead of join
   assert.deepEqual(ctx.payrollUndatedWork("u1", orders).map((o: { number: string }) => o.number), ["#900"]);
 });
 
+test("a project closed from history without work dates is listed too, a dated one is not", () => {
+  const orders = [
+    { id: "h1", number: "#910", status: "completed", quickProjectImportedCompleted: true, installationDoneAt: null, actSignedAt: null, lines: [{ installerIds: ["u1"], sources: [{ endDate: "" }] }] },
+    { id: "h2", number: "#911", status: "completed", quickProjectImportedCompleted: true, installationDoneAt: null, actSignedAt: null, lines: [{ installerIds: ["u1"], sources: [{ endDate: "2026-12-16" }] }] },
+    { id: "h3", number: "#912", status: "completed", quickProjectImportedCompleted: true, installationDoneAt: null, lines: [{ installerIds: ["u2"], sources: [] }] },
+  ];
+  assert.deepEqual(ctx.payrollUndatedWork("u1", orders).map((o: { number: string }) => o.number), ["#910"]);
+});
+
 test("a paid line without measured sq ft names the work, not «0.0 sqft»", () => {
   assert.equal(ctx.payrollWorkLabel({ area: 171.17 }), "171.2 sqft × ставки");
   assert.equal(ctx.payrollWorkLabel({ area: 0, lines: [{ name: "Smart film" }, { name: "Электрика" }] }), "Smart film, Электрика");

@@ -813,10 +813,18 @@ function payrollDoneDate(doneAt, ...fallbacks) {
 /** Projects of this employee marked done with no real date anywhere: they fall into no pay period,
  *  so the owner sees them and puts the date in the project. */
 function payrollUndatedWork(userId, orders = db.orders || []) {
-  return (orders || []).filter(o => o && !['cancelled', 'lost'].includes(o.status)
-    && ((o.installerIds || []).includes(userId) || projectLines(o).some(line => (line.installerIds || []).includes(userId)))
-    && (o.installationDoneAt || o.actSignedAt)
-    && !payrollDoneDate(o.installationDoneAt || o.actSignedAt, o.installationDoneAt, o.actSignedAt, o.installationAt));
+  return (orders || []).filter(o => {
+    if (!o || ['cancelled', 'lost'].includes(o.status)) return false;
+    const userLines = projectLines(o).filter(line => (line.installerIds || []).includes(userId));
+    if (!(o.installerIds || []).includes(userId) && !userLines.length) return false;
+    // A project closed from history without work dates keeps both done fields empty: it is still done work (review of PR #853).
+    if (o.quickProjectImportedCompleted === true) {
+      const lineDates = userLines.flatMap(line => [...(line.sources || []).map(source => source?.endDate), line.installationAt]);
+      return !payrollDateValue(...lineDates, o.installationDoneAt, o.installationAt);
+    }
+    return Boolean(o.installationDoneAt || o.actSignedAt)
+      && !payrollDoneDate(o.installationDoneAt || o.actSignedAt, o.installationDoneAt, o.actSignedAt, o.installationAt);
+  });
 }
 function payrollUndatedWorkHtml(userId) {
   const list = payrollUndatedWork(userId);
