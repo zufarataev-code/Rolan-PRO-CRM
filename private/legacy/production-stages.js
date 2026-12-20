@@ -7461,6 +7461,7 @@ function historyFilmCostLinesHtml(o, rows, filmUse, owner) {
 }
 function historyExpensesSectionHtml(o, rows, filmUse, number) {
   const editable = historyServiceCostEditable(o);
+  if (editable) historyLoadContractors();
   const owner = currentUser()?.role === 'owner';
   const services = historyExpenseServices(o, rows);
   const film = historyFilmCostLinesHtml(o, rows, filmUse, owner);
@@ -7479,6 +7480,7 @@ function historyExpensesSectionHtml(o, rows, filmUse, number) {
       ${supplies}
       ${manual.map(expense => historyExpenseRowHtml(o, expense, services, editable)).join('') || (film || supplies ? '' : '<div class="hist-empty">Расходов пока нет.</div>')}
       ${editable ? '<button type="button" class="hist-add" data-hist-add-expense onclick="historyAddExpense(\'' + o.id + '\')">+ Добавить расход</button>' : ''}
+      ${editable ? historyHiredNamesDatalist() : ''}
     </section>`;
 }
 
@@ -7589,16 +7591,16 @@ function renderHistoryEntryCard(o) {
     return `<div class="hist-f" data-hist-crew-own>Кто делал эту услугу<div class="hist-chips">${installers.length ? installers.map(user => {
       const on = (row.installerIds || []).includes(user.id);
       return `<label class="hist-chip ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceInstaller('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div><small class="hist-muted">Штатные — отметкой. Наёмный — внизу в «Расходах»: «+ Добавить расход» → «Оплата исполнителю».${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
+    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div><small class="hist-muted">Штатные — отметкой. Наёмный — «+ Наёмный» в «Исполнителях проекта» или «Оплата исполнителю» в «Расходах».${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
   };
   const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${row.date || ''}" onchange="if(historyDateOk(this))historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
   const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
   // «Монтажники на весь проект»: an installer ticked here is on every service; per-service chips stay below.
   const projectCrewIds = historyProjectCrew(o);
-  const projectCrew = rows.length && editable && installers.length ? `<div class="hist-f hist-project-crew" data-hist-project-crew>Исполнители проекта<div class="hist-chips">${installers.map(user => {
+  const projectCrew = rows.length && editable ? `<div class="hist-f hist-project-crew" data-hist-project-crew>Исполнители проекта<div class="hist-chips">${installers.map(user => {
       const on = projectCrewIds.includes(user.id);
       return `<label class="hist-chip ${on ? 'on' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleProjectInstaller('${o.id}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('')}</div><small class="hist-muted">Отмеченные встают на все услуги. Одну услугу делал другой — «Другой исполнитель» у этой услуги (штатный или наёмный).</small></div>` : '';
+    }).join('')}${historyHiredChipsHtml(o)}<button type="button" class="hist-chip hist-chip-add" data-hist-add-hired onclick="historyAddHired('${o.id}')">+ Наёмный</button></div><small class="hist-muted">Штатные — отметкой, встают на все услуги; одну услугу делал другой — «Другой исполнитель» у этой услуги. Наёмный — «+ Наёмный»: имя, за что и сумма; его оплата идёт в расходы проекта, не в зарплату.</small></div>` : '';
   const serviceBlock = (row, index) => {
     if (row.type === 'windows') return `<div class="hist-svc" data-hist-row="${academyEsc(row.key)}">
       <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill ok">по размерам · ${row.count} ${row.count === 1 ? 'окно' : 'окон'}</span></div>
@@ -8007,6 +8009,77 @@ function historyLaborAmount(expense) {
 function historyLaborWho(expense) {
   return expense?.performerKind === 'owner' ? 'Вы (владелец)' : (String(expense?.performerName || '').trim() || 'Внештатный');
 }
+// ---------- НАЁМНЫЕ ИСПОЛНИТЕЛИ ПРОЕКТА (Owner, 2026-12-20) ----------
+// «Предусмотреть возможность добавления наёмных сотрудников»: a hired person (a silicone man, an electrician)
+// is added right next to the staff chips. It is one «Оплата исполнителю» row of the costs (who, for what,
+// rate), so the pay counts in the project's cost and never in payroll. The name is picked from «Подрядчики»
+// and from people paid on earlier projects, or typed new.
+function historyHiredOnProject(o) {
+  return (o?.extraExpenses || []).filter(expense => !expense.stageDerived
+    && ((historyIsLabor(expense) && expense.performerKind !== 'owner') || expense.type === 'subcontractor'))
+    .map(expense => ({
+      id: expense.id,
+      name: historyIsLabor(expense) ? historyLaborWho(expense) : (String(expense.label || '').trim() && expense.label !== historyServiceCostLabel(expense.type) ? String(expense.label).split(/\s+[—·-]\s+/)[0].trim() : 'Наёмный'),
+      amount: Number(expense.amount) || 0,
+    }));
+}
+function historyHiredChipsHtml(o) {
+  return historyHiredOnProject(o).map(item => `<button type="button" class="hist-chip on hist-chip-hired" data-hist-hired="${academyEsc(item.id)}" onclick="historyFocusExpense('${academyEsc(item.id)}')">${academyEsc(item.name)} · наёмный${item.amount > 0 ? ' · ' + fmtMoney(item.amount) : ''}</button>`).join('');
+}
+function historyAddHired(oid) {
+  const o = getOrder(oid);
+  if (!historyServiceCostEditable(o)) return;
+  const services = historyExpenseServices(o);
+  const fields = { workLabel: '', performerKind: 'freelance', performerName: '', laborUnit: 'fixed', laborRate: 0, laborQty: 1 };
+  let expense;
+  if (services.length === 1) expense = historyNewServiceCost(o, services[0].id, 'labor', fields);
+  else {
+    o.extraExpenses = o.extraExpenses || [];
+    expense = { id: uid(), type: 'labor', label: 'Работа: Внештатный', amount: 0, projectDirect: true, createdAt: new Date().toISOString(), ...fields };
+    o.extraExpenses.push(expense);
+  }
+  projectEstimateMarkChanged(o, 'Добавлен наёмный исполнитель');
+  save(); historyRefresh(oid);
+  historyFocusExpense(expense.id, true);
+}
+/** Brings the hired person's row into view; a new one gets the cursor in «Имя». */
+function historyFocusExpense(expenseId, focusName = false) {
+  if (typeof setTimeout !== 'function') return;
+  setTimeout(() => {
+    const row = document.querySelector(`[data-hist-expense="${expenseId}"]`);
+    if (!row) return;
+    row.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    if (focusName) row.querySelector('[data-hist-hired-name]')?.focus?.();
+  }, 60);
+}
+/** Names for «Имя»: the «Подрядчики» directory and everyone paid as hired on any project. */
+function historyHiredNames() {
+  const names = new Map();
+  const add = name => { const clean = String(name || '').trim(); if (clean && !names.has(clean.toLowerCase())) names.set(clean.toLowerCase(), clean); };
+  (globalThis.__histContractors || []).forEach(item => add(item?.name));
+  (db.orders || []).forEach(order => (order.extraExpenses || []).forEach(expense => {
+    if (historyIsLabor(expense) && expense.performerKind !== 'owner') add(expense.performerName);
+  }));
+  return [...names.values()].sort((a, b) => a.localeCompare(b, 'ru'));
+}
+function historyHiredNamesDatalist() {
+  return `<datalist id="hist-hired-names">${historyHiredNames().map(name => `<option value="${academyEsc(name)}"></option>`).join('')}</datalist>`;
+}
+/** «Подрядчики» are read once per session; the open card's list is refreshed in place when they arrive. */
+function historyLoadContractors() {
+  if (globalThis.__histContractors || globalThis.__histContractorsLoading || typeof fetch !== 'function') return;
+  globalThis.__histContractorsLoading = true;
+  fetch('/api/v1/contractors', { credentials: 'same-origin', cache: 'no-store' })
+    .then(response => response.ok ? response.json() : null)
+    .then(json => {
+      const items = json?.data?.items || json?.items || [];
+      globalThis.__histContractors = Array.isArray(items) ? items : [];
+      const list = document.getElementById('hist-hired-names');
+      if (list) list.outerHTML = historyHiredNamesDatalist();
+    })
+    .catch(() => { globalThis.__histContractors = []; })
+    .finally(() => { globalThis.__histContractorsLoading = false; });
+}
 function historyAddLabor(oid, serviceId) {
   const o = getOrder(oid);
   if (!historyServiceCostEditable(o) || !historyKnownServiceIds(o).has(serviceId)) return;
@@ -8038,7 +8111,7 @@ function historyLaborRowHtml(o, expense, editable) {
   const unit = expense.laborUnit || 'fixed';
   return `<div class="hist-labor" data-hist-labor="${academyEsc(expense.id)}">
       <label class="hist-f">Кто<select ${dis} onchange="${call('performerKind')}"><option value="owner" ${expense.performerKind === 'owner' ? 'selected' : ''}>Вы (владелец)</option><option value="freelance" ${expense.performerKind !== 'owner' ? 'selected' : ''}>Внештатный</option></select></label>
-      ${expense.performerKind === 'owner' ? '' : `<label class="hist-f">Имя<input ${dis} value="${academyEsc(expense.performerName || '')}" placeholder="кто делал" onchange="${call('performerName')}"></label>`}
+      ${expense.performerKind === 'owner' ? '' : `<label class="hist-f">Имя<input ${dis} data-hist-hired-name list="hist-hired-names" autocomplete="off" value="${academyEsc(expense.performerName || '')}" placeholder="кто делал: из «Подрядчиков» или новый" onchange="${call('performerName')}"></label>`}
       <label class="hist-f">За что<input ${dis} value="${academyEsc(expense.workLabel || '')}" placeholder="например, шпаклёвка стены" onchange="${call('label')}"></label>
       <label class="hist-f">Ставка, $<input ${dis} type="number" min="0" step="0.01" value="${Number(expense.laborRate) || 0}" onchange="${call('laborRate')}"></label>
       <label class="hist-f">Как<select ${dis} onchange="${call('laborUnit')}">${historyLaborUnits().map(([value, label]) => `<option value="${value}" ${unit === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
