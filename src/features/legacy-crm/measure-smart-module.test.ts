@@ -57,6 +57,9 @@ test("photo AI fills only what the measurer has not set and keeps sizes", () => 
     syncWindowPanelsForType: () => {},
     syncSmartWindowPlan: () => {},
     managerGlassProfileLabel: (p: { construction: string }) => p.construction,
+    winTypeInfo: (key: string) => ({ panelMode: key === "french_window" ? "french_grid" : "sliding" }),
+    measureDefaultPanels: (win: { frenchCols: number; frenchRows: number }) =>
+      Array.from({ length: win.frenchCols * win.frenchRows }, () => ({})),
   };
   vm.createContext(ctx);
   vm.runInContext(legacyFn("managerGlassProfile") + legacyFn("managerApplyWindowPhotoAI"), ctx);
@@ -73,7 +76,34 @@ test("photo AI fills only what the measurer has not set and keeps sizes", () => 
   assert.match(String(w.internalNotes), /старое\nAI по фото \(medium\): двойной стеклопакет/);
 });
 
+test("photo AI keeps a saved Low-E answer and the French grid seen on the photo", () => {
+  const ctx: Record<string, unknown> = {
+    WIN_TYPES: [{ key: "french_window" }],
+    orderMeasureScope: () => "solar",
+    normalizeMeasureWindowTypeForScope: (_s: string, t: string) => t,
+    // The real sync resets a French grid to its default 2×3.
+    syncWindowPanelsForType: (win: Record<string, unknown>) => { win.frenchCols = 2; win.frenchRows = 3; },
+    syncSmartWindowPlan: () => {},
+    managerGlassProfileLabel: (p: { construction: string }) => p.construction,
+    winTypeInfo: () => ({ panelMode: "french_grid" }),
+    measureDefaultPanels: (win: { frenchCols: number; frenchRows: number }) =>
+      Array.from({ length: win.frenchCols * win.frenchRows }, () => ({})),
+  };
+  vm.createContext(ctx);
+  vm.runInContext(legacyFn("managerGlassProfile") + legacyFn("managerApplyWindowPhotoAI"), ctx);
+  const w: Record<string, unknown> = { glassLowE: false };
+  vm.runInContext(
+    `managerApplyWindowPhotoAI({}, {}, w, { window_type: 'french_window', french_cols: 4, french_rows: 5, glass_type: 'Low-E glass' })`,
+    Object.assign(ctx, { w }),
+  );
+  assert.equal(w.frenchCols, 4);
+  assert.equal(w.frenchRows, 5);
+  assert.equal((w.panels as unknown[]).length, 20);
+  assert.equal(w.glassLowE, false);
+});
+
 test("the measure window has the photo AI and compass buttons", () => {
   assert.match(legacyCrm, /onclick="managerWindowPhotoAI\('\$\{oid\}','\$\{r\.id\}','\$\{w\.id\}'\)">✨ Тип по фото<\/button>/);
+  assert.match(legacyCrm, /fetch\('\/api\/v1\/field\/window-photo'/);
   assert.match(legacyCrm, /onclick="managerCaptureCompass\('\$\{oid\}','\$\{r\.id\}','\$\{w\.id\}'\)">🧭 По компасу<\/button>/);
 });

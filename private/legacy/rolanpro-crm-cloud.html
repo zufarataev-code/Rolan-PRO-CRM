@@ -15187,9 +15187,13 @@ function managerApplyWindowPhotoAI(o, room, w, parsed = {}) {
   if (parsed.window_type && parsed.window_type !== 'unknown' && WIN_TYPES.some(t => t.key === parsed.window_type)) {
     w.winType = normalizeMeasureWindowTypeForScope(scopeKey, parsed.window_type);
     if (parsed.panel_count) w.panelCount = Math.max(1, Math.min(6, parseInt(parsed.panel_count, 10) || 1));
-    if (parsed.french_cols) w.frenchCols = Math.max(1, Math.min(8, parseInt(parsed.french_cols, 10) || 1));
-    if (parsed.french_rows) w.frenchRows = Math.max(1, Math.min(8, parseInt(parsed.french_rows, 10) || 1));
     syncWindowPanelsForType(w, scopeKey);
+    // syncWindowPanelsForType resets a French grid to its default, so the grid seen on the photo goes in after it.
+    if (winTypeInfo(w.winType).panelMode === 'french_grid' && (parsed.french_cols || parsed.french_rows)) {
+      if (parsed.french_cols) w.frenchCols = Math.max(1, Math.min(8, parseInt(parsed.french_cols, 10) || 1));
+      if (parsed.french_rows) w.frenchRows = Math.max(1, Math.min(8, parseInt(parsed.french_rows, 10) || 1));
+      w.panels = measureDefaultPanels(w);
+    }
     applied.push('тип окна');
   }
   const glass = String(parsed.glass_type || '');
@@ -15204,8 +15208,9 @@ function managerApplyWindowPhotoAI(o, room, w, parsed = {}) {
       else if (/laminated/i.test(glass)) profile.treatment = 'laminated';
       else if (/wired/i.test(glass)) profile.treatment = 'wired';
     }
-    if (/low-e/i.test(glass)) profile.lowE = true;
-    if (/tinted/i.test(glass)) profile.tinted = true;
+    // A Low-E or tint mark the measurer saved, yes or no, stays as saved.
+    if (/low-e/i.test(glass) && w.glassLowE == null) profile.lowE = true;
+    if (/tinted/i.test(glass) && w.glassTinted == null) profile.tinted = true;
     w.glassConstruction = profile.construction;
     w.glassTreatment = profile.treatment;
     w.glassLowE = profile.lowE;
@@ -15233,31 +15238,22 @@ function managerWindowPhotoAI(oid, rid, wid) {
     const dataUrl = await crmShrinkPhoto(file);
     if (!dataUrl || !dataUrl.startsWith('data:image')) { alert('Не удалось прочитать фото ' + file.name + '. Сделайте снимок ещё раз.'); return; }
     const [meta, base64] = dataUrl.split(',');
-    const mediaType = meta.match(/data:(image\/\w+);base64/)?.[1] || 'image/jpeg';
-    const prompt = `Ты инженер по window film на рынке США. По фото окна или двери определи тип конструкции и стекла, если видно.
-Верни строго JSON:
-{
-  "window_type": "single_hung | double_hung | casement_single | casement_double | casement_triple | picture | panoramic | sliding_window | french_window | single_door | double_door | sliding_door | french_door_single | french_door_double | panoramic_door | transom | unknown",
-  "panel_count": число или null,
-  "french_cols": число или null,
-  "french_rows": число или null,
-  "glass_type": "Single pane | Double pane / IGU | Tempered glass | Laminated glass | Low-E glass | Tinted glass | Wired glass | Unknown / verify on site",
-  "confidence": "high|medium|low",
-  "notes": "коротко по-русски"
-}`;
+    const mediaType = meta.match(/data:(image\/[\w.+-]+);base64/)?.[1] || 'image/jpeg';
     const btn = document.getElementById(`mm-photo-ai-${wid}`);
     if (btn) { btn.disabled = true; btn.textContent = 'AI смотрит фото…'; }
     try {
-      const result = await callClaude([{
-        role: 'user',
-        content: [
-          { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
-          { type: 'text', text: prompt },
-        ],
-      }], { model: 'claude-sonnet-4-6', maxTokens: 500 });
-      let parsed = null;
-      try { parsed = JSON.parse(result.match(/\{[\s\S]+\}/)?.[0] || result); } catch (e) {}
-      if (!parsed) throw new Error('AI ответил не JSON');
+      // Owner, 2026-12-20: a field endpoint, so the measurer can use it too; the prompt lives on the server.
+      const r = await fetch('/api/v1/field/window-photo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({ image: base64, mediaType }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.errors?.[0]?.message || ('AI server ' + r.status));
+      const parsed = data.data?.result;
+      if (!parsed) throw new Error('AI не вернул ответ');
       const o = getOrder(oid);
       const room = o?.measurements?.rooms?.find(x => x.id === rid);
       const w = room?.windows?.find(x => x.id === wid);
