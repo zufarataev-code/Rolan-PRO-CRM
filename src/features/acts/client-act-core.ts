@@ -73,6 +73,14 @@ export function orderPaidAmount(order: Row) {
   return round2(Math.max(sum, finiteNumber(order.paid) ?? 0));
 }
 
+/**
+ * The CRM writes the act (work, windows, price) to the project before the link goes out.
+ * Until the server holds it, the act is not ready: a client never signs an empty act.
+ */
+function actRequestPrepared(request: Row) {
+  return workLines(request.work).length > 0 && finiteNumber(request.total) !== null;
+}
+
 /** The act as the client sees it on their link. null: there is no such project. */
 export function publicActFromPayload(payload: Row, orderId: string): PublicAct | null {
   const order = orderOf(payload, orderId);
@@ -80,7 +88,7 @@ export function publicActFromPayload(payload: Row, orderId: string): PublicAct |
   const client = (Array.isArray(payload.clients) ? payload.clients : []).find((item: Row) => item?.id === order.clientId);
   const request = order.actRequest && typeof order.actRequest === "object" ? order.actRequest : {};
   const signature = order.actSignature && typeof order.actSignature === "object" ? order.actSignature : null;
-  const state: PublicActState = signature ? "signed" : String(order.status || "") === ACT_READY_STATUS ? "ready" : "not_ready";
+  const state: PublicActState = signature ? "signed" : String(order.status || "") === ACT_READY_STATUS && actRequestPrepared(request) ? "ready" : "not_ready";
   const total = finiteNumber(request.total);
   const paid = orderPaidAmount(order);
   const windows = finiteNumber(request.windows);
@@ -121,6 +129,8 @@ export function applyClientActSignature(payload: Row, orderId: string, input: Ac
   if (!order) return "not_found";
   if (order.actSignature) return "already_signed";
   if (String(order.status || "") !== ACT_READY_STATUS) return "not_ready";
+  const prepared = order.actRequest && typeof order.actRequest === "object" ? order.actRequest : {};
+  if (!actRequestPrepared(prepared)) return "not_ready";
   if (input.accept !== true) return "not_accepted";
   const name = typeof input.name === "string" ? input.name.trim().replace(/\s+/g, " ") : "";
   if (name.length < 2 || name.length > NAME_MAX) return "invalid_name";

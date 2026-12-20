@@ -92,6 +92,17 @@ test("the act is signed only after the installation, with a name, a drawn signat
   }
 });
 
+test("an act the CRM has not saved yet cannot be signed: no empty act, no act without a price", () => {
+  for (const actRequest of [undefined, {}, { work: [], total: 1500 }, { work: ["Solar Window Film — 42 sq ft"] }]) {
+    const payload = workspace();
+    payload.orders[0].actRequest = actRequest;
+    assert.equal(publicActFromPayload(payload, "o1")!.state, "not_ready", JSON.stringify(actRequest));
+    assert.equal(applyClientActSignature(payload, "o1", { name: "Michael Brown", image: PNG, accept: true }), "not_ready");
+    assert.equal(payload.orders[0].actSignature, undefined);
+    assert.equal(payload.orders[0].status, "installation_done");
+  }
+});
+
 test("no CRM save signs the act or moves a project to «Акт подписан» — owner, manager or «Режим наладки»", () => {
   for (const status of ["act_signed", "payment_received", "completed", "review_received"]) {
     const current = workspace();

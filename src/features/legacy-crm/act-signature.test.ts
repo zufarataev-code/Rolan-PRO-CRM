@@ -43,6 +43,9 @@ function actContext(order: Row, extra: Row = {}) {
     dispatchClientCommunication: async (_o: Row, subject: string, body: string, key: string, opts: Row) => { sent.push({ subject, body, key, ...opts }); return ['SMS отправлено']; },
     orderUserCanManage: () => true,
     currentUser: () => ({ id: 'u_mgr', role: 'manager' }),
+    ROLANPRO_CLOUD: true,
+    cloudReady: true,
+    cloudPersistConfirmed: async () => { calls.push('persist'); return true; },
     ...extra,
   });
   vm.runInContext(slice('const ACT_POST_STATUSES = ', 'function openSignedActDocument(oid)'), c);
@@ -59,7 +62,7 @@ test('the team cannot sign the act: the act window only sends the client their o
   assert.doesNotMatch(c.state.modal, /canvas|act-sign-pad|act-sign-name|Подписать/);
 
   await c.sendClientActLink('o');
-  assert.ok(calls.includes('fetch:/api/v1/legacy-crm/act-link?order=o'));
+  assert.ok(calls.indexOf('persist') >= 0 && calls.indexOf('persist') < calls.indexOf('fetch:/api/v1/legacy-crm/act-link?order=o'), 'the server holds the act before the link is made');
   assert.equal(sent.length, 1);
   assert.equal(sent[0].key, 'act_link_client_notice');
   assert.equal(sent[0].manual, true);
@@ -82,6 +85,20 @@ test('the team cannot sign the act: the act window only sends the client their o
   assert.doesNotMatch(installer.c.state.modal, /sendClientActLink|copyClientActLink/);
   await installer.c.sendClientActLink('o');
   assert.equal(installer.sent.length, 0);
+});
+
+test('the link is not sent or copied until the server holds the act', async () => {
+  const order: Row = { id: 'o', number: 'R-1', clientId: 'c', status: 'installation_done', timeline: [] };
+  const { c, calls, sent } = actContext(order, { cloudPersistConfirmed: async () => false });
+  await c.sendClientActLink('o');
+  await c.copyClientActLink('o');
+  assert.equal(sent.length, 0);
+  assert.ok(!calls.some(call => call.startsWith('fetch:')), 'no link is made');
+  assert.equal(calls.filter(call => call.startsWith('alert:Акт ещё не сохранён на сервере')).length, 2);
+  assert.equal(order.actRequest.sentAt, undefined);
+  const notice = slice('async function autoNotifyClient(o, statusKey) {', '// ---------- NOTIFICATIONS ----------');
+  assert.match(notice, /if \(actLink && !\(await persistClientActRequest\(o\)\)\) actLink = '';/);
+  assert.ok(notice.indexOf('persistClientActRequest') < notice.indexOf('dispatchClientCommunication'));
 });
 
 test('after the client signs, the act opens and the payment step follows', () => {

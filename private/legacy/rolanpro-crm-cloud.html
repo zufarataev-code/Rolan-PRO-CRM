@@ -20740,8 +20740,9 @@ async function autoNotifyClient(o, statusKey) {
   const link = statusKey === 'installation_en_route' ? await clientVisitLink(o.id) : '';
   // Owner, 2026-12-20: «после выполнения работ клиенту поступает ссылку на подпись акта».
   // The completion notice carries the client's own act link — only the client signs.
-  const actLink = statusKey === 'installation_done' && !o.actSignature && typeof clientActLink === 'function' ? await clientActLink(o.id) : '';
-  if (actLink) prepareClientActRequest(o);
+  let actLink = statusKey === 'installation_done' && !o.actSignature && typeof clientActLink === 'function' ? await clientActLink(o.id) : '';
+  // The link goes out only once the server holds the act (work and price): no empty act to sign.
+  if (actLink && !(await persistClientActRequest(o))) actLink = '';
   const actSms = actLink ? ` Please check the work and sign the certificate of completion: ${actLink}` : '';
   const actEmail = actLink ? `\n\nPlease check the work and sign the certificate of completion here:\n${actLink}\n\nAfter you sign, the page shows the balance due and how to pay.` : '';
   const smsBody = `${link && !smsText.includes(link) ? `${smsText} Who is coming: ${link}` : smsText}${actLink && !smsText.includes(actLink) ? actSms : ''}`;
@@ -39574,6 +39575,13 @@ function prepareClientActRequest(o) {
   };
   return o.actRequest;
 }
+/** Writes the act to the project and waits for the server to confirm it. false: not saved. */
+async function persistClientActRequest(o) {
+  if (!prepareClientActRequest(o)) return false;
+  save();
+  if (!ROLANPRO_CLOUD || !cloudReady) return !ROLANPRO_CLOUD;
+  return cloudPersistConfirmed();
+}
 async function clientActLink(orderId) {
   try {
     const response = await fetch(`/api/v1/legacy-crm/act-link?order=${encodeURIComponent(orderId)}`, { credentials: 'same-origin', cache: 'no-store' });
@@ -39658,8 +39666,7 @@ async function sendClientActLink(oid) {
   const c = getClient(o.clientId);
   if (!c) { alert('У проекта нет клиента.'); return; }
   if (!confirm(`Отправить клиенту ${c.name || ''} ссылку на подпись акта по проекту ${o.number || ''}?`)) return;
-  prepareClientActRequest(o);
-  save();
+  if (!(await persistClientActRequest(o))) { alert('Акт ещё не сохранён на сервере, ссылка не отправлена. Когда вверху появится «Сохранено», нажмите ещё раз.'); return; }
   const link = await clientActLink(oid);
   if (!link) { alert('Не удалось получить ссылку. Проверьте интернет и попробуйте ещё раз.'); return; }
   const message = clientActMessage(o, link);
@@ -39674,8 +39681,7 @@ async function sendClientActLink(oid) {
 async function copyClientActLink(oid, button) {
   const o = getOrder(oid);
   if (!o || !orderUserCanManage(currentUser())) return;
-  prepareClientActRequest(o);
-  save();
+  if (!(await persistClientActRequest(o))) { alert('Акт ещё не сохранён на сервере, ссылка не скопирована. Когда вверху появится «Сохранено», нажмите ещё раз.'); return; }
   const link = await clientActLink(oid);
   if (!link) { alert('Не удалось получить ссылку. Проверьте интернет и попробуйте ещё раз.'); return; }
   try {
