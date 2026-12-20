@@ -171,8 +171,11 @@ ${EMERALD} ${WORKSPACE} {
   color-scheme: dark;
 }
 
-/* Every theme: a box that stays light keeps dark ink (see LIGHT_BOXES and ANY_THEME). */
-${ANY_THEME} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {${LIGHT_INK}}
+/* Every theme: a box that stays light keeps dark ink (see LIGHT_BOXES and ANY_THEME).
+   Owner, 2026-12-20 (screenshot of «Отчёты», «белый текст на белом»): inside the shell's sections the embed
+   look paints .card / .bg-white / .erp-intake-card light (EMBED_LOOK_CSS), so in the dark theme they get dark ink too. */
+${ANY_THEME} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT} {${LIGHT_INK}}
 /* The phone's field cards are light only below 768px, where the working CRM paints them light. */
 @media (max-width: 767px) {
   ${ANY_THEME} ${WORKSPACE} .app-shell:is(.role-measurer, .role-installer) :is(${FIELD_LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {${LIGHT_INK}}
