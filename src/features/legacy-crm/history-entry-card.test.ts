@@ -520,3 +520,30 @@ test("«Редактировать» on a live project only saves edits: no «Г
   assert.equal(other.ctx.historyLiveEdit(done), false);
   assert.match(other.ctx.renderHistoryEntryCard(done), /data-hist-finish/);
 });
+
+// Owner, 2026-12-20: «карточка проекта отличается от этапов CRM, мы вообще не применяем овальные окна (поля)… тени».
+test("the entry card wears the stage card's header, panels and square fields", () => {
+  const { ctx } = sandbox(order());
+  const card = ctx.renderHistoryEntryCard(order());
+  assert.match(card, /<div class="hist-hero project-command-hero" data-hist-hero>/, "the stage card's header panel");
+  assert.match(card, /class="project-command-kicker hist-kicker">Проект Zakaz #900 · выполнен/);
+  assert.match(card, /<h1 class="project-command-title hist-title">Nathan Wannich<\/h1>/);
+  assert.match(card, /class="project-command-facts hist-facts">[\s\S]*Итог проекта, \$<input[\s\S]*<span>Оплачено<\/span><strong>\$5000<\/strong>[\s\S]*<span>Остаток<\/span><strong>\$5448\.51<\/strong>/, "three fact cells like «Сумма по строкам / Оплачено / Остаток»");
+  assert.ok(!card.includes("hist-head"), "no second, white header");
+
+  const rule = (selector: string) => new RegExp(`\\n\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(html)?.[1] ?? "";
+  const page = rule(".order-workspace-modal-body.hist-page");
+  for (const part of ["max-height: none", "overflow: visible", "background: transparent"]) assert.ok(page.includes(part), `no white sheet with its own scroll: ${part}`);
+  const sec = rule(".hist-sec");
+  assert.match(sec, /border-radius: 6px/, "the stage panel's corners");
+  assert.match(sec, /background: var\(--lg-panel/, "the stage panel's glass");
+  assert.match(sec, /box-shadow: var\(--lg-shadow/, "the stage panel's shadow, not its own");
+  for (const name of [".hist-f input, .hist-f select", ".hist-svc", ".hist-chip", ".hist-add", ".hist-measures", ".hist-exp-item", ".hist-num"]) {
+    assert.match(rule(name), /border-radius: 4px/, `${name}: square like the stage card's cells`);
+  }
+  assert.match(rule(".hist-card .addr-search-button"), /background: var\(--lg-action/, "«Найти» in the CRM's green, not blue");
+  assert.match(rule(".hist-card .project-film-bar"), /background: transparent/, "no blue film bar");
+
+  const glass = readFileSync("src/features/legacy-crm/living-glass.ts", "utf8");
+  assert.match(glass, /\.hist-card \$\{FORM_FIELD\}\$\{NON_DOCUMENT\} \{\n  border-radius: 4px !important;/, "the layer's rounded fields stop at this card");
+});
