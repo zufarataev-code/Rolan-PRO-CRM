@@ -3,7 +3,7 @@
  * the viewer's own calendar, so nothing here depends on a time zone.
  */
 
-export type CalendarMode = "week" | "month";
+export type CalendarMode = "day" | "week" | "month";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const parse = (key: string) => {
@@ -27,8 +27,9 @@ export function weekStart(key: string) {
   return addDays(key, -((parse(key).getUTCDay() + 6) % 7));
 }
 
-/** The days on the screen: one week, or the whole weeks that cover the month. */
+/** The days on the screen: one day, one week, or the whole weeks that cover the month. */
 export function calendarDays(anchor: string, mode: CalendarMode) {
+  if (mode === "day") return [anchor];
   if (mode === "week") {
     const start = weekStart(anchor);
     return Array.from({ length: 7 }, (_, index) => addDays(start, index));
@@ -44,12 +45,14 @@ export function calendarDays(anchor: string, mode: CalendarMode) {
 
 /** The anchor after «назад» / «вперёд». */
 export function shiftAnchor(anchor: string, mode: CalendarMode, direction: 1 | -1) {
+  if (mode === "day") return addDays(anchor, direction);
   if (mode === "week") return addDays(anchor, 7 * direction);
   const date = parse(`${anchor.slice(0, 8)}01`);
   return format(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + direction, 1)));
 }
 
 export function rangeLabel(days: string[], anchor: string, mode: CalendarMode) {
+  if (mode === "day") return parse(anchor).toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   if (mode === "month") return parse(anchor).toLocaleDateString("ru-RU", { month: "long", year: "numeric", timeZone: "UTC" });
   const first = parse(days[0]);
   const last = parse(days[days.length - 1]);
