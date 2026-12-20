@@ -143,8 +143,8 @@ function UnifiedFeed() {
   );
 }
 
-export function CommunicationsWorkspace({ view, canConnect, homeHref, settingsHref }: {
-  view: "all" | "mail"; canConnect: boolean; homeHref: string; settingsHref: string;
+export function CommunicationsWorkspace({ employee, view, canConnect, homeHref, settingsHref }: {
+  employee?: { id: string; name: string }; view: "all" | "mail"; canConnect: boolean; homeHref: string; settingsHref: string;
 }) {
   return <section className={styles.workspace} aria-label="Коммуникации">
     <h1 className="rp-screen-title">Коммуникации</h1>
@@ -154,7 +154,7 @@ export function CommunicationsWorkspace({ view, canConnect, homeHref, settingsHr
       <Link href="/crm/section/inbox"><MessageCircle size={18}/>SMS / WhatsApp</Link>
     </nav>
     {view === "mail" ? <div className={styles.mailPanel}>
-      <GmailMailbox canConnect={canConnect} homeHref={homeHref} settingsHref={settingsHref} embedded />
+      <GmailMailbox employee={employee} canConnect={canConnect} homeHref={homeHref} settingsHref={settingsHref} embedded />
     </div> : <UnifiedFeed/>}
   </section>;
 }

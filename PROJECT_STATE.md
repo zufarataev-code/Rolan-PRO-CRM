@@ -12,6 +12,11 @@
 - Не делал: черновики закупки при вводе (список «ждёт прихода» и так собирается при планировании монтажа и по «Готово»); наёмный монтажник в живом окне монтажа.
 - Проверки: `npm test` все зелёные (новый `film-cost-intake.test.ts`, обновлены `erp-integrity`, `warehouse-project-cost`, `quick-project`), `npm run typecheck`, `npm run build`. В браузере не смотрелось.
 
+## 2026-12-19 — Контроль ответов в Gmail (Codex)
+
+- Ветка codex/mail-response-controls от 347bf201, draft PR в main. Почта и редактор на весь экран по кнопке, подпись из профиля, таймер и очередь по загруженным письмам. Пороги, исключения дат и цвета локальны для сотрудника в браузере. Только визуальные отметки, без автоответа, фоновых уведомлений, новых ящиков и Mailflare.
+- PR #844. Optional per-tab browser reminders while mail stays open. No external delivery. Paused when Gmail sync is missing or over 15 minutes old. Mock Chromium at 1440/390/375: fullscreen, draft retained on Escape, stale guard passed. 4/4 tests (src/components/mail-response.test.ts), isolated strict TypeScript for GmailMailbox passed. No deployment. Next: full CI, mobile/desktop review alongside #713, server-side history before automatic escalation.
+
 ## 2026-12-19 — «Звонки команды»: все звонки с 424, записи и автоматический разбор для владельца (Claude)
 
 - Ветка `claude/project-thread-1cm1na` от `da3c3eb`. Владелец, 19.12: номер (424) 325-0512 остаётся в Zadarma для звонков; «мне нужно контролировать сотрудников, о чём они говорят»; «нужно, чтобы ты слушал и давал мне анализ». Сливать только по его «сливай»; миграций нет.
