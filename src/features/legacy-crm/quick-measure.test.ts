@@ -43,7 +43,8 @@ test('an accepted KP on client sizes: production and installation no longer ask 
   assert.match(fn(html, 'orderPrimaryNextAction'), /currentUser\(\)\?\.role === 'measurer' && orderMeasurementBlockingIssues\(o\)\.length\) return \{ icon: '📐', title: 'Внести точные размеры'/);
   assert.match(fn(stages, 'projectInstallGateSteps'), /const sizesOk = !orderMeasurementBlockingIssues\(o\)\.length;/);
   assert.match(fn(stages, 'projectInstallGateSteps'), /Размеры клиента приняты в КП/);
-  assert.match(fn(html, 'openProjectProductionWorkspace'), /data-client-sizes-settled/);
+  assert.match(fn(html, 'openProjectProductionWorkspace'), /\$\{orderClientSizesSettledNoteHtml\(o\)\}/);
+  assert.match(fn(html, 'orderClientSizesSettledNoteHtml'), /data-client-sizes-settled/);
   assert.doesNotMatch(html, /Перед назначением монтажа потребуется внести и подтвердить точные размеры|назначить монтаж можно только после подтверждения точных размеров/);
 });
 

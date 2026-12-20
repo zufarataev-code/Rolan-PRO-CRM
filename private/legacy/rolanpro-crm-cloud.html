@@ -18863,6 +18863,13 @@ function orderClientSizesSettled(o) {
 function orderMeasurementBlockingIssues(o) {
   return orderClientSizesSettled(o) ? [] : orderMeasurementVerificationIssues(o);
 }
+/** The quiet line in production prep: sizes are the client's, who entered them, nothing to confirm. */
+function orderClientSizesSettledNoteHtml(o) {
+  const count = orderClientSizesSettled(o) ? orderMeasurementVerificationIssues(o).length : 0;
+  if (!count) return '';
+  const name = orderClientSizesOwnerName(o);
+  return `<div class="order-clean-note mt-3" data-client-sizes-settled><b>Размеры со слов клиента</b> · ${count} окон${name ? `, внёс ${academyEsc(name)}` : ''}. КП принято по ним — уточнять не нужно, за размеры отвечает менеджер.</div>`;
+}
 /** Who answers for client sizes: whoever entered them, else whoever accepted them, else the project's manager. */
 function orderClientSizesOwnerName(o) {
   const id = o?.clientSizesEnteredBy || o?.clientSizesAcceptedBy || o?.managerId || '';
@@ -37564,7 +37571,7 @@ function openProjectProductionWorkspace(oid) {
         </header>
         <div class="order-workspace-modal-body">
           <div class="order-clean-note"><b>Этап перед монтажом.</b> Здесь проверяются принятое КП, аванс, размеры, раскрой и наличие материала.</div>
-          ${orderClientSizesSettled(o) && orderMeasurementVerificationIssues(o).length ? `<div class="order-clean-note mt-3" data-client-sizes-settled><b>Размеры со слов клиента</b> · ${orderMeasurementVerificationIssues(o).length} окон${orderClientSizesOwnerName(o) ? `, внёс ${academyEsc(orderClientSizesOwnerName(o))}` : ''}. КП принято по ним — уточнять не нужно, за размеры отвечает менеджер.</div>` : ''}
+          ${orderClientSizesSettledNoteHtml(o)}
           ${materialRows ? `<div class="order-clean-list mt-3">${materialRows}</div>` : projectLines(o).length ? '' : '<div class="order-clean-note mt-3">Сначала внесите помещения, окна, размеры и материал.</div>'}
           ${projectLines(o).length ? `<div class="mt-3"><div class="text-xs font-black uppercase text-gray-500 mb-2">Услуги проекта</div><div class="space-y-2">${projectLineScopeRows(o)}</div></div>` : ''}
           ${scopePendingHtml}
