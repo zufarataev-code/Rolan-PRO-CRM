@@ -5,9 +5,11 @@ import vm from "node:vm";
 
 import { validateProjectDirectExpenses } from "../legacy-crm/project-direct-expenses";
 
-// Owner, 2026-12-18: four internal cost lines (Доставка, Расходники, Парковка, Выезд; «Прочее»
-// optional) are required before a КП goes out. Zero is an answer, an empty box is not. They feed
-// the project's cost price and profitability and never reach the client. No KPI.
+// Owner, 2026-12-18: the КП window keeps the project's internal cost lines; they feed the cost price
+// and profitability and never reach the client. No KPI.
+// Owner, 2026-12-20: «убавь расходы как обязательные поля… парковка редкость, доставка тоже… он должен
+// добавлять доп расходы… делаем мягко». No line is required, nothing waits on them, and the manager adds
+// extra lines (электрик, подъёмник / допуск, аренда…) with «+ Расход».
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const cloud = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
@@ -39,37 +41,67 @@ function legacy(order: Record<string, any>, role = "manager", areaSqft = 10) {
     cloudStatus: () => undefined,
     openProposalWizard: () => undefined,
   });
-  for (const name of ["proposalCostLineDefs", "proposalCostLine", "proposalCostLineAuto", "proposalCostLinesMissing", "proposalCostLineIssues",
-    "proposalCostLinesTotal", "proposalCostLinesHtml", "proposalWizardSetCostLine"]) vm.runInContext(fn(stages, name), context);
+  for (const name of ["proposalCostLineDefs", "proposalCostExtraPresets", "proposalCostLine", "proposalCostExtraLines", "proposalCostLineAuto",
+    "proposalCostLinesTotal", "proposalCostLinesHtml", "proposalWizardCostRedraw", "proposalCostAmount", "proposalWizardSetCostLine",
+    "proposalWizardAddCostLine", "proposalWizardSetCostExtra", "proposalWizardRemoveCostExtra"]) vm.runInContext(fn(stages, name), context);
   for (const name of ["orderExplicitExpense", "orderGasExpense", "orderConsumablesExpense", "orderManualExpensesTotal"]) {
     vm.runInContext(fn(cloud, name), context);
   }
   return context;
 }
 
-test("a КП cannot go out until the four required cost lines are filled; zero counts, «Прочее» is optional", () => {
+test("no cost line is required: an empty block shows only Расходники and Выезд and asks for nothing", () => {
   const order: Record<string, any> = { id: "o1", extraExpenses: [], distanceKm: 0 };
   const crm = legacy(order, "manager", 0);
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка", "Расходники", "Парковка", "Выезд"]);
-  assert.match(crm.proposalCostLineIssues(order)[0], /не заполнены расходы КП: Доставка, Расходники, Парковка, Выезд/);
+  const html = crm.proposalCostLinesHtml(order);
+  assert.doesNotMatch(html, /обязательно|Не заполнено|поставьте 0|missing/);
+  assert.match(html, /data-kp-cost="consumables"[\s\S]*data-kp-cost="trip"/);
+  assert.doesNotMatch(html, /data-kp-cost="(delivery|parking|other)"/, "rare lines wait behind «+ Расход»");
+  assert.match(html, /\+ Расход:[\s\S]*Электрик[\s\S]*Подъёмник \/ допуск[\s\S]*Аренда[\s\S]*Доставка[\s\S]*Парковка[\s\S]*Другой расход/);
+  assert.equal(crm.proposalCostLinesTotal(order), 0);
+  assert.equal(typeof crm.proposalCostLineIssues, "undefined");
 
-  crm.proposalWizardSetCostLine("o1", "delivery", "0");
   crm.proposalWizardSetCostLine("o1", "consumables", "35");
-  crm.proposalWizardSetCostLine("o1", "parking", "12,5");
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Выезд"]);
-  crm.proposalWizardSetCostLine("o1", "trip", "60");
-  assert.equal(crm.proposalCostLineIssues(order).length, 0);
-  assert.equal(crm.proposalCostLinesTotal(order), 107.5);
-
-  // Clearing a box makes it unfilled again; a negative value is refused.
-  crm.proposalWizardSetCostLine("o1", "delivery", "");
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка"]);
-  crm.proposalWizardSetCostLine("o1", "delivery", "-5");
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка"]);
-  crm.proposalWizardSetCostLine("o1", "delivery", "20");
-  crm.proposalWizardSetCostLine("o1", "other", "");
-  assert.equal(crm.proposalCostLineIssues(order).length, 0);
+  crm.proposalWizardSetCostLine("o1", "trip", "12,5");
+  assert.equal(crm.proposalCostLinesTotal(order), 47.5);
+  // Clearing a box removes the line; a negative value is refused.
+  crm.proposalWizardSetCostLine("o1", "trip", "");
+  assert.equal(crm.proposalCostLine(order, "trip"), null);
+  crm.proposalWizardSetCostLine("o1", "trip", "-5");
+  assert.equal(crm.proposalCostLine(order, "trip"), null);
   assert.ok(order.extraExpenses.every((row: any) => typeof row.amount === "number" && row.projectDirect === true && row.kpCostLine));
+});
+
+test("«+ Расход» adds the manager's own lines: a named extra, a renamed one, Доставка; each can be removed", () => {
+  const order: Record<string, any> = { id: "o1", extraExpenses: [], distanceKm: 0 };
+  const crm = legacy(order, "manager", 0);
+  crm.proposalWizardAddCostLine("o1", "Электрик");
+  const electrician = crm.proposalCostExtraLines(order)[0];
+  assert.equal(electrician.label, "Электрик");
+  assert.equal(electrician.type, "other");
+  assert.equal(electrician.amount, 0);
+  crm.proposalWizardSetCostExtra("o1", electrician.id, "amount", "250");
+  crm.proposalWizardAddCostLine("o1", "Другой расход");
+  const own = crm.proposalCostExtraLines(order)[1];
+  assert.equal(own.label, "");
+  crm.proposalWizardSetCostExtra("o1", own.id, "label", "Пропуск в здание");
+  crm.proposalWizardSetCostExtra("o1", own.id, "amount", "40");
+  crm.proposalWizardSetCostExtra("o1", own.id, "amount", "-1");
+  assert.equal(own.amount, 40, "a negative sum is refused");
+  crm.proposalWizardAddCostLine("o1", "Доставка");
+  assert.equal(crm.proposalCostLine(order, "delivery").amount, 0);
+  crm.proposalWizardSetCostLine("o1", "delivery", "30");
+  assert.equal(crm.proposalCostLinesTotal(order), 320);
+
+  const html = crm.proposalCostLinesHtml(order);
+  assert.match(html, /data-kp-cost="delivery"/);
+  assert.match(html, /value="Пропуск в здание"/);
+  assert.doesNotMatch(html.slice(html.indexOf("data-kp-cost-add")), /Доставка/, "an open line leaves the menu");
+
+  crm.proposalWizardRemoveCostExtra("o1", electrician.id);
+  assert.equal(crm.proposalCostExtraLines(order).length, 1);
+  assert.equal(crm.proposalCostLinesTotal(order), 70);
+  assert.ok(order.extraExpenses.every((row: any) => row.projectDirect === true && row.kpCostLine));
 });
 
 test("the cost lines count in the project cost price once, replacing the formula for trip and consumables", () => {
@@ -83,10 +115,17 @@ test("the cost lines count in the project cost price once, replacing the formula
   for (const [key, value] of [["delivery", "40"], ["consumables", "25"], ["parking", "15"], ["trip", "60"], ["other", "10"]]) {
     crm.proposalWizardSetCostLine("o1", key, value);
   }
+  crm.proposalWizardAddCostLine("o1", "Аренда");
+  crm.proposalWizardSetCostExtra("o1", crm.proposalCostExtraLines(order)[0].id, "amount", "100");
   assert.equal(crm.orderGasExpense(order), 60, "«Выезд» replaces the per-km estimate");
   assert.equal(crm.orderConsumablesExpense(order), 25, "the КП line wins over an older consumables row");
-  assert.equal(crm.orderManualExpensesTotal(order), 65, "delivery + parking + other, nothing counted twice");
-  assert.equal(crm.orderPSS(order).total, 150);
+  assert.equal(crm.orderManualExpensesTotal(order), 165, "delivery + parking + other + Аренда, nothing counted twice");
+  assert.equal(crm.orderPSS(order).total, 250);
+
+  // The live cost price uses the finance version of the manual total: it must not count «Расходники» a second time.
+  const finance = vm.createContext({ db: { finance: { transactions: [] } } });
+  vm.runInContext(fn(stages, "projectFinanceDirectCost"), finance);
+  assert.equal(finance.projectFinanceDirectCost(order), 165);
 });
 
 // Owner's full test run, 2026-12-18: Расходники was asked twice, once in the calculation
@@ -95,7 +134,6 @@ test("the cost lines count in the project cost price once, replacing the formula
 test("Расходники comes from the calculation when the project has an area; a typed value wins", () => {
   const order: Record<string, any> = { id: "o1", extraExpenses: [], distanceKm: 0 };
   const crm = legacy(order, "manager", 10);
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка", "Парковка", "Выезд"]);
   assert.equal(crm.proposalCostLinesTotal(order), 20, "10 sq ft × $2 from the calculation");
   assert.match(crm.proposalCostLinesHtml(order), /Расходники <small>\(из расчёта \$20\)<\/small>/);
   crm.proposalWizardSetCostLine("o1", "consumables", "35");
@@ -105,22 +143,21 @@ test("Расходники comes from the calculation when the project has an ar
 test("only the owner sees cost price and profitability next to the lines; managers see the lines", () => {
   const order: Record<string, any> = { id: "o1", extraExpenses: [], distanceKm: 0 };
   const manager = legacy(order, "manager").proposalCostLinesHtml(order);
-  assert.match(manager, /Доставка[\s\S]*Расходники[\s\S]*Парковка[\s\S]*Выезд[\s\S]*Прочее/);
-  assert.match(manager, /клиенту не показываются/);
+  assert.match(manager, /Расходники[\s\S]*Выезд/);
+  assert.match(manager, /Клиент их не видит/);
   assert.doesNotMatch(manager, /Рентабельность/);
   const owner = legacy(order, "owner").proposalCostLinesHtml(order);
   assert.match(owner, /Себестоимость проекта[\s\S]*Рентабельность/);
 });
 
-test("the КП window, its send and copy-link and the e-mail send all stop while lines are missing", () => {
+test("nothing in the КП waits on the cost lines: the window, build, send, copy-link and e-mail send go on", () => {
   const compose = stages.slice(stages.indexOf("\nfunction proposalWizardHtml("), stages.indexOf("\nfunction proposalWizardHtml(") + 20000);
-  assert.match(compose, /const issues = \[\.\.\.estimateIssues, \.\.\.proposalCostLineIssues\(o\)\]/);
+  assert.match(compose, /const issues = estimateIssues;/);
   assert.match(compose, /\$\{proposalCostLinesHtml\(o\)\}\s*\$\{proposalWizardDepositPercentHtml\(o, prop\)\}/);
-  assert.match(compose, /Заполните расходы КП/);
-  assert.match(fn(stages, "proposalWizardBuild"), /proposalCostLineIssues\(o\)\.length\) \{ proposalWizardFocusCostLine/);
-  assert.match(stages, /async function proposalWizardSendNow\(oid\) \{[\s\S]{0,400}proposalCostLineIssues\(getOrder\(oid\)\)/);
-  assert.match(stages, /async function proposalWizardCopyLink\(oid\) \{[\s\S]{0,300}proposalCostLineIssues\(getOrder\(oid\)\)/);
-  assert.match(cloud, /async function premiumSendCanonicalProposal\(token, opts = \{\}\) \{[\s\S]{0,700}proposalCostLineIssues\(order\)/);
+  assert.doesNotMatch(compose, /Заполните расходы КП/);
+  assert.doesNotMatch(fn(stages, "proposalWizardIssues"), /Cost/);
+  assert.doesNotMatch(stages, /proposalCostLineIssues|proposalWizardFocusCostLine/);
+  assert.doesNotMatch(cloud, /proposalCostLineIssues/);
 });
 
 test("the cost lines never reach the client: the published КП snapshot carries no expenses", () => {

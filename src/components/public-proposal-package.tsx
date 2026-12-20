@@ -20,6 +20,7 @@ export function PublicProposalPackage({
   allowRussian = false,
   signatureRequired = false,
   reportView = false,
+  viewOnly = false,
 }: {
   proposal: any;
   paymentOptions: any;
@@ -32,6 +33,11 @@ export function PublicProposalPackage({
   signatureRequired?: boolean;
   /** The page tells the CRM the client opened it; link previews never run this. */
   reportView?: boolean;
+  /**
+   * Owner, 2026-12-20: «Как увидит клиент» in the CRM is a look, not the client's steps: a signed-in
+   * team member (or the CRM's preview frame) sees the page with approve, selection, visit and payment off.
+   */
+  viewOnly?: boolean;
 }) {
   // Owner, 2026-12-17: everything the client sees is English only; the Russian
   // switch is for the manager's check and never shown to the client.
@@ -90,13 +96,14 @@ export function PublicProposalPackage({
       </div>
       ) : null}
 
-      {smartStory ? null : <PublicVisitCard accessToken={accessToken} language={language} />}
+      {smartStory ? null : <PublicVisitCard accessToken={accessToken} language={language} viewOnly={viewOnly} />}
       <ClientProposalView
         key={language}
         initialProposal={proposal}
         language={language}
         holiday={holiday}
         signatureRequired={signatureRequired}
+        viewOnly={viewOnly}
         depositRequired={(paymentOptions.deposit?.base_amount ?? paymentOptions.suggested_base_amount) > 0}
         onAgreementSigned={() => {
           setPaymentRefreshKey((value) => value + 1);
@@ -107,7 +114,7 @@ export function PublicProposalPackage({
       />
       {smartStory ? (
         <div className="proposal-screen-only">
-          <PublicVisitCard accessToken={accessToken} language={language} />
+          <PublicVisitCard accessToken={accessToken} language={language} viewOnly={viewOnly} />
         </div>
       ) : null}
       <div id="proposal-payment" className="proposal-screen-only">
@@ -116,6 +123,7 @@ export function PublicProposalPackage({
           initialData={paymentOptions}
           language={language}
           refreshKey={paymentRefreshKey}
+          viewOnly={viewOnly}
         />
       </div>
       <div className="proposal-screen-only">

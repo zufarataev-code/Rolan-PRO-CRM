@@ -41,7 +41,21 @@ type ClientProposalViewProps = {
    * «Approve» goes straight to the deposit. True brings the signature back.
    */
   signatureRequired?: boolean;
+  /**
+   * Owner, 2026-12-20: «Как увидит клиент» in the CRM is only a look at the КП. A signed-in team
+   * member sees the page as the client does, but approving, saving a selection and paying are off.
+   */
+  viewOnly?: boolean;
 };
+
+/** One line under the approval and payment blocks while the team looks at the КП. */
+function TeamPreviewNote({ ru }: { ru: boolean }) {
+  return (
+    <div data-team-preview-note style={{ marginTop: 14, padding: 14, borderRadius: 12, background: "rgba(37,99,235,.08)", color: "#0f172a" }}>
+      <strong>{ru ? "Просмотр из CRM: согласовать и оплатить КП может только клиент по своей ссылке." : "Team preview: only the client can approve and pay from their own link."}</strong>
+    </div>
+  );
+}
 
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("en-US", {
@@ -562,6 +576,7 @@ export function ClientProposalView({
   holiday = null,
   depositRequired = true,
   signatureRequired = false,
+  viewOnly = false,
 }: ClientProposalViewProps) {
   const ru = language === "ru";
   const [proposal, setProposal] = useState(initialProposal);
@@ -591,6 +606,8 @@ export function ClientProposalView({
   const roomGroups = groupItemsByRoom(proposal.items);
 
   async function saveSelection() {
+    // The team's preview may try the toggles, but the client's selection stays as the client left it.
+    if (viewOnly) return null;
     setSaving(true);
     setMessage(ru ? "Сохраняем выбранные услуги..." : "Saving your selection...");
 
@@ -623,6 +640,7 @@ export function ClientProposalView({
   }
 
   async function signAgreement() {
+    if (viewOnly) return;
     setSaving(true);
     setMessage(ru ? "Согласовываем..." : "Approving...");
 
@@ -666,7 +684,7 @@ export function ClientProposalView({
   // менеджер видел выбор и до подписи, а обновление страницы его не теряло.
   const [selectionDirty, setSelectionDirty] = useState(false);
   useEffect(() => {
-    if (!selectionDirty || saving || isLocked) return;
+    if (!selectionDirty || saving || isLocked || viewOnly) return;
     const timer = window.setTimeout(() => {
       setSelectionDirty(false);
       void saveSelection();
@@ -809,10 +827,11 @@ export function ClientProposalView({
       ) : null}
 
       <div className="proposal-builder-footer">
-        <button type="button" className={`accent-button${isLocked ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving}>
-          {isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isSuperseded ? (ru ? "Согласовано другое КП" : "Another proposal was approved") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
+        <button type="button" className={`accent-button${isLocked || viewOnly ? "" : " rp-cta-pulse"}`} onClick={signAgreement} disabled={isLocked || saving || viewOnly}>
+          {viewOnly && !isLocked ? (ru ? "Согласует клиент" : "The client approves here") : isExpired ? (ru ? "Срок КП истёк" : "This proposal has expired") : isSuperseded ? (ru ? "Согласовано другое КП" : "Another proposal was approved") : isLocked ? (ru ? "КП согласовано ✓" : "Proposal approved ✓") : (ru ? "Согласовать КП" : "Approve proposal")}
         </button>
       </div>
+      {viewOnly ? <TeamPreviewNote ru={ru} /> : null}
 
       <div className="proposal-trust-note">
         <strong>Rolan PRO</strong>
@@ -1339,7 +1358,7 @@ export function ClientProposalView({
             </label>
 
             <div className="proposal-builder-footer">
-              <button type="button" className="accent-button" onClick={saveSelection} disabled={isLocked || saving}>
+              <button type="button" className="accent-button" onClick={saveSelection} disabled={isLocked || saving || viewOnly}>
                 {ru ? "Сохранить выбор" : "Update Selection"}
               </button>
               <div className="row-meta">{message}</div>

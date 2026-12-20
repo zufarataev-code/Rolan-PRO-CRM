@@ -2589,7 +2589,13 @@
   .rp-kpwin-costs-head small { font-weight: 500; color: #64748b; }
   .rp-kpwin-costs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .5rem; margin-top: .5rem; }
   .rp-kpwin-costs-grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; font-weight: 600; }
-  .rp-kpwin-costs-grid label.missing input { border-color: #d97706; background: #fffbeb; }
+  /* Owner, 2026-12-20: no line is required; extra lines are added with «+ Расход». */
+  .rp-kpwin-costs-extras { display: grid; gap: .4rem; margin-top: .5rem; }
+  .rp-kpwin-costs-extra { display: grid; grid-template-columns: minmax(0, 1fr) 110px 38px; gap: .4rem; align-items: center; }
+  .rp-kpwin-costs-del { min-height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #b23a3a; font-weight: 800; cursor: pointer; }
+  .rp-kpwin-costs-add { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .55rem; font-size: .82rem; font-weight: 700; color: #10213b; }
+  .rp-kpwin-costs-chip { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: .35rem .75rem; min-height: 34px; font-size: .8rem; font-weight: 800; color: #002E32; cursor: pointer; white-space: nowrap; }
+  .rp-kpwin-costs-chip:hover { border-color: #002E32; background: #f1f5f9; }
   .rp-kpwin-costs-sum { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .5rem; font-size: .85rem; }
   .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
@@ -20451,10 +20457,12 @@ const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
   // UI stage 1 review r2 (a4/b1): «расчёт подтверждён» (total, margin) and «принят оплатой» (paid sum).
   'project_estimate_approved', 'accepted_by_payment',
 ]);
+// Owner, 2026-12-20: «менеджер не должен видеть зарплату монтажников». A payout line («Выплачено
+// Ренат: $…») stays with the owner, also on the manager's own project.
 function orderTimelineForUser(order, user = currentUser()) {
   const items = order?.timeline || [];
-  if (orderUserOwns(order, user)) return items;
-  return items.filter(ev => !ORDER_FINANCIAL_TIMELINE_KEYS.has(ev.key));
+  if (!orderUserOwns(order, user)) return items.filter(ev => !ORDER_FINANCIAL_TIMELINE_KEYS.has(ev.key));
+  return user?.role === 'owner' ? items : items.filter(ev => ev.key !== 'payout_paid');
 }
 function windowArea(w) { return windowAreaSqft(w) * M2_PER_SQFT; } // sqft -> m², panel-aware
 function roomArea(r) { return (r.windows || []).reduce((s, w) => s + windowArea(w), 0); }
@@ -43682,13 +43690,6 @@ async function premiumSendCanonicalProposal(token, opts = {}) {
   const order = getOrder(prop?.orderId);
   const client = getClient(order?.clientId) || {};
   if (!prop || !order) return opts.quiet ? { ok: false, text: 'КП не найдено. Обновите страницу CRM.' } : undefined;
-  // Owner, 2026-12-18: no КП leaves without the internal cost lines (zero is fine).
-  const costIssues = typeof proposalCostLineIssues === 'function' ? proposalCostLineIssues(order) : [];
-  if (costIssues.length) {
-    const text = `КП не отправлено: ${costIssues.join(', ')}. Заполните их в окне КП (без расхода — 0).`;
-    if (opts.quiet) return { ok: false, text };
-    alert(text); return;
-  }
   if (!client.email && !(opts.anyContact && client.phone)) {
     const text = opts.anyContact ? 'У клиента нет ни телефона, ни email. Добавьте контакт в карточке клиента и отправьте снова.' : 'Добавьте email клиента перед отправкой.';
     if (opts.quiet) return { ok: false, text };

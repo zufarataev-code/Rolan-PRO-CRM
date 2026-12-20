@@ -28,7 +28,7 @@ function world(saved: string | null = null) {
     document: { querySelector: () => box, body: { classList: { toggle: (c: string, on: boolean) => on ? bodyClasses.add(c) : bodyClasses.delete(c), remove: (c: string) => bodyClasses.delete(c) } }, addEventListener: () => {}, removeEventListener: () => {} },
   };
   vm.createContext(ctx);
-  vm.runInContext(['proposalWizardPreviewMode', 'proposalWizardPreviewHtml', 'proposalWizardSetPreviewMode', 'proposalWizardTogglePreviewFull'].map(fn).join('\n'), ctx);
+  vm.runInContext(['proposalWizardPreviewMode', 'proposalWizardTeamPreviewUrl', 'proposalWizardPreviewHtml', 'proposalWizardSetPreviewMode', 'proposalWizardTogglePreviewFull'].map(fn).join('\n'), ctx);
   return { ctx, attrs, classes, bodyClasses, buttons, label, store };
 }
 
@@ -36,7 +36,8 @@ test('the client preview opens wide, on the computer view by default (Owner, 202
   const { ctx } = world();
   const out = ctx.proposalWizardPreviewHtml('/proposal/tok');
   assert.match(out, /data-mode="desktop"/);
-  assert.match(out, /src="\/proposal\/tok"/);
+  // Owner, 2026-12-20: the frame is the team's look — approve and pay are off there.
+  assert.match(out, /src="\/proposal\/tok\?preview=team"/);
   assert.match(out, /🖥 Компьютер/);
   assert.match(out, /📱 Телефон/);
   assert.match(out, /На весь экран/);
