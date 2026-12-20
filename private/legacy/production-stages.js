@@ -5756,20 +5756,9 @@ function proposalCostLineAuto(o, def) {
   const auto = Math.round(area * perSqft * 100) / 100;
   return auto > 0 ? auto : null;
 }
-// Owner, 2026-12-19 (call): «ограничение расходы пока убрать». The four cost lines stay in the КП window and
-// still count in the cost price, but an empty one no longer stops the КП. The owner turns the check back on in
-// «Настройки» (db.settings.kpCostLinesRequired).
-function proposalCostLinesRequired() {
-  return db?.settings?.kpCostLinesRequired?.on === true;
-}
-function setProposalCostLinesRequired(on) {
-  if (currentUser()?.role !== 'owner') return;
-  db.settings.kpCostLinesRequired = { on: !!on, at: new Date().toISOString(), by: state.currentUserId };
-  save();
-  render();
-}
+// Owner, 2026-12-19 (call): «ограничение расходы пока убрать»; 2026-12-20: «не на всех проектах нужна
+// парковка». No cost line is required (all defs are required: false); the lines still count in the cost price.
 function proposalCostLinesMissing(o) {
-  if (!proposalCostLinesRequired()) return [];
   return proposalCostLineDefs().filter(def => def.required && !proposalCostLine(o, def.key) && proposalCostLineAuto(o, def) === null).map(def => def.label);
 }
 function proposalCostLineIssues(o) {
@@ -8401,9 +8390,7 @@ function crmImportBannerHtml() {
 function crmImportModePanelHtml() {
   const on = db?.settings?.importMode?.on === true;
   const testing = crmTestingMode();
-  const costs = typeof proposalCostLinesRequired === 'function' && proposalCostLinesRequired();
-  return `<div class="crm-import-panel" data-kp-costs-required><div><b>💵 Обязательные расходы КП — ${costs ? 'включены' : 'сняты'}</b><p>${costs ? 'КП не уходит, пока менеджер не заполнит доставку, расходники, парковку и выезд (ноль — тоже ответ).' : 'Менеджер может отправить КП с пустыми расходами. Поля остаются в окне КП и считаются в себестоимости, если заполнены.'}</p></div><button type="button" class="${costs ? 'btn-ghost' : 'btn-primary'}" onclick="setProposalCostLinesRequired(${!costs})">${costs ? 'Снять' : 'Вернуть'}</button></div>
-  <div class="crm-import-panel" data-testing-mode><div><b>🧪 Режим наладки — все ограничения сняты</b><p>На время тестирования CRM: все сотрудники меняют любые проекты (закрытые, оплаченные, перенесённые), этапы без проверок, сервер не отклоняет сохранения. Проекты воронки живут по воронке: клиент получает сообщения, склад списывается. Выключите, когда закончите.</p></div><button type="button" class="${testing ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmTestingMode(${!testing})">${testing ? 'Выключить' : 'Включить'}</button></div>
+  return `<div class="crm-import-panel" data-testing-mode><div><b>🧪 Режим наладки — все ограничения сняты</b><p>На время тестирования CRM: все сотрудники меняют любые проекты (закрытые, оплаченные, перенесённые), этапы без проверок, сервер не отклоняет сохранения. Проекты воронки живут по воронке: клиент получает сообщения, склад списывается. Выключите, когда закончите.</p></div><button type="button" class="${testing ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmTestingMode(${!testing})">${testing ? 'Выключить' : 'Включить'}</button></div>
   <div class="crm-import-panel"><div><b>🗂 Режим внедрения — перенос старых заказов</b><p>Для переноса старых заказов: любой этап без проверок КП, аванса и производства; склад при закрытии не списывается. Сообщения клиентам молчат только у проектов, внесённых через «Выполненные проекты». Метраж плёнки и в этом режиме — только из размеров окон.</p></div><button type="button" class="${on ? 'btn-ghost' : 'btn-primary'}" onclick="setCrmImportMode(${!on})">${on ? 'Выключить' : 'Включить'}</button></div>`;
 }
 

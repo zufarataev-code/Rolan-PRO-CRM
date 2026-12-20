@@ -17,10 +17,10 @@ function fn(source: string, name: string) {
   return source.slice(start + 1, source.indexOf("\n}", start) + 2);
 }
 
-function legacy(order: Record<string, any>, role = "manager", areaSqft = 10, required = true) {
+function legacy(order: Record<string, any>, role = "manager", areaSqft = 10) {
   const saved: number[] = [];
   const context: any = vm.createContext({
-    db: { settings: { pricingDefaults: { gasPerKm: 1, consumablesPerSqft: 2 }, ...(required ? { kpCostLinesRequired: { on: true } } : {}) } },
+    db: { settings: { pricingDefaults: { gasPerKm: 1, consumablesPerSqft: 2 } } },
     state: {},
     saved,
     uid: (() => { let n = 0; return () => `id${++n}`; })(),
@@ -39,7 +39,7 @@ function legacy(order: Record<string, any>, role = "manager", areaSqft = 10, req
     cloudStatus: () => undefined,
     openProposalWizard: () => undefined,
   });
-  for (const name of ["proposalCostLinesRequired", "proposalCostLineDefs", "proposalCostLine", "proposalCostLineAuto", "proposalCostLinesMissing", "proposalCostLineIssues",
+  for (const name of ["proposalCostLineDefs", "proposalCostLine", "proposalCostLineAuto", "proposalCostLinesMissing", "proposalCostLineIssues",
     "proposalCostLinesTotal", "proposalCostLinesHtml", "proposalWizardSetCostLine"]) vm.runInContext(fn(stages, name), context);
   for (const name of ["orderExplicitExpense", "orderGasExpense", "orderConsumablesExpense", "orderManualExpensesTotal"]) {
     vm.runInContext(fn(cloud, name), context);
@@ -76,19 +76,6 @@ test("no cost line is required: an empty КП never waits on them and an empty b
 
 // Owner, 2026-12-19 (call): «ограничение расходы пока убрать». The four lines are optional until
 // the owner turns the requirement back on in Settings; the boxes still work and still count.
-test("by default the cost lines do not block a КП; the owner's switch turns the requirement back on", () => {
-  const order: Record<string, any> = { id: "o1", extraExpenses: [], distanceKm: 0 };
-  const crm = legacy(order, "manager", 0, false);
-  assert.equal(crm.proposalCostLinesRequired(), false);
-  assert.equal(crm.proposalCostLinesMissing(order).length, 0);
-  assert.equal(crm.proposalCostLineIssues(order).length, 0);
-  crm.proposalWizardSetCostLine("o1", "trip", "60");
-  assert.equal(crm.proposalCostLinesTotal(order), 60);
-  crm.db.settings.kpCostLinesRequired = { on: true };
-  assert.deepEqual([...crm.proposalCostLinesMissing(order)], ["Доставка", "Расходники", "Парковка"]);
-  assert.match(stages, /function setProposalCostLinesRequired\(on\) \{\s+if \(currentUser\(\)\?\.role !== 'owner'\) return;/);
-});
-
 test("the cost lines count in the project cost price once, replacing the formula for trip and consumables", () => {
   const order: Record<string, any> = { id: "o1", distanceKm: 100, extraExpenses: [
     { id: "old", type: "consumables", label: "Старый расход", amount: 999 },
