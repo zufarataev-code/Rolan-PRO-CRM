@@ -3712,7 +3712,7 @@ function projectFeedHtml(o, c, u, ctx) {
   const measureBody = measurementEventRow + (rooms.length
     ? `<div class="project-room-tiles">${rooms.map(roomTile).join('')}${canManage ? `<button type="button" class="project-room-tile add" onclick="${measureAction}"><span class="project-room-tile-name">+ Помещение</span><span class="project-room-tile-meta">или размеры с рулетки</span></button>` : ''}</div>` + projectFeedRow('Всего', `${windows.length} ${projectWindowsWord(windows.length)} · ${orderActualAreaSqft(o).toFixed(1)} sq ft`, 'total')
     : `<div class="project-feed-empty">${orderNeedsMeasurements(o) ? 'Размеры ещё не внесены' : 'Для выбранных услуг размеры не нужны'}</div>`);
-  const measureChip = !windows.length ? '' : orderMeasurementVerificationIssues(o).length ? projectFeedChip('размеры клиента', 'warn') : projectFeedChip('точные размеры', 'good');
+  const measureChip = !windows.length ? '' : orderMeasurementVerificationIssues(o).length ? projectFeedChip('размеры клиента', orderClientSizesSettled(o) ? 'quiet' : 'warn') : projectFeedChip('точные размеры', 'good');
   const filmRows = projectFeedFilmRows(o);
   const proposalStatus = proposal ? (proposal.status || 'Draft') : '';
   const proposalChip = !proposal ? projectFeedChip('не собрано') : ['Accepted', 'Deposit Paid', 'Paid in Full'].includes(proposalStatus) ? projectFeedChip('подписано', 'good') : ['Sent', 'Viewed'].includes(proposalStatus) ? projectFeedChip(proposalStatus === 'Viewed' ? 'клиент смотрел' : 'отправлено', 'info') : projectFeedChip('черновик');
@@ -3773,12 +3773,14 @@ function projectInstallGateSteps(o) {
   const expectedDeposit = orderExpectedDeposit(o);
   const noDeposit = o.paymentTerms === 'after_completion' || (proposal?.selections?.paymentMode === 'custom' && expectedDeposit === 0);
   const deposit = noDeposit || !!o.depositReceived || (orderPaidTotal(o) > 0 && orderPaidTotal(o) >= expectedDeposit);
-  const sizesOk = !orderMeasurementVerificationIssues(o).length || !!o.clientSizesAcceptedAt;
+  // Owner, 2026-12-20: a KP accepted on client sizes settles them — the manager answers for them.
+  const clientSizes = orderMeasurementVerificationIssues(o).length > 0;
+  const sizesOk = !orderMeasurementBlockingIssues(o).length;
   return [
     { k: 'services', t: 'Услуги и замер добавлены', done: projectLines(o).length > 0, sub: '' },
     { k: 'kp', t: 'КП собрано и принято клиентом', done: kpSigned, sub: 'клиент подтверждает онлайн' },
     { k: 'deposit', t: noDeposit ? 'Аванс не требуется' : 'Аванс получен', done: deposit, sub: noDeposit ? '' : 'после принятия КП' },
-    { k: 'sizes', t: 'Точные размеры подтверждены', done: sizesOk, sub: 'или «по размерам клиента»' },
+    { k: 'sizes', t: clientSizes && sizesOk ? 'Размеры клиента приняты в КП' : 'Точные размеры подтверждены', done: sizesOk, sub: 'или «по размерам клиента»' },
   ];
 }
 function projectCardGateChecklist(o, { canManage = false, owner = false } = {}) {
@@ -6230,15 +6232,8 @@ function measureFieldGroups() {
 function measureClientSizesForm(user = currentUser()) {
   return !user || user.role !== 'measurer';
 }
-/** What the short form says above the rooms: whose sizes these are and who measures on site. */
-function measureClientSizesIntroHtml(o) {
-  const measurer = o?.measurerId ? getUser(o.measurerId) : null;
-  const canAssign = typeof orderUserCanManage === 'function' && orderUserCanManage() && ['new', 'consultation_scheduled', 'measurement_scheduled'].includes(o?.status);
-  return `<div class="mm-client-sizes-intro" data-client-sizes-intro>
-    <span><b>Размеры со слов клиента.</b> Комната, окно, ширина, высота, количество — этого хватит для расчёта и КП. Точный замер на объекте делает замерщик в своём кабинете${measurer ? `: <b>${academyEsc(measurer.name || 'замерщик')}</b>` : ' — он ещё не назначен'}.</span>
-    ${canAssign ? `<button type="button" class="btn-ghost text-sm" data-client-sizes-assign onclick="closeModal(); scheduleMeasurementPrompt('${academyEsc(jsQuote(o.id))}')">${measurer ? 'Изменить выезд замерщика' : 'Назначить выезд замерщика'}</button>` : ''}
-  </div>`;
-}
+// Owner, 2026-12-20: «зачем внутри назначить замер, глупо, это шум, убери это» — the measure window has no block
+// that asks to assign a measurer; the measurer is assigned from the project card.
 /** The manager finished typing the client's sizes: the project is counted by them, nobody measured on site. */
 function measureMarkClientSizes(o) {
   if (!o) return;
