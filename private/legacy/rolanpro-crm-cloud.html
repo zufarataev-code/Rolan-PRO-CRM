@@ -44897,6 +44897,7 @@ function renderReports() {
   const avgCycle = cycleDays.length ? cycleDays.reduce((s,d)=>s+d,0)/cycleDays.length : 0;
 
   return `
+  ${typeof renderReportsEarningsPeriod === 'function' ? renderReportsEarningsPeriod() : ''}
   <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
     <div class="card"><div class="text-sm text-gray-500">${T('revenue')} (${T('allTime')})</div><div class="text-2xl font-bold text-emerald-600">${fmtMoney(totalRevenue)}</div></div>
     <div class="card"><div class="text-sm text-gray-500">${T('avgOrderValue')}</div><div class="text-2xl font-bold text-slate-800">${fmtMoney(aov)}</div></div>
@@ -48111,6 +48112,11 @@ function payrollPaidForPeriod(userId, startDate, endDate, opts = {}) {
 function payrollShiftedRange(period, start, end, shift) {
   if (!shift) return { start, end };
   const from = new Date(start), to = new Date(end);
+  // Owner, 2026-12-20: «месяц год день» — a year moves by a whole year.
+  if (period === 'this_year' || period === 'last_year') {
+    const first = new Date(from.getFullYear() + shift, 0, 1);
+    return { start: first, end: new Date(first.getFullYear(), 11, 31, 23, 59, 59, 999) };
+  }
   if (period === 'this_month' || period === 'last_month') {
     const first = new Date(from.getFullYear(), from.getMonth() + shift, 1);
     return { start: first, end: new Date(first.getFullYear(), first.getMonth() + 1, 0, 23, 59, 59, 999) };
@@ -48152,6 +48158,9 @@ function renderPayroll() {
   } else if (period === 'today') {
     start = new Date(); start.setHours(0,0,0,0);
     end = new Date(start); end.setHours(23,59,59,999);
+  } else if (period === 'this_year' || period === 'last_year') {
+    start = new Date(now.getFullYear() - (period === 'last_year' ? 1 : 0), 0, 1);
+    end = new Date(start.getFullYear(), 11, 31, 23, 59, 59, 999);
   } else { start = new Date(now.getFullYear(), now.getMonth(), 1); end = now; }
   ({ start, end } = payrollShiftedRange(period, start, end, state.payrollShift || 0));
 
@@ -48179,6 +48188,8 @@ function renderPayroll() {
         <option value="last_week" ${period==='last_week'?'selected':''}>Прошлая неделя</option>
         <option value="this_month" ${period==='this_month'?'selected':''}>Этот месяц</option>
         <option value="last_month" ${period==='last_month'?'selected':''}>Прошлый месяц</option>
+        <option value="this_year" ${period==='this_year'?'selected':''}>Этот год</option>
+        <option value="last_year" ${period==='last_year'?'selected':''}>Прошлый год</option>
         <option value="custom" ${period==='custom'?'selected':''}>Свой период</option>
       </select>
       ${period === 'custom' ? `
@@ -48193,6 +48204,7 @@ function renderPayroll() {
       <div class="text-2xl font-bold text-red-600">${fmtMoney(totalPayroll)}</div>
     </div>
   </div>
+  ${viewer?.role === 'owner' && typeof earningsPeriodHtml === 'function' ? `<div class="card mb-4" data-payroll-earnings><h3 class="font-semibold mb-3">📊 Итоги за этот период: компания и сотрудники</h3>${earningsPeriodHtml(start, end)}</div>` : ''}
 
   ${payouts.length === 0 ? `
     <div class="card empty-state">
