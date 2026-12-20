@@ -30,7 +30,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { cleanGmailLabelName, type GmailUserLabel } from "@/features/gmail/labels";
 
-import { classify, palette, review, type Kind } from "./mail-response";
+import { classify, palette, reminders, review, type Kind } from "./mail-response";
 import ui from "./mail-response.module.css";
 import styles from "./gmail-mailbox.module.css";
 
@@ -283,6 +283,61 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
   },[employee?.id,employee?.name,prefKey]);
   const tags = useMemo(()=>new Map(labels.map(l=>[l.id,l.name])),[labels]);
   const report = useMemo(()=>review([...new Map([...messages,...viewMessages].map(m=>[m.id,m])).values()],tags,now,limits,days.split(/[,\s]+/)),[messages,viewMessages,tags,now,limits,days]);
+  const [alerts,setAlerts] = useState(false);
+  const [alertStatus,setAlertStatus] = useState("");
+  const allowRefresh = useRef(false);
+  useEffect(()=>{
+    allowRefresh.current = !loading && !isScoped && !selectedId && !compose && !pending.size;
+  },[loading,isScoped,selectedId,compose,pending.size]);
+  const seenAlerts = useRef(new Map<string,number>());
+  async function toggleAlerts() {
+    if (alerts) {setAlerts(false);setAlertStatus("");return;}
+    try {
+      if (!("Notification" in window) || await Notification.requestPermission() !== "granted") {
+        setAlertStatus("Уведомления недоступны. Проверьте разрешения браузера.");
+        return;
+      }
+      setAlerts(true);
+    } catch { setAlertStatus("Браузер не поддерживает уведомления."); }
+  }
+  useEffect(()=>{
+    if (!alerts || !statusConnected) return;
+    const controller = new AbortController();
+    let busy = false;
+    async function check() {
+      if (busy) return;
+      busy = true;
+      try {
+        const options = {signal:controller.signal};
+        const current = await gmailApi<GmailStatus>("/status",options);
+        const at = Date.now();
+        if (!current.connected || current.email_address!==status?.email_address || current.sync_error ||
+            !current.last_synced_at || !(Math.abs(at-Date.parse(current.last_synced_at))<15*60000)) {
+          if (!controller.signal.aborted) setAlertStatus("Напоминания приостановлены. Обновите почту для синхронизации Gmail.");
+          return;
+        }
+        const {messages:latest} = await gmailApi<{messages:GmailMessage[]}>("/messages",options);
+        if (controller.signal.aborted) return;
+        const dates = days.split(/[,\s]+/);
+        const result = reminders(review(latest,tags,at,limits,dates).queue,seenAlerts.current,at,dates);
+        if (result.count) {
+          const note = new Notification("ROLAN PRO · Почта",{
+            body:"Проверьте очередь ответов. Новых напоминаний: "+result.count,
+            tag:"rp-mail-response"
+          });
+          note.onclick=()=>{window.focus();note.close();if(panel.current && !panel.current.open) panel.current.showModal();};
+        }
+        seenAlerts.current=result.next;
+        setAlertStatus("Проверено в "+new Date(at).toLocaleTimeString("ru-RU"));
+        if (allowRefresh.current) setMessages(latest);
+      } catch {
+        if (!controller.signal.aborted) setAlertStatus("Не удалось проверить уведомления. Повтор через минуту.");
+      } finally {busy=false;}
+    }
+    void check();
+    const interval = window.setInterval(check,60000);
+    return ()=>{controller.abort();window.clearInterval(interval);};
+  },[alerts,statusConnected,status?.email_address,status?.last_synced_at,tags,days,limits]);
   const late = report.queue.filter(item=>item.level>=3).length;
   function badge(m:GmailMessage) {
     if (m.direction!=="inbound" || m.label_ids.includes("DRAFT")) return null;
@@ -598,6 +653,9 @@ export function GmailMailbox({ employee, canConnect, homeHref, settingsHref, emb
       <dialog ref={panel} className={ui.panel}>
         <button type="button" style={{float:"right"}} aria-label="Закрыть настройки" onClick={()=>panel.current?.close()}><X/></button>
         <h2>Контроль ответов</h2>
+        <button type="button" aria-pressed={alerts} onClick={()=>void toggleAlerts()}>{alerts?"Отключить напоминания":"Включить напоминания"}</button>
+        <p>Только на этом устройстве, пока открыта почта. Проверка каждую минуту по последним 200 письмам CRM.</p>
+        <small role="status">{alertStatus}</small>
         <p>Ждут ответа · {report.queue.length}　 Просрочено · {late}</p>
         <small>По загруженным письмам. Пн–Пт, 08:00–18:00, Лос-Анджелес. Среднее время ответа · {report.replies.length ? Math.round(report.replies.reduce((a,b)=>a+b,0)/report.replies.length)+" мин" : "нет данных"}</small>
         <div className={ui.queue}>{report.queue.map(({last,minutes,level})=>

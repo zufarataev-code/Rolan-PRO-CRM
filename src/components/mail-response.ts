@@ -70,3 +70,18 @@ export function review<T extends Letter>(letters: T[], labels: Map<string,string
   }).sort((a,b)=>b.minutes-a.minutes);
   return { queue, byId:new Map(queue.map(item=>[item.last.id,item])), replies };
 }
+export function reminders(queue: ReturnType<typeof review>["queue"], previous: Map<string,number>, now: number, holidays: string[]) {
+  const next = new Map<string,number>();
+  let count = 0, highest = 0;
+  if (!Number.isFinite(now) || elapsed(now, now+60000, holidays)===0) return {next:previous,count,highest};
+  for (const {last,level} of queue) {
+    const key = last.thread_id || last.id;
+    const prior = previous.get(key) ?? 0;
+    next.set(key, Math.max(prior,level));
+    if (level>prior) {
+      count++;
+      highest=Math.max(highest,level);
+    }
+  }
+  return {next,count,highest};
+}
