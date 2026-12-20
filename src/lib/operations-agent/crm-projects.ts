@@ -116,7 +116,8 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
     serviceId: service.id,
     companyName,
   };
-  const errors = intakeFieldErrors(fields);
+  const fromTintwiz = args.from_tintwiz === true;
+  const errors = intakeFieldErrors({ ...fields, emailOptional: fromTintwiz });
   if (Object.keys(errors).length) {
     return { ok: false, code: "invalid_payload", message: `Check the fields: ${Object.entries(errors).map(([key, value]) => `${key}: ${value}`).join("; ")}.`, fields: errors };
   }
@@ -140,7 +141,8 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
         companyName,
         notes: plainText(text(args.notes, 2000)),
         siteType: accountType === "b2b" ? "COMMERCIAL" : "RESIDENTIAL",
-        createdNote: `Создан через шлюз CRM (${who})`,
+        createdNote: fromTintwiz ? `Перенесён из TintWiz через шлюз CRM (${who})` : `Создан через шлюз CRM (${who})`,
+        fromTintwiz,
       },
       { legacyUserId: responsible.id },
       now,

@@ -275,3 +275,21 @@ test('the window card fields span the card and never squeeze below a label width
   assert.match(head, /grid-template-columns: minmax\(0, 1fr\) auto auto auto;/, 'four children, four tracks');
   assert.doesNotMatch(legacyCrm, /\.manager-window-fields \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/, 'no breakpoint forces two squeezed columns');
 });
+
+const legacyFn = (name: string) => { const a = legacyCrm.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return legacyCrm.slice(a, legacyCrm.indexOf("\n}\n", a) + 3); };
+
+test("a number field selects its value on focus, so typing 5 replaces the default 1 (owner, 2026-12-20)", () => {
+  const handler = legacyFn("selectNumberFieldOnFocus");
+  assert.match(legacyCrm, /document\.addEventListener\('focusin', selectNumberFieldOnFocus\);/);
+  let selected = 0;
+  class HTMLInputElement { type = "number"; readOnly = false; disabled = false; value = "1"; select() { selected++; } }
+  const field = new HTMLInputElement();
+  const ctx = { HTMLInputElement, document: { activeElement: field }, setTimeout: (cb: () => void) => cb() };
+  vm.createContext(ctx);
+  vm.runInContext(handler, ctx);
+  (vm.runInContext("selectNumberFieldOnFocus", ctx) as (e: unknown) => void)({ target: field });
+  assert.equal(selected, 1);
+  field.readOnly = true;
+  (vm.runInContext("selectNumberFieldOnFocus", ctx) as (e: unknown) => void)({ target: field });
+  assert.equal(selected, 1, "read-only fields are left alone");
+});
