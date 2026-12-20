@@ -162,3 +162,54 @@ test("a manager paid from the gross profit: 5% of $2,038, and the card says so",
   assert.equal(ctx.managerCommissionAmount(o, ctx.getUser("m1")), 101.9);
   assert.ok(ctx.historyEconomicsHtml(o, true).includes("Менеджеру Данил: 5% от валовой прибыли"));
 });
+
+/** Owner, 2026-12-20: «предусмотреть возможность добавления наёмных сотрудников» — a hired person is added
+ *  next to the staff in «Исполнители проекта»; the pay is a project cost, never payroll. */
+test("«+ Наёмный» adds a hired performer's pay row to the project's costs", () => {
+  const o = order({ extraServices: [line("protect", 423, 2700)] });
+  const { ctx, calls } = sandbox(o);
+  ctx.historyAddHired("o1");
+  const hired = o.extraExpenses[0];
+  assert.equal(hired.type, "labor");
+  assert.equal(hired.performerKind, "freelance");
+  assert.equal(hired.serviceId, "line:protect", "one service: the hired person goes on it");
+  assert.ok(calls.includes("save"));
+  ctx.historyUpdateLabor("o1", hired.id, "performerName", "Сергей");
+  ctx.historyUpdateLabor("o1", hired.id, "label", "доделка силикона");
+  ctx.historyUpdateLabor("o1", hired.id, "laborRate", 580);
+  assert.equal(hired.amount, 580);
+  const chips = ctx.historyHiredChipsHtml(o);
+  assert.match(chips, /Сергей · наёмный · \$580/);
+  assert.match(chips, /hist-chip on hist-chip-hired/);
+});
+
+test("with several services the hired performer is project-wide, and staff pay rows are not hired chips", () => {
+  const o = order({
+    extraServices: [line("a", 60), line("b", 26)],
+    extraExpenses: [
+      { id: "own", type: "labor", performerKind: "owner", laborUnit: "each", laborRate: 300, laborQty: 2, amount: 600 },
+      { id: "sub", type: "subcontractor", label: "Электрик Олег — розетка", amount: 150 },
+    ],
+  });
+  const { ctx } = sandbox(o);
+  ctx.historyAddHired("o1");
+  const hired = o.extraExpenses[2];
+  assert.equal(hired.performerKind, "freelance");
+  assert.equal(hired.serviceId, undefined, "no service picked yet: a project-wide cost");
+  const people = ctx.historyHiredOnProject(o).map((item: any) => item.name);
+  assert.deepEqual(people, ["Электрик Олег", "Внештатный"], "the owner's own work is not a hired person");
+});
+
+test("the name field suggests «Подрядчики» and people hired before", () => {
+  const o = order({ extraServices: [line("smart", 86, 5000)], extraExpenses: [
+    { id: "f", type: "labor", performerKind: "freelance", performerName: "Сергей", laborUnit: "fixed", laborRate: 580, amount: 580, serviceId: "line:smart" },
+  ] });
+  const { ctx } = sandbox(o);
+  ctx.__histContractors = [{ name: "Oleg Electric" }, { name: "сергей" }];
+  const names = ctx.historyHiredNames();
+  assert.equal(names.length, 2, "one name once, whatever the case");
+  assert.ok(names.includes("Oleg Electric") && names.includes("сергей"));
+  const html = ctx.historyExpensesSectionHtml(o, ctx.historyRows(o), {}, 5);
+  assert.match(html, /<datalist id="hist-hired-names">.*<option value="Oleg Electric">/);
+  assert.match(html, /data-hist-hired-name list="hist-hired-names"/);
+});
