@@ -60,7 +60,7 @@ test("photo AI fills only what the measurer has not set and keeps sizes", () => 
   };
   vm.createContext(ctx);
   vm.runInContext(legacyFn("managerGlassProfile") + legacyFn("managerApplyWindowPhotoAI"), ctx);
-  const w = { width: 1000, height: 2000, glassTreatment: "tempered", internalNotes: "старое" };
+  const w: Record<string, unknown> = { width: 1000, height: 2000, glassTreatment: "tempered", internalNotes: "старое" };
   const applied = vm.runInContext(
     `managerApplyWindowPhotoAI({}, { name: 'Гостиная' }, w, { window_type: 'sliding_door', panel_count: 2, glass_type: 'Laminated glass', confidence: 'medium', notes: 'двойной стеклопакет' })`,
     Object.assign(ctx, { w }),
@@ -70,7 +70,7 @@ test("photo AI fills only what the measurer has not set and keeps sizes", () => 
   assert.equal(w.panelCount, 2);
   assert.equal(w.glassTreatment, "tempered");
   assert.equal(w.width, 1000);
-  assert.match(w.internalNotes, /старое\nAI по фото \(medium\): двойной стеклопакет/);
+  assert.match(String(w.internalNotes), /старое\nAI по фото \(medium\): двойной стеклопакет/);
 });
 
 test("the measure window has the photo AI and compass buttons", () => {
