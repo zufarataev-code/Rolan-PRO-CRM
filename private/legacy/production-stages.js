@@ -7733,7 +7733,7 @@ function renderHistoryEntryCard(o) {
         ? `<button type="button" class="btn-primary" data-hist-save onclick="historyDone()">✓ Сохранить</button>`
         : draft && editable
         ? `<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button><button type="button" class="btn-primary" data-hist-add onclick="historyAddProject('${o.id}')">✓ Добавить проект</button>`
-        : `${!closed && editable && !o.quickEntry ? `<button type="button" class="hist-link" onclick="historyMarkDone('${o.id}')">Выполнен, но оплачен не весь</button>` : ''}<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button>${editable && owner && !draft && !(o.status === 'completed' && Number(o.paid) >= orderRevenue(o) - 0.5) ? `<button type="button" class="btn-primary" data-hist-finish onclick="historyFinish('${o.id}')">✓ Готово: смонтировано и оплачено</button>` : ''}`}</div>
+        : `${!closed && editable ? `<button type="button" class="hist-link" onclick="historyMarkDone('${o.id}')">Выполнен, но оплачен не весь</button>` : ''}<button type="button" class="btn-ghost" onclick="historyDone()">Закрыть</button>${editable && owner && !draft && !(o.status === 'completed' && Number(o.paid) >= orderRevenue(o) - 0.5) ? `<button type="button" class="btn-primary" data-hist-finish onclick="historyFinish('${o.id}')">✓ Готово: смонтировано и оплачено</button>` : ''}`}</div>
     </div>
   </div>`;
 }

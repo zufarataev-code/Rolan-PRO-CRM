@@ -520,3 +520,20 @@ test("«Редактировать» on a live project only saves edits: no «Г
   assert.equal(other.ctx.historyLiveEdit(done), false);
   assert.match(other.ctx.renderHistoryEntryCard(done), /data-hist-finish/);
 });
+
+test("a quick-entry project that is installed but not fully paid can be marked done, not only «Готово: оплачено»", () => {
+  // Owner, 2026-12-20: week projects (Aviv, 50% paid) must show their real stage without going through the КП again.
+  const quick: any = { ...order(), status: "measurement_done", quickEntry: true, quickEntryDraft: false, _imported: false, _importSource: undefined, paid: 2504, installationAt: "2026-12-16T17:00:00.000Z", installationDoneAt: null };
+  const { ctx } = sandbox(quick);
+  const card = ctx.renderHistoryEntryCard(quick);
+  assert.match(card, /historyMarkDone\('o900'\)/);
+  assert.match(card, /Выполнен, но оплачен не весь/);
+  const issued: string[] = [];
+  ctx.projectQuickDateRange = () => ({ endDate: "2026-12-16" });
+  ctx.historyIssueFilm = (_o: any, end: string) => issued.push(end);
+  ctx.historyRefresh = () => {};
+  ctx.historyMarkDone(quick.id);
+  assert.deepEqual(issued, ["2026-12-16"], "the film is written off the warehouse once");
+  assert.equal(quick.status, "installation_done", "partly paid → installed, not closed as paid");
+  assert.equal(quick.installationDoneAt, "2026-12-16T17:00:00.000Z", "the real install date is kept");
+});
