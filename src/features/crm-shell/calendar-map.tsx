@@ -5,13 +5,19 @@ import { NavigationIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { CrmCalendarEvent, CrmCalendarMap } from "@/features/crm-shell/types";
+import { calendarKindColor } from "@/features/crm-shell/calendar";
 import { routeHref, sortByTime } from "@/features/crm-shell/calendar-route";
+import { googleMapsErrorCode, googleMapsErrorReason } from "@/features/crm-shell/calendar-map-errors";
 
 /*
  * The calendar map of the new interface — the same Google Map the working
  * calendar shows beside its schedule. Points the working map already found come
  * with the events (db.geocache); the rest are looked up here once and kept in
  * this browser, the way the working calendar does it.
+ *
+ * When Google refuses the key (Owner, 2026-12-20: «For development purposes only» and «При загрузке
+ * Google Карт возникла проблема»), the same points are drawn on the free OpenStreetMap map — the one the
+ * working calendar falls back to — and the screen says why Google refused.
  */
 
 type Point = { lat: number; lng: number };
@@ -21,7 +27,82 @@ declare global {
   interface Window {
     __rolanproCrmMapsPromise?: Promise<GoogleMaps>;
     __rolanproCrmMapsReady?: () => void;
+    /** The first error Google reported for the key in this visit. */
+    __rolanproMapsError?: string;
+    __rolanproMapsWatching?: boolean;
+    __rolanproLeafletPromise?: Promise<GoogleMaps>;
+    L?: GoogleMaps;
   }
+}
+
+const MAP_ERROR_EVENT = "rolanpro-maps-error";
+// The same Leaflet build the working calendar loads, checked by its published hashes.
+const LEAFLET_JS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+const LEAFLET_JS_SRI = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
+const LEAFLET_CSS = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+const LEAFLET_CSS_SRI = "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=";
+
+function reportMapsError(code: string) {
+  if (window.__rolanproMapsError) return;
+  window.__rolanproMapsError = code;
+  window.dispatchEvent(new Event(MAP_ERROR_EVENT));
+}
+
+/** Google says why it refused the key only in the console; the calendar listens for that line. */
+function watchGoogleErrors() {
+  if (window.__rolanproMapsWatching) return;
+  window.__rolanproMapsWatching = true;
+  const original = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    try {
+      const code = googleMapsErrorCode(args.map((arg) => (typeof arg === "string" ? arg : arg instanceof Error ? arg.message : "")).join(" "));
+      if (code) reportMapsError(code);
+    } catch {
+      /* never stop the console */
+    }
+    original(...args);
+  };
+  (window as Window & { gm_authFailure?: () => void }).gm_authFailure = () => reportMapsError("AuthFailure");
+}
+
+function loadLeaflet(): Promise<GoogleMaps> {
+  if (window.L?.map) return Promise.resolve(window.L);
+  if (window.__rolanproLeafletPromise) return window.__rolanproLeafletPromise;
+  window.__rolanproLeafletPromise = new Promise((resolve, reject) => {
+    if (!document.getElementById("rolanpro-crm-leaflet-css")) {
+      const link = document.createElement("link");
+      link.id = "rolanpro-crm-leaflet-css";
+      link.rel = "stylesheet";
+      link.href = LEAFLET_CSS;
+      link.integrity = LEAFLET_CSS_SRI;
+      link.crossOrigin = "";
+      document.head.appendChild(link);
+    }
+    const script = document.createElement("script");
+    script.id = "rolanpro-crm-leaflet";
+    script.async = true;
+    script.src = LEAFLET_JS;
+    script.integrity = LEAFLET_JS_SRI;
+    script.crossOrigin = "";
+    script.onload = () => (window.L?.map ? resolve(window.L) : reject(new Error("Резервная карта не запустилась")));
+    script.onerror = () => {
+      window.__rolanproLeafletPromise = undefined;
+      script.remove();
+      reject(new Error("Резервная карта не загрузилась"));
+    };
+    document.head.appendChild(script);
+  });
+  return window.__rolanproLeafletPromise;
+}
+
+const safeColor = (color: string) => (/^#[0-9a-f]{3,8}$/i.test(color) ? color : "#64748b");
+
+/** A round pin with a number (or ★ for the office) in the event's colour, for the free map. */
+function leafletPin(L: GoogleMaps, text: string, color: string, size: number) {
+  const pin = document.createElement("span");
+  pin.textContent = text;
+  pin.style.cssText = `display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;background:${safeColor(color)};color:#fff;font:800 11px/1 system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.4)`;
+  return L.divIcon({ className: "", html: pin.outerHTML, iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] });
 }
 
 const CACHE_KEY = "rp-crm-geocache:v1";
@@ -102,7 +183,7 @@ function infoContent(event: CrmCalendarEvent, index: number) {
     if (color) row.style.color = color;
     root.appendChild(row);
   };
-  line(`${index}. ${event.time} · ${event.title}`, true, event.color);
+  line(`${index}. ${event.time} · ${event.title}`, true, calendarKindColor(event.kind, event.color));
   line(event.client, true);
   line(event.address);
   line(event.people);
@@ -134,47 +215,78 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
   routeEvents: CrmCalendarEvent[];
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<GoogleMaps | null>(null);
+  const mapRef = useRef<{ provider: "google" | "free"; map: GoogleMaps; el: HTMLElement } | null>(null);
   const markersRef = useRef<GoogleMaps[]>([]);
   const [status, setStatus] = useState("");
   const [failed, setFailed] = useState("");
   const key = config?.key?.trim() ?? "";
   const officeAddress = config?.office?.trim() ?? "";
+  // Why Google is not drawing: its own error, a script that did not load, or no key on the server.
+  const [googleError, setGoogleError] = useState(() => (key ? (typeof window === "undefined" ? "" : window.__rolanproMapsError ?? "") : "NoKey"));
+  const provider: "google" | "free" = key && !googleError ? "google" : "free";
 
   const placed = useMemo(() => sortByTime(events.filter((event) => event.address.trim())), [events]);
   const route = useMemo(() => routeHref(officeAddress, routeEvents), [officeAddress, routeEvents]);
 
   useEffect(() => {
-    if (!key || !rootRef.current) return;
+    if (!key) return;
+    watchGoogleErrors();
+    const sync = () => setGoogleError(window.__rolanproMapsError ?? "");
+    sync();
+    window.addEventListener(MAP_ERROR_EVENT, sync);
+    return () => window.removeEventListener(MAP_ERROR_EVENT, sync);
+  }, [key]);
+
+  // The free map lives outside React; take it down when the calendar closes.
+  useEffect(() => () => {
+    if (mapRef.current?.provider === "free") mapRef.current.map.remove();
+    mapRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
     let cancelled = false;
-    // Google calls this when it refuses the key (wrong key, Maps not enabled, address limits).
-    (window as Window & { gm_authFailure?: () => void }).gm_authFailure = () => setFailed("Google не принял ключ Google Maps");
     (async () => {
       let maps: GoogleMaps;
       try {
-        maps = await loadGoogleMaps(key);
+        maps = provider === "google" ? await loadGoogleMaps(key) : await loadLeaflet();
       } catch (error) {
-        if (!cancelled) setFailed(error instanceof Error ? error.message : "Google Maps не загрузилась");
+        if (cancelled) return;
+        if (provider === "google") reportMapsError("LoadFailed");
+        else setFailed(error instanceof Error ? error.message : "Карта не загрузилась");
         return;
       }
-      if (cancelled || !rootRef.current) return;
-      if (!mapRef.current) {
-        mapRef.current = new maps.Map(rootRef.current, {
-          center: { lat: config?.lat ?? 34.0522, lng: config?.lon ?? -118.2437 },
-          zoom: config?.zoom ?? 10,
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: true,
-        });
+      if (cancelled || rootRef.current !== el) return;
+      const center = { lat: config?.lat ?? 34.0522, lng: config?.lon ?? -118.2437 };
+      if (mapRef.current && mapRef.current.el !== el) {
+        // Google refused after drawing: its map is gone with its box, the free map takes the new box.
+        if (mapRef.current.provider === "free") mapRef.current.map.remove();
+        mapRef.current = null;
+        markersRef.current = [];
       }
-      const map = mapRef.current;
-      markersRef.current.forEach((marker) => marker.setMap(null));
+      if (!mapRef.current) {
+        const map = provider === "google"
+          ? new maps.Map(el, { center, zoom: config?.zoom ?? 10, mapTypeControl: false, streetViewControl: false, fullscreenControl: true })
+          : maps.map(el, { scrollWheelZoom: false }).setView([center.lat, center.lng], config?.zoom ?? 10);
+        if (provider === "free") {
+          maps.tileLayer("https://{s}.basemaps.cartocdn.com/voyager/{z}/{x}/{y}@2x.png", {
+            maxZoom: 19,
+            subdomains: "abcd",
+            attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>',
+          }).addTo(map);
+          setTimeout(() => map.invalidateSize(), 250);
+        }
+        mapRef.current = { provider, map, el };
+      }
+      const map = mapRef.current.map;
+      markersRef.current.forEach((marker) => (provider === "google" ? marker.setMap(null) : marker.remove()));
       markersRef.current = [];
-      const info = new maps.InfoWindow();
-      const bounds = new maps.LatLngBounds();
+      const info = provider === "google" ? new maps.InfoWindow() : null;
+      const points: Point[] = [];
       const cache = readCache();
-      const geocoder = new maps.Geocoder();
-      let googleDenied = false;
+      const geocoder = provider === "google" ? new maps.Geocoder() : null;
+      let googleDenied = !geocoder;
       const locate = async (address: string, known: Point | null) => {
         if (known) return known;
         const cacheKey = address.trim().toLowerCase();
@@ -193,17 +305,34 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
         }
         return point;
       };
+      const pin = (point: Point, text: string, color: string, title: string, size: number, content?: () => HTMLElement) => {
+        if (provider === "google") {
+          const marker = new maps.Marker({
+            map,
+            position: point,
+            title,
+            label: { text, color: "#fff", fontWeight: "800", fontSize: "11px" },
+            zIndex: text === "★" ? 1000 : undefined,
+            icon: { path: maps.SymbolPath.CIRCLE, scale: size / 2, fillColor: color, fillOpacity: 0.95, strokeColor: "#fff", strokeWeight: 2 },
+          });
+          if (content) marker.addListener("click", () => {
+            info.setContent(content());
+            info.open({ map, anchor: marker });
+          });
+          markersRef.current.push(marker);
+        } else {
+          const marker = maps.marker([point.lat, point.lng], { icon: leafletPin(maps, text, color, size), title, zIndexOffset: text === "★" ? 1000 : 0 }).addTo(map);
+          if (content) marker.bindPopup(() => content());
+          markersRef.current.push(marker);
+        }
+        points.push(point);
+      };
 
       let shown = 0;
       if (officeAddress) {
         const office = await locate(officeAddress, null);
         if (cancelled) return;
-        if (office) {
-          const marker = new maps.Marker({ map, position: office, title: `Офис: ${officeAddress}`, label: { text: "★", color: "#fff", fontWeight: "800" }, zIndex: 1000,
-            icon: { path: maps.SymbolPath.CIRCLE, scale: 11, fillColor: "#1f2a24", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 } });
-          markersRef.current.push(marker);
-          bounds.extend(office);
-        }
+        if (office) pin(office, "★", "#1f2a24", `Офис: ${officeAddress}`, 22);
       }
       setStatus(placed.length ? "Ищу адреса на карте…" : "");
       for (const [index, event] of placed.entries()) {
@@ -212,29 +341,25 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
         if (cancelled) return;
         if (!point) continue;
         shown += 1;
-        const marker = new maps.Marker({
-          map,
-          position: point,
-          title: `${event.time} · ${event.client} · ${event.address}`,
-          label: { text: String(index + 1), color: "#fff", fontWeight: "800", fontSize: "11px" },
-          icon: { path: maps.SymbolPath.CIRCLE, scale: 12, fillColor: event.color, fillOpacity: 0.95, strokeColor: "#fff", strokeWeight: 2 },
-        });
-        marker.addListener("click", () => {
-          info.setContent(infoContent(event, index + 1));
-          info.open({ map, anchor: marker });
-        });
-        markersRef.current.push(marker);
-        bounds.extend(point);
+        pin(point, String(index + 1), calendarKindColor(event.kind, event.color), `${event.time} · ${event.client} · ${event.address}`, 24, () => infoContent(event, index + 1));
       }
       if (cancelled) return;
-      if (shown) map.fitBounds(bounds, 48);
+      if (shown) {
+        if (provider === "google") {
+          const bounds = new maps.LatLngBounds();
+          points.forEach((point) => bounds.extend(point));
+          map.fitBounds(bounds, 48);
+        } else {
+          map.fitBounds(points.map((point) => [point.lat, point.lng]), { padding: [40, 40], maxZoom: 15 });
+        }
+      }
       const missing = placed.length - shown;
       setStatus(placed.length ? `На карте: ${shown} из ${placed.length}${missing ? ` (адрес не найден: ${missing})` : ""}` : "В этом периоде нет событий с адресом.");
     })();
     return () => {
       cancelled = true;
     };
-  }, [key, placed, config?.lat, config?.lon, config?.zoom, officeAddress]);
+  }, [provider, key, placed, config?.lat, config?.lon, config?.zoom, officeAddress]);
 
   return (
     <section className="bg-card mb-4 overflow-hidden rounded-xl border" aria-label="Карта событий">
@@ -250,14 +375,17 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
           </Button>
         ) : null}
       </div>
-      {!key ? (
-        <p className="text-muted-foreground p-4 text-sm">
-          Карта не показывается: на сервере CRM не задан ключ Google Maps (GOOGLE_MAPS_BROWSER_API_KEY). Маршрут дня всё равно открывается в Google Maps.
+      {provider === "free" ? (
+        <p className="text-muted-foreground border-b px-3 py-1.5 text-xs" data-maps-error={googleError}>
+          Google Maps не открылась: {googleMapsErrorReason(googleError)}
+          {googleError && !["NoKey", "LoadFailed", "AuthFailure"].includes(googleError) ? ` (код Google: ${googleError})` : ""}. Показываю бесплатную карту OpenStreetMap — точки и маршрут те же.
         </p>
-      ) : failed ? (
-        <p className="text-destructive p-4 text-sm">{failed}. Проверьте ключ Google Maps на сервере CRM.</p>
+      ) : null}
+      {failed ? (
+        <p className="text-destructive p-4 text-sm">{failed}. Маршрут дня всё равно открывается в Google Maps.</p>
       ) : (
-        <div ref={rootRef} className="bg-muted h-[360px] w-full lg:h-[440px]" />
+        // The box is new for each kind of map; isolate keeps the free map's layers under the CRM's bars.
+        <div key={provider} ref={rootRef} className="bg-muted isolate h-[360px] w-full lg:h-[440px]" />
       )}
     </section>
   );
