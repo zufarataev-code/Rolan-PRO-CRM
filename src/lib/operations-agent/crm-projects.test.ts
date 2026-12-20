@@ -134,3 +134,14 @@ test("a phone with anything but digits and phone marks is refused, not saved", (
     assert.equal(planCrmProject(workspace(), args({ phone }), { scope: null, source: "claude" }, now).ok, true, phone);
   }
 });
+
+test("a project moved from TintWiz comes in without an email; a new one without email is still refused", () => {
+  const refused = planCrmProject(workspace(), args({ email: "" }), { scope: null, source: "claude" }, now);
+  assert.equal(refused.ok, false);
+  const moved = planCrmProject(workspace(), args({ email: "", from_tintwiz: true }), { scope: null, source: "claude" }, now);
+  assert.equal(moved.ok && moved.added, true);
+  if (!moved.ok || !moved.added) return;
+  assert.equal((moved.draft.order as Row).importedFrom, "tintwiz");
+  const tool = MCP_TOOLS.find((item) => item.name === "create_crm_project");
+  assert.deepEqual((tool?.inputSchema as Row).required, ["phone", "address"]);
+});
