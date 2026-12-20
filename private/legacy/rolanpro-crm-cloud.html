@@ -3521,6 +3521,35 @@
     background: #ecfdf5;
     color: #047857;
   }
+  .manager-solar-advice {
+    margin-top: .4rem;
+    padding: .45rem .55rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #f8fafc;
+    color: #0f172a;
+    font-size: .72rem;
+    line-height: 1.3;
+  }
+  .manager-solar-advice-head {
+    font-size: .62rem;
+    font-weight: 900;
+    color: #64748b;
+    text-transform: uppercase;
+  }
+  .manager-solar-advice-main {
+    margin-top: .15rem;
+    font-weight: 800;
+  }
+  .manager-solar-advice-why {
+    margin-top: .15rem;
+    color: #64748b;
+  }
+  .manager-solar-advice-conflict {
+    margin-top: .25rem;
+    font-weight: 800;
+    color: #92400e;
+  }
   .manager-measure-kpis {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -15117,6 +15146,137 @@ async function measureCaptureCompass() {
   } catch (e) {
     alert('Компас не сработал: ' + e.message + '. Можно выбрать направление вручную.');
   }
+}
+// Owner, 2026-12-20: the measurer sets the facade side from the phone compass right in the measure window.
+async function managerCaptureCompass(oid, rid, wid) {
+  if (typeof DeviceOrientationEvent === 'undefined') {
+    alert('Компас недоступен в этом браузере. Выберите сторону фасада вручную.');
+    return;
+  }
+  try {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== 'granted') throw new Error('Нет разрешения на компас');
+    }
+    let done = false;
+    const stop = () => {
+      window.removeEventListener('deviceorientation', handler, true);
+      window.removeEventListener('deviceorientationabsolute', handler, true);
+    };
+    const handler = e => {
+      if (done) return;
+      const heading = e.webkitCompassHeading ?? (e.alpha == null ? null : 360 - e.alpha);
+      if (heading == null) return;
+      done = true;
+      stop();
+      const normalized = ((heading % 360) + 360) % 360;
+      const nearest = MEASURE_ORIENTATIONS.reduce((best, item) => {
+        const diff = Math.abs(item.deg - normalized);
+        const wrap = Math.min(diff, 360 - diff);
+        return wrap < best.diff ? { item, diff: wrap } : best;
+      }, { item: MEASURE_ORIENTATIONS[0], diff: 999 }).item;
+      managerUpdateWin(oid, rid, wid, 'orientation', nearest.value);
+    };
+    window.addEventListener('deviceorientation', handler, true);
+    window.addEventListener('deviceorientationabsolute', handler, true);
+    setTimeout(() => {
+      stop();
+      if (!done) alert('Компас не ответил. Встаньте лицом к окну и попробуйте ещё раз или выберите сторону вручную.');
+    }, 4500);
+  } catch (e) {
+    alert('Компас не сработал: ' + e.message + '. Можно выбрать сторону вручную.');
+  }
+}
+// Owner, 2026-12-20: window type and glass from a photo, inside the measure window.
+// AI only fills what the measurer has not set yet; sizes stay manual.
+function managerApplyWindowPhotoAI(o, room, w, parsed = {}) {
+  const scopeKey = w.measureScope || orderMeasureScope(o);
+  const applied = [];
+  if (parsed.window_type && parsed.window_type !== 'unknown' && WIN_TYPES.some(t => t.key === parsed.window_type)) {
+    w.winType = normalizeMeasureWindowTypeForScope(scopeKey, parsed.window_type);
+    if (parsed.panel_count) w.panelCount = Math.max(1, Math.min(6, parseInt(parsed.panel_count, 10) || 1));
+    syncWindowPanelsForType(w, scopeKey);
+    // syncWindowPanelsForType resets a French grid to its default, so the grid seen on the photo goes in after it.
+    if (winTypeInfo(w.winType).panelMode === 'french_grid' && (parsed.french_cols || parsed.french_rows)) {
+      if (parsed.french_cols) w.frenchCols = Math.max(1, Math.min(8, parseInt(parsed.french_cols, 10) || 1));
+      if (parsed.french_rows) w.frenchRows = Math.max(1, Math.min(8, parseInt(parsed.french_rows, 10) || 1));
+      w.panels = measureDefaultPanels(w);
+    }
+    applied.push('тип окна');
+  }
+  const glass = String(parsed.glass_type || '');
+  if (glass && !/unknown/i.test(glass)) {
+    const profile = managerGlassProfile(w);
+    if (profile.construction === 'unknown') {
+      if (/single pane/i.test(glass)) profile.construction = 'single_pane';
+      else if (/double pane|IGU/i.test(glass)) profile.construction = 'double_pane_igu';
+    }
+    if (profile.treatment === 'unknown') {
+      if (/tempered/i.test(glass)) profile.treatment = 'tempered';
+      else if (/laminated/i.test(glass)) profile.treatment = 'laminated';
+      else if (/wired/i.test(glass)) profile.treatment = 'wired';
+    }
+    // A Low-E or tint mark the measurer saved, yes or no, stays as saved.
+    if (/low-e/i.test(glass) && w.glassLowE == null) profile.lowE = true;
+    if (/tinted/i.test(glass) && w.glassTinted == null) profile.tinted = true;
+    w.glassConstruction = profile.construction;
+    w.glassTreatment = profile.treatment;
+    w.glassLowE = profile.lowE;
+    w.glassTinted = profile.tinted;
+    w.glassType = managerGlassProfileLabel(profile);
+    applied.push('стекло');
+  }
+  const note = String(parsed.notes || '').trim();
+  if (note) {
+    const line = `AI по фото (${parsed.confidence || 'low'}): ${note}`;
+    const current = String(w.internalNotes || w.notes || '').trim();
+    w.internalNotes = current ? `${current}\n${line}` : line;
+  }
+  syncSmartWindowPlan(w, room?.name || '');
+  return applied;
+}
+function managerWindowPhotoAI(oid, rid, wid) {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.setAttribute('capture', 'environment');
+  inp.onchange = async () => {
+    const file = (inp.files || [])[0];
+    if (!file) return;
+    const dataUrl = await crmShrinkPhoto(file);
+    if (!dataUrl || !dataUrl.startsWith('data:image')) { alert('Не удалось прочитать фото ' + file.name + '. Сделайте снимок ещё раз.'); return; }
+    const [meta, base64] = dataUrl.split(',');
+    const mediaType = meta.match(/data:(image\/[\w.+-]+);base64/)?.[1] || 'image/jpeg';
+    const btn = document.getElementById(`mm-photo-ai-${wid}`);
+    if (btn) { btn.disabled = true; btn.textContent = 'AI смотрит фото…'; }
+    try {
+      // Owner, 2026-12-20: a field endpoint, so the measurer can use it too; the prompt lives on the server.
+      const r = await fetch('/api/v1/field/window-photo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({ image: base64, mediaType }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.errors?.[0]?.message || ('AI server ' + r.status));
+      const parsed = data.data?.result;
+      if (!parsed) throw new Error('AI не вернул ответ');
+      const o = getOrder(oid);
+      const room = o?.measurements?.rooms?.find(x => x.id === rid);
+      const w = room?.windows?.find(x => x.id === wid);
+      if (!o || !w) return;
+      const applied = managerApplyWindowPhotoAI(o, room, w, parsed);
+      invalidateProjectEstimate(o, 'Тип окна и стекло по фото (AI)');
+      save();
+      refreshManagerMeasureModal(oid);
+      if (!applied.length) alert('AI не смог уверенно определить тип окна и стекло. Выберите вручную.');
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = '✨ Тип по фото'; }
+      alert('AI анализ фото не выполнен: ' + e.message);
+    }
+  };
+  inp.click();
 }
 function technicalSheetSmartSummary(order) {
   const rooms = smartProjectRooms(order);
@@ -36137,6 +36297,35 @@ function managerSolarRiskHtml(win = {}) {
   if (riskyGlass) return `<div class="manager-solar-risk warning">проверить совместимость</div>`;
   return `<div class="manager-solar-risk ok">данные есть</div>`;
 }
+const MANAGER_SOLAR_HOT_SIDES = ['S', 'SE', 'SW', 'W'];
+function managerSolarAdvice(win = {}) {
+  const profile = managerGlassProfile(win);
+  const orientation = String(win.orientation || '').trim();
+  const glassKnown = profile.construction !== 'unknown' || profile.lowE || profile.tinted || profile.treatment !== 'unknown';
+  if (!glassKnown) return { ready: false, film: '', side: '', why: 'Определи стекло: конструкция, Low-E, тонировка.' };
+  if (!orientation) return { ready: false, film: '', side: '', why: 'Укажи сторону фасада: от неё зависит нагрев стекла.' };
+  const hot = MANAGER_SOLAR_HOT_SIDES.includes(orientation);
+  const igu = ['double_pane_igu', 'triple_pane_igu'].includes(profile.construction);
+  if (profile.treatment === 'wired') return { ready: true, film: 'Наружная солнцезащитная', side: 'out', why: 'Армированное стекло легко трескается от нагрева, внутренняя плёнка — риск.' };
+  if (profile.lowE && hot) return { ready: true, film: 'Наружная солнцезащитная', side: 'out', why: 'Low-E на солнечной стороне: изнутри стекло перегреется.' };
+  if (profile.lowE || profile.tinted) return { ready: true, film: 'Светлая спектрально-селективная, низкое поглощение', side: 'in', why: 'Low-E или тонировка уже есть: только плёнка, совместимая с таким стеклом.' };
+  if (igu && hot) return { ready: true, film: 'Спектрально-селективная, низкое поглощение', side: 'in', why: 'Стеклопакет на солнечной стороне: тёмная плёнка даст термошок.' };
+  if (profile.construction === 'single_pane' && hot) return { ready: true, film: 'Зеркальная или тёмная солнцезащитная', side: 'in', why: 'Одинарное стекло на солнце: можно сильную плёнку.' };
+  return { ready: true, film: 'Любая солнцезащитная по выбору клиента', side: 'in', why: 'Стекло и сторона фасада без ограничений.' };
+}
+function managerSolarAdviceHtml(win = {}) {
+  const advice = managerSolarAdvice(win);
+  if (!advice.ready) return '';
+  const sideLabel = advice.side === 'out' ? 'Снаружи' : 'Изнутри';
+  const chosen = win.side === 'in' || win.side === 'out' ? win.side : '';
+  const conflict = chosen && chosen !== advice.side;
+  return `<div class="manager-solar-advice" data-solar-advice="${advice.side}">
+    <div class="manager-solar-advice-head">Подсказка по плёнке · проверь по таблице производителя</div>
+    <div class="manager-solar-advice-main">${academyEsc(advice.film)} · ${sideLabel}</div>
+    <div class="manager-solar-advice-why">${academyEsc(advice.why)}</div>
+    ${conflict ? `<div class="manager-solar-advice-conflict">Выбрана установка ${chosen === 'out' ? 'снаружи' : 'изнутри'}: проверь, подходит ли.</div>` : ''}
+  </div>`;
+}
 function managerSolarFieldsHtml(oid, rid, w) {
   return `
     <td class="manager-solar-field">
@@ -36693,14 +36882,15 @@ function renderManagerMeasureModal(oid) {
                           <details class="manager-window-technical">
                             <summary>Стекло, доступ и технические характеристики${windowRemovalRequired(w) ? ' · требуется демонтаж' : ''}</summary>
                             <div class="manager-window-fields mt-3">
-                              ${needsSolar ? `<div class="manager-window-field"><label>Сторона фасада</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','orientation',this.value)">${managerOrientationOptionsHtml(w.orientation || '')}</select></div><div class="manager-window-field"><label>Сторона установки</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','side',this.value)"><option value="">Выберите</option><option value="in" ${w.side==='in'?'selected':''}>Изнутри</option><option value="out" ${w.side==='out'?'selected':''}>Снаружи</option></select></div><div class="manager-window-field"><label>Доступ / высота</label><select onchange="managerSetSolarAccess('${oid}','${r.id}','${w.id}',this.value)">${managerSolarAccessOptionsHtml(w.access || '')}</select></div>` : ''}
-                              <div class="manager-window-field wide"><label>Тип и прочность стекла</label>${managerGlassChipHtml(oid, r.id, w)}${needsSolar ? managerSolarRiskHtml(w) : ''}</div>
+                              ${needsSolar ? `<div class="manager-window-field"><label>Сторона фасада</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','orientation',this.value)">${managerOrientationOptionsHtml(w.orientation || '')}</select><button type="button" class="btn-ghost text-xs mt-1" onclick="managerCaptureCompass('${oid}','${r.id}','${w.id}')">🧭 По компасу</button></div><div class="manager-window-field"><label>Сторона установки</label><select onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','side',this.value)"><option value="">Выберите</option><option value="in" ${w.side==='in'?'selected':''}>Изнутри</option><option value="out" ${w.side==='out'?'selected':''}>Снаружи</option></select></div><div class="manager-window-field"><label>Доступ / высота</label><select onchange="managerSetSolarAccess('${oid}','${r.id}','${w.id}',this.value)">${managerSolarAccessOptionsHtml(w.access || '')}</select></div>` : ''}
+                              <div class="manager-window-field wide"><label>Тип и прочность стекла</label>${managerGlassChipHtml(oid, r.id, w)}${needsSolar ? managerSolarRiskHtml(w) + managerSolarAdviceHtml(w) : ''}</div>
                               <label class="manager-window-removal-check ${windowRemovalRequired(w) ? 'active' : ''}"><input type="checkbox" ${windowRemovalRequired(w) ? 'checked' : ''} onchange="managerSetWindowRemoval('${oid}','${r.id}','${w.id}',this.checked)"><span>Требуется демонтаж старой плёнки${windowRemovalRequired(w) ? ` · ${windowActualAreaSqft(w).toFixed(2)} sqft` : ''}</span></label>
                             </div>
                           </details>
                           <div class="manager-window-notes">
                             <div class="manager-window-field"><label>Внутренние примечания</label><textarea aria-label="Внутренние примечания" placeholder="Особенности стекла, доступа или монтажа" onchange="managerUpdateWin('${oid}','${r.id}','${w.id}','internalNotes',this.value)">${academyEsc(w.internalNotes || w.notes || '')}</textarea></div>
                             <button type="button" class="btn-ghost" onclick="addWindowMeasurementPhoto('${oid}','${r.id}','${w.id}')">📷 Фото ${managerWindowPhotoCount(o, r.id, w.id) ? `(${managerWindowPhotoCount(o, r.id, w.id)})` : ''}</button>
+                            <button type="button" id="mm-photo-ai-${w.id}" class="btn-ghost" onclick="managerWindowPhotoAI('${oid}','${r.id}','${w.id}')">✨ Тип по фото</button>
                           </div>
                         </div>
                       </div>
