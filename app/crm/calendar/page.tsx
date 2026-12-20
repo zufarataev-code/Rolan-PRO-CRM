@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -121,6 +121,27 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     }
   };
 
+  // Owner, 2026-12-20: «неделя — 7 дней, 7 столбцов, в каждом карточки: консультации, замеры, монтажи;
+  // в дне — карточки дня». The week is a board of seven day columns on every screen, the day its own cards.
+  const chooseMode = (next: CalendarMode) => {
+    if (next === mode) return;
+    if (next === "day") setAnchor(selectedDay);
+    else if (mode === "day") setSelected(anchor);
+    setMode(next);
+  };
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const weekKey = days[0];
+  const hasData = Boolean(data);
+  // On a phone the board scrolls sideways; a new week opens on the chosen day (today), not on Monday.
+  useEffect(() => {
+    const board = boardRef.current;
+    if (!board || board.scrollWidth <= board.clientWidth) return;
+    const column = board.querySelector<HTMLElement>(`[data-day="${selectedDay}"]`);
+    if (column) board.scrollLeft += column.getBoundingClientRect().left - board.getBoundingClientRect().left;
+    // Only when the week or the screen changes: picking a day in the board must not move it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, weekKey, hasData]);
+
   const move = (direction: 1 | -1) => setAnchor(shiftAnchor(anchor, mode, direction));
   const goToday = () => {
     setAnchor(todayKey());
@@ -148,15 +169,15 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           </Button>
         </div>
         <div className="bg-muted ml-auto flex rounded-lg p-1" role="group" aria-label="Период">
-          {(["week", "month"] as const).map((value) => (
+          {(["day", "week", "month"] as const).map((value) => (
             <button
               key={value}
               type="button"
               aria-pressed={mode === value}
-              onClick={() => setMode(value)}
+              onClick={() => chooseMode(value)}
               className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", mode === value ? "bg-card shadow-xs" : "text-muted-foreground")}
             >
-              {value === "week" ? "Неделя" : "Месяц"}
+              {value === "day" ? "День" : value === "week" ? "Неделя" : "Месяц"}
             </button>
           ))}
         </div>
@@ -184,7 +205,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
       {!data && loading ? <LoadingBlock /> : null}
       {data && showMap ? (
         <>
-          <div className="bg-muted mb-2 inline-flex rounded-lg p-1" role="group" aria-label="Что показать на карте">
+          <div className={cn("bg-muted mb-2 inline-flex rounded-lg p-1", mode === "day" && "hidden")} role="group" aria-label="Что показать на карте">
             {(["period", "day"] as const).map((value) => (
               <button
                 key={value}
@@ -198,7 +219,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
             ))}
           </div>
           <CalendarMap
-            events={mapScope === "day" ? dayEvents : periodEvents}
+            events={mapScope === "day" || mode === "day" ? dayEvents : periodEvents}
             config={data.map}
             routeDayLabel={dayParts(selectedDay).long}
             routeEvents={dayEvents}
@@ -215,7 +236,8 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
               ))}
             </div>
           ) : null}
-          <div className={cn("mb-4 grid grid-cols-7 gap-1", mode === "week" && "lg:hidden")}>
+          {mode === "month" ? (
+          <div className="mb-4 grid grid-cols-7 gap-1">
             {days.map((day) => {
               const parts = dayParts(day);
               const events = byDay.get(day) ?? [];
@@ -252,31 +274,56 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
               );
             })}
           </div>
+          ) : null}
 
-          <section className={cn(mode === "week" && "lg:hidden")}>
-            <h2 className="mb-2 text-sm font-bold first-letter:uppercase">{dayParts(selectedDay).long}</h2>
-            <DayList events={byDay.get(selectedDay) ?? []} empty="На этот день ничего не назначено." />
-          </section>
+          {mode !== "week" ? (
+            <section>
+              <h2 className="mb-2 text-sm font-bold first-letter:uppercase">
+                {dayParts(selectedDay).long}
+                <span className="text-muted-foreground ml-2 font-semibold tabular-nums">{dayEvents.length}</span>
+              </h2>
+              {mode === "day" && dayEvents.length ? (
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {dayEvents.map((event) => (
+                    <EventCard key={event.id} event={event} />
+                  ))}
+                </div>
+              ) : (
+                <DayList events={dayEvents} empty="На этот день ничего не назначено." />
+              )}
+            </section>
+          ) : null}
 
           {mode === "week" ? (
-            <div className="hidden grid-cols-7 gap-2 lg:grid">
+            // Seven day columns on every screen; on a phone they scroll sideways, a column at a time.
+            <div ref={boardRef} className="crm-cal-board flex snap-x snap-mandatory gap-2 overflow-x-auto pb-3 [scrollbar-width:thin] lg:grid lg:grid-cols-7 lg:overflow-visible lg:pb-0" aria-label="Неделя по дням">
               {days.map((day) => {
                 const parts = dayParts(day);
+                const events = byDay.get(day) ?? [];
                 return (
-                  <section key={day} className={cn("bg-muted/60 min-w-0 rounded-xl p-2", day === today && "ring-primary ring-2")}>
+                  <section
+                    key={day}
+                    data-day={day}
+                    className={cn(
+                      "bg-muted/60 w-[78%] max-w-[300px] min-w-0 shrink-0 snap-start rounded-xl p-2 sm:w-[44%] lg:w-auto lg:max-w-none",
+                      day === today && "ring-primary ring-2 ring-inset",
+                    )}
+                  >
                     <h2 className="mb-2 px-1">
                       {/* Picking a day here chooses the day for the map and «Маршрут». */}
                       <button
                         type="button"
                         aria-pressed={day === selectedDay}
+                        aria-label={`${parts.long}, событий: ${events.length}`}
                         onClick={() => setSelected(day)}
-                        className={cn("flex items-baseline gap-1.5 rounded-md px-1", day === selectedDay && showMap && "bg-accent")}
+                        className={cn("flex w-full items-baseline gap-1.5 rounded-md px-1", day === selectedDay && showMap && "bg-accent")}
                       >
                         <span className="text-lg font-bold tabular-nums">{parts.day}</span>
                         <span className="text-muted-foreground text-xs uppercase">{parts.weekday}</span>
+                        <span className="bg-card text-muted-foreground ml-auto rounded-full px-1.5 text-xs font-semibold tabular-nums">{events.length}</span>
                       </button>
                     </h2>
-                    <DayList events={byDay.get(day) ?? []} empty="—" />
+                    <DayList events={events} empty="—" />
                   </section>
                 );
               })}

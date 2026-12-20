@@ -2019,13 +2019,21 @@
   .order-clean-stage-btn { min-width:0; display:flex; flex-direction:column; align-items:stretch; gap:.3rem; padding:.45rem .5rem .4rem; border:1px solid color-mix(in srgb, var(--stage) 38%, #fff); border-radius:4px; background: color-mix(in srgb, var(--stage) 10%, #fff); cursor:pointer; text-align:left; font:inherit; color:#141A26; transition: transform .12s, box-shadow .12s; }
   .order-clean-stage-btn:not([disabled]):hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(20,26,38,.08); border-color: var(--stage); }
   .order-clean-stage-btn[disabled] { cursor: default; }
-  .order-clean-stage-btn-line { display:block; height:.46rem; border-radius:6px; background: color-mix(in srgb, var(--stage) 40%, #fff); }
+  .order-clean-stage-btn-line { display:block; height:.46rem; border-radius:6px; background: color-mix(in srgb, var(--stage) 40%, #fff); overflow:hidden; }
+  /* Owner, 2026-12-20: the line is the stage's own 0–100% indicator, filled in the stage colour. */
+  .order-clean-stage-btn-fill { display:block; height:100%; width: var(--stage-pct, 0%); background: var(--stage); border-radius:inherit; transition: width .3s; }
+  .order-clean-stage-btn.next .order-clean-stage-btn-line { background: color-mix(in srgb, var(--stage) 18%, #fff); }
+  .order-clean-stage-btn.current .order-clean-stage-btn-fill { background:#fff; }
+  .order-clean-stage-btn.skipped .order-clean-stage-btn-fill { display:none; }
+  .order-clean-progress-summary { display:flex; align-items:baseline; justify-content:space-between; gap:.5rem; margin:.35rem 0 .3rem; font-size:.78rem; color:#64748b; }
+  .order-clean-progress-summary b { color:#0f172a; font-weight:800; }
+  .order-clean-progress-summary-step { font-size:.72rem; font-weight:700; }
   .order-clean-stage-btn-label { font-size:.72rem; font-weight:800; line-height:1.1; color:#141A26; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .order-clean-stage-btn-hint { font-size:.64rem; font-weight:700; color: var(--stage); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .order-clean-stage-btn.done { background: color-mix(in srgb, var(--stage) 22%, #fff); border-color: color-mix(in srgb, var(--stage) 60%, #fff); }
   .order-clean-stage-btn.done .order-clean-stage-btn-line { background: var(--stage); }
   .order-clean-stage-btn.current { background: var(--stage); border-color: var(--stage); box-shadow: 0 6px 18px color-mix(in srgb, var(--stage) 38%, transparent); }
-  .order-clean-stage-btn.current .order-clean-stage-btn-line { background: rgba(255,255,255,.6); }
+  .order-clean-stage-btn.current .order-clean-stage-btn-line { background: rgba(255,255,255,.32); }
   .order-clean-stage-btn.current .order-clean-stage-btn-label, .order-clean-stage-btn.current .order-clean-stage-btn-hint { color:#fff; }
   .order-clean-stage-btn.skipped { background:#f1f5f9; border-color:#e2e8f0; }
   .order-clean-stage-btn.skipped .order-clean-stage-btn-line { background: repeating-linear-gradient(90deg, #cbd5e1 0 6px, transparent 6px 10px); }
@@ -29772,21 +29780,59 @@ function renderOrderCleanProgress(o) {
     { color: '#059669', onclick: canManage ? ws('payment') : '' },
     { color: '#141A26', onclick: ws('history') },
   ];
+  // Owner, 2026-12-20: «этапы проекта должны иметь цветовой индикатор на каждом этапе… от 0 до 100».
+  // Each stage's line fills in its own colour: a passed stage 100%, the current one as far as its
+  // data shows, a later one 0%. The project's percent is the average of the stages it needs.
+  const states = labels.map((_, i) => skippedStep(i) ? 'skipped' : i < activeStep ? 'done' : i === activeStep ? 'current' : 'next');
+  const percents = states.map((state, i) => state === 'done' ? 100 : state === 'current' ? projectStageCurrentPercent(o, i, { windowsCount, proposal, paidTotal }) : 0);
+  const counted = states.map((state, i) => state === 'skipped' ? null : percents[i]).filter(v => v !== null);
+  const overall = counted.length ? Math.round(counted.reduce((sum, v) => sum + v, 0) / counted.length) : 0;
+  const position = states.filter(state => state !== 'skipped').indexOf('current') + 1;
   return `
+    <div class="order-clean-progress-summary" data-project-progress="${overall}">
+      <span>Проект выполнен на <b>${overall}%</b></span>
+      ${position ? `<span class="order-clean-progress-summary-step">этап ${position} из ${counted.length}</span>` : ''}
+    </div>
     <div class="order-clean-progress order-clean-progress--buttons">
       ${labels.map((lbl, i) => {
-        const skipped = skippedStep(i);
+        const skipped = states[i] === 'skipped';
         const st = stages[i];
-        const state = skipped ? 'skipped' : i < activeStep ? 'done' : i === activeStep ? 'current' : 'next';
+        const state = states[i];
+        const pct = percents[i];
         const title = `${lbl === 'Производство' ? lbl : T(lbl)}${skipped ? ' · не нужен' : ''}`;
         const hint = metas[i] ? academyEsc(metas[i]) : state === 'current' ? 'сейчас' : state === 'done' ? '✓' : state === 'skipped' ? '—' : '';
-        return `<button type="button" class="order-clean-stage-btn ${state}" style="--stage:${st.color}" ${st.onclick ? `onclick="${st.onclick}"` : 'disabled'} title="${academyEsc(title)}${st.onclick ? ' — открыть' : ''}">
-          <span class="order-clean-stage-btn-line"></span>
+        const shownHint = state === 'current' ? `${hint} · ${pct}%` : hint;
+        return `<button type="button" class="order-clean-stage-btn ${state}" style="--stage:${st.color};--stage-pct:${pct}%" data-stage-percent="${skipped ? '' : pct}" ${st.onclick ? `onclick="${st.onclick}"` : 'disabled'} title="${academyEsc(title)}${skipped ? '' : ` · ${pct}%`}${st.onclick ? ' — открыть' : ''}">
+          <span class="order-clean-stage-btn-line"><span class="order-clean-stage-btn-fill"></span></span>
           <span class="order-clean-stage-btn-label">${academyEsc(title)}</span>
-          ${hint ? `<span class="order-clean-stage-btn-hint">${hint}</span>` : ''}
+          ${shownHint ? `<span class="order-clean-stage-btn-hint">${shownHint}</span>` : ''}
         </button>`;
       }).join('')}
     </div>`;
+}
+
+// How far the current stage has gone, 0–100, from what the project already holds.
+function projectStageCurrentPercent(o, i, { windowsCount = 0, proposal = null, paidTotal = 0 } = {}) {
+  const future = at => at && new Date(at).getTime() > Date.now();
+  const clamp = v => Math.max(0, Math.min(100, Math.round(v)));
+  switch (i) {
+    case 1: return o.consultationAt ? (future(o.consultationAt) ? 50 : 90) : 0;
+    case 2: return windowsCount ? 70 : o.measurementAt ? 30 : 0;
+    case 3: {
+      if (!proposal) return 0;
+      if (['Accepted', 'Deposit Paid', 'Paid in Full'].includes(proposal.status)) return 100;
+      return proposal.status === 'Viewed' ? 80 : proposal.status === 'Sent' ? 60 : proposal.publishedAt ? 40 : 20;
+    }
+    case 4: return o.productionReadyAt ? 100 : 0;
+    case 5: return o.installationDoneAt ? 100 : o.installationAt ? (future(o.installationAt) ? 30 : 70) : 0;
+    case 6: return o.actSignature ? 100 : 0;
+    case 7: {
+      const revenue = typeof orderRevenue === 'function' ? orderRevenue(o) : 0;
+      return revenue > 0 ? clamp(paidTotal / revenue * 100) : 0;
+    }
+    case 8: return ['completed', 'review_received'].includes(o.status) ? 100 : 0;
+    default: return 0;
+  }
 }
 
 function clientSocialHandle(value) {
