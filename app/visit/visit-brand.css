@@ -56,3 +56,6 @@
 .visit-brand .proposal-section h2 { font-family: "Unbounded", sans-serif; font-weight: 500; font-size: 24px; line-height: 1.15; color: var(--brand-emerald); }
 .visit-brand button, .visit-brand input { font-family: inherit; }
 .visit-brand-footer { margin-top: 18px; text-align: center; font-size: 12px; color: #6b7a78; }
+/* The real logo on the dark field sits in its own off-white cell (Owner, 2026-12-08). */
+.visit-brand-logo-cell { display: inline-block; width: max-content; padding: 8px 12px; border-radius: 12px; background: var(--brand-paper); }
+.visit-brand-logo-cell img { display: block; height: 36px; width: auto; }
