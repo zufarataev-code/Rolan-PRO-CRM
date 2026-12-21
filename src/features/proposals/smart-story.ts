@@ -211,6 +211,11 @@ export const SMART_SERVICES_TEXT = {
     "Your glass sizes, the wiring diagram, the power unit and the film specs.",
     "Размеры ваших стёкол, схема подключения, блок питания и характеристики плёнки.",
   ),
+  // Размеры скрыты до согласования (Owner, 2026-12-21).
+  techTextHidden: L(
+    "The general wiring scheme, the power supply and the film specs. Exact glass sizes open after you approve.",
+    "Общая схема подключения, блок питания и характеристики плёнки. Точные размеры стёкол откроются после согласования.",
+  ),
   techButton: L("View technical part", "Ознакомиться с технической частью"),
 };
 
