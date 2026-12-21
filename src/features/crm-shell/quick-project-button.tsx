@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { AddressFields, AddressInput } from "@/features/crm-shell/address-input";
 import { EMPTY_ADDRESS_PARTS, joinAddress, type AddressParts } from "@/features/crm-shell/address-suggest";
 import { CHANNELS, COMPANY_TYPES, QUICK_SOURCES, intakeFieldErrors, type ClientHit } from "@/features/crm-shell/quick-project";
+import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
 type Hit = ClientHit;
@@ -26,6 +27,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [contactRules, setContactRules] = useState(() => contactFieldRules(null));
   const [addressParts, setAddressParts] = useState<AddressParts>(EMPTY_ADDRESS_PARTS);
   const address = joinAddress(addressParts);
   const [legalAddress, setLegalAddress] = useState("");
@@ -71,6 +73,17 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
     }, 200);
     return () => window.clearTimeout(timer);
   }, [open, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    setContactRules(contactFieldRules(null));
+    const controller = new AbortController();
+    void fetch("/api/v1/crm-ui/contact-field-rules", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => { if (body?.data && !controller.signal.aborted) setContactRules(contactFieldRules(body.data)); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [open]);
 
   const pick = (hit: Hit) => {
     setPicked(hit);
@@ -127,6 +140,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
       source,
       companyName,
       emailOptional: fromTintwiz || retroactive,
+      contactRules,
     });
     setFieldErrors(problems);
     if (Object.keys(problems).length) {
@@ -243,7 +257,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                     <input name="firstName" value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" aria-invalid={Boolean(fieldErrors.firstName)} />
                     {fieldErrors.firstName ? <small className="rp-intake-error">{fieldErrors.firstName}</small> : null}
                   </label>
-                  <label className={fieldErrors.lastName ? "is-bad" : ""}>Фамилия
+                  <label className={fieldErrors.lastName ? "is-bad" : ""}>Фамилия{!picked && contactRules.lastName ? " *" : ""}
                     <input name="lastName" value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" aria-invalid={Boolean(fieldErrors.lastName)} />
                     {fieldErrors.lastName ? <small className="rp-intake-error">{fieldErrors.lastName}</small> : null}
                   </label>
@@ -253,7 +267,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                   </label>
                 </>
               )}
-              <label className={fieldErrors.email ? "is-bad" : ""}>Email
+              <label className={fieldErrors.email ? "is-bad" : ""}>Email{!picked && contactRules.email && !fromTintwiz && !retroactive ? " *" : ""}
                 <input name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" aria-invalid={Boolean(fieldErrors.email)} />
                 {fieldErrors.email ? <small className="rp-intake-error">{fieldErrors.email}</small> : null}
               </label>

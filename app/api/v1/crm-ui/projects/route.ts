@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { NextRequest } from "next/server";
 
+import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { buildQuickProject, fastOrderPriceError, intakeFieldErrors, staffCardId, type FastOrderLine } from "@/features/crm-shell/quick-project";
 import { CRM_SHELL_ROLES, crmShellResponse } from "@/features/crm-shell/server";
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" } });
     if (!workspace) return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
-    const payload = workspace.payload as { users?: Array<Record<string, unknown>>; clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; settings?: { pricePerM2?: number } };
+    const payload = workspace.payload as { users?: Array<Record<string, unknown>>; clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; settings?: { pricePerM2?: number; contactFieldRules?: unknown } };
     const legacyUserId = staffCardId(payload.users, auth.session.user.legacy_user_ids, role);
     if (!legacyUserId) return apiError(409, "no_card", "К вашему входу не привязана карточка сотрудника.");
     const fieldErrors = intakeFieldErrors({
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
       source: String(body.source ?? ""),
       serviceId: String(body.serviceId ?? ""),
       companyName: String(body.companyName ?? ""),
+      contactRules: contactFieldRules(payload.settings?.contactFieldRules),
       emailOptional: body.fromTintwiz === true || body.retroactive === true,
     });
     if (Object.keys(fieldErrors).length) return apiError(400, "invalid_payload", "Проверьте отмеченные поля", { fields: fieldErrors });
