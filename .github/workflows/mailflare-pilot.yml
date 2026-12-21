@@ -43,6 +43,10 @@ jobs:
           curl --silent --fail --max-time 8 "$base/setup" > /dev/null
           code="$(curl --silent --max-time 8 --output /dev/null --write-out '%{http_code}' "$base/api/v1/messages")"
           test "$code" = 401
+      - name: Exercise synthetic mailbox, archive and private Drive
+        env:
+          MAILFLARE_CI_EPHEMERAL: "1"
+        run: node deploy/mailflare/smoke.mjs
       - name: Stop and remove this ephemeral runner's test data
         if: always()
         run: docker compose down -v
