@@ -22,3 +22,19 @@ test("the warranty takes whole years 1–25 only; a bad value falls back to the 
   assert.deepEqual(warrantyBig(proposalWarranty({ warranty_years: 1 })), { en: "1 year", ru: "1 год" });
   assert.deepEqual(warrantyBig(proposalWarranty({ warranty_years: 5 })), { en: "5 years", ru: "5 лет" });
 });
+
+test("a smart second КП with its own warranty never shows the usual 5-year text, on the page or in its PDF", async () => {
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  (globalThis as any).React = React;
+  const { ClientProposalView } = await import("../../components/client-proposal-view");
+  const items = [
+    { proposal_item_id: "film", client_selected: true, item_kind: "film", title_en: "Smart Film Installation — Smart film white", line_price: 4800, quantity: 120, unit_label: "sq ft", service_type: { service_code: "SMART_FILM" } },
+    { proposal_item_id: "zone", client_selected: true, title_en: "Smart Film Zone Connection", line_price: 25 },
+  ];
+  const render = (warranty: unknown) => renderToStaticMarkup(React.createElement(ClientProposalView as any, { initialProposal: { status: "sent", items, warranty }, language: "en" }));
+  const own = render(proposalWarranty({ warranty_years: 2, warranty_note: "Covers the film and the installation." }));
+  assert.match(own, /2-year warranty\. Covers the film and the installation\./);
+  assert.doesNotMatch(own, /5-year warranty/);
+  assert.match(render(null), /5-year warranty/, "without its own warranty the КП keeps the usual text");
+});

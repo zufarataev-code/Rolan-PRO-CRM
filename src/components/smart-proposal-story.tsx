@@ -719,7 +719,7 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
                     ))}
                   </div>
                 </div>
-                <p className="spd-warranty">{t(SMART_CLOSE_TEXT.warranty)}</p>
+                <p className="spd-warranty">{t(warrantyLine(warranty) ?? SMART_CLOSE_TEXT.warranty)}</p>
               </>
             ) : null}
             <DeckFooter code={code} page={next() + 1} />
