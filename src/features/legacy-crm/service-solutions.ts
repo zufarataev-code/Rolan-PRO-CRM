@@ -347,6 +347,23 @@ export function serviceGroupName(order: Row, id: string, payload: Row): string {
 /** Owner-only economics of a service: the installer rate and the material cost per unit. */
 const OWNER_OFFERING_FIELDS = ['installerRatePerSqft', 'installerDayMinimum', 'materialCostPerUnit'] as const;
 
+/**
+ * Owner, 2026-12-21: a slide window or door is priced by its number of panels (offering.panelTiers,
+ * edited in «Услуги и цены»). Mirrors smartSlideTier in the legacy page: an empty cell takes the
+ * service's own price and pay; the material has no fallback.
+ */
+export function slidePanelTier(offering: Row | undefined, panels: unknown): { price: number; pay: number; material: number | null } | null {
+  const count = Math.round(Number(panels) || 0);
+  if (!offering || count < 2 || count > 6) return null;
+  const row = object(object(offering.panelTiers)[String(count)]);
+  const num = (value: unknown) => (value === '' || value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Math.max(0, Number(value)));
+  return {
+    price: num(row.price) ?? Math.max(0, Number(offering.pricePerSqft) || 0),
+    pay: num(row.pay) ?? Math.max(0, Number(offering.installerRatePerSqft) || 0),
+    material: num(row.material),
+  };
+}
+
 /** The CRM's film category for a catalog value (mirrors canonicalCatalogCategory in the legacy page). */
 export function canonicalFilmCategory(value: unknown): string {
   const normalized = String(value ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -377,7 +394,16 @@ const DIRECTION_BY_SERVICE_TYPE: Row = { solar_film: 'solar', smart_film: 'smart
 export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInstallerIds: readonly string[] = []): Row {
   if (owner) return payload;
   const copy = structuredClone(payload);
-  for (const offering of rows(object(copy.settings).serviceOfferings)) for (const field of OWNER_OFFERING_FIELDS) delete offering[field];
+  for (const offering of rows(object(copy.settings).serviceOfferings)) {
+    for (const field of OWNER_OFFERING_FIELDS) delete offering[field];
+    // The slide table's installer pay and material are the owner's economics too; the client price stays.
+    const tiers = object(offering.panelTiers);
+    for (const key of Object.keys(tiers)) {
+      const tier = object(tiers[key]);
+      delete tier.pay;
+      delete tier.material;
+    }
+  }
   for (const order of rows(copy.orders)) {
     for (const stage of rows(order.productionStages)) delete stage.payroll;
     const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
@@ -492,6 +518,16 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       if (typeof offering.unit === 'string' && offering.unit !== 'sqft' && minPrice > 0) {
         const directCost = (Number(offering.installerRatePerSqft) || 0) + (Number(offering.materialCostPerUnit) || 0);
         if (minPrice < directCost) return 'Минимальная цена услуги не может быть ниже прямых затрат на материал и монтаж.';
+      }
+    }
+    if (offering.panelTiers !== undefined) {
+      const tiers = offering.panelTiers;
+      if (!tiers || typeof tiers !== 'object' || Array.isArray(tiers)) return 'Некорректная таблица цен по полотнам.';
+      for (const [key, tier] of Object.entries(tiers as Row)) {
+        if (!/^[2-6]$/.test(key) || !tier || typeof tier !== 'object' || Array.isArray(tier)) return 'Некорректная таблица цен по полотнам.';
+        for (const [field, value] of Object.entries(tier as Row)) {
+          if (!['price', 'pay', 'material'].includes(field) || typeof value !== 'number' || !Number.isFinite(value) || value < 0) return 'Цены по полотнам должны быть неотрицательными числами.';
+        }
       }
     }
     if (offering.unit !== undefined && !(SERVICE_UNITS as readonly string[]).includes(offering.unit)) return 'Неизвестная единица услуги.';
@@ -741,7 +777,20 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         if (old && 'installerPayManual' in old) item.installerPayManual = old.installerPayManual;
         else delete item.installerPayManual;
       }
-      if (!owner || item.offeringId !== old?.offeringId) {
+      // A slide line takes its pay and material from the directory's row for its number of panels.
+      const slideTier = item.smartAuto === true && item.smartRole === 'slide' && offering && extras.includes(item) ? slidePanelTier(offering, item.smartPanels) : null;
+      const slideRetiered = !!slideTier && (!old || old.offeringId !== item.offeringId || old.smartPanels !== item.smartPanels);
+      if (slideTier && (slideRetiered || !owner)) {
+        if (slideRetiered || !old) {
+          item.offeringInstallerRate = slideTier.pay;
+          if (slideTier.material !== null) item.offeringMaterialCost = slideTier.material;
+          else if (offering && typeof offering.materialCostPerUnit === 'number') item.offeringMaterialCost = offering.materialCostPerUnit;
+          else delete item.offeringMaterialCost;
+        } else {
+          if ('offeringInstallerRate' in old) item.offeringInstallerRate = old.offeringInstallerRate; else item.offeringInstallerRate = slideTier.pay;
+          if ('offeringMaterialCost' in old) item.offeringMaterialCost = old.offeringMaterialCost; else delete item.offeringMaterialCost;
+        }
+      } else if (!owner || item.offeringId !== old?.offeringId) {
         if (item.offeringId && item.offeringId === old?.offeringId && old && 'offeringInstallerRate' in old) item.offeringInstallerRate = old.offeringInstallerRate;
         else if (offering) item.offeringInstallerRate = offering.installerRatePerSqft;
         else delete item.offeringInstallerRate;
@@ -809,6 +858,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
             item.unitLabel = offering.unit === 'custom' && typeof offering.unitLabel === 'string' ? offering.unitLabel : '';
             item.unitPrice = corridorAllowsOverride && Number.isFinite(submittedUnitPrice) && submittedUnitPrice >= 0
               ? submittedUnitPrice
+              : slideTier ? slideTier.price
               : typeof offering.pricePerSqft === 'number' ? offering.pricePerSqft : 0;
           } else {
             item.unit = old.unit;
