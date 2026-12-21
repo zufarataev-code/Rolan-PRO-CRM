@@ -140,8 +140,11 @@ ${EMERALD} ${WORKSPACE} {
   color-scheme: dark;
 }
 
-/* Dark theme: a box that stays light keeps dark ink (see LIGHT_BOXES). */
-${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {
+/* Dark theme: a box that stays light keeps dark ink (see LIGHT_BOXES).
+   Owner, 2026-12-20 (screenshot of «Отчёты», «белый текст на белом»): inside the shell's sections the embed
+   look paints .card / .bg-white / .erp-intake-card light (EMBED_LOOK_CSS), so in the dark theme they get dark ink too. */
+${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT} {
   --lg-text: #153339;
   --lg-muted: #405f65;
   --lg-accent: #14675d;
@@ -399,6 +402,12 @@ ${SHELL} .topbar-search input {
   border-color: var(--lg-line);
   border-radius: 10px !important;
   box-shadow: none;
+}
+
+/* Owner, 2026-12-20: «мы вообще не применяем овальные окна (поля)». The completed-project entry card's fields
+   have the stage card's square 4px corners, not the rounded ones of the rest of the layer. */
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .hist-card ${FORM_FIELD}${NON_DOCUMENT} {
+  border-radius: 4px !important;
 }
 
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) ${FORM_FIELD}::placeholder {

@@ -389,7 +389,7 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
       const crew = schedules.length ? rows(order.serviceSchedules).find(plan => plan.id === id)?.installerIds
         : item.installerIds?.length ? item.installerIds : order.installerIds;
       // An installer needs the saved rate for their own service earnings only.
-      if (!Array.isArray(crew) || !crew.some(id => ownInstallerIds.includes(id))) delete item.offeringInstallerRate;
+      if (!Array.isArray(crew) || !crew.some(id => ownInstallerIds.includes(id))) { delete item.offeringInstallerRate; delete item.installerPayManual; }
       // Material cost is the owner's economics.
       delete item.offeringMaterialCost;
     }
@@ -719,15 +719,27 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       const old = oldItems.find(value=>value.id===item.id);
       const offering = offerings.find(value=>value.id===item.offeringId);
       let included = false;
+      let smartSilicone = false;
       if (extras.includes(item) && item.includedBy !== undefined) {
         const parent = offerings.find(value => value.id === item.includedBy);
         const wasIncluded = !!old && old.includedBy === item.includedBy && old.offeringId === item.offeringId;
         const includedParentExists = typeof item.quickIncludedByLineId === 'string'
           ? parentLinesById.get(item.quickIncludedByLineId)?.offeringId === item.includedBy
           : parentIds.has(item.includedBy);
+        // Owner, 2026-12-20: «смарт-плёнка состоит: подключение зоны, электромонтаж, монтаж плёнки, силикон»;
+        // silicone is part of the Smart package even when the directory lists no «входит в услугу» for it.
+        smartSilicone = item.smartAuto === true && item.smartRole === 'silicone'
+          && /силикон|silicone/i.test(String(offering?.name || ''))
+          && canonicalServiceDirection(parent?.direction) === 'smart';
         included = typeof item.includedBy === 'string' && includedParentExists && !!item.offeringId
-          && (wasIncluded || (Array.isArray(parent?.includes) && parent.includes.includes(item.offeringId)));
+          && (wasIncluded || smartSilicone || (Array.isArray(parent?.includes) && parent.includes.includes(item.offeringId)));
         if (!included) delete item.includedBy;
+        smartSilicone = smartSilicone && included;
+      }
+      // Owner, 2026-12-21: «Монтажникам за услугу» — the crew's pay the owner typed for one service; only the owner sets it.
+      if (!owner) {
+        if (old && 'installerPayManual' in old) item.installerPayManual = old.installerPayManual;
+        else delete item.installerPayManual;
       }
       if (!owner || item.offeringId !== old?.offeringId) {
         if (item.offeringId && item.offeringId === old?.offeringId && old && 'offeringInstallerRate' in old) item.offeringInstallerRate = old.offeringInstallerRate;
@@ -783,8 +795,9 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
           const submittedUnitPrice = item.unitPrice === undefined || item.unitPrice === null || item.unitPrice === '' ? NaN : Number(item.unitPrice);
           if (!sameService) {
             if (!offering || offering.active === false) return 'Услуга не найдена в справочнике.';
-            if (!offering.unit || offering.unit === 'sqft') return 'Услуга за кв. фут считается по замеру окон, а не количеством.';
-            item.unit = offering.unit;
+            // Smart silicone priced by area is a free package line whose area follows its room's windows.
+            if ((!offering.unit || offering.unit === 'sqft') && !smartSilicone) return 'Услуга за кв. фут считается по замеру окон, а не количеством.';
+            item.unit = offering.unit || 'sqft';
             item.unitLabel = offering.unit === 'custom' && typeof offering.unitLabel === 'string' ? offering.unitLabel : '';
             item.unitPrice = corridorAllowsOverride && Number.isFinite(submittedUnitPrice) && submittedUnitPrice >= 0
               ? submittedUnitPrice
@@ -810,7 +823,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       if (item.offeringId && (item.offeringId !== old?.offeringId || item.catalogId !== old?.catalogId)) {
         const direction = DIRECTION_BY_SERVICE_TYPE[item.measureScope || item.serviceType || order.serviceType];
         const offeredIn = offering ? [offering.direction, ...(Array.isArray(offering.directions) && offering.unit && offering.unit !== 'sqft' ? offering.directions : [])].map(canonicalServiceDirection) : [];
-        if (!offering || offering.active === false || !offeredIn.includes(canonicalServiceDirection(direction))) return 'Услуга не соответствует направлению проекта.';
+        if (!offering || offering.active === false || (!offeredIn.includes(canonicalServiceDirection(direction)) && !smartSilicone)) return 'Услуга не соответствует направлению проекта.';
         if (item.catalogId && !filmAllowedForProject(offering, item.catalogId)) return 'Плёнка не подходит выбранной услуге: выберите плёнку её направления.';
       }
     }
