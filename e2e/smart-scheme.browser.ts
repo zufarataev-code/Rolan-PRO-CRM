@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir, readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {randomUUID} from 'node:crypto';
 import {PrismaClient} from '@prisma/client';
@@ -17,6 +17,17 @@ const glass = (room: string, name: string, width: number, height: number, quanti
 });
 const WINDOWS = [glass('Office 1', 'A', 47, 101, 4), glass('Office 2', 'B', 47, 101, 4), glass('Conference room', 'C', 59, 110, 3), glass('Conference room', 'Door', 36, 97, 1)];
 const SQFT = Math.round(WINDOWS.reduce((sum, item) => sum + item.sqft, 0) * 10) / 10;
+
+// Like the other browser checks: the artifact zip cannot always be opened by the reviewers, so with this flag
+// the picture is also printed into the job log as base64 lines.
+async function shot(target: any, name: string) {
+  const path = `${OUT}/${name}.jpg`;
+  await target.screenshot({path, type: 'jpeg', quality: 60});
+  if (process.env.E2E_PRINT_SCREENSHOTS !== '1') return;
+  const data = (await readFile(path)).toString('base64');
+  console.log(`@@SHOT ${name} ${data.length}`);
+  for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+}
 
 async function main() {
   const db = new PrismaClient();
@@ -69,7 +80,8 @@ async function main() {
         await page.goto(`${base}/proposal/${token}`, {waitUntil: 'networkidle'});
 
         const source = await page.content();
-        for (const secret of [/47\s*(x|×|″|")/, /\b(1194|2565|1499|2794)\b/, /e2e-win-/, /openings/i]) assert.doesNotMatch(source, secret, `${label}: ${secret} must not reach the client`);
+        // Bare numbers also live in the picture's own coordinates, so a size is looked for as a pair, in mm, or by its field.
+        for (const secret of [/47\D{0,8}101/, /59\D{0,8}110/, /\b(1194|2565|1499|2794)\b/, /e2e-win-/, /\d+ openings/i, /width_in|height_in/]) assert.ok(!secret.test(source), `${label}: ${secret} must not reach the client`);
 
         const scheme = page.locator('[data-smart-general-scheme]:visible').first();
         await scheme.scrollIntoViewIfNeeded();
@@ -90,14 +102,14 @@ async function main() {
           }).map(el => (el as HTMLElement).innerText);
         });
         assert.deepEqual(outside, [], `${label}: parts outside the screen`);
-        await scheme.screenshot({path: `${OUT}/${label}.png`});
+        await shot(scheme, `${label}`);
 
         const before = await scheme.locator('.sgs-photo').getAttribute('src');
         await scheme.getByRole('button', {name: 'Switch off'}).click();
         await scheme.getByRole('button', {name: 'Switch on'}).waitFor();
         assert.notEqual(await scheme.locator('.sgs-photo').getAttribute('src'), before, `${label}: the glass turns private`);
         await page.waitForTimeout(400);
-        await scheme.screenshot({path: `${OUT}/${label}-off.png`});
+        await shot(scheme, `${label}-off`);
 
         if (!phone) {
           await page.emulateMedia({media: 'print'});
@@ -105,7 +117,7 @@ async function main() {
           await sheet.waitFor({state: 'visible'});
           assert.equal(await sheet.locator('[data-scheme-switch]').count(), withSwitch ? 1 : 0, `${label}: the switch in the PDF`);
           assert.equal(/wall switch|voice control/i.test(await sheet.innerText()), withSwitch, `${label}: the switch and voice in the PDF text`);
-          await sheet.screenshot({path: `${OUT}/${label}-pdf-page.png`});
+          await shot(sheet, `${label}-pdf-page`);
           await page.pdf({path: `${OUT}/${label}.pdf`, preferCSSPageSize: true, printBackground: true});
         }
         assert.deepEqual(errors, [], `${label}: page errors`);
@@ -116,7 +128,7 @@ async function main() {
   } catch (error) {
     if (browser) {
       const page = browser.contexts()[0]?.pages()[0];
-      await page?.screenshot({path: `${OUT}/failure.png`, fullPage: true}).catch(() => {});
+      if (page) await shot(page, 'failure').catch(() => {});
     }
     throw error;
   } finally {

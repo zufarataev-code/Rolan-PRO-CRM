@@ -136,6 +136,21 @@ jobs:
           npm install --prefix /tmp/rolanpro-browser --no-audit --no-fund playwright@1.56.1
           node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
 
+      - name: Smart film general scheme for the client
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/smart-scheme.browser.ts
+
+      - name: Smart scheme screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-scheme-screenshots
+          path: test-results/smart-scheme/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Service solutions phone and desktop
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
@@ -206,20 +221,6 @@ jobs:
         with:
           name: crm-shell-screenshots
           path: test-results/crm-shell/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Smart film general scheme for the client
-        env:
-          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
-        run: node --import tsx e2e/smart-scheme.browser.ts
-
-      - name: Smart scheme screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: smart-scheme-screenshots
-          path: test-results/smart-scheme/
           if-no-files-found: ignore
           retention-days: 7
 
