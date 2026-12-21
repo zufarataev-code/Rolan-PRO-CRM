@@ -101,7 +101,6 @@ export const CRM_NAV: CrmNavGroup[] = [
     items: [
       { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
       { title: "Задачи", href: "/crm/tasks", icon: CheckSquareIcon },
-      { title: "Документы", href: "/crm/documents", icon: FileTextIcon, ownerOnly: true },
       section("Монтажники сейчас", "installerOps", MapPinIcon),
       { title: "Склад", href: "/crm/inventory", icon: BoxesIcon },
       { title: "Подрядчики", href: "/crm/contractors", icon: HardHatIcon },
