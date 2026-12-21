@@ -118,7 +118,7 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
   };
   const fromTintwiz = args.from_tintwiz === true;
   const settings = payload.settings as Row | undefined;
-  const errors = intakeFieldErrors({ ...fields, emailOptional: fromTintwiz, contactRules: contactFieldRules(settings?.contactFieldRules) });
+  const errors = intakeFieldErrors({ ...fields, clientId: known?.id ?? fields.clientId, emailOptional: fromTintwiz, contactRules: contactFieldRules(settings?.contactFieldRules) });
   if (Object.keys(errors).length) {
     return { ok: false, code: "invalid_payload", message: `Check the fields: ${Object.entries(errors).map(([key, value]) => `${key}: ${value}`).join("; ")}.`, fields: errors };
   }

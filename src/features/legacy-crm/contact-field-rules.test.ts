@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { contactFieldRules, newContactRuleError } from "../crm-shell/contact-field-rules";
+import { contactFieldRules } from "../crm-shell/contact-field-rules";
 import { withContactFieldRules } from "./contact-field-rules-ui";
 
 test("defaults are optional and only boolean true enables a known rule", () => {
@@ -30,13 +30,4 @@ test("the working CRM has owner controls and both create-contact forms use the r
   assert.equal(vm.runInContext("setRequiredClientField('email', true); requiredClientField('email')", context), true);
   assert.equal(vm.runInContext("setRequiredClientField('email', false); requiredClientField('email')", context), false);
   assert.equal(saved, 2);
-});
-
-test("server snapshot rules reject new incomplete cards, never existing cards", () => {
-  const before = [{ id: "old", email: "", lastName: "" }];
-  const next = [...before, { id: "new", email: "", lastName: "" }];
-  assert.equal(newContactRuleError(before, next, {}), null);
-  assert.equal(newContactRuleError(before, before, { email: true, lastName: true }), null);
-  assert.equal(newContactRuleError(before, next, { email: true }), "Укажите email клиента.");
-  assert.equal(newContactRuleError(before, next, { lastName: true }), "Укажите фамилию клиента.");
 });

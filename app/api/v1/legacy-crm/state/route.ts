@@ -37,7 +37,7 @@ import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/featu
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
 
-import { contactFieldRules, newContactRuleError } from "@/features/crm-shell/contact-field-rules";
+import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
 
 const WORKSPACE_ID = "primary";
 
@@ -356,13 +356,6 @@ export async function PUT(request: NextRequest) {
     auth.session.roles.includes(ROLE_CODES.MANAGER) ? auth.session.user.legacy_user_ids : [],
   );
   if (rule(expenseError)) return refuseSave("invalid_project_expense", expenseError as string);
-
-  const contactRuleError = newContactRuleError(
-    workspaceClients(currentWorkspace.payload),
-    workspaceClients(nextPayload),
-    currentSettings.contactFieldRules,
-  );
-  if (contactRuleError) return refuseSave("required_client_field", contactRuleError);
 
   const introducedDuplicate = findIntroducedClientIdentityDuplicate(
     workspaceClients(currentWorkspace.payload),

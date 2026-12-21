@@ -145,3 +145,10 @@ test("an owner requirement applies to normal intake, not an imported email-less 
   const tool = MCP_TOOLS.find((item) => item.name === "create_crm_project");
   assert.deepEqual((tool?.inputSchema as Row).required, ["phone", "address"]);
 });
+
+test("existing clients found by phone are exempt from new card requirements", () => {
+  const data = { ...workspace(), clients: [{ id: "c1", name: "Anna", firstName: "Anna", phone: "8185550101", email: "" }], settings: { contactFieldRules: { email: true, lastName: true } } };
+  const plan = planCrmProject(data, args({ first_name: "Anna", last_name: "", phone: "8185550101", email: "" }), { scope: null, source: "claude" }, now);
+  assert.equal(plan.ok && plan.added, true);
+  if (plan.ok && plan.added) assert.equal(plan.draft.order.clientId, "c1");
+});
