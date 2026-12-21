@@ -77,3 +77,40 @@ test("when the client picks the second КП, its film goes on the windows and it
   const freeze = fnOf(stages, "projectFreezeAcceptedAmounts");
   assert.match(freeze, /off \? 0/);
 });
+
+test("a smart window of a Price Book service takes the second КП's smart film; a labour-only service keeps none", () => {
+  const catalog: Record<string, any> = {
+    mitsu: { id: "mitsu", category: "smart", retailPerSqft: 55 },
+    china: { id: "china", category: "smart", retailPerSqft: 30 },
+    solar: { id: "solar", category: "solar", retailPerSqft: 12 },
+  };
+  const offerings: Record<string, any> = {
+    smart: { id: "smart", direction: "smart", filmIds: ["mitsu"] },
+    labour: { id: "labour", direction: "smart", noFilm: true },
+  };
+  const wins = [
+    { id: "w1", offeringId: "smart", catalogId: "mitsu", pricePerSqft: 55, area: 100 },
+    { id: "w2", offeringId: "labour", pricePerSqft: 8, area: 10 },
+    { id: "w3", catalogId: "solar", measureScope: "solar", area: 20 },
+  ];
+  const order = { id: "o", complexity: "standard", serviceType: "smart", measurements: { rooms: [{ id: "r", windows: wins }] } };
+  const ctx: any = {
+    db: { settings: { complexityCoefs: { standard: 1 } } },
+    measureAllWindows: () => wins.map((win) => ({ win })),
+    serviceOffering: (id: string) => offerings[id] || null,
+    serviceOfferingNoFilm: (o: any) => o?.noFilm === true,
+    serviceDirectionAllowsFilm: (direction: string, film: any) => film?.category === direction,
+    getCatalogItem: (id: string) => catalog[id] || null, windowCatalog: (w: any) => catalog[w.catalogId] || null,
+    windowActualAreaSqft: (w: any) => w.area, windowRetailPrice: () => 0,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(["premiumNum", "premiumSelectedProductId", "premiumWindowPrice", "premiumIsVariant", "premiumVariantFilmRate", "premiumVariantFilmWindows"].map((name) => fnOf(html, name)).join(""), ctx);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.premiumVariantFilmWindows(order, catalog.china).map((w: any) => w.id))), ["w1"], "only the smart service window; the solar window and the labour service keep theirs");
+  const withRate = { variantOf: "m", filmId: "china", filmPricePerSqft: 40, selections: { products: { w1: "china" } } };
+  assert.equal(ctx.premiumWindowPrice(withRate, order, wins[0]).perSqft, 40, "$40 per sq ft, install inside");
+  const noRate = { variantOf: "m", filmId: "china", selections: { products: { w1: "china" } } };
+  assert.equal(ctx.premiumWindowPrice(noRate, order, wins[0]).perSqft, 55, "no own price: the service price stays");
+  for (const [src, name] of [[html, "createPremiumProposalVariant"], [stages, "proposalVariantDraftCalc"]] as const) {
+    assert.match(src.slice(src.indexOf(`function ${name}(`), src.indexOf(`function ${name}(`) + 3000), /premiumVariantFilmWindows\(/, name);
+  }
+});

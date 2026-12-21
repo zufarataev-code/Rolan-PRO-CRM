@@ -2811,7 +2811,7 @@ function proposalVariantDraftCalc(o, draft) {
   // Owner, 2026-12-21: the second КП's own film and services count in its price as the manager picks them.
   const film = draft.filmId ? getCatalogItem(draft.filmId) : null;
   selections.products = selections.products || {};
-  if (film) measureAllWindows(o).forEach(({ win }) => { if (!win.offeringId) selections.products[win.id] = film.id; });
+  if (film) premiumVariantFilmWindows(o, film).forEach(win => { selections.products[win.id] = film.id; });
   selections.lines = { ...(draft.lines || {}) };
   return premiumProposalCalc({ orderId: o.id, variantOf: main.id, selections, priceCoef: draft.coef, discount: 0, taxPct: main.taxPct || 0, filmId: film ? film.id : null, filmPricePerSqft: film ? draft.filmPrice : null });
 }

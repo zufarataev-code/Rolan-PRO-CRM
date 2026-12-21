@@ -42643,6 +42643,26 @@ function premiumVariantServicesOff(prop, order) {
     .filter(line => line.kind !== 'windows' && premiumVariantLineOff(prop, line.key))
     .reduce((sum, line) => sum + (Number(line.price) || 0), 0);
 }
+/**
+ * Windows that take the option's own film. A window of a Price Book service gets it too when the service
+ * lays film and works in the film's direction (a smart window takes another smart film); a labour-only
+ * service keeps no film. If no window of the film's direction exists, every window that lays film takes it:
+ * the manager picked this film for the whole КП.
+ */
+function premiumVariantFilmWindows(order, film) {
+  if (!film || typeof measureAllWindows !== 'function') return [];
+  const takesFilm = win => {
+    const offering = win.offeringId && typeof serviceOffering === 'function' ? serviceOffering(win.offeringId) : null;
+    return !(offering && typeof serviceOfferingNoFilm === 'function' && serviceOfferingNoFilm(offering));
+  };
+  const direction = win => {
+    const offering = win.offeringId && typeof serviceOffering === 'function' ? serviceOffering(win.offeringId) : null;
+    return offering?.direction || win.measureScope || order?.serviceType || '';
+  };
+  const filmWins = measureAllWindows(order).map(({ win }) => win).filter(takesFilm);
+  const sameDirection = filmWins.filter(win => typeof serviceDirectionAllowsFilm !== 'function' || serviceDirectionAllowsFilm(direction(win), film));
+  return sameDirection.length ? sameDirection : filmWins;
+}
 /** The option's warranty for the client page: whole years 1–25 and an English note, or null (the usual text). */
 function premiumVariantWarranty(prop) {
   if (!premiumIsVariant(prop)) return null;
@@ -42662,12 +42682,12 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
   if (!(order.measurements?.rooms || []).some(r => rooms[r.id] !== false)) { alert('Оставьте в варианте хотя бы одну комнату.'); return null; }
   const selections = JSON.parse(JSON.stringify(main.selections || premiumDefaultSelections(order)));
   (order.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = rooms[r.id] !== false; });
-  // Owner, 2026-12-21: the option's own film on every window (a service window keeps its own), and the
+  // Owner, 2026-12-21: the option's own film on its windows (premiumVariantFilmWindows), and the
   // project's services this option leaves out. Nothing here is required: empty means «as in the main КП».
   const film = opts.filmId ? getCatalogItem(opts.filmId) : null;
   if (film) {
     selections.products = selections.products || {};
-    measureAllWindows(order).forEach(({ win }) => { if (!win.offeringId) selections.products[win.id] = film.id; });
+    premiumVariantFilmWindows(order, film).forEach(win => { selections.products[win.id] = film.id; });
   }
   selections.lines = {};
   Object.entries(opts.lines || {}).forEach(([key, on]) => { if (on === false) selections.lines[key] = false; });
@@ -42739,7 +42759,7 @@ function premiumApplyChosenVariant(orderId, chosen) {
   if (film) {
     const rate = premiumVariantFilmRate(chosen);
     measureAllWindows(order).forEach(({ win }) => {
-      if (win.offeringId || chosen.selections?.products?.[win.id] !== film.id) return;
+      if (chosen.selections?.products?.[win.id] !== film.id) return;
       win.catalogId = film.id;
       win.filmType = catalogLabel(film);
       if (rate != null) win.pricePerSqft = rate;
@@ -42863,6 +42883,8 @@ function premiumWindowPrice(prop, order, window) {
   // Owner, 2026-12-21: a second КП of the project may carry its own film at its own price per sq ft.
   const ownRate = typeof premiumVariantFilmRate === 'function' ? premiumVariantFilmRate(prop) : null;
   if (ownRate != null && selectedId && selectedId === prop.filmId) perSqft = ownRate;
+  // A service window keeps its service price when the option sets no price of its own for the film.
+  else if (ownRate == null && typeof premiumIsVariant === 'function' && premiumIsVariant(prop) && prop.filmId && selectedId === prop.filmId && window.offeringId && window.pricePerSqft != null && window.pricePerSqft !== '') perSqft = premiumNum(window.pricePerSqft);
   const area = windowActualAreaSqft(window);
   const coef = db.settings.complexityCoefs?.[order.complexity || 'standard'] ?? 1;
   const price = area * perSqft * coef;

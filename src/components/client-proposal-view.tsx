@@ -12,7 +12,7 @@ import { smartBaseLines } from "@/features/proposals/smart-base";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
 import { DECORATIVE_STORY } from "@/features/proposals/decorative-story";
 import type { FilmStory } from "@/features/proposals/film-story";
-import { proposalWarranty, warrantyLine, type ProposalWarranty } from "@/features/proposals/warranty";
+import { warrantyLine, type ProposalWarranty } from "@/features/proposals/warranty";
 import { SAFETY_STORY } from "@/features/proposals/safety-story";
 import { SOLAR_STORY } from "@/features/proposals/solar-story";
 import {
@@ -690,7 +690,7 @@ export function ClientProposalView({
   // (Owner, 2026-12-17: «по этой логике по всем услугам и внедри в срм»).
   const directionStory = FILM_STORIES[proposalDirections(proposal.items)[0] ?? ""] ?? null;
   // Owner, 2026-12-21: a second КП of the project may carry its own warranty (e.g. 2 years).
-  const ownWarranty = warrantyLine(proposalWarranty(proposal));
+  const ownWarranty = warrantyLine((proposal.warranty ?? null) as ProposalWarranty | null);
   const filmStory = directionStory && ownWarranty
     ? { ...directionStory, closeText: { ...directionStory.closeText, warranty: ownWarranty } }
     : directionStory;

@@ -38,3 +38,19 @@ test("a smart second КП with its own warranty never shows the usual 5-year tex
   assert.doesNotMatch(own, /5-year warranty/);
   assert.match(render(null), /5-year warranty/, "without its own warranty the КП keeps the usual text");
 });
+
+test("a decorative second КП shows its own serialized warranty in place of the film-dependent text", async () => {
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  (globalThis as any).React = React;
+  const { ClientProposalView } = await import("../../components/client-proposal-view");
+  const items = [
+    { proposal_item_id: "film", client_selected: true, item_kind: "film", title_en: "Decorative frost film", line_price: 1200, quantity: 60, unit_label: "sq ft", service_type: { service_code: "DECORATIVE_FILM" } },
+  ];
+  // The page gets the proposal already serialized: { warranty: { years, note } }, not warranty_years.
+  const render = (warranty: unknown) => renderToStaticMarkup(React.createElement(ClientProposalView as any, { initialProposal: { status: "sent", items, warranty }, language: "en" }));
+  const own = render({ years: 2, note: "Covers the film and the installation." });
+  assert.match(own, /2-year warranty\. Covers the film and the installation\./);
+  assert.doesNotMatch(own, /Warranty depends on the film you choose/);
+  assert.match(render(null), /Warranty depends on the film you choose/, "without its own warranty the usual text stays");
+});
