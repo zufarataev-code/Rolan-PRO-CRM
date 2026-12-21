@@ -377,15 +377,18 @@ export function CalendarMap({ events, config, routeDayLabel, routeEvents }: {
       </div>
       {provider === "free" ? (
         <p className="text-muted-foreground border-b px-3 py-1.5 text-xs" data-maps-error={googleError}>
-          Google Maps не открылась: {googleMapsErrorReason(googleError)}
-          {googleError && !["NoKey", "LoadFailed", "AuthFailure"].includes(googleError) ? ` (код Google: ${googleError})` : ""}. Показываю бесплатную карту OpenStreetMap — точки и маршрут те же.
+          Бесплатная карта OpenStreetMap. Google Maps не открылась: {googleMapsErrorReason(googleError)}
+          {googleError && !["NoKey", "LoadFailed", "AuthFailure"].includes(googleError) ? (
+            <span className="hidden sm:inline"> (код Google: {googleError})</span>
+          ) : null}
+          .
         </p>
       ) : null}
       {failed ? (
         <p className="text-destructive p-4 text-sm">{failed}. Маршрут дня всё равно открывается в Google Maps.</p>
       ) : (
         // The box is new for each kind of map; isolate keeps the free map's layers under the CRM's bars.
-        <div key={provider} ref={rootRef} className="bg-muted isolate h-[360px] w-full lg:h-[440px]" />
+        <div key={provider} ref={rootRef} className="bg-muted isolate h-[260px] w-full sm:h-[360px] lg:h-[440px]" />
       )}
     </section>
   );

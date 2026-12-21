@@ -64,10 +64,20 @@ function DayList({ events, empty }: { events: CrmCalendarEvent[]; empty: string 
 
 const MAP_PREF = "rp-crm-calendar-map";
 
-/** The map is open unless this person closed it before. */
+/**
+ * The map is open on a computer and closed on a phone, unless this person chose before: the choice is kept.
+ * Owner, 2026-12-21: «в мобильной версии нужна возможность скрыть карту» — on a phone the map pushed the cards
+ * off the screen.
+ */
 function readShowMap() {
   try {
-    return window.localStorage.getItem(MAP_PREF) !== "0";
+    const saved = window.localStorage.getItem(MAP_PREF);
+    if (saved === "0" || saved === "1") return saved === "1";
+  } catch {
+    /* no saved choice */
+  }
+  try {
+    return window.matchMedia("(min-width: 1024px)").matches;
   } catch {
     return true;
   }
@@ -150,32 +160,30 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
   return (
     <>
-      <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()}>
-        <Button variant={showMap ? "default" : "outline"} aria-pressed={showMap} onClick={toggleMap}>
-          <MapIcon /> {showMap ? "Скрыть карту" : "Карта"}
-        </Button>
-      </PageHeader>
+      {/* The map button lives once, over the map, on every screen: the top bar is not shown on a phone. */}
+      <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()} />
 
+      {/* On a phone the arrows, «Сегодня» and the period fit in one row (Owner, 2026-12-21: «всё большое»). */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
-          <Button variant="outline" size="icon" aria-label="Назад" onClick={() => move(-1)}>
+          <Button variant="outline" size="icon-sm" className="sm:size-9" aria-label="Назад" onClick={() => move(-1)}>
             <ChevronLeftIcon />
           </Button>
-          <Button variant="outline" onClick={goToday}>
+          <Button variant="outline" size="sm" className="sm:h-9 sm:px-4" onClick={goToday}>
             Сегодня
           </Button>
-          <Button variant="outline" size="icon" aria-label="Вперёд" onClick={() => move(1)}>
+          <Button variant="outline" size="icon-sm" className="sm:size-9" aria-label="Вперёд" onClick={() => move(1)}>
             <ChevronRightIcon />
           </Button>
         </div>
-        <div className="bg-muted ml-auto flex rounded-lg p-1" role="group" aria-label="Период">
+        <div className="bg-muted ml-auto flex rounded-lg p-0.5 sm:p-1" role="group" aria-label="Период">
           {(["day", "week", "month"] as const).map((value) => (
             <button
               key={value}
               type="button"
               aria-pressed={mode === value}
               onClick={() => chooseMode(value)}
-              className={cn("min-h-8 rounded-md px-3 text-sm font-semibold", mode === value ? "bg-card shadow-xs" : "text-muted-foreground")}
+              className={cn("min-h-7 rounded-md px-2 text-xs font-semibold sm:min-h-8 sm:px-3 sm:text-sm", mode === value ? "bg-card shadow-xs" : "text-muted-foreground")}
             >
               {value === "day" ? "День" : value === "week" ? "Неделя" : "Месяц"}
             </button>
@@ -203,9 +211,13 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
       <LoadError message={error} />
       {!data && loading ? <LoadingBlock /> : null}
-      {data && showMap ? (
-        <>
-          <div className={cn("bg-muted mb-2 inline-flex rounded-lg p-1", mode === "day" && "hidden")} role="group" aria-label="Что показать на карте">
+      {/* On a phone the cards come first and the map after them; on a computer the map stays on top. */}
+      <div className="flex flex-col">
+      {data ? (
+        <div className="order-last lg:order-none">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+          {showMap ? (
+          <div className={cn("bg-muted inline-flex rounded-lg p-1", mode === "day" && "hidden")} role="group" aria-label="Что показать на карте">
             {(["period", "day"] as const).map((value) => (
               <button
                 key={value}
@@ -218,16 +230,24 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
               </button>
             ))}
           </div>
-          <CalendarMap
-            events={mapScope === "day" || mode === "day" ? dayEvents : periodEvents}
-            config={data.map}
-            routeDayLabel={dayParts(selectedDay).long}
-            routeEvents={dayEvents}
-          />
-        </>
+          ) : null}
+            {/* The map's own switch, on every screen: the one in the top bar is not shown on a phone. */}
+            <Button variant="outline" size="sm" className="ml-auto" aria-pressed={showMap} onClick={toggleMap}>
+              <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
+            </Button>
+          </div>
+          {showMap ? (
+            <CalendarMap
+              events={mapScope === "day" || mode === "day" ? dayEvents : periodEvents}
+              config={data.map}
+              routeDayLabel={dayParts(selectedDay).long}
+              routeEvents={dayEvents}
+            />
+          ) : null}
+        </div>
       ) : null}
       {data ? (
-        <>
+        <div className="mb-4">
           {/* Days: a strip on a phone and in the month view; the week on a computer is seven columns. */}
           {mode === "month" ? (
             <div className="text-muted-foreground mb-1 hidden grid-cols-7 gap-1 px-1.5 text-[11px] font-semibold uppercase lg:grid">
@@ -296,7 +316,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
 
           {mode === "week" ? (
             // Seven day columns on every screen; on a phone they scroll sideways, a column at a time.
-            <div ref={boardRef} className="crm-cal-board flex snap-x snap-mandatory gap-2 overflow-x-auto pb-3 [scrollbar-width:thin] lg:grid lg:grid-cols-7 lg:overflow-visible lg:pb-0" aria-label="Неделя по дням">
+            <div ref={boardRef} className="crm-cal-board flex snap-x snap-mandatory items-start gap-2 overflow-x-auto pb-3 [scrollbar-width:thin] lg:grid lg:grid-cols-7 lg:items-stretch lg:overflow-visible lg:pb-0" aria-label="Неделя по дням">
               {days.map((day) => {
                 const parts = dayParts(day);
                 const events = byDay.get(day) ?? [];
@@ -329,8 +349,9 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
               })}
             </div>
           ) : null}
-        </>
+        </div>
       ) : null}
+      </div>
     </>
   );
 }
