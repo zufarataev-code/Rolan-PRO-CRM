@@ -84,8 +84,7 @@ test("an existing client is found by phone, and the same project twice in a day 
 
 test("the form's rules hold, and a manager's key makes projects only for that manager", () => {
   const noEmail = planCrmProject(workspace(), args({ email: "" }), { scope: null, source: "claude" }, now);
-  assert.equal(noEmail.ok, false);
-  if (!noEmail.ok) assert.ok(noEmail.fields?.email);
+  assert.equal(noEmail.ok && noEmail.added, true);
   assert.equal(planCrmProject(workspace(), args({ address: "" }), { scope: null, source: "claude" }, now).ok, false);
   const forOwner = planCrmProject(workspace(), args({ responsible: "Zufar" }), { scope: ["u_m1"], source: "claude" }, now);
   assert.equal(forOwner.ok ? "ok" : forOwner.code, "forbidden");
@@ -135,10 +134,11 @@ test("a phone with anything but digits and phone marks is refused, not saved", (
   }
 });
 
-test("a project moved from TintWiz comes in without an email; a new one without email is still refused", () => {
-  const refused = planCrmProject(workspace(), args({ email: "" }), { scope: null, source: "claude" }, now);
+test("an owner requirement applies to normal intake, not an imported email-less TintWiz project", () => {
+  const configured = { ...workspace(), settings: { contactFieldRules: { email: true } } };
+  const refused = planCrmProject(configured, args({ email: "" }), { scope: null, source: "claude" }, now);
   assert.equal(refused.ok, false);
-  const moved = planCrmProject(workspace(), args({ email: "", from_tintwiz: true }), { scope: null, source: "claude" }, now);
+  const moved = planCrmProject(configured, args({ email: "", from_tintwiz: true }), { scope: null, source: "claude" }, now);
   assert.equal(moved.ok && moved.added, true);
   if (!moved.ok || !moved.added) return;
   assert.equal((moved.draft.order as Row).importedFrom, "tintwiz");

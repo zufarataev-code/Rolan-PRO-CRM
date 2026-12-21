@@ -37,6 +37,8 @@ import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/featu
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
 
+import { contactFieldRules, newContactRuleError } from "@/features/crm-shell/contact-field-rules";
+
 const WORKSPACE_ID = "primary";
 
 function workspaceClients(payload: unknown) {
@@ -278,6 +280,11 @@ export async function PUT(request: NextRequest) {
     if (currentSettings.testingMode === undefined) delete nextSettings.testingMode;
     else nextSettings.testingMode = currentSettings.testingMode;
   }
+  if (nextSettings) {
+    if (!isOwner && currentSettings.contactFieldRules === undefined) delete nextSettings.contactFieldRules;
+    else if (!isOwner) nextSettings.contactFieldRules = currentSettings.contactFieldRules;
+    else if (nextSettings.contactFieldRules !== undefined) nextSettings.contactFieldRules = contactFieldRules(nextSettings.contactFieldRules);
+  }
   // Owner, 2026-12-03: the bonus «сверх сделки» is the owner's own decision. A save from anyone
   // else keeps the bonuses as they are on the server.
   const currentBonuses = (currentWorkspace.payload as Record<string, any>).payrollBonuses;
@@ -349,6 +356,13 @@ export async function PUT(request: NextRequest) {
     auth.session.roles.includes(ROLE_CODES.MANAGER) ? auth.session.user.legacy_user_ids : [],
   );
   if (rule(expenseError)) return refuseSave("invalid_project_expense", expenseError as string);
+
+  const contactRuleError = newContactRuleError(
+    workspaceClients(currentWorkspace.payload),
+    workspaceClients(nextPayload),
+    currentSettings.contactFieldRules,
+  );
+  if (contactRuleError) return refuseSave("required_client_field", contactRuleError);
 
   const introducedDuplicate = findIntroducedClientIdentityDuplicate(
     workspaceClients(currentWorkspace.payload),
