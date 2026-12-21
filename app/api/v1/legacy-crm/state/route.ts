@@ -38,6 +38,8 @@ import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/featu
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
 
+import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
+
 const WORKSPACE_ID = "primary";
 
 function workspaceClients(payload: unknown) {
@@ -282,6 +284,11 @@ export async function PUT(request: NextRequest) {
   if (!isOwner && nextSettings && JSON.stringify(nextSettings.testingMode ?? null) !== JSON.stringify(currentSettings.testingMode ?? null)) {
     if (currentSettings.testingMode === undefined) delete nextSettings.testingMode;
     else nextSettings.testingMode = currentSettings.testingMode;
+  }
+  if (nextSettings) {
+    if (!isOwner && currentSettings.contactFieldRules === undefined) delete nextSettings.contactFieldRules;
+    else if (!isOwner) nextSettings.contactFieldRules = currentSettings.contactFieldRules;
+    else if (nextSettings.contactFieldRules !== undefined) nextSettings.contactFieldRules = contactFieldRules(nextSettings.contactFieldRules);
   }
   // Owner, 2026-12-03: the bonus «сверх сделки» is the owner's own decision. A save from anyone
   // else keeps the bonuses as they are on the server.

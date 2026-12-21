@@ -219,14 +219,16 @@ export function intakeFieldErrors(input: {
   serviceId?: string;
   /** A project moved from TintWiz or typed in afterwards: the client may have no email. */
   emailOptional?: boolean;
+  contactRules?: { email?: boolean; lastName?: boolean };
 }) {
   const errors: Record<string, string> = {};
   if (!text(input.clientId)) {
     if (text(input.firstName).length < 1) errors.firstName = "Укажите имя";
+    if (input.contactRules?.lastName && !text(input.lastName)) errors.lastName = "Укажите фамилию";
     if (digits(text(input.phone)).length < 10) errors.phone = "Укажите телефон";
   }
   const typedEmail = text(input.email).toLowerCase();
-  if (typedEmail ? !EMAIL.test(typedEmail) : !input.emailOptional) errors.email = typedEmail ? "Проверьте email" : "Укажите email";
+  if (typedEmail ? !EMAIL.test(typedEmail) : !text(input.clientId) && input.contactRules?.email && !input.emailOptional) errors.email = typedEmail ? "Проверьте email" : "Укажите email";
   if (text(input.address).length < 3) errors.address = "Укажите адрес проекта";
   if (input.accountType !== "b2b" && input.accountType !== "b2c") errors.accountType = "Выберите тип клиента: B2B или B2C";
   if (input.accountType === "b2b" && input.relationship !== "regular" && input.relationship !== "one_time") {
