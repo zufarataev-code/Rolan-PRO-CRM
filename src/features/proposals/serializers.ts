@@ -2,6 +2,7 @@ import { getEnv } from "@/lib/env";
 import { proposalJobAddress, proposalRecipientName } from "@/features/proposals/recipient";
 import { clientEnglish, clientEnglishDeep, createClientEnglishNamer } from "@/features/proposals/client-english";
 import { proposalSizesHidden, textWithoutSizes, withoutSizes } from "@/features/proposals/hide-sizes";
+import { proposalWarranty } from "@/features/proposals/warranty";
 
 function toNumber(value: { toString(): string } | null | undefined) {
   return value ? Number(value.toString()) : 0;
@@ -280,6 +281,8 @@ export function serializePublicProposal(proposal: any) {
   return {
     proposal_id: proposal.proposal_id,
     sizes_hidden: hideSizes,
+    // Owner, 2026-12-21: a second КП of the project may carry its own warranty (features/proposals/warranty.ts).
+    warranty: proposalWarranty(proposal),
     proposal_code: proposal.proposal_code,
     proposal_number: proposal.proposal_code,
     // Owner, 2026-12-18: the client's page is English only (client-english.ts).
