@@ -36,11 +36,11 @@ const WINDOW_TYPE_LABELS: Record<string, string> = {
   casement_triple: "Окно, 3 створки",
   picture: "Глухое",
   panoramic: "Панорамное",
-  sliding_window: "Раздвижное окно",
+  sliding_window: "Слайд-окно",
   french_window: "Французское окно",
   single_door: "Стеклянная дверь",
   double_door: "Двойная дверь",
-  sliding_door: "Sliding patio door",
+  sliding_door: "Слайд-дверь",
   french_door_single: "French door",
   french_door_double: "French door, двойная",
   panoramic_door: "Панорамная дверь",
@@ -109,6 +109,15 @@ function round(value: number, digits: number) {
 }
 function mm2ToSqft(mm2: number) {
   return (mm2 / 1_000_000) * SQFT_PER_M2;
+}
+
+/** Owner, 2026-12-20: a slide door or window is chosen with its number of leaves (2–6, legacy `panelCount`);
+ * that number decides the service and the installers' pay, so the measurer sees it even before leaf sizes. */
+export function windowPanels(win: Json, type: string): number {
+  const measured = list(win.panels).length;
+  if (type !== "sliding_door" && type !== "sliding_window") return measured;
+  // Like legacy `measureDefaultPanelCount()`: the chosen count first (2–6), then the sized leaves, then 2.
+  return Math.max(2, Math.min(6, Math.trunc(Number(win.panelCount)) || measured || 2));
 }
 
 /** Same rule as legacy `windowActualAreaSqft()`: saved panels win until the surveyor confirms actual panels. */
@@ -224,7 +233,7 @@ export function fieldMeasureDetail(payload: Json, orderId: string, viewer: Field
         removal: win.removalRequired === true || win.removal_required === true,
         sizeEntered: windowSizeEntered(win) && sqft > 0,
         verified: win.measurementSource === "SURVEYOR_VERIFIED" || win.measurement_source === "SURVEYOR_VERIFIED",
-        panels: list(win.panels).length,
+        panels: windowPanels(win, type),
         notes: text(win.technicalNotes),
       };
     });
