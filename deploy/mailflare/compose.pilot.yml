@@ -2,7 +2,8 @@
 name: rolanpro-mailflare-pilot
 services:
   mailflare:
-    image: ghcr.io/coworkinc/mailflare:${MAILFLARE_PILOT_TAG:-0.6.4}
+    image: rolanpro-mailflare-pilot:0.6.4
+    pull_policy: never
     ports:
       - "127.0.0.1:3840:3000"
     environment:
