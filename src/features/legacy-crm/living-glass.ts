@@ -342,6 +342,16 @@ ${UI} :is(
   color: var(--text);
 }
 
+/* Owner, 2026-12-20 (screenshot of «Расчёт проекта перед КП»): the head above takes the theme's field colour,
+   dark in the dark theme, while the working CRM still paints its title #0f172a and its kicker in the workspace
+   colour, so they read dark on dark. The title and the kicker follow the theme's ink here. */
+${UI} .order-workspace-modal-head${NON_DOCUMENT} :is(h3, .order-workspace-modal-kicker) {
+  color: var(--text);
+}
+${UI} .order-workspace-modal-head${NON_DOCUMENT} .order-workspace-modal-kicker {
+  color: var(--lg-accent);
+}
+
 ${UI} .project-command-contact {
   min-width: 0;
   max-width: 100%;

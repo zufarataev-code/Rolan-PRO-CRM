@@ -64,3 +64,13 @@ test("every light box of the working CRM is either in the list or repainted by a
   assert.deepEqual(missing, [], "a light box with no text colour and no rule in any layer reads white-on-white in the dark theme");
   assert.equal(new Set(LIGHT_BOXES).size, LIGHT_BOXES.length, "no name twice");
 });
+
+// Owner, 2026-12-20: the title of «Расчёт проекта перед КП» read dark on the dark head of the dark theme.
+test("a workspace window's title and kicker follow the theme's ink on its head", () => {
+  const head = /\.order-workspace-modal-head:not\([^)]*\)[^{]*:is\(h3, \.order-workspace-modal-kicker\) \{\s*color: var\(--text\);/.exec(LIVING_GLASS_CSS);
+  assert.ok(head, "title and kicker take the theme's text colour");
+  assert.match(LIVING_GLASS_CSS, /\.order-workspace-modal-head:not\([^{]*\.order-workspace-modal-kicker \{\s*color: var\(--lg-accent\);/,
+    "the kicker takes the theme's accent");
+  assert.match(LIVING_GLASS_CSS, /\.order-workspace-modal-head, \.rp-cashier-foot[\s\S]*?background: var\(--lg-input\);/,
+    "the head itself still takes the theme's field colour");
+});

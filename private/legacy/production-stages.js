@@ -374,7 +374,7 @@ function projectStagesCompactHtml(o,key) {
 function orderInstallerPayoutForUser(o, userId) {
   if (projectStages(o).length && getUser(userId)?.payConfig?.type === 'per_sqft') return projectStages(o).reduce((sum,s) => sum + projectStageEmployeeAmount(o,s,userId),0) * installerSeniorFactor(getUser(userId)) + orderInstallerPayoutForUser(projectStageUnstagedOrder(o),userId);
   const historicalUser = getUser(userId);
-  if (o?.quickProjectImportedCompleted === true && typeof historicalProjectInstallerAccruals === 'function') {
+  if ((typeof historyPayrollProject === 'function' ? historyPayrollProject(o) : o?.quickProjectImportedCompleted === true) && typeof historicalProjectInstallerAccruals === 'function') {
     const historical = historicalProjectInstallerAccruals(o, historicalUser);
     if (historical.length) return historical.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
   }
@@ -401,15 +401,31 @@ function orderInstallerPayoutForUser(o, userId) {
   return base * installerSeniorFactor(user) + extra.travel.perPerson;
 }
 
+/** Owner, 2026-12-21: the crew's pay for one service typed by the owner («Монтажникам за услугу, $»);
+ *  null while it is not typed — then the service pays its quantity × the rate. */
+function projectLineManualInstallerPay(line) {
+  const value = line?.installerPayManual;
+  if (value === undefined || value === null || value === '') return null;
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+/** Owner, 2026-12-20: «если я пишу услуги, за что платим, то они должны отображаться» — a project entered
+ *  on the history card pays every service on its own work date, also before the project is closed. */
+function historyPayrollProject(o) {
+  return o?.quickProjectImportedCompleted === true || o?.quickEntry === true || o?.historyMode === true;
+}
 /**
  * A completed historical import is a container of independently completed
  * services.  Payroll must follow the completion date and crew of each service,
  * not the latest date copied to the order header when the import is closed.
+ * A project still open on the history card pays the services already done: with
+ * `payrollNow` a service dated later (planned work) waits for its day.
  */
-function historicalProjectInstallerAccruals(o, user) {
+function historicalProjectInstallerAccruals(o, user, payrollNow) {
   const pc = user?.payConfig || {};
   const historicalLines = typeof projectHistoricalEntryLines === 'function' ? projectHistoricalEntryLines(o) : projectQuickLines(o);
-  if (!o?.quickProjectImportedCompleted || !historicalLines.length || (pc.type === 'fixed_per_job' && o.measurerId === user?.id) || !['per_sqft', 'fixed_per_job'].includes(pc.type)) return [];
+  if (!(typeof historyPayrollProject === 'function' ? historyPayrollProject(o) : o?.quickProjectImportedCompleted === true) || !historicalLines.length || (pc.type === 'fixed_per_job' && o.measurerId === user?.id) || !['per_sqft', 'fixed_per_job'].includes(pc.type)) return [];
+  const closedProject = o.quickProjectImportedCompleted === true || (typeof CLOSED_PROJECT_STATUSES !== 'undefined' && CLOSED_PROJECT_STATUSES.includes(o.status));
   const lines = projectLines(o).filter(line => (line.installerIds || []).length);
   const completedLines = lines.map(line => {
     const sourceDates = (line.sources || []).map(source => projectQuickDateValue(source?.endDate)).filter(Boolean).sort();
@@ -431,7 +447,13 @@ function historicalProjectInstallerAccruals(o, user) {
     });
     if (!visitDates.size && date) visitDates.add(String(date).slice(0, 10));
     return { line, date, visitDates: [...visitDates] };
-  }).filter(item => item.date);
+  }).filter(item => {
+    if (closedProject) return Boolean(item.date);
+    // An open project: its whole planned pay for the project's own figures, only the done work in payroll.
+    if (!payrollNow) return true;
+    const day = item.date ? new Date(item.date) : null;
+    return Boolean(day) && !Number.isNaN(day.getTime()) && day <= payrollNow;
+  });
   const userLines = completedLines.filter(item => (item.line.installerIds || []).includes(user.id));
   if (pc.type === 'fixed_per_job') {
     const latest = userLines.sort((a, b) => String(a.date).localeCompare(String(b.date))).at(-1);
@@ -468,6 +490,7 @@ function historicalProjectInstallerAccruals(o, user) {
   // the brigade floor; the line accrual itself still follows completion date.
   const visits = new Map();
   completedLines.forEach(item => {
+    if (!item.date && !item.visitDates.length) return;
     const dates = item.visitDates.length ? item.visitDates : [String(item.date).slice(0, 10)];
     dates.forEach(date => {
       if (!visits.has(date)) visits.set(date, { date, crew: new Set(), brigadeBase: 0 });
@@ -874,7 +897,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       });
       o = projectStageUnstagedOrder(o);
     }
-    const historicalAccruals = typeof historicalProjectInstallerAccruals === 'function' ? historicalProjectInstallerAccruals(o, u) : [];
+    const historicalAccruals = typeof historicalProjectInstallerAccruals === 'function' ? historicalProjectInstallerAccruals(o, u, new Date()) : [];
     if (historicalAccruals.length) {
       historicalAccruals.forEach(item => {
         if (!inPeriod(item.date)) return;
@@ -6753,6 +6776,39 @@ function historySetServiceDate(oid, groupId, lineId, value) {
   projectEstimateMarkChanged(o, 'Дата услуги изменена в карточке ввода');
   save(); historyRefresh(oid);
 }
+/** What the crew earns for this service by the rates (quantity × rate × complexity), without a typed sum. */
+function historyLineRatePay(o, line) {
+  if (!o || !line) return 0;
+  if (typeof installerWorkLinePay !== 'function') return 0;
+  const copy = { ...line };
+  delete copy.installerPayManual;
+  if (copy.quickProjectLine && copy.unit === 'sqft') return (Number(copy.qty) || 0) * installerRateForQuickLine(null, copy) * installerComplexityFactor(o);
+  return installerWorkLinePay(o, copy);
+}
+/** Owner, 2026-12-21: «если я пишу услуги, за что платим, то они должны отображаться… у нас есть пункты, за что
+ *  мы платим». The owner types what the crew gets for one service; it goes to payroll as its own line, split
+ *  between the people who did the service. Empty — the service pays quantity × the rate. */
+function historyInstallerPayFieldHtml(o, row, dis) {
+  const line = projectHistoricalEntryLines(o).find(item => item.id === row.id);
+  if (!line) return '';
+  const manual = typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay(line) : null;
+  let byRate = 0;
+  try { byRate = historyLineRatePay(o, line); } catch { byRate = 0; }
+  return `<div class="hist-g2" data-hist-installer-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetLineInstallerPay('${o.id}','${row.id}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small></div>`;
+}
+function historySetLineInstallerPay(oid, lineId, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o) || currentUser()?.role !== 'owner') return;
+  const line = projectHistoricalEntryLines(o).find(item => item.id === lineId);
+  if (!line) return;
+  const text = String(value ?? '').trim();
+  const amount = Number(text);
+  if (!text) delete line.installerPayManual;
+  else if (Number.isFinite(amount) && amount >= 0) line.installerPayManual = Math.round(amount * 100) / 100;
+  else return;
+  projectEstimateMarkChanged(o, text ? `Монтажникам за услугу: ${fmtMoney(line.installerPayManual)}` : 'Оплата монтажникам за услугу — снова по ставке');
+  save(); historyRefresh(oid);
+}
 function historyToggleServiceInstaller(oid, groupId, lineId, userId, enabled) {
   const o = getOrder(oid);
   if (!historyCardEditable(o) || getUser(userId)?.role !== 'installer') return;
@@ -7588,6 +7644,7 @@ function historyClientFieldsHtml(o, client) {
     </div>`;
 }
 function renderHistoryEntryCard(o) {
+  const owner = currentUser()?.role === 'owner';
   const client = getClient(o.clientId);
   const editable = historyCardEditable(o);
   const dis = editable ? '' : 'disabled';
@@ -7667,6 +7724,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${row.price}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','price',this.value)"></label>
         ${dateField(row)}
       </div>
+      ${owner && typeof historyInstallerPayFieldHtml === 'function' ? historyInstallerPayFieldHtml(o, row, dis) : ''}
       ${crew(row)}
       ${useLine(row)}
       ${historyRateNoteHtml(row)}
@@ -7684,7 +7742,6 @@ function renderHistoryEntryCard(o) {
     </div>`;
   };
   const draft = historyIsDraft(o);
-  const owner = currentUser()?.role === 'owner';
   const paidShown = draft ? historyDraftPaid(o) : (Number(o.paid) || 0);
   const issues = draft && editable && typeof projectQuickCompletionIssues === 'function' ? projectQuickCompletionIssues(o) : [];
   const liveEdit = historyLiveEdit(o);
@@ -8381,6 +8438,8 @@ function installTripCount(o) {
 }
 /** Whole-crew pay of a work line: units × rate, or the service's day minimum × days. */
 function installerWorkLinePay(o, line) {
+  const manual = typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay(line) : null;
+  if (manual != null) return manual;
   const rate = line.offeringId ? serviceOfferingInstallerRate(line) : installerAdditionalWorkRate(null, line.type);
   const pay = (Number(line.qty) || 0) * rate;
   const dayMin = Number(serviceOffering(line.offeringId)?.installerDayMinimum) || 0;

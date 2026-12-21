@@ -389,7 +389,7 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
       const crew = schedules.length ? rows(order.serviceSchedules).find(plan => plan.id === id)?.installerIds
         : item.installerIds?.length ? item.installerIds : order.installerIds;
       // An installer needs the saved rate for their own service earnings only.
-      if (!Array.isArray(crew) || !crew.some(id => ownInstallerIds.includes(id))) delete item.offeringInstallerRate;
+      if (!Array.isArray(crew) || !crew.some(id => ownInstallerIds.includes(id))) { delete item.offeringInstallerRate; delete item.installerPayManual; }
       // Material cost is the owner's economics.
       delete item.offeringMaterialCost;
     }
@@ -736,6 +736,11 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
         if (!included) delete item.includedBy;
         smartSilicone = smartSilicone && included;
       }
+      // Owner, 2026-12-21: «Монтажникам за услугу» — the crew's pay the owner typed for one service; only the owner sets it.
+      if (!owner) {
+        if (old && 'installerPayManual' in old) item.installerPayManual = old.installerPayManual;
+        else delete item.installerPayManual;
+      }
       if (!owner || item.offeringId !== old?.offeringId) {
         if (item.offeringId && item.offeringId === old?.offeringId && old && 'offeringInstallerRate' in old) item.offeringInstallerRate = old.offeringInstallerRate;
         else if (offering) item.offeringInstallerRate = offering.installerRatePerSqft;
@@ -766,14 +771,22 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
       // server keeps its unit and unit price and derives the line price. Only a
       // saved row that keeps its service is left as it was (older data).
       if (item.offeringId && extras.includes(item)) {
-        const quick = old ? old.quickProjectLine === true : item.quickProjectLine === true;
+        const sizeFreeOffering = !!offering && !!offering.unit && offering.unit !== 'sqft';
+        // Owner, 2026-12-21 («если я пишу услуги, за что платим, то они должны отображаться»): «+ Услуга» saves a
+        // blank per-sq-ft line first; picking a service with no sizes (электромонтаж, подключение зоны) then makes
+        // it a quantity line. A saved blank line — or one already stuck on such a service — may become one; a line
+        // with a film service or with sizes stays per sq ft.
+        const oldOffering = old?.offeringId ? offerings.find(value => value.id === old.offeringId) : null;
+        const oldWasBlankOrSizeFree = !old?.offeringId || (!!oldOffering && !!oldOffering.unit && oldOffering.unit !== 'sqft');
+        const becomesQuantityLine = !!old && old.quickProjectLine === true && item.quickProjectLine !== true && sizeFreeOffering
+          && oldWasBlankOrSizeFree && !(Array.isArray(old.measures) && old.measures.length);
+        const quick = old ? old.quickProjectLine === true && !becomesQuantityLine : item.quickProjectLine === true;
         // An honest edit of a saved quantity line keeps its type and flags; only then is its typed price accepted.
         const honestLine = item.type === 'offering' && item.quickProjectLine !== true;
         if (old) {
-          if (old.quickProjectLine === true) item.quickProjectLine = true;
+          if (quick) item.quickProjectLine = true;
           else delete item.quickProjectLine;
         }
-        const sizeFreeOffering = !!offering && !!offering.unit && offering.unit !== 'sqft';
         const packageDetached = !!old?.includedBy && !parentIds.has(old.includedBy);
         const wasQuantityLine = !!old && old.type === 'offering' && !!old.unit && old.unit !== 'sqft' && old.quickProjectLine !== true;
         const newService = !old || old.offeringId !== item.offeringId || packageDetached;
