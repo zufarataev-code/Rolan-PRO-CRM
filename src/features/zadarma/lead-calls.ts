@@ -11,6 +11,12 @@ type Session = { user: { user_id: string; full_name?: string | null; legacy_user
 
 const CALL_ACTION = "lead.call_started";
 
+/**
+ * California asks every side's consent to record a call. Inbound calls hear Zadarma's greeting; on a call from the
+ * CRM the manager says it in the first words.
+ */
+export const RECORDING_NOTICE = "Звонок записывается — в начале скажите клиенту: «This call may be recorded».";
+
 async function workspacePayload() {
   const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } });
   return workspace?.payload ?? null;
@@ -40,7 +46,7 @@ export async function startLeadCall(session: Session, leadId: string, options: {
   if (!options.dialOnly && chooseLeadCallMode({ zadarmaReady: config.ready, extension, phone }) === "callback") {
     try {
       await requestZadarmaCallback({ to: `+1${usPhoneDigits(phone)}`, extension });
-      start = { mode: "callback", extension, message: "Zadarma звонит вам в приложение — возьмите трубку, потом она соединит с клиентом." };
+      start = { mode: "callback", extension, message: `Zadarma звонит вам в приложение — возьмите трубку, потом она соединит с клиентом. ${RECORDING_NOTICE}` };
     } catch (error) {
       console.warn("[Zadarma] lead callback failed", error instanceof Error ? error.message : error);
       start = { mode: "dial", phone, message: DIAL_REASON.failed };

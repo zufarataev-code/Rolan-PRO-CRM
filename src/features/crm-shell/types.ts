@@ -117,8 +117,23 @@ export type CrmProjectDetails = {
 
 export type CrmProjectPage = { user: CrmShellUser; project: CrmProjectDetails | null };
 
+/**
+ * A lead's project as the leads screen and its analytics see it: where it stands on the board (funnel column id:
+ * lead, consult, measure, proposal, install, payment, done), whether the client ordered (accepted the КП, went to
+ * installation or paid) and its money (0 when this person may not see the project's money).
+ */
+export type CrmLeadLink = {
+  projectId: string;
+  number: string;
+  archived: boolean;
+  stage: string;
+  ordered: boolean;
+  sum: number;
+  paid: number;
+};
+
 /** Leads that already have a project, by lead id. */
-export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, { projectId: string; number: string; archived: boolean }> };
+export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLink> };
 
 export type CrmCalendarEvent = {
   id: string;
@@ -185,6 +200,16 @@ export type CrmTaskRow = {
   mine: boolean;
   client: string;
   clientId: string;
+  /** The website/Facebook lead the task is about (PostgreSQL lead id); empty for other tasks. */
+  leadId: string;
+  /** The project the task is about; `open` — the viewer may open its card. */
+  project: CrmProjectRef;
+  /** The cold B2B contact the task is about. */
+  prospect: { id: string; name: string } | null;
+  /** The number to ring from the task: the client's, the lead's or the cold contact's. */
+  phone: string;
+  /** The task asks to call (title says so, a missed call, a lead's first contact): «Позвонить» comes first. */
+  call: boolean;
   notes: string;
   agent: boolean;
   done: boolean;

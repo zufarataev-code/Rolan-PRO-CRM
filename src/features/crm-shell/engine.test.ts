@@ -62,9 +62,28 @@ test("a project with its own address shows it, and an unknown status is not work
 test("a lead that already has a project is linked to it, an archived one is marked", () => {
   const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, unknown>[]; archivedOrders?: Record<string, unknown>[] };
   changed.orders[0].canonicalLeadId = "lead-1";
-  changed.archivedOrders = [{ id: "old", number: "R-OLD", canonicalLeadId: "lead-2" }];
+  changed.archivedOrders = [{ id: "old", number: "R-OLD", canonicalLeadId: "lead-2", status: "payment_received", paid: 800, price: 800 }];
   const result = runCrmEngine<CrmLeadLinks>(changed, owner, { model: "leadLinks" }, script);
-  assert.deepEqual(result.links, { "lead-1": { projectId: "o1", number: "R-2604-001", archived: false }, "lead-2": { projectId: "", number: "R-OLD", archived: true } });
+  const { stage, ordered, sum, paid, ...link } = result.links["lead-1"];
+  assert.deepEqual(link, { projectId: "o1", number: "R-2604-001", archived: false });
+  assert.ok(["lead", "consult", "measure", "proposal", "install", "payment", "done"].includes(stage));
+  assert.equal(typeof ordered, "boolean");
+  assert.ok(sum >= paid && paid >= 0);
+  // An archived project is out of money and analytics, even a paid one: the link only stops a second project.
+  assert.deepEqual(result.links["lead-2"], { projectId: "", number: "R-OLD", archived: true, stage: "", ordered: false, sum: 0, paid: 0 });
+});
+
+test("a lead whose project was accepted or paid counts as ordered, with its money", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, unknown>[] };
+  changed.orders[0].canonicalLeadId = "lead-1";
+  changed.orders[0].status = "installation_scheduled";
+  changed.orders[1].canonicalLeadId = "lead-3";
+  changed.orders[1].status = "measurement_scheduled";
+  const result = runCrmEngine<CrmLeadLinks>(changed, owner, { model: "leadLinks" }, script);
+  assert.equal(result.links["lead-1"].stage, "install");
+  assert.equal(result.links["lead-1"].ordered, true);
+  assert.equal(result.links["lead-3"].stage, "measure");
+  assert.equal(result.links["lead-3"].ordered, result.links["lead-3"].paid > 0);
 });
 
 test("the calendar is the working calendar's events, with consultations booked from leads", () => {
@@ -140,6 +159,35 @@ test("tasks are the working «Задачи» list: open by due day in the viewer
   assert.deepEqual([tasks.done.map((task) => task.id), tasks.doneTotal], [["t4"], 1]);
 });
 
+test("a task opens what it is about: the client, the lead, the project, and «Позвонить» has a number (Owner, 2026-12-19)", () => {
+  const withTasks = {
+    ...payload,
+    coldProspects: [
+      { id: "cp1", companyName: "Glass Co", phone: "+18185550199", status: "new" },
+      { id: "cp2", companyName: "Не звонить", phone: "+18185550198", status: "do_not_call" },
+    ],
+    tasks: [
+      { id: "a1", title: "Позвонить клиенту", dueAt: "2026-11-24T09:00", status: "open", clientId: "c2", orderId: "o2" },
+      { id: "a2", title: "AI follow-up", dueAt: "2026-11-24T10:00", status: "open", clientId: null, notes: "Заказ R-2604-001. Подготовить касание." },
+      { id: "a3", title: "Связаться с новым лидом: Ann", dueAt: "2026-11-24T11:00", status: "open", clientId: null, leadId: "lead-1", phone: "+13105550111", source: "lead_auto_task" },
+      { id: "a4", title: "Перезвонить холодному", dueAt: "2026-11-24T12:00", status: "open", prospectId: "cp1" },
+      { id: "a5", title: "Перезвонить отказнику", dueAt: "2026-11-24T13:00", status: "open", prospectId: "cp2", clientId: "c4", phone: "+13235550104" },
+      { id: "a6", title: "Купить ракель", dueAt: "2026-11-24T14:00", status: "open" },
+    ],
+  };
+  const byId = (rows: CrmTasks["open"]) => Object.fromEntries(rows.map((row) => [row.id, row]));
+  const tasks = byId(runCrmEngine<CrmTasks>(withTasks, owner, { model: "tasks" }, script).open);
+  assert.deepEqual([tasks.a1?.client, tasks.a1?.clientId, tasks.a1?.project, tasks.a1?.phone, tasks.a1?.call], ["John Miller", "c2", { id: "o2", label: "R-2604-002", open: true }, "+13105550102", true]);
+  assert.deepEqual([tasks.a2?.project?.id, tasks.a2?.client, tasks.a2?.phone, tasks.a2?.call], ["o1", "Acme Business Tower", "+12135550101", false], "the project number in the notes finds the project and its client");
+  assert.deepEqual([tasks.a3?.leadId, tasks.a3?.phone, tasks.a3?.call, tasks.a3?.client], ["lead-1", "+13105550111", true, ""], "a lead's task keeps the lead and its number");
+  assert.deepEqual([tasks.a4?.prospect, tasks.a4?.phone], [{ id: "cp1", name: "Glass Co" }, "+18185550199"]);
+  assert.equal(tasks.a5?.phone, "", "a cold contact that asked not to be called gets no call button");
+  assert.deepEqual([tasks.a6?.project, tasks.a6?.leadId, tasks.a6?.phone, tasks.a6?.call], [null, "", "", false]);
+  // A manager sees only their own projects, so another manager's project is named but not linked.
+  const manager = byId(runCrmEngine<CrmTasks>(withTasks, { legacyUserIds: ["u_m1"], role: "manager" }, { model: "tasks" }, script).open);
+  if (manager.a1) assert.equal(manager.a1.project?.id, "o2");
+});
+
 test("the warehouse is the working «Склад» overview: stock value, what to buy, purchases in work, film by model", () => {
   const [low, full] = (payload.settings as { catalog: Array<{ id: string }> }).catalog;
   const stocked = {
@@ -212,6 +260,12 @@ test("the owner reaches the control center from the new menu; a manager does not
   assert.equal(owner?.href, "/crm/control-center");
   assert.ok(!items("manager").some((item) => item.href === "/crm/control-center"));
   assert.ok(!CRM_LEGACY_SECTIONS.some((item) => item.key === "control-center"));
+});
+
+test("the owner opens «Звонки команды» from the new menu; a manager does not see it", () => {
+  const items = (role: "owner" | "manager") => crmNavFor(role).flatMap((group) => group.items);
+  assert.equal(items("owner").find((item) => item.title === "Звонки команды")?.href, "/crm/calls");
+  assert.ok(!items("manager").some((item) => item.href === "/crm/calls"));
 });
 
 test("the owner opens «Счета и карты» (BMO, Chase) from the new menu; a manager does not see it", () => {
