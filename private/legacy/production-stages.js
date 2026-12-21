@@ -1792,6 +1792,20 @@ function projectSignedProposalAmounts(o, items) {
     const price = Number(item.line_price);
     if (!Number.isFinite(price) || price < 0) return;
     const fields = item.dynamic_fields && typeof item.dynamic_fields === 'object' ? item.dynamic_fields : {};
+    // Owner, 2026-12-21: one KP item «Electrical Installation» stands for the Smart block and wiring lines;
+    // its signed price goes back to those lines in the shares they had in the KP.
+    const shares = fields.project_line_amounts && typeof fields.project_line_amounts === 'object' && !Array.isArray(fields.project_line_amounts)
+      ? Object.entries(fields.project_line_amounts).filter(([k, v]) => groups.some(group => group.id === k) && Number(v) >= 0) : [];
+    if (shares.length) {
+      const base = shares.reduce((sum, [, v]) => sum + Number(v), 0);
+      let left = price;
+      shares.forEach(([k, v], index) => {
+        const part = index === shares.length - 1 ? left : Math.round((base > 0 ? price * Number(v) / base : price / shares.length) * 100) / 100;
+        left = Math.round((left - part) * 100) / 100;
+        amounts[k] = Math.round(((amounts[k] || 0) + part) * 100) / 100;
+      });
+      return;
+    }
     let key = typeof fields.project_line_key === 'string' ? fields.project_line_key : '';
     if (!key && Array.isArray(fields.window_ids)) {
       const keys = [...new Set(fields.window_ids.map(id => byWindow.get(String(id ?? ''))).filter(Boolean))];
@@ -6148,7 +6162,11 @@ function proposalWizardSummaryHtml(o, groups, total, deposit, client, { newTotal
       : projectLineUnitPrice(o, line);
     return unit ? `${typeof fmtSqftPrice === 'function' ? fmtSqftPrice(rate) : fmtMoney(rate)} / ${unit}` : 'сумма';
   };
-  const lines = groups.flatMap(direction => direction.lines.filter(line => !line.excluded).map(line => `<div class="rp-kpsum-line">
+  // Owner, 2026-12-21: the client's Smart KP — film, «Электромонтаж» (block and wiring together), zones, wall switch.
+  const clientLines = list => (typeof smartKpFoldLines === 'function' ? smartKpFoldLines(list) : list);
+  const lines = groups.flatMap(direction => clientLines(direction.lines.filter(line => !line.excluded)).map(line => line.smartMerged ? `<div class="rp-kpsum-line">
+      <span><b>${academyEsc(line.name)}</b><small>${academyEsc(direction.title)} · ${academyEsc(line.parts.map(part => part.name).join(' + '))}</small></span>
+      <b>${fmtMoneyCents(line.price)}</b></div>` : `<div class="rp-kpsum-line">
       <span><b>${line.kind === 'included' ? '↳ ' : ''}${academyEsc(line.name)}</b><small>${academyEsc(direction.title)} · ${academyEsc(projectLineQtyText(line))} · ${academyEsc(unitText(line))}${projectLinePriceIsManual(o, line) ? ' · <em class="rp-price-manual">цена вручную</em>' : ''}</small></span>
       <b>${line.kind === 'included' ? '$0' : fmtMoneyCents(line.price)}</b></div>`)).join('');
   const pending = groups.reduce((n, direction) => n + direction.pending.length, 0);
@@ -6180,6 +6198,9 @@ function smartRoleDefaults(role, capacityW = 0) {
     electric: { name: 'Электрические работы', unit: 'piece' },
     // Owner, 2026-11-06: silicone is counted by area and has no film of its own.
     silicone: { name: 'Силикон', unit: 'sqft', noFilm: true },
+    // Owner, 2026-12-21: the extra wall switch beside the remote, and the slide window / door connection by panels.
+    switch: { name: 'Wall Switch', unit: 'piece' },
+    slide: { name: 'Подключение слайд-окна / двери', unit: 'piece', pricedByPanels: true },
   })[role] || null;
 }
 function smartCreateOffering(oid, rid, role, capacityW = 0, inputId = '') {
@@ -6195,7 +6216,7 @@ function smartCreateOffering(oid, rid, role, capacityW = 0, inputId = '') {
   const fields = role === 'silicone'
     ? { pricePerSqft: 0, installerRatePerSqft: price, noFilm: true }
     : { pricePerSqft: price, installerRatePerSqft: 0 };
-  db.settings.serviceOfferings.push({ id: 'svc_' + uid(), direction: 'smart', name: base.name, unit: base.unit, ...fields, active: true, sort, createdFrom: 'smart-measure' });
+  db.settings.serviceOfferings.push({ id: 'svc_' + uid(), direction: 'smart', name: base.name, unit: base.unit, ...fields, ...(base.pricedByPanels ? { pricedByPanels: true, panelTiers: {} } : {}), active: true, sort, createdFrom: 'smart-measure' });
   const o = getOrder(oid);
   if (o && typeof syncSmartCashierServices === 'function') syncSmartCashierServices(o);
   if (o) invalidateProjectEstimate(o, `Создана услуга «${base.name}»`);
@@ -6206,8 +6227,9 @@ function managerSmartRoomFieldsHtml(oid, room) {
   const system = syncSmartRoomPlan(room);
   if (!system) return '';
   const canCreate = currentUser()?.role === 'owner'; // the directory check alerts, so a render asks the role directly
+  const order = typeof getOrder === 'function' ? getOrder(oid) : null;
   const row = (role, label, qty, capacityW = 0, qtyText = String(qty)) => {
-    const offering = smartCashierOffering(role, capacityW);
+    const offering = smartCashierOffering(role, capacityW, order);
     const priced = offering && Number(offering.pricePerSqft) > 0;
     if (offering && role === 'silicone') {
       const unit = serviceOfferingUnit(offering);
@@ -6225,12 +6247,27 @@ function managerSmartRoomFieldsHtml(oid, room) {
   const filmOfferingId = typeof smartRoomFilmOfferingId === 'function' ? smartRoomFilmOfferingId(room) : '';
   const filmName = (filmOfferingId && typeof serviceOffering === 'function' ? serviceOffering(filmOfferingId)?.name : '') || 'Монтаж смарт-плёнки';
   const filmRow = `<div class="smart-kp-row ${filmOfferingId ? 'ready' : 'missing'}"><span>Монтаж плёнки</span><b>${academyEsc(filmName)} · ${system.areaSqft.toFixed(1)} sq ft${filmOfferingId ? ' · по цене услуги за sq ft' : ' · выберите услугу у окон'}</b></div>`;
+  // Owner, 2026-12-21: a slide window or door adds its slide connection by the number of panels.
+  const slideCounts = new Map();
+  smartWindowsInRoom(room).forEach(win => {
+    const panels = typeof smartSlidePanelCount === 'function' ? smartSlidePanelCount(win) : 0;
+    if (panels) slideCounts.set(panels, (slideCounts.get(panels) || 0) + Math.max(1, parseInt(win.qty) || 1));
+  });
+  const slideOffering = slideCounts.size ? smartCashierOffering('slide', 0, order) : null;
+  const slideRows = [...slideCounts.entries()].sort((a, b) => a[0] - b[0]).map(([panels, count]) => {
+    const label = `Слайд · ${panels} ${projectPlural(panels, 'полотно', 'полотна', 'полотен')}`;
+    if (!slideOffering) return row('slide', label, count);
+    const tier = smartSlideTier(slideOffering, panels);
+    if (!tier.priced) return `<div class="smart-kp-row missing"><span>${academyEsc(label)}</span><b>«${academyEsc(slideOffering.name)}»: нет цены на ${panels} ${projectPlural(panels, 'полотно', 'полотна', 'полотен')} — укажите её в «Услугах и ценах»</b></div>`;
+    return `<div class="smart-kp-row ready"><span>${academyEsc(label)}</span><b>${academyEsc(slideOffering.name)} · ${count} × ${fmtMoney(tier.price)} = ${fmtMoney(count * tier.price)}${tier.pay > 0 ? ` · монтажникам ${fmtMoney(tier.pay)}` : ''}</b></div>`;
+  }).join('');
   const toggle = (field, on, title, sub, next = String(!on)) => `<button type="button" class="smart-toggle ${on ? 'on' : ''}" aria-pressed="${on}" onclick="managerUpdateSmartRoom('${oid}','${room.id}','${field}',${next})"><span class="smart-toggle-box">${on ? '✓' : ''}</span><span><b>${title}</b><small>${sub}</small></span></button>`;
   return `<section class="manager-smart-room-system">
     <div class="manager-smart-room-head"><div><span>SMART · ${academyEsc(room.name || 'Помещение')}</span><h4>${system.zones} ${projectPlural(system.zones, 'зона', 'зоны', 'зон')} · 1 окно = 1 зона</h4></div><b>${system.areaSqft.toFixed(1)} sq ft</b></div>
     <div class="smart-toggles">
       ${toggle('electricianNeeded', system.electricianNeeded, '⚡ Электромонтаж: разводка', 'Входит в смарт-проект. Снимите, если провод к зонам уже есть')}
       ${toggle('powerBlockNeeded', system.powerBlockNeeded, '🔌 Электромонтаж: блок питания', system.powerSupplyModel ? `Входит в смарт-проект · подходит ${academyEsc(system.powerSupplyModel)} · ${system.requiredW}W` : 'Входит в смарт-проект · модель после ввода размеров')}
+      ${toggle('wallSwitchNeeded', system.wallSwitchNeeded === true, '🎛 Доп. выключатель на стену', 'К пульту, который идёт с блоком. Снимите, если клиенту не нужен')}
     </div>
     ${system.powerBlockNeeded ? `<div class="qm-chips smart-block-type"><span>Тип блока:</span><button type="button" class="${system.controlMode !== 'multi' ? 'on' : ''}" onclick="managerUpdateSmartRoom('${oid}','${room.id}','controlMode','group')">Обычный${system.powerSupplyModel ? ` · ${academyEsc(system.powerSupplyModel)}` : ''}</button><button type="button" class="${system.controlMode === 'multi' ? 'on' : ''}" onclick="managerUpdateSmartRoom('${oid}','${room.id}','controlMode','multi')">Мультизона — каждая зона отдельно</button></div>` : ''}
     ${system.powerBlockNeeded && system.engineeringRequired ? '<div class="alert alert-warning mt-3">Нагрузка больше 1000W — разделите питание или подтвердите инженерное решение.</div>' : ''}
@@ -6240,7 +6277,10 @@ function managerSmartRoomFieldsHtml(oid, room) {
       ${row('zone', 'Подключение зон', system.zones)}
       ${system.powerBlockNeeded && system.controlMode === 'multi' ? row('multi', 'Электромонтаж · блок мультизона', 1) : system.powerBlockNeeded && system.capacityW ? row('power', 'Электромонтаж · блок питания', 1, system.capacityW) : ''}
       ${system.electricianNeeded ? row('electric', 'Электромонтаж · разводка', 1) : ''}
-      ${filmOfferingId ? row('silicone', 'Силикон', 0, 0, `${system.areaSqft.toFixed(1)} sq ft`) : '<div class="smart-kp-row missing"><span>Силикон</span><b>Войдёт в пакет, когда у окон выбрана услуга монтажа плёнки</b></div>'}
+      ${system.wallSwitchNeeded ? row('switch', 'Доп. выключатель на стену', 1) : ''}
+      ${slideRows}
+      ${(system.powerBlockNeeded || system.electricianNeeded) ? '<div class="smart-kp-row ready"><span>Клиент видит</span><b>Блок и разводка — одной строкой «Электромонтаж»; силикон — работа бригады, в КП не идёт</b></div>' : ''}
+      ${filmOfferingId ? row('silicone', 'Силикон', 0, 0, `${system.areaSqft.toFixed(1)} sq ft`) : '<div class="smart-kp-row missing"><span>Силикон</span><b>Войдёт в работу бригады, когда у окон выбрана услуга монтажа плёнки</b></div>'}
     </div>
     ${system.powerBlockNeeded || system.electricianNeeded ? `<details class="manager-smart-technical mt-3">
       <summary>Где блок и как тянем провод</summary>

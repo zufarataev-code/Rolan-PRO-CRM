@@ -52,3 +52,13 @@ test("the detail converts to input units, groups by service and carries no money
   assert.equal(/price|lifetime|9876|5123/i.test(JSON.stringify(detail)), false);
   assert.equal(fieldMeasureDetail(payload, "missing", me), null);
 });
+
+// Owner, 2026-12-20: slide doors and windows are chosen with their number of leaves.
+test("a slide door shows its chosen number of leaves", async () => {
+  const { windowPanels } = await import("./view");
+  assert.equal(windowPanels({ winType: "sliding_door", panelCount: 4 }, "sliding_door"), 4);
+  assert.equal(windowPanels({ winType: "sliding_door", panelCount: 9 }, "sliding_door"), 6);
+  assert.equal(windowPanels({ winType: "sliding_window" }, "sliding_window"), 2);
+  assert.equal(windowPanels({ winType: "sliding_door", panels: [{}, {}, {}] }, "sliding_door"), 3);
+  assert.equal(windowPanels({ winType: "picture", panelCount: 4 }, "picture"), 0);
+});
