@@ -24,7 +24,12 @@ import { listProposalViews } from "@/lib/operations-agent/proposals-read";
 import { bankSummary, listCalls, listClientMessages, listServices } from "@/lib/operations-agent/services-read";
 import { CallAnalysisError, analyzeZadarmaCall, getStoredCallAnalysis } from "@/features/zadarma/call-analysis";
 import { normalizeAnalysisTags } from "@/features/zadarma/call-analysis-core";
+import { createCrmProject } from "@/lib/operations-agent/crm-projects";
+import { updateCrmProject } from "@/lib/operations-agent/crm-project-edit";
+import { replaceCrmProjectWindows } from "@/lib/operations-agent/crm-project-windows";
+import { createCrmProposal, editCrmProjectWindow, setCrmProjectFilm, updateCrmProposal } from "@/lib/operations-agent/crm-project-manager";
 import { addCrmTask, listCrmTasks, listCrmTeam } from "@/lib/operations-agent/crm-tasks";
+import { addStockReceipt } from "@/lib/operations-agent/stock-receipts";
 
 const RECEIPT_ACTION_KEY = "operations_agent.request";
 const EXPENSE_ACTION_KEY = "finance.expense.recorded";
@@ -57,6 +62,10 @@ export type OperationsAgentResult = {
   skipped?: number;
   problems?: string[];
   project?: unknown;
+  company_form_path?: string | null;
+  receipt?: unknown;
+  changes?: Array<{ field: string; from: string; to: string }>;
+  windows?: unknown;
 };
 
 export type AgentActor = {
@@ -219,6 +228,12 @@ async function reserveReceipt(
   }
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A receipt's id column takes only a database id; anything else is kept in the receipt's metadata. */
+export function receiptUuid(value: string | null | undefined): string | null {
+  return typeof value === "string" && UUID_PATTERN.test(value) ? value : null;
+}
+
 async function finishReceipt(
   auditId: string,
   input: HandleInput & { idempotencyKey: string },
@@ -237,8 +252,11 @@ async function finishReceipt(
     where: { activity_id: auditId },
     data: {
       entity_type: result.entity_type ?? "agent_request",
-      entity_id: result.entity_id ?? null,
-      project_id: result.project_id ?? null,
+      // These two columns hold database ids (UUID). A CRM project, task, invoice or call has its
+      // own kind of id (for example a project «o…»); it stays in `result` in the metadata below.
+      // Writing it here failed the whole receipt (Owner, 2026-12-18, server log).
+      entity_id: receiptUuid(result.entity_id),
+      project_id: receiptUuid(result.project_id),
       message: "CRM Operations Agent " + input.action + ": " + status,
       metadata: {
         idempotency_key: input.idempotencyKey,
@@ -817,6 +835,115 @@ async function executeWrite(
     };
   }
 
+  // A new project, built by the same code as the shell's short form into the working CRM. Never changes an
+  // existing project and never writes to the client.
+  if (action === "create_crm_project") {
+    const outcome = await createCrmProject(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    return {
+      ok: true,
+      action,
+      summary: outcome.added
+        ? "Project " + outcome.project.number + " created for " + outcome.responsible + "."
+        : "This client already has the open project " + outcome.project.number + " at this address from today; nothing added.",
+      entity_type: "crm_project",
+      entity_id: outcome.project.id,
+      added: outcome.added ? 1 : 0,
+      company_form_path: outcome.company_form_path,
+      items: [outcome.project],
+    };
+  }
+
+  // A change to an existing project: client details, address, dates, people, an early status, notes. The
+  // same rules as the CRM card; every change is written to the project's history. Never deletes, never
+  // touches prices, payments or payroll, never writes to the client.
+  if (action === "update_crm_project") {
+    const outcome = await updateCrmProject(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    const number = outcome.project.number || outcome.project.id;
+    return {
+      ok: true,
+      action,
+      summary: outcome.changed
+        ? "Project " + number + " changed: " + outcome.changes.map((item) => item.field).join(", ") + "."
+        : "Project " + number + " already had these values; nothing changed.",
+      entity_type: "crm_project",
+      entity_id: outcome.project.id,
+      updated: outcome.changed ? 1 : 0,
+      changes: outcome.changes,
+      items: [outcome.project],
+    };
+  }
+
+  // A project's measured windows, replaced from a list (room, W×H inches × count). Refused once the proposal is
+  // accepted; the windows that were there stay in the project. Never touches prices, money or the client.
+  if (action === "replace_crm_project_windows") {
+    const outcome = await replaceCrmProjectWindows(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    const number = outcome.project.number || outcome.project.id;
+    const totals = (t: { panes: number; sqft: number; rooms: number }) => t.panes + " pane(s), " + t.sqft + " sq ft in " + t.rooms + " room(s)";
+    return {
+      ok: true,
+      action,
+      summary: outcome.dry_run
+        ? "Dry run, nothing written. Project " + number + " has " + totals(outcome.before) + "; with these windows it would have " + totals(outcome.after) + "."
+        : outcome.changed
+          ? "Project " + number + " windows replaced: was " + totals(outcome.before) + ", now " + totals(outcome.after) + "."
+          : "Project " + number + " already has these windows; nothing changed.",
+      entity_type: "crm_project",
+      entity_id: outcome.project.id,
+      updated: outcome.changed ? 1 : 0,
+      windows: {
+        dry_run: outcome.dry_run,
+        before: outcome.before,
+        after: outcome.after,
+        removed_rooms: outcome.removed_rooms,
+        rooms: outcome.windows,
+        rooms_before: outcome.windows_before,
+      },
+      items: [outcome.project],
+    };
+  }
+
+  // A manager's changes on a project card: one window, the film, the КП draft. Same locks as the windows; never
+  // prices by hand, money, payroll or a message to the client.
+  if (action === "edit_crm_project_window" || action === "set_crm_project_film" || action === "create_crm_proposal" || action === "update_crm_proposal") {
+    const run = { edit_crm_project_window: editCrmProjectWindow, set_crm_project_film: setCrmProjectFilm, create_crm_proposal: createCrmProposal, update_crm_proposal: updateCrmProposal }[action];
+    const outcome = await run(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    const number = outcome.project.number || outcome.project.id;
+    return {
+      ok: true,
+      action,
+      summary: "Project " + number + ": " + outcome.summary,
+      entity_type: "crm_project",
+      entity_id: outcome.project.id,
+      updated: outcome.changed ? 1 : 0,
+      windows: outcome.detail,
+      items: [outcome.project],
+    };
+  }
+
+  // A supplier invoice into the warehouse: rolls, movements and purchase receipts, as «Принять рулон» does.
+  // Owner's key only; the same invoice is never received twice. Pays nothing.
+  if (action === "add_stock_receipt") {
+    const outcome = await addStockReceipt(args, { actorUserId: actor.user_id, scope: actor.cold_scope ?? null, source: receiptSource(initiator) });
+    if (!outcome.ok) return invalidResult(action, outcome.message, outcome.code);
+    const { ok: _ok, added, rolls, ...rest } = outcome;
+    return {
+      ok: true,
+      action,
+      summary: added
+        ? "Invoice " + outcome.invoice_number + " received: " + rolls.length + " roll(s), " + outcome.total.toFixed(2) + " in total."
+        : "Invoice " + outcome.invoice_number + " was already received; nothing added.",
+      entity_type: "stock_receipt",
+      entity_id: outcome.invoice_number,
+      added: added ? rolls.length : 0,
+      receipt: rest,
+      items: rolls,
+    };
+  }
+
   if (action === "transcribe_call") {
     if (actor.cold_scope) return invalidResult(action, "Call recordings show how a manager talks: only the owner's key reviews them.", "forbidden");
     const callId = asText(args.call_id, 100);
@@ -824,6 +951,22 @@ async function executeWrite(
     try {
       // The same client-temperature tags as «Разобрать звонок», or the saved review loses «AI считает клиента».
       const stored = await analyzeZadarmaCall(callId, { tags: normalizeAnalysisTags(args.tags), force: args.again === true });
+      if (stored.status === "queued") {
+        // The self-hosted transcriber turns the recording into text in the background; the agent asks again later.
+        const when = stored.waitsForNight
+          ? "It is a long call, so it is transcribed tonight (22:00–07:00)."
+          : stored.workerInstalled
+            ? "About " + Math.max(1, Math.round(stored.etaSeconds / 60)) + " min."
+            : "The transcriber on the server is not installed yet.";
+        return {
+          ok: true,
+          action,
+          summary: "The recording is queued for transcription. " + when + " Run transcribe_call again for the text and review.",
+          entity_type: "zadarma_call",
+          entity_id: stored.pbxCallId,
+          items: [{ call_id: stored.pbxCallId, status: stored.stage, waits_for_night: stored.waitsForNight, eta_seconds: stored.etaSeconds }],
+        };
+      }
       return {
         ok: true,
         action,

@@ -9,7 +9,7 @@ test("measurement completion routes the manager into project calculation", () =>
   assert.match(source, /'✓ Размеры от клиента внесены — рассчитать'/);
   assert.match(
     source,
-    /function completeManagerMeasurement\(oid\)[\s\S]*changeStatus\(oid, 'measurement_done'\)/,
+    /function completeManagerMeasurement\(oid, backdateDay\)[\s\S]*changeStatus\(oid, 'measurement_done'\)/,
   );
   assert.match(
     source,
@@ -83,7 +83,8 @@ test("manual formula expenses replace their automatic value and are not counted 
     /function orderManualExpensesTotal\(o\)[\s\S]*\.filter\(e => !\['gas','rent','consumables'\]\.includes\(e\.type\)\)/,
   );
   assert.match(source, /function orderRentExpense\(o\)[\s\S]*e\.type === 'rent'/);
-  assert.match(source, /function orderConsumablesExpense\(o\)[\s\S]*e\.type === 'consumables'/);
+  assert.match(source, /function orderConsumablesExpense\(o\)[\s\S]*orderExplicitExpense\(o, 'consumables'\)/);
+  assert.match(source, /function orderExplicitExpense\(o, type\)[\s\S]*e\.type === type && !e\.auto/);
 });
 
 test("proposal readiness validates the actual window instead of its room wrapper", () => {
@@ -122,7 +123,7 @@ test("manager can quote from customer dimensions but installation requires verif
   const readiness = source.match(/function projectEstimateReadiness\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   assert.doesNotMatch(readiness, /orderMeasurementVerificationIssues|windowMeasurementIsVerified/);
   assert.match(source, /measurementBasis: measureAllWindows\(o\)\.length \? \(orderMeasurementVerificationIssues\(o\)\.length \? 'CUSTOMER_PRELIMINARY' : 'SURVEYOR_VERIFIED'\) : projectOfferingLines\(o\)\.length \? 'SERVICE_QUANTITIES' : 'QUICK_LINE_ITEMS'/);
-  assert.match(source, /По ним разрешено рассчитать проект и выпустить КП/);
+  assert.match(source, /По ним можно рассчитать проект и выпустить КП/);
   assert.match(source, /function orderStatusRequiresVerifiedMeasurements\(status\)/);
   assert.match(source, /'installation_scheduled','installation_accepted','installation_en_route','installation_in_progress'/);
   assert.match(source, /if \((?:!opts\.importing && )?!ensureVerifiedMeasurementsForStatus\(o, newStatus/);
@@ -315,7 +316,8 @@ test("quick services keep legacy dates collapsed while normal scheduling sets th
   assert.match(source, /function projectQuickDateRange\(o\)/);
   assert.doesNotMatch(readiness, /у каждой услуги нужны даты начала и окончания/);
   assert.doesNotMatch(readiness, /у каждой услуги нужен исполнитель/);
-  assert.match(completionIssues, /у каждой услуги нужны даты начала и окончания/);
+  assert.match(completionIssues, /укажите начало и конец проекта или дату работ у услуги/);
+  assert.match(completionIssues, /projectQuickLineDates\(o, line\)/);
   assert.match(completionIssues, /окончание услуги не может быть раньше начала/);
   assert.match(updater, /\['startDate','endDate'\]\.includes\(field\)/);
   assert.match(updater, /Дата окончания услуги не может быть раньше даты начала/);
@@ -530,7 +532,7 @@ test("a manager can schedule from verified dimensions; on-site Solar facts warn 
   const technical = source.match(/function orderTechnicalMeasurementIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const warnings = source.match(/function orderInstallationTechnicalWarnings\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
   const blockers = source.match(/function orderInstallationBlockingTechnicalIssues\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
-  const completion = source.match(/function completeManagerMeasurement\(oid\) \{[\s\S]*?\n\}/)?.[0] || "";
+  const completion = source.match(/function completeManagerMeasurement\(oid, backdateDay\) \{[\s\S]*?\n\}/)?.[0] || "";
   const transitions = source.match(/function orderWorkflowTransitionIssues\(o, newStatus\) \{[\s\S]*?\n\}/)?.[0] || "";
 
   // Estimate/KP readiness: dimensions, quantity and warehouse film only.

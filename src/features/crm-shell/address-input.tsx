@@ -17,6 +17,7 @@ type Props = {
   /** A suggestion was taken (the box already shows its one-line address). */
   onPick?: (item: AddressSuggestion) => void;
   onBlur?: () => void;
+  lang?: "ru" | "en";
 };
 
 /**
@@ -24,7 +25,7 @@ type Props = {
  * suggestions from the map appear while typing, Enter or a tap takes one. A typed address that the map
  * does not know is kept as typed.
  */
-export function AddressInput({ value, onChange, name, placeholder = "Номер дома и улица — подсказки появятся", invalid, multiline, onPick, onBlur }: Props) {
+export function AddressInput({ value, onChange, name, placeholder = "Номер дома и улица — подсказки появятся", invalid, multiline, onPick, onBlur, lang = "ru" }: Props) {
   const [items, setItems] = useState<AddressSuggestion[]>([]);
   const [state, setState] = useState<"idle" | "searching" | "empty">("idle");
   const [open, setOpen] = useState(false);
@@ -99,8 +100,8 @@ export function AddressInput({ value, onChange, name, placeholder = "Номер 
       {multiline ? <textarea rows={2} {...common} /> : <input {...common} />}
       {open && (state !== "idle" || items.length) ? (
         <span className="rp-addr-box" role="listbox">
-          {state === "searching" && !items.length ? <span className="rp-addr-note">Ищу адрес…</span> : null}
-          {state === "empty" ? <span className="rp-addr-note">Адрес не найден. Допишите город или оставьте как есть.</span> : null}
+          {state === "searching" && !items.length ? <span className="rp-addr-note">{lang === "en" ? "Searching…" : "Ищу адрес…"}</span> : null}
+          {state === "empty" ? <span className="rp-addr-note">{lang === "en" ? "No match. Add the city or keep it as typed." : "Адрес не найден. Допишите город или оставьте как есть."}</span> : null}
           {items.map((item, index) => (
             <button
               key={item.address}
@@ -125,12 +126,20 @@ export function AddressInput({ value, onChange, name, placeholder = "Номер 
  * searches the map; a taken suggestion (or a typed line, when nothing was taken) is laid out into
  * Street (number + street), Apt/Suite, City, State and ZIP, each one editable by hand.
  */
-export function AddressFields({ parts, onChange, invalid, label = "Адрес проекта" }: {
+/** The client's own form (/lead-card) is in English; the CRM keeps the Russian labels. */
+const FIELD_LABELS = {
+  ru: { search: "Умный поиск: номер дома и улица", street: "Улица и номер (Street)", unit: "Кв. / офис (Apt, Suite)", city: "Город (City)", state: "Штат (State)" },
+  en: { search: "Start typing: house number and street", street: "Street", unit: "Apt, Suite", city: "City", state: "State" },
+} as const;
+
+export function AddressFields({ parts, onChange, invalid, label = "Адрес проекта", lang = "ru" }: {
   parts: AddressParts;
   onChange: (parts: AddressParts) => void;
   invalid?: boolean;
   label?: string;
+  lang?: "ru" | "en";
 }) {
+  const text = FIELD_LABELS[lang];
   const [line, setLine] = useState(() => joinAddress(parts));
   const picked = useRef(false);
   const lastJoined = useRef(joinAddress(parts));
@@ -161,8 +170,14 @@ export function AddressFields({ parts, onChange, invalid, label = "Адрес п
       <AddressInput
         value={line}
         invalid={invalid}
-        placeholder="Умный поиск: номер дома и улица"
-        onChange={(value) => { picked.current = false; setLine(value); }}
+        placeholder={text.search}
+        lang={lang}
+        onChange={(value) => {
+          picked.current = false;
+          setLine(value);
+          // A cleared search line clears the address that will be saved, so the required check can run.
+          if (!value.trim() && joinAddress(parts)) set({ ...EMPTY_ADDRESS_PARTS });
+        }}
         onPick={(item) => {
           picked.current = true;
           const typed = splitAddress(line);
@@ -175,10 +190,10 @@ export function AddressFields({ parts, onChange, invalid, label = "Адрес п
         }}
       />
       <div className="rp-addr-grid">
-        <label className="rp-addr-street">Улица и номер (Street)<input name="addressStreet" value={parts.street} onChange={field("street")} autoComplete="address-line1" /></label>
-        <label>Кв. / офис (Apt, Suite)<input name="addressUnit" value={parts.unit} onChange={field("unit")} autoComplete="address-line2" /></label>
-        <label>Город (City)<input name="addressCity" value={parts.city} onChange={field("city")} autoComplete="address-level2" /></label>
-        <label>Штат (State)<input name="addressState" value={parts.state} onChange={field("state")} autoComplete="address-level1" maxLength={2} /></label>
+        <label className="rp-addr-street">{text.street}<input name="addressStreet" value={parts.street} onChange={field("street")} autoComplete="address-line1" /></label>
+        <label>{text.unit}<input name="addressUnit" value={parts.unit} onChange={field("unit")} autoComplete="address-line2" /></label>
+        <label>{text.city}<input name="addressCity" value={parts.city} onChange={field("city")} autoComplete="address-level2" /></label>
+        <label>{text.state}<input name="addressState" value={parts.state} onChange={field("state")} autoComplete="address-level1" maxLength={2} /></label>
         <label>ZIP<input name="addressZip" value={parts.zip} onChange={field("zip")} inputMode="numeric" autoComplete="postal-code" maxLength={10} /></label>
       </div>
     </div>

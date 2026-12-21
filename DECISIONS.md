@@ -2,6 +2,15 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-18 — The client approves a КП without signing; the deposit is 10% or 50%; an unpaid approval expires after 5 days; every КП carries its cost lines (Owner)
+
+- Owner, 2026-12-18 (calls). The client page shows no signature; «Approve» goes straight to the deposit. The signature returns with `PROPOSAL_SIGNATURE_REQUIRED=true`.
+- Reminders and annulment apply only to КП approved from 2026-12-18, midnight Los Angeles (`PROPOSAL_DEPOSIT_WAIT_SINCE`), so the first run after the release does not annul older approvals that may have been paid outside the CRM.
+- A КП that owes nothing up front (project terms «after completion», deposit received or waived, or the КП made with «after completion» or financing) never waits for a deposit. Only the newest КП of a CRM project waits: a new version has its own deal, so «newest» is counted across the project's `legacy_order_id`.
+- The manager picks a 10% or 50% deposit per КП, by agreement with the client; 50% is the default. A residential job still keeps the California ceiling (10% or $1 000, whichever is less).
+- An approved КП without the deposit is tagged «Одобрено, ждёт аванс». It stays valid 5 days from the approval (a setting); the client gets reminders; then the КП is annulled and the manager gets a task to make a new one, because terms may change.
+- Before a КП goes out the manager fills Доставка, Расходники, Парковка and Выезд (zero allowed; «Прочее» optional). They are internal project expenses, never shown to the client, and feed the project's cost price and profitability. No KPI is built on them.
+
 ## 2026-12-15 — Residential verified website phone inquiries
 
 Sales-confirmed first inquiries and recovered missed calls share one original
@@ -1042,3 +1051,20 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - Owner, 2026-12-17: the manager enters the project sum; the CRM works out the price per unit from the size. The service minimum does not stop a sale below it; it marks how far below the manager sold, and the owner sees that in «Отчёты» → «Ниже минимума · по менеджерам». The maximum is a reference too.
 - The owner's own directory checks stay (min ≤ max, list price inside min/max, min not below direct cost).
 - A deposit already received on a running project is entered in the card as a normal payment marked «Аванс»; there is no separate deposit field.
+
+## 2026-12-18 — The owner can delete a project and its contact for good (Owner)
+
+- Owner, 2026-12-18 (voice): deleted projects should be removed completely, not archived, so the same phone and email can be used again to test new orders from different roles. Amends "2026-10-02 — Projects are deleted into an archive": a project archived the usual way is still never erased.
+- Only the owner, only through `POST /api/v1/legacy-crm/project-purge`, never through a browser save. Managers keep delete-to-archive.
+- The contact goes with the project when it has no other projects; otherwise the owner chooses this project only, or the contact with all its projects. The dialog says it cannot be undone.
+- Money records (`finance`), payroll, warehouse movements, vendor requests already sent, mail and ad clicks are kept; only their link to the project or contact goes.
+- Every permanent delete writes `project.purged` to the activity log: who, when, project numbers, counts. No client name, phone or email.
+- Deleted ids stay in `purgedRecords` so an open tab cannot bring them back, and a deleted project's number is never reused.
+
+## 2026-12-18 — Several КП options for one project; the client approves one (Owner)
+
+- Owner, 2026-12-18 (voice): one project can have several commercial proposals, e.g. the whole house with a good discount and the house without the facade (less footage, higher rate). The manager makes an option from the КП by removing rooms; footage and price recalculate.
+- An option is its own proposal row with its own link, grouped by `variant_group` (the main КП's id). Its deal is the main КП's deal; the deal value follows the main КП until the client chooses.
+- The client approves one option. Approval or signature locks the group and marks the others `superseded`; a superseded option cannot be sent, approved or signed again.
+- In the legacy CRM an option is a proposal with `variantOf`, `variantLabel` and `priceCoef` (0.5–2, film price only). It becomes the project's КП only once the client picks it.
+

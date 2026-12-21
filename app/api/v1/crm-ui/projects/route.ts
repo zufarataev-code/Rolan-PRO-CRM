@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { NextRequest } from "next/server";
 
-import { ensureCompanyIntake } from "@/features/crm-shell/company-intake";
+import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
+import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { buildQuickProject, fastOrderPriceError, intakeFieldErrors, staffCardId, type FastOrderLine } from "@/features/crm-shell/quick-project";
 import { CRM_SHELL_ROLES, crmShellResponse } from "@/features/crm-shell/server";
 import { ROLE_CODES } from "@/lib/auth/constants";
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" } });
     if (!workspace) return apiError(404, "workspace_not_initialized", "CRM workspace is not initialized.");
-    const payload = workspace.payload as { users?: Array<Record<string, unknown>>; clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; settings?: { pricePerM2?: number } };
+    const payload = workspace.payload as { users?: Array<Record<string, unknown>>; clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; settings?: { pricePerM2?: number; contactFieldRules?: unknown } };
     const legacyUserId = staffCardId(payload.users, auth.session.user.legacy_user_ids, role);
     if (!legacyUserId) return apiError(409, "no_card", "К вашему входу не привязана карточка сотрудника.");
     const fieldErrors = intakeFieldErrors({
@@ -42,6 +43,8 @@ export async function POST(request: NextRequest) {
       relationship: String(body.relationship ?? ""),
       source: String(body.source ?? ""),
       serviceId: String(body.serviceId ?? ""),
+      contactRules: contactFieldRules(payload.settings?.contactFieldRules),
+      emailOptional: body.fromTintwiz === true || body.retroactive === true,
     });
     if (Object.keys(fieldErrors).length) return apiError(400, "invalid_payload", "Проверьте отмеченные поля", { fields: fieldErrors });
     const lines = (Array.isArray(body.lines) ? body.lines as Array<Record<string, unknown>> : []).map((item): FastOrderLine => ({
@@ -103,25 +106,13 @@ export async function POST(request: NextRequest) {
         objectAddresses,
         lines,
         retroactive: body.retroactive === true,
+        fromTintwiz: body.fromTintwiz === true,
       }, { legacyUserId });
     } catch (error) {
       return apiError(400, "invalid_payload", error instanceof Error ? error.message : "Проверьте поля");
     }
     const token = randomBytes(24).toString("hex");
-    const stampedAt = new Date().toISOString();
-    if (draft.client) draft.client = ensureCompanyIntake(draft.client, token, stampedAt) ?? draft.client;
-    if (draft.updatedClient) draft.updatedClient = ensureCompanyIntake(draft.updatedClient, token, stampedAt) ?? draft.updatedClient;
-    const intake = (draft.updatedClient ?? draft.client)?.companyIntake as { token?: string } | undefined;
-    const companyFormPath = intake?.token ? `/company-intake/${intake.token}` : null;
-    const next = structuredClone(payload) as typeof payload & Record<string, unknown>;
-    next.clients = [...(next.clients ?? [])];
-    next.orders = [...(next.orders ?? [])];
-    if (draft.client) next.clients.push(draft.client);
-    if (draft.updatedClient) {
-      const index = next.clients.findIndex((item) => item.id === draft.updatedClient?.id);
-      if (index >= 0) next.clients[index] = draft.updatedClient;
-    }
-    next.orders.push(draft.order);
+    const { next, companyFormPath } = withQuickProject(payload, draft, token, new Date().toISOString());
     const updated = await prisma.legacyWorkspace.updateMany({
       where: { workspace_id: "primary", revision: workspace.revision },
       data: {

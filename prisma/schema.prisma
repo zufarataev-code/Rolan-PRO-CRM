@@ -401,6 +401,11 @@ model Lead {
   notes                        String?           @db.Text
   /** Call outcome a manager marks by hand: REACHED / NOT_REACHED / WRONG_PHONE (see LEAD_CONTACT_TAGS). */
   contact_tag                  String?           @db.VarChar(20)
+  /** Адрес объекта одной строкой (умный поиск с подсказками). Обязателен перед замером. */
+  site_address                 String?           @db.Text
+  /** Юридический адрес компании (B2B), когда он не совпадает с адресом объекта. */
+  legal_address                String?           @db.Text
+  legal_address_same           Boolean           @default(true)
   /** Colored source chip. unknown until a rule, the AI stub, or a manager sets it. */
   source_tag                   String            @default("unknown") @db.VarChar(40)
   source_tag_detail            String?           @db.VarChar(8)
@@ -1142,6 +1147,25 @@ model Proposal {
   // для жилья в Калифорнии аванс ограничен законом.
   property_type                String         @default("residential") @db.VarChar(20)
 
+  // Кому и куда это КП: имя и адрес объекта из проекта на момент публикации.
+  // У повторного клиента карточка находится по телефону или почте и может
+  // хранить старое имя и прошлый адрес; КП показывает эти поля, а карточку
+  // клиента только если их нет (старые КП).
+  recipient_name               String?        @db.VarChar(160)
+  job_address                  String?        @db.Text
+
+  // Owner, 2026-12-18: «Скрыть размеры в коммерческом предложении». While on, the client's page shows
+  // the films, their specs, total sq ft and price, but no window sizes or drawings until the client
+  // approves (src/features/proposals/hide-sizes.ts).
+  hide_sizes                   Boolean        @default(false)
+
+  // Owner, 2026-12-18: «по одному проекту несколько коммерческих предложений» — e.g. the whole house with a
+  // discount and the house without the facade at a higher rate. Options of one project share variant_group
+  // (the first КП's proposal_id); the client sees them side by side and approves one, the others close
+  // (status «superseded»). variant_label is the option's English name for the client.
+  variant_group                String?        @db.Uuid
+  variant_label                String?        @db.VarChar(80)
+
   // Выбранный клиентом уровень пакета: essential | signature | prime
   selected_tier                String?        @db.VarChar(30)
   client_message               String?        @db.Text
@@ -1166,6 +1190,7 @@ model Proposal {
   @@index([client_id])
   @@index([survey_id])
   @@index([created_by])
+  @@index([variant_group])
   @@index([status])
   @@map("proposals")
 }
@@ -1865,6 +1890,38 @@ model PushDelivery {
   @@map("push_deliveries")
 }
 
+/// Owner, 2026-12-17: clients get messages only in client hours (8:00–18:00 Los Angeles by default).
+/// A message written outside them waits here and goes at the next start of the window. Staff notices never wait.
+model ClientMessageQueue {
+  client_message_queue_id String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Same channel, recipient, text and send time = one message, however many times it was queued.
+  dedupe_key              String    @unique @db.VarChar(80)
+  channel                 String    @db.VarChar(20)
+  fallback_channel        String?   @db.VarChar(20)
+  to_address              String    @db.VarChar(191)
+  subject                 String?   @db.VarChar(500)
+  body                    String
+  kind                    String    @db.VarChar(60)
+  legacy_order_id         String?   @db.VarChar(100)
+  legacy_client_id        String?   @db.VarChar(100)
+  actor_user_id           String?   @db.Uuid
+  meta                    Json?
+  send_after              DateTime  @db.Timestamptz(6)
+  weekend_agreed          Boolean   @default(false)
+  status                  String    @default("queued") @db.VarChar(20)
+  attempts                Int       @default(0)
+  last_error              String?   @db.VarChar(300)
+  provider_id             String?   @db.VarChar(120)
+  sent_channel            String?   @db.VarChar(20)
+  claimed_at              DateTime? @db.Timestamptz(6)
+  sent_at                 DateTime? @db.Timestamptz(6)
+  created_at              DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([status, send_after, created_at])
+  @@index([legacy_order_id])
+  @@map("client_message_queue")
+}
+
 /// AI source classification. Ships off. One row, key "default".
 model LeadSourceSetting {
   setting_key String  @id @default("default") @db.VarChar(40)
@@ -1872,4 +1929,25 @@ model LeadSourceSetting {
   updated_at  DateTime @default(now()) @updatedAt @db.Timestamptz(6)
 
   @@map("lead_source_settings")
+}
+
+/// «Подрядчики»: outside trades and service companies the team can call (painters, electricians, plumbers,
+/// handymen, subcontracting firms). A directory, not a payee list: no money moves from here.
+model Contractor {
+  contractor_id String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String   @default("") @db.VarChar(160)
+  company       String   @default("") @db.VarChar(160)
+  trades        String[] @default([]) @db.VarChar(40)
+  phone         String   @default("") @db.VarChar(40)
+  email         String   @default("") @db.VarChar(160)
+  area          String   @default("") @db.VarChar(160)
+  source        String   @default("") @db.VarChar(500)
+  notes         String   @default("") @db.Text
+  verified      Boolean  @default(false)
+  created_by    String?  @db.Uuid
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([created_at])
+  @@map("contractors")
 }

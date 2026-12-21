@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { SmartTechnicalPart } from "@/components/proposal-service-showcase";
+import { visibleCloseSteps } from "@/features/proposals/close-steps";
 import {
   DIRECTION_SHOWCASES,
   RP_LOGO_SRC,
@@ -51,6 +52,8 @@ export type SmartStoryLine = {
   color?: SmartFilmColorKey | null;
   /** Характеристики плёнки из КП (снимок или каталог), как на обычной странице. */
   specs?: string[];
+  /** Описание услуги и доп. работы строки (как на обычной странице КП); показывает солнцезащитное КП. */
+  scope?: string[];
 };
 
 /** Характеристики плёнки строкой чипов; пусто, если у строки их нет. */
@@ -83,6 +86,8 @@ export type SmartStoryProps = {
   onPick: (id: string) => void;
   /** Форма согласования (имя, подпись, согласие) — та же, что у остальных КП. */
   approval: ReactNode;
+  /** Owner, 2026-12-18: no signature for now — the steps read «Approve → Pay». */
+  signatureRequired?: boolean;
 };
 
 const PowerIcon = () => (
@@ -444,7 +449,8 @@ function SmartTechSheet({ open, onClose, items, language, projectName, preparedO
   );
 }
 
-function SmartClose({ language, total, locked, approval, onPrint, code }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; onPrint: () => void; code: string }) {
+function SmartClose({ language, total, locked, approval, onPrint, code, signatureRequired = false }: { language: ProposalLanguage; total: string; locked: boolean; approval: ReactNode; onPrint: () => void; code: string; signatureRequired?: boolean }) {
+  const steps = visibleCloseSteps(SMART_CLOSE_TEXT.steps, signatureRequired);
   const t = (text: { en: string; ru: string }) => storyText(text, language);
   const [showApproval, setShowApproval] = useState(false);
   const approvalRef = useRef<HTMLDivElement>(null);
@@ -459,8 +465,8 @@ function SmartClose({ language, total, locked, approval, onPrint, code }: { lang
           <p>{t(SMART_CLOSE_TEXT.note)}</p>
         </div>
         <div className="sps-steps">
-          {SMART_CLOSE_TEXT.steps.map((step, index) => (
-            <div key={step.title.en} className={(locked ? index === 2 : index === 0) ? "is-current" : undefined}>
+          {steps.map((step, index) => (
+            <div key={step.title.en} className={(locked ? index === steps.length - 1 : index === 0) ? "is-current" : undefined}>
               <b>{t(step.title)}</b>
               <span>{t(step.text)}</span>
             </div>
@@ -541,7 +547,7 @@ export function SmartProposalStory(props: SmartStoryProps) {
       <SmartPain language={language} />
       <SmartBenefits language={language} />
       <SmartServices {...props} onOpenTech={() => setTechOpen(true)} />
-      <SmartClose language={language} total={props.total} locked={props.locked} approval={props.approval} onPrint={() => window.print()} code={props.code} />
+      <SmartClose language={language} total={props.total} locked={props.locked} approval={props.approval} onPrint={() => window.print()} code={props.code} signatureRequired={props.signatureRequired} />
       <TotalBar language={language} total={props.total} />
       <SmartTechSheet
         open={techOpen}
@@ -560,7 +566,7 @@ export function SmartProposalStory(props: SmartStoryProps) {
 /* в PDF, там должна быть презентация, чёткая и красивая, больше фото»).  */
 /* ---------------------------------------------------------------------- */
 
-type DeckProps = Pick<SmartStoryProps, "language" | "items" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "filmColor">;
+type DeckProps = Pick<SmartStoryProps, "language" | "items" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "filmColor" | "signatureRequired">;
 
 function DeckFooter({ code, page }: { code: string; page: number }) {
   return (
@@ -571,7 +577,7 @@ function DeckFooter({ code, page }: { code: string; page: number }) {
   );
 }
 
-export function SmartPrintDeck({ language, items, lines, clientName, address, code, preparedOn, validThrough, facts, total, filmColor }: DeckProps) {
+export function SmartPrintDeck({ language, items, lines, clientName, address, code, preparedOn, validThrough, facts, total, filmColor, signatureRequired }: DeckProps) {
   const t = (text: { en: string; ru: string }) => storyText(text, language);
   const ru = language === "ru";
   const selected = lines.filter((line) => line.selected);
@@ -695,7 +701,7 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
                 <div className="spd-total">
                   <div><span>{t(SMART_CLOSE_TEXT.title)}</span><strong>{total}</strong></div>
                   <div className="spd-steps">
-                    {SMART_CLOSE_TEXT.steps.map((step) => (
+                    {visibleCloseSteps(SMART_CLOSE_TEXT.steps, Boolean(signatureRequired)).map((step) => (
                       <div key={step.title.en}><b>{t(step.title)}</b><span>{t(step.text)}</span></div>
                     ))}
                   </div>

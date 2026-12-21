@@ -1,0 +1,2 @@
+# Free, self-hosted speech-to-text for the owner's call review («Разбор»).
+faster-whisper==1.2.1

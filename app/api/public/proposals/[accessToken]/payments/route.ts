@@ -31,6 +31,10 @@ export async function POST(request: Request, context: RouteContext) {
     return apiError(404, "not_found", "Proposal was not found.");
   }
 
+  if (result === "proposal_expired") {
+    return apiError(410, "proposal_expired", "This proposal has expired. Please contact Rolan PRO for an updated proposal.");
+  }
+
   if (result === "deposit_not_ready") {
     return apiError(409, "deposit_not_ready", "Deposit amount is not ready yet.");
   }

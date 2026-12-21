@@ -84,7 +84,11 @@ test("the service min/max does not block a manager's price; only a broken price 
 
 test("a short project refuses an empty name or an unknown service", () => {
   assert.throws(() => buildQuickProject({ clients: [], orders: [] }, {
-    firstName: "А", lastName: "", phone: "3105550199", address: "1 Main St", source: "direct", serviceId: "solar_film",
+    firstName: "", lastName: "", phone: "3105550199", address: "1 Main St", source: "direct", serviceId: "solar_film",
+  }, { legacyUserId: "u1" }));
+  // Owner, 2026-12-18: «убери запрет на заведение карточки без фамилии» — a first name alone is enough.
+  assert.doesNotThrow(() => buildQuickProject({ clients: [], orders: [] }, {
+    firstName: "Chang", lastName: "", phone: "3105550199", email: "chang@example.com", address: "1 Main St", accountType: "b2c", source: "direct", serviceId: "solar_film",
   }, { legacyUserId: "u1" }));
   assert.throws(() => buildQuickProject({ clients: [], orders: [] }, {
     firstName: "Анна", lastName: "Иванова", phone: "3105550199", address: "1 Main St", source: "direct", serviceId: "nope",
@@ -129,9 +133,9 @@ test("a manager's project is filed on their manager card, not whichever card is 
 test("the short form names every missing required field instead of saving", () => {
   const missing = intakeFieldErrors({ accountType: "", relationship: "", source: "", serviceId: "", email: "" });
   assert.equal(missing.firstName, "Укажите имя");
-  assert.equal(missing.lastName, "Укажите фамилию");
+  assert.equal(missing.lastName, undefined, "Owner, 2026-12-18: a first name alone is enough, the last name is optional");
   assert.equal(missing.phone, "Укажите телефон");
-  assert.equal(missing.email, "Укажите email");
+  assert.equal(missing.email, undefined);
   assert.equal(missing.address, "Укажите адрес проекта");
   assert.equal(missing.accountType, "Выберите тип клиента: B2B или B2C");
   assert.equal(missing.source, "Укажите источник");
@@ -175,4 +179,44 @@ test("search finds a client and the form attaches that card instead of a copy", 
   assert.equal(attached.client, null);
   assert.equal(attached.order.clientId, "c1");
   assert.equal((attached.updatedClient?.addresses as Array<{ address: string }>).some((item) => item.address === "9 New St"), true);
+});
+
+// Owner, 2026-12-17: «выбрал того же клиента, создал новый проект, а в нём подтягивается старое наполнение
+// из истории заказа — так не должно быть». A new project for a found client starts empty.
+test("a new project for a found client at the same address carries nothing from the old project", () => {
+  const clients = [{ id: "c1", name: "Kenya Williams", firstName: "Kenya", lastName: "Williams", phone: "3105550199", addresses: [{ id: "a1", label: "Объект", address: "364 North McCadden Place, Los Angeles, CA 90004" }] }];
+  const old = {
+    id: "o_old", number: "R-261201-400", clientId: "c1", addressId: "a1", createdAt: "2026-12-01T10:00:00Z", status: "completed", paid: 2400,
+    measurements: { rooms: [{ id: "r1", name: "Гостиная", windows: [{ id: "w1", widthIn: 40, heightIn: 60, catalogId: "film_3m" }] }] },
+    extraServices: [{ id: "l1", serviceType: "solar_film", qty: 40, unit: "sqft", price: 12 }],
+    offeringCatalogIds: { solar: "film_3m" }, projectFilmByScope: { solar: "film_3m" }, invoices: [{ id: "i1" }],
+  };
+  const draft = buildQuickProject({ clients, orders: [old] }, {
+    clientId: "c1", firstName: "Kenya", lastName: "Williams", phone: "3105550199", address: "364 North McCadden Place, Los Angeles, CA 90004",
+  }, { legacyUserId: "u_m1" }, new Date("2026-12-17T20:00:00Z"));
+  const order = draft.order as Record<string, unknown>;
+  assert.equal(order.addressId, "a1", "the same address is reused");
+  assert.deepEqual(order.measurements, { rooms: [] });
+  assert.deepEqual(order.extraServices, []);
+  assert.equal(order.paid, 0);
+  for (const key of ["offeringCatalogIds", "projectFilmByScope", "invoices", "siteInfo", "kpOnline"]) assert.equal(order[key], undefined, key);
+  assert.notEqual(order.id, old.id);
+});
+
+// Owner, 2026-12-20: «мы не берём email» — TintWiz cards often have none, and the running project still has to come in.
+test("contact email is optional by default and can be required by the owner", () => {
+  const base = { firstName: "Frank", phone: "8055550199", address: "1 Main St, Malibu, CA 90265", accountType: "b2c", source: "direct" };
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "" }), {});
+  const contactRules = { email: true, lastName: true };
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", contactRules }), { email: "Укажите email", lastName: "Укажите фамилию" });
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", clientId: "existing", contactRules }), {});
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", emailOptional: true, contactRules: { email: true } }), {});
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", emailOptional: true }), {});
+  assert.equal(intakeFieldErrors({ ...base, email: "frank@", emailOptional: true }).email, "Проверьте email");
+  const draft = buildQuickProject({ clients: [], orders: [] }, { firstName: "Frank", phone: "8055550199", address: "1 Main St, Malibu, CA 90265", fromTintwiz: true }, { legacyUserId: "u1" });
+  const order = draft.order as Record<string, any>;
+  assert.equal(order.importedFrom, "tintwiz");
+  assert.equal(order.historyMode, undefined, "a moved project is still running: stages and installation stay");
+  assert.equal(order.timeline[0].note, "Перенесён из TintWiz");
+  assert.equal((draft.client as Record<string, any>)?.email ?? "", "");
 });

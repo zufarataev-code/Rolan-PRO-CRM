@@ -180,7 +180,7 @@ export function prepareProductionStages(current: Row, next: Row, owner: boolean,
       if (!services.has(stage.serviceId) || typeof stage.title !== 'string' || !stage.title.trim() || stage.title.length > 160) return 'Укажите услугу и название этапа.';
       const savedStage = productionStages(before).find(item => item.id === stage.id);
       if (!serviceScopeApproved(order,stage.serviceId) && (!savedStage || stage.status !== savedStage.status)) return 'Сначала согласуйте дополнительную услугу с клиентом.';
-      if (!Array.isArray(stage.installerIds) || stage.installerIds.some((id: unknown) => !rows(next.users).some(user => user.id === id && user.role === 'installer' && user.active !== false))) return 'Выберите действующих специалистов этапа.';
+      if (!Array.isArray(stage.installerIds) || stage.installerIds.some((id: unknown) => !rows(next.users).some(user => user.id === id && (user.role === 'installer' || (Array.isArray(user.extraRoles) && user.extraRoles.includes('installer'))) && user.active !== false))) return 'Выберите действующих специалистов этапа.';
       stage.installerIds = [...new Set(stage.installerIds)];
       if (!Number.isFinite(stage.laborSharePct) || stage.laborSharePct < 0 || stage.laborSharePct > 100) return 'Доля оплаты этапа должна быть от 0 до 100%.';
       if (!['planned', 'in_progress', 'done'].includes(stage.status)) return 'Некорректный статус этапа.';

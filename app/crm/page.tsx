@@ -6,6 +6,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { ContractorsPanel } from "@/features/contractors/overview-panel";
 import { addDays } from "@/features/crm-shell/calendar";
 import { dateTime, money, plural } from "@/features/crm-shell/format";
 import { crmProjectHref } from "@/features/crm-shell/nav";
@@ -173,6 +174,27 @@ function Owed({ rows, total, count }: { rows: NonNullable<CrmOverview["owed"]>; 
           Все долги <ArrowRightIcon aria-hidden="true" />
         </Link>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Owner, 2026-12-17: «маркер по данному заказу, для статистики, и чтобы я понимал, что данный заказ закрыт
+ * без замера» — how many such orders, for how much, and how often the client agrees, beside measured orders.
+ */
+function WithoutMeasure({ stats }: { stats: NonNullable<CrmOverview["withoutMeasure"]> }) {
+  return (
+    <div className="grid gap-2 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span>
+          {stats.count} {plural(stats.count, "заказ", "заказа", "заказов")} на {money(stats.sum)}
+        </span>
+        <b className="tabular-nums">{stats.conversionPct == null ? "—" : `${stats.conversionPct}%`} согласовали</b>
+      </div>
+      <span className="crm-overview-meta">
+        Согласовано {stats.agreed} на {money(stats.agreedSum)}
+        {stats.measuredConversionPct == null ? "" : ` · с замером согласуют ${stats.measuredConversionPct}%`}
+      </span>
     </div>
   );
 }
@@ -375,7 +397,8 @@ export default function CrmOverviewPage() {
                       type="button"
                       role="tab"
                       aria-selected={filter === item.id}
-                      className={cn("crm-filter", filter === item.id && "is-on", item.id === "overdue" && item.count ? "is-late" : "", item.id === "today" && item.count ? "is-today" : "")}
+                      data-tone={item.id}
+                      className={cn("crm-filter", filter === item.id && "is-on")}
                       onClick={() => setFilter(item.id)}
                     >
                       {item.count ? `${item.count} ` : ""}{item.label}
@@ -437,6 +460,17 @@ export default function CrmOverviewPage() {
           </div>
 
           <div className="crm-overview-bottom">
+            {data.withoutMeasure && data.withoutMeasure.count > 0 ? (
+              <Card className="crm-overview-panel gap-3 p-[var(--crm-overview-inset)]">
+                <CardHeader className="crm-overview-heading flex flex-row flex-wrap items-center justify-between p-0">
+                  <h2>Закрыто без замера</h2>
+                  <Link href="/crm/projects#bez-zamera" className="crm-overview-link">Открыть список <ArrowRightIcon aria-hidden="true" /></Link>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <WithoutMeasure stats={data.withoutMeasure} />
+                </CardContent>
+              </Card>
+            ) : null}
             {data.directions.some((row) => row.sum > 0) ? (
               <Card className="crm-overview-panel gap-3 p-[var(--crm-overview-inset)]">
                 <CardHeader className="crm-overview-heading flex flex-row items-center justify-between p-0">
@@ -459,6 +493,8 @@ export default function CrmOverviewPage() {
               </CardContent>
             </Card>
           </div>
+
+          <ContractorsPanel />
         </div>
       ) : null}
     </div>

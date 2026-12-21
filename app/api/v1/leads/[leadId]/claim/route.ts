@@ -46,6 +46,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const testingMode = await crmTestingModeOn();
   const base = buildLeadAccessWhere(leadId, testingMode ? undefined : managerId);
 
+  // Owner, 2026-12-17: the filled card (name, email, site address) is needed before the MEASUREMENT, not before
+  // the project. «Создать проект» works from a phone-only lead (Owner, 2026-11-21: a manager can always create a
+  // project); the measurement dialog in the project asks for what is still missing (2026-12-19).
+
   let where: Prisma.LeadWhereInput;
   let data: Prisma.LeadUncheckedUpdateManyInput;
   if (action === "claim") {

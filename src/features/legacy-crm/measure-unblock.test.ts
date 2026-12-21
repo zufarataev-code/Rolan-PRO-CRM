@@ -19,7 +19,7 @@ function slice(src: string, from: string, to: string) {
 }
 
 test('one measurement window, two faces: next window, save and back, the measurer hands in without a film', () => {
-  assert.doesNotMatch(slice(html, 'function openManagerMeasureModal(oid) {', '\n}\n'), /openEngineeringMeasureStudio/);
+  assert.doesNotMatch(slice(html, 'function openManagerMeasureModal(oid, opts = {}) {', '\n}\n'), /openEngineeringMeasureStudio/);
   assert.match(slice(html, 'function openMeasurerV25ForOrder(oid) {', '\n}\n'), /openManagerMeasureModal\(oid\);/);
   // Owner, 2026-10-24: one button in the footer, not five.
   const footer = slice(html, 'function managerMeasureFooterActionHtml(o) {', '\n}\n');
@@ -29,7 +29,7 @@ test('one measurement window, two faces: next window, save and back, the measure
   assert.match(footer, /onclick="managerMeasureSaveAndExit\('\$\{oid\}'\)">Готово<\/button>/);
   assert.match(html, /\$\{managerMeasureFooterActionHtml\(o\)\}/);
   assert.doesNotMatch(html, />Сохранить и назад<\/button>|>Сохранить и следующее окно<\/button>/);
-  const done = slice(html, 'function completeManagerMeasurement(oid) {', '\n}\n');
+  const done = slice(html, 'function completeManagerMeasurement(oid, backdateDay) {', '\n}\n');
   assert.match(done, /orderWorkflowTransitionIssues\(o, 'measurement_done'\), \.\.\.orderTechnicalMeasurementIssues\(o\)/);
   assert.match(done, /box\.innerHTML = `<b>Чтобы сдать замер:<\/b>/);
   assert.match(html, /\.manager-measure-modal \.manager-measure-footer \{ position:sticky; bottom:0;/);

@@ -1,4 +1,5 @@
 /** A project from the shell, in the same shape the working CRM stores for a new client and a new order. */
+import { purgedTopProjectNumber } from "../legacy-crm/project-purge";
 
 export const INTAKE_SERVICES = [
   { id: "smart_film", title: "Смарт плёнка", tag: "smart", category: "smart" },
@@ -80,6 +81,13 @@ export type QuickProjectInput = {
   lines?: FastOrderLine[];
   /** A finished job typed in afterwards. Sizes are not required. */
   retroactive?: boolean;
+  /**
+   * A running project moved over from TintWiz (Owner, 2026-12-20: «мы не берём email»). TintWiz cards
+   * often have no email, so the email may stay empty; a typed one is still checked.
+   */
+  fromTintwiz?: boolean;
+  /** Where the project came from, for its history. The shell's form leaves it empty. */
+  createdNote?: string;
 };
 
 /** One row of the fast order: a service from the price list, with a size the manager typed or a quantity. */
@@ -209,14 +217,18 @@ export function intakeFieldErrors(input: {
   relationship?: string;
   source?: string;
   serviceId?: string;
+  /** A project moved from TintWiz or typed in afterwards: the client may have no email. */
+  emailOptional?: boolean;
+  contactRules?: { email?: boolean; lastName?: boolean };
 }) {
   const errors: Record<string, string> = {};
   if (!text(input.clientId)) {
     if (text(input.firstName).length < 1) errors.firstName = "Укажите имя";
-    if (text(input.lastName).length < 1) errors.lastName = "Укажите фамилию";
+    if (input.contactRules?.lastName && !text(input.lastName)) errors.lastName = "Укажите фамилию";
     if (digits(text(input.phone)).length < 10) errors.phone = "Укажите телефон";
   }
-  if (!EMAIL.test(text(input.email).toLowerCase())) errors.email = text(input.email) ? "Проверьте email" : "Укажите email";
+  const typedEmail = text(input.email).toLowerCase();
+  if (typedEmail ? !EMAIL.test(typedEmail) : !text(input.clientId) && input.contactRules?.email && !input.emailOptional) errors.email = typedEmail ? "Проверьте email" : "Укажите email";
   if (text(input.address).length < 3) errors.address = "Укажите адрес проекта";
   if (input.accountType !== "b2b" && input.accountType !== "b2c") errors.accountType = "Выберите тип клиента: B2B или B2C";
   if (input.accountType === "b2b" && input.relationship !== "regular" && input.relationship !== "one_time") {
@@ -267,7 +279,19 @@ export function storedAddressParts(record: Record<string, unknown>, prefix = "ad
   const line = text(record.address);
   const stored: AddressParts = { street: field("Street"), unit: field("Unit"), city: field("City"), state: stateCode(field("State")), zip: field("Zip") };
   const laidOut = Boolean(stored.city || stored.state || stored.zip);
-  if (laidOut) return stored;
+  if (laidOut) {
+    // The short form kept the whole line in the street field, and a later backfill only filled the empty
+    // city/state/ZIP. Lay that street out too, so «364 N McCadden Pl, Los Angeles, CA 90004» is not doubled.
+    if (!stored.street.includes(",")) return stored;
+    const fromStreet = splitAddress(stored.street);
+    return {
+      street: fromStreet.street,
+      unit: stored.unit || fromStreet.unit,
+      city: stored.city || fromStreet.city,
+      state: stored.state || fromStreet.state,
+      zip: stored.zip || fromStreet.zip,
+    };
+  }
   return line ? splitAddress(line) : stored;
 }
 
@@ -291,42 +315,63 @@ export function searchClients(clients: Array<Record<string, unknown>>, query: st
     const hitEmail = q.includes("@") && email.includes(q);
     const hitPhone = phone.length >= 4 && digits(text(client.phone)).includes(phone);
     return hitName || hitEmail || hitPhone;
-  }).slice(0, 8).map((client): ClientHit => {
-    const full = text(client.name);
-    const firstName = text(client.firstName) || full.split(/\s+/)[0] || "";
-    const lastName = text(client.lastName) || full.split(/\s+/).slice(1).join(" ");
-    const phoneNumber = text(client.phone);
-    const phoneKey = digits(phoneNumber);
-    const storedWhatsapp = text(client.whatsappPhone);
-    const whatsapp = storedWhatsapp || (phoneKey && whatsappPhones?.has(phoneKey) ? phoneNumber : "");
-    const accountType = client.accountType === "b2b" ? "b2b" : client.accountType === "b2c" ? "b2c" : "";
-    const relationship = client.relationshipType === "regular" ? "regular" : client.relationshipType === "one_time" ? "one_time" : "";
-    const source = text(client.source);
-    return {
-      id: text(client.id),
-      name: full || `${firstName} ${lastName}`.trim() || "Клиент",
-      firstName,
-      lastName,
-      phone: phoneNumber,
-      email: text(client.email),
-      address: text(client.address),
-      addressParts: storedAddressParts(client),
-      mailingAddress: text(client.mailingAddress),
-      whatsapp,
-      telegram: text(client.telegramUsername).replace(/^@/, ""),
-      instagram: text(client.instagramUsername).replace(/^@/, ""),
-      facebook: text(client.facebookProfile),
-      accountType,
-      relationship,
-      source: QUICK_SOURCES.some((item) => item.id === source) ? source : "",
-    };
-  });
+  }).slice(0, 8).map((client) => clientHit(client, whatsappPhones));
+}
+
+/** One client as the new-project form fills it in (search hit, or «Новый проект для этого клиента»). */
+export function clientHit(client: Record<string, unknown>, whatsappPhones?: ReadonlySet<string>): ClientHit {
+  const full = text(client.name);
+  const firstName = text(client.firstName) || full.split(/\s+/)[0] || "";
+  const lastName = text(client.lastName) || full.split(/\s+/).slice(1).join(" ");
+  const phoneNumber = text(client.phone);
+  const phoneKey = digits(phoneNumber);
+  const storedWhatsapp = text(client.whatsappPhone);
+  const whatsapp = storedWhatsapp || (phoneKey && whatsappPhones?.has(phoneKey) ? phoneNumber : "");
+  const accountType = client.accountType === "b2b" ? "b2b" : client.accountType === "b2c" ? "b2c" : "";
+  const relationship = client.relationshipType === "regular" ? "regular" : client.relationshipType === "one_time" ? "one_time" : "";
+  const source = text(client.source);
+  return {
+    id: text(client.id),
+    name: full || `${firstName} ${lastName}`.trim() || "Клиент",
+    firstName,
+    lastName,
+    phone: phoneNumber,
+    email: text(client.email),
+    address: text(client.address),
+    addressParts: storedAddressParts(client),
+    mailingAddress: text(client.mailingAddress),
+    whatsapp,
+    telegram: text(client.telegramUsername).replace(/^@/, ""),
+    instagram: text(client.instagramUsername).replace(/^@/, ""),
+    facebook: text(client.facebookProfile),
+    accountType,
+    relationship,
+    source: QUICK_SOURCES.some((item) => item.id === source) ? source : "",
+  };
+}
+
+/** Owner, 2026-12-17: «Новый проект для этого клиента» opens the form with this client already chosen. */
+export function clientHitById(clients: Array<Record<string, unknown>>, id: string, whatsappPhones?: ReadonlySet<string>) {
+  const client = id ? clients.find((item) => text(item.id) === id) : undefined;
+  return client ? [clientHit(client, whatsappPhones)] : [];
 }
 
 const WORKFLOW = ["Консультация", "Замер", "КП", "Монтаж", "Сдача"];
 
+/** Tag id of a repeat client's project; the working CRM (production-stages.js) shows it as «Повторный». */
+export const REPEAT_CLIENT_TAG = "repeat";
+
+/**
+ * Owner, 2026-12-17 (voice): a new project for a client found in the list gets «Повторный» — only when that
+ * client already has a project. Imported history drafts that the owner has not closed yet do not count.
+ */
+export function clientProjectCount(orders: Array<Record<string, unknown>> | undefined, clientId: string) {
+  if (!clientId) return 0;
+  return (orders ?? []).filter((order) => text(order.clientId) === clientId && !(order.quickEntryDraft === true && order.quickProjectImportedCompleted !== true)).length;
+}
+
 export function buildQuickProject(
-  payload: { clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; archivedOrders?: Array<Record<string, unknown>>; settings?: { pricePerM2?: number } },
+  payload: { clients?: Array<Record<string, unknown>>; orders?: Array<Record<string, unknown>>; archivedOrders?: Array<Record<string, unknown>>; purgedRecords?: unknown; settings?: { pricePerM2?: number } },
   input: QuickProjectInput,
   viewer: { legacyUserId: string },
   now = new Date(),
@@ -342,7 +387,6 @@ export function buildQuickProject(
   const accountType = input.accountType === "b2b" ? "b2b" : "b2c";
   const relationship = input.relationship === "regular" ? "regular" : "one_time";
   if (firstName.length < 1 && text(input.name).length < 2) throw new Error("Укажите имя клиента");
-  if (accountType === "b2c" && lastName.length < 1 && !input.clientId) throw new Error("Укажите фамилию");
   if (digits(phone).length < 10 && !input.clientId) throw new Error("Укажите телефон");
   if (address.length < 3) throw new Error("Укажите адрес проекта");
   if (text(input.serviceId) && !service) throw new Error("Выберите услугу");
@@ -476,6 +520,8 @@ export function buildQuickProject(
     const match = /-(\d+)$/.exec(text(order.number));
     if (match) sequence = Math.max(sequence, Number(match[1]));
   }
+  // A project deleted for good keeps its number reserved (owner, 2026-12-18).
+  sequence = Math.max(sequence, purgedTopProjectNumber(payload as Record<string, unknown>));
   const number = `${prefix}${String(sequence + 1).padStart(3, "0")}`;
   const siteType = input.siteType === "COMMERCIAL" || input.siteType === "RESIDENTIAL"
     ? input.siteType
@@ -534,9 +580,11 @@ export function buildQuickProject(
     },
     extraServices: rows,
     extraExpenses: [],
-    timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: input.retroactive ? "Внесён задним числом из формы оболочки" : "Создан из формы оболочки" }],
+    timeline: [{ at: createdAt, key: "orderCreated", by: viewer.legacyUserId, note: text(input.createdNote) || (input.retroactive ? "Внесён задним числом из формы оболочки" : input.fromTintwiz ? "Перенесён из TintWiz" : "Создан из формы оболочки") }],
     ...(input.retroactive ? { quickEntry: true, historyMode: true } : {}),
+    ...(input.fromTintwiz ? { importedFrom: "tintwiz" } : {}),
     tags: [service?.tag, accountType, relationship === "regular" ? "regular" : "one_time"].filter(Boolean),
+    ...(existing && clientProjectCount(payload.orders, clientId) > 0 ? { statusTags: [REPEAT_CLIENT_TAG], statusTagsUpdatedAt: createdAt } : {}),
     accountType,
     relationshipType: relationship,
     clientFlow: accountType === "b2b" || relationship === "regular" ? "account" : "retail",

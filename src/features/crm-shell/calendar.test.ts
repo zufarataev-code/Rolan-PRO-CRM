@@ -42,3 +42,10 @@ test("each kind of event has its own colour, the same in the working CRM", () =>
     assert.match(info, new RegExp(`chip: '${kind}',\\s*color: '${color}'`), `event info: ${kind}`);
   }
 });
+
+test("the day view is one day and moves a day at a time", () => {
+  assert.deepEqual(calendarDays("2026-12-20", "day"), ["2026-12-20"]);
+  assert.equal(shiftAnchor("2026-12-31", "day", 1), "2027-01-01");
+  assert.equal(shiftAnchor("2026-12-20", "day", -1), "2026-12-19");
+  assert.match(rangeLabel(["2026-12-20"], "2026-12-20", "day"), /20 декабря 2026/);
+});

@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 
+import { clientBroadcastSendAt } from "@/features/client-hours/queue";
+import { clientSendAtLabel } from "@/features/client-hours/core";
 import { createMarketingBroadcast } from "@/features/email/marketing";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
@@ -19,6 +21,9 @@ export async function POST(request: NextRequest) {
     scheduled_at?: string | null;
   };
   try {
+    // Owner, 2026-12-17: clients get messages only in client hours. A broadcast sent «now» outside them
+    // is handed to the mail service with the next 8:00 as its send time. A time the owner set stays.
+    const holdUntil = body?.send && !body?.scheduled_at?.trim() ? await clientBroadcastSendAt() : null;
     const broadcast = await createMarketingBroadcast({
       segmentId: body?.segment_id || "",
       topicId: body?.topic_id || "",
@@ -26,7 +31,7 @@ export async function POST(request: NextRequest) {
       html: body?.html || "",
       name: body?.name,
       send: Boolean(body?.send),
-      scheduledAt: body?.scheduled_at,
+      scheduledAt: holdUntil ? holdUntil.toISOString() : body?.scheduled_at,
     });
     await prisma.activityLog.create({
       data: {
@@ -38,7 +43,11 @@ export async function POST(request: NextRequest) {
         metadata: { broadcast_id: broadcast.id, segment_id: body?.segment_id, topic_id: body?.topic_id },
       },
     });
-    return apiSuccess({ broadcast_id: broadcast.id, sent: Boolean(body?.send) });
+    return apiSuccess({
+      broadcast_id: broadcast.id,
+      sent: Boolean(body?.send) && !holdUntil,
+      ...(holdUntil ? { scheduled: true, send_at: holdUntil.toISOString(), send_at_label: clientSendAtLabel(holdUntil) } : {}),
+    });
   } catch (error) {
     return apiError(502, "marketing_broadcast_failed", error instanceof Error ? error.message : "Marketing broadcast failed.");
   }

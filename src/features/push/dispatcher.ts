@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db";
 
 import { pushConfig } from "./config";
-import { clip, legacyPushEvents, newLeadEvents, PG_PUSH_TYPES, pgNotificationEvents, textForRecipient, type PushEvent } from "./events";
+import { clip, legacyPushEvents, newLeadEvents, PG_PUSH_TYPES, pgNotificationEvents, purchaseDecisionReminderEvents, textForRecipient, type PushEvent } from "./events";
+import { measureClockEvents, type MeasureClients } from "./measure-clock";
 import { sendWebPush, type PushSendResult, type VapidKeys } from "./web-push";
 
 /**
@@ -121,6 +122,51 @@ async function queuePostgresSources(now: Date) {
   for (let index = 0; index < events.length; index += PAGE_SIZE) await queuePushEvents(events.slice(index, index + PAGE_SIZE));
 }
 
+/** The old CRM is read for reminders at most this often. */
+const REMINDER_SCAN_MS = 10 * 60 * 1000;
+let lastReminderScan = 0;
+
+/** Owner, 2026-12-18: a film request the owner has not answered for two hours is pushed to him again. */
+async function queueLegacyReminders(now: Date) {
+  if (now.getTime() - lastReminderScan < REMINDER_SCAN_MS) return;
+  lastReminderScan = now.getTime();
+  const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } });
+  if (!workspace) return;
+  const owners = await activeUsersWithRole("OWNER");
+  const events = purchaseDecisionReminderEvents(workspace.payload, owners, now.getTime());
+  if (events.length) await queuePushEvents(events);
+}
+
+/** How often the booked measurements are checked against the clock. */
+const MEASURE_SCAN_MS = 60 * 1000;
+let lastMeasureScan = 0;
+
+/**
+ * Owner, 2026-12-18: the hour-before reminder and the red flag at the end of the
+ * arrival window. Reads only the booked measurements (and their clients) out of
+ * the old CRM, so the whole workspace is never loaded once a minute.
+ */
+async function queueMeasureClock(now: Date) {
+  const orders = await prisma.$queryRaw<Array<{ item: unknown }>>`
+    SELECT o AS item
+    FROM legacy_workspaces w,
+      jsonb_array_elements(CASE WHEN jsonb_typeof(w.payload->'orders') = 'array' THEN w.payload->'orders' ELSE '[]'::jsonb END) o
+    WHERE w.workspace_id = 'primary' AND o->>'status' = 'measurement_scheduled' AND o ? 'measurementAt'`;
+  if (!orders.length) return;
+  const clientIds = [...new Set(orders.map((row) => String((row.item as Record<string, unknown>)?.clientId ?? "")).filter(Boolean))];
+  const clientRows = clientIds.length
+    ? await prisma.$queryRaw<Array<{ id: string; name: string | null; address: string | null }>>`
+        SELECT c->>'id' AS id, c->>'name' AS name, c->>'address' AS address
+        FROM legacy_workspaces w,
+          jsonb_array_elements(CASE WHEN jsonb_typeof(w.payload->'clients') = 'array' THEN w.payload->'clients' ELSE '[]'::jsonb END) c
+        WHERE w.workspace_id = 'primary' AND c->>'id' = ANY(${clientIds}::text[])`
+    : [];
+  const clients: MeasureClients = new Map(clientRows.map((row) => [row.id, { name: row.name ?? "", address: row.address ?? "" }]));
+  const [map, owners] = await Promise.all([legacyUserMap(), activeUsersWithRole("OWNER")]);
+  const events = measureClockEvents(orders.map((row) => row.item), clients, { userIdForLegacy: (legacyId) => map.get(legacyId) ?? null, ownerUserIds: owners }, now.getTime());
+  for (let index = 0; index < events.length; index += PAGE_SIZE) await queuePushEvents(events.slice(index, index + PAGE_SIZE));
+}
+
 export type DeliveryOutcome = { status: "sent" | "queued" | "failed" | "no_device"; error?: string };
 
 /** What one delivery row becomes after one try on every device of its employee. */
@@ -182,6 +228,11 @@ export async function runPushCycle(now = new Date()) {
     // Nobody has a device turned on yet: nothing to look at.
     if (!(await prisma.pushSubscription.count())) return { skipped: false, sent: 0 };
     await queuePostgresSources(now).catch((error) => console.error("[push] scan failed", error instanceof Error ? error.message : error));
+    await queueLegacyReminders(now).catch((error) => console.error("[push] reminder scan failed", error instanceof Error ? error.message : error));
+    if (now.getTime() - lastMeasureScan >= MEASURE_SCAN_MS) {
+      lastMeasureScan = now.getTime();
+      await queueMeasureClock(now).catch((error) => console.error("[push] measure clock failed", error instanceof Error ? error.message : error));
+    }
     const sent = await deliverQueued(keys, now);
     if (now.getTime() - lastCleanup > 60 * 60 * 1000) {
       lastCleanup = now.getTime();

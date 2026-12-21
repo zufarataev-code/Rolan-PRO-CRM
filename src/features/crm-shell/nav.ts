@@ -9,6 +9,8 @@ import {
   FileTextIcon,
   GiftIcon,
   GraduationCapIcon,
+  HardHatIcon,
+  HeadphonesIcon,
   HandCoinsIcon,
   InboxIcon,
   KanbanSquareIcon,
@@ -48,9 +50,9 @@ const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false
 
 /** Menu title → colour icon file in /brand/menu. */
 const NAV_IMAGES: Record<string, string> = {
-  "Главная": "home", "Проекты": "projects", "Центр управления": "control", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
+  "Главная": "home", "Проекты": "projects", "Центр управления": "control", "Звонки команды": "calls", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
-  "Монтажники сейчас": "installers", "Склад": "inventory", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
+  "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
   "Ожидают оплаты": "due", "Деньги": "money", "Счета и карты": "bank", "Зарплата": "payroll", "Отчёты": "reports", "Команда": "team",
   "Академия": "academy", "Рефералы": "referrals", "Отзывы": "reviews", "Настройки": "settings",
 };
@@ -78,6 +80,9 @@ export const CRM_NAV: CrmNavGroup[] = [
       // (/legacy-crm/control-center: all projects by stage, week installs, who owes, services, agents)
       // was linked only from the old sidebar, which the single entrance (#663) no longer shows.
       { title: "Центр управления", href: "/crm/control-center", icon: RadarIcon, ownerOnly: true },
+      // Owner, 2026-12-19: «мне нужно контролировать сотрудников, о чём они говорят» — every call on 424, its
+      // recording, transcript and review. Owner only.
+      { title: "Звонки команды", href: "/crm/calls", icon: HeadphonesIcon, ownerOnly: true },
     ],
   },
   {
@@ -98,6 +103,7 @@ export const CRM_NAV: CrmNavGroup[] = [
       { title: "Задачи", href: "/crm/tasks", icon: CheckSquareIcon },
       section("Монтажники сейчас", "installerOps", MapPinIcon),
       { title: "Склад", href: "/crm/inventory", icon: BoxesIcon },
+      { title: "Подрядчики", href: "/crm/contractors", icon: HardHatIcon },
     ],
   },
   {

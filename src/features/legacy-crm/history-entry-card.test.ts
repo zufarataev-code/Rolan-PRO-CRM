@@ -19,7 +19,8 @@ function sandbox(order: any, role = "owner") {
     getUser: (id: string) => users.find(u => u.id === id),
     getOrder: () => order, getClient: () => ({ name: "Nathan Wannich" }), orderAddress: () => "9321 Cherokee Lane",
     usersByRole: (r: string) => users.filter(u => u.role === r),
-    orderUserCanSeeMoney: () => true, orderRevenue: () => 10448.51, fmtMoney: (n: number) => `$${n}`,
+    orderUserCanSeeMoney: () => true, orderRevenue: () => 10448.51, fmtMoney: (n: number) => `$${n}`, fmtMoneyCents: (n: number) => `$${n.toFixed(2)}`,
+    projectTotalAdjustableLines: () => [{ price: 5574 }],
     academyEsc: (v: any) => String(v ?? ""), jsQuote: (v: any) => String(v),
     projectHistoricalEntryLines: (o: any) => (o.extraServices || []).filter((l: any) => l.quickProjectLine),
     projectLines: () => [{ kind: "windows", key: "offering:mag", name: "Magnetron", windows: [{ id: "w", measureScope: "solar_film", catalogId: "sp70" }], qty: 493.56, price: 5574, offeringId: "mag" }],
@@ -52,7 +53,7 @@ test("finished, imported and after-the-fact projects are history; a live one is 
 test("the card shows direction, film, sq ft from sizes, price, crew, expenses and payment — no stages", () => {
   const { ctx } = sandbox(order());
   const card = ctx.renderHistoryEntryCard(order());
-  for (const part of ["Magnetron", "Солнцезащитная", "493.56", "по размерам", "historySetWindowsFilm", "historySetPrice", "+ Услуга", "Монтажники этой услуги", "historyToggleServiceInstaller", "historySetServiceDate", "Ринат", "Объект и сроки", "Начало проекта", "Конец проекта", "historySetAddress", "Плёнка уйдёт: <b>562 sq ft</b> — по раскрою", "Расходы проекта", "Оплачено клиентом", "historySetTotal"]) assert.ok(card.includes(part), part);
+  for (const part of ["Magnetron", "Солнцезащитная", "493.56", "по размерам", "historySetWindowsFilm", "historySetPrice", "+ Услуга", "Кто делал", "как у проекта", "historySetServiceDate", "Ринат", "Объект и сроки", "Начало проекта", "Конец проекта", "historySetAddress", "Плёнка уйдёт: <b>562 sq ft</b> — по раскрою", "+ Добавить расход", "Оплачено клиентом", "historySetTotal"]) assert.ok(card.includes(part), part);
   assert.doesNotMatch(card, /Замер назначен|Сформировать КП|Подготовка производства/);
 });
 
@@ -85,7 +86,8 @@ test("a service with no sizes shows its film with the 25% margin: 300 → 375", 
   const { ctx } = sandbox(o);
   const card = ctx.renderHistoryEntryCard(o);
   assert.ok(card.includes("Плёнка уйдёт: <b>375 sq ft</b> — 300 + 25% запас"));
-  assert.ok(card.includes("без размеров") && card.includes("+ Добавить размеры (тогда точно)"));
+  assert.ok(card.includes("без размеров") && card.includes("📐 Добавить замеры") && card.includes("Квадратура (замеров нет)"));
+  assert.ok(!card.includes("openManagerMeasureModal('o900')\">+ Добавить"), "the funnel's measurement window refuses a draft, so it is not offered");
 });
 
 test("no-size film everywhere uses the one margin from the settings", () => {
@@ -113,29 +115,65 @@ function draftSandbox(o: any, role = "owner") {
   return box;
 }
 
-test("a service without film asks for its purchase instead of a dead «без плёнки», and the cost is tied to the service", () => {
+// Owner, 2026-12-18: «расход должен быть в самом низу, кнопка „добавить расход", и уже далее из списка — как расход
+// и комментарий к этому расходу». One list at the bottom; a cost can still belong to one service.
+test("every cost is at the bottom: «+ Добавить расход», a type from the list, a comment and the service it belongs to", () => {
   const o = draftWithPowerSupply();
   const { ctx } = draftSandbox(o);
+  ctx.historyRefresh = () => {};
   const card = ctx.renderHistoryEntryCard(o);
   assert.ok(!card.includes("без плёнки"), "no dead film field");
-  assert.ok(card.includes("Закупка / материал, $") && card.includes(`data-hist-purchase="line:q1"`));
-  assert.ok(card.includes("Расходы этой услуги") && card.includes("+ Расход услуги"));
-  ctx.historySetServicePurchase("o900", "line:q1", "120");
-  const purchase = o.extraExpenses.find((e: any) => e.servicePurchase);
-  assert.equal(purchase.serviceId, "line:q1", "the server's key of that service");
-  assert.equal(purchase.lineId, "q1");
-  assert.equal(purchase.type, "material_purchase");
-  assert.equal(purchase.amount, 120);
-  assert.equal(purchase.projectDirect, true, "an ordinary direct cost: cost, margin and reports count it");
-  ctx.historyAddServiceCost("o900", "line:q1", "electric");
-  assert.equal(o.extraExpenses.filter((e: any) => e.serviceId === "line:q1").length, 2);
-  ctx.historyAddServiceCost("o900", "line:nope", "electric");
-  assert.equal(o.extraExpenses.length, 3, "a cost for a service the project does not have is refused");
+  assert.ok(!card.includes("Расходы этой услуги") && !card.includes("data-hist-purchase"), "no cost block inside the service");
+  const services = card.indexOf("Услуги</h4>"), payment = card.indexOf("Оплата</h4>"), costs = card.indexOf("data-hist-expenses");
+  assert.ok(services < payment && payment < costs, "costs come last, after the payment");
+  assert.ok(card.includes("data-hist-add-expense") && card.includes("+ Добавить расход"));
+  assert.ok(card.slice(costs).includes("Бензин"), "the project's own cost is in the same list");
+  ctx.historyAddExpense("o900");
+  const added = o.extraExpenses[1];
+  assert.equal(added.serviceId, "line:q1", "with one service the cost is that service's");
+  assert.equal(added.lineId, "q1");
+  assert.equal(added.type, "material_purchase");
+  assert.equal(added.projectDirect, true, "an ordinary direct cost: cost, margin and reports count it");
+  ctx.historyUpdateServiceCost("o900", added.id, "label", "блок питания 24V");
+  ctx.historyUpdateServiceCost("o900", added.id, "amount", "120");
+  assert.equal(added.label, "блок питания 24V");
+  assert.equal(added.amount, 120);
+  ctx.historyUpdateServiceCost("o900", added.id, "label", "");
+  assert.equal(added.label, "Закупка материала", "an empty comment keeps the type's name for the reports");
+  ctx.historySetExpenseType("o900", added.id, "electric");
+  assert.equal(added.type, "electric");
+  ctx.historySetExpenseService("o900", added.id, "");
+  assert.equal(added.serviceId, undefined, "«Весь проект»");
+  ctx.historySetExpenseService("o900", added.id, "line:nope");
+  assert.equal(added.serviceId, undefined, "a service the project does not have is refused");
+  ctx.historySetExpenseService("o900", added.id, "line:q1");
+  assert.equal(added.serviceId, "line:q1");
+  o.extraServices.push({ id: "q2", quickProjectLine: true, label: "Плёнка", serviceType: "solar_film", offeringId: "mag", qty: 100, price: 900, installerIds: [] });
+  ctx.historyAddExpense("o900");
+  assert.equal(o.extraExpenses[2].serviceId, undefined, "with several services a new cost starts on the whole project");
   const again = ctx.renderHistoryEntryCard(o);
-  assert.ok(again.includes("По услугам: <b>$120</b>"), "the project section shows the services' costs as one line");
-  assert.ok(again.includes("Бензин"), "project-wide costs stay in «Расходы проекта»");
-  ctx.historySetServicePurchase("o900", "line:q1", "0");
-  assert.equal(o.extraExpenses.some((e: any) => e.servicePurchase), false, "0 removes the purchase");
+  assert.ok(again.includes("К услуге") && again.includes("Весь проект"), "several services: the cost says which one");
+});
+
+test("«Оплата исполнителю» from the list turns the row into a payment and back", () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o);
+  ctx.historyRefresh = () => {};
+  ctx.historyAddExpense("o900");
+  const row = o.extraExpenses[1];
+  ctx.historyUpdateServiceCost("o900", row.id, "amount", "200");
+  ctx.historyUpdateServiceCost("o900", row.id, "label", "электрик Саша");
+  ctx.historySetExpenseType("o900", row.id, "labor");
+  assert.equal(row.type, "labor");
+  assert.equal(row.laborRate, 200);
+  assert.equal(row.workLabel, "электрик Саша");
+  const card = ctx.renderHistoryEntryCard(o);
+  assert.ok(card.includes("historyUpdateLabor") && card.includes("Внештатный"), "who, for what, the rate");
+  ctx.historySetExpenseType("o900", row.id, "subcontractor");
+  assert.equal(row.type, "subcontractor");
+  assert.equal(row.laborRate, undefined);
+  assert.equal(row.label, "электрик Саша");
+  assert.equal(row.amount, 200);
 });
 
 test("removing a service takes its own costs with it", () => {
@@ -205,8 +243,8 @@ test("an ordinary extra service (not quick) keeps its costs under line:<id>", ()
   assert.equal(ctx.historyServiceCostId({ type: "other", id: "" }), "", "no id, no key");
   assert.equal(ctx.historyServiceCostId({ type: "windows", groupId: "offering:f1" }), "offering:f1");
   o.extraExpenses = [{ id: "x1", type: "electric", label: "Электрик", amount: 80, projectDirect: true, serviceId: "line:q1", lineId: "q1" }];
-  const html = ctx.historyServiceCostsHtml(o, { type: "other", id: "q1", name: "Установка Блока Питания" }, false);
-  assert.ok(html.includes("Расходы этой услуги") && html.includes("80"), "the saved cost shows and can be edited");
+  const html = ctx.historyExpensesSectionHtml(o, ctx.historyRows(o), {}, 5);
+  assert.ok(html.includes(`data-hist-expense="x1"`) && html.includes("80"), "the saved cost shows and can be edited");
 });
 
 // Owner, 2026-12-16 (approved screen): «имя, фамилия, электронная почта, номер телефона, адрес объекта —
@@ -264,14 +302,17 @@ test("the address uses the CRM's smart search and saves a picked suggestion once
   assert.ok(saved.includes("distance"), "the distance from the office is counted again");
 });
 
-test("one tick puts an installer on every service; each service keeps its own chips", () => {
+// Owner, 2026-12-18: «выбираем исполнителей — они должны автоматически ставиться на весь проект. А если …
+// одну делал кто-то другой, я просто в этой услуге выбираю, кто именно делал. Это могут быть штатные или наёмные».
+test("one tick puts an installer on every service; a service can have its own crew", () => {
   const o = draftWithPowerSupply();
   o.extraServices.push({ id: "q2", quickProjectLine: true, label: "Плёнка", serviceType: "solar_film", offeringId: "mag", qty: 100, price: 900, installerIds: [], startDate: "2026-12-15", endDate: "2026-12-15" });
   const { ctx } = draftSandbox(o);
   ctx.historyRefresh = () => {};
   const card = ctx.renderHistoryEntryCard(o);
-  assert.ok(card.includes("Монтажники на весь проект") && card.includes("historyToggleProjectInstaller('o900','i2',this.checked)"));
-  assert.ok(card.includes("Монтажники этой услуги"), "per-service crew stays");
+  assert.ok(card.includes("Исполнители проекта") && card.includes("historyToggleProjectInstaller('o900','i2',this.checked)"));
+  assert.ok(card.includes("как у проекта") && card.includes("historySetRowCrewOwn('o900','q2',true)"), "each service follows the project and can take another performer");
+  assert.ok(!card.includes("historyToggleServiceInstaller"), "no per-service chips until «Другой исполнитель»");
   ctx.historyToggleProjectInstaller("o900", "i2", true);
   for (const id of ["q1", "q2"]) assert.ok(o.extraServices.find((l: any) => l.id === id).installerIds.includes("i2"), id);
   assert.ok(o.serviceSchedules.every((p: any) => p.installerIds.includes("i2")));
@@ -280,6 +321,41 @@ test("one tick puts an installer on every service; each service keeps its own ch
   assert.ok(o.extraServices.every((l: any) => !l.installerIds.includes("i2")));
   ctx.historyToggleProjectInstaller("o900", "m1", true);
   assert.ok(o.extraServices.every((l: any) => !l.installerIds.includes("m1")), "only installers");
+
+  // «Другой исполнитель» on q2: its crew is its own and the project's ticks no longer touch it.
+  ctx.historyToggleProjectInstaller("o900", "i2", true);
+  ctx.historySetRowCrewOwn("o900", "q2", true);
+  const own = ctx.renderHistoryEntryCard(o);
+  assert.ok(own.includes("Кто делал эту услугу") && own.includes("historyToggleServiceInstaller('o900'"), "chips on the service");
+  assert.ok(own.includes("«Оплата исполнителю»"), "a hired performer is paid from the costs at the bottom");
+  const q2 = () => o.extraServices.find((l: any) => l.id === "q2");
+  ctx.historyToggleServiceInstaller("o900", "", "q2", "i2", false);
+  assert.deepEqual([...q2().installerIds], []);
+  ctx.historyToggleProjectInstaller("o900", "i2", false);
+  ctx.historyToggleProjectInstaller("o900", "i2", true);
+  assert.deepEqual([...q2().installerIds], [], "the project's crew does not overwrite a service's own crew");
+  assert.ok(o.extraServices.find((l: any) => l.id === "q1").installerIds.includes("i2"));
+  ctx.historySetRowCrewOwn("o900", "q2", false);
+  assert.deepEqual([...q2().installerIds], ["i2"], "«Как у проекта» puts the project's crew back");
+
+  // A service added later starts with the project's crew.
+  o.extraServices.push({ id: "q3", quickProjectLine: true, label: "Ещё", serviceType: "solar_film", offeringId: "mag", qty: 10, price: 90, installerIds: [], startDate: "", endDate: "" });
+  assert.equal(ctx.historyFillProjectCrew(o), true);
+  assert.deepEqual([...o.extraServices.find((l: any) => l.id === "q3").installerIds], ["i2"]);
+});
+
+test("«Как у проекта» on an older project brings back the crew the project had, not an empty one", () => {
+  const o = draftWithPowerSupply();
+  o.extraServices.push({ id: "q2", quickProjectLine: true, label: "Плёнка", serviceType: "solar_film", offeringId: "mag", qty: 100, price: 900, installerIds: [], startDate: "2026-12-15", endDate: "2026-12-15" });
+  const { ctx } = draftSandbox(o);
+  ctx.historyRefresh = () => {};
+  ctx.historyToggleProjectInstaller("o900", "i2", true);
+  delete o.historyCrewIds; // a project saved before the project crew was kept
+  ctx.historySetRowCrewOwn("o900", "q2", true);
+  ctx.historyToggleServiceInstaller("o900", "line:q2", "q2", "i1", true);
+  ctx.historyToggleServiceInstaller("o900", "line:q2", "q2", "i2", false);
+  ctx.historySetRowCrewOwn("o900", "q2", false);
+  assert.deepEqual([...o.extraServices.find((l: any) => l.id === "q2").installerIds], ["i2"]);
 });
 
 test("a film service shows what the warehouse holds and what happens when it is short", () => {
@@ -287,7 +363,7 @@ test("a film service shows what the warehouse holds and what happens when it is 
   ctx.warehouseCatalogStockStats = () => ({ availableSqft: 200 });
   const short = ctx.historyStockLineHtml({ catalogId: "sp70" }, { sqft: 562 });
   assert.match(short, /На складе 200 sq ft, нужно 562: не хватает 362 sq ft/);
-  assert.match(short, /заявка на закупку — владелец делает приход задним числом/);
+  assert.match(short, /Проект добавится как обычно — владельцу придёт уведомление/, "a shortage never holds the project");
   ctx.warehouseCatalogStockStats = () => ({ availableSqft: 900 });
   assert.match(ctx.historyStockLineHtml({ catalogId: "sp70" }, { sqft: 562 }), /На складе: <b>900 sq ft<\/b>/);
   assert.equal(ctx.historyStockLineHtml({ catalogId: "" }, { sqft: 562 }), "", "no film, no stock line");
@@ -299,8 +375,9 @@ test("a manager's handover notifies each owner and lands in the owner's list «�
   const { ctx } = draftSandbox(o, "manager");
   ctx.db.notifications = [];
   await ctx.historyAddProject("o900");
-  assert.equal(ctx.db.notifications.length, 1, "one notice per owner");
-  const notice = ctx.db.notifications[0];
+  const handovers = ctx.db.notifications.filter((n: any) => n.kind === "history_costs");
+  assert.equal(handovers.length, 1, "one notice per owner");
+  const notice = handovers[0];
   assert.equal(notice.userId, "u_o1");
   assert.equal(notice.link, "#/order/o900", "opens the entry card of that project");
   assert.match(notice.title, /Внести расходы: R-261216-465/);
@@ -312,6 +389,27 @@ test("a manager's handover notifies each owner and lands in the owner's list «�
   const { ctx: owner } = draftSandbox(o);
   const card = owner.renderHistoryEntryCard(o);
   assert.match(card, /Внести расходы: Миша передал проект/);
+});
+
+// Owner, 2026-12-18: «если на складе нет плёнки, только мне приходит уведомление… я сделаю приход по плёнке, и тогда
+// будут данные полные, но это не должно мешать создать проект и закрыть для менеджера. За расход по плёнке я отвечаю».
+test("film short at the warehouse: the owner gets a notice, the manager's handover still goes through", async () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o, "manager");
+  ctx.db.notifications = [];
+  ctx.warehouseCatalogStockStats = () => ({ availableSqft: 200 });
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.historyFilmShortageList(o))), [{ catId: "sp70", sqft: 362 }]);
+  await ctx.historyAddProject("o900");
+  assert.ok(o.historySubmittedAt, "the shortage does not hold the handover");
+  const short = ctx.db.notifications.filter((n: any) => n.kind === "film_shortage");
+  assert.equal(short.length, 1);
+  assert.equal(short[0].userId, "u_o1");
+  assert.equal(short[0].link, "#/order/o900");
+  assert.match(short[0].body, /SP 70/, "names the film");
+  assert.match(short[0].body, /362 sq ft/);
+  assert.ok(o._historyShortageNotifiedAt, "the owner is told once, not again when the film is written off");
+  ctx.warehouseCatalogStockStats = () => ({ availableSqft: 900 });
+  assert.equal(ctx.historyFilmShortageList(o).length, 0, "enough film, no notice");
 });
 
 test("dates open the calendar and a half-typed year like 0002 is not saved", () => {
@@ -349,4 +447,120 @@ test("the distance from the office is counted only for a picked address or one w
   ctx.historySetAddress("o900", "9321 Cherokee Lane, Beverly Hills, CA 90210");
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(geocoded, 2, "an address with a ZIP is looked up (office and site)");
+});
+
+test("«Изменить размеры» in the entry card opens the measurement window in history-entry mode", () => {
+  assert.match(block, /onclick="openManagerMeasureModal\('\$\{o\.id\}', \{ historyEntry: true \}\)">Изменить размеры</);
+  assert.ok(!/openManagerMeasureModal\('\$\{o\.id\}'\)">Изменить размеры/.test(block), "no draft-refusing call left");
+});
+
+/** The real measurement opener and footer from the CRM page, run on a past order still being typed in. */
+function measureSandbox(order: any) {
+  const pick = (start: string, end: string) => { const i = html.indexOf(start); const j = html.indexOf(end, i); assert.ok(i > 0 && j > i, start); return html.slice(i, j); };
+  const code = [
+    pick("function orderIsHistoricalDraft(o) {", "/** Historical imports become company money"),
+    pick("function openManagerMeasureModal(oid, opts = {}) {", "function managerSolarMeasurementIssues("),
+    pick("function managerMeasureFooterActionHtml(o) {", "let __managerMeasureFieldRefreshTimer"),
+  ].join("\n");
+  const calls: string[] = [];
+  const ctx: any = vm.createContext({
+    state: {}, alert: (m: string) => calls.push(`alert:${m}`), getOrder: () => order,
+    projectEditBlocked: () => false, openQuickProjectEntry: (id: string) => calls.push(`entry:${id}`),
+    renderManagerMeasureModal: (id: string) => `modal:${id}`, render: () => calls.push("render"),
+    measureVisitStartTicker: () => calls.push("visit-ticker"), measureVisitBarHtml: () => "<visit-bar>", measureClientSizesForm: () => false,
+    projectSyncServicesFromWindows: (id: string) => calls.push(`sync:${id}`), save: () => calls.push("save"), closeModal: () => calls.push("close"),
+    changeStatus: (_id: string, s: string) => calls.push(`status:${s}`), crmNotice: () => {}, preservePositionForNextRender: () => {},
+  });
+  vm.runInContext(code, ctx);
+  return { ctx, calls };
+}
+
+test("«📐 Добавить замеры» opens the sizes window for a past order being typed in; «Готово» goes back to its card, no funnel step", () => {
+  const draft = { id: "o900", status: "new", quickEntry: true, quickEntryDraft: true };
+  const { ctx, calls } = measureSandbox(draft);
+  ctx.openManagerMeasureModal("o900", { historyEntry: true });
+  assert.equal(ctx.state.modal, "modal:o900");
+  assert.ok(!calls.some(c => c.startsWith("alert:") || c === "visit-ticker"), calls.join(","));
+  const footer = ctx.managerMeasureFooterActionHtml(draft);
+  assert.match(footer, /managerMeasureBackToHistoryEntry\('o900'\)/);
+  assert.doesNotMatch(footer, /completeManagerMeasurement|<visit-bar>/);
+  ctx.managerMeasureBackToHistoryEntry("o900");
+  assert.deepEqual(calls.slice(-4), ["sync:o900", "save", "close", "entry:o900"]);
+  assert.ok(!calls.some(c => c.startsWith("status:")), "the funnel status never changes");
+});
+
+test("without the entry card's flag a past order still refuses a measurement visit", () => {
+  const draft = { id: "o900", status: "new", quickEntry: true, quickEntryDraft: true };
+  const { ctx, calls } = measureSandbox(draft);
+  ctx.openManagerMeasureModal("o900");
+  assert.equal(ctx.state.modal, undefined);
+  assert.ok(calls.some(c => c.startsWith("alert:")) && calls.includes("entry:o900"));
+});
+
+test("«Редактировать» on a live project only saves edits: no «Готово: смонтировано и оплачено», no stage moves", () => {
+  // Owner, 2026-12-18: «нажимаю редактировать… и он мне сразу предлагает „готово, смонтировано и оплачено". Мы даже монтаж не назначили».
+  const live: any = { ...order(), status: "measurement_done", _importSource: undefined, _imported: false, paid: 0, installationAt: null, installationDoneAt: null };
+  const { ctx } = sandbox(live);
+  ctx.state.plainEditOrderId = live.id;
+  assert.equal(ctx.historyLiveEdit(live), true);
+  const card = ctx.renderHistoryEntryCard(live);
+  assert.ok(card.includes("data-hist-save"), "one «Сохранить» closes the edit");
+  assert.ok(card.includes("data-hist-live-edit"), "the card says the stage does not change");
+  assert.doesNotMatch(card, /historyFinish|смонтировано и оплачено|historyMarkDone|Выполнен, но оплачен не весь/);
+  ctx.historyFinish(live.id);
+  ctx.historyMarkDone(live.id);
+  assert.equal(live.status, "measurement_done", "nothing closes the live project");
+  ctx.historySetProjectDate(live.id, "end", "2026-12-20");
+  assert.equal(live.installationDoneAt, null, "the end date does not mark it installed");
+  assert.ok(live.projectEndedAt, "the end date is kept apart");
+  // A finished project opened the same way still offers to close it.
+  const done: any = { ...order(), status: "installation_done", paid: 0 };
+  const other = sandbox(done);
+  other.ctx.state.plainEditOrderId = done.id;
+  assert.equal(other.ctx.historyLiveEdit(done), false);
+  assert.match(other.ctx.renderHistoryEntryCard(done), /data-hist-finish/);
+});
+
+test("a quick-entry project that is installed but not fully paid can be marked done, not only «Готово: оплачено»", () => {
+  // Owner, 2026-12-20: week projects (Aviv, 50% paid) must show their real stage without going through the КП again.
+  const quick: any = { ...order(), status: "measurement_done", quickEntry: true, quickEntryDraft: false, _imported: false, _importSource: undefined, paid: 2504, installationAt: "2026-12-16T17:00:00.000Z", installationDoneAt: null };
+  const { ctx } = sandbox(quick);
+  const card = ctx.renderHistoryEntryCard(quick);
+  assert.match(card, /historyMarkDone\('o900'\)/);
+  assert.match(card, /Выполнен, но оплачен не весь/);
+  const issued: string[] = [];
+  ctx.projectQuickDateRange = () => ({ endDate: "2026-12-16" });
+  ctx.historyIssueFilm = (_o: any, end: string) => issued.push(end);
+  ctx.historyRefresh = () => {};
+  ctx.historyMarkDone(quick.id);
+  assert.deepEqual(issued, ["2026-12-16"], "the film is written off the warehouse once");
+  assert.equal(quick.status, "installation_done", "partly paid → installed, not closed as paid");
+  assert.equal(quick.installationDoneAt, "2026-12-16T17:00:00.000Z", "the real install date is kept");
+});
+
+// Owner, 2026-12-20: «карточка проекта отличается от этапов CRM, мы вообще не применяем овальные окна (поля)… тени».
+test("the entry card wears the stage card's header, panels and square fields", () => {
+  const { ctx } = sandbox(order());
+  const card = ctx.renderHistoryEntryCard(order());
+  assert.match(card, /<div class="hist-hero project-command-hero" data-hist-hero>/, "the stage card's header panel");
+  assert.match(card, /class="project-command-kicker hist-kicker">Проект Zakaz #900 · выполнен/);
+  assert.match(card, /<h1 class="project-command-title hist-title">Nathan Wannich<\/h1>/);
+  assert.match(card, /class="project-command-facts hist-facts">[\s\S]*Итог проекта, \$<input[\s\S]*<span>Оплачено<\/span><strong>\$5000<\/strong>[\s\S]*<span>Остаток<\/span><strong>\$5448\.51<\/strong>/, "three fact cells like «Сумма по строкам / Оплачено / Остаток»");
+  assert.ok(!card.includes("hist-head"), "no second, white header");
+
+  const rule = (selector: string) => new RegExp(`\\n\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(html)?.[1] ?? "";
+  const page = rule(".order-workspace-modal-body.hist-page");
+  for (const part of ["max-height: none", "overflow: visible", "background: transparent"]) assert.ok(page.includes(part), `no white sheet with its own scroll: ${part}`);
+  const sec = rule(".hist-sec");
+  assert.match(sec, /border-radius: 6px/, "the stage panel's corners");
+  assert.match(sec, /background: var\(--lg-panel/, "the stage panel's glass");
+  assert.match(sec, /box-shadow: var\(--lg-shadow/, "the stage panel's shadow, not its own");
+  for (const name of [".hist-f input, .hist-f select", ".hist-svc", ".hist-chip", ".hist-add", ".hist-measures", ".hist-exp-item", ".hist-num"]) {
+    assert.match(rule(name), /border-radius: 4px/, `${name}: square like the stage card's cells`);
+  }
+  assert.match(rule(".hist-card .addr-search-button"), /background: var\(--lg-action/, "«Найти» in the CRM's green, not blue");
+  assert.match(rule(".hist-card .project-film-bar"), /background: transparent/, "no blue film bar");
+
+  const glass = readFileSync("src/features/legacy-crm/living-glass.ts", "utf8");
+  assert.match(glass, /\.hist-card \$\{FORM_FIELD\}\$\{NON_DOCUMENT\} \{\n  border-radius: 4px !important;/, "the layer's rounded fields stop at this card");
 });

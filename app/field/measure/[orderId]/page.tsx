@@ -138,7 +138,7 @@ export default function FieldMeasureProjectPage() {
                                   {win.sizeEntered
                                     ? <Badge variant="outline" className="text-sm tabular-nums">{win.width} × {win.height} {unit}{win.qty > 1 ? ` × ${win.qty} шт` : ""}</Badge>
                                     : <Badge variant="destructive">размер не внесён</Badge>}
-                                  {win.panels > 1 && <Badge variant="outline">панелей: {win.panels}</Badge>}
+                                  {win.panels > 1 && <Badge variant="outline">полотен: {win.panels}</Badge>}
                                   {win.removal && <Badge variant="outline">снять старую плёнку</Badge>}
                                 </div>
                                 {win.notes && <p className="text-muted-foreground pt-1 text-sm">{win.notes}</p>}

@@ -163,6 +163,70 @@ export type EngineRequest =
   | { model: "project"; projectId: string };
 
 /**
+ * Pictures and files kept inside the workspace (photo previews, signatures, team photos, film pictures) are
+ * stored as text, tens of kilobytes each. The calculations only ask whether a picture is there and what kind
+ * it is, never what it shows, yet every screen used to carry all of them through the engine: the whole text
+ * was copied, hashed for the short cache and parsed again inside the CRM script. Only the beginning of each
+ * one ("data:image/jpeg;base64,") is passed on, so "is there a photo" and "is it a picture" read the same.
+ * The one project page that shows its own photos gets that project's pictures in full.
+ */
+export const ENGINE_INLINE_FILE_LIMIT = 2048;
+
+function inlineFileStub(value: string) {
+  const comma = value.indexOf(",");
+  return comma > 0 && comma < 100 ? value.slice(0, comma + 1) : "data:,";
+}
+
+function slimValue(value: unknown): unknown {
+  if (typeof value === "string") {
+    return value.length > ENGINE_INLINE_FILE_LIMIT && value.startsWith("data:") ? inlineFileStub(value) : value;
+  }
+  if (!value || typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    let copy: unknown[] | null = null;
+    for (let index = 0; index < value.length; index += 1) {
+      const next = slimValue(value[index]);
+      if (next !== value[index]) {
+        copy ??= value.slice();
+        copy[index] = next;
+      }
+    }
+    return copy ?? value;
+  }
+  let copy: Record<string, unknown> | null = null;
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    const next = slimValue(item);
+    if (next !== item) {
+      copy ??= { ...(value as Record<string, unknown>) };
+      copy[key] = next;
+    }
+  }
+  return copy ?? value;
+}
+
+/** The workspace as the engine needs it: the same records, without the inside of stored pictures and files. Never changes `payload`. */
+export function slimEnginePayload(payload: unknown, request: EngineRequest): unknown {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
+  const keepId = request.model === "project" ? request.projectId : null;
+  const source = payload as Record<string, unknown>;
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(source)) {
+    if (key === "orders" && keepId && Array.isArray(item)) {
+      result[key] = item.map((order) =>
+        order && typeof order === "object" && (order as { id?: unknown }).id === keepId ? order : slimValue(order));
+    } else {
+      result[key] = slimValue(item);
+    }
+  }
+  return result;
+}
+
+/** Prepares the CRM script once after a server start, so the first screen someone opens does not wait for it. */
+export function warmCrmEngine() {
+  engineScript();
+}
+
+/**
  * Runs the CRM calculations over one workspace and returns a plain JSON model.
  * The call is synchronous on purpose: the time zone of the viewer is applied
  * for its duration only, so dates and month borders match what the same person
@@ -176,7 +240,7 @@ export function runCrmEngine<T>(
   /** Records the working CRM loads beside the workspace (consultations booked from leads). */
   extras: { consultations?: unknown[] } = {},
 ): T {
-  const input = JSON.stringify({ payload, viewer: { legacyUserIds: viewer.legacyUserIds, role: viewer.role }, request, consultations: extras.consultations });
+  const input = JSON.stringify({ payload: slimEnginePayload(payload, request), viewer: { legacyUserIds: viewer.legacyUserIds, role: viewer.role }, request, consultations: extras.consultations });
   const timeZone = resolveTimeZone(viewer.timeZone);
   const cache = engineCache(script);
   const key = createHash("sha256").update(timeZone).update("\0").update(input).digest("hex");

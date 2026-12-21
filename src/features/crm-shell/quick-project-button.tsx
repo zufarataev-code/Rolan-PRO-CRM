@@ -8,12 +8,13 @@ import { Button } from "@/components/ui/button";
 import { AddressFields, AddressInput } from "@/features/crm-shell/address-input";
 import { EMPTY_ADDRESS_PARTS, joinAddress, type AddressParts } from "@/features/crm-shell/address-suggest";
 import { CHANNELS, COMPANY_TYPES, QUICK_SOURCES, intakeFieldErrors, type ClientHit } from "@/features/crm-shell/quick-project";
+import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
 type Hit = ClientHit;
 
 /** Opens at once. The heavy working CRM is not loaded just to start a project. */
-export function QuickProjectButton({ children, className, initialOpen = false }: { children: ReactNode; className?: string; initialOpen?: boolean }) {
+export function QuickProjectButton({ children, className, initialOpen = false, clientId = "" }: { children: ReactNode; className?: string; initialOpen?: boolean; clientId?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(initialOpen);
   const [busy, setBusy] = useState(false);
@@ -26,6 +27,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [contactRules, setContactRules] = useState(() => contactFieldRules(null));
   const [addressParts, setAddressParts] = useState<AddressParts>(EMPTY_ADDRESS_PARTS);
   const address = joinAddress(addressParts);
   const [legalAddress, setLegalAddress] = useState("");
@@ -36,6 +38,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
   const [facebook, setFacebook] = useState("");
   const [source, setSource] = useState("");
   const [retroactive, setRetroactive] = useState(false);
+  const [fromTintwiz, setFromTintwiz] = useState(false);
   const [relationship, setRelationship] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<{ id: string; link: string } | null>(null);
@@ -70,6 +73,53 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
     return () => window.clearTimeout(timer);
   }, [open, query]);
 
+  useEffect(() => {
+    if (!open) return;
+    setContactRules(contactFieldRules(null));
+    const controller = new AbortController();
+    void fetch("/api/v1/crm-ui/contact-field-rules", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => { if (body?.data && !controller.signal.aborted) setContactRules(contactFieldRules(body.data)); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [open]);
+
+  const pick = (hit: Hit) => {
+    setPicked(hit);
+    setQuery(hit.name);
+    setHits([]);
+    setFirstName(hit.firstName);
+    setLastName(hit.lastName);
+    setPhone(hit.phone);
+    setEmail(hit.email);
+    setAddressParts(hit.addressParts);
+    setMailingAddress(hit.mailingAddress);
+    setWhatsapp(hit.whatsapp);
+    setTelegram(hit.telegram);
+    setInstagram(hit.instagram);
+    setFacebook(hit.facebook);
+    if (hit.accountType) setAccountType(hit.accountType);
+    if (hit.relationship) setRelationship(hit.relationship);
+    if (hit.source) setSource(hit.source);
+  };
+
+  // Owner, 2026-12-17: «Новый проект для этого клиента» — the form opens with the client already chosen.
+  useEffect(() => {
+    if (!open || !clientId) return;
+    let live = true;
+    void fetch(`/api/v1/crm-ui/client-search?id=${encodeURIComponent(clientId)}`)
+      .then((response) => response.json())
+      .then((body: { data?: { clients?: Hit[] } }) => {
+        const hit = body.data?.clients?.[0];
+        if (live && hit) pick(hit);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, clientId]);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -84,6 +134,8 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
       accountType,
       relationship: accountType === "b2b" ? relationship : "one_time",
       source,
+      emailOptional: fromTintwiz || retroactive,
+      contactRules,
     });
     setFieldErrors(problems);
     if (Object.keys(problems).length) {
@@ -126,6 +178,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
           objectAddresses: extras,
           contacts: accountType === "b2b" ? contacts.filter((item) => item.name.trim()) : [],
           retroactive,
+          fromTintwiz,
         }),
       });
       const body = (await response.json().catch(() => null)) as { data?: { id?: string; companyFormPath?: string | null }; meta?: { fields?: Record<string, string> }; errors?: Array<{ message?: string }> } | null;
@@ -142,7 +195,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
       }
       setOpen(false);
       await refreshWorkingCrm();
-      router.push(`/crm/projects/${encodeURIComponent(body.data.id)}`);
+      router.push(`/crm/projects/${encodeURIComponent(body.data.id)}/services`);
     } catch {
       setError("Не удалось создать проект");
       setBusy(false);
@@ -167,23 +220,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                 <ul className="rp-intake-hits">
                   {hits.map((hit) => (
                     <li key={hit.id}>
-                      <button type="button" onClick={() => {
-                        setPicked(hit);
-                        setQuery(hit.name);
-                        setFirstName(hit.firstName);
-                        setLastName(hit.lastName);
-                        setPhone(hit.phone);
-                        setEmail(hit.email);
-                        setAddressParts(hit.addressParts);
-                        setMailingAddress(hit.mailingAddress);
-                        setWhatsapp(hit.whatsapp);
-                        setTelegram(hit.telegram);
-                        setInstagram(hit.instagram);
-                        setFacebook(hit.facebook);
-                        if (hit.accountType) setAccountType(hit.accountType);
-                        if (hit.relationship) setRelationship(hit.relationship);
-                        if (hit.source) setSource(hit.source);
-                      }}>
+                      <button type="button" onClick={() => pick(hit)}>
                         {hit.name}{hit.phone ? ` · ${hit.phone}` : ""}
                       </button>
                     </li>
@@ -197,7 +234,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                     <input name="firstName" value={firstName} onChange={(event) => setFirstName(event.target.value)} autoComplete="given-name" aria-invalid={Boolean(fieldErrors.firstName)} />
                     {fieldErrors.firstName ? <small className="rp-intake-error">{fieldErrors.firstName}</small> : null}
                   </label>
-                  <label className={fieldErrors.lastName ? "is-bad" : ""}>Фамилия
+                  <label className={fieldErrors.lastName ? "is-bad" : ""}>Фамилия{!picked && contactRules.lastName ? " *" : ""}
                     <input name="lastName" value={lastName} onChange={(event) => setLastName(event.target.value)} autoComplete="family-name" aria-invalid={Boolean(fieldErrors.lastName)} />
                     {fieldErrors.lastName ? <small className="rp-intake-error">{fieldErrors.lastName}</small> : null}
                   </label>
@@ -207,7 +244,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                   </label>
                 </>
               )}
-              <label className={fieldErrors.email ? "is-bad" : ""}>Email
+              <label className={fieldErrors.email ? "is-bad" : ""}>Email{!picked && contactRules.email && !fromTintwiz && !retroactive ? " *" : ""}
                 <input name="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" aria-invalid={Boolean(fieldErrors.email)} />
                 {fieldErrors.email ? <small className="rp-intake-error">{fieldErrors.email}</small> : null}
               </label>
@@ -295,6 +332,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                 <label>День рождения<input name="birthday" type="date" /></label>
                 <label>Пожелания<textarea name="notes" rows={2} /></label>
               </details>
+              <label className="rp-intake-check"><input type="checkbox" checked={fromTintwiz} onChange={(event) => { setFromTintwiz(event.target.checked); if (event.target.checked) setFieldErrors(({ email: _email, ...rest }) => rest); }} /> Перенос из TintWiz — email клиента можно не вписывать.</label>
               <label className="rp-intake-check"><input type="checkbox" checked={retroactive} onChange={(event) => setRetroactive(event.target.checked)} /> Проект задним числом — уже выполненная работа. Размеры можно не вносить.</label>
               {error ? <p role="alert">{error}</p> : null}
               {saved ? (
@@ -303,7 +341,7 @@ export function QuickProjectButton({ children, className, initialOpen = false }:
                   <p>Ссылка для постоянного клиента. Письмо и SMS отсюда не отправляются — скопируйте ссылку и передайте её сами.</p>
                   <input readOnly value={saved.link} aria-label="Ссылка для клиента" />
                   <Button type="button" onClick={() => void navigator.clipboard.writeText(saved.link)}>Скопировать ссылку</Button>
-                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}`); }}>Выбрать услуги</Button>
+                  <Button type="button" onClick={() => { setOpen(false); router.push(`/crm/projects/${encodeURIComponent(saved.id)}/services`); }}>Выбрать услуги</Button>
                 </div>
               ) : null}
             </div>

@@ -72,9 +72,12 @@ test("company compensation model separates fixed salaries from revenue percentag
   assert.match(source, /Бюджет рекламы, % от выручки прошлого месяца/);
 });
 
-test("project PSS charges manager commission from revenue and its share of the month's ad budget", () => {
+test("project PSS charges the manager's pay (percent of revenue or of gross profit) and its share of the month's ad budget", () => {
   const pss = source.match(/function orderPSS\(o\) \{[\s\S]*?\n\}/)?.[0] || "";
-  assert.match(pss, /const mgr = rev \* managerPct \/ 100/);
+  // Owner, 2026-12-18: a manager on a percent is charged what payroll pays him; a project with no
+  // manager on a percent still takes the default percent of revenue.
+  assert.match(pss, /managerCommissionAmount\(o, assignedManager\)/);
+  assert.match(pss, /: rev \* managerPct \/ 100/);
   assert.match(pss, /const marketing = orderAdAllocation\(o\)/);
   assert.match(source, /legacyAds\.active = false/);
   assert.match(source, /legacyAds\.costBehavior = 'variable'/);

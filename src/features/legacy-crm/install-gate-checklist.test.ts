@@ -34,7 +34,7 @@ test('only the owner gets «Начать монтаж всё равно», and i
   assert.match(force, /key: 'installation_forced'/);
   assert.match(force, /scheduleInstallationPrompt\(oid\)/);
   // Both installation gates honour the owner's force flag.
-  assert.match(html, /if \(o\.installationForced\) return true;[\s\S]{0,120}orderMeasurementVerificationIssues/);
+  assert.match(html, /if \(o\.installationForced\) return true;[\s\S]{0,120}orderMeasurementBlockingIssues/);
   assert.match(html, /function ensureProductionReadyForInstallation\(o\) \{\n  if \(o\.installationForced\) return true;/);
   assert.match(html, /installation_forced: 'Монтаж начат без полной готовности/);
 });

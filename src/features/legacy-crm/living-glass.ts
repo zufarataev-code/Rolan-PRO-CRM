@@ -31,7 +31,7 @@ export const LIGHT_BOXES = [
   "crm-notice-card", "cut-piece-card", "cut-roll-run", "cut-roll-run-controls", "cut-sheet-strip",
   "dispatch-map-canvas", "erp-intake-segment", "film-cut-variant-card", "install-chip", "install-progress",
   "install-quick", "manager-add-room-card", "manager-glass-card", "manager-measure-body",
-  "manager-measure-confirm-one", "manager-measure-footer", "manager-measure-header", "manager-measure-kpi",
+  "manager-measure-confirm-one", "manager-measure-confirm-row", "manager-measure-footer", "manager-measure-header", "manager-measure-kpi",
   "manager-measure-progress-no", "manager-measure-room", "manager-removal-check", "manager-results-panel",
   "manager-room-film-control", "manager-room-film-disclosure", "manager-room-focus", "manager-size-placeholder",
   "manager-smart-cashier-item", "manager-smart-control", "manager-smart-zone", "manager-window-card",
@@ -140,8 +140,11 @@ ${EMERALD} ${WORKSPACE} {
   color-scheme: dark;
 }
 
-/* Dark theme: a box that stays light keeps dark ink (see LIGHT_BOXES). */
-${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {
+/* Dark theme: a box that stays light keeps dark ink (see LIGHT_BOXES).
+   Owner, 2026-12-20 (screenshot of «Отчёты», «белый текст на белом»): inside the shell's sections the embed
+   look paints .card / .bg-white / .erp-intake-card light (EMBED_LOOK_CSS), so in the dark theme they get dark ink too. */
+${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT},
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card)${NON_DOCUMENT} {
   --lg-text: #153339;
   --lg-muted: #405f65;
   --lg-accent: #14675d;
@@ -151,6 +154,11 @@ ${EMERALD} ${WORKSPACE} :is(${LIGHT_BOX_SELECTOR})${NON_DOCUMENT} {
   --lg-danger-text: #9a282d;
   --text: #153339;
   --text-muted: #405f65;
+  /* Owner, 2026-12-18: «темный зелёный графа и темные цифры, не видно» — a field inside a light box is
+     light too, so its dark digits read on site (#153339 on #fff, 12:1). */
+  --lg-input: #ffffff;
+  --lg-line: rgb(38 98 104 / .42);
+  --lg-divider: rgb(38 98 104 / .2);
   color: #153339;
 }
 
@@ -312,6 +320,16 @@ ${UI} :is(
   color: var(--text);
 }
 
+/* Owner, 2026-12-20 (screenshot of «Расчёт проекта перед КП»): the head above takes the theme's field colour,
+   dark in the dark theme, while the working CRM still paints its title #0f172a and its kicker in the workspace
+   colour, so they read dark on dark. The title and the kicker follow the theme's ink here. */
+${UI} .order-workspace-modal-head${NON_DOCUMENT} :is(h3, .order-workspace-modal-kicker) {
+  color: var(--text);
+}
+${UI} .order-workspace-modal-head${NON_DOCUMENT} .order-workspace-modal-kicker {
+  color: var(--lg-accent);
+}
+
 ${UI} .project-command-contact {
   min-width: 0;
   max-width: 100%;
@@ -394,6 +412,12 @@ ${SHELL} .topbar-search input {
   border-color: var(--lg-line);
   border-radius: 10px !important;
   box-shadow: none;
+}
+
+/* Owner, 2026-12-20: «мы вообще не применяем овальные окна (поля)». The completed-project entry card's fields
+   have the stage card's square 4px corners, not the rounded ones of the rest of the layer. */
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .hist-card ${FORM_FIELD}${NON_DOCUMENT} {
+  border-radius: 4px !important;
 }
 
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) ${FORM_FIELD}::placeholder {
