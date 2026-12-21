@@ -8243,7 +8243,9 @@
   .rpb-actions button:hover { background: var(--rp-mint); }
   .rpb-search-row { display: flex; gap: 8px; align-items: stretch; }
   /* Owner, 2026-11-30: карточка ввода выполненного проекта — утверждённый лист (поля у каждой услуги). */
-  .hist-page { max-width: 760px; margin: 0 auto; }
+  /* Owner, 2026-12-20: «карточка проекта отличается от этапов CRM… овальные окна (поля)… тени». The entry card is a page,
+     not a white sheet over the photo: no sheet, no inner scroll box, the stage card's panels and 4px corners. */
+  .order-workspace-modal-body.hist-page { max-width: 980px; margin: 0 auto; max-height: none; overflow: visible; padding: 0; background: transparent; }
   .hist-section { display: grid; gap: 14px; max-width: 980px; margin: 0 auto; }
   .hist-section .qe-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .hist-inline { background: #fff; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 12px; padding: 18px; width: 100%; max-width: 820px; margin: 0 auto; box-shadow: 0 8px 24px rgba(0,46,50,.06); }
@@ -8269,41 +8271,41 @@
   .hist-list-tag.draft { background: #fff4e0; color: #9a5b00; }
   @media (max-width: 720px) { .hist-list-row { grid-template-columns: 1fr auto; } .hist-list-when, .hist-list-tag { display: none; } }
   .hist-card { display: grid; gap: 12px; }
-  .hist-kicker { font-size: 12px; color: var(--rp-blue, #178A52); font-weight: 600; }
-  .hist-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-  .hist-head h3 { font-size: 22px; font-weight: 800; margin: 0; }
-  .hist-total { width: 170px; }
-  .hist-total input { font-size: 18px; font-weight: 800; text-align: right; }
-  .hist-sec { border: 1px solid var(--rp-line, #DFEAE3); border-radius: 12px; padding: 14px; background: #fff; display: grid; gap: 10px; box-shadow: var(--rp-card-shadow, 0 1px 2px rgba(16,60,38,.05)); }
-  .hist-sec h4 { font-size: 15px; font-weight: 800; display: flex; align-items: center; margin: 0; color: var(--text, #11261B); }
+  .hist-hero { display: grid; gap: .2rem; }
+  .hist-hero .project-command-title { overflow-wrap: anywhere; }
+  .hist-facts { margin-top: .4rem; }
+  .hist-fact.hist-total { display: grid; gap: .1rem; color: var(--text-muted, #718096); font-size: .58rem; font-weight: 900; text-transform: uppercase; letter-spacing: .03em; }
+  .hist-fact.hist-total input { width: 100%; min-height: 28px; padding: 1px 6px; font-size: .85rem; font-weight: 800; text-transform: none; letter-spacing: 0; color: var(--text, #10213b); }
+  .hist-sec { border: 1px solid var(--lg-line, #D9DEE6); border-radius: 6px; padding: 12px 14px; background: var(--lg-panel, #fff); display: grid; gap: 10px; box-shadow: var(--lg-shadow, none); color: var(--text, #11261B); }
+  .hist-sec h4 { font-family: var(--rp-font-head, 'Unbounded', 'Wix Madefor Display', sans-serif); font-size: 15px; font-weight: 500; display: flex; align-items: center; margin: 0; color: var(--text, #11261B); }
   .hist-sec-sum { margin-left: auto; font-size: 14px; color: var(--rp-blue, #178A52); }
-  .hist-num { display: inline-flex; width: 24px; height: 24px; border-radius: 6px; background: var(--rp-blue, #178A52); color: #fff; font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
+  .hist-num { display: inline-flex; width: 24px; height: 24px; border-radius: 4px; background: var(--lg-action, #004d4f); color: var(--lg-action-text, #fff); font-size: 12px; align-items: center; justify-content: center; margin-right: 8px; }
   .hist-f { display: grid; gap: 4px; font-size: 12px; color: var(--text-muted, #5F7468); min-width: 0; }
-  .hist-f input, .hist-f select { width: 100%; min-height: 38px; color: var(--text, #11261B); border-radius: 8px; }
+  .hist-f input, .hist-f select { width: 100%; min-height: 38px; color: var(--text, #11261B); border-radius: 4px; }
   .hist-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .hist-svc { border: 1px solid var(--rp-line, #DFEAE3); border-radius: 10px; background: #FBFDFC; padding: 10px; display: grid; gap: 10px; }
+  .hist-svc { border: 1px solid var(--lg-line, #DFEAE3); border-radius: 4px; background: transparent; padding: 10px; display: grid; gap: 10px; }
   .hist-svc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .hist-svc-head b { font-size: 14px; }
-  .hist-pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--rp-input, #F3F8F5); color: var(--text-muted, #5F7468); }
+  .hist-pill { font-size: 11px; padding: 2px 8px; border-radius: 4px; background: var(--rp-input, #F3F8F5); color: var(--text-muted, #5F7468); }
   .hist-pill.ok { background: var(--rp-input, #F3F8F5); color: var(--rp-blue, #178A52); }
   .hist-pill.man { background: #fef3c7; color: #92400e; }
   .hist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: #fff; font-size: 13px; color: var(--text, #11261B); cursor: pointer; }
-  .hist-chip.on { background: var(--rp-input, #F3F8F5); border-color: var(--rp-blue, #178A52); color: #0E6B3E; font-weight: 700; }
+  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--lg-line, #DFEAE3); border-radius: 4px; background: var(--lg-input, #fff); font-size: 13px; color: var(--text, #11261B); cursor: pointer; }
+  .hist-chip.on { background: var(--lg-action, #004d4f); border-color: transparent; color: var(--lg-action-text, #fff); font-weight: 700; }
   .hist-use { font-size: 12px; color: var(--text-muted, #5F7468); }
   .hist-use b { color: var(--text, #11261B); }
   .hist-svc-foot { display: flex; justify-content: space-between; gap: 8px; }
-  .hist-link { background: none; border: 0; padding: 0; color: var(--rp-blue, #178A52); font-weight: 600; font-size: 13px; cursor: pointer; text-align: left; }
+  .hist-link { background: none; border: 0; padding: 0; color: var(--lg-accent, #178A52); font-weight: 600; font-size: 13px; cursor: pointer; text-align: left; }
   .hist-danger { color: #b91c1c; }
-  .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: #fff; color: var(--text, #11261B); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .hist-add { justify-self: start; min-height: 38px; padding: 0 14px; border: 1px solid var(--lg-line, #DFEAE3); border-radius: 4px; background: var(--lg-input, #fff); color: var(--text, #11261B); font-size: 13px; font-weight: 600; cursor: pointer; }
   .hist-distance { font-size: 12px; margin-top: -4px; }
   /* Owner, 2026-12-18: «кнопка должна быть „Добавить замеры“» — sizes typed straight into the service. */
   .hist-add-row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .hist-add-measures { border-color: var(--rp-blue, #178A52); color: #fff; font-weight: 700; background: var(--rp-gradient, var(--rp-blue, #178A52)); }
-  .hist-measures { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: var(--rp-input, #F3F8F5); }
-  .hist-measures-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #0E6B3E; }
+  .hist-add-measures { border-color: transparent; color: var(--lg-action-text, #fff); font-weight: 700; background: var(--lg-action, #004d4f); }
+  .hist-measures { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--lg-line, #DFEAE3); border-radius: 4px; background: transparent; }
+  .hist-measures-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--lg-accent, #0E6B3E); }
   .hist-measure { display: grid; grid-template-columns: minmax(90px, 1.4fr) repeat(3, minmax(64px, 1fr)) auto auto; gap: 6px; align-items: end; }
-  .hist-measure-sqft { font-size: 12px; color: #374151; white-space: nowrap; padding-bottom: 8px; }
+  .hist-measure-sqft { font-size: 12px; color: var(--text-muted, #374151); white-space: nowrap; padding-bottom: 8px; }
   @media (max-width: 640px) { .hist-measure { grid-template-columns: 1fr 1fr 1fr; } }
   /* Owner, 2026-12-18: «я не вижу статистику» — completed projects counted at once. */
   .hist-stats { display: grid; gap: 10px; }
@@ -8338,12 +8340,12 @@
   .hist-exp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) 110px 24px; gap: 8px; align-items: end; }
   .hist-exp.with-service { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) 100px 24px; }
   .hist-exp.hist-exp-labor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .hist-exp-item { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: #fff; }
+  .hist-exp-item { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--lg-line, #DFEAE3); border-radius: 4px; background: transparent; }
   .hist-x { align-self: center; padding-bottom: 10px; }
-  .hist-auto-list { display: grid; gap: 6px; padding: 10px; border-radius: 8px; background: var(--rp-input, #F3F8F5); border: 1px solid var(--rp-line, #DFEAE3); }
+  .hist-auto-list { display: grid; gap: 6px; padding: 10px; border-radius: 4px; background: transparent; border: 1px solid var(--lg-line, #DFEAE3); }
   .hist-auto { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; color: var(--text, #11261B); }
   .hist-auto span { min-width: 0; }
-  .hist-auto b { white-space: nowrap; color: var(--rp-blue, #178A52); }
+  .hist-auto b { white-space: nowrap; color: var(--lg-accent, #178A52); }
   .hist-empty { font-size: 13px; color: var(--text-muted, #5F7468); }
   /* Owner, 2026-12-18: the owner's own work and a freelancer's, rate × unit, plus the project's profit. */
   .hist-labor-head { font-size: 12px; font-weight: 700; color: var(--text, #11261B); margin-top: 4px; }
@@ -8364,11 +8366,11 @@
 .mgr-plan-foot { font-size:12px; color:#64748b; }
 .mgr-pay-math { margin-top:8px; font-size:13px; }
 .pulse-my-pay { margin-top:14px; }
-.hist-econ-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
-  .hist-econ-row span { color: #374151; min-width: 0; }
+.hist-econ-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--lg-divider, #f3f4f6); font-size: 14px; }
+  .hist-econ-row span { color: var(--text, #374151); min-width: 0; }
   .hist-econ-row b { white-space: nowrap; }
   .hist-econ-row.sub { font-weight: 700; }
-  .hist-econ-row.total { border-bottom: 0; font-size: 16px; color: var(--rp-blue, #178A52); }
+  .hist-econ-row.total { border-bottom: 0; font-size: 16px; color: var(--lg-accent, #178A52); }
   .hist-econ-row.total.neg { color: #b91c1c; }
   .hist-econ-pct { width: 64px; min-height: 32px; padding: 2px 6px; }
   .hist-left { font-size: 13px; color: var(--rp-blue, #178A52); }
@@ -8376,20 +8378,29 @@
   .hist-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .hist-foot-actions { display: flex; gap: 8px; }
   /* Owner, 2026-12-16: each service carries its own costs; «Добавить проект» ends the entry card. */
-  .hist-todo { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: #fff7ed; color: #9a3412; }
+  .hist-todo { font-size: 13px; padding: 10px 12px; border-radius: 4px; background: #fff7ed; color: #9a3412; }
   .hist-todo.ok { background: var(--rp-input, #F3F8F5); color: #0E6B3E; border: 1px solid var(--rp-line, #DFEAE3); }
   .hist-list-tag.wait { background: var(--rp-input, #F3F8F5); color: #0E6B3E; font-weight: 700; }
   .hist-list-tag.costs { background: #fff7ed; color: #9a3412; font-weight: 700; }
   .hist-list.hist-costs-list { border-color: #fdba74; }
   .hist-client { display: grid; gap: 10px; }
   .hist-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .hist-project-crew { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--rp-line, #DFEAE3); border-radius: 8px; background: var(--rp-input, #F3F8F5); }
+  .hist-project-crew { padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--lg-line, #DFEAE3); border-radius: 4px; background: transparent; }
   .hist-project-crew small { display: block; margin-top: 6px; }
+  /* Owner, 2026-12-20: hired people sit next to the staff chips; «+ Наёмный» adds one. */
+  .hist-chip-hired { border-style: dashed; }
+  .hist-chip-add { border-style: dashed; color: var(--rp-blue, #178A52); font-weight: 700; }
   .hist-sec .addr-autocomplete-wrap { margin-top: 4px; }
+  /* The same card's address search and film bar in the CRM's green, not the blue of the old forms. */
+  .hist-card .addr-search-input { border-color: var(--lg-line, #cbd5e1); background-image: none; }
+  .hist-card .addr-search-button { border-color: transparent; background: var(--lg-action, #004d4f); color: var(--lg-action-text, #fff); border-radius: 4px; box-shadow: none; }
+  .hist-card .addr-search-button:hover { filter: brightness(1.08); }
+  .hist-card .project-film-bar { border-color: var(--lg-line, #DFEAE3); border-radius: 4px; background: transparent; }
+  .hist-card .project-film-pick { color: var(--lg-accent, #004d4f); }
+  .hist-card .project-film-help { color: var(--text-muted, #475569); }
   @media (max-width: 560px) {
     .hist-g3 { grid-template-columns: minmax(0, 1fr); }
     .hist-exp, .hist-exp.with-service { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .hist-total { width: 100%; }
   }
   .rpb-view { display: flex; flex: none; border: 1px solid rgba(247, 248, 249, .3); border-radius: 2px; overflow: hidden; }
   .rpb-view button { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--rp-offwhite); font: 600 13px var(--rp-font-body); cursor: pointer; white-space: nowrap; }
@@ -13715,6 +13726,8 @@ function syncSmartRoomPlan(room) {
     if (room?.smartSystem) delete room.smartSystem;
     return null;
   }
+  // A room with no Smart plan yet: its defaults come from the owner's four-service rule below.
+  const freshRoom = !room?.smartSystem;
   metrics.windows.forEach(win => syncSmartWindowPlan(win, room?.name || ''));
   const legacy = metrics.windows.find(win => win.smart)?.smart || {};
   const current = room.smartSystem || {};
@@ -13734,9 +13747,11 @@ function syncSmartRoomPlan(room) {
     blockPlacement: current.blockPlacement || legacy.blockPlacement || 'ceiling',
     powerSupplyLocation: current.powerSupplyLocation || legacy.powerSupplyLocation || '',
     wirePath: current.wirePath || legacy.wirePath || '',
-    electricianNeeded: typeof current.electricianNeeded === 'boolean' ? current.electricianNeeded : legacy.electricianNeeded === true,
-    // The power block is offered, never imposed: it joins the KP when ticked.
-    powerBlockNeeded: current.powerBlockNeeded === true,
+    // Owner, 2026-12-20: «смарт-плёнка состоит: подключение зоны, электромонтаж (блок и разводка),
+    // монтаж плёнки, силикон». A room new to the Smart plan starts with the wiring and the power block
+    // ticked; a room already planned keeps what was ticked there, and either can still be unticked.
+    electricianNeeded: typeof current.electricianNeeded === 'boolean' ? current.electricianNeeded : freshRoom || legacy.electricianNeeded === true,
+    powerBlockNeeded: typeof current.powerBlockNeeded === 'boolean' ? current.powerBlockNeeded : freshRoom,
     notes: current.notes || '',
   };
   room.smartSystem = system;
@@ -30476,7 +30491,9 @@ function serviceOfferingMaterialCost(line) {
 
 /** The project's services that are a quantity, not measured windows (their unit is not sq ft). */
 function projectOfferingLines(o) {
-  return (o?.extraServices || []).filter(line => line.offeringId && !line.quickProjectLine && line.unit && line.unit !== 'sqft');
+  // A package line counted by area (Smart silicone, Owner 2026-12-20) is still a size-free row of the project:
+  // its area follows the parent's windows and it costs the client $0.
+  return (o?.extraServices || []).filter(line => line.offeringId && !line.quickProjectLine && line.unit && (line.unit !== 'sqft' || !!line.includedBy));
 }
 
 /** A project line for a service without sizes, priced from the service directory. */
@@ -30510,8 +30527,12 @@ function projectOfferingLine(offering, qty = 1, serviceType = '') {
 // projectOfferingLine rows then feed the existing estimate, proposal, payroll
 // and work order exactly like a row added by the cashier.
 function smartOfferingRole(offering) {
-  if (!offering || serviceOfferingNeedsSizes(offering)) return '';
+  if (!offering) return '';
   const name = String(offering.name || '').toLowerCase();
+  // Owner, 2026-12-20: silicone is one of the four Smart services. It may be priced by area
+  // («без плёнки», 2026-11-06) or by lin ft; either way it is listed in the package.
+  if (/силикон|silicone/.test(name) && (!serviceOfferingNeedsSizes(offering) || serviceOfferingNoFilm(offering))) return 'silicone';
+  if (serviceOfferingNeedsSizes(offering)) return '';
   const unit = serviceOfferingUnit(offering);
   if (/multi[\s-]?zone|мульти[\s-]?зон|мультиблок|multi controller/.test(name)) return 'multi';
   if (/электр|electric/.test(name)) return 'electric';
@@ -30566,7 +30587,37 @@ function smartCashierDesiredLines(o) {
   const electric = smartCashierOffering('electric');
   const electricQty = serviceOfferingUnit(electric) === 'fixed' ? (electricRooms.length ? 1 : 0) : electricRooms.length;
   add('electric', electric, electricQty, electricRooms);
+  // Owner, 2026-12-20: «силикон… перечислить мы в перечне работ должны, чтобы клиент понимал, из чего
+  // стоит проект». Silicone joins every Smart room as a package line of the film service on its windows:
+  // listed in the KP, $0 to the client, its own quantity for the crew's pay and the supplies.
+  const silicone = smartCashierOffering('silicone');
+  if (silicone) {
+    const unit = serviceOfferingUnit(silicone);
+    const byParent = new Map();
+    rooms.forEach(item => {
+      const parentId = smartRoomFilmOfferingId(item.room);
+      if (!parentId) return;
+      const windows = smartWindowsInRoom(item.room);
+      const qty = unit === 'sqft' ? item.system.areaSqft
+        : unit === 'lft' ? windows.reduce((sum, win) => sum + windowPerimeterLinearFt(win), 0)
+        : unit === 'piece' || unit === 'zone' ? item.system.zones
+        : 1;
+      const group = byParent.get(parentId) || { qty: 0, rooms: [] };
+      group.qty = unit === 'fixed' || unit === 'custom' ? 1 : group.qty + qty;
+      group.rooms.push(item);
+      byParent.set(parentId, group);
+    });
+    byParent.forEach((group, parentId) => {
+      const qty = Math.round(group.qty * 100) / 100;
+      if (!(qty > 0)) return;
+      desired.push({ key: `silicone:${silicone.id}:${parentId}`, role: 'silicone', offering: silicone, qty, roomIds: group.rooms.map(item => item.room.id), capacities: [], includedBy: parentId });
+    });
+  }
   return desired;
+}
+/** The film service on a room's Smart windows: the parent of the room's silicone package line. */
+function smartRoomFilmOfferingId(room) {
+  return smartWindowsInRoom(room).map(win => win.offeringId).find(Boolean) || '';
 }
 function smartCashierIssues(o) {
   const rooms = smartProjectRooms(o);
@@ -30608,15 +30659,21 @@ function syncSmartCashierServices(o) {
     // Migrate the same cashier row that an older project already added by
     // hand, instead of displaying a duplicate beside it.
     if (!line) line = o.extraServices.find(candidate => !candidate.smartAuto && !candidate.includedBy && !candidate.quickProjectLine && candidate.offeringId === item.offering.id);
+    // Silicone already in the package through the directory («входит в услугу») is the same line.
+    if (!line && item.includedBy) line = o.extraServices.find(candidate => !candidate.smartAuto && candidate.includedBy === item.includedBy && candidate.offeringId === item.offering.id && !candidate.quickIncludedByLineId);
     if (!line) {
       line = projectOfferingLine(item.offering, item.qty, 'smart_film');
       o.extraServices.push(line);
     }
     line.smartAuto = true;
     line.smartKey = item.key;
+    if (item.includedBy) {
+      line.includedBy = item.includedBy;
+      line.unitPrice = 0;
+    }
     if (projectServiceProgress(o, `line:${line.id}`).status !== 'done') {
       line.qty = item.qty;
-      line.price = Math.round((Number(line.unitPrice) || 0) * item.qty * 100) / 100;
+      line.price = item.includedBy ? 0 : Math.round((Number(line.unitPrice) || 0) * item.qty * 100) / 100;
       line.smartRoomIds = [...new Set(item.roomIds)];
       line.smartRole = item.role;
       line.smartCapacities = [...new Set(item.capacities.filter(Boolean))];
@@ -30624,7 +30681,11 @@ function syncSmartCashierServices(o) {
       line.label = `${item.offering.name}${suffix}`;
       line.offeringName = item.offering.name;
       delete line.qtyManual;
+      // The package sync recounts included lines from the directory's units; this quantity is the room's own.
+      if (item.includedBy) line.qtyManual = true;
     }
+    // A package line by area is not a measured service: the project must not wait for its own windows.
+    if (item.includedBy && serviceOfferingNeedsSizes(item.offering)) return;
     o.offeringIds = [...new Set([...(o.offeringIds || []), item.offering.id])];
     o.offeringUnits = { ...(o.offeringUnits || {}), [item.offering.id]: o.offeringUnits?.[item.offering.id] || serviceOfferingUnit(item.offering) };
     if (!(o.serviceTypes || []).includes('smart_film')) o.serviceTypes = [...(o.serviceTypes || [o.serviceType].filter(Boolean)), 'smart_film'];

@@ -426,6 +426,12 @@ ${SHELL} .topbar-search input {
   box-shadow: none;
 }
 
+/* Owner, 2026-12-20: «мы вообще не применяем овальные окна (поля)». The completed-project entry card's fields
+   have the stage card's square 4px corners, not the rounded ones of the rest of the layer. */
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .hist-card ${FORM_FIELD}${NON_DOCUMENT} {
+  border-radius: 4px !important;
+}
+
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) ${FORM_FIELD}::placeholder {
   color: var(--lg-muted);
   opacity: .8;
