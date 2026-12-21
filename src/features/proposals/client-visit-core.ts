@@ -7,7 +7,7 @@ import { COMPANY_PHONE_DISPLAY } from "../sales/lead-first-touch-core";
 
 type Row = Record<string, any>;
 export type VisitType = "consultation" | "measure" | "install";
-export type VisitCrewMember = { name: string; role: string; photo: string | null; phone: string | null };
+export type VisitCrewMember = { name: string; role: string; photo: string | null };
 /**
  * Owner, 2026-11-28: «пока бригада не выехала, клиент сам переносит или отменяет;
  * когда ребята уже едут — только через менеджера». locked: «en_route» once the
@@ -23,7 +23,7 @@ export type PublicVisit = {
   crew?: VisitCrewMember[];
   locked: VisitLock;
   /** Who to call when the client can no longer change the visit himself. */
-  contact: { name: string; phone: string | null } | null;
+  contact: { name: string; phone: string };
   pending: { type: "reschedule" | "cancel"; requested_at: string | null; created_at: string } | null;
 };
 
@@ -67,26 +67,12 @@ export function visitLock(order: Row, visit: { type: VisitType; at: string }, no
   return Date.parse(visit.at) <= now.getTime() ? "started" : null;
 }
 
-function cleanPhone(value: unknown) {
-  const phone = String(value || "").trim();
-  return /\d{7}/.test(phone.replace(/\D/g, "")) ? phone : null;
-}
-
 /**
  * Owner, 2026-12-21: «не нужно личные номера отправлять клиентам». The proposal
- * page gets the company's own number, never a phone from an employee's card.
+ * and the visit page get the company's own number, never a phone from an
+ * employee's card: not the manager's and not the crew's.
  */
 export const COMPANY_CONTACT = { name: "RolanPRO", phone: COMPANY_PHONE_DISPLAY };
-
-/** Visit page (/visit) only: the project's manager, or the owner when the manager has no phone. */
-export function visitContact(payload: Row, order: Row): PublicVisit["contact"] {
-  const users = (Array.isArray(payload?.users) ? payload.users : []).filter((user: Row) => user && user.active !== false);
-  const manager = users.find((user: Row) => String(user.id) === String(order.managerId || ""));
-  const owner = users.find((user: Row) => user.role === "owner" && cleanPhone(user.phone));
-  const person = manager && cleanPhone(manager.phone) ? manager : owner || manager;
-  if (!person) return null;
-  return { name: String(person.name || "").split(" ")[0] || "RolanPRO", phone: cleanPhone(person.phone) };
-}
 
 /** A measurement booked as a window (8–9): its end, when it is after the start. */
 export function visitWindowEnd(order: Row, visit: { type: VisitType; at: string }): string | null {
@@ -168,7 +154,12 @@ export function visitCrewFromPayload(payload: Row, orderId: string, type: VisitT
       role: ROLE_TITLE[String(user.role)] || "RolanPRO",
       // Only a picture the browser can show without a staff sign-in.
       photo: typeof user.photo === "string" && /^(data:image\/|https:\/\/)/.test(user.photo) ? user.photo : null,
-      // Owner, 2026-11-28: «фотография монтажника, имя и телефон».
-      phone: cleanPhone(user.phone),
+      // No phone: since 2026-12-21 the client calls the company (`contact`), not the employee.
     }));
+}
+
+/** The client's visit page (/visit): the visit plus who is coming. */
+export function visitPageFromPayload(payload: Row, orderId: string, now = new Date()): PublicVisit | null {
+  const visit = publicVisitFromPayload(payload, orderId, now);
+  return visit ? { ...visit, crew: visitCrewFromPayload(payload, orderId, visit.type) } : null;
 }

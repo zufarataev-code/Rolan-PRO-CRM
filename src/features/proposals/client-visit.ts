@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 
-import { applyVisitChange, publicVisitFromPayload, visitContact, visitCrewFromPayload, type PublicVisit, type VisitChangeError, type VisitChangeInput } from "./client-visit-core";
+import { applyVisitChange, publicVisitFromPayload, visitPageFromPayload, type PublicVisit, type VisitChangeError, type VisitChangeInput } from "./client-visit-core";
 
 export type { PublicVisit, VisitChangeError, VisitChangeInput } from "./client-visit-core";
 
@@ -39,8 +39,7 @@ export async function getVisitForOrder(orderId: string): Promise<PublicVisit | n
   const payload = workspace.payload as Row;
   const order = (Array.isArray(payload?.orders) ? payload.orders : []).find((item: Row) => item?.id === orderId);
   if (!order) return undefined;
-  const visit = publicVisitFromPayload(payload, orderId);
-  return visit ? { ...visit, contact: visitContact(payload, order), crew: visitCrewFromPayload(payload, orderId, visit.type) } : null;
+  return visitPageFromPayload(payload, orderId);
 }
 
 export async function requestVisitChangeForOrder(orderId: string, input: VisitChangeInput): Promise<VisitChangeError | PublicVisit> {
