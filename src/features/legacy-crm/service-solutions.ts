@@ -389,7 +389,7 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
       const crew = schedules.length ? rows(order.serviceSchedules).find(plan => plan.id === id)?.installerIds
         : item.installerIds?.length ? item.installerIds : order.installerIds;
       // An installer needs the saved rate for their own service earnings only.
-      if (!Array.isArray(crew) || !crew.some(id => ownInstallerIds.includes(id))) delete item.offeringInstallerRate;
+      if (!Array.isArray(crew) || !crew.some(id => ownInstallerIds.includes(id))) { delete item.offeringInstallerRate; delete item.installerPayManual; }
       // Material cost is the owner's economics.
       delete item.offeringMaterialCost;
     }
@@ -735,6 +735,11 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
           && (wasIncluded || smartSilicone || (Array.isArray(parent?.includes) && parent.includes.includes(item.offeringId)));
         if (!included) delete item.includedBy;
         smartSilicone = smartSilicone && included;
+      }
+      // Owner, 2026-12-21: «Монтажникам за услугу» — the crew's pay the owner typed for one service; only the owner sets it.
+      if (!owner) {
+        if (old && 'installerPayManual' in old) item.installerPayManual = old.installerPayManual;
+        else delete item.installerPayManual;
       }
       if (!owner || item.offeringId !== old?.offeringId) {
         if (item.offeringId && item.offeringId === old?.offeringId && old && 'offeringInstallerRate' in old) item.offeringInstallerRate = old.offeringInstallerRate;
