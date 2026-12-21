@@ -253,7 +253,7 @@ export const MCP_TOOLS: McpTool[] = [
     action: "create_crm_project",
     write: true,
     description:
-      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: a first name, phone, email and address are required for a new client; the last name is optional. A running project moved over from TintWiz (from_tintwiz) may have no email. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
+      "Create a new project in the working CRM, the same way the CRM's «Новый проект» form does: a new client card (or the existing one, found by phone or email) and a project in status «new», marked as created through the gateway. Same field rules as the form: a first name, phone and address are required for a new client; email and last name are optional unless the owner sets them as required. A running project moved over from TintWiz (from_tintwiz) may have no email. The same client at the same address twice in a day is one project, not two. Cannot change or delete projects, set prices or message the client.",
     inputSchema: {
       type: "object",
       properties: {
@@ -261,7 +261,7 @@ export const MCP_TOOLS: McpTool[] = [
         last_name: { type: "string", description: "Client's last name." },
         name: { type: "string", description: "Full name, when first and last are not given separately." },
         phone: { type: "string", description: "Client's phone, 10 digits (US)." },
-        email: { type: "string", description: "Client's email (required by the form, except for a project moved from TintWiz)." },
+        email: { type: "string", description: "Client's email. Optional by default; the CRM owner can require it for new cards." },
         from_tintwiz: { type: "boolean", description: "A running project moved over from TintWiz: the email may be left empty, and the project's history says where it came from." },
         address: { type: "string", description: "Project (object) address: street, city, state, ZIP." },
         service: { type: "string", description: "Direction: smart_film, solar_film, protective_film, decorative_film, privacy_film, general_works (or a word like «смарт», «solar»)." },
