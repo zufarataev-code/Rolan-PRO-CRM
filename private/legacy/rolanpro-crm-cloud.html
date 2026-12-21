@@ -32406,6 +32406,10 @@ function projectLines(o) {
       if (isOffering) materialCost = qty * serviceOfferingMaterialCost(line);
       installerPay = typeof installerWorkLinePay === 'function' ? installerWorkLinePay(o, line) : qty * (line.offeringId ? serviceOfferingInstallerRate(line) : installerAdditionalWorkRate(null, line.type));
     }
+    // Owner, 2026-12-21: «если я пишу услуги, за что платим, то они должны отображаться» — the sum the owner
+    // typed for this service («Монтажникам за услугу») is the crew's pay for it, instead of qty × rate.
+    const manualInstallerPay = typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay(line) : null;
+    if (manualInstallerPay != null) installerPay = manualInstallerPay;
     return {
       ...base,
       kind,
