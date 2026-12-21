@@ -1,3 +1,4 @@
+import { normalizeScopeOptions, scopeSettingsOf, scopeTotals, type ScopeOption } from "@/features/proposals/scope-pricing";
 import { findAcquisitionTouchpoint } from "@/features/google-ads/attribution";
 import { Prisma } from "@prisma/client";
 
@@ -56,6 +57,15 @@ export type LegacyProposalSnapshot = {
   variant_of_token?: string | null;
   /** The option's English name the client sees (e.g. "Without the facade"). */
   variant_label?: string | null;
+  /**
+   * Owner, 2026-12-18 (call): one КП — the whole scope with the manager's discount next to his named
+   * variants (rooms left out, no discount). Rooms are the items' room_name.
+   */
+  scope?: {
+    discount_percent?: number | null;
+    discount_amount?: number | null;
+    options?: Array<{ label?: string; rooms?: string[] }>;
+  } | null;
   title?: string;
   client?: {
     legacy_client_id?: string;
@@ -177,6 +187,7 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     hideSizes: typeof input.hide_sizes === "boolean" ? input.hide_sizes : null,
     variantOfToken,
     variantLabel,
+    scope: normalizeScope(input.scope),
     items,
   };
 }
@@ -249,6 +260,19 @@ export async function updateLegacyProposalDeposit(session: SessionLike, input: {
       select: { deposit_id: true },
     });
   });
+}
+
+/** The manager's whole-scope discount (percent, else amount) and named variants; null clears them. */
+function normalizeScope(input: LegacyProposalSnapshot["scope"]) {
+  if (!input || typeof input !== "object") return { discountPercent: null, discountAmount: null, options: [] as ScopeOption[] };
+  const percent = Number(input.discount_percent);
+  const amount = cleanMoney(input.discount_amount);
+  const discountPercent = Number.isFinite(percent) && percent > 0 ? Math.min(Math.round(percent * 100) / 100, 90) : null;
+  return {
+    discountPercent,
+    discountAmount: discountPercent ? null : amount > 0 ? amount : null,
+    options: normalizeScopeOptions(input.options),
+  };
 }
 
 export async function publishLegacyProposal(session: SessionLike, input: LegacyProposalSnapshot) {
@@ -405,7 +429,27 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
     const total = snapshot.items
       .filter((item) => !item.isOptional || (choiceGroupOf(item.dynamicFields) && item.clientSelected))
       .reduce((sum, item) => sum + item.linePrice, 0);
-    const selectedTotal = snapshot.items.filter((item) => item.clientSelected).reduce((sum, item) => sum + item.linePrice, 0);
+    // Owner, 2026-12-18: the whole-scope discount counts while every room is in (it is, on publishing).
+    const scopeSettings = scopeSettingsOf({
+      scope_discount_percent: snapshot.scope.discountPercent,
+      scope_discount_amount: snapshot.scope.discountAmount,
+      scope_options: snapshot.scope.options,
+    });
+    const scopeResult = scopeTotals(
+      snapshot.items.map((item) => ({
+        room_name: item.roomName,
+        line_price: item.linePrice,
+        is_optional: item.isOptional,
+        client_selected: item.clientSelected,
+      })),
+      scopeSettings,
+    );
+    const selectedTotal = scopeResult.total;
+    const scopeData = {
+      scope_discount_percent: snapshot.scope.discountPercent,
+      scope_discount_amount: snapshot.scope.discountAmount,
+      scope_options: snapshot.scope.options.length ? (snapshot.scope.options as Prisma.InputJsonValue) : Prisma.DbNull,
+    };
     const proposal = existing
       ? await tx.proposal.update({
           where: { proposal_id: existing.proposal_id, status: existing.status },
@@ -419,6 +463,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             job_address: snapshot.address || null,
             ...(snapshot.hideSizes === null ? {} : { hide_sizes: snapshot.hideSizes }),
             ...(variantGroup ? { variant_group: variantGroup, variant_label: snapshot.variantLabel } : {}),
+            ...scopeData,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -442,6 +487,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             hide_sizes: snapshot.hideSizes !== false,
             variant_group: variantGroup,
             variant_label: variantGroup ? snapshot.variantLabel : null,
+            ...scopeData,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -486,7 +532,10 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
       ? calculatePercentDeposit(selectedTotal, pickedPercent, propertyType)
       : custom
         ? Math.min(snapshot.paymentDue, customDepositLimit(selectedTotal, propertyType))
-        : snapshot.paymentDue;
+        : scopeResult.discount > 0 && scopeResult.base > 0
+          // The CRM counted the deposit on the price before the whole-scope discount: same rule, discounted total.
+          ? Math.round(((snapshot.paymentDue * selectedTotal) / scopeResult.base) * 100) / 100
+          : snapshot.paymentDue;
     if ((amount > 0 || custom) && existingDeposit?.status !== "paid") {
       await tx.deposit.upsert({
         where: { proposal_id: proposal.proposal_id },

@@ -1117,3 +1117,25 @@ a.proposal-variant:hover { border-color: var(--rp-blue); }
 @media print {
   .proposal-variants { display: none; }
 }
+
+/* ---------- Owner, 2026-12-18: full scope with the discount next to the manager's variants ---------- */
+.proposal-scope-panel { display: grid; gap: 18px; margin-bottom: 18px; }
+.proposal-scope-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.proposal-scope-card {
+  display: grid; gap: 6px; padding: 18px; text-align: left; cursor: pointer;
+  border: 2px solid var(--rp-line); border-radius: 14px; background: var(--rp-paper); color: var(--rp-ink);
+}
+.proposal-scope-card.is-active { border-color: var(--rp-navy); box-shadow: 0 0 0 3px var(--rp-blue-soft); }
+.proposal-scope-card:disabled { cursor: default; opacity: 0.85; }
+.proposal-scope-card-title { font-weight: 900; font-size: 16px; color: var(--rp-navy); }
+.proposal-scope-total { font-size: 28px; line-height: 1.1; letter-spacing: -0.04em; color: var(--rp-navy); }
+.proposal-scope-line { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--rp-muted); }
+.proposal-scope-line.is-discount { color: #1f7a4d; font-weight: 700; }
+.proposal-scope-line.is-difference { color: var(--rp-ink); font-weight: 700; border-top: 1px dashed var(--rp-line); padding-top: 6px; }
+.proposal-scope-line.is-total { color: var(--rp-ink); font-size: 16px; }
+.proposal-scope-rooms { display: grid; gap: 8px; }
+.proposal-scope-room { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; font-size: 15px; }
+.proposal-scope-room input { width: 18px; height: 18px; accent-color: var(--rp-navy); }
+.proposal-scope-room-price { font-weight: 700; color: var(--rp-navy); }
+.proposal-scope-summary { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--rp-line); }
+@media print { .proposal-scope-room input { display: none; } }
