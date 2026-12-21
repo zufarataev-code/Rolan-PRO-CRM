@@ -372,13 +372,13 @@ function unitWattsFromModel(model: string | null) {
   return match ? Number(match[1]) : 0;
 }
 
-function inferredMode(items: ItemLike[]): SmartControlMode {
+export function inferredMode(items: ItemLike[]): SmartControlMode {
   return items.some((item) => /multi-?zone|мультизон/i.test(`${item?.title_en ?? ""} ${item?.title ?? ""} ${item?.title_ru ?? ""}`))
     ? "multi"
     : "group";
 }
 
-function inferredSwitch(items: ItemLike[]): SmartSwitch {
+export function inferredSwitch(items: ItemLike[]): SmartSwitch {
   return items.some((item) => /wi-?fi|lutron|alexa|google home|apple home/i.test(`${item?.title_en ?? ""} ${item?.title ?? ""} ${item?.description_en ?? ""}`))
     ? "wifi"
     : "wired";
