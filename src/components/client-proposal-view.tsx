@@ -368,11 +368,14 @@ function getProjectSummary(items: any[]) {
     if (measured.length) {
       // A film line carries its windows: count openings, not its sq ft quantity
       // (Owner, 2026-10-23: the cover said «42 windows» for two windows).
+      // With the sizes hidden the server sends one total for the line and, for smart film, no glass count.
+      const total = Number(item.measurement_snapshot.sqft);
+      if (total > 0) area += total;
       for (const win of measured) {
         if (win?.room_name) rooms.add(String(win.room_name));
-        windows += Number(win?.quantity) || 1;
+        if (!item.measurement_snapshot.glass_count_hidden) windows += Number(win?.quantity) || 1;
         const sqft = Number(win?.sqft);
-        if (Number.isFinite(sqft)) area += sqft;
+        if (!(total > 0) && Number.isFinite(sqft)) area += sqft;
       }
       continue;
     }
@@ -489,9 +492,9 @@ function getMeasurementSummary(item: any, language: "en" | "ru" = "en") {
   const measured = snapshotWindows(item);
   if (measured.length) {
     const openings = measured.reduce((sum, win) => sum + (Number(win?.quantity) || 1), 0);
-    const area = measured.reduce((sum, win) => sum + (Number(win?.sqft) || 0), 0);
+    const area = Number(snapshot.sqft) || measured.reduce((sum, win) => sum + (Number(win?.sqft) || 0), 0);
     return [
-      `${openings} ${language === "ru" ? "окон" : openings === 1 ? "window" : "windows"}`,
+      snapshot.glass_count_hidden ? null : `${openings} ${language === "ru" ? "окон" : openings === 1 ? "window" : "windows"}`,
       area > 0 ? `${area.toFixed(1)} sqft` : null,
     ].filter((fact): fact is string => Boolean(fact));
   }
@@ -888,7 +891,7 @@ export function ClientProposalView({
       items: proposal.items,
       // Owner, 2026-12-18: the smart base shows film, electrical, power supply and
       // the wiring diagram as separate lines, so the client sees what they pay for.
-      lines: isSmartStory ? (smartBaseLines(storyLines, language) as SmartStoryLine[]) : storyLines,
+      lines: isSmartStory ? (smartBaseLines(storyLines, language, Boolean(proposal.smart_overview)) as SmartStoryLine[]) : storyLines,
       clientName: proposal.client?.name ?? proposal.title,
       address: proposal.client?.service_address || "",
       code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
@@ -897,6 +900,7 @@ export function ClientProposalView({
       facts: storyFacts,
       total: formatCurrency(localSelectedTotal),
       filmColor: smartPassportLinks(proposal.items).color,
+      overview: isSmartStory ? proposal.smart_overview ?? null : null,
       signatureRequired,
     };
 
@@ -1137,6 +1141,7 @@ export function ClientProposalView({
           projectName={proposal.client?.name ?? proposal.title}
           preparedOn={formatDate(proposal.created_at, language)}
           active={activeDirection}
+          overview={proposal.smart_overview}
         />
       ) : serviceIntro ? (
         <section className="proposal-solution-section">

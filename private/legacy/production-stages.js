@@ -6046,9 +6046,10 @@ function proposalWizardCanEditDeposit(o, prop) {
 function proposalWizardSizesToggle(o, prop) {
   const on = o.kpHideSizes === true;
   const busy = state._proposalSizesSaving === o.id;
+  const smart = typeof smartProjectRooms === 'function' && (smartProjectRooms(o) || []).length > 0;
   return `<label class="rp-kpwin-sizes" data-kp-hide-sizes>
     <input type="checkbox" ${on ? 'checked' : ''} ${busy ? 'disabled' : ''} onchange="proposalWizardSetHideSizes('${jsQuote(o.id)}','${jsQuote(prop.token)}',this.checked)">
-    <span><b>Скрыть размеры в КП</b><small>${on ? 'Клиент видит плёнку, характеристики, общую площадь и цену. Размеры и чертежи — после согласования.' : 'Сейчас клиент видит размеры окон и чертежи.'}</small></span>
+    <span><b>Скрыть размеры в КП</b><small>${on ? 'Клиент видит плёнку, характеристики, общую площадь и цену. Размеры и чертежи — после согласования.' + (smart ? ' По смарт-плёнке сразу видна общая схема подключения на примере одного офиса, без размеров.' : '') : 'Сейчас клиент видит размеры окон и чертежи.'}</small></span>
   </label>`;
 }
 
