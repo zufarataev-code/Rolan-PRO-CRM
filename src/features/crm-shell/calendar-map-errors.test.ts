@@ -24,3 +24,15 @@ test("the calendar map falls back to the free map instead of Google's error wind
   assert.match(source, /sha256-20nQCchB9co0qIjJZRGuk2\/Z9VM\+kNiyxNV1lvTlZBo=/, "the same Leaflet build, checked by hash");
   assert.match(source, /provider === "free"/);
 });
+
+test("on a phone the calendar is compact: the map can be hidden, the cards come first", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const page = await readFile(new URL("../../../app/crm/calendar/page.tsx", import.meta.url), "utf8");
+  const css = await readFile(new URL("../../../app/crm/crm.css", import.meta.url), "utf8");
+  // The map's own switch is on the screen itself, not only in the top bar that a phone does not show.
+  assert.match(page, /"Скрыть карту" : "Показать карту"/);
+  assert.match(page, /matchMedia\("\(min-width: 1024px\)"\)/);
+  assert.match(page, /order-last lg:order-none/);
+  // The kind tiles are one small row on a phone.
+  assert.match(css, /@media \(max-width: 639px\) \{\s*\.rp-crm \.crm-cal-kinds \{[^}]*grid-auto-flow: column/);
+});
