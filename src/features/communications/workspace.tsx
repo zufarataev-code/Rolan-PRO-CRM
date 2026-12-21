@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ClipboardList, Inbox, Mail, MessageCircle, Paperclip, RefreshCw, Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { GmailMailbox } from "@/components/gmail-mailbox";
 import { CHANNEL_LABELS, conversations, gmailFeed, mergeFeed, twilioFeed,
   type Filter, type FeedMessage, type GmailRow, type TwilioRow } from "./feed";
@@ -143,17 +143,18 @@ function UnifiedFeed() {
   );
 }
 
-export function CommunicationsWorkspace({ employee, view, canConnect, homeHref, settingsHref }: {
-  employee?: { id: string; name: string }; view: "all" | "mail"; canConnect: boolean; homeHref: string; settingsHref: string;
+export function CommunicationsWorkspace({ employee, view, canConnect, homeHref, settingsHref, hasAgenticMail, agenticPanel }: {
+  employee?: { id: string; name: string }; view: "all" | "mail" | "agentic"; hasAgenticMail?: boolean; agenticPanel?: ReactNode; canConnect: boolean; homeHref: string; settingsHref: string;
 }) {
   return <section className={styles.workspace} aria-label="Коммуникации">
     <h1 className="rp-screen-title">Коммуникации</h1>
     <nav className={styles.tabs} aria-label="Разделы коммуникаций">
       <Link href="/crm/mail" aria-current={view === "all" ? "page" : undefined}><Inbox size={18}/>Все переписки</Link>
       <Link href="/crm/mail?view=mail" aria-current={view === "mail" ? "page" : undefined}><Mail size={18}/>Рабочая почта</Link>
+      {hasAgenticMail && <Link href="/crm/mail?view=agentic" aria-current={view === "agentic" ? "page" : undefined}><Mail size={18}/>Новая почта</Link>}
       <Link href="/crm/section/inbox"><MessageCircle size={18}/>SMS / WhatsApp</Link>
     </nav>
-    {view === "mail" ? <div className={styles.mailPanel}>
+    {view === "agentic" ? agenticPanel : view === "mail" ? <div className={styles.mailPanel}>
       <GmailMailbox employee={employee} canConnect={canConnect} homeHref={homeHref} settingsHref={settingsHref} embedded />
     </div> : <UnifiedFeed/>}
   </section>;
