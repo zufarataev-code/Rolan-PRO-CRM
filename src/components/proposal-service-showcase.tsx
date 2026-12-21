@@ -7,7 +7,6 @@ import {
   SMART_BENEFITS,
   SMART_HOW_IT_WORKS,
   SMART_SCHEMES,
-  confirmedSmartSpecs,
   localized,
   proposalDirections,
   smartDrawingSvg,
@@ -17,7 +16,7 @@ import {
   type ProposalLanguage,
 } from "@/features/proposals/service-showcase";
 import { SmartGeneralScheme } from "@/components/smart-general-scheme";
-import type { SmartOverview } from "@/features/proposals/smart-overview";
+import { smartSpecsFor, type SmartOverview } from "@/features/proposals/smart-overview";
 import { HolidayGreetingChip, HolidayLogoAccent } from "@/components/holiday-decor";
 import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
@@ -250,7 +249,7 @@ function SmartPresentation({ items, language, projectName, preparedOn, overview 
 export function SmartTechnicalPart({ items, language, projectName, preparedOn, overview }: Props) {
   const ru = language === "ru";
   const t = (text: { en: string; ru: string }) => localized(text, language);
-  const specs = confirmedSmartSpecs();
+  const specs = smartSpecsFor(overview);
   const passports = smartPassportLinks(items);
   const plans = smartRoomPlans(items);
   const usedSchemes = new Set(plans.map((plan) => plan.code));

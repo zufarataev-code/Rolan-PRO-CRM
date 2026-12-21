@@ -28,6 +28,8 @@ export type SmartOverview = {
   /** Как стекло включается: всё помещение сразу или по зонам. */
   mode: SmartControlMode;
   control: SmartSwitch;
+  /** Есть ли в КП выключатель на стену: он отдельная платная строка, без неё его на схеме нет. */
+  wallSwitch: boolean;
   /** На примере чего показана схема. */
   place: "office" | "room";
 };
@@ -36,6 +38,19 @@ const OFFICE = /office|conference|meeting|suite|reception|офис|кабине�
 
 const most = <T extends string>(values: T[], first: T, second: T): T =>
   (values.filter((value) => value === first).length >= values.filter((value) => value === second).length ? first : second);
+
+const WALL_SWITCH = /(wall|wi-?fi|smart|lutron|extra|additional)[\s-]*(mounted\s*)?(light\s*)?switch(es)?\b|выключател/i;
+
+/**
+ * В КП есть выключатель на стену (Owner, 2026-12-20: «один доп выключатель на стену к пульту (пульт идёт
+ * в комплекте с блоком)»). Строка из замера помечена ролью `switch`; добавленную руками узнаём по названию.
+ * Опция, которую клиент не отметил, не считается.
+ */
+export function hasWallSwitch(items: any[] | null | undefined): boolean {
+  return (Array.isArray(items) ? items : []).some((item) =>
+    item?.client_selected !== false
+    && (item?.dynamic_fields?.smart_role === "switch" || [item?.title_en, item?.title_ru, item?.title].some((title) => WALL_SWITCH.test(String(title ?? "")))));
+}
 
 export function smartOverview(items: any[] | null | undefined): SmartOverview | null {
   const smart = (Array.isArray(items) ? items : []).filter((item) => proposalItemDirection(item) === "smart");
@@ -66,6 +81,7 @@ export function smartOverview(items: any[] | null | undefined): SmartOverview | 
     rooms: rooms.size,
     mode: known.length ? most(known.map((room) => (room.multi ? "multi" : "group")), "group", "multi") : inferredMode(chosen),
     control: known.length ? most(known.map((room) => (room.wifi ? "wifi" : "wired")), "wifi", "wired") : inferredSwitch(chosen),
+    wallSwitch: hasWallSwitch(items),
     place: [...rooms.keys()].some((name) => OFFICE.test(name)) ? "office" : "room",
   };
 }
@@ -78,13 +94,14 @@ const confirmed = (label: string) => confirmedSmartSpecs().find((spec) => spec.l
 /**
  * Что написано рядом со схемой: пять частей системы и вольтаж. Числа — только подтверждённые
  * (`SMART_SPECS`): питание от сети; напряжение на плёнку появится само, когда его подтвердит поставщик.
+ * Без строки выключателя в КП нет ни его, ни голоса: голосом управляет Wi-Fi выключатель.
  */
 export function smartSchemeParts(overview: SmartOverview) {
   const power = confirmed("Power in") ?? L("", "");
   const film = confirmed("Voltage to the film");
   const wifi = overview.control === "wifi";
   const multi = overview.mode === "multi";
-  return [
+  const parts = [
     {
       key: "power",
       title: L("Power supply", "Блок питания"),
@@ -120,6 +137,13 @@ export function smartSchemeParts(overview: SmartOverview) {
         : L("Alexa, Google Assistant or Siri. Available with a Wi-Fi switch.", "Alexa, Google Assistant или Siri. Доступно с Wi-Fi выключателем."),
     },
   ] as const;
+  return parts.filter((part) => overview.wallSwitch || (part.key !== "switch" && part.key !== "voice"));
+}
+
+/** Технические данные рядом со схемой: без выключателя в КП управление — только пульт. */
+export function smartSpecsFor(overview: SmartOverview | null | undefined) {
+  return confirmedSmartSpecs().map((spec) =>
+    overview && !overview.wallSwitch && spec.label.en === "Control" ? { ...spec, value: L("Remote", "Пульт") } : spec);
 }
 
 export const SMART_SCHEME_TEXT = {

@@ -145,24 +145,32 @@ function Scene({ overview, on }: { overview: SmartOverview; on: boolean }) {
         </g>
       ))}
 
-      {/* Линия к настенному выключателю */}
-      <path d="M374 84 H953 V436" fill="none" stroke="#ffffff" strokeOpacity=".7" strokeWidth="5" strokeLinejoin="round" />
-      <path d="M374 84 H953 V436" fill="none" stroke="#3c4345" strokeWidth="2.4" strokeLinejoin="round" />
+      {/* Выключатель и голос — только когда выключатель есть в КП отдельной строкой */}
+      {overview.wallSwitch ? (
+        <g data-scheme-switch>
+          {/* Линия к настенному выключателю */}
+          <path d="M374 84 H953 V436" fill="none" stroke="#ffffff" strokeOpacity=".7" strokeWidth="5" strokeLinejoin="round" />
+          <path d="M374 84 H953 V436" fill="none" stroke="#3c4345" strokeWidth="2.4" strokeLinejoin="round" />
 
-      {/* Выключатель */}
-      <g>
-        <rect x="929" y="440" width="52" height="64" rx="6" fill="#00000030" />
-        <rect x="926" y="436" width="52" height="64" rx="6" fill={url("plate")} stroke="#b9bdbe" />
-        <rect x="934" y="445" width="36" height="46" rx="3" fill="#fbfbfa" stroke="#c9cdce" />
-        <circle cx="952" cy="482" r="2.6" fill={on ? "#e2602c" : "#aeb3b5"} />
-        {wifi ? (
-          <g fill="none" stroke={INK} strokeWidth="2.6" strokeLinecap="round">
-            <path d="M942 460 a14 14 0 0 1 20 0" />
-            <path d="M946.5 465.5 a8 8 0 0 1 11 0" />
-            <circle cx="952" cy="470" r="1.4" fill={INK} />
+          {/* Выключатель */}
+          <g>
+            <rect x="929" y="440" width="52" height="64" rx="6" fill="#00000030" />
+            <rect x="926" y="436" width="52" height="64" rx="6" fill={url("plate")} stroke="#b9bdbe" />
+            <rect x="934" y="445" width="36" height="46" rx="3" fill="#fbfbfa" stroke="#c9cdce" />
+            <circle cx="952" cy="482" r="2.6" fill={on ? "#e2602c" : "#aeb3b5"} />
+            {wifi ? (
+              <g fill="none" stroke={INK} strokeWidth="2.6" strokeLinecap="round">
+                <path d="M942 460 a14 14 0 0 1 20 0" />
+                <path d="M946.5 465.5 a8 8 0 0 1 11 0" />
+                <circle cx="952" cy="470" r="1.4" fill={INK} />
+              </g>
+            ) : null}
           </g>
-        ) : null}
-      </g>
+
+          {/* Голос: сигнал идёт к выключателю */}
+          <Radio d="M372 732 H600 C780 732 930 690 952 512" />
+        </g>
+      ) : null}
 
       {/* Пульт и его радиосигнал к блоку */}
       <Radio d="M54 428 C54 300 92 190 222 134" />
@@ -175,9 +183,6 @@ function Scene({ overview, on }: { overview: SmartOverview; on: boolean }) {
           <rect key={y} x="47" y={y} width="14" height="6" rx="3" fill="#7b8386" />
         ))}
       </g>
-
-      {/* Голос: сигнал идёт к выключателю */}
-      <Radio d="M372 732 H600 C780 732 930 690 952 512" />
     </svg>
   );
 }

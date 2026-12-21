@@ -8,12 +8,11 @@ import { visibleCloseSteps } from "@/features/proposals/close-steps";
 import {
   DIRECTION_SHOWCASES,
   RP_LOGO_SRC,
-  confirmedSmartSpecs,
   smartDrawingSvg,
   smartRoomPlans,
   type ProposalLanguage,
 } from "@/features/proposals/service-showcase";
-import type { SmartOverview } from "@/features/proposals/smart-overview";
+import { smartSpecsFor, type SmartOverview } from "@/features/proposals/smart-overview";
 import {
   SMART_BENEFIT_TEXT,
   SMART_CLOSE_TEXT,
@@ -592,7 +591,7 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
   const picked = lines.find((line) => line.kind === "choice" && line.selected && line.color);
   const look = SMART_FILM_LOOKS[picked?.color ?? filmColor];
   const plans = smartRoomPlans(items);
-  const specs = confirmedSmartSpecs();
+  const specs = smartSpecsFor(overview);
   const photoBenefits = SMART_HIDDEN_BENEFITS.filter((benefit) => benefit.photo);
   const textBenefits = SMART_HIDDEN_BENEFITS.filter((benefit) => !benefit.photo);
   let page = 0;

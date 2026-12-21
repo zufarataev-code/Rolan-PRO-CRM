@@ -9,7 +9,7 @@ import { SmartGeneralScheme } from "../../components/smart-general-scheme";
 import { SmartPrintDeck } from "../../components/smart-proposal-story";
 import { serializePublicProposal } from "./serializers";
 import { smartRoomPlans } from "./service-showcase";
-import { smartOverview, smartSchemeParts, type SmartOverview } from "./smart-overview";
+import { hasWallSwitch, smartOverview, smartSchemeParts, type SmartOverview } from "./smart-overview";
 
 // The components are compiled for Next.js (automatic JSX); the test runner needs React by name.
 (globalThis as any).React = React;
@@ -52,11 +52,11 @@ function proposal(options: { smart?: Smart; rooms?: [string, string]; overrides?
   };
 }
 
-const overview = (over: Partial<SmartOverview> = {}): SmartOverview => ({ sqft: 178.4, rooms: 2, mode: "group", control: "wifi", place: "office", ...over });
+const overview = (over: Partial<SmartOverview> = {}): SmartOverview => ({ sqft: 178.4, rooms: 2, mode: "group", control: "wifi", wallSwitch: true, place: "office", ...over });
 
 test("the client's data has the total sq ft and the scheme, and nothing about single glasses", () => {
   const view = serializePublicProposal(proposal());
-  assert.deepEqual(view.smart_overview, { sqft: 178.4, rooms: 2, mode: "group", control: "wifi", place: "office" });
+  assert.deepEqual(view.smart_overview, { sqft: 178.4, rooms: 2, mode: "group", control: "wifi", wallSwitch: false, place: "office" });
   const json = JSON.stringify(view);
   for (const secret of [/47\s*[x×"]/, /101/, /\b33\b/, /\b97\b/, /\b59\b/, /\b141\b/, /1194|2565/, /win-/, /"window_name"/, /openings/i, /windows_qty/, /Ladder|South/, /300W/]) {
     // «Office 101» is the room's own name, not a size.
@@ -131,4 +131,62 @@ test("the page, the technical part and the PDF show the scheme", () => {
   assert.match(page, /overview: isSmartStory \? proposal\.smart_overview/);
   assert.match(page, /<ProposalServiceShowcase[^>]*overview=\{proposal\.smart_overview\}/);
   assert.match(readFileSync("app/layout.tsx", "utf8"), /proposal-smart-scheme\.css/);
+});
+
+// Owner, 2026-12-21: the wall switch is a line of its own that the client pays for; a КП without it (only the
+// remote that comes with the power supply) must not show him a switch, nor the voice that works through it.
+const line = (over: Record<string, unknown>) => ({
+  proposal_item_id: "extra", item_kind: "service", title_en: "Wall Switch", quantity: 1, unit_label: "piece", line_price: 120,
+  client_selected: true, measurement: null, film: null, service_type: null, measurement_snapshot: null, dynamic_fields: {}, addons_snapshot: [], ...over,
+});
+
+function rendered(extra: any[]) {
+  const base = proposal();
+  const view = serializePublicProposal({ ...base, proposal_items: [...base.proposal_items, ...extra] });
+  const scheme = renderToStaticMarkup(createElement(SmartGeneralScheme, { overview: view.smart_overview!, language: "en" }));
+  const sheet = renderToStaticMarkup(createElement(SmartTechnicalPart, { items: view.items, language: "en", overview: view.smart_overview }));
+  const deck = renderToStaticMarkup(createElement(SmartPrintDeck, {
+    language: "en", items: view.items, lines: [], clientName: "Client", address: "", code: "PRC-7", preparedOn: "", validThrough: "",
+    facts: [], total: "$9,000.00", filmColor: "white", signatureRequired: false, overview: view.smart_overview,
+  }));
+  return { view, scheme, sheet, deck };
+}
+
+test("a КП without the wall switch line draws neither the switch nor the voice, on the page and in the PDF", () => {
+  for (const extra of [[], [line({ client_selected: false, is_optional: true })]]) {
+    const { view, scheme, sheet, deck } = rendered(extra);
+    assert.equal(view.smart_overview!.wallSwitch, false);
+    assert.deepEqual(smartSchemeParts(view.smart_overview!).map((part) => part.key), ["power", "film", "remote"]);
+    assert.doesNotMatch(scheme, /switch\b(?! off)|voice|alexa|private”|data-scheme-switch/i);
+    assert.equal(scheme.match(/<li>/g)!.length, 3);
+    assert.equal(scheme.match(/class="sgs-mark/g)!.length, 3);
+    for (const html of [sheet, deck]) {
+      assert.match(html, /data-smart-general-scheme/);
+      assert.doesNotMatch(html, /data-scheme-switch|[Ww]all switch|Voice control|<dd>[^<]*Alexa/);
+      assert.match(html, /<dt>Control<\/dt><dd>Remote<\/dd>/);
+    }
+  }
+});
+
+test("a КП with the wall switch line draws the switch and the voice everywhere", () => {
+  const { view, scheme, sheet, deck } = rendered([line({})]);
+  assert.equal(view.smart_overview!.wallSwitch, true);
+  assert.deepEqual(smartSchemeParts(view.smart_overview!).map((part) => part.key), ["power", "film", "switch", "remote", "voice"]);
+  for (const html of [scheme, sheet, deck]) {
+    assert.match(html, /data-scheme-switch/);
+    assert.match(html, /[Ww]all switch/);
+    assert.match(html, /Voice control/);
+  }
+  assert.match(sheet, /<dt>Control<\/dt><dd>Remote, wall switch/);
+});
+
+test("the wall switch line is known by its role from the measurement or by its name", () => {
+  for (const over of [
+    { title_en: "Extra", dynamic_fields: { smart_role: "switch" } }, { title_en: "Wall Switch" }, { title_en: "Additional wall switch for the remote" },
+    { title_en: "Wi-Fi Switch" }, { title_en: "Доп. выключатель на стену" }, { title_en: "Service", title_ru: "Настенный выключатель" },
+  ]) assert.equal(hasWallSwitch([line(over)]), true, JSON.stringify(over));
+  for (const title_en of ["Smart switchable film", "Smart Film Power Supply", "Electrical Installation", "Zone Connection", "Remote control"]) {
+    assert.equal(hasWallSwitch([line({ title_en })]), false, title_en);
+  }
+  assert.equal(hasWallSwitch(null), false);
 });
