@@ -6,6 +6,7 @@ import { ENTITY_TOKENS_HTML } from "@/features/legacy-crm/entity-tokens";
 import { replaceLegacyBootstrapLogin } from "@/features/legacy-crm/html-shell";
 import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 import { withOptionalDeviceWorkspace } from "@/features/legacy-crm/device-workspace";
+import { withContactFieldRules } from "@/features/legacy-crm/contact-field-rules-ui";
 import { workingLeadIntakeHtml } from "@/features/legacy-crm/working-lead-intake";
 import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-address";
 import { directWorkspacePresentation } from "@/features/legacy-crm/direct-workspace-presentation";
@@ -61,7 +62,8 @@ export function stitchLegacyPage(files: Record<(typeof LEGACY_PAGE_FILES)[number
       files["owner-board.js"],
     ),
   )));
-  const cloudHtml = directCrmWorkspaceEnabled() ? directWorkspacePresentation(stitched) : stitched;
+  const configured = withContactFieldRules(stitched);
+  const cloudHtml = directCrmWorkspaceEnabled() ? directWorkspacePresentation(configured) : configured;
   // Entity colour tokens go first in <head>: the legacy palettes read
   // window.RP_ENTITY at parse time (src/features/legacy-crm/entity-tokens.ts).
   const headIndex = cloudHtml.toLowerCase().indexOf("<head>");
