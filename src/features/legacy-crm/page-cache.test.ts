@@ -9,6 +9,7 @@ import { ENTITY_TOKENS_HTML } from "./entity-tokens";
 import { replaceLegacyBootstrapLogin } from "./html-shell";
 import { composeProductionHtml } from "./production-ui";
 import { workingLeadIntakeHtml } from "./working-lead-intake";
+import { withContactFieldRules } from "./contact-field-rules-ui";
 import { directWorkspacePresentation } from "./direct-workspace-presentation";
 import { directCrmWorkspaceEnabled } from "./working-ui-address";
 import { LEGACY_PAGE_FILES, browserHasPage, legacyPageForSession, loadLegacyPage } from "./page-cache";
@@ -20,7 +21,8 @@ test("the cached page includes the current CRM modules and bootstrap adaptations
   const read = (file: string) => readFileSync(path.join(legacyDir, file), "utf8");
   const unstyled = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(composeProductionHtml(composeProductionHtml(composeProductionHtml(
     read("rolanpro-crm-cloud.html"), read("production-stages.js")), read("project-cabinet.js")), read("owner-board.js")))));
-  const cloudHtml = directCrmWorkspaceEnabled() ? directWorkspacePresentation(unstyled) : unstyled;
+  const configured = withContactFieldRules(unstyled);
+  const cloudHtml = directCrmWorkspaceEnabled() ? directWorkspacePresentation(configured) : configured;
   if (directCrmWorkspaceEnabled()) assert.equal((cloudHtml.match(/class="crm-topbar-portrait"/g) ?? []).length, 1);
   const headIndex = cloudHtml.toLowerCase().indexOf("<head>");
   const withTokens = `${cloudHtml.slice(0, headIndex + 6)}${ENTITY_TOKENS_HTML}${cloudHtml.slice(headIndex + 6)}`;
