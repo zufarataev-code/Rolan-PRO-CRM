@@ -1,0 +1,37 @@
+name: Mailflare pilot smoke test
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/mailflare-pilot.yml"
+      - "deploy/mailflare/**"
+      - "src/features/mailflare/**"
+      - "app/crm/mail/page.tsx"
+      - "app/crm/projects/**/mailflare-drive/route.ts"
+permissions:
+  contents: read
+jobs:
+  isolated-mailflare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      COMPOSE_FILE: deploy/mailflare/compose.pilot.yml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot the pinned upstream image without mail routing or secrets
+        run: docker compose up -d
+      - name: Verify setup and closed-by-default API
+        run: |
+          set -eu
+          base=http://127.0.0.1:3840
+          status="$RUNNER_TEMP/mailflare-setup-status.json"
+          for i in $(seq 1 45); do
+            if curl --silent --fail --max-time 3 "$base/api/setup/status" > "$status"; then break; fi
+            sleep 2
+          done
+          jq -e '.hasAdminAccount == false and .hasPrimaryDomain == false and .managesDns == false' "$status"
+          curl --silent --fail --max-time 8 "$base/setup" > /dev/null
+          code="$(curl --silent --max-time 8 --output /dev/null --write-out '%{http_code}' "$base/api/v1/messages")"
+          test "$code" = 401
+      - name: Stop and remove this ephemeral runner's test data
+        if: always()
+        run: docker compose down -v
