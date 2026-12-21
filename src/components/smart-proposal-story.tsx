@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { SmartTechnicalPart } from "@/components/proposal-service-showcase";
+import { SmartGeneralScheme } from "@/components/smart-general-scheme";
 import { visibleCloseSteps } from "@/features/proposals/close-steps";
 import {
   DIRECTION_SHOWCASES,
@@ -12,6 +13,7 @@ import {
   smartRoomPlans,
   type ProposalLanguage,
 } from "@/features/proposals/service-showcase";
+import type { SmartOverview } from "@/features/proposals/smart-overview";
 import {
   SMART_BENEFIT_TEXT,
   SMART_CLOSE_TEXT,
@@ -88,6 +90,8 @@ export type SmartStoryProps = {
   approval: ReactNode;
   /** Owner, 2026-12-18: no signature for now — the steps read «Approve → Pay». */
   signatureRequired?: boolean;
+  /** Owner, 2026-12-21: пока размеры скрыты — общая схема на примере одного офиса и общая площадь. */
+  overview?: SmartOverview | null;
 };
 
 const PowerIcon = () => (
@@ -277,7 +281,8 @@ function SmartServices({
   onToggle,
   onPick,
   onOpenTech,
-}: Pick<SmartStoryProps, "language" | "lines" | "facts" | "clientName" | "address" | "filmColor" | "locked" | "saving" | "onToggle" | "onPick"> & { onOpenTech: () => void }) {
+  overview,
+}: Pick<SmartStoryProps, "overview" | "language" | "lines" | "facts" | "clientName" | "address" | "filmColor" | "locked" | "saving" | "onToggle" | "onPick"> & { onOpenTech: () => void }) {
   const t = (text: { en: string; ru: string }) => storyText(text, language);
   const [previewOn, setPreviewOn] = useState(false);
   const choices = lines.filter((line) => line.kind === "choice");
@@ -383,6 +388,8 @@ function SmartServices({
           </>
         ) : null}
 
+        {overview ? <SmartGeneralScheme overview={overview} language={language} /> : null}
+
         <div className="sps-techcta">
           <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <rect x="6" y="8" width="36" height="32" rx="3" />
@@ -390,7 +397,7 @@ function SmartServices({
           </svg>
           <div>
             <h3>{t(SMART_SERVICES_TEXT.techTitle)}</h3>
-            <p>{t(SMART_SERVICES_TEXT.techText)}</p>
+            <p>{t(overview ? SMART_SERVICES_TEXT.techTextHidden : SMART_SERVICES_TEXT.techText)}</p>
           </div>
           <button type="button" className="sps-btn is-solid" onClick={onOpenTech}>
             {t(SMART_SERVICES_TEXT.techButton)}
@@ -401,7 +408,7 @@ function SmartServices({
   );
 }
 
-function SmartTechSheet({ open, onClose, items, language, projectName, preparedOn }: { open: boolean; onClose: () => void; items: any[]; language: ProposalLanguage; projectName: string; preparedOn: string }) {
+function SmartTechSheet({ open, onClose, items, language, projectName, preparedOn, overview }: { open: boolean; onClose: () => void; items: any[]; language: ProposalLanguage; projectName: string; preparedOn: string; overview?: SmartOverview | null }) {
   const ru = language === "ru";
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -428,7 +435,7 @@ function SmartTechSheet({ open, onClose, items, language, projectName, preparedO
       </div>
       {open ? (
         <div className="sps-sheet-body pss">
-          <SmartTechnicalPart items={items} language={language} projectName={projectName} preparedOn={preparedOn} />
+          <SmartTechnicalPart items={items} language={language} projectName={projectName} preparedOn={preparedOn} overview={overview} />
           <div className="pss-block">
             <div className="proposal-section-label">{ru ? "Монтаж за 3 визита" : "Installed in 3 visits"}</div>
             <div className="sps-visits">
@@ -556,6 +563,7 @@ export function SmartProposalStory(props: SmartStoryProps) {
         language={language}
         projectName={props.clientName}
         preparedOn={props.preparedOn}
+        overview={props.overview}
       />
     </div>
   );
@@ -566,7 +574,7 @@ export function SmartProposalStory(props: SmartStoryProps) {
 /* в PDF, там должна быть презентация, чёткая и красивая, больше фото»).  */
 /* ---------------------------------------------------------------------- */
 
-type DeckProps = Pick<SmartStoryProps, "language" | "items" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "filmColor" | "signatureRequired">;
+type DeckProps = Pick<SmartStoryProps, "overview" | "language" | "items" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "filmColor" | "signatureRequired">;
 
 function DeckFooter({ code, page }: { code: string; page: number }) {
   return (
@@ -577,7 +585,7 @@ function DeckFooter({ code, page }: { code: string; page: number }) {
   );
 }
 
-export function SmartPrintDeck({ language, items, lines, clientName, address, code, preparedOn, validThrough, facts, total, filmColor, signatureRequired }: DeckProps) {
+export function SmartPrintDeck({ language, items, lines, clientName, address, code, preparedOn, validThrough, facts, total, filmColor, signatureRequired, overview }: DeckProps) {
   const t = (text: { en: string; ru: string }) => storyText(text, language);
   const ru = language === "ru";
   const selected = lines.filter((line) => line.selected);
@@ -733,9 +741,16 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
           <DeckFooter code={code} page={next() + 1} />
         </section>
       ))}
+      {overview ? (
+        <section className="spd-page">
+          <div className="spd-head"><span>06</span><h2>{ru ? "Общая схема подключения" : "General wiring scheme"}</h2></div>
+          <SmartGeneralScheme overview={overview} language={language} interactive={false} />
+          <DeckFooter code={code} page={next() + 1} />
+        </section>
+      ) : null}
       {!plans.length ? (
         <section className="spd-page">
-          <div className="spd-head"><span>06</span><h2>{ru ? "Технические данные" : "Technical data"}</h2></div>
+          <div className="spd-head"><span>{overview ? "07" : "06"}</span><h2>{ru ? "Технические данные" : "Technical data"}</h2></div>
           <dl className="spd-specs">
             {specs.map((spec) => (
               <div key={spec.label.en}><dt>{t(spec.label)}</dt><dd>{t(spec.value)}</dd></div>
