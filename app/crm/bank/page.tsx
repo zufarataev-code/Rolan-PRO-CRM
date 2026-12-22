@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { BankFeeds } from "../../../components/bank-feeds";
@@ -11,5 +12,10 @@ export default async function CrmBankPage() {
   const session = await getAppSession();
   if (!session) redirect("/login");
   if (session.preview || !session.roles.includes(ROLE_CODES.OWNER)) redirect("/crm");
-  return <BankFeeds />;
+  return (
+    <>
+      <div className="px-4 pt-4"><Link className="underline" href="/crm/bank/financial-agent">Финансовый агент · разбор операций</Link></div>
+      <BankFeeds />
+    </>
+  );
 }
