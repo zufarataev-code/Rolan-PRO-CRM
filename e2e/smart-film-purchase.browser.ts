@@ -5,6 +5,7 @@ import {PrismaClient} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
+import {closeDarkSection, dimTexts, openDarkSection} from './dark-theme-text';
 import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-22: smart film is bought from the factory for each project. The owner enters the
@@ -153,6 +154,19 @@ async function main() {
       failures.push(`history card: row not shown (${(error as Error).message.split('\n')[0]})`);
       await shot(page, 'history-page-1440');
     }
+
+    // 3. The same estimate in the dark theme inside /crm: no light text on the window's light sheet.
+    const dark = await openDarkSection(context, base, 'projects');
+    await dark.frame.evaluate((id: string) => (window as any).openProjectEstimateWorkspace(id), LIVE_ID);
+    const darkRow = dark.frame.locator('[data-workspace="project-estimate"] tr.smart-film-purchase').first();
+    await darkRow.waitFor({state: 'visible', timeout: 15_000});
+    await darkRow.scrollIntoViewIfNeeded();
+    await shot(dark.page, 'raschet-proekta-temnaya-1440');
+    const dim = await dimTexts(dark.frame, '.modal-content');
+    report.push(`dark estimate under 4.5: ${JSON.stringify(dim)}`);
+    const unreadable = dim.filter((item) => item.ratio < 3);
+    if (unreadable.length) failures.push(`dark estimate: text cannot be read ${JSON.stringify(unreadable)}`);
+    await closeDarkSection(dark.page);
 
     if (errors.length) failures.push(`page errors ${JSON.stringify(errors)}`);
     await context.close();

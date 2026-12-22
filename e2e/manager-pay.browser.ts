@@ -5,6 +5,7 @@ import {PrismaClient} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
+import {closeDarkSection, dimTexts, openDarkSection} from './dark-theme-text';
 import {assertServerUsesTestDatabase} from './guard';
 import {PAY_CLIENT_ID, PAY_FILM, PAY_FILM_NO_STOCK, PAY_OFFERING, PAY_ROLL, payExpense, payProject} from './manager-pay-data';
 
@@ -211,6 +212,19 @@ async function main() {
       await low.scrollIntoViewIfNeeded();
       await shot(page, `low-margin-${label}`, low);
       await shot(page, `discounts-${label}`, discount);
+
+      // 5. The terms form in the dark theme inside /crm.
+      const dark = await openDarkSection(boss.context, base, 'payroll');
+      await dark.frame.evaluate((id: string) => (window as any).openUserPayConfig(id), managerCard.id);
+      const darkForm = dark.frame.locator('[data-profit-terms]');
+      await darkForm.waitFor({state: 'visible', timeout: 15_000});
+      await darkForm.scrollIntoViewIfNeeded();
+      await shot(dark.page, `terms-form-dark-${label}`);
+      const dim = await dimTexts(dark.frame, '.modal-content');
+      report.push(`terms-form-dark@${label} under 4.5: ${JSON.stringify(dim)}`);
+      const unreadable = dim.filter((item) => item.ratio < 3);
+      if (unreadable.length) failures.push(`terms-form-dark@${label}: text cannot be read ${JSON.stringify(unreadable)}`);
+      await closeDarkSection(dark.page);
 
       if (errors.length) failures.push(`${label}: page errors ${JSON.stringify(errors)}`);
       await boss.context.close();
