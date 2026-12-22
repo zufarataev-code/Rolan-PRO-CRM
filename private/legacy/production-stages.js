@@ -6969,7 +6969,14 @@ function historyDateBlur(oid, input) {
 function historyLineFilmOptions(o, line, serviceType, catalogId, offeringId) {
   const films = projectQuickLineFilms({ serviceType, catalogId, offeringId, unit: 'sqft' }, { allowOutOfStock: true });
   const list = films.some(film => film.id === catalogId) || !catalogId ? films : [getCatalogItem(catalogId), ...films].filter(Boolean);
-  return `<option value="">— плёнка не указана —</option>${list.map(film => `<option value="${film.id}" ${film.id === catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('')}`;
+  if (typeof filmBrandPickerHtml !== 'function') return `<option value="">— плёнка не указана —</option>${list.map(film => `<option value="${film.id}" ${film.id === catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('')}`;
+  const key = line?.id || line?.key || serviceType || 'film';
+  return filmBrandPickerHtml(list, catalogId || '', projectFilmDraft(o.id, 'hist:' + key, catalogId ? getCatalogItem(catalogId) : null), {
+    category: `projectSetFilmDraft('${o.id}','hist:${key}','category'`,
+    brand: `projectSetFilmDraft('${o.id}','hist:${key}','brand'`,
+    query: `projectSetFilmDraft('${o.id}','hist:${key}','query',this.value)`,
+    pick: line?.type === 'windows' || !line?.id ? `historySetWindowsFilm('${o.id}','${jsQuote(key)}'` : `projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId'`,
+  });
 }
 function historyGroupFor(o, predicate) {
   return projectServiceGroups(o).find(predicate) || null;
@@ -8013,7 +8020,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Услуга<input disabled value="${academyEsc(row.name)}"></label>
       </div>
       <div class="hist-g2">
-        <label class="hist-f">Плёнка${row.mixedFilm ? '<input disabled value="разные по окнам">' : `<select ${dis} onchange="historySetWindowsFilm('${o.id}','${jsQuote(row.key)}',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>`}</label>
+        <div class="hist-f">Плёнка${row.mixedFilm ? '<input disabled value="разные по окнам">' : typeof filmBrandPickerHtml === 'function' ? historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId) : `<select ${dis} onchange="historySetWindowsFilm('${o.id}','${jsQuote(row.key)}',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>`}</div>
         <label class="hist-f">Метраж, sq ft<input disabled value="${Number(row.qty || 0).toFixed(2)}"></label>
       </div>
       <div class="hist-g2">
@@ -8035,7 +8042,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Услуга<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">${row.serviceType ? '— выберите —' : 'сначала направление'}</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select></label>
       </div>
       <div class="hist-g2">
-        ${!row.serviceType ? '<label class="hist-f">Плёнка<input disabled value="сначала выберите направление"></label>' : row.usesFilm ? `<label class="hist-f">Плёнка<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select></label>` : '<label class="hist-f">Плёнка<input disabled value="не нужна · закупка — в «Расходах» внизу"></label>'}
+        ${!row.serviceType ? '<label class="hist-f">Плёнка<input disabled value="сначала выберите направление"></label>' : row.usesFilm ? `<div class="hist-f">Плёнка${typeof filmBrandPickerHtml === 'function' ? historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId) : `<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>`}</div>` : '<label class="hist-f">Плёнка<input disabled value="не нужна · закупка — в «Расходах» внизу"></label>'}
         ${row.measures.length
           ? `<label class="hist-f">Метраж по замерам, ${academyEsc(row.unit)}<input disabled value="${Number(row.qty || 0).toFixed(2)}" title="Считается из замеров ниже"></label>`
           : `<label class="hist-f">${row.usesFilm ? 'Квадратура (замеров нет)' : 'Метраж вручную'}, ${academyEsc(row.unit)}<input ${dis} type="number" min="0" step="0.01" value="${row.qty}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','qty',this.value)"></label>`}
