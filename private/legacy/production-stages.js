@@ -7647,7 +7647,23 @@ async function projectGeocode(address) {
   } catch (error) { console.warn('[distance] photon', error); }
   return null;
 }
+/** Owner, 2026-11-13: «Заполняю данные — происходит обновление, и данные удаляются.» True while the cursor stands in a
+ *  field whose text the CRM has not taken yet (the smart film bill, a price). The address field is not held: its own
+ *  suggestions fill it, and the distance is counted for that address. */
+function projectFieldBeingTyped() {
+  const el = typeof document === 'undefined' ? null : document.activeElement;
+  if (!el || !['INPUT', 'TEXTAREA'].includes(el.tagName) || ['hidden', 'checkbox', 'radio', 'button', 'file'].includes(el.type)) return false;
+  return !el.classList?.contains('addr-search-input') && el.value !== el.defaultValue;
+}
+/** A redraw the person did not start (the distance or the list of hired people has arrived) waits for that field. */
+function projectRefreshWhenTyped(refresh) {
+  if (projectFieldBeingTyped()) { setTimeout(() => projectRefreshWhenTyped(refresh), 1000); return; }
+  refresh();
+}
 function projectDistanceRefresh(oid) {
+  projectRefreshWhenTyped(() => projectDistanceRefreshNow(oid));
+}
+function projectDistanceRefreshNow(oid) {
   if (document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) return refreshQuickProjectEntry(oid);
   if (document.querySelector('.manager-measure-modal')) return;
   if (typeof refreshProjectEstimateWorkspace === 'function' && document.querySelector('[data-workspace="project-estimate"]')) return refreshProjectEstimateWorkspace(oid);
@@ -8845,8 +8861,10 @@ function historyLoadContractors() {
       globalThis.__histContractors = Array.isArray(items) ? items : [];
       const list = document.getElementById('hist-hired-names');
       if (list) list.outerHTML = historyHiredNamesDatalist();
-      if (globalThis.__histOpenId && typeof historyRefresh === 'function') historyRefresh(globalThis.__histOpenId);
-      else if (state._installWindow?.oid && typeof installRerender === 'function') installRerender();
+      projectRefreshWhenTyped(() => {
+        if (globalThis.__histOpenId && typeof historyRefresh === 'function') historyRefresh(globalThis.__histOpenId);
+        else if (state._installWindow?.oid && typeof installRerender === 'function') installRerender();
+      });
     })
     .catch(() => { globalThis.__histContractors = []; })
     .finally(() => { globalThis.__histContractorsLoading = false; });

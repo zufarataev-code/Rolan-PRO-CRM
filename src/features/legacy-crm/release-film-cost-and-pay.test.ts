@@ -107,3 +107,25 @@ test("a hired person put on the project with no sum yet is named beside staff pa
   hired.amount = 300;
   assert.equal(ctx.managerOrderHold(order), false, "the owner's own unpaid work does not hold it");
 });
+
+test("a late distance or list of hired people does not wipe the bill the owner is typing", () => {
+  const timers: Array<() => void> = [];
+  const bill = { tagName: "INPUT", type: "number", value: "750", defaultValue: "", classList: { contains: () => false } };
+  let redraws = 0;
+  const ctx: any = vm.createContext({
+    document: { activeElement: bill, querySelector: () => null }, setTimeout: (callback: () => void) => timers.push(callback),
+    historyRefresh: () => { redraws += 1; },
+  });
+  vm.runInContext(["projectFieldBeingTyped", "projectRefreshWhenTyped", "projectDistanceRefresh", "projectDistanceRefreshNow"].map((name) => fn(stages, name)).join("\n"), ctx);
+  ctx.projectDistanceRefresh("o1");
+  assert.equal(redraws, 0, "the typed 750 is not saved yet");
+  bill.defaultValue = "750";
+  timers.shift()!();
+  assert.equal(redraws, 1, "the redraw comes once the bill is taken");
+
+  // The chosen address stays in its field: the distance for it must show at once.
+  ctx.document.activeElement = { ...bill, defaultValue: "", classList: { contains: (name: string) => name === "addr-search-input" } };
+  ctx.projectDistanceRefresh("o1");
+  assert.equal(redraws, 2);
+  assert.match(fn(stages, "historyLoadContractors"), /projectRefreshWhenTyped\(/);
+});

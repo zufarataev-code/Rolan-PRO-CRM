@@ -62,12 +62,13 @@ async function main() {
     state.payload.settings.serviceOfferings = [...(state.payload.settings.serviceOfferings || []).filter((x: any) => x.id !== 'e2e-smart-install'),
       {id: 'e2e-smart-install', name: 'Smart film installation', direction: 'smart', pricePerSqft: 45, installerRatePerSqft: 5, filmIds: ['e2e-smart95'], active: true}];
     state.payload.clients = (state.payload.clients || []).filter((c: any) => c.id !== CLIENT_ID).concat({id: CLIENT_ID, name: 'QA Smart Client', phone: '+13105550188', email: 'qa-smart@example.com', source: 'google', createdAt: now, address: '1200 Wilshire Blvd, Los Angeles, CA 90017'});
-    const live = {id: LIVE_ID, number: 'QA-SMART-1', clientId: CLIENT_ID, status: 'measurement_done', createdAt: now, managerId: ownerId,
+    // The distance is already known: the public map lookup is not part of this check, and its late answer redraws the window.
+    const live = {id: LIVE_ID, number: 'QA-SMART-1', clientId: CLIENT_ID, status: 'measurement_done', createdAt: now, managerId: ownerId, distanceKm: 32,
       serviceType: 'smart_film', serviceTypes: ['smart_film'], installerIds: [], extraServices: [], extraExpenses: [], timeline: [],
       measurements: {rooms: [{id: 'r1', name: 'Conference room', windows: [
         {id: 'w1', measureScope: 'smart_film', offeringId: 'e2e-smart-install', offeringName: 'Smart film installation', catalogId: 'e2e-smart95', width: 1219, height: 2438, qty: 2, pricePerSqft: 45},
       ]}]}};
-    const historyProject = {id: HISTORY_ID, number: 'QA-SMART-H', clientId: CLIENT_ID, status: 'new', createdAt: now, managerId: ownerId,
+    const historyProject = {id: HISTORY_ID, number: 'QA-SMART-H', clientId: CLIENT_ID, status: 'new', createdAt: now, managerId: ownerId, distanceKm: 32,
       quickEntry: true, quickEntryDraft: true, serviceType: 'smart_film', installerIds: [], extraExpenses: [], timeline: [], measurements: {rooms: []},
       extraServices: [{id: 'h1', quickProjectLine: true, label: 'Smart film installation', offeringId: 'e2e-smart-install', catalogId: 'e2e-smart95', unit: 'sqft', qty: 53, price: 2400}]};
     state.payload.orders = (state.payload.orders || []).filter((o: any) => ![LIVE_ID, HISTORY_ID].includes(o.id)).concat(live, historyProject);
@@ -90,8 +91,13 @@ async function main() {
     if (await block.getAttribute('data-smart-film-purchase') !== 'missing') failures.push('estimate: a project with no purchase is not marked «не внесена»');
     await shot(block, 'estimate-missing-1440');
     await block.locator('input[type="number"]').fill('750');
+    // The distance arriving while the owner is still typing the bill must not wipe it.
+    await page.evaluate((id: string) => (window as any).projectDistanceRefresh(id), LIVE_ID);
+    const typed = await page.locator('[data-workspace="project-estimate"] .smart-film-purchase input[type="number"]').first().inputValue();
+    if (typed !== '750') failures.push(`estimate: a late redraw left «${typed}» instead of the typed 750`);
     await block.locator('input[type="number"]').dispatchEvent('change');
-    await page.waitForTimeout(400);
+    // The redraw that waited for the typed bill runs within a second after it is taken.
+    await page.waitForTimeout(1_500);
     const after = page.locator('[data-workspace="project-estimate"] .smart-film-purchase').first();
     await after.scrollIntoViewIfNeeded();
     const entered = await after.getAttribute('data-smart-film-purchase');
