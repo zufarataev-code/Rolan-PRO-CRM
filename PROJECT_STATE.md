@@ -3,7 +3,16 @@
 ## 2026-12-22 — Карточка проекта: исполнители на каждой услуге (Cursor)
 
 - Ветка `cursor/per-service-crew-452f`. Пункт 14. На карточке проекта исполнители и «+ Наёмный» стоят в блоке каждой услуги. Общей строки «Исполнители проекта» больше нет. Плёнка услуги уже выбирается в этом же блоке.
-- Проверки: `history-entry-card.test.ts`, `history-economics.test.ts`. Миграций нет. Сливать после выкладки #877.
+- Проверки: `history-entry-card.test.ts`, `history-economics.test.ts`. Миграций нет.
+
+## 2026-12-22 — Деплой: очередь не сбивается чужим CI, живой релиз не помечается упавшим (Cursor)
+
+- Ветка `cursor/deploy-stable-452f`. Владелец, 22.12: разобрать красные и отменённые прогоны «Deploy production» (в том числе 15:22Z на `3da7a62`) и сделать деплой устойчивым. Сливать после того, как уедет уже слитый #877.
+- 15:22Z: релиз `3da7a62` уже был активен, GitHub Release `v2026.12.22-2` опубликован. Красным прогон стал на шаге «Wait for server deployment»: runner не открыл TCP до публичного `/login` (`curl: (28)`, `tcp=0`) все 20 попыток. С этой машины тот же адрес отвечал 200.
+- Отмены 15:24–15:27Z: в группу `production` вставали и прогоны, которые потом пропускались (CI не с `main` или CI не success). GitHub отменяет предыдущий ожидающий прогон той же группы, поэтому настоящий деплой мог быть снят, пока красная проверка ещё держала очередь.
+- Теперь workflow стартует только от CI ветки `main`. В группу `production` входит только успешный CI `main`; пропущенный прогон получает свою группу и чужой деплой не отменяет. Если `main` уже ушёл вперёд и содержит этот коммит, деплой тихо пропускается: его выкатит CI нового коммита. Доступность решает сам сервер (`127.0.0.1:3000/login` и `/api/health`). Публичный запрос пишется в лог и не роняет релиз, который сервер уже отдаёт.
+- CI на `main` больше не общая группа на всю ветку. Повторный прогон старого коммита (повтор CI #878, 22.12) отменял e2e текущего `main`, и деплой #877 не стартовал. Теперь прогон `main` привязан к коммиту, а pull request по-прежнему отменяет только свой прошлый прогон. У CI появился `workflow_dispatch`.
+- Проверки: `deploy-health-check.test.ts`. Миграций нет. Следующий шаг: CI и слияние, не раньше выкладки #877.
 
 ## 2026-12-22 — TintWiz historical archive import (codex/tintwiz-history-import)
 - Owner approved retaining historical status and source document figures as reference only, with no new payments or edits to existing projects. The bulk legacy importer must not be used for this migration: its PO+code equality misses identifier changes and its historical financial synthesis is unsuitable.
