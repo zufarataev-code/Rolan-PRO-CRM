@@ -40,6 +40,7 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
         <UrgencyPill label={card.urgency} />
         {card.debt > 0 && card.paid > 0 ? <Pill tone="warn">долг {money(card.debt)}</Pill> : null}
         {card.withoutMeasure ? <Pill tone="info">Без замера</Pill> : null}
+        {card.missing?.length ? <span data-intake-gaps><Pill tone="warn">Не заполнено: {card.missing.join(", ")}</Pill></span> : null}
       </div>
       {card.installationAt ? <div className="text-muted-foreground mt-2 text-xs">Монтаж: {dateTime(card.installationAt)}</div> : null}
       {card.services > 0 ? (

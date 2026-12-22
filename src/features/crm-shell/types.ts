@@ -35,6 +35,8 @@ export type CrmProjectCard = {
   marginPct?: number | null;
   /** «Закрыт без замера»: counted from the sizes the manager typed, no measurer on site (Owner, 2026-12-17). */
   withoutMeasure?: boolean;
+  /** What the manager skipped: «услуга», «почта», «адрес», «телефон». A mark, not a block (Owner, 2026-12-22). */
+  missing?: string[];
 };
 
 /** Orders closed without a measurement beside the measured ones; a percent is null when there is nothing to count. */
@@ -95,6 +97,8 @@ export type CrmProjectDetails = {
   manager: string;
   measurer: string;
   withoutMeasure?: boolean;
+  /** What the manager skipped: «услуга», «почта», «адрес», «телефон». A mark, not a block (Owner, 2026-12-22). */
+  missing?: string[];
   canSeeMoney: boolean;
   revenue: number;
   paid: number;

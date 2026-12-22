@@ -1349,6 +1349,10 @@
     gap: .4rem;
     margin-bottom: .3rem;
   }
+  /* Owner, 2026-12-22 (PR 809 screenshots): on a phone the long client name squeezed «← Проекты» and the
+     words ran out of the button frame. The button keeps its own width; the name gives way instead. */
+  .order-clean-topbar .order-clean-back { flex: none; white-space: nowrap; }
+  .order-clean-topbar .order-clean-heading { min-width: 0; overflow-wrap: anywhere; }
   .order-clean-shell {
     display: grid;
     gap: 1rem;
@@ -12276,7 +12280,11 @@ function orderFilmCutMaterialCost(o) {
 // total purchase cost and original length, so consuming one metre consumes the
 // same share of that lot's cost. Narrower suitable rolls are used first; the
 // catalog cost remains a safe fallback for an unpriced lot or stock shortage.
-function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0) {
+// Owner, 2026-12-18: an optional report object collects the sqft that came out
+// at $0 (unpriced lot or shortage with no catalog price), with the same lot
+// allocation, so the estimate can name the film whose purchase price is missing.
+function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0, report = null) {
+  const unpriced = sqft => { if (report && !(catalogCostPerSqft > 0)) report.unpricedSqft = (report.unpricedSqft || 0) + sqft; };
   const rolls = inventoryByCatalogId(catalogId).map(roll => ({
     roll,
     remainingM: Math.max(0, Number(roll.remainingLengthM) || 0),
@@ -12285,7 +12293,10 @@ function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0) {
     .map(([width, lengthM]) => ({ width: Number(width) || 0, lengthM: Number(lengthM) || 0 }))
     .filter(item => item.width > 0 && item.lengthM > 0)
     .sort((a, b) => b.width - a.width);
-  if (!requirements.length) return (Number(usage?.consumedSqft) || 0) * catalogCostPerSqft;
+  if (!requirements.length) {
+    unpriced(Number(usage?.consumedSqft) || 0);
+    return (Number(usage?.consumedSqft) || 0) * catalogCostPerSqft;
+  }
 
   let total = 0;
   requirements.forEach(requirement => {
@@ -12306,12 +12317,14 @@ function filmInventoryMaterialCost(catalogId, usage, catalogCostPerSqft = 0) {
         total += takeM * lotCost / originalM;
       } else {
         total += mm2_to_sqft(requirement.width * takeM * 1000) * catalogCostPerSqft;
+        unpriced(mm2_to_sqft(requirement.width * takeM * 1000));
       }
       item.remainingM -= takeM;
       outstandingM -= takeM;
     });
     if (outstandingM > 0.001) {
       total += mm2_to_sqft(requirement.width * outstandingM * 1000) * catalogCostPerSqft;
+      unpriced(mm2_to_sqft(requirement.width * outstandingM * 1000));
     }
   });
   return total;
@@ -18547,9 +18560,26 @@ function leadSmsConsent(l = {}) {
 function leadSiteAddress(l = {}) {
   const direct = String(l.address || l.consultation?.location_address || '').trim();
   if (direct) return direct;
-  const lines = String(l.notes || '').match(/^\s*Address:\s*(.+)$/gim) || [];
+  const notes = String(l.notes || '');
+  const lines = notes.match(/^\s*Address:\s*(.+)$/gim) || [];
   const last = lines.length ? lines[lines.length - 1].replace(/^\s*Address:\s*/i, '').trim() : '';
-  return last && last !== '—' ? last : '';
+  if (last && last !== '—') return last;
+  // Owner, 2026-12-22: Meta instant forms put the answers in the notes as «street_address: …», «city: …»,
+  // «zip_code: …». The project takes the address from them when the client gave a street; a city or ZIP
+  // alone stays in the notes and the card keeps its «Не заполнено: адрес» mark.
+  const answer = (...keys) => {
+    for (const key of keys) {
+      const found = notes.match(new RegExp('^\\s*' + key + '\\s*:\\s*(.+)$', 'im'));
+      const value = found ? found[1].trim() : '';
+      if (value && value !== '—') return value;
+    }
+    return '';
+  };
+  const street = answer('street_address', 'street address', 'property_address', 'property address', 'project_address', 'street');
+  if (!street) return '';
+  const zip = answer('zip_code', 'zip code', 'zip', 'post_code', 'postal_code');
+  const cityState = [answer('city'), answer('state', 'province')].filter(Boolean).join(', ');
+  return [street, [cityState, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 }
 /** Identity fields from a website/backend lead (snake_case or camelCase). */
 function clientIdentityFromLead(l = {}) {
@@ -19454,11 +19484,17 @@ function orderInstallerPayoutPerPerson(o, userId = '') {
 function orderFilmCost(o) {
   if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return Math.max(0, Number(o._historicalMaterialCost));
   if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return o._inventoryMaterialCost;
+  // Owner, 2026-12-18: «если не учтем плёнку, не сможем посчитать прибыль». Windows (cut plan) and
+  // the active quick lines are separate lines of one project (a quick line goes inactive once windows
+  // of its service exist), so both costs count. The cut plan used to replace the quick lines, which
+  // left a sized quick line at $0 film cost as soon as any window with a film appeared.
   const cutCost = orderFilmCutMaterialCost(o);
-  if (cutCost != null) return cutCost;
-  let s = 0;
-  (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { s += windowFilmCost(w); }));
-  return s + orderQuickLineMaterialCost(o);
+  let windowsCost = cutCost;
+  if (windowsCost == null) {
+    windowsCost = 0;
+    (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { windowsCost += windowFilmCost(w); }));
+  }
+  return windowsCost + orderQuickLineMaterialCost(o);
 }
 // Auto-formula expenses
 // Owner, 2026-12-18: the КП cost line («Выезд», «Расходники») is the planned figure and wins
@@ -33859,6 +33895,52 @@ function orderQuickLineMaterialCost(o) {
   }, 0);
 }
 
+/**
+ * Films this project uses whose purchase price the warehouse does not know yet (Owner, 2026-12-18:
+ * «если на складе нету плёнки, проект всё равно должен создаться… я сделаю приход по этому проекту,
+ * хоть задним числом, и проект обновится в цифрах»). The project is never blocked; the cost of such a
+ * film counts as $0 until a priced receipt arrives, and then every figure recalculates by itself.
+ * Windows fall back to the catalog price; quick lines use only priced stock.
+ */
+function orderFilmPriceGaps(o) {
+  if (!o) return [];
+  if (o.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return [];
+  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return [];
+  const historical = o.quickEntry === true;
+  const gaps = new Map();
+  const add = (catalogId, sqft) => {
+    if (!catalogId || !(sqft > 0)) return;
+    const row = gaps.get(catalogId) || { catalogId, label: catalogLabel(getCatalogItem(catalogId)) || 'Плёнка', sqft: 0 };
+    row.sqft += sqft;
+    gaps.set(catalogId, row);
+  };
+  let usage = {};
+  try { usage = filmPlanUsageByCatalog(o) || {}; } catch (error) { usage = {}; }
+  // Same lot allocation and fallback as the cost itself (filmInventoryMaterialCost):
+  // a priced 60" roll does not hide an unpriced 72" roll the cut plan actually needs.
+  Object.keys(usage).filter(id => id !== '__no_catalog').forEach(id => {
+    const catalog = getCatalogItem(id);
+    if (!catalog) return;
+    const report = { unpricedSqft: 0 };
+    filmInventoryMaterialCost(id, usage[id], Number(catalog.costPerSqft) || Number(warehouseCatalogCostPerSqft(id)) || 0, report);
+    add(id, report.unpricedSqft);
+  });
+  projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).forEach(line => {
+    const catalog = getCatalogItem(line.catalogId);
+    if (!catalog) return;
+    // Same fallback as orderQuickLineMaterialCost: stock price, else the model's own cost.
+    if (warehouseCatalogCostPerSqft(line.catalogId, historical) > 0 || (Number(catalog.costPerSqft) || 0) > 0) return;
+    add(line.catalogId, (Number(line.qty) || 0) * quickLineFilmFactor(line));
+  });
+  return [...gaps.values()];
+}
+function orderFilmPriceGapNoteHtml(o) {
+  const gaps = orderFilmPriceGaps(o);
+  if (!gaps.length) return '';
+  const names = gaps.map(gap => `${academyEsc(gap.label)} (${gap.sqft.toFixed(0)} sqft)`).join(', ');
+  return `<div class="order-clean-note mt-3" data-film-price-gap style="border-color:#fdba74;background:#fff7ed;color:#9a3412"><b>Цена закупки плёнки не внесена:</b> ${names}. Себестоимость и прибыль пока без этой плёнки. Проект работает дальше; внесите приход на складе (можно задним числом) — цифры пересчитаются сами.</div>`;
+}
+
 function projectEstimateSyncQuickLine(line, changedField = '') {
   line.qty = Math.max(0, Number(line.qty) || 0);
   line.unit = 'sqft';
@@ -35032,7 +35114,12 @@ function renderProjectEstimateWorkspace(o) {
   const selectedFilms = [...new Set([...measureAllWindows(o).map(({ win }) => {
     const catalog = windowCatalog(win);
     return catalog ? `${catalog.brand} · ${catalog.model}` : '';
-  }), ...quickLines.map(line => line.catalogId ? catalogLabel(getCatalogItem(line.catalogId)) : line.label)].filter(Boolean))];
+  }), ...quickLines.map(line => line.catalogId ? catalogLabel(getCatalogItem(line.catalogId)) : line.label),
+  // A film picked with the service (before sizes) is already the project's film, not «не выбрана».
+  ...pendingSizedServices.map(offering => {
+    const catalogId = projectOfferingCatalogId(o, offering.id);
+    return catalogId ? catalogLabel(getCatalogItem(catalogId)) : '';
+  })].filter(Boolean))];
   const serviceTypes = ['washing','removal','silicone','electric','connect','warranty','custom'];
   const expenseTypes = ['gas','consumables','delivery','parking','material_purchase','helper','subcontractor','electric','tools','rental','permit','other'];
   const materialRows = (o.measurements?.rooms || []).flatMap(room => (room.windows || []).map(win => {
@@ -35101,6 +35188,7 @@ function renderProjectEstimateWorkspace(o) {
       </div>
     </div>
     ${ignoredQuickLineCount ? `<div class="order-clean-note mt-3" style="border-color:#bfdbfe;background:#eff6ff;color:#1e40af"><b>Расчёт идёт по замеру.</b> ${ignoredQuickLineCount} черновик(а) быстрого ввода не участвуют в цене и КП, поэтому пустая строка больше не блокирует документ.</div>` : ''}
+    ${canSeeInternalEconomics ? orderFilmPriceGapNoteHtml(o) : ''}
     ${issues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>До КП нужно проверить:</b> ${issues.map(academyEsc).join(', ')}.</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Расчёт заполнен.</b> Проверьте цену клиенту и подтвердите переход к КП.</div>`}
     ${unverifiedMeasurements.length && !orderClientSizesSettled(o) ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Размеры клиента.</b> По ним можно рассчитать проект и выпустить КП (${unverifiedMeasurements.length} окон). Когда клиент примет КП, уточнять их не нужно — за размеры отвечает менеджер.</div>` : ''}
 
@@ -35399,6 +35487,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
     ${typeof projectDimensionGapsHtml === 'function' ? projectDimensionGapsHtml(o) : ''}
     ${typeof orderClosedWithoutMeasureHtml === 'function' ? orderClosedWithoutMeasureHtml(o) : ''}
+    ${typeof orderIntakeGapsHtml === 'function' ? orderIntakeGapsHtml(o) : ''}
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}

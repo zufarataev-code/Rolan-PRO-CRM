@@ -2598,9 +2598,10 @@ function orderFilmCost(o) {
   o=projectIncludedDirectionOrder(o);
   if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return Math.max(0, Number(o._historicalMaterialCost));
   if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return o._inventoryMaterialCost;
+  // Owner, 2026-12-18: windows (cut plan) and active quick lines are separate lines, so both count.
   const cutCost = orderFilmCutMaterialCost(o);
-  if (cutCost != null) return cutCost;
-  return orderQuickLineMaterialCost(o) + (o.measurements?.rooms || []).reduce((sum, room) => sum + (room.windows || []).reduce((part,win)=>part+windowFilmCost(win),0),0);
+  const windowsCost = cutCost != null ? cutCost : (o.measurements?.rooms || []).reduce((sum, room) => sum + (room.windows || []).reduce((part,win)=>part+windowFilmCost(win),0),0);
+  return windowsCost + orderQuickLineMaterialCost(o);
 }
 function orderInstallerPayout(o) {
   return orderInstallerPayoutBreakdown(projectIncludedDirectionOrder(o)).total;
@@ -6977,6 +6978,38 @@ function orderClosedWithoutMeasureHtml(o) {
   const by = o.clientSizesEnteredBy && typeof getUser === 'function' ? (getUser(o.clientSizesEnteredBy) || {}).name : '';
   return `<div class="order-clean-note" data-without-measure role="status" style="border-color:#c4b5fd;background:#f5f3ff;color:#5b21b6"><b>Закрыт без замера.</b> Размеры внесены со слов клиента${by ? ` (${academyEsc(by)})` : ''}, замерщик на объекте не был.</div>`;
 }
+// ---------- ПРОПУСКИ ВВОДА (Owner, 2026-12-22) ----------
+// «Это надо сделать, чтобы было максимально удобно. А то он отпускает такие моменты, как почта, услуга».
+// Blocks are not wanted («убери все блокировки»), so a skipped field is only a mark: on the project card
+// and on its row in the projects list, for the manager and the owner. The project keeps working.
+// A finished or imported project is history and carries no mark. A direction without its services yet is
+// fine («клиент выберет плёнку на замере»), so only a project with neither counts as «нет услуги».
+function orderIntakeGaps(o) {
+  if (!o || projectIsHistory(o)) return [];
+  const c = (typeof getClient === 'function' ? getClient(o.clientId) : null) || {};
+  const gaps = [];
+  let lines = [];
+  try { lines = (typeof projectLines === 'function' ? projectLines(o) : []) || []; } catch (_) { lines = []; }
+  const direction = String(o.serviceType || '').trim() || (Array.isArray(o.serviceTypes) && o.serviceTypes.some(Boolean));
+  if (!lines.length && !direction) gaps.push('услуга');
+  const email = String(c.email || '').trim();
+  // A placeholder typed only to get past the form (no@no.com, a test address) is the same as no email.
+  const placeholder = /^(no|none|na|n\/a|noemail|nomail|test|x+|-+|0+)@|@(no|none|example|test)\.(com|net|org)$/i;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || placeholder.test(email)) gaps.push('почта');
+  let address = '';
+  try { address = orderAddress(o, c) || ''; } catch (_) { address = o.address || ''; }
+  address = String(address).trim();
+  // «CA» alone or a street with nothing after it does not take a measurer to the job site.
+  if (address.length < 8 || /^[A-Za-z]{2}$/.test(address)) gaps.push('адрес');
+  const phoneDigits = String(c.phone || '').replace(/\D/g, '');
+  if (phoneDigits.length < 10) gaps.push('телефон');
+  return gaps;
+}
+function orderIntakeGapsHtml(o) {
+  const gaps = orderIntakeGaps(o);
+  if (!gaps.length) return '';
+  return `<div class="order-clean-note" data-intake-gaps role="status" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не заполнено: ${academyEsc(gaps.join(', '))}.</b> Проект работает дальше. Дополните, как только узнаете у клиента.</div>`;
+}
 /** What the manager sees when the card is not full yet: the list, and the client's card opens to fill it. */
 function openClientCardGapsPrompt(o, gaps, purpose) {
   const goal = purpose === 'measure' ? 'Чтобы назначить замер' : 'Чтобы рассчитать КП по размерам клиента';
@@ -8797,6 +8830,11 @@ function historyEconomics(o) {
   const use = historyFilmUse(o, rows);
   const revenue = Math.max(0, Number(orderRevenue(o)) || 0);
   const film = rows.reduce((sum, row) => sum + historyRowFilmCost(o, row, use[row.key]), 0);
+  // Owner, 2026-12-18: a film with no purchase price yet is shown, not silently $0 — the receipt can
+  // be entered later (задним числом) and the card recalculates.
+  const filmGaps = [...new Set(rows.filter(row => row?.catalogId && (Number(use[row.key]?.sqft) || 0) > 0
+    && historyRowFilmCost(o, row, use[row.key]) <= 0).map(row => row.catalogId))]
+    .map(id => (typeof catalogLabel === 'function' && typeof getCatalogItem === 'function' ? catalogLabel(getCatalogItem(id)) : '') || 'Плёнка');
   const costs = (o.extraExpenses || []).filter(expense => !expense.stageDerived);
   const sum = list => list.reduce((total, expense) => total + (Number(expense.amount) || 0), 0);
   const materials = sum(costs.filter(expense => !historyIsLabor(expense)));
@@ -8823,7 +8861,7 @@ function historyEconomics(o) {
   const net = beforeTax - tax;
   const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
   return {
-    revenue, film, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
+    revenue, film, filmGaps, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
     managerName: manager?.name || '', managerPct, managerBase, managerPay, managerOthersFault: managerRule?.terms ? orderOthersFaultCost(o) : 0, beforeTax, taxPct, tax, net,
     margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
   };
@@ -8838,6 +8876,7 @@ function historyEconomicsHtml(o, editable) {
       <h4><span class="hist-num">$</span>Прибыль проекта</h4>
       ${line('Сумма проекта', `${fmtMoney(e.revenue)}${e.sqft > 0 ? ` · ${e.sqft.toFixed(0)} sq ft · ${fmtMoneyCents(e.perSqft)} за sq ft` : ''}`)}
       ${e.film > 0 ? line('Плёнка по цене склада', fmtMoney(e.film)) : ''}
+      ${e.filmGaps.length ? `<div class="hist-econ-row" data-film-price-gap><span>Цена закупки не внесена: ${e.filmGaps.map(academyEsc).join(', ')} — внесите приход на складе (можно задним числом), прибыль пересчитается</span><b>—</b></div>` : ''}
       ${e.supplies > 0 ? line('Расходники со склада', fmtMoney(e.supplies)) : ''}
       ${line('Материалы и разовые расходы', fmtMoney(e.materials))}
       ${e.labor > 0 ? line(`Работа: ${laborNames || 'вы и внештатные'}`, fmtMoney(e.labor)) : ''}

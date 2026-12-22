@@ -115,6 +115,7 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
     relationship,
     source,
     serviceId: service.id,
+    companyName,
   };
   const fromTintwiz = args.from_tintwiz === true;
   const settings = payload.settings as Row | undefined;

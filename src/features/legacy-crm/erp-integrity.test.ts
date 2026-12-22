@@ -28,6 +28,7 @@ function stock(rolls: Array<Record<string, unknown>>, widths: Record<string, num
     projectIncludedDirectionOrder: (order: unknown) => order,
     recordInventoryMovement: (x: unknown) => movements.push(x), save: () => {},
     orderFilmCutMaterialCost: () => c.filmInventoryMaterialCost('f', { widths }, 1),
+    orderQuickLineMaterialCost: () => 0,
   });
   return { c, movements };
 }

@@ -1186,3 +1186,23 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-primary {
   }
   .rp-intake-actions button { min-height: 48px; flex: 1; }
 }
+
+/* Owner, 2026-12-22 (review of PR 809 screenshots): the date filter sat straight on the dark photo,
+   dark text on dark. It gets the same light glass as «Доска / Список», so its words read on any backdrop. */
+.rp-crm .crm-lead-period,
+.rp-crm .crm-lead-days {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgb(214 236 226 / .92);
+}
+.rp-crm .crm-lead-period-label { color: #2f555c; }
+.rp-crm .crm-lead-period-seg button:not([aria-pressed="true"]) { color: #153339; }
+.rp-crm .crm-lead-period-seg i { opacity: .75; }
+
+/* Owner, 2026-12-22 (PR 809 screenshots): on the phone the real logo (dark letters) sat on the dark top bar.
+   The logo itself is never recoloured: it gets its own off-white cell, as on photos and dark pages. */
+html:not([data-rp-crm-theme="emerald"]) .rp-crm header.rp-crm-topbar .rp-logo-link {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #f4f8f6;
+}
