@@ -7,6 +7,7 @@ import { MailIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { clientEditorReady, tapOpensCard, type ClientEditWindow } from "@/features/crm-shell/client-open";
+import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import { money, plural } from "@/features/crm-shell/format";
 import type { CrmClientRow, CrmClients } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill } from "@/features/crm-shell/ui";
@@ -108,7 +109,7 @@ function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client:
       {client.recent.length ? (
         <div className={styles.projects}>
           {client.recent.map((project) => (
-            <Link key={project.id} href={`/crm/projects/${encodeURIComponent(project.id)}`} className={styles.project}>
+            <Link key={project.id} href={crmProjectOpenHref(project.id, "/crm/clients")} className={styles.project}>
               <span className={styles.projectName}>{project.number || "Проект"}</span>
               <span className={styles.projectStatus}>{project.status}</span>
             </Link>
