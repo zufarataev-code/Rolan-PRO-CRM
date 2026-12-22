@@ -214,7 +214,7 @@ async function main() {
       await shot(page, `discounts-${label}`, discount);
 
       // 5. The terms form in the dark theme inside /crm.
-      const dark = await openDarkSection(boss.context, base, 'payroll');
+      const dark = await openDarkSection(boss.context, base, '/crm/section/payroll');
       await dark.frame.evaluate((id: string) => (window as any).openUserPayConfig(id), managerCard.id);
       const darkForm = dark.frame.locator('[data-profit-terms]');
       await darkForm.waitFor({state: 'visible', timeout: 15_000});

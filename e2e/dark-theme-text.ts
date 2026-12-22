@@ -1,23 +1,24 @@
-// Owner, 2026-12-19: «белый текст на белом фоне недопустимо». Opens a section of /crm in the dark theme, the way the
+// Owner, 2026-12-19: «белый текст на белом фоне недопустимо». Opens a screen of /crm in the dark theme, the way the
 // office works, and reads the colour each text is really painted with (the fill colour wins over the text colour)
 // against the colour really under it. Under 3:1 is a failure; between 3:1 and 4.5:1 is only printed.
 const THEME_KEY = 'rolanpro.crm.theme.v1';
 
 export type DarkText = {text: string; ratio: number; ink: string; ground: string; where: string};
 
-export async function openDarkSection(context: any, base: string, section: string) {
+export async function openDarkSection(context: any, base: string, path: string) {
   const page = await context.newPage();
   await page.addInitScript((key: string) => localStorage.setItem(key, 'emerald'), THEME_KEY);
-  await page.goto(`${base}/crm/section/${section}`, {waitUntil: 'domcontentloaded'});
+  await page.goto(`${base}${path}`, {waitUntil: 'domcontentloaded'});
   for (let attempt = 0; attempt < 60; attempt += 1) {
     const frame = page.frames().find((item: any) => item.url().includes('legacy-crm'));
-    if (frame && await frame.evaluate('typeof db !== "undefined" && Array.isArray(db.users) && db.users.length > 0 && document.documentElement.getAttribute("data-rp-crm-theme") === "emerald"').catch(() => false)) {
-      await page.waitForTimeout(500);
+    if (frame && await frame.evaluate('typeof db !== "undefined" && Array.isArray(db.users) && db.users.length > 0 && document.documentElement.getAttribute("data-rp-crm-theme") === "emerald" && window.innerWidth > 0').catch(() => false)) {
+      // The shell steers the frame to its screen once more when the frame has loaded.
+      await page.waitForTimeout(2_000);
       return {page, frame};
     }
     await page.waitForTimeout(500);
   }
-  throw new Error(`/crm/section/${section} did not open in the dark theme`);
+  throw new Error(`${path} did not open in the dark theme`);
 }
 
 export async function closeDarkSection(page: any) {

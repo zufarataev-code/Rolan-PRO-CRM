@@ -156,7 +156,7 @@ async function main() {
     }
 
     // 3. The same estimate in the dark theme inside /crm: no light text on the window's light sheet.
-    const dark = await openDarkSection(context, base, 'projects');
+    const dark = await openDarkSection(context, base, `/crm/projects/${LIVE_ID}`);
     await dark.frame.evaluate((id: string) => (window as any).openProjectEstimateWorkspace(id), LIVE_ID);
     const darkRow = dark.frame.locator('[data-workspace="project-estimate"] tr.smart-film-purchase').first();
     await darkRow.waitFor({state: 'visible', timeout: 15_000});
