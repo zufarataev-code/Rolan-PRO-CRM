@@ -25,6 +25,7 @@ import {
 } from "@/features/sales/client-identity";
 
 import { prepareServiceSolutions, serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
+import { keepGeofenceSessions } from "@/features/installer-operations/geofence";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
 import { prepareServiceScopeApprovals, protectServiceApprovedAmounts, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
@@ -280,6 +281,11 @@ export async function PUT(request: NextRequest) {
       await loadDirectoryMembers((mergedPayload as { users?: unknown }).users ?? []),
     ),
   ) as typeof mergedPayload;
+  keepGeofenceSessions(
+    currentWorkspace.payload as Record<string, unknown>,
+    nextPayload as Record<string, unknown>,
+    auth.session.roles.includes(ROLE_CODES.OWNER),
+  );
   // P0 review #8: one waiting owner request per project and manager.
   dedupePendingEditRequests(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>);
 
