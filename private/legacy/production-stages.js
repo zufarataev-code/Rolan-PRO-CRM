@@ -595,7 +595,7 @@ function payrollBonusItems(user, startDate, endDate) {
     return { b, at };
   }).filter(({ at }) => !Number.isNaN(at.getTime()) && at >= startDate && at <= endDate).map(({ b, at }) => ({
     kind: 'bonus', orderId: null, accrualId: `bonus:${b.id}`, bonusId: b.id, amount: Number(Number(b.amount).toFixed(2)),
-    label: `Бонус сверх сделки${b.note ? `: ${b.note}` : ''}`, date: at.toISOString(),
+    label: `Бонус${b.note ? `: ${b.note}` : ''}`, date: at.toISOString(), weekStart: b.weekStart || '',
   }));
 }
 /** Adds the week's top-up to the guaranteed minimum and the owner's bonuses to a payout. */
@@ -612,14 +612,17 @@ function openPayrollBonus(userId, fromCard = false) {
   if (currentUser()?.role !== 'owner') return alert('Бонус назначает только владелец.');
   const user = getUser(userId);
   if (!user) return;
+  const week = state.payrollRange?.startYmd && state.payrollRange?.endYmd
+    ? state.payrollRange
+    : (typeof payrollPeriodBounds === 'function' ? payrollPeriodBounds('week', 0) : { startYmd: '', endYmd: payrollDayKey(new Date()) });
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content p-6" style="max-width:26rem" data-payroll-bonus="${user.id}">
-      <h3 class="font-semibold text-lg mb-1">🎁 Бонус сверх сделки: ${academyEsc(user.name)}</h3>
-      <p class="text-xs text-gray-500 mb-3">Сотрудник увидит его в своём кабинете отдельной строкой. Выплачивается вместе с зарплатой за период с этой датой.</p>
-      <label>Сумма ($)</label><input id="payroll-bonus-amount" type="number" min="0" step="10">
-      <label class="mt-2">Дата</label><input id="payroll-bonus-date" type="date" value="${payrollDayKey(new Date())}">
-      <label class="mt-2">За что</label><input id="payroll-bonus-note" type="text" placeholder="например, сложный объект в Malibu">
+      <h3 class="font-semibold text-lg mb-1">🎁 Бонус: ${academyEsc(user.name)}</h3>
+      <p class="text-xs text-gray-500 mb-3">Бонус вносится вручную за неделю ${academyEsc(week.startYmd || '')} — ${academyEsc(week.endYmd || '')}. В ведомости он стоит отдельной строкой. Автоматического бонуса нет.</p>
+      <label>Сумма ($)</label><input id="payroll-bonus-amount" type="number" min="0" step="1">
+      <input id="payroll-bonus-date" type="hidden" value="${academyEsc(week.endYmd || payrollDayKey(new Date()))}">
+      <label class="mt-2">Комментарий</label><input id="payroll-bonus-note" type="text" placeholder="за что бонус">
       <div class="flex gap-2 mt-5 justify-end">
         <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
         <button class="btn-primary" onclick="savePayrollBonus('${user.id}', ${fromCard ? 'true' : 'false'})">${T('save')}</button>
@@ -634,9 +637,11 @@ function savePayrollBonus(userId, fromCard = false) {
   const date = String(document.getElementById('payroll-bonus-date')?.value || '').slice(0, 10);
   const note = String(document.getElementById('payroll-bonus-note')?.value || '').trim().slice(0, 200);
   if (!(amount > 0)) return alert('Укажите сумму бонуса.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return alert('Укажите дату бонуса.');
+  if (!note) return alert('Напишите комментарий к бонусу.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return alert('Укажите неделю бонуса.');
+  const weekStart = state.payrollRange?.startYmd || date;
   db.payrollBonuses = db.payrollBonuses || [];
-  db.payrollBonuses.push({ id: 'bonus_' + uid(), userId, amount, date, note, createdBy: state.currentUserId, createdAt: new Date().toISOString() });
+  db.payrollBonuses.push({ id: 'bonus_' + uid(), userId, amount, date, weekStart, note, createdBy: state.currentUserId, createdAt: new Date().toISOString() });
   save(); closeModal();
   if (fromCard) return openEmployeeCard(userId, state.employeeCard?.mode, state.employeeCard?.shift);
   render();

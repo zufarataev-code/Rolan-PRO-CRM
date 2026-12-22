@@ -42,3 +42,10 @@ test("payroll page defaults to the week and marks a week without moving money", 
   assert.doesNotMatch(load("payrollCarryBefore"), /new Date\(0\)/);
   assert.doesNotMatch(load("payrollMarkWeekPaid"), /payrollPayments/);
 });
+
+test("a bonus is entered by hand for the week and stays its own line", () => {
+  assert.match(stages, /Бонус вносится вручную за неделю/);
+  assert.match(stages, /Напишите комментарий к бонусу/);
+  assert.match(stages, /label: `Бонус\$\{b\.note/);
+  assert.doesNotMatch(stages, /autoBonus|bonusFromProfit|weeklyProfitBonus/);
+});
