@@ -365,6 +365,20 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "add_measurements_from_text",
+    action: "draft_crm_measurements",
+    write: true,
+    description: "Read dictated or typed window sizes and store them as a draft on the project. Confirmed measurements stay until a person confirms the draft in the CRM. The capture switch must be on.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project_id: { type: "string", description: "Project id or number." },
+        text: { type: "string", description: "Notes with rooms and sizes such as 36 x 60." },
+      },
+      required: ["project_id", "text"],
+    },
+  },
+  {
     name: "replace_crm_project_windows",
     action: "replace_crm_project_windows",
     write: true,

@@ -11052,6 +11052,7 @@ function migrateSchema() {
   }
   if (s.officeAddress == null || s.officeAddress === '' || s.officeAddress === 'Los Angeles, CA') s.officeAddress = 'Westlake Village, CA 91361';
   if (s.installerGeofenceEnabled == null) s.installerGeofenceEnabled = false;
+  if (s.measurementCaptureEnabled == null) s.measurementCaptureEnabled = false;
   if (!(Number(s.installerGeofenceRadiusMiles) > 0)) s.installerGeofenceRadiusMiles = 1;
   // ---- GOOGLE REVIEW LINK (для авто-запроса отзывов после монтажа) ----
   if (s.googleReviewUrl == null) s.googleReviewUrl = '';
@@ -28430,6 +28431,7 @@ function renderSettings() {
       <input value="${s.officeAddress||''}" placeholder="Westlake Village, CA 91361" onchange="officeAddressChanged(this.value)">
       <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.installerGeofenceEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceEnabled=this.checked; save(); render();}"><span>Геозона монтажника<br><span class="text-xs text-gray-500">Выключена, пока владелец не включит. «Начать работу» и «Закончить» только рядом с объектом.</span></span></label>
       <label class="mt-2">Радиус, мили<input type="number" min="0.1" step="0.1" value="${Number(s.installerGeofenceRadiusMiles) || 1}" onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceRadiusMiles=Math.max(0.1, Number(this.value)||1); save();}"></label>
+      <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.measurementCaptureEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.measurementCaptureEnabled=this.checked; save(); render();}"><span>Замер голосом и фото<br><span class="text-xs text-gray-500">Выключено, пока владелец не включит. Черновик размеров подтверждается вручную.</span></span></label>
       <label class="mt-3">⭐ Ссылка на отзыв Google</label>
       <p class="text-xs text-gray-500 mb-1">Google Business Profile → «Попросить отзывы» → скопируй короткую ссылку (вида g.page/r/...). Она подставляется в авто-SMS «{googleReview}» через 24 ч после монтажа.</p>
       <input value="${s.googleReviewUrl||''}" placeholder="https://g.page/r/XXXXX/review" onchange="db.settings.googleReviewUrl=this.value.trim(); save();">
@@ -37125,6 +37127,7 @@ function renderManagerMeasureModal(oid) {
         ${managerWindowServicesBarHtml(oid, o)}
         ${projectFilmBarHtml(o, activeScopeKey, orderUserCanManage(currentUser()))}
         ${clientSizes ? '' : typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
+        ${clientSizes ? '' : typeof measureCaptureHtml === 'function' ? measureCaptureHtml(o) : ''}
         ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
       </div>
       <div class="manager-measure-body" data-scroll-key="measure-body">
