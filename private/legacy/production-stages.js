@@ -386,19 +386,28 @@ function orderInstallerPayoutForUser(o, userId) {
   if (pc.type === 'commission') return (typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, user) : orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100) / installerIds.length;
   if (pc.type !== 'per_sqft') return 0;
   const k = typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1;
+  // Owner, 2026-12-22: a service measured by windows whose crew pay the owner typed («Монтажникам за услугу»)
+  // pays that sum, split equally between its crew, without the complexity factor or the senior bonus on top.
+  const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
+  const typedWindows = new Set(typed.flatMap(item => item.group.windows));
   const detailedPayout = measureAllWindows(o).reduce((sum, { win }) => {
+    if (typedWindows.has(win)) return sum;
     const crew = projectServiceCrew(o, win);
     if (!crew.includes(userId)) return sum;
     return sum + windowActualAreaSqft(win) * installerRateForWindow(user, win) * k / Math.max(1, crew.length);
+  }, 0);
+  const typedPayout = typed.reduce((sum, { group, amount }) => {
+    const crew = projectServiceAssignment(o, group).installerIds || [];
+    return crew.includes(userId) ? sum + amount / Math.max(1, new Set(crew).size) : sum;
   }, 0);
   const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user) * k;
   let base = filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length);
   // A stage is a share of its service budget; the visit minimum and the road
   // are paid once, on the project (Owner, 2026-10-30).
-  if (o._stageScope) return base * installerSeniorFactor(user);
+  if (o._stageScope) return base * installerSeniorFactor(user) + typedPayout;
   const extra = typeof installerVisitExtras === 'function' ? installerVisitExtras(o) : { topUp: 0, travel: { perPerson: 0 } };
   base += extra.topUp / installerIds.length;
-  return base * installerSeniorFactor(user) + extra.travel.perPerson;
+  return base * installerSeniorFactor(user) + typedPayout + extra.travel.perPerson;
 }
 
 /** Owner, 2026-12-21: the crew's pay for one service typed by the owner («Монтажникам за услугу, $»);
@@ -2200,12 +2209,15 @@ function orderInstallerPayoutBreakdown(o) {
   const installerIds = [...new Set((o?.installerIds || []).filter(Boolean))];
   if (!installerIds.length) {
     const windows = measureAllWindows(o);
-    const total = (windows.reduce((sum, { win }) => sum + windowInstallerPayout(win), 0)
+    const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
+    const typedWindows = new Set(typed.flatMap(item => item.group.windows));
+    const total = (windows.reduce((sum, { win }) => sum + (typedWindows.has(win) ? 0 : windowInstallerPayout(win)), 0)
       + projectActiveQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => {
         return sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line);
       }, 0)) * installerComplexityFactor(o);
     const work = orderAdditionalWorkPayoutForUser(o, null, 1);
-    return { total: total + work, byInstaller: [], source: 'REFERENCE_DEFAULT' };
+    const typedTotal = typed.reduce((sum, item) => sum + item.amount, 0);
+    return { total: total + work + typedTotal, byInstaller: [], source: 'REFERENCE_DEFAULT' };
   }
   const byInstaller = installerIds.map(userId => {
     const user = getUser(userId);

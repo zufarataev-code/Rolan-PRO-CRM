@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
+import { composeProductionHtml } from "./production-ui";
 import { cleanWindowsInstallerPay, prepareServiceSolutions, serviceSolutionsForViewer } from "./service-solutions";
 
 // Owner, 2026-12-22: a service measured by windows also takes «Монтажникам за услугу, $» on the history
@@ -9,6 +10,8 @@ import { cleanWindowsInstallerPay, prepareServiceSolutions, serviceSolutionsForV
 // no senior bonus on top, in payroll and in the project's cost.
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+// The page the CRM really serves: the module's functions replace the legacy ones of the same name.
+const composed = composeProductionHtml(html, stages);
 
 function fn(source: string, name: string) {
   const start = source.indexOf(`function ${name}(`);
@@ -40,6 +43,11 @@ function context(extra: Record<string, unknown> = {}) {
     projectLineQtyText: (line: any) => `${line.qty} ${line.unit}`,
     installerPayRules: () => ({ minimumPerVisit: 0, travelPerHour: 0 }),
     installerTravel: () => ({ paid: false, hours: 0 }),
+    projectStages: () => [],
+    installerComplexityFactor: () => 1,
+    installerVisitExtras: () => ({ topUp: 0, travel: { perPerson: 0 } }),
+    projectActiveQuickLines: () => [],
+    installerRateForQuickLine: () => 0,
     ...extra,
   };
   vm.createContext(ctx);
@@ -49,7 +57,8 @@ function context(extra: Record<string, unknown> = {}) {
     fn(stages, "projectWindowsTypedPayGroups"),
     fn(stages, "historyPayrollProject"),
     fn(stages, "historicalProjectInstallerAccruals"),
-    fn(html, "orderInstallerPayoutForUser"),
+    fn(composed, "orderInstallerPayoutForUser"),
+    fn(composed, "orderInstallerPayoutBreakdown"),
   ].join("\n"), ctx);
   return ctx;
 }
@@ -84,6 +93,20 @@ test("the project's installer cost takes the typed sum in place of the windows' 
   assert.equal(ctx.orderInstallerPayoutForUser(typed, "junior"), 360);
   const byRate = { installerIds: ["senior", "junior"] };
   assert.equal(Math.round(ctx.orderInstallerPayoutForUser(byRate, "junior") * 100) / 100, 360, "without a typed sum the windows pay by the rate");
+});
+
+test("the composed page pays the typed sum on a project that is not a history project, also with complexity", () => {
+  // Codex review on #910: the module replaces the legacy payout functions, so the typed sum must live there.
+  assert.match(fn(composed, "orderInstallerPayoutForUser"), /projectWindowsTypedPayGroups/);
+  assert.match(fn(composed, "orderInstallerPayoutBreakdown"), /projectWindowsTypedPayGroups/);
+  const ctx = context({ installerComplexityFactor: () => 1.2, projectHistoricalEntryLines: () => [] });
+  const typed = { installerIds: ["senior", "junior"], windowsInstallerPayManual: { "offering:safety": 500 } };
+  assert.equal(ctx.orderInstallerPayoutForUser(typed, "senior"), 250, "split equally, no senior bonus, no factor on the typed sum");
+  assert.equal(ctx.orderInstallerPayoutForUser(typed, "junior"), 250);
+  assert.equal(ctx.orderInstallerPayoutBreakdown(typed).total, 500);
+  const byRate = { installerIds: ["senior", "junior"] };
+  assert.equal(Math.round(ctx.orderInstallerPayoutForUser(byRate, "junior") * 100) / 100, 432, "by the rate: 240 sq ft × 3 × 1.2 / 2");
+  assert.equal(ctx.orderInstallerPayoutBreakdown({ windowsInstallerPayManual: { "offering:safety": 500 } }).total, 500, "no crew yet: the typed sum is the reference");
 });
 
 test("the project lines and the history card carry the field for a window service", () => {
