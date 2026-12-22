@@ -8824,6 +8824,30 @@ function installerComplexityFactor(o) {
   const k = Number(db.settings?.complexityCoefs?.[o?.complexity || 'standard']);
   return Number.isFinite(k) && k > 0 ? k : 1;
 }
+/** Item 10 stays off until the owner turns it on. Existing «includes» packages stay free add-ons. */
+function bundleServicesOn() {
+  return db.settings?.automations?.bundleServices === true;
+}
+function expandBundleLine(o, line) {
+  if (!bundleServicesOn() || !o || !line) return;
+  const offering = typeof serviceOffering === 'function' ? serviceOffering(line.offeringId) : null;
+  if (!offering?.bundle || !Array.isArray(offering.bundleComponents) || !offering.bundleComponents.length) return;
+  o.extraServices = o.extraServices || [];
+  if (o.extraServices.some(item => item.bundleParentId === line.id)) return;
+  const catalog = db.settings?.serviceOfferings || [];
+  offering.bundleComponents.forEach(row => {
+    const child = catalog.find(item => item && item.id === row.offeringId);
+    if (!child || child.id === offering.id) return;
+    const qty = Math.max(0, Number(line.qty) || 0);
+    o.extraServices.push({
+      id: uid(), quickProjectLine: true, bundleParentId: line.id, bundleComponent: true,
+      serviceType: line.serviceType || '', offeringId: child.id, offeringName: child.name || child.id,
+      label: child.name || child.id, qty, unit: child.unit || 'sqft', unitPrice: 0, price: 0,
+      installerIds: [], startDate: line.startDate || '', endDate: line.endDate || '',
+      offeringInstallerRate: Number(child.installerRatePerSqft) || 0,
+    });
+  });
+}
 function installPlanDayKeys(plan) {
   const start = new Date(plan?.installationAt || '');
   if (Number.isNaN(start.getTime())) return [];
@@ -9652,6 +9676,7 @@ async function quickEntryCommit({ closeProject = true } = {}) {
   prepared.forEach(p => {
     const line = quickEntryBuildLine(p);
     o.extraServices.push(line);
+    if (typeof expandBundleLine === 'function') expandBundleLine(o, line);
     // Наёмный специалист (электрик, подрядчик) — прямой расход проекта, как в карточке.
     if (p.hired > 0) {
       const expense = { id: uid(), type: 'subcontractor', label: `${String(p.line.hiredName || '').trim() || 'Наёмный специалист'} · ${line.label}`, amount: p.hired, projectDirect: true, date: p.date, createdAt: now, lineId: line.id };
@@ -9785,6 +9810,7 @@ function quickEntryPreviewOrder(f = quickEntryState().form) {
   prepared.forEach(item => {
     const built = quickEntryBuildLine(item);
     order.extraServices.push(built);
+    if (typeof expandBundleLine === 'function') expandBundleLine(order, built);
     if (item.hired > 0) order.extraExpenses.push({
       id: 'preview_' + uid(), type: 'subcontractor',
       label: `${String(item.line.hiredName || '').trim() || 'Наёмный специалист'} · ${built.label}`,
