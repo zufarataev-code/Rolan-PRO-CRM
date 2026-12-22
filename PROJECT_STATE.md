@@ -1,5 +1,68 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-22 — Геозона монтажника, выключатель выкл. (Cursor)
+
+- Ветка `cursor/installer-geofence-452f`. В настройках владельца выключатель геозоны, по умолчанию выкл., радиус 1 миля. Когда включено, «Начать работу» и «Закончить» проходят только рядом с объектом; сервер проверяет то же. Вне радиуса: «Вы дальше 1 мили от объекта». Менеджер или владелец может закрыть с причиной, запись в журнале. Часы — от начала до конца. Оплата по-прежнему после акта. Не слито и не на проде.
+
+## 2026-12-22 — Мили от офиса до объекта (Cursor)
+
+- Ветка `cursor/office-miles-live-452f`. Адрес офиса в настройках, по умолчанию Westlake Village, CA 91361. Мили в одну сторону считаются сами при адресе: сначала Google, если карта не ответила — прямая. Ручные мили не перезаписываются. Пустые мили добираются при открытии зарплаты, без смены других полей проекта. Мили видны на карточке проекта и в колонке миль. Не слито и не на проде.
+
+## 2026-12-22 — Работы подрядчика за неделю и месяц (Cursor)
+
+- Ветка `cursor/contractor-analytics-452f`. На карточке подрядчика кнопка «Работы»: дата, проект, услуга, сумма, мили, выплачено и долг. Период — неделя с понедельника по Лос-Анджелесу или месяц. Считаются только расходы проекта на этого наёмного, штатная зарплата не входит. Данные только читаются. Не слито и не на проде.
+
+## 2026-12-22 — Наёмные в выборе исполнителя услуги (Cursor)
+
+- Ветка `cursor/contractor-picker-452f`. На карточке проекта и в карточке задним числом исполнитель услуги выбирается одним списком: штатные отметкой и наёмные из справочника подрядчиков, с фильтром по специальности. На услуге не больше двух человек. Оплата наёмного остаётся расходом услуги, не зарплатой. В карточке подрядчика почта необязательна. Не слито и не на проде.
+
+## 2026-12-22 — Недельная ведомость зарплаты (Cursor)
+
+- Ветка `cursor/weekly-statement-452f`. Ведомость на `/crm/section/payroll` собрана по неделям: дата, проект и клиент, услуги с формулой количество × ставка × коэффициент ÷ исполнители, силикон, снятие плёнки, часы, мили, итог недели, выплачено и остаток. Пока акт не подписан, строка «ожидает закрытия». Бонус остаётся отдельной строкой. Есть печать. Слито в main (#903).
+
+## 2026-12-22 — Контраст карточки сотрудника на зарплате (Cursor)
+
+- Ветка `cursor/payroll-modal-contrast-452f`. Владелец: в карточке сотрудника на `/crm/section/payroll` таблицы «Где работал» и «За что начислено» были тёмным текстом на тёмной панели. В тёмной теме таблицы и заголовки модалки — светлые `#E8F5EF`, подписи `#B9D3C8`, плитки сотрудника тёмные. Проверка контраста 4.5:1 добавлена в CI. Слито в main (#900).
+
+## 2026-12-22 — AI-ассистент: MCP, OAuth и ключи (Cursor)
+
+- Ветка `cursor/ai-admin-api-452f`. Стабильный адрес `/api/mcp`. ChatGPT и Claude входят через OAuth 2.1 с PKCE и регистрацией клиента; владелец подтверждает вход своей учётной записью. Для бота и CLI — отдельный ключ, показанный один раз и хранимый хешем. Настройки → AI-ассистент: выключатель (по умолчанию выкл.), список клиентов, последний вход, права, отзыв. Запись в журнале: «AI-ассистент (от имени владельца)» и имя клиента. Нет отправки клиенту, денег и удаления. Миграция только добавляет таблицы. Слито в main, на проде ещё нет.
+
+## 2026-12-22 — Зарплата по неделям (Cursor)
+
+- Ветка `cursor/payroll-week-452f`. На `/crm/section/payroll` период по умолчанию — текущая неделя понедельник–воскресенье по Лос-Анджелесу, стрелки, Неделя / Месяц / Свой период. У сотрудника: к выплате, выплачено, перенос с прошлых недель. Кнопка владельца «Отметить выплачено за неделю» пишет журнал и снимается, деньги не двигает. Карточка сотрудника открывается на том же периоде. Бонус владелец вносит вручную: сумма и комментарий за неделю, в ведомости отдельная строка. Автоматического бонуса от прибыли нет. Не слито и не на проде.
+
+## 2026-12-22 — Календарь: неделя одной строкой на событие (Cursor)
+
+- Ветка `cursor/compact-week-rows-452f`. Владелец, 22.12: карточки недели после #889 всё ещё высокие. В неделе событие — строка до 32px: цветная полоска типа, время, короткое имя типа, клиент, инициалы бригады. Адрес, полные имена и тип — в подсказке. Нажатие открывает проект и возвращает в календарь. Пустой день без плашки. Плитки фильтра сверху не менялись.
+- Проверки: `calendar-card.test.ts`. Миграций нет.
+
+## 2026-12-22 — Наёмные в списке поставщиков услуг (Cursor)
+
+- Ветка `cursor/hired-contractors-452f`. Пункт 2. Справочник «Подрядчики» — список поставщиков услуг. Наёмный из списка ставится карточкой рядом со штатными в «Исполнителях проекта» и в «Назначить монтаж». Новое имя с карточки попадает в тот же справочник. Оплата наёмного остаётся расходом услуги, не штатной зарплатой.
+- Проверки: `hired-contractors.test.ts`, `history-economics.test.ts`, `history-entry-card.test.ts`. Миграций нет.
+
+## 2026-12-22 — Выбор исполнителей: одинаковые карточки и мятная галочка (Cursor)
+
+- Ветка `cursor/uniform-crew-picker-452f`. Пункт 1. Карточки исполнителей в назначении монтажа, на карточке проекта, в работах и в старом расчёте одного размера. Выбранный человек отмечен мятной галочкой.
+- CI `51112054072`: карточка истории снова с квадратными углами 4px, у `.work-person` задан цвет текста, чтобы в тёмной теме не было белого на белом.
+- Проверки: `crew-picker-style.test.ts`, `history-entry-card.test.ts`, `living-glass-light-boxes.test.ts`. Миграций нет.
+
+## 2026-12-22 — Деплой: очередь не сбивается чужим CI, живой релиз не помечается упавшим (Cursor)
+
+- Ветка `cursor/deploy-stable-452f`. Владелец, 22.12: разобрать красные и отменённые прогоны «Deploy production» (в том числе 15:22Z на `3da7a62`) и сделать деплой устойчивым. Сливать после того, как уедет уже слитый #877.
+- 15:22Z: релиз `3da7a62` уже был активен, GitHub Release `v2026.12.22-2` опубликован. Красным прогон стал на шаге «Wait for server deployment»: runner не открыл TCP до публичного `/login` (`curl: (28)`, `tcp=0`) все 20 попыток. С этой машины тот же адрес отвечал 200.
+- Отмены 15:24–15:27Z: в группу `production` вставали и прогоны, которые потом пропускались (CI не с `main` или CI не success). GitHub отменяет предыдущий ожидающий прогон той же группы, поэтому настоящий деплой мог быть снят, пока красная проверка ещё держала очередь.
+- Теперь workflow стартует только от CI ветки `main`. В группу `production` входит только успешный CI `main`; пропущенный прогон получает свою группу и чужой деплой не отменяет. Если `main` уже ушёл вперёд и содержит этот коммит, деплой тихо пропускается: его выкатит CI нового коммита. Доступность решает сам сервер (`127.0.0.1:3000/login` и `/api/health`). Публичный запрос пишется в лог и не роняет релиз, который сервер уже отдаёт.
+- CI на `main` больше не общая группа на всю ветку. Повторный прогон старого коммита (повтор CI #878, 22.12) отменял e2e текущего `main`, и деплой #877 не стартовал. Теперь прогон `main` привязан к коммиту, а pull request по-прежнему отменяет только свой прошлый прогон. У CI появился `workflow_dispatch`.
+- Проверки: `deploy-health-check.test.ts`. Миграций нет. Следующий шаг: CI и слияние, не раньше выкладки #877.
+
+## 2026-12-22 — TintWiz historical archive import (codex/tintwiz-history-import)
+- Owner approved retaining historical status and source document figures as reference only, with no new payments or edits to existing projects. The bulk legacy importer must not be used for this migration: its PO+code equality misses identifier changes and its historical financial synthesis is unsuitable.
+- New owner-only server preview uses confirmed TintWiz ID pairs, active/archived identifiers, PO and contact collision holds, then writes only paid-in-full source records into a dedicated owner history workspace. History never changes the primary workspace, scheduling or reporting collections; a revision-bound preview and serializable transaction protect the write. Owner history has a separate JSON export. Numeric document values are text reference metadata, not approved revenue or payment fields. Live projects are intentionally left for a separate verified workflow. The archived details display the original status and values without presenting them as collected amounts.
+- Focused tests cover current and archived dedupe, unmatched/duplicate identities, reference-only data, and idempotency. An isolated PostgreSQL fixture verified owner-only access, a rejected stale preview, a single writer on concurrent submits, zero replay inserts, unchanged primary data and no calendar or notification writes. Preview exercised against the actual owner-authorized CSV and read-only production comparison with no production writes. No private export, customer identifiers or amounts are in Git.
+- Next: independent review, staging with the same configuration, then approval of the verified production import; no rollout or production import has occurred.
+
 ## 2026-12-22 — R1: контраст пульта, шапки паспорта, отступ под верхней панелью, неоновые карточки канбана (Cursor)
 
 - Ветка `cursor/r1-contrast-visibility-452f`, поверх `main` после #874. Владелец, 22.12: «сливай сразу все». Миграций нет.

@@ -2,6 +2,34 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-22 — Installer geofence stays off until the owner turns it on
+
+- Owner, 2026-12-22. Start and finish on a job are allowed only within the configured radius, default 1 mile, and the server repeats the check. The switch ships off. A manager or the owner can close a session outside the radius with a required reason. Hours are start to finish. Pay still waits until the act is signed.
+
+## 2026-12-22 — Contractor analytics reads project costs only
+
+- Owner, 2026-12-22. A contractor page lists works done: date, project, service, and amount, with paid and owed, for a week or a month. Hired pay stays a service cost and does not enter staff payroll.
+
+## 2026-12-22 — A service executor can be staff or a hired contractor
+
+- Owner, 2026-12-22. Each service keeps its date and one or two executors. Hired contractors are chosen in the same picker as staff, from the contractors directory, with an optional trade filter. Their pay stays a service cost and does not enter staff payroll. A contractor record has a name, company, phone, and trade; email is optional.
+
+## 2026-12-22 — Dark modal tables keep light text
+
+- Owner, 2026-12-22. In the dark theme, text in a modal table and on the employee payroll tiles is light (`#E8F5EF`, muted `#B9D3C8`) on the dark panel. A CI check fails when painted text on the payroll page or in the employee card is under 4.5:1.
+
+## 2026-12-22 — AI assistants connect through one MCP address, off until the owner turns it on
+
+- Owner, 2026-12-22. ChatGPT, Claude, and Grok Bot use ` /api/mcp`. ChatGPT and Claude sign in with OAuth 2.1, PKCE, and dynamic client registration; the owner approves with the CRM owner account. A CLI or bot can use a static bearer token. Tokens are stored hashed. The owner sees each client, its scopes, and the last use, and can revoke it. The switch starts off. The connector cannot message a client, move money, or delete records.
+
+## 2026-12-22 — Payroll opens on the Los Angeles week
+
+- Owner, 2026-12-22. Staff are paid weekly. The payroll page opens on Monday–Sunday in America/Los_Angeles. Each employee shows the amount due, the amount marked paid, and the unpaid balance from earlier weeks. The owner can mark a week paid and undo that mark. The mark is an audit record and does not move money.
+
+## 2026-12-22 — The calendar week shows each event as one dense row
+
+- Owner, 2026-12-22. A week event is one row of about 28–32px: a colour stripe for the type, the time, a short type label, and the client name. Crew appears only as initials. The address, full crew names and the type are in the hover tooltip. A tap opens the project and returns to the calendar. An empty day shows no placeholder. The filter tiles stay as they are.
+
 ## 2026-12-22 — A staff preview of a КП cannot approve, sign or pay for the client
 
 - Owner, 2026-12-22. When a signed-in employee opens the client link, the page says «Предпросмотр — так увидит клиент». Approve, signature and payment stay visible and do nothing. The visit is not counted as the client opening the КП.

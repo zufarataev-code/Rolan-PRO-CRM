@@ -82,7 +82,7 @@ function TradeChip({ code, on, onClick, count }: { code: string; on: boolean; on
   );
 }
 
-function ContractorForm({ initial, onSaved, onClose }: { initial: ContractorRow | null; onSaved: () => void; onClose: () => void }) {
+function ContractorForm({ initial, hired, onSaved, onClose }: { initial: ContractorRow | null; hired?: boolean; onSaved: () => void; onClose: () => void }) {
   const [form, setForm] = useState<ContractorInput>(initial ? { ...initial } : EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -101,7 +101,7 @@ function ContractorForm({ initial, onSaved, onClose }: { initial: ContractorRow 
   };
 
   return (
-    <Dialog title={initial ? "Подрядчик" : "Новый подрядчик"} onClose={onClose}>
+    <Dialog title={initial ? "Подрядчик" : hired ? "Новый наёмный" : "Новый подрядчик"} onClose={onClose}>
       <form className="grid gap-3" onSubmit={(event) => void submit(event)}>
         <label className="grid gap-1 text-sm font-medium">
           Имя
@@ -125,7 +125,7 @@ function ContractorForm({ initial, onSaved, onClose }: { initial: ContractorRow 
             <input value={form.phone} onChange={(event) => set("phone", event.target.value)} inputMode="tel" className={FIELD} />
           </label>
           <label className="grid gap-1 text-sm font-medium">
-            Почта
+            Почта (необязательно)
             <input value={form.email} onChange={(event) => set("email", event.target.value)} type="email" className={FIELD} />
           </label>
         </div>
@@ -197,7 +197,86 @@ function PasteList({ onSaved, onClose }: { onSaved: () => void; onClose: () => v
   );
 }
 
-function ContractorCard({ row, onEdit, onRemove }: { row: ContractorRow; onEdit: () => void; onRemove: () => void }) {
+type ContractorWork = { date: string; project: string; service: string; amount: number; paid: boolean; miles: number | null };
+type ContractorReport = { start: string; end: string; works: ContractorWork[]; paid: number; owed: number; total: number };
+
+function money(value: number) {
+  return `$${value.toFixed(2)}`;
+}
+
+function ContractorWorks({ row, onClose }: { row: ContractorRow; onClose: () => void }) {
+  const [period, setPeriod] = useState<"week" | "month">("week");
+  const [shift, setShift] = useState(0);
+  const [report, setReport] = useState<ContractorReport | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let stop = false;
+    setReport(null);
+    setError("");
+    fetch(`/api/v1/contractors/${row.id}/analytics?period=${period}&shift=${shift}`, { credentials: "same-origin", cache: "no-store" })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => null)) as { data?: ContractorReport; errors?: { message?: string }[] } | null;
+        if (stop) return;
+        if (!response.ok || !body?.data) setError(body?.errors?.[0]?.message || "Не удалось загрузить работы.");
+        else setReport(body.data);
+      })
+      .catch(() => {
+        if (!stop) setError("Сервер не ответил.");
+      });
+    return () => {
+      stop = true;
+    };
+  }, [row.id, period, shift]);
+
+  return (
+    <Dialog title={`Работы · ${row.name || row.company}`} onClose={onClose}>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="min-h-10 rounded-lg border px-3 text-sm" onClick={() => setShift((value) => value - 1)}>
+          ←
+        </button>
+        <button type="button" className={`min-h-10 rounded-lg border px-3 text-sm ${period === "week" ? "border-primary bg-primary/10" : ""}`} onClick={() => { setPeriod("week"); setShift(0); }}>
+          Неделя
+        </button>
+        <button type="button" className={`min-h-10 rounded-lg border px-3 text-sm ${period === "month" ? "border-primary bg-primary/10" : ""}`} onClick={() => { setPeriod("month"); setShift(0); }}>
+          Месяц
+        </button>
+        <button type="button" className="min-h-10 rounded-lg border px-3 text-sm" onClick={() => setShift((value) => value + 1)}>
+          →
+        </button>
+      </div>
+      {report ? <p className="text-sm">{report.start} — {report.end}</p> : null}
+      {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
+      {report ? (
+        <>
+          <p className="text-sm">
+            Всего {money(report.total)} · выплачено {money(report.paid)} · должны {money(report.owed)}
+          </p>
+          {report.works.length ? (
+            <ul className="grid max-h-80 gap-2 overflow-y-auto text-sm">
+              {report.works.map((work, index) => (
+                <li key={`${work.date}-${work.project}-${index}`} className="rounded-lg border px-3 py-2">
+                  <b>{work.date}</b> · {work.project} · {work.service}
+                  <div>
+                    {money(work.amount)} · {work.paid ? "выплачено" : "должны"}
+                    {work.miles ? ` · ${work.miles} миль` : ""}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground text-sm">За этот период работ нет.</p>
+          )}
+          <p className="text-muted-foreground text-xs">Оплата наёмного — расход услуги, не штатная зарплата.</p>
+        </>
+      ) : !error ? (
+        <p className="text-sm">Загружаю…</p>
+      ) : null}
+    </Dialog>
+  );
+}
+
+function ContractorCard({ row, onEdit, onRemove, onWorks }: { row: ContractorRow; onEdit: () => void; onRemove: () => void; onWorks: () => void }) {
   const phone = digits(row.phone);
   const title = row.name || row.company;
   return (
@@ -248,6 +327,9 @@ function ContractorCard({ row, onEdit, onRemove }: { row: ContractorRow; onEdit:
         )
       ) : null}
       <div className="mt-1 flex gap-2">
+        <button type="button" onClick={onWorks} className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 text-sm">
+          Работы
+        </button>
         <button type="button" onClick={onEdit} className="inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 text-sm">
           <PencilIcon className="size-4" /> Изменить
         </button>
@@ -263,8 +345,9 @@ export default function CrmContractorsPage() {
   const { data, error, loading, reload } = useCrmData<{ items: ContractorRow[] }>("/api/v1/contractors");
   const [query] = useCrmSearchQuery();
   const [trade, setTrade] = useState("all");
-  const [editing, setEditing] = useState<ContractorRow | "new" | null>(null);
+  const [editing, setEditing] = useState<ContractorRow | "new" | "hired" | null>(null);
   const [pasting, setPasting] = useState(false);
+  const [works, setWorks] = useState<ContractorRow | null>(null);
   const [actionError, setActionError] = useState("");
 
   useEffect(() => {
@@ -286,15 +369,20 @@ export default function CrmContractorsPage() {
   return (
     <div className="grid gap-4">
       <PageHeader title="Подрядчики" loading={loading} onReload={reload}>
-        <button type="button" className="rp-create" onClick={() => setPasting(true)}>
-          Вставить списком
-        </button>
         <button type="button" className="rp-create" onClick={() => setEditing("new")}>
           + Подрядчик
         </button>
       </PageHeader>
       <LoadError message={error || actionError} />
-      <p className="text-muted-foreground text-sm">Маляры, электрики, сантехники, хендимены и субподрядные компании. Звоните с карточки, отмечайте, кто проверен.</p>
+      <p className="crm-contractors-lead text-sm">Поставщики услуг: маляры, электрики, сантехники, хендимены и субподрядные компании. Человека из этого списка можно поставить на работу рядом со штатными. Оплата остаётся по услуге проекта, не в штатной зарплате. Звоните с карточки, отмечайте, кто проверен.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="crm-contractors-hired inline-flex min-h-11 w-fit items-center rounded-lg border px-3 text-sm" onClick={() => setPasting(true)}>
+          Вставить списком
+        </button>
+        <button type="button" className="crm-contractors-hired inline-flex min-h-11 w-fit items-center rounded-lg border px-3 text-sm" data-hired-contract onClick={() => setEditing("hired")}>
+          + Наёмный на подряд
+        </button>
+      </div>
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
@@ -313,7 +401,7 @@ export default function CrmContractorsPage() {
       ) : shown.length ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((row) => (
-            <ContractorCard key={row.id} row={row} onEdit={() => setEditing(row)} onRemove={() => void remove(row)} />
+            <ContractorCard key={row.id} row={row} onEdit={() => setEditing(row)} onRemove={() => void remove(row)} onWorks={() => setWorks(row)} />
           ))}
         </div>
       ) : (
@@ -321,7 +409,8 @@ export default function CrmContractorsPage() {
           {rows.length ? "По этому фильтру никого нет." : "Справочник пока пуст. Добавьте подрядчика или вставьте список."}
         </p>
       )}
-      {editing ? <ContractorForm initial={editing === "new" ? null : editing} onSaved={reload} onClose={() => setEditing(null)} /> : null}
+      {editing ? <ContractorForm initial={editing === "new" || editing === "hired" ? null : editing} hired={editing === "hired"} onSaved={reload} onClose={() => setEditing(null)} /> : null}
+      {works ? <ContractorWorks row={works} onClose={() => setWorks(null)} /> : null}
       {pasting ? <PasteList onSaved={reload} onClose={() => setPasting(false)} /> : null}
     </div>
   );

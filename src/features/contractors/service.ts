@@ -33,6 +33,11 @@ function fields(item: ContractorInput) {
   return { name, company, trades, phone, email, area, source, notes, verified };
 }
 
+export async function getContractor(id: string) {
+  const record = await prisma.contractor.findUnique({ where: { contractor_id: id } });
+  return record ? contractorRow(record) : null;
+}
+
 export async function listContractors() {
   const records = await prisma.contractor.findMany({ orderBy: [{ verified: "desc" }, { created_at: "desc" }], take: 2000 });
   return records.map(contractorRow);

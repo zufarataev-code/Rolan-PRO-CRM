@@ -6,6 +6,7 @@ import { dateTime, money } from "@/features/crm-shell/format";
 import type { CrmProjectCard } from "@/features/crm-shell/types";
 import { Pill, UrgencyPill } from "@/features/crm-shell/ui";
 import { tagChipStyle } from "@/features/crm-shell/tag-colour";
+import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 
 /** One project in the funnel: who, how much, what is next. */
 export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageColor?: string }) {
@@ -13,7 +14,7 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
   const stage = stageColor || card.accent?.color || "#8FD0B4";
   return (
     <Link
-      href={`/crm/projects/${encodeURIComponent(card.id)}`}
+      href={crmProjectOpenHref(card.id, "/crm/projects")}
       className="rp-kanban-card bg-card hover:border-primary/50 block rounded-lg border p-3 shadow-xs transition-colors"
       style={{ ["--stage" as string]: stage }}
     >
@@ -24,6 +25,7 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
       <div className="text-muted-foreground mt-0.5 truncate text-xs">
         {card.number}
         {card.address ? ` · ${card.address}` : ""}
+        {card.miles && card.miles > 0 ? ` · ${card.miles.toFixed(1)} миль` : ""}
       </div>
       {card.tags?.length ? (
         <div className="mt-1.5 flex flex-wrap gap-1" data-project-tags>
