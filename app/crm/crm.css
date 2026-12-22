@@ -816,13 +816,11 @@ html:has(.rp-crm-working-section.is-shown) body {
 }
 
 .rp-crm .crm-contractors-lead {
-  color: #14362f !important;
-  -webkit-text-fill-color: #14362f;
-}
-html[data-rp-crm-theme="emerald"] .rp-crm .crm-contractors-lead,
-.rp-crm[data-rp-crm-theme="emerald"] .crm-contractors-lead {
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef;
+  background: rgb(4 28 32 / .72);
+  border-radius: 6px;
+  padding: 0.55rem 0.7rem;
 }
 .rp-crm .crm-contractors-hired {
   color: #e7f6ef !important;
