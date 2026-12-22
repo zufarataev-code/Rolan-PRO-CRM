@@ -20343,6 +20343,7 @@ function cacheCrmWorkspace() {
 function save() {
   if (db?.purchaseRequests && db?.vendors && db?.settings?.catalog) ensureAutoDraftPurchaseRequests();
   projectMonthRevenueCache = null;
+  if (typeof managerMonthResult === 'function') managerMonthResult.cache = null;
   // Owner, 2026-11-29: an imported TintWiz project drops its placeholder line once it has real services.
   if (!wizCleanupRunning && typeof wizImportCleanupAll === 'function') {
     wizCleanupRunning = true;
@@ -23450,7 +23451,7 @@ function companyRatesBlockHtml(owner) {
       ${field('Аванс не больше, $', num(s.depositCapUsd ?? 1000, "db.settings.depositCapUsd=Math.max(0, Number(this.value)||0)||null; save(); render();", 50))}
       ${field('Налог California с прибыли, %', num(Number.isFinite(tax) ? tax : '', "db.settings.projectProfitTax=Object.assign({}, db.settings.projectProfitTax||{}, {ratePct: Math.max(0, Number(this.value)||0)}); save(); render();", 0.1), 'C-Corp 8,84 %, минимум $800 в год')}
       ${field('Федеральный налог с прибыли, %', num(Number(s.projectProfitTax?.federalRatePct ?? (s.projectProfitTax?.entityType === 'S_CORP' ? 0 : 21)), "db.settings.projectProfitTax=Object.assign({}, db.settings.projectProfitTax||{}, {federalRatePct: Math.max(0, Number(this.value)||0)}); save(); render();", 0.1), 'C-Corp 21 %; резерв = прибыль до налога × (CA + федеральный)')}
-      ${managers.map(u => field(`Комиссия: ${academyEsc(u.name)}, %`, num(Number(u.payConfig?.commissionPct) || 0, `companyRatesSetCommission('${u.id}', this.value)`, 0.5), 'от валовой выручки оплаченного проекта')).join('')}
+      ${managers.map(u => typeof managerProfitTerms === 'function' && managerProfitTerms(u) ? field(`Комиссия: ${academyEsc(u.name)}`, `<div class="text-sm">${academyEsc(managerPayTermsText(u))}</div>`, 'меняется в карточке сотрудника') : field(`Комиссия: ${academyEsc(u.name)}, %`, num(Number(u.payConfig?.commissionPct) || 0, `companyRatesSetCommission('${u.id}', this.value)`, 0.5), 'от валовой выручки оплаченного проекта')).join('')}
       ${field('Надбавка старшему в бригаде, %', num(s.seniorInstallerBonusPct ?? 10, "db.settings.seniorInstallerBonusPct=Math.max(0, Number(this.value)||0); save(); render();", 1), 'к его равной доле: 1000 на двоих → 500 и 550')}
     </div>
     ${installers.length ? `<div class="mt-2 flex flex-wrap gap-2 items-center"><span class="text-xs font-bold text-slate-600">Старшие в бригаде:</span>${installers.map(u => `<label class="tag" style="display:inline-flex;gap:6px;align-items:center"><input style="width:auto" type="checkbox" ${u.installerLevel === 'senior' ? 'checked' : ''} ${owner ? '' : 'disabled'} onchange="companyRatesSetSenior('${u.id}', this.checked)"> ${academyEsc(u.name)}</label>`).join('')}</div>` : ''}
@@ -48444,6 +48445,7 @@ function openUserPayConfig(userId) {
         <label class="mt-2">План продаж в месяц ($)</label>
         <input id="pc-salesPlan" type="number" min="0" step="1000" value="${Number(pc.salesPlan)||0}">
         <p class="text-xs text-gray-500 mt-1">Менеджер видит счётчик плана и расчёт своей зарплаты в разделе «Зарплата» и на главном экране.</p>
+        ${typeof managerProfitTermsFormHtml === 'function' ? managerProfitTermsFormHtml(u) : ''}
       </div>
 
       <div id="pc-per_sqft" class="pc-section mt-3" style="display:${pc.type==='per_sqft'?'block':'none'}">
@@ -48499,6 +48501,12 @@ function saveUserPayConfig(userId) {
   pc.commissionBase = document.getElementById('pc-commissionBase')?.value === 'gross' ? 'gross' : 'revenue';
   pc.baseSalary = Math.max(0, parseFloat(document.getElementById('pc-baseSalary')?.value) || 0);
   pc.salesPlan = Math.max(0, parseFloat(document.getElementById('pc-salesPlan')?.value) || 0);
+  // Owner, 2026-12-22: the plan by profit, a higher percent when it is met, from a month on.
+  if (typeof managerProfitTermsSaved === 'function' && document.getElementById('pc-profitTermsOn')) {
+    const field = id => document.getElementById(id)?.value;
+    const terms = managerProfitTermsSaved(u, { on: document.getElementById('pc-profitTermsOn').checked, since: field('pc-profitSince'), baseSalary: field('pc-profitBase'), pct: field('pc-profitPct'), metPct: field('pc-profitMetPct'), plan: field('pc-profitPlan') });
+    if (terms.length) pc.profitTerms = terms; else delete pc.profitTerms;
+  }
   pc.ratePerSqft = 0; // personal rates removed 2026-10-24: the service directory pays
   pc.fixedPerJob = parseFloat(document.getElementById('pc-fixedPerJob')?.value) || 0;
   pc.monthlySalary = parseFloat(document.getElementById('pc-monthlySalary')?.value) || 0;
@@ -48527,7 +48535,9 @@ function payrollSalaryAccruals(user, startDate, endDate) {
   while (Number.isFinite(day.getTime()) && day <= last) {
     const monthStart = new Date(day.getFullYear(), day.getMonth(), 1);
     const monthEnd = new Date(day.getFullYear(), day.getMonth() + 1, 0);
-    const amount = payrollPeriodAllocatedAmount(monthlySalary, monthStart, monthEnd, day, day);
+    // The base salary of a manager on a percent can change from a month on (profit terms since a date).
+    const daySalary = pc.type === 'commission' && typeof managerBaseSalary === 'function' ? managerBaseSalary(user, day) : monthlySalary;
+    const amount = payrollPeriodAllocatedAmount(daySalary, monthStart, monthEnd, day, day);
     accruals.push({ kind: 'salary', orderId: null, date: day.toISOString(), amount });
     day.setDate(day.getDate() + 1);
   }

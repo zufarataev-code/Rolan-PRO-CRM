@@ -707,14 +707,53 @@ function renderInstallerPayExtras(user) {
 // счётчик… просто нужно математику, чтобы он видел свою зарплату». План — $50,000 продаж в месяц.
 // Each manager has his own terms: base salary a month, a percent, what the percent is taken from
 // (the project price or its gross profit) and a monthly sales plan.
-function managerCommissionBase(user) {
+//
+// Owner, 2026-12-22: the plan is counted in gross profit, a met plan raises the percent for the whole
+// month, the percent comes from closed projects only, «условия оплаты меняем с НГ». The new terms are
+// a dated list in the employee card (payConfig.profitTerms: since 'YYYY-MM', baseSalary, pct, metPct,
+// plan); every month before the first date keeps the fields above and their old rule, to the cent.
+function managerMonthKey(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+function managerRealDate(...values) {
+  for (const value of values) {
+    if (!value) continue;
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) return typeof value === 'string' ? value : date.toISOString();
+  }
+  return '';
+}
+function managerProfitTermsList(user) {
+  const pc = user?.payConfig;
+  if (pc?.type !== 'commission' || !Array.isArray(pc.profitTerms)) return [];
+  return pc.profitTerms.filter(item => item && /^\d{4}-(0[1-9]|1[0-2])$/.test(String(item.since || '')))
+    .map(item => {
+      const pct = Math.max(0, Number(item.pct) || 0);
+      const metPct = item.metPct === undefined || item.metPct === null || item.metPct === '' ? pct : Math.max(0, Number(item.metPct) || 0);
+      return { since: item.since, baseSalary: Math.max(0, Number(item.baseSalary) || 0), pct, metPct, plan: Math.max(0, Number(item.plan) || 0) };
+    })
+    .sort((a, b) => a.since.localeCompare(b.since));
+}
+/** The profit terms in force on a day, or null while the old terms still apply (`day` null = the old terms). */
+function managerProfitTerms(user, day = new Date()) {
+  const key = managerMonthKey(day);
+  return key ? managerProfitTermsList(user).filter(item => item.since <= key).pop() || null : null;
+}
+function managerCommissionBase(user, day = new Date()) {
+  if (managerProfitTerms(user, day)) return 'gross';
   return user?.payConfig?.commissionBase === 'gross' ? 'gross' : 'revenue';
 }
-function managerCommissionPct(user) {
+function managerCommissionPct(user, day = new Date()) {
+  const terms = managerProfitTerms(user, day);
+  if (terms) return terms.pct;
   const pc = user?.payConfig || {};
   return pc.type === 'commission' ? Math.max(0, Number(pc.commissionPct) || 0) : 0;
 }
-function managerBaseSalary(user) {
+function managerBaseSalary(user, day = new Date()) {
+  const terms = managerProfitTerms(user, day);
+  if (terms) return terms.baseSalary;
   const pc = user?.payConfig || {};
   return pc.type === 'commission' ? Math.max(0, Number(pc.baseSalary) || 0) : 0;
 }
@@ -732,38 +771,239 @@ function orderGrossProfitForCommission(o) {
     .reduce((sum, fn) => sum + part(fn), 0);
   return (Number(orderRevenue(o)) || 0) - cost;
 }
-function managerCommissionAmount(o, user, gross) {
-  const pct = managerCommissionPct(user);
-  if (!(pct > 0)) return 0;
-  if (managerCommissionBase(user) === 'gross') {
-    const base = gross === undefined || gross === null ? orderGrossProfitForCommission(o) : Number(gross) || 0;
-    // A project at a loss pays no percent; it never takes money back from the manager.
-    return Math.round(Math.max(0, base) * pct) / 100;
+/** The owner's switches for managers' pay, with the defaults that apply until he changes them. */
+function managerPaySettings() {
+  const saved = db?.settings?.managerPay || {};
+  const number = (value, fallback) => (value === undefined || value === null || value === '' || !Number.isFinite(Number(value)) ? fallback : Math.max(0, Number(value)));
+  return {
+    discountPct: number(saved.discountPct, 5),
+    marginPct: number(saved.marginPct, 20),
+    holdWithoutCosts: saved.holdWithoutCosts !== false,
+    faultOwnerOnly: saved.faultOwnerOnly !== false,
+  };
+}
+/**
+ * «Чья ошибка» (Owner, 2026-12-22: «Он ведь не виноват»). A rework cost marked as the installer's
+ * mistake or a film defect stays a real cost of the project; only the manager's percent is counted as
+ * if it had not happened. Exactly the amounts the project cost counts are given back, nothing else.
+ */
+function orderOthersFaultCost(o) {
+  const others = item => item && !item.stageDerived && ['installer', 'film'].includes(item.fault);
+  const rows = o?.extraExpenses || [];
+  if (!rows.some(others)) return 0;
+  const history = typeof projectIsHistory === 'function' && projectIsHistory(o);
+  return rows.filter(others).filter(item => {
+    if (history || !['gas', 'rent', 'consumables'].includes(item.type)) return true;
+    // Rent is not in the project's gross profit; gas and consumables count one row of their kind.
+    return item.type !== 'rent' && typeof orderExplicitExpense === 'function' && orderExplicitExpense(o, item.type) === item;
+  }).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+}
+/** Closed = the work is done and the client has paid everything. The date is the later of the two. */
+function managerOrderClosedAt(o) {
+  const paidAt = managerRealDate(o?.paidAt);
+  if (!paidAt) return '';
+  const closed = typeof CLOSED_PROJECT_STATUSES !== 'undefined' ? CLOSED_PROJECT_STATUSES : ['installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'];
+  if (!o.quickProjectImportedCompleted && !closed.includes(o.status)) return '';
+  const doneAt = managerRealDate(o.installationDoneAt, o.actSignedAt);
+  return doneAt && new Date(doneAt) > new Date(paidAt) ? doneAt : paidAt;
+}
+/**
+ * When a project counts in the manager's pay and by which terms (terms null = the old rule: the day it
+ * was paid). A project paid before the first month of the new terms stays with the old rule for good, so
+ * nothing accrued earlier moves; a percent already paid out keeps the date it was paid for.
+ */
+function managerOrderAccrual(o, user) {
+  const paidAt = managerRealDate(o?.paidAt);
+  const list = managerProfitTermsList(user);
+  if (!list.length || (paidAt && managerMonthKey(paidAt) < list[0].since)) return { date: paidAt, terms: null };
+  const paidOut = (o?.payouts || []).find(item => item.userId === user.id && item.paid && item.type === 'commission' && managerRealDate(item.accruedAt));
+  const date = paidOut ? managerRealDate(paidOut.accruedAt) : managerOrderClosedAt(o);
+  return { date, terms: date ? managerProfitTerms(user, date) : null };
+}
+/** What a project's cost still lacks: a closed project without costs would pay a percent of the whole price. */
+function projectMissingCosts(o) {
+  const part = fn => { try { return typeof fn === 'function' ? Number(fn(o)) || 0 : 0; } catch (error) { return 0; } };
+  const rows = o?.extraExpenses || [];
+  const typed = types => rows.filter(item => types.includes(item.type)).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  let film = part(orderFilmCost), work = part(orderInstallerPayout), total;
+  if (typeof projectIsHistory === 'function' && projectIsHistory(o) && typeof historyEconomics === 'function') {
+    try { const e = historyEconomics(o); film = e.film; work = e.labor + e.staff; total = e.cost; } catch (error) { /* the plain parts below */ }
   }
-  return (Number(orderRevenue(o)) || 0) * pct / 100;
+  if (total === undefined) total = (Number(orderRevenue(o)) || 0) - orderGrossProfitForCommission(o);
+  if (!(total > 0)) return ['расходы'];
+  const missing = [];
+  const area = part(typeof orderActualAreaSqft === 'function' ? orderActualAreaSqft : null);
+  if (area > 0 && !(film + typed(['material', 'material_purchase', 'film']) > 0)) missing.push('плёнка');
+  if (!(work + typed(['labor', 'subcontractor', 'helper']) > 0)) missing.push('работа');
+  return missing;
+}
+/** Under the new terms a closed project without its costs waits for the owner's «Проверено» before it pays. */
+function managerOrderHold(o) {
+  if (!managerPaySettings().holdWithoutCosts || o?.costsReviewed?.at) return false;
+  if ((o?.payouts || []).some(item => item.paid && item.type === 'commission')) return false;
+  return projectMissingCosts(o).length > 0;
+}
+/**
+ * The manager's month under the new terms: profit of his closed projects against the plan and the
+ * percent that applies to the whole month. Always over all projects of the workspace, whatever period
+ * is on the screen. Null while the old terms apply.
+ */
+function managerMonthResult(user, day = new Date()) {
+  const terms = managerProfitTerms(user, day);
+  if (!terms) return null;
+  const key = managerMonthKey(day);
+  const self = managerMonthResult;
+  // The costs of a closed project also show the manager's pay, which asks for this month again.
+  if (self.busy) return { key, terms, plan: terms.plan, profit: 0, gross: 0, revenue: 0, projects: [], held: [], met: false, pct: terms.pct, left: terms.plan };
+  if (self.cache && self.cache.orders !== db.orders) self.cache = null;
+  const kept = self.cache?.months[`${user.id}:${key}`];
+  if (kept && kept.payConfig === user.payConfig) return kept.result;
+  const result = { key, terms, plan: terms.plan, profit: 0, gross: 0, revenue: 0, projects: [], held: [] };
+  self.busy = true;
+  try {
+    (db.orders || []).forEach(o => {
+      if (!o || o.managerId !== user.id) return;
+      const accrual = managerOrderAccrual(o, user);
+      if (!accrual.terms || managerMonthKey(accrual.date) !== key) return;
+      if (managerOrderHold(o)) { result.held.push(o); return; }
+      const gross = orderGrossProfitForCommission(o);
+      const profit = Math.max(0, gross + orderOthersFaultCost(o));
+      result.gross += gross;
+      result.profit += profit;
+      result.revenue += Number(orderRevenue(o)) || 0;
+      result.projects.push({ order: o, date: accrual.date, gross, profit });
+    });
+  } finally { self.busy = false; }
+  result.profit = Math.round(result.profit * 100) / 100;
+  result.met = terms.plan > 0 && result.profit >= terms.plan;
+  result.pct = result.met ? terms.metPct : terms.pct;
+  result.left = Math.max(0, terms.plan - result.profit);
+  // Kept only until the current screen is drawn: any change of the data is counted afresh.
+  if (typeof queueMicrotask === 'function') {
+    if (!self.cache) { self.cache = { orders: db.orders, months: {} }; queueMicrotask(() => { self.cache = null; }); }
+    self.cache.months[`${user.id}:${key}`] = { payConfig: user.payConfig, result };
+  }
+  return result;
+}
+/** The rule one project is paid by: its month's percent once closed, today's terms while it is in progress. */
+function managerOrderRule(o, user) {
+  const accrual = managerOrderAccrual(o, user);
+  if (accrual.date && !accrual.terms) return { terms: null, date: accrual.date, pct: managerCommissionPct(user, null), base: managerCommissionBase(user, null), met: false };
+  if (accrual.terms) {
+    const month = managerMonthResult(user, accrual.date);
+    return { terms: accrual.terms, date: accrual.date, pct: month.pct, base: 'gross', met: month.met };
+  }
+  const terms = managerProfitTerms(user);
+  if (terms) return { terms, date: '', pct: terms.pct, base: 'gross', met: false };
+  return { terms: null, date: '', pct: managerCommissionPct(user, null), base: managerCommissionBase(user, null), met: false };
+}
+/** Gross profit for the percent; a manager who is also on the crew never counts his own percent into it. */
+function managerCommissionGross(o) {
+  const self = managerCommissionGross;
+  self.busy = self.busy || new Set();
+  if (self.busy.has(o)) return 0;
+  self.busy.add(o);
+  try { return orderGrossProfitForCommission(o); } finally { self.busy.delete(o); }
+}
+function managerCommissionAmount(o, user, gross) {
+  const rule = managerOrderRule(o, user);
+  if (!(rule.pct > 0)) return 0;
+  if (rule.base === 'gross') {
+    const base = gross === undefined || gross === null ? managerCommissionGross(o) : Number(gross) || 0;
+    // A project at a loss pays no percent; it never takes money back from the manager.
+    return Math.round(Math.max(0, base + (rule.terms ? orderOthersFaultCost(o) : 0)) * rule.pct) / 100;
+  }
+  return (Number(orderRevenue(o)) || 0) * rule.pct / 100;
 }
 function managerCommissionLabel(o, user, gross) {
-  const pct = managerCommissionPct(user);
-  if (managerCommissionBase(user) === 'gross') {
-    const base = gross === undefined || gross === null ? orderGrossProfitForCommission(o) : Number(gross) || 0;
-    return `${pct}% от валовой прибыли ${fmtMoney(base)} · проект ${fmtMoney(orderRevenue(o))}`;
+  const rule = managerOrderRule(o, user);
+  if (rule.base === 'gross') {
+    const base = gross === undefined || gross === null ? managerCommissionGross(o) : Number(gross) || 0;
+    const others = rule.terms ? orderOthersFaultCost(o) : 0;
+    return `${rule.pct}% от валовой прибыли ${fmtMoney(base + others)} · проект ${fmtMoney(orderRevenue(o))}${others > 0 ? ` · переделка не по вине менеджера ${fmtMoney(others)} не вычтена` : ''}${rule.met ? ' · план выполнен' : ''}`;
   }
-  return `${pct}% от ${fmtMoney(orderRevenue(o))}`;
+  return `${rule.pct}% от ${fmtMoney(orderRevenue(o))}`;
+}
+function managerProfitTermsText(terms) {
+  const parts = [];
+  if (terms.baseSalary > 0) parts.push(`Оклад ${fmtMoney(terms.baseSalary)} / мес`);
+  parts.push(`${terms.pct}% от валовой прибыли закрытых проектов`);
+  const raised = terms.plan > 0 && terms.metPct !== terms.pct;
+  return parts.join(' + ') + (terms.plan > 0 ? ` · план прибыли ${fmtMoney(terms.plan)} / мес${raised ? `, при плане ${terms.metPct}% за весь месяц` : ''}` : '');
 }
 /** «Оклад $2,000 / мес + 5% от валовой прибыли · план $50,000» */
-function managerPayTermsText(user) {
-  const pct = managerCommissionPct(user);
+function managerPayTermsText(user, day = new Date()) {
+  const terms = managerProfitTerms(user, day);
+  if (terms) return managerProfitTermsText(terms);
+  const pct = managerCommissionPct(user, day);
   const parts = [];
-  if (managerBaseSalary(user) > 0) parts.push(`Оклад ${fmtMoney(managerBaseSalary(user))} / мес`);
-  parts.push(`${pct}% ${managerCommissionBase(user) === 'gross' ? 'от валовой прибыли' : 'от выручки'} проекта`);
+  if (managerBaseSalary(user, day) > 0) parts.push(`Оклад ${fmtMoney(managerBaseSalary(user, day))} / мес`);
+  parts.push(`${pct}% ${managerCommissionBase(user, day) === 'gross' ? 'от валовой прибыли' : 'от выручки'} проекта`);
   const plan = managerSalesPlan(user);
   return parts.join(' + ') + (plan > 0 ? ` · план ${fmtMoney(plan)} / мес` : '');
 }
-/** Sales plan of the month that holds `day`: paid projects of this manager against his plan. */
+/** Terms already entered that start later: «С января 2027 г.: …». */
+function managerNextTermsText(user, day = new Date()) {
+  const key = managerMonthKey(day);
+  const next = managerProfitTermsList(user).find(item => item.since > key);
+  if (!next) return '';
+  const [year, month] = next.since.split('-').map(Number);
+  const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  return `С 1 ${months[month - 1]} ${year}: ${managerProfitTermsText(next)}`;
+}
+/** The new terms in the employee card. Percent and base are offered from what he has now; the plan is only a hint. */
+function managerProfitTermsFormHtml(user) {
+  const pc = user?.payConfig || {};
+  const list = managerProfitTermsList(user);
+  const last = list[list.length - 1] || null;
+  const now = new Date();
+  const nextMonth = managerMonthKey(new Date(now.getFullYear(), now.getMonth() + 1, 1));
+  const value = (key, fallback = '') => (last ? last[key] : fallback);
+  const history = list.length > 1 ? `<p class="text-xs text-gray-500 mt-1">Раньше: ${list.slice(0, -1).map(item => `с ${item.since}: ${academyEsc(managerProfitTermsText(item))}`).join('; ')}</p>` : '';
+  return `<div class="mt-4 pt-3 border-t" data-profit-terms>
+      <label class="flex items-center gap-2"><input id="pc-profitTermsOn" type="checkbox" style="width:auto" ${last ? 'checked' : ''} ${list.some(item => item.since <= managerMonthKey(now)) ? 'disabled' : ''} onchange="document.getElementById('pc-profitTermsBox').hidden=!this.checked"> Условия с плана по прибыли</label>
+      <div id="pc-profitTermsBox" ${last ? '' : 'hidden'}>
+        <label class="mt-2">Действуют с месяца</label>
+        <input id="pc-profitSince" type="month" value="${value('since', nextMonth)}">
+        <label class="mt-2">Оклад в месяц ($)</label>
+        <input id="pc-profitBase" type="number" min="0" step="50" value="${value('baseSalary', Number(pc.baseSalary) || 0)}">
+        <label class="mt-2">Процент от прибыли закрытых проектов</label>
+        <input id="pc-profitPct" type="number" min="0" step="0.5" value="${value('pct', Number(pc.commissionPct) || '')}">
+        <label class="mt-2">План прибыли в месяц ($)</label>
+        <input id="pc-profitPlan" type="number" min="0" step="500" value="${value('plan')}" placeholder="например, 22500">
+        <label class="mt-2">Процент, если план выполнен</label>
+        <input id="pc-profitMetPct" type="number" min="0" step="0.5" value="${value('metPct')}" placeholder="например, 7">
+        <p class="text-xs text-gray-500 mt-1">Проект считается в том месяце, когда работа сделана и клиент всё оплатил. Повышенный процент берётся со всей прибыли месяца, поэтому процент лучше выплачивать после конца месяца. Месяцы раньше этой даты считаются по прежним условиям и не меняются.</p>
+        ${history}
+      </div>
+    </div>`;
+}
+/** Terms that already worked stay as they are; the saved ones replace what starts in the same month or later. */
+function managerProfitTermsSaved(user, form, now = new Date()) {
+  const list = managerProfitTermsList(user);
+  if (!form.on) return list.filter(item => item.since <= managerMonthKey(now));
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(form.since || ''))) return list;
+  const number = value => Math.max(0, parseFloat(String(value ?? '').replace(',', '.')) || 0);
+  const pct = number(form.pct);
+  const current = managerMonthKey(now);
+  return [
+    ...list.filter(item => item.since < form.since && item.since <= current),
+    { since: form.since, baseSalary: number(form.baseSalary), pct, metPct: String(form.metPct ?? '').trim() === '' ? pct : number(form.metPct), plan: number(form.plan) },
+  ];
+}
+/** Plan of the month that holds `day`: paid sales under the old terms, profit of closed projects under the new ones. */
 function managerPlanProgress(user, day = new Date(), orders = db.orders) {
   const at = new Date(day);
   const start = new Date(at.getFullYear(), at.getMonth(), 1);
   const end = new Date(at.getFullYear(), at.getMonth() + 1, 0, 23, 59, 59, 999);
+  const month = managerMonthResult(user, day);
+  if (month) {
+    return {
+      start, end, profitPlan: true, plan: month.plan, sold: month.profit, gross: month.gross, projects: month.projects.length,
+      pct: month.plan > 0 ? month.profit / month.plan : 0, left: month.left, held: month.held.length,
+      rate: month.pct, basePct: month.terms.pct, metPct: month.terms.metPct, met: month.met,
+    };
+  }
   let sold = 0, projects = 0, gross = 0;
   (orders || []).forEach(o => {
     if (!o || o.managerId !== user?.id || !o.paidAt) return;
@@ -776,31 +1016,106 @@ function managerPlanProgress(user, day = new Date(), orders = db.orders) {
   const plan = managerSalesPlan(user);
   return { start, end, plan, sold, gross, projects, pct: plan > 0 ? sold / plan : 0, left: Math.max(0, plan - sold) };
 }
-/** What a manager sees in «Зарплата» and on his home screen: the terms, the plan counter and the sum. */
+/** Where a project stands, in the words of the project board. */
+function managerProjectStage(o) {
+  const funnel = typeof ORDER_KANBAN_FUNNEL !== 'undefined' ? ORDER_KANBAN_FUNNEL : [];
+  const index = funnel.findIndex(column => column.statuses.includes(o.status));
+  return { index, title: index >= 0 ? funnel[index].title : 'В работе' };
+}
+/** The manager's projects not closed yet, furthest first, with the percent each would bring by today's terms. */
+function managerActiveProjects(user) {
+  const accepted = typeof PROJECT_PROPOSAL_ACCEPTED_STATUSES !== 'undefined' ? PROJECT_PROPOSAL_ACCEPTED_STATUSES
+    : ['proposal_accepted', 'installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress', 'installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'];
+  return (db.orders || []).filter(o => o && o.managerId === user.id
+    && !['cancelled', 'canceled', 'lost', 'archived'].includes(o.status)
+    && !(typeof orderIsHistoricalDraft === 'function' && orderIsHistoricalDraft(o))
+    && !managerOrderAccrual(o, user).date)
+    .map(o => {
+      const gross = orderGrossProfitForCommission(o);
+      const client = typeof getClient === 'function' ? getClient(o.clientId) : null;
+      const stage = managerProjectStage(o);
+      return {
+        id: o.id, number: o.number || '', client: client?.name || '', stage: stage.title, stageIndex: stage.index,
+        revenue: Number(orderRevenue(o)) || 0, profit: gross, expected: managerCommissionAmount(o, user, gross),
+        accepted: accepted.includes(o.status), paid: !!managerRealDate(o.paidAt),
+      };
+    })
+    .sort((a, b) => b.stageIndex - a.stageIndex || b.expected - a.expected);
+}
+/** Everything the manager's own screen shows, as plain numbers: the server counts the same thing for his browser. */
+function managerPayStatementData(user, start, end, breakdown) {
+  const items = Array.isArray(breakdown) ? breakdown : calcUserPayoutForPeriod(user.id, start, end).breakdown || [];
+  const sum = list => list.reduce((total, item) => total + (Number(item.amount) || 0), 0);
+  const plan = managerPlanProgress(user, end);
+  const month = managerMonthResult(user, end);
+  const active = managerActiveProjects(user);
+  return {
+    terms: managerPayTermsText(user, end), nextTerms: managerNextTermsText(user, end),
+    base: managerCommissionBase(user, end), rate: month ? month.pct : managerCommissionPct(user, end),
+    salary: sum(items.filter(item => item.kind === 'salary')),
+    commission: sum(items.filter(item => item.kind === 'commission')),
+    other: sum(items.filter(item => !['salary', 'commission'].includes(item.kind))),
+    month: plan.start.toLocaleDateString('ru-RU', { month: 'long' }),
+    plan: { ...plan, start: undefined, end: undefined },
+    held: month ? month.held.map(o => ({ id: o.id, number: o.number || '' })) : [],
+    activeTotal: active.length, activeAccepted: active.filter(item => item.accepted).length,
+    expected: Math.round(active.filter(item => item.accepted).reduce((total, item) => total + item.expected, 0) * 100) / 100,
+    active: active.slice(0, 15),
+  };
+}
+/** What a manager sees in «Зарплата» and on his home screen: the terms, the plan counter, the sum and his projects. */
 function managerPayStatementHtml(user, start, end, breakdown) {
   const pc = user?.payConfig || {};
   if (pc.type !== 'commission') return '';
-  const items = Array.isArray(breakdown) ? breakdown : calcUserPayoutForPeriod(user.id, start, end).breakdown || [];
-  const sum = list => list.reduce((total, item) => total + (Number(item.amount) || 0), 0);
-  const salary = sum(items.filter(item => item.kind === 'salary'));
-  const commission = sum(items.filter(item => item.kind === 'commission'));
-  const other = sum(items.filter(item => !['salary', 'commission'].includes(item.kind)));
-  const plan = managerPlanProgress(user, end);
-  const month = plan.start.toLocaleDateString('ru-RU', { month: 'long' });
+  // A manager's own browser never receives what the installers are paid, so it cannot count the profit
+  // itself: the server counts his numbers and sends only them.
+  if (typeof managerPayFromServer === 'function' && managerPayNeedsServer(user)) {
+    const answer = managerPayFromServer(user, start, end);
+    if (!answer) return `<div class="mgr-pay" data-manager-pay="${academyEsc(user.id)}"><div class="mgr-plan-foot">Считаем вашу зарплату…</div></div>`;
+    if (answer.error) return `<div class="mgr-pay" data-manager-pay="${academyEsc(user.id)}"><div class="mgr-plan-foot">Не удалось посчитать зарплату. <button type="button" class="btn-ghost text-xs" onclick="managerPayRetry()">Повторить</button></div></div>`;
+    return managerPayDataHtml(user, answer.statement);
+  }
+  return managerPayDataHtml(user, managerPayStatementData(user, start, end, breakdown));
+}
+function managerPayDataHtml(user, data) {
+  const plan = data.plan;
   const pctText = `${Math.round(plan.pct * 100)}%`;
   const math = [
-    salary > 0 ? `оклад ${fmtMoney(salary)}` : '',
-    `${managerCommissionPct(user)}% ${managerCommissionBase(user) === 'gross' ? 'от валовой прибыли' : 'от выручки'} ${fmtMoney(commission)}`,
-    other > 0 ? `бонусы ${fmtMoney(other)}` : '',
+    data.salary > 0 ? `оклад ${fmtMoney(data.salary)}` : '',
+    `${data.rate}% ${data.base === 'gross' ? 'от валовой прибыли' : 'от выручки'} ${fmtMoney(data.commission)}`,
+    data.other > 0 ? `бонусы ${fmtMoney(data.other)}` : '',
   ].filter(Boolean).join(' + ');
+  const raised = plan.profitPlan && plan.metPct !== plan.basePct;
+  const foot = plan.profitPlan
+    ? `${plan.left > 0 ? `До плана осталось ${fmtMoney(plan.left)} прибыли${raised ? `, тогда ${plan.metPct}% за весь месяц` : ''}` : `План выполнен${raised ? `: ${plan.metPct}% за весь месяц` : ''}`} · закрыто проектов: ${plan.projects}`
+    : `${plan.left > 0 ? `Осталось продать ${fmtMoney(plan.left)}` : 'План выполнен'} · ${plan.projects} оплаченных проектов · валовая прибыль ${fmtMoney(plan.gross)}`;
   return `<div class="mgr-pay" data-manager-pay="${academyEsc(user.id)}">
-    <div class="mgr-pay-terms">${academyEsc(managerPayTermsText(user))}</div>
+    <div class="mgr-pay-terms">${academyEsc(data.terms)}</div>
+    ${data.nextTerms ? `<div class="mgr-plan-foot" data-manager-next-terms>${academyEsc(data.nextTerms)}</div>` : ''}
     ${plan.plan > 0 ? `<div class="mgr-plan" data-manager-plan>
-      <div class="mgr-plan-head"><span>План на ${academyEsc(month)}</span><b>${fmtMoney(plan.sold)} из ${fmtMoney(plan.plan)} · ${pctText}</b></div>
+      <div class="mgr-plan-head"><span>${plan.profitPlan ? 'План прибыли' : 'План'} на ${academyEsc(data.month)}</span><b>${fmtMoney(plan.sold)} из ${fmtMoney(plan.plan)} · ${pctText}</b></div>
       <div class="mgr-plan-track"><i style="width:${Math.min(100, Math.round(plan.pct * 100))}%"></i></div>
-      <div class="mgr-plan-foot">${plan.left > 0 ? `Осталось продать ${fmtMoney(plan.left)}` : 'План выполнен'} · ${plan.projects} оплаченных проектов · валовая прибыль ${fmtMoney(plan.gross)}</div>
-    </div>` : ''}
-    <div class="mgr-pay-math">За период: ${academyEsc(math)} = <b>${fmtMoney(salary + commission + other)}</b></div>
+      <div class="mgr-plan-foot">${foot}</div>
+    </div>` : plan.profitPlan ? `<div class="mgr-plan-foot">Закрыто за ${academyEsc(data.month)}: ${plan.projects} · прибыль ${fmtMoney(plan.sold)}</div>` : ''}
+    ${data.held.length ? `<div class="mgr-plan-foot" data-manager-held>Ждут проверки расходов у владельца: ${data.held.map(item => `<button type="button" class="mgr-link" onclick="openOrder('${item.id}')">${academyEsc(item.number)}</button>`).join(', ')}. Процент по ним начислится после проверки.</div>` : ''}
+    <div class="mgr-pay-math">За период: ${academyEsc(math)} = <b>${fmtMoney(data.salary + data.commission + data.other)}</b></div>
+    ${managerActiveProjectsHtml(data)}
+  </div>`;
+}
+function managerActiveProjectsHtml(data) {
+  if (!data.activeTotal) return '';
+  const rows = data.active.map(item => `<button type="button" class="mgr-job" onclick="openOrder('${item.id}')">
+      <span class="mgr-job-name"><b>${academyEsc(item.number)}</b>${item.client ? ` ${academyEsc(item.client)}` : ''}</span>
+      <span class="mgr-job-stage">${academyEsc(item.stage)}</span>
+      <span class="mgr-job-sum">${fmtMoney(item.revenue)}</span>
+      <span class="mgr-job-pay">${item.expected > 0 ? `+${fmtMoney(item.expected)}` : fmtMoney(0)}</span>
+    </button>`).join('');
+  const more = data.activeTotal - data.active.length;
+  return `<div class="mgr-jobs" data-manager-active>
+    <div class="mgr-plan-head"><span>В работе: ${data.activeTotal}</span><b>Ожидается ${fmtMoney(data.expected)}</b></div>
+    <div class="mgr-plan-foot">Сумма справа начислится, когда проект закрыт. В «ожидается» входят проекты, где клиент согласился: ${data.activeAccepted}.</div>
+    ${rows}
+    ${more > 0 ? `<div class="mgr-plan-foot">И ещё ${more} на доске проектов.</div>` : ''}
   </div>`;
 }
 /** Owner, 2026-12-18: «в кабинете монтажника — каждая строка проекта». The installer's own list of what
@@ -880,10 +1195,10 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     return typeof payrollAddExtras === 'function' ? payrollAddExtras(u, startDate, endDate, orders, { total, breakdown }) : { total, breakdown };
   }
   // Owner, 2026-12-18: a manager on a percent may also have a base salary, accrued day by day like any salary.
-  if (pc.type === 'commission' && managerBaseSalary(u) > 0 && orders === db.orders) {
+  if (pc.type === 'commission' && (managerBaseSalary(u, null) > 0 || managerBaseSalary(u, endDate) > 0) && orders === db.orders) {
     const base = Number(payrollSalaryAccruals(u, startDate, endDate).reduce((sum, x) => sum + x.amount, 0).toFixed(2));
     if (base > 0) {
-      breakdown.push({ kind: 'salary', label: `Оклад ${fmtMoney(managerBaseSalary(u))} / мес за выбранные дни`, amount: base });
+      breakdown.push({ kind: 'salary', label: `Оклад ${fmtMoney(managerBaseSalary(u, endDate))} / мес за выбранные дни`, amount: base });
       total += base;
     }
   }
@@ -908,7 +1223,13 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
       return;
     }
     let trigger, dateField;
-    if (pc.type === 'commission') { trigger = (u.id === o.managerId); dateField = realDate(o.paidAt); }
+    if (pc.type === 'commission') {
+      trigger = (u.id === o.managerId);
+      // Owner, 2026-12-22: by the new terms a project counts when it is closed (done and paid), not on the payment alone.
+      const accrual = trigger && typeof managerOrderAccrual === 'function' ? managerOrderAccrual(o, u) : { date: realDate(o.paidAt), terms: null };
+      dateField = accrual.date;
+      if (accrual.terms && inPeriod(dateField) && managerOrderHold(o)) return;
+    }
     else if (pc.type === 'per_sqft') { trigger = (o.installerIds||[]).includes(u.id); dateField = doneDate(o.installationDoneAt, o.actSignedAt, o.installationAt); }
     else if (pc.type === 'fixed_per_job') {
       // Assignment is the source of truth: the owner may also perform a survey
@@ -921,7 +1242,7 @@ function calcUserPayoutForPeriod(userId, startDate, endDate, orders = db.orders)
     if (!inPeriod(dateField)) return;
     let amount = 0, label = '';
     if (pc.type === 'commission') {
-      const gross = managerCommissionBase(u) === 'gross' ? orderGrossProfitForCommission(o) : null;
+      const gross = managerOrderRule(o, u).base === 'gross' ? orderGrossProfitForCommission(o) : null;
       amount = managerCommissionAmount(o, u, gross);
       label = managerCommissionLabel(o, u, gross);
     } else if (pc.type === 'per_sqft') {
@@ -953,7 +1274,7 @@ function markPayoutPaid(userId, startISO, endISO) {
   const paymentBatchId = 'pay_' + uid();
   const paidAt = new Date().toISOString();
   db.payrollPayments = db.payrollPayments || [];
-  const allocations = calc.breakdown.flatMap(b => {
+  let allocations = calc.breakdown.flatMap(b => {
     if (b.kind === 'salary' && !b.orderId) {
       return payrollSalaryAccruals(u, start, end).map(x => {
         const first = new Date(x.date), last = new Date(x.date); last.setHours(23, 59, 59, 999);
@@ -967,6 +1288,18 @@ function markPayoutPaid(userId, startISO, endISO) {
     const alreadyPaid = b.orderId ? (getOrder(b.orderId)?.payouts || []).filter(p => p.userId === userId && p.paid && (p.stageId || null) === (b.stageId || null) && (p.accrualId || null) === (b.accrualId || null)).reduce((sum, p) => sum + (Number(p.amount) || 0), 0) : payrollPaidForPeriod(userId, start, end);
     return { stageId: b.stageId || null, accrualId: b.accrualId || null, orderId: b.orderId || null, kind: b.kind, amount: Math.max(0, b.amount - alreadyPaid), date: b.date || null, periodStart: startISO, periodEnd: endISO };
   }).filter(x => x.amount > 0);
+  // Under the profit plan a month's percent can go down after a payout (a cost came in later): what was
+  // overpaid there is taken from the other percents of the same period, so the payout equals the sum shown.
+  if (typeof managerProfitTermsList === 'function' && managerProfitTermsList(u).length) {
+    let over = Math.round((allocations.reduce((sum, x) => sum + x.amount, 0) - amountDue) * 100) / 100;
+    allocations = [...allocations.filter(x => x.kind !== 'commission'), ...allocations.filter(x => x.kind === 'commission')];
+    for (let i = allocations.length - 1; i >= 0 && over > 0; i -= 1) {
+      const cut = Math.min(over, allocations[i].amount);
+      allocations[i].amount = Math.round((allocations[i].amount - cut) * 100) / 100;
+      over = Math.round((over - cut) * 100) / 100;
+    }
+    allocations = allocations.filter(x => x.amount > 0);
+  }
   if (Math.abs(allocations.reduce((sum, x) => sum + x.amount, 0) - amountDue) > 0.01) {
     return alert('Выплата не записана: исторические суммы не совпадают с начислениями. Сверьте выплаты сотрудника.');
   }
@@ -5244,7 +5577,7 @@ function syncTeamSalaryPlans() {
 function ratesPayText(user) {
   const pc = user?.payConfig || {};
   if (pc.type === 'salary') return { text: `Оклад ${fmtMoney(ratesMonthlySalary(user))} / мес`, ok: ratesMonthlySalary(user) > 0 };
-  if (pc.type === 'commission') return { text: managerPayTermsText(user), ok: Number(pc.commissionPct) > 0 };
+  if (pc.type === 'commission') return { text: managerPayTermsText(user), ok: (typeof managerCommissionPct === 'function' ? managerCommissionPct(user) : Number(pc.commissionPct)) > 0 };
   if (pc.type === 'per_sqft') return { text: 'Сдельно — ставка из услуги', ok: true };
   if (pc.type === 'fixed_per_job') return { text: `${fmtMoney(Number(pc.fixedPerJob) || 0)} за заказ`, ok: Number(pc.fixedPerJob) > 0 };
   if (pc.type === 'hourly') return { text: `${fmtMoney(Number(pc.hourlyRate) || 0)} / час`, ok: Number(pc.hourlyRate) > 0 };
@@ -5360,7 +5693,7 @@ function renderRatesCosts() {
     const field = (label, key, step, hint = '') => `<label class="rates-field">${label}<input type="number" min="0" step="${step}" inputmode="decimal" value="${Number(pd[key]) || 0}" onchange="ratesSetDefault('${key}',this.value)">${hint ? `<small>${hint}</small>` : ''}</label>`;
     return `<div class="rates-page">${ratesHeadHtml('📦', 'Переменные расходы', 'Растут вместе с продажами: проценты, бензин, расходники, хелпер')}
       <div class="rates-group"><div class="rates-group-title">От выручки</div>
-        ${managers.map(user => `<label class="rates-field">Комиссия — ${academyEsc(user.name)}, %<input type="number" min="0" step="0.5" inputmode="decimal" value="${user.payConfig?.type === 'commission' ? Number(user.payConfig.commissionPct) || 0 : ''}" placeholder="не на проценте" onchange="ratesSetCommission('${user.id}',this.value)"></label>`).join('')}
+        ${managers.map(user => typeof managerProfitTerms === 'function' && managerProfitTerms(user) ? `<div class="rates-field" data-rates-profit-terms>Комиссия — ${academyEsc(user.name)}<small>${academyEsc(managerPayTermsText(user))}</small><button type="button" class="btn-ghost text-xs" onclick="openUserPayConfig('${user.id}')">Изменить условия</button></div>` : `<label class="rates-field">Комиссия — ${academyEsc(user.name)}, %<input type="number" min="0" step="0.5" inputmode="decimal" value="${user.payConfig?.type === 'commission' ? Number(user.payConfig.commissionPct) || 0 : ''}" placeholder="не на проценте" onchange="ratesSetCommission('${user.id}',this.value)"></label>`).join('')}
         ${field('Комиссия менеджера по умолчанию, %', 'managerPct', '0.5', 'Для проектов без назначенного менеджера.')}
         ${field('Реклама, % от выручки прошлого месяца', 'marketingPct', '0.5')}
         ${typeof companyAdBudgetHint === 'function' ? companyAdBudgetHint() : ''}
@@ -8309,10 +8642,11 @@ function historyEconomics(o) {
   const cost = film + supplies + materials + labor + staff;
   const gross = revenue - cost;
   const manager = getUser(o.managerId);
-  const managerPct = manager?.payConfig?.type === 'commission' ? Math.max(0, Number(manager.payConfig.commissionPct) || 0) : 0;
+  const managerRule = typeof managerOrderRule === 'function' && manager ? managerOrderRule(o, manager) : null;
+  const managerPct = managerRule ? managerRule.pct : manager?.payConfig?.type === 'commission' ? Math.max(0, Number(manager.payConfig.commissionPct) || 0) : 0;
   // Payroll pays the manager the same number the card shows (Зарплата): a percent of the project
   // price, or of this gross profit for a manager paid from it (Owner, 2026-12-18, Данил).
-  const managerBase = typeof managerCommissionBase === 'function' && manager ? managerCommissionBase(manager) : 'revenue';
+  const managerBase = managerRule ? managerRule.base : typeof managerCommissionBase === 'function' && manager ? managerCommissionBase(manager) : 'revenue';
   const managerPay = typeof managerCommissionAmount === 'function' && manager ? managerCommissionAmount(o, manager, gross) : revenue * managerPct / 100;
   const beforeTax = gross - managerPay;
   const taxPct = historyTaxReservePct();
@@ -8321,7 +8655,7 @@ function historyEconomics(o) {
   const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
   return {
     revenue, film, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
-    managerName: manager?.name || '', managerPct, managerBase, managerPay, beforeTax, taxPct, tax, net,
+    managerName: manager?.name || '', managerPct, managerBase, managerPay, managerOthersFault: managerRule?.terms ? orderOthersFaultCost(o) : 0, beforeTax, taxPct, tax, net,
     margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
   };
 }
@@ -8341,7 +8675,7 @@ function historyEconomicsHtml(o, editable) {
       ${e.staff > 0 ? line(`Монтажники по зарплате${crewNames ? `: ${crewNames}` : ''}`, fmtMoney(e.staff)) : ''}
       ${line('Себестоимость', fmtMoney(e.cost), 'sub')}
       ${line('Валовая прибыль', fmtMoney(e.gross), 'sub')}
-      ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% ${e.managerBase === 'gross' ? 'от валовой прибыли' : 'от суммы проекта'}`, fmtMoney(e.managerPay)) : ''}
+      ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% ${e.managerBase === 'gross' ? 'от валовой прибыли' : 'от суммы проекта'}${e.managerOthersFault > 0 ? `, не считая чужих ошибок на ${fmtMoney(e.managerOthersFault)}` : ''}`, fmtMoney(e.managerPay)) : ''}
       <div class="hist-econ-row"><span>Резерв на налоги, <input class="hist-econ-pct" type="number" min="0" max="100" step="0.5" value="${e.taxPct}" ${editable ? '' : 'disabled'} aria-label="Резерв на налоги, %" onchange="historySetTaxReservePct('${o.id}',this.value)"> %</span><b>${fmtMoney(e.tax)}</b></div>
       ${line('Чистыми', `${fmtMoney(e.net)} · маржа ${Math.round(e.margin * 100)}%`, `total ${e.net < 0 ? 'neg' : ''}`)}
       <div class="hist-muted">Плёнка и расходники — по цене закупки склада; монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
@@ -9059,7 +9393,7 @@ function quickEntryEconomics(o) {
   if (installers.length && pss.installers <= 0) flags.push('монтажникам насчитано $0 — у услуги нет ставки или у человека не задана схема оплаты');
   installers.forEach(id => { const u = getUser(id); if (u && !u.payConfig?.type) flags.push(`${u.name}: схема оплаты не задана`); });
   const manager = getUser(o.managerId);
-  if (manager && manager.payConfig?.type === 'commission' && !(Number(manager.payConfig.commissionPct) > 0)) flags.push(`${manager.name}: процент 0`);
+  if (manager && manager.payConfig?.type === 'commission' && !((typeof managerCommissionPct === 'function' ? managerCommissionPct(manager) : Number(manager.payConfig.commissionPct)) > 0)) flags.push(`${manager.name}: процент 0`);
   projectQuickLines(o).forEach(line => {
     const offering = serviceOffering(line.offeringId);
     const range = offering ? projectServicePriceRange(offering) : null;
