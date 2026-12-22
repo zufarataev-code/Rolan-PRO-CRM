@@ -6477,6 +6477,38 @@ function orderClosedWithoutMeasureHtml(o) {
   const by = o.clientSizesEnteredBy && typeof getUser === 'function' ? (getUser(o.clientSizesEnteredBy) || {}).name : '';
   return `<div class="order-clean-note" data-without-measure role="status" style="border-color:#c4b5fd;background:#f5f3ff;color:#5b21b6"><b>Закрыт без замера.</b> Размеры внесены со слов клиента${by ? ` (${academyEsc(by)})` : ''}, замерщик на объекте не был.</div>`;
 }
+// ---------- ПРОПУСКИ ВВОДА (Owner, 2026-12-22) ----------
+// «Это надо сделать, чтобы было максимально удобно. А то он отпускает такие моменты, как почта, услуга».
+// Blocks are not wanted («убери все блокировки»), so a skipped field is only a mark: on the project card
+// and on its row in the projects list, for the manager and the owner. The project keeps working.
+// A finished or imported project is history and carries no mark. A direction without its services yet is
+// fine («клиент выберет плёнку на замере»), so only a project with neither counts as «нет услуги».
+function orderIntakeGaps(o) {
+  if (!o || projectIsHistory(o)) return [];
+  const c = (typeof getClient === 'function' ? getClient(o.clientId) : null) || {};
+  const gaps = [];
+  let lines = [];
+  try { lines = (typeof projectLines === 'function' ? projectLines(o) : []) || []; } catch (_) { lines = []; }
+  const direction = String(o.serviceType || '').trim() || (Array.isArray(o.serviceTypes) && o.serviceTypes.some(Boolean));
+  if (!lines.length && !direction) gaps.push('услуга');
+  const email = String(c.email || '').trim();
+  // A placeholder typed only to get past the form (no@no.com, a test address) is the same as no email.
+  const placeholder = /^(no|none|na|n\/a|noemail|nomail|test|x+|-+|0+)@|@(no|none|example|test)\.(com|net|org)$/i;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || placeholder.test(email)) gaps.push('почта');
+  let address = '';
+  try { address = orderAddress(o, c) || ''; } catch (_) { address = o.address || ''; }
+  address = String(address).trim();
+  // «CA» alone or a street with nothing after it does not take a measurer to the job site.
+  if (address.length < 8 || /^[A-Za-z]{2}$/.test(address)) gaps.push('адрес');
+  const phoneDigits = String(c.phone || '').replace(/\D/g, '');
+  if (phoneDigits.length < 10) gaps.push('телефон');
+  return gaps;
+}
+function orderIntakeGapsHtml(o) {
+  const gaps = orderIntakeGaps(o);
+  if (!gaps.length) return '';
+  return `<div class="order-clean-note" data-intake-gaps role="status" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Не заполнено: ${academyEsc(gaps.join(', '))}.</b> Проект работает дальше. Дополните, как только узнаете у клиента.</div>`;
+}
 /** What the manager sees when the card is not full yet: the list, and the client's card opens to fill it. */
 function openClientCardGapsPrompt(o, gaps, purpose) {
   const goal = purpose === 'measure' ? 'Чтобы назначить замер' : 'Чтобы рассчитать КП по размерам клиента';

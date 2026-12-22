@@ -111,7 +111,13 @@ function crmShellCard(o) {
     tags: (Array.isArray(o.statusTags) ? o.statusTags : []).map(id => { let tag = null; try { tag = projectTagInfo(id); } catch (error) { tag = null; } return tag ? { label: String(tag.label || ''), color: String(tag.color || '') } : null; }).filter(Boolean),
     // Owner, 2026-12-17: «маркер по данному заказу… что данный заказ закрыт без замера».
     withoutMeasure: crmShellWithoutMeasure(o),
+    // Owner, 2026-12-22: a skipped email, service, address or phone is a mark on the card, never a block.
+    missing: crmShellIntakeGaps(o),
   };
+}
+
+function crmShellIntakeGaps(o) {
+  try { return typeof orderIntakeGaps === 'function' ? orderIntakeGaps(o).map(String) : []; } catch (error) { return []; }
 }
 
 function crmShellWithoutMeasure(o) {
@@ -239,6 +245,7 @@ function crmShellProject(user, projectId) {
       manager: (getUser(o.managerId) || {}).name || '',
       measurer: (getUser(o.measurerId) || {}).name || '',
       withoutMeasure: crmShellWithoutMeasure(o),
+      missing: crmShellIntakeGaps(o),
       canSeeMoney,
       revenue: model.revenue, paid: model.paid, paidPct: model.paidPct,
       stagePct: model.stagePct, stageDone: model.stageDone, stageTotal: model.stageTotal,
