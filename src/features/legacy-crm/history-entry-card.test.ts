@@ -327,7 +327,10 @@ test("one tick puts an installer on every service; a service can have its own cr
   ctx.historySetRowCrewOwn("o900", "q2", true);
   const own = ctx.renderHistoryEntryCard(o);
   assert.ok(own.includes("Кто делал эту услугу") && own.includes("historyToggleServiceInstaller('o900'"), "chips on the service");
-  assert.ok(own.includes("«Оплата исполнителю»"), "a hired performer is paid from the costs at the bottom");
+  assert.ok(own.includes("Специальность"), "a hired contractor is picked on the same service");
+  ctx.__histContractors = [{ id: "c1", name: "Иван", trades: ["electrician"] }];
+  const withHired = ctx.renderHistoryEntryCard(o);
+  assert.ok(withHired.includes("historyToggleServiceHired") && withHired.includes("Иван"), "the directory contractor is on the service");
   const q2 = () => o.extraServices.find((l: any) => l.id === "q2");
   ctx.historyToggleServiceInstaller("o900", "", "q2", "i2", false);
   assert.deepEqual([...q2().installerIds], []);

@@ -13,6 +13,18 @@ This file records durable decisions. Current activity, blockers, and next steps 
 - Terms are set for each manager separately (Owner, the same day): his own base, percents and sales plan, from a named month, and past months are not recalculated. A manager's terms can also carry a percent of the gross profit of another manager's closed projects. The company pays it on top: it is not taken from the other manager's percent and does not count toward the plan of the one who receives it. Names and amounts are kept in the CRM employee cards, not here: this repository is public.
 - A manager receives only his own pay terms and numbers. The server removes other people's rates, salaries, bonuses and payouts from what it sends him, and only the owner records payouts.
 
+## 2026-12-22 — Installer geofence stays off until the owner turns it on
+
+- Owner, 2026-12-22. Start and finish on a job are allowed only within the configured radius, default 1 mile, and the server repeats the check. The switch ships off. A manager or the owner can close a session outside the radius with a required reason. Hours are start to finish. Pay still waits until the act is signed.
+
+## 2026-12-22 — Contractor analytics reads project costs only
+
+- Owner, 2026-12-22. A contractor page lists works done: date, project, service, and amount, with paid and owed, for a week or a month. Hired pay stays a service cost and does not enter staff payroll.
+
+## 2026-12-22 — A service executor can be staff or a hired contractor
+
+- Owner, 2026-12-22. Each service keeps its date and one or two executors. Hired contractors are chosen in the same picker as staff, from the contractors directory, with an optional trade filter. Their pay stays a service cost and does not enter staff payroll. A contractor record has a name, company, phone, and trade; email is optional.
+
 ## 2026-12-22 — Dark modal tables keep light text
 
 - Owner, 2026-12-22. In the dark theme, text in a modal table and on the employee payroll tiles is light (`#E8F5EF`, muted `#B9D3C8`) on the dark panel. A CI check fails when painted text on the payroll page or in the employee card is under 4.5:1.

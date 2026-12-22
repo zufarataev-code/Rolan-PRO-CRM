@@ -69,6 +69,7 @@ async function main() {
     }
     throw new Error('payroll frame did not load');
   })();
+  await frame.locator('[data-payroll-earnings]').waitFor({state: 'attached', timeout: 15_000});
   const pageBad = await frame.evaluate(contrastScript);
   assert.deepEqual(pageBad, [], 'payroll page text is under 4.5:1');
   const userId = await frame.evaluate('((typeof db !== "undefined" && db.users) || []).find((user) => user.role !== "owner")?.id');
