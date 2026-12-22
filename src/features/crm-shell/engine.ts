@@ -153,7 +153,7 @@ export type EngineViewer = {
 };
 
 export type EngineRequest =
-  | { model: "overview" }
+  | { model: "overview"; period?: string; shift?: number }
   | { model: "projects" }
   | { model: "leadLinks" }
   | { model: "clients" }

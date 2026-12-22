@@ -13,6 +13,10 @@ This file records durable decisions. Current activity, blockers, and next steps 
 - Terms are set for each manager separately (Owner, the same day): his own base, percents and sales plan, from a named month, and past months are not recalculated. A manager's terms can also carry a percent of the gross profit of another manager's closed projects. The company pays it on top: it is not taken from the other manager's percent and does not count toward the plan of the one who receives it. Names and amounts are kept in the CRM employee cards, not here: this repository is public.
 - A manager receives only his own pay terms and numbers. The server removes other people's rates, salaries, bonuses and payouts from what it sends him, and only the owner records payouts.
 
+## 2026-12-22 — Voice and photo measurement stays a draft until confirmed
+
+- Owner, 2026-12-22. Dictation, typed notes, or a photo can propose measurement rows. Those rows stay a draft until a person confirms them. Existing windows are not overwritten. The switch ships off. The AI connector can create the same draft and cannot confirm it.
+
 ## 2026-12-22 — Installer geofence stays off until the owner turns it on
 
 - Owner, 2026-12-22. Start and finish on a job are allowed only within the configured radius, default 1 mile, and the server repeats the check. The switch ships off. A manager or the owner can close a session outside the radius with a required reason. Hours are start to finish. Pay still waits until the act is signed.
