@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-22 — Installer geofence stays off until the owner turns it on
+
+- Owner, 2026-12-22. Start and finish on a job are allowed only within the configured radius, default 1 mile, and the server repeats the check. The switch ships off. A manager or the owner can close a session outside the radius with a required reason. Hours are start to finish. Pay still waits until the act is signed.
+
 ## 2026-12-22 — Contractor analytics reads project costs only
 
 - Owner, 2026-12-22. A contractor page lists works done: date, project, service, and amount, with paid and owed, for a week or a month. Hired pay stays a service cost and does not enter staff payroll.
