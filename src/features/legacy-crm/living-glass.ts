@@ -454,6 +454,14 @@ ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost {
   border-color: var(--lg-line);
   color: var(--text);
 }
+/* The KP cost panel stays light, so its add-cost control keeps dark ink. */
+${OFFICE} .modal-content .rp-kpwin-costs [data-kp-add-cost],
+${OFFICE} .modal-content .rp-kpwin-costs .rp-kpwin-add :is(input, select) {
+  color: #10213b !important;
+  -webkit-text-fill-color: #10213b !important;
+  background: #fff !important;
+  border: 1px solid #64748b !important;
+}
 
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost:hover {
   background: rgba(32, 133, 117, .16);

@@ -410,6 +410,7 @@ export default function CrmProjectsPage() {
           </button>
         </div>
         {/* The short form opens at once. The old window lived in the heavy working CRM and hung the phone. */}
+        <Link href="/crm/materials" className="hidden text-sm font-semibold lg:inline">Ожидают материал</Link>
         <QuickProjectButton className="rp-create">Новый проект</QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />
@@ -417,6 +418,7 @@ export default function CrmProjectsPage() {
       {data ? (
         <>
           <CrmPeriodFilter state={periodState} label="Создан, замер или монтаж" />
+          <Link href="/crm/materials" className="mb-3 inline-flex text-sm font-semibold lg:hidden">Ожидают материал</Link>
           {withoutMeasureCount > 0 || withoutMeasure ? (
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <button

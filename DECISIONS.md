@@ -45,6 +45,12 @@ This file records durable decisions. Current activity, blockers, and next steps 
 
 - Owner, 2026-12-22. A week event is one row of about 28–32px: a colour stripe for the type, the time, a short type label, and the client name. Crew appears only as initials. The address, full crew names and the type are in the hover tooltip. A tap opens the project and returns to the calendar. An empty day shows no placeholder. The filter tiles stay as they are.
 
+## 2026-12-22 — KP automatic costs stay behind an off switch
+
+- Owner, 2026-12-22. Film, installation payroll and small consumables can be shown as read-only lines on the КП, with one-off costs added by «+ Расход». The switch `settings.automations.kpCostAllocation` stays off, so the current cost boxes remain until the owner turns it on.
+- The small-consumables rate is purchases of the last 3 months divided by sq ft installed in those 3 months. Silicone stays a material of its service. Under 50 installed sq ft the manual rate is used. These purchases are not written off on each project.
+- The internal margin is price minus direct costs, minus 25% tax on a positive remainder. Under 20% is shown in red. The client never sees this block. Blocking a send stays with the separate margin switch.
+
 ## 2026-12-22 — A staff preview of a КП cannot approve, sign or pay for the client
 
 - Owner, 2026-12-22. When a signed-in employee opens the client link, the page says «Предпросмотр — так увидит клиент». Approve, signature and payment stay visible and do nothing. The visit is not counted as the client opening the КП.
