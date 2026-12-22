@@ -4547,6 +4547,38 @@ async function googleAdsCrmRevokeKey() {
   loadGoogleAdsCrm(true);
 }
 
+async function aiAssistantLoad() {
+  const box = document.getElementById('ai-assistant-clients');
+  const toggle = document.getElementById('ai-assistant-enabled');
+  if (!box) return;
+  const response = await fetch('/api/v1/settings/ai-assistant', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+  const payload = response?.ok ? await response.json().catch(() => null) : null;
+  const data = payload?.data;
+  if (!data) { box.textContent = 'Не удалось загрузить подключения.'; return; }
+  if (toggle) toggle.checked = data.enabled === true;
+  const clients = Array.isArray(data.clients) ? data.clients : [];
+  box.innerHTML = clients.length ? clients.map(client => `<div class="flex justify-between gap-2 border-t py-1"><span>${academyEsc(client.client_name)} · ${(client.scopes || []).join(', ')}${client.last_used_at ? ` · ${academyEsc(new Date(client.last_used_at).toLocaleString('ru-RU'))}` : ' · ещё не обращался'}</span><button type="button" class="btn-ghost text-xs" onclick="aiAssistantRevoke('${academyEsc(client.client_id)}')">Отозвать</button></div>`).join('') : 'Подключённых клиентов пока нет.';
+}
+async function aiAssistantSetEnabled(enabled) {
+  await fetch('/api/v1/settings/ai-assistant', { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !!enabled }) });
+  aiAssistantLoad();
+}
+async function aiAssistantCreateToken() {
+  const name = prompt('Имя клиента', 'Grok Bot');
+  if (!name) return;
+  const response = await fetch('/api/v1/settings/ai-assistant', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_name: name, allow_writes: false }) });
+  const payload = await response.json().catch(() => null);
+  const once = document.getElementById('ai-assistant-once');
+  if (once) once.textContent = payload?.data?.token ? `Ключ показывается один раз: ${payload.data.token}` : 'Ключ не создан.';
+  aiAssistantLoad();
+}
+async function aiAssistantRevoke(clientId) {
+  if (!confirm('Отозвать это подключение?')) return;
+  await fetch('/api/v1/settings/ai-assistant?client_id=' + encodeURIComponent(clientId), { method: 'DELETE', credentials: 'same-origin' });
+  aiAssistantLoad();
+}
+if (typeof document !== 'undefined') setTimeout(() => { if (document.getElementById('ai-assistant-clients')) aiAssistantLoad(); }, 0);
+
 // ---------- КЛЮЧ ДЛЯ БОТА-АССИСТЕНТА (Owner, 2026-11-22 21:55) ----------
 // «Дай API ключ нашей CRM для бота-ассистента», «полный доступ». The key acts as
 // the owner on every /api/v1 route; it is shown once and can be switched off here.

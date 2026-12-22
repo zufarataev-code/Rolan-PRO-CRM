@@ -85,7 +85,10 @@ export function isPublicPath(pathname: string) {
     pathname === "/api/v1/integrations/website/leads" ||
     pathname === "/api/v1/agent" ||
     // MCP connector: the per-key URL is checked against the database in the route.
+    pathname === "/api/mcp" ||
     pathname.startsWith("/api/mcp/") ||
+    pathname.startsWith("/.well-known/oauth-") ||
+    pathname.startsWith("/api/oauth/") ||
     pathname === "/api/v1/e2e/sentinel" ||
     pathname.startsWith("/api/v1/public/company-intake/") ||
     // The client's form from the SMS link: the signed token in the path is checked in the route.

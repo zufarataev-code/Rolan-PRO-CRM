@@ -65,6 +65,13 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "get_crm_project",
+    action: "get_project",
+    write: false,
+    description: "Load one CRM project by its id: client, address, status, dates, and the current card.",
+    inputSchema: { type: "object", properties: { project_id: { type: "string" } }, required: ["project_id"] },
+  },
+  {
     name: "find_crm_clients",
     action: "find_crm_clients",
     write: false,
@@ -249,6 +256,34 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "create_crm_client",
+    action: "create_client",
+    write: true,
+    description: "Create a client card. A matching phone or email is not overwritten; the existing cards are returned.",
+    inputSchema: {
+      type: "object",
+      properties: { name: { type: "string" }, phone: { type: "string" }, email: { type: "string" } },
+      required: ["name"],
+    },
+  },
+  {
+    name: "add_crm_project_expense",
+    action: "record_project_expense",
+    write: true,
+    description: "Record a project expense note. This does not pay anyone and does not move money.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project_id: { type: "string" },
+        category: { type: "string" },
+        amount: { type: "number" },
+        paid_at: { type: "string" },
+        idempotency_key: { type: "string" },
+      },
+      required: ["project_id", "category", "amount"],
+    },
+  },
+  {
     name: "create_crm_project",
     action: "create_crm_project",
     write: true,
@@ -312,6 +347,21 @@ export const MCP_TOOLS: McpTool[] = [
         idempotency_key: { type: "string", description: "Optional." },
       },
       required: ["project"],
+    },
+  },
+  {
+    name: "add_crm_measurements",
+    action: "record_measurements",
+    write: true,
+    description: "Add measurement rows to a consultation: room name, width and height. Existing rows are not overwritten.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        consultation_id: { type: "string" },
+        measurements: { type: "array", items: { type: "object" } },
+        idempotency_key: { type: "string" },
+      },
+      required: ["consultation_id", "measurements"],
     },
   },
   {
