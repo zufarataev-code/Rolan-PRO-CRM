@@ -42,6 +42,8 @@ type ClientProposalViewProps = {
    * «Approve» goes straight to the deposit. True brings the signature back.
    */
   signatureRequired?: boolean;
+  /** Staff preview: controls stay visible and do nothing. */
+  staffPreview?: boolean;
 };
 
 function formatCurrency(value: number) {
@@ -566,6 +568,7 @@ export function ClientProposalView({
   holiday = null,
   depositRequired = true,
   signatureRequired = false,
+  staffPreview = false,
 }: ClientProposalViewProps) {
   const ru = language === "ru";
   const [proposal, setProposal] = useState(initialProposal);
@@ -595,6 +598,7 @@ export function ClientProposalView({
   const roomGroups = groupItemsByRoom(proposal.items);
 
   async function saveSelection() {
+    if (staffPreview) return null;
     setSaving(true);
     setMessage(ru ? "Сохраняем выбранные услуги..." : "Saving your selection...");
 
@@ -627,6 +631,7 @@ export function ClientProposalView({
   }
 
   async function signAgreement() {
+    if (staffPreview) return;
     setSaving(true);
     setMessage(ru ? "Согласовываем..." : "Approving...");
 
@@ -663,7 +668,7 @@ export function ClientProposalView({
   const isExpired = proposal.status === "expired";
   // Owner, 2026-12-18: one of several options of the project; the client approved another one.
   const isSuperseded = proposal.status === "superseded";
-  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired || isSuperseded;
+  const isLocked = proposal.status === "agreement_signed" || proposal.status === "approved" || isExpired || isSuperseded || staffPreview;
 
   // Смарт-КП не показывает кнопку «Сохранить выбор»: плёнка и опции, которые
   // клиент выбрал переключателем, сохраняются сами через секунду, чтобы
