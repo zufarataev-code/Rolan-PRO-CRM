@@ -292,9 +292,12 @@ export default function CrmContractorsPage() {
         <button type="button" className="rp-create" onClick={() => setEditing("new")}>
           + Подрядчик
         </button>
+        <button type="button" className="rp-create" data-hired-contract onClick={() => setEditing("new")}>
+          + Наёмный на подряд
+        </button>
       </PageHeader>
       <LoadError message={error || actionError} />
-      <p className="text-muted-foreground text-sm">Маляры, электрики, сантехники, хендимены и субподрядные компании. Звоните с карточки, отмечайте, кто проверен.</p>
+      <p className="text-muted-foreground text-sm">Поставщики услуг: маляры, электрики, сантехники, хендимены и субподрядные компании. Человека из этого списка можно поставить на работу рядом со штатными. Оплата остаётся по услуге проекта, не в штатной зарплате. Звоните с карточки, отмечайте, кто проверен.</p>
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
