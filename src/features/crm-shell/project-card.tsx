@@ -53,6 +53,17 @@ export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageC
           </span>
         </div>
       ) : null}
+      {card.material ? (
+        <div className="mt-2" data-material-progress>
+          <div className="text-muted-foreground flex items-center justify-between gap-2 text-[11px]">
+            <span className="truncate">{card.material.stage}</span>
+            <span className="tabular-nums">{card.material.eta || "ETA —"}</span>
+          </div>
+          <div className="crm-paybar mt-1 h-1.5">
+            <span style={{ width: `${Math.max(4, Math.min(100, card.material.progress))}%`, background: card.material.late ? "#ff6b6b" : "#8FD0B4" }} />
+          </div>
+        </div>
+      ) : null}
       {card.next ? <div className="text-primary mt-2 truncate text-xs font-semibold">→ {card.next}</div> : null}
     </Link>
   );
