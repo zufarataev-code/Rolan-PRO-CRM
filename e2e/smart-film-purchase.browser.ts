@@ -18,7 +18,18 @@ const HISTORY_ID = 'e2e-smart-buy-history';
 
 async function shot(target: any, name: string) {
   const path = `${OUT}/${name}.jpg`;
-  await target.screenshot({path, type: 'jpeg', quality: 70});
+  // The legacy CRM re-renders a block after a change, so an element screenshot can lose its node
+  // mid-capture («Element is not attached to the DOM»). The locator is lazy: wait and take it again.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      if (typeof target.waitFor === 'function') await target.waitFor({state: 'visible', timeout: 10_000});
+      await target.screenshot({path, type: 'jpeg', quality: 70});
+      break;
+    } catch (error) {
+      if (attempt >= 4 || !/not attached|detached|not stable|not visible/i.test(String(error))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
+    }
+  }
   if (process.env.E2E_PRINT_SCREENSHOTS === '1') {
     const data = (await readFile(path)).toString('base64');
     console.log(`@@SHOT ${name} ${data.length}`);
