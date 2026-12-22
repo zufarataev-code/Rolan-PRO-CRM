@@ -48824,19 +48824,7 @@ function renderPayroll() {
       </div>
       ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}
       ${typeof managerPayStatementHtml === 'function' ? managerPayStatementHtml(p.user, start, end, p.breakdown) : ''}
-      ${p.breakdown.length ? '' : '<div class="text-sm text-gray-500">За период начислений нет.</div>'}
-      <table class="w-full text-sm" ${p.breakdown.length ? '' : 'hidden'}>
-        <thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Дата</th><th class="text-left p-1">Заказ</th><th class="text-left p-1">Описание</th><th class="text-left p-1">Сумма</th><th class="text-left p-1">Статус</th></tr></thead>
-        <tbody>
-          ${p.breakdown.map(b => `<tr class="border-t ${b.paid?'opacity-50':''}">
-            <td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td>
-            <td class="p-1.5">${b.orderNumber ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${b.orderId}')">${b.orderNumber}</a>` : '—'}</td>
-            <td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : ''}${b.label}</td>
-            <td class="p-1.5 font-semibold text-emerald-700">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td>
-            <td class="p-1.5"><span class="tag ${b.paid?'bg-gray-200':b.preliminary?'bg-gray-100 text-gray-600':'bg-amber-100 text-amber-800'}">${b.paid?'✓ Выплачено':b.preliminary?'предварительно':'⏳ Pending'}</span>${b.kind === 'bonus' && !b.paid && viewer?.role === 'owner' ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}')">✕</button>` : ''}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table>
+      ${typeof payrollWeekStatementHtml === 'function' ? payrollWeekStatementHtml(p.user, p.breakdown, start, end) : (p.breakdown.length ? '' : '<div class="text-sm text-gray-500">За период начислений нет.</div>')}
     </div>
   `).join('')}
   `;
