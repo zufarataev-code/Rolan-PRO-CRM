@@ -286,18 +286,20 @@ export default function CrmContractorsPage() {
   return (
     <div className="grid gap-4">
       <PageHeader title="Подрядчики" loading={loading} onReload={reload}>
-        <button type="button" className="rp-create" onClick={() => setPasting(true)}>
-          Вставить списком
-        </button>
         <button type="button" className="rp-create" onClick={() => setEditing("new")}>
           + Подрядчик
         </button>
       </PageHeader>
       <LoadError message={error || actionError} />
       <p className="crm-contractors-lead text-sm">Поставщики услуг: маляры, электрики, сантехники, хендимены и субподрядные компании. Человека из этого списка можно поставить на работу рядом со штатными. Оплата остаётся по услуге проекта, не в штатной зарплате. Звоните с карточки, отмечайте, кто проверен.</p>
-      <button type="button" className="inline-flex min-h-11 w-fit items-center rounded-lg border px-3 text-sm" data-hired-contract onClick={() => setEditing("hired")}>
-        + Наёмный на подряд
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="crm-contractors-hired inline-flex min-h-11 w-fit items-center rounded-lg border px-3 text-sm" onClick={() => setPasting(true)}>
+          Вставить списком
+        </button>
+        <button type="button" className="crm-contractors-hired inline-flex min-h-11 w-fit items-center rounded-lg border px-3 text-sm" data-hired-contract onClick={() => setEditing("hired")}>
+          + Наёмный на подряд
+        </button>
+      </div>
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
