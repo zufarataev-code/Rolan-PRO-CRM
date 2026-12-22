@@ -28649,9 +28649,16 @@ function renderSettings() {
         <p class="text-xs text-gray-500 mb-2">Загрузите файл с листом «unit econ Проекты». Для каждого проекта создастся клиент и заказ. Направление (Смарт/Защитная/…) автоматически свяжется с категорией каталога.</p>
         <button class="btn-primary" onclick="importExcelProjects()">📥 Импортировать проекты из Excel</button>
       </div>
+      ${currentUser()?.role === 'owner' ? `<div class="mt-4 pt-4 border-t">
+        <div class="text-sm font-medium mb-1">История закрытых проектов TintWiz</div>
+        <p class="text-xs text-gray-500 mb-2">Предпросмотр подготовленного CSV со сверенными кодами. Без новых оплат, активных заказов и изменений существующих карточек.</p>
+        <button class="btn-primary" onclick="openWizHistoryCsv()">Проверить CSV истории TintWiz</button>
+        <button class="btn-ghost" onclick="viewWizHistory()">Открыть историю TintWiz</button>
+        <a class="btn-ghost" href="/api/v1/legacy-crm/tintwiz-history-import?format=json">Экспорт истории (отдельный JSON)</a>
+      </div>` : ''}
       <div class="mt-4 pt-4 border-t">
         <div class="text-sm font-medium mb-1">📥 Импорт из Wiz CSV</div>
-        <p class="text-xs text-gray-500 mb-2">Загрузите CSV-экспорт из Wiz CRM (колонки contact_code, po_number, invoice_total и т.д.). Дубликаты по PO-номеру не создаются.</p>
+        <p class="text-xs text-gray-500 mb-2">Старый инструмент для рабочих заказов. Не используйте для переноса истории: он может создавать финансовые значения по статусу выгрузки.</p>
         <button class="btn-primary" onclick="importCsvAuto()">📥 Импортировать CSV (Wiz)</button>
       </div>
     </div>
@@ -41096,6 +41103,71 @@ function importCsvAuto() {
     } catch (e) { console.error(e); alert('Ошибка чтения CSV: ' + e.message); }
   };
   inp.click();
+}
+
+// ---------- TINTWIZ HISTORY ONLY (operator-reviewed, no financial events) ----------
+function openWizHistoryCsv() {
+  if (!ROLANPRO_CLOUD || currentUser()?.role !== 'owner') return;
+  const picker = document.createElement('input');
+  picker.type = 'file'; picker.accept = '.csv,text/csv';
+  picker.onchange = async () => {
+    const file = picker.files?.[0];
+    if (!file) return;
+    try {
+      const rows = parseCsv((await file.text()).replace(/^\uFEFF/, ''));
+      if (!rows.length || !isWizCsvFormat(Object.keys(rows[0]))) return alert('Нужна исходная выгрузка проектов TintWiz в CSV.');
+      const fields = ['code', 'crm_tintwiz_internal_code', 'po_number', 'contact_code', 'contact_name',
+        'contact_company', 'contact_phone', 'contact_phone2', 'contact_email', 'contact_address', 'address',
+        'type', 'status', 'proposal_status', 'invoice_status', 'price', 'invoice_total', 'created_at',
+        'first_install_at', 'total_area', 'first_note'];
+      const candidates = rows.map(row => Object.fromEntries(fields.map(key => [key, String(row[key] || '').slice(0, 1800)])));
+      const submit = async (action, extra = {}) => {
+        const response = await fetch('/api/v1/legacy-crm/tintwiz-history-import', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, rows: candidates, ...extra }),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || !result?.data) throw new Error(result?.errors?.[0]?.message || 'Сервер не подтвердил обработку.');
+        return result.data;
+      };
+      const plan = await submit('preview');
+      const label = 'В архив: ' + plan.ready + '\nУже есть: ' + plan.existing +
+        '\nТребуют ручной сверки: ' + plan.hold + '\nНе закрытая история: ' + plan.notHistory;
+      if (!plan.ready) return alert(label + '\nНичего не внесено.');
+      if (!confirm(label + '\n\nСоздать только эти архивные карточки? Без новых оплат и изменений существующих карточек.')) return;
+      const done = await submit('apply', { revision: plan.revision, token: plan.token });
+      alert('Сервер подтвердил запись в архив: ' + done.created + '.');
+      void viewWizHistory();
+    } catch (error) {
+      alert('Перенос не подтверждён: ' + error.message + ' Снова проверьте файл перед повтором.');
+    }
+  };
+  picker.click();
+}
+
+async function viewWizHistory(offset = 0, query = '') {
+  if (!ROLANPRO_CLOUD || currentUser()?.role !== 'owner') return;
+  const args = new URLSearchParams({ offset: String(offset), q: query });
+  const response = await fetch('/api/v1/legacy-crm/tintwiz-history-import?' + args, { cache: 'no-store' });
+  const data = (await response.json().catch(() => null))?.data;
+  if (!response.ok || !data) return alert('История TintWiz пока недоступна.');
+  const items = data.entries.map(item => `<details class="p-2 border-b"><summary>${academyEsc(item.number)} · ${academyEsc(item.name)} · ${academyEsc(item.projectStatus)}</summary>
+    <div>${academyEsc(item.address)} · Код: ${academyEsc(item.shareCode)}</div>
+    <div>Исходное КП: ${academyEsc(item.quoteReference || '—')} · Исходный счёт: ${academyEsc(item.invoiceReference || '—')}</div>
+    <div>Создан: ${academyEsc(item.sourceCreatedAt || '—')} · Монтаж: ${academyEsc(item.sourceInstallAt || '—')}</div>
+    <div>${academyEsc(item.sourceNote || '')}</div></details>`).join('');
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content workspace-modal p-5">
+      <h3 class="font-semibold">История TintWiz · ${data.total}</h3>
+      <p class="text-xs text-gray-500">Справочный архив. Суммы не являются платежами CRM.</p>
+      <form class="mb-2 flex gap-2" onsubmit="event.preventDefault();void viewWizHistory(0,this.elements.q.value);">
+      <input id="wiz-history-search" name="q" placeholder="Номер, клиент или адрес" value="${academyEsc(query)}"><button class="btn-primary">Найти</button></form>
+      ${items || '<p>Нет записей.</p>'}
+      <div class="flex gap-2 mt-3">
+        ${offset > 0 ? `<button class="btn-ghost" onclick="viewWizHistory(${Math.max(0, offset - 25)},document.getElementById('wiz-history-search').value)">Назад</button>` : ''}
+        ${offset + 25 < data.total ? `<button class="btn-ghost" onclick="viewWizHistory(${offset + 25},document.getElementById('wiz-history-search').value)">Дальше</button>` : ''}
+        <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
+      </div></div></div>`;
+  render();
 }
 
 function importWizRows(rows) {
