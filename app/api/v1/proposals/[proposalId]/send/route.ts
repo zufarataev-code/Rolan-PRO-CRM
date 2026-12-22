@@ -38,6 +38,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return apiError(409, "client_contact_missing", "Укажите телефон или email клиента, чтобы отправить КП.");
   }
 
+  if (proposal === "margin_blocked") {
+    return apiError(409, "margin_blocked", "Чистая маржа ниже порога. КП можно отправить после утверждения владельца.");
+  }
+
   return apiSuccess({
     proposal,
   });

@@ -725,6 +725,17 @@ function crmShellRun(input) {
   if (request.model === 'overview') return JSON.stringify(crmShellOverview(user, request));
   if (request.model === 'projects') return JSON.stringify(crmShellProjects(user));
   if (request.model === 'project') return JSON.stringify(crmShellProject(user, String(request.projectId || '')));
+  if (request.model === 'margin') {
+    const order = getOrder(String(request.projectId || ''));
+    if (!order) return JSON.stringify({ error: 'not_found' });
+    const margin = typeof projectNetMargin === 'function' ? projectNetMargin(order) : null;
+    return JSON.stringify({
+      enabled: typeof marginGuardEnabled === 'function' && marginGuardEnabled(),
+      blocked: typeof marginGuardBlocks === 'function' && marginGuardBlocks(order),
+      approval: order.marginApproval?.status || '',
+      margin,
+    });
+  }
   if (request.model === 'leadLinks') return JSON.stringify(crmShellLeadLinks(user));
   if (request.model === 'calendar') return JSON.stringify(crmShellCalendar(user, request.from, request.to));
   if (request.model === 'clients') return JSON.stringify(crmShellClients(user));
