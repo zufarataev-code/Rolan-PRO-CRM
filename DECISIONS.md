@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-22 — Contractor analytics reads project costs only
+
+- Owner, 2026-12-22. A contractor page lists works done: date, project, service, and amount, with paid and owed, for a week or a month. Hired pay stays a service cost and does not enter staff payroll.
+
 ## 2026-12-22 — Dark modal tables keep light text
 
 - Owner, 2026-12-22. In the dark theme, text in a modal table and on the employee payroll tiles is light (`#E8F5EF`, muted `#B9D3C8`) on the dark panel. A CI check fails when painted text on the payroll page or in the employee card is under 4.5:1.
