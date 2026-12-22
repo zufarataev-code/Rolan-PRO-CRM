@@ -7706,22 +7706,13 @@ function renderHistoryEntryCard(o) {
     : address ? `<button type="button" class="hist-link" onclick="historyComputeDistance('${o.id}')">Посчитать расстояние от офиса</button>` : '';
   const directionTitle = type => { const info = primaryServiceInfo(type); return info ? info.title : '—'; };
   const crewNames = ids => (ids || []).map(id => getUser(id)?.name).filter(Boolean).join(', ');
-  const crew = row => {
-    const key = jsQuote(historyRowCrewKey(row));
-    if (!historyRowOwnCrew(o, row)) return `<div class="hist-f hist-crew-same" data-hist-crew-same>Кто делал<div class="hist-crew-line"><span>${academyEsc(crewNames(row.installerIds) || 'никто не отмечен')} · <small>как у проекта</small></span>${editable ? `<button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',true)">Другой исполнитель</button>` : ''}</div></div>`;
-    return `<div class="hist-f" data-hist-crew-own>Кто делал эту услугу<div class="hist-chips">${installers.length ? installers.map(user => {
+  const crew = row => `<div class="hist-f" data-hist-crew-own>Кто делал эту услугу<div class="hist-chips">${installers.length ? installers.map(user => {
       const on = (row.installerIds || []).includes(user.id);
       return `<label class="hist-chip ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceInstaller('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div><small class="hist-muted">Штатные — отметкой. Наёмный — «+ Наёмный» в «Исполнителях проекта» или «Оплата исполнителю» в «Расходах».${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
-  };
+    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}${historyHiredChipsHtml(o)}${editable ? `<button type="button" class="hist-chip hist-chip-add" data-hist-add-hired onclick="historyAddHired('${o.id}')">+ Наёмный</button>` : ''}</div><small class="hist-muted">Исполнители и материал этой услуги. Наёмный — «+ Наёмный»; оплата идёт в расходы, не в зарплату.</small></div>`;
   const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${row.date || ''}" onchange="if(historyDateOk(this))historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
   const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
-  // «Монтажники на весь проект»: an installer ticked here is on every service; per-service chips stay below.
-  const projectCrewIds = historyProjectCrew(o);
-  const projectCrew = rows.length && editable ? `<div class="hist-f hist-project-crew" data-hist-project-crew>Исполнители проекта<div class="hist-chips">${installers.map(user => {
-      const on = projectCrewIds.includes(user.id);
-      return `<label class="hist-chip ${on ? 'on' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleProjectInstaller('${o.id}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('')}${historyHiredChipsHtml(o)}<button type="button" class="hist-chip hist-chip-add" data-hist-add-hired onclick="historyAddHired('${o.id}')">+ Наёмный</button></div><small class="hist-muted">Штатные — отметкой, встают на все услуги; одну услугу делал другой — «Другой исполнитель» у этой услуги. Наёмный — «+ Наёмный»: имя, за что и сумма; его оплата идёт в расходы проекта, не в зарплату.</small></div>` : '';
+  const projectCrew = '';
   const serviceBlock = (row, index) => {
     if (row.type === 'windows') return `<div class="hist-svc" data-hist-row="${academyEsc(row.key)}">
       <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill ok">по размерам · ${row.count} ${row.count === 1 ? 'окно' : 'окон'}</span></div>
