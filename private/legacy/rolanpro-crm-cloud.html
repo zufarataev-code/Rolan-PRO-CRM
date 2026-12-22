@@ -2634,6 +2634,13 @@
   .rp-kpwin-costs-chip { border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: .35rem .75rem; min-height: 34px; font-size: .8rem; font-weight: 800; color: #002E32; cursor: pointer; white-space: nowrap; }
   .rp-kpwin-costs-chip:hover { border-color: #002E32; background: #f1f5f9; }
   .rp-kpwin-costs-sum { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .5rem; font-size: .85rem; }
+  .rp-kpwin-auto { display: grid; gap: .35rem; margin-top: .5rem; }
+  .rp-kpwin-auto > div, .rp-kpwin-extra { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; }
+  .rp-kpwin-auto small { display: block; font-weight: 500; color: #475569; }
+  .rp-kpwin-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .4rem; margin-top: .5rem; }
+  .rp-kpwin-costs [data-kp-add-cost] { margin-top: .5rem; color: #10213b; border: 1px solid #94a3b8; background: #fff; }
+  .rp-kpwin-add input, .rp-kpwin-add select { color: #10213b; background: #fff; border: 1px solid #94a3b8; border-radius: 4px; min-height: 2.2rem; padding: .25rem .4rem; }
+  .rp-kpwin-flag { color: #b91c1c; font-weight: 700; }
   .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
   .rp-kpwin-frame { border: 1px solid #dbe4ef; border-radius: 6px; overflow: hidden; height: 560px; max-width: 420px; margin: 0 auto; width: 100%; background: #fff; }
@@ -19499,6 +19506,7 @@ function orderGasExpense(o) {
 function orderConsumablesExpense(o) {
   const explicit = orderExplicitExpense(o, 'consumables');
   if (explicit) return Number(explicit.amount) || 0;
+  if (typeof kpCostAllocationOn === 'function' && kpCostAllocationOn()) return proposalKpConsumablesAmount(o);
   if (o?.quickProjectImportedCompleted === true && projectHistoricalEntryLines(o).length) return projectQuickSupplyCost(o);
   return orderActualAreaSqft(o) * (db.settings.pricingDefaults?.consumablesPerSqft || 0);
 }
@@ -19990,6 +19998,7 @@ function markOrderDepositReceived(o, amount) {
   o.timeline.push({ at: o.depositReceivedAt, key: 'deposit_received', by: state.currentUserId || null, note: `Аванс ${fmtMoney(amount)}` });
   // Owner, 2026-12-18: the deposit is in and the film is not on the shelf — the procurement person gets the task to order it.
   if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o, { createMissing: true });
+  if (typeof materialReadinessOnDeposit === 'function') materialReadinessOnDeposit(o);
 }
 /** Before this payment nothing was paid, and it is at least the deposit the KP asks for. */
 function paymentCoversDeposit(o, amount) {
@@ -21945,6 +21954,9 @@ function parseHash() {
   if (/^#\/overview\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   const o = h.match(/^#\/order\/([^/]+)/);
   if (o) { state.view = 'orderDetails'; state.openOrderId = o[1]; }
+  // A material-stage notice opens the project with the tracker expanded.
+  const materialOpen = h.match(/^#\/order\/([^/]+)\/material\/?$/);
+  state._materialTrackerOpen = materialOpen ? materialOpen[1] : (state._materialTrackerOpen === o?.[1] ? state._materialTrackerOpen : null);
   // Owner, 2026-12-04: «я открываю проект, нажимаю кнопку „Редактировать“ и редактирую без воронки…
   // миллион уведомлений повторно приходит клиенту». #/order/<id>/edit opens any project in the plain
   // entry card — no stages, and nothing goes to the client while it is open.
@@ -39273,7 +39285,7 @@ function renderNotifications() {
     ${renderPushCard()}
     ${notes.length === 0 ? `<div class="card text-center text-gray-500">${T('empty')}</div>` :
       notes.map(n => `
-        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.link ? `location.hash='${n.link}';` : ''}">
+        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.kind === 'material_stage' && typeof materialReadinessOpenNotice === 'function' ? `materialReadinessOpenNotice('${n.id}')` : (n.link ? `location.hash='${n.link}';` : '')}">
           <div class="font-medium">${n.title}</div>
           <div class="text-sm text-gray-600 mt-1">${n.body}</div>
           <div class="text-xs text-gray-400 mt-2">${fmtDateTime(n.createdAt)}</div>
@@ -47576,6 +47588,7 @@ async function checkStripePayments() {
         o.stripe.paidAt = new Date().toISOString();
         o.depositReceived = true;
         o.depositReceivedAt = new Date().toISOString();
+        if (typeof materialReadinessOnDeposit === 'function') materialReadinessOnDeposit(o);
         o.paid = (o.paid || 0) + (o.stripe.amount || 0);
         o.timeline = o.timeline || [];
         o.timeline.push({ at: o.stripe.paidAt, key: 'stripe_paid', by: null, note: `Stripe оплачено ${fmtMoney(o.stripe.amount||0)}` });
