@@ -7,6 +7,7 @@ export type CrmProjectCard = {
   number: string;
   client: string;
   address: string;
+  miles?: number;
   status: string;
   sum: number;
   paid: number;
@@ -37,7 +38,23 @@ export type CrmProjectCard = {
   withoutMeasure?: boolean;
   /** What the manager skipped: «услуга», «почта», «адрес», «телефон». A mark, not a block (Owner, 2026-12-22). */
   missing?: string[];
+  /** Material tracker on the kanban card: stage, ETA and neon progress. */
+  material?: { stage: string; eta: string; progress: number; late: boolean } | null;
 };
+
+export type CrmMaterialWaitRow = {
+  id: string;
+  number: string;
+  client: string;
+  stage: string;
+  eta: string;
+  daysLate: number;
+  late: boolean;
+  progress: number;
+  installAt: string;
+};
+
+export type CrmMaterialsWait = { user: CrmShellUser; enabled: boolean; rows: CrmMaterialWaitRow[] };
 
 /** Orders closed without a measurement beside the measured ones; a percent is null when there is nothing to count. */
 export type CrmWithoutMeasureStats = {
@@ -78,6 +95,16 @@ export type CrmOverview = {
   withoutMeasure?: CrmWithoutMeasureStats | null;
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
+  periodPulse?: {
+    period: "week" | "month" | "quarter" | "year";
+    shift: number;
+    start: string;
+    end: string;
+    weekStarts: "monday";
+    timeZone: string;
+    rows: { key: string; label: string; revenue: number; received: number; installs: number; payroll: number; costs: number; net: number; marginPct: number }[];
+    totals: { revenue: number; received: number; installs: number; payroll: number; payrollToPay: number; costs: number; net: number; marginPct: number };
+  } | null;
 };
 
 export type CrmProjectsBoard = {

@@ -2604,6 +2604,13 @@
   .rp-kpwin-costs-grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; font-weight: 600; }
   .rp-kpwin-costs-grid label.missing input { border-color: #d97706; background: #fffbeb; }
   .rp-kpwin-costs-sum { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .5rem; font-size: .85rem; }
+  .rp-kpwin-auto { display: grid; gap: .35rem; margin-top: .5rem; }
+  .rp-kpwin-auto > div, .rp-kpwin-extra { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; }
+  .rp-kpwin-auto small { display: block; font-weight: 500; color: #475569; }
+  .rp-kpwin-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .4rem; margin-top: .5rem; }
+  .rp-kpwin-costs [data-kp-add-cost] { margin-top: .5rem; color: #10213b; border: 1px solid #94a3b8; background: #fff; }
+  .rp-kpwin-add input, .rp-kpwin-add select { color: #10213b; background: #fff; border: 1px solid #94a3b8; border-radius: 4px; min-height: 2.2rem; padding: .25rem .4rem; }
+  .rp-kpwin-flag { color: #b91c1c; font-weight: 700; }
   .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
   .rp-kpwin-frame { border: 1px solid #dbe4ef; border-radius: 6px; overflow: hidden; height: 560px; max-width: 420px; margin: 0 auto; width: 100%; background: #fff; }
@@ -11054,7 +11061,10 @@ function migrateSchema() {
   if (!s.defaultMapCenter) {
     s.defaultMapCenter = { lat: 34.0522, lon: -118.2437, zoom: 11 }; // Los Angeles
   }
-  if (s.officeAddress == null) s.officeAddress = 'Los Angeles, CA';
+  if (s.officeAddress == null || s.officeAddress === '' || s.officeAddress === 'Los Angeles, CA') s.officeAddress = 'Westlake Village, CA 91361';
+  if (s.installerGeofenceEnabled == null) s.installerGeofenceEnabled = false;
+  if (s.measurementCaptureEnabled == null) s.measurementCaptureEnabled = false;
+  if (!(Number(s.installerGeofenceRadiusMiles) > 0)) s.installerGeofenceRadiusMiles = 1;
   // ---- GOOGLE REVIEW LINK (для авто-запроса отзывов после монтажа) ----
   if (s.googleReviewUrl == null) s.googleReviewUrl = '';
   // обновляем шаблон запроса отзыва: ведём на Google-отзыв, если ссылка задана
@@ -14140,15 +14150,15 @@ function measureStudioPanelConfigHtml(win, unit) {
       <div class="measure-three-col">
         <div id="ms-panel-count-wrap">
           <label>Полотен</label>
-          <input id="ms-panel-count" type="number" min="1" max="6" value="${count}" oninput="measureStudioRefreshPanelTable(true)">
+          <input id="ms-panel-count" type="number" inputmode="decimal" min="1" max="6" value="${count}" oninput="measureStudioRefreshPanelTable(true)">
         </div>
         <div id="ms-french-cols-wrap">
           <label>Колонок</label>
-          <input id="ms-french-cols" type="number" min="1" max="8" value="${cols}" oninput="measureStudioRefreshPanelTable(true)">
+          <input id="ms-french-cols" type="number" inputmode="decimal" min="1" max="8" value="${cols}" oninput="measureStudioRefreshPanelTable(true)">
         </div>
         <div id="ms-french-rows-wrap">
           <label>Рядов</label>
-          <input id="ms-french-rows" type="number" min="1" max="8" value="${rows}" oninput="measureStudioRefreshPanelTable(true)">
+          <input id="ms-french-rows" type="number" inputmode="decimal" min="1" max="8" value="${rows}" oninput="measureStudioRefreshPanelTable(true)">
         </div>
       </div>
       <div id="ms-construction-hint" class="text-xs text-slate-500 mt-2">${academyEsc(measureStudioConstructionHint(type.key))}</div>
@@ -14172,8 +14182,8 @@ function measureStudioPanelRowsHtml(win) {
         ${panels.map((p, idx) => `
           <tr data-ms-panel-row>
             <td><input data-ms-panel-label value="${academyEsc(p.label || ('Panel ' + (idx + 1)))}" oninput="measureStudioPanelRowsChanged()"></td>
-            <td><input data-ms-panel-width type="number" step="${db.settings.inputUnits === 'inches' ? '0.125' : '1'}" value="${measureMmToInput(p.width)}" oninput="measureStudioPanelRowsChanged()"></td>
-            <td><input data-ms-panel-height type="number" step="${db.settings.inputUnits === 'inches' ? '0.125' : '1'}" value="${measureMmToInput(p.height)}" oninput="measureStudioPanelRowsChanged()"></td>
+            <td><input data-ms-panel-width type="number" inputmode="decimal" step="${db.settings.inputUnits === 'inches' ? '0.125' : '1'}" value="${measureMmToInput(p.width)}" oninput="measureStudioPanelRowsChanged()"></td>
+            <td><input data-ms-panel-height type="number" inputmode="decimal" step="${db.settings.inputUnits === 'inches' ? '0.125' : '1'}" value="${measureMmToInput(p.height)}" oninput="measureStudioPanelRowsChanged()"></td>
             <td><input data-ms-panel-role value="${academyEsc(p.role || 'glass')}" oninput="measureStudioPanelRowsChanged()"></td>
             <td><button type="button" class="measure-panel-delete" title="Удалить панель" onclick="measureStudioRemovePanelRow(${idx})">×</button></td>
           </tr>
@@ -14213,7 +14223,7 @@ function measureStudioScopeSpecificHtml(scopeKey, win = {}) {
         <div><label>Рама</label><select id="ms-frame">${MEASURE_FRAME_TYPES.map(v => `<option value="${v}" ${(security.frame || '') === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       </div>
       <div class="grid grid-cols-2 gap-2 mt-2">
-        <div><label>Edge gap mm</label><input id="ms-edge-gap" type="number" step="1" value="${security.edgeGapMm ?? 3}"></div>
+        <div><label>Edge gap mm</label><input id="ms-edge-gap" type="number" inputmode="decimal" step="1" value="${security.edgeGapMm ?? 3}"></div>
         <label class="flex items-center gap-2 text-sm mt-6"><input id="ms-public-risk" type="checkbox" ${security.publicRisk ? 'checked' : ''} style="width:auto;"> Публичная зона / storefront</label>
       </div>
       <label class="mt-2">Security notes</label>
@@ -14353,10 +14363,10 @@ function openEngineeringMeasureStudio(orderId) {
                   <div class="measure-three-col">
                     <div>
                       <label>Кол-во</label>
-                      <input id="ms-qty" type="number" min="1" value="${win?.qty || 1}" oninput="measureStudioPreview()">
+                      <input id="ms-qty" type="number" inputmode="decimal" min="1" value="${win?.qty || 1}" oninput="measureStudioPreview()">
                     </div>
-                    <div><label>Ширина (${unit})</label><input id="ms-w" type="number" step="${db.settings.inputUnits === 'inches' ? '0.125' : '1'}" value="${measureMmToInput(win?.width || 1200)}" oninput="measureStudioRefreshPanelTable(true)"></div>
-                    <div><label>Высота (${unit})</label><input id="ms-h" type="number" step="${db.settings.inputUnits === 'inches' ? '0.125' : '1'}" value="${measureMmToInput(win?.height || 1500)}" oninput="measureStudioRefreshPanelTable(true)"></div>
+                    <div><label>Ширина (${unit})</label><input id="ms-w" type="number" inputmode="decimal" step="${db.settings.inputUnits === 'inches' ? '0.125' : '1'}" value="${measureMmToInput(win?.width || 1200)}" oninput="measureStudioRefreshPanelTable(true)"></div>
+                    <div><label>Высота (${unit})</label><input id="ms-h" type="number" inputmode="decimal" step="${db.settings.inputUnits === 'inches' ? '0.125' : '1'}" value="${measureMmToInput(win?.height || 1500)}" oninput="measureStudioRefreshPanelTable(true)"></div>
                   </div>
                   ${measureStudioPanelConfigHtml({ ...(win || {}), winType: selectedWinType, width: win?.width || 1200, height: win?.height || 1500 }, unit)}
                   <div class="measure-action-row">
@@ -14502,8 +14512,8 @@ function openEngineeringMeasureStudio(orderId) {
                 </select></div>
               </div>
               <div class="grid grid-cols-2 gap-2 mt-2">
-                <div><label>W/m²</label><input id="ms-power" type="number" step="0.5" value="${smart.powerWm2 || 6}" oninput="measureStudioPreview()"></div>
-                <div><label>Блоков питания</label><input id="ms-blocks" type="number" min="1" value="${smart.blocks || 1}"></div>
+                <div><label>W/m²</label><input id="ms-power" type="number" inputmode="decimal" step="0.5" value="${smart.powerWm2 || 6}" oninput="measureStudioPreview()"></div>
+                <div><label>Блоков питания</label><input id="ms-blocks" type="number" inputmode="decimal" min="1" value="${smart.blocks || 1}"></div>
               </div>
               <label class="mt-2">Модель блока питания</label>
               <select id="ms-power-supply-model"><option value="">— выбрать —</option>${ROLAN_SMART_POWER_SUPPLIES.map(v => `<option value="${v}" ${smart.powerSupplyModel === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
@@ -14527,8 +14537,8 @@ function openEngineeringMeasureStudio(orderId) {
               <label class="mt-2">Уточнение точки подключения</label>
               <input id="ms-connection-detail" value="${academyEsc(smart.connectionPointDetail || '')}" placeholder="Например: верхний левый угол, 4 in от рамы">
               <div class="grid grid-cols-2 gap-2 mt-2">
-                <div><label>Wire length ft</label><input id="ms-wire-length" type="number" step="1" value="${smart.wireLengthFt || ''}"></div>
-                <div><label>Block distance ft</label><input id="ms-block-distance" type="number" step="1" value="${smart.blockDistanceFt || ''}" oninput="measureStudioPreview()"></div>
+                <div><label>Wire length ft</label><input id="ms-wire-length" type="number" inputmode="decimal" step="1" value="${smart.wireLengthFt || ''}"></div>
+                <div><label>Block distance ft</label><input id="ms-block-distance" type="number" inputmode="decimal" step="1" value="${smart.blockDistanceFt || ''}" oninput="measureStudioPreview()"></div>
               </div>
               <div class="grid grid-cols-2 gap-2 mt-2">
                 <div><label>Связь / управление</label><select id="ms-signal-plan" onchange="measureStudioPreview()">
@@ -18903,6 +18913,10 @@ function stampOrderAddress(o, addr) {
   o.addressCity = addr.city || '';
   o.addressState = addr.state || '';
   o.addressZip = addr.zip || '';
+  if (o.distanceSource !== 'manual' && typeof projectEnsureDistance === 'function') {
+    o.distanceSource = ''; o.distanceFor = '';
+    projectEnsureDistance(o);
+  }
 }
 function orderClientFlow(accountType, relationshipType) {
   return (normalizeAccountType(accountType) === 'b2b' || relationshipType === 'regular') ? 'account' : 'retail';
@@ -19489,6 +19503,7 @@ function orderGasExpense(o) {
 function orderConsumablesExpense(o) {
   const explicit = orderExplicitExpense(o, 'consumables');
   if (explicit) return Number(explicit.amount) || 0;
+  if (typeof kpCostAllocationOn === 'function' && kpCostAllocationOn()) return proposalKpConsumablesAmount(o);
   if (o?.quickProjectImportedCompleted === true && projectHistoricalEntryLines(o).length) return projectQuickSupplyCost(o);
   return orderActualAreaSqft(o) * (db.settings.pricingDefaults?.consumablesPerSqft || 0);
 }
@@ -19980,6 +19995,7 @@ function markOrderDepositReceived(o, amount) {
   o.timeline.push({ at: o.depositReceivedAt, key: 'deposit_received', by: state.currentUserId || null, note: `Аванс ${fmtMoney(amount)}` });
   // Owner, 2026-12-18: the deposit is in and the film is not on the shelf — the procurement person gets the task to order it.
   if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o, { createMissing: true });
+  if (typeof materialReadinessOnDeposit === 'function') materialReadinessOnDeposit(o);
 }
 /** Before this payment nothing was paid, and it is at least the deposit the KP asks for. */
 function paymentCoversDeposit(o, amount) {
@@ -21933,6 +21949,9 @@ function parseHash() {
   if (/^#\/overview\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   const o = h.match(/^#\/order\/([^/]+)/);
   if (o) { state.view = 'orderDetails'; state.openOrderId = o[1]; }
+  // A material-stage notice opens the project with the tracker expanded.
+  const materialOpen = h.match(/^#\/order\/([^/]+)\/material\/?$/);
+  state._materialTrackerOpen = materialOpen ? materialOpen[1] : (state._materialTrackerOpen === o?.[1] ? state._materialTrackerOpen : null);
   // Owner, 2026-12-04: «я открываю проект, нажимаю кнопку „Редактировать“ и редактирую без воронки…
   // миллион уведомлений повторно приходит клиенту». #/order/<id>/edit opens any project in the plain
   // entry card — no stages, and nothing goes to the client while it is open.
@@ -28059,6 +28078,7 @@ function renderCompanyFixedExpenseSettings() {
 }
 
 function renderSettings() {
+  if (state.settingsSection === 'ai') setTimeout(() => { if (typeof aiAssistantLoad === 'function') aiAssistantLoad(); }, 0);
   const s = db.settings;
   const comm = communicationSettings();
   const activeSection = settingsSections().find(section => section.key === state.settingsSection && !section.destination);
@@ -28456,7 +28476,10 @@ function renderSettings() {
       <h3 class="font-semibold mb-3">🏢 Офис и карта</h3>
       <p class="text-sm text-gray-600 mb-3">Адрес офиса и центр карты в графике монтажей. Точка отмечается на карте.</p>
       <label>Адрес офиса</label>
-      <input value="${s.officeAddress||''}" placeholder="Los Angeles, CA, ..." onchange="db.settings.officeAddress=this.value; save();">
+      <input value="${s.officeAddress||''}" placeholder="Westlake Village, CA 91361" onchange="officeAddressChanged(this.value)">
+      <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.installerGeofenceEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceEnabled=this.checked; save(); render();}"><span>Геозона монтажника<br><span class="text-xs text-gray-500">Выключена, пока владелец не включит. «Начать работу» и «Закончить» только рядом с объектом.</span></span></label>
+      <label class="mt-2">Радиус, мили<input type="number" min="0.1" step="0.1" value="${Number(s.installerGeofenceRadiusMiles) || 1}" onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceRadiusMiles=Math.max(0.1, Number(this.value)||1); save();}"></label>
+      <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.measurementCaptureEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.measurementCaptureEnabled=this.checked; save(); render();}"><span>Замер голосом и фото<br><span class="text-xs text-gray-500">Выключено, пока владелец не включит. Черновик размеров подтверждается вручную.</span></span></label>
       <label class="mt-3">⭐ Ссылка на отзыв Google</label>
       <p class="text-xs text-gray-500 mb-1">Google Business Profile → «Попросить отзывы» → скопируй короткую ссылку (вида g.page/r/...). Она подставляется в авто-SMS «{googleReview}» через 24 ч после монтажа.</p>
       <input value="${s.googleReviewUrl||''}" placeholder="https://g.page/r/XXXXX/review" onchange="db.settings.googleReviewUrl=this.value.trim(); save();">
@@ -28616,6 +28639,16 @@ function renderSettings() {
       <div class="mt-3 flex gap-2">
         <button class="btn-primary text-sm" onclick="aiTestConnection()">🧪 Тест соединения</button>
         <button class="btn-ghost text-sm" onclick="toggleAiSidebar()">💬 Открыть AI чат</button>
+      </div>
+      <div class="mt-4 p-3 border rounded-lg" data-ai-assistant-admin>
+        <div class="font-semibold text-sm mb-1">Подключения AI-ассистента</div>
+        <p class="text-xs text-gray-600 mb-2">Адрес: <code>/api/mcp</code>. Пока выключатель выключен, ChatGPT, Claude и бот не подключаются. Ключ показывается один раз.</p>
+        <label class="text-sm"><input type="checkbox" id="ai-assistant-enabled" onchange="aiAssistantSetEnabled(this.checked)"> Включить AI-ассистента</label>
+        <div id="ai-assistant-clients" class="text-sm mt-2">Загрузка…</div>
+        <div class="flex gap-2 flex-wrap mt-2">
+          <button type="button" class="btn-ghost text-sm" onclick="aiAssistantCreateToken()">Создать ключ для бота</button>
+        </div>
+        <p id="ai-assistant-once" class="text-xs mt-2"></p>
       </div>
     </div>
 
@@ -29161,6 +29194,53 @@ const INSTALLER_OPEN_STATUSES = ['installation_scheduled','installation_accepted
 function installerVisibleOrders(userId) {
   return db.orders.filter(o => (o.installerIds || []).includes(userId) && !orderIsHistoricalDraft(o));
 }
+function installerGeofenceHtml(order) {
+  const user = currentUser();
+  const session = order?.siteSessions?.[user?.id] || {};
+  const open = session.startedAt && !session.finishedAt;
+  const hours = Number(order?.laborHours?.[user?.id]) || 0;
+  return `<div class="card mt-3" data-installer-geofence>
+    <div class="font-semibold">${open ? 'Работа на объекте идёт' : 'Работа на объекте'}</div>
+    <div class="text-xs text-gray-500 mt-1">${hours > 0 ? `Часы: ${hours}` : 'Часы считаются от начала до конца.'}${order?.actSignedAt ? '' : ' Оплата — после подписи акта.'}</div>
+    <div id="installer-geofence-message" class="text-sm mt-2"></div>
+    <div class="flex gap-2 mt-2">
+      <button type="button" class="btn-primary" data-geofence-start ${open ? 'disabled' : ''} onclick="installerGeofenceAct('${order.id}','start')">Начать работу</button>
+      <button type="button" class="btn-primary" data-geofence-finish ${open ? '' : 'disabled'} onclick="installerGeofenceAct('${order.id}','finish')">Закончить</button>
+    </div>
+  </div>`;
+}
+async function installerGeofenceAct(orderId, action) {
+  const message = document.getElementById('installer-geofence-message');
+  const enabled = db.settings?.installerGeofenceEnabled === true;
+  const send = async (coords) => {
+    const response = await fetch('/api/v1/installer-geofence', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId, action, latitude: coords?.lat, longitude: coords?.lon }) });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Не удалось отметить работу');
+    if (message) message.textContent = action === 'start' ? 'Работа начата.' : 'Работа закончена.';
+  };
+  try {
+    if (!enabled) return await send(null);
+    if (!navigator.geolocation) throw new Error('Геолокация недоступна');
+    const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000 }));
+    await send({ lat: position.coords.latitude, lon: position.coords.longitude });
+  } catch (error) {
+    const text = error?.message || 'Вы дальше 1 мили от объекта';
+    if (message) message.textContent = text;
+    document.querySelectorAll('[data-geofence-start],[data-geofence-finish]').forEach(button => { button.disabled = true; });
+  }
+}
+async function installerGeofenceOverride(orderId) {
+  const order = getOrder(orderId);
+  const userId = (order?.installerIds || [])[0];
+  const reason = prompt('Причина закрытия вне объекта');
+  if (!userId || !reason) return;
+  try {
+    const response = await fetch('/api/v1/installer-geofence', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId, action: 'override', userId, reason }) });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Не удалось закрыть');
+    alert('Работа закрыта. Причина записана.');
+  } catch (error) { alert(error?.message || 'Не удалось закрыть'); }
+}
 function renderInstallerDashboard() {
   const u = currentUser();
   const mine = installerVisibleOrders(u.id);
@@ -29206,6 +29286,7 @@ function renderInstallerDashboard() {
     ${typeof installerBonusThisMonth === 'function' && installerBonusThisMonth(u) > 0 ? `<div><small>Бонус сверх сделки</small><strong>${fmtMoney(installerBonusThisMonth(u))}</strong></div>` : ''}
   </div>
 
+  ${nextTask ? installerGeofenceHtml(nextTask) : ''}
   <div class="field-section-head"><h3>${T('myTasks')}</h3><button type="button" onclick="selectAppView('analytics')">Аналитика →</button></div>
   ${renderInstallerList(open.length ? open : myTasks)}
 
@@ -32530,6 +32611,7 @@ function projectLines(o) {
       windows: group.windows,
       sources: group.lines,
       installerIds: [...new Set(assignment.installerIds || [])],
+      hiredNames: [...new Set((assignment.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean))],
       installationAt: assignment.installationAt || '',
     };
     if (group.windows.length) {
@@ -32695,7 +32777,10 @@ function projectLineQtyText(line) {
 
 /** The specialists of a line and its date, as the crew sees them. */
 function projectLineCrewText(line) {
-  const people = line.installerIds.map(id => getUser(id)?.name).filter(Boolean);
+  const people = [
+    ...line.installerIds.map(id => getUser(id)?.name).filter(Boolean),
+    ...(line.hiredNames || []).map(name => `${name} · наёмный`),
+  ];
   return {
     people: people.length ? people.join(', ') : 'не назначен',
     date: line.installationAt ? fmtDateTime(line.installationAt) : 'дата не назначена',
@@ -33114,7 +33199,7 @@ function projectCardKeepsPlan(o, entry, next) {
     preservePositionForNextRender(); render();
     return false;
   }
-  const complete = plan => !!plan.installationAt && (plan.installerIds || []).length > 0;
+  const complete = plan => !!plan.installationAt && ((plan.installerIds || []).length > 0 || (plan.hiredNames || []).length > 0);
   if (!PROJECT_SCHEDULED_STATUSES.includes(o.status) || !complete(entry) || complete(next)) return true;
   alert('Монтаж уже назначен: у услуги должны остаться исполнитель и дата. Замените их, а не удаляйте.');
   preservePositionForNextRender(); render();
@@ -33125,6 +33210,7 @@ function projectCardToggleCrew(oid, key, userId, checked) {
   if (!projectCardCanPlan(o) || !usersByRole('installer').some(user => user.id === userId)) return;
   const entry = projectCardSchedule(o, key);
   const crew = new Set(entry.installerIds || []);
+  if (checked && crew.size + (entry.hiredNames || []).length >= 2 && !crew.has(userId)) return alert('На услуге не больше двух исполнителей.');
   if (checked) crew.add(userId); else crew.delete(userId);
   if (!projectCardKeepsPlan(o, entry, { ...entry, installerIds: [...crew] })) return;
   entry.installerIds = [...crew];
@@ -33159,7 +33245,7 @@ function ensureProjectServicesPlanned(o, { all = false } = {}) {
   const plans = projectPlannedSchedules(o);
   const missing = groups.filter(group => {
     const plan = plans.find(item => item.id === group.id);
-    return !plan || !plan.installationAt || !(plan.installerIds || []).length;
+    return !plan || !plan.installationAt || (!(plan.installerIds || []).length && !(plan.hiredNames || []).length);
   });
   // Owner, 2026-10-25: «назначить сначала одну услугу, а когда подойдёт время —
   // другую». Entering installation needs one planned service; closing needs all.
@@ -33189,7 +33275,7 @@ function projectPlanSnapshot(o) {
 
 /** Lines still missing a specialist or a date. */
 function projectCardUnplanned(o) {
-  return projectLines(o).filter(line => !line.installerIds.length || !line.installationAt);
+  return projectLines(o).filter(line => (!line.installerIds.length && !(line.hiredNames || []).length) || !line.installationAt);
 }
 /** All lines planned → the project moves to «Монтаж назначен» through the usual checks. */
 function projectCardConfirmInstallation(oid) {
@@ -33225,9 +33311,46 @@ function projectCardConfirmInstallation(oid) {
 }
 
 function projectCardCrewPicker(o, line) {
+  if (typeof historyLoadContractors === 'function') historyLoadContractors();
   const installers = usersByRole('installer');
-  const names = line.installerIds.map(id => getUser(id)?.name).filter(Boolean);
-  return `<details class="project-card-crew"><summary class="${names.length ? '' : 'project-card-missing'}">${academyEsc(names.join(', ') || 'не назначен')} ▾</summary><div class="project-card-crew-list">${installers.map(user => `<label><input type="checkbox" style="width:auto" ${line.installerIds.includes(user.id) ? 'checked' : ''} onchange="projectCardToggleCrew('${o.id}','${jsQuote(line.key)}','${jsQuote(user.id)}',this.checked)"> ${academyEsc(typeof installerPickLabel === 'function' ? installerPickLabel(user) : user.name)}</label>`).join('') || '<span class="text-xs text-gray-500">Добавьте специалиста в разделе «Сотрудники».</span>'}</div></details>`;
+  const hired = line.hiredNames || [];
+  const names = [
+    ...line.installerIds.map(id => getUser(id)?.name).filter(Boolean),
+    ...hired.map(name => `${name} · наёмный`),
+  ];
+  const trade = state.contractorTradeFilter || 'all';
+  const trades = [['all', 'Все специальности'], ['electrician', 'Электрик'], ['painter', 'Маляр'], ['drywall', 'Гипсокартон'], ['plumber', 'Сантехник'], ['handyman', 'Хендимен'], ['glass', 'Стекло и окна'], ['silicone', 'Силикон'], ['hvac', 'Кондиционеры'], ['equipment', 'Техника'], ['cleaning', 'Уборка'], ['company', 'Компания'], ['other', 'Другое']];
+  const directory = (globalThis.__histContractors || []).filter(person => trade === 'all' || (person.trades || []).includes(trade));
+  const staff = installers.map(user => `<label><input type="checkbox" style="width:auto" ${line.installerIds.includes(user.id) ? 'checked' : ''} onchange="projectCardToggleCrew('${o.id}','${jsQuote(line.key)}','${jsQuote(user.id)}',this.checked)"> ${academyEsc(typeof installerPickLabel === 'function' ? installerPickLabel(user) : user.name)}</label>`).join('') || '<span class="text-xs text-gray-500">Добавьте специалиста в разделе «Сотрудники».</span>';
+  const contractors = directory.map(person => {
+    const name = String(person.name || person.company || '').trim();
+    if (!name) return '';
+    const on = hired.some(item => item.toLowerCase() === name.toLowerCase());
+    return `<label><input type="checkbox" style="width:auto" ${on ? 'checked' : ''} onchange="projectCardToggleHired('${o.id}','${jsQuote(line.key)}','${jsQuote(name)}',this.checked)"> ${academyEsc(name)} · наёмный</label>`;
+  }).join('');
+  const waiting = globalThis.__histContractors ? '' : '<span class="text-xs text-gray-500">Загружаю подрядчиков…</span>';
+  return `<details class="project-card-crew"><summary class="${names.length ? '' : 'project-card-missing'}">${academyEsc(names.join(', ') || 'не назначен')} ▾</summary><div class="project-card-crew-list">${staff}<label class="text-xs">Специальность<select onchange="projectCardContractorTrade(this.value)">${trades.map(([code, label]) => `<option value="${code}" ${code === trade ? 'selected' : ''}>${label}</option>`).join('')}</select></label>${contractors || waiting}</div></details>`;
+}
+function projectCardContractorTrade(value) {
+  state.contractorTradeFilter = String(value || 'all');
+  preservePositionForNextRender(); render();
+}
+function projectCardToggleHired(oid, key, name, checked) {
+  const o = getOrder(oid);
+  const clean = String(name || '').trim();
+  if (!projectCardCanPlan(o) || !clean) return;
+  const entry = projectCardSchedule(o, key);
+  const hired = new Set((entry.hiredNames || []).map(item => String(item || '').trim()).filter(Boolean));
+  const already = [...hired].some(item => item.toLowerCase() === clean.toLowerCase());
+  if (checked && !already && (entry.installerIds || []).length + hired.size >= 2) return alert('На услуге не больше двух исполнителей.');
+  if (checked) hired.add(clean); else [...hired].filter(item => item.toLowerCase() === clean.toLowerCase()).forEach(item => hired.delete(item));
+  const next = { ...entry, hiredNames: [...hired] };
+  if (!projectCardKeepsPlan(o, entry, next)) return;
+  entry.hiredNames = next.hiredNames;
+  if (checked && typeof historyEnsureHiredCost === 'function') historyEnsureHiredCost(o, clean, key);
+  if (checked && typeof historyRememberContractor === 'function') historyRememberContractor(clean);
+  projectCardSyncCrew(o);
+  save(); preservePositionForNextRender(); render();
 }
 
 /**
@@ -33329,6 +33452,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     <div class="project-service-list">${rows || '<div class="p-4 text-sm text-gray-500">В проекте пока нет услуг.</div>'}${pendingRows}</div>
     <div class="project-service-footer"><span>${economics ? `Материал ${fmtMoney(total('materialCost'))} · работа ${fmtMoney(total('installerPay'))}` : `${lines.length} позиций`}</span>${money ? `<strong>Клиенту ${fmtMoney(orderRevenue(o))}</strong>` : ''}</div>
     ${production ? renderProjectCardSchedule(o, projectCardUnplanned(o), plan) : ''}
+    ${['owner', 'manager'].includes(currentUser()?.role) && db.settings?.installerGeofenceEnabled ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="installerGeofenceOverride('${o.id}')">Закрыть работу вне объекта</button>` : ''}
   </section>`;
 }
 
@@ -37104,6 +37228,7 @@ function renderManagerMeasureModal(oid) {
         ${managerWindowServicesBarHtml(oid, o)}
         ${projectFilmBarHtml(o, activeScopeKey, orderUserCanManage(currentUser()))}
         ${clientSizes ? '' : typeof plaudMeasureBlockHtml === 'function' ? plaudMeasureBlockHtml(o) : ''}
+        ${clientSizes ? '' : typeof measureCaptureHtml === 'function' ? measureCaptureHtml(o) : ''}
         ${clientSizes ? '' : typeof projectFilmOnSiteVariantsHtml === 'function' ? projectFilmOnSiteVariantsHtml(o) : ''}
       </div>
       <div class="manager-measure-body" data-scroll-key="measure-body">
@@ -39190,7 +39315,7 @@ function renderNotifications() {
     ${renderPushCard()}
     ${notes.length === 0 ? `<div class="card text-center text-gray-500">${T('empty')}</div>` :
       notes.map(n => `
-        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.link ? `location.hash='${n.link}';` : ''}">
+        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.kind === 'material_stage' && typeof materialReadinessOpenNotice === 'function' ? `materialReadinessOpenNotice('${n.id}')` : (n.link ? `location.hash='${n.link}';` : '')}">
           <div class="font-medium">${n.title}</div>
           <div class="text-sm text-gray-600 mt-1">${n.body}</div>
           <div class="text-xs text-gray-400 mt-2">${fmtDateTime(n.createdAt)}</div>
@@ -47500,6 +47625,7 @@ async function checkStripePayments() {
         o.stripe.paidAt = new Date().toISOString();
         o.depositReceived = true;
         o.depositReceivedAt = new Date().toISOString();
+        if (typeof materialReadinessOnDeposit === 'function') materialReadinessOnDeposit(o);
         o.paid = (o.paid || 0) + (o.stripe.amount || 0);
         o.timeline = o.timeline || [];
         o.timeline.push({ at: o.stripe.paidAt, key: 'stripe_paid', by: null, note: `Stripe оплачено ${fmtMoney(o.stripe.amount||0)}` });
@@ -48828,6 +48954,7 @@ function payrollShiftPeriod(step) {
 function renderPayroll() {
   const u = currentUser();
   if (u.role !== 'owner' && u.role !== 'manager') return `<div class="card text-center text-gray-500">Доступ только для Owner/Manager</div>`;
+  if (typeof projectDistanceBackfill === 'function') projectDistanceBackfill();
   // Period selector
   const period = ['week', 'month', 'custom'].includes(state.payrollPeriod) ? state.payrollPeriod : 'week';
   const bounds = typeof payrollPeriodBounds === 'function'
@@ -48902,19 +49029,7 @@ function renderPayroll() {
       </div>
       ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}
       ${typeof managerPayStatementHtml === 'function' ? managerPayStatementHtml(p.user, start, end, p.breakdown) : ''}
-      ${p.breakdown.length ? '' : '<div class="text-sm text-gray-500">За период начислений нет.</div>'}
-      <table class="w-full text-sm" ${p.breakdown.length ? '' : 'hidden'}>
-        <thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Дата</th><th class="text-left p-1">Заказ</th><th class="text-left p-1">Описание</th><th class="text-left p-1">Сумма</th><th class="text-left p-1">Статус</th></tr></thead>
-        <tbody>
-          ${p.breakdown.map(b => `<tr class="border-t ${b.paid?'opacity-50':''}">
-            <td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td>
-            <td class="p-1.5">${b.orderNumber ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${b.orderId}')">${b.orderNumber}</a>` : '—'}</td>
-            <td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : ''}${b.label}</td>
-            <td class="p-1.5 font-semibold text-emerald-700">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td>
-            <td class="p-1.5"><span class="tag ${b.paid?'bg-gray-200':b.preliminary?'bg-gray-100 text-gray-600':'bg-amber-100 text-amber-800'}">${b.paid?'✓ Выплачено':b.preliminary?'предварительно':'⏳ Pending'}</span>${b.kind === 'bonus' && !b.paid && viewer?.role === 'owner' ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}')">✕</button>` : ''}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table>
+      ${typeof payrollWeekStatementHtml === 'function' ? payrollWeekStatementHtml(p.user, p.breakdown, start, end) : (p.breakdown.length ? '' : '<div class="text-sm text-gray-500">За период начислений нет.</div>')}
     </div>
   `).join('')}
   `;

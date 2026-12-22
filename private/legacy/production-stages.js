@@ -3827,6 +3827,7 @@ function projectFeedHtml(o, c, u, ctx) {
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
     ${projectPastProjectsHtml(o, money)}
     ${projectRunningDepositHtml(o, { canManage, money })}
+    ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${lines.length || projectPendingSizedServices(o).length || canManage ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
@@ -4548,6 +4549,38 @@ async function googleAdsCrmRevokeKey() {
   loadGoogleAdsCrm(true);
 }
 
+async function aiAssistantLoad() {
+  const box = document.getElementById('ai-assistant-clients');
+  const toggle = document.getElementById('ai-assistant-enabled');
+  if (!box) return;
+  const response = await fetch('/api/v1/settings/ai-assistant', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+  const payload = response?.ok ? await response.json().catch(() => null) : null;
+  const data = payload?.data;
+  if (!data) { box.textContent = 'Не удалось загрузить подключения.'; return; }
+  if (toggle) toggle.checked = data.enabled === true;
+  const clients = Array.isArray(data.clients) ? data.clients : [];
+  box.innerHTML = clients.length ? clients.map(client => `<div class="flex justify-between gap-2 border-t py-1"><span>${academyEsc(client.client_name)} · ${(client.scopes || []).join(', ')}${client.last_used_at ? ` · ${academyEsc(new Date(client.last_used_at).toLocaleString('ru-RU'))}` : ' · ещё не обращался'}</span><button type="button" class="btn-ghost text-xs" onclick="aiAssistantRevoke('${academyEsc(client.client_id)}')">Отозвать</button></div>`).join('') : 'Подключённых клиентов пока нет.';
+}
+async function aiAssistantSetEnabled(enabled) {
+  await fetch('/api/v1/settings/ai-assistant', { method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !!enabled }) });
+  aiAssistantLoad();
+}
+async function aiAssistantCreateToken() {
+  const name = prompt('Имя клиента', 'Grok Bot');
+  if (!name) return;
+  const response = await fetch('/api/v1/settings/ai-assistant', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_name: name, allow_writes: false }) });
+  const payload = await response.json().catch(() => null);
+  const once = document.getElementById('ai-assistant-once');
+  if (once) once.textContent = payload?.data?.token ? `Ключ показывается один раз: ${payload.data.token}` : 'Ключ не создан.';
+  aiAssistantLoad();
+}
+async function aiAssistantRevoke(clientId) {
+  if (!confirm('Отозвать это подключение?')) return;
+  await fetch('/api/v1/settings/ai-assistant?client_id=' + encodeURIComponent(clientId), { method: 'DELETE', credentials: 'same-origin' });
+  aiAssistantLoad();
+}
+if (typeof document !== 'undefined' && typeof setTimeout === 'function') setTimeout(() => { if (document.getElementById('ai-assistant-clients')) aiAssistantLoad(); }, 0);
+
 // ---------- КЛЮЧ ДЛЯ БОТА-АССИСТЕНТА (Owner, 2026-11-22 21:55) ----------
 // «Дай API ключ нашей CRM для бота-ассистента», «полный доступ». The key acts as
 // the owner on every /api/v1 route; it is shown once and can be switched off here.
@@ -5053,6 +5086,7 @@ function installWindowHtml(o) {
         ${whole ? `<div class="install-hint">Одни исполнители и одна дата на все услуги проекта: ${openRows.map(item => academyEsc(item.group.name)).join(', ')}. Потом любую услугу можно поправить отдельно.</div>` : ''}
         ${row.done ? '<div class="rp-dirwin-warn">Услуга выполнена — её даты и исполнители остаются как история.</div>' : ''}
         ${readinessBox}
+        ${typeof materialReadinessGuardHtml === 'function' ? materialReadinessGuardHtml(o) : ''}
         ${warningBox}
         <div class="rp-dirwin-sub">Исполнители</div>
         <div class="install-chips">${chips}${hiredChips}</div>
@@ -5084,6 +5118,7 @@ function installWindowHtml(o) {
     <div class="install-progress"><span style="width:${rows.length ? Math.round(plannedCount / rows.length * 100) : 0}%"></span></div>
     <div class="order-workspace-modal-body rp-dirwin-body">
       ${readinessBox}
+      ${typeof materialReadinessGuardHtml === 'function' ? materialReadinessGuardHtml(o) : ''}
       ${warningBox}
       ${openRows.length > 1 && projectCardCanPlan(o) ? `<button type="button" class="install-row open" data-install-whole style="--work-color:#0F2440" onclick="openInstallWindow('${o.id}','${installWholeProjectKey()}')"><span class="install-row-top"><b>👷 Исполнители на весь проект</b></span><span class="install-row-meta">Одна бригада и одна дата сразу на ${openRows.length} ${projectPlural(openRows.length, 'услугу', 'услуги', 'услуг')}</span><span class="install-row-go">Назначить всё сразу →</span></button>` : ''}
       <div class="rp-dirwin-sub">Услуги проекта по порядку</div>
@@ -5170,6 +5205,7 @@ function installSaveService(oid, key) {
   if (!d.installationAt) return alert('Укажите дату и время начала — без времени монтаж не назначается.');
   // Owner, 2026-12-18: the film's delivery date plus a day is the earliest installation.
   if (typeof filmOrderInstallTooEarlyOk === 'function' && !filmOrderInstallTooEarlyOk(o, d.installationAt)) return;
+  if (typeof materialReadinessInstallOk === 'function' && !materialReadinessInstallOk(o, d.installationAt)) return;
   const endsAt = d.endsAt && Date.parse(d.endsAt) > Date.parse(d.installationAt) ? d.endsAt : new Date(Date.parse(d.installationAt) + 8 * 3600 * 1000).toISOString();
   // «На весь проект» writes the same crew and dates to every service still to do; done ones keep their history.
   const whole = key === installWholeProjectKey();
@@ -5392,6 +5428,7 @@ function renderRatesCosts() {
       <div class="rates-group"><div class="rates-group-title">На каждый проект</div>
         ${field('Бензин, $ / км', 'gasPerKm', '0.05')}
         ${field('Расходники, $ / sq ft', 'consumablesPerSqft', '0.05')}
+        ${kpCostAllocationOn() ? `<div class="rates-note" data-small-consumables>Мелкие расходники за 3 месяца: ${fmtMoney(smallConsumablePurchasesTotal())} · установлено ${smallConsumableInstalledSqft().toFixed(0)} sq ft · ставка ${smallConsumablesRateNow().source === 'rolling' ? 'по закупкам' : 'ручная'}.</div>${currentUser()?.role === 'owner' ? `<label class="rates-field">Закупка мелких расходников, $<input id="small-consumable-amount" type="number" min="0" step="1" inputmode="decimal"></label><button type="button" class="btn-ghost" onclick="saveSmallConsumablePurchase()">Записать «Мелкие расходники»</button>` : ''}` : ''}
         ${field('Хелпер, $ / заказ', 'helperPerJob', '5')}
         <div class="rates-note">Монтажник и материал — во вкладке <button type="button" class="rates-link" onclick="openRatesTab('work')">«За единицу работы»</button>.</div>
       </div>
@@ -5826,7 +5863,157 @@ function proposalCostLineIssues(o) {
   return missing.length ? [`не заполнены расходы КП: ${missing.join(', ')}`] : [];
 }
 function proposalCostLinesTotal(o) {
+  if (typeof kpCostAllocationOn === 'function' && kpCostAllocationOn()) {
+    const extras = proposalKpExtraRows(o).reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0);
+    return Math.round((proposalKpConsumablesAmount(o) + extras) * 100) / 100;
+  }
   return proposalCostLineDefs().reduce((sum, def) => sum + (Number(proposalCostLine(o, def.key)?.amount ?? proposalCostLineAuto(o, def)) || 0), 0);
+}
+function kpCostAllocationOn() {
+  return db.settings?.automations?.kpCostAllocation === true;
+}
+function smallConsumableWindowStart(now = new Date()) {
+  const start = new Date(now.getTime());
+  start.setMonth(start.getMonth() - 3);
+  return start;
+}
+function supplyCountsInSmallPool(supply) {
+  if (!supply) return false;
+  if (/силикон/i.test(String(supply.name || ''))) return false;
+  const category = String(supply.category || 'installation');
+  return category === 'installation' || category === 'cleaning';
+}
+function smallConsumablePurchasesTotal(now = new Date()) {
+  const start = smallConsumableWindowStart(now).getTime();
+  const supplies = typeof ensureSupplies === 'function' ? ensureSupplies() : (db.supplies || []);
+  const receipts = (db.warehouseReceipts || []).reduce((sum, row) => {
+    if (row?.kind !== 'supply') return sum;
+    const supply = supplies.find(item => item.id === row.supplyId || item.id === row.itemId);
+    if (!supplyCountsInSmallPool(supply || { name: row.itemName, category: row.category })) return sum;
+    const at = Date.parse(row.date || row.createdAt || '');
+    if (!Number.isFinite(at) || at < start) return sum;
+    return sum + (Number(row.total) || 0);
+  }, 0);
+  const manual = (db.smallConsumablePurchases || []).reduce((sum, row) => {
+    const at = Date.parse(row?.date || row?.createdAt || '');
+    if (!Number.isFinite(at) || at < start) return sum;
+    return sum + (Number(row.total ?? row.amount) || 0);
+  }, 0);
+  return receipts + manual;
+}
+function smallConsumableInstalledSqft(now = new Date()) {
+  const start = smallConsumableWindowStart(now).getTime();
+  return (db.orders || []).reduce((sum, order) => {
+    const at = Date.parse(order?.installationDoneAt || '');
+    if (!Number.isFinite(at) || at < start) return sum;
+    const area = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(order)) || 0 : 0;
+    return sum + area;
+  }, 0);
+}
+function smallConsumablesRateNow(now = new Date()) {
+  const purchases = smallConsumablePurchasesTotal(now);
+  const installedSqft = smallConsumableInstalledSqft(now);
+  const manualRate = Number(db.settings?.pricingDefaults?.consumablesPerSqft) || 0;
+  if (purchases > 0 && installedSqft >= 50) return { rate: purchases / installedSqft, source: 'rolling', purchases, installedSqft };
+  return { rate: manualRate, source: 'manual', purchases, installedSqft };
+}
+function proposalKpConsumablesAmount(o) {
+  const explicit = typeof orderExplicitExpense === 'function' ? orderExplicitExpense(o, 'consumables') : proposalCostLine(o, 'consumables');
+  if (explicit) return Number(explicit.amount) || 0;
+  const area = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(o)) || 0 : 0;
+  return Math.round(area * smallConsumablesRateNow().rate * 100) / 100;
+}
+function proposalKpSiliconeCost(o) {
+  if (typeof projectHistoricalEntryLines !== 'function' || typeof ensureSupplies !== 'function') return 0;
+  return projectHistoricalEntryLines(o).reduce((total, line) => total + (line.supplyItems || []).reduce((sum, item) => {
+    const supply = ensureSupplies().find(candidate => candidate.id === item.supplyId);
+    if (!/силикон/i.test(String(supply?.name || item.name || ''))) return sum;
+    return sum + (Number(item.qty) || 0) * (Number(supply?.costPerUnit) || 0);
+  }, 0), 0);
+}
+function proposalKpExtraRows(o) {
+  return (o?.extraExpenses || []).filter(expense => expense && (expense.kpExtra === true || (expense.kpCostLine && expense.kpCostLine !== 'consumables')));
+}
+function proposalKpMargin(o) {
+  const price = typeof orderRevenue === 'function' ? Number(orderRevenue(o)) || 0 : 0;
+  const film = typeof orderFilmCost === 'function' ? Number(orderFilmCost(o)) || 0 : 0;
+  const consumables = proposalKpConsumablesAmount(o);
+  const silicone = proposalKpSiliconeCost(o);
+  const labor = typeof orderInstallerPayout === 'function' ? Number(orderInstallerPayout(o)) || 0 : 0;
+  const commission = typeof orderPSS === 'function' ? Number(orderPSS(o)?.manager) || 0 : 0;
+  const extras = proposalKpExtraRows(o).filter(expense => expense.type !== 'gas').reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0)
+    + (typeof orderGasExpense === 'function' ? Number(orderGasExpense(o)) || 0 : 0);
+  const direct = Math.round((film + consumables + silicone + labor + commission + extras) * 100) / 100;
+  const preTax = Math.round((price - direct) * 100) / 100;
+  const tax = preTax > 0 ? Math.round(preTax * 0.25 * 100) / 100 : 0;
+  const net = Math.round((preTax - tax) * 100) / 100;
+  const marginPct = price > 0 ? Math.round((net / price) * 10000) / 100 : 0;
+  return { price, film, consumables, silicone, labor, commission, extras, direct, preTax, tax, net, marginPct, redFlag: price > 0 && marginPct < 20 };
+}
+function proposalKpAutoCostsHtml(o) {
+  const area = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(o)) || 0 : 0;
+  const rate = smallConsumablesRateNow();
+  const film = typeof orderFilmCost === 'function' ? Number(orderFilmCost(o)) || 0 : 0;
+  const labor = typeof orderInstallerPayout === 'function' ? Number(orderInstallerPayout(o)) || 0 : 0;
+  const consumables = proposalKpConsumablesAmount(o);
+  const silicone = proposalKpSiliconeCost(o);
+  const extras = proposalKpExtraRows(o);
+  const draft = state._kpCostDraft?.oid === o.id;
+  let economics = '';
+  if (orderUserCanSeeInternalEconomics(o, currentUser())) {
+    const margin = proposalKpMargin(o);
+    economics = `<div class="rp-kpwin-costs-sum" data-kp-economics>
+      <span>Прямые затраты: <b>${fmtMoney(margin.direct)}</b></span>
+      <span>Комиссия: <b>${fmtMoney(margin.commission)}</b></span>
+      <span>Налог 25%: <b>${fmtMoney(margin.tax)}</b></span>
+      <span>Чистая маржа: <b>${fmtMoney(margin.net)}</b> · ${margin.marginPct.toFixed(1)}%</span>
+      ${margin.redFlag ? '<span class="rp-kpwin-flag">Маржа ниже 20%</span>' : ''}
+    </div>`;
+  }
+  return `<div class="rp-kpwin-costs" data-kp-costs data-kp-auto-costs>
+      <div class="rp-kpwin-costs-head"><span>Себестоимость проекта</span><small>Видит только команда, клиенту не показываются.</small></div>
+      <div class="rp-kpwin-auto">
+        <div><span>Плёнка <small>склад × sq ft</small></span><b>${fmtMoney(film)}</b></div>
+        <div><span>Зарплата монтажа <small>по ставкам проекта</small></span><b>${fmtMoney(labor)}</b></div>
+        <div><span>Мелкие расходники <small>${rate.source === 'rolling' ? `$${rate.rate.toFixed(2)}/sq ft за 3 месяца` : 'ставка из настроек, данных мало'} · ${area.toFixed(0)} sq ft</small></span><b>${fmtMoney(consumables)}</b></div>
+        ${silicone > 0 ? `<div><span>Силикон <small>материал услуги, не из пула</small></span><b>${fmtMoney(silicone)}</b></div>` : ''}
+      </div>
+      ${extras.map(expense => `<div class="rp-kpwin-extra" data-kp-extra="${academyEsc(expense.id)}"><span>${academyEsc(expense.label || 'Расход')}${expense.note ? ` · ${academyEsc(expense.note)}` : ''}</span><b>${fmtMoney(expense.amount)}</b></div>`).join('')}
+      ${draft ? `<div class="rp-kpwin-add" data-kp-cost-form>
+        <select id="kp-cost-type" aria-label="Тип расхода"><option value="delivery">Доставка</option><option value="parking">Парковка</option><option value="trip">Выезд</option><option value="other">Прочее</option></select>
+        <input id="kp-cost-amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Сумма, $" aria-label="Сумма расхода">
+        <input id="kp-cost-note" placeholder="Комментарий" aria-label="Комментарий к расходу">
+        <button type="button" class="btn-primary" onclick="proposalWizardAddCost('${jsQuote(o.id)}')">Добавить</button>
+      </div>` : `<button type="button" class="btn-ghost" data-kp-add-cost onclick="proposalWizardOpenCostForm('${jsQuote(o.id)}')">+ Расход</button>`}
+      ${economics}
+    </div>`;
+}
+function proposalWizardOpenCostForm(oid) {
+  state._kpCostDraft = { oid };
+  if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+}
+function proposalWizardAddCost(oid) {
+  const o = getOrder(oid);
+  if (!o || !orderUserCanSeeMoney(o, currentUser()) || !kpCostAllocationOn()) return;
+  const typeKey = document.getElementById('kp-cost-type')?.value || 'other';
+  const def = proposalCostLineDefs().find(item => item.key === typeKey) || proposalCostLineDefs().find(item => item.key === 'other');
+  const amount = Math.round(Number(String(document.getElementById('kp-cost-amount')?.value || '').replace(',', '.')) * 100) / 100;
+  const note = String(document.getElementById('kp-cost-note')?.value || '').trim().slice(0, 200);
+  if (!def || !Number.isFinite(amount) || amount < 0) { if (typeof cloudStatus === 'function') cloudStatus('Сумма расхода — число от 0', 'red'); return; }
+  o.extraExpenses = o.extraExpenses || [];
+  o.extraExpenses.push({ id: uid(), type: def.type, label: def.label, amount, note, projectDirect: true, kpExtra: true, kpCostLine: def.key, createdAt: new Date().toISOString() });
+  state._kpCostDraft = null;
+  save();
+  if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+}
+function saveSmallConsumablePurchase() {
+  if (currentUser()?.role !== 'owner' || !kpCostAllocationOn()) return;
+  const amount = Math.round(Number(document.getElementById('small-consumable-amount')?.value || 0) * 100) / 100;
+  if (!(amount > 0)) return;
+  db.smallConsumablePurchases = db.smallConsumablePurchases || [];
+  db.smallConsumablePurchases.unshift({ id: uid(), category: 'small_consumables', total: amount, date: new Date().toISOString(), createdBy: state.currentUserId });
+  save();
+  render();
 }
 // Owner, 2026-12-18: «в КП формируется база… плёнка, электрика, блок питания,
 // чтобы клиент видел, за что он платит». A smart room sent without its power
@@ -5855,6 +6042,7 @@ function proposalWizardIssues(o) {
 }
 function proposalCostLinesHtml(o) {
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return '';
+  if (typeof kpCostAllocationOn === 'function' && kpCostAllocationOn()) return proposalKpAutoCostsHtml(o);
   const missing = new Set(proposalCostLinesMissing(o));
   const field = def => {
     const line = proposalCostLine(o, def.key);
@@ -7089,27 +7277,91 @@ function historyAddressFieldHtml(o, address, editable) {
 }
 /** Owner, 2026-11-30: «при вводе адреса чтобы он сам определял расстояние от нашего офиса Westlake».
  *  Both addresses are geocoded (the CRM's free OpenStreetMap lookup); road distance ≈ straight line × 1.25. */
+async function projectGoogleMiles(office, address) {
+  if (typeof loadGoogleMapsLibrary !== 'function') return null;
+  const ready = await loadGoogleMapsLibrary();
+  if (!ready || !window.google?.maps?.DistanceMatrixService) return null;
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(null), 8000);
+    try {
+      new google.maps.DistanceMatrixService().getDistanceMatrix({
+        origins: [office], destinations: [address],
+        travelMode: google.maps.TravelMode.DRIVING,
+        unitSystem: google.maps.UnitSystem.IMPERIAL,
+      }, (response, status) => {
+        clearTimeout(timer);
+        const meters = status === 'OK' ? response?.rows?.[0]?.elements?.[0]?.distance?.value : null;
+        resolve(meters > 0 ? meters / 1609.344 : null);
+      });
+    } catch (error) { clearTimeout(timer); console.warn('[distance] google', error); resolve(null); }
+  });
+}
+function projectGeodesicMiles(from, to) {
+  const rad = deg => deg * Math.PI / 180;
+  const dLat = rad(to.lat - from.lat), dLon = rad(to.lon - from.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 3958.8 * Math.asin(Math.sqrt(h));
+}
+function projectStoreDistance(o, address, office, miles, method) {
+  o.distanceKm = Math.round(miles * 1.609344 * 10) / 10;
+  o.distanceMiles = Math.round(miles * 10) / 10;
+  o.distanceSource = 'auto';
+  o.distanceMethod = method;
+  o.distanceFor = address;
+  o.distanceOffice = office;
+}
 async function historyComputeDistance(oid) {
   const o = getOrder(oid);
-  if (!o || typeof geocodeAddress !== 'function') return;
+  if (!o || o.distanceSource === 'manual') return;
   const address = orderAddress(o, getClient(o.clientId));
   const office = db.settings.officeAddress;
   if (!address || !office || !historyAddressReadyForDistance(o, address)) return;
   try {
-    // Owner, 2026-12-17: «почему опять расстояние до объекта автоматически не считается». A failed lookup is kept
-    // in the CRM's map cache as { notFound: true }; that object used to pass as found and gave no distance at all.
+    const googleMiles = await projectGoogleMiles(office, address);
+    if (googleMiles > 0) { projectStoreDistance(o, address, office, googleMiles, 'google'); save(); projectDistanceRefresh(oid); return; }
+    if (typeof geocodeAddress !== 'function') return;
     const from = await projectGeocode(office);
     const to = await projectGeocode(address);
-    if (!from || !to) { o.distanceSource = 'not_found'; o.distanceFor = address; save(); projectDistanceRefresh(oid); return; }
-    const rad = deg => deg * Math.PI / 180;
-    const dLat = rad(to.lat - from.lat), dLon = rad(to.lon - from.lon);
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(dLon / 2) ** 2;
-    const km = 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.25;
-    o.distanceKm = Math.round(km);
-    o.distanceSource = 'auto';
-    o.distanceFor = address;
+    if (!from || !to) { o.distanceSource = 'not_found'; o.distanceFor = address; o.distanceOffice = office; save(); projectDistanceRefresh(oid); return; }
+    projectStoreDistance(o, address, office, projectGeodesicMiles(from, to), 'geodesic');
     save(); projectDistanceRefresh(oid);
   } catch (error) { console.warn('[distance]', error); }
+}
+function officeAddressChanged(value) {
+  db.settings.officeAddress = String(value || '').trim() || 'Westlake Village, CA 91361';
+  save();
+  projectDistanceBackfill(true);
+}
+function projectDistanceBackfill(forceOffice = false) {
+  if (!['owner', 'manager'].includes(currentUser()?.role)) return;
+  const office = db.settings?.officeAddress || '';
+  if (!office || typeof setTimeout !== 'function') return;
+  state._distanceQueue = state._distanceQueue || [];
+  (db.orders || []).forEach(o => {
+    if (!o || ['cancelled', 'lost'].includes(o.status) || o.distanceSource === 'manual') return;
+    const address = orderAddress(o, getClient(o.clientId));
+    if (!address || !historyAddressReadyForDistance(o, address)) return;
+    const current = o.distanceFor === address && o.distanceOffice === office && ['auto', 'not_found'].includes(o.distanceSource);
+    if (!forceOffice && current) return;
+    if (!forceOffice && Number(o.distanceKm) > 0 && !o.distanceFor) return;
+    if (!state._distanceQueue.includes(o.id)) state._distanceQueue.push(o.id);
+  });
+  projectDistanceBackfillNext();
+}
+function projectDistanceBackfillNext() {
+  if (state._distanceBusy || !state._distanceQueue?.length) return;
+  const id = state._distanceQueue.shift();
+  state._distanceBusy = true;
+  Promise.resolve(historyComputeDistance(id)).finally(() => {
+    state._distanceBusy = false;
+    setTimeout(projectDistanceBackfillNext, 400);
+  });
+}
+function projectOneWayMiles(o) {
+  if (Number(o?.distanceMiles) > 0) return Number(o.distanceMiles);
+  if (Number(o?.travel?.miles) > 0) return Number(o.travel.miles);
+  if (Number(o?.distanceKm) > 0) return Number(o.distanceKm) / 1.609344;
+  return 0;
 }
 /** The CRM's free map lookup (OpenStreetMap), then the free Photon lookup when it finds nothing. */
 async function projectGeocode(address) {
@@ -7134,10 +7386,11 @@ function projectEnsureDistance(o) {
   if (!o || !['owner', 'manager'].includes(currentUser()?.role)) return;
   const address = orderAddress(o, getClient(o.clientId));
   if (!address || !historyAddressReadyForDistance(o, address)) return;
-  if (o.distanceFor === address && ['auto', 'not_found', 'manual'].includes(o.distanceSource)) return;
+  const office = db.settings?.officeAddress || '';
+  if (o.distanceFor === address && (!o.distanceOffice || o.distanceOffice === office) && ['auto', 'not_found', 'manual'].includes(o.distanceSource)) return;
   if (Number(o.distanceKm) > 0 && !o.distanceFor) return;
   state._distanceTried = state._distanceTried || {};
-  const key = `${o.id}|${address}`;
+  const key = `${o.id}|${address}|${office}`;
   if (state._distanceTried[key]) return;
   state._distanceTried[key] = true;
   setTimeout(() => historyComputeDistance(o.id), 0);
@@ -7753,7 +8006,7 @@ function renderHistoryEntryCard(o) {
   const serviceDates = rows.map(row => row.date).filter(Boolean).sort();
   const startDate = historyDateValue(o.projectStartedAt) || serviceDates[0] || '';
   const endDate = historyDateValue(o.installationDoneAt || o.projectEndedAt) || serviceDates[serviceDates.length - 1] || '';
-  const miles = Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0;
+  const miles = typeof projectOneWayMiles === 'function' ? projectOneWayMiles(o) : (Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0);
   const distanceReady = historyAddressReadyForDistance(o, address);
   if (editable) { projectEnsureDistance(o); historyLoadContractors(); globalThis.__histOpenId = o.id; }
   const distanceLine = address && !distanceReady ? '<span class="hist-warn">Выберите адрес из подсказок или впишите его с ZIP — тогда расстояние от офиса посчитается само.</span>'
@@ -7765,10 +8018,17 @@ function renderHistoryEntryCard(o) {
   const crew = row => {
     const key = jsQuote(historyRowCrewKey(row));
     if (!historyRowOwnCrew(o, row)) return `<div class="hist-f hist-crew-same" data-hist-crew-same>Кто делал<div class="hist-crew-line"><span>${academyEsc(crewNames(row.installerIds) || 'никто не отмечен')} · <small>как у проекта</small></span>${editable ? `<button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',true)">Другой исполнитель</button>` : ''}</div></div>`;
+    const plan = (o.serviceSchedules || []).find(item => item.id === row.groupId);
+    const hired = plan?.hiredNames || [];
+    const trade = state.contractorTradeFilter || 'all';
+    const contractors = historyServiceProviders().filter(person => trade === 'all' || (person.trades || []).includes(trade));
     return `<div class="hist-f" data-hist-crew-own>Кто делал эту услугу<div class="hist-chips">${installers.length ? installers.map(user => {
       const on = (row.installerIds || []).includes(user.id);
       return `<label class="hist-chip ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceInstaller('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div><small class="hist-muted">Штатные — отметкой. Наёмный — «+ Наёмный» в «Исполнителях проекта» или «Оплата исполнителю» в «Расходах».${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
+    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}${contractors.map(person => {
+      const on = hired.some(name => name.toLowerCase() === person.name.toLowerCase());
+      return `<label class="hist-chip hist-chip-hired ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceHired('${o.id}','${jsQuote(row.groupId)}','${jsQuote(person.name)}',this.checked)"> ${academyEsc(person.name)} · наёмный</label>`;
+    }).join('')}</div><label class="hist-f">Специальность<select ${dis} onchange="historyContractorTrade(this.value)"><option value="all" ${trade === 'all' ? 'selected' : ''}>Все специальности</option>${historyContractorTrades().map(([code, label]) => `<option value="${code}" ${code === trade ? 'selected' : ''}>${label}</option>`).join('')}</select></label><small class="hist-muted">Штатные и наёмные из справочника — в одном списке, не больше двух. Оплата наёмного идёт в расходы услуги, не в зарплату.${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
   };
   const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${row.date || ''}" onchange="if(historyDateOk(this))historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
   const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
@@ -8225,8 +8485,41 @@ function historyServiceProviders() {
     seen.add(key);
     rows.push({ id: id || key, name: clean });
   };
-  (globalThis.__histContractors || []).forEach(item => add(item?.name || item?.company, item?.id));
+  (globalThis.__histContractors || []).forEach(item => {
+    const clean = String(item?.name || item?.company || '').trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) return;
+    seen.add(key);
+    rows.push({ id: item?.id || key, name: clean, trades: Array.isArray(item?.trades) ? item.trades : [] });
+  });
   return rows.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+}
+function historyContractorTrades() {
+  return [['electrician', 'Электрик'], ['painter', 'Маляр'], ['drywall', 'Гипсокартон'], ['plumber', 'Сантехник'], ['handyman', 'Хендимен'], ['glass', 'Стекло и окна'], ['silicone', 'Силикон'], ['hvac', 'Кондиционеры'], ['equipment', 'Техника'], ['cleaning', 'Уборка'], ['company', 'Компания'], ['other', 'Другое']];
+}
+function historyContractorTrade(value) {
+  state.contractorTradeFilter = String(value || 'all');
+  if (globalThis.__histOpenId && typeof historyRefresh === 'function') historyRefresh(globalThis.__histOpenId);
+}
+function historyToggleServiceHired(oid, groupId, name, enabled) {
+  const o = getOrder(oid);
+  const clean = String(name || '').trim();
+  if (!historyCardEditable(o) || !clean || !groupId) return;
+  if (!Array.isArray(o.historyCrewIds)) o.historyCrewIds = historyProjectCrew(o);
+  const plan = historySchedule(o, groupId);
+  const hired = new Set((plan.hiredNames || []).map(item => String(item || '').trim()).filter(Boolean));
+  const already = [...hired].some(item => item.toLowerCase() === clean.toLowerCase());
+  if (enabled && !already && (plan.installerIds || []).length + hired.size >= 2) return alert('На услуге не больше двух исполнителей.');
+  if (enabled) hired.add(clean);
+  else [...hired].filter(item => item.toLowerCase() === clean.toLowerCase()).forEach(item => hired.delete(item));
+  plan.hiredNames = [...hired];
+  o.historyOwnCrew = { ...(o.historyOwnCrew || {}), [groupId]: true };
+  if (enabled) {
+    historyEnsureHiredCost(o, clean, groupId);
+    historyRememberContractor(clean);
+  }
+  projectEstimateMarkChanged(o, `${enabled ? 'Добавлен' : 'Убран'} наёмный: ${clean}`);
+  save(); historyRefresh(oid);
 }
 function historyContractorPickHtml(o) {
   const hired = new Set(historyHiredOnProject(o).map(item => String(item.name || '').trim().toLowerCase()));
@@ -8243,12 +8536,13 @@ function historyPickContractor(oid, name) {
   if (already) return historyFocusExpense(already.id);
   historyAddHired(oid, clean);
 }
-function historyEnsureHiredCost(o, name) {
+function historyEnsureHiredCost(o, name, serviceId = '') {
   const clean = String(name || '').trim();
   if (!o || !clean) return;
-  if (historyHiredOnProject(o).some(item => String(item.name || '').trim().toLowerCase() === clean.toLowerCase())) return;
+  const same = expense => historyIsLabor(expense) && String(expense.performerName || '').trim().toLowerCase() === clean.toLowerCase() && (!serviceId || expense.lineId === serviceId);
+  if ((o.extraExpenses || []).some(same)) return;
   o.extraExpenses = o.extraExpenses || [];
-  o.extraExpenses.push({ id: uid(), type: 'labor', label: `Работа: ${clean}`, amount: 0, projectDirect: true, createdAt: new Date().toISOString(), workLabel: '', performerKind: 'freelance', performerName: clean, laborUnit: 'fixed', laborRate: 0, laborQty: 1 });
+  o.extraExpenses.push({ id: uid(), type: 'labor', label: `Работа: ${clean}`, amount: 0, projectDirect: true, createdAt: new Date().toISOString(), workLabel: '', performerKind: 'freelance', performerName: clean, laborUnit: 'fixed', laborRate: 0, laborQty: 1, lineId: serviceId || undefined });
 }
 function historyRememberContractor(name) {
   const clean = String(name || '').trim();
@@ -8316,6 +8610,7 @@ function historyLoadContractors() {
       if (list) list.outerHTML = historyHiredNamesDatalist();
       if (globalThis.__histOpenId && typeof historyRefresh === 'function') historyRefresh(globalThis.__histOpenId);
       else if (state._installWindow?.oid && typeof installRerender === 'function') installRerender();
+      else if (typeof document !== 'undefined' && document.querySelector?.('[data-project-card-services]') && typeof render === 'function') render();
     })
     .catch(() => { globalThis.__histContractors = []; })
     .finally(() => { globalThis.__histContractorsLoading = false; });
@@ -11536,7 +11831,7 @@ function employeeWorkStats(user, start, end, orders = db.orders) {
   const films = {};
   let measurements = 0, sales = 0, salesRevenue = 0;
   (orders || []).forEach(o => {
-    const oneWay = Number(o?.travel?.miles) > 0 ? Number(o.travel.miles) : (Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0);
+    const oneWay = typeof projectOneWayMiles === 'function' ? projectOneWayMiles(o) : (Number(o?.travel?.miles) > 0 ? Number(o.travel.miles) : (Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0));
     const visits = new Set();
     const own = {};
     let sqft = 0;
@@ -11938,7 +12233,7 @@ function procurementResponsibleControlHtml() {
   if (me?.role !== 'owner') return `<div class="text-sm text-gray-500" data-procurement-responsible>Заказ плёнки ведёт: <b>${academyEsc(person?.name || 'не назначен')}</b></div>`;
   const options = activeUsers(['owner', 'manager']).map(u => `<option value="${u.id}" ${u.id === current ? 'selected' : ''}>${academyEsc(u.name)}</option>`).join('');
   return `<label class="text-sm flex items-center gap-2 flex-wrap" data-procurement-responsible>Заказ плёнки ведёт
-    <select style="width:auto" onchange="setProcurementResponsible(this.value)"><option value="">— не назначен —</option>${options}</select></label>`;
+    <select style="width:auto" onchange="setProcurementResponsible(this.value)"><option value="">— не назначен —</option>${options}</select></label>${typeof materialReadinessSettingsHtml === 'function' ? materialReadinessSettingsHtml() : ''}`;
 }
 /** The first planned, not yet done installation of the project ('' when none is planned). */
 function projectFirstInstallAt(o) {
@@ -12581,6 +12876,62 @@ function payrollMarkWeekPaid(userId, weekStart) {
   db.payrollAudit.push({ at, by: state.currentUserId, action: 'week_paid', userId, weekStart, amount });
   save(); render();
 }
+function payrollLineKind(line) {
+  const name = String(line?.name || '');
+  if (/силикон|silicone/i.test(name)) return 'silicone';
+  if (/снят|removal|old film/i.test(name) || line?.sources?.[0]?.autoWindowRemoval) return 'removal';
+  return 'service';
+}
+function payrollStatementServices(user, order) {
+  if (!order || typeof projectLines !== 'function') return [];
+  return projectLines(order).filter(line => (line.installerIds || []).includes(user.id) || (!(line.installerIds || []).length && (order.installerIds || []).includes(user.id))).map(line => {
+    const crew = Math.max(1, new Set((line.installerIds || []).length ? line.installerIds : (order.installerIds || [])).size);
+    const qty = Number(line.qty) || 0;
+    const coef = typeof installerComplexityFactor === 'function' ? installerComplexityFactor(order) : 1;
+    const amount = Number(line.installerPay) > 0 ? Number(line.installerPay) / crew : 0;
+    const rate = qty > 0 && amount > 0 ? amount * crew / (qty * coef) : 0;
+    return { name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount };
+  });
+}
+function payrollWeekStatementHtml(user, breakdown, start, end) {
+  const rows = Array.isArray(breakdown) ? breakdown : [];
+  if (!rows.length) return '<div class="text-sm text-gray-500">За период начислений нет.</div>';
+  const weeks = new Map();
+  rows.forEach(item => {
+    const day = item.date ? payrollLaYmd(new Date(item.date)) : payrollLaYmd(start);
+    const bounds = payrollPeriodBounds('week', 0, '', '', payrollLaWall(day, 12, 0, 0, 0));
+    const key = bounds.startYmd;
+    if (!weeks.has(key)) weeks.set(key, { bounds, items: [] });
+    weeks.get(key).items.push(item);
+  });
+  return [...weeks.values()].map(week => {
+    const accrued = week.items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const paid = typeof payrollWeekPaid === 'function' ? payrollWeekPaid(user.id, week.bounds.start, week.bounds.end, week.bounds.startYmd) : 0;
+    const lines = week.items.map(item => {
+      const order = item.orderId ? getOrder(item.orderId) : null;
+      const client = order ? (getClient(order.clientId)?.name || '') : '';
+      const closed = Boolean(order?.actSignedAt);
+      const services = order ? payrollStatementServices(user, order) : [];
+      const hours = order ? Math.max(0, Number(order.laborHours?.[user.id]) || 0) : 0;
+      const miles = order ? (Number(order.travel?.miles) > 0 ? Number(order.travel.miles) : (Number(order.distanceKm) > 0 ? Number(order.distanceKm) / 1.609 : 0)) : 0;
+      const silicone = services.filter(line => line.kind === 'silicone').reduce((sum, line) => sum + line.qty, 0);
+      const removal = services.filter(line => line.kind === 'removal').reduce((sum, line) => sum + line.qty, 0);
+      const detail = services.length ? services.map(line => `${academyEsc(line.name)}${line.direction ? ` · ${academyEsc(line.direction)}` : ''}: ${line.qty || '—'} ${academyEsc(line.unit)} × ${fmtMoney(line.rate)} × ${line.coef} ÷ ${line.crew} = ${fmtMoney(line.amount)}`).join('<br>') : academyEsc(item.label || '');
+      const status = item.kind === 'bonus' ? 'Бонус' : order && !closed ? 'ожидает закрытия' : item.paid ? 'выплачено' : 'к выплате';
+      return `<div class="payroll-statement-line" style="border-top:1px solid rgb(185 211 200 / .35);padding:.45rem 0">
+        <div><b>${item.date ? academyEsc(fmtDate(item.date)) : '—'}</b> · ${order ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${order.id}')">${academyEsc(order.number || 'Проект')}</a>` : '—'}${client ? ` (${academyEsc(client)})` : ''}</div>
+        <div class="text-sm">${item.kind === 'bonus' ? `Бонус${item.label ? `: ${academyEsc(String(item.label).replace(/^Бонус:?\s*/, ''))}` : ''}` : detail}</div>
+        <div class="text-xs text-gray-500">Силикон: ${silicone > 0 ? `${silicone} sq ft` : 'нет'} · Снятие плёнки: ${removal > 0 ? `${removal} sq ft` : 'нет'} · Часы: ${hours > 0 ? hours : '—'} · Мили: ${miles > 0 ? miles.toFixed(1) : '—'}</div>
+        <div><b>${item.preliminary ? fmtMoney(item.pendingAmount) : fmtMoney(item.amount)}</b> · ${status}${item.kind === 'bonus' && !item.paid && currentUser()?.role === 'owner' ? ` <button type="button" class="btn-ghost text-xs" onclick="payrollRemoveBonus('${item.bonusId}')">✕</button>` : ''}</div>
+      </div>`;
+    }).join('');
+    return `<section class="payroll-week-statement" data-payroll-week="${week.bounds.startYmd}" style="margin:.6rem 0">
+      <h4 class="font-semibold">Неделя ${week.bounds.startYmd} — ${week.bounds.endYmd}</h4>
+      ${lines}
+      <div class="text-sm" style="margin-top:.4rem"><b>Итого недели ${fmtMoney(accrued)}</b> · выплачено ${fmtMoney(paid)} · остаток ${fmtMoney(Math.max(0, accrued - paid))}</div>
+    </section>`;
+  }).join('') + `<button type="button" class="btn-ghost text-sm" onclick="window.print()">Печать ведомости</button>`;
+}
 function payrollUndoWeekPaid(userId, weekStart) {
   if (currentUser()?.role !== 'owner') return alert('Снять отметку может только владелец.');
   const mark = payrollActiveWeekMark(userId, weekStart);
@@ -12591,4 +12942,554 @@ function payrollUndoWeekPaid(userId, weekStart) {
   db.payrollAudit = db.payrollAudit || [];
   db.payrollAudit.push({ at: mark.undoneAt, by: state.currentUserId, action: 'week_paid_undo', userId, weekStart, amount: mark.amount });
   save(); render();
+}
+
+function measureCaptureHtml(o) {
+  if (!o || db.settings?.measurementCaptureEnabled !== true) return '';
+  const draft = o.measurementDraft && !o.measurementDraft.confirmedAt ? o.measurementDraft : null;
+  const rows = (draft?.rows || []).map(row => `<div class="text-sm">${academyEsc(row.room)} · ${academyEsc(row.name)} · ${row.widthIn}×${row.heightIn} × ${row.qty}</div>`).join('');
+  return `<div class="card mt-2" data-measure-capture>
+    <div class="font-semibold">Замер голосом или фото</div>
+    <div class="text-xs text-gray-500">Черновик не попадает в проект, пока вы его не подтвердите.</div>
+    <div class="flex flex-wrap gap-2 mt-2">
+      <button type="button" class="btn-ghost" onclick="measureCaptureListen('${o.id}')">Диктофон</button>
+      <label class="btn-ghost" style="display:inline-flex;align-items:center">Фото<input type="file" accept="image/*" hidden onchange="measureCapturePhoto('${o.id}', this.files && this.files[0])"></label>
+    </div>
+    <textarea id="measure-capture-text" class="mt-2" rows="3" style="width:100%" placeholder="Спальня, окно 36 x 60"></textarea>
+    <button type="button" class="btn-primary mt-2" onclick="measureCaptureDraft('${o.id}')">Сделать черновик</button>
+    ${draft ? `<div class="mt-2">${rows || 'В черновике нет размеров.'}</div><button type="button" class="btn-primary mt-2" onclick="measureCaptureConfirm('${o.id}')">Подтвердить черновик</button>` : ''}
+  </div>`;
+}
+function measureCaptureDraft(oid) {
+  const o = getOrder(oid);
+  const text = document.getElementById('measure-capture-text')?.value || '';
+  if (!o || db.settings?.measurementCaptureEnabled !== true) return;
+  const rows = [];
+  let room = 'Комната';
+  String(text).split(/\n+/).forEach(raw => {
+    const line = raw.trim();
+    const size = line.match(/(\d+(?:[.,]\d+)?)\s*(?:x|х|×|\*)\s*(\d+(?:[.,]\d+)?)/i);
+    if (!size) { if (line && line.length <= 40 && !/\d/.test(line)) room = line.replace(/[:：]$/, ''); return; }
+    const widthIn = Number(String(size[1]).replace(',', '.'));
+    const heightIn = Number(String(size[2]).replace(',', '.'));
+    if (!(widthIn >= 4 && widthIn <= 600 && heightIn >= 4 && heightIn <= 600)) return;
+    const qty = Math.min(50, Math.max(1, Number((line.match(/(\d+)\s*(?:шт|окон|окна)/i) || [])[1]) || 1));
+    rows.push({ room, name: line.replace(size[0], '').trim() || 'Окно', widthIn, heightIn, qty });
+  });
+  if (!rows.length) return alert('Не нашёл размер вида 36 x 60.');
+  o.measurementDraft = { rows, source: 'crm', createdAt: new Date().toISOString(), confirmedAt: null };
+  o.measureCaptures = o.measureCaptures || [];
+  o.measureCaptures.push({ at: new Date().toISOString(), kind: 'text', text: String(text).slice(0, 4000) });
+  save(); render();
+}
+function measureCaptureConfirm(oid) {
+  const o = getOrder(oid);
+  const draft = o?.measurementDraft;
+  if (!o || !draft || draft.confirmedAt || db.settings?.measurementCaptureEnabled !== true) return;
+  o.measurements = o.measurements || { rooms: [] };
+  o.measurements.rooms = o.measurements.rooms || [];
+  (draft.rows || []).forEach(row => {
+    let room = o.measurements.rooms.find(item => String(item.name || '').trim().toLowerCase() === String(row.room || '').trim().toLowerCase());
+    if (!room) { room = { id: uid(), name: row.room || 'Комната', windows: [] }; o.measurements.rooms.push(room); }
+    room.windows = room.windows || [];
+    const win = typeof managerWindowDefaults === 'function' ? managerWindowDefaults(o, room, {}) : { id: uid(), name: 'Окно' };
+    win.name = row.name || win.name;
+    win.width = Math.round(Number(row.widthIn) * 25.4);
+    win.height = Math.round(Number(row.heightIn) * 25.4);
+    win.qty = row.qty || 1;
+    win.internalNotes = 'сверить размер';
+    room.windows.push(win);
+  });
+  draft.confirmedAt = new Date().toISOString();
+  save(); render();
+}
+function measureCaptureListen(oid) {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return alert('Диктовка в этом браузере недоступна. Вставьте текст.');
+  const rec = new Speech();
+  rec.lang = 'ru-RU';
+  rec.onresult = event => {
+    const box = document.getElementById('measure-capture-text');
+    if (box) box.value = Array.from(event.results).map(item => item[0].transcript).join('\n');
+  };
+  rec.start();
+}
+async function measureCapturePhoto(oid, file) {
+  const o = getOrder(oid);
+  if (!o || !file || db.settings?.measurementCaptureEnabled !== true) return;
+  const dataUrl = await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || '')); reader.readAsDataURL(file); });
+  o.photos = o.photos || [];
+  o.photos.push({ id: uid(), dataUrl, name: file.name || 'замер', kind: 'measure-capture', at: new Date().toISOString() });
+  o.measureCaptures = o.measureCaptures || [];
+  o.measureCaptures.push({ at: new Date().toISOString(), kind: 'photo', name: file.name || 'замер' });
+  save();
+  const mediaType = file.type || 'image/jpeg';
+  const image = String(dataUrl).split(',')[1] || '';
+  try {
+    const response = await fetch('/api/v1/measurements/capture', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mediaType, image }),
+    });
+    const body = await response.json().catch(() => null);
+    const text = body?.data?.text || body?.text || '';
+    const box = document.getElementById('measure-capture-text');
+    if (text && box) box.value = text;
+    else alert('Фото сохранено. Размеры с фото AI не прочитал — впишите их и сделайте черновик.');
+  } catch (error) {
+    alert('Фото сохранено. Размеры впишите вручную и сделайте черновик.');
+  }
+}
+
+// ---------- ПОДГОТОВКА МАТЕРИАЛА (Owner, 2026-12-22) ----------
+// After the deposit the project can carry a material tracker. Automatic start, the
+// «Заказать материал» task and the hard install guard stay behind a setting that is OFF.
+// Internal bell notices to the project manager are ON unless the owner turns them off.
+// Client messages are drafted only and never sent from this tracker.
+
+function materialReadinessSettings() {
+  const raw = (typeof db !== 'undefined' && db.settings && db.settings.materialReadiness) || {};
+  const buffers = raw.categoryBuffers && typeof raw.categoryBuffers === 'object' ? raw.categoryBuffers : {};
+  const leads = raw.leadDays && typeof raw.leadDays === 'object' ? raw.leadDays : {};
+  return {
+    enabled: raw.enabled === true,
+    notifyManager: raw.notifyManager !== false,
+    bufferDays: Number(raw.bufferDays) > 0 ? Number(raw.bufferDays) : 2,
+    smartBufferDays: Number(raw.smartBufferDays) > 0 ? Number(raw.smartBufferDays) : 5,
+    slaHours: Number(raw.slaHours) > 0 ? Number(raw.slaHours) : 24,
+    categoryBuffers: buffers,
+    leadDays: {
+      solar: Number(leads.solar) > 0 ? Number(leads.solar) : 7,
+      protective: Number(leads.protective) > 0 ? Number(leads.protective) : 5,
+      smart: Number(leads.smart) > 0 ? Number(leads.smart) : 14,
+      privacy: Number(leads.privacy) > 0 ? Number(leads.privacy) : 7,
+      decorative: Number(leads.decorative) > 0 ? Number(leads.decorative) : 7,
+    },
+  };
+}
+function materialReadinessStages() {
+  return [
+    { id: 'order', label: 'Заказ материала' },
+    { id: 'ordered', label: 'Заказано' },
+    { id: 'transit', label: 'В пути' },
+    { id: 'received', label: 'Прибыло на склад' },
+    { id: 'prep', label: 'Подготовка' },
+    { id: 'ready', label: 'Готово к монтажу' },
+  ];
+}
+function materialReadinessStageLabel(id, stockReserved) {
+  if (id === 'order' && stockReserved) return 'На складе, зарезервировано';
+  return (materialReadinessStages().find(stage => stage.id === id) || {}).label || id;
+}
+function materialReadinessDateKey(value) {
+  const text = String(value || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : '';
+}
+function materialReadinessAddBusinessDays(dateKey, days) {
+  const key = materialReadinessDateKey(dateKey);
+  const count = Math.max(0, Math.round(Number(days) || 0));
+  if (!key) return '';
+  const [y, m, d] = key.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  let left = count;
+  while (left > 0) {
+    date.setDate(date.getDate() + 1);
+    const day = date.getDay();
+    if (day !== 0 && day !== 6) left -= 1;
+  }
+  const yy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+function materialReadinessDaysLate(etaKey, todayKey) {
+  const eta = materialReadinessDateKey(etaKey);
+  const today = materialReadinessDateKey(todayKey) || (typeof localDateKey === 'function' ? localDateKey(new Date()) : '');
+  if (!eta || !today) return 0;
+  const a = Date.parse(eta + 'T12:00:00');
+  const b = Date.parse(today + 'T12:00:00');
+  if (Number.isNaN(a) || Number.isNaN(b)) return 0;
+  return Math.max(0, Math.round((b - a) / 86400000));
+}
+function materialReadinessProjectFilms(o) {
+  const films = [];
+  try {
+    if (typeof calcFilmPlan !== 'function' || typeof filmPlanUsageByCatalog !== 'function') return films;
+    const usage = filmPlanUsageByCatalog(o, calcFilmPlan(o));
+    Object.keys(usage || {}).forEach(catalogId => {
+      if (catalogId === '__no_catalog') return;
+      const catalog = typeof getCatalogItem === 'function' ? getCatalogItem(catalogId) : null;
+      if (!catalog) return;
+      const stock = typeof filmPlanInventoryStatus === 'function' ? filmPlanInventoryStatus(catalogId, usage[catalogId]) : null;
+      films.push({ catalogId, category: catalog.category || '', vendorId: catalog.vendorId || '', enough: !!stock?.enough, name: typeof catalogLabel === 'function' ? catalogLabel(catalog) : (catalog.model || catalogId) });
+    });
+  } catch (error) { /* the card still draws without a cut plan */ }
+  return films;
+}
+function materialReadinessIsSmart(o) {
+  return materialReadinessProjectFilms(o).some(film => film.category === 'smart') || String(o?.measureScope || o?.direction || '') === 'smart';
+}
+function materialReadinessBufferDays(o) {
+  const settings = materialReadinessSettings();
+  const films = materialReadinessProjectFilms(o);
+  let days = settings.bufferDays;
+  films.forEach(film => {
+    const own = Number(settings.categoryBuffers[film.category]);
+    if (own > 0) days = Math.max(days, own);
+    else if (film.category === 'smart') days = Math.max(days, settings.smartBufferDays);
+  });
+  if (!films.length && materialReadinessIsSmart(o)) days = Math.max(days, settings.smartBufferDays);
+  return days;
+}
+function materialReadinessLeadDays(o) {
+  const settings = materialReadinessSettings();
+  const films = materialReadinessProjectFilms(o);
+  let days = 0;
+  films.forEach(film => {
+    const vendor = film.vendorId && typeof db !== 'undefined' ? (db.vendors || []).find(item => item.id === film.vendorId) : null;
+    const vendorDays = Number(vendor?.leadTimeDays);
+    const categoryDays = settings.leadDays[film.category] || settings.leadDays.solar;
+    days = Math.max(days, vendorDays > 0 ? vendorDays : categoryDays);
+  });
+  if (!days) days = materialReadinessIsSmart(o) ? settings.leadDays.smart : settings.leadDays.solar;
+  return days;
+}
+function materialReadinessStockReady(o) {
+  const films = materialReadinessProjectFilms(o);
+  return films.length > 0 && films.every(film => film.enough);
+}
+function materialReadinessEarliestInstall(o) {
+  const tracker = o?.materialReadiness;
+  const ready = materialReadinessDateKey(tracker?.readyDate || tracker?.eta);
+  if (!ready) {
+    const today = typeof localDateKey === 'function' ? localDateKey(new Date()) : '';
+    const guess = materialReadinessAddBusinessDays(today, materialReadinessLeadDays(o));
+    return materialReadinessAddBusinessDays(guess, materialReadinessBufferDays(o));
+  }
+  return materialReadinessAddBusinessDays(ready, materialReadinessBufferDays(o));
+}
+function materialReadinessProgress(tracker) {
+  const stages = materialReadinessStages();
+  const index = Math.max(0, stages.findIndex(stage => stage.id === (tracker?.stage || 'order')));
+  return Math.round(((index + (tracker?.stage === 'ready' ? 1 : 0.35)) / stages.length) * 100);
+}
+function materialReadinessEnsure(o) {
+  if (!o) return null;
+  if (o.materialReadiness && o.materialReadiness.stage) return o.materialReadiness;
+  const now = new Date().toISOString();
+  const stock = materialReadinessStockReady(o);
+  const responsible = typeof procurementResponsibleId === 'function' ? procurementResponsibleId() : null;
+  o.materialReadiness = {
+    stage: stock ? 'ready' : 'order',
+    stockReserved: stock,
+    readyDate: stock ? (typeof localDateKey === 'function' ? localDateKey(new Date()) : '') : '',
+    eta: '',
+    supplier: '',
+    po: '',
+    cost: '',
+    tracking: '',
+    receivedQty: '',
+    responsibleId: responsible || '',
+    startedAt: now,
+    stages: {},
+    late: false,
+    clientDraft: '',
+    overrides: [],
+  };
+  return o.materialReadiness;
+}
+function materialReadinessNotify(o, title, body) {
+  if (!o || !materialReadinessSettings().notifyManager) return;
+  const managerId = o.managerId;
+  if (!managerId) return;
+  db.notifications = db.notifications || [];
+  db.notifications.push({
+    id: 'n_' + (typeof uid === 'function' ? uid() : Date.now()),
+    userId: managerId,
+    kind: 'material_stage',
+    orderId: o.id,
+    title,
+    body,
+    link: `#/order/${o.id}/material`,
+    readAt: null,
+    createdAt: new Date().toISOString(),
+  });
+}
+function materialReadinessNotifyOwners(o, title, body) {
+  (db.users || []).filter(user => user.role === 'owner' && user.active !== false).forEach(user => {
+    if (user.id === o.managerId) return;
+    db.notifications = db.notifications || [];
+    db.notifications.push({
+      id: 'n_' + (typeof uid === 'function' ? uid() : Date.now()),
+      userId: user.id,
+      kind: 'material_stage',
+      orderId: o.id,
+      title,
+      body,
+      link: `#/order/${o.id}/material`,
+      readAt: null,
+      createdAt: new Date().toISOString(),
+    });
+  });
+}
+function materialReadinessCreateTask(o) {
+  const tracker = o.materialReadiness;
+  if (!tracker || tracker.stockReserved || tracker.taskId) return;
+  const responsible = tracker.responsibleId || (typeof procurementResponsibleId === 'function' ? procurementResponsibleId() : null);
+  if (!responsible) return;
+  const settings = materialReadinessSettings();
+  const due = new Date(Date.now() + settings.slaHours * 3600000).toISOString();
+  db.tasks = db.tasks || [];
+  const task = {
+    id: 't_' + (typeof uid === 'function' ? uid() : Date.now()),
+    title: `Заказать материал — ${o.number || 'проект'}`,
+    dueAt: due,
+    teamIds: [responsible],
+    responsibleId: responsible,
+    clientId: o.clientId || null,
+    notes: 'Укажите дату готовности материала. Без неё этап «Заказ материала» не закрывается.',
+    status: 'open',
+    createdAt: new Date().toISOString(),
+    createdBy: state.currentUserId || null,
+    doneAt: null,
+    source: 'material_readiness',
+    orderId: o.id,
+  };
+  db.tasks.push(task);
+  tracker.taskId = task.id;
+  tracker.responsibleId = responsible;
+}
+function materialReadinessOnDeposit(o) {
+  if (!o || !materialReadinessSettings().enabled) return false;
+  if (o.materialReadiness?.startedAt) return false;
+  const tracker = materialReadinessEnsure(o);
+  if (!tracker.stockReserved) materialReadinessCreateTask(o);
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: tracker.startedAt, key: 'material_readiness', by: state.currentUserId || null, note: tracker.stockReserved ? 'Материал на складе, зарезервирован' : 'Подготовка материала начата' });
+  const number = o.number || 'проект';
+  if (tracker.stockReserved) materialReadinessNotify(o, `Готово к монтажу — можно ставить дату`, `${number}: плёнка на складе, зарезервирована.`);
+  else materialReadinessNotify(o, `Заказать материал — ${number}`, 'Аванс получен. Нужна дата готовности материала.');
+  return true;
+}
+function materialReadinessCheckSlip(o) {
+  const tracker = o?.materialReadiness;
+  if (!tracker) return false;
+  const eta = materialReadinessDateKey(tracker.eta || tracker.readyDate);
+  const install = materialReadinessDateKey(o.installationAt);
+  if (!eta || !install) { tracker.late = false; return false; }
+  const earliest = materialReadinessAddBusinessDays(eta, materialReadinessBufferDays(o));
+  const slipped = install < earliest;
+  if (slipped && !tracker.late) {
+    tracker.late = true;
+    tracker.suggestedDate = earliest;
+    tracker.clientDraft = `Здравствуйте! Материал для вашего проекта ${o.number || ''} ожидается позже. Предлагаем перенести монтаж на ${earliest}. Это черновик, клиенту не отправлено.`;
+    const title = `ETA сдвинулся — ${o.number || 'проект'}`;
+    const body = `Монтаж ${install} раньше готовности ${earliest}. Черновик клиенту сохранён и не отправлен.`;
+    materialReadinessNotify(o, title, body);
+    materialReadinessNotifyOwners(o, title, body);
+  }
+  if (!slipped) tracker.late = false;
+  return slipped;
+}
+function materialReadinessSetStage(oid, stage, fields) {
+  const o = typeof getOrder === 'function' ? getOrder(oid) : null;
+  if (!o || !materialReadinessSettings().enabled) return false;
+  const tracker = materialReadinessEnsure(o);
+  const next = materialReadinessStages().some(item => item.id === stage) ? stage : '';
+  if (!next) return false;
+  const patch = fields || {};
+  if (patch.readyDate) tracker.readyDate = materialReadinessDateKey(patch.readyDate);
+  if (patch.eta) tracker.eta = materialReadinessDateKey(patch.eta);
+  if (patch.supplier != null) tracker.supplier = String(patch.supplier);
+  if (patch.po != null) tracker.po = String(patch.po);
+  if (patch.cost != null) tracker.cost = String(patch.cost);
+  if (patch.tracking != null) tracker.tracking = String(patch.tracking);
+  if (patch.receivedQty != null) tracker.receivedQty = String(patch.receivedQty);
+  if (patch.responsibleId) tracker.responsibleId = String(patch.responsibleId);
+  if (next !== 'order' && !materialReadinessDateKey(tracker.readyDate)) return false;
+  const prev = tracker.stage;
+  tracker.stage = next;
+  tracker.stages = tracker.stages || {};
+  tracker.stages[next] = { at: new Date().toISOString(), by: state.currentUserId || '', responsibleId: tracker.responsibleId || '' };
+  const number = o.number || 'проект';
+  if (next === 'received') materialReadinessNotify(o, `Плёнка для ${number} прибыла на склад`, 'Материал принят. Дальше подготовка к монтажу.');
+  else if (next === 'ready') materialReadinessNotify(o, 'Готово к монтажу — можно ставить дату', `${number}: материал готов.`);
+  else if (next !== prev) materialReadinessNotify(o, `${materialReadinessStageLabel(next, tracker.stockReserved)} — ${number}`, 'Этап подготовки материала изменён.');
+  if (tracker.taskId && next !== 'order') {
+    const task = (db.tasks || []).find(item => item.id === tracker.taskId);
+    if (task && task.status !== 'done') { task.status = 'done'; task.doneAt = new Date().toISOString(); }
+  }
+  materialReadinessCheckSlip(o);
+  if (typeof save === 'function') save();
+  if (typeof render === 'function') render();
+  return true;
+}
+function materialReadinessSaveFields(oid) {
+  const o = typeof getOrder === 'function' ? getOrder(oid) : null;
+  if (!o) return;
+  const tracker = materialReadinessEnsure(o);
+  const val = id => (typeof document !== 'undefined' ? document.getElementById(id)?.value : '') || '';
+  const readyDate = materialReadinessDateKey(val('mr-ready'));
+  const eta = materialReadinessDateKey(val('mr-eta'));
+  const prevEta = tracker.eta;
+  tracker.readyDate = readyDate || tracker.readyDate;
+  tracker.eta = eta || tracker.eta;
+  tracker.supplier = val('mr-supplier') || tracker.supplier;
+  tracker.po = val('mr-po') || tracker.po;
+  tracker.cost = val('mr-cost') || tracker.cost;
+  tracker.tracking = val('mr-tracking') || tracker.tracking;
+  tracker.receivedQty = val('mr-qty') || tracker.receivedQty;
+  if (eta && prevEta && eta !== prevEta) materialReadinessNotify(o, `ETA сдвинулся — ${o.number || 'проект'}`, `Новая дата материала: ${eta}.`);
+  materialReadinessCheckSlip(o);
+  if (typeof save === 'function') save();
+  if (typeof render === 'function') render();
+}
+function materialReadinessAdvance(oid) {
+  const o = typeof getOrder === 'function' ? getOrder(oid) : null;
+  if (!o) return;
+  materialReadinessSaveFields(oid);
+  const tracker = o.materialReadiness;
+  if (!materialReadinessDateKey(tracker.readyDate)) {
+    if (typeof alert === 'function') alert('Укажите дату готовности материала — без неё этап не закрывается.');
+    return;
+  }
+  const stages = materialReadinessStages();
+  const index = stages.findIndex(stage => stage.id === tracker.stage);
+  const next = stages[Math.min(stages.length - 1, index + 1)];
+  if (next.id === 'received') {
+    const request = (db.purchaseRequests || []).find(item => item.orderId === o.id && item.kind === 'film' && !['received', 'cancelled'].includes(item.status));
+    if (request && typeof receivePurchaseRequest === 'function') receivePurchaseRequest(request.id);
+  }
+  materialReadinessSetStage(oid, next.id, {});
+}
+function materialReadinessToggle(oid) {
+  state._materialTrackerOpen = state._materialTrackerOpen === oid ? null : oid;
+  if (typeof render === 'function') render();
+}
+function materialReadinessOpenNotice(id) {
+  const note = (db.notifications || []).find(item => item.id === id);
+  if (!note) return;
+  if (!note.readAt) note.readAt = new Date().toISOString();
+  const orderId = note.orderId || String(note.link || '').split('/')[2];
+  state._materialTrackerOpen = orderId || null;
+  if (note.link) location.hash = note.link;
+  else if (typeof render === 'function') render();
+}
+function materialReadinessInstallOk(o, installationAt) {
+  if (!materialReadinessSettings().enabled || !o?.materialReadiness) return true;
+  const earliest = materialReadinessEarliestInstall(o);
+  const day = materialReadinessDateKey(installationAt) || (installationAt && typeof localDateKey === 'function' ? localDateKey(new Date(installationAt)) : '');
+  if (!earliest || !day || day >= earliest) return true;
+  const owner = typeof currentUser === 'function' && currentUser()?.role === 'owner';
+  if (!owner) {
+    if (typeof alert === 'function') alert(`Монтаж не раньше ${earliest}: дата готовности плюс ${materialReadinessBufferDays(o)} раб. дн. Раньше может только владелец, с причиной.`);
+    return false;
+  }
+  const reason = typeof prompt === 'function' ? prompt(`Монтаж раньше ${earliest}. Причина решения владельца:`) : '';
+  if (!reason || !String(reason).trim()) return false;
+  o.materialReadiness.overrides = o.materialReadiness.overrides || [];
+  o.materialReadiness.overrides.push({ at: new Date().toISOString(), by: currentUser()?.id || '', installationAt, earliest, reason: String(reason).trim() });
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: new Date().toISOString(), key: 'material_override', by: currentUser()?.id || '', note: `Монтаж раньше готовности: ${String(reason).trim()}` });
+  return true;
+}
+function materialReadinessGuardHtml(o) {
+  if (!materialReadinessSettings().enabled) return '';
+  const earliest = materialReadinessEarliestInstall(o);
+  if (!earliest) return '';
+  const late = o.materialReadiness?.late;
+  return `<div class="rp-material-guard" data-material-guard style="margin:8px 0;padding:10px 12px;border-radius:8px;border:1px solid ${late ? '#ff6b6b' : '#8FD0B4'};background:rgba(8,40,44,.72);color:#f4fff9">
+    <b>Монтаж не раньше ${academyEsc(earliest)}</b>
+    <div style="margin-top:4px;font-size:.78rem;color:#c9e7dc">Дата готовности плюс ${materialReadinessBufferDays(o)} раб. дн.${materialReadinessIsSmart(o) ? ' · смарт-плёнка' : ''}. Раньше — только владелец, с причиной в журнале.</div>
+    ${late ? `<div style="margin-top:6px;color:#ffb4b4">ETA позже назначенного монтажа. Предлагаемая дата: ${academyEsc(o.materialReadiness.suggestedDate || earliest)}. Черновик клиенту не отправлен.</div>` : ''}
+  </div>`;
+}
+function materialReadinessApprovedHintHtml(o) {
+  if (!o || !['proposal_accepted', 'installation_scheduled'].includes(o.status)) return '';
+  const earliest = materialReadinessEarliestInstall(o);
+  if (!earliest) return '';
+  return `<div class="text-xs" data-material-earliest style="color:#8FD0B4">Монтаж не раньше ${academyEsc(earliest)} · срок поставки ${materialReadinessLeadDays(o)} дн.</div>`;
+}
+function materialReadinessTrackerHtml(o) {
+  if (!o) return '';
+  const settings = materialReadinessSettings();
+  const tracker = o.materialReadiness;
+  if (!tracker && !settings.enabled) return '';
+  if (!tracker && !o.depositReceived) return materialReadinessApprovedHintHtml(o);
+  const view = tracker || { stage: 'order', readyDate: '', eta: '', stockReserved: false };
+  const open = state._materialTrackerOpen === o.id;
+  const pct = materialReadinessProgress(view);
+  const eta = materialReadinessDateKey(view.eta || view.readyDate);
+  const label = materialReadinessStageLabel(view.stage, view.stockReserved);
+  const chip = `<button type="button" class="rp-material-chip" data-material-chip onclick="materialReadinessToggle('${o.id}')" aria-expanded="${open ? 'true' : 'false'}" style="display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid ${view.late ? '#ff6b6b' : '#8FD0B4'};background:rgba(8,40,44,.78);color:#f4fff9;text-align:left">
+    <b style="white-space:nowrap">${academyEsc(label)}</b>
+    <span style="opacity:.85;font-size:.75rem">${eta ? 'ETA ' + academyEsc(eta) : 'дата готовности не указана'}</span>
+    <span style="flex:1;height:6px;border-radius:99px;background:rgba(143,208,180,.2);overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:#8FD0B4;box-shadow:0 0 8px #8FD0B4"></i></span>
+    <span style="font-size:.72rem">${open ? 'Свернуть' : 'Подробнее'}</span>
+  </button>`;
+  if (!open) return `<div class="project-feed-services" data-material-tracker="collapsed">${chip}${materialReadinessApprovedHintHtml(o)}</div>`;
+  const stages = materialReadinessStages().map(stage => {
+    const done = materialReadinessStages().findIndex(item => item.id === view.stage) >= materialReadinessStages().findIndex(item => item.id === stage.id);
+    const mark = view.stages?.[stage.id];
+    return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;color:${done ? '#f4fff9' : '#9bb8b0'}"><span>${done ? '●' : '○'} ${academyEsc(materialReadinessStageLabel(stage.id, view.stockReserved && stage.id === 'order'))}</span><span>${mark?.at ? academyEsc(String(mark.at).slice(0, 10)) : ''}</span></div>`;
+  }).join('');
+  const who = view.responsibleId && typeof getUser === 'function' ? (getUser(view.responsibleId)?.name || '') : '';
+  return `<div class="project-feed-services" data-material-tracker="open" style="display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;background:rgba(6,28,32,.72);border:1px solid rgba(143,208,180,.35)">
+    ${chip}
+    <div style="color:#8FD0B4;font-size:.75rem">Подготовка материала · ${academyEsc(who || 'ответственный не назначен')}</div>
+    ${stages}
+    <label style="font-size:.75rem;color:#c9e7dc">Дата готовности<input id="mr-ready" type="date" value="${academyEsc(view.readyDate || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">Поставщик<input id="mr-supplier" value="${academyEsc(view.supplier || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">Заказ / PO<input id="mr-po" value="${academyEsc(view.po || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">Стоимость<input id="mr-cost" inputmode="decimal" value="${academyEsc(view.cost || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">ETA<input id="mr-eta" type="date" value="${academyEsc(view.eta || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">Трек-номер<input id="mr-tracking" value="${academyEsc(view.tracking || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">Принято, кол-во<input id="mr-qty" inputmode="decimal" value="${academyEsc(view.receivedQty || '')}" style="display:block;width:100%;min-height:40px"></label>
+    ${view.clientDraft ? `<div data-material-draft style="font-size:.75rem;color:#ffe7a3">${academyEsc(view.clientDraft)}</div>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn-ghost" onclick="materialReadinessSaveFields('${o.id}')">Сохранить</button>
+      ${view.stage !== 'ready' ? `<button type="button" class="btn-primary" onclick="materialReadinessAdvance('${o.id}')">Закрыть этап</button>` : ''}
+    </div>
+    ${materialReadinessGuardHtml(o)}
+  </div>`;
+}
+function materialReadinessSettingsHtml() {
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner') return '';
+  const s = materialReadinessSettings();
+  return `<div class="text-sm" data-material-settings style="margin-top:8px">
+    <label><input type="checkbox" ${s.enabled ? 'checked' : ''} onchange="materialReadinessSetEnabled(this.checked)"> Подготовка материала после аванса</label>
+    <label style="display:block;margin-top:4px"><input type="checkbox" ${s.notifyManager ? 'checked' : ''} onchange="materialReadinessSetNotify(this.checked)"> Уведомлять менеджера о смене этапа</label>
+    <div class="text-xs text-gray-500">Автозапуск и запрет раннего монтажа выключены, пока галочка снята. Сообщения клиенту из этого трекера не уходят.</div>
+  </div>`;
+}
+function materialReadinessSetEnabled(on) {
+  if (currentUser()?.role !== 'owner') return;
+  db.settings.materialReadiness = { ...(db.settings.materialReadiness || {}), enabled: !!on };
+  save(); render();
+}
+function materialReadinessSetNotify(on) {
+  if (currentUser()?.role !== 'owner') return;
+  db.settings.materialReadiness = { ...(db.settings.materialReadiness || {}), notifyManager: !!on };
+  save(); render();
+}
+function crmShellMaterialsWait(user) {
+  const today = typeof localDateKey === 'function' ? localDateKey(new Date()) : '';
+  const orders = typeof crmShellOrders === 'function' ? crmShellOrders(user) : (db.orders || []);
+  const rows = orders.filter(order => order?.materialReadiness && order.materialReadiness.stage !== 'ready').map(order => {
+    const tracker = order.materialReadiness;
+    const eta = materialReadinessDateKey(tracker.eta || tracker.readyDate);
+    const client = typeof getClient === 'function' ? getClient(order.clientId) : null;
+    return {
+      id: order.id,
+      number: order.number || '',
+      client: client?.name || 'Клиент',
+      stage: materialReadinessStageLabel(tracker.stage, tracker.stockReserved),
+      eta,
+      daysLate: materialReadinessDaysLate(eta, today),
+      late: !!tracker.late,
+      progress: materialReadinessProgress(tracker),
+      installAt: order.installationAt || '',
+    };
+  }).sort((a, b) => b.daysLate - a.daysLate || String(a.eta).localeCompare(String(b.eta)));
+  return { user: typeof crmShellUser === 'function' ? crmShellUser(user) : user, enabled: materialReadinessSettings().enabled, rows };
 }
