@@ -38,6 +38,6 @@ Read: `find_crm_projects`, `get_crm_project`, `find_crm_clients`, `find_lead_or_
 
 Write, only when the owner allowed write for that client: `create_crm_client`, `create_crm_project`, `update_crm_project`, `add_crm_measurements`, `add_measurements_from_text`, `replace_crm_project_windows`, `edit_crm_project_window`, `set_crm_project_film`, `create_crm_proposal`, `update_crm_proposal`, `add_crm_project_expense`, `add_crm_task`, `add_stock_receipt`.
 
-`add_measurements_from_text` stores draft rows only. A person confirms them in the measurement window. The capture switch ships off.
+`add_measurements_from_text` and `add_measurements_from_photo` store draft rows only. A person confirms them in the measurement window. The capture switch ships off.
 
 A proposal tool prepares a draft. It does not send the proposal to the client.

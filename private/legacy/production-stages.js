@@ -12828,5 +12828,20 @@ async function measureCapturePhoto(oid, file) {
   o.measureCaptures = o.measureCaptures || [];
   o.measureCaptures.push({ at: new Date().toISOString(), kind: 'photo', name: file.name || 'замер' });
   save();
-  alert('Фото сохранено в проекте. Впишите размеры с фото или продиктуйте их, затем сделайте черновик.');
+  const mediaType = file.type || 'image/jpeg';
+  const image = String(dataUrl).split(',')[1] || '';
+  try {
+    const response = await fetch('/api/v1/measurements/capture', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mediaType, image }),
+    });
+    const body = await response.json().catch(() => null);
+    const text = body?.data?.text || body?.text || '';
+    const box = document.getElementById('measure-capture-text');
+    if (text && box) box.value = text;
+    else alert('Фото сохранено. Размеры с фото AI не прочитал — впишите их и сделайте черновик.');
+  } catch (error) {
+    alert('Фото сохранено. Размеры впишите вручную и сделайте черновик.');
+  }
 }

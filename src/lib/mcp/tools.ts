@@ -379,6 +379,20 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "add_measurements_from_photo",
+    action: "draft_crm_measurements",
+    write: true,
+    description: "Same draft as add_measurements_from_text, when the sizes were read from a photo or sketch. Pass the sizes as text. Confirmed measurements stay until a person confirms the draft. The capture switch must be on.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project_id: { type: "string" },
+        text: { type: "string", description: "Sizes read from the photo, such as 36 x 60." },
+      },
+      required: ["project_id", "text"],
+    },
+  },
+  {
     name: "replace_crm_project_windows",
     action: "replace_crm_project_windows",
     write: true,
