@@ -7088,27 +7088,91 @@ function historyAddressFieldHtml(o, address, editable) {
 }
 /** Owner, 2026-11-30: «при вводе адреса чтобы он сам определял расстояние от нашего офиса Westlake».
  *  Both addresses are geocoded (the CRM's free OpenStreetMap lookup); road distance ≈ straight line × 1.25. */
+async function projectGoogleMiles(office, address) {
+  if (typeof loadGoogleMapsLibrary !== 'function') return null;
+  const ready = await loadGoogleMapsLibrary();
+  if (!ready || !window.google?.maps?.DistanceMatrixService) return null;
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(null), 8000);
+    try {
+      new google.maps.DistanceMatrixService().getDistanceMatrix({
+        origins: [office], destinations: [address],
+        travelMode: google.maps.TravelMode.DRIVING,
+        unitSystem: google.maps.UnitSystem.IMPERIAL,
+      }, (response, status) => {
+        clearTimeout(timer);
+        const meters = status === 'OK' ? response?.rows?.[0]?.elements?.[0]?.distance?.value : null;
+        resolve(meters > 0 ? meters / 1609.344 : null);
+      });
+    } catch (error) { clearTimeout(timer); console.warn('[distance] google', error); resolve(null); }
+  });
+}
+function projectGeodesicMiles(from, to) {
+  const rad = deg => deg * Math.PI / 180;
+  const dLat = rad(to.lat - from.lat), dLon = rad(to.lon - from.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 3958.8 * Math.asin(Math.sqrt(h));
+}
+function projectStoreDistance(o, address, office, miles, method) {
+  o.distanceKm = Math.round(miles * 1.609344 * 10) / 10;
+  o.distanceMiles = Math.round(miles * 10) / 10;
+  o.distanceSource = 'auto';
+  o.distanceMethod = method;
+  o.distanceFor = address;
+  o.distanceOffice = office;
+}
 async function historyComputeDistance(oid) {
   const o = getOrder(oid);
-  if (!o || typeof geocodeAddress !== 'function') return;
+  if (!o || o.distanceSource === 'manual') return;
   const address = orderAddress(o, getClient(o.clientId));
   const office = db.settings.officeAddress;
   if (!address || !office || !historyAddressReadyForDistance(o, address)) return;
   try {
-    // Owner, 2026-12-17: «почему опять расстояние до объекта автоматически не считается». A failed lookup is kept
-    // in the CRM's map cache as { notFound: true }; that object used to pass as found and gave no distance at all.
+    const googleMiles = await projectGoogleMiles(office, address);
+    if (googleMiles > 0) { projectStoreDistance(o, address, office, googleMiles, 'google'); save(); projectDistanceRefresh(oid); return; }
+    if (typeof geocodeAddress !== 'function') return;
     const from = await projectGeocode(office);
     const to = await projectGeocode(address);
-    if (!from || !to) { o.distanceSource = 'not_found'; o.distanceFor = address; save(); projectDistanceRefresh(oid); return; }
-    const rad = deg => deg * Math.PI / 180;
-    const dLat = rad(to.lat - from.lat), dLon = rad(to.lon - from.lon);
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(dLon / 2) ** 2;
-    const km = 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.25;
-    o.distanceKm = Math.round(km);
-    o.distanceSource = 'auto';
-    o.distanceFor = address;
+    if (!from || !to) { o.distanceSource = 'not_found'; o.distanceFor = address; o.distanceOffice = office; save(); projectDistanceRefresh(oid); return; }
+    projectStoreDistance(o, address, office, projectGeodesicMiles(from, to), 'geodesic');
     save(); projectDistanceRefresh(oid);
   } catch (error) { console.warn('[distance]', error); }
+}
+function officeAddressChanged(value) {
+  db.settings.officeAddress = String(value || '').trim() || 'Westlake Village, CA 91361';
+  save();
+  projectDistanceBackfill(true);
+}
+function projectDistanceBackfill(forceOffice = false) {
+  if (!['owner', 'manager'].includes(currentUser()?.role)) return;
+  const office = db.settings?.officeAddress || '';
+  if (!office || typeof setTimeout !== 'function') return;
+  state._distanceQueue = state._distanceQueue || [];
+  (db.orders || []).forEach(o => {
+    if (!o || ['cancelled', 'lost'].includes(o.status) || o.distanceSource === 'manual') return;
+    const address = orderAddress(o, getClient(o.clientId));
+    if (!address || !historyAddressReadyForDistance(o, address)) return;
+    const current = o.distanceFor === address && o.distanceOffice === office && ['auto', 'not_found'].includes(o.distanceSource);
+    if (!forceOffice && current) return;
+    if (!forceOffice && Number(o.distanceKm) > 0 && !o.distanceFor) return;
+    if (!state._distanceQueue.includes(o.id)) state._distanceQueue.push(o.id);
+  });
+  projectDistanceBackfillNext();
+}
+function projectDistanceBackfillNext() {
+  if (state._distanceBusy || !state._distanceQueue?.length) return;
+  const id = state._distanceQueue.shift();
+  state._distanceBusy = true;
+  Promise.resolve(historyComputeDistance(id)).finally(() => {
+    state._distanceBusy = false;
+    setTimeout(projectDistanceBackfillNext, 400);
+  });
+}
+function projectOneWayMiles(o) {
+  if (Number(o?.distanceMiles) > 0) return Number(o.distanceMiles);
+  if (Number(o?.travel?.miles) > 0) return Number(o.travel.miles);
+  if (Number(o?.distanceKm) > 0) return Number(o.distanceKm) / 1.609344;
+  return 0;
 }
 /** The CRM's free map lookup (OpenStreetMap), then the free Photon lookup when it finds nothing. */
 async function projectGeocode(address) {
@@ -7133,10 +7197,11 @@ function projectEnsureDistance(o) {
   if (!o || !['owner', 'manager'].includes(currentUser()?.role)) return;
   const address = orderAddress(o, getClient(o.clientId));
   if (!address || !historyAddressReadyForDistance(o, address)) return;
-  if (o.distanceFor === address && ['auto', 'not_found', 'manual'].includes(o.distanceSource)) return;
+  const office = db.settings?.officeAddress || '';
+  if (o.distanceFor === address && (!o.distanceOffice || o.distanceOffice === office) && ['auto', 'not_found', 'manual'].includes(o.distanceSource)) return;
   if (Number(o.distanceKm) > 0 && !o.distanceFor) return;
   state._distanceTried = state._distanceTried || {};
-  const key = `${o.id}|${address}`;
+  const key = `${o.id}|${address}|${office}`;
   if (state._distanceTried[key]) return;
   state._distanceTried[key] = true;
   setTimeout(() => historyComputeDistance(o.id), 0);
@@ -7752,7 +7817,7 @@ function renderHistoryEntryCard(o) {
   const serviceDates = rows.map(row => row.date).filter(Boolean).sort();
   const startDate = historyDateValue(o.projectStartedAt) || serviceDates[0] || '';
   const endDate = historyDateValue(o.installationDoneAt || o.projectEndedAt) || serviceDates[serviceDates.length - 1] || '';
-  const miles = Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0;
+  const miles = typeof projectOneWayMiles === 'function' ? projectOneWayMiles(o) : (Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0);
   const distanceReady = historyAddressReadyForDistance(o, address);
   if (editable) { projectEnsureDistance(o); historyLoadContractors(); globalThis.__histOpenId = o.id; }
   const distanceLine = address && !distanceReady ? '<span class="hist-warn">Выберите адрес из подсказок или впишите его с ZIP — тогда расстояние от офиса посчитается само.</span>'
@@ -11571,7 +11636,7 @@ function employeeWorkStats(user, start, end, orders = db.orders) {
   const films = {};
   let measurements = 0, sales = 0, salesRevenue = 0;
   (orders || []).forEach(o => {
-    const oneWay = Number(o?.travel?.miles) > 0 ? Number(o.travel.miles) : (Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0);
+    const oneWay = typeof projectOneWayMiles === 'function' ? projectOneWayMiles(o) : (Number(o?.travel?.miles) > 0 ? Number(o.travel.miles) : (Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0));
     const visits = new Set();
     const own = {};
     let sqft = 0;
