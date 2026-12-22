@@ -3028,7 +3028,7 @@ function proposalWizardHtml(o, step) {
       ${prop.canonicalProposalId ? proposalWizardSizesToggle(o, prop) : ''}
       ${proposalWizardPreviewHtml(url)}
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
-    foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — к отправке →</button>`;
+    foot = `<button type="button" class="btn-primary rp-dirwin-next" onclick="proposalWizardSendNow('${o.id}')">Отправить КП клиенту</button>`;
   } else if (step === 'send' && ready) {
     // Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет … просто кнопка „Отправить“ после
     // проверки и пусть написано „Отправлено“ … „Клиент согласен“ убери, эта логика устарела». One button: the
