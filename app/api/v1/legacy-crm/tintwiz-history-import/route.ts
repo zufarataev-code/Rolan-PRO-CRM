@@ -21,7 +21,7 @@ const allowed = [
 async function getOwner(request: NextRequest) {
   const auth = await requireRequestSession(request, [ROLE_CODES.OWNER]);
   if (!auth.ok) return { error: apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Требуется доступ владельца.") };
-  if (auth.session.preview) return { error: apiError(403, "forbidden", "Импорт недоступен в режиме просмотра.") };
+  if (auth.session.preview || ("viaApiKey" in auth.session && auth.session.viaApiKey)) return { error: apiError(403, "forbidden", "История доступна только владельцу через рабочее окно CRM.") };
   return { userId: auth.session.user.user_id };
 }
 
