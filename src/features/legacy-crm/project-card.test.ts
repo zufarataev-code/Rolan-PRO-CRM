@@ -681,6 +681,34 @@ test('server: historical projects are edited like any other (Owner, 2026-11-27: 
   );
 });
 
+test('a service picker lists staff and hired contractors, and two people is the limit', () => {
+  const { c } = load();
+  const o = project('proposal_accepted');
+  o.serviceSchedules = [{ id: 'offering:a1', installationAt: '2026-10-14T16:00:00.000Z', installerIds: ['i1'], hiredNames: [] }];
+  c.db.orders.push(o);
+  c.getOrder = (id: string) => c.db.orders.find((item: Row) => item.id === id);
+  c.state.projectCardSelection = { o: 'offering:a1' };
+  c.__histContractors = [
+    { id: 'c1', name: 'Иван', trades: ['electrician'] },
+    { id: 'c2', name: 'Пётр', trades: ['painter'] },
+  ];
+  const out = c.renderProjectCardServices(o, { money: true, economics: false, manage: true });
+  assert.match(out, /projectCardToggleCrew\('o','offering:a1','i1',this\.checked\)/);
+  assert.match(out, /projectCardToggleHired\('o','offering:a1','Иван',this\.checked\)/);
+  assert.match(out, /Специальность/);
+  c.state.contractorTradeFilter = 'electrician';
+  const filtered = c.projectCardCrewPicker(o, c.projectLines(o).find((line: Row) => line.key === 'offering:a1'));
+  assert.match(filtered, /Иван/);
+  assert.doesNotMatch(filtered, /Пётр/);
+  c.projectCardToggleHired('o', 'offering:a1', 'Иван', true);
+  assert.deepEqual(plain(o.serviceSchedules[0].hiredNames), ['Иван']);
+  c.projectCardToggleCrew('o', 'offering:a1', 'i2', true);
+  assert.ok(!o.serviceSchedules[0].installerIds.includes('i2'), 'a third person is refused');
+  assert.match(c.projectLineCrewText(c.projectLines(o).find((line: Row) => line.key === 'offering:a1')).people, /Иван · наёмный/);
+  delete c.__histContractors;
+  c.state.contractorTradeFilter = 'all';
+});
+
 test('server: the same plan with its fields in another order is not a change (jsonb reorders keys)', () => {
   const users = [{ id: 'i1', role: 'installer' }];
   // As PostgreSQL returns it: object keys reordered.

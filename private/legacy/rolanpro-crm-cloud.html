@@ -11050,7 +11050,9 @@ function migrateSchema() {
   if (!s.defaultMapCenter) {
     s.defaultMapCenter = { lat: 34.0522, lon: -118.2437, zoom: 11 }; // Los Angeles
   }
-  if (s.officeAddress == null) s.officeAddress = 'Los Angeles, CA';
+  if (s.officeAddress == null || s.officeAddress === '' || s.officeAddress === 'Los Angeles, CA') s.officeAddress = 'Westlake Village, CA 91361';
+  if (s.installerGeofenceEnabled == null) s.installerGeofenceEnabled = false;
+  if (!(Number(s.installerGeofenceRadiusMiles) > 0)) s.installerGeofenceRadiusMiles = 1;
   // ---- GOOGLE REVIEW LINK (для авто-запроса отзывов после монтажа) ----
   if (s.googleReviewUrl == null) s.googleReviewUrl = '';
   // обновляем шаблон запроса отзыва: ведём на Google-отзыв, если ссылка задана
@@ -18875,6 +18877,10 @@ function stampOrderAddress(o, addr) {
   o.addressCity = addr.city || '';
   o.addressState = addr.state || '';
   o.addressZip = addr.zip || '';
+  if (o.distanceSource !== 'manual' && typeof projectEnsureDistance === 'function') {
+    o.distanceSource = ''; o.distanceFor = '';
+    projectEnsureDistance(o);
+  }
 }
 function orderClientFlow(accountType, relationshipType) {
   return (normalizeAccountType(accountType) === 'b2b' || relationshipType === 'regular') ? 'account' : 'retail';
@@ -28438,7 +28444,9 @@ function renderSettings() {
       <h3 class="font-semibold mb-3">🏢 Офис и карта</h3>
       <p class="text-sm text-gray-600 mb-3">Адрес офиса и центр карты в графике монтажей. Точка отмечается на карте.</p>
       <label>Адрес офиса</label>
-      <input value="${s.officeAddress||''}" placeholder="Los Angeles, CA, ..." onchange="db.settings.officeAddress=this.value; save();">
+      <input value="${s.officeAddress||''}" placeholder="Westlake Village, CA 91361" onchange="officeAddressChanged(this.value)">
+      <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.installerGeofenceEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceEnabled=this.checked; save(); render();}"><span>Геозона монтажника<br><span class="text-xs text-gray-500">Выключена, пока владелец не включит. «Начать работу» и «Закончить» только рядом с объектом.</span></span></label>
+      <label class="mt-2">Радиус, мили<input type="number" min="0.1" step="0.1" value="${Number(s.installerGeofenceRadiusMiles) || 1}" onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceRadiusMiles=Math.max(0.1, Number(this.value)||1); save();}"></label>
       <label class="mt-3">⭐ Ссылка на отзыв Google</label>
       <p class="text-xs text-gray-500 mb-1">Google Business Profile → «Попросить отзывы» → скопируй короткую ссылку (вида g.page/r/...). Она подставляется в авто-SMS «{googleReview}» через 24 ч после монтажа.</p>
       <input value="${s.googleReviewUrl||''}" placeholder="https://g.page/r/XXXXX/review" onchange="db.settings.googleReviewUrl=this.value.trim(); save();">
@@ -29153,6 +29161,53 @@ const INSTALLER_OPEN_STATUSES = ['installation_scheduled','installation_accepted
 function installerVisibleOrders(userId) {
   return db.orders.filter(o => (o.installerIds || []).includes(userId) && !orderIsHistoricalDraft(o));
 }
+function installerGeofenceHtml(order) {
+  const user = currentUser();
+  const session = order?.siteSessions?.[user?.id] || {};
+  const open = session.startedAt && !session.finishedAt;
+  const hours = Number(order?.laborHours?.[user?.id]) || 0;
+  return `<div class="card mt-3" data-installer-geofence>
+    <div class="font-semibold">${open ? 'Работа на объекте идёт' : 'Работа на объекте'}</div>
+    <div class="text-xs text-gray-500 mt-1">${hours > 0 ? `Часы: ${hours}` : 'Часы считаются от начала до конца.'}${order?.actSignedAt ? '' : ' Оплата — после подписи акта.'}</div>
+    <div id="installer-geofence-message" class="text-sm mt-2"></div>
+    <div class="flex gap-2 mt-2">
+      <button type="button" class="btn-primary" data-geofence-start ${open ? 'disabled' : ''} onclick="installerGeofenceAct('${order.id}','start')">Начать работу</button>
+      <button type="button" class="btn-primary" data-geofence-finish ${open ? '' : 'disabled'} onclick="installerGeofenceAct('${order.id}','finish')">Закончить</button>
+    </div>
+  </div>`;
+}
+async function installerGeofenceAct(orderId, action) {
+  const message = document.getElementById('installer-geofence-message');
+  const enabled = db.settings?.installerGeofenceEnabled === true;
+  const send = async (coords) => {
+    const response = await fetch('/api/v1/installer-geofence', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId, action, latitude: coords?.lat, longitude: coords?.lon }) });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Не удалось отметить работу');
+    if (message) message.textContent = action === 'start' ? 'Работа начата.' : 'Работа закончена.';
+  };
+  try {
+    if (!enabled) return await send(null);
+    if (!navigator.geolocation) throw new Error('Геолокация недоступна');
+    const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000 }));
+    await send({ lat: position.coords.latitude, lon: position.coords.longitude });
+  } catch (error) {
+    const text = error?.message || 'Вы дальше 1 мили от объекта';
+    if (message) message.textContent = text;
+    document.querySelectorAll('[data-geofence-start],[data-geofence-finish]').forEach(button => { button.disabled = true; });
+  }
+}
+async function installerGeofenceOverride(orderId) {
+  const order = getOrder(orderId);
+  const userId = (order?.installerIds || [])[0];
+  const reason = prompt('Причина закрытия вне объекта');
+  if (!userId || !reason) return;
+  try {
+    const response = await fetch('/api/v1/installer-geofence', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId, action: 'override', userId, reason }) });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Не удалось закрыть');
+    alert('Работа закрыта. Причина записана.');
+  } catch (error) { alert(error?.message || 'Не удалось закрыть'); }
+}
 function renderInstallerDashboard() {
   const u = currentUser();
   const mine = installerVisibleOrders(u.id);
@@ -29198,6 +29253,7 @@ function renderInstallerDashboard() {
     ${typeof installerBonusThisMonth === 'function' && installerBonusThisMonth(u) > 0 ? `<div><small>Бонус сверх сделки</small><strong>${fmtMoney(installerBonusThisMonth(u))}</strong></div>` : ''}
   </div>
 
+  ${nextTask ? installerGeofenceHtml(nextTask) : ''}
   <div class="field-section-head"><h3>${T('myTasks')}</h3><button type="button" onclick="selectAppView('analytics')">Аналитика →</button></div>
   ${renderInstallerList(open.length ? open : myTasks)}
 
@@ -32525,6 +32581,7 @@ function projectLines(o) {
       windows: group.windows,
       sources: group.lines,
       installerIds: [...new Set(assignment.installerIds || [])],
+      hiredNames: [...new Set((assignment.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean))],
       installationAt: assignment.installationAt || '',
     };
     if (group.windows.length) {
@@ -32690,7 +32747,10 @@ function projectLineQtyText(line) {
 
 /** The specialists of a line and its date, as the crew sees them. */
 function projectLineCrewText(line) {
-  const people = line.installerIds.map(id => getUser(id)?.name).filter(Boolean);
+  const people = [
+    ...line.installerIds.map(id => getUser(id)?.name).filter(Boolean),
+    ...(line.hiredNames || []).map(name => `${name} · наёмный`),
+  ];
   return {
     people: people.length ? people.join(', ') : 'не назначен',
     date: line.installationAt ? fmtDateTime(line.installationAt) : 'дата не назначена',
@@ -33109,7 +33169,7 @@ function projectCardKeepsPlan(o, entry, next) {
     preservePositionForNextRender(); render();
     return false;
   }
-  const complete = plan => !!plan.installationAt && (plan.installerIds || []).length > 0;
+  const complete = plan => !!plan.installationAt && ((plan.installerIds || []).length > 0 || (plan.hiredNames || []).length > 0);
   if (!PROJECT_SCHEDULED_STATUSES.includes(o.status) || !complete(entry) || complete(next)) return true;
   alert('Монтаж уже назначен: у услуги должны остаться исполнитель и дата. Замените их, а не удаляйте.');
   preservePositionForNextRender(); render();
@@ -33120,6 +33180,7 @@ function projectCardToggleCrew(oid, key, userId, checked) {
   if (!projectCardCanPlan(o) || !usersByRole('installer').some(user => user.id === userId)) return;
   const entry = projectCardSchedule(o, key);
   const crew = new Set(entry.installerIds || []);
+  if (checked && crew.size + (entry.hiredNames || []).length >= 2 && !crew.has(userId)) return alert('На услуге не больше двух исполнителей.');
   if (checked) crew.add(userId); else crew.delete(userId);
   if (!projectCardKeepsPlan(o, entry, { ...entry, installerIds: [...crew] })) return;
   entry.installerIds = [...crew];
@@ -33154,7 +33215,7 @@ function ensureProjectServicesPlanned(o, { all = false } = {}) {
   const plans = projectPlannedSchedules(o);
   const missing = groups.filter(group => {
     const plan = plans.find(item => item.id === group.id);
-    return !plan || !plan.installationAt || !(plan.installerIds || []).length;
+    return !plan || !plan.installationAt || (!(plan.installerIds || []).length && !(plan.hiredNames || []).length);
   });
   // Owner, 2026-10-25: «назначить сначала одну услугу, а когда подойдёт время —
   // другую». Entering installation needs one planned service; closing needs all.
@@ -33184,7 +33245,7 @@ function projectPlanSnapshot(o) {
 
 /** Lines still missing a specialist or a date. */
 function projectCardUnplanned(o) {
-  return projectLines(o).filter(line => !line.installerIds.length || !line.installationAt);
+  return projectLines(o).filter(line => (!line.installerIds.length && !(line.hiredNames || []).length) || !line.installationAt);
 }
 /** All lines planned → the project moves to «Монтаж назначен» through the usual checks. */
 function projectCardConfirmInstallation(oid) {
@@ -33220,9 +33281,46 @@ function projectCardConfirmInstallation(oid) {
 }
 
 function projectCardCrewPicker(o, line) {
+  if (typeof historyLoadContractors === 'function') historyLoadContractors();
   const installers = usersByRole('installer');
-  const names = line.installerIds.map(id => getUser(id)?.name).filter(Boolean);
-  return `<details class="project-card-crew"><summary class="${names.length ? '' : 'project-card-missing'}">${academyEsc(names.join(', ') || 'не назначен')} ▾</summary><div class="project-card-crew-list">${installers.map(user => `<label><input type="checkbox" style="width:auto" ${line.installerIds.includes(user.id) ? 'checked' : ''} onchange="projectCardToggleCrew('${o.id}','${jsQuote(line.key)}','${jsQuote(user.id)}',this.checked)"> ${academyEsc(typeof installerPickLabel === 'function' ? installerPickLabel(user) : user.name)}</label>`).join('') || '<span class="text-xs text-gray-500">Добавьте специалиста в разделе «Сотрудники».</span>'}</div></details>`;
+  const hired = line.hiredNames || [];
+  const names = [
+    ...line.installerIds.map(id => getUser(id)?.name).filter(Boolean),
+    ...hired.map(name => `${name} · наёмный`),
+  ];
+  const trade = state.contractorTradeFilter || 'all';
+  const trades = [['all', 'Все специальности'], ['electrician', 'Электрик'], ['painter', 'Маляр'], ['drywall', 'Гипсокартон'], ['plumber', 'Сантехник'], ['handyman', 'Хендимен'], ['glass', 'Стекло и окна'], ['silicone', 'Силикон'], ['hvac', 'Кондиционеры'], ['equipment', 'Техника'], ['cleaning', 'Уборка'], ['company', 'Компания'], ['other', 'Другое']];
+  const directory = (globalThis.__histContractors || []).filter(person => trade === 'all' || (person.trades || []).includes(trade));
+  const staff = installers.map(user => `<label><input type="checkbox" style="width:auto" ${line.installerIds.includes(user.id) ? 'checked' : ''} onchange="projectCardToggleCrew('${o.id}','${jsQuote(line.key)}','${jsQuote(user.id)}',this.checked)"> ${academyEsc(typeof installerPickLabel === 'function' ? installerPickLabel(user) : user.name)}</label>`).join('') || '<span class="text-xs text-gray-500">Добавьте специалиста в разделе «Сотрудники».</span>';
+  const contractors = directory.map(person => {
+    const name = String(person.name || person.company || '').trim();
+    if (!name) return '';
+    const on = hired.some(item => item.toLowerCase() === name.toLowerCase());
+    return `<label><input type="checkbox" style="width:auto" ${on ? 'checked' : ''} onchange="projectCardToggleHired('${o.id}','${jsQuote(line.key)}','${jsQuote(name)}',this.checked)"> ${academyEsc(name)} · наёмный</label>`;
+  }).join('');
+  const waiting = globalThis.__histContractors ? '' : '<span class="text-xs text-gray-500">Загружаю подрядчиков…</span>';
+  return `<details class="project-card-crew"><summary class="${names.length ? '' : 'project-card-missing'}">${academyEsc(names.join(', ') || 'не назначен')} ▾</summary><div class="project-card-crew-list">${staff}<label class="text-xs">Специальность<select onchange="projectCardContractorTrade(this.value)">${trades.map(([code, label]) => `<option value="${code}" ${code === trade ? 'selected' : ''}>${label}</option>`).join('')}</select></label>${contractors || waiting}</div></details>`;
+}
+function projectCardContractorTrade(value) {
+  state.contractorTradeFilter = String(value || 'all');
+  preservePositionForNextRender(); render();
+}
+function projectCardToggleHired(oid, key, name, checked) {
+  const o = getOrder(oid);
+  const clean = String(name || '').trim();
+  if (!projectCardCanPlan(o) || !clean) return;
+  const entry = projectCardSchedule(o, key);
+  const hired = new Set((entry.hiredNames || []).map(item => String(item || '').trim()).filter(Boolean));
+  const already = [...hired].some(item => item.toLowerCase() === clean.toLowerCase());
+  if (checked && !already && (entry.installerIds || []).length + hired.size >= 2) return alert('На услуге не больше двух исполнителей.');
+  if (checked) hired.add(clean); else [...hired].filter(item => item.toLowerCase() === clean.toLowerCase()).forEach(item => hired.delete(item));
+  const next = { ...entry, hiredNames: [...hired] };
+  if (!projectCardKeepsPlan(o, entry, next)) return;
+  entry.hiredNames = next.hiredNames;
+  if (checked && typeof historyEnsureHiredCost === 'function') historyEnsureHiredCost(o, clean, key);
+  if (checked && typeof historyRememberContractor === 'function') historyRememberContractor(clean);
+  projectCardSyncCrew(o);
+  save(); preservePositionForNextRender(); render();
 }
 
 /**
@@ -33324,6 +33422,7 @@ function renderProjectCardServices(o, { money = false, economics = false, manage
     <div class="project-service-list">${rows || '<div class="p-4 text-sm text-gray-500">В проекте пока нет услуг.</div>'}${pendingRows}</div>
     <div class="project-service-footer"><span>${economics ? `Материал ${fmtMoney(total('materialCost'))} · работа ${fmtMoney(total('installerPay'))}` : `${lines.length} позиций`}</span>${money ? `<strong>Клиенту ${fmtMoney(orderRevenue(o))}</strong>` : ''}</div>
     ${production ? renderProjectCardSchedule(o, projectCardUnplanned(o), plan) : ''}
+    ${['owner', 'manager'].includes(currentUser()?.role) && db.settings?.installerGeofenceEnabled ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="installerGeofenceOverride('${o.id}')">Закрыть работу вне объекта</button>` : ''}
   </section>`;
 }
 
@@ -48841,6 +48940,7 @@ function payrollShiftPeriod(step) {
 function renderPayroll() {
   const u = currentUser();
   if (u.role !== 'owner' && u.role !== 'manager') return `<div class="card text-center text-gray-500">Доступ только для Owner/Manager</div>`;
+  if (typeof projectDistanceBackfill === 'function') projectDistanceBackfill();
   // Period selector
   const period = ['week', 'month', 'custom'].includes(state.payrollPeriod) ? state.payrollPeriod : 'week';
   const bounds = typeof payrollPeriodBounds === 'function'
