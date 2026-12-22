@@ -144,6 +144,12 @@ async function main() {
       await check(staff.page, 'manager-pay');
       await pay.scrollIntoViewIfNeeded();
       await shot(staff.page, `manager-pay-${label}`, pay);
+      const ownStatement = staff.page.locator('.payroll-week-statement').first();
+      await ownStatement.waitFor({state: 'visible', timeout: 10_000});
+      const statementText = (await ownStatement.innerText()).replace(/\s+/g, ' ');
+      report.push(`statement@${label}: ${statementText}`);
+      if (/Силикон|ожидает закрытия/.test(statementText)) failures.push(`statement@${label}: crew details in the manager's lines`);
+      await shot(staff.page, `statement-${label}`, ownStatement);
       await open(staff.page, '#/section/reports');
       const reportBlocks = await staff.page.locator('[data-low-margin-report], [data-discount-report]').count();
       if (reportBlocks) failures.push(`manager@${label} sees the owner's lists in reports`);
@@ -215,6 +221,14 @@ async function main() {
 
       // 5. The terms form in the dark theme inside /crm.
       const dark = await openDarkSection(boss.context, base, '/crm/section/payroll');
+      const statement = dark.frame.locator('.payroll-week-statement').first();
+      await statement.waitFor({state: 'visible', timeout: 15_000});
+      await statement.scrollIntoViewIfNeeded();
+      await shot(dark.page, `statement-dark-${label}`);
+      const dimStatement = await dimTexts(dark.frame, '.payroll-week-statement');
+      report.push(`statement-dark@${label} under 4.5: ${JSON.stringify(dimStatement)}`);
+      const lostStatement = dimStatement.filter((item) => item.ratio < 3);
+      if (lostStatement.length) failures.push(`statement-dark@${label}: text cannot be read ${JSON.stringify(lostStatement)}`);
       await dark.frame.evaluate((id: string) => (window as any).openUserPayConfig(id), managerCard.id);
       const darkForm = dark.frame.locator('[data-profit-terms]');
       await darkForm.waitFor({state: 'visible', timeout: 15_000});

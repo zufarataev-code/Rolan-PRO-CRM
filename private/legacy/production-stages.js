@@ -13368,6 +13368,86 @@ function payrollMarkWeekPaid(userId, weekStart) {
   db.payrollAudit.push({ at, by: state.currentUserId, action: 'week_paid', userId, weekStart, amount });
   save(); render();
 }
+function payrollLineKind(line) {
+  const name = String(line?.name || '');
+  if (/силикон|silicone/i.test(name)) return 'silicone';
+  if (/снят|removal|old film/i.test(name) || line?.sources?.[0]?.autoWindowRemoval) return 'removal';
+  return 'service';
+}
+function payrollStatementServices(user, order) {
+  if (!order || typeof projectLines !== 'function') return [];
+  return projectLines(order).filter(line => (line.installerIds || []).includes(user.id) || (!(line.installerIds || []).length && (order.installerIds || []).includes(user.id))).map(line => {
+    const crew = Math.max(1, new Set((line.installerIds || []).length ? line.installerIds : (order.installerIds || [])).size);
+    const qty = Number(line.qty) || 0;
+    const coef = typeof installerComplexityFactor === 'function' ? installerComplexityFactor(order) : 1;
+    const amount = Number(line.installerPay) > 0 ? Number(line.installerPay) / crew : 0;
+    const rate = qty > 0 && amount > 0 ? amount * crew / (qty * coef) : 0;
+    return { name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount };
+  });
+}
+/** A salary counted for a longer period is one line without a date: here each week gets its own days of it. */
+function payrollStatementRows(user, breakdown, start, end) {
+  const rows = Array.isArray(breakdown) ? breakdown : [];
+  if (typeof payrollSalaryAccruals !== 'function') return rows;
+  const from = new Date(start), until = new Date(end);
+  return rows.flatMap(item => {
+    if (item.kind !== 'salary' || item.date) return [item];
+    const parts = [];
+    let week = payrollPeriodBounds('week', 0, '', '', from);
+    while (week.start <= until) {
+      const first = week.start < from ? from : week.start, last = week.end > until ? until : week.end;
+      const amount = Number(payrollSalaryAccruals(user, first, last).reduce((sum, day) => sum + day.amount, 0).toFixed(2));
+      if (amount > 0) parts.push({ ...item, amount, date: first.toISOString() });
+      week = payrollPeriodBounds('week', 1, '', '', week.start);
+    }
+    if (parts.length < 2) return [item];
+    // Cents lost in rounding stay in the last week, so the weeks add up to the counted salary.
+    const rest = Number(((Number(item.amount) || 0) - parts.reduce((sum, part) => sum + part.amount, 0)).toFixed(2));
+    parts[parts.length - 1].amount = Number((parts[parts.length - 1].amount + rest).toFixed(2));
+    return parts;
+  });
+}
+function payrollWeekStatementHtml(user, breakdown, start, end) {
+  const rows = payrollStatementRows(user, breakdown, start, end);
+  if (!rows.length) return '<div class="text-sm text-gray-500">За период начислений нет.</div>';
+  const weeks = new Map();
+  rows.forEach(item => {
+    const day = item.date ? payrollLaYmd(new Date(item.date)) : payrollLaYmd(start);
+    const bounds = payrollPeriodBounds('week', 0, '', '', payrollLaWall(day, 12, 0, 0, 0));
+    const key = bounds.startYmd;
+    if (!weeks.has(key)) weeks.set(key, { bounds, items: [] });
+    weeks.get(key).items.push(item);
+  });
+  return [...weeks.values()].sort((a, b) => a.bounds.startYmd.localeCompare(b.bounds.startYmd)).map(week => {
+    const accrued = week.items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const paid = typeof payrollWeekPaid === 'function' ? payrollWeekPaid(user.id, week.bounds.start, week.bounds.end, week.bounds.startYmd) : 0;
+    const lines = week.items.map(item => {
+      const order = item.orderId ? getOrder(item.orderId) : null;
+      const client = order ? (getClient(order.clientId)?.name || '') : '';
+      const closed = Boolean(order?.actSignedAt);
+      // A manager's percent, his base salary and his percent from another manager are not crew work.
+      const office = ['commission', 'salary', 'team'].includes(item.kind);
+      const services = order && !office ? payrollStatementServices(user, order) : [];
+      const hours = order ? Math.max(0, Number(order.laborHours?.[user.id]) || 0) : 0;
+      const miles = order ? (Number(order.travel?.miles) > 0 ? Number(order.travel.miles) : (Number(order.distanceKm) > 0 ? Number(order.distanceKm) / 1.609 : 0)) : 0;
+      const silicone = services.filter(line => line.kind === 'silicone').reduce((sum, line) => sum + line.qty, 0);
+      const removal = services.filter(line => line.kind === 'removal').reduce((sum, line) => sum + line.qty, 0);
+      const detail = services.length ? services.map(line => `${academyEsc(line.name)}${line.direction ? ` · ${academyEsc(line.direction)}` : ''}: ${line.qty || '—'} ${academyEsc(line.unit)} × ${fmtMoney(line.rate)} × ${line.coef} ÷ ${line.crew} = ${fmtMoney(line.amount)}`).join('<br>') : academyEsc(item.label || '');
+      const status = item.kind === 'bonus' ? 'Бонус' : item.preliminary && !order ? 'предварительно' : order && !closed && !office ? 'ожидает закрытия' : item.paid ? 'выплачено' : 'к выплате';
+      return `<div class="payroll-statement-line" style="border-top:1px solid rgb(185 211 200 / .35);padding:.45rem 0">
+        <div><b>${item.date ? academyEsc(fmtDate(item.date)) : '—'}</b> · ${order ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${order.id}')">${academyEsc(order.number || 'Проект')}</a>` : '—'}${client ? ` (${academyEsc(client)})` : ''}</div>
+        <div class="text-sm">${item.kind === 'bonus' ? `Бонус${item.label ? `: ${academyEsc(String(item.label).replace(/^Бонус:?\s*/, ''))}` : ''}` : detail}</div>
+        ${office ? '' : `<div class="text-xs text-gray-500">Силикон: ${silicone > 0 ? `${silicone} sq ft` : 'нет'} · Снятие плёнки: ${removal > 0 ? `${removal} sq ft` : 'нет'} · Часы: ${hours > 0 ? hours : '—'} · Мили: ${miles > 0 ? miles.toFixed(1) : '—'}</div>`}
+        <div><b>${item.preliminary ? fmtMoney(item.pendingAmount) : fmtMoney(item.amount)}</b> · ${status}${item.kind === 'bonus' && !item.paid && currentUser()?.role === 'owner' ? ` <button type="button" class="btn-ghost text-xs" onclick="payrollRemoveBonus('${item.bonusId}')">✕</button>` : ''}</div>
+      </div>`;
+    }).join('');
+    return `<section class="payroll-week-statement" data-payroll-week="${week.bounds.startYmd}" style="margin:.6rem 0">
+      <h4 class="font-semibold">Неделя ${week.bounds.startYmd} — ${week.bounds.endYmd}</h4>
+      ${lines}
+      <div class="text-sm" style="margin-top:.4rem"><b>Итого недели ${fmtMoney(accrued)}</b> · выплачено ${fmtMoney(paid)} · остаток ${fmtMoney(Math.max(0, accrued - paid))}</div>
+    </section>`;
+  }).join('') + `<button type="button" class="btn-ghost text-sm" onclick="window.print()">Печать ведомости</button>`;
+}
 function payrollUndoWeekPaid(userId, weekStart) {
   if (currentUser()?.role !== 'owner') return alert('Снять отметку может только владелец.');
   const mark = payrollActiveWeekMark(userId, weekStart);

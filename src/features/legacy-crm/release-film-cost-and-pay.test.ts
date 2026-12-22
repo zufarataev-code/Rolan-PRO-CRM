@@ -129,3 +129,33 @@ test("a late distance or list of hired people does not wipe the bill the owner i
   assert.equal(redraws, 2);
   assert.match(fn(stages, "historyLoadContractors"), /projectRefreshWhenTyped\(/);
 });
+
+test("a manager's lines in the weekly statement: percent formula, no crew details, salary spread over the weeks", () => {
+  const order = { id: "p1", number: "P-1", clientId: "c1", managerId: "m1", installerIds: ["m1", "i1"], laborHours: {} };
+  const ctx: any = vm.createContext({
+    Intl, db: { payrollWeekMarks: [{ userId: "m1", weekStart: "2027-02-08", amount: 500 }] }, getOrder: () => order, getClient: () => ({ name: "Test client" }),
+    currentUser: () => ({ role: "owner" }), academyEsc: (value: unknown) => String(value), fmtMoney: (value: number) => `$${Number(value).toFixed(2)}`, fmtDate: (value: string) => value.slice(0, 10),
+    projectLines: () => [{ name: "Crew work", qty: 10, unit: "sqft", installerPay: 77, installerIds: [] }],
+    payrollSalaryAccruals: (_user: unknown, from: Date, to: Date) => Array.from({ length: Math.round((to.getTime() - from.getTime()) / 864e5) }, () => ({ amount: 100 / 3 })),
+  });
+  vm.runInContext(["payrollLaYmd", "payrollLaWeekday", "payrollAddDays", "payrollLaWall", "payrollPeriodBounds", "payrollActiveWeekMark", "payrollWeekPaid", "payrollLineKind", "payrollStatementServices", "payrollStatementRows", "payrollWeekStatementHtml"].map((name) => fn(stages, name)).join("\n"), ctx);
+  const month = ctx.payrollPeriodBounds("month", 0, "", "", new Date("2027-02-10T20:00:00Z"));
+  const salary = { kind: "salary", label: "Base salary", amount: 933.33 };
+  const percent = { kind: "commission", orderId: "p1", label: "5% of profit", amount: 100, date: "2027-02-10T20:00:00Z" };
+  const team = { kind: "team", orderId: null, label: "1% of another", amount: 20, date: "2027-02-03T20:00:00Z" };
+  const rows = ctx.payrollStatementRows({ id: "m1" }, [salary], month.start, month.end);
+  assert.equal(rows.length, 4);
+  assert.equal(Math.round(rows.reduce((sum: number, row: any) => sum + row.amount, 0) * 100), 93333);
+  const out = ctx.payrollWeekStatementHtml({ id: "m1" }, [salary, percent, team], month.start, month.end);
+  assert.deepEqual([...out.matchAll(/data-payroll-week="([^"]+)"/g)].map((match: any) => match[1]), ["2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"]);
+  assert.match(out, /5% of profit/);
+  assert.match(out, /1% of another/);
+  assert.doesNotMatch(out, /Crew work|ожидает закрытия|Силикон/);
+  assert.match(out, /выплачено \$500\.00/);
+  const week = ctx.payrollPeriodBounds("week", 0, "", "", new Date("2027-02-10T20:00:00Z"));
+  assert.equal(ctx.payrollStatementRows({ id: "m1" }, [salary], week.start, week.end).length, 1);
+  const crew = ctx.payrollWeekStatementHtml({ id: "i1" }, [{ kind: "per_sqft", orderId: "p1", label: "x", amount: 38.5, date: "2027-02-10T20:00:00Z" }], week.start, week.end);
+  assert.match(crew, /Crew work/);
+  assert.match(crew, /ожидает закрытия/);
+  assert.match(crew, /Силикон/);
+});
