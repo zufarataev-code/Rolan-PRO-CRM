@@ -28129,6 +28129,7 @@ function renderCompanyFixedExpenseSettings() {
 }
 
 function renderSettings() {
+  if (state.settingsSection === 'ai') setTimeout(() => { if (typeof aiAssistantLoad === 'function') aiAssistantLoad(); }, 0);
   const s = db.settings;
   const comm = communicationSettings();
   const activeSection = settingsSections().find(section => section.key === state.settingsSection && !section.destination);
@@ -28690,6 +28691,16 @@ function renderSettings() {
       <div class="mt-3 flex gap-2">
         <button class="btn-primary text-sm" onclick="aiTestConnection()">🧪 Тест соединения</button>
         <button class="btn-ghost text-sm" onclick="toggleAiSidebar()">💬 Открыть AI чат</button>
+      </div>
+      <div class="mt-4 p-3 border rounded-lg" data-ai-assistant-admin>
+        <div class="font-semibold text-sm mb-1">Подключения AI-ассистента</div>
+        <p class="text-xs text-gray-600 mb-2">Адрес: <code>/api/mcp</code>. Пока выключатель выключен, ChatGPT, Claude и бот не подключаются. Ключ показывается один раз.</p>
+        <label class="text-sm"><input type="checkbox" id="ai-assistant-enabled" onchange="aiAssistantSetEnabled(this.checked)"> Включить AI-ассистента</label>
+        <div id="ai-assistant-clients" class="text-sm mt-2">Загрузка…</div>
+        <div class="flex gap-2 flex-wrap mt-2">
+          <button type="button" class="btn-ghost text-sm" onclick="aiAssistantCreateToken()">Создать ключ для бота</button>
+        </div>
+        <p id="ai-assistant-once" class="text-xs mt-2"></p>
       </div>
     </div>
 
