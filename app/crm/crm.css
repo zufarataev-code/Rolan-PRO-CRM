@@ -814,3 +814,10 @@ html:has(.rp-crm-working-section.is-shown) body {
   outline: 3px solid color-mix(in srgb, var(--crm-cal) 60%, transparent);
   outline-offset: 2px;
 }
+
+.crm-contractors-lead {
+  color: #14362f;
+}
+html[data-rp-crm-theme="emerald"] .crm-contractors-lead {
+  color: #e7f6ef;
+}
