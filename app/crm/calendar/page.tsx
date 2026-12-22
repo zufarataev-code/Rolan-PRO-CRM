@@ -27,17 +27,21 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
       </div>
       <div className="mt-0.5 truncate text-sm font-semibold">{event.client}</div>
-      {event.note ? <div className="text-muted-foreground truncate text-xs">{event.note}</div> : null}
-      <div className="text-muted-foreground mt-1 flex items-start gap-1 text-xs">
-        <UsersIcon className="mt-0.5 size-3 shrink-0" />
-        <span className={cn(compact && "line-clamp-2")}>{event.people}</span>
+      {!compact && event.note ? <div className="text-muted-foreground truncate text-xs">{event.note}</div> : null}
+      <div className="mt-1 flex flex-wrap gap-1">
+        {event.people ? event.people.split(/,\s*/).filter(Boolean).map((person) => (
+          <span key={person} className="crm-cal-chip inline-flex max-w-full items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[11px] font-semibold">
+            <UsersIcon className="size-3 shrink-0" />
+            {person}
+          </span>
+        )) : null}
+        {event.address ? (
+          <span className="crm-cal-chip inline-flex max-w-full items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[11px]">
+            <MapPinIcon className="size-3 shrink-0" />
+            {event.address}
+          </span>
+        ) : null}
       </div>
-      {event.address ? (
-        <div className="text-muted-foreground mt-0.5 flex items-start gap-1 text-xs">
-          <MapPinIcon className="mt-0.5 size-3 shrink-0" />
-          <span className={cn(compact && "line-clamp-2")}>{event.address}</span>
-        </div>
-      ) : null}
     </>
   );
   // Owner, 2026-12-17: each kind its own colour, as the square glowing tiles of the main screen.
