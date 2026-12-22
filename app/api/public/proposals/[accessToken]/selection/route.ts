@@ -1,4 +1,5 @@
 import { apiError, apiSuccess } from "@/lib/http/api-response";
+import { staffPreviewBlocksClientAction } from "@/features/proposals/staff-preview";
 import { updatePublicProposalSelections } from "@/features/proposals/service";
 
 type RouteContext = {
@@ -23,6 +24,8 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   const { accessToken } = await context.params;
+  const blocked = await staffPreviewBlocksClientAction("selection", accessToken);
+  if (blocked) return blocked;
   const proposal = await updatePublicProposalSelections(accessToken, {
     items: body.items,
     client_message: body.client_message,

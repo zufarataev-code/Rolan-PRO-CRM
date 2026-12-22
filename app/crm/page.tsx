@@ -152,7 +152,7 @@ function Owed({ rows, total, count }: { rows: NonNullable<CrmOverview["owed"]>; 
             const pct = row.sum > 0 ? Math.max(0, Math.min(100, Math.round((row.paid / row.sum) * 100))) : 0;
             return (
               <li key={row.id}>
-                <Link href={`/crm/projects/${encodeURIComponent(row.id)}`} className="crm-overview-row">
+                <Link href={`/crm/projects/${encodeURIComponent(row.id)}?returnTo=${encodeURIComponent("/crm")}`} className="crm-overview-row">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <b>{row.client}</b>
@@ -283,7 +283,7 @@ function WeekInstalls({ rows, today }: { rows: Install[]; today: string }) {
       <ul className="crm-overview-rows">
         {rows.map((visit) => (
           <li key={visit.id}>
-            <Link href={`/crm/projects/${encodeURIComponent(visit.id)}`} className="crm-overview-row">
+            <Link href={`/crm/projects/${encodeURIComponent(visit.id)}?returnTo=${encodeURIComponent("/crm")}`} className="crm-overview-row">
               <div>
                 <b>{visit.client}</b>
                 <div className="crm-overview-meta">{dateTime(visit.at)}{visit.address ? ` · ${visit.address}` : ""}</div>
@@ -306,7 +306,7 @@ function WeekInstalls({ rows, today }: { rows: Install[]; today: string }) {
               <b>{date.toLocaleDateString("ru-RU", { weekday: "short" })} {date.getDate()}</b>
               <span className="text-muted-foreground text-[10px]">{items.length || "—"}</span>
               {items.map((visit) => (
-                <Link key={visit.id} href={`/crm/projects/${encodeURIComponent(visit.id)}`} className="crm-week-card">
+                <Link key={visit.id} href={`/crm/projects/${encodeURIComponent(visit.id)}?returnTo=${encodeURIComponent("/crm")}`} className="crm-week-card">
                   <div className="font-semibold tabular-nums">{new Date(visit.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</div>
                   <div className="truncate">{visit.client}</div>
                   {visit.address ? <div className="text-muted-foreground truncate">{visit.address}</div> : null}
@@ -417,7 +417,7 @@ export default function CrmOverviewPage() {
                     <ul className="crm-priority-cards">
                       {rows.map((card) => (
                         <li key={card.id}>
-                          <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="crm-priority-card">
+                          <Link href={`/crm/projects/${encodeURIComponent(card.id)}?returnTo=${encodeURIComponent("/crm")}`} className="crm-priority-card">
                             <div className="flex items-start justify-between gap-2">
                               <div>
                                 <b>{card.client}</b>

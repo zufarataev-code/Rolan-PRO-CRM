@@ -20,6 +20,7 @@ export function PublicProposalPackage({
   allowRussian = false,
   signatureRequired = false,
   reportView = false,
+  staffPreview = false,
 }: {
   proposal: any;
   paymentOptions: any;
@@ -32,6 +33,8 @@ export function PublicProposalPackage({
   signatureRequired?: boolean;
   /** The page tells the CRM the client opened it; link previews never run this. */
   reportView?: boolean;
+  /** Signed-in staff see the client page, but cannot approve, sign or pay. */
+  staffPreview?: boolean;
 }) {
   // Owner, 2026-12-17: everything the client sees is English only; the Russian
   // switch is for the manager's check and never shown to the client.
@@ -90,6 +93,11 @@ export function PublicProposalPackage({
       </div>
       ) : null}
 
+      {staffPreview ? (
+        <div className="proposal-staff-preview" role="status" data-staff-preview>
+          Предпросмотр — так увидит клиент
+        </div>
+      ) : null}
       {smartStory ? null : <PublicVisitCard accessToken={accessToken} language={language} />}
       <ClientProposalView
         key={language}
@@ -97,6 +105,7 @@ export function PublicProposalPackage({
         language={language}
         holiday={holiday}
         signatureRequired={signatureRequired}
+        staffPreview={staffPreview}
         depositRequired={(paymentOptions.deposit?.base_amount ?? paymentOptions.suggested_base_amount) > 0}
         onAgreementSigned={() => {
           setPaymentRefreshKey((value) => value + 1);
@@ -116,6 +125,7 @@ export function PublicProposalPackage({
           initialData={paymentOptions}
           language={language}
           refreshKey={paymentRefreshKey}
+          staffPreview={staffPreview}
         />
       </div>
       <div className="proposal-screen-only">
