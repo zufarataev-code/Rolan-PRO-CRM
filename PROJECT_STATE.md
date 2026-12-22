@@ -1,13 +1,24 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-22 — TintWiz historical archive import (codex/tintwiz-history-import)
+- Owner approved retaining historical status and source document figures as reference only, with no new payments or edits to existing projects. The bulk legacy importer must not be used for this migration: its PO+code equality misses identifier changes and its historical financial synthesis is unsuitable.
+- New owner-only server preview uses confirmed TintWiz ID pairs, active/archived identifiers, PO and contact collision holds, then writes only paid-in-full source records into a dedicated owner history workspace. History never changes the primary workspace, scheduling or reporting collections; a revision-bound preview and serializable transaction protect the write. Owner history has a separate JSON export. Numeric document values are text reference metadata, not approved revenue or payment fields. Live projects are intentionally left for a separate verified workflow. The archived details display the original status and values without presenting them as collected amounts.
+- Focused tests cover current and archived dedupe, unmatched/duplicate identities, reference-only data, and idempotency. An isolated PostgreSQL fixture verified owner-only access, a rejected stale preview, a single writer on concurrent submits, zero replay inserts, unchanged primary data and no calendar or notification writes. Preview exercised against the actual owner-authorized CSV and read-only production comparison with no production writes. No private export, customer identifiers or amounts are in Git.
+- Next: independent review, staging with the same configuration, then approval of the verified production import; no rollout or production import has occurred.
+
+## 2026-12-22 — R1: контраст пульта, шапки паспорта, отступ под верхней панелью, неоновые карточки канбана (Cursor)
+
+- Ветка `cursor/r1-contrast-visibility-452f`, поверх `main` после #874. Владелец, 22.12: «сливай сразу все». Миграций нет.
+- В тёмной теме плитки «Пульт владельца» и кольца — тёмное стекло и светлые цифры. Карточки канбана берут цвет этапа. Контент не заезжает под липкую шапку. Шапка «Паспорт клиента» с океаном получает затемнение и светлый заголовок, тело окна тёмное, телефон показывается как `+1 (310) 555-0102`.
+- Проверки: `contrast-r1.test.ts` 3/3, `npx tsc --noEmit` чисто. Снимки на локальной тестовой базе, имена скрыты.
+
 ## 2026-12-22 — Предпросмотр КП сотрудником только для чтения
 
-- Ветка `cursor/kp-staff-preview-readonly-452f` от `e7876931`. Черновик, без выкладки.
+- Слито в `main` как #874, коммит `831d8663`. Владелец, 22.12: «сливай сразу все».
 - Сотрудник, открывший `/proposal/…`, видит баннер «Предпросмотр — так увидит клиент». Кнопки согласования, подписи и оплаты видны и выключены. Просмотр не считается открытием клиентом.
 - Сервер отклоняет согласование, выбор услуг и оплату, если в браузере есть вход сотрудника, и пишет отказ в лог.
-- Проверка локальной тестовой базы: предложений 0, событий согласования 0. IP и user-agent согласовавшего в `proposal_events` не хранятся, только `actor_user_id`. Боевую базу не открывал и ничего не менял.
 - Телефон в подвале КП остаётся (424) 325-0512.
-- Проверки: `staff-preview.test.ts`.
+- Проверки на PR: CI unit, typecheck, build и e2e зелёные.
 
 ## 2026-12-21 — Смарт-КП: при скрытых размерах клиент сразу видит общую схему подключения одного офиса и общую квадратуру (Claude)
 

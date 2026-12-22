@@ -89,7 +89,7 @@ test("when the agent itself opens another screen, that screen is shown, not an e
 test("«Удалить в архив» opens over the project's own card, in the one working CRM", () => {
   const page = readFileSync("app/crm/projects/page.tsx", "utf8");
   assert.doesNotMatch(page, /<WorkingFrame |<Sheet|saveWorkingFrame/);
-  assert.match(page, /router\.push\(`\/crm\/projects\/\$\{encodeURIComponent\(card\.id\)\}`\);\s*void runInWorkingCrm/);
+  assert.match(page, /router\.push\(crmProjectOpenHref\(card\.id, "\/crm\/projects"\)\);\s*void runInWorkingCrm/);
   assert.match(page, /shown === `#\/order\/\$\{card\.id\}` && win\.document\.querySelector\("\.app-shell"\)\?\.getAttribute\("data-view"\) === "orderDetails"/);
   assert.match(page, /\(win\) => win\.openArchiveProjectModal\?\.\(card\.id\)/);
   assert.match(page, /onArchive=\{archive\}/);
