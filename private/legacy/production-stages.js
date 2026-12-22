@@ -7764,10 +7764,17 @@ function renderHistoryEntryCard(o) {
   const crew = row => {
     const key = jsQuote(historyRowCrewKey(row));
     if (!historyRowOwnCrew(o, row)) return `<div class="hist-f hist-crew-same" data-hist-crew-same>Кто делал<div class="hist-crew-line"><span>${academyEsc(crewNames(row.installerIds) || 'никто не отмечен')} · <small>как у проекта</small></span>${editable ? `<button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',true)">Другой исполнитель</button>` : ''}</div></div>`;
+    const plan = (o.serviceSchedules || []).find(item => item.id === row.groupId);
+    const hired = plan?.hiredNames || [];
+    const trade = state.contractorTradeFilter || 'all';
+    const contractors = historyServiceProviders().filter(person => trade === 'all' || (person.trades || []).includes(trade));
     return `<div class="hist-f" data-hist-crew-own>Кто делал эту услугу<div class="hist-chips">${installers.length ? installers.map(user => {
       const on = (row.installerIds || []).includes(user.id);
       return `<label class="hist-chip ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceInstaller('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div><small class="hist-muted">Штатные — отметкой. Наёмный — «+ Наёмный» в «Исполнителях проекта» или «Оплата исполнителю» в «Расходах».${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
+    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}${contractors.map(person => {
+      const on = hired.some(name => name.toLowerCase() === person.name.toLowerCase());
+      return `<label class="hist-chip hist-chip-hired ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceHired('${o.id}','${jsQuote(row.groupId)}','${jsQuote(person.name)}',this.checked)"> ${academyEsc(person.name)} · наёмный</label>`;
+    }).join('')}</div><label class="hist-f">Специальность<select ${dis} onchange="historyContractorTrade(this.value)"><option value="all" ${trade === 'all' ? 'selected' : ''}>Все специальности</option>${historyContractorTrades().map(([code, label]) => `<option value="${code}" ${code === trade ? 'selected' : ''}>${label}</option>`).join('')}</select></label><small class="hist-muted">Штатные и наёмные из справочника — в одном списке, не больше двух. Оплата наёмного идёт в расходы услуги, не в зарплату.${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
   };
   const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${row.date || ''}" onchange="if(historyDateOk(this))historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
   const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
@@ -8224,8 +8231,41 @@ function historyServiceProviders() {
     seen.add(key);
     rows.push({ id: id || key, name: clean });
   };
-  (globalThis.__histContractors || []).forEach(item => add(item?.name || item?.company, item?.id));
+  (globalThis.__histContractors || []).forEach(item => {
+    const clean = String(item?.name || item?.company || '').trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) return;
+    seen.add(key);
+    rows.push({ id: item?.id || key, name: clean, trades: Array.isArray(item?.trades) ? item.trades : [] });
+  });
   return rows.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+}
+function historyContractorTrades() {
+  return [['electrician', 'Электрик'], ['painter', 'Маляр'], ['drywall', 'Гипсокартон'], ['plumber', 'Сантехник'], ['handyman', 'Хендимен'], ['glass', 'Стекло и окна'], ['silicone', 'Силикон'], ['hvac', 'Кондиционеры'], ['equipment', 'Техника'], ['cleaning', 'Уборка'], ['company', 'Компания'], ['other', 'Другое']];
+}
+function historyContractorTrade(value) {
+  state.contractorTradeFilter = String(value || 'all');
+  if (globalThis.__histOpenId && typeof historyRefresh === 'function') historyRefresh(globalThis.__histOpenId);
+}
+function historyToggleServiceHired(oid, groupId, name, enabled) {
+  const o = getOrder(oid);
+  const clean = String(name || '').trim();
+  if (!historyCardEditable(o) || !clean || !groupId) return;
+  if (!Array.isArray(o.historyCrewIds)) o.historyCrewIds = historyProjectCrew(o);
+  const plan = historySchedule(o, groupId);
+  const hired = new Set((plan.hiredNames || []).map(item => String(item || '').trim()).filter(Boolean));
+  const already = [...hired].some(item => item.toLowerCase() === clean.toLowerCase());
+  if (enabled && !already && (plan.installerIds || []).length + hired.size >= 2) return alert('На услуге не больше двух исполнителей.');
+  if (enabled) hired.add(clean);
+  else [...hired].filter(item => item.toLowerCase() === clean.toLowerCase()).forEach(item => hired.delete(item));
+  plan.hiredNames = [...hired];
+  o.historyOwnCrew = { ...(o.historyOwnCrew || {}), [groupId]: true };
+  if (enabled) {
+    historyEnsureHiredCost(o, clean, groupId);
+    historyRememberContractor(clean);
+  }
+  projectEstimateMarkChanged(o, `${enabled ? 'Добавлен' : 'Убран'} наёмный: ${clean}`);
+  save(); historyRefresh(oid);
 }
 function historyContractorPickHtml(o) {
   const hired = new Set(historyHiredOnProject(o).map(item => String(item.name || '').trim().toLowerCase()));
@@ -8242,12 +8282,13 @@ function historyPickContractor(oid, name) {
   if (already) return historyFocusExpense(already.id);
   historyAddHired(oid, clean);
 }
-function historyEnsureHiredCost(o, name) {
+function historyEnsureHiredCost(o, name, serviceId = '') {
   const clean = String(name || '').trim();
   if (!o || !clean) return;
-  if (historyHiredOnProject(o).some(item => String(item.name || '').trim().toLowerCase() === clean.toLowerCase())) return;
+  const same = expense => historyIsLabor(expense) && String(expense.performerName || '').trim().toLowerCase() === clean.toLowerCase() && (!serviceId || expense.lineId === serviceId);
+  if ((o.extraExpenses || []).some(same)) return;
   o.extraExpenses = o.extraExpenses || [];
-  o.extraExpenses.push({ id: uid(), type: 'labor', label: `Работа: ${clean}`, amount: 0, projectDirect: true, createdAt: new Date().toISOString(), workLabel: '', performerKind: 'freelance', performerName: clean, laborUnit: 'fixed', laborRate: 0, laborQty: 1 });
+  o.extraExpenses.push({ id: uid(), type: 'labor', label: `Работа: ${clean}`, amount: 0, projectDirect: true, createdAt: new Date().toISOString(), workLabel: '', performerKind: 'freelance', performerName: clean, laborUnit: 'fixed', laborRate: 0, laborQty: 1, lineId: serviceId || undefined });
 }
 function historyRememberContractor(name) {
   const clean = String(name || '').trim();
@@ -8315,6 +8356,7 @@ function historyLoadContractors() {
       if (list) list.outerHTML = historyHiredNamesDatalist();
       if (globalThis.__histOpenId && typeof historyRefresh === 'function') historyRefresh(globalThis.__histOpenId);
       else if (state._installWindow?.oid && typeof installRerender === 'function') installRerender();
+      else if (typeof document !== 'undefined' && document.querySelector?.('[data-project-card-services]') && typeof render === 'function') render();
     })
     .catch(() => { globalThis.__histContractors = []; })
     .finally(() => { globalThis.__histContractorsLoading = false; });
