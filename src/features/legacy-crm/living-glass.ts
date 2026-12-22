@@ -926,6 +926,42 @@ ${FIELD_SHELL} .rolanpro-top-user-avatar {
   border-radius: 2px;
 }
 
+/* Owner, 2026-12-22: in the dark theme a modal table kept the embed's dark ink, and the payroll
+   tiles stayed white under light text. Modal tables and the employee tiles read as light on dark. */
+${EMERALD} .modal-content {
+  color: #E8F5EF !important;
+}
+${EMERALD} .modal-content :is(h1, h2, h3, h4) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${EMERALD} .modal-content table,
+${EMERALD} .modal-content table :is(th, td) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${EMERALD} .modal-content table :is(th, .text-gray-500, .text-slate-500) {
+  color: #B9D3C8 !important;
+  -webkit-text-fill-color: #B9D3C8 !important;
+}
+${EMERALD} .modal-content table a {
+  color: #acd9ff !important;
+  -webkit-text-fill-color: #acd9ff !important;
+}
+${EMERALD} .modal-content .emp-tile {
+  background: rgb(8 36 32) !important;
+  border-color: rgb(185 211 200 / .4) !important;
+  color: #E8F5EF !important;
+}
+${EMERALD} .modal-content .emp-tile :is(b) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${EMERALD} .modal-content .emp-tile :is(small, span) {
+  color: #B9D3C8 !important;
+  -webkit-text-fill-color: #B9D3C8 !important;
+}
+
 `;
 
 export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;
