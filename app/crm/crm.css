@@ -814,3 +814,17 @@ html:has(.rp-crm-working-section.is-shown) body {
   outline: 3px solid color-mix(in srgb, var(--crm-cal) 60%, transparent);
   outline-offset: 2px;
 }
+
+.rp-crm .crm-contractors-lead {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef;
+  background: rgb(4 28 32 / .72);
+  border-radius: 6px;
+  padding: 0.55rem 0.7rem;
+}
+.rp-crm .crm-contractors-hired {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef;
+  border-color: #8fd0b4 !important;
+  background: rgb(4 28 32 / .72);
+}

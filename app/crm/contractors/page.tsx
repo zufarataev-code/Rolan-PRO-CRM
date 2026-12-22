@@ -82,7 +82,7 @@ function TradeChip({ code, on, onClick, count }: { code: string; on: boolean; on
   );
 }
 
-function ContractorForm({ initial, onSaved, onClose }: { initial: ContractorRow | null; onSaved: () => void; onClose: () => void }) {
+function ContractorForm({ initial, hired, onSaved, onClose }: { initial: ContractorRow | null; hired?: boolean; onSaved: () => void; onClose: () => void }) {
   const [form, setForm] = useState<ContractorInput>(initial ? { ...initial } : EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -101,7 +101,7 @@ function ContractorForm({ initial, onSaved, onClose }: { initial: ContractorRow 
   };
 
   return (
-    <Dialog title={initial ? "Подрядчик" : "Новый подрядчик"} onClose={onClose}>
+    <Dialog title={initial ? "Подрядчик" : hired ? "Новый наёмный" : "Новый подрядчик"} onClose={onClose}>
       <form className="grid gap-3" onSubmit={(event) => void submit(event)}>
         <label className="grid gap-1 text-sm font-medium">
           Имя
@@ -263,7 +263,7 @@ export default function CrmContractorsPage() {
   const { data, error, loading, reload } = useCrmData<{ items: ContractorRow[] }>("/api/v1/contractors");
   const [query] = useCrmSearchQuery();
   const [trade, setTrade] = useState("all");
-  const [editing, setEditing] = useState<ContractorRow | "new" | null>(null);
+  const [editing, setEditing] = useState<ContractorRow | "new" | "hired" | null>(null);
   const [pasting, setPasting] = useState(false);
   const [actionError, setActionError] = useState("");
 
@@ -286,15 +286,20 @@ export default function CrmContractorsPage() {
   return (
     <div className="grid gap-4">
       <PageHeader title="Подрядчики" loading={loading} onReload={reload}>
-        <button type="button" className="rp-create" onClick={() => setPasting(true)}>
-          Вставить списком
-        </button>
         <button type="button" className="rp-create" onClick={() => setEditing("new")}>
           + Подрядчик
         </button>
       </PageHeader>
       <LoadError message={error || actionError} />
-      <p className="text-muted-foreground text-sm">Маляры, электрики, сантехники, хендимены и субподрядные компании. Звоните с карточки, отмечайте, кто проверен.</p>
+      <p className="crm-contractors-lead text-sm">Поставщики услуг: маляры, электрики, сантехники, хендимены и субподрядные компании. Человека из этого списка можно поставить на работу рядом со штатными. Оплата остаётся по услуге проекта, не в штатной зарплате. Звоните с карточки, отмечайте, кто проверен.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="crm-contractors-hired inline-flex min-h-11 w-fit items-center rounded-lg border px-3 text-sm" onClick={() => setPasting(true)}>
+          Вставить списком
+        </button>
+        <button type="button" className="crm-contractors-hired inline-flex min-h-11 w-fit items-center rounded-lg border px-3 text-sm" data-hired-contract onClick={() => setEditing("hired")}>
+          + Наёмный на подряд
+        </button>
+      </div>
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
@@ -321,7 +326,7 @@ export default function CrmContractorsPage() {
           {rows.length ? "По этому фильтру никого нет." : "Справочник пока пуст. Добавьте подрядчика или вставьте список."}
         </p>
       )}
-      {editing ? <ContractorForm initial={editing === "new" ? null : editing} onSaved={reload} onClose={() => setEditing(null)} /> : null}
+      {editing ? <ContractorForm initial={editing === "new" || editing === "hired" ? null : editing} hired={editing === "hired"} onSaved={reload} onClose={() => setEditing(null)} /> : null}
       {pasting ? <PasteList onSaved={reload} onClose={() => setPasting(false)} /> : null}
     </div>
   );
