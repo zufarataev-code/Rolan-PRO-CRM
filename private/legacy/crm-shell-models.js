@@ -548,6 +548,22 @@ function crmShellTasks(user) {
   return { user: crmShellUser(user), open, done, doneTotal: all.filter(t => t && t.status === 'done').length };
 }
 
+/**
+ * The signed-in manager's own pay for a period. His browser never receives what the installers are paid, so
+ * it cannot count the profit: the server counts it with the same functions and sends only his numbers.
+ */
+function crmShellMyPay(user, from, to) {
+  const start = new Date(from), end = new Date(to);
+  if (user.role !== 'manager' || user.payConfig?.type !== 'commission' || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return { error: 'no_pay_statement' };
+  const calc = calcUserPayoutForPeriod(user.id, start, end);
+  const fields = ['kind', 'orderId', 'orderNumber', 'label', 'amount', 'date', 'paid', 'bonusId', 'preliminary', 'pendingAmount'];
+  return {
+    statement: managerPayStatementData(user, start, end, calc.breakdown),
+    total: Math.max(0, calc.total - payrollPaidForPeriod(user.id, start, end)),
+    breakdown: calc.breakdown.map(item => Object.fromEntries(fields.filter(key => item[key] !== undefined).map(key => [key, item[key]]))),
+  };
+}
+
 function crmShellRun(input) {
   const { payload, viewer, request, consultations } = JSON.parse(input);
   // Reading only: nothing computed here is ever written back.
@@ -569,5 +585,6 @@ function crmShellRun(input) {
   if (request.model === 'clients') return JSON.stringify(crmShellClients(user));
   if (request.model === 'tasks') return JSON.stringify(crmShellTasks(user));
   if (request.model === 'inventory') return JSON.stringify(crmShellInventory(user));
+  if (request.model === 'myPay') return JSON.stringify(crmShellMyPay(user, request.from, request.to));
   return JSON.stringify({ error: 'unknown_model' });
 }

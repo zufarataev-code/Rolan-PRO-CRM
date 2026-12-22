@@ -1714,6 +1714,7 @@
   .project-expenses-head { display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap; }
   .project-expense-row { display:grid;grid-template-columns:minmax(120px,.8fr) minmax(170px,1.35fr) minmax(90px,.55fr) minmax(90px,.55fr) minmax(180px,1fr) auto;gap:.55rem;align-items:end;margin-top:.65rem;padding:.65rem;border:1px solid #e5eaf0;border-radius:4px;background:#fbfdff; }
   .project-expense-row label { min-width:0;color:#65758a;font-size:.62rem;font-weight:850; }
+  .project-expense-row .expense-fault { grid-column:1/3; }
   .project-expense-row input,.project-expense-row select { width:100%;min-height:40px;margin-top:.2rem;font-size:.7rem; }
   .project-service-inspector h3 { margin:.15rem 0;color:#10213b;font-size:1rem;font-weight:950; }
   .project-inspector-kpis { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.48rem;margin-top:.7rem; }
@@ -1954,7 +1955,7 @@
     .project-direction-add { width:100%; }
     .project-direction-actions { justify-items:stretch; }
     .project-expense-row { grid-template-columns:1fr 1fr; }
-    .project-expense-row label:nth-child(2),.project-expense-row label:nth-child(5) { grid-column:1/-1; }
+    .project-expense-row .expense-fault,.project-expense-row label:nth-child(2),.project-expense-row label:nth-child(5) { grid-column:1/-1; }
     .project-recommendation { align-items:flex-start;flex-direction:column; }
     .project-service-pending-main { display:block; }
     .project-service-pending-actions { display:grid;grid-template-columns:1fr; }
@@ -8365,6 +8366,28 @@
 .mgr-plan-track i { display:block; height:100%; background:linear-gradient(90deg,#10b981,#0ea5e9); border-radius:6px; }
 .mgr-plan-foot { font-size:12px; color:#64748b; }
 .mgr-pay-math { margin-top:8px; font-size:13px; }
+.mgr-link { display:inline; padding:0; border:0; background:none; color:var(--lg-action, #178A52); font:inherit; font-weight:700; text-decoration:underline; cursor:pointer; }
+.mgr-jobs { margin-top:12px; padding-top:10px; border-top:1px solid var(--lg-line, #DFEAE3); }
+.mgr-job { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto minmax(76px,auto); gap:10px; align-items:center; width:100%; min-height:44px; padding:8px 0; border:0; border-top:1px solid var(--lg-line, #DFEAE3); background:none; color:var(--text, #1f2937); font:inherit; font-size:13px; text-align:left; cursor:pointer; }
+.mgr-job-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mgr-job-stage { color:var(--text-muted, #64748b); }
+.mgr-job-sum { color:var(--text-muted, #64748b); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.mgr-job-pay { text-align:right; font-weight:700; color:var(--lg-accent, #178A52); white-space:nowrap; font-variant-numeric:tabular-nums; }
+@media (max-width:640px) {
+  .mgr-job { grid-template-columns:minmax(0,1fr) auto; gap:2px 10px; }
+  .mgr-job-stage { grid-row:2; grid-column:1; font-size:12px; }
+  .mgr-job-sum { grid-row:2; grid-column:2; text-align:right; font-size:12px; }
+  .mgr-job-pay { grid-row:1; grid-column:2; }
+}
+.mgr-terms { margin-top:12px; padding-top:10px; border-top:1px solid var(--lg-line, #DFEAE3); color:var(--text, #1f2937); font-size:13px; }
+.mgr-terms summary { min-height:32px; font-weight:700; cursor:pointer; }
+.mgr-terms ul { display:grid; gap:6px; margin:6px 0 12px; padding-left:18px; list-style:disc; line-height:1.45; }
+.mgr-terms table { width:100%; max-width:520px; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.mgr-terms caption { padding-bottom:4px; color:var(--text-muted, #64748b); text-align:left; }
+.mgr-terms th,.mgr-terms td { padding:7px 8px 7px 0; border-top:1px solid var(--lg-line, #DFEAE3); text-align:left; vertical-align:top; }
+.mgr-terms th { color:var(--text-muted, #64748b); font-size:12px; font-weight:600; }
+.mgr-terms td small { display:block; color:var(--lg-accent, #178A52); }
+.hist-exp-item .expense-fault { max-width:260px; }
 .pulse-my-pay { margin-top:14px; }
 .hist-econ-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--lg-divider, #f3f4f6); font-size: 14px; }
   .hist-econ-row span { color: var(--text, #374151); min-width: 0; }
@@ -19526,6 +19549,13 @@ function orderAdAllocation(o) {
   return projectMonthAdBudget(projectProfitDate(o), o).budget * projectRevenueShare(o);
 }
 
+/** «Менеджер (5% валовой прибыли)»: the percent this project's own manager is paid by. */
+function projectEstimateManagerLabel(o) {
+  const manager = getUser(o.managerId);
+  if (manager?.payConfig?.type !== 'commission' || typeof managerOrderRule !== 'function') return `Менеджер (${Number(db.settings.pricingDefaults?.managerPct || 0)}% выручки)`;
+  const rule = managerOrderRule(o, manager);
+  return `Менеджер (${rule.pct}% ${rule.base === 'gross' ? 'валовой прибыли' : 'выручки'})`;
+}
 function orderPSS(o) {
   const rev = orderRevenue(o);
   const pd = db.settings.pricingDefaults || {};
@@ -35014,13 +35044,14 @@ function renderProjectEstimateWorkspace(o) {
     <td data-label="Категория"><select onchange="projectEstimateUpdateExpense('${o.id}','${line.id}','type',this.value)">${expenseTypes.map(type => `<option value="${type}" ${line.type===type?'selected':''}>${projectEstimateExpenseLabel(type)}</option>`).join('')}</select></td>
     <td data-label="Комментарий"><input value="${academyEsc(line.label || '')}" onchange="projectEstimateUpdateExpense('${o.id}','${line.id}','label',this.value)"></td>
     <td data-label="Сумма"><input type="number" min="0" step="1" value="${Number(line.amount || 0)}" onchange="projectEstimateUpdateExpense('${o.id}','${line.id}','amount',this.value)"></td>
+    <td data-label="Чья ошибка">${typeof expenseFaultSelectHtml === 'function' ? expenseFaultSelectHtml(o, line).replace('Чья ошибка<select', '<select aria-label="Чья ошибка"') : ''}</td>
     <td class="project-estimate-action"><button class="btn-ghost text-red-600" onclick="projectEstimateDeleteExpense('${o.id}','${line.id}')">Удалить расход</button></td>
   </tr>`).join('');
   const installerRows = installerPay.byInstaller.map(row => `<div class="order-clean-list-row"><span>${academyEsc(row.name)}</span><b>${fmtMoney(row.amount)}</b></div>`).join('');
   const costDetails = canSeeInternalEconomics ? projectEstimateCostBreakdown(o, pss) : {};
   const costLines = [
     ['Плёнка и отход', pss.film], ...(pss.extraServicesCost > 0 ? [['Материал услуг без размеров', pss.extraServicesCost, costDetails.extraServicesCost]] : []), ['Специалисты по установке', pss.installers, costDetails.installers], ['Транспорт', pss.gas, costDetails.gas],
-    [`Менеджер (${Number(db.settings.pricingDefaults?.managerPct || 0)}% выручки)`, pss.manager],
+    [projectEstimateManagerLabel(o), pss.manager],
     [`Реклама — доля бюджета месяца (${(projectRevenueShare(o) * 100).toFixed(1)}% от ${fmtMoney(projectMonthAdBudget(projectProfitDate(o)).budget)})`, pss.marketing],
     ['Замерщик — оклад в постоянных расходах', pss.measurer], ['Расходники', pss.consumables],
     ['Аренда', pss.rent],
@@ -35069,7 +35100,7 @@ function renderProjectEstimateWorkspace(o) {
 
     ${canSeeInternalEconomics ? `<section class="project-estimate-section">
       <div class="project-estimate-section-head"><div><h4>3. Прямые расходы проекта</h4><div class="text-xs text-gray-500">Не показываются клиенту, но уменьшают прибыль и маржу.</div></div><button class="btn-primary text-sm" onclick="projectEstimateAddExpense('${o.id}','other')">+ Добавить расход</button></div>
-      <div class="overflow-x-auto project-estimate-table-wrap"><table class="project-estimate-table"><thead><tr><th>Категория</th><th>Комментарий</th><th>Сумма</th><th></th></tr></thead><tbody>${expenseRows || '<tr><td colspan="4" class="text-gray-500">Дополнительных расходов нет.</td></tr>'}</tbody></table></div>
+      <div class="overflow-x-auto project-estimate-table-wrap"><table class="project-estimate-table"><thead><tr><th>Категория</th><th>Комментарий</th><th>Сумма</th><th>Чья ошибка</th><th></th></tr></thead><tbody>${expenseRows || '<tr><td colspan="5" class="text-gray-500">Дополнительных расходов нет.</td></tr>'}</tbody></table></div>
     </section>` : ''}
 
     ${canSeeInternalEconomics ? `<section class="project-estimate-section">
@@ -45570,6 +45601,8 @@ function renderReports() {
   </div>
 
   ${isOwner && typeof managerResultsReportHtml === 'function' ? managerResultsReportHtml(orders) : ''}
+  ${isOwner && typeof projectLowMarginReportHtml === 'function' ? projectLowMarginReportHtml(orders) : ''}
+  ${isOwner && typeof projectDiscountReportHtml === 'function' ? projectDiscountReportHtml(orders) : ''}
   ${isOwner && typeof belowMinimumReportHtml === 'function' ? belowMinimumReportHtml(orders) : ''}
   ${!isOwner ? '' : `
   <div class="card mt-4">
@@ -48695,12 +48728,15 @@ function renderPayroll() {
   const viewer = currentUser();
   const users = db.users.filter(u => u.role !== 'owner' && u.active !== false && (viewer?.role === 'owner' || u.id === viewer?.id));
   const payouts = users.map(u => {
+    // A manager's own browser has no installer pay, so his numbers come from the server.
+    const own = typeof managerPayOwnCalc === 'function' ? managerPayOwnCalc(u, start, end) : null;
+    if (own) return { user: u, ...own };
     const calc = calcUserPayoutForPeriod(u.id, start, end);
     return { user: u, ...calc, total: Math.max(0, calc.total - payrollPaidForPeriod(u.id, start, end)) };
   })
                        // Owner, 2026-12-03: «чтобы я мог открывать по каждому сотруднику карточку» —
                        // the owner sees everyone, also with nothing accrued in the period.
-                       .filter(p => viewer?.role === 'owner' || p.total > 0 || p.breakdown.length > 0)
+                       .filter(p => viewer?.role === 'owner' || p.server || p.total > 0 || p.breakdown.length > 0)
                        .sort((a,b) => b.total - a.total);
   const totalPayroll = payouts.reduce((s,p) => s + p.total, 0);
 
@@ -48752,7 +48788,7 @@ function renderPayroll() {
           <div class="text-2xl font-bold text-emerald-700">${fmtMoney(p.total)}</div>
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}')">📊 Карточка</button>` : ''}
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-payroll-bonus-open onclick="openPayrollBonus('${p.user.id}')">🎁 Бонус</button>` : ''}
-          ${p.total > 0 ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
+          ${p.total > 0 && !p.server ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
         </div>
       </div>
       ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}

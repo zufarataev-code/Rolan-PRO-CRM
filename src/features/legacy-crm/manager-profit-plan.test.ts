@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 // Owner, 2026-12-22: «Оклад 1500 $ И далее от валовой прибыли», the plan in profit, «процент с закрытых
 // заказов», closed = done «и оплачен», others' mistakes not at the manager's cost («Он ведь не виноват»),
-// «условия оплаты меняем с НГ».
+// «условия оплаты меняем с НГ». The figures he settled on the same day: $2000, 5%, 7% on a met plan.
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
@@ -39,6 +39,7 @@ function world(payConfig: any, orders: any[], costs: Record<string, number>, set
     db, state: { currentUserId: "owner" }, alerts, confirm: () => true, alert: (text: string) => alerts.push(text),
     save: () => {}, render: () => {}, uid: () => `x${++counter}`,
     getUser: (id: string) => (id === "m1" ? manager : null),
+    currentUser: () => (ctx.state.currentUserId === "m1" ? manager : { id: "owner", role: "owner" }),
     getOrder: (id: string) => orders.find((o) => o.id === id),
     projectStages: () => [], projectStageUnstagedOrder: (o: any) => o,
     orderRevenue: (o: any) => o.revenue || 0,
@@ -200,4 +201,78 @@ test("the card saves dated terms and keeps the ones that already worked", () => 
   assert.deepEqual(plain(ctx.managerProfitTermsSaved(user([january]), { ...form, on: false }, new Date(2027, 1, 5))), [january]);
   assert.match(fn(html, "openUserPayConfig"), /managerProfitTermsFormHtml\(u\)/);
   assert.match(fn(html, "saveUserPayConfig"), /managerProfitTermsSaved\(/);
+});
+
+test("«Мои условия»: $2000, 5% and 7% on $50,000 of sales, counted from the terms", () => {
+  const agreed = { since: "2027-01", baseSalary: 2000, pct: 5, metPct: 7, plan: 22500 };
+  const { ctx, manager } = world({ ...oldTerms, profitTerms: [agreed] }, [], {});
+  ctx.state.currentUserId = "m1";
+  const conditions = plain(ctx.managerPayConditions(manager, new Date(2027, 0, 10)));
+  assert.deepEqual(conditions.examples.map((row: any) => [row.margin, row.profit, row.pct, row.total]), [[20, 10000, 5, 2500], [35, 17500, 5, 2875], [45, 22500, 7, 3575]]);
+  // The examples are the same rule his pay is counted by.
+  const real = world({ ...oldTerms, profitTerms: [agreed] }, [project("a", 50000)], { a: 27500 });
+  assert.equal(total(real.ctx, month(2027, 0)), 3575);
+  const out = ctx.managerPayStatementHtml(manager, ...month(2027, 0));
+  for (const part of ["Мои условия · действуют с 1 января 2027", "$2000.00 в месяц", "5% от валовой прибыли закрытых заказов", "7% со всей прибыли месяца",
+    "монтаж сделан и клиент оплатил всё", "$2500.00", "$2875.00", "$3575.00"]) assert.ok(out.includes(part), part);
+  assert.match(out, /data-manager-conditions open/);
+  // In December he already sees what starts in January; other terms change the table; the old terms have none.
+  assert.match(ctx.managerPayConditionsHtml(ctx.managerPayConditions(manager, new Date(2026, 11, 20))), /Мои условия · с 1 января 2027/);
+  manager.payConfig = { ...oldTerms, profitTerms: [{ ...agreed, baseSalary: 1000, plan: 15000 }] };
+  assert.deepEqual(plain(ctx.managerPayConditions(manager, new Date(2027, 0, 10))).examples.map((row: any) => row.total), [1500, 2225, 2575]);
+  manager.payConfig = oldTerms;
+  assert.equal(ctx.managerPayConditionsHtml(ctx.managerPayConditions(manager, new Date(2027, 0, 10))), "");
+});
+
+test("the form offers the agreed terms ready to save, with the base he has now", () => {
+  const { ctx, manager } = world(oldTerms, [], {});
+  const form = ctx.managerProfitTermsFormHtml(manager);
+  for (const [id, value] of [["pc-profitPct", "5"], ["pc-profitPlan", "22500"], ["pc-profitMetPct", "7"]]) assert.match(form, new RegExp(`id="${id}"[^>]*value="${value}"`), id);
+  assert.match(form, /value="2000"/);
+});
+
+test("«Чья ошибка» is set by the owner; a manager sees only a mark that is there", () => {
+  const order: any = { ...project("a", 5000), extraExpenses: [{ id: "e1", type: "other", label: "Переделка", amount: 300 }, { id: "e2", type: "other", amount: 1, stageDerived: true }] };
+  const { ctx, db } = world(terms, [order], { a: 2000 });
+  Object.assign(ctx, { projectEstimateMarkChanged: () => {}, preservePositionForNextRender: () => {} });
+  const [cost, derived] = order.extraExpenses;
+  assert.match(ctx.expenseFaultSelectHtml(order, cost), /Ошибка монтажника/);
+  assert.equal(ctx.expenseFaultSelectHtml(order, derived), "");
+  ctx.expenseSetFault("a", "e1", "nobody");
+  assert.equal(cost.fault, undefined);
+  ctx.expenseSetFault("a", "e1", "installer");
+  assert.equal(cost.fault, "installer");
+  assert.equal(ctx.orderOthersFaultCost(order), 300);
+  ctx.state.currentUserId = "m1";
+  assert.match(ctx.expenseFaultSelectHtml(order, cost), /<select disabled/);
+  ctx.expenseSetFault("a", "e1", "");
+  assert.equal(cost.fault, "installer");
+  delete cost.fault;
+  assert.equal(ctx.expenseFaultSelectHtml(order, cost), "");
+  // The owner's switch lets a manager mark his own projects only.
+  db.settings.managerPay = { faultOwnerOnly: false };
+  ctx.expenseSetFault("a", "e1", "film");
+  assert.equal(cost.fault, "film");
+  order.managerId = "m2";
+  ctx.expenseSetFault("a", "e1", "");
+  assert.equal(cost.fault, "film");
+});
+
+test("a manager's own browser asks the server for his numbers, the owner's counts by itself", async () => {
+  const { ctx, manager } = world(terms, [], {});
+  const asked: string[] = [];
+  const statement = plain(ctx.managerPayStatementData(manager, ...month(2027, 0), []));
+  Object.assign(ctx, { ROLANPRO_CLOUD: true, cloudReady: true, cloudRevision: 1, Intl, encodeURIComponent,
+    fetch: async (url: string) => { asked.push(url); return { ok: true, json: async () => ({ data: { statement, total: 777, breakdown: [] } }) }; } });
+  assert.equal(ctx.managerPayOwnCalc(manager, ...month(2027, 0)), null);
+  ctx.state.currentUserId = "m1";
+  assert.deepEqual(plain(ctx.managerPayOwnCalc(manager, ...month(2027, 0))), { total: 0, breakdown: [], server: true });
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(ctx.managerPayOwnCalc(manager, ...month(2027, 0)).total, 777);
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /^\/api\/v1\/crm-ui\/my-pay\?from=/);
+  // A newer workspace is asked again while the last numbers stay on the screen.
+  ctx.cloudRevision = 2;
+  assert.equal(ctx.managerPayOwnCalc(manager, ...month(2027, 0)).total, 777);
+  assert.equal(asked.length, 2);
 });

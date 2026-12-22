@@ -1,3 +1,4 @@
+import { managerPaySettingsForViewer } from "./manager-pay-protection";
 type Row = Record<string, any>;
 const object = (x: unknown): Row => x && typeof x === 'object' && !Array.isArray(x) ? x as Row : {};
 /**
@@ -404,6 +405,8 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
       delete tier.material;
     }
   }
+  // Owner, 2026-12-22: his thresholds for discounts and margin are not shown to managers.
+  managerPaySettingsForViewer(object(copy.settings));
   for (const order of rows(copy.orders)) {
     for (const stage of rows(order.productionStages)) delete stage.payroll;
     const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
