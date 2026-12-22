@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-22 — Карточка проекта: исполнители на каждой услуге (Cursor)
+
+- Ветка `cursor/per-service-crew-452f`. Пункт 14. На карточке проекта исполнители и «+ Наёмный» стоят в блоке каждой услуги. Общей строки «Исполнители проекта» больше нет. Плёнка услуги уже выбирается в этом же блоке.
+- Проверки: `history-entry-card.test.ts`, `history-economics.test.ts`. Миграций нет. Сливать после выкладки #877.
+
 ## 2026-12-22 — TintWiz historical archive import (codex/tintwiz-history-import)
 - Owner approved retaining historical status and source document figures as reference only, with no new payments or edits to existing projects. The bulk legacy importer must not be used for this migration: its PO+code equality misses identifier changes and its historical financial synthesis is unsuitable.
 - New owner-only server preview uses confirmed TintWiz ID pairs, active/archived identifiers, PO and contact collision holds, then writes only paid-in-full source records into a dedicated owner history workspace. History never changes the primary workspace, scheduling or reporting collections; a revision-bound preview and serializable transaction protect the write. Owner history has a separate JSON export. Numeric document values are text reference metadata, not approved revenue or payment fields. Live projects are intentionally left for a separate verified workflow. The archived details display the original status and values without presenting them as collected amounts.

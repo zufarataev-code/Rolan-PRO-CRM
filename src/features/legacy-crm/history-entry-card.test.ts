@@ -53,7 +53,7 @@ test("finished, imported and after-the-fact projects are history; a live one is 
 test("the card shows direction, film, sq ft from sizes, price, crew, expenses and payment — no stages", () => {
   const { ctx } = sandbox(order());
   const card = ctx.renderHistoryEntryCard(order());
-  for (const part of ["Magnetron", "Солнцезащитная", "493.56", "по размерам", "historySetWindowsFilm", "historySetPrice", "+ Услуга", "Кто делал", "как у проекта", "historySetServiceDate", "Ринат", "Объект и сроки", "Начало проекта", "Конец проекта", "historySetAddress", "Плёнка уйдёт: <b>562 sq ft</b> — по раскрою", "+ Добавить расход", "Оплачено клиентом", "historySetTotal"]) assert.ok(card.includes(part), part);
+  for (const part of ["Magnetron", "Солнцезащитная", "493.56", "по размерам", "historySetWindowsFilm", "historySetPrice", "+ Услуга", "Кто делал эту услугу", "historyToggleServiceInstaller", "historySetServiceDate", "Ринат", "Объект и сроки", "Начало проекта", "Конец проекта", "historySetAddress", "Плёнка уйдёт: <b>562 sq ft</b> — по раскрою", "+ Добавить расход", "Оплачено клиентом", "historySetTotal"]) assert.ok(card.includes(part), part);
   assert.doesNotMatch(card, /Замер назначен|Сформировать КП|Подготовка производства/);
 });
 
@@ -310,9 +310,8 @@ test("one tick puts an installer on every service; a service can have its own cr
   const { ctx } = draftSandbox(o);
   ctx.historyRefresh = () => {};
   const card = ctx.renderHistoryEntryCard(o);
-  assert.ok(card.includes("Исполнители проекта") && card.includes("historyToggleProjectInstaller('o900','i2',this.checked)"));
-  assert.ok(card.includes("как у проекта") && card.includes("historySetRowCrewOwn('o900','q2',true)"), "each service follows the project and can take another performer");
-  assert.ok(!card.includes("historyToggleServiceInstaller"), "no per-service chips until «Другой исполнитель»");
+  assert.ok(!card.includes("Исполнители проекта"), "crew is chosen on each service, not in one project-wide row");
+  assert.ok(card.includes("Кто делал эту услугу") && card.includes("historyToggleServiceInstaller('o900'"), "each service shows its own crew chips");
   ctx.historyToggleProjectInstaller("o900", "i2", true);
   for (const id of ["q1", "q2"]) assert.ok(o.extraServices.find((l: any) => l.id === id).installerIds.includes("i2"), id);
   assert.ok(o.serviceSchedules.every((p: any) => p.installerIds.includes("i2")));

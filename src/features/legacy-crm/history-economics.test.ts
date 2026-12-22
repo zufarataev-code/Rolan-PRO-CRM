@@ -164,7 +164,7 @@ test("a manager paid from the gross profit: 5% of $2,038, and the card says so",
 });
 
 /** Owner, 2026-12-20: «предусмотреть возможность добавления наёмных сотрудников» — a hired person is added
- *  next to the staff in «Исполнители проекта»; the pay is a project cost, never payroll. */
+ *  next to the staff on the service; the pay is a project cost, never payroll. */
 test("«+ Наёмный» adds a hired performer's pay row to the project's costs", () => {
   const o = order({ extraServices: [line("protect", 423, 2700)] });
   const { ctx, calls } = sandbox(o);
