@@ -8,13 +8,14 @@ import { Pill, UrgencyPill } from "@/features/crm-shell/ui";
 import { tagChipStyle } from "@/features/crm-shell/tag-colour";
 
 /** One project in the funnel: who, how much, what is next. */
-export function ProjectCard({ card }: { card: CrmProjectCard }) {
+export function ProjectCard({ card, stageColor }: { card: CrmProjectCard; stageColor?: string }) {
   const servicePct = card.services ? Math.round((100 * card.servicesDone) / card.services) : 0;
+  const stage = stageColor || card.accent?.color || "#8FD0B4";
   return (
     <Link
       href={`/crm/projects/${encodeURIComponent(card.id)}`}
-      className="bg-card hover:border-primary/50 block rounded-lg border p-3 shadow-xs transition-colors"
-      style={card.accent?.color ? { borderLeftColor: card.accent.color, borderLeftWidth: 3 } : undefined}
+      className="rp-kanban-card bg-card hover:border-primary/50 block rounded-lg border p-3 shadow-xs transition-colors"
+      style={{ ["--stage" as string]: stage }}
     >
       <div className="flex items-start justify-between gap-2">
         <b className="min-w-0 truncate text-sm">{card.client}</b>
@@ -42,7 +43,7 @@ export function ProjectCard({ card }: { card: CrmProjectCard }) {
       {card.installationAt ? <div className="text-muted-foreground mt-2 text-xs">Монтаж: {dateTime(card.installationAt)}</div> : null}
       {card.services > 0 ? (
         <div className="mt-2 flex items-center gap-2">
-          <div className="crm-paybar h-1.5 flex-1">
+          <div className="crm-paybar crm-paybar-stage h-1.5 flex-1">
             <span style={{ width: `${servicePct}%` }} />
           </div>
           <span className="text-muted-foreground text-[11px] tabular-nums">

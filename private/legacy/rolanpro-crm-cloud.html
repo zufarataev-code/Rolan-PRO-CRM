@@ -30040,6 +30040,12 @@ function renderClientChannelDock(o, c, canManage) {
   </div>`;
 }
 
+function formatClientPhoneDisplay(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  const national = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
+  if (national.length !== 10) return String(value || '').trim();
+  return `+1 (${national.slice(0, 3)}) ${national.slice(3, 6)}-${national.slice(6)}`;
+}
 function openClientContactProfile(clientId, orderId = '') {
   const c = getClient(clientId);
   if (!c) return;
@@ -30053,7 +30059,7 @@ function openClientContactProfile(clientId, orderId = '') {
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">
         <div class="md:col-span-2 space-y-2">${clientIdentityFieldsHtml('client-contact', c)}</div>
-        <div><label>Телефон</label><input id="client-contact-phone" type="tel" value="${academyEsc(c.phone || '')}" placeholder="+1 818..."></div>
+        <div><label>Телефон</label><input id="client-contact-phone" type="tel" value="${academyEsc(formatClientPhoneDisplay(c.phone || ''))}" placeholder="+1 (818) 416-6773"></div>
         <div><label>Email</label><input id="client-contact-email" type="email" value="${academyEsc(c.email || '')}" placeholder="client@email.com"></div>
         <div><label>WhatsApp</label><input id="client-contact-whatsapp" type="tel" value="${academyEsc(c.whatsappPhone || c.phone || '')}" placeholder="номер WhatsApp"></div>
         <div><label>Telegram</label><input id="client-contact-telegram" value="${academyEsc(c.telegramUsername || '')}" placeholder="@username"></div>
