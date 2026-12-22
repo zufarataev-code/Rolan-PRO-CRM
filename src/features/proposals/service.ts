@@ -25,6 +25,8 @@ import { holdForClientHours } from "@/features/client-hours/queue";
 import type { ClientMessageDraft } from "@/features/client-hours/worker";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import { getEnv } from "@/lib/env";
+import { runCrmEngine } from "@/features/crm-shell/engine";
+import { readWorkspace } from "@/lib/operations-agent/legacy-workspace";
 import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
 import { notifyStaffByTelegramAndEmail } from "@/features/proposals/staff-notice";
 import { addProposalViewedToWorkspace, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
@@ -1461,6 +1463,27 @@ export async function updateProposalItem(
 /** Delivery channels used by sendProposal; tests pass stand-ins (no Gmail/Twilio calls). */
 const defaultProposalDelivery = { sendPrimaryGmail, sendWhatsApp, sendSms, getTwilioConfig, holdForClientHours };
 
+async function marginGuardBlocksProposal(orderId?: string | null) {
+  if (!orderId) return false;
+  const workspace = await readWorkspace().catch(() => null);
+  if (!workspace) return false;
+  const settings = workspace.payload.settings as { automations?: { marginFlag?: boolean } } | undefined;
+  if (settings?.automations?.marginFlag !== true) return false;
+  const users = Array.isArray(workspace.payload.users) ? workspace.payload.users as Array<{ id?: string; role?: string }> : [];
+  const owner = users.find((user) => user.role === "owner" && user.id);
+  if (!owner?.id) return true;
+  try {
+    const result = runCrmEngine<{ blocked?: boolean; error?: string }>(
+      workspace.payload,
+      { legacyUserIds: [owner.id], role: "owner" },
+      { model: "margin", projectId: orderId },
+    );
+    return result.blocked === true || Boolean(result.error);
+  } catch {
+    return true;
+  }
+}
+
 export async function sendProposal(
   session: SessionLike,
   proposalId: string,
@@ -1512,6 +1535,11 @@ export async function sendProposal(
   const phone = normalizePhoneE164(proposal.client.phone) ?? "";
   if (!emailOk && !phone) {
     return "missing_contact" as const;
+  }
+
+  // Item 11 stays off until the owner turns the margin flag on.
+  if (await marginGuardBlocksProposal(proposal.deal?.legacy_order_id)) {
+    return "margin_blocked" as const;
   }
 
   const publicUrl = `${getEnv().appUrl.replace(/\/$/, "")}/proposal/${proposal.access_token}`;

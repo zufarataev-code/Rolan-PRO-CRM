@@ -160,7 +160,8 @@ export type EngineRequest =
   | { model: "tasks" }
   | { model: "inventory" }
   | { model: "calendar"; from: string; to: string }
-  | { model: "project"; projectId: string };
+  | { model: "project"; projectId: string }
+  | { model: "margin"; projectId: string };
 
 /**
  * Pictures and files kept inside the workspace (photo previews, signatures, team photos, film pictures) are
