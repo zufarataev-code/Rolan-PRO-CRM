@@ -123,8 +123,167 @@ function crmShellUser(user) {
   return { id: user.id, name: user.name || '', role: user.role, roleLabel: user.role === 'owner' ? 'Владелец' : 'Менеджер' };
 }
 
+function crmShellDayKey(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+function crmShellMonday(value) {
+  const day = new Date(value);
+  day.setHours(0, 0, 0, 0);
+  day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+  return day;
+}
+function crmShellPeriodRange(period, shift, now = new Date()) {
+  const offset = Number.isFinite(Number(shift)) ? Math.trunc(Number(shift)) : 0;
+  if (period === 'month') {
+    const start = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    return { start, end: new Date(start.getFullYear(), start.getMonth() + 1, 1) };
+  }
+  if (period === 'quarter') {
+    const start = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3 + offset * 3, 1);
+    return { start, end: new Date(start.getFullYear(), start.getMonth() + 3, 1) };
+  }
+  if (period === 'year') {
+    const start = new Date(now.getFullYear() + offset, 0, 1);
+    return { start, end: new Date(start.getFullYear() + 1, 0, 1) };
+  }
+  const start = crmShellMonday(now);
+  start.setDate(start.getDate() + offset * 7);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 7);
+  return { start, end };
+}
+/** One pass over orders and one payroll calculation per person. Uses the CRM's current economics. */
+function crmShellPeriodPulse(user, period, shift) {
+  const kind = ['month', 'quarter', 'year'].includes(period) ? period : 'week';
+  const { start, end } = crmShellPeriodRange(kind, shift);
+  const orders = crmShellOrders(user);
+  const economics = new Map();
+  const econ = order => {
+    if (economics.has(order.id)) return economics.get(order.id);
+    let revenue = Number(typeof orderRevenue === 'function' ? orderRevenue(order) : 0) || 0;
+    let costs = 0;
+    let net = 0;
+    try {
+      const counted = typeof quickEntryEconomics === 'function' ? quickEntryEconomics(order) : null;
+      if (counted) {
+        revenue = Number(counted.revenue) || revenue;
+        costs = Number(counted.pss?.total) || 0;
+        net = Number(counted.margin) || 0;
+      }
+    } catch (error) { /* keep the price */ }
+    const listed = Number(typeof orderPaidTotal === 'function' ? orderPaidTotal(order) : 0) || 0;
+    const paid = Math.min(revenue || Number(order.paid) || 0, listed > 0 ? listed : (Number(order.paid) || 0));
+    const row = { revenue, received: paid, costs, net };
+    economics.set(order.id, row);
+    return row;
+  };
+  const buckets = new Map();
+  const bucketKey = date => {
+    if (kind === 'week') return crmShellDayKey(date);
+    if (kind === 'month') return crmShellDayKey(crmShellMonday(date));
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  };
+  const ensure = key => {
+    if (!buckets.has(key)) buckets.set(key, { key, revenue: 0, received: 0, installs: 0, payroll: 0, costs: 0, net: 0 });
+    return buckets.get(key);
+  };
+  if (kind === 'week') {
+    for (let i = 0; i < 7; i += 1) {
+      const day = new Date(start); day.setDate(start.getDate() + i);
+      ensure(crmShellDayKey(day));
+    }
+  } else if (kind === 'month') {
+    const cursor = crmShellMonday(start);
+    while (cursor < end) {
+      ensure(crmShellDayKey(cursor));
+      cursor.setDate(cursor.getDate() + 7);
+    }
+  } else {
+    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+    while (cursor < end) {
+      ensure(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+  }
+  orders.forEach(order => {
+    const row = econ(order);
+    const paidAt = order.paidAt ? new Date(order.paidAt) : null;
+    if (paidAt && paidAt >= start && paidAt < end) ensure(bucketKey(paidAt)).received += row.received;
+    const doneAt = order.installationDoneAt || order.installationAt;
+    const done = doneAt ? new Date(doneAt) : null;
+    if (done && done >= start && done < end) {
+      const bucket = ensure(bucketKey(done));
+      bucket.installs += order.installationDoneAt ? 1 : 0;
+      bucket.revenue += row.revenue;
+      bucket.costs += row.costs;
+      bucket.net += row.net;
+    }
+  });
+  let payrollTotal = 0;
+  (db.users || []).filter(person => person && person.active !== false && person.role !== 'owner').forEach(person => {
+    try {
+      const calc = typeof calcUserPayoutForPeriod === 'function' ? calcUserPayoutForPeriod(person.id, start, new Date(end.getTime() - 1)) : { total: 0, breakdown: [] };
+      (calc.breakdown || []).forEach(item => {
+        const amount = Number(item.amount) || 0;
+        if (!amount) return;
+        if (!item.date) {
+          const keys = [...buckets.keys()];
+          if (!keys.length) return;
+          const share = amount / keys.length;
+          keys.forEach(key => { buckets.get(key).payroll += share; });
+          return;
+        }
+        const at = new Date(item.date);
+        if (at < start || at >= end) return;
+        ensure(bucketKey(at)).payroll += amount;
+      });
+      payrollTotal += Number(calc.total) || 0;
+    } catch (error) { /* payroll stays at the rows already counted */ }
+  });
+  const rows = [...buckets.values()].sort((a, b) => a.key.localeCompare(b.key)).map(row => ({
+    ...row,
+    revenue: Math.round(row.revenue * 100) / 100,
+    received: Math.round(row.received * 100) / 100,
+    payroll: Math.round(row.payroll * 100) / 100,
+    costs: Math.round(row.costs * 100) / 100,
+    net: Math.round(row.net * 100) / 100,
+    marginPct: row.revenue > 0 ? Math.round((row.net / row.revenue) * 1000) / 10 : 0,
+    label: kind === 'week'
+      ? new Date(`${row.key}T12:00:00`).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric' })
+      : kind === 'month'
+        ? `нед. ${row.key.slice(8)}`
+        : new Date(`${row.key}-01T12:00:00`).toLocaleDateString('ru-RU', { month: 'short' }),
+  }));
+  const totals = rows.reduce((sum, row) => ({
+    revenue: sum.revenue + row.revenue,
+    received: sum.received + row.received,
+    installs: sum.installs + row.installs,
+    payroll: sum.payroll + row.payroll,
+    costs: sum.costs + row.costs,
+    net: sum.net + row.net,
+  }), { revenue: 0, received: 0, installs: 0, payroll: 0, costs: 0, net: 0 });
+  totals.payrollToPay = Math.round(payrollTotal * 100) / 100;
+  totals.marginPct = totals.revenue > 0 ? Math.round((totals.net / totals.revenue) * 1000) / 10 : 0;
+  totals.revenue = Math.round(totals.revenue * 100) / 100;
+  totals.received = Math.round(totals.received * 100) / 100;
+  totals.costs = Math.round(totals.costs * 100) / 100;
+  totals.net = Math.round(totals.net * 100) / 100;
+  return {
+    period: kind,
+    shift: Number(shift) || 0,
+    start: crmShellDayKey(start),
+    end: crmShellDayKey(new Date(end.getTime() - 1)),
+    weekStarts: 'monday',
+    timeZone: 'America/Los_Angeles',
+    rows,
+    totals,
+  };
+}
+
 /** Main screen: the owner board's own model plus what needs attention first. */
-function crmShellOverview(user) {
+function crmShellOverview(user, request) {
   const board = ownerBoardModel(user);
   // In work = standing in a funnel stage before «Закрыто»; a status the funnel does not know is not work in progress.
   const open = ORDER_KANBAN_FUNNEL.filter(stage => stage.id !== 'done').flatMap(stage => stage.statuses);
@@ -192,6 +351,7 @@ function crmShellOverview(user) {
     month: { revenue: board.month.revenue, paid: board.month.paid, created: board.month.created, clients: board.month.clients,
       bars: board.month.bars.map(bar => ({ label: bar.label, value: bar.value })) },
     attention, installs,
+    periodPulse: user.role === 'owner' ? crmShellPeriodPulse(user, request?.period, request?.shift) : null,
   };
 }
 
@@ -565,7 +725,7 @@ function crmShellRun(input) {
   state.lang = 'ru';
   // Consultations booked from leads live in the database, not in the workspace.
   if (Array.isArray(consultations)) canonicalConsultations = consultations;
-  if (request.model === 'overview') return JSON.stringify(crmShellOverview(user));
+  if (request.model === 'overview') return JSON.stringify(crmShellOverview(user, request));
   if (request.model === 'projects') return JSON.stringify(crmShellProjects(user));
   if (request.model === 'project') return JSON.stringify(crmShellProject(user, String(request.projectId || '')));
   if (request.model === 'leadLinks') return JSON.stringify(crmShellLeadLinks(user));
