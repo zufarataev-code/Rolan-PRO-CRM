@@ -149,6 +149,28 @@ function OwnerPulse({ data, period, shift, onPeriod, onShift }: { data: CrmOverv
               </tr>
             </tfoot>
           </table>
+          <ul className="crm-owner-period-cards">
+            {pulse.rows.map((row) => (
+              <li key={row.key}>
+                <b>{row.label}</b>
+                <span>Выручка {money(row.revenue)}</span>
+                <span>Получено {money(row.received)}</span>
+                <span>Монтажи {row.installs}</span>
+                <span>Зарплата {money(row.payroll)}</span>
+                <span>Расходы {money(row.costs)}</span>
+                <span>Маржа {row.marginPct}%</span>
+              </li>
+            ))}
+            <li className="crm-owner-period-total">
+              <b>Итого</b>
+              <span>Выручка {money(pulse.totals.revenue)}</span>
+              <span>Получено {money(pulse.totals.received)}</span>
+              <span>Монтажи {pulse.totals.installs}</span>
+              <span>Зарплата {money(pulse.totals.payrollToPay)}</span>
+              <span>Расходы {money(pulse.totals.costs)}</span>
+              <span>Маржа {pulse.totals.marginPct}%</span>
+            </li>
+          </ul>
         </div>
       ) : null}
     </section>
