@@ -37070,15 +37070,33 @@ function managerRoomFilmPickerHtml(oid, room, selectedId = '', category = '') {
   const items = managerWarehouseFilmItems(selectedId, category);
   const categories = [...new Set(items.map(catalogFilmCategory).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const activeCategory = categories.includes(draft.category) ? draft.category : '';
+  const query = String(draft.query || '').trim().toLowerCase();
   const categoryItems = activeCategory ? items.filter(item => catalogFilmCategory(item) === activeCategory) : [];
   const brands = [...new Set(categoryItems.map(item => String(item.brand || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const activeBrand = brands.includes(draft.brand) ? draft.brand : '';
-  const models = activeBrand ? categoryItems.filter(item => String(item.brand || '').trim() === activeBrand) : [];
+  const lastId = db.settings?.lastFilmByCategory?.[activeCategory] || '';
+  const models = (activeBrand ? categoryItems.filter(item => String(item.brand || '').trim() === activeBrand) : [])
+    .filter(item => !query || `${item.brand} ${catalogFilmName(item)} ${catalogFilmModel(item)}`.toLowerCase().includes(query))
+    .sort((a, b) => {
+      if (a.id === lastId) return -1;
+      if (b.id === lastId) return 1;
+      return warehouseCatalogStockStats(b.id).availableSqft - warehouseCatalogStockStats(a.id).availableSqft;
+    });
   const selectedStock = selected ? warehouseCatalogStockStats(selected.id) : null;
-  return `<div class="manager-film-picker-grid">
-    <label>Категория / серия<select onchange="managerSetRoomFilmFilter('${oid}','${room.id}','category',this.value)"><option value="">Выберите категорию</option>${categories.map(value => `<option value="${academyEsc(value)}" ${value === activeCategory ? 'selected' : ''}>${academyEsc(value)}</option>`).join('')}</select></label>
-    <label>Бренд<select ${activeCategory ? '' : 'disabled'} onchange="managerSetRoomFilmFilter('${oid}','${room.id}','brand',this.value)"><option value="">Выберите бренд</option>${brands.map(value => `<option value="${academyEsc(value)}" ${value === activeBrand ? 'selected' : ''}>${academyEsc(value)}</option>`).join('')}</select></label>
-    <label>Модель<select id="mm-room-film-${room.id}" ${activeBrand ? '' : 'disabled'} onchange="managerApplyFilmToRoom('${oid}','${room.id}',this.value)"><option value="">Выберите модель</option>${models.map(item => { const stock = warehouseCatalogStockStats(item.id); const name = [catalogFilmName(item), catalogFilmModel(item)].filter(Boolean).join(' · ') || item.model || 'Без названия'; return `<option value="${item.id}" ${item.id === selectedId ? 'selected' : ''}>${academyEsc(name)} · ${stock.lengthM.toFixed(1)} м</option>`; }).join('')}</select></label>
+  const categoryChips = categories.map(value => `<button type="button" class="btn-ghost text-xs" onclick="managerSetRoomFilmFilter('${oid}','${room.id}','category','${academyEsc(value)}')">${academyEsc(value)}</button>`).join('');
+  const brandChips = activeCategory ? brands.map(value => `<button type="button" class="${value === activeBrand ? 'btn-primary' : 'btn-ghost'} text-xs" onclick="managerSetRoomFilmFilter('${oid}','${room.id}','brand','${academyEsc(value)}')">${academyEsc(value)}</button>`).join('') : '';
+  const modelButtons = models.map(item => {
+    const stock = warehouseCatalogStockStats(item.id);
+    const name = [catalogFilmName(item), catalogFilmModel(item)].filter(Boolean).join(' · ') || item.model || 'Без названия';
+    const badge = stock.availableSqft > 0 ? `${stock.availableSqft.toFixed(0)} sqft` : 'нет на складе';
+    return `<button type="button" class="${item.id === selectedId ? 'btn-primary' : 'btn-ghost'} text-xs" onclick="managerApplyFilmToRoom('${oid}','${room.id}','${item.id}')">${academyEsc(name)} · ${badge}${item.id === lastId ? ' · последняя' : ''}</button>`;
+  }).join('');
+  return `<div class="manager-film-picker-grid" data-film-picker-steps="2">
+    <div><div class="text-xs text-gray-500 mb-1">1 · Направление</div><div class="flex flex-wrap gap-1">${categoryChips || '<span class="text-xs text-gray-500">Нет плёнки</span>'}</div></div>
+    <div><div class="text-xs text-gray-500 mb-1">2 · Бренд</div><div class="flex flex-wrap gap-1">${brandChips || '<span class="text-xs text-gray-500">Сначала направление</span>'}</div>
+      <input class="mt-2 w-full rounded-lg border px-2 py-1 text-sm" placeholder="Поиск плёнки" value="${academyEsc(draft.query || '')}" onchange="managerSetRoomFilmFilter('${oid}','${room.id}','query',this.value)">
+      <div class="flex flex-wrap gap-1 mt-2">${modelButtons}</div>
+    </div>
   </div>
   <div class="manager-film-picker-help"><span>${selectedStock ? `В наличии: ${selectedStock.lengthM.toFixed(1)} м · ${selectedStock.availableSqft.toFixed(0)} sqft` : (items.length ? 'Показаны только модели с остатком на складе' : 'Для этой услуги нет плёнки в наличии')}</span><button type="button" class="btn-ghost text-xs" onclick="openManagerFilmReceiptForm('${oid}','${room.id}')">+ Добавить на склад</button></div>`;
 }
@@ -37091,7 +37109,9 @@ function managerSetRoomFilmFilter(oid, rid, field, value) {
   if (field === 'category') {
     draft.category = value || '';
     draft.brand = '';
+    draft.query = '';
   } else if (field === 'brand') draft.brand = value || '';
+  else if (field === 'query') draft.query = value || '';
   state._managerRoomFilmDrafts[key] = draft;
   refreshManagerMeasureModal(oid);
 }
@@ -37907,6 +37927,10 @@ function managerApplyFilmToRoom(oid, rid, catalogId) {
   r.defaultCatalogByScope = r.defaultCatalogByScope || {};
   r.defaultCatalogByScope[activeScope] = catalogId || null;
   const c = catalogId ? getCatalogItem(catalogId) : null;
+  if (c) {
+    db.settings.lastFilmByCategory = db.settings.lastFilmByCategory || {};
+    db.settings.lastFilmByCategory[catalogFilmCategory(c) || activeScope] = c.id;
+  }
   (r.windows || []).filter(w => (w.measureScope || orderMeasureScope(o)) === activeScope).forEach(w => {
     w.catalogId = c?.id || null;
     w.filmType = c ? `${c.brand} — ${c.model}` : '';
