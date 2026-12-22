@@ -6,12 +6,19 @@ on:
       - CI
     types:
       - completed
+    # Pull-request CI must not enter the production queue. Those runs used to
+    # start, skip, and cancel a deploy that was still waiting.
+    branches:
+      - main
 
 permissions:
   contents: read
 
 concurrency:
-  group: production
+  # Only a successful main CI run shares the production lock. A cancelled or
+  # failed CI run gets its own group, so it cannot cancel the deploy that is
+  # already waiting. cancel-in-progress stays false: a running deploy finishes.
+  group: ${{ github.event.workflow_run.conclusion == 'success' && 'production' || format('production-idle-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -432,29 +439,40 @@ jobs:
           REMOTE
 
       - name: Advance production to verified main commit
+        id: advance
         env:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          advance_log="$(mktemp)"
           ssh -i "$HOME/.ssh/rolanpro_production" \
             -o BatchMode=yes \
             -o IdentitiesOnly=yes \
             runcloud@143.110.136.211 \
-            "EXPECTED_SHA='$EXPECTED_SHA' RELEASE_VERSION='$RELEASE_VERSION' bash -s" <<'REMOTE'
+            "EXPECTED_SHA='$EXPECTED_SHA' RELEASE_VERSION='$RELEASE_VERSION' bash -s" <<'REMOTE' | tee "$advance_log"
           set -euo pipefail
           app_dir=/home/runcloud/webapps/rolanpro-crm
-          # Release number of this commit, for deploy/rollback.sh (--list, and
-          # going back by number). Last 200 releases.
-          versions_file=/home/runcloud/.rolanpro-crm-release-versions
-          printf '%s\t%s\n' "$EXPECTED_SHA" "$RELEASE_VERSION" >> "$versions_file"
-          tail -n 200 "$versions_file" > "$versions_file.tmp" && mv "$versions_file.tmp" "$versions_file"
           cd "$app_dir"
           test "$(git branch --show-current)" = main
           test -z "$(git status --porcelain)"
           git fetch --prune origin main
           fetched_sha="$(git rev-parse origin/main)"
-          test "$fetched_sha" = "$EXPECTED_SHA"
+          # A newer main commit already contains this one. Its own CI run
+          # deploys it. Failing here only paints a red deploy after the fact.
+          if [ "$fetched_sha" != "$EXPECTED_SHA" ]; then
+            if git merge-base --is-ancestor "$EXPECTED_SHA" "$fetched_sha"; then
+              echo "SUPERSEDED $fetched_sha"
+              exit 0
+            fi
+            echo "origin/main is $fetched_sha, which does not contain $EXPECTED_SHA" >&2
+            exit 1
+          fi
+          # Release number of this commit, for deploy/rollback.sh (--list, and
+          # going back by number). Last 200 releases.
+          versions_file=/home/runcloud/.rolanpro-crm-release-versions
+          printf '%s\t%s\n' "$EXPECTED_SHA" "$RELEASE_VERSION" >> "$versions_file"
+          tail -n 200 "$versions_file" > "$versions_file.tmp" && mv "$versions_file.tmp" "$versions_file"
 
           # Database backup BEFORE the new release can run migrations.
           # Any failure here stops the deploy. Keeps the last 30 verified backups.
@@ -515,9 +533,14 @@ jobs:
             fi
           fi
           REMOTE
+          if grep -q '^SUPERSEDED ' "$advance_log"; then
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            echo "main moved on; this commit is included in the newer deploy."
+          fi
 
       - name: Wait for server deployment
         id: wait
+        if: ${{ steps.advance.outputs.superseded != 'true' }}
         env:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
@@ -530,26 +553,36 @@ jobs:
               "head -n 1 /home/runcloud/.rolanpro-crm-active-release 2>/dev/null | cut -f 1 || true")"
             if [ "$deployed_sha" = "$EXPECTED_SHA" ]; then
               echo "Release $EXPECTED_SHA is active on the server. Checking that it answers."
-              # Первый запрос после переключения релиза приходит в холодный Next.js
-              # и может не уложиться в один короткий таймаут. Раньше единственный
-              # пятнадцатисекундный curl ронял весь деплой уже после активации
-              # релиза, и индикатор врал: код на сервере, а сборка помечена упавшей.
-              # The production host can spend several minutes warming the new
-              # Next.js release after the active marker has moved. Probe the
-              # public login page directly and keep the workflow alive long
-              # enough for that cold start instead of reporting a false deploy
-              # failure while the requested SHA is already active.
+              # The GitHub runner sometimes cannot open TCP to the public URL
+              # (curl 28, tcp=0) while the CRM is answering on the server.
+              # The server's own /login and /api/health decide the deploy.
+              # The public probe is logged and does not fail a live release.
               for health in $(seq 1 20); do
-                if curl --fail --silent --show-error --head --max-time 20 \
-                  --output /dev/null --write-out 'External health http=%{http_code} ip=%{remote_ip} dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} first=%{time_starttransfer} total=%{time_total}\n' \
-                  https://rolanpro-crm.143-110-136-211.sslip.io/login; then
-                  echo "Production is serving $EXPECTED_SHA"
+                local_login="$(ssh -i "$HOME/.ssh/rolanpro_production" \
+                  -o BatchMode=yes \
+                  -o IdentitiesOnly=yes \
+                  runcloud@143.110.136.211 \
+                  "curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 http://127.0.0.1:3000/login || true")"
+                local_health="$(ssh -i "$HOME/.ssh/rolanpro_production" \
+                  -o BatchMode=yes \
+                  -o IdentitiesOnly=yes \
+                  runcloud@143.110.136.211 \
+                  "curl --silent --max-time 10 http://127.0.0.1:3000/api/health || true")"
+                echo "Local health $health/20 login=${local_login:-000} body=${local_health:-empty}"
+                if [ "$local_login" = "200" ] && printf '%s' "$local_health" | grep -q '"ok":true'; then
+                  if curl --fail --silent --show-error --head --max-time 20 \
+                    --output /dev/null --write-out 'External health http=%{http_code} ip=%{remote_ip} dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} first=%{time_starttransfer} total=%{time_total}\n' \
+                    https://rolanpro-crm.143-110-136-211.sslip.io/login; then
+                    echo "Production is serving $EXPECTED_SHA"
+                  else
+                    echo "Production is serving $EXPECTED_SHA on the server. The public probe from this runner did not connect."
+                  fi
                   exit 0
                 fi
                 echo "Health check $health/20 did not answer yet; retrying."
                 sleep 15
               done
-              echo "Release $EXPECTED_SHA is active on the server, but the public login page did not answer within the extended warm-up window. The code is deployed; investigate reachability, not the release." >&2
+              echo "Release $EXPECTED_SHA is active on the server, but the login page and /api/health did not answer on the server within the extended warm-up window." >&2
               exit 1
             fi
             sleep 10
@@ -557,11 +590,10 @@ jobs:
           echo "Production did not activate $EXPECTED_SHA within 10 minutes. The release never became active on the server." >&2
           exit 1
 
-      # Runs even when the public probe above failed (that probe fails from
-      # GitHub's runners while the CRM is up): the release is published only
-      # if the server reports this commit as the active release.
+      # The release is published only if the server reports this commit as
+      # the active release and the server itself answered /login and /api/health.
       - name: Publish the numbered release
-        if: ${{ !cancelled() && steps.wait.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.advance.outputs.superseded != 'true' && steps.wait.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -607,7 +639,7 @@ jobs:
       # the deploy: problems are printed as warnings.
       # Runs after the release is live, so pip never competes with the build.
       - name: Set up local call transcriber
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.advance.outputs.superseded != 'true' }}
         continue-on-error: true
         run: |
           set -uo pipefail

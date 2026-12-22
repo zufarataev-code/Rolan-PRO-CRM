@@ -2305,8 +2305,9 @@
   .install-row-go { font-size:13px;font-weight:600;color:#1D4ED8; }
   .install-hint { background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:10px 12px;font-size:13px;color:#1E3A8A; }
   .install-chips { display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px; }
-  .install-chip { display:flex;flex-direction:column;align-items:flex-start;min-height:44px;padding:8px 14px;border:1px solid #D9DEE6;border-radius:6px;background:#fff;font-weight:600;font-size:14px; }
-  .install-chip.on { background:#DBEAFE;border:1.5px solid #2563EB;color:#1E3A8A;font-weight:800; }
+  .install-chip { display:flex;flex-direction:column;align-items:flex-start;min-height:44px;min-width:9.5rem;padding:8px 14px;border:1px solid #8fd0b4;border-radius:6px;background:#fff;font-weight:600;font-size:14px; }
+  .install-chip.on { background:#0b3d36;border:1.5px solid #8fd0b4;color:#f4fff9;font-weight:800; }
+  .install-chip.on::before { content:"✓ "; color:#8fd0b4; }
   .install-chip small { font-size:11px;color:#B45309;font-weight:600; }
   .install-dates { display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px; }
   .install-dates input { width:100%;min-width:0;box-sizing:border-box; }
@@ -2721,15 +2722,18 @@
     display: inline-flex;
     align-items: center;
     gap: .45rem;
-    min-height: 42px;
+    min-height: 44px;
+    min-width: 9.5rem;
     padding: .55rem .7rem;
-    border: 1px solid #dbe4ef;
-    border-radius: 4px;
+    border: 1px solid #8fd0b4;
+    border-radius: 6px;
     background: #fff;
     font-size: .78rem;
     font-weight: 800;
   }
-  .project-estimate-assignee input { width: 18px; height: 18px; }
+  .project-estimate-assignee:has(input:checked) { background:#0b3d36; border-color:#8fd0b4; color:#f4fff9; }
+  .project-estimate-assignee:has(input:checked)::before { content:"✓"; color:#8fd0b4; }
+  .project-estimate-assignee input { width: 18px; height: 18px; accent-color: #8fd0b4; }
   .project-profit-flow {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3268,13 +3272,20 @@
     display: flex;
     align-items: center;
     gap: .5rem;
-    padding: .3rem .4rem;
-    border-radius: 4px;
+    min-height: 44px;
+    min-width: 9.5rem;
+    padding: .45rem .7rem;
+    border: 1px solid #8fd0b4;
+    border-radius: 6px;
+    background: #fff;
+    color: #11261B;
     font-size: .85rem;
     cursor: pointer;
   }
   .work-person:hover { background: #f1f5f9; }
-  .work-person input { width: 18px; height: 18px; }
+  .work-person:has(input:checked) { background:#0b3d36; border-color:#8fd0b4; color:#f4fff9; font-weight:800; }
+  .work-person:has(input:checked)::before { content:"✓"; color:#8fd0b4; font-weight:800; }
+  .work-person input { width: 18px; height: 18px; accent-color: #8fd0b4; }
   .work-item-card {
     padding: .7rem .8rem;
     border: 1px solid #e2e8f0;
@@ -8289,8 +8300,10 @@
   .hist-pill.ok { background: var(--rp-input, #F3F8F5); color: var(--rp-blue, #178A52); }
   .hist-pill.man { background: #fef3c7; color: #92400e; }
   .hist-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-  .hist-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--lg-line, #DFEAE3); border-radius: 4px; background: var(--lg-input, #fff); font-size: 13px; color: var(--text, #11261B); cursor: pointer; }
-  .hist-chip.on { background: var(--lg-action, #004d4f); border-color: transparent; color: var(--lg-action-text, #fff); font-weight: 700; }
+  .hist-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 9.5rem; padding: 8px 12px; border: 1px solid #8fd0b4; border-radius: 4px; background: var(--lg-input, #fff); font-size: 13px; color: var(--text, #11261B); cursor: pointer; }
+  .hist-chip.on { background: #0b3d36; border-color: #8fd0b4; color: #f4fff9; font-weight: 700; }
+  .hist-chip.on::before { content: "✓"; color: #8fd0b4; font-weight: 800; }
+  .hist-chip input { accent-color: #8fd0b4; }
   .hist-use { font-size: 12px; color: var(--text-muted, #5F7468); }
   .hist-use b { color: var(--text, #11261B); }
   .hist-svc-foot { display: flex; justify-content: space-between; gap: 8px; }
