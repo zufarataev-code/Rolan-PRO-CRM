@@ -417,6 +417,7 @@ export default function CrmProjectsPage() {
       {data ? (
         <>
           <CrmPeriodFilter state={periodState} label="Создан, замер или монтаж" />
+          <Link href="/crm/materials" className="mb-3 inline-flex text-sm font-semibold lg:hidden">Ожидают материал</Link>
           {withoutMeasureCount > 0 || withoutMeasure ? (
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <button
