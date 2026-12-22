@@ -286,6 +286,12 @@ html[data-rp-embed="1"] .app-main {
 export const EMBED_FRAME_SCRIPT = `
     <script>
       (() => {
+        if (typeof document.addEventListener === 'function') document.addEventListener('focusin', (event) => {
+          const field = event.target;
+          if (!field || field.tagName !== 'INPUT') return;
+          if (field.type !== 'number' && field.inputMode !== 'decimal' && field.getAttribute('inputmode') !== 'decimal') return;
+          try { field.select(); } catch (error) { /* a field that cannot select stays as it is */ }
+        });
         window.crmStay = (href) => {
           try {
             if (window.self !== window.top) {
@@ -326,6 +332,15 @@ export const EMBED_FRAME_SCRIPT = `
             setTimeout(once, 8000);
           };
           const onProjectPage = () => { try { return /^\\/crm\\/projects\\/[^/]+\\/?$/.test(String(window.parent.location.pathname || '')); } catch (error) { return false; } };
+          // Close returns to the screen the card was opened from. The old handler always sent the person to the kanban.
+          const returnHref = () => {
+            try {
+              const raw = new URLSearchParams(String(window.parent.location.search || '')).get('returnTo') || '';
+              const decoded = decodeURIComponent(raw);
+              if (/^\\/crm(?:\\/[A-Za-z0-9_%.-]+)*\\/?(?:\\?[A-Za-z0-9_.=&%-]*)?$/.test(decoded) && !/^\\/crm\\/projects\\/[^/]+/.test(decoded.split('?')[0])) return decoded;
+            } catch (error) { /* stay with the list */ }
+            return '/crm/projects';
+          };
           window.addEventListener('hashchange', () => {
             // The agent has its own address in the one frame (/crm/agent → #/ai): alone on the page while there,
             // closed again when the frame moves on, so a section never opens with the agent over it.
@@ -343,11 +358,11 @@ export const EMBED_FRAME_SCRIPT = `
               if (order[2]) return;
               let id = '';
               try { id = decodeURIComponent(order[1]); } catch (error) { return; }
-              const href = '/crm/projects/' + encodeURIComponent(id);
-              if (path !== href) go(href);
+              const href = '/crm/projects/' + encodeURIComponent(id) + String(window.parent.location.search || '');
+              if (path + String(window.parent.location.search || '') !== href) go(href);
               return;
             }
-            if (/^\\/crm\\/projects\\/[^/]+\\/?$/.test(path) && /^#?\\/?$/.test(now)) goSaved('/crm/projects');
+            if (/^\\/crm\\/projects\\/[^/]+\\/?$/.test(path) && /^#?\\/?$/.test(now)) goSaved(returnHref());
           });
           // Some ways out of the card change no address (the plain edit's «Закрыть» clears it with
           // replaceState and draws the list). The screen itself tells: the card was open and now is not.
@@ -363,7 +378,7 @@ export const EMBED_FRAME_SCRIPT = `
               if (view === 'orderDetails') { wasCard = true; return; }
               if (!wasCard || !view) return;
               wasCard = false;
-              if (onProjectPage()) goSaved('/crm/projects');
+              if (onProjectPage()) goSaved(returnHref());
             }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-view'] });
           }
         }
