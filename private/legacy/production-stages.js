@@ -595,7 +595,7 @@ function payrollBonusItems(user, startDate, endDate) {
     return { b, at };
   }).filter(({ at }) => !Number.isNaN(at.getTime()) && at >= startDate && at <= endDate).map(({ b, at }) => ({
     kind: 'bonus', orderId: null, accrualId: `bonus:${b.id}`, bonusId: b.id, amount: Number(Number(b.amount).toFixed(2)),
-    label: `Бонус сверх сделки${b.note ? `: ${b.note}` : ''}`, date: at.toISOString(),
+    label: `Бонус${b.note ? `: ${b.note}` : ''}`, date: at.toISOString(), weekStart: b.weekStart || '',
   }));
 }
 /** Adds the week's top-up to the guaranteed minimum and the owner's bonuses to a payout. */
@@ -612,14 +612,17 @@ function openPayrollBonus(userId, fromCard = false) {
   if (currentUser()?.role !== 'owner') return alert('Бонус назначает только владелец.');
   const user = getUser(userId);
   if (!user) return;
+  const week = state.payrollRange?.startYmd && state.payrollRange?.endYmd
+    ? state.payrollRange
+    : (typeof payrollPeriodBounds === 'function' ? payrollPeriodBounds('week', 0) : { startYmd: '', endYmd: payrollDayKey(new Date()) });
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content p-6" style="max-width:26rem" data-payroll-bonus="${user.id}">
-      <h3 class="font-semibold text-lg mb-1">🎁 Бонус сверх сделки: ${academyEsc(user.name)}</h3>
-      <p class="text-xs text-gray-500 mb-3">Сотрудник увидит его в своём кабинете отдельной строкой. Выплачивается вместе с зарплатой за период с этой датой.</p>
-      <label>Сумма ($)</label><input id="payroll-bonus-amount" type="number" min="0" step="10">
-      <label class="mt-2">Дата</label><input id="payroll-bonus-date" type="date" value="${payrollDayKey(new Date())}">
-      <label class="mt-2">За что</label><input id="payroll-bonus-note" type="text" placeholder="например, сложный объект в Malibu">
+      <h3 class="font-semibold text-lg mb-1">🎁 Бонус: ${academyEsc(user.name)}</h3>
+      <p class="text-xs text-gray-500 mb-3">Бонус вносится вручную за неделю ${academyEsc(week.startYmd || '')} — ${academyEsc(week.endYmd || '')}. В ведомости он стоит отдельной строкой. Автоматического бонуса нет.</p>
+      <label>Сумма ($)</label><input id="payroll-bonus-amount" type="number" min="0" step="1">
+      <input id="payroll-bonus-date" type="hidden" value="${academyEsc(week.endYmd || payrollDayKey(new Date()))}">
+      <label class="mt-2">Комментарий</label><input id="payroll-bonus-note" type="text" placeholder="за что бонус">
       <div class="flex gap-2 mt-5 justify-end">
         <button class="btn-ghost" onclick="closeModal()">${T('cancel')}</button>
         <button class="btn-primary" onclick="savePayrollBonus('${user.id}', ${fromCard ? 'true' : 'false'})">${T('save')}</button>
@@ -634,9 +637,11 @@ function savePayrollBonus(userId, fromCard = false) {
   const date = String(document.getElementById('payroll-bonus-date')?.value || '').slice(0, 10);
   const note = String(document.getElementById('payroll-bonus-note')?.value || '').trim().slice(0, 200);
   if (!(amount > 0)) return alert('Укажите сумму бонуса.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return alert('Укажите дату бонуса.');
+  if (!note) return alert('Напишите комментарий к бонусу.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return alert('Укажите неделю бонуса.');
+  const weekStart = state.payrollRange?.startYmd || date;
   db.payrollBonuses = db.payrollBonuses || [];
-  db.payrollBonuses.push({ id: 'bonus_' + uid(), userId, amount, date, note, createdBy: state.currentUserId, createdAt: new Date().toISOString() });
+  db.payrollBonuses.push({ id: 'bonus_' + uid(), userId, amount, date, weekStart, note, createdBy: state.currentUserId, createdAt: new Date().toISOString() });
   save(); closeModal();
   if (fromCard) return openEmployeeCard(userId, state.employeeCard?.mode, state.employeeCard?.shift);
   render();
@@ -11573,7 +11578,10 @@ function openEmployeeCard(userId, mode, shift) {
   if (!user) return;
   const view = { userId, mode: mode || state.employeeCard?.mode || 'month', shift: Number.isFinite(shift) ? shift : 0 };
   state.employeeCard = view;
-  const { start, end } = employeeCardRange(view.mode, view.shift);
+  const payrollRange = view.mode === 'payroll' && state.payrollRange ? state.payrollRange : null;
+  const { start, end } = payrollRange
+    ? { start: new Date(payrollRange.start), end: new Date(payrollRange.end) }
+    : employeeCardRange(view.mode, view.shift);
   const s = employeeWorkStats(user, start, end);
   const num = (value, digits = 0) => Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: digits });
   const tile = (label, value, hint = '') => `<div class="emp-tile"><small>${label}</small><b>${value}</b>${hint ? `<span>${hint}</span>` : ''}</div>`;
@@ -11592,9 +11600,9 @@ function openEmployeeCard(userId, mode, shift) {
       </div>
       <div class="flex items-center gap-2 flex-wrap mb-3">
         ${tab('week', 'Неделя')}${tab('month', 'Месяц')}${tab('year', 'Год')}
-        <button type="button" class="btn-ghost text-sm" aria-label="Предыдущий период" onclick="openEmployeeCard('${user.id}','${view.mode}',${view.shift - 1})">◀</button>
-        <b class="text-sm">${fmtDate(start.toISOString())} — ${fmtDate(end.toISOString())}</b>
-        <button type="button" class="btn-ghost text-sm" aria-label="Следующий период" onclick="openEmployeeCard('${user.id}','${view.mode}',${view.shift + 1})">▶</button>
+        <button type="button" class="btn-ghost text-sm" aria-label="Предыдущий период" onclick="${view.mode === 'payroll' ? `payrollShiftPeriod(-1); openEmployeeCard('${user.id}','payroll',0)` : `openEmployeeCard('${user.id}','${view.mode}',${view.shift - 1})`}">◀</button>
+        <b class="text-sm">${payrollRange ? `${payrollRange.startYmd} — ${payrollRange.endYmd}` : `${fmtDate(start.toISOString())} — ${fmtDate(end.toISOString())}`}</b>
+        <button type="button" class="btn-ghost text-sm" aria-label="Следующий период" onclick="${view.mode === 'payroll' ? `payrollShiftPeriod(1); openEmployeeCard('${user.id}','payroll',0)` : `openEmployeeCard('${user.id}','${view.mode}',${view.shift + 1})`}">▶</button>
       </div>
       <div class="emp-tiles">
         ${tile('Начислено', fmtMoney(s.accrued), `выплачено ${fmtMoney(s.paid)} · осталось ${fmtMoney(Math.max(0, s.accrued - s.paid))}${s.topUp > 0 ? ` · в т.ч. доплата до минимума ${fmtMoney(s.topUp)}` : ''}${s.bonus > 0 ? ` · бонус сверх сделки ${fmtMoney(s.bonus)}` : ''}`)}
@@ -12448,4 +12456,103 @@ function renderReportsEarningsPeriod() {
     <div class="flex items-center justify-between gap-3 flex-wrap mb-3"><h3 class="font-semibold">📅 ${owner ? 'Сколько заработали компания и сотрудники' : 'Сколько я заработал'}</h3>${earningsPeriodControls(mode, shift, start, end, 'reportsSetEarningsPeriod')}</div>
     ${earningsPeriodHtml(start, end, { showCompany: owner, onlyUserId: owner ? null : me?.id })}
   </div>`;
+}
+
+// Owner, 2026-12-22: staff are paid by the week, Monday to Sunday in Los Angeles.
+function payrollLaYmd(value = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(value instanceof Date ? value : new Date(value));
+}
+function payrollLaWeekday(ymd) {
+  const noon = payrollLaWall(ymd, 12, 0, 0, 0);
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short' }).format(noon);
+  return { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[name];
+}
+function payrollAddDays(ymd, days) {
+  const [year, month, day] = ymd.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + days));
+  return next.toISOString().slice(0, 10);
+}
+function payrollLaWall(ymd, hour, minute, second, ms) {
+  const guess = Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10)), hour, minute, second, ms);
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(guess));
+  const got = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const shown = Date.UTC(Number(got.year), Number(got.month) - 1, Number(got.day), Number(got.hour), Number(got.minute), Number(got.second), ms);
+  return new Date(guess - (shown - guess));
+}
+function payrollPeriodBounds(mode = 'week', shift = 0, customStart = '', customEnd = '', now = new Date()) {
+  const today = payrollLaYmd(now);
+  const step = Number(shift) || 0;
+  if (mode === 'month') {
+    const [year, month] = today.split('-').map(Number);
+    const first = new Date(Date.UTC(year, month - 1 + step, 1));
+    const startYmd = first.toISOString().slice(0, 10);
+    const endYmd = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+    return { start: payrollLaWall(startYmd, 0, 0, 0, 0), end: payrollLaWall(endYmd, 23, 59, 59, 999), startYmd, endYmd, week: false };
+  }
+  if (mode === 'custom') {
+    const startYmd = /^\d{4}-\d{2}-\d{2}$/.test(customStart) ? customStart : today.slice(0, 8) + '01';
+    const endYmd = /^\d{4}-\d{2}-\d{2}$/.test(customEnd) ? customEnd : today;
+    return { start: payrollLaWall(startYmd, 0, 0, 0, 0), end: payrollLaWall(endYmd, 23, 59, 59, 999), startYmd, endYmd, week: false };
+  }
+  const weekday = payrollLaWeekday(today);
+  const monday = payrollAddDays(today, -((weekday + 6) % 7) + step * 7);
+  const sunday = payrollAddDays(monday, 6);
+  return { start: payrollLaWall(monday, 0, 0, 0, 0), end: payrollLaWall(sunday, 23, 59, 59, 999), startYmd: monday, endYmd: sunday, week: true };
+}
+function payrollActiveWeekMark(userId, weekStart) {
+  return (db.payrollWeekMarks || []).find(mark => mark.userId === userId && mark.weekStart === weekStart && !mark.undoneAt) || null;
+}
+function payrollWeekPaid(userId, start, end, weekStart) {
+  const recorded = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, start, end)) || 0 : 0;
+  const mark = weekStart ? payrollActiveWeekMark(userId, weekStart) : null;
+  return Number((recorded + (mark ? Number(mark.amount) || 0 : 0)).toFixed(2));
+}
+function payrollCarryStart() {
+  const times = (db.orders || []).flatMap(order => [order.createdAt, order.installationDoneAt, order.actSignedAt, order.paidAt])
+    .map(value => new Date(value).getTime()).filter(time => Number.isFinite(time));
+  (db.users || []).forEach(user => {
+    const since = user?.payConfig?.guaranteedSince || user?.hiredAt || user?.createdAt;
+    const time = since ? new Date(since).getTime() : NaN;
+    if (Number.isFinite(time)) times.push(time);
+  });
+  if (!times.length) return payrollLaWall(payrollAddDays(payrollLaYmd(new Date()), -366), 0, 0, 0, 0);
+  return new Date(Math.min(...times));
+}
+function payrollCarryBefore(userId, start) {
+  const before = new Date(start.getTime() - 1);
+  const from = payrollCarryStart();
+  if (before < from) return 0;
+  const earned = Number(calcUserPayoutForPeriod(userId, from, before).total) || 0;
+  const paid = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, from, before)) || 0 : 0;
+  const marked = (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart < payrollLaYmd(start)).reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0);
+  return Number(Math.max(0, earned - paid - marked).toFixed(2));
+}
+function payrollMarkWeekPaid(userId, weekStart) {
+  if (currentUser()?.role !== 'owner') return alert('Отметить неделю может только владелец.');
+  const bounds = payrollPeriodBounds('week', 0, '', '', payrollLaWall(weekStart, 12, 0, 0, 0));
+  if (bounds.startYmd !== weekStart) return alert('Отметка ставится только на неделю с понедельника.');
+  if (payrollActiveWeekMark(userId, weekStart)) return alert('Эта неделя уже отмечена.');
+  const accrued = Number(calcUserPayoutForPeriod(userId, bounds.start, bounds.end).total) || 0;
+  const paid = payrollWeekPaid(userId, bounds.start, bounds.end, weekStart);
+  const carry = payrollCarryBefore(userId, bounds.start);
+  const amount = Number(Math.max(0, accrued + carry - paid).toFixed(2));
+  if (!(amount > 0)) return alert('За эту неделю нечего отмечать.');
+  if (!confirm(`Отметить выплаченным ${fmtMoney(amount)} за неделю ${weekStart}? Деньги никуда не переводятся.`)) return;
+  db.payrollWeekMarks = db.payrollWeekMarks || [];
+  db.payrollAudit = db.payrollAudit || [];
+  const at = new Date().toISOString();
+  db.payrollWeekMarks.push({ id: 'wk_' + uid(), userId, weekStart, amount, markedAt: at, markedBy: state.currentUserId });
+  db.payrollAudit.push({ at, by: state.currentUserId, action: 'week_paid', userId, weekStart, amount });
+  save(); render();
+}
+function payrollUndoWeekPaid(userId, weekStart) {
+  if (currentUser()?.role !== 'owner') return alert('Снять отметку может только владелец.');
+  const mark = payrollActiveWeekMark(userId, weekStart);
+  if (!mark) return;
+  if (!confirm('Снять отметку выплаты за эту неделю?')) return;
+  mark.undoneAt = new Date().toISOString();
+  mark.undoneBy = state.currentUserId;
+  db.payrollAudit = db.payrollAudit || [];
+  db.payrollAudit.push({ at: mark.undoneAt, by: state.currentUserId, action: 'week_paid_undo', userId, weekStart, amount: mark.amount });
+  save(); render();
 }
