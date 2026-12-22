@@ -12134,8 +12134,10 @@ function projectDiscountInfo(o) {
   try {
     const proposal = typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(o.id) : null;
     if (proposal && (Number(proposal.discount) > 0 || proposal.variantOf)) {
+      // Against the same КП without its price coefficient: the coefficient moves the film only, never the services.
       const calc = premiumProposalCalc(proposal);
-      kept = (Number(calc.variantCoef) || 1) * (calc.subtotal > 0 ? 1 - calc.discount / calc.subtotal : 1);
+      const full = proposal.variantOf ? Number(premiumProposalCalc({ ...proposal, priceCoef: 1 }).subtotal) || 0 : calc.subtotal;
+      kept = full > 0 ? (calc.subtotal - calc.discount) / full : 1;
     }
   } catch (error) { kept = 1; }
   if (!(list > 0) && kept === 1) return null;

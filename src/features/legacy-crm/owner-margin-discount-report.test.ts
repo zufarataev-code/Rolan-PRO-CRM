@@ -34,7 +34,11 @@ function world(orders: any[], costs: Record<string, number>, prices: Record<stri
     projectTotalAdjustableLines: (o: any) => (prices[o.id] ? [{ qty: 100, price: prices[o.id] }] : []),
     projectLineListPrice: (line: any) => line.price[0], projectLineUnitPrice: (_: any, line: any) => line.price[1],
     getPremiumProposalByOrder: (id: string) => orders.find((o) => o.id === id)?.proposal || null,
-    premiumProposalCalc: (proposal: any) => ({ subtotal: 1000, discount: proposal.discount || 0, variantCoef: proposal.variantCoef || 1 }),
+    // Like the real one: an option's coefficient moves the film, the services keep their price.
+    premiumProposalCalc: (proposal: any) => {
+      const services = proposal.services || 0;
+      return { subtotal: (1000 - services) * (proposal.variantOf ? proposal.priceCoef || 1 : 1) + services, discount: proposal.discount || 0 };
+    },
     projectBelowMinimumLines: () => [], financeDate: (x: string) => new Date(x),
     fmtMoney: (n: number) => `$${Number(n).toFixed(0)}`, academyEsc: (v: any) => String(v ?? ""),
   };
@@ -113,4 +117,15 @@ test("«Результаты менеджеров» puts a project in the month 
   assert.match(out, /ставка 7%/);
   ctx.state.managerResultsMonth = "2027-02";
   assert.match(ctx.managerResultsReportHtml(orders), /\$2500 из \$22500 · 11%/);
+});
+
+test("the coefficient of a КП option lowers the film only, so services do not add to the discount", () => {
+  const orders = [
+    project("film", 900, { proposal: { variantOf: "main", priceCoef: 0.9 } }),
+    project("mixed", 950, { proposal: { variantOf: "main", priceCoef: 0.9, services: 500 } }),
+    project("more", 850, { proposal: { variantOf: "main", priceCoef: 0.9, services: 500, discount: 100 } }),
+  ];
+  const ctx = world(orders, {}, { film: [10, 10], mixed: [10, 10], more: [10, 10] });
+  assert.deepEqual(plain(orders.map((o) => ctx.projectDiscountInfo(o).pct)), [10, 5, 15]);
+  assert.deepEqual(plain(orders.map((o) => ctx.projectDiscountMark(o)?.pct ?? null)), [10, null, 15]);
 });
