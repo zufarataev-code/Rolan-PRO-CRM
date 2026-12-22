@@ -11,6 +11,7 @@ import {PAY_CLIENT_ID, PAY_FILM, PAY_FILM_NO_STOCK, PAY_OFFERING, PAY_ROLL, payE
 // Owner, 2026-12-22: the manager's plan is counted in sales, the percent only from closed projects;
 // rework that is not his fault does not lower it; projects under 20% and big discounts are shown to the owner.
 const OUT = 'test-results/manager-pay';
+const OTHER_ID = 'e2epay-second-manager';
 
 async function overflowOf(page: any, scope?: string) {
   return page.evaluate((selector: string | undefined) => {
@@ -103,9 +104,12 @@ async function main() {
       const now = new Date();
       const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       const closedAt = now.toISOString();
-      const ids = {rework: `e2epay-${label}-1`, thin: `e2epay-${label}-2`, held: `e2epay-${label}-3`, active: `e2epay-${label}-4`};
+      const ids = {rework: `e2epay-${label}-1`, thin: `e2epay-${label}-2`, held: `e2epay-${label}-3`, active: `e2epay-${label}-4`, other: `e2epay-${label}-5`};
       const team = {managerId: managerCard.id, installerId: installerCard.id};
-      managerCard.payConfig = {type: 'commission', commissionPct: 5, commissionBase: 'gross', baseSalary: 2000, profitTerms: [{since: month, baseSalary: 1500, pct: 5, metPct: 7, plan: 50000}]};
+      managerCard.payConfig = {type: 'commission', commissionPct: 5, commissionBase: 'gross', baseSalary: 2000, profitTerms: [{since: month, baseSalary: 1500, pct: 5, metPct: 7, plan: 50000, teamOf: OTHER_ID, teamPct: 1}]};
+      // The second manager: his own terms, and 1% of his closed projects for the first one.
+      payload.users = payload.users.filter((item: any) => item.id !== OTHER_ID).concat([{id: OTHER_ID, name: 'QA Второй менеджер', role: 'manager', active: true, phone: '', email: '',
+        payConfig: {type: 'commission', commissionPct: 5, commissionBase: 'gross', baseSalary: 0, profitTerms: [{since: month, baseSalary: 1234, pct: 5, metPct: 7, plan: 31234}]}}]);
       const replace = (list: any[] | undefined, rows: any[]) => (list || []).filter(item => !rows.some(row => row.id === item.id)).concat(rows);
       payload.settings.catalog = replace(payload.settings.catalog, [PAY_FILM, PAY_FILM_NO_STOCK]);
       payload.settings.serviceOfferings = replace(payload.settings.serviceOfferings, [PAY_OFFERING]);
@@ -116,6 +120,7 @@ async function main() {
         payProject({...team, id: ids.thin, number: 'QA-PAY-2', status: 'completed', qty: 12, closedAt, price: 4.5}),
         payProject({...team, id: ids.held, number: 'QA-PAY-3', status: 'completed', qty: 8, closedAt, noFilm: true}),
         payProject({...team, id: ids.active, number: 'QA-PAY-4', status: 'installation_scheduled', qty: 10, price: 11, expenses: [payExpense(`${ids.active}-e`, 'Переделка одного окна', 200)]}),
+        payProject({...team, managerId: OTHER_ID, id: ids.other, number: 'QA-PAY-5', status: 'completed', qty: 10, closedAt}),
       ]);
       const saved = await boss.context.request.put(stateUrl, {data: state});
       assert.equal(saved.status(), 200, await saved.text());
@@ -127,12 +132,14 @@ async function main() {
       await staff.page.locator('[data-manager-plan]').first().waitFor({state: 'visible', timeout: 20_000});
       const text = (await pay.innerText()).replace(/\s+/g, ' ');
       report.push(`manager@${label}: ${text}`);
-      for (const [name, pattern] of [['plan', /План продаж на /], ['held', /Ждут проверки расходов у владельца: QA-PAY-3/], ['active', /В работе: 1/], ['terms', /Мои условия/], ['example', /Примеры за месяц/]] as const) {
+      for (const [name, pattern] of [['plan', /План продаж на /], ['held', /Ждут проверки расходов у владельца: QA-PAY-3/], ['active', /В работе: 1/], ['terms', /Мои условия/], ['example', /Примеры за месяц/],
+        ['the other manager\'s percent', /Заказы другого менеджера \(QA Второй менеджер\): ещё 1%/], ['its sum', /с заказов другого менеджера \$/]] as const) {
         if (!pattern.test(text)) failures.push(`manager@${label}: no ${name}`);
       }
       const hidden = await staff.page.evaluate(() => ['[data-low-margin-report]', '[data-discount-report]', '[data-project-discount]', '[data-profit-terms]'].filter(selector => document.querySelector(selector)));
       if (hidden.length) failures.push(`manager@${label} sees the owner's blocks: ${hidden.join(', ')}`);
       if (/монтажник[а-я]*[^.]{0,30}\$/i.test(text)) failures.push(`manager@${label}: installer pay on his screen`);
+      if (!(await staff.page.locator('body').innerText()).includes('1% от прибыли заказа QA-PAY-5')) failures.push(`manager@${label}: no line for the other manager's project`);
       await check(staff.page, 'manager-pay');
       await pay.scrollIntoViewIfNeeded();
       await shot(staff.page, `manager-pay-${label}`, pay);
@@ -142,6 +149,16 @@ async function main() {
       await open(staff.page, `#/order/${ids.active}`);
       const chips = await staff.page.locator('[data-project-discount]').count();
       if (chips) failures.push(`manager@${label} sees the discount mark`);
+      // The other manager's terms do not reach his browser, and his own save does not erase them.
+      const seen = await staff.context.request.get(stateUrl);
+      assert.equal(seen.status(), 200, await seen.text());
+      const own = (await seen.json()).data;
+      const otherPay = own.payload.users.find((item: any) => item.id === OTHER_ID)?.payConfig;
+      if (!otherPay || otherPay.profitTerms || /1234/.test(JSON.stringify([own.payload.users, own.payload.opex]))) failures.push(`manager@${label} receives the other manager's terms: ${JSON.stringify(otherPay)}`);
+      const back = await staff.context.request.put(stateUrl, {data: own});
+      assert.equal(back.status(), 200, await back.text());
+      const kept = (await (await boss.context.request.get(stateUrl)).json()).data.payload.users.find((item: any) => item.id === OTHER_ID)?.payConfig?.profitTerms?.[0];
+      if (kept?.baseSalary !== 1234 || kept?.plan !== 31234) failures.push(`manager@${label}: his save changed the other manager's terms: ${JSON.stringify(kept)}`);
       await staff.context.close();
 
       // 2. The owner: the terms in the employee card.
@@ -150,6 +167,8 @@ async function main() {
       await page.evaluate((id: string) => (window as any).openUserPayConfig(id), managerCard.id);
       const form = page.locator('[data-profit-terms]');
       await form.waitFor({state: 'visible', timeout: 10_000});
+      const team1 = await page.evaluate(() => ['pc-profitTeamOf', 'pc-profitTeamPct'].map(id => (document.getElementById(id) as HTMLInputElement | null)?.value));
+      if (team1[0] !== OTHER_ID || team1[1] !== '1') failures.push(`terms-form@${label}: the other manager's percent is not shown: ${team1.join('/')}`);
       await form.scrollIntoViewIfNeeded();
       await check(page, 'terms-form', '.modal-content');
       await shot(page, `terms-form-${label}`);

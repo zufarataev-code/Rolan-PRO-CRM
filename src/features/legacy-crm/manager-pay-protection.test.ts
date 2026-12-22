@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { managerPaySettingsForViewer, protectManagerPay } from "./manager-pay-protection";
+import { hideOtherPeoplesPay, managerPaySettingsForViewer, protectManagerPay } from "./manager-pay-protection";
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 const january = { since: "2027-01", baseSalary: 1500, pct: 5, metPct: 7, plan: 50000 };
@@ -78,4 +78,57 @@ test("a manager's browser does not get the owner's thresholds", () => {
   managerPaySettingsForViewer(settings);
   assert.deepEqual(settings.managerPay, { faultOwnerOnly: true, holdWithoutCosts: false });
   managerPaySettingsForViewer({});
+});
+
+/** Two managers with their own terms, an installer, and what each of them was already paid (fictional). */
+const team = (): any => ({
+  ...stored(),
+  users: [
+    { id: "m1", name: "Первый", payConfig: { type: "commission", commissionPct: 5, baseSalary: 100, profitTerms: [{ ...january, teamOf: "m2", teamPct: 1 }] } },
+    { id: "m2", name: "Второй", commissionPct: 10, payConfig: { type: "commission", commissionPct: 10, commissionBase: "gross", salesPlan: 9, profitTerms: [{ ...january, baseSalary: 1000, plan: 30000 }] } },
+    { id: "s1", name: "Замерщик", payConfig: { type: "salary", monthlySalary: 4000, weeklySalary: 900 } },
+  ],
+  opex: [{ id: "opx_salary_m2", autoFrom: "team", userId: "m2", amount: 1000 }, { id: "opx_salary_m1", autoFrom: "team", userId: "m1", amount: 1500 }, { id: "opx_rent", amount: 600 }],
+  payrollPayments: [{ id: "p1", userId: "m1", amount: 10 }, { id: "p2", userId: "m2", amount: 777 }],
+  payrollBonuses: [{ id: "b1", userId: "m2", amount: 55 }],
+  orders: [{
+    id: "a", managerId: "m1",
+    payouts: [{ id: "x1", userId: "m2", amount: 777, label: "7% от $11100" }, { id: "x2", userId: "m1", amount: 10, label: "5%" }],
+    timeline: [
+      { at: "2027-01-01", key: "created" },
+      { at: "2027-01-31", key: "payout_paid", note: "Выплачено Второй: $777 (7% от $11100)" },
+      { at: "2027-01-31", key: "payout_paid", note: "Выплачено Первый: $10 (5%)" },
+    ],
+  }],
+});
+
+test("a manager receives his own pay only, and the server's record is unchanged", () => {
+  const current = team();
+  const view = copy(current);
+  hideOtherPeoplesPay(view, ["m1"]);
+  assert.deepEqual(view.users[0], current.users[0]);
+  assert.deepEqual(view.users.slice(1), [{ id: "m2", name: "Второй", payConfig: { type: "commission" } }, { id: "s1", name: "Замерщик", payConfig: { type: "salary" } }]);
+  assert.deepEqual(view.opex.map((plan: any) => plan.amount), [undefined, 1500, 600]);
+  assert.deepEqual([view.payrollPayments.map((item: any) => item.id), view.payrollBonuses], [["p1"], []]);
+  assert.deepEqual(view.orders[0].payouts, [{ id: "x1", userId: "m2" }, current.orders[0].payouts[1]]);
+  assert.deepEqual(view.orders[0].timeline.map((event: any) => event.note), [undefined, "Выплачено Второй", "Выплачено Первый: $10 (5%)"]);
+  for (const secret of ["777", "30000", "4000", "11100"]) assert.ok(!JSON.stringify(view).includes(secret), secret);
+});
+
+test("his ordinary save keeps everything he was not shown, and changes nobody's pay", () => {
+  const current = team();
+  const next = copy(current);
+  hideOtherPeoplesPay(next, ["m1"]);
+  // His browser fills an empty card with its own defaults, and he tries his own percent and a payout.
+  next.users[2].payConfig.weeklySalary = 0;
+  next.users[0].payConfig.commissionPct = 50;
+  next.users[0].payConfig.type = "salary";
+  next.payrollPayments = [];
+  next.orders[0].address = "1 Test St";
+  next.orders[0].timeline.push({ at: "2027-02-01", key: "comment", note: "позвонил" });
+  protectManagerPay(current, next, false, ["m1"]);
+  const { payrollBonuses: _next, orders, ...rest } = next;
+  const { payrollBonuses: _stored, orders: before, ...unchanged } = current;
+  assert.deepEqual(rest, unchanged);
+  assert.deepEqual(orders, [{ ...before[0], address: "1 Test St", timeline: [...before[0].timeline, { at: "2027-02-01", key: "comment", note: "позвонил" }] }]);
 });

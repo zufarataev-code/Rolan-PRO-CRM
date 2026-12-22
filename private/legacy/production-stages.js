@@ -544,7 +544,7 @@ function payrollDayKey(value) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 function payrollIsExtraAccrual(accrualId) {
-  return /^(bonus|wkmin):/.test(String(accrualId || ''));
+  return /^(bonus|wkmin|team):/.test(String(accrualId || ''));
 }
 /** What was already paid against one bonus or one week's top-up. */
 function payrollPaidForAccrual(userId, accrualId) {
@@ -602,7 +602,8 @@ function payrollBonusItems(user, startDate, endDate) {
 function payrollAddExtras(user, startDate, endDate, orders, result) {
   // Only the whole-company count has them: a call for one project or a copy of the list does not.
   if (!user || orders !== db.orders) return result;
-  const extras = [...payrollWeeklyMinimumItems(user, startDate, endDate), ...payrollBonusItems(user, startDate, endDate)];
+  const extras = [...payrollWeeklyMinimumItems(user, startDate, endDate), ...payrollBonusItems(user, startDate, endDate),
+    ...(typeof managerTeamItems === 'function' ? managerTeamItems(user, startDate, endDate) : [])];
   if (!extras.length) return result;
   extras.forEach(item => { if (item.accrualId) item.paid = payrollPaidForAccrual(user.id, item.accrualId) >= item.amount - 0.005; });
   const total = Number(((Number(result.total) || 0) + extras.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)).toFixed(2));
@@ -713,6 +714,9 @@ function renderInstallerPayExtras(user) {
 // фиксируем»); «условия оплаты меняем с НГ». The plan is in sales, the percent in profit. The terms are
 // a dated list in the employee card (payConfig.profitTerms: since 'YYYY-MM', baseSalary, pct, metPct,
 // plan); every month before the first date keeps the fields above and their old rule, to the cent.
+// Each manager has his own list, so a plan raised from a month on leaves the earlier months as they were.
+// The same day, a second manager («И 1% с прибыли, который сделает Миша»): teamOf and teamPct add a percent of the
+// gross profit of another manager's closed projects. The company pays it on top; the other loses nothing.
 function managerMonthKey(value) {
   if (value === null || value === undefined || value === '') return '';
   const date = new Date(value);
@@ -733,7 +737,9 @@ function managerProfitTermsList(user) {
     .map(item => {
       const pct = Math.max(0, Number(item.pct) || 0);
       const metPct = item.metPct === undefined || item.metPct === null || item.metPct === '' ? pct : Math.max(0, Number(item.metPct) || 0);
-      return { since: item.since, baseSalary: Math.max(0, Number(item.baseSalary) || 0), pct, metPct, plan: Math.max(0, Number(item.plan) || 0) };
+      const teamPct = Math.max(0, Number(item.teamPct) || 0);
+      const team = item.teamOf && item.teamOf !== user.id && teamPct > 0 ? { teamOf: String(item.teamOf), teamPct } : {};
+      return { since: item.since, baseSalary: Math.max(0, Number(item.baseSalary) || 0), pct, metPct, plan: Math.max(0, Number(item.plan) || 0), ...team };
     })
     .sort((a, b) => a.since.localeCompare(b.since));
 }
@@ -928,6 +934,36 @@ function managerOrderRule(o, user) {
   if (terms) return { terms, date: '', pct: terms.pct, base: 'gross', met: false };
   return { terms: null, date: '', pct: managerCommissionPct(user, null), base: managerCommissionBase(user, null), met: false };
 }
+/**
+ * The percent a manager gets from another manager's closed projects (Owner, 2026-12-22: 1% of Misha's profit).
+ * Counted from the same profit and on the same day as the other's own percent, by the terms in force that day;
+ * a met plan does not raise it and these projects are not in his plan. The line carries no orderId, so its
+ * payout is counted by its own id and is never written into the other manager's project.
+ */
+function managerTeamItems(user, startDate, endDate) {
+  const list = managerProfitTermsList(user);
+  const first = list.find(item => item.teamOf);
+  if (!first) return [];
+  const items = [];
+  (db.orders || []).forEach(o => {
+    if (!o || !o.managerId || o.managerId === user.id || !list.some(item => item.teamOf === o.managerId)) return;
+    const date = managerOrderClosedAt(o);
+    if (!date || managerMonthKey(o.paidAt) < first.since) return;
+    const at = new Date(date);
+    if (at < startDate || at > endDate) return;
+    const terms = managerProfitTerms(user, date);
+    if (terms?.teamOf !== o.managerId || managerOrderHold(o)) return;
+    const profit = Math.max(0, orderGrossProfitForCommission(o) + orderOthersFaultCost(o));
+    const amount = Math.round(profit * terms.teamPct) / 100;
+    if (!(amount > 0)) return;
+    items.push({ kind: 'team', orderId: null, accrualId: `team:${o.id}`, amount, date,
+      label: `${terms.teamPct}% от прибыли заказа ${o.number || o.id} (${managerTeamName(terms)}): ${fmtMoney(profit)}` });
+  });
+  return items;
+}
+function managerTeamName(terms) {
+  return terms?.teamOf ? getUser(terms.teamOf)?.name || 'другой менеджер' : '';
+}
 /** Gross profit for the percent; a manager who is also on the crew never counts his own percent into it. */
 function managerCommissionGross(o) {
   const self = managerCommissionGross;
@@ -960,7 +996,8 @@ function managerProfitTermsText(terms) {
   if (terms.baseSalary > 0) parts.push(`Оклад ${fmtMoney(terms.baseSalary)} / мес`);
   parts.push(`${terms.pct}% от валовой прибыли закрытых проектов`);
   const raised = terms.plan > 0 && terms.metPct !== terms.pct;
-  return parts.join(' + ') + (terms.plan > 0 ? ` · план продаж ${fmtMoney(terms.plan)} / мес${raised ? `, при плане ${terms.metPct}% за весь месяц` : ''}` : '');
+  return parts.join(' + ') + (terms.plan > 0 ? ` · план продаж ${fmtMoney(terms.plan)} / мес${raised ? `, при плане ${terms.metPct}% за весь месяц` : ''}` : '')
+    + (terms.teamOf ? ` · ещё ${terms.teamPct}% от прибыли закрытых проектов (${managerTeamName(terms)})` : '');
 }
 /** «Оклад $2,000 / мес + 5% от валовой прибыли · план $50,000» */
 function managerPayTermsText(user, day = new Date()) {
@@ -993,6 +1030,7 @@ function managerPayConditions(user, day = new Date()) {
   const full = terms.plan > 0 ? terms.plan : managerProfitTermsDefaults().plan;
   return {
     ...terms, upcoming: terms.since > managerMonthKey(day), holdWithoutCosts: managerPaySettings().holdWithoutCosts,
+    ...(terms.teamOf ? { teamName: managerTeamName(terms) } : {}),
     // A month under the plan, then the plan met with a thin margin and with a good one.
     examples: [[0.8, 40], [1, 20], [1, 40]].map(([share, margin]) => {
       const sales = Math.round(full * share);
@@ -1015,6 +1053,7 @@ function managerPayConditionsHtml(terms) {
       <li><b>Оклад:</b> ${fmtMoney(terms.baseSalary)} в месяц. От проектов не зависит.</li>
       <li><b>Процент:</b> ${terms.pct}% от валовой прибыли закрытых заказов. Прибыль: цена заказа минус его расходы (плёнка, монтаж, бензин, материалы и другое).</li>
       ${terms.plan > 0 ? `<li><b>План:</b> ${fmtMoney(terms.plan)} продаж в месяц, считаются закрытые заказы.${raised ? ` Выполнен план: ${terms.metPct}% со всей прибыли месяца вместо ${terms.pct}%.` : ''}</li>` : ''}
+      ${terms.teamOf ? `<li><b>Заказы другого менеджера (${academyEsc(terms.teamName)}):</b> ещё ${terms.teamPct}% от валовой прибыли его закрытых заказов. В ваш план они не входят.</li>` : ''}
       <li><b>Заказ закрыт:</b> монтаж сделан и клиент оплатил всё. Заказ считается в том месяце, когда выполнено и то и другое.</li>
       <li><b>Ошибки:</b> переделка по вине монтажника или из-за брака плёнки процент не уменьшает. Переделка по вине менеджера уменьшает прибыль, с которой он считается. Из оклада ничего не вычитается.</li>
       ${terms.holdWithoutCosts ? '<li><b>Расходы:</b> если в закрытом заказе не внесены расходы, процент начислится после проверки владельца.</li>' : ''}
@@ -1034,6 +1073,8 @@ function managerProfitTermsFormHtml(user) {
   const now = new Date();
   const nextMonth = managerMonthKey(new Date(now.getFullYear(), now.getMonth() + 1, 1));
   const value = key => (last || { since: nextMonth, ...agreed })[key];
+  const others = (db.users || []).filter(item => item && item.id !== user.id
+    && (item.id === last?.teamOf || (item.active !== false && (item.role === 'manager' || item.payConfig?.type === 'commission'))));
   const history = list.length > 1 ? `<p class="text-xs text-gray-500 mt-1">Раньше: ${list.slice(0, -1).map(item => `с ${item.since}: ${academyEsc(managerProfitTermsText(item))}`).join('; ')}</p>` : '';
   return `<div class="mt-4 pt-3 border-t" data-profit-terms>
       <label class="flex items-center gap-2"><input id="pc-profitTermsOn" type="checkbox" style="width:auto" ${last ? 'checked' : ''} ${list.some(item => item.since <= managerMonthKey(now)) ? 'disabled' : ''} onchange="document.getElementById('pc-profitTermsBox').hidden=!this.checked"> Новые условия: процент с закрытых проектов</label>
@@ -1048,6 +1089,11 @@ function managerProfitTermsFormHtml(user) {
         <input id="pc-profitPlan" type="number" min="0" step="500" value="${value('plan')}">
         <label class="mt-2">Процент, если план выполнен</label>
         <input id="pc-profitMetPct" type="number" min="0" step="0.5" value="${value('metPct')}">
+        <label class="mt-2">Ещё процент с заказов другого менеджера</label>
+        <select id="pc-profitTeamOf"><option value="">Нет</option>${others.map(item => `<option value="${academyEsc(item.id)}" ${item.id === last?.teamOf ? 'selected' : ''}>${academyEsc(item.name)}</option>`).join('')}</select>
+        <label class="mt-2">Сколько процентов от прибыли его закрытых проектов</label>
+        <input id="pc-profitTeamPct" type="number" min="0" step="0.5" value="${last?.teamPct || ''}" placeholder="например, 1">
+        <p class="text-xs text-gray-500 mt-1">Этот процент компания платит сверху: у другого менеджера ничего не вычитается, в план он не входит.</p>
         <p class="text-xs text-gray-500 mt-1">Продажи и прибыль считаются по закрытым проектам: в том месяце, когда работа сделана и клиент всё оплатил. Повышенный процент берётся со всей прибыли месяца, поэтому процент лучше выплачивать после конца месяца. Месяцы раньше этой даты считаются по прежним условиям и не меняются.</p>
         ${history}
       </div>
@@ -1061,9 +1107,11 @@ function managerProfitTermsSaved(user, form, now = new Date()) {
   const number = value => Math.max(0, parseFloat(String(value ?? '').replace(',', '.')) || 0);
   const pct = number(form.pct);
   const current = managerMonthKey(now);
+  const teamPct = number(form.teamPct);
+  const team = form.teamOf && form.teamOf !== user.id && teamPct > 0 ? { teamOf: form.teamOf, teamPct } : {};
   return [
     ...list.filter(item => item.since < form.since && item.since <= current),
-    { since: form.since, baseSalary: number(form.baseSalary), pct, metPct: String(form.metPct ?? '').trim() === '' ? pct : number(form.metPct), plan: number(form.plan) },
+    { since: form.since, baseSalary: number(form.baseSalary), pct, metPct: String(form.metPct ?? '').trim() === '' ? pct : number(form.metPct), plan: number(form.plan), ...team },
   ];
 }
 /** Plan of the month that holds `day`: paid sales under the old terms, sales of closed projects under the new ones. */
@@ -1130,7 +1178,8 @@ function managerPayStatementData(user, start, end, breakdown) {
     base: managerCommissionBase(user, end), rate: month ? month.pct : managerCommissionPct(user, end),
     salary: sum(items.filter(item => item.kind === 'salary')),
     commission: sum(items.filter(item => item.kind === 'commission')),
-    other: sum(items.filter(item => !['salary', 'commission'].includes(item.kind))),
+    team: sum(items.filter(item => item.kind === 'team')),
+    other: sum(items.filter(item => !['salary', 'commission', 'team'].includes(item.kind))),
     month: plan.start.toLocaleDateString('ru-RU', { month: 'long' }),
     plan: { ...plan, start: undefined, end: undefined },
     held: month ? month.held.map(o => ({ id: o.id, number: o.number || '' })) : [],
@@ -1197,6 +1246,7 @@ function managerPayDataHtml(user, data) {
   const math = [
     data.salary > 0 ? `оклад ${fmtMoney(data.salary)}` : '',
     `${data.rate}% ${data.base === 'gross' ? 'от валовой прибыли' : 'от выручки'} ${fmtMoney(data.commission)}`,
+    data.team > 0 ? `с заказов другого менеджера ${fmtMoney(data.team)}` : '',
     data.other > 0 ? `бонусы ${fmtMoney(data.other)}` : '',
   ].filter(Boolean).join(' + ');
   const raised = plan.profitTerms && plan.metPct !== plan.basePct;
@@ -1212,7 +1262,7 @@ function managerPayDataHtml(user, data) {
       <div class="mgr-plan-foot">${foot}</div>
     </div>` : plan.profitTerms ? `<div class="mgr-plan-foot">Закрыто за ${academyEsc(data.month)}: ${plan.projects} · прибыль для процента ${fmtMoney(plan.profit)}</div>` : ''}
     ${data.held.length ? `<div class="mgr-plan-foot" data-manager-held>Ждут проверки расходов у владельца: ${data.held.map(item => `<button type="button" class="mgr-link" onclick="openOrder('${item.id}')">${academyEsc(item.number)}</button>`).join(', ')}. Процент по ним начислится после проверки.</div>` : ''}
-    <div class="mgr-pay-math">За период: ${academyEsc(math)} = <b>${fmtMoney(data.salary + data.commission + data.other)}</b></div>
+    <div class="mgr-pay-math">За период: ${academyEsc(math)} = <b>${fmtMoney(data.salary + data.commission + (Number(data.team) || 0) + data.other)}</b></div>
     ${managerActiveProjectsHtml(data)}
     ${managerPayConditionsHtml(data.conditions)}
   </div>`;
@@ -11996,7 +12046,7 @@ function openEmployeeCard(userId, mode, shift) {
           <td class="p-1.5 text-right">${item.sqft > 0 ? num(item.sqft) : '—'}</td><td class="p-1.5 text-right">${item.hours > 0 ? num(item.hours, 1) : '—'}</td><td class="p-1.5 text-right">${item.miles > 0 ? num(item.miles) : '—'}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="text-sm text-gray-500">За период объектов нет.</div>'}
       <h4 class="font-semibold mt-4 mb-1">За что начислено</h4>
-      ${s.breakdown.length ? `<table class="w-full text-sm"><tbody>${s.breakdown.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td><td class="p-1.5">${b.orderNumber ? academyEsc(b.orderNumber) : '—'}</td><td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : ''}${academyEsc(b.label || '')}</td><td class="p-1.5 text-right font-semibold">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td><td class="p-1.5 text-xs">${b.paid ? 'выплачено' : b.preliminary ? 'предварительно' : 'к выплате'}${b.kind === 'bonus' && !b.paid ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}', true)">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">Начислений за период нет.</div>'}
+      ${s.breakdown.length ? `<table class="w-full text-sm"><tbody>${s.breakdown.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td><td class="p-1.5">${b.orderNumber ? academyEsc(b.orderNumber) : '—'}</td><td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : b.kind === 'team' ? '🤝 ' : ''}${academyEsc(b.label || '')}</td><td class="p-1.5 text-right font-semibold">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td><td class="p-1.5 text-xs">${b.paid ? 'выплачено' : b.preliminary ? 'предварительно' : 'к выплате'}${b.kind === 'bonus' && !b.paid ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}', true)">✕</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="text-sm text-gray-500">Начислений за период нет.</div>'}
       ${s.weeks.length > 1 ? `<h4 class="font-semibold mt-4 mb-1">По неделям</h4>
       <div style="overflow-x:auto"><table class="w-full text-sm" data-employee-card-weeks><thead><tr class="text-xs text-gray-500"><th class="text-left p-1">Неделя</th><th class="text-right p-1">Объектов</th><th class="text-right p-1">sq ft</th><th class="text-left p-1">Работы</th><th class="text-right p-1">Мили</th><th class="text-right p-1">Начислено</th><th class="text-right p-1">Выплачено</th></tr></thead><tbody>
         ${s.weeks.map(w => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(w.from.toISOString())} – ${fmtDate(w.to.toISOString())}</td><td class="p-1.5 text-right">${w.objects || '—'}</td><td class="p-1.5 text-right">${w.sqft > 0 ? num(w.sqft) : '—'}</td><td class="p-1.5 text-xs">${academyEsc(w.works.join(', ') || '—')}</td><td class="p-1.5 text-right">${w.miles > 0 ? num(w.miles) : '—'}</td><td class="p-1.5 text-right">${fmtMoney(w.accrued)}</td><td class="p-1.5 text-right">${fmtMoney(w.paid)}</td></tr>`).join('')}

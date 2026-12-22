@@ -103,7 +103,7 @@ export async function GET(request: NextRequest) {
 
   const data = {
     payload: serviceSolutionsForViewer(responsePayload, auth.session.roles.includes(ROLE_CODES.OWNER),
-      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : []),
+      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? legacyUserIds : [], legacyUserIds),
     revision: workspace.revision,
     updated_at: workspace.updated_at,
   };
@@ -215,7 +215,7 @@ export async function PUT(request: NextRequest) {
       ?? auth.session.user.legacy_user_ids;
     const view = stubWorkspaceThumbs(serviceSolutionsForViewer(applyEmployeeDirectory(stored, members),
       auth.session.roles.includes(ROLE_CODES.OWNER),
-      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? viewerLegacyIds : []),
+      auth.session.roles.includes(ROLE_CODES.INSTALLER) ? viewerLegacyIds : [], viewerLegacyIds),
     thumbIndex(currentWorkspace.payload, currentWorkspace.revision)) as Record<string, unknown>;
     const patched = applyWorkspacePatch(view, body.patch);
     if (!patched.ok) {

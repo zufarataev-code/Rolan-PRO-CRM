@@ -32,14 +32,16 @@ const project = (id: string, revenue: number, more: any = {}) => ({
 
 function world(payConfig: any, orders: any[], costs: Record<string, number>, settings: any = {}) {
   const manager = { id: "m1", name: "Менеджер", role: "manager", payConfig };
-  const db: any = { orders, users: [manager], payrollPayments: [], payrollBonuses: [], settings };
+  // Another manager, on his own terms (fictional); only the tests about two managers give him any.
+  const other = { id: "m2", name: "Второй", role: "manager", payConfig: settings.other || { type: "commission", commissionPct: 0 } };
+  const db: any = { orders, users: [manager, other], payrollPayments: [], payrollBonuses: [], settings };
   const alerts: string[] = [];
   const extra = (o: any) => (o.extraExpenses || []).reduce((sum: number, item: any) => sum + item.amount, 0);
   let counter = 0;
   const ctx: any = {
     db, state: { currentUserId: "owner" }, alerts, confirm: () => true, alert: (text: string) => alerts.push(text),
     save: () => {}, render: () => {}, uid: () => `x${++counter}`,
-    getUser: (id: string) => (id === "m1" ? manager : null),
+    getUser: (id: string) => db.users.find((user: any) => user.id === id) || null,
     currentUser: () => (ctx.state.currentUserId === "m1" ? manager : { id: "owner", role: "owner" }),
     getOrder: (id: string) => orders.find((o) => o.id === id),
     projectStages: () => [], projectStageUnstagedOrder: (o: any) => o,
@@ -52,10 +54,11 @@ function world(payConfig: any, orders: any[], costs: Record<string, number>, set
   };
   vm.createContext(ctx);
   vm.runInContext([fn(html, "payrollPeriodAllocatedAmount"), fn(html, "payrollSalaryAccruals"), fn(html, "payrollPaidForPeriod"),
+    ...["payrollIsExtraAccrual", "payrollPaidForAccrual", "payrollDayKey", "payrollWeekMonday", "payrollGuaranteedWeekly", "payrollBonusItems", "payrollWeeklyMinimumItems", "payrollAddExtras"].map((name) => fn(stages, name)),
     managerBlock, fn(stages, "calcUserPayoutForPeriod"), fn(stages, "markPayoutPaid")].join("\n"), ctx);
   return { ctx, manager, db, alerts };
 }
-const total = (ctx: any, period: readonly [Date, Date]) => Math.round(ctx.calcUserPayoutForPeriod("m1", ...period).total * 100) / 100;
+const total = (ctx: any, period: readonly [Date, Date], id = "m1") => Math.round(ctx.calcUserPayoutForPeriod(id, ...period).total * 100) / 100;
 
 test("the month below the plan: $1500 + 5% of all the profit", () => {
   const { ctx } = world(terms, [project("a", 30000), project("b", 10000)], { a: 18000, b: 6000 });
@@ -286,4 +289,68 @@ test("a manager's own browser asks the server for his numbers, the owner's count
   ctx.cloudRevision = 2;
   assert.equal(ctx.managerPayOwnCalc(manager, ...month(2027, 0)).total, 777);
   assert.equal(asked.length, 2);
+});
+
+// Owner, the same day: «Мише… 1000 оклад», 5% and 7% as well, «30 план для начала. А потом он план будет
+// делать больше», and for Danil «1% с прибыли, который сделает Миша».
+const second = { since: "2027-01", baseSalary: 1000, pct: 5, metPct: 7, plan: 30000 };
+const mentor = { ...terms, profitTerms: [{ ...january, teamOf: "m2", teamPct: 1 }] };
+const theirs = (id: string, revenue: number, more: any = {}) => project(id, revenue, { managerId: "m2", ...more });
+
+test("each manager is paid by his own terms: another salary and another plan", () => {
+  const settings = { other: { type: "commission", commissionPct: 5, profitTerms: [second] } };
+  const { ctx, db } = world(terms, [project("a", 30000), theirs("b", 30000)], { a: 18000, b: 18000, c: 18000 }, settings);
+  assert.equal(total(ctx, month(2027, 0)), 2100); // below his $50,000: 1500 + 5% of 12,000
+  assert.equal(total(ctx, month(2027, 0), "m2"), 1840); // his $30,000 are met: 1000 + 7% of 12,000
+  // A bigger plan from March leaves January as it was paid.
+  const form = { on: true, since: "2027-03", baseSalary: "1000", pct: "5", plan: "45000", metPct: "7" };
+  db.users[1].payConfig.profitTerms = plain(ctx.managerProfitTermsSaved(db.users[1], form, new Date(2027, 1, 20)));
+  db.orders.push(theirs("c", 30000, { paidAt: "2027-03-15T12:00:00", installationDoneAt: "2027-03-10T12:00:00" }));
+  ctx.managerMonthResult.cache = null;
+  assert.equal(total(ctx, month(2027, 0), "m2"), 1840);
+  assert.equal(total(ctx, month(2027, 2), "m2"), 1600); // below the bigger plan: 1000 + 5%
+});
+
+test("1% of the other manager's profit: $20,000 bring $200, on top and not from his share", () => {
+  const settings = { other: { type: "commission", commissionPct: 5, profitTerms: [second] } };
+  const orders = [
+    project("a", 10000), theirs("b", 50000),
+    theirs("not-paid", 50000, { paidAt: "" }), theirs("no-costs", 9000),
+    theirs("december", 9000, { paidAt: "2026-12-20T12:00:00", installationDoneAt: "2027-01-05T12:00:00" }),
+  ];
+  const { ctx, manager } = world(mentor, orders, { a: 6000, b: 30000, "not-paid": 30000, december: 5000 }, settings);
+  assert.equal(total(ctx, month(2027, 0)), 1900); // 1500 + 5% of his own 4000 + 1% of 20,000
+  assert.equal(total(ctx, month(2027, 0), "m2"), 2400); // 1000 + 7% of 20,000, untouched by the 1%
+  assert.equal(total(ctx, month(2026, 11)), total(world(terms, orders, { a: 6000, december: 5000 }, settings).ctx, month(2026, 11)));
+  const calc = plain(ctx.calcUserPayoutForPeriod("m1", ...month(2027, 0)));
+  assert.deepEqual(calc.breakdown.filter((item: any) => item.kind === "team").map((item: any) => [item.accrualId, item.amount]), [["team:b", 200]]);
+  // Their sales are not in his plan.
+  assert.equal(plain(ctx.managerPlanProgress(manager, new Date(2027, 0, 20))).sold, 10000);
+  const out = ctx.managerPayStatementHtml(manager, ...month(2027, 0), calc.breakdown);
+  assert.match(out, /1% от валовой прибыли его закрытых заказов/);
+  assert.match(out, /с заказов другого менеджера \$200\.00/);
+  assert.match(out, /<b>\$1900\.00<\/b>/);
+});
+
+test("the 1% is paid once and leaves no trace in the other manager's project", () => {
+  const settings = { other: { type: "commission", commissionPct: 5, profitTerms: [second] } };
+  const { ctx, db, alerts } = world(mentor, [theirs("b", 50000)], { b: 30000 }, settings);
+  const period = month(2027, 0);
+  ctx.markPayoutPaid("m1", period[0].toISOString(), period[1].toISOString());
+  assert.equal(db.payrollPayments[0].amount, 1700);
+  ctx.markPayoutPaid("m1", period[0].toISOString(), period[1].toISOString());
+  assert.equal(db.payrollPayments.length, 1);
+  assert.match(alerts.at(-1) || "", /всё уже выплачено/);
+  assert.equal(db.orders[0].payouts, undefined);
+  assert.equal(ctx.calcUserPayoutForPeriod("m1", ...period).breakdown.find((item: any) => item.kind === "team").paid, true);
+});
+
+test("the form saves whose orders bring the extra percent, and drops it when nobody is chosen", () => {
+  const { ctx, manager } = world(terms, [], {});
+  assert.match(ctx.managerProfitTermsFormHtml(manager), /id="pc-profitTeamOf"[\s\S]*<option value="m2"/);
+  const form = { on: true, since: "2027-01", baseSalary: "1500", pct: "5", plan: "50000", metPct: "7", teamOf: "m2", teamPct: "1" };
+  const user = { id: "m1", payConfig: { ...oldTerms } };
+  assert.deepEqual(plain(ctx.managerProfitTermsSaved(user, form, new Date(2026, 11, 22))), mentor.profitTerms);
+  assert.deepEqual(plain(ctx.managerProfitTermsSaved(user, { ...form, teamOf: "", teamPct: "" }, new Date(2026, 11, 22))), [january]);
+  assert.match(ctx.managerPayTermsText({ id: "m1", payConfig: mentor }, new Date(2027, 0, 10)), /ещё 1% от прибыли закрытых проектов \(Второй\)/);
 });

@@ -48613,6 +48613,13 @@ function saveUserPayConfig(userId) {
     planField.focus();
     return;
   }
+  // A percent without the person, or the person without a percent, would silently pay nothing.
+  const teamOf = document.getElementById('pc-profitTeamOf'), teamPct = document.getElementById('pc-profitTeamPct');
+  if (document.getElementById('pc-profitTermsOn')?.checked && teamOf && teamPct && Boolean(teamOf.value) !== parseFloat(teamPct.value) > 0) {
+    alert(teamOf.value ? 'Впишите процент с заказов другого менеджера или выберите «Нет».' : 'Выберите менеджера, с чьих заказов идёт этот процент, или очистите поле.');
+    (teamOf.value ? teamPct : teamOf).focus();
+    return;
+  }
   const pc = u.payConfig = u.payConfig || {};
   pc.type = document.getElementById('pc-type').value;
   pc.commissionPct = parseFloat(document.getElementById('pc-commissionPct')?.value) || 0;
@@ -48623,7 +48630,7 @@ function saveUserPayConfig(userId) {
   // Owner, 2026-12-22: a percent of the profit, a higher one when the sales plan is met, from a month on.
   if (typeof managerProfitTermsSaved === 'function' && document.getElementById('pc-profitTermsOn')) {
     const field = id => document.getElementById(id)?.value;
-    const terms = managerProfitTermsSaved(u, { on: document.getElementById('pc-profitTermsOn').checked, since: field('pc-profitSince'), baseSalary: field('pc-profitBase'), pct: field('pc-profitPct'), metPct: field('pc-profitMetPct'), plan: field('pc-profitPlan') });
+    const terms = managerProfitTermsSaved(u, { on: document.getElementById('pc-profitTermsOn').checked, since: field('pc-profitSince'), baseSalary: field('pc-profitBase'), pct: field('pc-profitPct'), metPct: field('pc-profitMetPct'), plan: field('pc-profitPlan'), teamOf: field('pc-profitTeamOf'), teamPct: field('pc-profitTeamPct') });
     if (terms.length) pc.profitTerms = terms; else delete pc.profitTerms;
   }
   pc.ratePerSqft = 0; // personal rates removed 2026-10-24: the service directory pays
@@ -48868,7 +48875,7 @@ function renderPayroll() {
           <div class="text-2xl font-bold text-emerald-700">${fmtMoney(p.total)}</div>
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}')">📊 Карточка</button>` : ''}
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-payroll-bonus-open onclick="openPayrollBonus('${p.user.id}')">🎁 Бонус</button>` : ''}
-          ${p.total > 0 && !p.server ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
+          ${p.total > 0 && viewer?.role === 'owner' ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
         </div>
       </div>
       ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}
@@ -48880,7 +48887,7 @@ function renderPayroll() {
           ${p.breakdown.map(b => `<tr class="border-t ${b.paid?'opacity-50':''}">
             <td class="p-1.5 text-xs">${b.date ? fmtDate(b.date) : '—'}</td>
             <td class="p-1.5">${b.orderNumber ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${b.orderId}')">${b.orderNumber}</a>` : '—'}</td>
-            <td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : ''}${b.label}</td>
+            <td class="p-1.5 text-xs">${b.kind === 'bonus' ? '🎁 ' : b.kind === 'weekly_minimum' ? '🛡 ' : b.kind === 'team' ? '🤝 ' : ''}${b.kind === 'team' ? academyEsc(b.label) : b.label}</td>
             <td class="p-1.5 font-semibold text-emerald-700">${b.preliminary ? `<span class="text-gray-500">${fmtMoney(b.pendingAmount)}</span>` : fmtMoney(b.amount)}</td>
             <td class="p-1.5"><span class="tag ${b.paid?'bg-gray-200':b.preliminary?'bg-gray-100 text-gray-600':'bg-amber-100 text-amber-800'}">${b.paid?'✓ Выплачено':b.preliminary?'предварительно':'⏳ Pending'}</span>${b.kind === 'bonus' && !b.paid && viewer?.role === 'owner' ? ` <button type="button" class="btn-ghost text-xs" title="Убрать бонус" onclick="payrollRemoveBonus('${b.bonusId}')">✕</button>` : ''}</td>
           </tr>`).join('')}

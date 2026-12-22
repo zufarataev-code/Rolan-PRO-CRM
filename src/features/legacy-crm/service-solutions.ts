@@ -1,4 +1,4 @@
-import { managerPaySettingsForViewer } from "./manager-pay-protection";
+import { hideOtherPeoplesPay, managerPaySettingsForViewer } from "./manager-pay-protection";
 type Row = Record<string, any>;
 const object = (x: unknown): Row => x && typeof x === 'object' && !Array.isArray(x) ? x as Row : {};
 /**
@@ -392,9 +392,10 @@ function filmBelongsToServiceDirection(film: Row, direction: unknown): boolean {
 const DIRECTION_BY_SERVICE_TYPE: Row = { solar_film: 'solar', smart_film: 'smart', protective_film: 'protective', decorative_film: 'decorative', privacy_film: 'privacy', general_works: 'general' };
 
 /** Managers receive customer prices; the owner alone maintains solution definitions. */
-export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInstallerIds: readonly string[] = []): Row {
+export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInstallerIds: readonly string[] = [], ownIds: readonly string[] = ownInstallerIds): Row {
   if (owner) return payload;
   const copy = structuredClone(payload);
+  hideOtherPeoplesPay(copy, ownIds);
   for (const offering of rows(object(copy.settings).serviceOfferings)) {
     for (const field of OWNER_OFFERING_FIELDS) delete offering[field];
     // The slide table's installer pay and material are the owner's economics too; the client price stays.
