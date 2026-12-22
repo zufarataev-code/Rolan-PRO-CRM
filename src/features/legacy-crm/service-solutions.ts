@@ -391,6 +391,18 @@ function filmBelongsToServiceDirection(film: Row, direction: unknown): boolean {
 const DIRECTION_BY_SERVICE_TYPE: Row = { solar_film: 'solar', smart_film: 'smart', protective_film: 'protective', decorative_film: 'decorative', privacy_film: 'privacy', general_works: 'general' };
 
 /** Managers receive customer prices; the owner alone maintains solution definitions. */
+/** The owner's road compensation per installer: whole cents from 0 to 100 000, nothing else. */
+export function cleanTravelCompensation(value: unknown): Record<string, number> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out: Record<string, number> = {};
+  for (const [id, raw] of Object.entries(value as Record<string, unknown>)) {
+    const amount = Number(raw);
+    if (!id || id.length > 120 || !Number.isFinite(amount) || amount <= 0 || amount > 100000) continue;
+    out[id] = Math.round(amount * 100) / 100;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInstallerIds: readonly string[] = []): Row {
   if (owner) return payload;
   const copy = structuredClone(payload);
@@ -406,6 +418,12 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
   }
   for (const order of rows(copy.orders)) {
     for (const stage of rows(order.productionStages)) delete stage.payroll;
+    // The road compensation: an installer sees only their own sum.
+    const road = object(order.travelCompensation);
+    if (Object.keys(road).length) {
+      const own = Object.fromEntries(Object.entries(road).filter(([id]) => ownInstallerIds.includes(id)));
+      if (Object.keys(own).length) order.travelCompensation = own; else delete order.travelCompensation;
+    }
     const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
     for (const item of scope(order)) {
       const id = windows.includes(item)
@@ -583,6 +601,11 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // manager's save cannot write that grant itself.
     if (!owner) {
       if (savedOrder.editAccess === undefined) delete order.editAccess; else order.editAccess = savedOrder.editAccess;
+      // Only the owner sets the road compensation; others saved a filtered copy of it.
+      if (savedOrder.travelCompensation === undefined) delete order.travelCompensation; else order.travelCompensation = structuredClone(savedOrder.travelCompensation);
+    } else if (order.travelCompensation !== undefined) {
+      const road = cleanTravelCompensation(order.travelCompensation);
+      if (road) order.travelCompensation = road; else delete order.travelCompensation;
     }
     const moves = directionMoveAllowed(savedOrder, owner, managerIds)
       ? projectDirectionMoves(savedOrder, order) : new Map<string, string>();
