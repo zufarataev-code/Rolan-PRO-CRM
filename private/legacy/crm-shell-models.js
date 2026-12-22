@@ -112,6 +112,7 @@ function crmShellCard(o) {
     tags: (Array.isArray(o.statusTags) ? o.statusTags : []).map(id => { let tag = null; try { tag = projectTagInfo(id); } catch (error) { tag = null; } return tag ? { label: String(tag.label || ''), color: String(tag.color || '') } : null; }).filter(Boolean),
     // Owner, 2026-12-17: «маркер по данному заказу… что данный заказ закрыт без замера».
     withoutMeasure: crmShellWithoutMeasure(o),
+    material: (() => { try { const t = o.materialReadiness; if (!t) return null; return { stage: typeof materialReadinessStageLabel === 'function' ? materialReadinessStageLabel(t.stage, t.stockReserved) : t.stage, eta: t.eta || t.readyDate || '', progress: typeof materialReadinessProgress === 'function' ? materialReadinessProgress(t) : 0, late: !!t.late }; } catch (error) { return null; } })(),
   };
 }
 
@@ -733,5 +734,6 @@ function crmShellRun(input) {
   if (request.model === 'clients') return JSON.stringify(crmShellClients(user));
   if (request.model === 'tasks') return JSON.stringify(crmShellTasks(user));
   if (request.model === 'inventory') return JSON.stringify(crmShellInventory(user));
+  if (request.model === 'materials') return JSON.stringify(crmShellMaterialsWait(user));
   return JSON.stringify({ error: 'unknown_model' });
 }
