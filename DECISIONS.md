@@ -4,7 +4,7 @@ This file records durable decisions. Current activity, blockers, and next steps 
 
 ## 2026-12-22 — A manager is paid from the gross profit of closed projects, with a higher percent for a met sales plan (Owner)
 
-- Owner, 2026-12-22. From January 1, 2027: base salary $1500 independent of projects, 5% of gross profit, 7% of the whole month's gross profit when the month's plan is met. The plan is $50,000 of sales a month, counted over the same closed projects as the percent. His example: sales $50,000 with $20,000 of profit pay $2900, with $10,000 of profit $2200 («Вот эту формулу и фиксируем»). This replaces the plan in gross profit and the $2000 base named earlier the same day.
+- Owner, 2026-12-22. From January 1, 2027: a base salary independent of projects, a percent of gross profit, and a higher percent of the whole month's gross profit when the month's sales plan is met. Sales are counted over the same closed projects as the percent («Вот эту формулу и фиксируем»). This replaces the plan in gross profit named earlier the same day. The figures are in the terms form and the employee cards.
 - A project is closed when the installation is done and the client has paid everything. It counts in the month of the later of the two dates. Projects in progress are shown as expected, never as earned.
 - Terms carry a start month. Earlier months, and projects paid in them, keep the terms they had.
 - Rework that is not the manager's fault does not lower the profit his percent is counted from. The profit of the project and of the company always includes every cost.
@@ -12,6 +12,10 @@ This file records durable decisions. Current activity, blockers, and next steps 
 - Sold projects with a margin under 20% and discounts over 5% are shown to the owner only. Nothing is blocked. Installer pay stays hidden from managers.
 - Terms are set for each manager separately (Owner, the same day): his own base, percents and sales plan, from a named month, and past months are not recalculated. A manager's terms can also carry a percent of the gross profit of another manager's closed projects. The company pays it on top: it is not taken from the other manager's percent and does not count toward the plan of the one who receives it. Names and amounts are kept in the CRM employee cards, not here: this repository is public.
 - A manager receives only his own pay terms and numbers. The server removes other people's rates, salaries, bonuses and payouts from what it sends him, and only the owner records payouts.
+
+## 2026-12-22 — The calendar week shows each event as one dense row
+
+- Owner, 2026-12-22. A week event is one row of about 28–32px: a colour stripe for the type, the time, a short type label, and the client name. Crew appears only as initials. The address, full crew names and the type are in the hover tooltip. A tap opens the project and returns to the calendar. An empty day shows no placeholder. The filter tiles stay as they are.
 
 ## 2026-12-22 — A staff preview of a КП cannot approve, sign or pay for the client
 
