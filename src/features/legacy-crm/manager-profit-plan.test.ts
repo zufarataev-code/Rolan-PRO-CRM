@@ -291,8 +291,7 @@ test("a manager's own browser asks the server for his numbers, the owner's count
   assert.equal(asked.length, 2);
 });
 
-// Owner, the same day: «Мише… 1000 оклад», 5% and 7% as well, «30 план для начала. А потом он план будет
-// делать больше», and for Danil «1% с прибыли, который сделает Миша».
+// Owner, the same day: each manager has his own terms, and one can get a percent of another's closed projects.
 const second = { since: "2027-01", baseSalary: 1000, pct: 5, metPct: 7, plan: 30000 };
 const mentor = { ...terms, profitTerms: [{ ...january, teamOf: "m2", teamPct: 1 }] };
 const theirs = (id: string, revenue: number, more: any = {}) => project(id, revenue, { managerId: "m2", ...more });

@@ -715,7 +715,7 @@ function renderInstallerPayExtras(user) {
 // a dated list in the employee card (payConfig.profitTerms: since 'YYYY-MM', baseSalary, pct, metPct,
 // plan); every month before the first date keeps the fields above and their old rule, to the cent.
 // Each manager has his own list, so a plan raised from a month on leaves the earlier months as they were.
-// The same day, a second manager («И 1% с прибыли, который сделает Миша»): teamOf and teamPct add a percent of the
+// The same day, a second manager: teamOf and teamPct add a percent of the
 // gross profit of another manager's closed projects. The company pays it on top; the other loses nothing.
 function managerMonthKey(value) {
   if (value === null || value === undefined || value === '') return '';
@@ -935,7 +935,7 @@ function managerOrderRule(o, user) {
   return { terms: null, date: '', pct: managerCommissionPct(user, null), base: managerCommissionBase(user, null), met: false };
 }
 /**
- * The percent a manager gets from another manager's closed projects (Owner, 2026-12-22: 1% of Misha's profit).
+ * The percent a manager gets from another manager's closed projects (Owner, 2026-12-22).
  * Counted from the same profit and on the same day as the other's own percent, by the terms in force that day;
  * a met plan does not raise it and these projects are not in his plan. The line carries no orderId, so its
  * payout is counted by its own id and is never written into the other manager's project.
