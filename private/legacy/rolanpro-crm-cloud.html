@@ -10647,6 +10647,8 @@ function migrateSchema() {
   if (!Array.isArray(db.finance.importedSources)) db.finance.importedSources = [];
   if (!db.finance.version) db.finance.version = 1;
   if (!Array.isArray(db.payrollPayments)) db.payrollPayments = [];
+  if (!Array.isArray(db.payrollWeekMarks)) db.payrollWeekMarks = [];
+  if (!Array.isArray(db.payrollAudit)) db.payrollAudit = [];
 
   // ---- TASKS / PLANNER (reminders so nothing is forgotten) ----
   if (!db.tasks) {
@@ -48754,40 +48756,22 @@ function renderPayroll() {
   const u = currentUser();
   if (u.role !== 'owner' && u.role !== 'manager') return `<div class="card text-center text-gray-500">Доступ только для Owner/Manager</div>`;
   // Period selector
-  const period = state.payrollPeriod || 'this_week';
-  const now = new Date(); now.setHours(23,59,59,999);
-  let start, end;
-  // A week is Monday to Sunday: on a Sunday «эта неделя» is the week that ends today.
-  if (period === 'this_week') {
-    start = new Date(); start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); start.setHours(0,0,0,0);
-    end = new Date(start); end.setDate(end.getDate() + 6); end.setHours(23,59,59,999);
-  } else if (period === 'last_week') {
-    start = new Date(); start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7); start.setHours(0,0,0,0);
-    end = new Date(start); end.setDate(end.getDate() + 6); end.setHours(23,59,59,999);
-  } else if (period === 'this_month') {
-    start = new Date(now.getFullYear(), now.getMonth(), 1);
-    end = new Date(now.getFullYear(), now.getMonth()+1, 0, 23, 59, 59);
-  } else if (period === 'last_month') {
-    start = new Date(now.getFullYear(), now.getMonth()-1, 1);
-    end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
-  } else if (period === 'custom') {
-    start = state.payrollStart ? new Date(state.payrollStart) : new Date(now.getFullYear(), now.getMonth(), 1);
-    end = state.payrollEnd ? new Date(state.payrollEnd + 'T23:59:59') : now;
-  } else if (period === 'today') {
-    start = new Date(); start.setHours(0,0,0,0);
-    end = new Date(start); end.setHours(23,59,59,999);
-  } else if (period === 'this_year' || period === 'last_year') {
-    start = new Date(now.getFullYear() - (period === 'last_year' ? 1 : 0), 0, 1);
-    end = new Date(start.getFullYear(), 11, 31, 23, 59, 59, 999);
-  } else { start = new Date(now.getFullYear(), now.getMonth(), 1); end = now; }
-  ({ start, end } = payrollShiftedRange(period, start, end, state.payrollShift || 0));
+  const period = ['week', 'month', 'custom'].includes(state.payrollPeriod) ? state.payrollPeriod : 'week';
+  const bounds = typeof payrollPeriodBounds === 'function'
+    ? payrollPeriodBounds(period, state.payrollShift || 0, state.payrollStart || '', state.payrollEnd || '')
+    : { start: new Date(), end: new Date(), startYmd: '', endYmd: '', week: period === 'week' };
+  let { start, end } = bounds;
+  state.payrollRange = { start: start.toISOString(), end: end.toISOString(), startYmd: bounds.startYmd, endYmd: bounds.endYmd, week: bounds.week };
 
   // Owner, 2026-11-27: «у менеджера не должно быть доступа к зарплате — только к своей».
   const viewer = currentUser();
   const users = db.users.filter(u => u.role !== 'owner' && u.active !== false && (viewer?.role === 'owner' || u.id === viewer?.id));
   const payouts = users.map(u => {
     const calc = calcUserPayoutForPeriod(u.id, start, end);
-    return { user: u, ...calc, total: Math.max(0, calc.total - payrollPaidForPeriod(u.id, start, end)) };
+    const paid = typeof payrollWeekPaid === 'function' ? payrollWeekPaid(u.id, start, end, bounds.week ? bounds.startYmd : '') : payrollPaidForPeriod(u.id, start, end);
+    const carry = typeof payrollCarryBefore === 'function' ? payrollCarryBefore(u.id, start) : 0;
+    const accrued = Math.max(0, Number(calc.total) || 0);
+    return { user: u, ...calc, accrued, paid, carry, total: Math.max(0, Number((accrued + carry - paid).toFixed(2))) };
   })
                        // Owner, 2026-12-03: «чтобы я мог открывать по каждому сотруднику карточку» —
                        // the owner sees everyone, also with nothing accrued in the period.
@@ -48800,14 +48784,9 @@ function renderPayroll() {
     <div class="flex items-center gap-3 flex-wrap">
       <h3 class="font-semibold">💰 Зарплата к выплате</h3>
       <button type="button" class="btn-ghost text-sm" title="Предыдущий период" aria-label="Предыдущий период" onclick="payrollShiftPeriod(-1)">◀</button>
-      <select onchange="state.payrollPeriod=this.value; state.payrollShift=0; render();">
-        <option value="today" ${period==='today'?'selected':''}>День</option>
-        <option value="this_week" ${period==='this_week'?'selected':''}>Эта неделя</option>
-        <option value="last_week" ${period==='last_week'?'selected':''}>Прошлая неделя</option>
-        <option value="this_month" ${period==='this_month'?'selected':''}>Этот месяц</option>
-        <option value="last_month" ${period==='last_month'?'selected':''}>Прошлый месяц</option>
-        <option value="this_year" ${period==='this_year'?'selected':''}>Этот год</option>
-        <option value="last_year" ${period==='last_year'?'selected':''}>Прошлый год</option>
+      <select style="width:auto" onchange="state.payrollPeriod=this.value; state.payrollShift=0; render();">
+        <option value="week" ${period==='week'?'selected':''}>Неделя</option>
+        <option value="month" ${period==='month'?'selected':''}>Месяц</option>
         <option value="custom" ${period==='custom'?'selected':''}>Свой период</option>
       </select>
       ${period === 'custom' ? `
@@ -48816,7 +48795,7 @@ function renderPayroll() {
         <input type="date" value="${state.payrollEnd||''}" onchange="state.payrollEnd=this.value; render();">
       ` : ''}
       <button type="button" class="btn-ghost text-sm" title="Следующий период" aria-label="Следующий период" onclick="payrollShiftPeriod(1)">▶</button>
-      <span class="text-sm text-gray-600 ml-2">${fmtDate(start.toISOString())} — ${fmtDate(end.toISOString())}</span>
+      <span class="text-sm text-gray-600 ml-2">${bounds.startYmd || fmtDate(start.toISOString())} — ${bounds.endYmd || fmtDate(end.toISOString())}</span>
       ${state.payrollShift ? `<button type="button" class="btn-ghost text-xs" onclick="state.payrollShift=0; render();">↺ к текущему</button>` : ''}
       <div class="flex-1"></div>
       <div class="text-2xl font-bold text-red-600">${fmtMoney(totalPayroll)}</div>
@@ -48837,13 +48816,15 @@ function renderPayroll() {
           <div>
             <div class="font-semibold">${p.user.name}</div>
             <div class="text-xs text-gray-500">${T(p.user.role)} • ${p.breakdown.length} начислений</div>
+            <div class="text-xs text-gray-500">К выплате ${fmtMoney(p.accrued)} · Выплачено ${fmtMoney(p.paid)} · с прошлых недель ${fmtMoney(p.carry)}</div>
           </div>
         </div>
         <div class="flex items-center gap-3">
           <div class="text-2xl font-bold text-emerald-700">${fmtMoney(p.total)}</div>
-          ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}')">📊 Карточка</button>` : ''}
+          ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}','payroll',0)">📊 Карточка</button>` : ''}
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-payroll-bonus-open onclick="openPayrollBonus('${p.user.id}')">🎁 Бонус</button>` : ''}
-          ${p.total > 0 ? `<button class="btn-primary text-sm" onclick="markPayoutPaid('${p.user.id}','${start.toISOString()}','${end.toISOString()}')">✓ Отметить выплату</button>` : ''}
+          ${viewer?.role === 'owner' && bounds.week && typeof payrollActiveWeekMark === 'function' && payrollActiveWeekMark(p.user.id, bounds.startYmd) ? `<button class="btn-ghost text-sm" onclick="payrollUndoWeekPaid('${p.user.id}','${bounds.startYmd}')">Снять отметку</button>` : ''}
+          ${viewer?.role === 'owner' && bounds.week && p.total > 0 ? `<button class="btn-primary text-sm" onclick="payrollMarkWeekPaid('${p.user.id}','${bounds.startYmd}')">Отметить выплачено за неделю</button>` : ''}
         </div>
       </div>
       ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}

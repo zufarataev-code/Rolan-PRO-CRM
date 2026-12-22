@@ -2,6 +2,14 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-22 — Payroll opens on the Los Angeles week
+
+- Owner, 2026-12-22. Staff are paid weekly. The payroll page opens on Monday–Sunday in America/Los_Angeles. Each employee shows the amount due, the amount marked paid, and the unpaid balance from earlier weeks. The owner can mark a week paid and undo that mark. The mark is an audit record and does not move money.
+
+## 2026-12-22 — The calendar week shows each event as one dense row
+
+- Owner, 2026-12-22. A week event is one row of about 28–32px: a colour stripe for the type, the time, a short type label, and the client name. Crew appears only as initials. The address, full crew names and the type are in the hover tooltip. A tap opens the project and returns to the calendar. An empty day shows no placeholder. The filter tiles stay as they are.
+
 ## 2026-12-22 — A staff preview of a КП cannot approve, sign or pay for the client
 
 - Owner, 2026-12-22. When a signed-in employee opens the client link, the page says «Предпросмотр — так увидит клиент». Approve, signature and payment stay visible and do nothing. The visit is not counted as the client opening the КП.
