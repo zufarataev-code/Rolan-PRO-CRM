@@ -14,6 +14,13 @@ const workflow = () => readFileSync(".github/workflows/deploy-production.yml", "
  * /api/health на 127.0.0.1:3000. Публичный запрос только пишется в лог.
  */
 
+test("main CI is keyed by commit so an older re-run cannot cancel the current main run", () => {
+  const source = readFileSync(".github/workflows/ci.yml", "utf8");
+  assert.match(source, /ci-main-\{0\}', github\.sha/);
+  assert.match(source, /ci-pr-\{0\}', github\.event\.pull_request\.number/);
+  assert.doesNotMatch(source, /group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/);
+});
+
 test("only a successful main CI run shares the production deploy lock", () => {
   const source = workflow();
   assert.match(source, /branches:\n      - main/);
