@@ -6,12 +6,13 @@ import {
   DIRECTION_SHOWCASES,
   SMART_BENEFITS,
   SMART_HOW_IT_WORKS,
-  SMART_SCHEMES,
+  hasWallSwitch,
   localized,
   proposalDirections,
   smartDrawingSvg,
   smartPassportLinks,
   smartRoomPlans,
+  smartSchemesFor,
   type ProposalDirection,
   type ProposalLanguage,
 } from "@/features/proposals/service-showcase";
@@ -249,7 +250,8 @@ function SmartPresentation({ items, language, projectName, preparedOn, overview 
 export function SmartTechnicalPart({ items, language, projectName, preparedOn, overview }: Props) {
   const ru = language === "ru";
   const t = (text: { en: string; ru: string }) => localized(text, language);
-  const specs = smartSpecsFor(overview);
+  const wallSwitch = overview ? overview.wallSwitch : hasWallSwitch(items);
+  const specs = smartSpecsFor(wallSwitch);
   const passports = smartPassportLinks(items);
   const plans = smartRoomPlans(items);
   const usedSchemes = new Set(plans.map((plan) => plan.code));
@@ -323,7 +325,7 @@ export function SmartTechnicalPart({ items, language, projectName, preparedOn, o
             </figure>
           ))}
           <div className="pss-schemes" aria-label={ru ? "Схемы подключения" : "Wiring schemes"}>
-            {SMART_SCHEMES.map((scheme) => (
+            {smartSchemesFor(wallSwitch).map((scheme) => (
               <div key={scheme.code} className={usedSchemes.has(scheme.code) ? "is-used" : undefined}>
                 <strong>{scheme.code}</strong>
                 <span>{t(scheme.unit)}</span>

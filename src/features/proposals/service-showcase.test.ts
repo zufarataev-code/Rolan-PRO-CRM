@@ -13,6 +13,7 @@ import {
   smartPassportLinks,
   smartRoomPlans,
   smartSchemeCode,
+  smartSchemesFor,
 } from "./service-showcase";
 
 const film = (code: string, price: number, windows: any[] = [], extra: Record<string, unknown> = {}) => ({
@@ -22,6 +23,9 @@ const film = (code: string, price: number, windows: any[] = [], extra: Record<st
   measurement_snapshot: { windows },
   ...extra,
 });
+
+/** Строка «доп. выключатель на стену», как её публикует CRM из замера. */
+const wallSwitchLine = { item_kind: "service", line_price: 120, title_en: "Wall Switch", client_selected: true, dynamic_fields: { smart_role: "switch" }, service_type: { service_code: "SMART_FILM" } };
 
 test("direction comes from the service code, privacy shows as decorative", () => {
   assert.equal(proposalItemDirection(film("SMART_FILM", 1)), "smart");
@@ -86,6 +90,7 @@ test("room plan uses the snapshot scheme, sizes in inches and a sized power unit
       { room_name: "Living room", window_name: "Right", width: 1219.2, height: 2438.4, quantity: 1, smart: { control_mode: "multi", control: "wifi" } },
       { room_name: "Bath", window_name: "Door", window_type: "Door", width_in: 30, height_in: 80, quantity: 1, smart: { control_mode: "group", control: "wired" } },
     ]),
+    wallSwitchLine,
   ];
   const plans = smartRoomPlans(items);
   assert.equal(plans.length, 2);
@@ -114,6 +119,31 @@ test("old proposals without smart data infer the scheme from line titles", () =>
   assert.equal(plan.code, "D");
   assert.equal(plan.glasses.length, 2);
   assert.deepEqual(plan.glasses.map((glass) => glass.code), ["Z1", "Z2"]);
+});
+
+test("the detailed drawing has the wall switch and voice only when the КП has that line (Owner, 2026-12-21)", () => {
+  const SWITCH = /switch(?!es together)|Wi-Fi|Lutron|Alexa|Google|voice|\bapp\b|>SW<|выключател|голос|приложен/i;
+  for (const [mode, withoutCode] of [["group", "A"], ["multi", "C"]] as const) {
+    for (const control of ["wifi", "wired"]) {
+      const line = film("SMART_FILM", 5000, [{ room_name: "Office", window_name: "Glass", width_in: 48, height_in: 96, quantity: 2, smart: { control_mode: mode, control } }]);
+      for (const language of ["en", "ru"] as const) {
+        for (const items of [[line], [line, { ...wallSwitchLine, is_optional: true, client_selected: false }]]) {
+          const [plan] = smartRoomPlans(items);
+          assert.equal(plan.wallSwitch, false);
+          assert.equal(plan.code, withoutCode);
+          const svg = smartDrawingSvg(plan, { language });
+          assert.ok(!SWITCH.test(svg.replace(/<style>.*?<\/style>/s, "")), `${mode} ${control} ${language}: ${svg.match(SWITCH)?.[0]}`);
+          assert.ok(svg.includes(language === "ru" ? "Пульт" : "Remote control"));
+        }
+        const [plan] = smartRoomPlans([line, wallSwitchLine]);
+        assert.equal(plan.wallSwitch, true);
+        assert.equal(plan.code, smartSchemeCode(mode, control as "wifi" | "wired"));
+        assert.match(smartDrawingSvg(plan, { language }), SWITCH);
+      }
+    }
+  }
+  assert.deepEqual(smartSchemesFor(false).map((scheme) => [scheme.code, scheme.switchName.en]), [["A", "Remote control"], ["C", "Remote control"]]);
+  assert.equal(smartSchemesFor(true).length, 4);
 });
 
 test("drawing escapes text and uses the real logo file", () => {

@@ -12,6 +12,7 @@
 import { lineSqft } from "@/features/proposals/hide-sizes";
 import {
   confirmedSmartSpecs,
+  hasWallSwitch,
   inferredMode,
   inferredSwitch,
   proposalItemDirection,
@@ -19,6 +20,8 @@ import {
   type SmartControlMode,
   type SmartSwitch,
 } from "@/features/proposals/service-showcase";
+
+export { hasWallSwitch };
 
 export type SmartOverview = {
   /** Общая площадь смарт-плёнки в КП, sq ft. */
@@ -38,19 +41,6 @@ const OFFICE = /office|conference|meeting|suite|reception|офис|кабине�
 
 const most = <T extends string>(values: T[], first: T, second: T): T =>
   (values.filter((value) => value === first).length >= values.filter((value) => value === second).length ? first : second);
-
-const WALL_SWITCH = /(wall|wi-?fi|smart|lutron|extra|additional)[\s-]*(mounted\s*)?(light\s*)?switch(es)?\b|выключател/i;
-
-/**
- * В КП есть выключатель на стену (Owner, 2026-12-20: «один доп выключатель на стену к пульту (пульт идёт
- * в комплекте с блоком)»). Строка из замера помечена ролью `switch`; добавленную руками узнаём по названию.
- * Опция, которую клиент не отметил, не считается.
- */
-export function hasWallSwitch(items: any[] | null | undefined): boolean {
-  return (Array.isArray(items) ? items : []).some((item) =>
-    item?.client_selected !== false
-    && (item?.dynamic_fields?.smart_role === "switch" || [item?.title_en, item?.title_ru, item?.title].some((title) => WALL_SWITCH.test(String(title ?? "")))));
-}
 
 export function smartOverview(items: any[] | null | undefined): SmartOverview | null {
   const smart = (Array.isArray(items) ? items : []).filter((item) => proposalItemDirection(item) === "smart");
@@ -140,10 +130,10 @@ export function smartSchemeParts(overview: SmartOverview) {
   return parts.filter((part) => overview.wallSwitch || (part.key !== "switch" && part.key !== "voice"));
 }
 
-/** Технические данные рядом со схемой: без выключателя в КП управление — только пульт. */
-export function smartSpecsFor(overview: SmartOverview | null | undefined) {
+/** Технические данные рядом со схемой или чертежом: без выключателя в КП управление — только пульт. */
+export function smartSpecsFor(wallSwitch: boolean) {
   return confirmedSmartSpecs().map((spec) =>
-    overview && !overview.wallSwitch && spec.label.en === "Control" ? { ...spec, value: L("Remote", "Пульт") } : spec);
+    !wallSwitch && spec.label.en === "Control" ? { ...spec, value: L("Remote", "Пульт") } : spec);
 }
 
 export const SMART_SCHEME_TEXT = {
