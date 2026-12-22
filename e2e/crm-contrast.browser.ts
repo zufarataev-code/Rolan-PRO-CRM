@@ -64,21 +64,21 @@ async function main() {
   const frame = await (async () => {
     for (let i = 0; i < 40; i++) {
       const found = page.frames().find((item: {url: () => string}) => item.url().includes('legacy-crm'));
-      if (found && await found.evaluate(() => typeof (window as any).openEmployeeCard === 'function').catch(() => false)) return found;
+      if (found && await found.evaluate('typeof openEmployeeCard === "function" && typeof db !== "undefined" && Array.isArray(db.users)').catch(() => false)) return found;
       await page.waitForTimeout(400);
     }
     throw new Error('payroll frame did not load');
   })();
   const pageBad = await frame.evaluate(contrastScript);
   assert.deepEqual(pageBad, [], 'payroll page text is under 4.5:1');
-  const userId = await frame.evaluate(() => ((window as any).db.users || []).find((user: {role: string}) => user.role !== 'owner')?.id);
+  const userId = await frame.evaluate('((typeof db !== "undefined" && db.users) || []).find((user) => user.role !== "owner")?.id');
   assert.ok(userId, 'no employee to open');
-  await frame.evaluate((id: string) => (window as any).openEmployeeCard(id, 'year', 0), userId);
+  await frame.evaluate(`openEmployeeCard(${JSON.stringify(userId)}, 'year', 0)`);
   await frame.locator('[data-employee-card]').waitFor({state: 'attached', timeout: 15_000});
   await page.waitForTimeout(500);
   const modalBad = await frame.evaluate(contrastScript);
   assert.deepEqual(modalBad, [], 'payroll employee modal text is under 4.5:1');
-  await frame.evaluate(() => (window as any).closeModal?.());
+  await frame.evaluate('typeof closeModal === "function" && closeModal()');
   for (const path of ['/crm', '/crm/projects', '/crm/calendar', '/crm/section/projects']) {
     await page.goto(BASE + path, {waitUntil: 'domcontentloaded'});
     await page.waitForTimeout(800);
