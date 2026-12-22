@@ -12,6 +12,12 @@
 - Не делал: черновики закупки при вводе (список «ждёт прихода» и так собирается при планировании монтажа и по «Готово»); наёмный монтажник в живом окне монтажа.
 - Проверки: `npm test` все зелёные (новый `film-cost-intake.test.ts`, обновлены `erp-integrity`, `warehouse-project-cost`, `quick-project`), `npm run typecheck`, `npm run build`. В браузере не смотрелось.
 
+## 2026-12-22 — TintWiz historical archive import (codex/tintwiz-history-import)
+- Owner approved retaining historical status and source document figures as reference only, with no new payments or edits to existing projects. The bulk legacy importer must not be used for this migration: its PO+code equality misses identifier changes and its historical financial synthesis is unsuitable.
+- New owner-only server preview uses confirmed TintWiz ID pairs, active/archived identifiers, PO and contact collision holds, then writes only paid-in-full source records into a dedicated owner history workspace. History never changes the primary workspace, scheduling or reporting collections; a revision-bound preview and serializable transaction protect the write. Owner history has a separate JSON export. Numeric document values are text reference metadata, not approved revenue or payment fields. Live projects are intentionally left for a separate verified workflow. The archived details display the original status and values without presenting them as collected amounts.
+- Focused tests cover current and archived dedupe, unmatched/duplicate identities, reference-only data, and idempotency. An isolated PostgreSQL fixture verified owner-only access, a rejected stale preview, a single writer on concurrent submits, zero replay inserts, unchanged primary data and no calendar or notification writes. Preview exercised against the actual owner-authorized CSV and read-only production comparison with no production writes. No private export, customer identifiers or amounts are in Git.
+- Next: independent review, staging with the same configuration, then approval of the verified production import; no rollout or production import has occurred.
+
 ## 2026-12-22 — R1: контраст пульта, шапки паспорта, отступ под верхней панелью, неоновые карточки канбана (Cursor)
 
 - Ветка `cursor/r1-contrast-visibility-452f`, поверх `main` после #874. Владелец, 22.12: «сливай сразу все». Миграций нет.
