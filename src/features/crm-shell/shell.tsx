@@ -284,6 +284,18 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   // Owner, 2026-12-18: no light text on a light field anywhere in the CRM, frames included.
   useEffect(() => guardFieldContrast(document), []);
 
+  // A tap on a number field selects the value, so the next digit replaces it.
+  useEffect(() => {
+    const select = (event: FocusEvent) => {
+      const field = event.target;
+      if (!(field instanceof HTMLInputElement)) return;
+      if (field.type !== "number" && field.inputMode !== "decimal" && field.inputMode !== "numeric") return;
+      requestAnimationFrame(() => field.select());
+    };
+    document.addEventListener("focusin", select);
+    return () => document.removeEventListener("focusin", select);
+  }, []);
+
   // The working CRM asks to move to another screen of this frame (it opened a project, or left the card):
   // the address follows, so a project always lives at /crm/projects/<id> and never as a card in a card.
   const router = useRouter();

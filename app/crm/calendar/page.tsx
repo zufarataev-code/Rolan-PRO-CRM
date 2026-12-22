@@ -7,6 +7,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } fro
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, calendarDays, calendarKindColor, dayParts, rangeLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
@@ -45,7 +46,7 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
   // A consultation booked from a lead has no project to open yet.
   if (!event.projectId) return <div className={className} style={style}>{body}</div>;
   return (
-    <Link href={`/crm/projects/${encodeURIComponent(event.projectId)}`} className={className} style={style}>
+    <Link href={crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search)} className={className} style={style}>
       {body}
     </Link>
   );
