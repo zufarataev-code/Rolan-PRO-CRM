@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { getRequestSession } from "@/lib/auth/server";
+import { mailflareOrigin } from "@/features/mailflare/service";
 import { CrmShell } from "@/features/crm-shell/shell";
 
 import "./crm.css";
@@ -26,7 +27,7 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
   if (session.user.must_change_password && !session.preview) redirect("/change-password");
 
   return (
-    <CrmShell role={session.roles.includes(ROLE_CODES.OWNER) ? "owner" : "manager"} userName={session.user.full_name}>
+    <CrmShell role={session.roles.includes(ROLE_CODES.OWNER) ? "owner" : "manager"} userName={session.user.full_name} mailflareDriveEnabled={session.roles.includes(ROLE_CODES.OWNER) && !session.preview && Boolean(mailflareOrigin())}>
       <link rel="preload" as="image" href="/brand/bg-ocean-1280.webp" media="(max-width: 1023px)" />
       <link rel="preload" as="image" href="/brand/bg-ocean-2560.webp" media="(min-width: 1024px)" />
       {children}

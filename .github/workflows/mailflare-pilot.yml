@@ -1,0 +1,52 @@
+name: Mailflare pilot smoke test
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/mailflare-pilot.yml"
+      - "deploy/mailflare/**"
+      - "src/features/mailflare/**"
+      - "app/crm/mail/page.tsx"
+      - "app/crm/projects/**/mailflare-drive/route.ts"
+permissions:
+  contents: read
+jobs:
+  isolated-mailflare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: deploy/mailflare/compose.pilot.yml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out upstream Mailflare v0.6.4
+        uses: actions/checkout@v4
+        with:
+          repository: coworkinc/mailflare
+          ref: "62347b6a2137acd47c22cfc00448ae79df552642"
+          path: mailflare-upstream
+          persist-credentials: false
+      - name: Build upstream image without registry credentials
+        run: docker build --tag rolanpro-mailflare-pilot:0.6.4 mailflare-upstream
+      - name: Boot the pinned upstream image without mail routing or secrets
+        run: docker compose up -d
+      - name: Verify setup and closed-by-default API
+        run: |
+          set -eu
+          base=http://127.0.0.1:3840
+          status="$RUNNER_TEMP/mailflare-setup-status.json"
+          for i in $(seq 1 45); do
+            if curl --silent --fail --max-time 3 "$base/api/setup/status" > "$status"; then break; fi
+            sleep 2
+          done
+          jq -e '.hasAdminAccount == false and .hasPrimaryDomain == false and .managesDns == false' "$status"
+          curl --silent --fail --max-time 8 "$base/setup" > /dev/null
+          code="$(curl --silent --max-time 8 --output /dev/null --write-out '%{http_code}' "$base/api/v1/messages")"
+          test "$code" = 401
+      - name: Exercise synthetic mailbox, archive and private Drive
+        env:
+          MAILFLARE_CI_EPHEMERAL: "1"
+        run: node deploy/mailflare/smoke.mjs
+      - name: Stop and remove this ephemeral runner's test data
+        if: always()
+        run: docker compose down -v

@@ -1075,3 +1075,7 @@ phone import, and the CRM keeps its existing verified Google milestones.
 - The client approves one option. Approval or signature locks the group and marks the others `superseded`; a superseded option cannot be sent, approved or signed again.
 - In the legacy CRM an option is a proposal with `variantOf`, `variantLabel` and `priceCoef` (0.5–2, film price only). It becomes the project's КП only once the client picks it.
 
+
+## 2026-12-20 — Mailflare is the target for the Google Workspace transition
+- Mailflare stays a separately deployed mail and file service. CRM previews via the least-privilege Mailflare read API and links to actual private Drive folders; Mailflare enforces its own document access. The older Agentic Inbox adapter is not the migration path.
+- The owner pilot is opt-in. Google remains active until isolated acceptance, reconciled archive/documents, and an approved production switch with rollback.

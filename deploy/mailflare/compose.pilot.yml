@@ -1,0 +1,15 @@
+# Isolated Mailflare, local access only; no SMTP or production DNS.
+name: rolanpro-mailflare-pilot
+services:
+  mailflare:
+    image: rolanpro-mailflare-pilot:0.6.4
+    pull_policy: never
+    ports:
+      - "127.0.0.1:3840:3000"
+    environment:
+      APP_URL: "http://127.0.0.1:3840"
+      SMTP_INBOUND_PORT: "0"
+    volumes:
+      - pilot_data:/data
+volumes:
+  pilot_data:

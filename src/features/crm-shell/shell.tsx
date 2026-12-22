@@ -257,7 +257,7 @@ function SideSnow() {
  * One frame for every screen of the new interface: the menu on the left on a
  * computer, a top bar with a bottom dock and a slide-out menu on a phone.
  */
-export function CrmShell({ role, userName, children }: { role: Role; userName: string; children: ReactNode }) {
+export function CrmShell({ role, userName, children, mailflareDriveEnabled }: { role: Role; userName: string; children: ReactNode; mailflareDriveEnabled?: boolean }) {
   const pathname = usePathname() ?? "/crm";
   const logoSeason = useLivingLogoSeason();
   const holidayOn = useHolidayLogoEnabled();
@@ -314,6 +314,10 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const embedKey = sectionKey === "newProject" ? "" : sectionKey;
   const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
 
+  const projectDrivePath = role === "owner" && mailflareDriveEnabled
+    ? pathname.match(/^\/crm\/projects\/[a-zA-Z0-9_-]{1,128}(?=\/?$)/)?.[0]
+    : undefined;
+
   const dock = [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
     { title: "Новые лиды", label: "Лиды", href: "/crm/leads", icon: InboxIcon },
@@ -350,6 +354,11 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <LivingLogo season={logoSeason} enabled={holidayOn} />
           </Link>
           <ToolsSlot />
+          {projectDrivePath && (
+            <a className="shrink-0 rounded-md border px-2 py-1.5 text-xs font-medium" href={projectDrivePath + "/mailflare-drive"} target="_blank" rel="noreferrer" aria-label="Документы проекта в Mailflare Drive">
+              Drive
+            </a>
+          )}
           <GlobalSearch />
           <div className="rp-theme-desk ml-auto hidden lg:block">
             <CrmThemeToggle />
