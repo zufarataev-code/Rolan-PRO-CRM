@@ -185,3 +185,14 @@ test("excluding the smart direction takes its purchase out of the project's cost
   assert.equal(ctx.orderSmartFilmCost(included), 0);
   assert.equal(order.smartFilmPurchase.amount, 750, "the stored purchase stays on the project");
 });
+
+test("the same value sent twice (the field's blur after the rebuild) saves and redraws once", () => {
+  const order = smartOrder({ status: "measured" });
+  const { ctx, calls } = sandbox("owner", order);
+  ctx.setSmartFilmPurchase("o1", "amount", "750");
+  ctx.setSmartFilmPurchase("o1", "amount", "750");
+  assert.equal(calls.filter(c => c === "save").length, 1);
+  assert.equal(order.timeline.length, 1);
+  ctx.setSmartFilmPurchase("o1", "invoice", "");
+  assert.equal(calls.filter(c => c === "save").length, 1, "an empty invoice on a purchase without one is no change");
+});

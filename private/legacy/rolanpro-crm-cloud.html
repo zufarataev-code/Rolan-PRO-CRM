@@ -19338,6 +19338,9 @@ function setSmartFilmPurchase(oid, field, value) {
   else if (field === 'invoice') purchase.invoice = String(value || '').trim().slice(0, 80);
   else if (field === 'date') purchase.date = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : '';
   else return;
+  // Rebuilding the block blurs the focused field, and the browser can send the same change again: a repeat is ignored.
+  const before = o.smartFilmPurchase && typeof o.smartFilmPurchase === 'object' ? o.smartFilmPurchase[field] : undefined;
+  if ((before ?? (field === 'amount' ? 0 : '')) === purchase[field]) return;
   purchase.updatedAt = new Date().toISOString();
   purchase.updatedBy = currentUser()?.id || null;
   if (!(purchase.amount > 0) && !purchase.invoice && !purchase.date) delete o.smartFilmPurchase;
@@ -19367,9 +19370,9 @@ function smartFilmPurchaseHtml(o, place = 'estimate') {
   return `<section class="project-estimate-section smart-film-purchase" data-smart-film-purchase="${purchase ? 'entered' : 'missing'}">
       <div class="project-estimate-section-head"><div><h4>Закупка смарт-плёнки под проект</h4><div class="text-xs text-gray-500">Смарт заказывается на завод под каждый проект и не идёт через склад. Сумма счёта завода — себестоимость плёнки проекта. Видит и вносит только владелец.</div></div>${purchase ? '<span class="tag bg-emerald-50 text-emerald-700">Внесена</span>' : '<span class="tag bg-amber-50 text-amber-700">Не внесена</span>'}</div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <label class="text-sm">Сумма счёта завода, $<input class="w-full" type="number" min="0" step="0.01" value="${amount}" placeholder="0" aria-label="Сумма закупки смарт-плёнки" onchange="setSmartFilmPurchase('${o.id}','amount',this.value)"></label>
-        <label class="text-sm">№ счёта или комментарий<input class="w-full" type="text" maxlength="80" value="${academyEsc(p.invoice || '')}" onchange="setSmartFilmPurchase('${o.id}','invoice',this.value)"></label>
-        <label class="text-sm">Дата закупки<input class="w-full" type="date" value="${academyEsc(p.date || '')}" onchange="setSmartFilmPurchase('${o.id}','date',this.value)"></label>
+        <div><label>Сумма счёта завода, $</label><input type="number" min="0" step="0.01" value="${amount}" placeholder="0" aria-label="Сумма закупки смарт-плёнки" onchange="setSmartFilmPurchase('${o.id}','amount',this.value)"></div>
+        <div><label>№ счёта или комментарий</label><input type="text" maxlength="80" value="${academyEsc(p.invoice || '')}" onchange="setSmartFilmPurchase('${o.id}','invoice',this.value)"></div>
+        <div><label>Дата закупки</label><input type="date" value="${academyEsc(p.date || '')}" onchange="setSmartFilmPurchase('${o.id}','date',this.value)"></div>
       </div>
       <div class="text-xs mt-2 ${purchase ? 'text-gray-500' : 'text-amber-700'}">${note}</div>
     </section>`;
