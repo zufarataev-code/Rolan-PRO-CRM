@@ -13533,3 +13533,33 @@ function crmShellMaterialsWait(user) {
   }).sort((a, b) => b.daysLate - a.daysLate || String(a.eta).localeCompare(String(b.eta)));
   return { user: typeof crmShellUser === 'function' ? crmShellUser(user) : user, enabled: materialReadinessSettings().enabled, rows };
 }
+
+/** Item 18 stays off until the owner turns it on. A return is a new movement, never a deleted write-off. */
+function warehouseReturnOn() {
+  return db.settings?.automations?.warehouseReturn === true;
+}
+function warehouseReturnProjectFilm(o, reason) {
+  if (!warehouseReturnOn() || !o || o._inventoryReturnedAt) return null;
+  const log = Array.isArray(o._inventoryLog) ? o._inventoryLog : [];
+  if (!log.length) return null;
+  const at = new Date().toISOString();
+  log.forEach(entry => {
+    const roll = (db.inventory || []).find(item => item.id === entry.rollId);
+    if (!roll || !(Number(entry.lengthM) > 0)) return;
+    roll.remainingLengthM = Number((Number(roll.remainingLengthM) + Number(entry.lengthM)).toFixed(6));
+    if (typeof recordInventoryMovement === 'function') {
+      recordInventoryMovement({ at, kind: 'film', itemId: roll.id, itemName: entry.catId || roll.id, direction: 'receipt', qty: entry.lengthM, unit: 'м', orderId: o.id, materialCost: entry.materialCost, reason });
+    }
+  });
+  o._inventoryReturnedAt = at;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at, key: 'inventory_returned', by: state.currentUserId || null, note: reason });
+  return log;
+}
+function warehouseReissueProjectFilm(o) {
+  if (!warehouseReturnOn() || !o?._inventoryReturnedAt) return null;
+  delete o._inventoryReturnedAt;
+  o._inventoryDeducted = false;
+  delete o._historyFilmIssuedAt;
+  return typeof historyIssueFilm === 'function' ? historyIssueFilm(o, o.installationDoneAt || o.installationAt || '') : null;
+}
