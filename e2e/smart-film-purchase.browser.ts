@@ -12,6 +12,8 @@ import {assertServerUsesTestDatabase} from './guard';
 // smart services' sq ft. This opens the real legacy CRM, enters it in the project's estimate
 // («Прямые расходы проекта») and in the input card («Расходы»), and saves screenshots of both.
 const OUT = 'test-results/smart-film-purchase';
+// fmtMoneyCents drops «.00» on whole dollars, so $5.00 per sq ft reads «$5 за sq ft».
+const FIVE_PER_SQFT = /\$5(\.00)?\s*за sq ft/;
 const CLIENT_ID = 'e2e-smart-buy-client';
 const LIVE_ID = 'e2e-smart-buy-live';
 const HISTORY_ID = 'e2e-smart-buy-history';
@@ -109,7 +111,7 @@ async function main() {
     if (entered !== 'entered') failures.push(`estimate: after 320 the row reads ${entered}`);
     const perSqft = (await row().locator('[data-smart-film-per-sqft]').textContent()) || '';
     report.push(`estimate per sq ft: ${perSqft}`);
-    if (!perSqft.includes('5.00')) failures.push(`estimate: 320 over 64 sq ft reads «${perSqft}», not $5.00`);
+    if (!FIVE_PER_SQFT.test(perSqft)) failures.push(`estimate: 320 over 64 sq ft reads «${perSqft}», not $5 за sq ft`);
     const costs = row().locator('xpath=ancestor::section[1]');
     await costs.scrollIntoViewIfNeeded();
     await shot(costs, 'raschet-proekta-rashody-1440');
@@ -136,7 +138,7 @@ async function main() {
       report.push(`history after: ${await hist().getAttribute('data-smart-film-purchase')}`);
       const histPer = (await hist().locator('[data-smart-film-per-sqft]').textContent()) || '';
       report.push(`history per sq ft: ${histPer}`);
-      if (!histPer.includes('5.00')) failures.push(`history: 265 over 53 sq ft reads «${histPer}», not $5.00`);
+      if (!FIVE_PER_SQFT.test(histPer)) failures.push(`history: 265 over 53 sq ft reads «${histPer}», not $5 за sq ft`);
       const section = page.locator('.hist-expenses').first();
       await section.scrollIntoViewIfNeeded();
       await shot(section, 'kartochka-vvoda-rashody-1440');
