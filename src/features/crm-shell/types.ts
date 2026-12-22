@@ -77,6 +77,16 @@ export type CrmOverview = {
   withoutMeasure?: CrmWithoutMeasureStats | null;
   attention: CrmProjectCard[];
   installs: { id: string; number: string; client: string; at: string; crew: string[]; address?: string }[];
+  periodPulse?: {
+    period: "week" | "month" | "quarter" | "year";
+    shift: number;
+    start: string;
+    end: string;
+    weekStarts: "monday";
+    timeZone: string;
+    rows: { key: string; label: string; revenue: number; received: number; installs: number; payroll: number; costs: number; net: number; marginPct: number }[];
+    totals: { revenue: number; received: number; installs: number; payroll: number; payrollToPay: number; costs: number; net: number; marginPct: number };
+  } | null;
 };
 
 export type CrmProjectsBoard = {

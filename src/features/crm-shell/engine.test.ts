@@ -25,6 +25,15 @@ test("the overview is the CRM's own numbers for the signed-in owner", () => {
   assert.equal(Math.round((overview.owed ?? []).reduce((sum, row) => sum + row.debt, 0) * 100), Math.round((overview.owedTotal ?? 0) * 100));
   for (const row of overview.owed ?? []) assert.ok(row.debt > 0 && row.debt <= row.sum, row.number);
   assert.equal(overview.owedCount, overview.owed?.length);
+  assert.equal(overview.periodPulse?.period, "week");
+  assert.equal(overview.periodPulse?.weekStarts, "monday");
+  assert.equal(overview.periodPulse?.timeZone, "America/Los_Angeles");
+  assert.equal(overview.periodPulse?.rows.length, 7);
+  const month = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "month" }, script);
+  assert.equal(month.periodPulse?.period, "month");
+  assert.ok((month.periodPulse?.rows.length ?? 0) >= 4);
+  const rowPay = (month.periodPulse?.rows ?? []).reduce((sum, row) => sum + row.payroll, 0);
+  assert.ok(Math.abs(rowPay - (month.periodPulse?.totals.payrollToPay ?? 0)) < 1);
 });
 
 test("the funnel has the CRM kanban's columns and each card carries its next step", () => {
