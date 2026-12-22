@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-22 — Contractor analytics reads project costs only
+
+- Owner, 2026-12-22. A contractor page lists works done: date, project, service, and amount, with paid and owed, for a week or a month. Hired pay stays a service cost and does not enter staff payroll.
+
 ## 2026-12-22 — A service executor can be staff or a hired contractor
 
 - Owner, 2026-12-22. Each service keeps its date and one or two executors. Hired contractors are chosen in the same picker as staff, from the contractors directory, with an optional trade filter. Their pay stays a service cost and does not enter staff payroll. A contractor record has a name, company, phone, and trade; email is optional.
