@@ -106,18 +106,40 @@ test("a completed import: the server's new snapshot leaves smart out, an older o
   assert.equal(ctx.orderFilmCost(fresh), 60 + 265);
 });
 
-test("no purchase shows «закупка не внесена» and does not block; the manager sees no sum", () => {
-  const order = smartOrder();
-  const owner = sandbox("owner", order);
-  assert.match(owner.ctx.smartFilmPurchaseHtml(order), /data-smart-film-purchase="missing"[\s\S]*Не внесена/);
-  assert.match(owner.ctx.smartFilmPurchaseHtml(order, "history"), /hist-svc[\s\S]*не внесена/);
+test("the purchase is one row in the project's costs: film, sum and its price per sq ft; the manager sees no sum", () => {
+  // Owner, 2026-12-22 (voice): «строка расходы по проекту… выбираю плёнку и сумму, система делит на квадратный фут».
+  const order: any = smartOrder();
+  const lines = () => [{ key: "l1", kind: "quick", qty: 150, smartFilm: true, excluded: false }];
+  const extra = { projectLines: lines, fmtMoneyCents: (n: number) => `$${n.toFixed(2)}`, catalogLabel: (c: any) => c.name };
+  const owner = sandbox("owner", order, extra);
+  const estimate = owner.ctx.smartFilmPurchaseRowHtml(order);
+  assert.match(estimate, /^<tr class="smart-film-purchase" data-smart-film-purchase="missing"[\s\S]*Не внесена/);
+  assert.match(estimate, /<option value="smart95" selected>Smart Prime Imperial 95/, "the project's own smart film is picked");
+  assert.doesNotMatch(estimate, /solar70/, "only smart films are offered");
+  const history = owner.ctx.smartFilmPurchaseRowHtml(order, "history");
+  assert.match(history, /hist-exp-item smart-film-purchase[\s\S]*hist-exp[\s\S]*Сумма, \$/);
+  owner.ctx.setSmartFilmPurchase("o1", "amount", "750");
+  assert.equal(owner.ctx.orderSmartFilmSqft(order), 150);
+  assert.match(owner.ctx.smartFilmPurchaseRowHtml(order), /150 sq ft · <b data-smart-film-per-sqft>\$5\.00 за sq ft<\/b>/);
+  assert.match(owner.ctx.smartFilmPurchaseRowHtml(order, "history"), /\$5\.00 за sq ft/);
+  owner.ctx.setSmartFilmPurchase("o1", "catalogId", "solar70");
+  assert.equal(order.smartFilmPurchase.catalogId, undefined, "a non-smart film is refused");
+
   (order as any).smartFilmPurchase = { entered: true };
-  const manager = sandbox("manager", order);
-  const shown = manager.ctx.smartFilmPurchaseHtml(order);
-  assert.match(shown, /Закупку внёс владелец/);
-  assert.doesNotMatch(shown, /\$\d|<input/);
+  const manager = sandbox("manager", order, extra);
+  assert.equal(manager.ctx.smartFilmPurchaseRowHtml(order), "", "the estimate's costs are the owner's");
+  const shown = manager.ctx.smartFilmPurchaseRowHtml(order, "history");
+  assert.match(shown, /закупка внесена/);
+  assert.doesNotMatch(shown, /\$\d|<input|<select/);
+  assert.match(manager.ctx.smartFilmPurchaseStatusHtml(order), /закупка внесена/);
   const solar = { id: "o2", extraServices: [{ id: "l2", quickProjectLine: true, unit: "sqft", qty: 10, catalogId: "solar70" }] };
-  assert.equal(owner.ctx.smartFilmPurchaseHtml(solar), "", "solar and safety projects have no purchase block");
+  assert.equal(owner.ctx.smartFilmPurchaseRowHtml(solar), "", "solar and safety projects have no purchase row");
+});
+
+test("only one place to enter the sum: no separate block in the estimate or in «Прибыль проекта»", () => {
+  assert.doesNotMatch(html + stages, /smartFilmPurchaseHtml|smartFilmFieldHtml/);
+  assert.equal((html.match(/smartFilmPurchaseRowHtml\(o\)/g) || []).length, 1, "the estimate's «Прямые расходы проекта»");
+  assert.equal((stages.match(/smartFilmPurchaseRowHtml\(o, 'history'\)/g) || []).length, 1, "the input card's «Расходы»");
 });
 
 test("the server keeps the stored purchase on a save from anyone but the owner", () => {

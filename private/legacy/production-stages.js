@@ -8234,7 +8234,8 @@ function historyExpenseRowHtml(o, expense, services, editable) {
 }
 /** The film each service takes, at the warehouse price: counted by itself from the measures, never typed. */
 function historyFilmCostLinesHtml(o, rows, filmUse, owner) {
-  return rows.filter(row => row.catalogId && Number(filmUse[row.key]?.sqft) > 0).map(row => {
+  // Smart film is not a warehouse line: its cost is the owner's purchase row below (smartFilmPurchaseRowHtml).
+  return rows.filter(row => row.catalogId && Number(filmUse[row.key]?.sqft) > 0 && !historyRowIsSmartFilm(row)).map(row => {
     const use = filmUse[row.key];
     const cost = historyRowFilmCost(o, row, use);
     const film = historyFilmName(row.catalogId);
@@ -8256,12 +8257,15 @@ function historyExpensesSectionHtml(o, rows, filmUse, number) {
   const supplyTotal = rows.reduce((sum, row) => sum + historyRowSupplyCost(o, row), 0);
   const manual = (o.extraExpenses || []).filter(expense => !expense.stageDerived);
   const manualTotal = manual.reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0);
-  const total = filmTotal + supplyTotal + manualTotal;
+  const smartRow = typeof smartFilmPurchaseRowHtml === 'function' ? smartFilmPurchaseRowHtml(o, 'history') : '';
+  const smartTotal = owner && typeof orderSmartFilmPurchase === 'function' && orderSmartFilmPurchase(o) ? orderSmartFilmCost(o) : 0;
+  const total = filmTotal + supplyTotal + manualTotal + smartTotal;
   return `<section class="hist-sec hist-expenses" data-hist-expenses>
       <h4><span class="hist-num">${number}</span>Расходы${owner && total > 0 ? `<span class="hist-sec-sum">${fmtMoney(total)}</span>` : ''}</h4>
       ${film ? `<div class="hist-auto-list">${film}<small class="hist-muted">Плёнку не вписываем: расход считается сам по замерам, цена — со склада. Не хватает на складе — уведомление владельцу, проект это не держит.</small></div>` : ''}
+      ${smartRow}
       ${supplies}
-      ${manual.map(expense => historyExpenseRowHtml(o, expense, services, editable)).join('') || (film || supplies ? '' : '<div class="hist-empty">Расходов пока нет.</div>')}
+      ${manual.map(expense => historyExpenseRowHtml(o, expense, services, editable)).join('') || (film || supplies || smartRow ? '' : '<div class="hist-empty">Расходов пока нет.</div>')}
       ${editable ? '<button type="button" class="hist-add" data-hist-add-expense onclick="historyAddExpense(\'' + o.id + '\')">+ Добавить расход</button>' : ''}
       ${editable ? historyHiredNamesDatalist() : ''}
     </section>`;
@@ -9070,7 +9074,6 @@ function historyEconomicsHtml(o, editable) {
       ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% ${e.managerBase === 'gross' ? 'от валовой прибыли' : 'от суммы проекта'}${e.managerOthersFault > 0 ? `, не считая чужих ошибок на ${fmtMoney(e.managerOthersFault)}` : ''}`, fmtMoney(e.managerPay)) : ''}
       <div class="hist-econ-row"><span>Резерв на налоги, <input class="hist-econ-pct" type="number" min="0" max="100" step="0.5" value="${e.taxPct}" ${editable ? '' : 'disabled'} aria-label="Резерв на налоги, %" onchange="historySetTaxReservePct('${o.id}',this.value)"> %</span><b>${fmtMoney(e.tax)}</b></div>
       ${line('Чистыми', `${fmtMoney(e.net)} · маржа ${Math.round(e.margin * 100)}%`, `total ${e.net < 0 ? 'neg' : ''}`)}
-      ${typeof smartFilmPurchaseHtml === 'function' ? smartFilmPurchaseHtml(o, 'history') : ''}
       <div class="hist-muted">Плёнка и расходники — по цене закупки склада (смарт — по закупке под проект); монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
     </section>`;
 }

@@ -7,18 +7,31 @@ import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
 
-// Owner, 2026-12-22: smart film is bought from the factory for each project. The owner enters
-// the purchase in the project («Закупка смарт-плёнки под проект»); its sum is the film cost.
-// This opens the real legacy CRM, enters a purchase in the project's estimate and in the history
-// card, and saves screenshots of both in the live design.
+// Owner, 2026-12-22: smart film is bought from the factory for each project. The owner enters the
+// purchase as a row of the project's costs — the film and the sum — and the CRM divides it by the
+// smart services' sq ft. This opens the real legacy CRM, enters it in the project's estimate
+// («Прямые расходы проекта») and in the input card («Расходы»), and saves screenshots of both.
 const OUT = 'test-results/smart-film-purchase';
+// fmtMoneyCents drops «.00» on whole dollars, so $5.00 per sq ft reads «$5 за sq ft».
+const FIVE_PER_SQFT = /\$5(\.00)?\s*за sq ft/;
 const CLIENT_ID = 'e2e-smart-buy-client';
 const LIVE_ID = 'e2e-smart-buy-live';
 const HISTORY_ID = 'e2e-smart-buy-history';
 
 async function shot(target: any, name: string) {
   const path = `${OUT}/${name}.jpg`;
-  await target.screenshot({path, type: 'jpeg', quality: 70});
+  // The legacy CRM re-renders a block after a change, so an element screenshot can lose its node
+  // mid-capture («Element is not attached to the DOM»). The locator is lazy: wait and take it again.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      if (typeof target.waitFor === 'function') await target.waitFor({state: 'visible', timeout: 10_000});
+      await target.screenshot({path, type: 'jpeg', quality: 70});
+      break;
+    } catch (error) {
+      if (attempt >= 4 || !/not attached|detached|not stable|not visible/i.test(String(error))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
+    }
+  }
   if (process.env.E2E_PRINT_SCREENSHOTS === '1') {
     const data = (await readFile(path)).toString('base64');
     console.log(`@@SHOT ${name} ${data.length}`);
@@ -79,56 +92,65 @@ async function main() {
     const errors: string[] = [];
     page.on('pageerror', (e: Error) => errors.push(`pageerror: ${e.message}`));
 
-    // 1. The project's estimate before the КП: the block shows «Не внесена», then the owner enters the bill.
+    // 1. The project's estimate: the purchase row in «Прямые расходы проекта» reads «Не внесена», then the owner enters it.
     await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${LIVE_ID}`, {waitUntil: 'networkidle'});
     await page.reload({waitUntil: 'networkidle'});
     await page.waitForFunction(() => typeof (window as any).openProjectEstimateWorkspace === 'function');
     await page.evaluate((id: string) => (window as any).openProjectEstimateWorkspace(id), LIVE_ID);
-    const block = page.locator('[data-workspace="project-estimate"] .smart-film-purchase').first();
-    await block.waitFor({state: 'visible', timeout: 15_000});
-    await block.scrollIntoViewIfNeeded();
-    report.push(`estimate before: ${await block.getAttribute('data-smart-film-purchase')}`);
-    if (await block.getAttribute('data-smart-film-purchase') !== 'missing') failures.push('estimate: a project with no purchase is not marked «не внесена»');
-    await shot(block, 'estimate-missing-1440');
-    await block.locator('input[type="number"]').fill('750');
+    const row = () => page.locator('[data-workspace="project-estimate"] tr.smart-film-purchase').first();
+    await row().waitFor({state: 'visible', timeout: 15_000});
+    await row().scrollIntoViewIfNeeded();
+    report.push(`estimate before: ${await row().getAttribute('data-smart-film-purchase')}`);
+    if (await row().getAttribute('data-smart-film-purchase') !== 'missing') failures.push('estimate: a project with no purchase is not marked «не внесена»');
+    const blocks = await page.locator('.smart-film-purchase').count();
+    if (blocks !== 1) failures.push(`estimate: ${blocks} purchase places on the screen, not one`);
+    await row().locator('input[type="number"]').fill('320');
     // The distance arriving while the owner is still typing the bill must not wipe it.
     await page.evaluate((id: string) => (window as any).projectDistanceRefresh(id), LIVE_ID);
-    const typed = await page.locator('[data-workspace="project-estimate"] .smart-film-purchase input[type="number"]').first().inputValue();
-    if (typed !== '750') failures.push(`estimate: a late redraw left «${typed}» instead of the typed 750`);
-    await block.locator('input[type="number"]').dispatchEvent('change');
+    const typed = await row().locator('input[type="number"]').inputValue();
+    if (typed !== '320') failures.push(`estimate: a late redraw left «${typed}» instead of the typed 320`);
+    await row().locator('input[type="number"]').dispatchEvent('change');
     // The redraw that waited for the typed bill runs within a second after it is taken.
     await page.waitForTimeout(1_500);
-    const after = page.locator('[data-workspace="project-estimate"] .smart-film-purchase').first();
-    await after.scrollIntoViewIfNeeded();
-    const entered = await after.getAttribute('data-smart-film-purchase');
+    const entered = await row().getAttribute('data-smart-film-purchase');
     report.push(`estimate after: ${entered}`);
-    if (entered !== 'entered') failures.push(`estimate: after 750 the block reads ${entered}`);
-    await shot(after, 'estimate-entered-1440');
-    await shot(page, 'estimate-page-1440');
+    if (entered !== 'entered') failures.push(`estimate: after 320 the row reads ${entered}`);
+    const perSqft = (await row().locator('[data-smart-film-per-sqft]').textContent()) || '';
+    report.push(`estimate per sq ft: ${perSqft}`);
+    if (!FIVE_PER_SQFT.test(perSqft)) failures.push(`estimate: 320 over 64 sq ft reads «${perSqft}», not $5 за sq ft`);
+    const costs = row().locator('xpath=ancestor::section[1]');
+    await costs.scrollIntoViewIfNeeded();
+    await shot(costs, 'raschet-proekta-rashody-1440');
+    const material = (await page.locator('[data-workspace="project-estimate"] tr[data-project-line] td[data-label="Материал"]').first().textContent()) || '';
+    report.push(`estimate line material: ${material.trim()}`);
+    if (!material.includes('320')) failures.push(`estimate: the smart service's material reads «${material.trim()}», not the purchase`);
     const cost = await page.evaluate((id: string) => (window as any).orderFilmCost((window as any).getOrder(id)), LIVE_ID);
     report.push(`film cost after purchase: ${cost}`);
-    if (Math.abs(Number(cost) - 750) > 0.01) failures.push(`estimate: film cost is ${cost}, not the purchase 750`);
+    if (Math.abs(Number(cost) - 320) > 0.01) failures.push(`estimate: film cost is ${cost}, not the purchase 320`);
     await page.evaluate(() => (window as any).closeModal());
 
-    // 2. The history (input) card: the same block in that card's own fields.
+    // 2. The input card of a completed project: the same row in «Расходы», in that card's own fields.
     await page.goto(`${base}/legacy-crm?workspace=project&check=1#/order/${HISTORY_ID}`, {waitUntil: 'networkidle'});
     await page.reload({waitUntil: 'networkidle'});
-    const hist = page.locator('.smart-film-purchase').first();
+    const hist = () => page.locator('.hist-expenses .smart-film-purchase').first();
     try {
-      await hist.waitFor({state: 'visible', timeout: 15_000});
-      await hist.scrollIntoViewIfNeeded();
-      await shot(hist, 'history-missing-1440');
-      await hist.locator('input[type="number"]').fill('265');
-      await hist.locator('input[type="number"]').dispatchEvent('change');
+      await hist().waitFor({state: 'visible', timeout: 15_000});
+      await hist().scrollIntoViewIfNeeded();
+      const histBlocks = await page.locator('.smart-film-purchase').count();
+      if (histBlocks !== 1) failures.push(`history: ${histBlocks} purchase places on the screen, not one`);
+      await hist().locator('input[type="number"]').fill('265');
+      await hist().locator('input[type="number"]').dispatchEvent('change');
       await page.waitForTimeout(400);
-      const histAfter = page.locator('.smart-film-purchase').first();
-      await histAfter.scrollIntoViewIfNeeded();
-      report.push(`history after: ${await histAfter.getAttribute('data-smart-film-purchase')}`);
-      await shot(histAfter, 'history-entered-1440');
-      const econ = page.locator('.hist-econ, .hist-svc.smart-film-purchase').first();
-      await shot(econ, 'history-economics-1440');
+      report.push(`history after: ${await hist().getAttribute('data-smart-film-purchase')}`);
+      const histPer = (await hist().locator('[data-smart-film-per-sqft]').textContent()) || '';
+      report.push(`history per sq ft: ${histPer}`);
+      if (!FIVE_PER_SQFT.test(histPer)) failures.push(`history: 265 over 53 sq ft reads «${histPer}», not $5 за sq ft`);
+      const section = page.locator('.hist-expenses').first();
+      await section.scrollIntoViewIfNeeded();
+      await shot(section, 'kartochka-vvoda-rashody-1440');
+      await shot(page.locator('.hist-econ').first(), 'kartochka-vvoda-pribyl-1440');
     } catch (error) {
-      report.push(`history card: block not shown (${(error as Error).message.split('\n')[0]})`);
+      failures.push(`history card: row not shown (${(error as Error).message.split('\n')[0]})`);
       await shot(page, 'history-page-1440');
     }
 
