@@ -13,6 +13,10 @@ This file records durable decisions. Current activity, blockers, and next steps 
 - Terms are set for each manager separately (Owner, the same day): his own base, percents and sales plan, from a named month, and past months are not recalculated. A manager's terms can also carry a percent of the gross profit of another manager's closed projects. The company pays it on top: it is not taken from the other manager's percent and does not count toward the plan of the one who receives it. Names and amounts are kept in the CRM employee cards, not here: this repository is public.
 - A manager receives only his own pay terms and numbers. The server removes other people's rates, salaries, bonuses and payouts from what it sends him, and only the owner records payouts.
 
+## 2026-12-22 — AI assistants connect through one MCP address, off until the owner turns it on
+
+- Owner, 2026-12-22. ChatGPT, Claude, and Grok Bot use ` /api/mcp`. ChatGPT and Claude sign in with OAuth 2.1, PKCE, and dynamic client registration; the owner approves with the CRM owner account. A CLI or bot can use a static bearer token. Tokens are stored hashed. The owner sees each client, its scopes, and the last use, and can revoke it. The switch starts off. The connector cannot message a client, move money, or delete records.
+
 ## 2026-12-22 — Payroll opens on the Los Angeles week
 
 - Owner, 2026-12-22. Staff are paid weekly. The payroll page opens on Monday–Sunday in America/Los_Angeles. Each employee shows the amount due, the amount marked paid, and the unpaid balance from earlier weeks. The owner can mark a week paid and undo that mark. The mark is an audit record and does not move money.
