@@ -1,4 +1,5 @@
 import { proposalSignatureRequired } from "@/features/proposals/approval-policy";
+import { staffPreviewBlocksClientAction } from "@/features/proposals/staff-preview";
 import { signPublicAgreement } from "@/features/proposals/service";
 import { closeSaleIfReady } from "@/features/sales/close-sale";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
@@ -31,6 +32,8 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const { accessToken } = await context.params;
+  const blocked = await staffPreviewBlocksClientAction("agreement", accessToken);
+  if (blocked) return blocked;
   const proposal = await signPublicAgreement(accessToken, {
     signer_name: body.signer_name,
     signer_email: body.signer_email,
