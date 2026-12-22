@@ -7143,27 +7143,91 @@ function historyAddressFieldHtml(o, address, editable) {
 }
 /** Owner, 2026-11-30: «при вводе адреса чтобы он сам определял расстояние от нашего офиса Westlake».
  *  Both addresses are geocoded (the CRM's free OpenStreetMap lookup); road distance ≈ straight line × 1.25. */
+async function projectGoogleMiles(office, address) {
+  if (typeof loadGoogleMapsLibrary !== 'function') return null;
+  const ready = await loadGoogleMapsLibrary();
+  if (!ready || !window.google?.maps?.DistanceMatrixService) return null;
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(null), 8000);
+    try {
+      new google.maps.DistanceMatrixService().getDistanceMatrix({
+        origins: [office], destinations: [address],
+        travelMode: google.maps.TravelMode.DRIVING,
+        unitSystem: google.maps.UnitSystem.IMPERIAL,
+      }, (response, status) => {
+        clearTimeout(timer);
+        const meters = status === 'OK' ? response?.rows?.[0]?.elements?.[0]?.distance?.value : null;
+        resolve(meters > 0 ? meters / 1609.344 : null);
+      });
+    } catch (error) { clearTimeout(timer); console.warn('[distance] google', error); resolve(null); }
+  });
+}
+function projectGeodesicMiles(from, to) {
+  const rad = deg => deg * Math.PI / 180;
+  const dLat = rad(to.lat - from.lat), dLon = rad(to.lon - from.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 3958.8 * Math.asin(Math.sqrt(h));
+}
+function projectStoreDistance(o, address, office, miles, method) {
+  o.distanceKm = Math.round(miles * 1.609344 * 10) / 10;
+  o.distanceMiles = Math.round(miles * 10) / 10;
+  o.distanceSource = 'auto';
+  o.distanceMethod = method;
+  o.distanceFor = address;
+  o.distanceOffice = office;
+}
 async function historyComputeDistance(oid) {
   const o = getOrder(oid);
-  if (!o || typeof geocodeAddress !== 'function') return;
+  if (!o || o.distanceSource === 'manual') return;
   const address = orderAddress(o, getClient(o.clientId));
   const office = db.settings.officeAddress;
   if (!address || !office || !historyAddressReadyForDistance(o, address)) return;
   try {
-    // Owner, 2026-12-17: «почему опять расстояние до объекта автоматически не считается». A failed lookup is kept
-    // in the CRM's map cache as { notFound: true }; that object used to pass as found and gave no distance at all.
+    const googleMiles = await projectGoogleMiles(office, address);
+    if (googleMiles > 0) { projectStoreDistance(o, address, office, googleMiles, 'google'); save(); projectDistanceRefresh(oid); return; }
+    if (typeof geocodeAddress !== 'function') return;
     const from = await projectGeocode(office);
     const to = await projectGeocode(address);
-    if (!from || !to) { o.distanceSource = 'not_found'; o.distanceFor = address; save(); projectDistanceRefresh(oid); return; }
-    const rad = deg => deg * Math.PI / 180;
-    const dLat = rad(to.lat - from.lat), dLon = rad(to.lon - from.lon);
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(dLon / 2) ** 2;
-    const km = 2 * 6371 * Math.asin(Math.sqrt(h)) * 1.25;
-    o.distanceKm = Math.round(km);
-    o.distanceSource = 'auto';
-    o.distanceFor = address;
+    if (!from || !to) { o.distanceSource = 'not_found'; o.distanceFor = address; o.distanceOffice = office; save(); projectDistanceRefresh(oid); return; }
+    projectStoreDistance(o, address, office, projectGeodesicMiles(from, to), 'geodesic');
     save(); projectDistanceRefresh(oid);
   } catch (error) { console.warn('[distance]', error); }
+}
+function officeAddressChanged(value) {
+  db.settings.officeAddress = String(value || '').trim() || 'Westlake Village, CA 91361';
+  save();
+  projectDistanceBackfill(true);
+}
+function projectDistanceBackfill(forceOffice = false) {
+  if (!['owner', 'manager'].includes(currentUser()?.role)) return;
+  const office = db.settings?.officeAddress || '';
+  if (!office || typeof setTimeout !== 'function') return;
+  state._distanceQueue = state._distanceQueue || [];
+  (db.orders || []).forEach(o => {
+    if (!o || ['cancelled', 'lost'].includes(o.status) || o.distanceSource === 'manual') return;
+    const address = orderAddress(o, getClient(o.clientId));
+    if (!address || !historyAddressReadyForDistance(o, address)) return;
+    const current = o.distanceFor === address && o.distanceOffice === office && ['auto', 'not_found'].includes(o.distanceSource);
+    if (!forceOffice && current) return;
+    if (!forceOffice && Number(o.distanceKm) > 0 && !o.distanceFor) return;
+    if (!state._distanceQueue.includes(o.id)) state._distanceQueue.push(o.id);
+  });
+  projectDistanceBackfillNext();
+}
+function projectDistanceBackfillNext() {
+  if (state._distanceBusy || !state._distanceQueue?.length) return;
+  const id = state._distanceQueue.shift();
+  state._distanceBusy = true;
+  Promise.resolve(historyComputeDistance(id)).finally(() => {
+    state._distanceBusy = false;
+    setTimeout(projectDistanceBackfillNext, 400);
+  });
+}
+function projectOneWayMiles(o) {
+  if (Number(o?.distanceMiles) > 0) return Number(o.distanceMiles);
+  if (Number(o?.travel?.miles) > 0) return Number(o.travel.miles);
+  if (Number(o?.distanceKm) > 0) return Number(o.distanceKm) / 1.609344;
+  return 0;
 }
 /** The CRM's free map lookup (OpenStreetMap), then the free Photon lookup when it finds nothing. */
 async function projectGeocode(address) {
@@ -7188,10 +7252,11 @@ function projectEnsureDistance(o) {
   if (!o || !['owner', 'manager'].includes(currentUser()?.role)) return;
   const address = orderAddress(o, getClient(o.clientId));
   if (!address || !historyAddressReadyForDistance(o, address)) return;
-  if (o.distanceFor === address && ['auto', 'not_found', 'manual'].includes(o.distanceSource)) return;
+  const office = db.settings?.officeAddress || '';
+  if (o.distanceFor === address && (!o.distanceOffice || o.distanceOffice === office) && ['auto', 'not_found', 'manual'].includes(o.distanceSource)) return;
   if (Number(o.distanceKm) > 0 && !o.distanceFor) return;
   state._distanceTried = state._distanceTried || {};
-  const key = `${o.id}|${address}`;
+  const key = `${o.id}|${address}|${office}`;
   if (state._distanceTried[key]) return;
   state._distanceTried[key] = true;
   setTimeout(() => historyComputeDistance(o.id), 0);
@@ -7807,7 +7872,7 @@ function renderHistoryEntryCard(o) {
   const serviceDates = rows.map(row => row.date).filter(Boolean).sort();
   const startDate = historyDateValue(o.projectStartedAt) || serviceDates[0] || '';
   const endDate = historyDateValue(o.installationDoneAt || o.projectEndedAt) || serviceDates[serviceDates.length - 1] || '';
-  const miles = Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0;
+  const miles = typeof projectOneWayMiles === 'function' ? projectOneWayMiles(o) : (Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0);
   const distanceReady = historyAddressReadyForDistance(o, address);
   if (editable) { projectEnsureDistance(o); historyLoadContractors(); globalThis.__histOpenId = o.id; }
   const distanceLine = address && !distanceReady ? '<span class="hist-warn">Выберите адрес из подсказок или впишите его с ZIP — тогда расстояние от офиса посчитается само.</span>'
@@ -7819,10 +7884,17 @@ function renderHistoryEntryCard(o) {
   const crew = row => {
     const key = jsQuote(historyRowCrewKey(row));
     if (!historyRowOwnCrew(o, row)) return `<div class="hist-f hist-crew-same" data-hist-crew-same>Кто делал<div class="hist-crew-line"><span>${academyEsc(crewNames(row.installerIds) || 'никто не отмечен')} · <small>как у проекта</small></span>${editable ? `<button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',true)">Другой исполнитель</button>` : ''}</div></div>`;
+    const plan = (o.serviceSchedules || []).find(item => item.id === row.groupId);
+    const hired = plan?.hiredNames || [];
+    const trade = state.contractorTradeFilter || 'all';
+    const contractors = historyServiceProviders().filter(person => trade === 'all' || (person.trades || []).includes(trade));
     return `<div class="hist-f" data-hist-crew-own>Кто делал эту услугу<div class="hist-chips">${installers.length ? installers.map(user => {
       const on = (row.installerIds || []).includes(user.id);
       return `<label class="hist-chip ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceInstaller('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}</div><small class="hist-muted">Штатные — отметкой. Наёмный — «+ Наёмный» в «Исполнителях проекта» или «Оплата исполнителю» в «Расходах».${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
+    }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}${contractors.map(person => {
+      const on = hired.some(name => name.toLowerCase() === person.name.toLowerCase());
+      return `<label class="hist-chip hist-chip-hired ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceHired('${o.id}','${jsQuote(row.groupId)}','${jsQuote(person.name)}',this.checked)"> ${academyEsc(person.name)} · наёмный</label>`;
+    }).join('')}</div><label class="hist-f">Специальность<select ${dis} onchange="historyContractorTrade(this.value)"><option value="all" ${trade === 'all' ? 'selected' : ''}>Все специальности</option>${historyContractorTrades().map(([code, label]) => `<option value="${code}" ${code === trade ? 'selected' : ''}>${label}</option>`).join('')}</select></label><small class="hist-muted">Штатные и наёмные из справочника — в одном списке, не больше двух. Оплата наёмного идёт в расходы услуги, не в зарплату.${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
   };
   const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${row.date || ''}" onchange="if(historyDateOk(this))historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
   const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
@@ -8279,8 +8351,41 @@ function historyServiceProviders() {
     seen.add(key);
     rows.push({ id: id || key, name: clean });
   };
-  (globalThis.__histContractors || []).forEach(item => add(item?.name || item?.company, item?.id));
+  (globalThis.__histContractors || []).forEach(item => {
+    const clean = String(item?.name || item?.company || '').trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) return;
+    seen.add(key);
+    rows.push({ id: item?.id || key, name: clean, trades: Array.isArray(item?.trades) ? item.trades : [] });
+  });
   return rows.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+}
+function historyContractorTrades() {
+  return [['electrician', 'Электрик'], ['painter', 'Маляр'], ['drywall', 'Гипсокартон'], ['plumber', 'Сантехник'], ['handyman', 'Хендимен'], ['glass', 'Стекло и окна'], ['silicone', 'Силикон'], ['hvac', 'Кондиционеры'], ['equipment', 'Техника'], ['cleaning', 'Уборка'], ['company', 'Компания'], ['other', 'Другое']];
+}
+function historyContractorTrade(value) {
+  state.contractorTradeFilter = String(value || 'all');
+  if (globalThis.__histOpenId && typeof historyRefresh === 'function') historyRefresh(globalThis.__histOpenId);
+}
+function historyToggleServiceHired(oid, groupId, name, enabled) {
+  const o = getOrder(oid);
+  const clean = String(name || '').trim();
+  if (!historyCardEditable(o) || !clean || !groupId) return;
+  if (!Array.isArray(o.historyCrewIds)) o.historyCrewIds = historyProjectCrew(o);
+  const plan = historySchedule(o, groupId);
+  const hired = new Set((plan.hiredNames || []).map(item => String(item || '').trim()).filter(Boolean));
+  const already = [...hired].some(item => item.toLowerCase() === clean.toLowerCase());
+  if (enabled && !already && (plan.installerIds || []).length + hired.size >= 2) return alert('На услуге не больше двух исполнителей.');
+  if (enabled) hired.add(clean);
+  else [...hired].filter(item => item.toLowerCase() === clean.toLowerCase()).forEach(item => hired.delete(item));
+  plan.hiredNames = [...hired];
+  o.historyOwnCrew = { ...(o.historyOwnCrew || {}), [groupId]: true };
+  if (enabled) {
+    historyEnsureHiredCost(o, clean, groupId);
+    historyRememberContractor(clean);
+  }
+  projectEstimateMarkChanged(o, `${enabled ? 'Добавлен' : 'Убран'} наёмный: ${clean}`);
+  save(); historyRefresh(oid);
 }
 function historyContractorPickHtml(o) {
   const hired = new Set(historyHiredOnProject(o).map(item => String(item.name || '').trim().toLowerCase()));
@@ -8297,12 +8402,13 @@ function historyPickContractor(oid, name) {
   if (already) return historyFocusExpense(already.id);
   historyAddHired(oid, clean);
 }
-function historyEnsureHiredCost(o, name) {
+function historyEnsureHiredCost(o, name, serviceId = '') {
   const clean = String(name || '').trim();
   if (!o || !clean) return;
-  if (historyHiredOnProject(o).some(item => String(item.name || '').trim().toLowerCase() === clean.toLowerCase())) return;
+  const same = expense => historyIsLabor(expense) && String(expense.performerName || '').trim().toLowerCase() === clean.toLowerCase() && (!serviceId || expense.lineId === serviceId);
+  if ((o.extraExpenses || []).some(same)) return;
   o.extraExpenses = o.extraExpenses || [];
-  o.extraExpenses.push({ id: uid(), type: 'labor', label: `Работа: ${clean}`, amount: 0, projectDirect: true, createdAt: new Date().toISOString(), workLabel: '', performerKind: 'freelance', performerName: clean, laborUnit: 'fixed', laborRate: 0, laborQty: 1 });
+  o.extraExpenses.push({ id: uid(), type: 'labor', label: `Работа: ${clean}`, amount: 0, projectDirect: true, createdAt: new Date().toISOString(), workLabel: '', performerKind: 'freelance', performerName: clean, laborUnit: 'fixed', laborRate: 0, laborQty: 1, lineId: serviceId || undefined });
 }
 function historyRememberContractor(name) {
   const clean = String(name || '').trim();
@@ -8370,6 +8476,7 @@ function historyLoadContractors() {
       if (list) list.outerHTML = historyHiredNamesDatalist();
       if (globalThis.__histOpenId && typeof historyRefresh === 'function') historyRefresh(globalThis.__histOpenId);
       else if (state._installWindow?.oid && typeof installRerender === 'function') installRerender();
+      else if (typeof document !== 'undefined' && document.querySelector?.('[data-project-card-services]') && typeof render === 'function') render();
     })
     .catch(() => { globalThis.__histContractors = []; })
     .finally(() => { globalThis.__histContractorsLoading = false; });
@@ -11584,7 +11691,7 @@ function employeeWorkStats(user, start, end, orders = db.orders) {
   const films = {};
   let measurements = 0, sales = 0, salesRevenue = 0;
   (orders || []).forEach(o => {
-    const oneWay = Number(o?.travel?.miles) > 0 ? Number(o.travel.miles) : (Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0);
+    const oneWay = typeof projectOneWayMiles === 'function' ? projectOneWayMiles(o) : (Number(o?.travel?.miles) > 0 ? Number(o.travel.miles) : (Number(o.distanceKm) > 0 ? Number(o.distanceKm) / 1.609 : 0));
     const visits = new Set();
     const own = {};
     let sqft = 0;
