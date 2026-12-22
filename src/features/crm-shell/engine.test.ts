@@ -327,13 +327,22 @@ test("a manager gets his own pay counted from the real costs, and nobody else's"
   const request = { model: "myPay" as const, from: "2027-01-01T08:00:00.000Z", to: "2027-02-01T07:59:59.999Z" };
   // A closed project without all of its costs first waits for the owner.
   const held = runCrmEngine<any>(changed, viewer, request, script);
-  assert.deepEqual([held.total, held.statement.held], [1500, [{ id: "o1", number: "R-2604-001" }]]);
+  assert.deepEqual([held.accrued, held.statement.held], [1500, [{ id: "o1", number: "R-2604-001" }]]);
   order.costsReviewed = { at: "2027-01-16T20:00:00Z", by: "u_o1" };
   const pay = runCrmEngine<any>(changed, viewer, request, script);
   assert.equal(pay.statement.conditions.examples[2].total, 2900);
   const { profit, gross } = pay.statement.plan;
   assert.ok(profit > 0 && gross < 3236, "the profit is the price without the real costs");
-  assert.equal(Math.round((pay.total - 1500) * 100), Math.round(profit * 5));
+  assert.equal(Math.round((pay.accrued - 1500) * 100), Math.round(profit * 5));
+  // The same sum as on the owner's payroll page: accrued, plus what earlier weeks left, minus what is marked paid.
+  assert.ok(pay.carry > 0, "an earlier project is not paid yet");
+  assert.deepEqual([pay.paid, pay.total], [0, Math.round((pay.accrued + pay.carry) * 100) / 100]);
+  const week = { ...request, from: "2027-01-11T08:00:00.000Z", to: "2027-01-18T07:59:59.999Z" };
+  const due = runCrmEngine<any>(changed, viewer, week, script);
+  const marked = { ...changed, payrollWeekMarks: [{ id: "w1", userId: "u_m1", weekStart: "2027-01-11", amount: due.total }, { id: "w2", userId: "u_m2", weekStart: "2027-01-11", amount: 4321 }] };
+  const after = runCrmEngine<any>(marked, viewer, week, script);
+  assert.deepEqual([after.accrued, after.paid, after.total], [due.accrued, due.total, 0]);
+  assert.equal(runCrmEngine<any>(marked, viewer, { ...request, from: "2027-01-18T08:00:00.000Z", to: "2027-01-25T07:59:59.999Z" }, script).carry, 0);
   const page = runCrmEngine<any>(changed, owner, request, script);
   assert.equal(page.error, "no_pay_statement");
   const text = JSON.stringify(pay);

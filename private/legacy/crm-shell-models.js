@@ -566,7 +566,7 @@ function crmShellMyPay(user, from, to) {
   const fields = ['kind', 'orderId', 'orderNumber', 'label', 'amount', 'date', 'paid', 'bonusId', 'preliminary', 'pendingAmount'];
   return {
     statement: managerPayStatementData(user, start, end, calc.breakdown),
-    total: Math.max(0, calc.total - payrollPaidForPeriod(user.id, start, end)),
+    ...payrollPeriodDue(user.id, start, end, calc.total),
     breakdown: calc.breakdown.map(item => Object.fromEntries(fields.filter(key => item[key] !== undefined).map(key => [key, item[key]]))),
   };
 }

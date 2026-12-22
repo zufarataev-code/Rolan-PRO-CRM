@@ -28,7 +28,7 @@ export function hideOtherPeoplesPay(copy: Row, ownIds: readonly string[]): void 
     if (user.payConfig && typeof user.payConfig === "object") for (const field of PAY_FIELDS) delete user.payConfig[field];
   }
   for (const plan of rows(copy.opex)) if (isSalaryPlan(plan) && !own(plan.userId)) delete plan.amount;
-  for (const list of ["payrollPayments", "payrollBonuses"]) if (Array.isArray(copy[list])) copy[list] = copy[list].filter((item: Row) => own(item?.userId));
+  for (const list of ["payrollPayments", "payrollBonuses", "payrollWeekMarks", "payrollAudit"]) if (Array.isArray(copy[list])) copy[list] = copy[list].filter((item: Row) => own(item?.userId));
   const ownNames = rows(copy.users).filter((user) => own(user.id)).map((user) => String(user.name ?? ""));
   for (const order of rows(copy.orders)) {
     for (const payout of rows(order.payouts)) if (!own(payout.userId)) { delete payout.amount; delete payout.label; }
@@ -63,7 +63,7 @@ export function protectManagerPay(current: Row, next: Row, owner: boolean, manag
     }
     const plans = new Map(rows(current.opex).filter(isSalaryPlan).map((plan) => [String(plan.id), plan]));
     for (const plan of rows(next.opex)) if (plans.has(String(plan.id))) keep(plan, plans.get(String(plan.id)), "amount");
-    keep(next, current, "payrollPayments");
+    for (const list of ["payrollPayments", "payrollWeekMarks", "payrollAudit"]) keep(next, current, list);
   }
   for (const order of rows(next.orders)) {
     const previous = before.get(String(order.id));

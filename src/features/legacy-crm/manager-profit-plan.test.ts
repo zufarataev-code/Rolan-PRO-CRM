@@ -277,18 +277,93 @@ test("a manager's own browser asks the server for his numbers, the owner's count
   const asked: string[] = [];
   const statement = plain(ctx.managerPayStatementData(manager, ...month(2027, 0), []));
   Object.assign(ctx, { ROLANPRO_CLOUD: true, cloudReady: true, cloudRevision: 1, Intl, encodeURIComponent,
-    fetch: async (url: string) => { asked.push(url); return { ok: true, json: async () => ({ data: { statement, total: 777, breakdown: [] } }) }; } });
+    fetch: async (url: string) => { asked.push(url); return { ok: true, json: async () => ({ data: { statement, total: 777, accrued: 700, paid: 23, carry: 100, breakdown: [] } }) }; } });
   assert.equal(ctx.managerPayOwnCalc(manager, ...month(2027, 0)), null);
   ctx.state.currentUserId = "m1";
-  assert.deepEqual(plain(ctx.managerPayOwnCalc(manager, ...month(2027, 0))), { total: 0, breakdown: [], server: true });
+  assert.deepEqual(plain(ctx.managerPayOwnCalc(manager, ...month(2027, 0))), { total: 0, accrued: 0, paid: 0, carry: 0, breakdown: [], server: true, counted: false });
   await new Promise((done) => setTimeout(done, 5));
-  assert.equal(ctx.managerPayOwnCalc(manager, ...month(2027, 0)).total, 777);
+  const { total: due, accrued, paid, carry, counted } = ctx.managerPayOwnCalc(manager, ...month(2027, 0));
+  assert.deepEqual([due, accrued, paid, carry, counted], [777, 700, 23, 100, true]);
+  assert.match(html, /p\.server && !p\.counted \? '' : `<div class="text-xs text-gray-500">К выплате/); // no zeros while the server counts
   assert.equal(asked.length, 1);
   assert.match(asked[0], /^\/api\/v1\/crm-ui\/my-pay\?from=/);
   // A newer workspace is asked again while the last numbers stay on the screen.
   ctx.cloudRevision = 2;
   assert.equal(ctx.managerPayOwnCalc(manager, ...month(2027, 0)).total, 777);
   assert.equal(asked.length, 2);
+});
+
+// Owner, 2026-12-22: payroll goes by the week. The percent is counted over the month all the same.
+const weekly = [...new Set(stages.match(/function (payrollLa\w+|payrollAddDays|payrollPeriodBounds|payrollActiveWeekMark|payrollWeekPaid|payrollCarry\w+|payrollPeriodDue|payrollMarkWeekPaid|payrollUndoWeekPaid)\(/g))]
+  .map((head) => fn(stages, head.slice(9, -1))).join("\n");
+const withWeeks = (...args: Parameters<typeof world>) => {
+  const made = world(...args);
+  Object.assign(made.ctx, { Intl });
+  vm.runInContext(weekly, made.ctx);
+  const due = (weekStart: string) => {
+    const { start, end } = made.ctx.payrollPeriodBounds("week", 0, "", "", made.ctx.payrollLaWall(weekStart, 12, 0, 0, 0));
+    return plain(made.ctx.payrollPeriodDue("m1", start, end, made.ctx.calcUserPayoutForPeriod("m1", start, end).total));
+  };
+  return { ...made, due };
+};
+const at = (day: string) => ({ paidAt: `2027-01-${day}T20:00:00Z`, installationDoneAt: `2027-01-${day}T18:00:00Z`, createdAt: "2027-01-01T20:00:00Z" });
+
+test("a plan met later in the month adds the difference for the weeks already paid", () => {
+  const noBase = { ...terms, baseSalary: 0, profitTerms: [{ ...january, baseSalary: 0 }] };
+  const { ctx, due } = withWeeks(noBase, [project("a", 30000, at("06"))], { a: 18000, b: 12000 });
+  assert.deepEqual(due("2027-01-04"), { accrued: 600, paid: 0, carry: 0, total: 600 }); // 5% of 12,000
+  ctx.payrollMarkWeekPaid("m1", "2027-01-04");
+  assert.deepEqual(due("2027-01-04"), { accrued: 600, paid: 600, carry: 0, total: 0 });
+  ctx.db.orders.push(project("b", 20000, at("13")));
+  ctx.managerMonthResult.cache = null;
+  // $50,000 sold: 7% of the new 8000, and 2% more of the 12,000 paid at 5%.
+  assert.deepEqual(due("2027-01-11"), { accrued: 560, paid: 0, carry: 240, total: 800 });
+  ctx.payrollMarkWeekPaid("m1", "2027-01-11");
+  assert.deepEqual(due("2027-01-18"), { accrued: 0, paid: 0, carry: 0, total: 0 });
+});
+
+test("a project paid with its week is not paid again when it is closed anew later", () => {
+  const noBase = { ...terms, baseSalary: 0, profitTerms: [{ ...january, baseSalary: 0 }] };
+  const order = project("a", 10000, at("06"));
+  const { ctx, db, due } = withWeeks(noBase, [order, project("early", 5000, at("05"))], { a: 6000, early: 3000 });
+  ctx.payrollMarkWeekPaid("m1", "2027-01-04");
+  assert.deepEqual(plain(db.payrollWeekMarks[0].projects.map((item: any) => item.orderId)), ["a", "early"]);
+  // One more service is added and paid two weeks later: only the added profit is due.
+  Object.assign(order, { revenue: 11000, paidAt: "2027-01-20T20:00:00Z" });
+  ctx.managerMonthResult.cache = null;
+  assert.deepEqual(due("2027-01-18"), { accrued: 0, paid: 0, carry: 50, total: 50 });
+  // The mark is taken off: the project counts by its real date again.
+  ctx.payrollUndoWeekPaid("m1", "2027-01-04");
+  ctx.managerMonthResult.cache = null;
+  assert.deepEqual(due("2027-01-18"), { accrued: 250, paid: 0, carry: 100, total: 350 });
+});
+
+test("the weeks of a month add up to its base salary, also across the change of terms", () => {
+  const { ctx } = withWeeks(terms, [], {});
+  const weeks = ["2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25"].map((day) => {
+    const { start, end } = ctx.payrollPeriodBounds("week", 0, "", "", ctx.payrollLaWall(day, 12, 0, 0, 0));
+    return ctx.calcUserPayoutForPeriod("m1", start, end).total;
+  });
+  // Four days of December by the old $2000, January by $1500.
+  const sum = weeks.reduce((a: number, b: number) => a + b, 0);
+  assert.ok(Math.abs(sum - (2000 * 4 / 31 + 1500)) < 0.2, String(sum));
+});
+
+test("a week that ends in the next month shows the plan of today's month while it runs", () => {
+  const { ctx, manager } = world({ ...terms, profitTerms: [{ ...january, since: "2020-01" }] }, [], {});
+  const now = new Date();
+  const shown = plain(ctx.managerPayStatementData(manager, new Date(now.getTime() - 864e5), new Date(now.getTime() + 40 * 864e5), []));
+  assert.equal(shown.month, now.toLocaleDateString("ru-RU", { month: "long" }));
+});
+
+test("who moves from a salary to a percent keeps the earlier months as they were", () => {
+  const save = fn(html, "saveUserPayConfig");
+  assert.match(save, /before\.type !== 'commission'\) \{ pc\.baseSalary = before\.type === 'salary' \? before\.monthly : 0; pc\.commissionPct = 0; \}/);
+  assert.match(html, /value="\$\{pc\.type === 'commission' \? Number\(pc\.commissionPct \?\? 10\) \|\| 0 : 10\}"/);
+  const moved = { type: "commission", commissionPct: 0, commissionBase: "gross", baseSalary: 3100, profitTerms: [january] };
+  const { ctx } = world(moved, [project("old", 30000, { paidAt: "2026-12-10T12:00:00", installationDoneAt: "2026-12-09T12:00:00" })], { old: 10000 });
+  assert.equal(total(ctx, month(2026, 11)), 3100);
+  assert.equal(total(ctx, month(2027, 0)), 1500);
 });
 
 // Owner, the same day: each manager has his own terms, and one can get a percent of another's closed projects.

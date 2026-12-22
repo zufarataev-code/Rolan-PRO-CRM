@@ -91,6 +91,8 @@ const team = (): any => ({
   opex: [{ id: "opx_salary_m2", autoFrom: "team", userId: "m2", amount: 1000 }, { id: "opx_salary_m1", autoFrom: "team", userId: "m1", amount: 1500 }, { id: "opx_rent", amount: 600 }],
   payrollPayments: [{ id: "p1", userId: "m1", amount: 10 }, { id: "p2", userId: "m2", amount: 777 }],
   payrollBonuses: [{ id: "b1", userId: "m2", amount: 55 }],
+  payrollWeekMarks: [{ id: "w1", userId: "m1", weekStart: "2027-01-04", amount: 10 }, { id: "w2", userId: "m2", weekStart: "2027-01-04", amount: 777 }],
+  payrollAudit: [{ userId: "m2", action: "week_paid", weekStart: "2027-01-04", amount: 777 }],
   orders: [{
     id: "a", managerId: "m1",
     payouts: [{ id: "x1", userId: "m2", amount: 777, label: "7% от $11100" }, { id: "x2", userId: "m1", amount: 10, label: "5%" }],
@@ -110,6 +112,7 @@ test("a manager receives his own pay only, and the server's record is unchanged"
   assert.deepEqual(view.users.slice(1), [{ id: "m2", name: "Второй", payConfig: { type: "commission" } }, { id: "s1", name: "Замерщик", payConfig: { type: "salary" } }]);
   assert.deepEqual(view.opex.map((plan: any) => plan.amount), [undefined, 1500, 600]);
   assert.deepEqual([view.payrollPayments.map((item: any) => item.id), view.payrollBonuses], [["p1"], []]);
+  assert.deepEqual([view.payrollWeekMarks.map((item: any) => item.id), view.payrollAudit], [["w1"], []]);
   assert.deepEqual(view.orders[0].payouts, [{ id: "x1", userId: "m2" }, current.orders[0].payouts[1]]);
   assert.deepEqual(view.orders[0].timeline.map((event: any) => event.note), [undefined, "Выплачено Второй", "Выплачено Первый: $10 (5%)"]);
   for (const secret of ["777", "30000", "4000", "11100"]) assert.ok(!JSON.stringify(view).includes(secret), secret);
@@ -124,6 +127,7 @@ test("his ordinary save keeps everything he was not shown, and changes nobody's 
   next.users[0].payConfig.commissionPct = 50;
   next.users[0].payConfig.type = "salary";
   next.payrollPayments = [];
+  next.payrollWeekMarks = [];
   next.orders[0].address = "1 Test St";
   next.orders[0].timeline.push({ at: "2027-02-01", key: "comment", note: "позвонил" });
   protectManagerPay(current, next, false, ["m1"]);
