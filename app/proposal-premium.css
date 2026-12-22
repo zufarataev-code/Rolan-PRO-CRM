@@ -5,6 +5,16 @@
   padding: 0;
   background: #f2f5f7;
 }
+.proposal-staff-preview {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 10px 16px;
+  background: #0f3d36;
+  color: #f4fff9;
+  font-weight: 800;
+  text-align: center;
+}
 
 .client-proposal-shell {
   --rp-navy: #002E32;

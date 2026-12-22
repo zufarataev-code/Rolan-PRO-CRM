@@ -20,7 +20,7 @@ export function PublicProposalPackage({
   allowRussian = false,
   signatureRequired = false,
   reportView = false,
-  viewOnly = false,
+  staffPreview = false,
 }: {
   proposal: any;
   paymentOptions: any;
@@ -37,7 +37,7 @@ export function PublicProposalPackage({
    * Owner, 2026-12-20: «Как увидит клиент» in the CRM is a look, not the client's steps: a signed-in
    * team member (or the CRM's preview frame) sees the page with approve, selection, visit and payment off.
    */
-  viewOnly?: boolean;
+  staffPreview?: boolean;
 }) {
   // Owner, 2026-12-17: everything the client sees is English only; the Russian
   // switch is for the manager's check and never shown to the client.
@@ -96,14 +96,19 @@ export function PublicProposalPackage({
       </div>
       ) : null}
 
-      {smartStory ? null : <PublicVisitCard accessToken={accessToken} language={language} viewOnly={viewOnly} />}
+      {staffPreview ? (
+        <div className="proposal-staff-preview" role="status" data-staff-preview>
+          Предпросмотр — так увидит клиент
+        </div>
+      ) : null}
+      {smartStory ? null : <PublicVisitCard accessToken={accessToken} language={language} viewOnly={staffPreview} />}
       <ClientProposalView
         key={language}
         initialProposal={proposal}
         language={language}
         holiday={holiday}
         signatureRequired={signatureRequired}
-        viewOnly={viewOnly}
+        staffPreview={staffPreview}
         depositRequired={(paymentOptions.deposit?.base_amount ?? paymentOptions.suggested_base_amount) > 0}
         onAgreementSigned={() => {
           setPaymentRefreshKey((value) => value + 1);
@@ -114,7 +119,7 @@ export function PublicProposalPackage({
       />
       {smartStory ? (
         <div className="proposal-screen-only">
-          <PublicVisitCard accessToken={accessToken} language={language} viewOnly={viewOnly} />
+          <PublicVisitCard accessToken={accessToken} language={language} viewOnly={staffPreview} />
         </div>
       ) : null}
       <div id="proposal-payment" className="proposal-screen-only">
@@ -123,7 +128,7 @@ export function PublicProposalPackage({
           initialData={paymentOptions}
           language={language}
           refreshKey={paymentRefreshKey}
-          viewOnly={viewOnly}
+          staffPreview={staffPreview}
         />
       </div>
       <div className="proposal-screen-only">

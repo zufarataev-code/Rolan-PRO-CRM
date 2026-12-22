@@ -29,18 +29,19 @@ test("the CRM preview frame opens the client page in its team preview", () => {
 });
 
 test("a signed-in team member or the preview frame sees the КП with approve, selection, visit and payment off", () => {
-  assert.match(page, /const viewOnly = employee \|\| preview === "team";/);
-  assert.match(page, /reportView=\{!viewOnly\}/, "the team's look is never counted as the client's visit");
-  assert.match(page, /viewOnly=\{viewOnly\}/);
-  assert.equal((pkg.match(/viewOnly=\{viewOnly\}/g) || []).length, 4, "view, both visit cards and payment get it");
-  assert.match(view, /async function saveSelection\(\) \{\s*\/\/[^\n]*\n\s*if \(viewOnly\) return null;/);
-  assert.match(view, /async function signAgreement\(\) \{\s*if \(viewOnly\) return;/);
-  assert.match(view, /disabled=\{isLocked \|\| saving \|\| viewOnly\}>\s*\{viewOnly && !isLocked \? \(ru \? "Согласует клиент"/);
-  assert.match(view, /if \(!selectionDirty \|\| saving \|\| isLocked \|\| viewOnly\) return;/);
+  assert.match(page, /const staffPreview = employee \|\| preview === "team";/);
+  assert.match(page, /reportView=\{!staffPreview\}/, "the team's look is never counted as the client's visit");
+  assert.match(page, /staffPreview=\{staffPreview\}/);
+  assert.equal((pkg.match(/staffPreview=\{staffPreview\}/g) || []).length, 2, "view and payment get it");
+  assert.equal((pkg.match(/viewOnly=\{staffPreview\}/g) || []).length, 2, "both visit cards get it");
+  assert.match(view, /async function saveSelection\(\) \{\s*\/\/[^\n]*\n\s*if \(staffPreview\) return null;/);
+  assert.match(view, /async function signAgreement\(\) \{\s*if \(staffPreview\) return;/);
+  assert.match(view, /disabled=\{isLocked \|\| saving \|\| staffPreview\}>\s*\{staffPreview && !clientLocked \? \(ru \? "Согласует клиент"/);
+  assert.match(view, /if \(!selectionDirty \|\| saving \|\| isLocked \|\| staffPreview\) return;/);
   assert.match(view, /только клиент по своей ссылке/);
-  assert.match(payments, /if \(paid \|\| !option\.available \|\| viewOnly\) return;/);
-  assert.match(payments, /option\.payment_link && !viewOnly \?/, "no card checkout link in the preview");
-  assert.match(payments, /!data\.agreement_signed \|\| viewOnly\}/);
+  assert.match(payments, /if \(paid \|\| !option\.available \|\| staffPreview\) return;/);
+  assert.match(payments, /option\.payment_link && !staffPreview \?/, "no card checkout link in the preview");
+  assert.match(payments, /disabled=\{staffPreview \|\| saving !== null/);
   assert.match(visit, /\) : viewOnly \? \(/);
 });
 
