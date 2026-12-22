@@ -2600,6 +2600,13 @@
   .rp-kpwin-costs-grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; font-weight: 600; }
   .rp-kpwin-costs-grid label.missing input { border-color: #d97706; background: #fffbeb; }
   .rp-kpwin-costs-sum { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .5rem; font-size: .85rem; }
+  .rp-kpwin-auto { display: grid; gap: .35rem; margin-top: .5rem; }
+  .rp-kpwin-auto > div, .rp-kpwin-extra { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; }
+  .rp-kpwin-auto small { display: block; font-weight: 500; color: #475569; }
+  .rp-kpwin-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .4rem; margin-top: .5rem; }
+  .rp-kpwin-costs [data-kp-add-cost] { margin-top: .5rem; color: #10213b; border: 1px solid #94a3b8; background: #fff; }
+  .rp-kpwin-add input, .rp-kpwin-add select { color: #10213b; background: #fff; border: 1px solid #94a3b8; border-radius: 4px; min-height: 2.2rem; padding: .25rem .4rem; }
+  .rp-kpwin-flag { color: #b91c1c; font-weight: 700; }
   .rp-kpwin-total > div { display: flex; flex-direction: column; padding: .7rem .85rem; border-radius: 4px; background: #e9efff; color: #1d4ed8; font-size: .8rem; font-weight: 700; }
   .rp-kpwin-total b { font-size: 1.2rem; color: #10213b; }
   .rp-kpwin-frame { border: 1px solid #dbe4ef; border-radius: 6px; overflow: hidden; height: 560px; max-width: 420px; margin: 0 auto; width: 100%; background: #fff; }
@@ -19460,6 +19467,7 @@ function orderGasExpense(o) {
 function orderConsumablesExpense(o) {
   const explicit = orderExplicitExpense(o, 'consumables');
   if (explicit) return Number(explicit.amount) || 0;
+  if (typeof kpCostAllocationOn === 'function' && kpCostAllocationOn()) return proposalKpConsumablesAmount(o);
   if (o?.quickProjectImportedCompleted === true && projectHistoricalEntryLines(o).length) return projectQuickSupplyCost(o);
   return orderActualAreaSqft(o) * (db.settings.pricingDefaults?.consumablesPerSqft || 0);
 }
