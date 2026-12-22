@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-22 — AI assistants connect through one MCP address, off until the owner turns it on
+
+- Owner, 2026-12-22. ChatGPT, Claude, and Grok Bot use ` /api/mcp`. ChatGPT and Claude sign in with OAuth 2.1, PKCE, and dynamic client registration; the owner approves with the CRM owner account. A CLI or bot can use a static bearer token. Tokens are stored hashed. The owner sees each client, its scopes, and the last use, and can revoke it. The switch starts off. The connector cannot message a client, move money, or delete records.
+
 ## 2026-12-22 — Payroll opens on the Los Angeles week
 
 - Owner, 2026-12-22. Staff are paid weekly. The payroll page opens on Monday–Sunday in America/Los_Angeles. Each employee shows the amount due, the amount marked paid, and the unpaid balance from earlier weeks. The owner can mark a week paid and undo that mark. The mark is an audit record and does not move money.
