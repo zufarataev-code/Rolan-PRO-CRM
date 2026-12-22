@@ -2,6 +2,13 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-22 — A staff preview of a КП cannot approve, sign or pay for the client
+
+- Owner, 2026-12-22. When a signed-in employee opens the client link, the page says «Предпросмотр — так увидит клиент». Approve, signature and payment stay visible and do nothing. The visit is not counted as the client opening the КП.
+- The public approve, selection and payment requests from that staff session are refused and logged. Only the client, without a staff session, can approve from the link.
+- The CRM action «Клиент уже согласен» stays a separate signed-in staff step. It is not the client page.
+- The proposal footer phone stays (424) 325-0512.
+
 ## 2026-12-18 — The client approves a КП without signing; the deposit is 10% or 50%; an unpaid approval expires after 5 days; every КП carries its cost lines (Owner)
 
 - Owner, 2026-12-18 (calls). The client page shows no signature; «Approve» goes straight to the deposit. The signature returns with `PROPOSAL_SIGNATURE_REQUIRED=true`.
