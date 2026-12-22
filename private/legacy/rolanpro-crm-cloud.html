@@ -24961,6 +24961,7 @@ function archiveProject(oid) {
   o.timeline = o.timeline || [];
   o.timeline.push({ at: now, key: 'project_archived', by: state.currentUserId, note: reason ? `Удалён в архив: ${reason}` : 'Удалён в архив' });
   o.archive = { at: now, by: state.currentUserId, reason, cancelledRequestIds };
+  if (typeof warehouseReturnProjectFilm === 'function') warehouseReturnProjectFilm(o, `возврат на склад — проект ${o.number || o.id} архивирован`);
   db.orders = db.orders.filter(order => order.id !== o.id);
   archivedOrders().unshift(o);
   state.modal = null;
@@ -24989,6 +24990,7 @@ function restoreProject(oid) {
   if (!db.orders.some(order => order.id === oid)) db.orders.push(o);
   // Restored film drafts get their «order film» task back.
   if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
+  if (typeof warehouseReissueProjectFilm === 'function') warehouseReissueProjectFilm(o);
   state.modal = null;
   save();
   openOrder(o.id);
