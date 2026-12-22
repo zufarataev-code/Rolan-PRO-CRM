@@ -32661,7 +32661,7 @@ function projectLines(o) {
         qty: projectAreaSqftTotal(group.windows.map(win => windowActualAreaSqft(win))),
         price: sum(win => windowRetailPrice(win, complexity, o.priceOverridePerSqft)),
         materialCost: sum(win => windowFilmCost(win)),
-        installerPay: sum(win => windowInstallerPayout(win)) * (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1),
+        installerPay: sum(win => windowInstallerPayout(win) * (typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1))),
       };
     }
     const line = group.lines[0] || {};

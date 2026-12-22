@@ -385,11 +385,13 @@ function orderInstallerPayoutForUser(o, userId) {
   if (pc.type === 'fixed_per_job') return Math.max(0, Number(pc.fixedPerJob) || 0);
   if (pc.type === 'commission') return (typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, user) : orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100) / installerIds.length;
   if (pc.type !== 'per_sqft') return 0;
-  const k = typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1;
+  const piece = typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
+  const k = piece ? 1 : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1);
   const detailedPayout = measureAllWindows(o).reduce((sum, { win }) => {
     const crew = projectServiceCrew(o, win);
     if (!crew.includes(userId)) return sum;
-    return sum + windowActualAreaSqft(win) * installerRateForWindow(user, win) * k / Math.max(1, crew.length);
+    const factor = typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : k;
+    return sum + windowActualAreaSqft(win) * installerRateForWindow(user, win) * factor / Math.max(1, crew.length);
   }, 0);
   const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user) * k;
   let base = filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length);
@@ -8848,6 +8850,17 @@ function expandBundleLine(o, line) {
     });
   });
 }
+/** Item 5 stays off until the owner turns it on. Off keeps the current ladder coefficients. */
+function payrollPieceRateOn() {
+  return db.settings?.automations?.payrollPieceRate === true;
+}
+function installerFrenchFactor(win) {
+  const type = String(win?.winType || win?.type || '');
+  return ['french_window', 'french_door_single', 'french_door_double', 'french_door'].includes(type) ? 1.2 : 1;
+}
+function installerWindowPayFactor(o, win) {
+  return payrollPieceRateOn() ? installerFrenchFactor(win) : installerComplexityFactor(o);
+}
 function installPlanDayKeys(plan) {
   const start = new Date(plan?.installationAt || '');
   if (Number.isNaN(start.getTime())) return [];
@@ -8901,9 +8914,10 @@ function orderQuickInstallerPayoutForUser(o, user) {
 }
 /** The crew's pay for the work, before the senior bonus and the road. */
 function orderInstallerBrigadeBase(o) {
-  const k = installerComplexityFactor(o);
+  const piece = typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
+  const k = piece ? 1 : installerComplexityFactor(o);
   const film = measureAllWindows(o).length
-    ? measureAllWindows(o).reduce((sum, { win }) => sum + windowActualAreaSqft(win) * installerRateForWindow(null, win), 0)
+    ? measureAllWindows(o).reduce((sum, { win }) => sum + windowActualAreaSqft(win) * installerRateForWindow(null, win) * (piece && typeof installerFrenchFactor === 'function' ? installerFrenchFactor(win) : 1), 0)
     : projectQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line), 0);
   return film * k + orderAdditionalWorkPayoutForUser(o, null, 1);
 }
@@ -9344,7 +9358,7 @@ function quickEntryLineCalc(line, complexity = quickEntryState().form.complexity
   const installers = [...new Set(line.installerIds || line.installers || [])].filter(Boolean);
   const ref = { offeringId, catalogId, serviceType: line.serviceType || line.dir, unit: sized ? 'sqft' : serviceOfferingUnit(offering) };
   const rate = sized ? installerRateForQuickLine(null, ref) : (Number(offering?.installerRatePerSqft) || 0);
-  const complexityFactor = sized ? (Number(db.settings?.complexityCoefs?.[complexity || 'standard']) || 1) : 1;
+  const complexityFactor = sized ? (typeof payrollPieceRateOn === 'function' && payrollPieceRateOn() ? 1 : (Number(db.settings?.complexityCoefs?.[complexity || 'standard']) || 1)) : 1;
   const n = Math.max(1, installers.length);
   let payout = 0;
   installers.forEach(id => { const u = getUser(id); if (u?.payConfig?.type === 'per_sqft') payout += qty * rate * complexityFactor / n * installerSeniorFactor(u); });
