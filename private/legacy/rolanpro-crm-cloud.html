@@ -11697,6 +11697,8 @@ function autoDeductInventoryForOrder(o) {
       shortages.push({ catId, warning: 'Не выбрана плёнка для списания' });
       return;
     }
+    // Smart film is bought for the project (Owner, 2026-12-22): nothing to take off the warehouse.
+    if (typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(catId)) return;
     const rolls = inventoryByCatalogId(catId).map(roll => ({ roll, available: Math.max(0, Number(roll.remainingLengthM) || 0) }));
     Object.entries(data.widths || {}).sort((a, b) => Number(b[0]) - Number(a[0])).forEach(([widthMm, lengthM]) => {
       const requiredWidth = Number(widthMm) || 0;
@@ -12230,7 +12232,7 @@ function orderFilmCutMaterialCost(o) {
   if (!ids.length) return null;
   return ids.reduce((sum, id) => {
     const cat = getCatalogItem(id);
-    if (!cat) return sum;
+    if (!cat || (typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(cat))) return sum;
     return sum + filmInventoryMaterialCost(id, usage[id], Number(cat.costPerSqft) || Number(warehouseCatalogCostPerSqft(id)) || 0);
   }, 0);
 }
@@ -19278,9 +19280,124 @@ function windowRetailPrice(w, complexity, orderOverridePerSqft) {
   const coef = (db.settings.complexityCoefs?.[complexity] ?? 1.0);
   return windowActualAreaSqft(w) * perSqft * coef;
 }
+// ---------- СМАРТ-ПЛЁНКА: ЗАКУПКА ПОД ПРОЕКТ (Owner, 2026-12-22) ----------
+// «Я под каждый заказ заказываю плёнку на завод… если в солнцезащитных, защитных плёнок у меня есть складские
+// позиции, то по смарту складских позиций у меня нет». «Да, давай тогда по смарту сделай закупку материала…
+// закупку материала будет не менеджер делать, а я». Smart film never goes through the warehouse: the owner enters
+// the factory's bill in the project, and that sum is the project's film cost. Solar and safety films keep the
+// warehouse receipt and write-off. A project with smart film and no purchase shows «закупка не внесена» and
+// counts no smart film cost — it never takes the warehouse price, and nothing is blocked.
+function catalogIsSmartFilm(catalogOrId) {
+  const item = catalogOrId && typeof catalogOrId === 'object' ? catalogOrId : (catalogOrId ? getCatalogItem(catalogOrId) : null);
+  return !!item && canonicalCatalogCategory(item.category) === 'smart';
+}
+function orderUsesSmartFilm(o) {
+  if (!o) return false;
+  const windows = (o.measurements?.rooms || []).some(room => (room.windows || []).some(w => catalogIsSmartFilm(windowCatalog(w))));
+  return windows || (o.extraServices || []).some(line => line && line.catalogId && catalogIsSmartFilm(line.catalogId));
+}
+/** The owner's purchase for this project, or null. A non-owner's copy has no sum, only «entered». */
+function orderSmartFilmPurchase(o) {
+  const purchase = o?.smartFilmPurchase;
+  return purchase && typeof purchase === 'object' && (Number(purchase.amount) > 0 || purchase.entered === true) ? purchase : null;
+}
+function orderSmartFilmPurchaseMissing(o) {
+  return orderUsesSmartFilm(o) && !orderSmartFilmPurchase(o);
+}
+/** What an older project already took off the warehouse for smart film, before the purchase existed. */
+function orderSmartFilmWriteOffCost(o) {
+  return (o?._inventoryLog || []).filter(entry => entry && catalogIsSmartFilm(entry.catId))
+    .reduce((sum, entry) => sum + Math.max(0, Number(entry.materialCost) || 0), 0);
+}
+/** The smart part of an older completed-import snapshot (the server leaves it out once the purchase is saved). */
+function orderSmartFilmHistoricalSnapshotPart(o) {
+  const writeOff = orderSmartFilmWriteOffCost(o);
+  if (writeOff > 0) return writeOff;
+  return (o?.extraServices || []).filter(line => line && line.quickProjectLine === true && line.unit === 'sqft' && catalogIsSmartFilm(line.catalogId))
+    .reduce((sum, line) => {
+      const film = getCatalogItem(line.catalogId);
+      const sqft = Math.max(0, Number(line.qty) || 0) * (1 + Math.max(0, Number(film?.wastePct) || 0) / 100);
+      return sum + sqft * Math.max(0, Number(warehouseCatalogCostPerSqft(line.catalogId, true)) || 0);
+    }, 0);
+}
+/** The project's smart film cost: the owner's purchase; until he enters it, only what an older project already wrote off. */
+function orderSmartFilmCost(o) {
+  const purchase = orderSmartFilmPurchase(o);
+  if (purchase) return Math.max(0, Number(purchase.amount) || 0);
+  return orderSmartFilmWriteOffCost(o);
+}
+function canEnterSmartFilmPurchase() {
+  return currentUser()?.role === 'owner';
+}
+function setSmartFilmPurchase(oid, field, value) {
+  const o = getOrder(oid);
+  if (!o || !canEnterSmartFilmPurchase()) return;
+  const purchase = { ...(o.smartFilmPurchase && typeof o.smartFilmPurchase === 'object' ? o.smartFilmPurchase : {}) };
+  delete purchase.entered;
+  if (field === 'amount') purchase.amount = Math.max(0, Math.round((Number(value) || 0) * 100) / 100);
+  else if (field === 'invoice') purchase.invoice = String(value || '').trim().slice(0, 80);
+  else if (field === 'date') purchase.date = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : '';
+  else return;
+  purchase.updatedAt = new Date().toISOString();
+  purchase.updatedBy = currentUser()?.id || null;
+  if (!(purchase.amount > 0) && !purchase.invoice && !purchase.date) delete o.smartFilmPurchase;
+  else o.smartFilmPurchase = purchase;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: new Date().toISOString(), key: 'smart_film_purchase', by: currentUser()?.id || null, note: 'Закупка смарт-плёнки под проект' });
+  save();
+  if (typeof historyRefresh === 'function') historyRefresh(oid);
+  else if (typeof render === 'function') render();
+}
+/** The block in the project's costs. The owner enters the factory bill; everyone else sees only whether it is in. */
+function smartFilmPurchaseHtml(o, place = 'estimate') {
+  if (!orderUsesSmartFilm(o)) return '';
+  const purchase = orderSmartFilmPurchase(o);
+  const writeOff = orderSmartFilmWriteOffCost(o);
+  if (place === 'history') return smartFilmPurchaseHistoryHtml(o, purchase, writeOff);
+  if (!canEnterSmartFilmPurchase()) {
+    return `<div class="order-clean-note mt-3 smart-film-purchase" data-smart-film-purchase="${purchase ? 'entered' : 'missing'}" style="border-color:${purchase ? '#86efac' : '#fcd34d'};background:${purchase ? '#f0fdf4' : '#fffbeb'};color:${purchase ? '#166534' : '#92400e'}"><b>Смарт-плёнка — закупка под проект.</b> ${purchase ? 'Закупку внёс владелец.' : 'Закупка не внесена: плёнку под проект заказывает владелец, себестоимость появится после закупки.'}</div>`;
+  }
+  const p = o.smartFilmPurchase || {};
+  const amount = Number(p.amount) > 0 ? Number(p.amount) : '';
+  const note = purchase
+    ? `Себестоимость смарт-плёнки проекта — <b>${fmtMoney(Number(p.amount) || 0)}</b>. Со склада смарт не списывается.`
+    : `<b>Закупка не внесена.</b> ${writeOff > 0 ? `Пока в расчёте старое списание со склада ${fmtMoney(writeOff)}; сумма закупки его заменит.` : 'Себестоимость смарт-плёнки пока $0 — прибыль и процент менеджера посчитаются после закупки.'}`;
+  return `<section class="project-estimate-section smart-film-purchase" data-smart-film-purchase="${purchase ? 'entered' : 'missing'}">
+      <div class="project-estimate-section-head"><div><h4>Закупка смарт-плёнки под проект</h4><div class="text-xs text-gray-500">Смарт заказывается на завод под каждый проект и не идёт через склад. Сумма счёта завода — себестоимость плёнки проекта. Видит и вносит только владелец.</div></div>${purchase ? '<span class="tag bg-emerald-50 text-emerald-700">Внесена</span>' : '<span class="tag bg-amber-50 text-amber-700">Не внесена</span>'}</div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <label class="text-sm">Сумма счёта завода, $<input class="w-full" type="number" min="0" step="0.01" value="${amount}" placeholder="0" aria-label="Сумма закупки смарт-плёнки" onchange="setSmartFilmPurchase('${o.id}','amount',this.value)"></label>
+        <label class="text-sm">№ счёта или комментарий<input class="w-full" type="text" maxlength="80" value="${academyEsc(p.invoice || '')}" onchange="setSmartFilmPurchase('${o.id}','invoice',this.value)"></label>
+        <label class="text-sm">Дата закупки<input class="w-full" type="date" value="${academyEsc(p.date || '')}" onchange="setSmartFilmPurchase('${o.id}','date',this.value)"></label>
+      </div>
+      <div class="text-xs mt-2 ${purchase ? 'text-gray-500' : 'text-amber-700'}">${note}</div>
+    </section>`;
+}
+/** The same block inside the history (input) card, in that card's own fields. */
+function smartFilmPurchaseHistoryHtml(o, purchase, writeOff) {
+  const state = purchase ? 'entered' : 'missing';
+  if (!canEnterSmartFilmPurchase()) {
+    return `<div class="hist-use ${purchase ? 'hist-ok' : 'hist-warn'} smart-film-purchase" data-smart-film-purchase="${state}"><b>Смарт-плёнка — закупка под проект.</b> ${purchase ? 'Закупку внёс владелец.' : 'Закупка не внесена: плёнку заказывает владелец, себестоимость появится после закупки.'}</div>`;
+  }
+  const p = o.smartFilmPurchase || {};
+  const amount = Number(p.amount) > 0 ? Number(p.amount) : '';
+  const note = purchase
+    ? `Смарт со склада не списывается: себестоимость плёнки — <b>${fmtMoney(Number(p.amount) || 0)}</b> по закупке.`
+    : `<b>Закупка смарт-плёнки не внесена.</b> ${writeOff > 0 ? `Сейчас в расчёте старое списание со склада ${fmtMoney(writeOff)} — сумма закупки его заменит.` : 'Плёнка пока $0 — впишите счёт завода.'}`;
+  return `<div class="hist-svc smart-film-purchase" data-smart-film-purchase="${state}">
+      <div class="hist-svc-head"><b>Закупка смарт-плёнки под проект</b><span class="hist-pill ${purchase ? 'ok' : 'man'}">${purchase ? 'внесена' : 'не внесена'}</span></div>
+      <div class="hist-g2">
+        <label class="hist-f">Сумма счёта завода, $<input type="number" min="0" step="0.01" value="${amount}" placeholder="0" aria-label="Сумма закупки смарт-плёнки" onchange="setSmartFilmPurchase('${o.id}','amount',this.value)"></label>
+        <label class="hist-f">Дата закупки<input type="date" value="${academyEsc(p.date || '')}" onchange="setSmartFilmPurchase('${o.id}','date',this.value)"></label>
+      </div>
+      <label class="hist-f">№ счёта или комментарий<input type="text" maxlength="80" value="${academyEsc(p.invoice || '')}" onchange="setSmartFilmPurchase('${o.id}','invoice',this.value)"></label>
+      <div class="hist-use ${purchase ? 'hist-ok' : 'hist-warn'}">${note}</div>
+    </div>`;
+}
 function windowFilmCost(w) {
   const c = windowCatalog(w);
   if (!c) return 0;
+  // Smart film is bought for the project, not taken from the warehouse (orderSmartFilmCost).
+  if (typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(c)) return 0;
   // include waste %
   const sqft = windowActualAreaSqft(w);
   const withWaste = sqft * (1 + (c.wastePct || 0) / 100);
@@ -19415,13 +19532,23 @@ function orderInstallerPayoutPerPerson(o, userId = '') {
   return orderInstallerPayout(o) / n;
 }
 function orderFilmCost(o) {
-  if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return Math.max(0, Number(o._historicalMaterialCost));
-  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return o._inventoryMaterialCost;
+  if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) {
+    // The server's snapshot leaves smart film out (_historicalSmartFilmExcluded) once the owner's
+    // purchase is in; an older snapshot still holds the warehouse smart cost until then.
+    const base = Math.max(0, Number(o._historicalMaterialCost));
+    const purchase = typeof orderSmartFilmPurchase === 'function' ? orderSmartFilmPurchase(o) : null;
+    const smartNow = typeof orderSmartFilmCost === 'function' ? orderSmartFilmCost(o) : 0;
+    if (o._historicalSmartFilmExcluded === true) return base + smartNow;
+    if (purchase && typeof orderSmartFilmHistoricalSnapshotPart === 'function') return Math.max(0, base - orderSmartFilmHistoricalSnapshotPart(o)) + smartNow;
+    return base;
+  }
+  // Smart film: the owner's purchase for the project (orderSmartFilmCost), never the warehouse price.
+  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return Math.max(0, o._inventoryMaterialCost - orderSmartFilmWriteOffCost(o)) + orderSmartFilmCost(o);
   const cutCost = orderFilmCutMaterialCost(o);
-  if (cutCost != null) return cutCost;
+  if (cutCost != null) return cutCost + orderSmartFilmCost(o);
   let s = 0;
   (o.measurements?.rooms || []).forEach(r => (r.windows || []).forEach(w => { s += windowFilmCost(w); }));
-  return s + orderQuickLineMaterialCost(o);
+  return s + orderQuickLineMaterialCost(o) + orderSmartFilmCost(o);
 }
 // Auto-formula expenses
 // Owner, 2026-12-18: the КП cost line («Выезд», «Расходники») is the planned figure and wins
@@ -33797,7 +33924,7 @@ function projectQuickLineCatalog(serviceType, selectedCatalogId = '', offeringId
 }
 
 function orderQuickLineMaterialCost(o) {
-  return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId).reduce((sum, line) => {
+  return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId && !(typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(line.catalogId))).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
     const sqftWithWaste = (Number(line.qty) || 0) * quickLineFilmFactor(line);
     // Owner's full test run, 2026-12-18: an unpriced roll in stock made the film $0 and the margin
@@ -35047,6 +35174,7 @@ function renderProjectEstimateWorkspace(o) {
         <div class="project-estimate-quick-card"><span>Оплата бригады</span><strong>${fmtMoney(pss.installers)}</strong></div>
       </div>
     </div>
+    ${typeof smartFilmPurchaseHtml === 'function' ? smartFilmPurchaseHtml(o) : ''}
     ${ignoredQuickLineCount ? `<div class="order-clean-note mt-3" style="border-color:#bfdbfe;background:#eff6ff;color:#1e40af"><b>Расчёт идёт по замеру.</b> ${ignoredQuickLineCount} черновик(а) быстрого ввода не участвуют в цене и КП, поэтому пустая строка больше не блокирует документ.</div>` : ''}
     ${issues.length ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>До КП нужно проверить:</b> ${issues.map(academyEsc).join(', ')}.</div>` : `<div class="order-clean-note mt-3" style="border-color:#86efac;background:#f0fdf4;color:#166534"><b>Расчёт заполнен.</b> Проверьте цену клиенту и подтвердите переход к КП.</div>`}
     ${unverifiedMeasurements.length && !orderClientSizesSettled(o) ? `<div class="order-clean-note mt-3" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><b>Размеры клиента.</b> По ним можно рассчитать проект и выпустить КП (${unverifiedMeasurements.length} окон). Когда клиент примет КП, уточнять их не нужно — за размеры отвечает менеджер.</div>` : ''}

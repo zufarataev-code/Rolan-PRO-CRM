@@ -25,6 +25,7 @@ import {
 } from "@/features/sales/client-identity";
 
 import { prepareServiceSolutions, serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
+import { protectSmartFilmPurchase } from "@/features/legacy-crm/smart-film-purchase";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
 import { prepareServiceScopeApprovals, protectServiceApprovedAmounts, type ScopeApprovalRefusal } from "@/features/legacy-crm/service-scope-approvals";
@@ -292,6 +293,9 @@ export async function PUT(request: NextRequest) {
     if (currentBonuses === undefined) delete (nextPayload as Record<string, any>).payrollBonuses;
     else (nextPayload as Record<string, any>).payrollBonuses = currentBonuses;
   }
+  // Owner, 2026-12-22: the smart film purchase under a project is entered by the owner only
+  // (smart-film-purchase.ts); a save from anyone else keeps the stored one.
+  protectSmartFilmPurchase(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner);
   const testingMode = (currentSettings.testingMode as { on?: unknown } | undefined)?.on === true;
   const rule = (error: string | null) => (testingMode ? null : error);
 
