@@ -100,7 +100,7 @@ function OwnerPulse({ data, period, shift, onPeriod, onShift }: { data: CrmOverv
     <section className="crm-owner-pulse" aria-label="Пульт владельца">
       <div className="crm-overview-heading">
         <h2>Пульт владельца</h2>
-        <span className="crm-overview-meta">Неделя с понедельника, Лос-Анджелес · {pulse ? `${pulse.start} — ${pulse.end}` : "период"}</span>
+        <span className="crm-overview-meta">{period === "month" ? "Месяц" : period === "quarter" ? "Квартал" : period === "year" ? "Год" : "Неделя с понедельника"}, Лос-Анджелес · {pulse ? `${pulse.start} — ${pulse.end}` : "период"}</span>
       </div>
       <div className="crm-owner-period" role="group" aria-label="Период">
         <button type="button" onClick={() => onShift(shift - 1)} aria-label="Предыдущий период">‹</button>

@@ -194,6 +194,18 @@ function crmShellPeriodPulse(user, period, shift) {
       const day = new Date(start); day.setDate(start.getDate() + i);
       ensure(crmShellDayKey(day));
     }
+  } else if (kind === 'month') {
+    const cursor = crmShellMonday(start);
+    while (cursor < end) {
+      ensure(crmShellDayKey(cursor));
+      cursor.setDate(cursor.getDate() + 7);
+    }
+  } else {
+    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+    while (cursor < end) {
+      ensure(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
   }
   orders.forEach(order => {
     const row = econ(order);
@@ -214,10 +226,18 @@ function crmShellPeriodPulse(user, period, shift) {
     try {
       const calc = typeof calcUserPayoutForPeriod === 'function' ? calcUserPayoutForPeriod(person.id, start, new Date(end.getTime() - 1)) : { total: 0, breakdown: [] };
       (calc.breakdown || []).forEach(item => {
-        if (!item.date) return;
+        const amount = Number(item.amount) || 0;
+        if (!amount) return;
+        if (!item.date) {
+          const keys = [...buckets.keys()];
+          if (!keys.length) return;
+          const share = amount / keys.length;
+          keys.forEach(key => { buckets.get(key).payroll += share; });
+          return;
+        }
         const at = new Date(item.date);
         if (at < start || at >= end) return;
-        ensure(bucketKey(at)).payroll += Number(item.amount) || 0;
+        ensure(bucketKey(at)).payroll += amount;
       });
       payrollTotal += Number(calc.total) || 0;
     } catch (error) { /* payroll stays at the rows already counted */ }
