@@ -12,3 +12,6 @@ The existing CRM remains the operational source. The financial agent is an owner
 
 ## Draft slice
 Owner CRM bank page links to reconciliation readiness and a bounded queue using bank-owned account labels. No raw ledger totals or another copy of bank transactions. Authentication is checked server-side before loading any bank data. Duplicate, missing, stale and failed sources are not considered reliable. The user confirms categories using the existing bank review screen. Not a completed bookkeeping or tax integration.
+
+## Duplicate connections: operator runbook (read-only first)
+Treat matching masked accounts across two connections as possible duplicates, not proof. Compare institution, account type, currency, full available history and any unmatched or categorized operations, then verify which existing connection actually refreshes (reauthorize in update mode only). Missing rows in the current month alone do not establish that a connection is disposable. Keep both connections out of cash totals until the canonical account is verified. After explicit approval, prefer a reversible exclusion from totals that preserves ledger history and review metadata; reconcile before and after. Never use a fresh bank add as a substitute for reauthorization.
