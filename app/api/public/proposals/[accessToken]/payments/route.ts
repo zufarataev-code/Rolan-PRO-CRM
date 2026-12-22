@@ -1,5 +1,6 @@
 import { getPublicPaymentOptions, selectPublicPaymentMethod } from "@/features/payments/public-options";
 import { isPaymentMethod } from "@/features/payments/policy";
+import { staffPreviewBlocksClientAction } from "@/features/proposals/staff-preview";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 
 type RouteContext = {
@@ -25,6 +26,8 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const { accessToken } = await context.params;
+  const blocked = await staffPreviewBlocksClientAction("payment", accessToken);
+  if (blocked) return blocked;
   const result = await selectPublicPaymentMethod(accessToken, body.method);
 
   if (!result) {
