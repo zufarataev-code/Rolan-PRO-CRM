@@ -19,7 +19,7 @@ const code = [
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 function world(orders: any[], costs: Record<string, number>, prices: Record<string, [number, number]> = {}) {
-  const manager = { id: "m1", name: "Менеджер", role: "manager", payConfig: { type: "commission", commissionPct: 5, commissionBase: "gross", profitTerms: [{ since: "2027-01", baseSalary: 2000, pct: 5, metPct: 7, plan: 22500 }] } };
+  const manager = { id: "m1", name: "Менеджер", role: "manager", payConfig: { type: "commission", commissionPct: 5, commissionBase: "gross", profitTerms: [{ since: "2027-01", baseSalary: 1500, pct: 5, metPct: 7, plan: 50000 }] } };
   const owner = { id: "owner", name: "Владелец", role: "owner" };
   let saves = 0;
   const ctx: any = {
@@ -105,18 +105,18 @@ test("a discount above 5% is marked: lowered prices and the discount of the КП
   assert.equal([...`${stages}\n${html}`.matchAll(/projectDiscountMark\(/g)].length, 3);
 });
 
-test("«Результаты менеджеров» puts a project in the month of «Зарплата» and shows the profit plan", () => {
+test("«Результаты менеджеров» puts a project in the month of «Зарплата» and shows the sales plan", () => {
   // Paid in January, installed in February: February in both.
-  const orders = [project("a", 40000), project("late", 5000, { installationDoneAt: "2027-02-03T12:00:00" })];
-  const ctx = world(orders, { a: 17500, late: 2500 });
+  const orders = [project("a", 50000), project("late", 5000, { installationDoneAt: "2027-02-03T12:00:00" })];
+  const ctx = world(orders, { a: 30000, late: 2500 });
   assert.equal(ctx.managerResultsMonthKey(orders[1]), "2027-02");
   assert.deepEqual(plain(ctx.managerMonthResult(ctx.getUser("m1"), new Date(2027, 1, 10)).projects.map((item: any) => item.order.id)), ["late"]);
   const out = ctx.managerResultsReportHtml(orders);
-  assert.match(out, /План прибыли/);
-  assert.match(out, /\$22500 из \$22500 · выполнен/);
-  assert.match(out, /ставка 7%/);
+  assert.match(out, /План продаж/);
+  assert.match(out, /\$50000 из \$50000 · выполнен/);
+  assert.match(out, /7% от прибыли \$20000/);
   ctx.state.managerResultsMonth = "2027-02";
-  assert.match(ctx.managerResultsReportHtml(orders), /\$2500 из \$22500 · 11%/);
+  assert.match(ctx.managerResultsReportHtml(orders), /\$5000 из \$50000 · 10%/);
 });
 
 test("the coefficient of a КП option lowers the film only, so services do not add to the discount", () => {

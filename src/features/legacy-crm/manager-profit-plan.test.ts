@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-// Owner, 2026-12-22: «Оклад 1500 $ И далее от валовой прибыли», the plan in profit, «процент с закрытых
+// Owner, 2026-12-22: «Оклад 1500 $ И далее от валовой прибыли», «процент с закрытых
 // заказов», closed = done «и оплачен», others' mistakes not at the manager's cost («Он ведь не виноват»),
-// «условия оплаты меняем с НГ». The figures he settled on the same day: $2000, 5%, 7% on a met plan.
+// «условия оплаты меняем с НГ». The formula he fixed on the same day («Вот эту формулу и
+// фиксируем»): $1500, 5% of the profit, 7% of all of it once the month's sales reach $50,000.
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
@@ -19,7 +20,7 @@ const managerBlock = stages.slice(stages.indexOf("// ---------- ЗАРПЛАТА
 const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
 
 const oldTerms = { type: "commission", commissionPct: 5, commissionBase: "gross", baseSalary: 2000, salesPlan: 50000 };
-const january = { since: "2027-01", baseSalary: 1500, pct: 5, metPct: 7, plan: 22500 };
+const january = { since: "2027-01", baseSalary: 1500, pct: 5, metPct: 7, plan: 50000 };
 const terms = { ...oldTerms, profitTerms: [january] };
 const month = (year: number, index: number) => [new Date(year, index, 1), new Date(year, index + 1, 0, 23, 59, 59, 999)] as const;
 
@@ -57,18 +58,25 @@ function world(payConfig: any, orders: any[], costs: Record<string, number>, set
 const total = (ctx: any, period: readonly [Date, Date]) => Math.round(ctx.calcUserPayoutForPeriod("m1", ...period).total * 100) / 100;
 
 test("the month below the plan: $1500 + 5% of all the profit", () => {
-  const { ctx } = world(terms, [project("a", 30000), project("b", 20000)], { a: 21000, b: 14000 });
-  assert.equal(total(ctx, month(2027, 0)), 2250);
+  const { ctx } = world(terms, [project("a", 30000), project("b", 10000)], { a: 18000, b: 6000 });
+  assert.equal(total(ctx, month(2027, 0)), 2300);
 });
 
 test("the plan is met: 7% of the whole month's profit, not only of what is above the plan", () => {
-  const { ctx, manager } = world(terms, [project("a", 25000), project("b", 15000)], { a: 11000, b: 6500 });
-  assert.equal(total(ctx, month(2027, 0)), 3075);
+  // His own check: $50,000 of sales with $20,000 of profit pay $2900.
+  const { ctx, manager } = world(terms, [project("a", 30000), project("b", 20000)], { a: 18000, b: 12000 });
+  assert.equal(total(ctx, month(2027, 0)), 2900);
   const plan = plain(ctx.managerPlanProgress(manager, new Date(2027, 0, 20)));
-  assert.deepEqual([plan.sold, plan.met, plan.rate, plan.left, plan.projects], [22500, true, 7, 0, 2]);
-  // One dollar short of the plan keeps 5% of everything.
-  const short = world(terms, [project("a", 25000), project("b", 15000)], { a: 11000, b: 6501 });
-  assert.equal(total(short.ctx, month(2027, 0)), Math.round((1500 + 22499 * 0.05) * 100) / 100);
+  assert.deepEqual([plan.sold, plan.profit, plan.met, plan.rate, plan.left, plan.projects], [50000, 20000, true, 7, 0, 2]);
+  // The plan is in sales: a 20% margin meets it too and pays $2200.
+  const thin = world(terms, [project("a", 30000), project("b", 20000)], { a: 24000, b: 16000 });
+  assert.equal(total(thin.ctx, month(2027, 0)), 2200);
+  // One dollar of sales short of the plan keeps 5%, however good the profit is.
+  const short = world(terms, [project("a", 30000), project("b", 19999)], { a: 10000, b: 9999 });
+  assert.equal(total(short.ctx, month(2027, 0)), 3000);
+  // Sales that are not closed yet do not count towards the plan.
+  const open = world(terms, [project("a", 30000), project("b", 20000, { paidAt: "" })], { a: 18000, b: 12000 });
+  assert.equal(total(open.ctx, month(2027, 0)), 2100);
 });
 
 test("one project: $5000 paid, $2750 of costs, $112.50 for the manager", () => {
@@ -129,7 +137,7 @@ test("months before the start keep the old terms to the cent, and the new ones b
   // The old plan counter stays in December too.
   assert.equal(plain(after.ctx.managerPlanProgress(after.manager, new Date(2026, 11, 20))).plan, 50000);
   assert.equal(after.ctx.managerPayTermsText(after.manager, new Date(2026, 11, 20)), "Оклад $2000.00 / мес + 5% от валовой прибыли проекта · план $50000.00 / мес");
-  assert.equal(after.ctx.managerNextTermsText(after.manager, new Date(2026, 11, 20)), "С 1 января 2027: Оклад $1500.00 / мес + 5% от валовой прибыли закрытых проектов · план прибыли $22500.00 / мес, при плане 7% за весь месяц");
+  assert.equal(after.ctx.managerNextTermsText(after.manager, new Date(2026, 11, 20)), "С 1 января 2027: Оклад $1500.00 / мес + 5% от валовой прибыли закрытых проектов · план продаж $50000.00 / мес, при плане 7% за весь месяц");
   // A period across New Year takes each day's own salary.
   const across = after.ctx.payrollSalaryAccruals(after.manager, new Date(2026, 11, 1), new Date(2027, 0, 31, 23, 59, 59, 999));
   assert.equal(Math.round(across.reduce((sum: number, item: any) => sum + item.amount, 0)), 3500);
@@ -151,14 +159,14 @@ test("a closed project without its costs waits for the owner, and the switch tur
 });
 
 test("a payout never exceeds the sum on the screen when the month's percent changes afterwards", () => {
-  const orders = [project("a", 25000), project("b", 15000)];
-  const costs: Record<string, number> = { a: 11000, b: 6500 };
+  const orders = [project("a", 30000), project("b", 20000)];
+  const costs: Record<string, number> = { a: 18000, b: 12000 };
   const { ctx, db, alerts } = world(terms, orders, costs);
   const period = month(2027, 0);
   ctx.markPayoutPaid("m1", period[0].toISOString(), period[1].toISOString());
-  assert.equal(db.payrollPayments[0].amount, 3075);
-  // A cost found later drops the month below the plan: nothing more is due, nothing is taken back.
-  costs.a = 13000;
+  assert.equal(db.payrollPayments[0].amount, 2900);
+  // A price corrected later drops the month below the plan: nothing more is due, nothing is taken back.
+  orders[0].revenue = 29000;
   ctx.managerMonthResult.cache = null;
   ctx.markPayoutPaid("m1", period[0].toISOString(), period[1].toISOString());
   assert.equal(db.payrollPayments.length, 1);
@@ -166,7 +174,7 @@ test("a payout never exceeds the sum on the screen when the month's percent chan
   orders.push(project("c", 20000));
   costs.c = 10000;
   ctx.managerMonthResult.cache = null;
-  const due = total(ctx, period) - 3075;
+  const due = total(ctx, period) - 2900;
   ctx.markPayoutPaid("m1", period[0].toISOString(), period[1].toISOString());
   assert.equal(Math.round(db.payrollPayments[1].amount * 100), Math.round(due * 100));
   const paidOut = db.payrollPayments[1].allocations.reduce((sum: number, item: any) => sum + item.amount, 0);
@@ -183,7 +191,7 @@ test("his screen: the plan, the percent it brings, and projects in progress as e
   ];
   const { ctx, manager } = world(terms, orders, { a: 2750, work: 2750, offer: 4000 });
   const out = ctx.managerPayStatementHtml(manager, ...month(2027, 0));
-  for (const part of ["План прибыли на январь", "$2250.00 из $22500.00 · 10%", "До плана осталось $20250.00 прибыли, тогда 7% за весь месяц",
+  for (const part of ["План продаж на январь", "$5000.00 из $50000.00 · 10%", "До плана осталось $45000.00 продаж, тогда 7% за весь месяц", "прибыль для процента $2250.00",
     "оклад $1500.00 + 5% от валовой прибыли $112.50 = <b>$1612.50</b>", "В работе: 2", "Ожидается $112.50", "+$250.00"]) assert.ok(out.includes(part), part);
   assert.ok(!out.includes("R-gone"));
 });
@@ -191,7 +199,7 @@ test("his screen: the plan, the percent it brings, and projects in progress as e
 test("the card saves dated terms and keeps the ones that already worked", () => {
   const { ctx } = world(oldTerms, [], {});
   const user = (list: any[]) => ({ payConfig: { ...oldTerms, profitTerms: list } });
-  const form = { on: true, since: "2027-01", baseSalary: "1500", pct: "5", plan: "22500", metPct: "7" };
+  const form = { on: true, since: "2027-01", baseSalary: "1500", pct: "5", plan: "50000", metPct: "7" };
   assert.deepEqual(plain(ctx.managerProfitTermsSaved(user([]), form, new Date(2026, 11, 22))), [january]);
   // A correction before the start replaces them; a raise in spring leaves January to March as they were.
   assert.deepEqual(plain(ctx.managerProfitTermsSaved(user([january]), { ...form, since: "2027-02" }, new Date(2026, 11, 22))).map((x: any) => x.since), ["2027-02"]);
@@ -203,32 +211,35 @@ test("the card saves dated terms and keeps the ones that already worked", () => 
   assert.match(fn(html, "saveUserPayConfig"), /managerProfitTermsSaved\(/);
 });
 
-test("«Мои условия»: $2000, 5% and 7% on $50,000 of sales, counted from the terms", () => {
-  const agreed = { since: "2027-01", baseSalary: 2000, pct: 5, metPct: 7, plan: 22500 };
-  const { ctx, manager } = world({ ...oldTerms, profitTerms: [agreed] }, [], {});
+test("«Мои условия»: $1500, 5% and 7% on a met sales plan, counted from the terms", () => {
+  const { ctx, manager } = world(terms, [], {});
   ctx.state.currentUserId = "m1";
   const conditions = plain(ctx.managerPayConditions(manager, new Date(2027, 0, 10)));
-  assert.deepEqual(conditions.examples.map((row: any) => [row.margin, row.profit, row.pct, row.total]), [[20, 10000, 5, 2500], [35, 17500, 5, 2875], [45, 22500, 7, 3575]]);
+  assert.deepEqual(conditions.examples.map((row: any) => [row.sales, row.profit, row.pct, row.total]), [[40000, 16000, 5, 2300], [50000, 10000, 7, 2200], [50000, 20000, 7, 2900]]);
   // The examples are the same rule his pay is counted by.
-  const real = world({ ...oldTerms, profitTerms: [agreed] }, [project("a", 50000)], { a: 27500 });
-  assert.equal(total(real.ctx, month(2027, 0)), 3575);
+  for (const row of conditions.examples) {
+    const real = world(terms, [project("a", row.sales)], { a: row.sales - row.profit });
+    assert.equal(total(real.ctx, month(2027, 0)), row.total);
+  }
   const out = ctx.managerPayStatementHtml(manager, ...month(2027, 0));
-  for (const part of ["Мои условия · действуют с 1 января 2027", "$2000.00 в месяц", "5% от валовой прибыли закрытых заказов", "7% со всей прибыли месяца",
-    "монтаж сделан и клиент оплатил всё", "$2500.00", "$2875.00", "$3575.00"]) assert.ok(out.includes(part), part);
+  for (const part of ["Мои условия · действуют с 1 января 2027", "$1500.00 в месяц", "$50000.00 продаж в месяц", "5% от валовой прибыли закрытых заказов", "7% со всей прибыли месяца",
+    "монтаж сделан и клиент оплатил всё", "$2300.00", "$2200.00", "$2900.00", "маржа 20%"]) assert.ok(out.includes(part), part);
   assert.match(out, /data-manager-conditions open/);
   // In December he already sees what starts in January; other terms change the table; the old terms have none.
   assert.match(ctx.managerPayConditionsHtml(ctx.managerPayConditions(manager, new Date(2026, 11, 20))), /Мои условия · с 1 января 2027/);
-  manager.payConfig = { ...oldTerms, profitTerms: [{ ...agreed, baseSalary: 1000, plan: 15000 }] };
-  assert.deepEqual(plain(ctx.managerPayConditions(manager, new Date(2027, 0, 10))).examples.map((row: any) => row.total), [1500, 2225, 2575]);
+  manager.payConfig = { ...oldTerms, profitTerms: [{ ...january, baseSalary: 1000, plan: 100000 }] };
+  assert.deepEqual(plain(ctx.managerPayConditions(manager, new Date(2027, 0, 10))).examples.map((row: any) => row.total), [2600, 2400, 3800]);
   manager.payConfig = oldTerms;
   assert.equal(ctx.managerPayConditionsHtml(ctx.managerPayConditions(manager, new Date(2027, 0, 10))), "");
 });
 
-test("the form offers the agreed terms ready to save, with the base he has now", () => {
+test("the form offers the agreed terms ready to save, whatever the old fields hold", () => {
   const { ctx, manager } = world(oldTerms, [], {});
   const form = ctx.managerProfitTermsFormHtml(manager);
-  for (const [id, value] of [["pc-profitPct", "5"], ["pc-profitPlan", ""], ["pc-profitMetPct", "7"]]) assert.match(form, new RegExp(`id="${id}"[^>]*value="${value}"`), id);
-  assert.match(form, /value="2000"/);
+  for (const [id, value] of [["pc-profitBase", "1500"], ["pc-profitPct", "5"], ["pc-profitPlan", "50000"], ["pc-profitMetPct", "7"]]) assert.match(form, new RegExp(`id="${id}"[^>]*value="${value}"`), id);
+  // Terms already saved are shown as they are.
+  manager.payConfig = { ...oldTerms, profitTerms: [{ ...january, baseSalary: 1800, plan: 0 }] };
+  assert.match(ctx.managerProfitTermsFormHtml(manager), /id="pc-profitBase"[^>]*value="1800"[\s\S]*id="pc-profitPlan"[^>]*value="0"/);
 });
 
 test("«Чья ошибка» is set by the owner; a manager sees only a mark that is there", () => {

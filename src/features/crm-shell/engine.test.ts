@@ -320,20 +320,20 @@ test("stored pictures stay out of the calculations, except the photos of the pro
 test("a manager gets his own pay counted from the real costs, and nobody else's", () => {
   const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, any>[]; users: Record<string, any>[] };
   const manager = changed.users.find((user) => user.id === "u_m1")!;
-  manager.payConfig = { type: "commission", commissionPct: 5, commissionBase: "gross", profitTerms: [{ since: "2027-01", baseSalary: 2000, pct: 5, metPct: 7, plan: 22500 }] };
+  manager.payConfig = { type: "commission", commissionPct: 5, commissionBase: "gross", profitTerms: [{ since: "2027-01", baseSalary: 1500, pct: 5, metPct: 7, plan: 50000 }] };
   const order = changed.orders.find((item) => item.id === "o1")!;
   Object.assign(order, { managerId: "u_m1", status: "completed", paidAt: "2027-01-15T20:00:00Z", installationDoneAt: "2027-01-14T20:00:00Z" });
   const viewer: EngineViewer = { legacyUserIds: ["u_m1"], role: "manager", timeZone: "America/Los_Angeles" };
   const request = { model: "myPay" as const, from: "2027-01-01T08:00:00.000Z", to: "2027-02-01T07:59:59.999Z" };
   // A closed project without all of its costs first waits for the owner.
   const held = runCrmEngine<any>(changed, viewer, request, script);
-  assert.deepEqual([held.total, held.statement.held], [2000, [{ id: "o1", number: "R-2604-001" }]]);
+  assert.deepEqual([held.total, held.statement.held], [1500, [{ id: "o1", number: "R-2604-001" }]]);
   order.costsReviewed = { at: "2027-01-16T20:00:00Z", by: "u_o1" };
   const pay = runCrmEngine<any>(changed, viewer, request, script);
-  assert.equal(pay.statement.conditions.examples[2].total, 3575);
-  const { sold, gross } = pay.statement.plan;
-  assert.ok(sold > 0 && gross < 3236, "the profit is the price without the real costs");
-  assert.equal(Math.round((pay.total - 2000) * 100), Math.round(sold * 5));
+  assert.equal(pay.statement.conditions.examples[2].total, 2900);
+  const { profit, gross } = pay.statement.plan;
+  assert.ok(profit > 0 && gross < 3236, "the profit is the price without the real costs");
+  assert.equal(Math.round((pay.total - 1500) * 100), Math.round(profit * 5));
   const page = runCrmEngine<any>(changed, owner, request, script);
   assert.equal(page.error, "no_pay_statement");
   const text = JSON.stringify(pay);

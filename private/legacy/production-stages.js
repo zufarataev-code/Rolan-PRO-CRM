@@ -708,8 +708,9 @@ function renderInstallerPayExtras(user) {
 // Each manager has his own terms: base salary a month, a percent, what the percent is taken from
 // (the project price or its gross profit) and a monthly sales plan.
 //
-// Owner, 2026-12-22: the plan is counted in gross profit, a met plan raises the percent for the whole
-// month, the percent comes from closed projects only, «условия оплаты меняем с НГ». The new terms are
+// Owner, 2026-12-22: base $1500, 5% of the gross profit of closed projects, and 7% of the whole month's
+// profit once the closed projects of the month bring the sales plan, $50,000 («Вот эту формулу и
+// фиксируем»); «условия оплаты меняем с НГ». The plan is in sales, the percent in profit. The terms are
 // a dated list in the employee card (payConfig.profitTerms: since 'YYYY-MM', baseSalary, pct, metPct,
 // plan); every month before the first date keeps the fields above and their old rule, to the cent.
 function managerMonthKey(value) {
@@ -735,6 +736,10 @@ function managerProfitTermsList(user) {
       return { since: item.since, baseSalary: Math.max(0, Number(item.baseSalary) || 0), pct, metPct, plan: Math.max(0, Number(item.plan) || 0) };
     })
     .sort((a, b) => a.since.localeCompare(b.since));
+}
+/** What the owner settled on 2026-12-22, offered ready to save for a manager without such terms. */
+function managerProfitTermsDefaults() {
+  return { baseSalary: 1500, pct: 5, metPct: 7, plan: 50000 };
 }
 /** The profit terms in force on a day, or null while the old terms still apply (`day` null = the old terms). */
 function managerProfitTerms(user, day = new Date()) {
@@ -869,8 +874,8 @@ function managerOrderHold(o) {
   return projectMissingCosts(o).length > 0;
 }
 /**
- * The manager's month under the new terms: profit of his closed projects against the plan and the
- * percent that applies to the whole month. Always over all projects of the workspace, whatever period
+ * The manager's month under the new terms: sales of his closed projects against the plan, and the
+ * percent of their profit that applies to the whole month. Always over all projects of the workspace, whatever period
  * is on the screen. Null while the old terms apply.
  */
 function managerMonthResult(user, day = new Date()) {
@@ -900,9 +905,10 @@ function managerMonthResult(user, day = new Date()) {
     });
   } finally { self.busy = false; }
   result.profit = Math.round(result.profit * 100) / 100;
-  result.met = terms.plan > 0 && result.profit >= terms.plan;
+  result.revenue = Math.round(result.revenue * 100) / 100;
+  result.met = terms.plan > 0 && result.revenue >= terms.plan;
   result.pct = result.met ? terms.metPct : terms.pct;
-  result.left = Math.max(0, terms.plan - result.profit);
+  result.left = Math.max(0, terms.plan - result.revenue);
   // Kept only until the current screen is drawn: any change of the data is counted afresh.
   if (typeof queueMicrotask === 'function') {
     if (!self.cache) { self.cache = { orders: db.orders, months: {} }; queueMicrotask(() => { self.cache = null; }); }
@@ -954,7 +960,7 @@ function managerProfitTermsText(terms) {
   if (terms.baseSalary > 0) parts.push(`Оклад ${fmtMoney(terms.baseSalary)} / мес`);
   parts.push(`${terms.pct}% от валовой прибыли закрытых проектов`);
   const raised = terms.plan > 0 && terms.metPct !== terms.pct;
-  return parts.join(' + ') + (terms.plan > 0 ? ` · план прибыли ${fmtMoney(terms.plan)} / мес${raised ? `, при плане ${terms.metPct}% за весь месяц` : ''}` : '');
+  return parts.join(' + ') + (terms.plan > 0 ? ` · план продаж ${fmtMoney(terms.plan)} / мес${raised ? `, при плане ${terms.metPct}% за весь месяц` : ''}` : '');
 }
 /** «Оклад $2,000 / мес + 5% от валовой прибыли · план $50,000» */
 function managerPayTermsText(user, day = new Date()) {
@@ -984,15 +990,17 @@ function managerNextTermsText(user, day = new Date()) {
 function managerPayConditions(user, day = new Date()) {
   const terms = managerProfitTerms(user, day) || managerProfitTermsList(user).find(item => item.since > managerMonthKey(day));
   if (!terms) return null;
-  const sales = 50000;
+  const full = terms.plan > 0 ? terms.plan : managerProfitTermsDefaults().plan;
   return {
-    ...terms, sales, upcoming: terms.since > managerMonthKey(day), holdWithoutCosts: managerPaySettings().holdWithoutCosts,
-    examples: [20, 35, 45].map(margin => {
+    ...terms, upcoming: terms.since > managerMonthKey(day), holdWithoutCosts: managerPaySettings().holdWithoutCosts,
+    // A month under the plan, then the plan met with a thin margin and with a good one.
+    examples: [[0.8, 40], [1, 20], [1, 40]].map(([share, margin]) => {
+      const sales = Math.round(full * share);
       const profit = sales * margin / 100;
-      const met = terms.plan > 0 && profit >= terms.plan;
+      const met = terms.plan > 0 && sales >= terms.plan;
       const pct = met ? terms.metPct : terms.pct;
       const percent = Math.round(profit * pct) / 100;
-      return { margin, profit, met, pct, percent, total: terms.baseSalary + percent };
+      return { sales, margin, profit, met, pct, percent, total: terms.baseSalary + percent };
     }),
   };
 }
@@ -1006,40 +1014,41 @@ function managerPayConditionsHtml(terms) {
     <ul>
       <li><b>Оклад:</b> ${fmtMoney(terms.baseSalary)} в месяц. От проектов не зависит.</li>
       <li><b>Процент:</b> ${terms.pct}% от валовой прибыли закрытых заказов. Прибыль: цена заказа минус его расходы (плёнка, монтаж, бензин, материалы и другое).</li>
-      ${terms.plan > 0 ? `<li><b>План:</b> ${fmtMoney(terms.plan)} прибыли в месяц.${raised ? ` Выполнен план: ${terms.metPct}% со всей прибыли месяца, а не только с того, что сверху.` : ''}</li>` : ''}
+      ${terms.plan > 0 ? `<li><b>План:</b> ${fmtMoney(terms.plan)} продаж в месяц, считаются закрытые заказы.${raised ? ` Выполнен план: ${terms.metPct}% со всей прибыли месяца вместо ${terms.pct}%.` : ''}</li>` : ''}
       <li><b>Заказ закрыт:</b> монтаж сделан и клиент оплатил всё. Заказ считается в том месяце, когда выполнено и то и другое.</li>
       <li><b>Ошибки:</b> переделка по вине монтажника или из-за брака плёнки процент не уменьшает. Переделка по вине менеджера уменьшает прибыль, с которой он считается. Из оклада ничего не вычитается.</li>
       ${terms.holdWithoutCosts ? '<li><b>Расходы:</b> если в закрытом заказе не внесены расходы, процент начислится после проверки владельца.</li>' : ''}
     </ul>
-    <table><caption>Пример: продажи ${fmtMoney(terms.sales)} за месяц</caption>
-      <thead><tr><th>Маржа</th><th>Прибыль</th><th>Ставка</th><th>За месяц</th></tr></thead>
-      <tbody>${terms.examples.map(row => `<tr><td>${row.margin}%</td><td>${fmtMoney(row.profit)}</td><td>${row.pct}%${row.met ? '<small>план выполнен</small>' : ''}</td><td><b>${fmtMoney(row.total)}</b></td></tr>`).join('')}</tbody>
+    <p class="mgr-terms-examples">Примеры за месяц</p>
+    <table>
+      <thead><tr><th>Продажи</th><th>Прибыль</th><th>Ставка</th><th>За месяц</th></tr></thead>
+      <tbody>${terms.examples.map(row => `<tr><td>${fmtMoney(row.sales)}</td><td><span>${fmtMoney(row.profit)}<small>маржа ${row.margin}%</small></span></td><td><span>${row.pct}%${row.met ? '<small>план выполнен</small>' : ''}</span></td><td><b>${fmtMoney(row.total)}</b></td></tr>`).join('')}</tbody>
     </table>
   </details>`;
 }
-/** The new terms in the employee card. Everything is offered ready to save: base and percent from what he has now. */
+/** The new terms in the employee card. The agreed terms are offered ready to save. */
 function managerProfitTermsFormHtml(user) {
-  const pc = user?.payConfig || {};
   const list = managerProfitTermsList(user);
   const last = list[list.length - 1] || null;
+  const agreed = managerProfitTermsDefaults();
   const now = new Date();
   const nextMonth = managerMonthKey(new Date(now.getFullYear(), now.getMonth() + 1, 1));
-  const value = (key, fallback = '') => (last ? last[key] : fallback);
+  const value = key => (last || { since: nextMonth, ...agreed })[key];
   const history = list.length > 1 ? `<p class="text-xs text-gray-500 mt-1">Раньше: ${list.slice(0, -1).map(item => `с ${item.since}: ${academyEsc(managerProfitTermsText(item))}`).join('; ')}</p>` : '';
   return `<div class="mt-4 pt-3 border-t" data-profit-terms>
-      <label class="flex items-center gap-2"><input id="pc-profitTermsOn" type="checkbox" style="width:auto" ${last ? 'checked' : ''} ${list.some(item => item.since <= managerMonthKey(now)) ? 'disabled' : ''} onchange="document.getElementById('pc-profitTermsBox').hidden=!this.checked"> Условия с плана по прибыли</label>
+      <label class="flex items-center gap-2"><input id="pc-profitTermsOn" type="checkbox" style="width:auto" ${last ? 'checked' : ''} ${list.some(item => item.since <= managerMonthKey(now)) ? 'disabled' : ''} onchange="document.getElementById('pc-profitTermsBox').hidden=!this.checked"> Новые условия: процент с закрытых проектов</label>
       <div id="pc-profitTermsBox" ${last ? '' : 'hidden'}>
         <label class="mt-2">Действуют с месяца</label>
-        <input id="pc-profitSince" type="month" value="${value('since', nextMonth)}">
+        <input id="pc-profitSince" type="month" value="${value('since')}">
         <label class="mt-2">Оклад в месяц ($)</label>
-        <input id="pc-profitBase" type="number" min="0" step="50" value="${value('baseSalary', Number(pc.baseSalary) || 0)}">
+        <input id="pc-profitBase" type="number" min="0" step="50" value="${value('baseSalary')}">
         <label class="mt-2">Процент от прибыли закрытых проектов</label>
-        <input id="pc-profitPct" type="number" min="0" step="0.5" value="${value('pct', Number(pc.commissionPct) || '')}">
-        <label class="mt-2">План прибыли в месяц ($)</label>
-        <input id="pc-profitPlan" type="number" min="0" step="500" value="${value('plan')}" placeholder="например, 15000">
+        <input id="pc-profitPct" type="number" min="0" step="0.5" value="${value('pct')}">
+        <label class="mt-2">План продаж в месяц ($)</label>
+        <input id="pc-profitPlan" type="number" min="0" step="500" value="${value('plan')}">
         <label class="mt-2">Процент, если план выполнен</label>
-        <input id="pc-profitMetPct" type="number" min="0" step="0.5" value="${value('metPct', 7)}">
-        <p class="text-xs text-gray-500 mt-1">Проект считается в том месяце, когда работа сделана и клиент всё оплатил. Повышенный процент берётся со всей прибыли месяца, поэтому процент лучше выплачивать после конца месяца. Месяцы раньше этой даты считаются по прежним условиям и не меняются.</p>
+        <input id="pc-profitMetPct" type="number" min="0" step="0.5" value="${value('metPct')}">
+        <p class="text-xs text-gray-500 mt-1">Продажи и прибыль считаются по закрытым проектам: в том месяце, когда работа сделана и клиент всё оплатил. Повышенный процент берётся со всей прибыли месяца, поэтому процент лучше выплачивать после конца месяца. Месяцы раньше этой даты считаются по прежним условиям и не меняются.</p>
         ${history}
       </div>
     </div>`;
@@ -1057,7 +1066,7 @@ function managerProfitTermsSaved(user, form, now = new Date()) {
     { since: form.since, baseSalary: number(form.baseSalary), pct, metPct: String(form.metPct ?? '').trim() === '' ? pct : number(form.metPct), plan: number(form.plan) },
   ];
 }
-/** Plan of the month that holds `day`: paid sales under the old terms, profit of closed projects under the new ones. */
+/** Plan of the month that holds `day`: paid sales under the old terms, sales of closed projects under the new ones. */
 function managerPlanProgress(user, day = new Date(), orders = db.orders) {
   const at = new Date(day);
   const start = new Date(at.getFullYear(), at.getMonth(), 1);
@@ -1065,8 +1074,8 @@ function managerPlanProgress(user, day = new Date(), orders = db.orders) {
   const month = managerMonthResult(user, day);
   if (month) {
     return {
-      start, end, profitPlan: true, plan: month.plan, sold: month.profit, gross: month.gross, projects: month.projects.length,
-      pct: month.plan > 0 ? month.profit / month.plan : 0, left: month.left, held: month.held.length,
+      start, end, profitTerms: true, plan: month.plan, sold: month.revenue, profit: month.profit, gross: month.gross, projects: month.projects.length,
+      pct: month.plan > 0 ? month.revenue / month.plan : 0, left: month.left, held: month.held.length,
       rate: month.pct, basePct: month.terms.pct, metPct: month.terms.metPct, met: month.met,
     };
   }
@@ -1190,18 +1199,18 @@ function managerPayDataHtml(user, data) {
     `${data.rate}% ${data.base === 'gross' ? 'от валовой прибыли' : 'от выручки'} ${fmtMoney(data.commission)}`,
     data.other > 0 ? `бонусы ${fmtMoney(data.other)}` : '',
   ].filter(Boolean).join(' + ');
-  const raised = plan.profitPlan && plan.metPct !== plan.basePct;
-  const foot = plan.profitPlan
-    ? `${plan.left > 0 ? `До плана осталось ${fmtMoney(plan.left)} прибыли${raised ? `, тогда ${plan.metPct}% за весь месяц` : ''}` : `План выполнен${raised ? `: ${plan.metPct}% за весь месяц` : ''}`} · закрыто проектов: ${plan.projects}`
+  const raised = plan.profitTerms && plan.metPct !== plan.basePct;
+  const foot = plan.profitTerms
+    ? `${plan.left > 0 ? `До плана осталось ${fmtMoney(plan.left)} продаж${raised ? `, тогда ${plan.metPct}% за весь месяц` : ''}` : `План выполнен${raised ? `: ${plan.metPct}% за весь месяц` : ''}`} · закрыто проектов: ${plan.projects} · прибыль для процента ${fmtMoney(plan.profit)}`
     : `${plan.left > 0 ? `Осталось продать ${fmtMoney(plan.left)}` : 'План выполнен'} · ${plan.projects} оплаченных проектов · валовая прибыль ${fmtMoney(plan.gross)}`;
   return `<div class="mgr-pay" data-manager-pay="${academyEsc(user.id)}">
     <div class="mgr-pay-terms">${academyEsc(data.terms)}</div>
     ${data.nextTerms ? `<div class="mgr-plan-foot" data-manager-next-terms>${academyEsc(data.nextTerms)}</div>` : ''}
     ${plan.plan > 0 ? `<div class="mgr-plan" data-manager-plan>
-      <div class="mgr-plan-head"><span>${plan.profitPlan ? 'План прибыли' : 'План'} на ${academyEsc(data.month)}</span><b>${fmtMoney(plan.sold)} из ${fmtMoney(plan.plan)} · ${pctText}</b></div>
+      <div class="mgr-plan-head"><span>${plan.profitTerms ? 'План продаж' : 'План'} на ${academyEsc(data.month)}</span><b>${fmtMoney(plan.sold)} из ${fmtMoney(plan.plan)} · ${pctText}</b></div>
       <div class="mgr-plan-track"><i style="width:${Math.min(100, Math.round(plan.pct * 100))}%"></i></div>
       <div class="mgr-plan-foot">${foot}</div>
-    </div>` : plan.profitPlan ? `<div class="mgr-plan-foot">Закрыто за ${academyEsc(data.month)}: ${plan.projects} · прибыль ${fmtMoney(plan.sold)}</div>` : ''}
+    </div>` : plan.profitTerms ? `<div class="mgr-plan-foot">Закрыто за ${academyEsc(data.month)}: ${plan.projects} · прибыль для процента ${fmtMoney(plan.profit)}</div>` : ''}
     ${data.held.length ? `<div class="mgr-plan-foot" data-manager-held>Ждут проверки расходов у владельца: ${data.held.map(item => `<button type="button" class="mgr-link" onclick="openOrder('${item.id}')">${academyEsc(item.number)}</button>`).join(', ')}. Процент по ним начислится после проверки.</div>` : ''}
     <div class="mgr-pay-math">За период: ${academyEsc(math)} = <b>${fmtMoney(data.salary + data.commission + data.other)}</b></div>
     ${managerActiveProjectsHtml(data)}
@@ -12328,7 +12337,7 @@ function managerResultsReportHtml(orders) {
   const planCell = row => {
     const plan = plans.get(row.managerId);
     if (!plan) return '<td class="p-2 text-gray-500">—</td>';
-    return `<td class="p-2" data-manager-results-plan>${fmtMoney(plan.profit)}${plan.plan > 0 ? ` из ${fmtMoney(plan.plan)} · ${plan.met ? 'выполнен' : `${Math.round(plan.profit / plan.plan * 100)}%`}` : ''}<div class="text-xs text-gray-500">ставка ${plan.pct}%${plan.held.length ? ` · ждут проверки: ${plan.held.length}` : ''}</div></td>`;
+    return `<td class="p-2" data-manager-results-plan>${fmtMoney(plan.revenue)}${plan.plan > 0 ? ` из ${fmtMoney(plan.plan)} · ${plan.met ? 'выполнен' : `${Math.round(plan.revenue / plan.plan * 100)}%`}` : ''}<div class="text-xs text-gray-500">${plan.pct}% от прибыли ${fmtMoney(plan.profit)}${plan.held.length ? ` · ждут проверки: ${plan.held.length}` : ''}</div></td>`;
   };
   const body = !rows.length
     ? '<div class="text-sm text-gray-500">В этом месяце нет проектов с ценой.</div>'
@@ -12336,7 +12345,7 @@ function managerResultsReportHtml(orders) {
         <thead><tr class="text-xs text-gray-500">
           <th class="text-left p-2">Менеджер</th><th class="text-left p-2">Проектов</th><th class="text-left p-2">Выручка</th>
           <th class="text-left p-2">Прибыль проектов</th><th class="text-left p-2">Маржа</th>
-          <th class="text-left p-2">Ниже минимума</th><th class="text-left p-2">Недобор</th><th class="text-left p-2">Прибыль и маржа по минимуму</th>${plans.size ? '<th class="text-left p-2">План прибыли</th>' : ''}
+          <th class="text-left p-2">Ниже минимума</th><th class="text-left p-2">Недобор</th><th class="text-left p-2">Прибыль и маржа по минимуму</th>${plans.size ? '<th class="text-left p-2">План продаж</th>' : ''}
         </tr></thead>
         <tbody>${rows.map(row => `<tr class="border-t" data-manager-results-row="${academyEsc(row.managerId)}">
           <td class="p-2 font-medium">${academyEsc(row.name)}</td>
@@ -12357,7 +12366,7 @@ function managerResultsReportHtml(orders) {
         <button type="button" class="btn-ghost" onclick="managerResultsShiftMonth(1)" aria-label="Следующий месяц">›</button>
       </div>
     </div>
-    <p class="text-xs text-gray-500 mb-3">KPI считается от прибыли проекта, а не от выручки: цена минус плёнка, монтажники, бензин, расходники, доп. услуги и расходы по проекту. «Ниже минимума» и «Недобор» показывают, сколько проектов продано дешевле минимума услуги и сколько денег проект недополучил (с коэффициентом сложности). Последняя колонка: прибыль и маржа, если бы всё продали по минимуму. Месяц проекта: месяц оплаты, а без оплаты месяц создания.${plans.size ? ' По условиям с планом прибыли закрытый проект стоит в том месяце, когда и монтаж сделан, и всё оплачено; в «План прибыли» входят только закрытые, как в зарплате, и чужие ошибки там не вычтены.' : ''}</p>
+    <p class="text-xs text-gray-500 mb-3">KPI считается от прибыли проекта, а не от выручки: цена минус плёнка, монтажники, бензин, расходники, доп. услуги и расходы по проекту. «Ниже минимума» и «Недобор» показывают, сколько проектов продано дешевле минимума услуги и сколько денег проект недополучил (с коэффициентом сложности). Последняя колонка: прибыль и маржа, если бы всё продали по минимуму. Месяц проекта: месяц оплаты, а без оплаты месяц создания.${plans.size ? ' По условиям с процентом от прибыли закрытый проект стоит в том месяце, когда и монтаж сделан, и всё оплачено. В «План продаж» входят только закрытые, как в зарплате; в прибыли под ним чужие ошибки не вычтены.' : ''}</p>
     ${body}
   </div>`;
 }

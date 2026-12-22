@@ -8,7 +8,7 @@ import {ROLE_CODES} from '../src/lib/auth/constants';
 import {assertServerUsesTestDatabase} from './guard';
 import {PAY_CLIENT_ID, PAY_FILM, PAY_FILM_NO_STOCK, PAY_OFFERING, PAY_ROLL, payExpense, payProject} from './manager-pay-data';
 
-// Owner, 2026-12-22: the manager's plan is counted in gross profit, the percent only from closed projects;
+// Owner, 2026-12-22: the manager's plan is counted in sales, the percent only from closed projects;
 // rework that is not his fault does not lower it; projects under 20% and big discounts are shown to the owner.
 const OUT = 'test-results/manager-pay';
 
@@ -105,7 +105,7 @@ async function main() {
       const closedAt = now.toISOString();
       const ids = {rework: `e2epay-${label}-1`, thin: `e2epay-${label}-2`, held: `e2epay-${label}-3`, active: `e2epay-${label}-4`};
       const team = {managerId: managerCard.id, installerId: installerCard.id};
-      managerCard.payConfig = {type: 'commission', commissionPct: 5, commissionBase: 'gross', baseSalary: 2000, profitTerms: [{since: month, baseSalary: 2000, pct: 5, metPct: 7, plan: 15000}]};
+      managerCard.payConfig = {type: 'commission', commissionPct: 5, commissionBase: 'gross', baseSalary: 2000, profitTerms: [{since: month, baseSalary: 1500, pct: 5, metPct: 7, plan: 50000}]};
       const replace = (list: any[] | undefined, rows: any[]) => (list || []).filter(item => !rows.some(row => row.id === item.id)).concat(rows);
       payload.settings.catalog = replace(payload.settings.catalog, [PAY_FILM, PAY_FILM_NO_STOCK]);
       payload.settings.serviceOfferings = replace(payload.settings.serviceOfferings, [PAY_OFFERING]);
@@ -113,21 +113,21 @@ async function main() {
       payload.clients = replace(payload.clients, [{id: PAY_CLIENT_ID, name: 'QA Pay Client', phone: '+13105550822', email: 'qa-pay@example.com', createdAt: closedAt}]);
       payload.orders = (payload.orders || []).filter((o: any) => !String(o.id).startsWith('e2epay-')).concat([
         payProject({...team, id: ids.rework, number: 'QA-PAY-1', status: 'completed', qty: 30, closedAt, expenses: [payExpense(`${ids.rework}-e`, 'Переделка двух окон', 600, 'installer')]}),
-        payProject({...team, id: ids.thin, number: 'QA-PAY-2', status: 'completed', qty: 12, closedAt, price: 6.5}),
+        payProject({...team, id: ids.thin, number: 'QA-PAY-2', status: 'completed', qty: 12, closedAt, price: 4.5}),
         payProject({...team, id: ids.held, number: 'QA-PAY-3', status: 'completed', qty: 8, closedAt, noFilm: true}),
         payProject({...team, id: ids.active, number: 'QA-PAY-4', status: 'installation_scheduled', qty: 10, price: 11, expenses: [payExpense(`${ids.active}-e`, 'Переделка одного окна', 200)]}),
       ]);
       const saved = await boss.context.request.put(stateUrl, {data: state});
       assert.equal(saved.status(), 200, await saved.text());
 
-      // 1. The manager: plan by profit, what waits for the owner, projects in progress, his terms.
+      // 1. The manager: sales plan, what waits for the owner, projects in progress, his terms.
       const staff = await signIn(manager);
       await open(staff.page, '#/section/payroll');
       const pay = staff.page.locator('[data-manager-pay]').first();
       await staff.page.locator('[data-manager-plan]').first().waitFor({state: 'visible', timeout: 20_000});
       const text = (await pay.innerText()).replace(/\s+/g, ' ');
       report.push(`manager@${label}: ${text}`);
-      for (const [name, pattern] of [['plan', /План прибыли на /], ['held', /Ждут проверки расходов у владельца: QA-PAY-3/], ['active', /В работе: 1/], ['terms', /Мои условия/], ['example', /Пример: продажи/]] as const) {
+      for (const [name, pattern] of [['plan', /План продаж на /], ['held', /Ждут проверки расходов у владельца: QA-PAY-3/], ['active', /В работе: 1/], ['terms', /Мои условия/], ['example', /Примеры за месяц/]] as const) {
         if (!pattern.test(text)) failures.push(`manager@${label}: no ${name}`);
       }
       const hidden = await staff.page.evaluate(() => ['[data-low-margin-report]', '[data-discount-report]', '[data-project-discount]', '[data-profit-terms]'].filter(selector => document.querySelector(selector)));
@@ -158,6 +158,7 @@ async function main() {
       await planField.fill('');
       await page.evaluate((id: string) => (window as any).saveUserPayConfig(id), managerCard.id);
       if (!(await form.isVisible())) failures.push(`terms-form@${label}: saved without a plan`);
+      await page.locator('#crm-notice-ok').click();
       await page.evaluate(() => (window as any).closeModal());
 
       // 3. «Чья ошибка» beside a rework expense, and the discount mark on the project.

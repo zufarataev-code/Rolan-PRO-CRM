@@ -8383,10 +8383,11 @@
 .mgr-terms summary { min-height:32px; font-weight:700; cursor:pointer; }
 .mgr-terms ul { display:grid; gap:6px; margin:6px 0 12px; padding-left:18px; list-style:disc; line-height:1.45; }
 .mgr-terms table { width:100%; max-width:520px; border-collapse:collapse; font-variant-numeric:tabular-nums; }
-.mgr-terms caption { padding-bottom:4px; color:var(--text-muted, #64748b); text-align:left; }
+.mgr-terms-examples { margin:0; padding-bottom:4px; color:var(--text-muted, #64748b); }
 .mgr-terms th,.mgr-terms td { padding:7px 8px 7px 0; border-top:1px solid var(--lg-line, #DFEAE3); text-align:left; vertical-align:top; }
 .mgr-terms th { color:var(--text-muted, #64748b); font-size:12px; font-weight:600; }
 .mgr-terms td small { display:block; color:var(--lg-accent, #178A52); }
+.mgr-terms td:nth-child(2) small { color:var(--text-muted, #64748b); }
 .hist-exp-item .expense-fault { max-width:260px; }
 .pulse-my-pay { margin-top:14px; }
 .hist-econ-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--lg-divider, #f3f4f6); font-size: 14px; }
@@ -48536,7 +48537,7 @@ function saveUserPayConfig(userId) {
   // Without a plan the higher percent never starts, so an empty field is asked about, not saved as «нет плана».
   const planField = document.getElementById('pc-profitPlan');
   if (document.getElementById('pc-profitTermsOn')?.checked && planField && !planField.value.trim()) {
-    alert('Впишите план прибыли в месяц. Если плана нет, поставьте 0.');
+    alert('Впишите план продаж в месяц. Если плана нет, поставьте 0.');
     planField.focus();
     return;
   }
@@ -48547,7 +48548,7 @@ function saveUserPayConfig(userId) {
   pc.commissionBase = document.getElementById('pc-commissionBase')?.value === 'gross' ? 'gross' : 'revenue';
   pc.baseSalary = Math.max(0, parseFloat(document.getElementById('pc-baseSalary')?.value) || 0);
   pc.salesPlan = Math.max(0, parseFloat(document.getElementById('pc-salesPlan')?.value) || 0);
-  // Owner, 2026-12-22: the plan by profit, a higher percent when it is met, from a month on.
+  // Owner, 2026-12-22: a percent of the profit, a higher one when the sales plan is met, from a month on.
   if (typeof managerProfitTermsSaved === 'function' && document.getElementById('pc-profitTermsOn')) {
     const field = id => document.getElementById(id)?.value;
     const terms = managerProfitTermsSaved(u, { on: document.getElementById('pc-profitTermsOn').checked, since: field('pc-profitSince'), baseSalary: field('pc-profitBase'), pct: field('pc-profitPct'), metPct: field('pc-profitMetPct'), plan: field('pc-profitPlan') });

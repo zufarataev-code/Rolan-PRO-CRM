@@ -4,7 +4,7 @@ import test from "node:test";
 import { managerPaySettingsForViewer, protectManagerPay } from "./manager-pay-protection";
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
-const january = { since: "2027-01", baseSalary: 2000, pct: 5, metPct: 7, plan: 22500 };
+const january = { since: "2027-01", baseSalary: 1500, pct: 5, metPct: 7, plan: 50000 };
 const stored = (managerPay?: object): any => ({
   settings: { company: "Test", ...(managerPay ? { managerPay } : {}) },
   users: [{ id: "m1", payConfig: { type: "commission", commissionPct: 5, profitTerms: [january] } }, { id: "m2", payConfig: { type: "commission" } }],

@@ -2,9 +2,9 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
-## 2026-12-22 — A manager is paid from the gross profit of closed projects, with a higher percent for a met plan (Owner)
+## 2026-12-22 — A manager is paid from the gross profit of closed projects, with a higher percent for a met sales plan (Owner)
 
-- Owner, 2026-12-22. From January 1, 2027: base salary $2000 independent of projects, 5% of gross profit, 7% of the whole month's profit when the month's plan is met. The plan is counted in gross profit, not in sales. Its amount is entered by the owner.
+- Owner, 2026-12-22. From January 1, 2027: base salary $1500 independent of projects, 5% of gross profit, 7% of the whole month's gross profit when the month's plan is met. The plan is $50,000 of sales a month, counted over the same closed projects as the percent. His example: sales $50,000 with $20,000 of profit pay $2900, with $10,000 of profit $2200 («Вот эту формулу и фиксируем»). This replaces the plan in gross profit and the $2000 base named earlier the same day.
 - A project is closed when the installation is done and the client has paid everything. It counts in the month of the later of the two dates. Projects in progress are shown as expected, never as earned.
 - Terms carry a start month. Earlier months, and projects paid in them, keep the terms they had.
 - Rework that is not the manager's fault does not lower the profit his percent is counted from. The profit of the project and of the company always includes every cost.
