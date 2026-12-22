@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 
 import { buildQuickProject, clientHitById, INTAKE_SERVICES, intakeFieldErrors, QUICK_SOURCES } from "@/features/crm-shell/quick-project";
+import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { prisma } from "@/lib/db";
 
@@ -115,7 +116,9 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
     source,
     serviceId: service.id,
   };
-  const errors = intakeFieldErrors(fields);
+  const fromTintwiz = args.from_tintwiz === true;
+  const settings = payload.settings as Row | undefined;
+  const errors = intakeFieldErrors({ ...fields, clientId: known?.id ?? fields.clientId, emailOptional: fromTintwiz, contactRules: contactFieldRules(settings?.contactFieldRules) });
   if (Object.keys(errors).length) {
     return { ok: false, code: "invalid_payload", message: `Check the fields: ${Object.entries(errors).map(([key, value]) => `${key}: ${value}`).join("; ")}.`, fields: errors };
   }
@@ -139,7 +142,8 @@ export function planCrmProject(payload: Row, args: Row, input: { scope: TaskScop
         companyName,
         notes: plainText(text(args.notes, 2000)),
         siteType: accountType === "b2b" ? "COMMERCIAL" : "RESIDENTIAL",
-        createdNote: `Создан через шлюз CRM (${who})`,
+        createdNote: fromTintwiz ? `Перенесён из TintWiz через шлюз CRM (${who})` : `Создан через шлюз CRM (${who})`,
+        fromTintwiz,
       },
       { legacyUserId: responsible.id },
       now,

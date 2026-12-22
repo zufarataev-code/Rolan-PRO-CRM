@@ -1,0 +1,141 @@
+"use client";
+
+import { useMemo } from "react";
+
+import { money, moneyShort } from "./format";
+import { leadAnalytics, pct, type LeadAnalyticsRow } from "./lead-analytics";
+import type { CrmLeadLink } from "./types";
+
+/**
+ * «Аналитика лидов» on the leads screen (Owner, 2026-12-19): how many leads came in the chosen period, from where,
+ * how far they went and how many ordered, with the money. It follows the period filter above it, so «Эта неделя»
+ * gives the week by day and «Всё время» gives the weeks. Not a second screen: the same leads, the same projects.
+ */
+export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAnalyticsRow[]; links: Record<string, CrmLeadLink> | undefined; periodTitle: string }) {
+  const data = useMemo(() => leadAnalytics(rows, links ?? {}), [rows, links]);
+  const { totals, funnel, sources, dynamics } = data;
+  if (!totals.leads) return null;
+  const peak = Math.max(1, ...dynamics.buckets.map((bucket) => bucket.leads));
+  return (
+    <details open className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
+      <summary className="cursor-pointer font-semibold">
+        Аналитика лидов · {periodTitle.toLowerCase()} · {totals.leads} лид. → {totals.ordered} заказ.
+      </summary>
+
+      <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+        <Figure title="Лидов" value={String(totals.leads)} note={`дозвонились ${totals.reached}`} />
+        <Figure title="Заказали" value={String(totals.ordered)} note={`конверсия ${totals.conversion}%`} />
+        <Figure title="Сумма заказов" value={moneyShort(totals.sum)} note={totals.ordered ? `средний ${moneyShort(totals.averageOrder)}` : "заказов нет"} />
+        <Figure title="Оплачено" value={moneyShort(totals.paidSum)} note={`оплатили ${totals.paid}`} />
+      </div>
+
+      <h3 className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Воронка</h3>
+      <ol className="mt-1 grid gap-1" aria-label="Воронка лидов">
+        {funnel.map((step, index) => {
+          const before = index ? funnel[index - 1].count : step.count;
+          return (
+            <li key={step.key} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-2 text-xs">
+              <span className="font-medium">{step.title}</span>
+              <span className="h-3 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(step.count ? 2 : 0, step.pctOfLeads)}%` }} />
+              </span>
+              <span className="tabular-nums">
+                <b>{step.count}</b>
+                <span className="text-muted-foreground"> · {step.pctOfLeads}%{index > 1 && before ? ` · из пред. ${pct(step.count, before)}%` : ""}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <h3 className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">По источникам</h3>
+      {/* Phone: one block per source instead of a table wider than the screen. */}
+      <ul className="mt-1 grid gap-2 text-xs md:hidden">
+        {sources.map((item) => (
+          <li key={item.key} className="border-t pt-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold"><Dot color={item.color} />{item.label}</span>
+              <span className="shrink-0 tabular-nums">{item.leads} лид. → {item.ordered} заказ. ({item.conversion}%)</span>
+            </div>
+            <div className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-3">
+              <span>Дозвон: <b className="text-foreground tabular-nums">{item.reached}</b></span>
+              <span>Проект: <b className="text-foreground tabular-nums">{item.project}</b></span>
+              <span>Сумма: <b className="text-foreground tabular-nums">{money(item.sum)}</b></span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-1 overflow-x-auto max-md:hidden">
+        <table className="w-full min-w-[620px] text-xs">
+          <thead className="text-muted-foreground">
+            <tr className="text-left">
+              <th className="py-1 font-medium">Источник</th>
+              <th className="py-1 text-right font-medium">Лидов</th>
+              <th className="py-1 text-right font-medium">Дозвонились</th>
+              <th className="py-1 text-right font-medium">Проект</th>
+              <th className="py-1 text-right font-medium">Заказали</th>
+              <th className="py-1 text-right font-medium">Конверсия</th>
+              <th className="py-1 text-right font-medium">Сумма заказов</th>
+              <th className="py-1 text-right font-medium">Оплачено</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sources.map((item) => (
+              <tr key={item.key} className="border-t">
+                <td className="py-1 font-medium"><span className="inline-flex items-center gap-1.5"><Dot color={item.color} />{item.label}</span></td>
+                <td className="py-1 text-right tabular-nums">{item.leads}</td>
+                <td className="py-1 text-right tabular-nums">{item.reached}</td>
+                <td className="py-1 text-right tabular-nums">{item.project}</td>
+                <td className="py-1 text-right tabular-nums">{item.ordered}</td>
+                <td className="py-1 text-right tabular-nums">{item.conversion}%</td>
+                <td className="py-1 text-right tabular-nums">{item.sum ? money(item.sum) : "—"}</td>
+                <td className="py-1 text-right tabular-nums">{item.paidSum ? money(item.paidSum) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {dynamics.buckets.length > 1 ? (
+        <>
+          <h3 className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {dynamics.unit === "day" ? "По дням" : "По неделям"} · лиды и <span className="text-primary">заказы</span>
+          </h3>
+          <div className="no-scrollbar mt-1 overflow-x-auto pb-1">
+            <ol className="flex min-w-max items-end gap-1" aria-label={dynamics.unit === "day" ? "Лиды по дням" : "Лиды по неделям"}>
+              {dynamics.buckets.map((bucket) => (
+                <li key={bucket.key} className="flex w-11 flex-col items-center gap-0.5 text-[10px]" title={`${bucket.title}: ${bucket.leads} лид., ${bucket.ordered} заказ.${bucket.sum ? `, ${money(bucket.sum)}` : ""}`}>
+                  <b className="tabular-nums">{bucket.leads || ""}</b>
+                  <span className="relative flex h-20 w-6 items-end overflow-hidden rounded-md bg-muted" aria-hidden="true">
+                    <span className="absolute inset-x-0 bottom-0 rounded-md bg-primary/35" style={{ height: `${(bucket.leads / peak) * 100}%` }} />
+                    <span className="absolute inset-x-0 bottom-0 rounded-md bg-primary" style={{ height: `${(bucket.ordered / peak) * 100}%` }} />
+                  </span>
+                  <span className="text-muted-foreground whitespace-nowrap">{bucket.title}</span>
+                  <span className="tabular-nums text-primary">{bucket.ordered || ""}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </>
+      ) : null}
+
+      <p className="text-muted-foreground mt-3 text-xs">
+        «Заказали» — клиент принял КП, проект ушёл в монтаж или пришла оплата. Суммы берутся из проектов, созданных из этих лидов.
+      </p>
+    </details>
+  );
+}
+
+function Figure({ title, value, note }: { title: string; value: string; note: string }) {
+  return (
+    <div className="rounded-lg border bg-card px-3 py-2">
+      <div className="text-muted-foreground text-xs">{title}</div>
+      <div className="text-lg font-semibold tabular-nums">{value}</div>
+      <div className="text-muted-foreground text-xs">{note}</div>
+    </div>
+  );
+}
+
+function Dot({ color }: { color: string }) {
+  return <span className="size-2 shrink-0 rounded-full" aria-hidden="true" style={{ backgroundColor: color, boxShadow: `0 0 6px ${color}` }} />;
+}

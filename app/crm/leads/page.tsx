@@ -16,7 +16,9 @@ import { filterLeads, LEAD_CONTACT_TAGS, LEAD_SCALE, leadFilters, leadRows, lead
 import { LEAD_SOURCE_FILTERS, sourceChipLabel, sourceReport, sourceView } from "@/features/leads/source-tag";
 import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
+import { LeadAnalyticsPanel } from "@/features/crm-shell/lead-analytics-panel";
 import { LeadCallButton, LeadCallHistory, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
+import { leadToShow } from "@/features/crm-shell/task-links";
 import { leadMeasureGaps } from "@/features/sales/lead-measure-ready";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
@@ -45,6 +47,50 @@ async function patchLead(id: string, body: Record<string, unknown>, fallback: st
 }
 
 const stepStyle = (color: string) => ({ "--crm-step": color }) as CSSProperties;
+
+/**
+ * «Отправить клиенту анкету» (Owner, 2026-12-19): an SMS with a link where the client types the name, email and the
+ * site address themselves; the answers land in this card. Asks once before sending, because it reaches the client.
+ */
+function SendCardLink({ row, onSent }: { row: LeadRow; onSent: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const send = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/v1/leads/${encodeURIComponent(row.id)}/card-link`, { method: "POST", credentials: "same-origin" });
+      const answer = (await response.json().catch(() => null)) as { data?: { message?: string }; errors?: { message?: string }[] } | null;
+      if (!response.ok) setError(answer?.errors?.[0]?.message || "Анкета не ушла. Попробуйте ещё раз.");
+      else {
+        setNote(answer?.data?.message || "Анкета отправлена клиенту.");
+        setAsking(false);
+        onSent();
+      }
+    } catch {
+      setError("Сервер не ответил. Проверьте связь и попробуйте ещё раз.");
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="mt-1 text-xs" data-lead-card-link>
+      {note ? <p className="text-muted-foreground font-medium">{note}</p> : asking ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Отправить клиенту SMS со ссылкой на анкету на {row.phone}?</span>
+          <Button size="sm" disabled={busy} onClick={() => void send()}>{busy ? "Отправляю…" : "Отправить"}</Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setAsking(false)}>Отмена</Button>
+        </div>
+      ) : (
+        <button type="button" className="text-primary inline-flex min-h-8 items-center font-medium underline-offset-2 hover:underline" onClick={() => setAsking(true)}>
+          Отправить клиенту анкету по SMS — пусть сам впишет имя, email и адрес
+        </button>
+      )}
+      {error ? <p className="text-destructive mt-1 font-medium" role="alert">{error}</p> : null}
+    </div>
+  );
+}
 
 /**
  * The lead's stage as a scale beside its name (Owner, 2026-12-17): tap a step to move the lead there.
@@ -248,7 +294,7 @@ function cardGaps(row: LeadRow) {
   });
 }
 
-function LeadCard({ row, stages, link, callMode, fill, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; fill?: boolean; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
+function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConvert }: { row: LeadRow; stages: LeadStage[]; link: Link_; callMode: LeadCallMode | null; fill?: boolean; show?: boolean; onChanged: () => void; onConvert: (row: LeadRow) => void }) {
   const canConvert = !row.stageClosed && OPEN_LEAD_STATUSES.includes(row.statusCode) && !link?.projectId;
   const [editing, setEditing] = useState(false);
   const [askedToFill, setAskedToFill] = useState(false);
@@ -262,18 +308,16 @@ function LeadCard({ row, stages, link, callMode, fill, onChanged, onConvert }: {
     setEditing(true);
     ref.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [fill]);
-  // «Создать проект» leads to the measurement: with an unfilled card it opens the card instead.
-  const convert = () => {
-    if (gaps.length) {
-      setAskedToFill(true);
-      setEditing(true);
-      return;
-    }
-    onConvert(row);
-  };
+  // Sent here from a task (#show=<id>): only bring the card into view.
+  useEffect(() => {
+    if (show) ref.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [show]);
+  // «Создать проект» goes straight on, whatever the card still lacks (2026-12-19): the card is needed before the
+  // measurement, and the measurement dialog in the project asks for what is missing. Never back to this form.
+  const convert = () => onConvert(row);
   return (
     <div ref={ref} className="scroll-mt-20">
-    <Card className="py-4">
+    <Card className={cn("py-4", show && "ring-primary ring-2")}>
       <CardContent className="grid gap-4 px-4 md:grid-cols-[minmax(0,1fr)_210px]">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -320,6 +364,7 @@ function LeadCard({ row, stages, link, callMode, fill, onChanged, onConvert }: {
               {gaps.length ? `Карточка клиента · для замера не хватает: ${gaps.join(", ")}` : "Карточка клиента заполнена · изменить"}
             </button>
           ) : null}
+          {row.phone && gaps.length && !row.stageClosed && !editing ? <SendCardLink row={row} onSent={() => setCallTick((tick) => tick + 1)} /> : null}
           {row.phone ? <LeadCallHistory leadId={row.id} refreshKey={callTick} /> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}
           <details className="text-muted-foreground mt-2 text-xs">
@@ -381,8 +426,11 @@ export default function CrmLeadsPage() {
   const router = useRouter();
   // #lead=<id>: the working CRM sends a lead here to fill its card before the measurement.
   const [fillId, setFillId] = useState("");
+  // #show=<id>: a task sends its lead here to be seen (and called), without opening its form.
+  const [showId, setShowId] = useState("");
   useEffect(() => {
     const read = () => {
+      setShowId(leadToShow(window.location.hash));
       const match = /^#lead=(.+)$/.exec(window.location.hash);
       if (!match) return;
       setFillId(decodeURIComponent(match[1]));
@@ -395,11 +443,21 @@ export default function CrmLeadsPage() {
 
   const stages = leads.data?.stages ?? [];
   const allRows = useMemo(() => leadRows(leads.data?.items ?? [], leads.data?.stages ?? []), [leads.data]);
+  // A closed lead stands under «Закрытые»; the chips switch once, so the person can still pick another.
+  const shownLeadClosed = allRows.find((row) => row.id === showId)?.stageClosed;
+  useEffect(() => {
+    if (shownLeadClosed !== undefined) setFilter(shownLeadClosed ? "closed" : "active");
+  }, [showId, shownLeadClosed]);
   // Everything below the period filter (stage chips, source tiles, the list) counts only the chosen days.
   const periodState = useCrmPeriod("leads", allRows, (row) => row.receivedAt);
   const { period, day, rows } = periodState;
   const chips = useMemo(() => leadFilters(rows, stages), [rows, stages]);
-  const shown = useMemo(() => filterLeads(rows, filter, query, source), [rows, filter, query, source]);
+  // The lead a task linked to stays on the list even when the saved period, source or search would hide it.
+  const shown = useMemo(() => {
+    const list = filterLeads(rows, filter, query, source);
+    const linked = showId && !list.some((row) => row.id === showId) ? allRows.find((row) => row.id === showId) : undefined;
+    return linked ? [linked, ...list] : list;
+  }, [rows, allRows, filter, query, source, showId]);
   const report = useMemo(() => sourceReport(allRows.map((row) => ({ code: row.sourceTag, createdAt: row.receivedAt, converted: row.converted }))), [allRows]);
   const sources = useMemo(() => leadSourceSummary(rows), [rows]);
   const periodTitle = periodState.title;
@@ -477,6 +535,7 @@ export default function CrmLeadsPage() {
               );
             })}
           </ol>
+          <LeadAnalyticsPanel rows={rows} links={links.data?.links} periodTitle={periodTitle} />
           <details className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
             <summary className="cursor-pointer font-semibold">Лиды и проекты по источнику · 7 / 30 / 90 дней</summary>
             <div className="mt-2 grid gap-3 md:grid-cols-3">
@@ -544,7 +603,7 @@ export default function CrmLeadsPage() {
           {shown.length ? (
             <div className="grid gap-3">
               {shown.map((row) => (
-                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} callMode={callMode.data} fill={row.id === fillId} onChanged={reload} onConvert={convert} />
+                <LeadCard key={row.id} row={row} stages={stages} link={links.data?.links[row.id]} callMode={callMode.data} fill={row.id === fillId} show={row.id === showId} onChanged={reload} onConvert={convert} />
               ))}
             </div>
           ) : (

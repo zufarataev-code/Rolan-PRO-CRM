@@ -135,7 +135,7 @@ test("the short form names every missing required field instead of saving", () =
   assert.equal(missing.firstName, "Укажите имя");
   assert.equal(missing.lastName, undefined, "Owner, 2026-12-18: a first name alone is enough, the last name is optional");
   assert.equal(missing.phone, "Укажите телефон");
-  assert.equal(missing.email, "Укажите email");
+  assert.equal(missing.email, undefined);
   assert.equal(missing.address, "Укажите адрес проекта");
   assert.equal(missing.accountType, "Выберите тип клиента: B2B или B2C");
   assert.equal(missing.source, "Укажите источник");
@@ -201,4 +201,22 @@ test("a new project for a found client at the same address carries nothing from 
   assert.equal(order.paid, 0);
   for (const key of ["offeringCatalogIds", "projectFilmByScope", "invoices", "siteInfo", "kpOnline"]) assert.equal(order[key], undefined, key);
   assert.notEqual(order.id, old.id);
+});
+
+// Owner, 2026-12-20: «мы не берём email» — TintWiz cards often have none, and the running project still has to come in.
+test("contact email is optional by default and can be required by the owner", () => {
+  const base = { firstName: "Frank", phone: "8055550199", address: "1 Main St, Malibu, CA 90265", accountType: "b2c", source: "direct" };
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "" }), {});
+  const contactRules = { email: true, lastName: true };
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", contactRules }), { email: "Укажите email", lastName: "Укажите фамилию" });
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", clientId: "existing", contactRules }), {});
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", emailOptional: true, contactRules: { email: true } }), {});
+  assert.deepEqual(intakeFieldErrors({ ...base, email: "", emailOptional: true }), {});
+  assert.equal(intakeFieldErrors({ ...base, email: "frank@", emailOptional: true }).email, "Проверьте email");
+  const draft = buildQuickProject({ clients: [], orders: [] }, { firstName: "Frank", phone: "8055550199", address: "1 Main St, Malibu, CA 90265", fromTintwiz: true }, { legacyUserId: "u1" });
+  const order = draft.order as Record<string, any>;
+  assert.equal(order.importedFrom, "tintwiz");
+  assert.equal(order.historyMode, undefined, "a moved project is still running: stages and installation stay");
+  assert.equal(order.timeline[0].note, "Перенесён из TintWiz");
+  assert.equal((draft.client as Record<string, any>)?.email ?? "", "");
 });

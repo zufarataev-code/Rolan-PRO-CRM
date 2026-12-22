@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { applyVisitChange, nextVisit, publicVisitFromPayload } from "./client-visit-core";
+import { applyVisitChange, nextVisit, publicVisitFromPayload, visitContact } from "./client-visit-core";
 
 // Owner, 2026-11-01: the client's link led into the staff CRM; the client could
 // neither pay nor move a visit. The proposal page now shows the visit and takes
@@ -56,7 +56,7 @@ test("client links open the proposal page, not the staff CRM", () => {
 
 // Owner, 2026-11-28: «пока бригада не выехала — клиент сам переносит или отменяет;
 // когда ребята уже едут — только через менеджера». Same for the measurement visit.
-test("once the crew or the measurer left, the client cannot change the visit and gets the manager's phone", () => {
+test("once the crew or the measurer left, the client cannot change the visit and gets the company's phone", () => {
   const data: any = payload();
   data.users = [{ id: "u_owner", role: "owner", name: "Zufar Ataev", phone: "+1 805 000 0000" }, { id: "u_m", role: "manager", name: "Misha K", phone: "+1 818 111 2233" }];
   const order = data.orders[0];
@@ -64,7 +64,7 @@ test("once the crew or the measurer left, the client cannot change the visit and
   order.status = "installation_en_route";
   const shown = publicVisitFromPayload(data, "o1", now);
   assert.equal(shown?.locked, "en_route");
-  assert.deepEqual(shown?.contact, { name: "Misha", phone: "+1 818 111 2233" });
+  assert.deepEqual(shown?.contact, { name: "RolanPRO", phone: "(424) 325-0512" });
   assert.equal(applyVisitChange(data, "o1", { action: "cancel", reason: "передумали" }, now), "en_route");
   assert.equal(order.clientRequests, undefined, "nothing lands in the project");
 
@@ -79,13 +79,61 @@ test("once the crew or the measurer left, the client cannot change the visit and
   assert.equal(publicVisitFromPayload(measure, "o1", now)?.locked, null);
 });
 
-test("the visit time has come: no self-service change either; no manager phone falls back to the owner", () => {
+test("the visit time has come: no self-service change either; the visit page falls back to the owner's phone", () => {
   const data: any = payload();
   data.users = [{ id: "u_owner", role: "owner", name: "Zufar Ataev", phone: "+1 805 000 0000" }, { id: "u_m", role: "manager", name: "Misha" }];
   const late = new Date("2026-11-05T16:30:00Z");
   assert.equal(publicVisitFromPayload(data, "o1", late)?.locked, "started");
-  assert.deepEqual(publicVisitFromPayload(data, "o1", late)?.contact, { name: "Zufar", phone: "+1 805 000 0000" });
+  assert.deepEqual(visitContact(data, data.orders[0]), { name: "Zufar", phone: "+1 805 000 0000" });
   assert.equal(applyVisitChange(data, "o1", { action: "cancel", reason: "ok ok" }, late), "en_route");
+});
+
+// Owner, 2026-12-21: the proposal showed «Call <manager> · <personal number>».
+// «Не нужно личные номера отправлять клиентам» — only the company number leaves.
+test("the proposal page never gets an employee's name or phone, in any visit state or in the answer to a request", () => {
+  const staff = [
+    { id: "u_owner", role: "owner", name: "Ownername X", phone: "+1 805 000 0000" },
+    { id: "u_m", role: "manager", name: "Managername Y", phone: "+380 50 000 0000" },
+    { id: "u_i", role: "installer", name: "Installername Z", phone: "+1 818 222 3333" },
+  ];
+  const world = (order: Record<string, unknown>): any => ({ ...payload(), users: staff, orders: [{ id: "o1", number: "R-1", clientId: "c1", managerId: "u_m", measurerId: "u_m", installerIds: ["u_i"], timeline: [], ...order }] });
+  const states = [
+    { status: "consultation_scheduled", consultationAt: "2026-11-05T16:00:00Z" },
+    { status: "measurement_scheduled", measurementAt: "2026-11-05T16:00:00Z" },
+    { status: "measurement_scheduled", measurementAt: "2026-11-01T16:00:00Z", measureVisit: { enRouteAt: "2026-11-01T11:50:00Z" } },
+    { status: "installation_scheduled", installationAt: "2026-11-05T16:00:00Z" },
+    { status: "installation_en_route", installationAt: "2026-11-01T11:00:00Z" },
+    { status: "installation_scheduled", installationAt: "2026-11-01T11:00:00Z" },
+  ];
+  const clean = (sent: unknown, label: string) => {
+    assert.equal(typeof sent, "object", label);
+    const text = JSON.stringify(sent);
+    for (const person of staff) {
+      assert.ok(!text.includes(person.phone), `${label}: ${person.role} phone`);
+      assert.ok(!text.includes(person.name.split(" ")[0]), `${label}: ${person.role} name`);
+    }
+    assert.deepEqual((sent as any).contact, { name: "RolanPRO", phone: "(424) 325-0512" }, label);
+  };
+  for (const state of states) clean(publicVisitFromPayload(world(state), "o1", now), `GET ${JSON.stringify(state)}`);
+  // No phones or no staff at all: the button still has the company number.
+  clean(publicVisitFromPayload({ ...world(states[4]), users: [] }, "o1", now), "GET without staff");
+  clean(applyVisitChange(world(states[3]), "o1", { action: "cancel", reason: "передумали" }, now), "POST cancel");
+  clean(applyVisitChange(world(states[1]), "o1", { action: "reschedule", requestedAt: "2026-11-07T17:00:00Z", reason: "не будем дома" }, now), "POST reschedule");
+
+  // Staff contacts are read only for the /visit page, never for the proposal link.
+  const service = readFileSync("src/features/proposals/client-visit.ts", "utf8");
+  const proposalPart = service.slice(service.indexOf("export async function getPublicVisit("), service.indexOf("export async function getVisitForOrder("));
+  assert.ok(proposalPart.length > 100);
+  assert.doesNotMatch(proposalPart, /visitContact|visitCrewFromPayload/);
+});
+
+test("every phone link written into the client's proposal is the company number", () => {
+  for (const file of ["client-proposal-view", "solar-proposal-story", "smart-proposal-story", "public-payment-options", "public-proposal-package"]) {
+    const source = readFileSync(`src/components/${file}.tsx`, "utf8");
+    for (const [, digits] of source.matchAll(/(?:tel|sms):([+\d][\d\s()+-]*)/g)) assert.equal(digits.replace(/\D/g, ""), "14243250512", file);
+    for (const [shown] of source.matchAll(/\(\d{3}\) \d{3}-\d{4}/g)) assert.equal(shown, "(424) 325-0512", file);
+    assert.doesNotMatch(source, /(?:tel|sms|wa\.me|whatsapp):?[^"'`]*\$\{/i, `${file}: no phone link built from data`);
+  }
 });
 
 test("«Выехал» for the measurer and the crew send the client the visit link", () => {
