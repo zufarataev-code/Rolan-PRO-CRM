@@ -81,8 +81,9 @@ test("payroll has a year that moves by a year, and both screens show the period 
   const r = pctx.payrollShiftedRange("this_year", new Date(2026, 0, 1), new Date(2026, 11, 31, 23, 59), -1);
   assert.deepEqual([day(r.start), day(r.end)], ["2025-1-1", "2025-12-31"]);
   const payroll = fn(html, "renderPayroll");
-  assert.match(payroll, /<option value="this_year"/);
-  assert.match(payroll, /<option value="last_year"/);
+  assert.match(payroll, /<option value="week"/);
+  assert.match(payroll, /<option value="month"/);
+  assert.match(payroll, /<option value="custom"/);
   assert.match(payroll, /earningsPeriodHtml\(start, end\)/);
   assert.match(fn(html, "renderReports"), /renderReportsEarningsPeriod\(\)/);
   const controls = fn(stages, "earningsPeriodControls");
