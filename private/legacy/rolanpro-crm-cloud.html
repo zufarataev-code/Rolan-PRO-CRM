@@ -24990,8 +24990,8 @@ function restoreProject(oid) {
   if (!db.orders.some(order => order.id === oid)) db.orders.push(o);
   // Restored film drafts get their «order film» task back.
   if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
-  if (typeof warehouseReissueProjectFilm === 'function') warehouseReissueProjectFilm(o);
   state.modal = null;
+  if (typeof warehouseReissueProjectFilm === 'function') warehouseReissueProjectFilm(o);
   save();
   openOrder(o.id);
   if (typeof cloudStatus === 'function') cloudStatus(`Проект ${o.number || ''} восстановлен`, 'green');
