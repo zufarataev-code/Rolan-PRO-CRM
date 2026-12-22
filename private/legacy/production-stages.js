@@ -4577,7 +4577,7 @@ async function aiAssistantRevoke(clientId) {
   await fetch('/api/v1/settings/ai-assistant?client_id=' + encodeURIComponent(clientId), { method: 'DELETE', credentials: 'same-origin' });
   aiAssistantLoad();
 }
-if (typeof document !== 'undefined') setTimeout(() => { if (document.getElementById('ai-assistant-clients')) aiAssistantLoad(); }, 0);
+if (typeof document !== 'undefined' && typeof setTimeout === 'function') setTimeout(() => { if (document.getElementById('ai-assistant-clients')) aiAssistantLoad(); }, 0);
 
 // ---------- КЛЮЧ ДЛЯ БОТА-АССИСТЕНТА (Owner, 2026-11-22 21:55) ----------
 // «Дай API ключ нашей CRM для бота-ассистента», «полный доступ». The key acts as
