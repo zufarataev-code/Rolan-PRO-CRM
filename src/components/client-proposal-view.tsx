@@ -65,6 +65,8 @@ function formatDate(value: string | null | undefined, language: "en" | "ru" = "e
     month: "long",
     day: "numeric",
     year: "numeric",
+    // The server runs in UTC: without the zone it prints tomorrow's date every evening in Los Angeles.
+    timeZone: "America/Los_Angeles",
   }).format(date);
 }
 
