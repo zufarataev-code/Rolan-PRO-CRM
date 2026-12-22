@@ -5423,6 +5423,7 @@ function renderRatesCosts() {
       <div class="rates-group"><div class="rates-group-title">На каждый проект</div>
         ${field('Бензин, $ / км', 'gasPerKm', '0.05')}
         ${field('Расходники, $ / sq ft', 'consumablesPerSqft', '0.05')}
+        ${kpCostAllocationOn() ? `<div class="rates-note" data-small-consumables>Мелкие расходники за 3 месяца: ${fmtMoney(smallConsumablePurchasesTotal())} · установлено ${smallConsumableInstalledSqft().toFixed(0)} sq ft · ставка ${smallConsumablesRateNow().source === 'rolling' ? 'по закупкам' : 'ручная'}.</div>${currentUser()?.role === 'owner' ? `<label class="rates-field">Закупка мелких расходников, $<input id="small-consumable-amount" type="number" min="0" step="1" inputmode="decimal"></label><button type="button" class="btn-ghost" onclick="saveSmallConsumablePurchase()">Записать «Мелкие расходники»</button>` : ''}` : ''}
         ${field('Хелпер, $ / заказ', 'helperPerJob', '5')}
         <div class="rates-note">Монтажник и материал — во вкладке <button type="button" class="rates-link" onclick="openRatesTab('work')">«За единицу работы»</button>.</div>
       </div>
@@ -5857,7 +5858,157 @@ function proposalCostLineIssues(o) {
   return missing.length ? [`не заполнены расходы КП: ${missing.join(', ')}`] : [];
 }
 function proposalCostLinesTotal(o) {
+  if (typeof kpCostAllocationOn === 'function' && kpCostAllocationOn()) {
+    const extras = proposalKpExtraRows(o).reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0);
+    return Math.round((proposalKpConsumablesAmount(o) + extras) * 100) / 100;
+  }
   return proposalCostLineDefs().reduce((sum, def) => sum + (Number(proposalCostLine(o, def.key)?.amount ?? proposalCostLineAuto(o, def)) || 0), 0);
+}
+function kpCostAllocationOn() {
+  return db.settings?.automations?.kpCostAllocation === true;
+}
+function smallConsumableWindowStart(now = new Date()) {
+  const start = new Date(now.getTime());
+  start.setMonth(start.getMonth() - 3);
+  return start;
+}
+function supplyCountsInSmallPool(supply) {
+  if (!supply) return false;
+  if (/силикон/i.test(String(supply.name || ''))) return false;
+  const category = String(supply.category || 'installation');
+  return category === 'installation' || category === 'cleaning';
+}
+function smallConsumablePurchasesTotal(now = new Date()) {
+  const start = smallConsumableWindowStart(now).getTime();
+  const supplies = typeof ensureSupplies === 'function' ? ensureSupplies() : (db.supplies || []);
+  const receipts = (db.warehouseReceipts || []).reduce((sum, row) => {
+    if (row?.kind !== 'supply') return sum;
+    const supply = supplies.find(item => item.id === row.supplyId || item.id === row.itemId);
+    if (!supplyCountsInSmallPool(supply || { name: row.itemName, category: row.category })) return sum;
+    const at = Date.parse(row.date || row.createdAt || '');
+    if (!Number.isFinite(at) || at < start) return sum;
+    return sum + (Number(row.total) || 0);
+  }, 0);
+  const manual = (db.smallConsumablePurchases || []).reduce((sum, row) => {
+    const at = Date.parse(row?.date || row?.createdAt || '');
+    if (!Number.isFinite(at) || at < start) return sum;
+    return sum + (Number(row.total ?? row.amount) || 0);
+  }, 0);
+  return receipts + manual;
+}
+function smallConsumableInstalledSqft(now = new Date()) {
+  const start = smallConsumableWindowStart(now).getTime();
+  return (db.orders || []).reduce((sum, order) => {
+    const at = Date.parse(order?.installationDoneAt || '');
+    if (!Number.isFinite(at) || at < start) return sum;
+    const area = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(order)) || 0 : 0;
+    return sum + area;
+  }, 0);
+}
+function smallConsumablesRateNow(now = new Date()) {
+  const purchases = smallConsumablePurchasesTotal(now);
+  const installedSqft = smallConsumableInstalledSqft(now);
+  const manualRate = Number(db.settings?.pricingDefaults?.consumablesPerSqft) || 0;
+  if (purchases > 0 && installedSqft >= 50) return { rate: purchases / installedSqft, source: 'rolling', purchases, installedSqft };
+  return { rate: manualRate, source: 'manual', purchases, installedSqft };
+}
+function proposalKpConsumablesAmount(o) {
+  const explicit = typeof orderExplicitExpense === 'function' ? orderExplicitExpense(o, 'consumables') : proposalCostLine(o, 'consumables');
+  if (explicit) return Number(explicit.amount) || 0;
+  const area = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(o)) || 0 : 0;
+  return Math.round(area * smallConsumablesRateNow().rate * 100) / 100;
+}
+function proposalKpSiliconeCost(o) {
+  if (typeof projectHistoricalEntryLines !== 'function' || typeof ensureSupplies !== 'function') return 0;
+  return projectHistoricalEntryLines(o).reduce((total, line) => total + (line.supplyItems || []).reduce((sum, item) => {
+    const supply = ensureSupplies().find(candidate => candidate.id === item.supplyId);
+    if (!/силикон/i.test(String(supply?.name || item.name || ''))) return sum;
+    return sum + (Number(item.qty) || 0) * (Number(supply?.costPerUnit) || 0);
+  }, 0), 0);
+}
+function proposalKpExtraRows(o) {
+  return (o?.extraExpenses || []).filter(expense => expense && (expense.kpExtra === true || (expense.kpCostLine && expense.kpCostLine !== 'consumables')));
+}
+function proposalKpMargin(o) {
+  const price = typeof orderRevenue === 'function' ? Number(orderRevenue(o)) || 0 : 0;
+  const film = typeof orderFilmCost === 'function' ? Number(orderFilmCost(o)) || 0 : 0;
+  const consumables = proposalKpConsumablesAmount(o);
+  const silicone = proposalKpSiliconeCost(o);
+  const labor = typeof orderInstallerPayout === 'function' ? Number(orderInstallerPayout(o)) || 0 : 0;
+  const commission = typeof orderPSS === 'function' ? Number(orderPSS(o)?.manager) || 0 : 0;
+  const extras = proposalKpExtraRows(o).filter(expense => expense.type !== 'gas').reduce((sum, expense) => sum + (Number(expense.amount) || 0), 0)
+    + (typeof orderGasExpense === 'function' ? Number(orderGasExpense(o)) || 0 : 0);
+  const direct = Math.round((film + consumables + silicone + labor + commission + extras) * 100) / 100;
+  const preTax = Math.round((price - direct) * 100) / 100;
+  const tax = preTax > 0 ? Math.round(preTax * 0.25 * 100) / 100 : 0;
+  const net = Math.round((preTax - tax) * 100) / 100;
+  const marginPct = price > 0 ? Math.round((net / price) * 10000) / 100 : 0;
+  return { price, film, consumables, silicone, labor, commission, extras, direct, preTax, tax, net, marginPct, redFlag: price > 0 && marginPct < 20 };
+}
+function proposalKpAutoCostsHtml(o) {
+  const area = typeof orderActualAreaSqft === 'function' ? Number(orderActualAreaSqft(o)) || 0 : 0;
+  const rate = smallConsumablesRateNow();
+  const film = typeof orderFilmCost === 'function' ? Number(orderFilmCost(o)) || 0 : 0;
+  const labor = typeof orderInstallerPayout === 'function' ? Number(orderInstallerPayout(o)) || 0 : 0;
+  const consumables = proposalKpConsumablesAmount(o);
+  const silicone = proposalKpSiliconeCost(o);
+  const extras = proposalKpExtraRows(o);
+  const draft = state._kpCostDraft?.oid === o.id;
+  let economics = '';
+  if (orderUserCanSeeInternalEconomics(o, currentUser())) {
+    const margin = proposalKpMargin(o);
+    economics = `<div class="rp-kpwin-costs-sum" data-kp-economics>
+      <span>Прямые затраты: <b>${fmtMoney(margin.direct)}</b></span>
+      <span>Комиссия: <b>${fmtMoney(margin.commission)}</b></span>
+      <span>Налог 25%: <b>${fmtMoney(margin.tax)}</b></span>
+      <span>Чистая маржа: <b>${fmtMoney(margin.net)}</b> · ${margin.marginPct.toFixed(1)}%</span>
+      ${margin.redFlag ? '<span class="rp-kpwin-flag">Маржа ниже 20%</span>' : ''}
+    </div>`;
+  }
+  return `<div class="rp-kpwin-costs" data-kp-costs data-kp-auto-costs>
+      <div class="rp-kpwin-costs-head"><span>Себестоимость проекта</span><small>Видит только команда, клиенту не показываются.</small></div>
+      <div class="rp-kpwin-auto">
+        <div><span>Плёнка <small>склад × sq ft</small></span><b>${fmtMoney(film)}</b></div>
+        <div><span>Зарплата монтажа <small>по ставкам проекта</small></span><b>${fmtMoney(labor)}</b></div>
+        <div><span>Мелкие расходники <small>${rate.source === 'rolling' ? `$${rate.rate.toFixed(2)}/sq ft за 3 месяца` : 'ставка из настроек, данных мало'} · ${area.toFixed(0)} sq ft</small></span><b>${fmtMoney(consumables)}</b></div>
+        ${silicone > 0 ? `<div><span>Силикон <small>материал услуги, не из пула</small></span><b>${fmtMoney(silicone)}</b></div>` : ''}
+      </div>
+      ${extras.map(expense => `<div class="rp-kpwin-extra" data-kp-extra="${academyEsc(expense.id)}"><span>${academyEsc(expense.label || 'Расход')}${expense.note ? ` · ${academyEsc(expense.note)}` : ''}</span><b>${fmtMoney(expense.amount)}</b></div>`).join('')}
+      ${draft ? `<div class="rp-kpwin-add" data-kp-cost-form>
+        <select id="kp-cost-type" aria-label="Тип расхода"><option value="delivery">Доставка</option><option value="parking">Парковка</option><option value="trip">Выезд</option><option value="other">Прочее</option></select>
+        <input id="kp-cost-amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Сумма, $" aria-label="Сумма расхода">
+        <input id="kp-cost-note" placeholder="Комментарий" aria-label="Комментарий к расходу">
+        <button type="button" class="btn-primary" onclick="proposalWizardAddCost('${jsQuote(o.id)}')">Добавить</button>
+      </div>` : `<button type="button" class="btn-ghost" data-kp-add-cost onclick="proposalWizardOpenCostForm('${jsQuote(o.id)}')">+ Расход</button>`}
+      ${economics}
+    </div>`;
+}
+function proposalWizardOpenCostForm(oid) {
+  state._kpCostDraft = { oid };
+  if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+}
+function proposalWizardAddCost(oid) {
+  const o = getOrder(oid);
+  if (!o || !orderUserCanSeeMoney(o, currentUser()) || !kpCostAllocationOn()) return;
+  const typeKey = document.getElementById('kp-cost-type')?.value || 'other';
+  const def = proposalCostLineDefs().find(item => item.key === typeKey) || proposalCostLineDefs().find(item => item.key === 'other');
+  const amount = Math.round(Number(String(document.getElementById('kp-cost-amount')?.value || '').replace(',', '.')) * 100) / 100;
+  const note = String(document.getElementById('kp-cost-note')?.value || '').trim().slice(0, 200);
+  if (!def || !Number.isFinite(amount) || amount < 0) { if (typeof cloudStatus === 'function') cloudStatus('Сумма расхода — число от 0', 'red'); return; }
+  o.extraExpenses = o.extraExpenses || [];
+  o.extraExpenses.push({ id: uid(), type: def.type, label: def.label, amount, note, projectDirect: true, kpExtra: true, kpCostLine: def.key, createdAt: new Date().toISOString() });
+  state._kpCostDraft = null;
+  save();
+  if (state._proposalWizard?.oid === oid) openProposalWizard(oid, state._proposalWizard.step || 'compose');
+}
+function saveSmallConsumablePurchase() {
+  if (currentUser()?.role !== 'owner' || !kpCostAllocationOn()) return;
+  const amount = Math.round(Number(document.getElementById('small-consumable-amount')?.value || 0) * 100) / 100;
+  if (!(amount > 0)) return;
+  db.smallConsumablePurchases = db.smallConsumablePurchases || [];
+  db.smallConsumablePurchases.unshift({ id: uid(), category: 'small_consumables', total: amount, date: new Date().toISOString(), createdBy: state.currentUserId });
+  save();
+  render();
 }
 // Owner, 2026-12-18: «в КП формируется база… плёнка, электрика, блок питания,
 // чтобы клиент видел, за что он платит». A smart room sent without its power
@@ -5886,6 +6037,7 @@ function proposalWizardIssues(o) {
 }
 function proposalCostLinesHtml(o) {
   if (!o || !orderUserCanSeeMoney(o, currentUser())) return '';
+  if (typeof kpCostAllocationOn === 'function' && kpCostAllocationOn()) return proposalKpAutoCostsHtml(o);
   const missing = new Set(proposalCostLinesMissing(o));
   const field = def => {
     const line = proposalCostLine(o, def.key);
