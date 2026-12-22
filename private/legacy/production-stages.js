@@ -3826,6 +3826,7 @@ function projectFeedHtml(o, c, u, ctx) {
     ${primary || money ? `<div class="project-feed-top">${primary ? `<div class="project-feed-next"><div class="project-feed-next-kicker">Следующий шаг</div>${renderOrderActionCard(primary)}</div>` : ''}${money ? projectCardGateChecklist(o, { canManage, owner: u?.role === 'owner' }) : ''}</div>` : ''}
     ${projectPastProjectsHtml(o, money)}
     ${projectRunningDepositHtml(o, { canManage, money })}
+    ${typeof materialReadinessTrackerHtml === 'function' ? materialReadinessTrackerHtml(o) : ''}
     ${typeof projectFilmOrdersFeedHtml === 'function' ? projectFilmOrdersFeedHtml(o, { money }) : ''}
     ${money && typeof premiumKpSyncNoticeHtml === 'function' ? premiumKpSyncNoticeHtml(o, proposal) : ''}
     ${lines.length || projectPendingSizedServices(o).length || canManage ? `<div class="project-feed-services" data-project-feed="services"><div class="project-feed-head"><h3>Состав проекта</h3>${money ? `<b>${fmtMoneyCents(totalView.amount)}</b>${totalView.noteHtml}` : ''}</div>${renderProjectCardServices(o, { money, economics: ctx.canSeeInternalEconomics, manage: canManage })}</div>` : ''}
@@ -5084,6 +5085,7 @@ function installWindowHtml(o) {
         ${whole ? `<div class="install-hint">Одни исполнители и одна дата на все услуги проекта: ${openRows.map(item => academyEsc(item.group.name)).join(', ')}. Потом любую услугу можно поправить отдельно.</div>` : ''}
         ${row.done ? '<div class="rp-dirwin-warn">Услуга выполнена — её даты и исполнители остаются как история.</div>' : ''}
         ${readinessBox}
+        ${typeof materialReadinessGuardHtml === 'function' ? materialReadinessGuardHtml(o) : ''}
         ${warningBox}
         <div class="rp-dirwin-sub">Исполнители</div>
         <div class="install-chips">${chips}${hiredChips}</div>
@@ -5115,6 +5117,7 @@ function installWindowHtml(o) {
     <div class="install-progress"><span style="width:${rows.length ? Math.round(plannedCount / rows.length * 100) : 0}%"></span></div>
     <div class="order-workspace-modal-body rp-dirwin-body">
       ${readinessBox}
+      ${typeof materialReadinessGuardHtml === 'function' ? materialReadinessGuardHtml(o) : ''}
       ${warningBox}
       ${openRows.length > 1 && projectCardCanPlan(o) ? `<button type="button" class="install-row open" data-install-whole style="--work-color:#0F2440" onclick="openInstallWindow('${o.id}','${installWholeProjectKey()}')"><span class="install-row-top"><b>👷 Исполнители на весь проект</b></span><span class="install-row-meta">Одна бригада и одна дата сразу на ${openRows.length} ${projectPlural(openRows.length, 'услугу', 'услуги', 'услуг')}</span><span class="install-row-go">Назначить всё сразу →</span></button>` : ''}
       <div class="rp-dirwin-sub">Услуги проекта по порядку</div>
@@ -5201,6 +5204,7 @@ function installSaveService(oid, key) {
   if (!d.installationAt) return alert('Укажите дату и время начала — без времени монтаж не назначается.');
   // Owner, 2026-12-18: the film's delivery date plus a day is the earliest installation.
   if (typeof filmOrderInstallTooEarlyOk === 'function' && !filmOrderInstallTooEarlyOk(o, d.installationAt)) return;
+  if (typeof materialReadinessInstallOk === 'function' && !materialReadinessInstallOk(o, d.installationAt)) return;
   const endsAt = d.endsAt && Date.parse(d.endsAt) > Date.parse(d.installationAt) ? d.endsAt : new Date(Date.parse(d.installationAt) + 8 * 3600 * 1000).toISOString();
   // «На весь проект» writes the same crew and dates to every service still to do; done ones keep their history.
   const whole = key === installWholeProjectKey();
@@ -12038,7 +12042,7 @@ function procurementResponsibleControlHtml() {
   if (me?.role !== 'owner') return `<div class="text-sm text-gray-500" data-procurement-responsible>Заказ плёнки ведёт: <b>${academyEsc(person?.name || 'не назначен')}</b></div>`;
   const options = activeUsers(['owner', 'manager']).map(u => `<option value="${u.id}" ${u.id === current ? 'selected' : ''}>${academyEsc(u.name)}</option>`).join('');
   return `<label class="text-sm flex items-center gap-2 flex-wrap" data-procurement-responsible>Заказ плёнки ведёт
-    <select style="width:auto" onchange="setProcurementResponsible(this.value)"><option value="">— не назначен —</option>${options}</select></label>`;
+    <select style="width:auto" onchange="setProcurementResponsible(this.value)"><option value="">— не назначен —</option>${options}</select></label>${typeof materialReadinessSettingsHtml === 'function' ? materialReadinessSettingsHtml() : ''}`;
 }
 /** The first planned, not yet done installation of the project ('' when none is planned). */
 function projectFirstInstallAt(o) {
@@ -12844,4 +12848,457 @@ async function measureCapturePhoto(oid, file) {
   } catch (error) {
     alert('Фото сохранено. Размеры впишите вручную и сделайте черновик.');
   }
+}
+
+// ---------- ПОДГОТОВКА МАТЕРИАЛА (Owner, 2026-12-22) ----------
+// After the deposit the project can carry a material tracker. Automatic start, the
+// «Заказать материал» task and the hard install guard stay behind a setting that is OFF.
+// Internal bell notices to the project manager are ON unless the owner turns them off.
+// Client messages are drafted only and never sent from this tracker.
+
+function materialReadinessSettings() {
+  const raw = (typeof db !== 'undefined' && db.settings && db.settings.materialReadiness) || {};
+  const buffers = raw.categoryBuffers && typeof raw.categoryBuffers === 'object' ? raw.categoryBuffers : {};
+  const leads = raw.leadDays && typeof raw.leadDays === 'object' ? raw.leadDays : {};
+  return {
+    enabled: raw.enabled === true,
+    notifyManager: raw.notifyManager !== false,
+    bufferDays: Number(raw.bufferDays) > 0 ? Number(raw.bufferDays) : 2,
+    smartBufferDays: Number(raw.smartBufferDays) > 0 ? Number(raw.smartBufferDays) : 5,
+    slaHours: Number(raw.slaHours) > 0 ? Number(raw.slaHours) : 24,
+    categoryBuffers: buffers,
+    leadDays: {
+      solar: Number(leads.solar) > 0 ? Number(leads.solar) : 7,
+      protective: Number(leads.protective) > 0 ? Number(leads.protective) : 5,
+      smart: Number(leads.smart) > 0 ? Number(leads.smart) : 14,
+      privacy: Number(leads.privacy) > 0 ? Number(leads.privacy) : 7,
+      decorative: Number(leads.decorative) > 0 ? Number(leads.decorative) : 7,
+    },
+  };
+}
+function materialReadinessStages() {
+  return [
+    { id: 'order', label: 'Заказ материала' },
+    { id: 'ordered', label: 'Заказано' },
+    { id: 'transit', label: 'В пути' },
+    { id: 'received', label: 'Прибыло на склад' },
+    { id: 'prep', label: 'Подготовка' },
+    { id: 'ready', label: 'Готово к монтажу' },
+  ];
+}
+function materialReadinessStageLabel(id, stockReserved) {
+  if (id === 'order' && stockReserved) return 'На складе, зарезервировано';
+  return (materialReadinessStages().find(stage => stage.id === id) || {}).label || id;
+}
+function materialReadinessDateKey(value) {
+  const text = String(value || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : '';
+}
+function materialReadinessAddBusinessDays(dateKey, days) {
+  const key = materialReadinessDateKey(dateKey);
+  const count = Math.max(0, Math.round(Number(days) || 0));
+  if (!key) return '';
+  const [y, m, d] = key.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  let left = count;
+  while (left > 0) {
+    date.setDate(date.getDate() + 1);
+    const day = date.getDay();
+    if (day !== 0 && day !== 6) left -= 1;
+  }
+  const yy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+function materialReadinessDaysLate(etaKey, todayKey) {
+  const eta = materialReadinessDateKey(etaKey);
+  const today = materialReadinessDateKey(todayKey) || (typeof localDateKey === 'function' ? localDateKey(new Date()) : '');
+  if (!eta || !today) return 0;
+  const a = Date.parse(eta + 'T12:00:00');
+  const b = Date.parse(today + 'T12:00:00');
+  if (Number.isNaN(a) || Number.isNaN(b)) return 0;
+  return Math.max(0, Math.round((b - a) / 86400000));
+}
+function materialReadinessProjectFilms(o) {
+  const films = [];
+  try {
+    if (typeof calcFilmPlan !== 'function' || typeof filmPlanUsageByCatalog !== 'function') return films;
+    const usage = filmPlanUsageByCatalog(o, calcFilmPlan(o));
+    Object.keys(usage || {}).forEach(catalogId => {
+      if (catalogId === '__no_catalog') return;
+      const catalog = typeof getCatalogItem === 'function' ? getCatalogItem(catalogId) : null;
+      if (!catalog) return;
+      const stock = typeof filmPlanInventoryStatus === 'function' ? filmPlanInventoryStatus(catalogId, usage[catalogId]) : null;
+      films.push({ catalogId, category: catalog.category || '', vendorId: catalog.vendorId || '', enough: !!stock?.enough, name: typeof catalogLabel === 'function' ? catalogLabel(catalog) : (catalog.model || catalogId) });
+    });
+  } catch (error) { /* the card still draws without a cut plan */ }
+  return films;
+}
+function materialReadinessIsSmart(o) {
+  return materialReadinessProjectFilms(o).some(film => film.category === 'smart') || String(o?.measureScope || o?.direction || '') === 'smart';
+}
+function materialReadinessBufferDays(o) {
+  const settings = materialReadinessSettings();
+  const films = materialReadinessProjectFilms(o);
+  let days = settings.bufferDays;
+  films.forEach(film => {
+    const own = Number(settings.categoryBuffers[film.category]);
+    if (own > 0) days = Math.max(days, own);
+    else if (film.category === 'smart') days = Math.max(days, settings.smartBufferDays);
+  });
+  if (!films.length && materialReadinessIsSmart(o)) days = Math.max(days, settings.smartBufferDays);
+  return days;
+}
+function materialReadinessLeadDays(o) {
+  const settings = materialReadinessSettings();
+  const films = materialReadinessProjectFilms(o);
+  let days = 0;
+  films.forEach(film => {
+    const vendor = film.vendorId && typeof db !== 'undefined' ? (db.vendors || []).find(item => item.id === film.vendorId) : null;
+    const vendorDays = Number(vendor?.leadTimeDays);
+    const categoryDays = settings.leadDays[film.category] || settings.leadDays.solar;
+    days = Math.max(days, vendorDays > 0 ? vendorDays : categoryDays);
+  });
+  if (!days) days = materialReadinessIsSmart(o) ? settings.leadDays.smart : settings.leadDays.solar;
+  return days;
+}
+function materialReadinessStockReady(o) {
+  const films = materialReadinessProjectFilms(o);
+  return films.length > 0 && films.every(film => film.enough);
+}
+function materialReadinessEarliestInstall(o) {
+  const tracker = o?.materialReadiness;
+  const ready = materialReadinessDateKey(tracker?.readyDate || tracker?.eta);
+  if (!ready) {
+    const today = typeof localDateKey === 'function' ? localDateKey(new Date()) : '';
+    const guess = materialReadinessAddBusinessDays(today, materialReadinessLeadDays(o));
+    return materialReadinessAddBusinessDays(guess, materialReadinessBufferDays(o));
+  }
+  return materialReadinessAddBusinessDays(ready, materialReadinessBufferDays(o));
+}
+function materialReadinessProgress(tracker) {
+  const stages = materialReadinessStages();
+  const index = Math.max(0, stages.findIndex(stage => stage.id === (tracker?.stage || 'order')));
+  return Math.round(((index + (tracker?.stage === 'ready' ? 1 : 0.35)) / stages.length) * 100);
+}
+function materialReadinessEnsure(o) {
+  if (!o) return null;
+  if (o.materialReadiness && o.materialReadiness.stage) return o.materialReadiness;
+  const now = new Date().toISOString();
+  const stock = materialReadinessStockReady(o);
+  const responsible = typeof procurementResponsibleId === 'function' ? procurementResponsibleId() : null;
+  o.materialReadiness = {
+    stage: stock ? 'ready' : 'order',
+    stockReserved: stock,
+    readyDate: stock ? (typeof localDateKey === 'function' ? localDateKey(new Date()) : '') : '',
+    eta: '',
+    supplier: '',
+    po: '',
+    cost: '',
+    tracking: '',
+    receivedQty: '',
+    responsibleId: responsible || '',
+    startedAt: now,
+    stages: {},
+    late: false,
+    clientDraft: '',
+    overrides: [],
+  };
+  return o.materialReadiness;
+}
+function materialReadinessNotify(o, title, body) {
+  if (!o || !materialReadinessSettings().notifyManager) return;
+  const managerId = o.managerId;
+  if (!managerId) return;
+  db.notifications = db.notifications || [];
+  db.notifications.push({
+    id: 'n_' + (typeof uid === 'function' ? uid() : Date.now()),
+    userId: managerId,
+    kind: 'material_stage',
+    orderId: o.id,
+    title,
+    body,
+    link: `#/order/${o.id}/material`,
+    readAt: null,
+    createdAt: new Date().toISOString(),
+  });
+}
+function materialReadinessNotifyOwners(o, title, body) {
+  (db.users || []).filter(user => user.role === 'owner' && user.active !== false).forEach(user => {
+    if (user.id === o.managerId) return;
+    db.notifications = db.notifications || [];
+    db.notifications.push({
+      id: 'n_' + (typeof uid === 'function' ? uid() : Date.now()),
+      userId: user.id,
+      kind: 'material_stage',
+      orderId: o.id,
+      title,
+      body,
+      link: `#/order/${o.id}/material`,
+      readAt: null,
+      createdAt: new Date().toISOString(),
+    });
+  });
+}
+function materialReadinessCreateTask(o) {
+  const tracker = o.materialReadiness;
+  if (!tracker || tracker.stockReserved || tracker.taskId) return;
+  const responsible = tracker.responsibleId || (typeof procurementResponsibleId === 'function' ? procurementResponsibleId() : null);
+  if (!responsible) return;
+  const settings = materialReadinessSettings();
+  const due = new Date(Date.now() + settings.slaHours * 3600000).toISOString();
+  db.tasks = db.tasks || [];
+  const task = {
+    id: 't_' + (typeof uid === 'function' ? uid() : Date.now()),
+    title: `Заказать материал — ${o.number || 'проект'}`,
+    dueAt: due,
+    teamIds: [responsible],
+    responsibleId: responsible,
+    clientId: o.clientId || null,
+    notes: 'Укажите дату готовности материала. Без неё этап «Заказ материала» не закрывается.',
+    status: 'open',
+    createdAt: new Date().toISOString(),
+    createdBy: state.currentUserId || null,
+    doneAt: null,
+    source: 'material_readiness',
+    orderId: o.id,
+  };
+  db.tasks.push(task);
+  tracker.taskId = task.id;
+  tracker.responsibleId = responsible;
+}
+function materialReadinessOnDeposit(o) {
+  if (!o || !materialReadinessSettings().enabled) return false;
+  if (o.materialReadiness?.startedAt) return false;
+  const tracker = materialReadinessEnsure(o);
+  if (!tracker.stockReserved) materialReadinessCreateTask(o);
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: tracker.startedAt, key: 'material_readiness', by: state.currentUserId || null, note: tracker.stockReserved ? 'Материал на складе, зарезервирован' : 'Подготовка материала начата' });
+  const number = o.number || 'проект';
+  if (tracker.stockReserved) materialReadinessNotify(o, `Готово к монтажу — можно ставить дату`, `${number}: плёнка на складе, зарезервирована.`);
+  else materialReadinessNotify(o, `Заказать материал — ${number}`, 'Аванс получен. Нужна дата готовности материала.');
+  return true;
+}
+function materialReadinessCheckSlip(o) {
+  const tracker = o?.materialReadiness;
+  if (!tracker) return false;
+  const eta = materialReadinessDateKey(tracker.eta || tracker.readyDate);
+  const install = materialReadinessDateKey(o.installationAt);
+  if (!eta || !install) { tracker.late = false; return false; }
+  const earliest = materialReadinessAddBusinessDays(eta, materialReadinessBufferDays(o));
+  const slipped = install < earliest;
+  if (slipped && !tracker.late) {
+    tracker.late = true;
+    tracker.suggestedDate = earliest;
+    tracker.clientDraft = `Здравствуйте! Материал для вашего проекта ${o.number || ''} ожидается позже. Предлагаем перенести монтаж на ${earliest}. Это черновик, клиенту не отправлено.`;
+    const title = `ETA сдвинулся — ${o.number || 'проект'}`;
+    const body = `Монтаж ${install} раньше готовности ${earliest}. Черновик клиенту сохранён и не отправлен.`;
+    materialReadinessNotify(o, title, body);
+    materialReadinessNotifyOwners(o, title, body);
+  }
+  if (!slipped) tracker.late = false;
+  return slipped;
+}
+function materialReadinessSetStage(oid, stage, fields) {
+  const o = typeof getOrder === 'function' ? getOrder(oid) : null;
+  if (!o || !materialReadinessSettings().enabled) return false;
+  const tracker = materialReadinessEnsure(o);
+  const next = materialReadinessStages().some(item => item.id === stage) ? stage : '';
+  if (!next) return false;
+  const patch = fields || {};
+  if (patch.readyDate) tracker.readyDate = materialReadinessDateKey(patch.readyDate);
+  if (patch.eta) tracker.eta = materialReadinessDateKey(patch.eta);
+  if (patch.supplier != null) tracker.supplier = String(patch.supplier);
+  if (patch.po != null) tracker.po = String(patch.po);
+  if (patch.cost != null) tracker.cost = String(patch.cost);
+  if (patch.tracking != null) tracker.tracking = String(patch.tracking);
+  if (patch.receivedQty != null) tracker.receivedQty = String(patch.receivedQty);
+  if (patch.responsibleId) tracker.responsibleId = String(patch.responsibleId);
+  if (next !== 'order' && !materialReadinessDateKey(tracker.readyDate)) return false;
+  const prev = tracker.stage;
+  tracker.stage = next;
+  tracker.stages = tracker.stages || {};
+  tracker.stages[next] = { at: new Date().toISOString(), by: state.currentUserId || '', responsibleId: tracker.responsibleId || '' };
+  const number = o.number || 'проект';
+  if (next === 'received') materialReadinessNotify(o, `Плёнка для ${number} прибыла на склад`, 'Материал принят. Дальше подготовка к монтажу.');
+  else if (next === 'ready') materialReadinessNotify(o, 'Готово к монтажу — можно ставить дату', `${number}: материал готов.`);
+  else if (next !== prev) materialReadinessNotify(o, `${materialReadinessStageLabel(next, tracker.stockReserved)} — ${number}`, 'Этап подготовки материала изменён.');
+  if (tracker.taskId && next !== 'order') {
+    const task = (db.tasks || []).find(item => item.id === tracker.taskId);
+    if (task && task.status !== 'done') { task.status = 'done'; task.doneAt = new Date().toISOString(); }
+  }
+  materialReadinessCheckSlip(o);
+  if (typeof save === 'function') save();
+  if (typeof render === 'function') render();
+  return true;
+}
+function materialReadinessSaveFields(oid) {
+  const o = typeof getOrder === 'function' ? getOrder(oid) : null;
+  if (!o) return;
+  const tracker = materialReadinessEnsure(o);
+  const val = id => (typeof document !== 'undefined' ? document.getElementById(id)?.value : '') || '';
+  const readyDate = materialReadinessDateKey(val('mr-ready'));
+  const eta = materialReadinessDateKey(val('mr-eta'));
+  const prevEta = tracker.eta;
+  tracker.readyDate = readyDate || tracker.readyDate;
+  tracker.eta = eta || tracker.eta;
+  tracker.supplier = val('mr-supplier') || tracker.supplier;
+  tracker.po = val('mr-po') || tracker.po;
+  tracker.cost = val('mr-cost') || tracker.cost;
+  tracker.tracking = val('mr-tracking') || tracker.tracking;
+  tracker.receivedQty = val('mr-qty') || tracker.receivedQty;
+  if (eta && prevEta && eta !== prevEta) materialReadinessNotify(o, `ETA сдвинулся — ${o.number || 'проект'}`, `Новая дата материала: ${eta}.`);
+  materialReadinessCheckSlip(o);
+  if (typeof save === 'function') save();
+  if (typeof render === 'function') render();
+}
+function materialReadinessAdvance(oid) {
+  const o = typeof getOrder === 'function' ? getOrder(oid) : null;
+  if (!o) return;
+  materialReadinessSaveFields(oid);
+  const tracker = o.materialReadiness;
+  if (!materialReadinessDateKey(tracker.readyDate)) {
+    if (typeof alert === 'function') alert('Укажите дату готовности материала — без неё этап не закрывается.');
+    return;
+  }
+  const stages = materialReadinessStages();
+  const index = stages.findIndex(stage => stage.id === tracker.stage);
+  const next = stages[Math.min(stages.length - 1, index + 1)];
+  if (next.id === 'received') {
+    const request = (db.purchaseRequests || []).find(item => item.orderId === o.id && item.kind === 'film' && !['received', 'cancelled'].includes(item.status));
+    if (request && typeof receivePurchaseRequest === 'function') receivePurchaseRequest(request.id);
+  }
+  materialReadinessSetStage(oid, next.id, {});
+}
+function materialReadinessToggle(oid) {
+  state._materialTrackerOpen = state._materialTrackerOpen === oid ? null : oid;
+  if (typeof render === 'function') render();
+}
+function materialReadinessOpenNotice(id) {
+  const note = (db.notifications || []).find(item => item.id === id);
+  if (!note) return;
+  if (!note.readAt) note.readAt = new Date().toISOString();
+  const orderId = note.orderId || String(note.link || '').split('/')[2];
+  state._materialTrackerOpen = orderId || null;
+  if (note.link) location.hash = note.link;
+  else if (typeof render === 'function') render();
+}
+function materialReadinessInstallOk(o, installationAt) {
+  if (!materialReadinessSettings().enabled || !o?.materialReadiness) return true;
+  const earliest = materialReadinessEarliestInstall(o);
+  const day = materialReadinessDateKey(installationAt) || (installationAt && typeof localDateKey === 'function' ? localDateKey(new Date(installationAt)) : '');
+  if (!earliest || !day || day >= earliest) return true;
+  const owner = typeof currentUser === 'function' && currentUser()?.role === 'owner';
+  if (!owner) {
+    if (typeof alert === 'function') alert(`Монтаж не раньше ${earliest}: дата готовности плюс ${materialReadinessBufferDays(o)} раб. дн. Раньше может только владелец, с причиной.`);
+    return false;
+  }
+  const reason = typeof prompt === 'function' ? prompt(`Монтаж раньше ${earliest}. Причина решения владельца:`) : '';
+  if (!reason || !String(reason).trim()) return false;
+  o.materialReadiness.overrides = o.materialReadiness.overrides || [];
+  o.materialReadiness.overrides.push({ at: new Date().toISOString(), by: currentUser()?.id || '', installationAt, earliest, reason: String(reason).trim() });
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: new Date().toISOString(), key: 'material_override', by: currentUser()?.id || '', note: `Монтаж раньше готовности: ${String(reason).trim()}` });
+  return true;
+}
+function materialReadinessGuardHtml(o) {
+  if (!materialReadinessSettings().enabled) return '';
+  const earliest = materialReadinessEarliestInstall(o);
+  if (!earliest) return '';
+  const late = o.materialReadiness?.late;
+  return `<div class="rp-material-guard" data-material-guard style="margin:8px 0;padding:10px 12px;border-radius:8px;border:1px solid ${late ? '#ff6b6b' : '#8FD0B4'};background:rgba(8,40,44,.72);color:#f4fff9">
+    <b>Монтаж не раньше ${academyEsc(earliest)}</b>
+    <div style="margin-top:4px;font-size:.78rem;color:#c9e7dc">Дата готовности плюс ${materialReadinessBufferDays(o)} раб. дн.${materialReadinessIsSmart(o) ? ' · смарт-плёнка' : ''}. Раньше — только владелец, с причиной в журнале.</div>
+    ${late ? `<div style="margin-top:6px;color:#ffb4b4">ETA позже назначенного монтажа. Предлагаемая дата: ${academyEsc(o.materialReadiness.suggestedDate || earliest)}. Черновик клиенту не отправлен.</div>` : ''}
+  </div>`;
+}
+function materialReadinessApprovedHintHtml(o) {
+  if (!o || !['proposal_accepted', 'installation_scheduled'].includes(o.status)) return '';
+  const earliest = materialReadinessEarliestInstall(o);
+  if (!earliest) return '';
+  return `<div class="text-xs" data-material-earliest style="color:#8FD0B4">Монтаж не раньше ${academyEsc(earliest)} · срок поставки ${materialReadinessLeadDays(o)} дн.</div>`;
+}
+function materialReadinessTrackerHtml(o) {
+  if (!o) return '';
+  const settings = materialReadinessSettings();
+  const tracker = o.materialReadiness;
+  if (!tracker && !settings.enabled) return '';
+  if (!tracker && !o.depositReceived) return materialReadinessApprovedHintHtml(o);
+  const view = tracker || { stage: 'order', readyDate: '', eta: '', stockReserved: false };
+  const open = state._materialTrackerOpen === o.id;
+  const pct = materialReadinessProgress(view);
+  const eta = materialReadinessDateKey(view.eta || view.readyDate);
+  const label = materialReadinessStageLabel(view.stage, view.stockReserved);
+  const chip = `<button type="button" class="rp-material-chip" data-material-chip onclick="materialReadinessToggle('${o.id}')" aria-expanded="${open ? 'true' : 'false'}" style="display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid ${view.late ? '#ff6b6b' : '#8FD0B4'};background:rgba(8,40,44,.78);color:#f4fff9;text-align:left">
+    <b style="white-space:nowrap">${academyEsc(label)}</b>
+    <span style="opacity:.85;font-size:.75rem">${eta ? 'ETA ' + academyEsc(eta) : 'дата готовности не указана'}</span>
+    <span style="flex:1;height:6px;border-radius:99px;background:rgba(143,208,180,.2);overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:#8FD0B4;box-shadow:0 0 8px #8FD0B4"></i></span>
+    <span style="font-size:.72rem">${open ? 'Свернуть' : 'Подробнее'}</span>
+  </button>`;
+  if (!open) return `<div class="project-feed-services" data-material-tracker="collapsed">${chip}${materialReadinessApprovedHintHtml(o)}</div>`;
+  const stages = materialReadinessStages().map(stage => {
+    const done = materialReadinessStages().findIndex(item => item.id === view.stage) >= materialReadinessStages().findIndex(item => item.id === stage.id);
+    const mark = view.stages?.[stage.id];
+    return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;color:${done ? '#f4fff9' : '#9bb8b0'}"><span>${done ? '●' : '○'} ${academyEsc(materialReadinessStageLabel(stage.id, view.stockReserved && stage.id === 'order'))}</span><span>${mark?.at ? academyEsc(String(mark.at).slice(0, 10)) : ''}</span></div>`;
+  }).join('');
+  const who = view.responsibleId && typeof getUser === 'function' ? (getUser(view.responsibleId)?.name || '') : '';
+  return `<div class="project-feed-services" data-material-tracker="open" style="display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:10px;background:rgba(6,28,32,.72);border:1px solid rgba(143,208,180,.35)">
+    ${chip}
+    <div style="color:#8FD0B4;font-size:.75rem">Подготовка материала · ${academyEsc(who || 'ответственный не назначен')}</div>
+    ${stages}
+    <label style="font-size:.75rem;color:#c9e7dc">Дата готовности<input id="mr-ready" type="date" value="${academyEsc(view.readyDate || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">Поставщик<input id="mr-supplier" value="${academyEsc(view.supplier || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">Заказ / PO<input id="mr-po" value="${academyEsc(view.po || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">Стоимость<input id="mr-cost" inputmode="decimal" value="${academyEsc(view.cost || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">ETA<input id="mr-eta" type="date" value="${academyEsc(view.eta || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">Трек-номер<input id="mr-tracking" value="${academyEsc(view.tracking || '')}" style="display:block;width:100%;min-height:40px"></label>
+    <label style="font-size:.75rem;color:#c9e7dc">Принято, кол-во<input id="mr-qty" inputmode="decimal" value="${academyEsc(view.receivedQty || '')}" style="display:block;width:100%;min-height:40px"></label>
+    ${view.clientDraft ? `<div data-material-draft style="font-size:.75rem;color:#ffe7a3">${academyEsc(view.clientDraft)}</div>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn-ghost" onclick="materialReadinessSaveFields('${o.id}')">Сохранить</button>
+      ${view.stage !== 'ready' ? `<button type="button" class="btn-primary" onclick="materialReadinessAdvance('${o.id}')">Закрыть этап</button>` : ''}
+    </div>
+    ${materialReadinessGuardHtml(o)}
+  </div>`;
+}
+function materialReadinessSettingsHtml() {
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner') return '';
+  const s = materialReadinessSettings();
+  return `<div class="text-sm" data-material-settings style="margin-top:8px">
+    <label><input type="checkbox" ${s.enabled ? 'checked' : ''} onchange="materialReadinessSetEnabled(this.checked)"> Подготовка материала после аванса</label>
+    <label style="display:block;margin-top:4px"><input type="checkbox" ${s.notifyManager ? 'checked' : ''} onchange="materialReadinessSetNotify(this.checked)"> Уведомлять менеджера о смене этапа</label>
+    <div class="text-xs text-gray-500">Автозапуск и запрет раннего монтажа выключены, пока галочка снята. Сообщения клиенту из этого трекера не уходят.</div>
+  </div>`;
+}
+function materialReadinessSetEnabled(on) {
+  if (currentUser()?.role !== 'owner') return;
+  db.settings.materialReadiness = { ...(db.settings.materialReadiness || {}), enabled: !!on };
+  save(); render();
+}
+function materialReadinessSetNotify(on) {
+  if (currentUser()?.role !== 'owner') return;
+  db.settings.materialReadiness = { ...(db.settings.materialReadiness || {}), notifyManager: !!on };
+  save(); render();
+}
+function crmShellMaterialsWait(user) {
+  const today = typeof localDateKey === 'function' ? localDateKey(new Date()) : '';
+  const orders = typeof crmShellOrders === 'function' ? crmShellOrders(user) : (db.orders || []);
+  const rows = orders.filter(order => order?.materialReadiness && order.materialReadiness.stage !== 'ready').map(order => {
+    const tracker = order.materialReadiness;
+    const eta = materialReadinessDateKey(tracker.eta || tracker.readyDate);
+    const client = typeof getClient === 'function' ? getClient(order.clientId) : null;
+    return {
+      id: order.id,
+      number: order.number || '',
+      client: client?.name || 'Клиент',
+      stage: materialReadinessStageLabel(tracker.stage, tracker.stockReserved),
+      eta,
+      daysLate: materialReadinessDaysLate(eta, today),
+      late: !!tracker.late,
+      progress: materialReadinessProgress(tracker),
+      installAt: order.installationAt || '',
+    };
+  }).sort((a, b) => b.daysLate - a.daysLate || String(a.eta).localeCompare(String(b.eta)));
+  return { user: typeof crmShellUser === 'function' ? crmShellUser(user) : user, enabled: materialReadinessSettings().enabled, rows };
 }

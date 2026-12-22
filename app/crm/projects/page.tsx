@@ -409,6 +409,7 @@ export default function CrmProjectsPage() {
           </button>
         </div>
         {/* The short form opens at once. The old window lived in the heavy working CRM and hung the phone. */}
+        <Link href="/crm/materials" className="text-sm font-semibold">Ожидают материал</Link>
         <QuickProjectButton className="rp-create">Новый проект</QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />

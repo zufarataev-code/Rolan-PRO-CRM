@@ -19951,6 +19951,7 @@ function markOrderDepositReceived(o, amount) {
   o.timeline.push({ at: o.depositReceivedAt, key: 'deposit_received', by: state.currentUserId || null, note: `Аванс ${fmtMoney(amount)}` });
   // Owner, 2026-12-18: the deposit is in and the film is not on the shelf — the procurement person gets the task to order it.
   if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o, { createMissing: true });
+  if (typeof materialReadinessOnDeposit === 'function') materialReadinessOnDeposit(o);
 }
 /** Before this payment nothing was paid, and it is at least the deposit the KP asks for. */
 function paymentCoversDeposit(o, amount) {
@@ -21904,6 +21905,9 @@ function parseHash() {
   if (/^#\/overview\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   const o = h.match(/^#\/order\/([^/]+)/);
   if (o) { state.view = 'orderDetails'; state.openOrderId = o[1]; }
+  // A material-stage notice opens the project with the tracker expanded.
+  const materialOpen = h.match(/^#\/order\/([^/]+)\/material\/?$/);
+  state._materialTrackerOpen = materialOpen ? materialOpen[1] : (state._materialTrackerOpen === o?.[1] ? state._materialTrackerOpen : null);
   // Owner, 2026-12-04: «я открываю проект, нажимаю кнопку „Редактировать“ и редактирую без воронки…
   // миллион уведомлений повторно приходит клиенту». #/order/<id>/edit opens any project in the plain
   // entry card — no stages, and nothing goes to the client while it is open.
@@ -39214,7 +39218,7 @@ function renderNotifications() {
     ${renderPushCard()}
     ${notes.length === 0 ? `<div class="card text-center text-gray-500">${T('empty')}</div>` :
       notes.map(n => `
-        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.link ? `location.hash='${n.link}';` : ''}">
+        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.kind === 'material_stage' && typeof materialReadinessOpenNotice === 'function' ? `materialReadinessOpenNotice('${n.id}')` : (n.link ? `location.hash='${n.link}';` : '')}">
           <div class="font-medium">${n.title}</div>
           <div class="text-sm text-gray-600 mt-1">${n.body}</div>
           <div class="text-xs text-gray-400 mt-2">${fmtDateTime(n.createdAt)}</div>
@@ -47524,6 +47528,7 @@ async function checkStripePayments() {
         o.stripe.paidAt = new Date().toISOString();
         o.depositReceived = true;
         o.depositReceivedAt = new Date().toISOString();
+        if (typeof materialReadinessOnDeposit === 'function') materialReadinessOnDeposit(o);
         o.paid = (o.paid || 0) + (o.stripe.amount || 0);
         o.timeline = o.timeline || [];
         o.timeline.push({ at: o.stripe.paidAt, key: 'stripe_paid', by: null, note: `Stripe оплачено ${fmtMoney(o.stripe.amount||0)}` });
