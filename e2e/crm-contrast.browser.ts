@@ -10,15 +10,15 @@ import {assertServerUsesTestDatabase} from './guard';
 
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
 
-function contrastScript() {
-  const lum = (rgb: string) => {
-    const m = rgb.match(/[\d.]+/g)?.map(Number) || [0, 0, 0];
-    const f = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+const contrastScript = `(() => {
+  const lum = (rgb) => {
+    const m = (rgb.match(/[\\d.]+/g) || []).map(Number);
+    const f = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
     return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]);
   };
-  const painted = (el: Element) => {
+  const painted = (el) => {
     const style = getComputedStyle(el);
-    let node: Element | null = el;
+    let node = el;
     let bg = style.backgroundColor;
     while (node && (bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent')) {
       node = node.parentElement;
@@ -30,17 +30,17 @@ function contrastScript() {
     return {text: (el.textContent || '').trim().slice(0, 48), ratio: Math.round(ratio * 100) / 100, color: style.color, bg};
   };
   const root = document.querySelector('[data-employee-card]') || document.body;
-  const bad: {text: string; ratio: number; color: string; bg: string}[] = [];
+  const bad = [];
   for (const el of Array.from(root.querySelectorAll('th, td, h3, h4, .emp-tile small, .emp-tile span, .emp-tile b, .text-gray-500'))) {
     if (!(el.textContent || '').trim()) continue;
-    const box = (el as HTMLElement).getBoundingClientRect();
+    const box = el.getBoundingClientRect();
     if (!box.width || !box.height) continue;
     const row = painted(el);
     if (row.ratio < 4.5) bad.push(row);
     if (bad.length >= 8) break;
   }
   return bad;
-}
+})()`;
 
 async function main() {
   const prisma = new PrismaClient();
