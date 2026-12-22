@@ -1349,6 +1349,10 @@
     gap: .4rem;
     margin-bottom: .3rem;
   }
+  /* Owner, 2026-12-22 (PR 809 screenshots): on a phone the long client name squeezed «← Проекты» and the
+     words ran out of the button frame. The button keeps its own width; the name gives way instead. */
+  .order-clean-topbar .order-clean-back { flex: none; white-space: nowrap; }
+  .order-clean-topbar .order-clean-heading { min-width: 0; overflow-wrap: anywhere; }
   .order-clean-shell {
     display: grid;
     gap: 1rem;
@@ -18519,9 +18523,26 @@ function leadSmsConsent(l = {}) {
 function leadSiteAddress(l = {}) {
   const direct = String(l.address || l.consultation?.location_address || '').trim();
   if (direct) return direct;
-  const lines = String(l.notes || '').match(/^\s*Address:\s*(.+)$/gim) || [];
+  const notes = String(l.notes || '');
+  const lines = notes.match(/^\s*Address:\s*(.+)$/gim) || [];
   const last = lines.length ? lines[lines.length - 1].replace(/^\s*Address:\s*/i, '').trim() : '';
-  return last && last !== '—' ? last : '';
+  if (last && last !== '—') return last;
+  // Owner, 2026-12-22: Meta instant forms put the answers in the notes as «street_address: …», «city: …»,
+  // «zip_code: …». The project takes the address from them when the client gave a street; a city or ZIP
+  // alone stays in the notes and the card keeps its «Не заполнено: адрес» mark.
+  const answer = (...keys) => {
+    for (const key of keys) {
+      const found = notes.match(new RegExp('^\\s*' + key + '\\s*:\\s*(.+)$', 'im'));
+      const value = found ? found[1].trim() : '';
+      if (value && value !== '—') return value;
+    }
+    return '';
+  };
+  const street = answer('street_address', 'street address', 'property_address', 'property address', 'project_address', 'street');
+  if (!street) return '';
+  const zip = answer('zip_code', 'zip code', 'zip', 'post_code', 'postal_code');
+  const cityState = [answer('city'), answer('state', 'province')].filter(Boolean).join(', ');
+  return [street, [cityState, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 }
 /** Identity fields from a website/backend lead (snake_case or camelCase). */
 function clientIdentityFromLead(l = {}) {

@@ -76,3 +76,15 @@ test("the mark is shown on the project card, the list row and the short form; no
   const body = stages.slice(stages.indexOf("function orderIntakeGaps("), stages.indexOf("function orderIntakeGapsHtml("));
   assert.doesNotMatch(body, /alert\(|confirm\(|throw /);
 });
+
+test("review of the PR 809 screenshots: readable date filter, whole «← Проекты», email caveat only when email is required", () => {
+  const embed = readFileSync("src/features/legacy-crm/embed-frame.ts", "utf8");
+  assert.match(embed, /\.order-clean-topbar > \.btn-ghost \{ width: auto !important; max-width: none; white-space: nowrap; \}/);
+  assert.doesNotMatch(embed, /\.order-clean-topbar > \.btn-ghost \{[^}]*max-width: 42%/);
+  const ocean = readFileSync("app/crm/release-ocean.css", "utf8");
+  assert.match(ocean, /\.rp-crm \.crm-lead-period,\s*\.rp-crm \.crm-lead-days \{[^}]*background: rgb\(214 236 226 \/ \.92\)/);
+  // The real logo is never recoloured; on the dark phone bar it sits in its own light cell.
+  assert.match(ocean, /\.rp-crm header\.rp-crm-topbar \.rp-logo-link \{[^}]*background: #f4f8f6/);
+  const form = readFileSync("src/features/crm-shell/quick-project-button.tsx", "utf8");
+  assert.match(form, /Перенос из TintWiz — проект уже идёт[^<]*\{contactRules\.email \? " Email клиента можно не вписывать\." : ""\}/);
+});

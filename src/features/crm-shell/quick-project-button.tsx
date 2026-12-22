@@ -345,7 +345,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                 <label>День рождения<input name="birthday" type="date" /></label>
                 <label>Пожелания<textarea name="notes" rows={2} /></label>
               </details>
-              <label className="rp-intake-check"><input type="checkbox" checked={fromTintwiz} onChange={(event) => { setFromTintwiz(event.target.checked); if (event.target.checked) setFieldErrors(({ email: _email, ...rest }) => rest); }} /> Перенос из TintWiz — email клиента можно не вписывать.</label>
+              <label className="rp-intake-check"><input type="checkbox" checked={fromTintwiz} onChange={(event) => { setFromTintwiz(event.target.checked); if (event.target.checked) setFieldErrors(({ email: _email, ...rest }) => rest); }} /> Перенос из TintWiz — проект уже идёт, в истории будет пометка «Перенесён из TintWiz».{contactRules.email ? " Email клиента можно не вписывать." : ""}</label>
               <label className="rp-intake-check"><input type="checkbox" checked={retroactive} onChange={(event) => setRetroactive(event.target.checked)} /> Проект задним числом — уже выполненная работа. Размеры можно не вносить.</label>
               {/* Owner, 2026-12-22: a skipped email is a mark, not a block. The manager sees it before saving. */}
               {!(email || picked?.email || "").trim() && !fieldErrors.email ? <p className="rp-intake-step" data-intake-soft-gaps>Почта не указана. Проект создастся, а в карточке будет отметка «Не заполнено: почта».</p> : null}

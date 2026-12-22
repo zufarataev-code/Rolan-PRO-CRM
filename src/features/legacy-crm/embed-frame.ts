@@ -221,7 +221,9 @@ html[data-rp-embed="1"] .app-main {
     max-width: 100% !important;
     min-width: 0;
   }
-  html[data-rp-embed="1"] .order-clean-topbar > .btn-ghost { width: auto !important; max-width: 42%; }
+  /* Owner, 2026-12-22 (PR 809 screenshots): a percent cap on an auto grid column squeezed «← Проекты» to a
+     sliver and the words ran out of the frame. The button keeps its words on one line; the name gives way. */
+  html[data-rp-embed="1"] .order-clean-topbar > .btn-ghost { width: auto !important; max-width: none; white-space: nowrap; }
   html[data-rp-embed="1"] .order-clean-heading { min-width: 0 !important; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   html[data-rp-embed="1"] .project-entry-bar { display: grid !important; width: 100%; max-width: 100%; }
   html[data-rp-embed="1"] .project-entry-bar .btn-primary { width: 100%; }
