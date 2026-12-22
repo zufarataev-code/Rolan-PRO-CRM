@@ -2,6 +2,15 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-22 — A manager is paid from the gross profit of closed projects, with a higher percent for a met plan (Owner)
+
+- Owner, 2026-12-22. From January 1, 2027: base salary $2000 independent of projects, 5% of gross profit, 7% of the whole month's profit when the month's plan is met. The plan is counted in gross profit, not in sales. Its amount is entered by the owner.
+- A project is closed when the installation is done and the client has paid everything. It counts in the month of the later of the two dates. Projects in progress are shown as expected, never as earned.
+- Terms carry a start month. Earlier months, and projects paid in them, keep the terms they had.
+- Rework that is not the manager's fault does not lower the profit his percent is counted from. The profit of the project and of the company always includes every cost.
+- Only the owner says whose mistake it was (default, a setting). A closed project whose film or labour cost is missing waits for the owner before a percent is accrued (default, a setting).
+- Sold projects with a margin under 20% and discounts over 5% are shown to the owner only. Nothing is blocked. Installer pay stays hidden from managers.
+
 ## 2026-12-22 — A staff preview of a КП cannot approve, sign or pay for the client
 
 - Owner, 2026-12-22. When a signed-in employee opens the client link, the page says «Предпросмотр — так увидит клиент». Approve, signature and payment stay visible and do nothing. The visit is not counted as the client opening the КП.

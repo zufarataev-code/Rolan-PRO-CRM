@@ -1036,7 +1036,7 @@ function managerProfitTermsFormHtml(user) {
         <label class="mt-2">Процент от прибыли закрытых проектов</label>
         <input id="pc-profitPct" type="number" min="0" step="0.5" value="${value('pct', Number(pc.commissionPct) || '')}">
         <label class="mt-2">План прибыли в месяц ($)</label>
-        <input id="pc-profitPlan" type="number" min="0" step="500" value="${value('plan', 22500)}">
+        <input id="pc-profitPlan" type="number" min="0" step="500" value="${value('plan')}" placeholder="например, 15000">
         <label class="mt-2">Процент, если план выполнен</label>
         <input id="pc-profitMetPct" type="number" min="0" step="0.5" value="${value('metPct', 7)}">
         <p class="text-xs text-gray-500 mt-1">Проект считается в том месяце, когда работа сделана и клиент всё оплатил. Повышенный процент берётся со всей прибыли месяца, поэтому процент лучше выплачивать после конца месяца. Месяцы раньше этой даты считаются по прежним условиям и не меняются.</p>

@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import {mkdir, readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {PrismaClient} from '@prisma/client';
+import {randomUUID} from 'node:crypto';
+import {hashPassword} from '../src/lib/auth/password';
+import {ROLE_CODES} from '../src/lib/auth/constants';
+import {assertServerUsesTestDatabase} from './guard';
+import {PAY_CLIENT_ID, PAY_FILM, PAY_FILM_NO_STOCK, PAY_OFFERING, PAY_ROLL, payExpense, payProject} from './manager-pay-data';
+
+// Owner, 2026-12-22: the manager's plan is counted in gross profit, the percent only from closed projects;
+// rework that is not his fault does not lower it; projects under 20% and big discounts are shown to the owner.
+const OUT = 'test-results/manager-pay';
+
+async function overflowOf(page: any, scope?: string) {
+  return page.evaluate((selector: string | undefined) => {
+    const inner = window.innerWidth;
+    const clipped = (el: Element | null): boolean => {
+      for (let node = el?.parentElement; node && node !== document.body; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (['auto', 'scroll', 'hidden', 'clip'].includes(style.overflowX) && node.getBoundingClientRect().right <= inner + 1) return true;
+      }
+      return false;
+    };
+    const root = selector ? document.querySelector(selector) : document.body;
+    const offenders: string[] = [];
+    for (const el of Array.from((root || document.body).querySelectorAll('*'))) {
+      const box = (el as HTMLElement).getBoundingClientRect();
+      if (!box.width || !box.height || getComputedStyle(el).visibility === 'hidden') continue;
+      if (box.right > inner + 1 && !clipped(el)) { offenders.push(`${el.tagName.toLowerCase()}.${String((el as HTMLElement).className || '').split(/\s+/)[0]} right=${Math.round(box.right)}`); if (offenders.length >= 8) break; }
+    }
+    return {scroll: document.documentElement.scrollWidth, inner, offenders};
+  }, scope);
+}
+
+/** The visible screen, or one block of it when a locator is given. */
+async function shot(page: any, name: string, block?: any) {
+  const path = `${OUT}/${name}.jpg`;
+  await (block || page).screenshot({path, type: 'jpeg', quality: 60});
+  if (process.env.E2E_PRINT_SCREENSHOTS === '1') {
+    const data = (await readFile(path)).toString('base64');
+    console.log(`@@SHOT ${name} ${data.length}`);
+    for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+  }
+}
+
+async function main() {
+  const prisma = new PrismaClient();
+  const base = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
+  await assertServerUsesTestDatabase(base, prisma);
+  const {chromium} = createRequire(process.cwd() + '/package.json')(process.env.E2E_PLAYWRIGHT_MODULE || 'playwright');
+  const original = await prisma.legacyWorkspace.findUnique({where: {workspace_id: 'primary'}});
+  const withRole = (code: string) => prisma.user.findFirstOrThrow({where: {is_active: true, user_accesses: {some: {role: {code}}}}, orderBy: {email: 'asc'}});
+  const owner = await withRole(ROLE_CODES.OWNER);
+  const manager = await withRole(ROLE_CODES.MANAGER);
+  const installer = await withRole(ROLE_CODES.INSTALLER);
+  const failures: string[] = [];
+  const report: string[] = [];
+  let browser: any;
+  try {
+    const testPassword = randomUUID();
+    for (const user of [owner, manager]) await prisma.user.update({where: {user_id: user.user_id}, data: {must_change_password: false, password_hash: hashPassword(testPassword)}});
+    browser = await chromium.launch({headless: true});
+    await mkdir(OUT, {recursive: true});
+    for (const viewport of [{width: 1440, height: 900}, {width: 390, height: 844}]) {
+      const phone = viewport.width < 500;
+      const label = `${viewport.width}`;
+      const errors: string[] = [];
+      const signIn = async (user: {email: string | null}) => {
+        const context = await browser.newContext({viewport, timezoneId: 'America/Los_Angeles', ...(phone ? {isMobile: true, hasTouch: true, deviceScaleFactor: 2} : {})});
+        await context.addInitScript('window.__name = window.__name || ((fn) => fn);');
+        const login = await context.request.post(base + '/api/v1/auth/login', {data: {email: user.email, password: testPassword}});
+        assert.equal(login.status(), 200);
+        await context.addCookies((await context.cookies()).map((cookie: any) => ({...cookie, secure: false})));
+        const page = await context.newPage();
+        page.on('pageerror', (e: Error) => errors.push(`pageerror: ${e.message}`));
+        page.on('dialog', (dialog: any) => { report.push(`dialog@${label}: ${dialog.message().replace(/\s+/g, ' ').slice(0, 160)}`); dialog.accept(); });
+        return {context, page};
+      };
+      const open = async (page: any, hash: string) => {
+        await page.goto(`${base}/legacy-crm?workspace=project&check=1${hash}`, {waitUntil: 'networkidle'});
+        await page.reload({waitUntil: 'networkidle'});
+      };
+      const check = async (page: any, name: string, scope?: string) => {
+        const result = await overflowOf(page, scope);
+        report.push(`${name}@${label}: ${JSON.stringify(result)}`);
+        if (phone && (result.scroll > result.inner || result.offenders.length)) failures.push(`${name}@${label} scrolls sideways: ${JSON.stringify(result)}`);
+      };
+
+      const boss = await signIn(owner);
+      const stateUrl = base + '/api/v1/legacy-crm/state';
+      if ((await boss.context.request.get(stateUrl)).status() === 404) {
+        const init = await boss.context.request.put(stateUrl, {data: {revision: 0, payload: {users: [], clients: [], orders: [], settings: {}}}});
+        assert.equal(init.status(), 200);
+      }
+      const response = await boss.context.request.get(stateUrl);
+      assert.equal(response.status(), 200, await response.text());
+      const state = (await response.json()).data;
+      const payload = state.payload;
+      const cardOf = (user: {email: string | null}) => payload.users.find((item: any) => String(item.email || '').toLowerCase() === String(user.email).toLowerCase());
+      const managerCard = cardOf(manager), installerCard = cardOf(installer);
+      assert.ok(managerCard && installerCard, 'the team is linked to the legacy cards');
+      const now = new Date();
+      const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const closedAt = now.toISOString();
+      const ids = {rework: `e2epay-${label}-1`, thin: `e2epay-${label}-2`, held: `e2epay-${label}-3`, active: `e2epay-${label}-4`};
+      const team = {managerId: managerCard.id, installerId: installerCard.id};
+      managerCard.payConfig = {type: 'commission', commissionPct: 5, commissionBase: 'gross', baseSalary: 2000, profitTerms: [{since: month, baseSalary: 2000, pct: 5, metPct: 7, plan: 15000}]};
+      const replace = (list: any[] | undefined, rows: any[]) => (list || []).filter(item => !rows.some(row => row.id === item.id)).concat(rows);
+      payload.settings.catalog = replace(payload.settings.catalog, [PAY_FILM, PAY_FILM_NO_STOCK]);
+      payload.settings.serviceOfferings = replace(payload.settings.serviceOfferings, [PAY_OFFERING]);
+      payload.inventory = replace(payload.inventory, [PAY_ROLL]);
+      payload.clients = replace(payload.clients, [{id: PAY_CLIENT_ID, name: 'QA Pay Client', phone: '+13105550822', email: 'qa-pay@example.com', createdAt: closedAt}]);
+      payload.orders = (payload.orders || []).filter((o: any) => !String(o.id).startsWith('e2epay-')).concat([
+        payProject({...team, id: ids.rework, number: 'QA-PAY-1', status: 'completed', qty: 30, closedAt, expenses: [payExpense(`${ids.rework}-e`, 'Переделка двух окон', 600, 'installer')]}),
+        payProject({...team, id: ids.thin, number: 'QA-PAY-2', status: 'completed', qty: 12, closedAt, price: 6.5}),
+        payProject({...team, id: ids.held, number: 'QA-PAY-3', status: 'completed', qty: 8, closedAt, noFilm: true}),
+        payProject({...team, id: ids.active, number: 'QA-PAY-4', status: 'installation_scheduled', qty: 10, price: 11, expenses: [payExpense(`${ids.active}-e`, 'Переделка одного окна', 200)]}),
+      ]);
+      const saved = await boss.context.request.put(stateUrl, {data: state});
+      assert.equal(saved.status(), 200, await saved.text());
+
+      // 1. The manager: plan by profit, what waits for the owner, projects in progress, his terms.
+      const staff = await signIn(manager);
+      await open(staff.page, '#/section/payroll');
+      const pay = staff.page.locator('[data-manager-pay]').first();
+      await staff.page.locator('[data-manager-plan]').first().waitFor({state: 'visible', timeout: 20_000});
+      const text = (await pay.innerText()).replace(/\s+/g, ' ');
+      report.push(`manager@${label}: ${text}`);
+      for (const [name, pattern] of [['plan', /План прибыли на /], ['held', /Ждут проверки расходов у владельца: QA-PAY-3/], ['active', /В работе: 1/], ['terms', /Мои условия/], ['example', /Пример: продажи/]] as const) {
+        if (!pattern.test(text)) failures.push(`manager@${label}: no ${name}`);
+      }
+      const hidden = await staff.page.evaluate(() => ['[data-low-margin-report]', '[data-discount-report]', '[data-project-discount]', '[data-profit-terms]'].filter(selector => document.querySelector(selector)));
+      if (hidden.length) failures.push(`manager@${label} sees the owner's blocks: ${hidden.join(', ')}`);
+      if (/монтажник[а-я]*[^.]{0,30}\$/i.test(text)) failures.push(`manager@${label}: installer pay on his screen`);
+      await check(staff.page, 'manager-pay');
+      await pay.scrollIntoViewIfNeeded();
+      await shot(staff.page, `manager-pay-${label}`, pay);
+      await open(staff.page, '#/section/reports');
+      const reportBlocks = await staff.page.locator('[data-low-margin-report], [data-discount-report]').count();
+      if (reportBlocks) failures.push(`manager@${label} sees the owner's lists in reports`);
+      await open(staff.page, `#/order/${ids.active}`);
+      const chips = await staff.page.locator('[data-project-discount]').count();
+      if (chips) failures.push(`manager@${label} sees the discount mark`);
+      await staff.context.close();
+
+      // 2. The owner: the terms in the employee card.
+      const page = boss.page;
+      await open(page, '#/section/payroll');
+      await page.evaluate((id: string) => (window as any).openUserPayConfig(id), managerCard.id);
+      const form = page.locator('[data-profit-terms]');
+      await form.waitFor({state: 'visible', timeout: 10_000});
+      await form.scrollIntoViewIfNeeded();
+      await check(page, 'terms-form', '.modal-content');
+      await shot(page, `terms-form-${label}`);
+      // An empty plan is asked about, not saved.
+      const planField = page.locator('#pc-profitPlan');
+      await planField.fill('');
+      await page.evaluate((id: string) => (window as any).saveUserPayConfig(id), managerCard.id);
+      if (!(await form.isVisible())) failures.push(`terms-form@${label}: saved without a plan`);
+      await page.evaluate(() => (window as any).closeModal());
+
+      // 3. «Чья ошибка» beside a rework expense, and the discount mark on the project.
+      await open(page, `#/order/${ids.active}`);
+      await page.evaluate((id: string) => (window as any).openProjectEstimateWorkspace(id), ids.active);
+      const fault = page.locator('.modal-content [data-expense-fault] select').first();
+      await fault.waitFor({state: 'visible', timeout: 10_000});
+      await fault.selectOption('installer');
+      await page.waitForTimeout(400);
+      const mark = await page.evaluate((id: string) => (window as any).getOrder(id).extraExpenses[0].fault || '', ids.active);
+      if (mark !== 'installer') failures.push(`fault@${label}: not saved, got «${mark}»`);
+      const faultAgain = page.locator('.modal-content [data-expense-fault] select').first();
+      await faultAgain.scrollIntoViewIfNeeded();
+      await check(page, 'expense-fault', '.modal-content');
+      await shot(page, `expense-fault-${label}`);
+      await page.evaluate(() => (window as any).closeModal());
+
+      // 4. The owner's lists: low margin, projects without costs, discounts.
+      await open(page, '#/section/reports');
+      const low = page.locator('[data-low-margin-report]'), discount = page.locator('[data-discount-report]');
+      await low.waitFor({state: 'visible', timeout: 10_000});
+      const lowText = (await low.innerText()).replace(/\s+/g, ' '), discountText = (await discount.innerText()).replace(/\s+/g, ' ');
+      report.push(`low@${label}: ${lowText}`, `discount@${label}: ${discountText}`);
+      if (!lowText.includes('QA-PAY-2')) failures.push(`low@${label}: the thin project is missing`);
+      if (!/Расходы не внесены.*QA-PAY-3/.test(lowText)) failures.push(`low@${label}: the project without costs is missing`);
+      if (!discountText.includes('QA-PAY-2') || !discountText.includes('QA-PAY-4')) failures.push(`discount@${label}: a discounted project is missing`);
+      await check(page, 'owner-lists');
+      await low.scrollIntoViewIfNeeded();
+      await shot(page, `low-margin-${label}`, low);
+      await shot(page, `discounts-${label}`, discount);
+
+      if (errors.length) failures.push(`${label}: page errors ${JSON.stringify(errors)}`);
+      await boss.context.close();
+      console.log(`Manager pay: ${label}px checked`);
+    }
+    console.log(report.join('\n'));
+    assert.deepEqual(failures, []);
+  } catch (error) {
+    if (browser) for (const context of browser.contexts()) for (const page of context.pages()) await shot(page, 'failure').catch(() => {});
+    console.log(report.join('\n'), failures.join('\n'));
+    throw error;
+  } finally {
+    await browser?.close();
+    for (const user of [owner, manager]) await prisma.user.update({where: {user_id: user.user_id}, data: {password_hash: user.password_hash, must_change_password: user.must_change_password}});
+    if (original) await prisma.legacyWorkspace.update({where: {workspace_id: 'primary'}, data: {payload: original.payload as any, revision: original.revision}});
+    else await prisma.legacyWorkspace.deleteMany({where: {workspace_id: 'primary'}});
+    await prisma.$disconnect();
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

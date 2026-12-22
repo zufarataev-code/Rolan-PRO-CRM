@@ -48533,6 +48533,13 @@ function openUserPayConfig(userId) {
 }
 function saveUserPayConfig(userId) {
   const u = getUser(userId);
+  // Without a plan the higher percent never starts, so an empty field is asked about, not saved as «нет плана».
+  const planField = document.getElementById('pc-profitPlan');
+  if (document.getElementById('pc-profitTermsOn')?.checked && planField && !planField.value.trim()) {
+    alert('Впишите план прибыли в месяц. Если плана нет, поставьте 0.');
+    planField.focus();
+    return;
+  }
   const pc = u.payConfig = u.payConfig || {};
   pc.type = document.getElementById('pc-type').value;
   pc.commissionPct = parseFloat(document.getElementById('pc-commissionPct')?.value) || 0;

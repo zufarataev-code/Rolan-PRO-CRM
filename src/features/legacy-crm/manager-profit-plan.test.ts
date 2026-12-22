@@ -227,7 +227,7 @@ test("«Мои условия»: $2000, 5% and 7% on $50,000 of sales, counted f
 test("the form offers the agreed terms ready to save, with the base he has now", () => {
   const { ctx, manager } = world(oldTerms, [], {});
   const form = ctx.managerProfitTermsFormHtml(manager);
-  for (const [id, value] of [["pc-profitPct", "5"], ["pc-profitPlan", "22500"], ["pc-profitMetPct", "7"]]) assert.match(form, new RegExp(`id="${id}"[^>]*value="${value}"`), id);
+  for (const [id, value] of [["pc-profitPct", "5"], ["pc-profitPlan", ""], ["pc-profitMetPct", "7"]]) assert.match(form, new RegExp(`id="${id}"[^>]*value="${value}"`), id);
   assert.match(form, /value="2000"/);
 });
 
