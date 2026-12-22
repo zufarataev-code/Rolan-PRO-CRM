@@ -7991,10 +7991,7 @@ function renderHistoryEntryCard(o) {
     : miles > 0 && (!o.distanceFor || o.distanceFor === address) ? `<span class="hist-ok">от офиса ${academyEsc(db.settings.officeAddress || '')}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
     : address ? `<button type="button" class="hist-link" onclick="historyComputeDistance('${o.id}')">Посчитать расстояние от офиса</button>` : '';
   const directionTitle = type => { const info = primaryServiceInfo(type); return info ? info.title : '—'; };
-  const crewNames = ids => (ids || []).map(id => getUser(id)?.name).filter(Boolean).join(', ');
   const crew = row => {
-    const key = jsQuote(historyRowCrewKey(row));
-    if (!historyRowOwnCrew(o, row)) return `<div class="hist-f hist-crew-same" data-hist-crew-same>Кто делал<div class="hist-crew-line"><span>${academyEsc(crewNames(row.installerIds) || 'никто не отмечен')} · <small>как у проекта</small></span>${editable ? `<button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',true)">Другой исполнитель</button>` : ''}</div></div>`;
     const plan = (o.serviceSchedules || []).find(item => item.id === row.groupId);
     const hired = plan?.hiredNames || [];
     const trade = state.contractorTradeFilter || 'all';
@@ -8005,16 +8002,12 @@ function renderHistoryEntryCard(o) {
     }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}${contractors.map(person => {
       const on = hired.some(name => name.toLowerCase() === person.name.toLowerCase());
       return `<label class="hist-chip hist-chip-hired ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceHired('${o.id}','${jsQuote(row.groupId)}','${jsQuote(person.name)}',this.checked)"> ${academyEsc(person.name)} · наёмный</label>`;
-    }).join('')}</div><label class="hist-f">Специальность<select ${dis} onchange="historyContractorTrade(this.value)"><option value="all" ${trade === 'all' ? 'selected' : ''}>Все специальности</option>${historyContractorTrades().map(([code, label]) => `<option value="${code}" ${code === trade ? 'selected' : ''}>${label}</option>`).join('')}</select></label><small class="hist-muted">Штатные и наёмные из справочника — в одном списке, не больше двух. Оплата наёмного идёт в расходы услуги, не в зарплату.${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
+    }).join('')}</div><label class="hist-f">Специальность<select ${dis} onchange="historyContractorTrade(this.value)"><option value="all" ${trade === 'all' ? 'selected' : ''}>Все специальности</option>${historyContractorTrades().map(([code, label]) => `<option value="${code}" ${code === trade ? 'selected' : ''}>${label}</option>`).join('')}</select></label><small class="hist-muted">Штатные и наёмные из справочника — в одном списке, не больше двух. Оплата наёмного идёт в расходы услуги, не в зарплату.</small></div>`;
   };
   const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${row.date || ''}" onchange="if(historyDateOk(this))historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
   const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
-  // «Монтажники на весь проект»: an installer ticked here is on every service; per-service chips stay below.
-  const projectCrewIds = historyProjectCrew(o);
-  const projectCrew = rows.length && editable ? `<div class="hist-f hist-project-crew" data-hist-project-crew>Исполнители проекта<div class="hist-chips">${installers.map(user => {
-      const on = projectCrewIds.includes(user.id);
-      return `<label class="hist-chip ${on ? 'on' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleProjectInstaller('${o.id}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('')}${historyHiredChipsHtml(o)}${historyContractorPickHtml(o)}<button type="button" class="hist-chip hist-chip-add" data-hist-add-hired onclick="historyAddHired('${o.id}')">+ Наёмный</button></div><small class="hist-muted">Штатные — отметкой, встают на все услуги; одну услугу делал другой — «Другой исполнитель» у этой услуги. Наёмный из списка поставщиков услуг — карточкой, или «+ Наёмный». Оплата идёт в расходы проекта, не в зарплату.</small></div>` : '';
+  // Item 14: each service carries its own executors. The shared project row is gone.
+  const projectCrew = '';
   const serviceBlock = (row, index) => {
     if (row.type === 'windows') return `<div class="hist-svc" data-hist-row="${academyEsc(row.key)}">
       <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill ok">по размерам · ${row.count} ${row.count === 1 ? 'окно' : 'окон'}</span></div>
