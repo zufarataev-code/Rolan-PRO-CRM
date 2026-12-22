@@ -12854,3 +12854,100 @@ function payrollUndoWeekPaid(userId, weekStart) {
   db.payrollAudit.push({ at: mark.undoneAt, by: state.currentUserId, action: 'week_paid_undo', userId, weekStart, amount: mark.amount });
   save(); render();
 }
+
+function measureCaptureHtml(o) {
+  if (!o || db.settings?.measurementCaptureEnabled !== true) return '';
+  const draft = o.measurementDraft && !o.measurementDraft.confirmedAt ? o.measurementDraft : null;
+  const rows = (draft?.rows || []).map(row => `<div class="text-sm">${academyEsc(row.room)} · ${academyEsc(row.name)} · ${row.widthIn}×${row.heightIn} × ${row.qty}</div>`).join('');
+  return `<div class="card mt-2" data-measure-capture>
+    <div class="font-semibold">Замер голосом или фото</div>
+    <div class="text-xs text-gray-500">Черновик не попадает в проект, пока вы его не подтвердите.</div>
+    <div class="flex flex-wrap gap-2 mt-2">
+      <button type="button" class="btn-ghost" onclick="measureCaptureListen('${o.id}')">Диктофон</button>
+      <label class="btn-ghost" style="display:inline-flex;align-items:center">Фото<input type="file" accept="image/*" hidden onchange="measureCapturePhoto('${o.id}', this.files && this.files[0])"></label>
+    </div>
+    <textarea id="measure-capture-text" class="mt-2" rows="3" style="width:100%" placeholder="Спальня, окно 36 x 60"></textarea>
+    <button type="button" class="btn-primary mt-2" onclick="measureCaptureDraft('${o.id}')">Сделать черновик</button>
+    ${draft ? `<div class="mt-2">${rows || 'В черновике нет размеров.'}</div><button type="button" class="btn-primary mt-2" onclick="measureCaptureConfirm('${o.id}')">Подтвердить черновик</button>` : ''}
+  </div>`;
+}
+function measureCaptureDraft(oid) {
+  const o = getOrder(oid);
+  const text = document.getElementById('measure-capture-text')?.value || '';
+  if (!o || db.settings?.measurementCaptureEnabled !== true) return;
+  const rows = [];
+  let room = 'Комната';
+  String(text).split(/\n+/).forEach(raw => {
+    const line = raw.trim();
+    const size = line.match(/(\d+(?:[.,]\d+)?)\s*(?:x|х|×|\*)\s*(\d+(?:[.,]\d+)?)/i);
+    if (!size) { if (line && line.length <= 40 && !/\d/.test(line)) room = line.replace(/[:：]$/, ''); return; }
+    const widthIn = Number(String(size[1]).replace(',', '.'));
+    const heightIn = Number(String(size[2]).replace(',', '.'));
+    if (!(widthIn >= 4 && widthIn <= 600 && heightIn >= 4 && heightIn <= 600)) return;
+    const qty = Math.min(50, Math.max(1, Number((line.match(/(\d+)\s*(?:шт|окон|окна)/i) || [])[1]) || 1));
+    rows.push({ room, name: line.replace(size[0], '').trim() || 'Окно', widthIn, heightIn, qty });
+  });
+  if (!rows.length) return alert('Не нашёл размер вида 36 x 60.');
+  o.measurementDraft = { rows, source: 'crm', createdAt: new Date().toISOString(), confirmedAt: null };
+  o.measureCaptures = o.measureCaptures || [];
+  o.measureCaptures.push({ at: new Date().toISOString(), kind: 'text', text: String(text).slice(0, 4000) });
+  save(); render();
+}
+function measureCaptureConfirm(oid) {
+  const o = getOrder(oid);
+  const draft = o?.measurementDraft;
+  if (!o || !draft || draft.confirmedAt || db.settings?.measurementCaptureEnabled !== true) return;
+  o.measurements = o.measurements || { rooms: [] };
+  o.measurements.rooms = o.measurements.rooms || [];
+  (draft.rows || []).forEach(row => {
+    let room = o.measurements.rooms.find(item => String(item.name || '').trim().toLowerCase() === String(row.room || '').trim().toLowerCase());
+    if (!room) { room = { id: uid(), name: row.room || 'Комната', windows: [] }; o.measurements.rooms.push(room); }
+    room.windows = room.windows || [];
+    const win = typeof managerWindowDefaults === 'function' ? managerWindowDefaults(o, room, {}) : { id: uid(), name: 'Окно' };
+    win.name = row.name || win.name;
+    win.width = Math.round(Number(row.widthIn) * 25.4);
+    win.height = Math.round(Number(row.heightIn) * 25.4);
+    win.qty = row.qty || 1;
+    win.internalNotes = 'сверить размер';
+    room.windows.push(win);
+  });
+  draft.confirmedAt = new Date().toISOString();
+  save(); render();
+}
+function measureCaptureListen(oid) {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return alert('Диктовка в этом браузере недоступна. Вставьте текст.');
+  const rec = new Speech();
+  rec.lang = 'ru-RU';
+  rec.onresult = event => {
+    const box = document.getElementById('measure-capture-text');
+    if (box) box.value = Array.from(event.results).map(item => item[0].transcript).join('\n');
+  };
+  rec.start();
+}
+async function measureCapturePhoto(oid, file) {
+  const o = getOrder(oid);
+  if (!o || !file || db.settings?.measurementCaptureEnabled !== true) return;
+  const dataUrl = await new Promise(resolve => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result || '')); reader.readAsDataURL(file); });
+  o.photos = o.photos || [];
+  o.photos.push({ id: uid(), dataUrl, name: file.name || 'замер', kind: 'measure-capture', at: new Date().toISOString() });
+  o.measureCaptures = o.measureCaptures || [];
+  o.measureCaptures.push({ at: new Date().toISOString(), kind: 'photo', name: file.name || 'замер' });
+  save();
+  const mediaType = file.type || 'image/jpeg';
+  const image = String(dataUrl).split(',')[1] || '';
+  try {
+    const response = await fetch('/api/v1/measurements/capture', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mediaType, image }),
+    });
+    const body = await response.json().catch(() => null);
+    const text = body?.data?.text || body?.text || '';
+    const box = document.getElementById('measure-capture-text');
+    if (text && box) box.value = text;
+    else alert('Фото сохранено. Размеры с фото AI не прочитал — впишите их и сделайте черновик.');
+  } catch (error) {
+    alert('Фото сохранено. Размеры впишите вручную и сделайте черновик.');
+  }
+}
