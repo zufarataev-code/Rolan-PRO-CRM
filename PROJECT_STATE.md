@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Current Project State
 
+
+## 2026-12-22 — TintWiz historical archive import (codex/tintwiz-history-import)
+- Owner approved retaining historical status and source document figures as reference only, with no new payments or edits to existing projects. The bulk legacy importer must not be used for this migration: its PO+code equality misses identifier changes and its historical financial synthesis is unsuitable.
+- New owner-only history preview uses active and archived identifiers, PO and contact collision holds, then stages only paid-in-full source records as reference archives. Numeric document values are text reference metadata, not approved revenue or payment fields. Live projects are intentionally left for a separate verified workflow. The archived details display the original status and values without presenting them as collected amounts.
+- Focused tests cover current and archived dedupe, unmatched/duplicate identities, reference-only data, and idempotency. Preview exercised against the actual owner-authorized CSV and read-only production comparison with no production writes. No private export, customer identifiers or amounts are in Git.
+- Next: independent review, staging with the same configuration, then approval of the verified production import; no rollout or production import has occurred.
+
 ## 2026-12-22 — Предпросмотр КП сотрудником только для чтения
 
 - Ветка `cursor/kp-staff-preview-readonly-452f` от `e7876931`. Черновик, без выкладки.
