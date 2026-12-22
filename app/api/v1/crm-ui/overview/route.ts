@@ -5,5 +5,7 @@ import { crmShellResponse } from "@/features/crm-shell/server";
 export const dynamic = "force-dynamic";
 
 export function GET(request: NextRequest) {
-  return crmShellResponse(request, { model: "overview" });
+  const period = request.nextUrl.searchParams.get("period") ?? "week";
+  const shift = Number(request.nextUrl.searchParams.get("shift") ?? "0");
+  return crmShellResponse(request, { model: "overview", period, shift: Number.isFinite(shift) ? shift : 0 });
 }
