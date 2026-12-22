@@ -3,6 +3,8 @@
 // link, so the next visit and the reschedule / cancel request live there. The
 // request lands in the CRM project (clientRequests) for the manager to decide.
 
+import { COMPANY_PHONE_DISPLAY } from "../sales/lead-first-touch-core";
+
 type Row = Record<string, any>;
 export type VisitType = "consultation" | "measure" | "install";
 export type VisitCrewMember = { name: string; role: string; photo: string | null; phone: string | null };
@@ -70,7 +72,13 @@ function cleanPhone(value: unknown) {
   return /\d{7}/.test(phone.replace(/\D/g, "")) ? phone : null;
 }
 
-/** The project's manager, or the owner when the manager has no phone. */
+/**
+ * Owner, 2026-12-21: «не нужно личные номера отправлять клиентам». The proposal
+ * page gets the company's own number, never a phone from an employee's card.
+ */
+export const COMPANY_CONTACT = { name: "RolanPRO", phone: COMPANY_PHONE_DISPLAY };
+
+/** Visit page (/visit) only: the project's manager, or the owner when the manager has no phone. */
 export function visitContact(payload: Row, order: Row): PublicVisit["contact"] {
   const users = (Array.isArray(payload?.users) ? payload.users : []).filter((user: Row) => user && user.active !== false);
   const manager = users.find((user: Row) => String(user.id) === String(order.managerId || ""));
@@ -97,7 +105,7 @@ export function publicVisitFromPayload(payload: Row, orderId: string, now = new 
   const visit = nextVisit(order, now);
   if (!order || !visit) return null;
   const client = (Array.isArray(payload.clients) ? payload.clients : []).find((item: Row) => item?.id === order.clientId);
-  return { ...visit, until: visitWindowEnd(order, visit), address: orderAddress(order, client), locked: visitLock(order, visit, now), contact: visitContact(payload, order), pending: pendingRequest(order, visit.type) };
+  return { ...visit, until: visitWindowEnd(order, visit), address: orderAddress(order, client), locked: visitLock(order, visit, now), contact: { ...COMPANY_CONTACT }, pending: pendingRequest(order, visit.type) };
 }
 
 export type VisitChangeInput = { action: "reschedule" | "cancel"; requestedAt?: string | null; reason: string };
@@ -138,7 +146,7 @@ export function applyVisitChange(payload: Row, orderId: string, input: VisitChan
       link: `#/order/${order.id}`, readAt: null, createdAt,
     });
   }
-  return { ...visit, until: visitWindowEnd(order, visit), address: orderAddress(order, client), locked: null, contact: visitContact(payload, order), pending: pendingRequest(order, visit.type) };
+  return { ...visit, until: visitWindowEnd(order, visit), address: orderAddress(order, client), locked: null, contact: { ...COMPANY_CONTACT }, pending: pendingRequest(order, visit.type) };
 }
 
 
