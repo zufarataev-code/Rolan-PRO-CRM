@@ -32505,6 +32505,7 @@ function projectLines(o) {
       windows: group.windows,
       sources: group.lines,
       installerIds: [...new Set(assignment.installerIds || [])],
+      hiredNames: [...new Set((assignment.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean))],
       installationAt: assignment.installationAt || '',
     };
     if (group.windows.length) {
@@ -32670,7 +32671,10 @@ function projectLineQtyText(line) {
 
 /** The specialists of a line and its date, as the crew sees them. */
 function projectLineCrewText(line) {
-  const people = line.installerIds.map(id => getUser(id)?.name).filter(Boolean);
+  const people = [
+    ...line.installerIds.map(id => getUser(id)?.name).filter(Boolean),
+    ...(line.hiredNames || []).map(name => `${name} · наёмный`),
+  ];
   return {
     people: people.length ? people.join(', ') : 'не назначен',
     date: line.installationAt ? fmtDateTime(line.installationAt) : 'дата не назначена',
@@ -33089,7 +33093,7 @@ function projectCardKeepsPlan(o, entry, next) {
     preservePositionForNextRender(); render();
     return false;
   }
-  const complete = plan => !!plan.installationAt && (plan.installerIds || []).length > 0;
+  const complete = plan => !!plan.installationAt && ((plan.installerIds || []).length > 0 || (plan.hiredNames || []).length > 0);
   if (!PROJECT_SCHEDULED_STATUSES.includes(o.status) || !complete(entry) || complete(next)) return true;
   alert('Монтаж уже назначен: у услуги должны остаться исполнитель и дата. Замените их, а не удаляйте.');
   preservePositionForNextRender(); render();
@@ -33100,6 +33104,7 @@ function projectCardToggleCrew(oid, key, userId, checked) {
   if (!projectCardCanPlan(o) || !usersByRole('installer').some(user => user.id === userId)) return;
   const entry = projectCardSchedule(o, key);
   const crew = new Set(entry.installerIds || []);
+  if (checked && crew.size + (entry.hiredNames || []).length >= 2 && !crew.has(userId)) return alert('На услуге не больше двух исполнителей.');
   if (checked) crew.add(userId); else crew.delete(userId);
   if (!projectCardKeepsPlan(o, entry, { ...entry, installerIds: [...crew] })) return;
   entry.installerIds = [...crew];
@@ -33134,7 +33139,7 @@ function ensureProjectServicesPlanned(o, { all = false } = {}) {
   const plans = projectPlannedSchedules(o);
   const missing = groups.filter(group => {
     const plan = plans.find(item => item.id === group.id);
-    return !plan || !plan.installationAt || !(plan.installerIds || []).length;
+    return !plan || !plan.installationAt || (!(plan.installerIds || []).length && !(plan.hiredNames || []).length);
   });
   // Owner, 2026-10-25: «назначить сначала одну услугу, а когда подойдёт время —
   // другую». Entering installation needs one planned service; closing needs all.
@@ -33164,7 +33169,7 @@ function projectPlanSnapshot(o) {
 
 /** Lines still missing a specialist or a date. */
 function projectCardUnplanned(o) {
-  return projectLines(o).filter(line => !line.installerIds.length || !line.installationAt);
+  return projectLines(o).filter(line => (!line.installerIds.length && !(line.hiredNames || []).length) || !line.installationAt);
 }
 /** All lines planned → the project moves to «Монтаж назначен» through the usual checks. */
 function projectCardConfirmInstallation(oid) {
@@ -33200,9 +33205,46 @@ function projectCardConfirmInstallation(oid) {
 }
 
 function projectCardCrewPicker(o, line) {
+  if (typeof historyLoadContractors === 'function') historyLoadContractors();
   const installers = usersByRole('installer');
-  const names = line.installerIds.map(id => getUser(id)?.name).filter(Boolean);
-  return `<details class="project-card-crew"><summary class="${names.length ? '' : 'project-card-missing'}">${academyEsc(names.join(', ') || 'не назначен')} ▾</summary><div class="project-card-crew-list">${installers.map(user => `<label><input type="checkbox" style="width:auto" ${line.installerIds.includes(user.id) ? 'checked' : ''} onchange="projectCardToggleCrew('${o.id}','${jsQuote(line.key)}','${jsQuote(user.id)}',this.checked)"> ${academyEsc(typeof installerPickLabel === 'function' ? installerPickLabel(user) : user.name)}</label>`).join('') || '<span class="text-xs text-gray-500">Добавьте специалиста в разделе «Сотрудники».</span>'}</div></details>`;
+  const hired = line.hiredNames || [];
+  const names = [
+    ...line.installerIds.map(id => getUser(id)?.name).filter(Boolean),
+    ...hired.map(name => `${name} · наёмный`),
+  ];
+  const trade = state.contractorTradeFilter || 'all';
+  const trades = [['all', 'Все специальности'], ['electrician', 'Электрик'], ['painter', 'Маляр'], ['drywall', 'Гипсокартон'], ['plumber', 'Сантехник'], ['handyman', 'Хендимен'], ['glass', 'Стекло и окна'], ['silicone', 'Силикон'], ['hvac', 'Кондиционеры'], ['equipment', 'Техника'], ['cleaning', 'Уборка'], ['company', 'Компания'], ['other', 'Другое']];
+  const directory = (globalThis.__histContractors || []).filter(person => trade === 'all' || (person.trades || []).includes(trade));
+  const staff = installers.map(user => `<label><input type="checkbox" style="width:auto" ${line.installerIds.includes(user.id) ? 'checked' : ''} onchange="projectCardToggleCrew('${o.id}','${jsQuote(line.key)}','${jsQuote(user.id)}',this.checked)"> ${academyEsc(typeof installerPickLabel === 'function' ? installerPickLabel(user) : user.name)}</label>`).join('') || '<span class="text-xs text-gray-500">Добавьте специалиста в разделе «Сотрудники».</span>';
+  const contractors = directory.map(person => {
+    const name = String(person.name || person.company || '').trim();
+    if (!name) return '';
+    const on = hired.some(item => item.toLowerCase() === name.toLowerCase());
+    return `<label><input type="checkbox" style="width:auto" ${on ? 'checked' : ''} onchange="projectCardToggleHired('${o.id}','${jsQuote(line.key)}','${jsQuote(name)}',this.checked)"> ${academyEsc(name)} · наёмный</label>`;
+  }).join('');
+  const waiting = globalThis.__histContractors ? '' : '<span class="text-xs text-gray-500">Загружаю подрядчиков…</span>';
+  return `<details class="project-card-crew"><summary class="${names.length ? '' : 'project-card-missing'}">${academyEsc(names.join(', ') || 'не назначен')} ▾</summary><div class="project-card-crew-list">${staff}<label class="text-xs">Специальность<select onchange="projectCardContractorTrade(this.value)">${trades.map(([code, label]) => `<option value="${code}" ${code === trade ? 'selected' : ''}>${label}</option>`).join('')}</select></label>${contractors || waiting}</div></details>`;
+}
+function projectCardContractorTrade(value) {
+  state.contractorTradeFilter = String(value || 'all');
+  preservePositionForNextRender(); render();
+}
+function projectCardToggleHired(oid, key, name, checked) {
+  const o = getOrder(oid);
+  const clean = String(name || '').trim();
+  if (!projectCardCanPlan(o) || !clean) return;
+  const entry = projectCardSchedule(o, key);
+  const hired = new Set((entry.hiredNames || []).map(item => String(item || '').trim()).filter(Boolean));
+  const already = [...hired].some(item => item.toLowerCase() === clean.toLowerCase());
+  if (checked && !already && (entry.installerIds || []).length + hired.size >= 2) return alert('На услуге не больше двух исполнителей.');
+  if (checked) hired.add(clean); else [...hired].filter(item => item.toLowerCase() === clean.toLowerCase()).forEach(item => hired.delete(item));
+  const next = { ...entry, hiredNames: [...hired] };
+  if (!projectCardKeepsPlan(o, entry, next)) return;
+  entry.hiredNames = next.hiredNames;
+  if (checked && typeof historyEnsureHiredCost === 'function') historyEnsureHiredCost(o, clean, key);
+  if (checked && typeof historyRememberContractor === 'function') historyRememberContractor(clean);
+  projectCardSyncCrew(o);
+  save(); preservePositionForNextRender(); render();
 }
 
 /**
