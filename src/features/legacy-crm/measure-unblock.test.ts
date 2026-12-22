@@ -29,7 +29,7 @@ test('one measurement window, two faces: next window, save and back, the measure
   assert.match(footer, /onclick="managerMeasureSaveAndExit\('\$\{oid\}'\)">Готово<\/button>/);
   assert.match(html, /\$\{managerMeasureFooterActionHtml\(o\)\}/);
   assert.doesNotMatch(html, />Сохранить и назад<\/button>|>Сохранить и следующее окно<\/button>/);
-  const done = slice(html, 'function completeManagerMeasurement(oid) {', '\n}\n');
+  const done = slice(html, 'function completeManagerMeasurement(oid, backdateDay) {', '\n}\n');
   assert.match(done, /orderWorkflowTransitionIssues\(o, 'measurement_done'\), \.\.\.orderTechnicalMeasurementIssues\(o\)/);
   assert.match(done, /box\.innerHTML = `<b>Чтобы сдать замер:<\/b>/);
   assert.match(html, /\.manager-measure-modal \.manager-measure-footer \{ position:sticky; bottom:0;/);

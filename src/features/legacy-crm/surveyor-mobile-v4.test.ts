@@ -4,7 +4,7 @@ import test from "node:test";
 
 const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
-test("surveyor mobile dock exposes today, calendar, personal tasks and measurements", () => {
+test("surveyor mobile dock exposes today, calendar, statistics, pay and personal tasks", () => {
   const mobileNav = legacy.slice(
     legacy.indexOf("const mobileNavShortcuts ="),
     legacy.indexOf("const compactViewport ="),
@@ -12,12 +12,14 @@ test("surveyor mobile dock exposes today, calendar, personal tasks and measureme
   const sidebar = legacy.slice(legacy.indexOf("const navItems ="), legacy.indexOf("const mobileNavShortcuts ="));
 
   // The dock lists the sections; their names come from the sidebar (nav-names.test.ts).
-  assert.match(mobileNav, /role === 'measurer'\) \? \[\s*\['dashboard', '⌂'\], \['calendar', '□'\], \['tasks', '✓'\], \['measurements', '⌗'\]/);
+  // Owner, 2026-12-19/20: «Календарь, Статистика, Зарплата, Задачи»; «Замеры» stay in the sidebar and on «Сегодня».
+  assert.match(mobileNav, /role === 'measurer'\) \? \[\s*\['dashboard', '⌂'\], \['calendar', '□'\], \['analytics', '▥'\], \['payroll', '\$'\], \['tasks', '✓'\]/);
   assert.match(
     sidebar,
     /role === 'measurer'[\s\S]*?\['dashboard', 'Сегодня'[\s\S]*?\['measurements', 'Замеры'[\s\S]*?\['tasks', 'Мои задачи'/,
   );
   assert.match(legacy, /onclick="toggleSidebar\(\)" aria-label="Открыть все разделы"/);
+  assert.match(legacy, /mobileNavItems\.length < 5 \|\| role === 'measurer'/, "the measurer keeps «Ещё» for every section and logout");
 });
 
 test("surveyor today view uses assigned work and resumes the canonical measurement", () => {
@@ -55,7 +57,7 @@ test("surveyor task cards keep the existing operational actions", () => {
   assert.match(tasks, /whatsappLink/);
   assert.match(tasks, /sq ft/);
   assert.doesNotMatch(tasks, /T\('m2'\)/);
-  assert.match(legacy, /function measureStudioFinish\(orderId\)/);
+  assert.match(legacy, /function measureStudioFinish\(orderId, backdateDay\)/);
 });
 
 test("field calendar offers a phone schedule and map without a second data source", () => {

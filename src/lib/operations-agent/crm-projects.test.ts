@@ -84,8 +84,7 @@ test("an existing client is found by phone, and the same project twice in a day 
 
 test("the form's rules hold, and a manager's key makes projects only for that manager", () => {
   const noEmail = planCrmProject(workspace(), args({ email: "" }), { scope: null, source: "claude" }, now);
-  assert.equal(noEmail.ok, false);
-  if (!noEmail.ok) assert.ok(noEmail.fields?.email);
+  assert.equal(noEmail.ok && noEmail.added, true);
   assert.equal(planCrmProject(workspace(), args({ address: "" }), { scope: null, source: "claude" }, now).ok, false);
   const forOwner = planCrmProject(workspace(), args({ responsible: "Zufar" }), { scope: ["u_m1"], source: "claude" }, now);
   assert.equal(forOwner.ok ? "ok" : forOwner.code, "forbidden");
@@ -133,4 +132,23 @@ test("a phone with anything but digits and phone marks is refused, not saved", (
   for (const phone of ["+1 (818) 555-0199", "818.555.0199", "818-555-0199 ext. 12"]) {
     assert.equal(planCrmProject(workspace(), args({ phone }), { scope: null, source: "claude" }, now).ok, true, phone);
   }
+});
+
+test("an owner requirement applies to normal intake, not an imported email-less TintWiz project", () => {
+  const configured = { ...workspace(), settings: { contactFieldRules: { email: true } } };
+  const refused = planCrmProject(configured, args({ email: "" }), { scope: null, source: "claude" }, now);
+  assert.equal(refused.ok, false);
+  const moved = planCrmProject(configured, args({ email: "", from_tintwiz: true }), { scope: null, source: "claude" }, now);
+  assert.equal(moved.ok && moved.added, true);
+  if (!moved.ok || !moved.added) return;
+  assert.equal((moved.draft.order as Row).importedFrom, "tintwiz");
+  const tool = MCP_TOOLS.find((item) => item.name === "create_crm_project");
+  assert.deepEqual((tool?.inputSchema as Row).required, ["phone", "address"]);
+});
+
+test("existing clients found by phone are exempt from new card requirements", () => {
+  const data = { ...workspace(), clients: [{ id: "c1", name: "Anna", firstName: "Anna", phone: "8185550101", email: "" }], settings: { contactFieldRules: { email: true, lastName: true } } };
+  const plan = planCrmProject(data, args({ first_name: "Anna", last_name: "", phone: "8185550101", email: "" }), { scope: null, source: "claude" }, now);
+  assert.equal(plan.ok && plan.added, true);
+  if (plan.ok && plan.added) assert.equal(plan.draft.order.clientId, "c1");
 });

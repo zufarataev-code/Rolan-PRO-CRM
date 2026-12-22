@@ -87,9 +87,20 @@ export function parseAnthropicRequest(value: unknown) {
   };
 }
 
+export type AnthropicContentBlock =
+  | { type: "text"; text: string }
+  | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
+
+export type AnthropicApiRequest = {
+  model: AnthropicModel;
+  max_tokens: number;
+  messages: Array<{ role: "user" | "assistant"; content: string | AnthropicContentBlock[] }>;
+  system?: string;
+};
+
 export async function requestAnthropicMessage(
   apiKey: string,
-  request: ReturnType<typeof parseAnthropicRequest>,
+  request: AnthropicApiRequest,
 ) {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",

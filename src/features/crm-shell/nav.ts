@@ -193,7 +193,9 @@ export function crmNavigateTarget(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
   const { type, href } = data as { type?: unknown; href?: unknown };
   if (type !== CRM_NAVIGATE_MESSAGE || typeof href !== "string") return null;
-  if (!/^\/crm(\/[A-Za-z0-9_%-]+)*\/?$/.test(href)) return null;
+  const [path, query = ""] = href.split("?");
+  if (!/^\/crm(\/[A-Za-z0-9_%-]+)*\/?$/.test(path)) return null;
+  if (query && !/^[A-Za-z0-9_.=&%-]*$/.test(query)) return null;
   return href;
 }
 
