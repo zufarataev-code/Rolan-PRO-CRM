@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-22 — A service executor can be staff or a hired contractor
+
+- Owner, 2026-12-22. Each service keeps its date and one or two executors. Hired contractors are chosen in the same picker as staff, from the contractors directory, with an optional trade filter. Their pay stays a service cost and does not enter staff payroll. A contractor record has a name, company, phone, and trade; email is optional.
+
 ## 2026-12-22 — Dark modal tables keep light text
 
 - Owner, 2026-12-22. In the dark theme, text in a modal table and on the employee payroll tiles is light (`#E8F5EF`, muted `#B9D3C8`) on the dark panel. A CI check fails when painted text on the payroll page or in the employee card is under 4.5:1.

@@ -125,7 +125,7 @@ function ContractorForm({ initial, hired, onSaved, onClose }: { initial: Contrac
             <input value={form.phone} onChange={(event) => set("phone", event.target.value)} inputMode="tel" className={FIELD} />
           </label>
           <label className="grid gap-1 text-sm font-medium">
-            Почта
+            Почта (необязательно)
             <input value={form.email} onChange={(event) => set("email", event.target.value)} type="email" className={FIELD} />
           </label>
         </div>
