@@ -19345,7 +19345,9 @@ function setSmartFilmPurchase(oid, field, value) {
   o.timeline = o.timeline || [];
   o.timeline.push({ at: new Date().toISOString(), key: 'smart_film_purchase', by: currentUser()?.id || null, note: 'Закупка смарт-плёнки под проект' });
   save();
-  if (typeof historyRefresh === 'function') historyRefresh(oid);
+  // The estimate modal is pre-rendered HTML, so it is rebuilt in place; the history card has its own refresh.
+  if (typeof document !== 'undefined' && document.querySelector('.order-workspace-modal-body[data-workspace="project-estimate"]') && typeof refreshProjectEstimateWorkspace === 'function') refreshProjectEstimateWorkspace(oid);
+  else if (typeof historyRefresh === 'function') historyRefresh(oid);
   else if (typeof render === 'function') render();
 }
 /** The block in the project's costs. The owner enters the factory bill; everyone else sees only whether it is in. */

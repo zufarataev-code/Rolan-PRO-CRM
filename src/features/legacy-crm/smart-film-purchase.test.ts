@@ -149,3 +149,39 @@ test("smart film is not written off the warehouse; the history card skips it", (
   assert.match(fn(stages, "historyIssueFilm"), /historyRowIsSmartFilm/);
   assert.match(fn(stages, "historyRowFilmCost"), /historyRowIsSmartFilm/);
 });
+
+test("a purchase entered in the project estimate rebuilds the open estimate in place", () => {
+  const order = smartOrder({ status: "measured" });
+  const refreshed: string[] = [];
+  const { ctx, calls } = sandbox("owner", order, {
+    document: { querySelector: (sel: string) => (sel.includes('data-workspace="project-estimate"') ? {} : null) },
+    refreshProjectEstimateWorkspace: (oid: string) => refreshed.push(oid),
+    historyRefresh: () => calls.push("historyRefresh"),
+  });
+  ctx.setSmartFilmPurchase("o1", "amount", "750");
+  assert.deepEqual(refreshed, ["o1"]);
+  assert.ok(!calls.includes("historyRefresh"));
+});
+
+test("excluding the smart direction takes its purchase out of the project's costs", () => {
+  const order = smartOrder({
+    status: "measured",
+    excludedProjectDirections: ["smart_film"],
+    extraServices: [
+      { id: "l1", serviceType: "smart_film", unit: "sqft", qty: 150, catalogId: "smart95" },
+      { id: "l2", serviceType: "solar_film", unit: "sqft", qty: 40, catalogId: "solar70" },
+    ],
+    smartFilmPurchase: { amount: 750 },
+  });
+  const { ctx } = sandbox("owner", order, {
+    projectDirectionKeyFromScope: (scope: string) => scope || "solar_film",
+    offeringServiceType: () => "", serviceOffering: () => null,
+  });
+  vm.runInContext(fn(stages, "projectDirectionExcluded"), ctx);
+  vm.runInContext(fn(stages, "projectIncludedDirectionOrder"), ctx);
+  const included = ctx.projectIncludedDirectionOrder(order);
+  assert.equal(included.extraServices.length, 1);
+  assert.equal(included.smartFilmPurchase, undefined);
+  assert.equal(ctx.orderSmartFilmCost(included), 0);
+  assert.equal(order.smartFilmPurchase.amount, 750, "the stored purchase stays on the project");
+});

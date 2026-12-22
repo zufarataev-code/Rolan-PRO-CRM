@@ -1041,13 +1041,16 @@ function projectDirectionExcluded(o, directionKey) {
 function projectIncludedDirectionOrder(o) {
   if (!o || !o.excludedProjectDirections?.length) return o;
   const keep = (scope, offeringId = '') => !projectDirectionExcluded(o, projectDirectionKeyFromScope(scope || o.serviceType, offeringId));
-  return {
+  const included = {
     ...o,
     measurements: { ...o.measurements, rooms: (o.measurements?.rooms || []).map(room => ({ ...room, windows: (room.windows || []).filter(win => keep(win.measureScope, win.offeringId)) })) },
     extraServices: (o.extraServices || []).filter(line => keep(line.serviceType, line.offeringId)),
     offeringIds: (o.offeringIds || []).filter(id => keep(offeringServiceType(serviceOffering(id)), id)),
     serviceTypes: (o.serviceTypes || []).filter(scope => keep(scope)),
   };
+  // The smart-film purchase belongs to the smart direction: when it is excluded, its bill leaves the costs too.
+  if (included.smartFilmPurchase && typeof orderUsesSmartFilm === 'function' && !orderUsesSmartFilm(included)) delete included.smartFilmPurchase;
+  return included;
 }
 function projectToggleDirectionIncluded(oid, directionKey, included) {
   const o=getOrder(oid);if(!o||!orderUserCanManage(currentUser())||CLOSED_PROJECT_STATUSES.includes(o.status))return;
