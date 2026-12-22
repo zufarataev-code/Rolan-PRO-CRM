@@ -96,3 +96,14 @@ test("the note about a film without a warehouse price never sends smart film to 
   assert.deepEqual(plain(world(order).orderFilmPriceGaps(order)).map((gap: any) => gap.catalogId), ["unpriced"]);
   assert.match(fn(stages, "historyEconomics"), /const filmGaps = [\s\S]*?!\(typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm\(row\)\)/);
 });
+
+test("a hired person put on the project with no sum yet is named beside staff pay, so the percent waits", () => {
+  const hired = { id: "h", type: "labor", performerKind: "freelance", performerName: "Test Hired", amount: 0 };
+  const own = { id: "own", type: "labor", performerKind: "owner", amount: 0 };
+  const order: any = project([solarWindow], { extraExpenses: [hired, own] });
+  const ctx = world(order);
+  assert.deepEqual(plain(ctx.projectMissingCosts(order)), ["оплата наёмного"]);
+  assert.equal(ctx.managerOrderHold(order), true);
+  hired.amount = 300;
+  assert.equal(ctx.managerOrderHold(order), false, "the owner's own unpaid work does not hold it");
+});
