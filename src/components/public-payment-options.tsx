@@ -44,11 +44,13 @@ export function PublicPaymentOptions({
   initialData,
   language = "en",
   refreshKey = 0,
+  staffPreview = false,
 }: {
   accessToken: string;
   initialData: PaymentData;
   language?: "en" | "ru";
   refreshKey?: number;
+  staffPreview?: boolean;
 }) {
   const [data, setData] = useState(initialData);
   const [saving, setSaving] = useState<string | null>(null);
@@ -68,7 +70,7 @@ export function PublicPaymentOptions({
   const baseAmount = data.deposit?.base_amount ?? data.suggested_base_amount;
 
   async function selectMethod(option: PaymentOption) {
-    if (paid || !option.available) return;
+    if (staffPreview || paid || !option.available) return;
     setSaving(option.method);
     setError(null);
     try {
@@ -214,7 +216,7 @@ export function PublicPaymentOptions({
                 <button
                   type="button"
                   onClick={() => selectMethod(option)}
-                  disabled={saving !== null || !option.available || !data.agreement_signed}
+                  disabled={staffPreview || saving !== null || !option.available || !data.agreement_signed}
                   style={{ marginTop: 14 }}
                 >
                   {saving === option.method
