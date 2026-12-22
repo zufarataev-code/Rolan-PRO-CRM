@@ -69,6 +69,7 @@ async function main() {
     }
     throw new Error('payroll frame did not load');
   })();
+  await frame.locator('[data-payroll-earnings]').waitFor({state: 'attached', timeout: 15_000});
   // The CRM's functions exist before the payroll view and its theme have painted: the first read of the
   // labels then gets the bare utility grey (#6B7280) with no theme ink, on main as on any branch. Read the
   // colours once the payroll view is on screen and the workspace theme's variables are on the page.
