@@ -25,6 +25,7 @@ import {
 } from "@/features/sales/client-identity";
 
 import { prepareServiceSolutions, serviceSolutionsForViewer } from "@/features/legacy-crm/service-solutions";
+import { protectSmartFilmPurchase } from "@/features/legacy-crm/smart-film-purchase";
 import { validateProjectDirectExpenses } from "@/features/legacy-crm/project-direct-expenses";
 import { protectManagerPay } from "@/features/legacy-crm/manager-pay-protection";
 import { prepareProductionStages, settleProductionProject } from "@/features/legacy-crm/production-stages";
@@ -297,6 +298,9 @@ export async function PUT(request: NextRequest) {
   // (the terms, «Чья ошибка», «Проверено») keeps the server's value in a save from anyone but the owner.
   protectManagerPay(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner,
     auth.session.roles.includes(ROLE_CODES.MANAGER) ? auth.session.user.legacy_user_ids : []);
+  // Owner, 2026-12-22: the smart film purchase under a project is entered by the owner only
+  // (smart-film-purchase.ts); a save from anyone else keeps the stored one.
+  protectSmartFilmPurchase(currentWorkspace.payload as Record<string, unknown>, nextPayload as Record<string, unknown>, isOwner);
   const testingMode = (currentSettings.testingMode as { on?: unknown } | undefined)?.on === true;
   const rule = (error: string | null) => (testingMode ? null : error);
 

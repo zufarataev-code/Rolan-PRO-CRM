@@ -856,6 +856,12 @@ function managerOrderAccrual(o, user) {
   const date = paidOut ? managerRealDate(paidOut.accruedAt) : managerOrderClosedAt(o);
   return { date, terms: date ? managerProfitTerms(user, date) : null };
 }
+/** Smart film is in the project and its cost is unknown: no purchase by the owner and no old write-off. */
+function projectSmartPurchaseMissing(o) {
+  if (typeof orderSmartFilmPurchaseMissing !== 'function') return false;
+  const included = typeof projectIncludedDirectionOrder === 'function' ? projectIncludedDirectionOrder(o) : o;
+  return orderSmartFilmPurchaseMissing(included) && !(orderSmartFilmWriteOffCost(included) > 0);
+}
 /** What a project's cost still lacks: a closed project without costs would pay a percent of the whole price. */
 function projectMissingCosts(o) {
   const part = fn => { try { return typeof fn === 'function' ? Number(fn(o)) || 0 : 0; } catch (error) { return 0; } };
@@ -869,7 +875,11 @@ function projectMissingCosts(o) {
   if (!(total > 0)) return ['расходы'];
   const missing = [];
   const area = part(typeof orderActualAreaSqft === 'function' ? orderActualAreaSqft : null);
-  if (area > 0 && !(film + typed(['material', 'material_purchase', 'film']) > 0)) missing.push('плёнка');
+  const typedFilm = typed(['material', 'material_purchase', 'film']) > 0;
+  // Smart film costs only what the owner's purchase says. A project that also has solar film would look
+  // complete without it, so the missing purchase is named by itself (an old warehouse write-off counts).
+  if (!typedFilm && projectSmartPurchaseMissing(o)) missing.push('закупка смарт-плёнки');
+  else if (area > 0 && !(film > 0 || typedFilm)) missing.push('плёнка');
   if (!(work + typed(['labor', 'subcontractor', 'helper']) > 0)) missing.push('работа');
   return missing;
 }
@@ -1539,13 +1549,16 @@ function projectDirectionExcluded(o, directionKey) {
 function projectIncludedDirectionOrder(o) {
   if (!o || !o.excludedProjectDirections?.length) return o;
   const keep = (scope, offeringId = '') => !projectDirectionExcluded(o, projectDirectionKeyFromScope(scope || o.serviceType, offeringId));
-  return {
+  const included = {
     ...o,
     measurements: { ...o.measurements, rooms: (o.measurements?.rooms || []).map(room => ({ ...room, windows: (room.windows || []).filter(win => keep(win.measureScope, win.offeringId)) })) },
     extraServices: (o.extraServices || []).filter(line => keep(line.serviceType, line.offeringId)),
     offeringIds: (o.offeringIds || []).filter(id => keep(offeringServiceType(serviceOffering(id)), id)),
     serviceTypes: (o.serviceTypes || []).filter(scope => keep(scope)),
   };
+  // The smart-film purchase belongs to the smart direction: when it is excluded, its bill leaves the costs too.
+  if (included.smartFilmPurchase && typeof orderUsesSmartFilm === 'function' && !orderUsesSmartFilm(included)) delete included.smartFilmPurchase;
+  return included;
 }
 function projectToggleDirectionIncluded(oid, directionKey, included) {
   const o=getOrder(oid);if(!o||!orderUserCanManage(currentUser())||CLOSED_PROJECT_STATUSES.includes(o.status))return;
@@ -2596,12 +2609,24 @@ function orderExtraServicesCost(o) {
 }
 function orderFilmCost(o) {
   o=projectIncludedDirectionOrder(o);
-  if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) return Math.max(0, Number(o._historicalMaterialCost));
-  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return o._inventoryMaterialCost;
+  if (o?.quickProjectImportedCompleted === true && Number.isFinite(o._historicalMaterialCost)) {
+    // The server's snapshot leaves smart film out (_historicalSmartFilmExcluded) once the owner's
+    // purchase is in; an older snapshot still holds the warehouse smart cost until then.
+    const base = Math.max(0, Number(o._historicalMaterialCost));
+    const purchase = typeof orderSmartFilmPurchase === 'function' ? orderSmartFilmPurchase(o) : null;
+    const smartNow = typeof orderSmartFilmCost === 'function' ? orderSmartFilmCost(o) : 0;
+    if (o._historicalSmartFilmExcluded === true) return base + smartNow;
+    if (purchase && typeof orderSmartFilmHistoricalSnapshotPart === 'function') return Math.max(0, base - orderSmartFilmHistoricalSnapshotPart(o)) + smartNow;
+    return base;
+  }
+  // Smart film (Owner, 2026-12-22): the owner's purchase for the project, never the warehouse price.
+  const smart = (typeof orderSmartFilmCost === 'function' ? orderSmartFilmCost(o) : 0);
+  const smartWriteOff = typeof orderSmartFilmWriteOffCost === 'function' ? orderSmartFilmWriteOffCost(o) : 0;
+  if (o._inventoryDeducted && Number.isFinite(o._inventoryMaterialCost)) return Math.max(0, o._inventoryMaterialCost - smartWriteOff) + smart;
   // Owner, 2026-12-18: windows (cut plan) and active quick lines are separate lines, so both count.
   const cutCost = orderFilmCutMaterialCost(o);
   const windowsCost = cutCost != null ? cutCost : (o.measurements?.rooms || []).reduce((sum, room) => sum + (room.windows || []).reduce((part,win)=>part+windowFilmCost(win),0),0);
-  return windowsCost + orderQuickLineMaterialCost(o);
+  return windowsCost + orderQuickLineMaterialCost(o) + smart;
 }
 function orderInstallerPayout(o) {
   return orderInstallerPayoutBreakdown(projectIncludedDirectionOrder(o)).total;
@@ -7161,7 +7186,7 @@ function historyFilmShortageList(o) {
   const need = {};
   rows.forEach(row => {
     const sqft = Number(use[row.key]?.sqft) || 0;
-    if (row.catalogId && sqft > 0) need[row.catalogId] = (need[row.catalogId] || 0) + sqft;
+    if (row.catalogId && sqft > 0 && !(typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row))) need[row.catalogId] = (need[row.catalogId] || 0) + sqft;
   });
   return Object.entries(need).map(([catId, sqft]) => ({ catId, sqft: Number(Math.max(0, sqft - historyStockSqft(catId)).toFixed(1)) })).filter(item => item.sqft >= 0.5);
 }
@@ -7188,7 +7213,8 @@ function historyIssueFilm(o, endDate) {
   const need = {};
   rows.forEach(row => {
     const sqft = Number(use[row.key]?.sqft) || 0;
-    if (row.catalogId && sqft > 0) need[row.catalogId] = (need[row.catalogId] || 0) + sqft;
+    // Smart film is bought for the project, not taken off the warehouse (Owner, 2026-12-22).
+    if (row.catalogId && sqft > 0 && !(typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row))) need[row.catalogId] = (need[row.catalogId] || 0) + sqft;
   });
   if (!Object.keys(need).length) return null;
   const log = [], shortages = [];
@@ -7481,6 +7507,7 @@ function historyStockSqft(catalogId) {
  *  receipt take over on «Добавить проект» (historyIssueFilm → historyIssueFilmShortage). */
 function historyStockLineHtml(row, use) {
   if (!row?.catalogId || !use || !(Number(use.sqft) > 0)) return '';
+  if (typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row)) return `<div class="hist-use hist-ok" data-hist-stock="smart">Смарт-плёнка — закупка под проект: со склада не списывается, себестоимость — сумма закупки владельца.</div>`;
   const stock = historyStockSqft(row.catalogId);
   const need = Number(use.sqft) || 0;
   if (stock + 0.5 >= need) return `<div class="hist-use hist-ok" data-hist-stock="ok">На складе: <b>${stock.toFixed(0)} sq ft</b> — плёнка спишется со склада при «Добавить проект».</div>`;
@@ -8024,8 +8051,13 @@ function historyDeleteServiceCost(oid, expenseId) {
   save(); historyRefresh(oid);
 }
 /** What a service's film costs at the warehouse purchase price (≈: the write-off happens on «Добавить проект»). */
+function historyRowIsSmartFilm(row) {
+  return !!row?.catalogId && typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(row.catalogId);
+}
 function historyRowFilmCost(o, row, use) {
   const sqft = Number(use?.sqft) || 0;
+  // Smart film costs the owner's purchase for the project (orderSmartFilmCost), counted once in historyEconomics.
+  if (typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row)) return 0;
   if (!row?.catalogId || sqft <= 0 || typeof warehouseCatalogCostPerSqft !== 'function') return 0;
   return sqft * (Number(warehouseCatalogCostPerSqft(row.catalogId, o?.quickEntry === true)) || 0);
 }
@@ -8829,10 +8861,12 @@ function historyEconomics(o) {
   const rows = historyRows(o);
   const use = historyFilmUse(o, rows);
   const revenue = Math.max(0, Number(orderRevenue(o)) || 0);
-  const film = rows.reduce((sum, row) => sum + historyRowFilmCost(o, row, use[row.key]), 0);
+  const smartFilm = (typeof orderSmartFilmCost === 'function' ? orderSmartFilmCost(o) : 0);
+  const film = rows.reduce((sum, row) => sum + historyRowFilmCost(o, row, use[row.key]), 0) + smartFilm;
   // Owner, 2026-12-18: a film with no purchase price yet is shown, not silently $0 — the receipt can
-  // be entered later (задним числом) and the card recalculates.
-  const filmGaps = [...new Set(rows.filter(row => row?.catalogId && (Number(use[row.key]?.sqft) || 0) > 0
+  // be entered later (задним числом) and the card recalculates. Smart film has no warehouse price: its
+  // missing purchase is said in the purchase block.
+  const filmGaps = [...new Set(rows.filter(row => row?.catalogId && !(typeof historyRowIsSmartFilm === 'function' && historyRowIsSmartFilm(row)) && (Number(use[row.key]?.sqft) || 0) > 0
     && historyRowFilmCost(o, row, use[row.key]) <= 0).map(row => row.catalogId))]
     .map(id => (typeof catalogLabel === 'function' && typeof getCatalogItem === 'function' ? catalogLabel(getCatalogItem(id)) : '') || 'Плёнка');
   const costs = (o.extraExpenses || []).filter(expense => !expense.stageDerived);
@@ -8861,7 +8895,7 @@ function historyEconomics(o) {
   const net = beforeTax - tax;
   const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
   return {
-    revenue, film, filmGaps, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
+    revenue, film, smartFilm, filmGaps, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
     managerName: manager?.name || '', managerPct, managerBase, managerPay, managerOthersFault: managerRule?.terms ? orderOthersFaultCost(o) : 0, beforeTax, taxPct, tax, net,
     margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
   };
@@ -8875,7 +8909,8 @@ function historyEconomicsHtml(o, editable) {
   return `<section class="hist-sec hist-econ" data-hist-economics>
       <h4><span class="hist-num">$</span>Прибыль проекта</h4>
       ${line('Сумма проекта', `${fmtMoney(e.revenue)}${e.sqft > 0 ? ` · ${e.sqft.toFixed(0)} sq ft · ${fmtMoneyCents(e.perSqft)} за sq ft` : ''}`)}
-      ${e.film > 0 ? line('Плёнка по цене склада', fmtMoney(e.film)) : ''}
+      ${e.film - (e.smartFilm || 0) > 0 ? line('Плёнка по цене склада', fmtMoney(e.film - (e.smartFilm || 0))) : ''}
+      ${e.smartFilm > 0 ? line('Смарт-плёнка — закупка под проект', fmtMoney(e.smartFilm)) : ''}
       ${e.filmGaps.length ? `<div class="hist-econ-row" data-film-price-gap><span>Цена закупки не внесена: ${e.filmGaps.map(academyEsc).join(', ')} — внесите приход на складе (можно задним числом), прибыль пересчитается</span><b>—</b></div>` : ''}
       ${e.supplies > 0 ? line('Расходники со склада', fmtMoney(e.supplies)) : ''}
       ${line('Материалы и разовые расходы', fmtMoney(e.materials))}
@@ -8886,7 +8921,8 @@ function historyEconomicsHtml(o, editable) {
       ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% ${e.managerBase === 'gross' ? 'от валовой прибыли' : 'от суммы проекта'}${e.managerOthersFault > 0 ? `, не считая чужих ошибок на ${fmtMoney(e.managerOthersFault)}` : ''}`, fmtMoney(e.managerPay)) : ''}
       <div class="hist-econ-row"><span>Резерв на налоги, <input class="hist-econ-pct" type="number" min="0" max="100" step="0.5" value="${e.taxPct}" ${editable ? '' : 'disabled'} aria-label="Резерв на налоги, %" onchange="historySetTaxReservePct('${o.id}',this.value)"> %</span><b>${fmtMoney(e.tax)}</b></div>
       ${line('Чистыми', `${fmtMoney(e.net)} · маржа ${Math.round(e.margin * 100)}%`, `total ${e.net < 0 ? 'neg' : ''}`)}
-      <div class="hist-muted">Плёнка и расходники — по цене закупки склада; монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
+      ${typeof smartFilmPurchaseHtml === 'function' ? smartFilmPurchaseHtml(o, 'history') : ''}
+      <div class="hist-muted">Плёнка и расходники — по цене закупки склада (смарт — по закупке под проект); монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
     </section>`;
 }
 

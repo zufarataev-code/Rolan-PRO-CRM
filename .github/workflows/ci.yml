@@ -200,6 +200,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Smart film purchase under the project
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/smart-film-purchase.browser.ts
+
+      - name: Smart film purchase screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-film-purchase-screenshots
+          path: test-results/smart-film-purchase/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: TintWiz import direction change (#592)
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

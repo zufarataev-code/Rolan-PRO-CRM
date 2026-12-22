@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+import { serviceSolutionsForViewer } from "./service-solutions";
+import { isSmartFilmCategory, protectSmartFilmPurchase, redactSmartFilmPurchase } from "./smart-film-purchase";
+
+/** Owner, 2026-12-22: «по смарту сделай закупку материала… закупку будет не менеджер делать, а я».
+ *  Smart film is bought from the factory for each project; the owner's purchase is its cost,
+ *  it never leaves the warehouse, and solar and safety film stay on receipt and write-off. */
+const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+const stages = readFileSync("private/legacy/production-stages.js", "utf8");
+const smartBlock = html.slice(html.indexOf("// ---------- СМАРТ-ПЛЁНКА: ЗАКУПКА ПОД ПРОЕКТ"), html.indexOf("function windowFilmCost(w) {"));
+const fn = (source: string, name: string) => {
+  const start = source.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, name);
+  const next = source.indexOf("\nfunction ", start + 10);
+  return source.slice(start, next);
+};
+const canonical = fn(html, "canonicalCatalogCategory");
+
+function sandbox(role: "owner" | "manager", order: any, extra: Record<string, unknown> = {}) {
+  const users = [{ id: "u_o1", role: "owner" }, { id: "m1", role: "manager" }];
+  const catalog = [
+    { id: "smart95", category: "smart", name: "Smart Prime Imperial 95", wastePct: 0 },
+    { id: "solar70", category: "solar", name: "Solar 70", wastePct: 0 },
+  ];
+  const calls: string[] = [];
+  const ctx: any = vm.createContext({
+    db: { users, orders: [order], settings: { catalog } },
+    currentUser: () => users.find(u => u.role === role),
+    getOrder: () => order, getCatalogItem: (id: string) => catalog.find(c => c.id === id),
+    windowCatalog: (w: any) => catalog.find(c => c.id === w.catalogId),
+    warehouseCatalogCostPerSqft: (id: string) => (id === "smart95" ? 10.19 : 2),
+    fmtMoney: (n: number) => `$${Math.round(n)}`, academyEsc: (v: unknown) => String(v ?? ""),
+    save: () => calls.push("save"), render: () => calls.push("render"),
+    ...extra,
+  });
+  vm.runInContext(canonical, ctx);
+  vm.runInContext(smartBlock, ctx);
+  return { ctx, calls };
+}
+
+const smartOrder = (extra: any = {}) => ({
+  id: "o1", status: "completed",
+  extraServices: [{ id: "l1", quickProjectLine: true, unit: "sqft", qty: 150, catalogId: "smart95" }],
+  ...extra,
+});
+
+test("smart film is recognised by its catalog category, as the CRM reads it", () => {
+  assert.equal(isSmartFilmCategory("Smart film"), true);
+  assert.equal(isSmartFilmCategory("PDLC"), true);
+  assert.equal(isSmartFilmCategory("смарт-плёнка"), true);
+  assert.equal(isSmartFilmCategory("solar"), false);
+  assert.equal(isSmartFilmCategory("safety"), false);
+});
+
+test("only the owner enters the purchase; its sum becomes the project's smart film cost", () => {
+  const order = smartOrder();
+  const manager = sandbox("manager", order);
+  manager.ctx.setSmartFilmPurchase("o1", "amount", "750");
+  assert.equal(order.smartFilmPurchase, undefined, "a manager cannot enter the purchase");
+  assert.equal(manager.ctx.orderSmartFilmPurchaseMissing(order), true);
+
+  const owner = sandbox("owner", order);
+  owner.ctx.setSmartFilmPurchase("o1", "amount", "750");
+  owner.ctx.setSmartFilmPurchase("o1", "invoice", "Factory invoice 1219");
+  assert.equal(order.smartFilmPurchase.amount, 750);
+  assert.equal(owner.ctx.orderSmartFilmCost(order), 750);
+  assert.equal(owner.ctx.orderSmartFilmPurchaseMissing(order), false);
+  assert.ok(owner.calls.includes("save"));
+});
+
+test("an older project keeps its smart write-off until the owner's purchase replaces it", () => {
+  const order = smartOrder({ _inventoryDeducted: true, _inventoryMaterialCost: 1631 + 40,
+    _inventoryLog: [{ catId: "smart95", materialCost: 1631 }, { catId: "solar70", materialCost: 40 }] });
+  const { ctx } = sandbox("owner", order);
+  assert.equal(ctx.orderSmartFilmWriteOffCost(order), 1631);
+  assert.equal(ctx.orderSmartFilmCost(order), 1631, "no purchase yet: nothing changes for an old project");
+  order.smartFilmPurchase = { amount: 750 };
+  assert.equal(ctx.orderSmartFilmCost(order), 750);
+});
+
+test("the film cost takes the purchase in place of the warehouse price, and solar stays on the warehouse", () => {
+  const cost = fn(stages, "orderFilmCost");
+  const order: any = smartOrder({ _inventoryDeducted: true, _inventoryMaterialCost: 1671,
+    _inventoryLog: [{ catId: "smart95", materialCost: 1631 }, { catId: "solar70", materialCost: 40 }] });
+  const { ctx } = sandbox("owner", order, { projectIncludedDirectionOrder: (o: any) => o });
+  vm.runInContext(cost, ctx);
+  assert.equal(ctx.orderFilmCost(order), 1671, "until the purchase, the old write-off stays");
+  order.smartFilmPurchase = { amount: 750 };
+  assert.equal(ctx.orderFilmCost(order), 40 + 750);
+});
+
+test("a completed import: the server's new snapshot leaves smart out, an older one is corrected on the spot", () => {
+  const cost = fn(stages, "orderFilmCost");
+  const older: any = smartOrder({ quickProjectImportedCompleted: true, _historicalMaterialCost: 540 + 60,
+    _inventoryLog: [{ catId: "smart95", materialCost: 540 }] });
+  const { ctx } = sandbox("owner", older, { projectIncludedDirectionOrder: (o: any) => o });
+  vm.runInContext(cost, ctx);
+  assert.equal(ctx.orderFilmCost(older), 600, "no purchase: the snapshot as it is");
+  older.smartFilmPurchase = { amount: 265 };
+  assert.equal(ctx.orderFilmCost(older), 60 + 265);
+  const fresh: any = { ...older, _historicalMaterialCost: 60, _historicalSmartFilmExcluded: true };
+  assert.equal(ctx.orderFilmCost(fresh), 60 + 265);
+});
+
+test("no purchase shows «закупка не внесена» and does not block; the manager sees no sum", () => {
+  const order = smartOrder();
+  const owner = sandbox("owner", order);
+  assert.match(owner.ctx.smartFilmPurchaseHtml(order), /data-smart-film-purchase="missing"[\s\S]*Не внесена/);
+  assert.match(owner.ctx.smartFilmPurchaseHtml(order, "history"), /hist-svc[\s\S]*не внесена/);
+  (order as any).smartFilmPurchase = { entered: true };
+  const manager = sandbox("manager", order);
+  const shown = manager.ctx.smartFilmPurchaseHtml(order);
+  assert.match(shown, /Закупку внёс владелец/);
+  assert.doesNotMatch(shown, /\$\d|<input/);
+  const solar = { id: "o2", extraServices: [{ id: "l2", quickProjectLine: true, unit: "sqft", qty: 10, catalogId: "solar70" }] };
+  assert.equal(owner.ctx.smartFilmPurchaseHtml(solar), "", "solar and safety projects have no purchase block");
+});
+
+test("the server keeps the stored purchase on a save from anyone but the owner", () => {
+  const current = { orders: [{ id: "o1", smartFilmPurchase: { amount: 750, invoice: "F-1" } }, { id: "o2" }] };
+  const managerSave: any = { orders: [{ id: "o1", smartFilmPurchase: { entered: true } }, { id: "o2", smartFilmPurchase: { amount: 1 } }] };
+  protectSmartFilmPurchase(current, managerSave, false);
+  assert.deepEqual(managerSave.orders[0].smartFilmPurchase, { amount: 750, invoice: "F-1" });
+  assert.equal(managerSave.orders[1].smartFilmPurchase, undefined);
+  const ownerSave: any = { orders: [{ id: "o1", smartFilmPurchase: { amount: 800 } }] };
+  protectSmartFilmPurchase(current, ownerSave, true);
+  assert.equal(ownerSave.orders[0].smartFilmPurchase.amount, 800);
+});
+
+test("everyone but the owner gets only «внесена», never the sum or the invoice", () => {
+  const payload: any = { settings: {}, orders: [{ id: "o1", smartFilmPurchase: { amount: 750, invoice: "F-1" } }, { id: "o2", smartFilmPurchase: { invoice: "draft" } }] };
+  const view = serviceSolutionsForViewer(payload, false) as any;
+  assert.deepEqual(view.orders[0].smartFilmPurchase, { entered: true });
+  assert.equal(view.orders[1].smartFilmPurchase, undefined);
+  assert.equal(payload.orders[0].smartFilmPurchase.amount, 750, "the stored workspace is untouched");
+  assert.equal((serviceSolutionsForViewer(payload, true) as any).orders[0].smartFilmPurchase.amount, 750);
+  const copy: any = structuredClone(payload);
+  redactSmartFilmPurchase(copy, true);
+  assert.equal(copy.orders[0].smartFilmPurchase.amount, 750);
+});
+
+test("smart film is not written off the warehouse; the history card skips it", () => {
+  const deduct = fn(html, "autoDeductInventoryForOrder");
+  assert.match(deduct, /catalogIsSmartFilm\(catId\)\) return;/);
+  assert.match(fn(stages, "historyIssueFilm"), /historyRowIsSmartFilm/);
+  assert.match(fn(stages, "historyRowFilmCost"), /historyRowIsSmartFilm/);
+});
+
+test("a purchase entered in the project estimate rebuilds the open estimate in place", () => {
+  const order = smartOrder({ status: "measured" });
+  const refreshed: string[] = [];
+  const { ctx, calls } = sandbox("owner", order, {
+    document: { querySelector: (sel: string) => (sel.includes('data-workspace="project-estimate"') ? {} : null) },
+    refreshProjectEstimateWorkspace: (oid: string) => refreshed.push(oid),
+    historyRefresh: () => calls.push("historyRefresh"),
+  });
+  ctx.setSmartFilmPurchase("o1", "amount", "750");
+  assert.deepEqual(refreshed, ["o1"]);
+  assert.ok(!calls.includes("historyRefresh"));
+});
+
+test("excluding the smart direction takes its purchase out of the project's costs", () => {
+  const order = smartOrder({
+    status: "measured",
+    excludedProjectDirections: ["smart_film"],
+    extraServices: [
+      { id: "l1", serviceType: "smart_film", unit: "sqft", qty: 150, catalogId: "smart95" },
+      { id: "l2", serviceType: "solar_film", unit: "sqft", qty: 40, catalogId: "solar70" },
+    ],
+    smartFilmPurchase: { amount: 750 },
+  });
+  const { ctx } = sandbox("owner", order, {
+    projectDirectionKeyFromScope: (scope: string) => scope || "solar_film",
+    offeringServiceType: () => "", serviceOffering: () => null,
+  });
+  vm.runInContext(fn(stages, "projectDirectionExcluded"), ctx);
+  vm.runInContext(fn(stages, "projectIncludedDirectionOrder"), ctx);
+  const included = ctx.projectIncludedDirectionOrder(order);
+  assert.equal(included.extraServices.length, 1);
+  assert.equal(included.smartFilmPurchase, undefined);
+  assert.equal(ctx.orderSmartFilmCost(included), 0);
+  assert.equal(order.smartFilmPurchase.amount, 750, "the stored purchase stays on the project");
+});
+
+test("the same value sent twice (the field's blur after the rebuild) saves and redraws once", () => {
+  const order = smartOrder({ status: "measured" });
+  const { ctx, calls } = sandbox("owner", order);
+  ctx.setSmartFilmPurchase("o1", "amount", "750");
+  ctx.setSmartFilmPurchase("o1", "amount", "750");
+  assert.equal(calls.filter(c => c === "save").length, 1);
+  assert.equal(order.timeline.length, 1);
+  ctx.setSmartFilmPurchase("o1", "invoice", "");
+  assert.equal(calls.filter(c => c === "save").length, 1, "an empty invoice on a purchase without one is no change");
+});
