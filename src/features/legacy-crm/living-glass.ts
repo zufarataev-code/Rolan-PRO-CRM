@@ -960,6 +960,11 @@ ${EMERALD} .modal-content table a${ON_DARK_WINDOW} {
 ${EMERALD} .modal-content table :is(.tag, button, .btn-primary, .btn-ghost, input, select, textarea, ${LIGHT_BOX_SELECTOR}) {
   -webkit-text-fill-color: currentColor !important;
 }
+/* The pay terms window: its field names and hints kept the light theme's grey (1.8:1 on the dark window). */
+${EMERALD} .modal-content:has(#pc-type) :is(label, p) {
+  color: #D5F3E6 !important;
+  -webkit-text-fill-color: #D5F3E6 !important;
+}
 ${EMERALD} .modal-content .emp-tile {
   background: rgb(8 36 32) !important;
   border-color: rgb(185 211 200 / .4) !important;

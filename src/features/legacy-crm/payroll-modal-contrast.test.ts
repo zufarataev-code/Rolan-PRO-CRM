@@ -22,3 +22,7 @@ test("light sheets inside a dark window keep their dark ink", () => {
   assert.match(LIVING_GLASS_CSS, /\.order-workspace-modal-body:not\(\.hist-page\)[^{]*\{\s*--lg-text: #153339;/, "its body takes the light theme's ink inside /crm");
   assert.match(block, /\.modal-content table :is\(\.tag, button,[^{]*\{\s*-webkit-text-fill-color: currentColor !important;/, "a tag keeps its own ink on its own ground");
 });
+
+test("the pay terms window names its fields in light ink in the dark theme", () => {
+  assert.match(LIVING_GLASS_CSS, /\[data-rp-crm-theme="emerald"\] \.modal-content:has\(#pc-type\) :is\(label, p\) \{\s*color: #D5F3E6 !important;/);
+});
