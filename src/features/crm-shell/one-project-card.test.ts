@@ -28,7 +28,9 @@ test("the frame follows only an address inside /crm", () => {
   assert.equal(go("//example.com/crm"), null);
   assert.equal(go("/crm/../login"), null);
   assert.equal(go("/legacy-crm"), null);
-  assert.equal(go("/crm/projects?x=1"), null);
+  assert.equal(go("/crm/projects?x=1"), "/crm/projects?x=1");
+  assert.equal(go("/crm/calendar?mode=week&day=2026-12-23"), "/crm/calendar?mode=week&day=2026-12-23");
+  assert.equal(go("/crm/calendar?returnTo=https://evil.example"), null);
   assert.equal(crmNavigateTarget({ type: "other", href: "/crm" }), null);
   assert.equal(crmNavigateTarget("/crm"), null);
 });
