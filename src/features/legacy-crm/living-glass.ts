@@ -633,6 +633,19 @@ ${EMERALD} ${WORKSPACE} :is(.card:has(> div > [data-client-projects]), .workspac
   --client-card-muted: #b8d8cd;
   --client-card-action: #aaeace;
 }
+/* The contacts editor body stays dark emerald, with light labels on the fields. */
+${UI}.workspace-modal:has(#client-contact-phone) {
+  background: #0b2c28 !important;
+  color: #f4fff9 !important;
+}
+${UI}.workspace-modal:has(#client-contact-phone) :is(label, p, .text-gray-500, .text-sm) {
+  color: #d5f3e6 !important;
+}
+${UI}.workspace-modal:has(#client-contact-phone) :is(input, select, textarea) {
+  background: #123832 !important;
+  color: #f4fff9 !important;
+  border-color: #43766f !important;
+}
 
 ${UI} .grid:has(> .card > div > [data-client-projects]) {
   display: grid;
@@ -798,6 +811,35 @@ ${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child > div {
   padding: 3px 6px;
   border-radius: 5px;
   background: rgb(5 38 44 / .78);
+}
+/* Ocean photo headers: a dark scrim and white/mint type, so the title stays readable. */
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head {
+  position: relative;
+  isolation: isolate;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child::before,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(180deg, rgb(2 16 18 / .78), rgb(2 12 14 / .88));
+  pointer-events: none;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child > *,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head > * {
+  position: relative;
+  z-index: 1;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child :is(h3, p, .text-blue-600, .text-gray-500, .text-xs),
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head :is(h3, .order-workspace-modal-kicker, span) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .text-blue-600 {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4;
 }
 ${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost,
 ${UI}.order-workspace-modal:has(.client-passport) .order-workspace-close {

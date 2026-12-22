@@ -852,6 +852,55 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   text-shadow: 0 0 10px color-mix(in srgb, var(--col, #8fd0b4) 80%, white);
 }
 
+/* Stage colour on every kanban card: neon outline and a tinted inside. */
+.rp-crm .rp-kanban-card {
+  border-color: color-mix(in srgb, var(--stage, #8fd0b4) 70%, transparent) !important;
+  background-image: linear-gradient(165deg, color-mix(in srgb, var(--stage, #8fd0b4) 16%, #ffffff), #f7fffb) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--stage, #8fd0b4) 55%, transparent),
+    0 0 14px color-mix(in srgb, var(--stage, #8fd0b4) 35%, transparent) !important;
+  color: #10261f !important;
+}
+.rp-crm .rp-kanban-card .text-muted-foreground,
+.rp-crm .rp-kanban-card .text-primary {
+  color: #1a4038 !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-col {
+  background-color: rgb(6 28 32 / .88) !important;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--col, #8fd0b4) 18%, rgb(6 28 32)), rgb(4 22 26 / .92)) !important;
+  border-color: color-mix(in srgb, var(--col, #8fd0b4) 55%, transparent) !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-col > div:first-child b {
+  color: #f4fff9;
+  text-shadow: 0 0 10px color-mix(in srgb, var(--col, #8fd0b4) 70%, transparent);
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card {
+  background-color: rgb(8 32 36 / .96) !important;
+  background-image: linear-gradient(165deg, color-mix(in srgb, var(--stage, #8fd0b4) 28%, rgb(8 32 36)), rgb(4 22 26 / .94)) !important;
+  color: #f4fff9 !important;
+  border-color: var(--stage, #8fd0b4) !important;
+  box-shadow:
+    0 0 0 1px var(--stage, #8fd0b4),
+    0 0 16px color-mix(in srgb, var(--stage, #8fd0b4) 70%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--stage, #8fd0b4) 18%, transparent) !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card :is(b, strong, .text-sm, .text-xs) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-muted-foreground {
+  color: #d5f3e6 !important;
+  -webkit-text-fill-color: #d5f3e6;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-primary {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4;
+}
+.rp-crm .crm-paybar-stage > span {
+  background: linear-gradient(90deg, var(--stage, #12c98a), color-mix(in srgb, var(--stage, #8fd0b4) 40%, white));
+  box-shadow: 0 0 10px var(--stage, #5dffc3);
+}
+
 .rp-crm .crm-week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

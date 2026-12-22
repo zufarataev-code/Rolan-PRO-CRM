@@ -40,7 +40,7 @@ function ColumnCards({ column }: { column: Column }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {column.cards.map((card) => (
-        <ProjectCard key={card.id} card={card} />
+        <ProjectCard key={card.id} card={card} stageColor={column.color} />
       ))}
       {column.hidden > 0 ? (
         <p className="text-muted-foreground px-1 text-center text-xs">Ещё {column.hidden}</p>
