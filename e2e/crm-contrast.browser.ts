@@ -63,7 +63,7 @@ async function main() {
   await page.goto(BASE + '/crm/section/payroll', {waitUntil: 'domcontentloaded'});
   const frame = await (async () => {
     for (let i = 0; i < 40; i++) {
-      const found = page.frames().find((item) => item.url().includes('legacy-crm'));
+      const found = page.frames().find((item: {url: () => string}) => item.url().includes('legacy-crm'));
       if (found && await found.evaluate(() => typeof (window as any).openEmployeeCard === 'function').catch(() => false)) return found;
       await page.waitForTimeout(400);
     }
@@ -84,7 +84,7 @@ async function main() {
     await page.waitForTimeout(800);
     const shellBad = await page.evaluate(contrastScript);
     assert.deepEqual(shellBad, [], `${path} text is under 4.5:1`);
-    const legacy = page.frames().find((item) => item.url().includes('legacy-crm'));
+    const legacy = page.frames().find((item: {url: () => string}) => item.url().includes('legacy-crm'));
     if (legacy) {
       const legacyBad = await legacy.evaluate(contrastScript).catch(() => []);
       assert.deepEqual(legacyBad, [], `${path} legacy text is under 4.5:1`);
