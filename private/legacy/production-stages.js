@@ -5202,6 +5202,7 @@ function installSaveService(oid, key) {
   const d = state._installWindow?.draft;
   if (!o || !d) return;
   if (!projectCardCanPlan(o)) return alert('План монтажа можно сохранять после принятия КП. До этого завершите расчёт и согласование с клиентом.');
+  if (typeof marginGuardBlocks === 'function' && marginGuardBlocks(o)) return alert('Чистая маржа ниже порога. Монтаж можно назначить после утверждения владельца.');
   if (!d.installerIds.length && !(d.hiredNames || []).length) return alert('Выберите хотя бы одного исполнителя.');
   if (!d.installationAt) return alert('Укажите дату и время начала — без времени монтаж не назначается.');
   // Owner, 2026-12-18: the film's delivery date plus a day is the earliest installation.
@@ -8860,6 +8861,44 @@ function installerFrenchFactor(win) {
 }
 function installerWindowPayFactor(o, win) {
   return payrollPieceRateOn() ? installerFrenchFactor(win) : installerComplexityFactor(o);
+}
+/** Item 11 stays off until the owner turns it on. */
+function marginGuardEnabled() {
+  return db.settings?.automations?.marginFlag === true;
+}
+function marginGuardSettings() {
+  const rules = db.settings?.businessRules || {};
+  const taxPct = Number(rules.taxPercent);
+  const floorPct = Number(rules.marginThresholdPercent);
+  return {
+    enabled: marginGuardEnabled(),
+    taxPct: Number.isFinite(taxPct) && taxPct >= 0 ? taxPct : 25,
+    floorPct: Number.isFinite(floorPct) && floorPct >= 0 ? floorPct : 20,
+  };
+}
+function projectNetMargin(o) {
+  const price = Math.max(0, Number(typeof orderRevenue === 'function' ? orderRevenue(o) : 0) || 0);
+  let costs = { film: 0, consumables: 0, installers: 0, manager: 0, measurer: 0, manual: 0, gas: 0 };
+  try { if (typeof orderPSS === 'function') costs = { ...costs, ...orderPSS(o) }; } catch (error) { /* keep zeros */ }
+  const directCosts = Math.round(((Number(costs.film) || 0) + (Number(costs.consumables) || 0) + (Number(costs.installers) || 0) + (Number(costs.manager) || 0) + (Number(costs.measurer) || 0) + (Number(costs.manual) || 0) + (Number(costs.gas) || 0)) * 100) / 100;
+  const rules = marginGuardSettings();
+  const preTax = Math.round((price - directCosts) * 100) / 100;
+  const tax = preTax > 0 ? Math.round(preTax * rules.taxPct) / 100 : 0;
+  const net = Math.round((preTax - tax) * 100) / 100;
+  const marginPct = price > 0 ? Math.round((net / price) * 1000) / 10 : 0;
+  return { price, directCosts, preTax, tax, net, marginPct, floorPct: rules.floorPct, taxPct: rules.taxPct, redFlag: price > 0 && marginPct < rules.floorPct };
+}
+function marginGuardBlocks(o) {
+  if (!marginGuardEnabled() || !o) return false;
+  if (o.marginApproval?.status === 'approved') return false;
+  try { return projectNetMargin(o).redFlag; } catch (error) { return false; }
+}
+function marginApprove(oid) {
+  const o = getOrder(oid);
+  if (!o || currentUser()?.role !== 'owner') return;
+  o.marginApproval = { status: 'approved', at: new Date().toISOString(), by: currentUser()?.id || '' };
+  save();
+  if (typeof render === 'function') render();
 }
 function installPlanDayKeys(plan) {
   const start = new Date(plan?.installationAt || '');
