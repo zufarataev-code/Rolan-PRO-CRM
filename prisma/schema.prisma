@@ -1955,3 +1955,58 @@ model Contractor {
   @@index([created_at])
   @@map("contractors")
 }
+
+/// Owner switch for the AI assistant connector. Off until the owner turns it on.
+model AiAssistantSettings {
+  settings_id String   @id @default("primary") @db.VarChar(20)
+  enabled     Boolean  @default(false)
+  updated_by  String?  @db.Uuid
+  updated_at  DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@map("ai_assistant_settings")
+}
+
+/// One connected assistant: ChatGPT, Claude, Grok Bot, or a CLI client.
+model AiOauthClient {
+  client_id     String    @id @db.VarChar(80)
+  client_name   String    @db.VarChar(120)
+  redirect_uris String[]
+  scopes        String[]  @default([])
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  last_used_at  DateTime? @db.Timestamptz(6)
+  revoked_at    DateTime? @db.Timestamptz(6)
+
+  @@map("ai_oauth_clients")
+}
+
+model AiOauthCode {
+  code_hash      String    @id @db.Char(64)
+  client_id      String    @db.VarChar(80)
+  redirect_uri   String    @db.Text
+  code_challenge String    @db.VarChar(128)
+  owner_user_id  String    @db.Uuid
+  scopes         String[]
+  expires_at     DateTime  @db.Timestamptz(6)
+  used_at        DateTime? @db.Timestamptz(6)
+
+  @@index([client_id])
+  @@map("ai_oauth_codes")
+}
+
+/// Access, refresh, and static bearer tokens. Only the hash is stored.
+model AiOauthToken {
+  token_id     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  token_hash   String    @unique @db.Char(64)
+  token_prefix String    @db.VarChar(16)
+  client_id    String    @db.VarChar(80)
+  kind         String    @db.VarChar(16)
+  scopes       String[]
+  expires_at   DateTime? @db.Timestamptz(6)
+  revoked_at   DateTime? @db.Timestamptz(6)
+  last_used_at DateTime? @db.Timestamptz(6)
+  created_by   String?   @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([client_id])
+  @@map("ai_oauth_tokens")
+}
