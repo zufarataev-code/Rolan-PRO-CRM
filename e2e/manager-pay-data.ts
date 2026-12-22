@@ -10,7 +10,7 @@ export const PAY_ROLL = {
   costTotal: 19685, dateReceived: '2026-01-10', status: 'in_stock',
 };
 /** The list price the discount is counted from: $12 per sq ft. */
-export const PAY_OFFERING = {id: 'e2epay-offering', direction: 'solar_film', name: 'QA Солнцезащитная', unit: 'sqft', pricePerSqft: 12, active: true};
+export const PAY_OFFERING = {id: 'e2epay-offering', direction: 'solar', name: 'QA Солнцезащитная', unit: 'sqft', pricePerSqft: 12, active: true};
 
 /** A film with no priced roll: a finished project with it has no film cost, so its percent waits for the owner. */
 export const PAY_FILM_NO_STOCK = {...PAY_FILM, id: 'e2epay-nostock', model: 'Solar 35'};
