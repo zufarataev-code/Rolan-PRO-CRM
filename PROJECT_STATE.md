@@ -67,6 +67,11 @@
 - CI на `main` больше не общая группа на всю ветку. Повторный прогон старого коммита (повтор CI #878, 22.12) отменял e2e текущего `main`, и деплой #877 не стартовал. Теперь прогон `main` привязан к коммиту, а pull request по-прежнему отменяет только свой прошлый прогон. У CI появился `workflow_dispatch`.
 - Проверки: `deploy-health-check.test.ts`. Миграций нет. Следующий шаг: CI и слияние, не раньше выкладки #877.
 
+## 2026-12-22 — Замер: числовые поля открывают десятичную клавиатуру (Cursor)
+
+- Ветка `cursor/measure-decimal-inputs-452f`. Пункт 17. Выделение значения при фокусе уже в #877. Здесь у полей студии замера (`ms-w`, `ms-h`, полотна, количество) стоит `inputmode="decimal"`, чтобы на телефоне открывалась цифровая клавиатура.
+- Проверки: `measurement-ui.test.ts`. Миграций нет. Сливать после выкладки #877.
+
 ## 2026-12-22 — TintWiz historical archive import (codex/tintwiz-history-import)
 - Owner approved retaining historical status and source document figures as reference only, with no new payments or edits to existing projects. The bulk legacy importer must not be used for this migration: its PO+code equality misses identifier changes and its historical financial synthesis is unsuitable.
 - New owner-only server preview uses confirmed TintWiz ID pairs, active/archived identifiers, PO and contact collision holds, then writes only paid-in-full source records into a dedicated owner history workspace. History never changes the primary workspace, scheduling or reporting collections; a revision-bound preview and serializable transaction protect the write. Owner history has a separate JSON export. Numeric document values are text reference metadata, not approved revenue or payment fields. Live projects are intentionally left for a separate verified workflow. The archived details display the original status and values without presenting them as collected amounts.
