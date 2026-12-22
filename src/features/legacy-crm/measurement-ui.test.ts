@@ -278,6 +278,14 @@ test('the window card fields span the card and never squeeze below a label width
 
 const legacyFn = (name: string) => { const a = legacyCrm.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return legacyCrm.slice(a, legacyCrm.indexOf("\n}\n", a) + 3); };
 
+test("measure studio size fields open the decimal keypad", () => {
+  for (const id of ["ms-w", "ms-h", "ms-qty", "ms-panel-count"]) {
+    assert.match(legacyCrm, new RegExp(`id="${id}" type="number" inputmode="decimal"`));
+  }
+  assert.match(legacyCrm, /data-ms-panel-width type="number" inputmode="decimal"/);
+  assert.match(legacyCrm, /data-ms-panel-height type="number" inputmode="decimal"/);
+});
+
 test("a number field selects its value on focus, so typing 5 replaces the default 1 (owner, 2026-12-20)", () => {
   const handler = legacyFn("selectNumberFieldOnFocus");
   assert.match(legacyCrm, /document\.addEventListener\('focusin', selectNumberFieldOnFocus\);/);
