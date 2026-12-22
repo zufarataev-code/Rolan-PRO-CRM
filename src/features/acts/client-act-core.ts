@@ -7,7 +7,7 @@
 // by the owner's or manager's browser when the link goes out); the server alone
 // writes order.actSignature, the date and «Акт подписан».
 
-import { visitContact } from "@/features/proposals/client-visit-core";
+import { COMPANY_CONTACT } from "@/features/proposals/client-visit-core";
 
 type Row = Record<string, any>;
 
@@ -104,7 +104,8 @@ export function publicActFromPayload(payload: Row, orderId: string): PublicAct |
     total: total !== null && total > 0 ? round2(total) : null,
     paid,
     due: total !== null && total > 0 ? round2(Math.max(0, total - paid)) : null,
-    contact: visitContact(payload, order),
+    // Owner, 2026-12-21: клиентам только номер компании, не личные номера.
+    contact: { ...COMPANY_CONTACT },
   };
 }
 

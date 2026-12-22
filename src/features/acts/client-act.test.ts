@@ -18,7 +18,7 @@ function workspace(status = "installation_done"): Row {
   return {
     users: [
       { id: "owner", role: "owner", name: "Zufar Ataev", phone: "+1 (424) 325-0512" },
-      { id: "mgr", role: "manager", name: "Karina Smith" },
+      { id: "mgr", role: "manager", name: "Karina Smith", phone: "(818) 555-0199" },
       { id: "inst", role: "installer", name: "Rinat" },
     ],
     clients: [{ id: "c", name: "Michael Brown", address: "14500 Ventura Blvd" }],
@@ -52,6 +52,10 @@ test("the client sees the work, the price and the balance; signing moves the pro
   assert.equal(before.paid, 500);
   assert.equal(before.due, 1000);
   assert.equal(publicActFromPayload(payload, "missing"), null);
+  // Owner, 2026-12-21: «не нужно личные номера отправлять клиентам» — only the company number.
+  assert.equal(before.contact?.name, "RolanPRO");
+  assert.equal(before.contact?.phone, "(424) 325-0512");
+  assert.ok(!JSON.stringify(before).includes("555-0199"), "the manager's personal phone never reaches the act page");
 
   const now = new Date("2026-12-20T18:00:00.000Z");
   const act = applyClientActSignature(payload, "o1", { name: "  Michael   Brown ", image: PNG, accept: true, ip: "1.2.3.4", userAgent: "iPhone" }, now);
