@@ -32353,7 +32353,17 @@ function projectWindowSolutionHtml(o, room, win, inMeasurement = false) {
   // that could not be finished (Owner's user test, 2026-10-23). The owner picks
   // a film of the direction right here; it is linked to the service at once.
   const linkable = currentUser()?.role === 'owner' && win.offeringId ? projectWindowLinkableFilms(o, win, films) : [];
-  return `<div class="grid gap-2" style="min-width:0"><label>Услуга / решение<select aria-label="Услуга окна" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','offeringId',this.value,${inMeasurement})"><option value="">Выберите услугу</option>${offerings.map(item => `<option value="${academyEsc(item.id)}" ${win.offeringId === item.id ? 'selected' : ''}>${academyEsc(item.name)}${selectedIds.size && !selectedIds.has(item.id) ? ' · добавить в проект' : ''}</option>`).join('')}</select></label>${win.offeringId && serviceOfferingNoFilm(serviceOffering(win.offeringId)) ? '<div class="order-clean-note">Без плёнки · работа по площади</div>' : win.offeringId ? `<label>Материал услуги<select aria-label="Материал услуги" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId',this.value,${inMeasurement})"><option value="">${films.length || linkable.length ? 'Выберите плёнку' : 'К услуге не привязана плёнка'}</option>${(() => { const opt = film => `<option value="${academyEsc(film.id)}" ${win.catalogId === film.id ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}${warehouseCatalogStockStats(film.id).availableSqft > 0 ? ` · ${warehouseCatalogStockStats(film.id).availableSqft.toFixed(0)} sq ft` : ''}</option>`; const stock = films.filter(film => warehouseCatalogStockStats(film.id).availableSqft > 0); const order = films.filter(film => !(warehouseCatalogStockStats(film.id).availableSqft > 0)); return `${stock.length ? `<optgroup label="На складе">${stock.map(opt).join('')}</optgroup>` : ''}${order.length ? `<optgroup label="Нет на складе — под заказ">${order.map(opt).join('')}</optgroup>` : ''}`; })()}${linkable.length ? `<optgroup label="Другие плёнки направления — привяжутся к услуге">${linkable.map(film => `<option value="${academyEsc(film.id)}">${academyEsc(catalogShortLabel(film))}</option>`).join('')}</optgroup>` : ''}${typeof projectWindowExtraFilmOptionsHtml === 'function' ? projectWindowExtraFilmOptionsHtml(o, win) : ''}${orderUserCanManage(currentUser()) ? `<option value="__manual">➕ Нет в списке — добавить плёнку и заказать…</option>` : ''}</select></label>${typeof windowFilmOnSiteNoteHtml === 'function' ? windowFilmOnSiteNoteHtml(o, win) : ''}${win.catalogId && getCatalogItem(win.catalogId)?.pendingPurchase && warehouseCatalogStockStats(win.catalogId).availableSqft <= 0 ? `<div class="text-xs" style="color:#92400e">Плёнки нет на складе — ${activeProjectFilmPurchaseRequest(o.id, win.catalogId) ? `заявка на закупку ${academyEsc(activeProjectFilmPurchaseRequest(o.id, win.catalogId).number || '')}` : 'нужна закупка'}</div>` : ''}` : ''}</div>`;
+  const filmChoices = [...films, ...linkable.filter(film => !films.some(item => item.id === film.id))];
+  const filmDraft = projectFilmDraft(o.id, `win:${win.id}`, win.catalogId ? getCatalogItem(win.catalogId) : null);
+  const filmPicker = win.offeringId && !serviceOfferingNoFilm(serviceOffering(win.offeringId))
+    ? `<div>Материал услуги${filmBrandPickerHtml(filmChoices, win.catalogId || '', filmDraft, {
+        category: `projectSetFilmDraft('${o.id}','win:${win.id}','category'`,
+        brand: `projectSetFilmDraft('${o.id}','win:${win.id}','brand'`,
+        query: `projectSetFilmDraft('${o.id}','win:${win.id}','query',this.value)`,
+        pick: `projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId'`,
+      })}<select aria-label="Материал услуги" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','catalogId',this.value,${inMeasurement})"><option value="">${filmChoices.length ? 'Другой выбор' : 'К услуге не привязана плёнка'}</option>${typeof projectWindowExtraFilmOptionsHtml === 'function' ? projectWindowExtraFilmOptionsHtml(o, win) : ''}${orderUserCanManage(currentUser()) ? `<option value="__manual">➕ Нет в списке — добавить плёнку и заказать…</option>` : ''}</select>${typeof windowFilmOnSiteNoteHtml === 'function' ? windowFilmOnSiteNoteHtml(o, win) : ''}${win.catalogId && getCatalogItem(win.catalogId)?.pendingPurchase && warehouseCatalogStockStats(win.catalogId).availableSqft <= 0 ? `<div class="text-xs" style="color:#92400e">Плёнки нет на складе — ${activeProjectFilmPurchaseRequest(o.id, win.catalogId) ? `заявка на закупку ${academyEsc(activeProjectFilmPurchaseRequest(o.id, win.catalogId).number || '')}` : 'нужна закупка'}</div>` : ''}</div>`
+    : '';
+  return `<div class="grid gap-2" style="min-width:0"><label>Услуга / решение<select aria-label="Услуга окна" onchange="projectSetWindowSolution('${o.id}','${room.id}','${win.id}','offeringId',this.value,${inMeasurement})"><option value="">Выберите услугу</option>${offerings.map(item => `<option value="${academyEsc(item.id)}" ${win.offeringId === item.id ? 'selected' : ''}>${academyEsc(item.name)}${selectedIds.size && !selectedIds.has(item.id) ? ' · добавить в проект' : ''}</option>`).join('')}</select></label>${win.offeringId && serviceOfferingNoFilm(serviceOffering(win.offeringId)) ? '<div class="order-clean-note">Без плёнки · работа по площади</div>' : filmPicker}</div>`;
 }
 function applyWindowOffering(win, offering) {
     const previousOfferingId = win.offeringId || '';
@@ -32400,17 +32410,72 @@ function projectFilmChoices(scope, selectedId = '') {
   return (db.settings.catalog || []).filter(film => (!film.archived || film.id === selectedId) && serviceDirectionAllowsFilm(category, film))
     .sort((a, b) => catalogLabel(a).localeCompare(catalogLabel(b)));
 }
+function projectFilmDraft(oid, scope, selected) {
+  state._projectFilmDrafts = state._projectFilmDrafts || {};
+  const key = `${oid}:${scope}`;
+  const saved = state._projectFilmDrafts[key] || {};
+  return {
+    category: saved.category ?? (selected ? catalogFilmCategory(selected) : ''),
+    brand: saved.brand ?? String(selected?.brand || '').trim(),
+    query: saved.query || '',
+  };
+}
+function projectSetFilmDraft(oid, scope, field, value) {
+  state._projectFilmDrafts = state._projectFilmDrafts || {};
+  const key = `${oid}:${scope}`;
+  const draft = state._projectFilmDrafts[key] || {};
+  if (field === 'category') { draft.category = value || ''; draft.brand = ''; draft.query = ''; }
+  else if (field === 'brand') draft.brand = value || '';
+  else if (field === 'query') draft.query = value || '';
+  state._projectFilmDrafts[key] = draft;
+  projectFilmRefresh(oid);
+}
+function filmBrandPickerHtml(films, selectedId, draft, actions, editable = true) {
+  const categories = [...new Set(films.map(catalogFilmCategory).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const activeCategory = categories.includes(draft.category) ? draft.category : (categories.length === 1 ? categories[0] : '');
+  const inCategory = activeCategory ? films.filter(film => catalogFilmCategory(film) === activeCategory) : [];
+  const brands = [...new Set(inCategory.map(film => String(film.brand || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const activeBrand = brands.includes(draft.brand) ? draft.brand : '';
+  const query = String(draft.query || '').trim().toLowerCase();
+  const lastId = db.settings?.lastFilmByCategory?.[activeCategory] || '';
+  const models = (activeBrand ? inCategory.filter(film => String(film.brand || '').trim() === activeBrand) : [])
+    .filter(film => !query || `${film.brand} ${catalogFilmName(film)} ${catalogFilmModel(film)} ${catalogShortLabel(film)}`.toLowerCase().includes(query))
+    .sort((a, b) => {
+      if (a.id === lastId) return -1;
+      if (b.id === lastId) return 1;
+      return warehouseCatalogStockStats(b.id).availableSqft - warehouseCatalogStockStats(a.id).availableSqft;
+    });
+  const chip = (label, active, onclick) => `<button type="button" class="${active ? 'btn-primary' : 'btn-ghost'} text-xs" ${editable ? '' : 'disabled'} onclick="${onclick}">${academyEsc(label)}</button>`;
+  return `<div class="film-brand-picker" data-film-picker-steps="2">
+    <div class="text-xs text-gray-500">1 · Категория</div>
+    <div class="flex flex-wrap gap-1">${categories.map(value => chip(value, value === activeCategory, `${actions.category},'${academyEsc(value)}')`)).join('') || '<span class="text-xs text-gray-500">Нет плёнки</span>'}</div>
+    <div class="text-xs text-gray-500 mt-1">2 · Бренд</div>
+    <div class="flex flex-wrap gap-1">${activeCategory ? brands.map(value => chip(value, value === activeBrand, `${actions.brand},'${academyEsc(value)}')`)).join('') : '<span class="text-xs text-gray-500">Сначала категория</span>'}</div>
+    <input class="mt-2 w-full rounded-lg border px-2 py-1 text-sm" placeholder="Поиск плёнки" value="${academyEsc(draft.query || '')}" ${editable ? '' : 'disabled'} onchange="${actions.query}">
+    <div class="flex flex-wrap gap-1 mt-2">${models.map(film => {
+      const stock = warehouseCatalogStockStats(film.id).availableSqft;
+      return chip(`${catalogShortLabel(film)} · ${stock > 0 ? `${stock.toFixed(0)} sq ft` : 'под заказ'}${film.id === lastId ? ' · последняя' : ''}`, film.id === selectedId, `${actions.pick},'${academyEsc(film.id)}')`);
+    }).join('')}</div>
+  </div>`;
+}
 function projectFilmBarHtml(o, scopes, editable = true) {
   const list = (Array.isArray(scopes) ? scopes : [scopes]).filter(Boolean);
   if (!o || !list.length || !orderUserCanSeeMoney(o, currentUser())) return '';
   return `<div class="project-film-bar" data-project-film>${list.map(scope => {
-    const selected = projectFilmId(o, scope);
-    const films = projectFilmChoices(scope, selected);
+    const selectedId = projectFilmId(o, scope);
+    const selected = selectedId ? getCatalogItem(selectedId) : null;
+    const films = projectFilmChoices(scope, selectedId);
     const title = primaryServiceInfo(scope)?.title || '';
-    return `<label class="project-film-pick">Плёнка на весь проект${list.length > 1 ? ` · ${academyEsc(title)}` : ''}<select ${editable ? '' : 'disabled'} aria-label="Плёнка на весь проект" onchange="projectSetProjectFilm('${o.id}','${scope}',this.value)"><option value="">— не выбрана —</option>${films.map(film => {
-      const stock = warehouseCatalogStockStats(film.id).availableSqft;
-      return `<option value="${academyEsc(film.id)}" ${film.id === selected ? 'selected' : ''}>${academyEsc(catalogShortLabel(film))}${stock > 0 ? ` · ${stock.toFixed(0)} sq ft` : ' · под заказ'}</option>`;
-    }).join('')}</select></label>`;
+    const draft = projectFilmDraft(o.id, scope, selected);
+    return `<div class="project-film-pick">Плёнка на весь проект${list.length > 1 ? ` · ${academyEsc(title)}` : ''}
+      ${filmBrandPickerHtml(films, selectedId, draft, {
+        category: `projectSetFilmDraft('${o.id}','${scope}','category'`,
+        brand: `projectSetFilmDraft('${o.id}','${scope}','brand'`,
+        query: `projectSetFilmDraft('${o.id}','${scope}','query',this.value)`,
+        pick: `projectSetProjectFilm('${o.id}','${scope}'`,
+      }, editable)}
+      ${selected ? `<div class="text-xs">Выбрана: ${academyEsc(catalogShortLabel(selected))}</div>` : '<div class="text-xs text-gray-500">— не выбрана —</div>'}
+    </div>`;
   }).join('')}<small class="project-film-help">Подставится во все окна и услуги проекта. На отдельном окне плёнку можно поменять — ручной выбор не перезапишется.</small></div>`;
 }
 function projectFilmRefresh(oid) {
@@ -32424,6 +32489,10 @@ function projectSetProjectFilm(oid, scope, catalogId) {
   if (!o || !scope || !orderUserCanSeeMoney(o, currentUser())) return;
   const film = catalogId ? getCatalogItem(catalogId) : null;
   if (catalogId && (!film || !serviceDirectionAllowsFilm(primaryServiceInfo(scope)?.catalogCategory, film))) return;
+  if (film && typeof db !== 'undefined' && db.settings) {
+    db.settings.lastFilmByCategory = db.settings.lastFilmByCategory || {};
+    db.settings.lastFilmByCategory[catalogFilmCategory(film)] = film.id;
+  }
   o.projectFilmByScope = { ...(o.projectFilmByScope || {}), [scope]: film ? film.id : '' };
   // Clearing the project film leaves the windows as they are; picking one fills what is not chosen by hand.
   if (film) {
@@ -34944,7 +35013,7 @@ function renderQuickProjectEntry(o) {
     const selectedStock = line.unit === 'sqft' && line.catalogId ? warehouseCatalogStockStats(line.catalogId) : null;
     return `<tr>
       <td data-label="Направление и услуга"><select aria-label="Направление" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','serviceType',this.value)">${line.serviceType ? '' : '<option value="" selected disabled>Выберите направление</option>'}${filmDirections().map(service => `<option value="${service.id}" ${line.serviceType===service.id?'selected':''}>${service.icon} ${service.title}</option>`).join('')}</select><select aria-label="Услуга" class="mt-1" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','offeringId',this.value)"><option value="">${!line.serviceType ? 'Сначала направление' : offerings.length ? 'Выберите услугу' : 'Услуг нет — «Услуги и цены»'}</option>${offerings.map(item => `<option value="${item.id}" ${line.offeringId===item.id?'selected':''}>${academyEsc(item.name)}${Number(item.pricePerSqft) > 0 ? ` · $${Number(item.pricePerSqft).toFixed(2)}/${academyEsc(serviceOfferingUnitShort(item))}` : ''}</option>`).join('')}</select>${offering && Number(offering.pricePerSqft) > 0 ? `<div class="text-xs text-gray-500">Цена услуги: ${fmtSqftPrice(offering.pricePerSqft)} / ${academyEsc(serviceOfferingUnitShort(offering))}</div>` : ''}<button class="btn-ghost text-red-600 quick-commercial-remove" onclick="projectEstimateDeleteQuickLine('${o.id}','${line.id}')">Удалить</button></td>
-      <td data-label="Материал">${!line.serviceType ? '<span class="text-xs text-gray-500">Сначала выберите направление</span>' : projectLineUsesFilm(line) ? `<select onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId',this.value)"><option value="">${catalog.length ? 'Выберите плёнку со склада' : 'Нет плёнки этой категории на складе'}</option>${catalog.map(item => { const stock = warehouseCatalogStockStats(item.id); return `<option value="${item.id}" ${line.catalogId===item.id?'selected':''}>${academyEsc(catalogLabel(item))} · ${stock.lengthM.toFixed(1)} м</option>`; }).join('')}</select>${selectedStock ? `<div class="text-xs text-gray-500">Остаток: ${selectedStock.lengthM.toFixed(1)} м · ${selectedStock.availableSqft.toFixed(0)} sqft</div>` : ''}${projectQuickManualFilmName(line) ? '<div class="text-xs text-amber-700">Ручной ввод · не привязано к складу</div>' : ''}${manualFilmPurchaseStatusHtml(o, line)}<details class="quick-film-alternative" ${projectQuickManualFilmName(line) ? 'open' : ''}><summary>Плёнки нет в списке</summary><div class="quick-film-alternative-body"><button type="button" class="btn-ghost text-xs" onclick="openManualProjectFilmForm('${o.id}','${line.id}')">✍️ Вписать плёнку вручную и заказать</button>${currentUser()?.role === 'owner' ? `<button class="btn-ghost text-xs" onclick="openQuickProjectFilmForm('${o.id}','${line.id}')">+ Добавить плёнку на склад</button>` : ''}</div></details>` : `<div class="order-clean-note">Без плёнки · считается за ${academyEsc(serviceOfferingUnitShort(line))}</div>`}</td>
+      <td data-label="Материал">${!line.serviceType ? '<span class="text-xs text-gray-500">Сначала выберите направление</span>' : projectLineUsesFilm(line) ? `${catalog.length ? filmBrandPickerHtml(catalog, line.catalogId || '', projectFilmDraft(o.id, 'line:' + line.id, line.catalogId ? getCatalogItem(line.catalogId) : null), { category: `projectSetFilmDraft('${o.id}','line:${line.id}','category'`, brand: `projectSetFilmDraft('${o.id}','line:${line.id}','brand'`, query: `projectSetFilmDraft('${o.id}','line:${line.id}','query',this.value)`, pick: `projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId'` }) : '<span class="text-xs text-gray-500">Нет плёнки этой категории на складе</span>'}${selectedStock ? `<div class="text-xs text-gray-500">Остаток: ${selectedStock.lengthM.toFixed(1)} м · ${selectedStock.availableSqft.toFixed(0)} sqft</div>` : ''}${projectQuickManualFilmName(line) ? '<div class="text-xs text-amber-700">Ручной ввод · не привязано к складу</div>' : ''}${manualFilmPurchaseStatusHtml(o, line)}<details class="quick-film-alternative" ${projectQuickManualFilmName(line) ? 'open' : ''}><summary>Плёнки нет в списке</summary><div class="quick-film-alternative-body"><button type="button" class="btn-ghost text-xs" onclick="openManualProjectFilmForm('${o.id}','${line.id}')">✍️ Вписать плёнку вручную и заказать</button>${currentUser()?.role === 'owner' ? `<button class="btn-ghost text-xs" onclick="openQuickProjectFilmForm('${o.id}','${line.id}')">+ Добавить плёнку на склад</button>` : ''}</div></details>` : `<div class="order-clean-note">Без плёнки · считается за ${academyEsc(serviceOfferingUnitShort(line))}</div>`}</td>
       <td data-label="Количество"><input type="number" min="0" step="0.01" value="${Number(line.qty || 0)}" placeholder="Количество" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','qty',this.value)"><div class="text-xs text-gray-500">${academyEsc(serviceOfferingUnitShort(line))}</div></td>
       <td data-label="Цена клиенту"><input type="number" min="0" step="1" value="${Number(line.price || 0)}" placeholder="Общая сумма" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','price',this.value)"><div class="quick-commercial-price">${Number(line.qty) > 0 && Number(line.price) > 0 ? `${fmtMoney(line.unitPrice)} / ${academyEsc(serviceOfferingUnitShort(line))}` : 'Цена за единицу появится автоматически'}</div></td>
     </tr>`;
