@@ -154,7 +154,10 @@ async function main() {
       assert.equal(seen.status(), 200, await seen.text());
       const own = (await seen.json()).data;
       const otherPay = own.payload.users.find((item: any) => item.id === OTHER_ID)?.payConfig;
-      if (!otherPay || otherPay.profitTerms || /1234/.test(JSON.stringify([own.payload.users, own.payload.opex]))) failures.push(`manager@${label} receives the other manager's terms: ${JSON.stringify(otherPay)}`);
+      // 1234 and 31234 as whole numbers: a random user id can hold these digits too. The place found is printed.
+      const sent = JSON.stringify([own.payload.users, own.payload.opex]).replace(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/gi, 'uuid');
+      const leak = sent.match(/.{0,60}(?<![0-9a-z])3?1234(?![0-9a-z]).{0,40}/i)?.[0];
+      if (!otherPay || otherPay.profitTerms || leak) failures.push(`manager@${label} receives the other manager's terms: ${JSON.stringify(otherPay)} ${leak || ''}`);
       const back = await staff.context.request.put(stateUrl, {data: own});
       assert.equal(back.status(), 200, await back.text());
       const kept = (await (await boss.context.request.get(stateUrl)).json()).data.payload.users.find((item: any) => item.id === OTHER_ID)?.payConfig?.profitTerms?.[0];
