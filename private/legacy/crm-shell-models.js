@@ -88,6 +88,7 @@ function crmShellCard(o) {
     number: o.number || '',
     client: client.name || 'Клиент',
     address: crmShellAddress(o, client),
+    miles: typeof projectOneWayMiles === 'function' ? projectOneWayMiles(o) : 0,
     status: statusLabel(o.status),
     sum: revenue,
     paid,

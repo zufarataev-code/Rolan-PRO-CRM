@@ -7,6 +7,7 @@ export type CrmProjectCard = {
   number: string;
   client: string;
   address: string;
+  miles?: number;
   status: string;
   sum: number;
   paid: number;
