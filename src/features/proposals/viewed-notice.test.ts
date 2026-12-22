@@ -76,8 +76,8 @@ test("the public page marks a view only once, only for a client, and never fails
   }
   // A signed-in employee (or the CRM's team preview) is never the client, so it never reports a view.
   const proposalPage = readFileSync("app/proposal/[accessToken]/page.tsx", "utf8");
-  assert.match(proposalPage, /const viewOnly = employee \|\| preview === "team";/);
-  assert.match(proposalPage, /reportView=\{!viewOnly\}/);
+  assert.match(proposalPage, /const staffPreview = employee \|\| preview === "team";/);
+  assert.match(proposalPage, /reportView=\{!staffPreview\}/);
   const report = readFileSync("app/api/public/proposals/[accessToken]/viewed/route.ts", "utf8");
   assert.match(report, /isLinkPreviewAgent\(request\.headers\.get\("user-agent"\)\)/);
   assert.match(report, /isCrmEmployeeViewing\(\)/);
