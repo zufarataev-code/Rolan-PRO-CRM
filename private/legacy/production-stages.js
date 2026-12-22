@@ -12511,7 +12511,7 @@ function projectDiscountReportHtml(orders) {
     <h3 class="font-semibold mb-1 text-slate-800">Скидка больше ${limit}%${rows.length ? ` · ${rows.length}` : ''}</h3>
     <p class="text-xs text-gray-500 mb-3">Видите только вы. Продажу это не останавливает. Цены услуг в проекте сравниваются с ценами в «Услуги и цены», скидка в КП прибавляется.</p>
     <div class="space-y-2">${rows.length ? rows.slice(0, 15).map(({ o, discount }) => projectOwnerListRow(o,
-      `скидка <b class="text-amber-800">${discount.pct}%</b>${discount.list > 0 ? ` · ${fmtMoney(discount.sold)} вместо ${fmtMoney(discount.list)}` : ''}`)).join('')
+      `скидка <b class="text-amber-700">${discount.pct}%</b>${discount.list > 0 ? ` · ${fmtMoney(discount.sold)} вместо ${fmtMoney(discount.list)}` : ''}`)).join('')
       : `<div class="text-sm text-gray-500">Скидок больше ${limit}% нет.</div>`}</div>${projectOwnerListMore(rows, 15)}
   </div>`;
 }

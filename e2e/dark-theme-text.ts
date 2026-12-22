@@ -11,8 +11,9 @@ export async function openDarkSection(context: any, base: string, path: string) 
   await page.goto(`${base}${path}`, {waitUntil: 'domcontentloaded'});
   for (let attempt = 0; attempt < 60; attempt += 1) {
     const frame = page.frames().find((item: any) => item.url().includes('legacy-crm'));
-    if (frame && await frame.evaluate('typeof db !== "undefined" && Array.isArray(db.users) && db.users.length > 0 && document.documentElement.getAttribute("data-rp-crm-theme") === "emerald" && window.innerWidth > 0').catch(() => false)) {
-      // The shell steers the frame to its screen once more when the frame has loaded.
+    if (frame && await frame.evaluate('typeof db !== "undefined" && Array.isArray(db.users) && db.users.length > 0 && document.documentElement.getAttribute("data-rp-crm-theme") === "emerald" && window.innerWidth > 0 && document.readyState === "complete" && !document.documentElement.hasAttribute("data-rp-boot")').catch(() => false)) {
+      // The page is hidden until it is read whole, and the shell steers the frame to its screen once more when it
+      // has loaded: a window opened before that would be closed again.
       await page.waitForTimeout(2_000);
       return {page, frame};
     }
