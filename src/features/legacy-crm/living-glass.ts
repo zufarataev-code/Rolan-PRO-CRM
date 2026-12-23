@@ -1045,6 +1045,20 @@ ${THEME} .rpc .project-tag-edit {
   -webkit-text-fill-color: #8fd0b4 !important;
   border-color: #8fd0b4 !important;
 }
+/* The project total on these cards: its amber marks keep dark ink, its label and link stay light. */
+${THEME} .rpc .project-total-edit :is(.tag, .rp-price-manual) {
+  background: #FEF3C7 !important;
+  color: #78350F !important;
+  -webkit-text-fill-color: #78350F !important;
+}
+${THEME} .rpc .project-total-edit label {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .project-total-edit .rp-price-reset {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+}
 ${THEME} .rpc .order-clean-stage-btn.current,
 ${THEME} .rpc .order-clean-stage-btn.current :is(span) {
   color: #fff !important;
