@@ -1,9 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { BriefcaseIcon, PhoneIcon, PlusIcon, SendIcon, StarIcon, WalletIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { ContractorsDirectory } from "@/features/contractors/directory";
+import { useCrmRole } from "@/features/crm-shell/shell";
 import type { CrmTeam, CrmTeamMember } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader, Pill, SectionTitle } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
@@ -68,19 +71,25 @@ function PersonCard({ person }: { person: CrmTeamMember }) {
   );
 }
 
-export default function CrmTeamPage() {
+function StaffTab() {
   const { data, error, loading, reload } = useCrmData<CrmTeam>("/api/v1/crm-ui/team");
 
   return (
     <>
-      <PageHeader title="Команда" sub={data ? `${data.total} в команде` : "Команда компании"} loading={loading} onReload={() => void reload()}>
-        <Button asChild size="sm">
-          <Link href={LEGACY_TEAM}>
-            <PlusIcon />
-            Добавить
-          </Link>
-        </Button>
-      </PageHeader>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-muted-foreground text-sm">{data ? `${data.total} в команде` : "Сотрудники компании"}</span>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}>
+            Обновить
+          </Button>
+          <Button asChild size="sm">
+            <Link href={LEGACY_TEAM}>
+              <PlusIcon />
+              Добавить
+            </Link>
+          </Button>
+        </div>
+      </div>
       <LoadError message={error} />
       {loading && !data ? <LoadingBlock /> : null}
 
@@ -103,7 +112,7 @@ export default function CrmTeamPage() {
               ))}
           </div>
 
-          <div className="mt-4 flex justify-center">
+          <div className="flex justify-center">
             <Button asChild variant="ghost" size="sm" className="h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal">
               <Link href={LEGACY_TEAM}>Прежний экран: изменить, фото, зарплата, доступ, удаление</Link>
             </Button>
@@ -111,5 +120,30 @@ export default function CrmTeamPage() {
         </>
       ) : null}
     </>
+  );
+}
+
+/** «Команда»: «Штатные» are the staff cards, «Внештатные» the same contractors directory as «Подрядчики». */
+export default function CrmTeamPage() {
+  const role = useCrmRole();
+  const [tab, setTab] = useState<"staff" | "offstaff">("staff");
+
+  if (role !== "owner") {
+    return <PageHeader title="Команда" sub="Этот раздел открыт только владельцу." />;
+  }
+
+  return (
+    <div className="crm-team grid gap-4">
+      <PageHeader title="Команда" sub="Штатные сотрудники и внештатные исполнители." />
+      <div className="crm-team-tabs flex flex-wrap gap-2" role="tablist" aria-label="Команда">
+        <button type="button" role="tab" aria-selected={tab === "staff"} className={tab === "staff" ? "is-on" : ""} onClick={() => setTab("staff")}>
+          Штатные
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "offstaff"} className={tab === "offstaff" ? "is-on" : ""} onClick={() => setTab("offstaff")}>
+          Внештатные
+        </button>
+      </div>
+      {tab === "staff" ? <StaffTab /> : <ContractorsDirectory offstaff />}
+    </div>
   );
 }

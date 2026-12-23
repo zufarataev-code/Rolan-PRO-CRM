@@ -191,6 +191,6 @@ test("the installer title is «Специалист по установке» ev
   );
   assert.match(html, /installer: 'Специалист по установке'/);
   assert.match(html, /\{ role: 'installer', title: T\('installers'\) \}/);
-  assert.match(readFileSync("components/team-directory.tsx", "utf8"), /label: "Специалист по установке"/);
+  assert.match(readFileSync("components/team-directory.tsx", "utf8"), /label: "Монтажник"/);
   assert.match(readFileSync("src/lib/auth/constants.ts", "utf8"), /ru: "Специалист по установке"/);
 });

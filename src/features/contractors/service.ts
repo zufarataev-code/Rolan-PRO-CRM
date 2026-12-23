@@ -2,6 +2,7 @@ import type { Contractor } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { ROLE_CODES } from "@/lib/auth/constants";
+import { contractorLastRate } from "@/features/contractors/analytics";
 import type { ContractorInput, ContractorRow } from "@/features/contractors/model";
 
 /** Owner and managers read and keep the directory; it holds no money and no client data. */
@@ -22,6 +23,8 @@ export function contractorRow(record: Contractor): ContractorRow {
     source: record.source,
     notes: record.notes,
     verified: record.verified,
+    active: record.active,
+    lastRate: null,
     createdAt: record.created_at.toISOString(),
     updatedAt: record.updated_at.toISOString(),
   };
@@ -29,8 +32,8 @@ export function contractorRow(record: Contractor): ContractorRow {
 
 /** Only the directory's own fields reach the database, whatever else the object carries. */
 function fields(item: ContractorInput) {
-  const { name, company, trades, phone, email, area, source, notes, verified } = item;
-  return { name, company, trades, phone, email, area, source, notes, verified };
+  const { name, company, trades, phone, email, area, source, notes, verified, active } = item;
+  return { name, company, trades, phone, email, area, source, notes, verified, active };
 }
 
 export async function getContractor(id: string) {
@@ -40,7 +43,12 @@ export async function getContractor(id: string) {
 
 export async function listContractors() {
   const records = await prisma.contractor.findMany({ orderBy: [{ verified: "desc" }, { created_at: "desc" }], take: 2000 });
-  return records.map(contractorRow);
+  const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } });
+  const payload = workspace?.payload && typeof workspace.payload === "object" && !Array.isArray(workspace.payload) ? (workspace.payload as { orders?: unknown }) : null;
+  return records.map((record) => {
+    const row = contractorRow(record);
+    return { ...row, lastRate: contractorLastRate(payload?.orders, row) };
+  });
 }
 
 export async function createContractors(userId: string, items: ContractorInput[]) {
