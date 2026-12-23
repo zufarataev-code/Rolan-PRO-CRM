@@ -14,6 +14,7 @@ import { DECORATIVE_STORY } from "@/features/proposals/decorative-story";
 import type { FilmStory } from "@/features/proposals/film-story";
 import { SAFETY_STORY } from "@/features/proposals/safety-story";
 import { SOLAR_STORY } from "@/features/proposals/solar-story";
+import { formatProposalDate } from "@/features/proposals/proposal-date";
 import {
   proposalDirections,
   proposalItemDirection,
@@ -54,22 +55,7 @@ function formatCurrency(value: number) {
 }
 
 function formatDate(value: string | null | undefined, language: "en" | "ru" = "en") {
-  if (!value) {
-    return language === "ru" ? "не указано" : "Not specified";
-  }
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return language === "ru" ? "не указано" : "Not specified";
-  }
-
-  return new Intl.DateTimeFormat(language === "ru" ? "ru-RU" : "en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    // The server runs in UTC: without the zone it prints tomorrow's date every evening in Los Angeles.
-    timeZone: "America/Los_Angeles",
-  }).format(date);
+  return formatProposalDate(value, language);
 }
 
 async function parseProposal(response: Response) {

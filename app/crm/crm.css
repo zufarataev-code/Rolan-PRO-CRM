@@ -143,7 +143,9 @@
 .rp-crm-content {
   width: min(100%, 90rem);
   margin-inline: auto;
-  padding: clamp(1rem, 2.1vw, 2rem) var(--crm-gutter) calc(var(--crm-dock-height) + 2rem);
+  /* The sticky bar can wrap on a phone. Content starts below the measured bar, never under it. */
+  padding: max(clamp(1rem, 2.1vw, 2rem), 0.75rem) var(--crm-gutter) calc(var(--crm-dock-height) + 2rem);
+  scroll-padding-top: calc(var(--crm-header-offset, var(--crm-header-height)) + 0.5rem);
 }
 
 .rp-crm-working-section.is-shown {
@@ -712,6 +714,7 @@ html:has(.rp-crm-working-section.is-shown) body {
  */
 .rp-crm .crm-cal-kinds {
   grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  margin-bottom: 0.4rem;
 }
 
 /*
@@ -811,4 +814,102 @@ html:has(.rp-crm-working-section.is-shown) body {
 .rp-crm a.crm-cal-event:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--crm-cal) 60%, transparent);
   outline-offset: 2px;
+}
+
+/* Owner, 2026-12-22: the week board is one dense row per event, so a day can show ten visits. */
+.rp-crm .crm-cal-week-list {
+  display: grid;
+  gap: 2px;
+}
+.rp-crm .crm-cal-row {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-height: 28px;
+  max-height: 32px;
+  padding: 0 0.3rem 0 0.4rem;
+  border-left: 3px solid var(--crm-cal);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--crm-cal) 18%, rgb(4 28 32));
+  color: #e7f6ef;
+  -webkit-text-fill-color: #e7f6ef;
+  text-decoration: none;
+  overflow: hidden;
+}
+.rp-crm a.crm-cal-row:hover {
+  background: color-mix(in srgb, var(--crm-cal) 32%, rgb(4 28 32));
+}
+.rp-crm .crm-cal-row-time {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #e7f6ef;
+}
+.rp-crm .crm-cal-row-kind {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--crm-cal);
+  -webkit-text-fill-color: var(--crm-cal);
+}
+.rp-crm .crm-cal-row-kind-long { display: none; }
+.rp-crm .crm-cal-row-client {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 650;
+  color: #e7f6ef;
+}
+.rp-crm .crm-cal-row-crew {
+  display: none;
+  flex: 0 0 auto;
+  gap: 1px;
+}
+@media (min-width: 1440px) {
+  .rp-crm .crm-cal-row-kind-short { display: none; }
+  .rp-crm .crm-cal-row-kind-long { display: inline; }
+}
+@media (min-width: 1600px) {
+  .rp-crm .crm-cal-row-crew { display: flex; }
+}
+.rp-crm .crm-cal-row-crew i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgb(4 28 32 / .72);
+  color: #e7f6ef;
+  -webkit-text-fill-color: #e7f6ef;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+.rp-crm a.crm-cal-row:focus-visible {
+  outline: 2px solid var(--crm-cal);
+  outline-offset: 1px;
+}
+
+.rp-crm .crm-contractors-lead {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef;
+  background: rgb(4 28 32 / .72);
+  border-radius: 6px;
+  padding: 0.55rem 0.7rem;
+}
+.rp-crm .crm-contractors-hired {
+  color: #e7f6ef !important;
+  -webkit-text-fill-color: #e7f6ef;
+  border-color: #8fd0b4 !important;
+  background: rgb(4 28 32 / .72);
 }

@@ -17,6 +17,7 @@ import { useCrmSearchQuery } from "@/features/crm-shell/top-bar";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { runInWorkingCrm } from "@/features/crm-shell/working-frame";
 import { tagChipStyle } from "@/features/crm-shell/tag-colour";
+import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import { cn } from "@/lib/utils";
 
 type Column = CrmProjectsBoard["columns"][number];
@@ -40,7 +41,7 @@ function ColumnCards({ column }: { column: Column }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {column.cards.map((card) => (
-        <ProjectCard key={card.id} card={card} />
+        <ProjectCard key={card.id} card={card} stageColor={column.color} />
       ))}
       {column.hidden > 0 ? (
         <p className="text-muted-foreground px-1 text-center text-xs">Ещё {column.hidden}</p>
@@ -202,7 +203,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
       {rows.map(({ card, column }) => (
         <li key={card.id} className="bg-card flex items-start gap-2 rounded-xl border p-3">
           <div className="min-w-0 flex-1">
-          <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="block">
+          <Link href={crmProjectOpenHref(card.id, "/crm/projects")} className="block">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <b>{card.number}</b>
               {card.sla ? <span className="text-muted-foreground text-xs font-semibold">{card.sla}</span> : null}
@@ -252,7 +253,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
           {rows.map(({ card, column }) => (
             <tr key={card.id} className="border-t align-middle">
               <td className="px-3 py-2 whitespace-nowrap">
-                <Link href={`/crm/projects/${encodeURIComponent(card.id)}`} className="font-semibold">{card.number}</Link>
+                <Link href={crmProjectOpenHref(card.id, "/crm/projects")} className="font-semibold">{card.number}</Link>
               </td>
               <td className="px-3 py-2">
                 <div className="line-clamp-2 font-medium break-words">{card.client}</div>
@@ -342,7 +343,7 @@ export default function CrmProjectsPage() {
   // 2026-12-08: one CRM — its window opens over the project's own card in the one working CRM of the visit,
   // not in a second copy of the CRM loaded into a side panel. Once archived, the card returns to this list.
   const archive = (card: CrmProjectCard) => {
-    router.push(`/crm/projects/${encodeURIComponent(card.id)}`);
+    router.push(crmProjectOpenHref(card.id, "/crm/projects"));
     void runInWorkingCrm<WorkingWindow, void>(
       (win) => {
         let shown = "";
@@ -408,6 +409,7 @@ export default function CrmProjectsPage() {
           </button>
         </div>
         {/* The short form opens at once. The old window lived in the heavy working CRM and hung the phone. */}
+        <Link href="/crm/materials" className="hidden text-sm font-semibold lg:inline">Ожидают материал</Link>
         <QuickProjectButton className="rp-create">Новый проект</QuickProjectButton>
       </PageHeader>
       <LoadError message={error} />
@@ -415,6 +417,7 @@ export default function CrmProjectsPage() {
       {data ? (
         <>
           <CrmPeriodFilter state={periodState} label="Создан, замер или монтаж" />
+          <Link href="/crm/materials" className="mb-3 inline-flex text-sm font-semibold lg:hidden">Ожидают материал</Link>
           {withoutMeasureCount > 0 || withoutMeasure ? (
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <button

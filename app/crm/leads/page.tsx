@@ -400,7 +400,7 @@ function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConver
             <span className="text-muted-foreground text-sm">Проект в архиве{link.number ? ` · ${link.number}` : ""}</span>
           ) : link?.projectId ? (
             <Button asChild>
-              <Link href={`/crm/projects/${encodeURIComponent(link.projectId)}`}>Открыть проект{link.number ? ` ${link.number}` : ""}</Link>
+              <Link href={`/crm/projects/${encodeURIComponent(link.projectId)}?returnTo=${encodeURIComponent("/crm/leads")}`}>Открыть проект{link.number ? ` ${link.number}` : ""}</Link>
             </Button>
           ) : canConvert ? (
             <Button onClick={convert}>

@@ -5,12 +5,18 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Every push to main used to share one group with cancel-in-progress.
+  # Re-running CI for an older main commit (the #878 re-run on 22 Dec)
+  # cancelled the e2e job of the commit that was actually on main, and
+  # production never deployed. Main runs are keyed by commit. A pull request
+  # still cancels its own previous run.
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-main-{0}', github.sha) }}
   cancel-in-progress: true
 
 jobs:
@@ -53,7 +59,7 @@ jobs:
   clean-build-e2e:
     name: Clean database build and end-to-end gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17
@@ -214,6 +220,11 @@ jobs:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
           E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/crm-shell.browser.ts
+
+      - name: Payroll modal contrast
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/crm-contrast.browser.ts
 
       - name: New interface screenshots
         if: always()
