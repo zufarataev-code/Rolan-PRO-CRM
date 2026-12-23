@@ -126,7 +126,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 .rp-crm .rp-crm-nav-link[aria-current="page"] {
   border-radius: 4px;
   border-color: #b8ffe6 !important;
-  background: linear-gradient(110deg, rgb(80 230 180 / .38), rgb(12 80 68 / .2)) !important;
+  background: #0f3d30 !important;
   box-shadow: 0 0 16px rgb(110 255 200 / .65), inset 0 0 0 1px rgb(180 255 220 / .7) !important;
   color: #f3fff9 !important;
 }

@@ -64,7 +64,7 @@ export function LoadError({ message }: { message: string }) {
 
 export function LoadingBlock() {
   return (
-    <div className="text-muted-foreground flex items-center justify-center gap-2 py-16 text-sm">
+    <div className="crm-loading flex items-center justify-center gap-2 py-16 text-sm">
       <Spinner /> Загружаю…
     </div>
   );
@@ -99,11 +99,11 @@ export function RingCard({ pct, title, sub, color = "var(--primary)" }: { pct: n
 
 export function Pill({ tone = "muted", children }: { tone?: "muted" | "ok" | "warn" | "info" | "danger"; children: ReactNode }) {
   const tones = {
-    muted: "bg-muted text-muted-foreground",
-    ok: "bg-success/10 text-success",
-    warn: "bg-warning/10 text-warning",
-    info: "bg-info/10 text-info",
-    danger: "bg-destructive/10 text-destructive",
+    muted: "bg-[#0f3d30] text-[#f7fffb]",
+    ok: "bg-[#0f3d30] text-[#f7fffb]",
+    warn: "bg-[#0f3d30] text-[#f7fffb]",
+    info: "bg-[#0f3d30] text-[#f7fffb]",
+    danger: "bg-[#0f3d30] text-[#f7fffb]",
   } as const;
   return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", tones[tone])}>{children}</span>;
 }

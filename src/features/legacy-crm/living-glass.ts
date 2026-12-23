@@ -130,8 +130,8 @@ ${EMERALD} ${WORKSPACE} {
   --lg-panel: var(--lg-reflection), rgb(23 65 52 / .92);
   --lg-chrome: var(--lg-reflection), rgb(18 54 43 / .96);
   --lg-shadow: 0 14px 34px rgb(0 20 12 / .28), inset 0 1px 0 rgb(229 255 242 / .15);
-  --lg-action: linear-gradient(145deg, #c1fadf, #81d7b7);
-  --lg-action-text: #122e24;
+  --lg-action: #0f3d30;
+  --lg-action-text: #f7fffb;
   --lg-logo: url("/brand/rolanpro-logo-on-dark.svg");
   --lg-canvas: linear-gradient(180deg, rgb(14 49 41 / .54), rgb(12 39 31 / .73)),
     url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
@@ -1062,6 +1062,143 @@ ${EMERALD} .modal-content.team-member-modal :is(.text-gray-500, .text-gray-400) 
 ${EMERALD} .modal-content.team-member-modal label:has(.tm-role) {
   background: #0d2821 !important;
   border-color: rgb(143 208 180 / .55) !important;
+}
+
+/* Owner, 2026-12-23: a selected film chip was light mint with light letters.
+   Selected and idle chips are dark emerald, light text, mint edge. The parent
+   field must not repaint the button letters. */
+${EMERALD} .film-brand-picker .btn-primary,
+${EMERALD} .film-brand-picker .btn-ghost,
+${EMERALD} .hist-chip,
+${EMERALD} .hist-pill {
+  background: #145a4c !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+  box-shadow: none !important;
+}
+${EMERALD} .film-brand-picker .btn-primary,
+${EMERALD} .hist-chip.on {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+  box-shadow: 0 0 0 1px #8fd0b4, 0 0 12px rgb(143 208 180 / .45) !important;
+}
+${EMERALD} .film-brand-picker .btn-primary::before,
+${EMERALD} .hist-chip.on::before {
+  content: "✓ ";
+  color: #8fd0b4;
+  -webkit-text-fill-color: #8fd0b4;
+  font-weight: 800;
+}
+${EMERALD} .hist-card .hist-f .film-brand-picker :is(button, .text-xs, .text-gray-500) {
+  -webkit-text-fill-color: currentColor;
+}
+${EMERALD} .hist-card .film-brand-picker .text-xs,
+${EMERALD} .hist-card .film-brand-picker .text-gray-500,
+${EMERALD} .hist-pill.man {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} .hist-pill.man {
+  background: #0f3d30 !important;
+  border: 1px solid #8fd0b4 !important;
+}
+${EMERALD} .hist-card .btn-ghost,
+${EMERALD} .order-clean-topbar .btn-ghost,
+${EMERALD} .project-entry-bar .btn-ghost {
+  background: #145a4c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+}
+${EMERALD} .btn-primary {
+  background: #0f3d30 !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+}
+${EMERALD} input, ${EMERALD} select, ${EMERALD} textarea {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  background-color: #0f3d30 !important;
+  border-color: #8fd0b4 !important;
+}
+${EMERALD} input::placeholder, ${EMERALD} textarea::placeholder {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .erp-intake-card) :is(.text-gray-500, .text-gray-400, .text-gray-600, .text-slate-500, .text-slate-600, .qe-muted, .qe-kicker, .rates-tile-go),
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.text-gray-500, .text-gray-400, .text-gray-600, .text-slate-500, .text-slate-600, .qe-muted, .qe-kicker, .rates-tile-go) {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(h1, h2, h3, .qe-title, .font-black, .text-slate-900, .rates-tile-title) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+/* Embed rules painted cards light mint. Light letters on that mint fail, so emerald cards stay dark. */
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.card, .bg-white, .bg-slate-50, .bg-slate-100, .erp-intake-card, .field-task-card, .field-metric-strip, .field-metric-strip > div, .field-task-compose, .rates-tile, table, td, th) {
+  background: #0f3d30 !important;
+  background-color: #0f3d30 !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .btn-ghost,
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .btn-ghost * {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.text-emerald-700, .text-blue-700, .text-slate-800, .text-red-600, .kpi-value, .qe-month, .qe-muted, .tag, .rates-tile-go, .rates-tile-title, .font-bold, .icon, b, small, .settings-hub-description, .rp-dirwin-hint) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.service-direction-card, .rates-tile, .ops-tab, .hist-stat, .settings-hub-item) {
+  background: #0f3d30 !important;
+  background-color: #0f3d30 !important;
+  color: #f7fffb !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.service-direction-card, .rates-tile, .settings-hub-item) :is(h3, p, span, .service-direction-card-arrow) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.hist-stat, .hist-stat span, .settings-hub-icon, .settings-hub-item) {
+  background: #0f3d30 !important;
+  background-color: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(.qe-muted, .settings-hub-description, b) {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} h1,
+${EMERALD} .role-installer h1,
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} :is(h1, .installer-greeting, .field-day-hero) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  background: #0f3d30 !important;
+  background-color: #0f3d30 !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .settings-hub p {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  background: #0f3d30 !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .tag {
+  background: #145a4c !important;
+  background-color: #145a4c !important;
+}
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .btn-ghost {
+  background: #145a4c !important;
+  background-color: #145a4c !important;
+  background-image: none !important;
+  border-color: #8fd0b4 !important;
 }
 
 `;
