@@ -7,7 +7,7 @@ import { apiError, apiSuccess } from "@/lib/http/api-response";
 
 export const dynamic = "force-dynamic";
 
-/** Creates a link. Nothing is sent until the manager copies it or sends it. */
+/** Creates a link. The manager copies it. This route does not send SMS or email. */
 export async function POST(request: NextRequest) {
   const auth = await requireRequestSession(request, CRM_SHELL_ROLES);
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "CRM access denied.");

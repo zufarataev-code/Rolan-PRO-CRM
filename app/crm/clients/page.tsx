@@ -113,7 +113,7 @@ function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client:
             const url = body?.data?.url;
             if (!url) return;
             void navigator.clipboard?.writeText(url);
-            window.prompt("Ссылка для клиента. Отправка только если вы сами её отправите.", url);
+            window.prompt("Скопируйте ссылку и отправьте её сами. CRM не отправляет SMS и email.", url);
           });
       }}>Запросить данные у клиента</Button>
 

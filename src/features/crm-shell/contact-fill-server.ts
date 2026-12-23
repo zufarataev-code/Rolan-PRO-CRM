@@ -3,7 +3,6 @@ import type { Prisma } from "@prisma/client";
 import {
   applyContactFill,
   clientFillFields,
-  contactFillSms,
   hashNonce,
   readContactFillInput,
   readContactFillToken,
@@ -60,7 +59,7 @@ export async function createContactFillLink(clientId: string, managerId: string)
   const next = { ...payload, contactFillLinks: [...linksOf(payload).filter((item) => item.clientId !== clientId || item.usedAt), link].slice(-200) };
   if (!(await savePayload(row.revision, next))) return null;
   const url = `${getEnv().appUrl.replace(/\/$/, "")}/c/${signed.token}`;
-  return { url, sms: contactFillSms(String(client.firstName || client.name || ""), url), expiresAt: signed.expiresAt };
+  return { url, expiresAt: signed.expiresAt };
 }
 
 async function openLink(token: string) {

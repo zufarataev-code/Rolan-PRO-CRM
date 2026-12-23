@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { readFileSync } from "node:fs";
+
 import { applyContactFill, clientFillFields, contactFillSms, readContactFillToken, signContactFillToken } from "./contact-fill";
 
 test("a contact link opens one client and stops after 14 days", () => {
@@ -27,4 +29,17 @@ test("the suggested text is the owner's English line", () => {
     contactFillSms("Ann Lee", "https://example.test/c/tok"),
     "Hi Ann, this is Rolan Pro. Please fill in your contact details here so we can email you the proposal: https://example.test/c/tok",
   );
+});
+
+test("the manager only copies the client link", () => {
+  const page = readFileSync(new URL("../../../app/crm/clients/page.tsx", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../../../app/api/v1/crm-ui/contact-fill/route.ts", import.meta.url), "utf8");
+  const server = readFileSync(new URL("./contact-fill-server.ts", import.meta.url), "utf8");
+  const button = page.slice(page.indexOf("data-ask-client-details"), page.indexOf("Запросить данные у клиента"));
+  assert.match(button, /navigator\.clipboard\?\.writeText\(url\)/);
+  assert.match(button, /CRM не отправляет SMS и email/);
+  assert.doesNotMatch(button, /sendSms|sendEmail|twilio|sms:/i);
+  assert.doesNotMatch(route, /sendSms|sendEmail|twilio/i);
+  assert.doesNotMatch(server, /sendSms|sendEmail|twilio|contactFillSms/);
+  assert.match(route, /does not send SMS or email/);
 });
