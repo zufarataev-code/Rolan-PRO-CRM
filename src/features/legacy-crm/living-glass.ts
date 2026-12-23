@@ -1016,10 +1016,90 @@ ${EMERALD} .hist-card .hist-chip {
   ${EMERALD} .hist-card .hist-g2 { grid-template-columns: 1fr; }
 }
 
+/* Owner, 2026-12-23: the project overview uses the same dark emerald cards. Light ink stays on those cards. */
+${THEME} .rpc,
+${THEME} .rpc-card {
+  color: #E8F5EF !important;
+}
+${THEME} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current) {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .45) !important;
+  color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current),
+${THEME} .rpc .order-clean-stage-btn:not(.current) :is(span) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-hint {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+}
+${THEME} .rpc .project-tag-edit {
+  background: #0d2821 !important;
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+  border-color: #8fd0b4 !important;
+}
+/* The project total on these cards: its amber marks keep dark ink, its label and link stay light. */
+${THEME} .rpc .project-total-edit :is(.tag, .rp-price-manual) {
+  background: #FEF3C7 !important;
+  color: #78350F !important;
+  -webkit-text-fill-color: #78350F !important;
+}
+${THEME} .rpc .project-total-edit label {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+/* The light theme gives fields a mint ground: on these cards that hid the light sum in the field. */
+${THEME} .rpc ${FORM_FIELD} {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .45) !important;
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .project-total-edit .rp-price-reset {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+}
+${THEME} .rpc .order-clean-stage-btn.current,
+${THEME} .rpc .order-clean-stage-btn.current :is(span) {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
 /* Light payroll cards keep dark muted labels. Tailwind gray-500 on the mint card is under 4.5:1. */
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .card :is(.text-gray-500, .text-slate-500) {
   color: #405f65 !important;
   -webkit-text-fill-color: #405f65 !important;
+}
+
+/* Owner, 2026-12-23: the new-employee window is dark emerald, but the form labels
+   and role names stayed slate #475569. The owner could not read «Монтажник». */
+${EMERALD} .modal-content.team-member-modal {
+  background: #12362b !important;
+  color: #E8F5EF !important;
+}
+${EMERALD} .modal-content.team-member-modal :is(h3, label, p, span, .text-sm, .text-xs) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+@media (max-width: 640px) {
+  ${EMERALD} .modal-content.team-member-modal {
+    padding-bottom: 96px !important;
+  }
+}
+${EMERALD} .modal-content.team-member-modal :is(.text-gray-500, .text-gray-400) {
+  color: #B9D3C8 !important;
+  -webkit-text-fill-color: #B9D3C8 !important;
+}
+${EMERALD} .modal-content.team-member-modal label:has(.tm-role) {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .55) !important;
 }
 
 `;

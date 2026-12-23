@@ -1,7 +1,10 @@
+import { randomBytes } from "node:crypto";
+
 import { ROLE_CODES, type RoleCode } from "@/lib/auth/constants";
 import { hashPassword } from "@/lib/auth/password";
 import { PASSWORD_MIN_LENGTH } from "@/lib/auth/password-policy";
 import { prisma } from "@/lib/db";
+import { ensureLegacyIdentity } from "@/features/team/directory";
 
 /**
  * Управление сотрудниками.
@@ -16,13 +19,18 @@ import { prisma } from "@/lib/db";
 export const MIN_PASSWORD_LENGTH = PASSWORD_MIN_LENGTH;
 
 export type TeamMemberInput = {
-  email: string;
+  email?: string;
   fullName: string;
   roles: RoleCode[];
   password?: string;
   isActive?: boolean;
   legacyUserId?: string;
 };
+
+/** Login issued when the owner adds an employee and leaves the email blank. */
+export function internalStaffLogin(suffix = randomBytes(6).toString("hex")) {
+  return `staff-${suffix}@rolanpro.internal`;
+}
 
 export type TeamMember = {
   userId: string;
@@ -43,6 +51,19 @@ function assertValidEmail(email: string) {
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("Укажите корректную почту сотрудника.");
   }
+}
+
+async function unusedLoginEmail(requested: string) {
+  if (requested) {
+    assertValidEmail(requested);
+    return requested;
+  }
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const email = internalStaffLogin();
+    const existing = await prisma.user.findUnique({ where: { email }, select: { user_id: true } });
+    if (!existing) return email;
+  }
+  throw new Error("Не удалось выдать логин. Попробуйте ещё раз.");
 }
 
 function assertValidRoles(roles: RoleCode[]) {
@@ -111,11 +132,11 @@ export async function listTeamMembers(): Promise<TeamMember[]> {
  * Возвращает пароль один раз — чтобы владелец мог передать его лично.
  */
 export async function createTeamMember(input: TeamMemberInput) {
-  const email = normalizeEmail(input.email);
+  const requestedEmail = normalizeEmail(input.email ?? "");
   const password = input.password?.trim() ?? "";
   const legacyUserId = input.legacyUserId?.trim() || null;
 
-  assertValidEmail(email);
+  const email = await unusedLoginEmail(requestedEmail);
   assertValidRoles(input.roles);
   assertValidPassword(password);
 
@@ -168,9 +189,13 @@ export async function createTeamMember(input: TeamMemberInput) {
     },
   });
 
+  // The installer card must exist before the owner assigns the person on a
+  // project, the calendar, or payroll. Do not wait for the next CRM reload.
+  const legacyUserIds = await ensureLegacyIdentity(user, input.roles);
+
   return {
     userId: user.user_id,
-    legacyUserIds: user.legacy_user_ids,
+    legacyUserIds,
     email: user.email,
     temporaryPassword: password,
   };
