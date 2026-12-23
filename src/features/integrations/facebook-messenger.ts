@@ -541,6 +541,8 @@ export async function bookFacebookMessengerConsultation(
     return result;
   });
 
+  // Booked from Messenger: the 15-touch chain stops and its open task closes.
+  if (!booking.idempotent_replay) await stopLeadTouchChain(booking.lead_id, "booked");
   const { actor, manager } = await prisma.$transaction(
     async (tx: FacebookMessengerDbClient) => resolveFacebookMessengerActorAndManager(tx),
   );

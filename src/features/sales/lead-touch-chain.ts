@@ -32,6 +32,8 @@ import {
   type ChainStopReason,
   type LeadTouchChainSettings,
   type LeadTouchStep,
+  touch9Declined,
+  laAt,
 } from "./lead-touch-chain-core";
 
 type Row = Record<string, unknown>;
@@ -195,6 +197,17 @@ export async function stopLeadTouchChain(leadId: string, reason: Exclude<ChainSt
   }
 }
 
+/** The client answered touch 9 with «3» (not needed): the chain stops as a decline and the call tasks close. */
+export async function stopLeadTouchChainIfDeclined(leadId: string) {
+  try {
+    if (!touch9Declined(await leadLogs(leadId))) return { status: "not_declined" as const };
+    return await stopLeadTouchChain(leadId, "declined");
+  } catch (error) {
+    console.error("lead_chain_decline_failed", error instanceof Error ? error.message : error);
+    return { status: "failed" as const };
+  }
+}
+
 /** The client pressed Unsubscribe in an email. Recorded whether the chain is on or off; then the chain stops. */
 export async function recordLeadEmailUnsubscribe(leadId: string) {
   const lead = await prisma.lead.findUnique({ where: { lead_id: leadId }, select: { lead_id: true } });
@@ -309,7 +322,7 @@ async function runStep(input: { lead: LeadRow; step: LeadTouchStep; settings: Le
   const task = await addLeadFollowUpTask({
     leadId: lead.lead_id, source: LEAD_CHAIN_TASK_SOURCE,
     title: `Касание ${step.n}: ${CHANNEL_RU[step.channel]} — ${lead.name}`, notes: lines,
-    dueAt: now, responsibleId: chosen, actorUserId: null, now,
+    dueAt: now, responsibleId: chosen, actorUserId: null, now, reassign: true,
   });
   if (task.status !== "added" && task.status !== "moved") return { status: "failed" as const };
   await prisma.activityLog.create({
@@ -325,32 +338,60 @@ export async function runLeadTouchChain(now = new Date()) {
   const { chain: settings, autoReplyResponsibleId } = settingsOf(payload);
   if (!settings.enabled || !payload) return { status: "off" as const };
   const since = new Date(now.getTime() - LEAD_CHAIN_MAX_AGE_DAYS * 86_400_000);
-  const leads = await prisma.lead.findMany({
-    where: { created_at: { gte: since }, pipeline_status: { status_code: { in: OPEN_STAGES } } },
-    select: leadSelect,
-    orderBy: { created_at: "asc" },
-    take: 300,
-  });
+  // Leads from before the chain was turned on stay out in the query itself, and the scan goes page by page, so
+  // finished or stopped leads never crowd out newer ones (Codex review on PR 925).
+  const startAt = settings.startFrom ? laAt(settings.startFrom, 0) : null;
+  const from = startAt && startAt > since ? startAt : since;
   let done = 0;
-  for (const lead of leads) {
-    if (settings.startFrom && laDay(lead.created_at) < settings.startFrom) continue;
+  let seen = 0;
+  let cursor: string | null = null;
+  for (;;) {
+    const leads: Prisma.LeadGetPayload<{ select: typeof leadSelect }>[] = await prisma.lead.findMany({
+      where: { created_at: { gte: from }, pipeline_status: { status_code: { in: OPEN_STAGES } } },
+      select: leadSelect,
+      orderBy: [{ created_at: "asc" }, { lead_id: "asc" }],
+      take: LEAD_PAGE,
+      ...(cursor ? { cursor: { lead_id: cursor }, skip: 1 } : {}),
+    });
+    seen += leads.length;
+    for (const lead of leads) done += await runLeadChainFor(lead, settings, payload, autoReplyResponsibleId, now);
+    if (leads.length < LEAD_PAGE) break;
+    cursor = leads[leads.length - 1].lead_id;
+  }
+  return { status: "ran" as const, leads: seen, done };
+}
+
+const LEAD_PAGE = 200;
+
+async function runLeadChainFor(
+  lead: Prisma.LeadGetPayload<{ select: typeof leadSelect }>,
+  settings: LeadTouchChainSettings,
+  payload: Row,
+  autoReplyResponsibleId: string,
+  now: Date,
+) {
+  {
+    if (settings.startFrom && laDay(lead.created_at) < settings.startFrom) return 0;
     try {
       const logs = await leadLogs(lead.lead_id);
       const state = leadChainState({ settings, lead: await chainLead(lead, logs), logs, now });
-      if (state.status === "stopped" && state.stopReason === "stop") {
-        await stopLeadTouchChain(lead.lead_id, "stop", now);
-        continue;
+      if (state.status === "stopped" && (state.stopReason === "stop" || state.stopReason === "declined")) {
+        await stopLeadTouchChain(lead.lead_id, state.stopReason, now);
+        return 0;
       }
-      if (state.status !== "due" || !state.next) continue;
-      if (logs.some((log) => log.action === LEAD_CHAIN_TOUCH_ACTION && Number((log.metadata as Row | null)?.n) === state.next!.step.n)) continue;
+      if (state.status !== "due" || !state.next) return 0;
+      if (logs.some((log) => log.action === LEAD_CHAIN_TOUCH_ACTION && Number((log.metadata as Row | null)?.n) === state.next!.step.n)) return 0;
       const result = await runStep({ lead, step: state.next.step, settings, payload, autoReplyResponsibleId, skipped: state.skipped, now });
-      if (result.status === "stop") await stopLeadTouchChain(lead.lead_id, "stop", now);
-      else done++;
+      if (result.status === "stop") {
+        await stopLeadTouchChain(lead.lead_id, "stop", now);
+        return 0;
+      }
+      return 1;
     } catch (error) {
       console.error("lead_chain_step_failed", error instanceof Error ? error.message : error);
+      return 0;
     }
   }
-  return { status: "ran" as const, leads: leads.length, done };
 }
 
 /** Every 15 minutes, once per server process. A no-op while the chain is off. */

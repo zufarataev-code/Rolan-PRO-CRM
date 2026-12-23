@@ -337,6 +337,19 @@ function smsReplyBody(log: ChainLog) {
   return String(log.message ?? "").replace(/^Customer replied by SMS:\s*/i, "");
 }
 
+/**
+ * Touch 9 asks for one digit (1 call, 2 later, 3 not needed). A bare «3» sent after touch 9 is a decline the chain
+ * keeps: nothing more is sent and the call tasks close (Codex review on PR 925).
+ */
+export function touch9Declined(logs: ChainLog[]) {
+  let lastTouch = 0;
+  for (const log of [...logs].sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    if (log.action === LEAD_CHAIN_TOUCH_ACTION) lastTouch = Number(meta(log).n) || lastTouch;
+    if (log.action === "lead.sms_reply" && lastTouch === 9 && /^\s*3\s*[.!]?\s*$/.test(smsReplyBody(log))) return true;
+  }
+  return false;
+}
+
 export function isStopText(text: string) {
   return STOP_WORDS.test(text);
 }
@@ -456,6 +469,7 @@ function stopFromLogs(lead: ChainLead, logs: ChainLog[]): ChainStopReason | null
     if (log.action === LEAD_EMAIL_UNSUBSCRIBED_ACTION) return "stop";
     if (log.action === "lead.sms_reply" && isStopText(smsReplyBody(log))) return "stop";
   }
+  if (touch9Declined(logs)) return "declined";
   const stage = stageStopReason(lead.stageCode);
   if (stage) return stage;
   const stopped = logs.filter((log) => log.action === LEAD_CHAIN_STOPPED_ACTION);

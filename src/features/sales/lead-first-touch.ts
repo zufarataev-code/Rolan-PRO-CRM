@@ -175,7 +175,7 @@ async function addLeadTask(input: { leadId: string; name: string; phone?: string
  * for whoever is on first contact (Настройки → «Ответ новому лиду» → ответственный), seen by every manager.
  * One open task per lead and kind: a new time moves the open task instead of adding a second one.
  */
-export async function addLeadFollowUpTask(input: { leadId: string; source: "lead_callback_task" | "lead_missed_call_task" | "lead_chain_task"; title: string; notes: string[]; dueAt: Date; responsibleId: string; actorUserId: string | null; now: Date }) {
+export async function addLeadFollowUpTask(input: { leadId: string; source: "lead_callback_task" | "lead_missed_call_task" | "lead_chain_task"; title: string; notes: string[]; dueAt: Date; responsibleId: string; actorUserId: string | null; now: Date; reassign?: boolean }) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true, revision: true } });
     const raw = workspace?.payload;
@@ -191,6 +191,8 @@ export async function addLeadFollowUpTask(input: { leadId: string; source: "lead
     let status: "added" | "moved" = "added";
     if (open) {
       Object.assign(open, { title, notes, dueAt });
+      // The chain moves one task from touch to touch; touch 12 may go to another caller (Codex review on PR 925).
+      if (input.reassign) Object.assign(open, { responsibleId: person.id, teamIds: team.map((user) => user.id) });
       status = "moved";
     } else {
       const owner = teamOf(payload).find((user) => user.role === "owner");
@@ -497,6 +499,10 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
     if (isLeadStopReply(body)) {
       const { stopLeadTouchChain } = await import("./lead-touch-chain");
       await stopLeadTouchChain(lead.lead_id, "stop");
+    } else if (/^\s*3\s*[.!]?\s*$/.test(body)) {
+      // «3» answers touch 9 («not needed»): a decline, so the chain and the call tasks stop.
+      const { stopLeadTouchChainIfDeclined } = await import("./lead-touch-chain");
+      await stopLeadTouchChainIfDeclined(lead.lead_id);
     }
     const managerUserId = await resolveManagerUserId(lead.assigned_manager_id);
     // Owner, 2026-12-10: «если клиент отвечает „позвоните мне завтра в 10“ — это значит консультация, и

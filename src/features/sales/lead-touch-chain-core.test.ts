@@ -16,6 +16,7 @@ import {
   renderChainText,
   signUnsubscribeToken,
   stageStopReason,
+  touch9Declined,
   touchEvents,
   verifyUnsubscribeToken,
   type ChainLead,
@@ -192,4 +193,28 @@ test("wiring: STOP, decline, booking and Messenger STOP stop the chain; the work
   const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
   assert.match(legacy, /\$\{leadTouchChainCardHtml\(\)\}/);
   assert.match(legacy, /function setLeadTouchChain\(key, value\)/);
+});
+
+test("«3» to touch 9 is a decline that stops the chain; «3» at another time is an ordinary reply", () => {
+  const touch9: ChainLog = { action: "lead.chain_touch", at: day(7, 10), metadata: { n: 9, channel: "sms", mode: "auto" } };
+  const three: ChainLog = { action: "lead.sms_reply", at: day(7, 12), message: "Customer replied by SMS: 3" };
+  assert.equal(touch9Declined([...firstTouch, touch9, three]), true);
+  const state = leadChainState({ settings: ON, lead: lead(), logs: [...firstTouch, touch9, three], now: day(10, 10) });
+  assert.equal(state.status, "stopped");
+  assert.equal(state.stopReason, "declined");
+  assert.equal(touch9Declined([...firstTouch, { ...three, at: day(1, 12) }, touch9]), false, "a «3» before touch 9 is not its answer");
+  assert.equal(touch9Declined([...firstTouch, touch9, { ...three, message: "Customer replied by SMS: 3 windows" }]), false);
+  const one = leadChainState({ settings: ON, lead: lead(), logs: [...firstTouch, touch9, { ...three, message: "Customer replied by SMS: 1" }], now: day(8, 10) });
+  assert.equal(one.status, "paused");
+});
+
+test("review fixes: the worker pages through leads, touch 12 can move the task to its caller, real bookings stop the chain", () => {
+  const server = readFileSync("src/features/sales/lead-touch-chain.ts", "utf8");
+  assert.match(server, /cursor: \{ lead_id: cursor \}, skip: 1/);
+  assert.match(server, /created_at: \{ gte: from \}/);
+  assert.match(server, /reassign: true/);
+  assert.match(readFileSync("src/features/sales/lead-first-touch.ts", "utf8"), /if \(input\.reassign\) Object\.assign\(open, \{ responsibleId: person\.id/);
+  assert.match(readFileSync("src/features/sales/lead-first-touch.ts", "utf8"), /stopLeadTouchChainIfDeclined\(lead\.lead_id\)/);
+  assert.match(readFileSync("src/features/consultations/service.ts", "utf8"), /stopLeadTouchChain\(input\.lead_id, "booked"\)/);
+  assert.match(readFileSync("src/features/integrations/facebook-messenger.ts", "utf8"), /stopLeadTouchChain\(booking\.lead_id, "booked"\)/);
 });
