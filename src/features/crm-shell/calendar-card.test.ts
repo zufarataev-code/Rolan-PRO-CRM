@@ -20,7 +20,7 @@ test("a visit is a large card: time, type, the whole client name, the people and
 test("only several services of one project on one day are compact rows, inside that project", () => {
   assert.match(part("DayCards"), /group\.length > 1 \? <ProjectGroup[\s\S]*: <EventCard/);
   assert.match(part("ProjectGroup"), /<ServiceRow/);
-  assert.match(part("ServiceRow"), /event\.service \|\| event\.title/);
+  assert.match(part("ServiceRow"), /event\.service \|\| \(event\.kind === "install" && event\.note\) \|\| event\.title/, "a production stage keeps its own name");
   assert.match(part("ServiceRow"), /title=\{tip\}/);
   assert.match(css, /border-left: 3px solid var\(--crm-cal\)/);
   assert.match(css, /color: #e7f6ef/);

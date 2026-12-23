@@ -72,11 +72,13 @@ function crewInitials(name: string) {
 /** One service inside its project's group: a compact row. The client stands once, in the head of the group. */
 function ServiceRow({ event }: { event: CrmCalendarEvent }) {
   const people = eventPeople(event);
-  const tip = [event.time, event.service || event.title, event.client, event.people, event.address].filter(Boolean).join(" · ");
+  // A production stage has no service name: its own title comes in the note.
+  const name = event.service || (event.kind === "install" && event.note) || event.title;
+  const tip = [event.time, name, event.note === name ? "" : event.note, event.client, event.people, event.address].filter(Boolean).join(" · ");
   return (
     <Link href={eventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
       <span className="crm-cal-row-time">{event.time}</span>
-      <span className="crm-cal-row-kind">{event.service || event.title}</span>
+      <span className="crm-cal-row-kind">{name}</span>
       {people.length ? (
         <span className="crm-cal-row-crew" aria-hidden="true">
           {people.slice(0, 3).map((person) => (
