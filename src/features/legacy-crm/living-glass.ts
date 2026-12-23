@@ -1033,6 +1033,41 @@ ${EMERALD} .hist-card .hist-chip {
   ${EMERALD} .hist-card .hist-g2 { grid-template-columns: 1fr; }
 }
 
+/* Owner, 2026-12-23: the project overview uses the same dark emerald cards. Light ink stays on those cards. */
+${THEME} .rpc,
+${THEME} .rpc-card {
+  color: #E8F5EF !important;
+}
+${THEME} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current) {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .45) !important;
+  color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current),
+${THEME} .rpc .order-clean-stage-btn:not(.current) :is(span) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-hint {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+}
+${THEME} .rpc .project-tag-edit {
+  background: #0d2821 !important;
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+  border-color: #8fd0b4 !important;
+}
+${THEME} .rpc .order-clean-stage-btn.current,
+${THEME} .rpc .order-clean-stage-btn.current :is(span) {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
 /* Light payroll cards keep dark muted labels. Tailwind gray-500 on the mint card is under 4.5:1. */
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .card :is(.text-gray-500, .text-slate-500) {
   color: #405f65 !important;

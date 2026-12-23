@@ -26,6 +26,19 @@ test("one installer on a standard job keeps the whole $300", () => {
   assert.equal(pay.each, 300);
 });
 
+test("199.81 sq ft protective film at $3, k=1.2, two installers: $359.66 each", () => {
+  const pay = installerServicePay({ qty: 199.81, rate: 3, french: true, crew: 2 });
+  assert.equal(pay.coefficient, 1.2);
+  assert.equal(pay.total, 719.32);
+  assert.equal(pay.each, 359.66);
+});
+
+test("silicone done by a hired contractor pays the installer nothing", () => {
+  const pay = installerServicePay({ qty: 180, rate: 1.5, crew: 1, contractor: true });
+  assert.equal(pay.each, 0);
+  assert.equal(pay.total, 0);
+});
+
 test("the new piece-rate rule stays off until the owner turns it on", () => {
   assert.match(stages, /function payrollPieceRateOn\(\)/);
   assert.match(stages, /db\.settings\?\.automations\?\.payrollPieceRate === true/);
