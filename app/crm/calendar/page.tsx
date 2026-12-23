@@ -11,6 +11,7 @@ import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
+import { useCrmRole } from "@/features/crm-shell/shell";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import { cn } from "@/lib/utils";
 
@@ -50,8 +51,10 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
   // A consultation booked from a lead opens that lead. The kanban shows projects only.
   if (!event.projectId && event.leadId) return <Link href={`/crm/leads#show=${encodeURIComponent(event.leadId)}`} className={className} style={style}>{body}</Link>;
   if (!event.projectId) return <div className={className} style={style}>{body}</div>;
+  const installer = typeof document !== "undefined" && document.querySelector(".rp-crm")?.getAttribute("data-rp-crm-role") === "installer";
+  const href = installer ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}` : crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
   return (
-    <Link href={crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search)} className={className} style={style}>
+    <Link href={href} className={className} style={style}>
       {body}
     </Link>
   );
@@ -177,7 +180,9 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const [mode, setMode] = useState<CalendarMode>("week");
   const [anchor, setAnchor] = useState(initialToday);
   const [selected, setSelected] = useState(initialToday);
+  const role = useCrmRole();
   const [kind, setKind] = useState("all");
+  const [mineOnly, setMineOnly] = useState(role === "installer");
   const [showMap, setShowMap] = useState(readShowMap);
   const [mapScope, setMapScope] = useState<"period" | "day">("period");
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
@@ -188,10 +193,11 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     const map = new Map<string, CrmCalendarEvent[]>();
     for (const event of data?.events ?? []) {
       if (kind !== "all" && event.kind !== kind) continue;
+      if (role === "installer" && mineOnly && event.mine === false) continue;
       map.set(event.day, [...(map.get(event.day) ?? []), event]);
     }
     return map;
-  }, [data, kind]);
+  }, [data, kind, mineOnly, role]);
   const total = [...byDay.values()].reduce((sum, list) => sum + list.length, 0);
   const kindCount = (id: string) => (data?.events ?? []).filter((event) => id === "all" || event.kind === id).length;
   const selectedDay = days.includes(selected) ? selected : days.includes(today) ? today : days[0];
@@ -266,6 +272,15 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           ))}
         </div>
       </div>
+
+      {role === "installer" ? (
+        <div className="mb-2 flex flex-wrap gap-2">
+          <button type="button" aria-pressed={mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(true)}>Мои монтажи</button>
+          {(data?.events ?? []).some((event) => event.mine === false) ? (
+            <button type="button" aria-pressed={!mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", !mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(false)}>Все монтажи команды</button>
+          ) : null}
+        </div>
+      ) : null}
 
       <ol className="crm-cal-legend" aria-label="Цвет работы">
         {CALENDAR_WORK_LEGEND.map((item) => (
