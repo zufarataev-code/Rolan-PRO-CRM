@@ -148,7 +148,7 @@ export type EngineViewer = {
   /** CRM cards this employee may act as (from the employee directory). */
   legacyUserIds: string[];
   /** The CRM role the session is signed in with: "owner" or "manager". */
-  role: "owner" | "manager";
+  role: "owner" | "manager" | "installer";
   timeZone?: string;
 };
 

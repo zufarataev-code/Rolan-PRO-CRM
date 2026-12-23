@@ -58,7 +58,11 @@ const NAV_IMAGES: Record<string, string> = {
 };
 
 /** The colour icon of a menu item, or null when it has none (the line glyph is drawn then). */
+const INSTALLER_DOCK_IMAGES: Record<string, string> = { "Сегодня": "home", "Работы": "installers", "Неделя": "reports", "Календарь": "calendar" };
+
 export function crmNavImage(item: Pick<CrmNavItem, "title" | "image">) {
+  const installer = INSTALLER_DOCK_IMAGES[item.title];
+  if (installer) return `/brand/menu/${installer}.webp`;
   const name = item.image ?? NAV_IMAGES[item.title];
   return name ? `/brand/menu/${name}.webp` : null;
 }
@@ -144,13 +148,15 @@ export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section),
   .map((item) => ({ key: item.section ?? "", ownerOnly: Boolean(item.ownerOnly) }));
 
 /** The working CRM address for a section; null when there is no such section or this role may not open it. */
-export function crmSectionSrc(key: string, role: "owner" | "manager") {
+export function crmSectionSrc(key: string, role: "owner" | "manager" | "installer") {
+  if (role === "installer") return null;
   const item = KEPT[key] ? { title: KEPT[key], ownerOnly: KEPT_OWNER_ONLY.has(key) } : ALL_ITEMS.find((entry) => entry.section === key);
   if (!item || (item.ownerOnly && role !== "owner")) return null;
   return { title: item.title, src: `/legacy-crm${OWN_ADDRESS[key] ?? `#/section/${key}`}` };
 }
 
-export function crmNavFor(role: "owner" | "manager" | undefined): CrmNavGroup[] {
+export function crmNavFor(role: "owner" | "manager" | "installer" | undefined): CrmNavGroup[] {
+  if (role === "installer") return [];
   return CRM_NAV.map((group) => ({ ...group, items: group.items.filter((item) => !item.ownerOnly || role === "owner") })).filter(
     (group) => group.items.length,
   );

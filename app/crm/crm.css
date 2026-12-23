@@ -974,3 +974,96 @@ html:has(.rp-crm-working-section.is-shown) body {
     }
   }
 }
+
+/* Installer calendar uses the same CRM calendar. Tailwind utilities are
+   imported as !important inside @layer utilities, so these contrast rules
+   live in that layer and win on specificity. */
+@layer utilities {
+  .rp-crm[data-rp-crm-role="installer"],
+  html[data-rp-crm-theme="emerald"] .rp-crm[data-rp-crm-role="installer"] {
+    --lg-canvas: linear-gradient(180deg, rgb(214 236 226 / .28), rgb(186 220 208 / .16)), url("/brand/bg-ocean-1280.webp") center / cover no-repeat !important;
+    background:
+      linear-gradient(180deg, rgb(214 236 226 / .28), rgb(186 220 208 / .16)),
+      url("/brand/bg-ocean-1280.webp") center / cover fixed no-repeat !important;
+    color: #f7fffb !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .rp-crm-content,
+  .rp-crm[data-rp-crm-role="installer"] .rp-main-brand,
+  .rp-crm[data-rp-crm-role="installer"] h2,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-legend,
+  .rp-crm[data-rp-crm-role="installer"] .text-muted-foreground,
+  .rp-crm[data-rp-crm-role="installer"] .crm-overview-stage-name,
+  .rp-crm[data-rp-crm-role="installer"] .crm-overview-stage-count {
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .rp-user-photo {
+    background: #0d3a32 !important;
+    color: #8fd0b4 !important;
+    -webkit-text-fill-color: #8fd0b4 !important;
+    border: 1px solid #8fd0b4 !important;
+    border-radius: 50% !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .bg-card,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-event,
+  .rp-crm[data-rp-crm-role="installer"] .bg-muted {
+    background: #145a4c !important;
+    background-color: #145a4c !important;
+    background-image: none !important;
+    color: #f7fffb !important;
+    border-color: #8fd0b4 !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] button,
+  .rp-crm[data-rp-crm-role="installer"] .crm-source-stage,
+  .rp-crm[data-rp-crm-role="installer"] .crm-overview-stage {
+    background: #0d3a32 !important;
+    background-color: #0d3a32 !important;
+    background-image: none !important;
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+    border-color: #8fd0b4 !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] button[aria-pressed="true"],
+  .rp-crm[data-rp-crm-role="installer"] .crm-source-stage[aria-pressed="true"] {
+    background: #8fd0b4 !important;
+    background-color: #8fd0b4 !important;
+    color: #04241c !important;
+    -webkit-text-fill-color: #04241c !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-event,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-event * {
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .rp-crm-dock img {
+    display: block !important;
+    width: 26px !important;
+    height: 26px !important;
+    opacity: 1 !important;
+  }
+  @media (max-width: 767px) {
+    .rp-crm[data-rp-crm-role="installer"] .rp-office {
+      display: none !important;
+    }
+    .rp-crm[data-rp-crm-role="installer"] .rp-user-text {
+      display: none !important;
+    }
+  }
+  @media (max-width: 1023px) and (min-width: 768px) {
+    .rp-crm[data-rp-crm-role="installer"] .rp-user-text {
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    .rp-crm[data-rp-crm-role="installer"] .rp-user-text b {
+      color: #f4fff9 !important;
+      -webkit-text-fill-color: #f4fff9 !important;
+      max-width: 7.2rem;
+    }
+    .rp-crm[data-rp-crm-role="installer"] .rp-user-text small {
+      color: #8fd0b4 !important;
+      -webkit-text-fill-color: #8fd0b4 !important;
+      max-width: 7.2rem;
+    }
+  }
+}

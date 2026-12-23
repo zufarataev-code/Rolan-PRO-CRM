@@ -20,7 +20,7 @@ import { UnreadBell } from "@/features/crm-shell/unread-bell";
 import { OfficeBar } from "@/features/crm-shell/office-bar";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
-type Role = "owner" | "manager";
+type Role = "owner" | "manager" | "installer";
 
 const RoleContext = createContext<Role>("manager");
 /** The signed-in office role, for screens that differ between the owner and a manager. */
@@ -145,21 +145,68 @@ type StaffWindow = {
   notifySoundEnabled?: () => boolean;
   crmUiLanguage?: () => string;
   crmToggleUiLanguage?: () => string;
+  crmSaveOwnPhoto?: (dataUrl: string) => boolean;
+  compressTeamPhoto?: (file: File) => Promise<string>;
 };
 
-function initialsOf(name: string) {
-  const parts = name.trim().split(/\s+/).slice(0, 2);
-  const letters = parts.map((part) => part[0]).join("");
-  return (letters || "?").toUpperCase();
+const PHOTO_CAMERA = (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="#8FD0B4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+    <circle cx="12" cy="13" r="3.2" />
+  </svg>
+);
+
+function compressOwnPhoto(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("read"));
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error("image"));
+      image.onload = () => {
+        const side = Math.min(image.width, image.height);
+        const canvas = document.createElement("canvas");
+        canvas.width = 200;
+        canvas.height = 200;
+        const context = canvas.getContext("2d");
+        if (!context) {
+          reject(new Error("canvas"));
+          return;
+        }
+        context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 200, 200);
+        resolve(canvas.toDataURL("image/jpeg", 0.7));
+      };
+      image.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
-/** Photo from the working CRM card when it has one; otherwise the initials. */
+async function pickOwnPhoto(onSaved: (photo: string) => void) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.onchange = () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    void compressOwnPhoto(file).then(async (dataUrl) => {
+      const saved = await runInWorkingCrm<StaffWindow, boolean>(
+        (win) => typeof win.crmSaveOwnPhoto === "function",
+        (win) => win.crmSaveOwnPhoto!(dataUrl) === true,
+      );
+      if (saved) onSaved(dataUrl);
+    });
+  };
+  input.click();
+}
+
+/** Photo from the working CRM card when it has one; otherwise a camera slot. */
 function UserChip({ name, role }: { name: string; role: Role }) {
   const [photo, setPhoto] = useState("");
   const [soundOn, setSoundOn] = useState(true);
   const [lang, setLang] = useState("ru");
   const holidayOn = useHolidayLogoEnabled();
-  const roleLabel = role === "owner" ? "Владелец" : "Менеджер";
+  const roleLabel = role === "owner" ? "Владелец" : role === "installer" ? "Специалист по установке" : "Менеджер";
   useEffect(() => {
     const read = () => {
       const next = readWorkingCrm<StaffWindow, { photo: string; sound: boolean; lang: string } | null>((win) => {
@@ -182,13 +229,33 @@ function UserChip({ name, role }: { name: string; role: Role }) {
   const call = (run: (win: StaffWindow) => void) => readWorkingCrm<StaffWindow, void>(run);
   return (
     <details className="rp-user">
-      <summary className="rp-user-summary">
+      <summary
+        className="rp-user-summary"
+        onClick={(event) => {
+          if (photo) return;
+          if (!window.matchMedia("(max-width: 767px)").matches) return;
+          event.preventDefault();
+          pickOwnPhoto(setPhoto);
+        }}
+      >
         {photo ? (
           // The card stores the person's own photo. It is not a remote URL.
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photo} alt="" className="rp-user-photo" />
         ) : (
-          <span className="rp-user-photo" aria-hidden="true">{initialsOf(name)}</span>
+          <button
+            type="button"
+            className="rp-user-photo rp-user-photo-empty"
+            aria-label="Добавить фото"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              pickOwnPhoto(setPhoto);
+            }}
+          >
+            {PHOTO_CAMERA}
+            <span className="rp-user-photo-add">Добавить фото</span>
+          </button>
         )}
         <span className="rp-user-text">
           <b>{name || "Сотрудник"}</b>
@@ -196,6 +263,8 @@ function UserChip({ name, role }: { name: string; role: Role }) {
         </span>
       </summary>
       <div className="rp-user-menu">
+        <button type="button" className="rp-user-menu-phone" onClick={() => window.dispatchEvent(new Event("rp-crm-open-menu"))}>Открыть меню</button>
+        <button type="button" onClick={() => pickOwnPhoto(setPhoto)}>{photo ? "Заменить фото" : "Добавить фото"}</button>
         <button type="button" onClick={() => call((win) => win.toggleNotifySound?.())}>{soundOn ? "Выключить звук уведомлений" : "Включить звук уведомлений"}</button>
         <button
           type="button"
@@ -280,6 +349,15 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   }, [root, pathname]);
 
   useEffect(() => setMenuOpen(false), [pathname]);
+  useEffect(() => {
+    const open = () => setMenuOpen(true);
+    window.addEventListener("rp-crm-open-menu", open);
+    return () => window.removeEventListener("rp-crm-open-menu", open);
+  }, []);
+
+  useEffect(() => {
+    if (role === "installer" && !pathname.startsWith("/crm/calendar")) window.location.replace("/legacy-crm");
+  }, [role, pathname]);
 
   // Owner, 2026-12-18: no light text on a light field anywhere in the CRM, frames included.
   useEffect(() => guardFieldContrast(document), []);
@@ -314,7 +392,12 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const embedKey = sectionKey === "newProject" ? "" : sectionKey;
   const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname));
 
-  const dock = [
+  const dock = role === "installer" ? [
+    { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
+    { title: "Работы", href: "/legacy-crm#/installations", icon: KanbanSquareIcon },
+    { title: "Неделя", href: "/legacy-crm#/analytics", icon: InboxIcon },
+    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+  ] : [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
     { title: "Новые лиды", label: "Лиды", href: "/crm/leads", icon: InboxIcon },
     { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
@@ -327,6 +410,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
     <div
       ref={setRoot}
       className="rp-crm min-h-dvh font-sans text-sm antialiased"
+      data-rp-crm-role={role}
       data-holiday={holidayOn ? logoSeason : "off"}
     >
       <aside className="rp-side-brand fixed inset-y-0 left-0 z-30 hidden flex-col lg:flex">
@@ -347,7 +431,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <MenuIcon className="size-5" />
           </Button>
           <Link href="/crm" className="rp-logo-link inline-flex min-w-0 items-center lg:hidden" aria-label="На главную">
-            <LivingLogo season={logoSeason} enabled={holidayOn} />
+            <LivingLogo season={logoSeason} variant="on-dark" enabled={holidayOn} />
           </Link>
           <ToolsSlot />
           <GlobalSearch />
@@ -368,7 +452,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <SheetTitle>
               <LivingLogo season={logoSeason} variant="on-dark" enabled={holidayOn} />
             </SheetTitle>
-            <SheetDescription>{userName ? `${userName} · ` : ""}{role === "owner" ? "Владелец" : "Менеджер"}</SheetDescription>
+            <SheetDescription>{userName ? `${userName} · ` : ""}{role === "owner" ? "Владелец" : role === "installer" ? "Специалист по установке" : "Менеджер"}</SheetDescription>
           </SheetHeader>
           <div className="rp-side-scroll flex-1 overflow-y-auto px-3 py-4">
             <NavGroups role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
@@ -432,9 +516,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             </Link>
           );
         })}
-        <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => setMenuOpen(true)}>
+        <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => role === "installer" ? window.location.assign("/legacy-crm#/more") : setMenuOpen(true)}>
           <MenuIcon className="size-5" />
-          Меню
+          {role === "installer" ? "Ещё" : "Меню"}
         </button>
       </nav>
     </div>
