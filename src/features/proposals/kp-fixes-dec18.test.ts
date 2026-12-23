@@ -147,7 +147,7 @@ test("the smart КП shows its base by parts: film, electrical, power supply, th
   assert.equal(diagram.price, "Included");
   assert.equal(diagram.kind, "included");
   assert.equal(smartBaseLines([line("d", "Wiring Diagram")]).filter((item) => /diagram/i.test(item.title)).length, 1, "added once");
-  assert.match(readFileSync("src/components/client-proposal-view.tsx", "utf8"), /isSmartStory \? \(smartBaseLines\(storyLines, language\)/);
+  assert.match(readFileSync("src/components/client-proposal-view.tsx", "utf8"), /isSmartStory \? \(smartBaseLines\(storyLines, language[,)]/);
 });
 
 test("the КП window warns when a smart room has no power supply or electrical line", () => {

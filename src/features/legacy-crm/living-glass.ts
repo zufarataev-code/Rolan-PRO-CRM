@@ -447,6 +447,14 @@ ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost {
   border-color: var(--lg-line);
   color: var(--text);
 }
+/* The KP cost panel stays light, so its add-cost control keeps dark ink. */
+${OFFICE} .modal-content .rp-kpwin-costs [data-kp-add-cost],
+${OFFICE} .modal-content .rp-kpwin-costs .rp-kpwin-add :is(input, select) {
+  color: #10213b !important;
+  -webkit-text-fill-color: #10213b !important;
+  background: #fff !important;
+  border: 1px solid #64748b !important;
+}
 
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost:hover {
   background: rgba(32, 133, 117, .16);
@@ -598,6 +606,19 @@ ${EMERALD} ${WORKSPACE} :is(.card:has(> div > [data-client-projects]), .workspac
   --client-card-text: #f0fbf5;
   --client-card-muted: #b8d8cd;
   --client-card-action: #aaeace;
+}
+/* The contacts editor body stays dark emerald, with light labels on the fields. */
+${UI}.workspace-modal:has(#client-contact-phone) {
+  background: #0b2c28 !important;
+  color: #f4fff9 !important;
+}
+${UI}.workspace-modal:has(#client-contact-phone) :is(label, p, .text-gray-500, .text-sm) {
+  color: #d5f3e6 !important;
+}
+${UI}.workspace-modal:has(#client-contact-phone) :is(input, select, textarea) {
+  background: #123832 !important;
+  color: #f4fff9 !important;
+  border-color: #43766f !important;
 }
 
 ${UI} .grid:has(> .card > div > [data-client-projects]) {
@@ -765,6 +786,35 @@ ${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child > div {
   border-radius: 5px;
   background: rgb(5 38 44 / .78);
 }
+/* Ocean photo headers: a dark scrim and white/mint type, so the title stays readable. */
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head {
+  position: relative;
+  isolation: isolate;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child::before,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(180deg, rgb(2 16 18 / .78), rgb(2 12 14 / .88));
+  pointer-events: none;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child > *,
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head > * {
+  position: relative;
+  z-index: 1;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child :is(h3, p, .text-blue-600, .text-gray-500, .text-xs),
+${UI}.order-workspace-modal:has(.client-passport) .order-workspace-modal-head :is(h3, .order-workspace-modal-kicker, span) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9;
+}
+${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .text-blue-600 {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4;
+}
 ${UI}.workspace-modal:has(#client-contact-phone) > .flex:first-child .btn-ghost,
 ${UI}.order-workspace-modal:has(.client-passport) .order-workspace-close {
   background: #0b3844;
@@ -882,6 +932,136 @@ ${FIELD_SHELL} .rolanpro-top-user-avatar {
   background: var(--lg-input);
   border-color: var(--lg-line);
   border-radius: 2px;
+}
+
+/* Owner, 2026-12-22: in the dark theme a modal table kept the embed's dark ink, and the payroll
+   tiles stayed white under light text. Modal tables and the employee tiles read as light on dark. */
+${EMERALD} .modal-content {
+  color: #E8F5EF !important;
+}
+${EMERALD} .modal-content :is(h1, h2, h3, h4) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${EMERALD} .modal-content table,
+${EMERALD} .modal-content table :is(th, td) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${EMERALD} .modal-content table :is(th, .text-gray-500, .text-slate-500) {
+  color: #B9D3C8 !important;
+  -webkit-text-fill-color: #B9D3C8 !important;
+}
+${EMERALD} .modal-content table a {
+  color: #acd9ff !important;
+  -webkit-text-fill-color: #acd9ff !important;
+}
+${EMERALD} .modal-content .emp-tile {
+  background: rgb(8 36 32) !important;
+  border-color: rgb(185 211 200 / .4) !important;
+  color: #E8F5EF !important;
+}
+${EMERALD} .modal-content .emp-tile :is(b) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${EMERALD} .modal-content .emp-tile :is(small, span) {
+  color: #B9D3C8 !important;
+  -webkit-text-fill-color: #B9D3C8 !important;
+}
+/* Owner, 2026-12-23: the after-the-fact project card was pale mint on the photo. It uses the same dark emerald cards as /crm. */
+${EMERALD} .hist-card,
+${EMERALD} .hist-page {
+  color: #E8F5EF;
+}
+${EMERALD} .hist-card :is(.hist-sec, .hist-hero, .hist-svc, .hist-todo, .project-command-hero) {
+  background: #12352c !important;
+  color: #E8F5EF !important;
+  border-color: rgb(185 211 200 / .45) !important;
+  box-shadow: none !important;
+}
+${EMERALD} .hist-card :is(h1, h4, b, strong, label, .hist-f, .hist-muted, .project-command-kicker, .project-command-meta) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${EMERALD} .hist-card :is(input, select, textarea) {
+  background: #0d2821 !important;
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+  border: 1px solid rgb(185 211 200 / .55) !important;
+}
+${EMERALD} .hist-card .hist-chip {
+  background: #0d2821 !important;
+  color: #E8F5EF !important;
+  border-color: rgb(185 211 200 / .45) !important;
+}
+@media (max-width: 720px) {
+  ${EMERALD} .hist-card .hist-g2 { grid-template-columns: 1fr; }
+}
+
+/* Owner, 2026-12-23: the project overview uses the same dark emerald cards. Light ink stays on those cards. */
+${THEME} .rpc,
+${THEME} .rpc-card {
+  color: #E8F5EF !important;
+}
+${THEME} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current) {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .45) !important;
+  color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current),
+${THEME} .rpc .order-clean-stage-btn:not(.current) :is(span) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-hint {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+}
+${THEME} .rpc .project-tag-edit {
+  background: #0d2821 !important;
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+  border-color: #8fd0b4 !important;
+}
+${THEME} .rpc .order-clean-stage-btn.current,
+${THEME} .rpc .order-clean-stage-btn.current :is(span) {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
+/* Light payroll cards keep dark muted labels. Tailwind gray-500 on the mint card is under 4.5:1. */
+${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .card :is(.text-gray-500, .text-slate-500) {
+  color: #405f65 !important;
+  -webkit-text-fill-color: #405f65 !important;
+}
+
+/* Owner, 2026-12-23: the new-employee window is dark emerald, but the form labels
+   and role names stayed slate #475569. The owner could not read «Монтажник». */
+${EMERALD} .modal-content.team-member-modal {
+  background: #12362b !important;
+  color: #E8F5EF !important;
+}
+${EMERALD} .modal-content.team-member-modal :is(h3, label, p, span, .text-sm, .text-xs) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+@media (max-width: 640px) {
+  ${EMERALD} .modal-content.team-member-modal {
+    padding-bottom: 96px !important;
+  }
+}
+${EMERALD} .modal-content.team-member-modal :is(.text-gray-500, .text-gray-400) {
+  color: #B9D3C8 !important;
+  -webkit-text-fill-color: #B9D3C8 !important;
+}
+${EMERALD} .modal-content.team-member-modal label:has(.tm-role) {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .55) !important;
 }
 
 `;

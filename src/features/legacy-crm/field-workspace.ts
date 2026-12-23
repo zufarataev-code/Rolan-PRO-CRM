@@ -52,6 +52,7 @@ const MUTABLE_ORDER_FIELDS = new Set([
   "signature",
   "serviceProgress",
   "productionStages",
+  "installerWindowChecks",
   // Owner, 2026-12-11: the smart-film factory drawing is built when the measurer hands the measurement in
   // (sizes and busbar edge only, no money), so the measurer's save keeps it.
   "smartFactoryDrawing",
@@ -269,8 +270,32 @@ function safeUser(user: JsonObject, own: boolean, roles: readonly string[]) {
 
   // An installer may see their own configured work rates, never another
   // employee's compensation settings.
-  if (own && effectiveRole === "installer") result.payConfig = clone(user.payConfig || {});
+  if (own && effectiveRole === "installer") {
+    result.payConfig = clone(user.payConfig || {});
+    const payout = isObject(user.payoutDetails) ? user.payoutDetails : {};
+    result.payoutPublic = {
+      method: String(payout.method || ""),
+      zelle: maskStaffSecret(payout.zelle),
+      account: maskStaffSecret(payout.account),
+      routing: maskStaffSecret(payout.routing),
+      bankName: String(payout.bankName || ""),
+    };
+    result.payoutHistory = (Array.isArray(user.payoutHistory) ? user.payoutHistory : []).filter(isObject).map((item) => ({
+      at: item.at,
+      method: item.method,
+      masked: item.masked,
+    }));
+    result.staffDocuments = clone(Array.isArray(user.staffDocuments) ? user.staffDocuments : []);
+    result.staffContracts = clone(Array.isArray(user.staffContracts) ? user.staffContracts : []);
+  }
   return result;
+}
+
+function maskStaffSecret(value: unknown) {
+  const text = String(value || "").replace(/\s+/g, "");
+  if (!text) return "";
+  if (text.includes("@")) return `••••@${text.split("@").pop()}`;
+  return `••••${text.slice(-4)}`;
 }
 
 function safeSettings(settings: JsonObject, roles: readonly string[]) {
@@ -291,7 +316,7 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.
-    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct"] : []),
+    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors"] : []),
   ];
   return Object.fromEntries(
     allowed
@@ -561,6 +586,11 @@ export function fieldActSignatureResults(
   return results;
 }
 
+function ownerTaskRecipient(payload: JsonObject, id: string) {
+  const user = (Array.isArray(payload.users) ? payload.users : []).find((candidate) => isObject(candidate) && String(candidate.id || "") === id);
+  return isObject(user) && (user.role === "owner" || user.role === "manager");
+}
+
 export function mergeFieldWorkspace(
   currentPayload: JsonObject,
   submittedPayload: JsonObject,
@@ -604,6 +634,16 @@ export function mergeFieldWorkspace(
       }
       if (key === "serviceProgress") {
         next.serviceProgress = mergeFieldServiceProgress(currentOrder, submitted.serviceProgress, identityIds, serviceEvents);
+        continue;
+      }
+      if (key === "installerWindowChecks") {
+        const currentChecks = isObject(currentOrder.installerWindowChecks) ? currentOrder.installerWindowChecks : {};
+        const submittedChecks = isObject(submitted.installerWindowChecks) ? submitted.installerWindowChecks : {};
+        const mergedChecks: JsonObject = { ...clone(currentChecks) };
+        for (const id of identityIds) {
+          if (isObject(submittedChecks[id])) mergedChecks[id] = clone(submittedChecks[id]);
+        }
+        next.installerWindowChecks = mergedChecks;
         continue;
       }
       if (key === "timeline") {
@@ -735,14 +775,64 @@ export function mergeFieldWorkspace(
     const clientId = String(submitted.clientId || "");
     if (
       !identityIds.has(String(submitted.createdBy || "")) ||
-      !identityIds.has(responsibleId) ||
-      teamIds.some((id) => !identityIds.has(id)) ||
+      !(identityIds.has(responsibleId) || ownerTaskRecipient(currentPayload, responsibleId)) ||
+      teamIds.some((id) => !identityIds.has(id) && !ownerTaskRecipient(currentPayload, id)) ||
       (clientId && !clientIds.has(clientId))
     ) continue;
     mergedTasks.push(clone(redactFinancialData(submitted)) as JsonObject);
   }
 
-  return { ...clone(currentPayload), orders: mergedOrders, tasks: mergedTasks };
+  const submittedUsers = new Map(
+    (Array.isArray(submittedPayload.users) ? submittedPayload.users : [])
+      .filter(isObject)
+      .map((user) => [String(user.id || ""), user]),
+  );
+  const mergedUsers = (Array.isArray(currentPayload.users) ? currentPayload.users : []).map((user) => {
+    if (!isObject(user) || !identityIds.has(String(user.id || ""))) return user;
+    const submitted = submittedUsers.get(String(user.id || ""));
+    if (!submitted) return user;
+    const next = clone(user);
+    if (typeof submitted.photo === "string") next.photo = submitted.photo;
+    if (roles.includes(ROLE_CODES.INSTALLER) && isObject(submitted.payoutDetails)) {
+      const payout = submitted.payoutDetails;
+      const method = String(payout.method || "");
+      const zelle = String(payout.zelle || "");
+      const account = String(payout.account || "");
+      if (method && (zelle || account)) {
+        next.payoutDetails = {
+          method,
+          zelle,
+          bankName: String(payout.bankName || ""),
+          account,
+          routing: String(payout.routing || ""),
+          updatedAt: new Date().toISOString(),
+        };
+        const history = Array.isArray(next.payoutHistory) ? next.payoutHistory.filter(isObject) : [];
+        history.push({ at: (next.payoutDetails as JsonObject).updatedAt, method, masked: maskStaffSecret(method === "Zelle" ? zelle : account) });
+        next.payoutHistory = history;
+      }
+    }
+    if (Array.isArray(submitted.staffDocuments)) next.staffDocuments = clone(submitted.staffDocuments);
+    return next;
+  });
+
+  const currentNotes = (Array.isArray(currentPayload.notifications) ? currentPayload.notifications : []).filter(isObject);
+  const noteIds = new Set(currentNotes.map((note) => String(note.id || "")));
+  const ownerIds = new Set(
+    (Array.isArray(currentPayload.users) ? currentPayload.users : [])
+      .filter(isObject)
+      .filter((user) => user.role === "owner" || user.role === "manager")
+      .map((user) => String(user.id || "")),
+  );
+  const mergedNotes = [...currentNotes];
+  for (const note of (Array.isArray(submittedPayload.notifications) ? submittedPayload.notifications : []).filter(isObject)) {
+    if (noteIds.has(String(note.id || ""))) continue;
+    if (!ownerIds.has(String(note.userId || ""))) continue;
+    if (String(note.title || "") !== "Реквизиты обновлены" && String(note.title || "") !== "Проблема на объекте") continue;
+    mergedNotes.push(clone(note));
+  }
+
+  return { ...clone(currentPayload), users: mergedUsers, orders: mergedOrders, tasks: mergedTasks, notifications: mergedNotes };
 }
 
 export function hasFieldWorkspaceRole(roles: readonly string[]) {

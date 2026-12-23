@@ -43,6 +43,7 @@ export default async function PublicProposalPage({ params, searchParams }: PageP
         initialLanguage={employee && lang === "ru" ? "ru" : "en"}
         allowRussian={employee}
         reportView={!employee}
+        staffPreview={employee}
         holiday={holiday}
         signatureRequired={proposalSignatureRequired()}
       />

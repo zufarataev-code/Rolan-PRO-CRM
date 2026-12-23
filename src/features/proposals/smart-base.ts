@@ -36,8 +36,9 @@ export function smartBaseRank(line: Pick<SmartBaseLine, "id" | "title" | "kind">
 /**
  * The smart base in its fixed order with the wiring diagram line added once.
  * Choices (film colours) and paid options keep their own place and order.
+ * With the sizes hidden the diagram line promises only what the client sees: the general scheme.
  */
-export function smartBaseLines<T extends SmartBaseLine>(lines: T[], language: "en" | "ru" = "en"): Array<T | SmartBaseLine> {
+export function smartBaseLines<T extends SmartBaseLine>(lines: T[], language: "en" | "ru" = "en", sizesHidden = false): Array<T | SmartBaseLine> {
   const base = lines.filter((line) => line.kind === "film" || line.kind === "included");
   const rest = lines.filter((line) => line.kind !== "film" && line.kind !== "included");
   const ordered: Array<T | SmartBaseLine> = base
@@ -48,7 +49,11 @@ export function smartBaseLines<T extends SmartBaseLine>(lines: T[], language: "e
     ordered.push({
       id: SMART_WIRING_DIAGRAM_LINE_ID,
       title: language === "ru" ? "Схема подключения" : "Wiring Diagram",
-      detail: language === "ru"
+      detail: sizesHidden
+        ? language === "ru"
+          ? "Общая схема на примере одного помещения. Подробный чертёж по вашим замерам — после согласования."
+          : "A general scheme on the example of one room. The detailed drawing for your glass opens after you approve."
+        : language === "ru"
         ? "Стандартный чертёж по вашим замерам: зоны, провода и блок питания. Смотрите техническую часть."
         : "A standard drawing from your measurements: zones, wire routes and the power supply. See the technical part.",
       price: language === "ru" ? "Входит" : "Included",

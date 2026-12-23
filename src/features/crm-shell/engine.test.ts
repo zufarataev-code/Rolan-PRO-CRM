@@ -25,6 +25,15 @@ test("the overview is the CRM's own numbers for the signed-in owner", () => {
   assert.equal(Math.round((overview.owed ?? []).reduce((sum, row) => sum + row.debt, 0) * 100), Math.round((overview.owedTotal ?? 0) * 100));
   for (const row of overview.owed ?? []) assert.ok(row.debt > 0 && row.debt <= row.sum, row.number);
   assert.equal(overview.owedCount, overview.owed?.length);
+  assert.equal(overview.periodPulse?.period, "week");
+  assert.equal(overview.periodPulse?.weekStarts, "monday");
+  assert.equal(overview.periodPulse?.timeZone, "America/Los_Angeles");
+  assert.equal(overview.periodPulse?.rows.length, 7);
+  const month = runCrmEngine<CrmOverview>(payload, owner, { model: "overview", period: "month" }, script);
+  assert.equal(month.periodPulse?.period, "month");
+  assert.ok((month.periodPulse?.rows.length ?? 0) >= 4);
+  const rowPay = (month.periodPulse?.rows ?? []).reduce((sum, row) => sum + row.payroll, 0);
+  assert.ok(Math.abs(rowPay - (month.periodPulse?.totals.payrollToPay ?? 0)) < 1);
 });
 
 test("the funnel has the CRM kanban's columns and each card carries its next step", () => {
@@ -99,7 +108,7 @@ test("the calendar is the working calendar's events, with consultations booked f
   // Demo names: in the cloud CRM the cards are named by the server directory, not by the page (Owner, 2026-12-11).
   assert.deepEqual([install?.day, install?.time, install?.client, install?.people], ["2026-04-26", "02:00", "Acme Business Tower", "Renat, Nurik"]);
   const booked = result.events.find((event) => event.client === "Lead Nine");
-  assert.deepEqual([booked?.kind, booked?.day, booked?.projectId, booked?.address], ["consultation", "2026-04-26", "", "Glendale, CA, 5 Lead St"]);
+  assert.deepEqual([booked?.kind, booked?.day, booked?.projectId, booked?.lead, booked?.leadId, booked?.address], ["consultation", "2026-04-26", "", true, "l-9", "Glendale, CA, 5 Lead St"]);
   const wide = runCrmEngine<CrmCalendar>(payload, owner, { model: "calendar", from: "2026-01-01", to: "2026-12-31" }, script);
   assert.deepEqual([wide.from, wide.to], ["2026-01-01", "2026-01-07"], "a range longer than two months is cut to a week");
 });

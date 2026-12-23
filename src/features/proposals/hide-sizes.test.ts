@@ -52,7 +52,10 @@ test("with the switch on, the client's page data carries no size, only sq ft, sp
   }
   assert.doesNotMatch(json, /40 × 70|1016|1778/);
   const item = view.items[0];
-  assert.equal(item.measurement_snapshot.windows[0].sqft, 19.44, "sq ft stays");
+  assert.equal(item.measurement_snapshot.sqft, 38.9, "the line's total sq ft stays");
+  // Owner, 2026-12-21: one glass's own sq ft gives its size away, so only the total is sent.
+  assert.equal(item.measurement_snapshot.windows[0].sqft, undefined);
+  assert.equal(item.measurement.sqft, 0);
   assert.equal(item.measurement_snapshot.windows[0].glass_type, "Dual pane");
   assert.equal(item.description_en, "2 openings · 38.9 sq ft", "total sq ft stays");
   assert.equal(item.line_price, 1200, "price stays");
@@ -75,6 +78,22 @@ test("the size helpers keep everything else", () => {
   assert.deepEqual(withoutSizes({ a: 1, smart: { width_in: 3, zone: "A" } }), { a: 1, smart: { zone: "A" } });
   assert.equal(textWithoutSizes("Kitchen 1016x1778 mm · 12.4 sq ft"), "Kitchen · 12.4 sq ft");
   assert.equal(textWithoutSizes("Door 36\" × 80\""), "Door");
+});
+
+test("no size gets out through a text, and ordinary numbers stay", () => {
+  const cases: Array<[string, string]> = [
+    ["Office 40х70", "Office"],
+    ["Office 40\" W × 70\" H", "Office"],
+    ["Glass 40 1/2 x 70 3/8 in", "Glass"],
+    ["Film 40 by 70 inches", "Film"],
+    ["Door, width 36 in, height: 80\"", "Door"],
+    ["Conference room, 2 × 300W power supply", "Conference room, 2 × 300W power supply"],
+    ["1 x 300W unit · 658.9 sq ft", "1 x 300W unit · 658.9 sq ft"],
+    ["Visit on 12/24 by 5 PM", "Visit on 12/24 by 5 PM"],
+    ["Smart film, 3 visits, 110–120V AC", "Smart film, 3 visits, 110–120V AC"],
+  ];
+  for (const [text, expected] of cases) assert.equal(textWithoutSizes(text), expected, text);
+  assert.deepEqual(withoutSizes({ id: "a-3x4", window_id: "3x4", note: "Left 40x70" }), { id: "a-3x4", window_id: "3x4", note: "Left" });
 });
 
 test("the КП window has the switch, and the project's choice goes into every published version", () => {
