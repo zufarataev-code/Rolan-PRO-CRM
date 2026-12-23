@@ -53,3 +53,8 @@ test("a single-service day uses the same compact labels", () => {
   assert.equal(calendarClientShort("Константин Александрович Великолепный"), "Константин");
   assert.equal(calendarClientShort("QA B2C"), "QA B2C");
 });
+
+test("a production stage keeps its own name when the event has no service", () => {
+  assert.equal(calendarServiceChip({ service: "", title: "Монтаж", note: "East wing" }), "East wing");
+  assert.equal(calendarServiceChip({ service: "Защитная плёнка", title: "Монтаж", note: "Защитная плёнка", qty: 80, unit: "sq ft" }), "Защитная плёнка 80 sq ft");
+});

@@ -43,7 +43,11 @@ export function calendarClientShort(name: string) {
 }
 
 export function calendarServiceChip(event: Pick<CrmCalendarEvent, "service" | "title" | "qty" | "unit" | "note">) {
-  const name = String(event.service || event.title || event.note || "Работа").trim();
+  const service = String(event.service || "").trim();
+  const note = String(event.note || "").trim();
+  const title = String(event.title || "").trim();
+  // Production stages put the stage name in note and leave service empty. The generic title is «Монтаж».
+  const name = service || (note && note !== title ? note : "") || title || note || "Работа";
   const qty = Number(event.qty) || 0;
   if (!(qty > 0)) return name;
   const unit = event.unit === "sqft" || event.unit === "sq ft" ? "sq ft" : String(event.unit || "").trim();
