@@ -15,6 +15,7 @@ import type { FilmStory } from "@/features/proposals/film-story";
 import { warrantyLine, type ProposalWarranty } from "@/features/proposals/warranty";
 import { SAFETY_STORY } from "@/features/proposals/safety-story";
 import { SOLAR_STORY } from "@/features/proposals/solar-story";
+import { formatProposalDate } from "@/features/proposals/proposal-date";
 import {
   proposalDirections,
   proposalItemDirection,
@@ -55,20 +56,7 @@ function formatCurrency(value: number) {
 }
 
 function formatDate(value: string | null | undefined, language: "en" | "ru" = "en") {
-  if (!value) {
-    return language === "ru" ? "не указано" : "Not specified";
-  }
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return language === "ru" ? "не указано" : "Not specified";
-  }
-
-  return new Intl.DateTimeFormat(language === "ru" ? "ru-RU" : "en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  }).format(date);
+  return formatProposalDate(value, language);
 }
 
 async function parseProposal(response: Response) {
