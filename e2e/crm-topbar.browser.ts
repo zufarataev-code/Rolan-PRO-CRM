@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {mkdir, readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {PrismaClient} from '@prisma/client';
 import {hashPassword} from '../src/lib/auth/password';
@@ -7,6 +8,7 @@ import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-23: nothing on /crm may sit under the sticky top bar, and the bar itself stays opaque.
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
+const OUT = 'test-results/crm-topbar';
 
 function luminance(color: string) {
   const [r, g, b] = (color.match(/[\d.]+/g) || []).slice(0, 3).map((part) => {
@@ -19,6 +21,17 @@ function luminance(color: string) {
 function contrast(ink: string, back: string) {
   const [high, low] = [luminance(ink), luminance(back)].sort((a, b) => b - a);
   return (high + 0.05) / (low + 0.05);
+}
+
+// The picture is also printed into the job log as base64 lines, like the other browser checks do.
+async function shot(page: any, name: string) {
+  const path = `${OUT}/${name}.jpg`;
+  await page.screenshot({path, type: 'jpeg', quality: 60});
+  if (process.env.E2E_PRINT_SCREENSHOTS === '1') {
+    const data = (await readFile(path)).toString('base64');
+    console.log(`@@SHOT ${name} ${data.length}`);
+    for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
+  }
 }
 
 async function check(page: any, label: string) {
@@ -68,6 +81,7 @@ async function check(page: any, label: string) {
         }),
     };
   });
+  if (label.endsWith('390px')) await shot(page, `topbar-${label.replace(' ', '-')}`);
   assert.equal(result.error, undefined, `${label}: ${result.error}`);
   assert.equal(result.meter, false, `${label}: the stray workday line is still in the top bar`);
   assert.ok(result.alpha >= 0.99, `${label}: top bar is transparent (${result.bg})`);
@@ -82,6 +96,7 @@ async function check(page: any, label: string) {
 }
 
 async function main() {
+  await mkdir(OUT, {recursive: true});
   const prisma = new PrismaClient();
   await assertServerUsesTestDatabase(BASE, prisma);
   const owner = await prisma.user.findFirstOrThrow({where: {is_active: true, user_accesses: {some: {role: {code: ROLE_CODES.OWNER}}}}});
