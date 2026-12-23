@@ -51,10 +51,12 @@ test("finished, imported and after-the-fact projects are history; a live one is 
 });
 
 test("the card shows direction, film, sq ft from sizes, price, crew, expenses and payment — no stages", () => {
-  const { ctx } = sandbox(order());
-  const card = ctx.renderHistoryEntryCard(order());
+  const shown = order();
+  const { ctx } = sandbox(shown);
+  const card = ctx.renderHistoryEntryCard(shown);
   for (const part of ["Magnetron", "Солнцезащитная", "493.56", "по размерам", "historySetWindowsFilm", "historySetPrice", "+ Услуга", "Кто делал эту услугу", "historySetServiceDate", "Ринат", "Объект и сроки", "Начало проекта", "Конец проекта", "historySetAddress", "Плёнка уйдёт: <b>562 sq ft</b> — по раскрою", "+ Добавить расход", "Оплачено клиентом", "historySetTotal"]) assert.ok(card.includes(part), part);
   assert.doesNotMatch(card, /Замер назначен|Сформировать КП|Подготовка производства/);
+  assert.equal(shown.serviceSchedules, undefined, "opening the card does not invent service dates");
 });
 
 test("edits on a closed project go through: price with history flag, total forced, crew on the project", () => {
@@ -416,7 +418,7 @@ test("the distance from the office is counted only for a picked address or one w
   ctx.historyRefresh = () => {};
   let geocoded = 0;
   ctx.geocodeAddress = async () => { geocoded += 1; return { lat: 34.1, lon: -118.8 }; };
-  ctx.db.settings.officeAddress = "615 Hampshire Road Westlake Village CA 91361";
+  ctx.db.settings.officeAddress = "5320 Derry Ave Ste N, Agoura Hills, CA 91301";
   ctx.orderAddress = (order: any) => order.address || "";
   o.distanceKm = 476; o.distanceSource = "auto";
   ctx.historySetAddress("o900", "CA west 615");
