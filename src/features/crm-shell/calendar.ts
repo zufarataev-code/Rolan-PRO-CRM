@@ -117,3 +117,30 @@ export function calendarEventColor(event: { kind: string; color?: string; workKi
   if (event.kind === "install" && event.color) return event.color;
   return calendarKindColor(event.kind, event.color);
 }
+
+/**
+ * The cards of one day. Owner, 2026-12-23: a visit is a large card; only when one project has several
+ * services on the same day do they stay compact, together inside that project. A group stands where the
+ * project's first visit is, and events without a project are never joined.
+ */
+export function groupCalendarDay<T extends { projectId: string }>(events: T[]): T[][] {
+  const groups: T[][] = [];
+  const byProject = new Map<string, T[]>();
+  for (const event of events) {
+    const known = event.projectId ? byProject.get(event.projectId) : undefined;
+    if (known) {
+      known.push(event);
+      continue;
+    }
+    const group = [event];
+    groups.push(group);
+    if (event.projectId) byProject.set(event.projectId, group);
+  }
+  return groups;
+}
+
+/** «2 услуги», «5 услуг» — the count on a project's group. */
+export function serviceCountLabel(count: number) {
+  const rule = new Intl.PluralRules("ru").select(count);
+  return `${count} ${rule === "one" ? "услуга" : rule === "few" ? "услуги" : "услуг"}`;
+}
