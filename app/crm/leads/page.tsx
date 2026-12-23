@@ -18,6 +18,7 @@ import type { CrmLeadLinks } from "@/features/crm-shell/types";
 import { NewLeadButton } from "@/features/crm-shell/new-lead-button";
 import { LeadAnalyticsPanel } from "@/features/crm-shell/lead-analytics-panel";
 import { LeadCallButton, LeadCallHistory, LeadCardForm, type LeadCallMode } from "@/features/crm-shell/lead-call";
+import { LeadTouchTracker } from "@/features/crm-shell/lead-touches";
 import { leadToShow } from "@/features/crm-shell/task-links";
 import { leadMeasureGaps } from "@/features/sales/lead-measure-ready";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -365,6 +366,7 @@ function LeadCard({ row, stages, link, callMode, fill, show, onChanged, onConver
             </button>
           ) : null}
           {row.phone && gaps.length && !row.stageClosed && !editing ? <SendCardLink row={row} onSent={() => setCallTick((tick) => tick + 1)} /> : null}
+          <LeadTouchTracker leadId={row.id} refreshKey={callTick} />
           {row.phone ? <LeadCallHistory leadId={row.id} refreshKey={callTick} /> : null}
           {row.beingConverted ? <p className="text-warning mt-2 text-xs font-medium">Проект по заявке уже оформляется</p> : null}
           <details className="text-muted-foreground mt-2 text-xs">

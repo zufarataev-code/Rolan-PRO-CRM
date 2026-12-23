@@ -175,7 +175,7 @@ async function addLeadTask(input: { leadId: string; name: string; phone?: string
  * for whoever is on first contact (Настройки → «Ответ новому лиду» → ответственный), seen by every manager.
  * One open task per lead and kind: a new time moves the open task instead of adding a second one.
  */
-async function addLeadFollowUpTask(input: { leadId: string; source: "lead_callback_task" | "lead_missed_call_task"; title: string; notes: string[]; dueAt: Date; responsibleId: string; actorUserId: string | null; now: Date }) {
+export async function addLeadFollowUpTask(input: { leadId: string; source: "lead_callback_task" | "lead_missed_call_task" | "lead_chain_task"; title: string; notes: string[]; dueAt: Date; responsibleId: string; actorUserId: string | null; now: Date }) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: WORKSPACE_ID }, select: { payload: true, revision: true } });
     const raw = workspace?.payload;
@@ -422,10 +422,12 @@ async function sendWelcomeEmail(input: FirstTouchInput, settings: LeadAutoReplyS
   if (await alreadyLogged(input.leadId, LEAD_AUTO_EMAIL_ACTION)) return { status: "already_sent" as const };
   const vars = { name: input.name, now, companyPhone: settings.companyPhone };
   try {
+    // «15 касаний»: once the company address is set, every email carries it and the Unsubscribe link.
+    const { leadEmailFooter } = await import("./lead-touch-chain");
     const sent = await sendPrimaryGmail({
       to,
       subject: renderLeadAutoReply(settings.emailSubject, vars),
-      body: withHolidayLine(renderLeadAutoReply(settings.emailBody, vars), holidayLine),
+      body: withHolidayLine(renderLeadAutoReply(settings.emailBody, vars), holidayLine) + (await leadEmailFooter(input.leadId)),
     });
     await prisma.activityLog.create({
       data: {
@@ -456,7 +458,8 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
   try {
     const digits = input.from.replace(/\D/g, "").slice(-10);
     if (digits.length < 10 || !input.body.trim()) return;
-    const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+    // 45 days: the «15 касаний» chain texts the client for 30 days, and his answer must reach the lead.
+    const since = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000);
     const candidates = await prisma.lead.findMany({
       where: { phone: { contains: digits.slice(-7) }, created_at: { gte: since } },
       select: { lead_id: true, name: true, phone: true, assigned_manager_id: true },
@@ -466,7 +469,7 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
     const lead = candidates.find((item) => (item.phone || "").replace(/\D/g, "").endsWith(digits));
     if (!lead) return;
     const welcomed = await prisma.activityLog.findFirst({
-      where: { entity_type: "lead", entity_id: lead.lead_id, action_key: { in: [LEAD_WELCOME_SMS_ACTION, LEAD_MISSED_CALL_SMS_ACTION] } },
+      where: { entity_type: "lead", entity_id: lead.lead_id, action_key: { in: [LEAD_WELCOME_SMS_ACTION, LEAD_MISSED_CALL_SMS_ACTION, "lead.chain_touch"] } },
       select: { activity_id: true },
     });
     if (!welcomed) return;
@@ -490,6 +493,11 @@ export async function handleLeadSmsReply(input: { from: string; body: string; me
         metadata: { message_sid: input.messageSid },
       },
     });
+    // Owner, 2026-12-23: after STOP nothing more goes to the client, and Danil does not call either.
+    if (isLeadStopReply(body)) {
+      const { stopLeadTouchChain } = await import("./lead-touch-chain");
+      await stopLeadTouchChain(lead.lead_id, "stop");
+    }
     const managerUserId = await resolveManagerUserId(lead.assigned_manager_id);
     // Owner, 2026-12-10: «если клиент отвечает „позвоните мне завтра в 10“ — это значит консультация, и
     // ставится задача менеджеру, кто на первичке». The client gets the time back, so he knows it was read.

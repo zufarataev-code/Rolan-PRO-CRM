@@ -28162,6 +28162,7 @@ function renderSettings() {
         <input value="${academyEsc(comm.agent?.followUpDays||'1,3,7')}" onchange="db.settings.communication.agent.followUpDays=this.value; save();">
       </div>
       ${leadAutoReplyCardHtml()}
+      ${leadTouchChainCardHtml()}
     </div>
 
     <div ${settingsPanelAttrs('integrations')}>
@@ -47541,6 +47542,66 @@ function leadAutoReplyCardHtml() {
       </div>
       ${prev.office_hours || prev.after_hours ? `<div class="font-medium text-xs mt-3 mb-1">Так увидит клиент (пример для имени Anna):</div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-2">${sample('В рабочее время', prev.office_hours)}${sample('Вечером / ночью', prev.after_hours)}</div>` : ''}
+    </div>`;
+}
+// ---------- 15 КАСАНИЙ ----------
+// Owner, 2026-12-23: «Одобряю» — one chain from the lead to a booked measurement, stopped by a booking, a decline or
+// STOP (after STOP Danil does not call either). Off by default; the server worker (src/features/sales/lead-touch-chain.ts)
+// reads `settings.leadTouchChain`. «Задачи» = every touch is a task with the ready text; «Авто» = SMS and email go by
+// themselves, calls stay tasks. Email goes automatically only with the company address (it is printed at the foot).
+function setLeadTouchChain(key, value) {
+  db.settings = db.settings || {};
+  const next = { ...(db.settings.leadTouchChain || {}), [key]: value };
+  if (key === 'enabled' && value === true && !next.startFrom) {
+    next.startFrom = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  }
+  db.settings.leadTouchChain = next;
+  save();
+  render();
+}
+function leadTouchChainCardHtml() {
+  const cfg = db.settings?.leadTouchChain || {};
+  const txt = key => typeof cfg[key] === 'string' ? cfg[key] : '';
+  const people = activeUsers(['manager', 'owner']);
+  const person = (key, emptyLabel) => `
+    <select onchange="setLeadTouchChain('${key}', this.value)">
+      <option value="" ${!txt(key)?'selected':''}>${emptyLabel}</option>
+      ${people.map(u => `<option value="${academyEsc(u.id)}" ${txt(key)===u.id?'selected':''}>${academyEsc(u.name || u.login || u.id)}</option>`).join('')}
+    </select>`;
+  const field = (key, label, placeholder) => `
+    <label class="text-xs mt-2">${label}</label>
+    <input value="${academyEsc(txt(key))}" placeholder="${academyEsc(placeholder)}" onchange="setLeadTouchChain('${key}', this.value.trim())">`;
+  const auto = cfg.mode === 'auto';
+  return `
+    <div class="mt-4 p-3 rounded-lg border bg-emerald-50" data-testid="lead-touch-chain-card">
+      <div class="font-medium text-sm mb-1">🔁 15 касаний до замера</div>
+      <p class="text-xs text-gray-600 mb-2">Одна цепочка от заявки до записи на замер: SMS, письма и звонки менеджера по плану (касания 5–15, дни 2–30). Останавливается, когда клиент записался, получил отказ или написал STOP — тогда закрываются и задачи на звонок. Ответил клиент — пауза 2 дня. Сообщения только пн–сб 9:00–19:00, звонки 8:00–18:00, не больше одного сообщения в день. Цену не называем. Счётчик касаний виден в карточке лида.</p>
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input type="checkbox" ${cfg.enabled===true?'checked':''} onchange="setLeadTouchChain('enabled', this.checked)" style="width:16px;height:16px">
+        <span><b>Включено</b><br><span class="text-xs text-gray-500">${cfg.enabled===true ? `В цепочке лиды с ${academyEsc(txt('startFrom') || 'сегодня')}` : 'Выключено: ничего не уходит и задачи не ставятся'}</span></span>
+      </label>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+        <div class="p-2 rounded border bg-white">
+          <label class="text-xs">Как работает касание</label>
+          <select onchange="setLeadTouchChain('mode', this.value)">
+            <option value="tasks" ${!auto?'selected':''}>Задачи менеджеру с готовым текстом</option>
+            <option value="auto" ${auto?'selected':''}>Авто: SMS и письма уходят сами, звонки — задачи</option>
+          </select>
+          <label class="text-xs mt-2">Кому задачи</label>
+          ${person('taskResponsibleId', 'Как в «Ответе новому лиду»')}
+          <label class="text-xs mt-2">Кто звонит на касании 12 (последний звонок)</label>
+          ${person('touch12CallerId', 'Тот же, кому задачи')}
+          <label class="text-xs mt-2">Лиды в цепочке с даты</label>
+          <input type="date" value="${academyEsc(txt('startFrom'))}" onchange="setLeadTouchChain('startFrom', this.value)">
+        </div>
+        <div class="p-2 rounded border bg-white">
+          ${field('companyAddress', 'Адрес компании внизу каждого письма', 'Street, City, CA ZIP')}
+          <div class="text-xs text-gray-500 mt-1">${txt('companyAddress') ? 'Внизу писем: адрес и ссылка Unsubscribe.' : '<b class="text-amber-700">Без адреса письма не уходят сами — только задачей.</b>'}</div>
+          ${field('bookingUrl', 'Ссылка «выбрать время» (https), можно пусто', 'https://…')}
+          ${field('worksUrl', 'Ссылка на фото работ (https), можно пусто', 'https://…')}
+          ${field('companyPhone', 'Телефон компании в текстах', '(424) 325-0512')}
+        </div>
+      </div>
     </div>`;
 }
 // ---------- STRIPE PAYMENTS ----------
