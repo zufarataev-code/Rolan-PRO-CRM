@@ -66,9 +66,10 @@ export const MCP_TOOLS: McpTool[] = [
   },
   {
     name: "get_crm_project",
-    action: "get_project",
+    action: "get_crm_project",
     write: false,
-    description: "Load one CRM project by its id: client, address, status, dates, and the current card.",
+    description:
+      "Load one CRM project by the id find_crm_projects returns (or its number, R-…): client, address, status, dates, and the stored card (windows, films, services, crew). Photos are left out.",
     inputSchema: { type: "object", properties: { project_id: { type: "string" } }, required: ["project_id"] },
   },
   {
