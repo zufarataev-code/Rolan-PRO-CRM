@@ -163,7 +163,10 @@ export function GlobalSearch() {
           });
         }}
       >
-        <SearchIcon aria-hidden="true" />
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="#8FD0B4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
+        </svg>
       </button>
       <label className="rp-search-field">
         <SearchIcon aria-hidden="true" />
