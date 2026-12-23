@@ -19,6 +19,8 @@ const AI = `${ON}[data-rp-embed-ai="1"]`;
 // no second search or «+ Проект» of the working CRM above the card.
 const CARD = `${ON} .app-shell[data-view="orderDetails"]`;
 
+// The phone bar of the working CRM (phone-topbar.ts) is drawn with a stronger selector, so it is hidden once more
+// with the same strength: inside /crm it must not come back as a second bar under the shell's own one.
 export const EMBED_FRAME_CSS = `
 ${ON} .app-shell, ${ON} .app-shell.sidebar-collapsed { grid-template-columns: minmax(0, 1fr) !important; }
 ${ON} .app-sidebar,
@@ -37,6 +39,7 @@ ${ON} .app-topbar,
 ${ON} .topbar-title,
 ${ON} .topbar-eyebrow,
 ${ON} .topbar-subtitle { display: none !important; }
+${ON} body .app-shell .app-topbar { display: none !important; }
 ${ON} body:has(.erp-intake-modal) .app-shell { display: none !important; }
 ${ON} .erp-intake-head,
 ${ON} #proposal-registry-search,

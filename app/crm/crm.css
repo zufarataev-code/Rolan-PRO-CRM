@@ -986,6 +986,17 @@ html:has(.rp-crm-working-section.is-shown) body {
   }
 }
 
+/* The button utilities are important inside this layer, so a plain "display: none !important" outside it loses.
+   Below the desktop width refresh lives in the menu; on a phone the menu opens from the dock. */
+@layer utilities {
+  @media (max-width: 1023px) {
+    .rp-crm header.rp-crm-topbar .rp-reload-desk { display: none !important; }
+  }
+  @media (max-width: 767px) {
+    .rp-crm header.rp-crm-topbar .rp-menu-btn { display: none !important; }
+  }
+}
+
 /* Installer calendar uses the same CRM calendar. Tailwind utilities are
    imported as !important inside @layer utilities, so these contrast rules
    live in that layer and win on specificity. */
