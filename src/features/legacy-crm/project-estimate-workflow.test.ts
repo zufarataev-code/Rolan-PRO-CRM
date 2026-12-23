@@ -199,6 +199,8 @@ test("employee creation remains in Team and is not offered in quick commercial e
   assert.match(source, /function openTeamMemberForm\(quickOrderId = '', quickLineId = ''\)/);
   assert.match(submitter, /legacyUserId = 'u_' \+ uid\(\)/);
   assert.match(submitter, /JSON\.stringify\(\{ fullName, email, password, roles, legacyUserId \}\)/);
+  assert.match(source, /teamRoleCheckboxes\(\['INSTALLER'\]\)/);
+  assert.match(source, /Почта для входа <span class="text-xs text-gray-500">необязательно<\/span>/);
   assert.match(submitter, /db\.users\.push\(/);
   assert.match(submitter, /line\.installerIds = \[\.\.\.new Set/);
   assert.match(submitter, /state\.quickTeamReturn = \{ orderId: quickOrderId/);

@@ -1039,6 +1039,30 @@ ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .card :is(.text-gray-500, .text-slate
   -webkit-text-fill-color: #405f65 !important;
 }
 
+/* Owner, 2026-12-23: the new-employee window is dark emerald, but the form labels
+   and role names stayed slate #475569. The owner could not read «Монтажник». */
+${EMERALD} .modal-content.team-member-modal {
+  background: #12362b !important;
+  color: #E8F5EF !important;
+}
+${EMERALD} .modal-content.team-member-modal :is(h3, label, p, span, .text-sm, .text-xs) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+@media (max-width: 640px) {
+  ${EMERALD} .modal-content.team-member-modal {
+    padding-bottom: 96px !important;
+  }
+}
+${EMERALD} .modal-content.team-member-modal :is(.text-gray-500, .text-gray-400) {
+  color: #B9D3C8 !important;
+  -webkit-text-fill-color: #B9D3C8 !important;
+}
+${EMERALD} .modal-content.team-member-modal label:has(.tm-role) {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .55) !important;
+}
+
 `;
 
 export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;
