@@ -156,38 +156,28 @@ const PHOTO_CAMERA = (
   </svg>
 );
 
-function compressOwnPhoto(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("read"));
-    reader.onload = () => {
-      const image = new Image();
-      image.onerror = () => reject(new Error("image"));
-      image.onload = () => {
-        const side = Math.min(image.width, image.height);
-        const canvas = document.createElement("canvas");
-        canvas.width = 200;
-        canvas.height = 200;
-        const context = canvas.getContext("2d");
-        if (!context) {
-          reject(new Error("canvas"));
-          return;
-        }
-        context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 200, 200);
-        resolve(canvas.toDataURL("image/jpeg", 0.7));
-      };
-      image.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
+async function compressOwnPhoto(file: File) {
+  const body = new FormData();
+  body.append("photo", file, file.name || "photo.jpg");
+  const response = await fetch("/api/v1/legacy-crm/staff-photo", { method: "POST", body, credentials: "same-origin" });
+  const payload = await response.json().catch(() => null) as { data?: { photo?: string }; errors?: { message?: string }[] } | null;
+  const photo = payload?.data?.photo;
+  if (!response.ok || typeof photo !== "string" || !photo.startsWith("data:image/jpeg")) {
+    throw new Error(payload?.errors?.[0]?.message || "Не удалось загрузить фотографию");
+  }
+  return photo;
 }
 
 async function pickOwnPhoto(onSaved: (photo: string) => void) {
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = "image/*";
+  input.accept = "image/*,.heic,.heif";
+  input.setAttribute("aria-hidden", "true");
+  input.style.cssText = "position:fixed;left:-1000px;width:1px;height:1px;opacity:0;";
+  document.body.appendChild(input);
   input.onchange = () => {
     const file = input.files?.[0];
+    input.remove();
     if (!file) return;
     void compressOwnPhoto(file).then(async (dataUrl) => {
       const saved = await runInWorkingCrm<StaffWindow, boolean>(
@@ -195,6 +185,9 @@ async function pickOwnPhoto(onSaved: (photo: string) => void) {
         (win) => win.crmSaveOwnPhoto!(dataUrl) === true,
       );
       if (saved) onSaved(dataUrl);
+      else window.alert("Не удалось сохранить фотографию");
+    }).catch((error: unknown) => {
+      window.alert(error instanceof Error ? error.message : "Не удалось загрузить фотографию");
     });
   };
   input.click();
