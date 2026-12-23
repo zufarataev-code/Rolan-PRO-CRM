@@ -331,7 +331,6 @@ async function main() {
         await page.goto(base + '/crm', {waitUntil: 'networkidle'});
         await page.evaluate(() => window.dispatchEvent(new Event('rp-crm-open-menu')));
         await page.getByRole('button', {name: 'Агент', exact: true}).click();
-        await page.getByRole('button', {name: 'Агент', exact: true}).click();
         await page.waitForURL(/\/crm\/agent\/?$/, {timeout: 30_000}).catch(() => failures.push(`agent@${label}: the mascot did not open /crm/agent`));
         const agent = await visibleFrame(page).catch(() => null);
         if (!agent) failures.push(`agent@${label}: the agent did not show`);
@@ -345,8 +344,10 @@ async function main() {
         if (frames > 1) failures.push(`agent@${label}: ${frames} copies of the working CRM on the page`);
       }
       // The menu has a way out, and no button of the previous interface (Owner, 2026-12-07).
-      if (phone) await page.evaluate(() => window.dispatchEvent(new Event('rp-crm-open-menu')));
-      else if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible().catch(() => false))) await page.locator('header.rp-crm-topbar details > summary').click();
+      if (phone) {
+        await page.evaluate(() => window.dispatchEvent(new Event('rp-crm-open-menu')));
+        await page.getByRole('button', {name: 'Выйти'}).first().waitFor({state: 'visible', timeout: 10_000}).catch(() => failures.push(`${label}: the phone menu did not open`));
+      } else if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible().catch(() => false))) await page.locator('header.rp-crm-topbar details > summary').click();
       if (await page.getByRole('link', {name: 'Прежний интерфейс'}).count()) failures.push(`${label}: the previous interface button is back`);
       if (!(await page.getByRole('button', {name: 'Выйти'}).first().isVisible())) failures.push(`${label}: no «Выйти»`);
       if (errors.length) failures.push(`${label}: ${errors.join('; ')}`);
