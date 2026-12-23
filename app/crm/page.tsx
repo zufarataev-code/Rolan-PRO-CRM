@@ -173,6 +173,13 @@ function OwnerPulse({ data, period, shift, onPeriod, onShift }: { data: CrmOverv
           </ul>
         </div>
       ) : null}
+      {data.fixedPulse ? (
+        <div className="crm-owner-breakeven" data-break-even>
+          <div className="crm-paybar crm-paybar-stage"><span style={{ width: `${data.fixedPulse.pct}%` }} /></div>
+          <p>{data.fixedPulse.reached ? `Постоянные расходы закрыты. Всё что выше — прибыль: ${money(data.fixedPulse.above)}` : `Постоянные расходы закрыты ${money(data.fixedPulse.covered)} из ${money(data.fixedPulse.monthly)} в этом месяце`}</p>
+          <p className="crm-overview-meta">Вклад {money(data.fixedPulse.contribution)} − постоянные {money(data.fixedPulse.monthly)} = до налога {money(data.fixedPulse.beforeTax)}; налог {money(data.fixedPulse.tax)}; чистыми {money(data.fixedPulse.net)}.</p>
+        </div>
+      ) : null}
     </section>
   );
 }
