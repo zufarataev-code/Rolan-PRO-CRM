@@ -122,7 +122,7 @@ export const CRM_NAV: CrmNavGroup[] = [
   {
     title: "Компания",
     items: [
-      section("Команда", "team", UsersRoundIcon, true),
+      { title: "Команда", href: "/crm/team", icon: UsersRoundIcon, ownerOnly: true },
       section("Академия", "academy", GraduationCapIcon),
       section("Рефералы", "referrals", GiftIcon),
       section("Отзывы", "reviews", StarIcon),

@@ -87,7 +87,7 @@ const OWNER_LINKS: Array<{ href: string; label: string; note: string; value: (da
   { href: "/crm/section/ratesCosts", label: "Маржа", note: "за выбранный период", value: (data) => (data.periodPulse ? `${data.periodPulse.totals.marginPct}%` : data.ownerDesk?.marginPct == null ? "—" : `${data.ownerDesk.marginPct}%`) },
   { href: "/crm/inventory", label: "Склад", note: "стоимость остатков", value: (data) => (data.ownerDesk?.stockValue == null ? "—" : money(data.ownerDesk.stockValue)) },
   { href: "/crm/section/payroll", label: "Зарплата", note: "к выплате за период", value: (data) => (data.periodPulse ? money(data.periodPulse.totals.payrollToPay) : "Открыть") },
-  { href: "/crm/section/team", label: "Команда", note: "сотрудники", value: (data) => (data.ownerDesk?.team == null ? "—" : String(data.ownerDesk.team)) },
+  { href: "/crm/team", label: "Команда", note: "сотрудники", value: (data) => (data.ownerDesk?.team == null ? "—" : String(data.ownerDesk.team)) },
   { href: "/crm/control-center", label: "Центр управления", note: "сервисы и агенты", value: () => "Открыть" },
   { href: "/crm/bank", label: "Счета и карты", note: "BMO, Chase", value: () => "Открыть" },
   { href: "/crm/section/settings", label: "Настройки", note: "интеграции", value: () => "Открыть" },

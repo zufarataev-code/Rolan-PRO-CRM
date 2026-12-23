@@ -135,6 +135,16 @@ export function contractorAnalytics(
     }
   }
   works.sort((a, b) => b.date.localeCompare(a.date) || a.project.localeCompare(b.project, "ru"));
+  return finishAnalytics(period, works);
+}
+
+/** Latest recorded payout for this contractor, across every project. Null when none is recorded. */
+export function contractorLastRate(orders: unknown, contractor: { name: string; company: string }) {
+  const report = contractorAnalytics(orders, contractor, { start: "0000-01-01", end: "9999-12-31" });
+  return report.works[0]?.amount ?? null;
+}
+
+function finishAnalytics(period: { start: string; end: string }, works: ContractorWork[]): ContractorAnalytics {
   const paid = works.filter((work) => work.paid).reduce((sum, work) => sum + work.amount, 0);
   const total = works.reduce((sum, work) => sum + work.amount, 0);
   return {
