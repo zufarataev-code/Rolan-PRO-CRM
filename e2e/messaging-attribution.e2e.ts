@@ -16,7 +16,7 @@ const prefix = randomUUID();
 const secret = "offline-signature-test-secret-123456";
 const at = new Date(Date.now() - 86400000);
 const ids: string[] = [];
-const sid = "SM" + prefix.replaceAll("-", "");
+const twilioSids: string[] = [];
 const from = "+12025550181", wa = "+12025550182";
 
 before(async () => {
@@ -39,7 +39,7 @@ after(async () => {
       prisma.consentSnapshot.deleteMany({ where: { lead_id: { in: ids } } }),
       prisma.acquisitionTouchpoint.deleteMany({ where: { lead_id: { in: ids } } }),
       prisma.lead.deleteMany({ where: { lead_id: { in: ids } } }),
-      prisma.twilioMessage.deleteMany({ where: { message_sid: sid } }),
+      prisma.twilioMessage.deleteMany({ where: { message_sid: { in: twilioSids } } }),
     ]);
   } finally {
     await prisma.$disconnect();
@@ -178,14 +178,22 @@ test("signed Twilio WhatsApp delivery stores referral only at the bound number",
   const path = "/api/webhooks/twilio/inbound";
   Object.assign(process.env, { TWILIO_WEBHOOK_BASE_URL: base, TWILIO_ACCOUNT_SID: "ACtest",
     TWILIO_AUTH_TOKEN: secret, TWILIO_WHATSAPP_FROM: "+12025550190" });
-  const fields = { From: "whatsapp:+12025550187", To: "whatsapp:+12025550190", MessageSid: sid,
-    Body: "Test", AccountSid: "ACtest", ReferralSourceType: "ad", ReferralSourceId: "22222" };
-  const data = base + path + Object.entries(fields).sort().map(([key, value]) => key + value).join("");
-  const signature = createHmac("sha1", secret).update(data).digest("base64");
-  const res = await twilio(new Request(base + path, { method: "POST", body: new URLSearchParams(fields),
-    headers: { "x-twilio-signature": signature } }));
-  assert.equal(res.status, 200);
-  const lead = await prisma.lead.findFirstOrThrow({ where: { phone: "+12025550187" }, include: { acquisition_touchpoints: true } });
-  ids.push(lead.lead_id);
-  assert.equal(lead.acquisition_touchpoints[0]?.utm_content, "22222");
+  for (const [phone, To, AccountSid, expected] of [
+    ["+12025550187", "whatsapp:+12025550190", "ACtest", ["22222"]],
+    ["+12025550191", "whatsapp:+12025550192", "ACtest", []],
+    ["+12025550193", "whatsapp:+12025550190", "ACother", []],
+  ] as const) {
+    const MessageSid = "SM" + randomUUID().replaceAll("-", "");
+    twilioSids.push(MessageSid);
+    const fields = { From: "whatsapp:" + phone, To, MessageSid, Body: "Test", AccountSid,
+      ReferralSourceType: "ad", ReferralSourceId: "22222" };
+    const data = base + path + Object.entries(fields).sort().map(([key, value]) => key + value).join("");
+    const signature = createHmac("sha1", secret).update(data).digest("base64");
+    const res = await twilio(new Request(base + path, { method: "POST", body: new URLSearchParams(fields),
+      headers: { "x-twilio-signature": signature } }));
+    assert.equal(res.status, 200);
+    const lead = await prisma.lead.findFirstOrThrow({ where: { phone }, include: { acquisition_touchpoints: true } });
+    ids.push(lead.lead_id);
+    assert.deepEqual(lead.acquisition_touchpoints.map(row => row.utm_content), expected);
+  }
 });
