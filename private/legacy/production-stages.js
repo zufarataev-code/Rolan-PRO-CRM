@@ -631,7 +631,8 @@ function payrollAddExtras(user, startDate, endDate, orders, result) {
   // Only the whole-company count has them: a call for one project or a copy of the list does not.
   if (!user || orders !== db.orders) return result;
   const extras = [...payrollWeeklyMinimumItems(user, startDate, endDate), ...payrollBonusItems(user, startDate, endDate),
-    ...(typeof managerTeamItems === 'function' ? managerTeamItems(user, startDate, endDate) : [])];
+    ...(typeof managerTeamItems === 'function' ? managerTeamItems(user, startDate, endDate) : []),
+    ...(typeof projectTravelCompensationItems === 'function' ? projectTravelCompensationItems(user, startDate, endDate) : [])];
   if (!extras.length) return result;
   extras.forEach(item => { if (item.accrualId) item.paid = payrollPaidForAccrual(user.id, item.accrualId) >= item.amount - 0.005; });
   const total = Number(((Number(result.total) || 0) + extras.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)).toFixed(2));
@@ -718,7 +719,10 @@ function installerBonusThisMonth(user, now = new Date()) {
 }
 function renderInstallerPayExtras(user) {
   const x = installerPayExtras(user);
-  if (!(x.weekly > 0) && !x.bonuses.length) return '';
+  const road = typeof projectTravelCompensationCounts !== 'function' ? [] : (db.orders || []).filter(o => projectTravelCompensationCounts(o) && projectTravelCompensation(o, user.id) > 0)
+    .map(o => ({ o, amount: projectTravelCompensation(o, user.id), at: projectTravelCompensationDate(o) }))
+    .sort((a, b) => (b.at?.getTime() || 0) - (a.at?.getTime() || 0)).slice(0, 20);
+  if (!(x.weekly > 0) && !x.bonuses.length && !road.length) return '';
   const span = w => `${fmtDate(w.monday.toISOString())} – ${fmtDate(w.sunday.toISOString())}`;
   return `
   <div class="card mb-6" data-installer-pay-extras>
@@ -732,6 +736,11 @@ function renderInstallerPayExtras(user) {
       <h4 class="font-semibold mt-4 mb-1">Бонус сверх сделки</h4>
       <table class="w-full text-sm"><tbody>
         ${x.bonuses.map(b => `<tr class="border-t"><td class="p-1.5 text-xs">${fmtDate(`${String(b.date).slice(0, 10)}T12:00:00`)}</td><td class="p-1.5">Бонус сверх сделки${b.note ? ` · ${academyEsc(b.note)}` : ''}</td><td class="p-1.5 text-right font-semibold text-emerald-700">${fmtMoney(b.amount)}</td></tr>`).join('')}
+      </tbody></table>` : ''}
+    ${road.length ? `
+      <h4 class="font-semibold mt-4 mb-1">Компенсация за дорогу</h4>
+      <table class="w-full text-sm" data-installer-travel-compensation><tbody>
+        ${road.map(({ o, amount, at }) => `<tr class="border-t"><td class="p-1.5 text-xs">${at ? fmtDate(at.toISOString()) : 'ждёт даты монтажа'}</td><td class="p-1.5">${academyEsc(o.number || 'Проект')}</td><td class="p-1.5 text-right font-semibold text-emerald-700">${fmtMoney(amount)}</td></tr>`).join('')}
       </tbody></table>` : ''}
   </div>`;
 }
@@ -8798,6 +8807,7 @@ function renderHistoryEntryCard(o) {
       <div class="hist-g2">${crewIds.map(id => `<label class="hist-f">${academyEsc(getUser(id)?.name || 'Монтажник')}, часов<input ${dis} type="number" min="0" step="0.5" value="${Number(o.laborHours?.[id]) || ''}" placeholder="например 6" onchange="historySetLaborHours('${o.id}','${id}',this.value)"></label>`).join('')}</div>
       <div class="hist-muted">Идёт в карточку сотрудника: sq ft в час и заработок в час.</div>
     </section>` : ''; })()}
+    ${typeof projectTravelCompensationHtml === 'function' ? projectTravelCompensationHtml(o, [...new Set(rows.flatMap(row => row.installerIds || []))]) : ''}
 
     <section class="hist-sec">
       <h4><span class="hist-num">4</span>Оплата</h4>
@@ -9372,14 +9382,17 @@ function historyEconomics(o) {
   // price, or of this gross profit for a manager paid from it (Owner, 2026-12-18, Данил).
   const managerBase = managerRule ? managerRule.base : typeof managerCommissionBase === 'function' && manager ? managerCommissionBase(manager) : 'revenue';
   const managerPay = typeof managerCommissionAmount === 'function' && manager ? managerCommissionAmount(o, manager, gross) : revenue * managerPct / 100;
-  const beforeTax = gross - managerPay;
+  // The road compensation is paid by the company after the gross profit, so it does not move the manager's percent.
+  const road = typeof projectTravelCompensationMap === 'function'
+    ? Object.keys(projectTravelCompensationMap(o)).reduce((total, id) => total + projectTravelCompensation(o, id), 0) : 0;
+  const beforeTax = gross - managerPay - road;
   const taxPct = historyTaxReservePct();
   const tax = Math.max(0, beforeTax) * taxPct / 100;
   const net = beforeTax - tax;
   const sqft = rows.reduce((total, row) => total + historyRowSqft(row), 0);
   return {
     revenue, film, smartFilm, filmGaps, supplies, materials, labor, laborRows, staff, crew: crew.byInstaller || [], cost, gross,
-    managerName: manager?.name || '', managerPct, managerBase, managerPay, managerOthersFault: managerRule?.terms ? orderOthersFaultCost(o) : 0, beforeTax, taxPct, tax, net,
+    managerName: manager?.name || '', managerPct, managerBase, managerPay, managerOthersFault: managerRule?.terms ? orderOthersFaultCost(o) : 0, road, beforeTax, taxPct, tax, net,
     margin: revenue > 0 ? net / revenue : 0, sqft, perSqft: sqft > 0 ? revenue / sqft : 0,
   };
 }
@@ -9402,6 +9415,7 @@ function historyEconomicsHtml(o, editable) {
       ${line('Себестоимость', fmtMoney(e.cost), 'sub')}
       ${line('Валовая прибыль', fmtMoney(e.gross), 'sub')}
       ${e.managerPct > 0 ? line(`Менеджеру${e.managerName ? ` ${academyEsc(e.managerName)}` : ''}: ${e.managerPct}% ${e.managerBase === 'gross' ? 'от валовой прибыли' : 'от суммы проекта'}${e.managerOthersFault > 0 ? `, не считая чужих ошибок на ${fmtMoney(e.managerOthersFault)}` : ''}`, fmtMoney(e.managerPay)) : ''}
+      ${e.road > 0 ? line('Компенсация за дорогу', fmtMoney(e.road)) : ''}
       <div class="hist-econ-row"><span>Резерв на налоги, <input class="hist-econ-pct" type="number" min="0" max="100" step="0.5" value="${e.taxPct}" ${editable ? '' : 'disabled'} aria-label="Резерв на налоги, %" onchange="historySetTaxReservePct('${o.id}',this.value)"> %</span><b>${fmtMoney(e.tax)}</b></div>
       ${line('Чистыми', `${fmtMoney(e.net)} · маржа ${Math.round(e.margin * 100)}%`, `total ${e.net < 0 ? 'neg' : ''}`)}
       <div class="hist-muted">Плёнка и расходники — по цене закупки склада (смарт — по закупке под проект); монтажники — по их ставкам из «Зарплаты»; ваша работа и внештатные — из «Оплата исполнителю» у каждой услуги.</div>
@@ -9661,6 +9675,64 @@ function installerVisitExtras(o) {
   const floor = installerPayRules().minimumPerVisit * installTripCount(o);
   return { topUp: Math.max(0, floor - orderInstallerBrigadeBase(o)), travel };
 }
+// ---------- КОМПЕНСАЦИЯ ЗА ДОРОГУ (Owner, 2026-12-22) ----------
+// A sum the owner types for one installer on one project, for the road. It is its own line
+// «Компенсация за дорогу» in «Зарплата» and in the installer's own pay, tied to that project, not a bonus.
+function projectTravelCompensationMap(o) {
+  const map = o?.travelCompensation;
+  return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+}
+function projectTravelCompensation(o, userId) {
+  const amount = Number(projectTravelCompensationMap(o)[userId]);
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : 0;
+}
+/** The day the road is paid for: the day the installation was done (or the act, for an older project). */
+function projectTravelCompensationDate(o) {
+  // The first real date: a broken legacy value such as «T12:00:00.000Z» must not hide the act date.
+  for (const at of [o?.installationDoneAt, o?.actSignedAt]) {
+    const time = at ? new Date(at).getTime() : NaN;
+    if (Number.isFinite(time)) return new Date(time);
+  }
+  return null;
+}
+function projectTravelCompensationCounts(o) {
+  if (!o || o.status === 'cancelled' || o.deletedAt) return false;
+  return !(o.quickEntryDraft && o.quickProjectImportedCompleted !== true);
+}
+function projectTravelCompensationItems(user, startDate, endDate) {
+  if (!user) return [];
+  return (db.orders || []).filter(projectTravelCompensationCounts).map(o => ({ o, amount: projectTravelCompensation(o, user.id), at: projectTravelCompensationDate(o) }))
+    .filter(({ amount, at }) => amount > 0 && at && at >= startDate && at <= endDate)
+    .map(({ o, amount, at }) => ({
+      kind: 'travel_comp', orderId: o.id, orderNumber: o.number, accrualId: `travelcomp:${o.id}:${user.id}`,
+      amount, label: 'Компенсация за дорогу', date: at.toISOString(),
+    }));
+}
+function projectSetTravelCompensation(oid, userId, value) {
+  const o = getOrder(oid);
+  if (!o || currentUser()?.role !== 'owner' || !userId) return;
+  const map = { ...projectTravelCompensationMap(o) };
+  const amount = Math.round(Math.max(0, Math.min(100000, Number(value) || 0)) * 100) / 100;
+  if (amount > 0) map[userId] = amount; else delete map[userId];
+  if (Object.keys(map).length) o.travelCompensation = map; else delete o.travelCompensation;
+  save();
+  render();
+}
+/** The project's road compensation: the owner types a sum for each installer; an installer sees their own. */
+function projectTravelCompensationHtml(o, crewIds) {
+  const viewer = currentUser();
+  const owner = viewer?.role === 'owner';
+  const ids = [...new Set([...(crewIds || []), ...Object.keys(projectTravelCompensationMap(o))])].filter(id => getUser(id));
+  const shown = owner ? ids : ids.filter(id => id === viewer?.id && projectTravelCompensation(o, id) > 0);
+  if (!shown.length) return '';
+  return `<section class="hist-sec" data-travel-compensation>
+      <h4>Компенсация за дорогу</h4>
+      <div class="hist-g2">${shown.map(id => owner
+        ? `<label class="hist-f">${academyEsc(getUser(id)?.name || 'Монтажник')}, $<input type="number" min="0" step="1" value="${projectTravelCompensation(o, id) || ''}" placeholder="нет" onchange="projectSetTravelCompensation('${o.id}','${id}',this.value)"></label>`
+        : `<div class="hist-f">${academyEsc(getUser(id)?.name || '')}<b>${fmtMoney(projectTravelCompensation(o, id))}</b></div>`).join('')}</div>
+      <div class="hist-muted">Отдельной строкой «Компенсация за дорогу» в «Зарплате» и у монтажника, в неделю монтажа этого проекта.</div>
+    </section>`;
+}
 /** Road distance and drive time from the office, counted once per address. */
 async function projectTravelRefresh(oid, force = false) {
   const o = getOrder(oid);
@@ -9704,6 +9776,7 @@ function installTravelHtml(o) {
   return `<div class="install-travel">
     <div class="install-travel-top">🚗 ${academyEsc(where)}</div>
     <div class="install-travel-pay">${verdict}</div>
+    ${typeof projectTravelCompensationMap !== 'function' ? '' : (() => { const viewer = currentUser(); const ids = viewer?.role === 'owner' || viewer?.role === 'manager' ? Object.keys(projectTravelCompensationMap(o)) : [viewer?.id]; const parts = ids.filter(id => projectTravelCompensation(o, id) > 0).map(id => `${academyEsc(getUser(id)?.name || '')} ${money || id === viewer?.id ? fmtMoney(projectTravelCompensation(o, id)) : ''}`.trim()); return parts.length ? `<div class="install-travel-pay" data-travel-compensation-line>Компенсация за дорогу: <b>${parts.join(', ')}</b></div>` : ''; })()}
     <label class="install-travel-edit">Часы дороги туда-обратно<input type="number" min="0" step="0.5" inputmode="decimal" value="${t.manual ? t.hours : ''}" placeholder="${t.hours || 'авто'}" onchange="projectTravelSetHours('${o.id}', this.value)"></label>
   </div>`;
 }
@@ -13879,7 +13952,7 @@ function payrollWeekStatementHtml(user, breakdown, start, end) {
       const closed = Boolean(order?.actSignedAt);
       // A manager's percent, his base salary and his percent from another manager are not crew work.
       const office = ['commission', 'salary', 'team'].includes(item.kind);
-      const services = order && !office ? payrollStatementServices(user, order) : [];
+      const services = order && !office && item.kind !== 'travel_comp' ? payrollStatementServices(user, order) : [];
       const hours = order ? Math.max(0, Number(order.laborHours?.[user.id]) || 0) : 0;
       const miles = order ? (Number(order.travel?.miles) > 0 ? Number(order.travel.miles) : (Number(order.distanceKm) > 0 ? Number(order.distanceKm) / 1.609 : 0)) : 0;
       const silicone = services.filter(line => line.kind === 'silicone').reduce((sum, line) => sum + line.qty, 0);
@@ -13888,7 +13961,7 @@ function payrollWeekStatementHtml(user, breakdown, start, end) {
       const status = item.kind === 'bonus' ? 'Бонус' : item.preliminary && !order ? 'предварительно' : order && !closed && !office ? 'ожидает закрытия' : item.paid ? 'выплачено' : 'к выплате';
       return `<div class="payroll-statement-line" style="border-top:1px solid rgb(185 211 200 / .35);padding:.45rem 0">
         <div><b>${item.date ? academyEsc(fmtDate(item.date)) : '—'}</b> · ${order ? `<a class="text-blue-600 underline cursor-pointer" onclick="openOrder('${order.id}')">${academyEsc(order.number || 'Проект')}</a>` : '—'}${client ? ` (${academyEsc(client)})` : ''}</div>
-        <div class="text-sm">${item.kind === 'bonus' ? `Бонус${item.label ? `: ${academyEsc(String(item.label).replace(/^Бонус:?\s*/, ''))}` : ''}` : detail}</div>
+        <div class="text-sm">${item.kind === 'bonus' ? `Бонус${item.label ? `: ${academyEsc(String(item.label).replace(/^Бонус:?\s*/, ''))}` : ''}` : item.kind === 'travel_comp' ? 'Компенсация за дорогу' : detail}</div>
         ${office ? '' : `<div class="text-xs text-gray-500">Силикон: ${silicone > 0 ? `${silicone} sq ft` : 'нет'} · Снятие плёнки: ${removal > 0 ? `${removal} sq ft` : 'нет'} · Часы: ${hours > 0 ? hours : '—'} · Мили: ${miles > 0 ? miles.toFixed(1) : '—'}</div>`}
         <div><b>${item.preliminary ? fmtMoney(item.pendingAmount) : fmtMoney(item.amount)}</b> · ${status}${item.kind === 'bonus' && !item.paid && currentUser()?.role === 'owner' ? ` <button type="button" class="btn-ghost text-xs" onclick="payrollRemoveBonus('${item.bonusId}')">✕</button>` : ''}</div>
       </div>`;

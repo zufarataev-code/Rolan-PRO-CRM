@@ -19818,11 +19818,14 @@ function orderPSS(o) {
     ? managerCommissionAmount(o, assignedManager)
     : rev * managerPct / 100;
   const marketing = orderAdAllocation(o);
+  // Owner, 2026-12-22: the road compensation on the project is a company cost; the manager's percent stays as it was.
+  const travelCompensation = typeof projectTravelCompensationMap === 'function'
+    ? Object.keys(projectTravelCompensationMap(o)).reduce((sum, id) => sum + projectTravelCompensation(o, id), 0) : 0;
   return {
     film, installers, gas, manager: mgr, measurer: meas,
     consumables: consum, rent, extraServicesCost: extraSvcCost, manual: manualExp,
-    marketing,
-    total: film + installers + gas + mgr + meas + consum + rent + extraSvcCost + manualExp + marketing,
+    marketing, travelCompensation,
+    total: film + installers + gas + mgr + meas + consum + rent + extraSvcCost + manualExp + marketing + travelCompensation,
   };
 }
 function orderMargin(o) {
