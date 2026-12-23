@@ -256,6 +256,11 @@ jobs:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
         run: node --import tsx e2e/crm-contrast.browser.ts
 
+      - name: Top bar stays opaque and content stays below it
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/crm-topbar.browser.ts
+
       - name: New interface screenshots
         if: always()
         uses: actions/upload-artifact@v4
