@@ -130,6 +130,9 @@ test('each service has its own ring, and incomplete sizes stay on the service ca
   assert.ok(page.includes('размеры: 3 из 4 окон'), 'incomplete sizes stay on the service card');
   assert.ok(page.includes('Силикон Про'), 'a hired contractor is named under the ring');
   assert.ok(page.includes('#22c55e'), 'the film ring uses the calendar film colour');
+  o._lines[1].unitShort = 'sq ft';
+  const area = context.projectCabinetHtml(o, { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: true, canManage: true });
+  assert.ok(area.includes('Силикон · 0 из 40 sq ft'), 'silicone sold by area keeps square feet');
 });
 
 test('the page keeps the working next step and marks a window on a photo', () => {

@@ -1008,14 +1008,19 @@ ${THEME} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
-${THEME} .rpc .order-clean-stage-btn,
-${THEME} .rpc .order-clean-stage-btn :is(span) {
+${THEME} .rpc .order-clean-stage-btn:not(.current),
+${THEME} .rpc .order-clean-stage-btn:not(.current) :is(span) {
   color: #10261c !important;
   -webkit-text-fill-color: #10261c !important;
 }
-${THEME} .rpc .order-clean-stage-btn-hint {
+${THEME} .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-hint {
   color: var(--stage) !important;
   -webkit-text-fill-color: var(--stage) !important;
+}
+${THEME} .rpc .order-clean-stage-btn.current,
+${THEME} .rpc .order-clean-stage-btn.current :is(span) {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
 }
 
 /* Light payroll cards keep dark muted labels. Tailwind gray-500 on the mint card is under 4.5:1. */
