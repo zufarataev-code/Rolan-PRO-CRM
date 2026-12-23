@@ -592,12 +592,36 @@ function payrollBonusItems(user, startDate, endDate) {
   }));
 }
 /** Adds the week's top-up to the guaranteed minimum and the owner's bonuses to a payout. */
+function installerAdjustmentRows(order) {
+  return (Array.isArray(order?.installerAdjustments) ? order.installerAdjustments : []).filter(item => item && !item.archived);
+}
+function installerAdjustmentTotal(order, userId = '') {
+  return installerAdjustmentRows(order).filter(item => !userId || item.userId === userId).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+}
+function payrollAdjustmentItems(user, startDate, endDate) {
+  const items = [];
+  (db.orders || []).forEach(order => {
+    installerAdjustmentRows(order).filter(item => item.userId === user.id).forEach(item => {
+      const date = new Date(item.date || item.createdAt || '');
+      if (Number.isNaN(date.getTime()) || date < startDate || date > endDate) return;
+      items.push({
+        kind: 'adjustment', orderId: order.id, orderNumber: order.number, accrualId: item.id,
+        label: `Доплата: ${item.reason || 'без причины'}${item.alreadyPaid ? ' · уже выдано наличными' : ''}`,
+        amount: Number(item.amount) || 0, date: item.date || item.createdAt, paid: item.alreadyPaid === true,
+      });
+    });
+  });
+  return items;
+}
 function payrollAddExtras(user, startDate, endDate, orders, result) {
   // Only the whole-company count has them: a call for one project or a copy of the list does not.
   if (!user || orders !== db.orders) return result;
-  const extras = [...payrollWeeklyMinimumItems(user, startDate, endDate), ...payrollBonusItems(user, startDate, endDate)];
+  const extras = [...payrollWeeklyMinimumItems(user, startDate, endDate), ...payrollBonusItems(user, startDate, endDate), ...payrollAdjustmentItems(user, startDate, endDate)];
   if (!extras.length) return result;
-  extras.forEach(item => { if (item.accrualId) item.paid = payrollPaidForAccrual(user.id, item.accrualId) >= item.amount - 0.005; });
+  extras.forEach(item => {
+    if (item.kind === 'adjustment' && item.paid) return;
+    if (item.accrualId) item.paid = payrollPaidForAccrual(user.id, item.accrualId) >= item.amount - 0.005;
+  });
   const total = Number(((Number(result.total) || 0) + extras.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)).toFixed(2));
   return { total, breakdown: [...(result.breakdown || []), ...extras] };
 }
@@ -8444,6 +8468,8 @@ function renderHistoryEntryCard(o) {
       <div class="hist-muted">Есть замеры — «Добавить замеры»: ширина и высота каждого окна, квадратура посчитается сама, плёнка спишется точно. Замеров нет — «+ Услуга» и впишите общую квадратуру.</div>` : ''}
     </section>
 
+    ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
+
     ${(() => { const crewIds = [...new Set(rows.flatMap(row => row.installerIds || []))]; return crewIds.length ? `<section class="hist-sec" data-hist-hours>
       <h4>Часы на объекте</h4>
       <div class="hist-g2">${crewIds.map(id => `<label class="hist-f">${academyEsc(getUser(id)?.name || 'Монтажник')}, часов<input ${dis} type="number" min="0" step="0.5" value="${Number(o.laborHours?.[id]) || ''}" placeholder="например 6" onchange="historySetLaborHours('${o.id}','${id}',this.value)"></label>`).join('')}</div>
@@ -9418,13 +9444,20 @@ function ratesSetSeniorPct(value) {
   db.settings.seniorInstallerBonusPct = Math.max(0, Math.min(100, Number(value) || 0));
   save();
 }
+function ratesSetSeniorBonusEnabled(on) {
+  if (currentUser()?.role !== 'owner') return;
+  db.settings.seniorInstallerBonusEnabled = on === true;
+  save();
+  render();
+}
 function ratesPayRulesHtml() {
   const r = installerPayRules();
   const coefs = db.settings?.complexityCoefs || {};
   const field = (label, key, step, hint) => `<label class="rates-field">${label}<input type="number" min="0" step="${step}" inputmode="decimal" value="${r[key]}" onchange="ratesSetPayRule('${key}',this.value)">${hint ? `<small>${hint}</small>` : ''}</label>`;
   const coefText = ['ladder', 'tower', 'alpinism'].map(k => `${T('complexity' + k.charAt(0).toUpperCase() + k.slice(1))} ×${Number(coefs[k] ?? 1)}`).join(' · ');
   return `<div class="rates-group"><div class="rates-group-title">Правила для монтажников</div>
-    <label class="rates-field">Старшему в бригаде, % сверху<input type="number" min="0" max="100" step="1" inputmode="decimal" value="${Number(db.settings?.seniorInstallerBonusPct ?? 10)}" onchange="ratesSetSeniorPct(this.value)"><small>Бригада делит сумму поровну, старший получает свою долю плюс этот процент.</small></label>
+    <label class="rates-field"><input type="checkbox" ${db.settings?.seniorInstallerBonusEnabled === true ? 'checked' : ''} onchange="ratesSetSeniorBonusEnabled(this.checked)"> Надбавка старшему включена</label>
+    <label class="rates-field">Старшему в бригаде, % сверху<input type="number" min="0" max="100" step="1" inputmode="decimal" value="${Number(db.settings?.seniorInstallerBonusPct ?? 10)}" onchange="ratesSetSeniorPct(this.value)"><small>Пока надбавка выключена, бригада делит сумму поровну. Включённая надбавка добавляет этот процент к доле старшего.</small></label>
     ${field('Минимум бригаде за выезд, $', 'minimumPerVisit', '10', 'Если по ставкам вышло меньше — доплачиваем до минимума и делим поровну.')}
     ${field('Дорога оплачивается дальше, миль от офиса', 'travelFreeMiles', '1', 'Расстояние CRM считает сама по адресу объекта.')}
     ${field('Дорога, $ за час каждому', 'travelPerHour', '1', 'Часы туда и обратно за каждый день выезда. Менеджер может поправить в окне монтажа.')}
@@ -13363,7 +13396,8 @@ function installerServiceShare(order, userId) {
   return Math.round(installerServiceShareLines(order, userId).reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
 }
 function installerPayStatus(order, userId) {
-  const amount = typeof orderInstallerPayoutForUser === 'function' ? orderInstallerPayoutForUser(order, userId) : installerServiceShare(order, userId);
+  const work = typeof orderInstallerPayoutForUser === 'function' ? orderInstallerPayoutForUser(order, userId) : installerServiceShare(order, userId);
+  const amount = work + installerAdjustmentTotal(order, userId);
   if (!order?.actSignedAt) return { amount, label: `${fmtMoney(amount)} — к выплате после закрытия` };
   const paid = typeof payrollWeekPaid === 'function' && order.installationDoneAt
     ? payrollWeekPaid(userId, new Date(order.installationDoneAt), new Date(order.installationDoneAt), '') > 0
@@ -14002,4 +14036,99 @@ function warehouseReissueProjectFilm(o) {
   o._inventoryDeducted = false;
   delete o._historyFilmIssuedAt;
   return typeof historyIssueFilm === 'function' ? historyIssueFilm(o, o.installationDoneAt || o.installationAt || '') : null;
+}
+
+function installerAdjustmentPanelHtml(o) {
+  if (currentUser()?.role !== 'owner') return '';
+  const rows = installerAdjustmentRows(o);
+  const list = rows.length ? rows.map(item => {
+    const user = getUser(item.userId);
+    return `<div class="installer-adjust-row" data-adjust-id="${academyEsc(item.id)}"><b>${academyEsc(user?.name || 'Монтажник')}</b> · ${fmtMoney(item.amount)} · ${academyEsc(item.date || '')} · ${academyEsc(item.reason || '')}${item.alreadyPaid ? ' · выдано наличными' : ' · в недельную ведомость'} <button type="button" class="btn-ghost text-sm" onclick="openInstallerAdjustment('${o.id}','${item.id}')">Изменить</button> <button type="button" class="btn-ghost text-sm" onclick="archiveInstallerAdjustment('${o.id}','${item.id}')">В архив</button></div>`;
+  }).join('') : '<div class="text-sm">Доплат пока нет.</div>';
+  return `<section class="installer-adjust" data-installer-adjustments>
+    <div class="installer-adjust-head"><b>Доплаты монтажникам</b><button type="button" class="btn-primary" onclick="openInstallerAdjustment('${o.id}')">+ Доплата монтажнику</button></div>
+    ${list}
+  </section>`;
+}
+function openInstallerAdjustment(orderId, adjustmentId = '') {
+  if (currentUser()?.role !== 'owner') return alert('Доплату назначает только владелец.');
+  const o = getOrder(orderId);
+  if (!o) return;
+  const existing = installerAdjustmentRows(o).find(item => item.id === adjustmentId);
+  const crew = [...new Set([...(o.installerIds || []), ...installerAdjustmentRows(o).map(item => item.userId)])].map(id => getUser(id)).filter(Boolean);
+  const people = (db.users || []).filter(user => user.role === 'installer' || crew.some(item => item.id === user.id));
+  const checks = people.map(user => `<label class="installer-adjust-person"><input type="checkbox" name="adjust-user" value="${academyEsc(user.id)}" ${existing ? (existing.userId === user.id ? 'checked' : 'disabled') : (crew.some(item => item.id === user.id) ? 'checked' : '')}> ${academyEsc(user.name)}</label>`).join('');
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this) closeModal()"><div class="modal-content p-6 installer-adjust-modal" data-installer-adjust-dialog>
+    <h3>Доплата монтажнику</h3>
+    <div class="installer-adjust-people">${checks || 'Нет монтажников.'}</div>
+    <label>Сумма каждому, $</label><input id="adjust-amount" type="number" min="0" step="0.01" value="${existing ? existing.amount : ''}">
+    <label>Дата</label><input id="adjust-date" type="date" value="${academyEsc(existing?.date || payrollDayKey(new Date()))}">
+    <label>За что</label><input id="adjust-reason" type="text" maxlength="200" value="${academyEsc(existing?.reason || '')}" placeholder="Первый день, демонтаж">
+    <label class="installer-adjust-person"><input id="adjust-cash" type="checkbox" ${existing?.alreadyPaid ? 'checked' : ''}> Уже выдано наличными — в ведомость не платить повторно</label>
+    <div class="flex gap-2 mt-4 justify-end"><button class="btn-ghost" onclick="closeModal()">Отмена</button><button class="btn-primary" onclick="saveInstallerAdjustment('${o.id}','${existing?.id || ''}')">Сохранить</button></div>
+  </div></div>`;
+  render();
+}
+function saveInstallerAdjustment(orderId, adjustmentId = '') {
+  if (currentUser()?.role !== 'owner') return;
+  const o = getOrder(orderId);
+  if (!o) return;
+  const amount = Math.round((Number(document.getElementById('adjust-amount')?.value) || 0) * 100) / 100;
+  const date = String(document.getElementById('adjust-date')?.value || '').slice(0, 10);
+  const reason = String(document.getElementById('adjust-reason')?.value || '').trim().slice(0, 200);
+  const alreadyPaid = document.getElementById('adjust-cash')?.checked === true;
+  const userIds = [...document.querySelectorAll('[data-installer-adjust-dialog] input[name="adjust-user"]:checked')].map(input => input.value);
+  if (!(amount > 0)) return alert('Укажите сумму.');
+  if (!reason) return alert('Напишите, за что доплата.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return alert('Укажите дату.');
+  if (!userIds.length) return alert('Выберите монтажника.');
+  o.installerAdjustments = Array.isArray(o.installerAdjustments) ? o.installerAdjustments : [];
+  const at = new Date().toISOString();
+  if (adjustmentId) {
+    const item = o.installerAdjustments.find(row => row.id === adjustmentId && !row.archived);
+    if (!item) return;
+    Object.assign(item, { amount, date, reason, alreadyPaid, updatedAt: at, updatedBy: state.currentUserId });
+  } else {
+    userIds.forEach(userId => o.installerAdjustments.push({ id: `adj_${Date.now()}_${userId}`, userId, amount, date, reason, alreadyPaid, createdAt: at, createdBy: state.currentUserId }));
+  }
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at, key: adjustmentId ? 'installer_adjustment_edited' : 'installer_adjustment_added', by: state.currentUserId, note: `${reason} · ${amount}` });
+  installerAdjustmentRows(o).filter(item => userIds.includes(item.userId) && (!adjustmentId || item.id === adjustmentId)).forEach(item => syncInstallerAdjustmentCash(o, item));
+  save();
+  closeModal();
+  render();
+}
+function syncInstallerAdjustmentCash(order, item) {
+  // Cash already handed over is a paid line, so the weekly payout does not pay it again.
+  db.payrollPayments = db.payrollPayments || [];
+  order.payouts = order.payouts || [];
+  const batchId = `adjcash_${item.id}`;
+  db.payrollPayments = db.payrollPayments.filter(payment => payment.id !== batchId);
+  order.payouts = order.payouts.filter(payout => payout.paymentBatchId !== batchId);
+  if (item.archived || item.alreadyPaid !== true) return;
+  const paidAt = new Date().toISOString();
+  db.payrollPayments.push({
+    id: batchId, userId: item.userId, amount: Number(item.amount) || 0, paidAt,
+    periodStart: item.date, periodEnd: item.date, source: 'installer_adjustment',
+    allocations: [{ accrualId: item.id, orderId: order.id, kind: 'adjustment', amount: Number(item.amount) || 0, date: item.date }],
+    createdBy: state.currentUserId,
+  });
+  order.payouts.push({
+    id: batchId, userId: item.userId, accrualId: item.id, amount: Number(item.amount) || 0, accruedAt: item.date,
+    type: 'adjustment', label: item.reason || 'Доплата', paid: true, paidAt, paymentBatchId: batchId,
+  });
+}
+function archiveInstallerAdjustment(orderId, adjustmentId) {
+  if (currentUser()?.role !== 'owner') return;
+  const o = getOrder(orderId);
+  const item = (o?.installerAdjustments || []).find(row => row.id === adjustmentId);
+  if (!item) return;
+  item.archived = true;
+  item.archivedAt = new Date().toISOString();
+  item.archivedBy = state.currentUserId;
+  syncInstallerAdjustmentCash(o, item);
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at: item.archivedAt, key: 'installer_adjustment_archived', by: state.currentUserId, note: item.reason || '' });
+  save();
+  render();
 }

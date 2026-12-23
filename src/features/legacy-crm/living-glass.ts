@@ -974,7 +974,7 @@ ${EMERALD} .hist-card,
 ${EMERALD} .hist-page {
   color: #E8F5EF;
 }
-${EMERALD} .hist-card :is(.hist-sec, .hist-hero, .hist-svc, .hist-todo, .project-command-hero) {
+${EMERALD} .hist-card :is(.hist-sec, .hist-hero, .hist-svc, .hist-todo, .project-command-hero, .installer-adjust) {
   background: #12352c !important;
   color: #E8F5EF !important;
   border-color: rgb(185 211 200 / .45) !important;
@@ -997,6 +997,26 @@ ${EMERALD} .hist-card .hist-chip {
 }
 @media (max-width: 720px) {
   ${EMERALD} .hist-card .hist-g2 { grid-template-columns: 1fr; }
+}
+/* Owner extra installer pay sits on the same dark card as the rest of the project. */
+${EMERALD} .installer-adjust,
+${EMERALD} .modal-content.installer-adjust-modal,
+${EMERALD} .installer-pay-breakdown {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} .installer-adjust :is(b, span, div, button),
+${EMERALD} .modal-content.installer-adjust-modal :is(h3, label, span),
+${EMERALD} .installer-pay-breakdown :is(summary, div) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} .modal-content.installer-adjust-modal :is(input[type="number"], input[type="date"], input[type="text"]) {
+  background: #0a2c24 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
 }
 
 /* Owner, 2026-12-23: the project overview uses the same dark emerald cards. Light ink stays on those cards. */

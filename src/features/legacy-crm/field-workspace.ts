@@ -313,7 +313,7 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.
-    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors"] : []),
+    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "seniorInstallerBonusEnabled", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors"] : []),
   ];
   return Object.fromEntries(
     allowed
@@ -376,6 +376,21 @@ export function createFieldWorkspace(
     clients,
     orders: assignedOrders.map((order) => {
       const safe = redactFinancialData(clone(order)) as JsonObject;
+      // The installer sees their own extra payment. Other people's amounts stay hidden,
+      // and a field save cannot change these rows.
+      if (roles.includes(ROLE_CODES.INSTALLER)) {
+        safe.installerAdjustments = (Array.isArray(order.installerAdjustments) ? order.installerAdjustments : [])
+          .filter(isObject)
+          .filter((item) => identityIds.has(String(item.userId || "")) && item.archived !== true)
+          .map((item) => ({
+            id: item.id,
+            userId: item.userId,
+            amount: Number(item.amount) || 0,
+            date: item.date,
+            reason: item.reason || "",
+            alreadyPaid: item.alreadyPaid === true,
+          }));
+      }
       if (roles.includes(ROLE_CODES.INSTALLER) && Array.isArray(safe.productionStages)) {
         safe.productionStages = safe.productionStages.filter(isObject).map(stage => {
           const saved = (Array.isArray(order.productionStages) ? order.productionStages : []).filter(isObject).find(value => value.id === stage.id);
