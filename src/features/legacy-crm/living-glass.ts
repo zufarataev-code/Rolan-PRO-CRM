@@ -1008,14 +1008,25 @@ ${THEME} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
+${THEME} .rpc .order-clean-stage-btn:not(.current) {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .45) !important;
+  color: #E8F5EF !important;
+}
 ${THEME} .rpc .order-clean-stage-btn:not(.current),
 ${THEME} .rpc .order-clean-stage-btn:not(.current) :is(span) {
-  color: #10261c !important;
-  -webkit-text-fill-color: #10261c !important;
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
 }
 ${THEME} .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-hint {
-  color: var(--stage) !important;
-  -webkit-text-fill-color: var(--stage) !important;
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+}
+${THEME} .rpc .project-tag-edit {
+  background: #0d2821 !important;
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+  border-color: #8fd0b4 !important;
 }
 ${THEME} .rpc .order-clean-stage-btn.current,
 ${THEME} .rpc .order-clean-stage-btn.current :is(span) {

@@ -88,8 +88,11 @@ function projectCabinetModel(o, c, u, opts = {}) {
   // (renderOrderCleanProgress): the cabinet shows that line and only counts it.
   let stageHtml = '';
   try { stageHtml = renderOrderCleanProgress(o) || ''; } catch (error) { stageHtml = ''; }
-  const stageTotal = (stageHtml.match(/class="order-clean-stage-btn /g) || []).length;
-  const stageDone = (stageHtml.match(/class="order-clean-stage-btn (done|skipped)"/g) || []).length;
+  // The stage line drops a skipped step from «этап 2 из 8». Count the same steps here.
+  const stageStates = [...stageHtml.matchAll(/class="order-clean-stage-btn ([^"]*)"/g)].map(match => match[1]);
+  const countedStages = stageStates.filter(state => !/\bskipped\b/.test(state));
+  const stageTotal = countedStages.length;
+  const stageDone = countedStages.filter(state => /\bdone\b/.test(state)).length;
   let primary = null;
   try { primary = orderPrimaryNextAction(o); } catch (error) { primary = null; }
   const photos = (o.photos || []).filter(photo => photo && photo.dataUrl && photo.kind !== 'video');
@@ -168,7 +171,12 @@ function projectCabinetCss() {
     .rpc-top h1{font-size:22px;font-weight:800;line-height:1.15;margin:0 auto 0 0;min-width:0;color:#E8F5EF !important}
     .rpc-top h1 small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:3px}
     .rpc .order-clean-progress-summary,.rpc .order-clean-progress-summary b,.rpc .order-clean-progress-summary-step{color:#E8F5EF}
-    .rpc .order-clean-stage-btn,.rpc .order-clean-stage-btn-label{color:#10261c}
+    .rpc .order-clean-stage-btn:not(.current){background:#0d2821;border-color:rgba(143,208,180,.45);color:#E8F5EF}
+    .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-label{color:#E8F5EF}
+    .rpc .order-clean-stage-btn.skipped{background:#0a1f1a;border-color:rgba(185,211,200,.35)}
+    .rpc .order-clean-stage-btn.skipped .order-clean-stage-btn-label,.rpc .order-clean-stage-btn.skipped .order-clean-stage-btn-hint{color:#b7d4c8}
+    .rpc .project-tag-edit{background:#0d2821;color:#8fd0b4;border-color:#8fd0b4}
+    .rpc .project-tag{color:#E8F5EF;background:#0d2821}
     .rpc-measure{display:block;color:#f0c36a;font-size:11.5px;margin-top:2px}
     .rpc-chip{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:99px;border:1px solid var(--line);font-size:11.5px;font-weight:700;color:var(--acc);white-space:nowrap}
     .rpc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 15px;border-radius:10px;font-weight:700;font-size:13px;background:linear-gradient(135deg,var(--acc2),var(--acc));color:#fff;border:0;cursor:pointer}

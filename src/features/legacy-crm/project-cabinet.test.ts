@@ -94,9 +94,9 @@ test('the working card has no second set of rings on top — only a link to the 
 test('stages, services, windows and money come from the working CRM functions', () => {
   const { context } = load(order());
   const model = context.projectCabinetModel(order(), {}, { role: 'owner' }, { canSeeMoney: true });
-  assert.equal(model.stageTotal, 9, 'the stages are the working card\'s own stage line');
-  assert.equal(model.stageDone, 5, 'done and «не нужен» steps count as passed');
-  assert.equal(model.stagePct, 56);
+  assert.equal(model.stageTotal, 8, 'a skipped stage is left out, the same count as «этап … из 8»');
+  assert.equal(model.stageDone, 4, 'only finished stages that the project still needs count as passed');
+  assert.equal(model.stagePct, 50);
   assert.equal(model.workPct, 50);
   assert.equal(model.windowCount, 4);
   assert.equal(model.sizedCount, 3);
@@ -133,6 +133,9 @@ test('each service has its own ring, and incomplete sizes stay on the service ca
   o._lines[1].unitShort = 'sq ft';
   const area = context.projectCabinetHtml(o, { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: true, canManage: true });
   assert.ok(area.includes('Силикон · 0 из 40 sq ft'), 'silicone sold by area keeps square feet');
+  const css = readFileSync('private/legacy/project-cabinet.js', 'utf8');
+  assert.match(css, /\.rpc \.project-tag-edit\{background:#0d2821;color:#8fd0b4/);
+  assert.match(css, /\.rpc \.order-clean-stage-btn:not\(\.current\)\{background:#0d2821/);
 });
 
 test('the page keeps the working next step and marks a window on a photo', () => {
