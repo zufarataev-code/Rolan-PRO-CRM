@@ -177,6 +177,9 @@ export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLi
 export type CrmCalendarEvent = {
   id: string;
   kind: "consultation" | "measure" | "install" | "complaint";
+  /** Work type of one service card: film, electric, finish, silicone, other. */
+  workKind?: string;
+  service?: string;
   title: string;
   color: string;
   at: string;

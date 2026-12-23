@@ -54,6 +54,13 @@ function setBusinessRuleValue(key, value) {
   settings.rulesAudit = [...(settings.rulesAudit || []), { at: new Date().toISOString(), by: currentUser()?.id || '', key: 'business.' + key, from: String(before), to: String(value) }].slice(-100);
   save();
 }
+function setCalendarColor(key, value) {
+  if (currentUser()?.role !== 'owner') return;
+  const settings = ownerRulesSettings();
+  const color = /^#[0-9a-fA-F]{6}$/.test(String(value || '')) ? String(value) : '';
+  settings.calendarColors = { ...(settings.calendarColors || {}), [key]: color };
+  save();
+}
 function automationRuleOn(key) {
   return ownerRulesSettings().businessRules?.automations?.[key] === true;
 }
@@ -81,6 +88,9 @@ function settingsSections() {`)
       <label class="block mb-2">Запас до монтажа, раб. дни <input class="input" type="number" inputmode="decimal" value="\${businessRuleValue('installBufferDays')}" onchange="setBusinessRuleValue('installBufferDays', this.value)"></label>
       <label class="block mb-2">Запас для смарт-плёнки, раб. дни <input class="input" type="number" inputmode="decimal" value="\${businessRuleValue('smartFilmBufferDays')}" onchange="setBusinessRuleValue('smartFilmBufferDays', this.value)"></label>
       <label class="block mb-2">Коэффициент французских окон <input class="input" type="number" inputmode="decimal" value="\${businessRuleValue('frenchComplexity')}" onchange="setBusinessRuleValue('frenchComplexity', this.value)"></label>
+      <h4 class="font-semibold mt-4 mb-1">Цвета календаря</h4>
+      <p class="text-sm text-gray-600 mb-2">Цвет карточки услуги на календаре. Пустое поле возвращает цвет по умолчанию.</p>
+      \${[['electric','Электрика','#38bdf8'],['finish','Стройка и отделка','#c084fc'],['film','Монтаж плёнки','#22c55e'],['consultation','Консультация','#3b82f6'],['measure','Замер','#f5b82e'],['install','Монтаж','#22c55e'],['complaint','Рекламация','#ef4444']].map(([key, label, fallback]) => '<label class="flex items-center justify-between gap-2 border rounded-lg p-2 mb-2"><span>' + label + '</span><input type="color" value="' + ((ownerRulesSettings().calendarColors || {})[key] || fallback) + '" onchange="setCalendarColor(\\'' + key + '\\', this.value)"></label>').join('')}
       <h4 class="font-semibold mt-4 mb-1">Новые автоматизации</h4>
       <p class="text-sm text-gray-600 mb-2">По умолчанию выключены. Включение само ничего не отправляет клиенту.</p>
       \${[['materialReadiness','Трекер материала'],['marginFlag','Красный флаг маржи'],['payrollPieceRate','Сдельная оплата монтажа'],['bundleServices','Составные услуги'],['fixedCosts','Постоянные расходы в пульте'],['writeoffReversal','Возврат списания со склада']].map(([key, label]) => '<label class="flex items-center gap-2 border rounded-lg p-3 mb-2"><input type="checkbox" style="width:18px;height:18px" ' + (automationRuleOn(key) ? 'checked' : '') + ' onchange="setAutomationRule(\\'' + key + '\\', this.checked)"><span>' + label + '</span></label>').join('')}
