@@ -31,5 +31,9 @@ test("the installer cabinet uses the light ocean scrim and sends the calendar to
   assert.match(html, /staffOwnerRecordsHtml/);
   assert.match(html, /Мои условия/);
   assert.match(html, /\['analytics', 'Неделя'/);
+  assert.match(html, /installer-day-label/);
+  assert.match(html, /installer-payout-value/);
+  assert.match(INSTALLER_CABINET_CSS, /white-space: nowrap/);
+  assert.match(INSTALLER_CABINET_CSS, /installer-week-service|installer-week \.installer-week-line/);
   assert.match(readFileSync("src/lib/auth/rbac.ts", "utf8"), /\/api\/v1\/crm-ui\/calendar/);
 });

@@ -39,8 +39,10 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   -webkit-text-fill-color: #F4FFF9 !important;
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-title {
-  background: url("/brand/rolanpro-logo-on-dark.svg") left center / auto 26px no-repeat !important;
+  background: url("/brand/rolanpro-logo-on-dark.svg") left center / contain no-repeat !important;
   min-height: 28px;
+  min-width: 7.4rem;
+  overflow: hidden !important;
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-title * { display: none !important; }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-search input {
@@ -176,6 +178,40 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   display: grid !important;
   grid-template-columns: minmax(0, 1fr) auto !important;
   gap: 4px 10px !important;
+  padding: 10px 12px !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-week .installer-week-line {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 6px !important;
+  padding: 12px 14px !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-week .installer-week-line span {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  color: #F7FFFB !important;
+  -webkit-text-fill-color: #F7FFFB !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .card :is(.status-badge, .tag, .installer-day-label) {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: keep-all !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-when {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-when span {
+  min-width: 0;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-payout,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-payout * {
+  color: #B8FFE0 !important;
+  -webkit-text-fill-color: #B8FFE0 !important;
+  font-weight: 800 !important;
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-week-line b,
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-week-line span:last-child {
@@ -350,6 +386,13 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   -webkit-text-fill-color: #8FD0B4 !important;
   border-color: #8FD0B4 !important;
 }
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .card .installer-payout,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .card .installer-payout .installer-payout-value,
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .card .installer-payout b {
+  color: #B8FFE0 !important;
+  -webkit-text-fill-color: #B8FFE0 !important;
+  font-weight: 800 !important;
+}
 html body .modal-content:has(.tech-sheet),
 html body .modal-content:has(.cut-sheet) {
   background: #0f463c !important;
@@ -415,7 +458,7 @@ html body .modal-content .cut-roll-run-controls button.active {
 @media (max-width: 840px) {
   html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-topbar {
     display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto auto !important;
+    grid-template-columns: minmax(7.4rem, 1fr) 44px auto !important;
     grid-template-rows: auto !important;
     height: auto !important;
     min-height: 4.6rem !important;
@@ -436,7 +479,14 @@ html body .modal-content .cut-roll-run-controls button.active {
   html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-topbar.is-search-open .topbar-search {
     display: block !important;
   }
-  html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-title { grid-column: 1 !important; }
+  html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-title {
+    grid-column: 1 !important;
+    width: 100% !important;
+    max-width: 8.6rem !important;
+  }
+  html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-user-pill {
+    max-width: 9.2rem !important;
+  }
   html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-actions { grid-column: 3 !important; }
   html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-search-toggle {
     grid-column: 2 !important;

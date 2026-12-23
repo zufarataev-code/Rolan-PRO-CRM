@@ -29790,7 +29790,7 @@ function renderInstallerAnalytics() {
     </div>
     <div class="card">
       <h3>Услуги за неделю</h3>
-      ${Object.values(services).length ? Object.values(services).map(line => `<div class="installer-week-line"><span>${academyEsc(line.name)}</span><b>${line.qty.toFixed(1)} ${academyEsc(line.unit || '')} · ${fmtMoney(line.amount)}</b></div>`).join('') : '<p>За эту неделю услуг нет.</p>'}
+      ${Object.values(services).length ? Object.values(services).map(line => `<div class="installer-week-line installer-week-service"><span>${academyEsc(line.name)}</span><b>${line.qty.toFixed(1)} ${academyEsc(line.unit || '')} · ${fmtMoney(line.amount)}</b></div>`).join('') : '<p>За эту неделю услуг нет.</p>'}
     </div>
     <h3>По объектам</h3>
     ${[...objects.values()].map(order => {
@@ -30037,15 +30037,15 @@ function renderInstallerList(tasks) {
           </div>
           <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}
         </div>
-        <div class="mt-3 text-sm bg-purple-50 border-l-4 border-purple-500 p-2 rounded flex justify-between gap-2">
-          <span>📅 ${fmtInstallSpan(o)}</span><b>${academyEsc(fieldDayLabel(o.installationAt))}</b>
+        <div class="installer-when mt-3 text-sm bg-purple-50 border-l-4 border-purple-500 p-2 rounded flex justify-between gap-2">
+          <span>📅 ${fmtInstallSpan(o)}</span><b class="installer-day-label">${academyEsc(fieldDayLabel(o.installationAt))}</b>
         </div>
         <div class="mt-3 text-sm">
           <div class="text-gray-500 mb-1">Площадь: <b class="text-slate-800">${orderActualAreaSqft(o).toFixed(2)} sqft</b></div>
           <div class="text-gray-500">Комнат: <b class="text-slate-800">${(o.measurements?.rooms||[]).length}</b></div>
           ${filmsList ? `<div class="text-gray-500 mt-1">Плёнки: ${filmsList}</div>` : ''}
           ${typeof projectFilmMaterialBadgeHtml === 'function' ? projectFilmMaterialBadgeHtml(o) : ''}
-          <div class="mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> ${fmtMoney(myPayout)}</div>
+          <div class="installer-payout mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> <span class="installer-payout-value">${fmtMoney(myPayout)}</span></div>
         </div>
         ${(() => { const next = installerOrderPrimaryAction(o); return `<div class="installer-card-actions mt-3" data-rp-keep-layout>
           <button class="btn-primary installer-card-next" onclick="${next.onclick.startsWith('openTechnicalSheet') ? `openOrder('${o.id}')` : next.onclick}">${next.icon} ${academyEsc(next.title)}</button>
