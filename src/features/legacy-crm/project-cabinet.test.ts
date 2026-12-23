@@ -117,7 +117,7 @@ test('an employee without money access gets no sums in the cabinet', () => {
 
 test('each service has its own ring, and incomplete sizes stay on the service card', () => {
   const o = order();
-  o._lines[1].unitShort = 'lft';
+  o._lines[1].unitShort = 'lin ft';
   o._lines[1].hiredNames = ['Силикон Про'];
   const { context } = load(o);
   const page = context.projectCabinetHtml(o, { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: true, canManage: true });

@@ -122,7 +122,7 @@ function projectCabinetQty(value) {
 function projectCabinetUnit(line) {
   const unit = String(line.unit || '');
   // A silicone service can be sold by area. Only a linear unit becomes «пог. ft».
-  if (unit === 'lft' || unit === 'lf' || unit === 'ft' || unit === 'пог. ft' || unit === 'пог.фт') return 'пог. ft';
+  if (unit === 'lft' || unit === 'lf' || unit === 'ft' || unit === 'lin ft' || unit === 'пог. ft' || unit === 'пог.фт') return 'пог. ft';
   return unit || 'ед.';
 }
 
