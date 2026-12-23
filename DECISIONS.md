@@ -2,6 +2,11 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-23 — A new employee can be added without an email, and the create form starts on installer (Owner)
+
+- Owner, 2026-12-23: he needs to add installers and the CRM would not let him. Email on a new employee is optional. If it is left blank, the login is `staff-…@rolanpro.internal`. The create form starts with the installer role checked. The role on that form is labelled «Монтажник».
+
+
 ## 2026-12-23 — Office origin is the Agoura Hills office, and the Hampshire street is not used
 
 - Owner, 2026-12-23. The office origin is `5320 Derry Ave Ste N, Agoura Hills, CA 91301`, editable in Settings. `615 Hampshire Road Westlake Village CA 91361` must not be shown or used for distance. If no precise office is configured, the fallback is that Agoura Hills office.
