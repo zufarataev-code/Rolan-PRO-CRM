@@ -1,22 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ContractorsDirectory } from "@/features/contractors/directory";
 import { useCrmRole } from "@/features/crm-shell/shell";
 import { PageHeader } from "@/features/crm-shell/ui";
-import { WorkingFrame } from "@/features/crm-shell/working-frame";
 
 export default function CrmTeamPage() {
   const role = useCrmRole();
   const [tab, setTab] = useState<"staff" | "offstaff">("staff");
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.rpTeamTab = tab;
+    window.dispatchEvent(new Event("rp-crm-team-tab"));
+    return () => {
+      delete root.dataset.rpTeamTab;
+      window.dispatchEvent(new Event("rp-crm-team-tab"));
+    };
+  }, [tab]);
 
   if (role !== "owner") {
     return <PageHeader title="Команда" sub="Этот раздел открыт только владельцу." />;
   }
 
   return (
-    <div className="crm-team grid gap-4">
+    <div className="crm-team grid gap-4" data-staff={tab === "staff" ? "1" : undefined}>
       <PageHeader title="Команда" sub="Штатные сотрудники и внештатные исполнители." />
       <div className="crm-team-tabs flex flex-wrap gap-2" role="tablist" aria-label="Команда">
         <button type="button" role="tab" aria-selected={tab === "staff"} className={tab === "staff" ? "is-on" : ""} onClick={() => setTab("staff")}>
@@ -26,13 +35,7 @@ export default function CrmTeamPage() {
           Внештатные
         </button>
       </div>
-      {tab === "staff" ? (
-        <div className="crm-team-staff">
-          <WorkingFrame src="/legacy-crm#/section/team" title="Штатные сотрудники" />
-        </div>
-      ) : (
-        <ContractorsDirectory offstaff />
-      )}
+      {tab === "offstaff" ? <ContractorsDirectory offstaff /> : null}
     </div>
   );
 }

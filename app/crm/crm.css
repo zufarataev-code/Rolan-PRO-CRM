@@ -959,20 +959,29 @@ html:has(.rp-crm-working-section.is-shown) body {
   color: #f4fff9;
   border-color: #8fd0b4;
 }
-.rp-crm .crm-team-staff {
-  height: calc(100dvh - var(--crm-header-offset, var(--crm-header-height)) - var(--crm-dock-height) - 9.5rem);
-  min-height: 28rem;
-  overflow: hidden;
-  border-radius: 12px;
+.rp-crm .crm-team[data-staff="1"] {
+  position: relative;
+  z-index: 12;
+  pointer-events: none;
 }
-.rp-crm .crm-team-staff iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
+.rp-crm .crm-team[data-staff="1"] .crm-team-tabs {
+  pointer-events: auto;
+}
+.rp-crm:has(.crm-team[data-staff="1"]) .rp-crm-working-section.is-shown {
+  inset: calc(var(--crm-header-offset, var(--crm-header-height)) + 4.35rem) 0 var(--crm-dock-height) var(--crm-sidebar-width);
 }
 @media (max-width: 1023px) {
   .rp-crm .crm-contractor-dialog {
     align-items: start;
-    padding-bottom: calc(var(--crm-dock-height) + 1rem);
+    z-index: 60;
+    padding-bottom: 1rem;
+  }
+}
+@layer utilities {
+  @media (max-width: 1023px) {
+    .rp-crm:has(.crm-contractor-dialog) .rp-crm-dock,
+    .rp-crm:has(.crm-contractor-dialog)::after {
+      display: none !important;
+    }
   }
 }

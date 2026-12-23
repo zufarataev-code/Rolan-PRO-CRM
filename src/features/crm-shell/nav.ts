@@ -203,3 +203,10 @@ export const CRM_AGENT_PATH = "/crm/agent";
 export function crmAgentFrame(pathname: string) {
   return /^\/crm\/agent\/?$/.test(pathname) ? { title: "Агент Rolan PRO", src: "/legacy-crm#/ai" } : null;
 }
+
+/** «Штатные» on /crm/team is the working CRM team section, shown in the one frame of the visit. */
+export function crmTeamFrame(pathname: string, role: "owner" | "manager", offstaff: boolean) {
+  if (role !== "owner" || offstaff) return null;
+  if (!/^\/crm\/team\/?$/.test(pathname)) return null;
+  return { title: "Команда", src: "/legacy-crm#/section/team" };
+}
