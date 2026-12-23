@@ -36,8 +36,8 @@ test('one measurement window, two faces: next window, save and back, the measure
 });
 
 test('the film list of a window: in stock first, then the service films to order', () => {
-  assert.match(html, /<optgroup label="На складе">/);
-  assert.match(html, /<optgroup label="Нет на складе — под заказ">/);
+  assert.match(html, /warehouseCatalogStockStats\(b\.id\)\.availableSqft - warehouseCatalogStockStats\(a\.id\)\.availableSqft/);
+  assert.match(html, /stock > 0 \? `\$\{stock\.toFixed\(0\)\} sq ft` : 'под заказ'/);
 });
 
 test('film: the room block is folded; a missing film is added from the window list and ordered', () => {
