@@ -10,6 +10,10 @@ This file records durable decisions. Current activity, blockers, and next steps 
 
 Count a paid messaging lead once, only when the signed provider evidence belongs to its creation receipt. Reused contacts retain their original attribution and consent. Count projects through explicit lead links. A form summary, a later phone match and a conversation metric cannot establish another direct lead. The advertised WhatsApp Business App and the Twilio bot have separate inbound routes. Only the existing Twilio route can answer through that bot.
 
+## 2026-12-23 — Installer course follows the on-site arrival and handover order (Owner)
+
+- Owner, 2026-12-23. Module 1 is arrival: what to bring, the senior installer asks the client to let the crew in, the crew inspects the glass with the client and records each defect in the CRM before work, then covers the floor and nearby furniture after the client agrees. Handover is trash, wash, after photos, show the client, sign the act in the CRM, then «Закончить». Today shows those arrival and handover checklists when the owner leaves the setting on. The checklists do not change pay. A step shows an uploaded photo or video first, then the course illustration, then the diagram.
+
 ## 2026-12-23 — Installer Academy is an installation course; office Academy stays for office roles (Owner)
 
 - Owner, 2026-12-23. A specialist on installation sees only the on-site course: preparation, washing, cutting, protective film, solar film, smart film, finish, handover, and safety. Sales modules and «Главное правило управления» stay for office roles. The owner edits modules, steps, images, and quiz questions in Settings. Progress is saved on the installer's own card. Archived modules stay stored and are hidden from the installer.

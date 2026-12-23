@@ -3,20 +3,20 @@ function installerAcademyDefaults() {
     modules: [
       {
         id: 'prep',
-        title: 'Подготовка к выезду',
-        summary: 'Что взять, осмотр окон, фото «до», защита пола и мебели.',
+        title: 'Приезд на объект',
+        summary: 'Что взять, клиент впускает, осмотр с клиентом, укрыть пол и мебель.',
         archived: false,
         steps: [
-          { id: 'prep-1', title: 'Соберите то, что нужно на объекте', text: 'Возьмите инструмент и расходники из списка «Что взять» в карточке дня. Если чего-то нет, сообщите менеджеру до выезда.', illustration: 'tools', image: '/academy/installer/prep-1.webp' },
-          { id: 'prep-2', title: 'Осмотрите окна', text: 'До работы посмотрите стекло, раму и доступ. Трещину, скол или мокрое уплотнение сфотографируйте и напишите менеджеру.', illustration: 'inspect', image: '/academy/installer/prep-2.webp' },
-          { id: 'prep-3', title: 'Снимите фото «до»', text: 'Сфотографируйте каждую комнату до начала работ. Эти кадры остаются в карточке объекта.', illustration: 'photo', image: '/academy/installer/prep-3.webp' },
-          { id: 'prep-4', title: 'Закройте пол и мебель', text: 'Постелите защиту там, где будете стоять и резать. Мокрый раствор не должен попасть на пол и мебель.', illustration: 'protect', image: '/academy/installer/prep-4.webp' },
+          { id: 'prep-0', title: 'Что взять', text: 'До выезда возьмите инструмент и расходники из списка «Что взять» в карточке дня. Если чего-то нет, сообщите менеджеру.', illustration: 'tools', slug: 'prep-tools-and-supplies', image: '/academy/installer/prep-1.webp' },
+          { id: 'prep-1', title: 'Клиент впускает', text: 'Старший монтажник связывается с клиентом, чтобы тот впустил бригаду.', illustration: 'inspect', slug: 'meet-client-door', image: '/academy/installer/meet-client-door.webp' },
+          { id: 'prep-2', title: 'Осмотр с клиентом', text: 'Вместе с клиентом проходят весь объём и осматривают стёкла на сколы, трещины и царапины. Каждый дефект фотографируют и отмечают в CRM до начала работ.', illustration: 'photo', slug: 'walk-inspect-with-client', image: '/academy/installer/walk-inspect-with-client.webp' },
+          { id: 'prep-3', title: 'Укрыть пол и мебель', text: 'Спрашивают разрешение клиента и укрывают укрывочной плёнкой полы и ближайшую мебель. Это защита от влаги.', illustration: 'protect', slug: 'cover-floor-and-furniture', image: '/academy/installer/cover-floor-and-furniture.webp' },
         ],
-        checklist: ['Инструмент и расходники на месте', 'Окна осмотрены, замечания переданы менеджеру', 'Фото «до» сняты по комнатам', 'Пол и мебель закрыты'],
+        checklist: ['Что взять — на месте', 'Клиент впустил', 'Осмотр с клиентом сделан, дефекты сфотографированы и отмечены в CRM', 'Пол и ближайшая мебель укрыты'],
         quiz: [
-          { q: 'Что сделать, если на стекле трещина до начала монтажа?', options: ['Сфотографировать и сообщить менеджеру', 'Заклеить плёнкой и не говорить', 'Отказаться от всего объекта без записи'], correct: 0, explain: 'Повреждение до работы нужно зафиксировать, иначе его припишут монтажу.' },
-          { q: 'Когда снимают фото «до»?', options: ['До начала работ, по комнатам', 'Только после сдачи', 'Только если клиент попросит'], correct: 0, explain: 'Фото «до» показывает состояние объекта до монтажа.' },
-          { q: 'Зачем закрывать пол и мебель?', options: ['Чтобы раствор и обрезки не испачкали помещение', 'Чтобы плёнка лучше приклеилась', 'Это нужно только для smart-плёнки'], correct: 0, explain: 'Защита помещения — часть подготовки, не отдельная услуга.' },
+          { q: 'Кто связывается с клиентом, чтобы тот впустил?', options: ['Старший монтажник', 'Клиент сам звонит в офис', 'Электрик'], correct: 0, explain: 'Старший монтажник связывается с клиентом до входа.' },
+          { q: 'Что делают с каждым сколом, трещиной или царапиной?', options: ['Фотографируют и отмечают в CRM до начала работ', 'Заклеивают плёнкой и не записывают', 'Говорят клиенту устно и начинают работу'], correct: 0, explain: 'Дефект до работы нужно зафиксировать в CRM.' },
+          { q: 'Когда укрывают пол и мебель?', options: ['После разрешения клиента, до мокрых работ', 'После сдачи объекта', 'Только если клиент сам попросит плёнку'], correct: 0, explain: 'Укрывочная плёнка защищает от влаги.' },
         ],
       },
       {
@@ -129,20 +129,22 @@ function installerAcademyDefaults() {
       },
       {
         id: 'handover',
-        title: 'Фото «после» и сдача',
-        summary: 'Фото по комнатам, окна, акт и «Закончить».',
+        title: 'Сдача объекта',
+        summary: 'Мусор, мойка, фото «после», сдача клиенту, акт и «Закончить».',
         archived: false,
         steps: [
-          { id: 'handover-1', title: 'Снимите фото «после» по комнатам', text: 'После работы сфотографируйте каждую комнату. Если в настройках владельца фото «после» обязательны, без них объект не закрывают.', illustration: 'photo', image: '/academy/installer/handover-1.webp' },
-          { id: 'handover-2', title: 'Отметьте окна', text: 'В карточке объекта отметьте сделанные окна. Комнату можно отметить целиком, если все её окна готовы.', illustration: 'check' },
-          { id: 'handover-3', title: 'Подпишите акт', text: 'Акт закрывает объект. Не отмечайте сдачу, пока окна и фото не готовы.', illustration: 'act', image: '/academy/installer/handover-3.webp' },
-          { id: 'handover-4', title: 'Нажмите «Закончить»', text: 'Когда объект сдан, завершите его в CRM. «Завершить смену» нажимают только когда объектов дня больше нет.', illustration: 'done' },
+          { id: 'handover-1', title: 'Убрать мусор', text: 'Уберите за собой мусор: обрезки, укрывочную плёнку и расходники.', illustration: 'clean', slug: 'final-cleanup-and-handover', image: '/academy/installer/final-cleanup-and-handover.webp' },
+          { id: 'handover-2', title: 'Мойка', text: 'Вымойте стёкла и место работы после монтажа.', illustration: 'wash' },
+          { id: 'handover-3', title: 'Фото «после»', text: 'Снимите фото «после». Если владелец включил обязательные фото после работы, без них объект не закрывают.', illustration: 'photo', slug: 'handover-photo-after', image: '/academy/installer/handover-1.webp' },
+          { id: 'handover-4', title: 'Сдать работу клиенту', text: 'Покажите клиенту выполненную работу.', illustration: 'check', slug: 'final-cleanup-and-handover', image: '/academy/installer/final-cleanup-and-handover.webp' },
+          { id: 'handover-5', title: 'Подписать акт в CRM', text: 'Подпишите акт в CRM. Акт закрывает объект.', illustration: 'act', slug: 'handover-sign-act-tablet', image: '/academy/installer/handover-3.webp' },
+          { id: 'handover-6', title: 'Закончить', text: 'Нажмите «Закончить» в карточке дня. «Завершить смену» — только когда объектов дня больше нет.', illustration: 'done' },
         ],
-        checklist: ['Фото «после» сняты по комнатам', 'Сделанные окна отмечены', 'Акт подписан', 'Объект завершён в CRM'],
+        checklist: ['Мусор убран', 'Мойка сделана', 'Фото «после» сняты', 'Работа сдана клиенту', 'Акт подписан в CRM', 'Нажато «Закончить»'],
         quiz: [
-          { q: 'Где отмечают сделанные окна?', options: ['В карточке объекта в CRM', 'Только в блокноте', 'В сообщении клиенту'], correct: 0, explain: 'Отметка окон нужна для сдачи объекта.' },
-          { q: 'Когда нажимают «Закончить»?', options: ['Когда этот объект сдан', 'В начале дня', 'Вместо фото'], correct: 0, explain: '«Закончить» закрывает объект, не всю смену.' },
-          { q: 'Зачем фото «после» по комнатам?', options: ['Чтобы было видно результат каждой комнаты', 'Чтобы заменить замер', 'Они нужны только для рекламы'], correct: 0, explain: 'Сдача опирается на фото после работы.' },
+          { q: 'С чего начинается сдача объекта?', options: ['Убрать за собой мусор', 'Сразу нажать «Закончить»', 'Уехать без фото'], correct: 0, explain: 'Сначала убирают мусор, потом моют и фотографируют.' },
+          { q: 'Когда подписывают акт?', options: ['В CRM, после сдачи работы клиенту', 'До приезда на объект', 'Вместо фото «после»'], correct: 0, explain: 'Акт в CRM закрывает объект.' },
+          { q: 'Когда нажимают «Закончить»?', options: ['После акта, когда объект сдан', 'В начале дня', 'Вместо мойки'], correct: 0, explain: '«Закончить» — последний шаг сдачи объекта.' },
         ],
       },
       {
@@ -171,7 +173,18 @@ function installerAcademyCourse() {
   if (!db.settings.installerAcademy || !Array.isArray(db.settings.installerAcademy.modules)) {
     db.settings.installerAcademy = installerAcademyDefaults();
   }
+  installerAcademyUpgradeDefaults(db.settings.installerAcademy);
   return db.settings.installerAcademy;
+}
+
+function installerAcademyUpgradeDefaults(course) {
+  const fresh = installerAcademyDefaults().modules;
+  (course.modules || []).forEach((module, index) => {
+    const next = fresh.find(item => item.id === module.id);
+    if (!next) return;
+    if (module.id === 'prep' && (module.title === 'Подготовка к выезду' || !(module.steps || []).some(step => step.id === 'prep-0'))) course.modules[index] = next;
+    if (module.id === 'handover' && (module.title === 'Фото «после» и сдача' || !(module.steps || []).some(step => step.id === 'handover-5'))) course.modules[index] = next;
+  });
 }
 
 function installerAcademyModules() {
@@ -262,9 +275,7 @@ function renderInstallerAcademyModule(module) {
   const phase = state.installerAcademyPhase || 'step';
   const stepIndex = Math.min(Math.max(0, Number(row.step) || 0), Math.max(0, steps.length - 1));
   const step = steps[stepIndex] || { title: '', text: '', illustration: 'inspect' };
-  const image = step.image
-    ? `<img class="installer-academy-photo" src="${academyEsc(step.image)}" alt="">`
-    : installerAcademyArt(step.illustration || 'inspect');
+  const image = installerAcademyStepMedia(step);
   let body = '';
   if (phase === 'checklist') {
     body = `<div class="installer-academy-panel"><h3>Чеклист</h3>${(module.checklist || []).map((item, index) => `<label class="installer-academy-check"><input type="checkbox" ${row.checks && row.checks[index] ? 'checked' : ''} onchange="installerAcademyToggleCheck('${academyEsc(module.id)}', ${index}, this.checked)"> ${academyEsc(item)}</label>`).join('')}<button type="button" class="btn-primary" onclick="installerAcademySetPhase('quiz')">К вопросам</button></div>`;
@@ -273,7 +284,7 @@ function renderInstallerAcademyModule(module) {
     const answers = (row.quiz && row.quiz.answers) || {};
     body = `<div class="installer-academy-panel"><h3>Проверка</h3>${quiz.map((item, index) => `<fieldset class="installer-academy-quiz"><legend>${index + 1}. ${academyEsc(item.q)}</legend>${(item.options || []).map((option, optionIndex) => `<label><input type="radio" name="quiz-${index}" ${Number(answers[index]) === optionIndex ? 'checked' : ''} onchange="installerAcademyAnswer('${academyEsc(module.id)}', ${index}, ${optionIndex})"> ${academyEsc(option)}</label>`).join('')}</fieldset>`).join('')}<button type="button" class="btn-primary" onclick="installerAcademyFinishQuiz('${academyEsc(module.id)}')">Проверить ответы</button>${row.quiz && row.quiz.done ? `<p class="installer-academy-score">Верно: ${Number(row.quiz.score) || 0} из ${quiz.length}</p>` : ''}</div>`;
   } else {
-    body = `<div class="installer-academy-panel"><div class="installer-academy-step-label">Шаг ${stepIndex + 1} из ${steps.length}</div><h3>${academyEsc(step.title)}</h3>${image}<p>${academyEsc(step.text)}</p>${step.todo ? `<p class="installer-academy-todo">${academyEsc(step.todo)}</p>` : ''}<div class="installer-academy-nav"><button type="button" class="btn-ghost" onclick="installerAcademyStep(-1)" ${stepIndex === 0 ? 'disabled' : ''}>Назад</button><button type="button" class="btn-primary" onclick="installerAcademyStep(1)">${stepIndex >= steps.length - 1 ? 'К чеклисту' : 'Дальше'}</button></div></div>`;
+    body = `<div class="installer-academy-panel"><div class="installer-academy-step-label">Шаг ${module.id === 'prep' ? stepIndex : stepIndex + 1} из ${module.id === 'prep' ? steps.length - 1 : steps.length}</div><h3>${academyEsc(step.title)}</h3>${image}<p>${academyEsc(step.text)}</p>${step.todo ? `<p class="installer-academy-todo">${academyEsc(step.todo)}</p>` : ''}${currentUser()?.role === 'installer' ? installerAcademySubmitHtml(step) : ''}<div class="installer-academy-nav"><button type="button" class="btn-ghost" onclick="installerAcademyStep(-1)" ${stepIndex === 0 ? 'disabled' : ''}>Назад</button><button type="button" class="btn-primary" onclick="installerAcademyStep(1)">${stepIndex >= steps.length - 1 ? 'К чеклисту' : 'Дальше'}</button></div></div>`;
   }
   return `<section class="installer-academy">
     <button type="button" class="btn-ghost" onclick="installerAcademyClose()">← Все модули</button>
@@ -344,7 +355,7 @@ function renderInstallerAcademySettings() {
   return `<div class="max-w-2xl space-y-4 settings-detail">
     <div class="settings-detail-header">
       <button type="button" class="settings-detail-back" onclick="closeSettingsSection()">← Все настройки</button>
-      <div class="settings-detail-title"><span class="settings-hub-icon" aria-hidden="true">🎓</span><div><h2>Академия монтажа</h2><p>Модули, шаги и картинки курса для специалистов по установке. Архив не удаляет модуль.</p></div></div>
+      <div class="settings-detail-title"><span class="settings-hub-icon" aria-hidden="true">🎓</span><div><h2>Курс монтажа</h2><p>Модули, шаги, фото и видео курса для специалистов по установке. Архив не удаляет модуль.</p></div></div>
     </div>
     ${course.modules.map((module, moduleIndex) => `<section class="card settings-section-panel">
       <label>Название модуля</label>
@@ -358,7 +369,16 @@ function renderInstallerAcademySettings() {
         <textarea rows="3" onchange="installerAcademyEditStep(${moduleIndex}, ${stepIndex}, 'text', this.value)">${academyEsc(step.text)}</textarea>
         <label>Картинка: ссылка или оставьте пустой для схемы</label>
         <input value="${academyEsc(step.image || '')}" onchange="installerAcademyEditStep(${moduleIndex}, ${stepIndex}, 'image', this.value)">
+        <label>Фото шага с телефона</label>
+        <button type="button" class="btn-ghost" onclick="this.nextElementSibling.click()">Выбрать фото</button>
+        <input type="file" accept="image/*,.heic,.heif" multiple hidden onchange="installerAcademyUploadMedia(${moduleIndex}, ${stepIndex}, 'photo', this.files)">
+        ${(step.photos || []).map(photo => `<img class="installer-academy-photo" src="${academyEsc(photo.url || photo)}" alt="">`).join('')}
+        <label>Видео шага, MP4 или MOV</label>
+        <button type="button" class="btn-ghost" onclick="this.nextElementSibling.click()">Выбрать видео</button>
+        <input type="file" accept="video/mp4,video/quicktime,.mp4,.mov" hidden onchange="installerAcademyUploadMedia(${moduleIndex}, ${stepIndex}, 'video', this.files)">
+        ${step.video && step.video.url ? `<video class="installer-academy-video" controls playsinline preload="metadata" poster="${academyEsc(step.video.poster || '')}" src="${academyEsc(step.video.url)}"></video>` : ''}
       </div>`).join('')}
+      ${installerAcademyPendingHtml(module.id)}
       <label class="mt-3">Чеклист, по строке</label>
       <textarea rows="4" onchange="installerAcademyEditChecklist(${moduleIndex}, this.value)">${academyEsc((module.checklist || []).join('\n'))}</textarea>
       ${(module.quiz || []).map((item, quizIndex) => `<div class="mt-3"><label>Вопрос ${quizIndex + 1}</label><input value="${academyEsc(item.q)}" onchange="installerAcademyEditQuiz(${moduleIndex}, ${quizIndex}, this.value)"></div>`).join('')}
@@ -409,6 +429,158 @@ function installerAcademyAddModule() {
       { q: 'Вопрос 3', options: ['Да', 'Нет'], correct: 0, explain: '' },
     ],
   });
+  save();
+  render();
+}
+
+function installerAcademyStepSlug(step) {
+  if (step && typeof step.slug === 'string' && step.slug) return step.slug;
+  const map = {
+    'prep-0': 'prep-tools-and-supplies',
+    'prep-1': 'meet-client-door',
+    'prep-2': 'walk-inspect-with-client',
+    'prep-3': 'cover-floor-and-furniture',
+    'handover-1': 'final-cleanup-and-handover',
+    'handover-3': 'handover-photo-after',
+    'handover-4': 'final-cleanup-and-handover',
+    'handover-5': 'handover-sign-act-tablet',
+  };
+  return map[step && step.id] || '';
+}
+
+function installerAcademyEnsureManifest() {
+  if (window.__installerAcademyManifest || window.__installerAcademyManifestLoading) return;
+  window.__installerAcademyManifestLoading = true;
+  fetch('/academy/installer/manifest.json').then(response => response.ok ? response.json() : {}).then(data => {
+    window.__installerAcademyManifest = data && typeof data === 'object' ? data : {};
+    if (currentUser()?.role === 'installer' && state.view === 'academy') render();
+  }).catch(() => { window.__installerAcademyManifest = {}; });
+}
+
+function installerAcademyManifestFile(value) {
+  if (typeof value === 'string' && value) return value;
+  if (value && typeof value.file === 'string' && value.file) return value.file;
+  if (value && typeof value.image === 'string' && value.image) return value.image;
+  return '';
+}
+
+function installerAcademyManifestImage(step) {
+  const manifest = window.__installerAcademyManifest || {};
+  const steps = manifest.steps || {};
+  const slugs = manifest.slugs || {};
+  const slug = installerAcademyStepSlug(step);
+  if (slug && slugs[slug]) return installerAcademyManifestFile(slugs[slug]);
+  const byId = installerAcademyManifestFile(steps[step && step.id]);
+  if (byId) return byId;
+  const entry = steps[step && step.id];
+  if (entry && entry.slug && slugs[entry.slug]) return installerAcademyManifestFile(slugs[entry.slug]);
+  return '';
+}
+
+function installerAcademyStepMedia(step) {
+  installerAcademyEnsureManifest();
+  const photos = Array.isArray(step.photos) ? step.photos : [];
+  const video = step.video && step.video.url ? step.video : null;
+  if (video || photos.length) {
+    const videoHtml = video ? `<video class="installer-academy-video" controls playsinline preload="metadata" poster="${academyEsc(video.poster || '')}" src="${academyEsc(video.url)}"></video>` : '';
+    const photoHtml = photos.map(photo => `<img class="installer-academy-photo" src="${academyEsc(photo.url || photo)}" alt="">`).join('');
+    return videoHtml + photoHtml;
+  }
+  if (step.image) return `<img class="installer-academy-photo" src="${academyEsc(step.image)}" alt="">`;
+  const manifestImage = installerAcademyManifestImage(step);
+  if (manifestImage) return `<img class="installer-academy-photo" src="${academyEsc(manifestImage)}" alt="">`;
+  return installerAcademyArt(step.illustration || 'inspect');
+}
+
+async function installerAcademyUploadMedia(moduleIndex, stepIndex, kind, files) {
+  const step = installerAcademyCourse().modules[moduleIndex]?.steps?.[stepIndex];
+  if (!step || !files || !files.length) return;
+  for (const file of Array.from(files)) {
+    const body = new FormData();
+    body.append('file', file, file.name || (kind === 'video' ? 'step.mp4' : 'step.jpg'));
+    body.append('kind', kind);
+    const response = await fetch('/api/v1/legacy-crm/academy-media', { method: 'POST', body, credentials: 'same-origin' });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      alert(payload?.errors?.[0]?.message || 'Не удалось загрузить файл');
+      return;
+    }
+    if (kind === 'photo') {
+      step.photos = Array.isArray(step.photos) ? step.photos : [];
+      step.photos.push({ url: payload.data.url, key: payload.data.key });
+    } else {
+      step.video = { url: payload.data.url, poster: payload.data.poster || '', key: payload.data.key };
+    }
+  }
+  save();
+  render();
+}
+
+function installerAcademySubmitHtml(step) {
+  return `<div class="installer-academy-submit"><button type="button" class="btn-ghost" onclick="this.nextElementSibling.click()">Предложить фото</button><input type="file" accept="image/*,.heic,.heif" hidden onchange="installerAcademySubmitMedia('${academyEsc(step.id)}', 'photo', this.files)"><button type="button" class="btn-ghost" onclick="this.nextElementSibling.click()">Предложить видео</button><input type="file" accept="video/mp4,video/quicktime,.mp4,.mov" hidden onchange="installerAcademySubmitMedia('${academyEsc(step.id)}', 'video', this.files)"></div>`;
+}
+
+async function installerAcademySubmitMedia(stepId, kind, files) {
+  const file = files && files[0];
+  const user = currentUser();
+  if (!file || !user) return;
+  const body = new FormData();
+  body.append('file', file, file.name || 'step');
+  body.append('kind', kind);
+  const response = await fetch('/api/v1/legacy-crm/academy-media', { method: 'POST', body, credentials: 'same-origin' });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    alert(payload?.errors?.[0]?.message || 'Не удалось отправить файл');
+    return;
+  }
+  user.installerAcademySubmissions = Array.isArray(user.installerAcademySubmissions) ? user.installerAcademySubmissions : [];
+  user.installerAcademySubmissions.push({ id: 'sub-' + Date.now(), stepId, kind, url: payload.data.url, poster: payload.data.poster || '', status: 'pending' });
+  save();
+  alert('Отправлено владельцу на проверку');
+}
+
+function installerAcademyPendingHtml(moduleId) {
+  const pending = (db.users || []).flatMap(user => (user.installerAcademySubmissions || []).filter(item => item.status === 'pending' && String(item.stepId || '').startsWith(moduleId)).map(item => ({ user, item })));
+  if (!pending.length) return '';
+  return `<div class="mt-3"><b>На проверке</b>${pending.map(({ user, item }) => `<div class="mt-2"><span>${academyEsc(user.name || '')} · ${academyEsc(item.stepId)}</span>${item.kind === 'video' ? `<video class="installer-academy-video" controls playsinline preload="metadata" poster="${academyEsc(item.poster || '')}" src="${academyEsc(item.url)}"></video>` : `<img class="installer-academy-photo" src="${academyEsc(item.url)}" alt="">`}<button type="button" class="btn-primary" onclick="installerAcademyApprove('${academyEsc(user.id)}','${academyEsc(item.id)}')">Принять</button></div>`).join('')}</div>`;
+}
+
+function installerAcademyApprove(userId, submissionId) {
+  const user = (db.users || []).find(item => item.id === userId);
+  const submission = (user?.installerAcademySubmissions || []).find(item => item.id === submissionId);
+  if (!submission) return;
+  const step = installerAcademyCourse().modules.flatMap(module => module.steps || []).find(item => item.id === submission.stepId);
+  if (!step) return;
+  if (submission.kind === 'video') step.video = { url: submission.url, poster: submission.poster || '' };
+  else {
+    step.photos = Array.isArray(step.photos) ? step.photos : [];
+    step.photos.push({ url: submission.url });
+  }
+  submission.status = 'approved';
+  save();
+  render();
+}
+
+function installerSiteChecklistsOn() {
+  return db.settings?.installerSiteChecklistsEnabled !== false;
+}
+
+function installerSiteChecklistHtml(order, kind) {
+  if (!order || !installerSiteChecklistsOn()) return '';
+  if (order.status !== 'installation_in_progress') return '';
+  const arrival = kind === 'arrival';
+  const items = arrival
+    ? [['entered', 'Клиент впустил'], ['inspected', 'Осмотр с клиентом и фото дефектов'], ['covered', 'Укрыли пол и мебель']]
+    : [['trash', 'Мусор убран'], ['wash', 'Мойка'], ['after', 'Фото «после»'], ['act', 'Акт подписан']];
+  const saved = order[arrival ? 'installerArrivalChecks' : 'installerHandoverChecks'] || {};
+  return `<div class="card installer-site-check"><b>${arrival ? 'Приезд на объект' : 'Сдача объекта'}</b>${items.map(([key, label]) => `<label class="installer-academy-check"><input type="checkbox" ${saved[key] ? 'checked' : ''} onchange="installerToggleSiteCheck('${order.id}','${kind}','${key}', this.checked)"><span>${label}</span></label>`).join('')}</div>`;
+}
+
+function installerToggleSiteCheck(orderId, kind, key, checked) {
+  const order = getOrder(orderId);
+  if (!order) return;
+  const field = kind === 'arrival' ? 'installerArrivalChecks' : 'installerHandoverChecks';
+  order[field] = { ...(order[field] || {}), [key]: !!checked };
   save();
   render();
 }

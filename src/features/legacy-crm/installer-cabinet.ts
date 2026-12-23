@@ -657,11 +657,32 @@ html body:has(#app > .app-shell.role-installer) .installer-academy-index {
 }
 html body:has(#app > .app-shell.role-installer) .installer-academy-panel { padding: 12px; border-radius: 14px; }
 html body:has(#app > .app-shell.role-installer) .installer-academy-art,
-html body:has(#app > .app-shell.role-installer) .installer-academy-photo { width: 100%; max-height: 180px; object-fit: contain; margin: 8px 0; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-photo { width: 100%; max-height: 280px; object-fit: contain; margin: 8px 0; border-radius: 12px; background: #0d3a32; }
 html body:has(#app > .app-shell.role-installer) .installer-academy-nav { display: flex; gap: 8px; margin-top: 12px; }
 html body:has(#app > .app-shell.role-installer) .installer-academy-nav button { flex: 1; min-height: 48px; }
 html body:has(#app > .app-shell.role-installer) .installer-academy-check,
-html body:has(#app > .app-shell.role-installer) .installer-academy-quiz label { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-quiz label,
+html body:has(#app > .app-shell.role-installer) .installer-site-check label {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 10px;
+  margin: 8px 0;
+  width: auto !important;
+}
+html body:has(#app > .app-shell.role-installer) .installer-academy-check input,
+html body:has(#app > .app-shell.role-installer) .installer-academy-quiz input,
+html body:has(#app > .app-shell.role-installer) .installer-site-check input {
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  margin: 0 !important;
+  flex: none;
+  accent-color: #8FD0B4;
+}
+html body:has(#app > .app-shell.role-installer) .installer-academy-video { width: 100%; max-height: 220px; margin: 8px 0; background: #0d3a32; }
+html body:has(#app > .app-shell.role-installer) .installer-site-check { padding: 12px; margin-top: 10px; }
 html body:has(#app > .app-shell.role-installer) .installer-academy-todo { color: #B8FFE0 !important; -webkit-text-fill-color: #B8FFE0 !important; }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .nav-icon {
   color: #04241c !important;
