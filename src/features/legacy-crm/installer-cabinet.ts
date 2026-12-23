@@ -51,13 +51,21 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
   -webkit-text-fill-color: #F4FFF9 !important;
   border: 1px solid #8FD0B4 !important;
 }
-html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-actions > *:not(.topbar-user-pill):not([aria-label^="Уведомления"]):not([aria-label^="Входящие сообщения"]) {
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-actions > *:not(.topbar-user-pill):not(.phone-search-toggle):not([aria-label^="Уведомления"]):not([aria-label^="Входящие сообщения"]) {
   display: none !important;
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-user-pill,
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-actions > [aria-label^="Уведомления"],
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-actions > [aria-label^="Входящие сообщения"] {
   display: inline-flex !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .phone-search-toggle {
+  display: none !important;
+}
+@media (max-width: 767px) {
+  html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .phone-search-toggle {
+    display: inline-flex !important;
+  }
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-user-pill {
   max-width: 12rem !important;
@@ -67,8 +75,8 @@ html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer
 }
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .rolanpro-top-user-avatar,
 html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-avatar {
-  width: 36px !important;
-  height: 36px !important;
+  width: 40px !important;
+  height: 40px !important;
   border-radius: 50% !important;
   background: #0d3a32 !important;
   border: 1px solid #8FD0B4 !important;
@@ -458,7 +466,7 @@ html body .modal-content .cut-roll-run-controls button.active {
 @media (max-width: 840px) {
   html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-topbar {
     display: grid !important;
-    grid-template-columns: minmax(7.4rem, 1fr) 44px auto !important;
+    grid-template-columns: minmax(7.4rem, 1fr) 40px auto !important;
     grid-template-rows: auto !important;
     height: auto !important;
     min-height: 4.6rem !important;
@@ -495,14 +503,23 @@ html body .modal-content .cut-roll-run-controls button.active {
     display: inline-flex !important;
     align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
     margin: 0 !important;
+    padding: 0 !important;
     border-radius: 50%;
     border: 1px solid #8FD0B4 !important;
     background: #0d3a32 !important;
     color: #8FD0B4 !important;
     -webkit-text-fill-color: #8FD0B4 !important;
+    box-shadow: 0 0 14px rgb(143 208 180 / .55) !important;
+  }
+  html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-search-toggle svg {
+    width: 22px !important;
+    height: 22px !important;
+    display: block !important;
+    stroke: #8FD0B4 !important;
+    fill: none !important;
   }
   html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .rolanpro-top-user-role,
   html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-user-lines small {
@@ -512,7 +529,7 @@ html body .modal-content .cut-roll-run-controls button.active {
   }
   html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .rolanpro-top-user-meta,
   html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .topbar-user-lines {
-    display: flex !important;
+    display: none !important;
   }
 }
 @media (min-width: 841px) {
@@ -603,19 +620,7 @@ export const INSTALLER_CABINET_HTML = `<style id="rolanpro-installer-cabinet">${
       if (!slot || !file || slot.querySelector("img")) return;
       slot.innerHTML = '<img src="/brand/menu/' + file + '.webp" alt="" width="26" height="26">';
     });
-    const bar = shell.querySelector(".app-topbar");
-    if (bar && !bar.querySelector(".installer-search-toggle")) {
-      const toggle = document.createElement("button");
-      toggle.type = "button";
-      toggle.className = "installer-search-toggle";
-      toggle.setAttribute("aria-label", "Поиск");
-      toggle.textContent = "⌕";
-      toggle.addEventListener("click", () => {
-        bar.classList.toggle("is-search-open");
-        if (bar.classList.contains("is-search-open")) bar.querySelector("#global-search")?.focus();
-      });
-      bar.appendChild(toggle);
-    }
+    shell.querySelectorAll(".installer-search-toggle").forEach((node) => node.remove());
   };
   const hideToast = () => {
     const node = document.getElementById("rolanpro-cloud-status");

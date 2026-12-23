@@ -22625,7 +22625,7 @@ function renderAppShell() {
           ${role === 'owner' ? `<button class="btn-ghost text-sm" onclick="openRoleTesting()">Проверка ролей</button>` : ''}
           ${canCreateProject ? `<button class="btn-primary text-sm" onclick="openOrderModal()" title="Создать новый проект">+ Проект</button>` : ''}
           ${pwaInstallButtonHtml()}
-          <div class="topbar-user-pill" title="${academyEsc(u.name)}"><span class="topbar-avatar">${u.photo ? `<img class="crm-topbar-portrait" src="${academyEsc(u.photo)}" alt="">` : academyEsc((u.name || '?').trim()[0] || '?')}</span><span class="topbar-user-lines"><b>${academyEsc(u.name)}</b><small>${T(u.role)}</small></span></div>
+          <div class="topbar-user-pill" title="${academyEsc(u.name)}"><span class="topbar-avatar">${staffTopbarPhotoHtml(u)}</span><span class="topbar-user-lines"><b>${academyEsc(u.name)}</b><small>${T(u.role)}</small></span></div>
           <button class="btn-ghost text-sm" onclick="logout()">Сменить</button>
           <button class="topbar-icon-btn relative ${unreadInboundClientMessages().length ? 'bg-rose-50 text-rose-700 border border-rose-200' : ''}" onclick="openInboundMessagesInbox()" title="Открыть входящие SMS и WhatsApp" aria-label="Входящие сообщения${unreadInboundClientMessages().length ? ': ' + unreadInboundClientMessages().length + ' новых' : ''}"><img class="topbar-3d-icon" src="/brand/menu/messages.webp" alt="" aria-hidden="true" width="24" height="24">${unreadInboundClientMessages().length ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-black">${unreadInboundClientMessages().length}</span>` : ''}</button>
           <button class="topbar-icon-btn relative" onclick="state.view='notifications'; markAllRead();" title="Уведомления" aria-label="Уведомления${unreadCount() > 0 ? ': ' + unreadCount() + ' новых' : ''}">
@@ -25625,6 +25625,36 @@ function compressTeamPhoto(file, size = 200) {
 /**
  * Кружок сотрудника: фотография, если загружена, иначе первая буква имени.
  */
+function staffPhotoEmptyHtml() {
+  return `<span class="staff-photo-empty" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#8FD0B4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle></svg><span>Добавить фото</span></span>`;
+}
+function staffTopbarPhotoHtml(user) {
+  if (user?.photo) return `<img class="crm-topbar-portrait" src="${academyEsc(user.photo)}" alt="">`;
+  return staffPhotoEmptyHtml();
+}
+function crmPickOwnPhoto() {
+  const u = currentUser();
+  if (u) openTeamMemberPhoto(u.id);
+}
+function crmSaveOwnPhoto(dataUrl) {
+  const u = currentUser();
+  if (!u || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return false;
+  u.photo = dataUrl;
+  save();
+  render();
+  return true;
+}
+function installerHelloHtml(u) {
+  const parts = String(u?.name || '').trim().split(/\s+/).filter(Boolean);
+  const first = academyEsc(parts.find((part) => !/^(rolanpro|rolan|pro)$/i.test(part)) || parts[0] || 'коллега');
+  const photo = u?.photo
+    ? `<img src="${academyEsc(u.photo)}" alt="">`
+    : staffPhotoEmptyHtml();
+  return `<header class="installer-today-hello">
+    <button type="button" class="staff-hello-photo" onclick="${u?.photo ? `selectAppView('installerProfile')` : 'crmPickOwnPhoto()'}" aria-label="${u?.photo ? 'Профиль' : 'Добавить фото'}">${photo}</button>
+    <div><h1>Привет, ${first}</h1><span class="installer-role-chip">Специалист по установке</span></div>
+  </header>`;
+}
 function teamAvatarHtml(user, px = 48) {
   const initial = academyEsc((user?.name || '?')[0]);
   if (user?.photo) {
@@ -29399,6 +29429,7 @@ function renderInstallerDashboard() {
   const action = installerTodayActionLabel(nextTask);
   return `
   <section class="installer-today" aria-label="Сегодня">
+    ${installerHelloHtml(u)}
     ${nextTask ? `
       <article class="card installer-object-card">
         <div class="installer-object-kicker">${academyEsc(nextTask.number || '')}</div>

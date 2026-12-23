@@ -8,7 +8,10 @@ test("the installer cabinet uses the light ocean scrim and sends the calendar to
   assert.match(INSTALLER_CABINET_CSS, /bg-ocean-1280/);
   assert.match(INSTALLER_CABINET_CSS, /rgb\(214 236 226 \/ \.28\)/);
   assert.match(INSTALLER_CABINET_CSS, /#8FD0B4/);
-  assert.match(INSTALLER_CABINET_CSS, /installer-search-toggle/);
+  assert.match(readFileSync("src/features/legacy-crm/phone-topbar.ts", "utf8"), /phone-search-toggle/);
+  assert.match(readFileSync("src/features/legacy-crm/phone-topbar.ts", "utf8"), /aria-label", "Поиск"/);
+  assert.match(readFileSync("src/features/legacy-crm/phone-topbar.ts", "utf8"), /stroke-width="2"/);
+  assert.match(readFileSync("src/features/legacy-crm/phone-topbar.ts", "utf8"), /width: 22px/);
   assert.match(INSTALLER_CABINET_CSS, /#145a4c/);
   assert.match(INSTALLER_CABINET_HTML, /\/crm\/calendar/);
   assert.match(INSTALLER_CABINET_HTML, /2600/);

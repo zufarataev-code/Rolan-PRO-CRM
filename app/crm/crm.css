@@ -1054,28 +1054,14 @@ html:has(.rp-crm-working-section.is-shown) body {
     opacity: 1 !important;
   }
   @media (max-width: 767px) {
-    .rp-crm[data-rp-crm-role="installer"] header.rp-crm-topbar > .rp-crm-topbar-inner {
-      grid-template-columns: 44px minmax(76px, 1fr) 44px auto !important;
-    }
-    .rp-crm[data-rp-crm-role="installer"] .rp-logo-link {
-      width: 76px !important;
-      min-width: 76px !important;
-      max-width: 76px !important;
-      overflow: hidden !important;
-    }
-    .rp-crm[data-rp-crm-role="installer"] .rp-logo-link img,
-    .rp-crm[data-rp-crm-role="installer"] .rp-logo-link svg,
-    .rp-crm[data-rp-crm-role="installer"] .rp-logo-link .rp-living-logo {
-      width: 72px !important;
-      max-width: 72px !important;
-      height: 28px !important;
-      object-fit: contain !important;
-    }
     .rp-crm[data-rp-crm-role="installer"] .rp-office {
       display: none !important;
     }
+    .rp-crm[data-rp-crm-role="installer"] .rp-user-text {
+      display: none !important;
+    }
   }
-  @media (max-width: 1023px) {
+  @media (max-width: 1023px) and (min-width: 768px) {
     .rp-crm[data-rp-crm-role="installer"] .rp-user-text {
       display: flex !important;
       flex-direction: column !important;
