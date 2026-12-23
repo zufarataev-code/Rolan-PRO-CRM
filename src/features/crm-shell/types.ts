@@ -103,6 +103,18 @@ export type CrmOverview = {
     rows: { key: string; label: string; revenue: number; received: number; installs: number; payroll: number; costs: number; net: number; marginPct: number }[];
     totals: { revenue: number; received: number; installs: number; payroll: number; payrollToPay: number; costs: number; net: number; marginPct: number };
   } | null;
+  fixedPulse?: {
+    monthly: number;
+    contribution: number;
+    revenue: number;
+    covered: number;
+    pct: number;
+    reached: boolean;
+    above: number;
+    beforeTax: number;
+    tax: number;
+    net: number;
+  } | null;
 };
 
 export type CrmProjectsBoard = {
