@@ -349,7 +349,7 @@ test("a customer who asks for a call gets «yes», and the number and the time r
 
 
 // A mocked Worker run: fake KV, assistant, Graph and CRM. Each webhook delivery is awaited to the end.
-async function runWorker(deliveries: unknown[][], assistant: (call: number) => Record<string, unknown>, gapMs = 0) {
+async function runWorker(deliveries: unknown[][], assistant: (call: number) => Record<string, unknown> | Promise<Record<string, unknown>>, gapMs = 0) {
   const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
   const kv = new Map<string, string>();
   const env = {
@@ -371,7 +371,7 @@ async function runWorker(deliveries: unknown[][], assistant: (call: number) => R
     const url = String(input);
     const body = init?.body ? JSON.parse(init.body) : {};
     if (url.includes("api.anthropic.com")) {
-      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(assistant(assistantCalls++)) }] }), { status: 200 });
+      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(await assistant(assistantCalls++)) }] }), { status: 200 });
     }
     if (url.startsWith("https://crm.test")) {
       crm.push(body);
@@ -522,7 +522,13 @@ test("typed contact details keep paid first touch, later ads never replace an or
   assert.equal(paid.crm[0].form_summary, undefined);
   const later = await runWorker([[organic], [ad], [contact]], reply, 20);
   assert.equal(later.crm.length, 1);
-  assert.equal(later.crm[0].ad_source, undefined);
+  assert.equal(later.crm[0].ad_id, "12345");
+  assert.equal(later.crm[0].ad_assist, true);
+  const overlap = await runWorker([[organic], [{ ...contact, referral: ad.referral }]], async call => {
+    if (!call) await new Promise(resolve => setTimeout(resolve, 100));
+    return reply();
+  }, 20);
+  assert.equal(overlap.crm[0].ad_assist, true);
   const burst = await runWorker([[{ ...organic, message: { mid: "first", text: "Hello" } }], [ad],
     [{ ...ad, message: { mid: "later", text: contact.message.text } }]], reply, 20);
   assert.equal(burst.crm[0].ad_source, undefined);

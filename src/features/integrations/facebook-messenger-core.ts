@@ -29,6 +29,7 @@ export type FacebookMessengerLeadPayload = {
   ad_ref?: string;
   ad_source?: string;
   ad_observed_at?: string;
+  ad_assist?: boolean;
   form_summary?: boolean;
 };
 
@@ -144,6 +145,7 @@ export function parseFacebookMessengerLeadPayload(value: unknown): FacebookMesse
     ad_ref: optionalString(value, "ad_ref", 200),
     ad_source: optionalString(value, "ad_source", 32),
     ad_observed_at: optionalString(value, "ad_observed_at", 40),
+    ad_assist: value.ad_assist === true,
     form_summary: value.form_summary === true,
   };
 }
@@ -278,6 +280,7 @@ export function facebookMessengerPayloadHash(
         message: payload.message ?? null,
         ...(payload.ad_source && { ad_source: payload.ad_source, ad_id: payload.ad_id, ad_observed_at: payload.ad_observed_at }),
         ...(payload.form_summary && { form_summary: true }),
+        ...(payload.ad_assist && { ad_assist: true }),
         title: "title" in payload ? payload.title ?? null : null,
         scheduled_start_at: "scheduled_start_at" in payload ? payload.scheduled_start_at : null,
         scheduled_end_at: "scheduled_end_at" in payload ? payload.scheduled_end_at : null,
@@ -298,7 +301,7 @@ export function buildFacebookMessengerLeadNotes(payload: FacebookMessengerLeadPa
     payload.address ? `Address: ${payload.address}` : null,
     payload.message ? `Message: ${payload.message}` : null,
     payload.callback_time ? `Preferred callback time: ${payload.callback_time}` : null,
-    referral ? `Ad: ${payload.ad_title || referral.ad_id}${payload.ad_title ? " (ad " + referral.ad_id + ")" : ""}`
+    referral ? `${payload.ad_assist ? "Ad (assist)" : "Ad"}: ${payload.ad_title || referral.ad_id}${payload.ad_title ? " (ad " + referral.ad_id + ")" : ""}`
       : context ? `Referral (unattributed): ${context}` : null,
   ]
     .filter(Boolean)

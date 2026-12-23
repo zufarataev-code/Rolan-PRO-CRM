@@ -23,6 +23,7 @@ export type LeadData = ContactFields & {
   adTitle?: string;
   adRef?: string;
   adObservedAt?: string;
+  adAssist?: boolean;
   formSummary?: boolean;
 };
 
@@ -427,6 +428,7 @@ export function crmLeadPayload(
     ad_title: lead.adTitle?.trim() || undefined,
     ad_ref: lead.adRef?.trim() || undefined,
     ...(lead.adObservedAt && { ad_source: "ADS", ad_observed_at: lead.adObservedAt }),
+    ...(lead.adAssist && { ad_assist: true }),
     ...(lead.formSummary && { form_summary: true }),
     callback_time: lead.callbackTime?.trim() || undefined,
     message: [

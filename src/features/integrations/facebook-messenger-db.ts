@@ -294,7 +294,7 @@ export async function createOrReuseFacebookMessengerLead(
   });
 
   const referral = messengerReferral(payload);
-  if (referral) await persistMessagingReferral(tx, lead.lead_id, referral);
+  if (referral && !payload.ad_assist) await persistMessagingReferral(tx, lead.lead_id, referral);
   await stampLeadSource(tx, lead.lead_id, { channel: "messenger", utmSource: "facebook", message: notes });
   await onLeadCreated(tx, {
     actorUserId: actor.user_id,

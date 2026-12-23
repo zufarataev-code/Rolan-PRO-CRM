@@ -46,10 +46,10 @@ after(async () => {
   }
 });
 
-async function sendMessenger(phone: string, event: string, form = false) {
+async function sendMessenger(phone: string, event: string, form = false, assist = false) {
   const body = JSON.stringify({
     name: "Offline test", phone, external_event_id: prefix + event, external_contact_id: prefix + phone, page_id: "100",
-    ad_id: "120255924957540230", ad_source: "ADS", ad_observed_at: at.toISOString(), form_summary: form,
+    ad_id: "120255924957540230", ad_source: "ADS", ad_observed_at: at.toISOString(), form_summary: form, ad_assist: assist,
   });
   const timestamp = String(Math.floor(Date.now() / 1000));
   const res = await messenger(new Request(base + "/api/integrations/facebook-messenger/leads", {
@@ -138,12 +138,16 @@ test("form overlap, organic chat and CallRail assists never create paid touchpoi
   }
   const form = await sendMessenger("+12025550185", "summary", true);
   ids.push(form.lead_id);
+  const assist = await sendMessenger("+12025550180", "late-ad", false, true);
+  ids.push(assist.lead_id);
+  assert.equal(await prisma.activityLog.count({ where: { entity_id: assist.lead_id,
+    action_key: "integration.facebook_messenger.lead", metadata: { path: ["referral", "assist"], equals: true } } }), 1);
   const phone = "+12025550186";
   await sendCloud(phone, "organic", false);
   await sendCloud(phone, "second-ad", true);
   const organic = await prisma.lead.findFirstOrThrow({ where: { phone } });
   ids.push(organic.lead_id);
-  assert.equal(await prisma.acquisitionTouchpoint.count({ where: { lead_id: { in: [form.lead_id, organic.lead_id] } } }), 0);
+  assert.equal(await prisma.acquisitionTouchpoint.count({ where: { lead_id: { in: [form.lead_id, organic.lead_id, assist.lead_id] } } }), 0);
 });
 
 test("booking-first referral reaches the same report without a prior lead webhook", async t => {

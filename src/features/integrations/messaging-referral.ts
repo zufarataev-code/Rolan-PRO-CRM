@@ -35,7 +35,8 @@ export type MessagingReferral = NonNullable<ReturnType<typeof messagingReferral>
 export function messengerReferral(payload: FacebookMessengerLeadPayload) {
   if (payload.form_summary || !payload.ad_observed_at) return null;
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(payload.ad_observed_at)) return null;
-  return messagingReferral("facebook_messenger", payload.ad_source, payload.ad_id, new Date(payload.ad_observed_at));
+  const referral = messagingReferral("facebook_messenger", payload.ad_source, payload.ad_id, new Date(payload.ad_observed_at));
+  return referral && payload.ad_assist ? { ...referral, assist: true } : referral;
 }
 
 // Called inside the new lead transaction only. A reused contact keeps its own source and consent.

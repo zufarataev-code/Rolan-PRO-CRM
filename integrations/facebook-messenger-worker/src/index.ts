@@ -596,7 +596,8 @@ async function handleEvent(env: Env, event: MessengerEvent) {
   };
   let firstTouch = false;
   try {
-    const saved = await env.CHAT.get(key, { type: "json" });
+    const saved = await env.CHAT.get(key, { type: "json" }) ??
+      await env.CHAT.get("opening:" + key, { type: "json" });
     firstTouch = !saved;
     if (saved) state = saved;
   } catch (error) {
@@ -604,7 +605,9 @@ async function handleEvent(env: Env, event: MessengerEvent) {
   }
   if (state.lastEventId === event.eventId) return;
   state.lastEventId = event.eventId;
-  state.lead = normalizeLeadData(applyAdReferral(state.lead || {}, firstTouch ? event.ad : undefined));
+  const prior = state.lead || {};
+  state.lead = normalizeLeadData(applyAdReferral(prior, event.ad));
+  if (!firstTouch && !prior.adObservedAt && state.lead.adObservedAt) state.lead.adAssist = true;
   if (!event.text) {
     // Only «opened from an ad»: remember the ad for the first real message, say nothing yet.
     await persistState(env, key, state);
@@ -620,6 +623,11 @@ async function handleEvent(env: Env, event: MessengerEvent) {
       state.lead.formSummary = true;
     }
     console.log(JSON.stringify({ event: "lead_form_parsed", key, fields: Object.keys(formLead) }));
+  }
+  if (firstTouch && event.platform === "messenger") {
+    // Cover the assistant's response time without writing the conversation key twice in a second.
+    await env.CHAT.put("opening:" + key, JSON.stringify(state), { expirationTtl: 60 })
+      .catch(() => console.error("messenger_opening_write_failed"));
   }
   if (state.stage === "booked" && startsNewBooking(event.text)) {
     state = {
