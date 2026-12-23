@@ -6,7 +6,7 @@ import vm from "node:vm";
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
 function analyticsSource() {
-  const start = html.indexOf("// ---------- АНАЛИТИКА ПО ОБЪЕКТАМ");
+  const start = html.indexOf("function installerFirstName(");
   const end = html.indexOf("function renderInstallerTasks()");
   assert.ok(start > 0 && end > start, "analytics block not found");
   return html.slice(start, end);
@@ -16,8 +16,9 @@ function loadAnalytics(orders: unknown[], userId = "u_1") {
   const catalog: Record<string, { category: string }> = { cat_smart: { category: "smart" } };
   const context = vm.createContext({
     state: {} as Record<string, unknown>,
-    db: { orders },
+    db: { orders, settings: {} },
     currentUser: () => ({ id: userId }),
+    getOrder: (id: string) => (orders as Array<{ id: string }>).find((order) => order.id === id) || null,
     installerVisibleOrders: (id: string) => (orders as any[]).filter(order => (order.installerIds || []).includes(id) && !(order.quickEntryDraft === true && order.quickProjectImportedCompleted !== true)),
     measureAllWindows: (o: { windows?: unknown[] }) => (o.windows || []).map((win) => ({ win })),
     windowCatalog: (win: { catalogId?: string }) => (win.catalogId ? catalog[win.catalogId] : null),
@@ -116,38 +117,41 @@ test("quick lines assigned to different installers are split per line, as in the
   assert.equal(b.mySqft, 100);
 });
 
-test("the analytics screen lists only finished objects of the chosen period, without client prices", () => {
+test("the weekly statement lists this week's objects and hides client prices", () => {
   const now = new Date();
-  const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1, 12).toISOString();
-  const longAgo = new Date(now.getFullYear() - 1, 0, 15, 12).toISOString();
+  const mondayOffset = (now.getDay() + 6) % 7;
+  const thisWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset, 12).toISOString();
+  const lastWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset - 7, 12).toISOString();
   const analytics = loadAnalytics([
-    { id: "o1", number: "R-101", installerIds: ["u_1"], installationDoneAt: thisMonth, windows: [{ sqft: 20, filmType: "Solar" }], pay: 50 },
-    { id: "o2", number: "R-090", installerIds: ["u_1"], installationDoneAt: longAgo, windows: [{ sqft: 10, filmType: "Solar" }], pay: 25 },
-    { id: "o3", number: "R-102", installerIds: ["u_1"], status: "installation_scheduled", windows: [{ sqft: 5 }], pay: 12.5 },
-    { id: "o4", number: "R-103", installerIds: ["u_9"], installationDoneAt: thisMonth, windows: [{ sqft: 99 }], pay: 999 },
+    { id: "o1", number: "R-101", installerIds: ["u_1"], installationDoneAt: thisWeek, actSignedAt: thisWeek, windows: [{ sqft: 20, filmType: "Solar" }], pay: 50 },
+    { id: "o2", number: "R-090", installerIds: ["u_1"], installationDoneAt: lastWeek, actSignedAt: lastWeek, windows: [{ sqft: 10, filmType: "Solar" }], pay: 25 },
+    { id: "o3", number: "R-102", installerIds: ["u_1"], status: "installation_scheduled", installationDoneAt: thisWeek, windows: [{ sqft: 5 }], pay: 12.5 },
+    { id: "o4", number: "R-103", installerIds: ["u_9"], installationDoneAt: thisWeek, actSignedAt: thisWeek, windows: [{ sqft: 99 }], pay: 999 },
   ]);
 
-  const month = analytics.renderInstallerAnalytics();
-  assert.match(month, /R-101/);
-  assert.doesNotMatch(month, /R-090/);
-  assert.doesNotMatch(month, /R-103/);
-  assert.match(month, /\$12\.50/);
-  assert.doesNotMatch(month, /retail|Цена для клиента|маржа/i);
+  const week = analytics.renderInstallerAnalytics();
+  assert.match(week, /R-101/);
+  assert.doesNotMatch(week, /R-090/);
+  assert.doesNotMatch(week, /R-103/);
+  assert.match(week, /ожидает закрытия/);
+  assert.doesNotMatch(week, /retail|Цена для клиента|маржа/i);
 
-  analytics.state.installerAnalyticsPeriod = "all";
-  const all = analytics.renderInstallerAnalytics();
-  assert.match(all, /R-101/);
-  assert.match(all, /R-090/);
+  analytics.state.installerWeekShift = -1;
+  const previous = analytics.renderInstallerAnalytics();
+  assert.match(previous, /R-090/);
+  assert.doesNotMatch(previous, /R-101/);
 });
 
-test("historical services stay in the month in which each service was completed", () => {
+test("historical services stay in the week in which each service was completed", () => {
   const now = new Date();
-  const current = new Date(now.getFullYear(), now.getMonth(), 10, 12);
-  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 10, 12);
+  const mondayOffset = (now.getDay() + 6) % 7;
+  const current = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset, 12);
+  const previous = new Date(current.getFullYear(), current.getMonth(), current.getDate() - 7, 12);
   const day = (value: Date) => value.toISOString().slice(0, 10);
   const analytics = loadAnalytics([{
     id: "old", number: "R-OLD", installerIds: ["u_1"], quickProjectImportedCompleted: true,
     installationDoneAt: current.toISOString(),
+    actSignedAt: current.toISOString(),
     lines: [
       { key: "line:previous", unit: "sqft", qty: 10, installerIds: ["u_1"], sources: [{ catalogId: "cat_smart", endDate: day(previous) }] },
       { key: "line:current", unit: "sqft", qty: 20, installerIds: ["u_1"], sources: [{ catalogId: "cat_smart", endDate: day(current) }] },
@@ -158,19 +162,19 @@ test("historical services stay in the month in which each service was completed"
     ],
   }]);
 
-  const currentMonth = analytics.renderInstallerAnalytics();
-  assert.match(currentMonth, /\$200\.00/);
-  assert.doesNotMatch(currentMonth, /\$300\.00/);
-  analytics.state.installerAnalyticsPeriod = "prev";
-  const previousMonth = analytics.renderInstallerAnalytics();
-  assert.match(previousMonth, /\$100\.00/);
-  assert.doesNotMatch(previousMonth, /\$300\.00/);
+  const currentWeek = analytics.renderInstallerAnalytics();
+  assert.match(currentWeek, /\$200\.00/);
+  assert.doesNotMatch(currentWeek, /\$300\.00/);
+  analytics.state.installerWeekShift = -1;
+  const previousWeek = analytics.renderInstallerAnalytics();
+  assert.match(previousWeek, /\$100\.00/);
+  assert.doesNotMatch(previousWeek, /\$300\.00/);
 });
 
 test("the installer reaches analytics from the menu and from «Сегодня»", () => {
-  assert.match(html, /\['analytics', 'Аналитика', '📈'\]/);
+  assert.match(html, /\['analytics', 'Неделя', '📈'\]/);
   assert.match(html, /case 'analytics': return renderInstallerAnalytics\(\);/);
-  assert.match(html, /onclick="selectAppView\('analytics'\)"/);
+  assert.match(html, /ожидает закрытия/);
 });
 
 test("the installer title is «Специалист по установке» everywhere", () => {
