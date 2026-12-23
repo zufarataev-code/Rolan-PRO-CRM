@@ -48313,7 +48313,7 @@ function calMoveMonth(delta) {
 }
 function calToday() { state.calendarAnchor = null; render(); }
 function calendarTimeLabel(dt) {
-  return new Date(dt).toLocaleTimeString(state.lang==='ru'?'ru-RU':'en-US',{hour:'2-digit',minute:'2-digit'});
+  return new Date(dt).toLocaleTimeString(state.lang==='ru'?'ru-RU':'en-US',{hour:'2-digit',minute:'2-digit',timeZone:'America/Los_Angeles'});
 }
 function calendarDateShort(dt) {
   return new Date(dt).toLocaleDateString(state.lang==='ru'?'ru-RU':'en-US',{day:'2-digit',month:'2-digit'});
@@ -48348,6 +48348,8 @@ function canonicalConsultationOrder(item) {
     measurerId: canonicalConsultationLegacyUserId(item.assigned_consultant?.full_name, 'measurer'),
     installerIds: [],
     _canonicalConsultationId: item.consultation_id,
+    _canonicalLeadId: item.lead?.lead_id || '',
+    _canonicalProjectId: item.project_id || '',
     _canonicalClient: { name: item.client?.name || item.lead?.name || 'Без клиента' },
     _canonicalConsultantName: item.assigned_consultant?.full_name || '',
     _canonicalManagerName: item.assigned_manager?.full_name || '',
