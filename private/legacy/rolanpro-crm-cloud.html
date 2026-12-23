@@ -25002,6 +25002,7 @@ function archiveProject(oid) {
   o.timeline = o.timeline || [];
   o.timeline.push({ at: now, key: 'project_archived', by: state.currentUserId, note: reason ? `Удалён в архив: ${reason}` : 'Удалён в архив' });
   o.archive = { at: now, by: state.currentUserId, reason, cancelledRequestIds };
+  if (typeof warehouseReturnProjectFilm === 'function') warehouseReturnProjectFilm(o, `возврат на склад — проект ${o.number || o.id} архивирован`);
   db.orders = db.orders.filter(order => order.id !== o.id);
   archivedOrders().unshift(o);
   state.modal = null;
@@ -25031,6 +25032,7 @@ function restoreProject(oid) {
   // Restored film drafts get their «order film» task back.
   if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
   state.modal = null;
+  if (typeof warehouseReissueProjectFilm === 'function') warehouseReissueProjectFilm(o);
   save();
   openOrder(o.id);
   if (typeof cloudStatus === 'function') cloudStatus(`Проект ${o.number || ''} восстановлен`, 'green');
@@ -32702,7 +32704,7 @@ function projectLines(o) {
         qty: projectAreaSqftTotal(group.windows.map(win => windowActualAreaSqft(win))),
         price: sum(win => windowRetailPrice(win, complexity, o.priceOverridePerSqft)),
         materialCost: sum(win => windowFilmCost(win)),
-        installerPay: sum(win => windowInstallerPayout(win)) * (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1),
+        installerPay: sum(win => windowInstallerPayout(win) * (typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1))),
       };
     }
     const line = group.lines[0] || {};

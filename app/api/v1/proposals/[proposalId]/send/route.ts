@@ -42,6 +42,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return apiError(409, "client_required_fields", "Заполните обязательные поля клиента перед отправкой КП.");
   }
 
+  if (proposal === "margin_blocked") {
+    return apiError(409, "margin_blocked", "Чистая маржа ниже порога. КП можно отправить после утверждения владельца.");
+  }
+
   return apiSuccess({
     proposal,
   });
