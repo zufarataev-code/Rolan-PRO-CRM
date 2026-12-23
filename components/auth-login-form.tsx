@@ -55,10 +55,12 @@ export function AuthLoginForm() {
         return;
       }
 
+      const next = new URLSearchParams(window.location.search).get("next") || "";
+      const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "";
       window.location.assign(
         payload.data?.user?.must_change_password
           ? "/change-password"
-          : destinationForRoles(payload.data?.user?.roles ?? []),
+          : safeNext || destinationForRoles(payload.data?.user?.roles ?? []),
       );
     } catch {
       setError("Сервер недоступен. Попробуйте ещё раз.");

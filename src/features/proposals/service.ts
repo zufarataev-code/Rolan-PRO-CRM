@@ -1,3 +1,4 @@
+import { missingRequiredFields, requiredFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { calculatePercentDeposit, calculateSuggestedDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { Prisma } from "@prisma/client";
 
@@ -1486,8 +1487,11 @@ export async function sendProposal(
         select: {
           client_id: true,
           name: true,
+          first_name: true,
+          last_name: true,
           email: true,
           phone: true,
+          service_address: true,
         },
       },
     },
@@ -1513,6 +1517,19 @@ export async function sendProposal(
   if (!emailOk && !phone) {
     return "missing_contact" as const;
   }
+
+  const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } });
+  const settings = workspace?.payload && typeof workspace.payload === "object"
+    ? (workspace.payload as { settings?: unknown }).settings
+    : undefined;
+  const missing = missingRequiredFields(requiredFieldRules(settings).proposalSend, {
+    firstName: proposal.client.first_name || proposal.client.name,
+    lastName: proposal.client.last_name || "",
+    phone: proposal.client.phone || "",
+    email: proposal.client.email || "",
+    address: proposal.client.service_address || "",
+  });
+  if (missing.length) return "missing_required_fields" as const;
 
   const publicUrl = `${getEnv().appUrl.replace(/\/$/, "")}/proposal/${proposal.access_token}`;
   const message = buildProposalEmail({
