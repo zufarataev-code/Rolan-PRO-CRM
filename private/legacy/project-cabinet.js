@@ -65,10 +65,13 @@ function projectCabinetModel(o, c, u, opts = {}) {
       qty: Number(line.qty) || 0,
       unit: line.unitShort || line.unit || '',
       price: Number(line.price) || 0,
-      crew: (line.installerIds || []).map(id => getUser(id)?.name).filter(Boolean),
+      crew: [...(line.installerIds || []).map(id => getUser(id)?.name).filter(Boolean), ...(line.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean)],
+      hired: (line.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean),
       installationAt: line.installationAt || '',
       status: progress.status,
       canMark: projectCanMarkService(o, line, u),
+      windows: line.windows || [],
+      sources: line.sources || [],
     };
   });
   const doneLines = lines.filter(line => line.status === 'done').length;
@@ -105,32 +108,83 @@ function projectCabinetOpenWorkspace(key) {
   return projectCardOpenWorkspace(key);
 }
 
-function projectCabinetRing(pct, title, sub, color) {
+function projectCabinetRing(pct, title, sub, color, note = '') {
   const length = 2 * Math.PI * 27;
   const value = Math.max(0, Math.min(100, Number(pct) || 0));
-  return `<div class="rpc-card rpc-ring"><div class="rpc-ring-w"><svg width="66" height="66" viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="27" fill="none" stroke="rgba(16,60,38,.1)" stroke-width="6"/><circle cx="33" cy="33" r="27" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${length}" stroke-dashoffset="${length * (1 - value / 100)}" transform="rotate(-90 33 33)"/></svg><i>${Math.round(value)}%</i></div><div><b>${academyEsc(title)}</b><span>${academyEsc(sub)}</span></div></div>`;
+  return `<div class="rpc-card rpc-ring"><div class="rpc-ring-w"><svg width="66" height="66" viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="27" fill="none" stroke="rgba(232,245,239,.18)" stroke-width="6"/><circle cx="33" cy="33" r="27" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${length}" stroke-dashoffset="${length * (1 - value / 100)}" transform="rotate(-90 33 33)"/></svg><i>${Math.round(value)}%</i></div><div><b>${academyEsc(title)}</b><span>${academyEsc(sub)}</span>${note ? `<small>${academyEsc(note)}</small>` : ''}</div></div>`;
+}
+
+function projectCabinetQty(value) {
+  const number = Math.round((Number(value) || 0) * 10) / 10;
+  return Number.isInteger(number) ? String(number) : String(number).replace('.', ',');
+}
+
+function projectCabinetUnit(line) {
+  const unit = String(line.unit || '');
+  if (/силикон|silicon/i.test(line.name || '') || unit === 'lft' || unit === 'пог. ft') return 'пог. ft';
+  return unit || 'ед.';
+}
+
+function projectCabinetWorkColor(line) {
+  const kind = typeof installWorkKind === 'function'
+    ? installWorkKind({ name: line.name, windows: line.windows || [], lines: line.sources || [] })
+    : ((line.windows || []).length ? 'film' : 'other');
+  const defaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
+  const saved = (typeof db !== 'undefined' && db.settings && db.settings.calendarColors) || {};
+  return saved[kind] || defaults[kind] || defaults.other;
+}
+
+function projectCabinetCrewNote(line) {
+  const staff = (line.crew || []).map(name => {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return '';
+    if (parts.length === 1) return parts[0].slice(0, 2);
+    return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`;
+  }).filter(Boolean);
+  const hired = line.hired || [];
+  const who = [...staff, ...hired].join(', ') || 'исполнитель не назначен';
+  const when = line.installationAt ? fmtDate(line.installationAt) : 'дата не назначена';
+  return `${who} · ${when}`;
+}
+
+function projectCabinetMeasureHint(line) {
+  const windows = line.windows || [];
+  if (!windows.length) return '';
+  const qtyOf = win => Number(win.actualQty) > 0 ? Number(win.actualQty) : Number(win.qty) || 1;
+  const total = windows.reduce((sum, win) => sum + qtyOf(win), 0);
+  const sized = windows.filter(win => windowActualAreaSqft(win) > 0).reduce((sum, win) => sum + qtyOf(win), 0);
+  if (!total || sized >= total) return '';
+  return `размеры: ${sized} из ${total} окон`;
 }
 
 function projectCabinetCss() {
   return `<style>
-    .rpc{--ink:#11261b;--muted:#5f7468;--line:rgba(16,60,38,.12);--acc:#178a52;--acc2:#34bd79;--warn:#a96a10;--info:#2f62b8;--sunk:rgba(16,60,38,.045);color:var(--ink);max-width:1280px;margin:0 auto;display:grid;gap:12px;font-size:13.5px;line-height:1.45}
+    .rpc{--ink:#E8F5EF;--muted:#b7d4c8;--line:rgba(232,245,239,.18);--acc:#34bd79;--acc2:#8fd0b4;--warn:#f0c36a;--info:#8ec5ff;--sunk:#0d2821;color:var(--ink);max-width:1280px;margin:0 auto;display:grid;gap:12px;font-size:13.5px;line-height:1.45}
     .rpc *{box-sizing:border-box}
-    .rpc-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:15px;box-shadow:0 1px 2px rgba(16,60,38,.05),0 10px 28px -16px rgba(16,60,38,.22);min-width:0}
+    .rpc-card{background:#12352c;border:1px solid var(--line);border-radius:14px;padding:15px;box-shadow:0 1px 2px rgba(0,0,0,.25);min-width:0;color:var(--ink)}
     .rpc h2{font-size:11px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
     .rpc-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-    .rpc-top h1{font-size:22px;font-weight:800;line-height:1.15;margin:0 auto 0 0;min-width:0}
+    .rpc-top h1{font-size:22px;font-weight:800;line-height:1.15;margin:0 auto 0 0;min-width:0;color:#E8F5EF !important}
     .rpc-top h1 small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:3px}
+    .rpc .order-clean-progress-summary,.rpc .order-clean-progress-summary b,.rpc .order-clean-progress-summary-step{color:#E8F5EF}
+    .rpc .order-clean-stage-btn,.rpc .order-clean-stage-btn-label{color:#10261c}
+    .rpc-measure{display:block;color:#f0c36a;font-size:11.5px;margin-top:2px}
     .rpc-chip{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:99px;border:1px solid var(--line);font-size:11.5px;font-weight:700;color:var(--acc);white-space:nowrap}
     .rpc-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 15px;border-radius:10px;font-weight:700;font-size:13px;background:linear-gradient(135deg,var(--acc2),var(--acc));color:#fff;border:0;cursor:pointer}
     .rpc-btn.ghost{background:var(--sunk);color:var(--ink);border:1px solid var(--line)}
+    .rpc input,.rpc select,.rpc textarea{background:#0d2821;color:#E8F5EF;border-color:var(--line)}
     .rpc-btn.small{padding:6px 10px;font-size:12px}
     .rpc-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .rpc-rings{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}
+    .rpc-rings .rpc-ring{flex:0 0 230px;scroll-snap-align:start}
+    .rpc-ring small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
     .rpc-g2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px}
     .rpc-ring{display:flex;align-items:center;gap:13px}
     .rpc-ring-w{position:relative;width:66px;height:66px;flex:none}
     .rpc-ring-w i{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px}
-    .rpc-ring b{display:block;font-size:20px;font-weight:800;line-height:1.1}
+    .rpc-ring b{display:block;font-size:15px;font-weight:800;line-height:1.2;color:var(--ink)}
     .rpc-ring span{color:var(--muted);font-size:11.5px}
+    .rpc-ring-w i{color:var(--ink)}
     .rpc-rail{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
     .rpc-st{padding:10px 9px;border-radius:11px;border:1px solid var(--line);background:var(--sunk);min-width:0}
     .rpc-st em{font-style:normal;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -299,7 +353,7 @@ function projectCabinetHtml(o, c, u, opts = {}) {
     const next = line.status === 'planned' ? ['in_progress', 'Начать'] : line.status === 'in_progress' ? ['done', 'Готово'] : null;
     return `<div class="rpc-row">
       <span class="rpc-ico">${line.direction.icon || '▫️'}</span>
-      <span style="min-width:0"><b>${academyEsc(line.name)}</b><small>${academyEsc(line.direction.title || '')} · ${line.qty ? `${line.qty} ${academyEsc(line.unit)}` : 'без объёма'}</small></span>
+      <span style="min-width:0"><b>${academyEsc(line.name)}</b><small>${academyEsc(line.direction.title || '')} · ${line.qty ? `${line.qty} ${academyEsc(line.unit)}` : 'без объёма'}</small>${projectCabinetMeasureHint(line) ? `<small class="rpc-measure">${academyEsc(projectCabinetMeasureHint(line))}</small>` : ''}</span>
       <span class="rpc-crew" style="min-width:0"><small>${academyEsc(line.crew.join(', ') || 'исполнитель не назначен')} · ${academyEsc(when)}</small></span>
       <span>${model.canSeeMoney ? `<span class="rpc-num">${fmtMoney(line.price)}</span>` : ''}</span>
       <span style="display:flex;gap:6px;align-items:center;justify-content:flex-end"><span class="rpc-pill ${label[0]}">${label[1]}</span>${line.canMark && next ? `<button type="button" class="rpc-btn small ghost" onclick="projectSetServiceProgress('${oid}','${jsQuote(line.key)}','${next[0]}')">${next[1]}</button>` : ''}</span>
@@ -313,10 +367,15 @@ function projectCabinetHtml(o, c, u, opts = {}) {
       <span class="rpc-chip">${academyEsc(statusLabel(o.status))}</span>
       <button type="button" class="rpc-btn small" onclick="projectEditStart('${oid}')">✏️ Редактировать проект</button>
     </header>
-    <section class="rpc-g4">
+    <section class="rpc-rings" aria-label="Ход проекта по услугам">
       ${projectCabinetRing(model.stagePct, `${model.stageDone} из ${model.stageTotal}`, 'этапов пройдено', '#178a52')}
-      ${projectCabinetRing(model.workPct, `${model.doneLines} из ${model.lines.length}`, 'услуг выполнено', '#a96a10')}
-      ${projectCabinetRing(model.windowCount ? 100 * model.sizedCount / model.windowCount : 0, `${model.sizedCount} из ${model.windowCount}`, `окон с размерами · ${model.sqft.toFixed(0)} sq ft`, '#2f62b8')}
+      ${model.lines.map(line => {
+        const planned = Number(line.qty) || 0;
+        const done = line.status === 'done' ? planned : 0;
+        const pct = planned > 0 ? Math.round(100 * done / planned) : (line.status === 'done' ? 100 : 0);
+        const unit = projectCabinetUnit(line);
+        return projectCabinetRing(pct, `${line.name} · ${projectCabinetQty(done)} из ${projectCabinetQty(planned)} ${unit}`, 'сделано из плана', projectCabinetWorkColor(line), projectCabinetCrewNote(line));
+      }).join('')}
       ${model.canSeeMoney ? projectCabinetRing(model.paidPct, fmtMoney(model.paid), `оплачено из ${fmtMoney(model.revenue)}`, '#7d4fc4') : projectCabinetRing(model.workPct, `${model.sqft.toFixed(0)} sq ft`, 'по замеру', '#7d4fc4')}
     </section>
     <section class="rpc-card"><h2>Этапы проекта</h2>

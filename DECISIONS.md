@@ -6,6 +6,9 @@ This file records durable decisions. Current activity, blockers, and next steps 
 
 - Owner, 2026-12-23: he needs to add installers and the CRM would not let him. Email on a new employee is optional. If it is left blank, the login is `staff-…@rolanpro.internal`. The create form starts with the installer role checked. The role on that form is labelled «Монтажник».
 
+## 2026-12-23 — Project overview rings count each service
+
+- Owner, 2026-12-23. The project overview keeps the stage ring and the payment ring. Each service has its own ring: done quantity against the planned quantity, in that service's unit. The ring colour is the calendar work colour. Incomplete window sizes are a hint on the service card, not a separate ring.
 
 ## 2026-12-23 — Office origin is the Agoura Hills office, and the Hampshire street is not used
 

@@ -999,6 +999,25 @@ ${EMERALD} .hist-card .hist-chip {
   ${EMERALD} .hist-card .hist-g2 { grid-template-columns: 1fr; }
 }
 
+/* Owner, 2026-12-23: the project overview uses the same dark emerald cards. Light ink stays on those cards. */
+${THEME} .rpc,
+${THEME} .rpc-card {
+  color: #E8F5EF !important;
+}
+${THEME} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn,
+${THEME} .rpc .order-clean-stage-btn :is(span) {
+  color: #10261c !important;
+  -webkit-text-fill-color: #10261c !important;
+}
+${THEME} .rpc .order-clean-stage-btn-hint {
+  color: var(--stage) !important;
+  -webkit-text-fill-color: var(--stage) !important;
+}
+
 /* Light payroll cards keep dark muted labels. Tailwind gray-500 on the mint card is under 4.5:1. */
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .card :is(.text-gray-500, .text-slate-500) {
   color: #405f65 !important;

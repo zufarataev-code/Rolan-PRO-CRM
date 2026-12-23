@@ -68,7 +68,7 @@ function order(): Row {
   return {
     id: 'o1', number: 'R-1', status: 'proposal_accepted', payments: [{ amount: 400 }],
     _lines: [
-      { key: 'a', name: 'MP35', qty: 120, unitShort: 'sq ft', price: 700, installerIds: ['i1'], installationAt: '2026-11-18T09:00' },
+      { key: 'a', name: 'MP35', qty: 120, unitShort: 'sq ft', price: 700, installerIds: ['i1'], installationAt: '2026-11-18T09:00', windows: [{ id: 'w1', qty: 3, sqft: 120 }, { id: 'w2', qty: 1, sqft: 0 }] },
       { key: 'b', name: 'Силикон', qty: 40, unitShort: 'ft', price: 300, installerIds: [], installationAt: '' },
     ],
     serviceProgress: { a: { status: 'done' } },
@@ -113,6 +113,23 @@ test('an employee without money access gets no sums in the cabinet', () => {
   assert.equal(model.paid, 0);
   const page = context.projectCabinetHtml(order(), { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: false, canManage: true });
   assert.ok(!page.includes('$'));
+});
+
+test('each service has its own ring, and incomplete sizes stay on the service card', () => {
+  const o = order();
+  o._lines[1].unitShort = 'lft';
+  o._lines[1].hiredNames = ['Силикон Про'];
+  const { context } = load(o);
+  const page = context.projectCabinetHtml(o, { name: 'Michael' }, { role: 'owner' }, { canSeeMoney: true, canManage: true });
+  assert.ok(page.includes('MP35 · 120 из 120 sq ft'), 'a finished film service fills its own ring');
+  assert.ok(page.includes('Силикон · 0 из 40 пог. ft'), 'silicone is counted in linear feet');
+  assert.ok(page.includes('этапов пройдено'));
+  assert.ok(page.includes('оплачено из'));
+  assert.ok(!page.includes('окон с размерами'), 'window sizes are not a top ring');
+  assert.ok(!page.includes('услуг выполнено'), 'the old services ring is folded into the service rings');
+  assert.ok(page.includes('размеры: 3 из 4 окон'), 'incomplete sizes stay on the service card');
+  assert.ok(page.includes('Силикон Про'), 'a hired contractor is named under the ring');
+  assert.ok(page.includes('#22c55e'), 'the film ring uses the calendar film colour');
 });
 
 test('the page keeps the working next step and marks a window on a photo', () => {
