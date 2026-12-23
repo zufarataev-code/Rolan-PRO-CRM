@@ -29872,7 +29872,7 @@ function renderInstallerAnalytics() {
       prev.unit = line.unit || prev.unit;
       services[key] = prev;
     });
-    else {
+    else if (order.actSignedAt) {
       const row = rows.find(itemRow => itemRow.order.id === order.id);
       Object.entries(row?.byCategory || {}).forEach(([key, qty]) => {
         const name = (typeof INSTALLER_CATEGORY_LABELS !== 'undefined' && INSTALLER_CATEGORY_LABELS[key]) || key;
