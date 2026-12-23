@@ -2,6 +2,18 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-23 — Installer pay is quantity times the service rate times 1.0 or 1.2, split among staff on that service (Owner)
+
+- Owner, 2026-12-23. Works, Today, Week, payroll, and the weekly statement use one share: quantity × the service piece rate × 1.0, or 1.2 when the order is complex or the windows are French, divided by the staff installers on that service. A service done only by a hired contractor is not installer pay. The same film is not paid once from the windows and again from a matching service line. «К выплате» waits until the act is signed.
+
+## 2026-12-23 — Installer phone cabinet is Сегодня, Работы, Неделя, Календарь, Ещё (Owner)
+
+- Owner, 2026-12-23. The installer phone menu is those five items. «Рабочий день» opens Сегодня. «Аналитика» is the weekly statement. The calendar is the same `/crm/calendar` as the office, with «Мои монтажи» on. A team-wide calendar switch appears only when the installer can actually see a teammate's install. Client money and phones stay hidden.
+
+## 2026-12-23 — Team shows staff and outside workers from the existing contractor directory (Owner)
+
+- Owner, 2026-12-23. «Команда» has two tabs: «Штатные» and «Внештатные». Outside workers are the same contractor records as «Подрядчики», not a second list. «Подрядчики» stays in the menu.
+
 ## 2026-12-23 — A new employee can be added without an email, and the create form starts on installer (Owner)
 
 - Owner, 2026-12-23: he needs to add installers and the CRM would not let him. Email on a new employee is optional. If it is left blank, the login is `staff-…@rolanpro.internal`. The create form starts with the installer role checked. The role on that form is labelled «Монтажник».

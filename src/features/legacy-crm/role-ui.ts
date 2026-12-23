@@ -81,11 +81,13 @@ const ROLE_UI_POLICY_PATCH = `
     }
 
     .rolanpro-top-user-avatar {
-      width: 36px;
-      height: 36px;
-      flex-basis: 36px;
-      border-radius: 11px;
-      background: #fff;
+      width: 40px;
+      height: 40px;
+      flex-basis: 40px;
+      border-radius: 50%;
+      background: #0d3a32;
+      border: 1px solid #8FD0B4;
+      color: #8FD0B4;
     }
 
     .rolanpro-top-user-meta {
@@ -170,7 +172,7 @@ const ROLE_UI_POLICY_PATCH = `
         image.loading = 'lazy';
         avatar.appendChild(image);
       } else {
-        avatar.textContent = String(user.name || '?').trim().charAt(0).toUpperCase() || '?';
+        avatar.innerHTML = '<span class="staff-photo-empty" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#8FD0B4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle></svg><span>Добавить фото</span></span>';
       }
 
       const meta = document.createElement('span');

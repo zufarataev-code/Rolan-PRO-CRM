@@ -90,5 +90,6 @@ test("the route checks sign-in before it may answer «not modified», and the pa
   assert.match(route, /"Cache-Control": "private, no-cache"/);
   assert.match(route, /status: 304/);
   assert.doesNotMatch(route, /readFile\(/);
-  assert.match(route, /\$\{BACK_FORWARD_RELOAD_HTML\}\$\{INTERFACE_LAYER_HTML\}`;/);
+  assert.match(route, /\$\{BACK_FORWARD_RELOAD_HTML\}\$\{INTERFACE_LAYER_HTML\}/);
+  assert.ok(route.indexOf("${INTERFACE_LAYER_HTML}") < route.indexOf("${INSTALLER_CABINET_HTML}"));
 });
