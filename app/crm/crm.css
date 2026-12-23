@@ -869,13 +869,44 @@ html:has(.rp-crm-working-section.is-shown) body {
   color: #e7f6ef;
 }
 .rp-crm .crm-cal-row-crew {
-  display: none;
+  display: flex;
   flex: 0 0 auto;
   gap: 1px;
 }
-@media (min-width: 1440px) {
+.rp-crm .crm-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.8rem;
+  margin: 0 0 0.55rem;
+  padding: 0;
+  list-style: none;
+  color: #e7f6ef;
+  font-size: 12px;
+  font-weight: 650;
+}
+.rp-crm .crm-cal-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.rp-crm .crm-cal-legend i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+}
+@media (min-width: 768px) {
   .rp-crm .crm-cal-row-kind-short { display: none; }
   .rp-crm .crm-cal-row-kind-long { display: inline; }
+}
+@media (max-width: 767px) {
+  .rp-crm .crm-cal-row {
+    flex-wrap: wrap;
+    max-height: none;
+    min-height: 36px;
+    padding-block: 0.2rem;
+  }
+  .rp-crm .crm-cal-row-kind-short { display: none; }
+  .rp-crm .crm-cal-row-kind-long { display: inline; max-width: 100%; }
 }
 @media (min-width: 1600px) {
   .rp-crm .crm-cal-row-crew { display: flex; }

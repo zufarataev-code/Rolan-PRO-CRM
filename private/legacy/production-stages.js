@@ -2404,8 +2404,10 @@ function calendarServiceName(name) {
 function calendarMergeSameVisit(events) {
   const merged = new Map();
   for (const ev of events) {
-    const crew = [...(ev.o?.installerIds || [])].map(String).sort().join(',');
-    const key = `${ev.dt.getTime()}|${crew}`;
+    const crew = [...(ev.o?.installerIds || []), ...(ev.o?.hiredNames || [])].map(String).sort().join(',');
+    // Owner, 2026-12-23: several services of one project on the same day stay separate cards.
+    const service = String(ev.service?.name || ev.id || '');
+    const key = `${ev.dt.getTime()}|${crew}|${service}`;
     const first = merged.get(key);
     if (!first) { merged.set(key, { ...ev, service: ev.service ? { ...ev.service } : ev.service }); continue; }
     const names = new Set(String(first.service?.name || first.note || '').split(' · ').filter(Boolean));
@@ -2436,7 +2438,7 @@ function calendarEventsForOrder(o, type) {
       const assignment = projectServiceAssignment(o, group);
       const dt = new Date(assignment.installationAt);
       if (!assignment.installationAt || Number.isNaN(dt.getTime())) return [];
-      const scoped = { ...o, installerIds: assignment.installerIds || [], installationAt: assignment.installationAt };
+      const scoped = { ...o, installerIds: assignment.installerIds || [], hiredNames: assignment.hiredNames || [], installationAt: assignment.installationAt };
       // A service that runs several days shows on each of them (Owner, 2026-10-25).
       const kind = typeof installWorkKind === 'function' ? installWorkKind(group) : 'film';
       const end = typeof installPlanEnd === 'function' ? installPlanEnd(assignment) : null;
@@ -4963,6 +4965,7 @@ function installWorkKind(group) {
   if (group?.windows?.length) return 'film';
   if (/силикон|silicon|герметик|sealant/.test(text) || offering?.unit === 'lft') return 'silicone';
   if (/блок|питан|электр|провод|power|wiring|electric/.test(text)) return 'electric';
+  if (/строит|отделк|construction|finish|отделоч|маляр/.test(text)) return 'finish';
   // Removing old film is preparation, not «Монтаж плёнки» (Owner's screenshot, 2026-11-13).
   if (/снят|удален|демонтаж|removal/.test(text)) return 'other';
   if (/плёнк|пленк|film|монтаж/.test(text)) return 'film';
@@ -4972,6 +4975,7 @@ function installWorkKindMeta(kind) {
   return ({
     film: { color: '#DC2626', label: 'Монтаж плёнки' },
     electric: { color: '#2563EB', label: 'Электрика' },
+    finish: { color: '#7C3AED', label: 'Стройка и отделка' },
     silicone: { color: '#6B7280', label: 'Силикон' },
     other: { color: '#475569', label: 'Работа' },
   })[kind] || { color: '#475569', label: 'Работа' };
