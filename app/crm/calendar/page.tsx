@@ -6,7 +6,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } fro
 
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, calendarDays, calendarKindColor, dayParts, rangeLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, rangeLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -22,7 +22,7 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
     <>
       <div className="flex items-baseline justify-between gap-2">
         <b className="crm-cal-event-kind min-w-0 truncate text-xs">
-          {event.lead ? "Лид · " : ""}{event.title}
+          {event.lead ? "Лид · " : ""}{event.service || event.title}
         </b>
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
       </div>
@@ -46,7 +46,7 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
   );
   // Owner, 2026-12-17: each kind its own colour, as the square glowing tiles of the main screen.
   const className = "bg-card crm-cal-event";
-  const style = kindStyle(calendarKindColor(event.kind, event.color));
+  const style = kindStyle(calendarEventColor(event));
   // A consultation booked from a lead opens that lead. The kanban shows projects only.
   if (!event.projectId && event.leadId) return <Link href={`/crm/leads#show=${encodeURIComponent(event.leadId)}`} className={className} style={style}>{body}</Link>;
   if (!event.projectId) return <div className={className} style={style}>{body}</div>;
@@ -89,7 +89,7 @@ function crewInitials(name: string) {
 }
 
 function weekEventTip(event: CrmCalendarEvent) {
-  return [event.time, event.title, event.client, event.people, event.address].filter(Boolean).join(" · ");
+  return [event.time, event.service || event.title, event.client, event.people, event.address].filter(Boolean).join(" · ");
 }
 
 /** Week board: one dense row. Address, full crew names and the type stay in the tooltip; a tap opens the project. */
@@ -99,8 +99,8 @@ function WeekEventRow({ event }: { event: CrmCalendarEvent }) {
   const body = (
     <>
       <span className="crm-cal-row-time">{event.time}</span>
-      <span className="crm-cal-row-kind crm-cal-row-kind-short">{WEEK_KIND_LETTER[event.kind] ?? "•"}</span>
-      <span className="crm-cal-row-kind crm-cal-row-kind-long">{event.lead ? "Лид" : (WEEK_KIND_SHORT[event.kind] ?? event.title)}</span>
+      <span className="crm-cal-row-kind crm-cal-row-kind-short">{event.lead ? "Л" : event.service ? event.service.slice(0, 1) : (WEEK_KIND_LETTER[event.kind] ?? "•")}</span>
+      <span className="crm-cal-row-kind crm-cal-row-kind-long">{event.lead ? "Лид" : (event.service || WEEK_KIND_SHORT[event.kind] || event.title)}</span>
       <span className="crm-cal-row-client">{event.client}</span>
       {people.length ? (
         <span className="crm-cal-row-crew" aria-hidden="true">
@@ -112,7 +112,7 @@ function WeekEventRow({ event }: { event: CrmCalendarEvent }) {
     </>
   );
   const className = "crm-cal-row";
-  const style = kindStyle(calendarKindColor(event.kind, event.color));
+  const style = kindStyle(calendarEventColor(event));
   if (!event.projectId && event.leadId) return <Link href={`/crm/leads#show=${encodeURIComponent(event.leadId)}`} className={className} style={style} title={tip}>{body}</Link>;
   if (!event.projectId) return <div className={className} style={style} title={tip}>{body}</div>;
   return (
@@ -267,6 +267,12 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       </div>
 
+      <ol className="crm-cal-legend" aria-label="Цвет работы">
+        {CALENDAR_WORK_LEGEND.map((item) => (
+          <li key={item.id}><i style={{ background: item.color }} />{item.title}</li>
+        ))}
+      </ol>
+
       {/* The kinds are the legend and the filter at once: a square tile in the kind's colour, as the funnel. */}
       <ol className="crm-source-stages crm-cal-kinds" aria-label="Тип события">
         {CALENDAR_KINDS.map((chip) => (
@@ -355,13 +361,13 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   <span className={cn("text-sm font-bold tabular-nums", day === today && "bg-primary text-primary-foreground rounded-full px-1.5")}>{parts.day}</span>
                   <span className="flex h-1.5 items-center justify-center gap-0.5 lg:hidden">
                     {events.slice(0, 4).map((event) => (
-                      <i key={event.id} className="size-1.5 rounded-full" style={{ background: calendarKindColor(event.kind, event.color), boxShadow: `0 0 4px ${calendarKindColor(event.kind, event.color)}` }} />
+                      <i key={event.id} className="size-1.5 rounded-full" style={{ background: calendarEventColor(event), boxShadow: `0 0 4px ${calendarEventColor(event)}` }} />
                     ))}
                   </span>
                   <span className="hidden gap-0.5 lg:grid">
                     {events.slice(0, 3).map((event) => (
-                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarKindColor(event.kind, event.color))}>
-                        {event.time} {event.client}
+                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarEventColor(event))}>
+                        {event.time} {event.service || event.client}
                       </span>
                     ))}
                     {events.length > 3 ? <span className="text-muted-foreground text-[11px]">ещё {events.length - 3}</span> : null}
