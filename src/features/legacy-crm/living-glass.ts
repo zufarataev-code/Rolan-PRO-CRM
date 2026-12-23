@@ -439,7 +439,16 @@ ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) :is(.btn-primary, .pu
 ${SHELL} :is(.pulse-period, .orders-view-toggle, .orders-period-toggle, .calendar-mode-switch) button.active {
   background: var(--lg-action) !important;
   color: var(--lg-action-text) !important;
+  -webkit-text-fill-color: var(--lg-action-text) !important;
+  border: 1px solid #8fd0b4 !important;
   box-shadow: inset 0 1px rgba(255,255,255,.4), 0 6px 18px rgba(4, 24, 17, .19);
+}
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-primary:disabled {
+  opacity: 1 !important;
+  background: #0a2c24 !important;
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+  border-color: #8fd0b4 !important;
 }
 
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost {
@@ -1006,13 +1015,36 @@ ${EMERALD} .installer-pay-breakdown {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
-${EMERALD} .installer-adjust :is(b, span, div, button),
+${EMERALD} .installer-adjust :is(b, span, div, label),
 ${EMERALD} .modal-content.installer-adjust-modal :is(h3, label, span),
 ${EMERALD} .installer-pay-breakdown :is(summary, div) {
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;
 }
-${EMERALD} .modal-content.installer-adjust-modal :is(input[type="number"], input[type="date"], input[type="text"]) {
+${EMERALD} .installer-adjust .btn-primary,
+${EMERALD} .modal-content.installer-adjust-modal .btn-primary {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+}
+${EMERALD} .installer-adjust .btn-primary:disabled,
+${EMERALD} .modal-content.installer-adjust-modal .btn-primary:disabled {
+  opacity: 1 !important;
+  background: #0a2c24 !important;
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} .installer-adjust-person input[type="checkbox"],
+${EMERALD} .modal-content.installer-adjust-modal input[type="checkbox"] {
+  width: 1.25rem !important;
+  height: 1.25rem !important;
+  min-width: 1.25rem !important;
+  max-width: 1.25rem !important;
+  padding: 0 !important;
+  flex: 0 0 auto;
+}
+${EMERALD} .modal-content.installer-adjust-modal :is(input[type="number"], input[type="date"], input[type="text"], input[type="search"]) {
   background: #0a2c24 !important;
   color: #f7fffb !important;
   -webkit-text-fill-color: #f7fffb !important;

@@ -21,6 +21,9 @@ const FINANCIAL_TIMELINE_KEYS = new Set([
   // оплатой» carries the paid sum. Same rule: hidden from field roles, kept on a field save.
   "project_estimate_approved",
   "accepted_by_payment",
+  "installer_adjustment_added",
+  "installer_adjustment_edited",
+  "installer_adjustment_archived",
 ]);
 
 const CLOSED_STATUSES = new Set(["installation_done", "act_signed", "payment_received", "completed", "review_received"]);

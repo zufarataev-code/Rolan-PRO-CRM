@@ -8203,25 +8203,29 @@
       bottom:-12px; margin:10px -12px -12px; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
     }
     .measure-sticky-actions .flex { display:grid; grid-template-columns:minmax(0,1fr); }
+  }
     .installer-adjust { margin: 0.75rem 0; padding: 0.85rem; border-radius: 0.9rem; background: #0f3d30 !important; color: #f7fffb !important; }
     .installer-adjust-head { display: flex; justify-content: space-between; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
-    .installer-adjust, .installer-adjust * { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
+    .installer-adjust, .installer-adjust :is(b, span, div, label) { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
     .installer-adjust-row { display: flex; flex-wrap: wrap; gap: 0.4rem 0.55rem; align-items: center; margin-top: 0.45rem; }
     .installer-adjust-person { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.45rem; }
+    .installer-adjust-person[hidden] { display: none !important; }
+    .installer-adjust-preview { margin: 0.15rem 0 0.45rem; color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; font-size: 0.92rem; }
+    .installer-adjust .btn-primary, .installer-adjust-modal .btn-primary { background: #0f3d30 !important; color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; border: 1px solid #8fd0b4 !important; }
+    .installer-adjust .btn-primary:disabled, .installer-adjust-modal .btn-primary:disabled { opacity: 1 !important; background: #0a2c24 !important; color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; border-color: #8fd0b4 !important; }
     @media (max-width: 720px) {
       .installer-adjust-row { display: grid; grid-template-columns: 1fr 1fr; }
-      .installer-adjust-row b { grid-column: 1 / -1; }
+      .installer-adjust-row b, .installer-adjust-row span { grid-column: 1 / -1; }
     }
-    .installer-adjust-person input { order: -1; width: 1.25rem; height: 1.25rem; flex: 0 0 auto; }
+    .installer-adjust-person input[type="checkbox"] { order: -1; width: 1.25rem !important; height: 1.25rem !important; min-width: 1.25rem; max-width: 1.25rem; padding: 0 !important; flex: 0 0 auto; }
     .installer-adjust-modal { background: #0f3d30 !important; color: #f7fffb !important; max-height: calc(100dvh - 5.5rem); overflow: auto; }
     .installer-adjust-modal h3 { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
     .installer-adjust-modal label:not(.installer-adjust-person) { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; display: block; margin-top: 0.45rem; }
     .installer-adjust-modal label.installer-adjust-person { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; width: 100%; }
-    .installer-adjust-modal input[type="number"], .installer-adjust-modal input[type="date"], .installer-adjust-modal input[type="text"] { width: 100%; margin: 0.25rem 0 0.6rem; background: #0a2c24 !important; color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; border: 1px solid #8fd0b4 !important; border-radius: 0.5rem; padding: 0.45rem 0.6rem; }
+    .installer-adjust-modal input[type="number"], .installer-adjust-modal input[type="date"], .installer-adjust-modal input[type="text"], .installer-adjust-modal input[type="search"] { width: 100%; margin: 0.25rem 0 0.6rem; background: #0a2c24 !important; color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; border: 1px solid #8fd0b4 !important; border-radius: 0.5rem; padding: 0.45rem 0.6rem; }
     .installer-adjust .btn-ghost, .installer-adjust-modal .btn-ghost { color: #f7fffb !important; }
     .installer-pay-breakdown { margin-top: 0.4rem; padding: 0.45rem 0.55rem; border-radius: 0.6rem; background: #0f3d30; color: #f7fffb; }
     .installer-pay-breakdown, .installer-pay-breakdown * { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
-  }
 
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -19569,7 +19573,8 @@ function orderInstallerPayoutBreakdown(o) {
         return sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line);
       }, 0);
     const work = orderAdditionalWorkPayoutForUser(o, null, 1);
-    return { total: total + work, byInstaller: [], source: 'REFERENCE_DEFAULT' };
+    const adjustments = typeof installerAdjustmentTotal === 'function' ? installerAdjustmentTotal(o) : 0;
+    return { total: total + work + adjustments, byInstaller: [], source: 'REFERENCE_DEFAULT' };
   }
   const byInstaller = installerIds.map(userId => {
     const user = getUser(userId);
@@ -20902,6 +20907,7 @@ const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
   'project_estimate_reopened',
   // UI stage 1 review r2 (a4/b1): «расчёт подтверждён» (total, margin) and «принят оплатой» (paid sum).
   'project_estimate_approved', 'accepted_by_payment',
+  'installer_adjustment_added', 'installer_adjustment_edited', 'installer_adjustment_archived',
 ]);
 function orderTimelineForUser(order, user = currentUser()) {
   const items = order?.timeline || [];
