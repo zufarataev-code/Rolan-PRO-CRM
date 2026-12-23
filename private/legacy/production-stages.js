@@ -402,7 +402,9 @@ function orderInstallerPayoutForUser(o, userId) {
     const crew = projectServiceAssignment(o, group).installerIds || [];
     return crew.includes(userId) ? sum + amount / Math.max(1, new Set(crew).size) : sum;
   }, 0);
-  const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user) * k;
+  // orderQuickInstallerPayoutForUser already applies the complexity coefficient to each quick line,
+  // so it is not multiplied again here (200 sq ft × $2.50 × 1.35 is $675, not $911).
+  const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user);
   let base = filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length);
   // A stage is a share of its service budget; the visit minimum and the road
   // are paid once, on the project (Owner, 2026-10-30).
