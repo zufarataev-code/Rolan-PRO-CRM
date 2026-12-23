@@ -57,9 +57,6 @@ export function OfficeBar() {
         </span>
       ) : null}
       <time dateTime={day?.clock ?? ""}>{day?.clock ?? "--:--"}</time>
-      <span className="rp-office-meter" aria-hidden="true">
-        <i style={{ width: `${Math.round((day?.progress ?? 0) * 100)}%` }} />
-      </span>
       <span className="rp-office-left">{day?.label ?? ""}</span>
     </div>
   );
