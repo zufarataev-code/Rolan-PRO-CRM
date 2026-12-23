@@ -186,9 +186,15 @@ export type CrmCalendarEvent = {
   /** Local day of the event, YYYY-MM-DD, in the viewer's time zone. */
   day: string;
   time: string;
+  /** End of this visit on the same local day, HH:MM, when the plan has one. */
+  endTime?: string;
   client: string;
   people: string;
   address: string;
+  /** City from the address, for the compact project card. */
+  city?: string;
+  qty?: number;
+  unit?: string;
   /** Where the working calendar's map already placed this address; null until it is found. */
   lat: number | null;
   lon: number | null;

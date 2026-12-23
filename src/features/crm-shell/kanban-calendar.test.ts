@@ -42,3 +42,20 @@ test("calendar times stay on the Los Angeles clock even when the viewer asks in 
   assert.equal(event?.time, "11:00");
   assert.equal(event?.day, "2026-12-21");
 });
+
+test("two services of one project stay two calendar events so each visit can still be opened", () => {
+  const changed = JSON.parse(JSON.stringify(payload)) as { orders: Record<string, unknown>[] };
+  const order = changed.orders[0];
+  order.status = "installation_scheduled";
+  order.installationAt = "2026-12-28T17:00:00.000Z";
+  order.extraServices = [{ id: "el1", label: "Электрик", type: "electrical", price: 300, qty: 1 }];
+  order.serviceSchedules = [
+    { id: "direction:solar_film", installerIds: ["u_i1"], installationAt: "2026-12-28T09:00:00", endsAt: "2026-12-28T13:00:00" },
+    { id: "line:el1", installerIds: [], hiredNames: ["Электрик Про"], installationAt: "2026-12-28T11:00:00", endsAt: "2026-12-28T17:00:00" },
+  ];
+  const calendar = runCrmEngine<CrmCalendar>(changed, owner, { model: "calendar", from: "2026-12-28", to: "2026-12-28" }, script);
+  const installs = calendar.events.filter((item) => item.projectId === String(order.id) && item.kind === "install");
+  assert.equal(installs.length, 2);
+  assert.deepEqual(installs.map((item) => item.service).sort(), ["Солнцезащитная плёнка", "Электрик"].sort());
+  assert.ok(installs.every((item) => item.endTime));
+});

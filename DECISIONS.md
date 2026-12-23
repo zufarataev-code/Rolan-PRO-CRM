@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-23 — The calendar shows one compact card per project per day (Owner)
+
+- Owner, 2026-12-23. When one project has several services on the same day, `/crm/calendar` shows one card for that project. The card names the project, the client and city, the time from the first start to the last end, the services inside, and how many services there are. A tap opens the list; a service still opens that visit. A day with one service uses the same compact card. The map and the filters still see each service.
+
 ## 2026-12-23 — Installer pay is quantity times the service rate times 1.0 or 1.2, split among staff on that service (Owner)
 
 - Owner, 2026-12-23. Works, Today, Week, payroll, and the weekly statement use one share: quantity × the service piece rate × 1.0, or 1.2 when the order is complex or the windows are French, divided by the staff installers on that service. A service done only by a hired contractor is not installer pay. The same film is not paid once from the windows and again from a matching service line. «К выплате» waits until the act is signed.

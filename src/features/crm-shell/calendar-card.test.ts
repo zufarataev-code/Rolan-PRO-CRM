@@ -4,22 +4,25 @@ import test from "node:test";
 
 test("calendar cards keep people and the address as compact chips", () => {
   const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
-  assert.match(page, /crm-cal-chip/);
-  assert.match(page, /event\.people\.split/);
-  assert.match(page, /!compact && event\.note/);
+  assert.match(page, /crm-cal-service-chip/);
+  assert.match(page, /eventPeople/);
+  assert.match(page, /groupCalendarDay/);
 });
 
-test("the week board is one dense row: time, short type, client, and crew initials", () => {
+test("the week board is one compact card per project: time range, services, and crew initials", () => {
   const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
   const css = readFileSync("app/crm/crm.css", "utf8");
-  assert.match(page, /function WeekEventRow/);
-  assert.match(page, /<WeekDayList events=\{events\} \/>/);
-  assert.match(page, /title=\{tip\}/);
+  assert.match(page, /function ProjectDayCard/);
+  assert.match(page, /<DayCards events=\{events\} expanded=\{expanded\} onToggle=\{toggleCard\} compact \/>/);
+  assert.match(page, /calendarTimeRange/);
   assert.match(page, /crmProjectOpenHref\(event\.projectId/);
-  assert.match(page, /event\.service \|\| event\.title/);
+  assert.match(page, /calendarServiceChip/);
+  assert.match(page, /crm-cal-period/);
   assert.match(page, /crm-cal-legend/);
-  assert.doesNotMatch(page, /WeekDayList[\s\S]*crm-cal-chip/);
-  assert.match(css, /\.crm-cal-row \{[\s\S]*max-height: 32px/);
-  assert.match(css, /border-left: 3px solid var\(--crm-cal\)/);
-  assert.match(css, /color: #e7f6ef/);
+  assert.match(page, /aria-expanded=\{expanded\}/);
+  assert.match(css, /\.crm-cal-project \{/);
+  assert.match(css, /background: #06352c/);
+  assert.match(css, /color: #f4fff9/);
+  assert.match(css, /\.crm-cal-project :is\(b, strong, span, small, button, a, li\)/);
+  assert.match(css, /\.crm-cal-count \{[\s\S]*background: #8fd0b4/);
 });

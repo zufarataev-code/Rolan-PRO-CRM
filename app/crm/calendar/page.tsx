@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, MapIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, rangeLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { calendarClientShort, calendarServiceChip, calendarServiceCountLabel, calendarTimeRange, groupCalendarDay, type CalendarProjectCard } from "@/features/crm-shell/calendar-groups";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
 import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
@@ -18,72 +19,6 @@ import { cn } from "@/lib/utils";
 /** The kind's colour as the tile's variable: the glow, frame, dot and bar of the event all take it. */
 const kindStyle = (color: string) => ({ "--crm-cal": color }) as CSSProperties;
 
-function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: boolean }) {
-  const body = (
-    <>
-      <div className="flex items-baseline justify-between gap-2">
-        <b className="crm-cal-event-kind min-w-0 truncate text-xs">
-          {event.lead ? "Лид · " : ""}{event.service || event.title}
-        </b>
-        <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
-      </div>
-      <div className="mt-0.5 truncate text-sm font-semibold">{event.client}</div>
-      {!compact && event.note ? <div className="text-muted-foreground truncate text-xs">{event.note}</div> : null}
-      <div className="mt-1 flex flex-wrap gap-1">
-        {event.people ? event.people.split(/,\s*/).filter(Boolean).map((person) => (
-          <span key={person} className="crm-cal-chip inline-flex max-w-full items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[11px] font-semibold">
-            <UsersIcon className="size-3 shrink-0" />
-            {person}
-          </span>
-        )) : null}
-        {event.address ? (
-          <span className="crm-cal-chip inline-flex max-w-full items-center gap-1 truncate rounded border px-1.5 py-0.5 text-[11px]">
-            <MapPinIcon className="size-3 shrink-0" />
-            {event.address}
-          </span>
-        ) : null}
-      </div>
-    </>
-  );
-  // Owner, 2026-12-17: each kind its own colour, as the square glowing tiles of the main screen.
-  const className = "bg-card crm-cal-event";
-  const style = kindStyle(calendarEventColor(event));
-  // A consultation booked from a lead opens that lead. The kanban shows projects only.
-  if (!event.projectId && event.leadId) return <Link href={`/crm/leads#show=${encodeURIComponent(event.leadId)}`} className={className} style={style}>{body}</Link>;
-  if (!event.projectId) return <div className={className} style={style}>{body}</div>;
-  const installer = typeof document !== "undefined" && document.querySelector(".rp-crm")?.getAttribute("data-rp-crm-role") === "installer";
-  const href = installer ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}` : crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
-  return (
-    <Link href={href} className={className} style={style}>
-      {body}
-    </Link>
-  );
-}
-
-function DayList({ events, empty }: { events: CrmCalendarEvent[]; empty: string }) {
-  if (!events.length) return <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">{empty}</p>;
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-      {events.map((event) => (
-        <EventCard key={event.id} event={event} compact />
-      ))}
-    </div>
-  );
-}
-
-const WEEK_KIND_SHORT: Record<CrmCalendarEvent["kind"], string> = {
-  consultation: "Конс",
-  measure: "Замер",
-  install: "Монтаж",
-  complaint: "Рекл",
-};
-const WEEK_KIND_LETTER: Record<CrmCalendarEvent["kind"], string> = {
-  consultation: "К",
-  measure: "З",
-  install: "М",
-  complaint: "Р",
-};
-
 function crewInitials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return "";
@@ -91,51 +26,117 @@ function crewInitials(name: string) {
   return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`;
 }
 
-function weekEventTip(event: CrmCalendarEvent) {
-  return [event.time, event.service || event.title, event.client, event.people, event.address].filter(Boolean).join(" · ");
+function eventPeople(event: CrmCalendarEvent) {
+  return event.people ? event.people.split(/,\s*/).filter(Boolean) : [];
 }
 
-/** Week board: one dense row. Address, full crew names and the type stay in the tooltip; a tap opens the project. */
-function WeekEventRow({ event }: { event: CrmCalendarEvent }) {
-  const people = event.people ? event.people.split(/,\s*/).filter(Boolean) : [];
-  const tip = weekEventTip(event);
-  const body = (
-    <>
-      <span className="crm-cal-row-time">{event.time}</span>
-      <span className="crm-cal-row-kind crm-cal-row-kind-short">{event.lead ? "Л" : event.service ? event.service.slice(0, 1) : (WEEK_KIND_LETTER[event.kind] ?? "•")}</span>
-      <span className="crm-cal-row-kind crm-cal-row-kind-long">{event.lead ? "Лид" : (event.service || WEEK_KIND_SHORT[event.kind] || event.title)}</span>
-      <span className="crm-cal-row-client">{event.client}</span>
-      {people.length ? (
-        <span className="crm-cal-row-crew" aria-hidden="true">
-          {people.slice(0, 3).map((person) => (
-            <i key={person}>{crewInitials(person)}</i>
+function eventHref(event: CrmCalendarEvent) {
+  if (!event.projectId && event.leadId) return `/crm/leads#show=${encodeURIComponent(event.leadId)}`;
+  if (!event.projectId) return "";
+  const installer = typeof document !== "undefined" && document.querySelector(".rp-crm")?.getAttribute("data-rp-crm-role") === "installer";
+  return installer ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}` : crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
+}
+
+function CrewMarks({ people }: { people: string[] }) {
+  if (!people.length) return null;
+  return (
+    <span className="crm-cal-crew" aria-hidden="true">
+      {people.slice(0, 3).map((person) => (
+        <i key={person}>{crewInitials(person)}</i>
+      ))}
+    </span>
+  );
+}
+
+/** One compact card per project per day. A tap opens the services; a service tap opens that visit. */
+function ProjectDayCard({
+  card,
+  expanded,
+  onToggle,
+  compact,
+}: {
+  card: CalendarProjectCard;
+  expanded: boolean;
+  onToggle: () => void;
+  compact?: boolean;
+}) {
+  const first = card.events[0];
+  const color = calendarEventColor(first);
+  const range = calendarTimeRange(card.startTime, card.endTime);
+  const place = [calendarClientShort(card.client), card.city].filter(Boolean).join(" · ");
+  const people = [...new Set(card.events.flatMap(eventPeople))];
+  return (
+    <article className={cn("crm-cal-project", compact && "is-compact", expanded && "is-open")} style={kindStyle(color)}>
+      <button type="button" className="crm-cal-project-toggle" aria-expanded={expanded} onClick={onToggle}>
+        <span className="crm-cal-project-top">
+          <b className="crm-cal-project-title">
+            <span>{card.lead ? "Лид · " : ""}{card.number || first.title}</span>
+            {place ? <small>{place}</small> : null}
+          </b>
+          <span className="crm-cal-project-time">{range}</span>
+        </span>
+        <span className="crm-cal-project-chips">
+          {card.events.map((event) => (
+            <span key={event.id} className="crm-cal-service-chip" style={kindStyle(calendarEventColor(event))}>
+              <span className="crm-cal-service-chip-label">{calendarServiceChip(event)}</span>
+              <CrewMarks people={eventPeople(event)} />
+            </span>
           ))}
         </span>
+        <span className="crm-cal-project-meta">
+          <span className="crm-cal-count">{calendarServiceCountLabel(card.events.length)}</span>
+          <CrewMarks people={people} />
+        </span>
+      </button>
+      {expanded ? (
+        <ul className="crm-cal-project-services">
+          {card.events.map((event) => {
+            const href = eventHref(event);
+            const body = (
+              <>
+                <span className="crm-cal-service-time">{calendarTimeRange(event.time, event.endTime || "")}</span>
+                <span className="crm-cal-service-name">{event.lead ? "Лид · " : ""}{calendarServiceChip(event)}</span>
+                <span className="crm-cal-service-people">{event.people}</span>
+                <CrewMarks people={eventPeople(event)} />
+              </>
+            );
+            return (
+              <li key={event.id}>
+                {href ? (
+                  <Link href={href} className="crm-cal-service-row" draggable={false}>
+                    {body}
+                  </Link>
+                ) : (
+                  <div className="crm-cal-service-row">{body}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
-    </>
-  );
-  const className = "crm-cal-row";
-  const style = kindStyle(calendarEventColor(event));
-  if (!event.projectId && event.leadId) return <Link href={`/crm/leads#show=${encodeURIComponent(event.leadId)}`} className={className} style={style} title={tip}>{body}</Link>;
-  if (!event.projectId) return <div className={className} style={style} title={tip}>{body}</div>;
-  return (
-    <Link
-      href={crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search)}
-      className={className}
-      style={style}
-      title={tip}
-    >
-      {body}
-    </Link>
+    </article>
   );
 }
 
-function WeekDayList({ events }: { events: CrmCalendarEvent[] }) {
-  if (!events.length) return null;
+function DayCards({
+  events,
+  empty,
+  expanded,
+  onToggle,
+  compact,
+}: {
+  events: CrmCalendarEvent[];
+  empty?: string;
+  expanded: string | null;
+  onToggle: (key: string) => void;
+  compact?: boolean;
+}) {
+  const cards = groupCalendarDay(events);
+  if (!cards.length) return empty ? <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">{empty}</p> : null;
   return (
-    <div className="crm-cal-week-list">
-      {events.map((event) => (
-        <WeekEventRow key={event.id} event={event} />
+    <div className={cn("crm-cal-week-list", !compact && "gap-2")}>
+      {cards.map((card) => (
+        <ProjectDayCard key={card.key} card={card} expanded={expanded === card.key} onToggle={() => onToggle(card.key)} compact={compact} />
       ))}
     </div>
   );
@@ -185,6 +186,8 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const [mineOnly, setMineOnly] = useState(role === "installer");
   const [showMap, setShowMap] = useState(readShowMap);
   const [mapScope, setMapScope] = useState<"period" | "day">("period");
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const toggleCard = (key: string) => setExpanded((current) => (current === key ? null : key));
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
   const { data, error, loading, reload } = useCrmData<CrmCalendar>(`/api/v1/crm-ui/calendar?from=${days[0]}&to=${days[days.length - 1]}`);
   const today = data?.today ?? todayKey();
@@ -198,7 +201,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     }
     return map;
   }, [data, kind, mineOnly, role]);
-  const total = [...byDay.values()].reduce((sum, list) => sum + list.length, 0);
+  const total = [...byDay.values()].reduce((sum, list) => sum + groupCalendarDay(list).length, 0);
   const kindCount = (id: string) => (data?.events ?? []).filter((event) => id === "all" || event.kind === id).length;
   const selectedDay = days.includes(selected) ? selected : days.includes(today) ? today : days[0];
 
@@ -258,7 +261,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
             <ChevronRightIcon />
           </Button>
         </div>
-        <div className="bg-muted ml-auto flex rounded-lg p-0.5 sm:p-1" role="group" aria-label="Период">
+        <div className="crm-cal-period bg-muted ml-auto flex max-w-full rounded-lg p-0.5 sm:p-1" role="group" aria-label="Период">
           {(["day", "week", "month"] as const).map((value) => (
             <button
               key={value}
@@ -358,13 +361,14 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
             {days.map((day) => {
               const parts = dayParts(day);
               const events = byDay.get(day) ?? [];
+              const cards = groupCalendarDay(events);
               const outside = mode === "month" && day.slice(0, 7) !== anchor.slice(0, 7);
               return (
                 <button
                   key={day}
                   type="button"
                   aria-pressed={day === selectedDay}
-                  aria-label={`${parts.long}, событий: ${events.length}`}
+                  aria-label={`${parts.long}, карточек: ${cards.length}`}
                   onClick={() => setSelected(day)}
                   className={cn(
                     "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg border text-center lg:min-h-20 lg:items-stretch lg:justify-start lg:p-1.5 lg:text-left",
@@ -375,17 +379,17 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   <span className="text-muted-foreground text-[10px] uppercase lg:hidden">{parts.weekday}</span>
                   <span className={cn("text-sm font-bold tabular-nums", day === today && "bg-primary text-primary-foreground rounded-full px-1.5")}>{parts.day}</span>
                   <span className="flex h-1.5 items-center justify-center gap-0.5 lg:hidden">
-                    {events.slice(0, 4).map((event) => (
-                      <i key={event.id} className="size-1.5 rounded-full" style={{ background: calendarEventColor(event), boxShadow: `0 0 4px ${calendarEventColor(event)}` }} />
+                    {cards.slice(0, 4).map((card) => (
+                      <i key={card.key} className="size-1.5 rounded-full" style={{ background: calendarEventColor(card.events[0]), boxShadow: `0 0 4px ${calendarEventColor(card.events[0])}` }} />
                     ))}
                   </span>
                   <span className="hidden gap-0.5 lg:grid">
-                    {events.slice(0, 3).map((event) => (
-                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarEventColor(event))}>
-                        {event.time} {event.service || event.client}
+                    {cards.slice(0, 3).map((card) => (
+                      <span key={card.key} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarEventColor(card.events[0]))}>
+                        {card.startTime} {card.number || card.client}
                       </span>
                     ))}
-                    {events.length > 3 ? <span className="text-muted-foreground text-[11px]">ещё {events.length - 3}</span> : null}
+                    {cards.length > 3 ? <span className="text-muted-foreground text-[11px]">ещё {cards.length - 3}</span> : null}
                   </span>
                 </button>
               );
@@ -397,16 +401,16 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
             <section>
               <h2 className="mb-2 text-sm font-bold first-letter:uppercase">
                 {dayParts(selectedDay).long}
-                <span className="text-muted-foreground ml-2 font-semibold tabular-nums">{dayEvents.length}</span>
+                <span className="text-muted-foreground ml-2 font-semibold tabular-nums">{groupCalendarDay(dayEvents).length}</span>
               </h2>
               {mode === "day" && dayEvents.length ? (
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {dayEvents.map((event) => (
-                    <EventCard key={event.id} event={event} />
+                  {groupCalendarDay(dayEvents).map((card) => (
+                    <ProjectDayCard key={card.key} card={card} expanded={expanded === card.key} onToggle={() => toggleCard(card.key)} />
                   ))}
                 </div>
               ) : (
-                <DayList events={dayEvents} empty="На этот день ничего не назначено." />
+                <DayCards events={dayEvents} empty="На этот день ничего не назначено." expanded={expanded} onToggle={toggleCard} />
               )}
             </section>
           ) : null}
@@ -417,6 +421,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
               {days.map((day) => {
                 const parts = dayParts(day);
                 const events = byDay.get(day) ?? [];
+                const cards = groupCalendarDay(events);
                 return (
                   <section
                     key={day}
@@ -431,16 +436,16 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                       <button
                         type="button"
                         aria-pressed={day === selectedDay}
-                        aria-label={`${parts.long}, событий: ${events.length}`}
+                        aria-label={`${parts.long}, карточек: ${cards.length}`}
                         onClick={() => setSelected(day)}
                         className={cn("flex w-full items-baseline gap-1 whitespace-nowrap rounded-md px-1", day === selectedDay && showMap && "bg-accent")}
                       >
                         <span className="text-sm font-bold tabular-nums">{parts.day}</span>
                         <span className="text-muted-foreground text-[11px] uppercase">{parts.weekday}</span>
-                        <span className="bg-card text-muted-foreground ml-auto rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{events.length}</span>
+                        <span className="bg-card text-muted-foreground ml-auto rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{cards.length}</span>
                       </button>
                     </h2>
-                    <WeekDayList events={events} />
+                    <DayCards events={events} expanded={expanded} onToggle={toggleCard} compact />
                   </section>
                 );
               })}

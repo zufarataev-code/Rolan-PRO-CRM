@@ -502,6 +502,47 @@ function crmShellLeadLinks(user) {
   return { user: crmShellUser(user), links };
 }
 
+/** City for the compact calendar card: «Agoura Hills» from a street address, or the first part of «Los Angeles, CA, …». */
+function crmShellCalendarCity(address) {
+  const parts = String(address || '').split(',').map(part => part.trim()).filter(Boolean);
+  if (!parts.length) return '';
+  if (/^\d/.test(parts[0]) && parts[1]) return parts[1].replace(/\s+[A-Z]{2}(?:\s+\d{5}(?:-\d{4})?)?$/, '').trim() || parts[1];
+  return parts[0];
+}
+
+/** Quantity of the service this calendar event belongs to, when the working card already knows it. */
+function crmShellCalendarQty(ev) {
+  const empty = { qty: 0, unit: '' };
+  if (!ev?.service || !ev.o || typeof projectLines !== 'function') return empty;
+  try {
+    const marker = '_service_';
+    const at = String(ev.id || '').indexOf(marker);
+    const groupId = at >= 0 ? String(ev.id).slice(at + marker.length).replace(/_\d+$/, '') : '';
+    const lines = projectLines(ev.o);
+    const line = lines.find(item => item.key === groupId) || lines.find(item => item.name === ev.service.name);
+    const qty = Number(line?.qty) || 0;
+    const unit = String(line?.unitShort || line?.unit || '');
+    return qty > 0 ? { qty, unit } : empty;
+  } catch (_) {
+    return empty;
+  }
+}
+
+/** End of this visit. A plan that finishes on another day does not stretch today's card. */
+function crmShellCalendarEnd(ev, dayKey) {
+  let end = null;
+  if (ev.service?.end) {
+    const planned = new Date(ev.service.end);
+    if (!Number.isNaN(planned.getTime())) end = planned;
+  }
+  if (!end && typeof calendarEventDurationMinutes === 'function') {
+    const minutes = Number(calendarEventDurationMinutes(ev)) || 0;
+    if (minutes > 0) end = new Date(ev.dt.getTime() + minutes * 60000);
+  }
+  if (!end || dayKey(end) !== dayKey(ev.dt)) return '';
+  return calendarTimeLabel(end);
+}
+
 /** Calendar: the working calendar's own events (calItemsInRange) for a range of local days. */
 function crmShellCalendar(user, from, to) {
   const day = value => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '')); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null; };
@@ -525,6 +566,8 @@ function crmShellCalendar(user, from, to) {
     const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
     const workColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : '';
     const kindColor = savedColors[ev.kind] || palette.color;
+    const address = crmShellAddress(o, client);
+    const measure = crmShellCalendarQty(ev);
     return {
       id: String(ev.id),
       kind: ev.kind,
@@ -535,9 +578,13 @@ function crmShellCalendar(user, from, to) {
       at: ev.dt.toISOString(),
       day: key(ev.dt),
       time: calendarTimeLabel(ev.dt),
+      endTime: crmShellCalendarEnd(ev, key),
       client: client.name || 'Без клиента',
       people: calendarEventPeople(ev),
-      address: crmShellAddress(o, client),
+      address,
+      city: crmShellCalendarCity(address),
+      qty: measure.qty || undefined,
+      unit: measure.unit || undefined,
       ...crmShellGeo(crmShellAddress(o, client)),
       note: ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || ''),
       number: o.number || '',
