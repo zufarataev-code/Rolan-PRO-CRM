@@ -26,6 +26,8 @@
 }
 
 .cc h1 {
+  background: #0f3d30;
+  color: #f7fffb;
   margin: 0;
   font-size: clamp(1.625rem, 4vw, 2.5rem);
   line-height: 1.15;
@@ -38,6 +40,23 @@
   font-size: clamp(1rem, 2vw, 1.125rem);
   font-weight: 650;
   letter-spacing: -0.015em;
+  color: #f7fffb;
+}
+
+/* Phone control center: stage names were light letters on a pale column. */
+.cc-col,
+.cc-panel,
+.cc-card,
+.cc-pc {
+  background: #0f3d30;
+  color: #f7fffb;
+}
+.cc-col h3,
+.cc-col h3 span,
+.cc-col h3 b,
+.cc h3 {
+  color: #f7fffb;
+  -webkit-text-fill-color: #f7fffb;
 }
 
 .cc .cc-back {
@@ -160,7 +179,8 @@
   padding: 0.625rem;
   border: 1px solid var(--lg-line);
   border-radius: 0.75rem;
-  background: var(--lg-input);
+  background: #0f3d30;
+  color: #f7fffb;
 }
 
 .cc h3,
@@ -182,7 +202,7 @@
 
 .cc-col h3 b,
 .cc-agent h3 span:last-child {
-  color: var(--lg-muted);
+  color: #d7f3e8;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }

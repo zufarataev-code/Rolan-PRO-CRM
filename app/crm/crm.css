@@ -9,7 +9,6 @@
 @import "../../styles/living-glass.css";
 @import "./living-logo.css";
 @import "./release-ocean.css";
-
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --radius-sm: calc(var(--radius) * 0.6);
@@ -187,8 +186,8 @@ html:has(.rp-crm-working-section.is-shown) body {
   z-index: 2;
   display: grid;
   place-items: center;
-  background: rgb(214 236 226 / .98);
-  color: #071f1b;
+  background: #0f3d30;
+  color: #f7fffb;
   font-weight: 700;
 }
 
@@ -1064,5 +1063,51 @@ html:has(.rp-crm-working-section.is-shown) body {
       -webkit-text-fill-color: #8fd0b4 !important;
       max-width: 7.2rem;
     }
+  }
+}
+
+/* The control-center frame must end above the phone dock, or stage titles sit under it. */
+.rp-crm iframe[title="Центр управления"] {
+  height: calc(100dvh - var(--crm-header-offset, 3.75rem) - var(--crm-dock-height, 0px) - 2rem) !important;
+}
+
+@import "./contrast-tokens.css";
+
+/*
+ * Tailwind utilities are !important inside @layer utilities, and an important
+ * utility beats an important rule outside every layer. These overrides stay in
+ * that layer so a selected chip and a chosen calendar day keep a dark fill.
+ */
+@layer utilities {
+  .rp-crm button.bg-primary\/10,
+  .rp-crm button.inline-flex.min-h-9.rounded-full {
+    background: #0f3d30 !important;
+    background-color: #0f3d30 !important;
+    background-image: none !important;
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+  }
+  .rp-crm button.bg-primary\/10 span,
+  .rp-crm button.inline-flex.min-h-9.rounded-full span {
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"],
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] {
+    background: #0f3d30 !important;
+    background-color: #0f3d30 !important;
+    background-image: none !important;
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button span,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"] span {
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+    background: transparent !important;
+    background-color: transparent !important;
   }
 }
