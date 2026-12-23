@@ -2,8 +2,6 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { verifyMetaSignature } from "./meta-lead-ads-core";
 
-const MAX_BODY = 128 * 1024;
-
 export function metaChallenge(request: Request, token: string | undefined) {
   if (!token) return new NextResponse(null, { status: 503 });
   const params = new URL(request.url).searchParams;
@@ -14,15 +12,15 @@ export function metaChallenge(request: Request, token: string | undefined) {
   return new NextResponse(challenge, { headers: { "content-type": "text/plain", "cache-control": "no-store" } });
 }
 
-export async function signedMetaBody(request: Request, secret: string) {
-  if (Number(request.headers.get("content-length")) > MAX_BODY) return new NextResponse(null, { status: 413 });
+export async function signedMetaBody(request: Request, secret: string, maxBytes = 128 * 1024) {
+  if (Number(request.headers.get("content-length")) > maxBytes) return new NextResponse(null, { status: 413 });
   const chunks: Uint8Array[] = [], reader = request.body?.getReader();
   let bytes = 0;
   if (reader) while (true) {
     const { value, done } = await reader.read();
     if (done) break;
     bytes += value.length;
-    if (bytes > MAX_BODY) { await reader.cancel(); return new NextResponse(null, { status: 413 }); }
+    if (bytes > maxBytes) { await reader.cancel(); return new NextResponse(null, { status: 413 }); }
     chunks.push(value);
   }
   const raw = Buffer.concat(chunks);

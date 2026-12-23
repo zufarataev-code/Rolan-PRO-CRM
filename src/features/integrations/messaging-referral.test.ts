@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import test from "node:test";
 import { messengerReferral, messagingReferral } from "./messaging-referral";
 import { whatsappMessages } from "./whatsapp-cloud";
@@ -68,6 +69,10 @@ test("Cloud webhook requires configuration, challenge token and signature", asyn
   Object.assign(process.env, { WHATSAPP_CLOUD_APP_SECRET: "test", WHATSAPP_CLOUD_ACCOUNT_ID: "111",
     WHATSAPP_CLOUD_PHONE_NUMBER_ID: "222", WHATSAPP_CLOUD_VERIFY_TOKEN: "offline" });
   assert.equal((await POST(req())).status, 401);
+  const batch = JSON.stringify({ object: "whatsapp_business_account", entry: [], padding: "x".repeat(150_000) });
+  const signature = "sha256=" + createHmac("sha256", "test").update(batch).digest("hex");
+  assert.equal((await POST(new Request(url, { method: "POST", body: batch, headers: { "x-hub-signature-256": signature } }))).status, 200);
+  assert.equal((await POST(new Request(url, { method: "POST", body: "x".repeat(3 * 1024 * 1024 + 1) }))).status, 413);
   assert.equal(GET(new Request(url)).status, 403);
   assert.equal(await GET(new Request(url + "?hub.mode=subscribe&hub.verify_token=offline&hub.challenge=42")).text(), "42");
 });

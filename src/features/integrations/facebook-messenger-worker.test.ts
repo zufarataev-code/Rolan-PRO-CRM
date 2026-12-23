@@ -284,11 +284,12 @@ test("Worker answers a same-delivery message burst once and never shows a techni
   );
   const grouped = groupEventsBySender([
     { platform: "messenger", senderId: "1", eventId: "a", text: "Can I book an appointment?" },
-    { platform: "messenger", senderId: "1", eventId: "b", text: WESLEY_FORM },
+    { platform: "messenger", senderId: "1", eventId: "b", text: WESLEY_FORM, ad: { adId: "456" } },
     { platform: "messenger", senderId: "2", eventId: "c", text: "hi" },
   ]);
   assert.equal(grouped.length, 2);
   assert.equal(grouped[0].eventId, "b");
+  assert.equal(grouped[0].ad?.assist, true);
   assert.match(grouped[0].text, /Can I book an appointment\?\n[\s\S]*Full name: Wesley Elsea/);
 
   const source = workerSource();
@@ -349,7 +350,7 @@ test("a customer who asks for a call gets «yes», and the number and the time r
 
 
 // A mocked Worker run: fake KV, assistant, Graph and CRM. Each webhook delivery is awaited to the end.
-async function runWorker(deliveries: unknown[][], assistant: (call: number) => Record<string, unknown> | Promise<Record<string, unknown>>, gapMs = 0) {
+async function runWorker(deliveries: unknown[][], assistant: (call: number) => Record<string, unknown> | Promise<Record<string, unknown>>, gapMs = 0, object = "page") {
   const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
   const kv = new Map<string, string>();
   const env = {
@@ -384,7 +385,7 @@ async function runWorker(deliveries: unknown[][], assistant: (call: number) => R
     const pending: Promise<unknown>[] = [];
     for (const messaging of deliveries) {
       const events = messaging.map(event => ({ recipient: { id: "page" }, ...event as object }));
-      const body = JSON.stringify({ object: "page", entry: [{ id: "page", messaging: events }] });
+      const body = JSON.stringify({ object, entry: [{ id: "page", messaging: events }] });
       const signature = "sha256=" + createHmac("sha256", env.MESSENGER_APP_SECRET).update(body).digest("hex");
       const response = await worker.fetch(
         new Request("https://bot.test/", { method: "POST", body, headers: { "x-hub-signature-256": signature } }),
@@ -531,5 +532,10 @@ test("typed contact details keep paid first touch, later ads never replace an or
   assert.equal(overlap.crm[0].ad_assist, true);
   const burst = await runWorker([[{ ...organic, message: { mid: "first", text: "Hello" } }], [ad],
     [{ ...ad, message: { mid: "later", text: contact.message.text } }]], reply, 20);
-  assert.equal(burst.crm[0].ad_source, undefined);
+  assert.equal(burst.crm[0].ad_assist, true);
+  const instagram = await runWorker([[{ ...contact, referral: { ...ad.referral,
+    ads_context_data: { ad_title: "Smart Film" } } }]], reply, 0, "instagram");
+  assert.equal(instagram.crm[0].ad_id, "12345");
+  assert.equal(instagram.crm[0].service_type, "Smart Film");
+  assert.equal(instagram.crm[0].ad_source, undefined);
 });

@@ -59,7 +59,7 @@ type MessengerEvent = {
   /** Empty when the event only says «the customer opened the chat from an ad». */
   text: string;
   quickReplyPayload?: string;
-  ad?: AdReferral;
+  ad?: AdReferral & { assist?: boolean };
 };
 
 type HistoryMessage = { role: "user" | "assistant"; content: string };
@@ -172,7 +172,9 @@ function messengerEvents(body: unknown, env: Env): MessengerEvent[] {
       const sender = raw.sender as { id?: string } | undefined;
       if (message?.is_echo || !sender?.id) continue;
       if (target && (raw.recipient as { id?: string } | undefined)?.id !== target) continue;
-      const ad = platform === "messenger" ? readAdReferral(raw) || undefined : undefined;
+      const ad = readAdReferral(raw) || undefined;
+      // Preserve Instagram service context without claiming a Messenger acquisition.
+      if (ad && platform === "instagram") delete ad.observedAt;
       if (!message) {
         // «Get started» / an ice-breaker button, or the chat opened from an ad with nothing typed yet.
         const postback = raw.postback as { title?: string; mid?: string } | undefined;
@@ -607,7 +609,7 @@ async function handleEvent(env: Env, event: MessengerEvent) {
   state.lastEventId = event.eventId;
   const prior = state.lead || {};
   state.lead = normalizeLeadData(applyAdReferral(prior, event.ad));
-  if (!firstTouch && !prior.adObservedAt && state.lead.adObservedAt) state.lead.adAssist = true;
+  if ((!firstTouch || event.ad?.assist) && !prior.adObservedAt && state.lead.adObservedAt) state.lead.adAssist = true;
   if (!event.text) {
     // Only «opened from an ad»: remember the ad for the first real message, say nothing yet.
     await persistState(env, key, state);
@@ -775,6 +777,7 @@ export function groupEventsBySender(events: MessengerEvent[]) {
     if (current) {
       current.text = [current.text, event.text].filter(Boolean).join("\n");
       current.eventId = event.eventId;
+      if (!current.ad && event.ad) current.ad = { ...event.ad, assist: true };
     } else {
       const copy = { ...event };
       grouped.set(key, copy);
@@ -805,11 +808,15 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   };
   try {
     const buffer = await read();
-    // A standalone ad open must not jump ahead of an earlier message awaiting debounce.
-    if (!event.text) return buffer.length ? undefined : handleEvent(env, event);
+    if (!event.text && !buffer.length) return handleEvent(env, event);
     if (buffer.some(item => item.id === event.eventId)) return;
-    buffer.push({ id: event.eventId, text: event.text, at: Date.now(), ...(event.ad ? { ad: event.ad } : {}) });
+    if (buffer.length) {
+      if (!buffer[0].ad && event.ad) buffer[0].ad = { ...event.ad, assist: true };
+      event.ad = buffer[0].ad;
+    }
+    if (event.text) buffer.push({ id: event.eventId, text: event.text, at: Date.now(), ad: event.ad });
     await env.CHAT.put(bufferKey, JSON.stringify(buffer), { expirationTtl: 60 });
+    if (!event.text) return;
   } catch (error) {
     console.error("burst_write", error);
     return handleEvent(env, event);

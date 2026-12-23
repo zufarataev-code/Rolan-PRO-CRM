@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   if (!secret || !process.env.WHATSAPP_CLOUD_VERIFY_TOKEN?.trim() || !waba || !phone || !/^\d{1,32}$/.test(waba) || !/^\d{1,32}$/.test(phone)) {
     return new Response(null, { status: 503 });
   }
-  const body = await signedMetaBody(request, secret);
+  const body = await signedMetaBody(request, secret, 3 * 1024 * 1024);
   if (body instanceof Response) return body;
   const messages = whatsappMessages(body.input, waba, phone);
   if (!messages) return new Response(null, { status: 400 });
