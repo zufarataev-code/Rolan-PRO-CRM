@@ -1948,6 +1948,7 @@ model Contractor {
   source        String   @default("") @db.VarChar(500)
   notes         String   @default("") @db.Text
   verified      Boolean  @default(false)
+  active        Boolean  @default(true)
   created_by    String?  @db.Uuid
   created_at    DateTime @default(now()) @db.Timestamptz(6)
   updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
