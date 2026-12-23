@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-23 — Office origin is the Agoura Hills office, and the Hampshire street is not used
+
+- Owner, 2026-12-23. The office origin is `5320 Derry Ave Ste N, Agoura Hills, CA 91301`, editable in Settings. `615 Hampshire Road Westlake Village CA 91361` must not be shown or used for distance. If no precise office is configured, the fallback is that Agoura Hills office.
+
 ## 2026-12-23 — Calendar visits use the Los Angeles clock, and a lead visit is not a kanban project
 
 - Owner, 2026-12-23. The kanban shows projects only. A consultation or measurement that still belongs to a lead stays off the kanban, is marked as a lead on the calendar, and opens that lead. A real project with a scheduled visit stays on the kanban.

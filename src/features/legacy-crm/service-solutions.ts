@@ -552,7 +552,7 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // Owner, 2026-11-06: силикон, мойка, удаление — работа по площади без плёнки.
     if (offering.noFilm !== undefined) {
       if (typeof offering.noFilm !== 'boolean') return 'Признак «без плёнки» должен быть да/нет.';
-      if (offering.noFilm && offering.unit !== undefined && offering.unit !== 'sqft') return 'Признак «без плёнки» только для услуги за кв. фут.';
+      if (offering.noFilm && offering.unit !== undefined && offering.unit !== 'sqft' && offering.unit !== 'lft') return 'Признак «без плёнки» только для услуги за кв. фут или погонный фут.';
       if (offering.noFilm && Array.isArray(offering.filmIds) && offering.filmIds.length) return 'У услуги без плёнки не может быть привязанных плёнок.';
     }
     // Owner, 2026-11-05: a linked material may come from any catalog category; it only has to exist.
