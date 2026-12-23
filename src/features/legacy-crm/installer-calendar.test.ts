@@ -28,6 +28,6 @@ test("services of one project at the same time stay separate cards, and the same
   const ev = (name: string, crew: string[], dt = at) => ({ dt, o: { installerIds: crew }, note: name, service: { name, kind: "film", day: 1, days: 1 } });
   const merged = ctx.calendarMergeSameVisit([ev("Solar", ["a", "b"]), ev("Smart", ["b", "a"]), ev("Solar", ["a", "b"]), ev("Solar", ["c"])]);
   assert.equal(merged.length, 3);
-  assert.deepEqual(merged.map((item: { service: { name: string } }) => item.service.name).sort(), ["Smart", "Solar", "Solar"]);
+  assert.equal([...merged.map((item: { service: { name: string } }) => item.service.name)].sort().join(","), "Smart,Solar,Solar");
   assert.equal(ctx.calendarMergeSameVisit([ev("A", ["a"]), ev("B", ["a"], new Date("2026-11-13T16:00:00Z"))]).length, 2);
 });
