@@ -48375,7 +48375,11 @@ function calendarEventPeople(ev) {
   const o = ev.o;
   if (o._canonicalConsultationId) return o._canonicalConsultantName || o._canonicalManagerName || 'Ответственный не назначен';
   if (ev.kind === 'measure') return getUser(o.measurerId)?.name || 'Замерщик не назначен';
-  if (ev.kind === 'install') return (o.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', ') || 'Специалисты по установке не назначены';
+  if (ev.kind === 'install') {
+    const staff = (o.installerIds || []).map(id => getUser(id)?.name).filter(Boolean);
+    const hired = (o.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean);
+    return [...staff, ...hired].join(', ') || 'Специалисты по установке не назначены';
+  }
   if (ev.kind === 'complaint') return getUser(o.complaintOwnerId || o.managerId)?.name || 'Ответственный не назначен';
   return getUser(o.managerId)?.name || 'Менеджер не назначен';
 }
