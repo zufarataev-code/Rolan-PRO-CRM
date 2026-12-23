@@ -19577,13 +19577,21 @@ function orderInstallerPayoutForUser(o, userId) {
   if (pc.type === 'fixed_per_job') return Math.max(0, Number(pc.fixedPerJob) || 0);
   if (pc.type === 'commission') return (typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, user) : orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100) / installerIds.length;
   if (pc.type !== 'per_sqft') return 0;
+  // A service measured by windows whose crew pay the owner typed pays that sum, split equally, without the senior bonus.
+  const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
+  const typedWindows = new Set(typed.flatMap(item => item.group.windows));
   const detailedPayout = measureAllWindows(o).reduce((sum, { win }) => {
+    if (typedWindows.has(win)) return sum;
     const crew = projectServiceCrew(o, win);
     if (!crew.includes(userId)) return sum;
     return sum + windowActualAreaSqft(win) * installerRateForWindow(user, win) / Math.max(1, crew.length);
   }, 0);
+  const typedPayout = typed.reduce((sum, { group, amount }) => {
+    const crew = projectServiceAssignment(o, group).installerIds || [];
+    return crew.includes(userId) ? sum + amount / Math.max(1, new Set(crew).size) : sum;
+  }, 0);
   const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user);
-  return (filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length)) * installerSeniorFactor(user);
+  return (filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length)) * installerSeniorFactor(user) + typedPayout;
 }
 /** Senior installer (Owner, 2026-10-24): the crew splits the job equally, and the
  * senior gets his half plus seniorInstallerBonusPct of it — 1000 → 500 + 550. */
@@ -19596,7 +19604,10 @@ function orderInstallerPayoutBreakdown(o) {
   const installerIds = [...new Set((o?.installerIds || []).filter(Boolean))];
   if (!installerIds.length) {
     const windows = measureAllWindows(o);
-    const total = windows.reduce((sum, { win }) => sum + windowInstallerPayout(win), 0)
+    const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
+    const typedWindows = new Set(typed.flatMap(item => item.group.windows));
+    const total = windows.reduce((sum, { win }) => sum + (typedWindows.has(win) ? 0 : windowInstallerPayout(win)), 0)
+      + typed.reduce((sum, item) => sum + item.amount, 0)
       + projectActiveQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => {
         return sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line);
       }, 0);
@@ -32884,6 +32895,8 @@ function projectLines(o) {
     if (group.windows.length) {
       const first = group.windows[0];
       const sum = fn => group.windows.reduce((total, win) => total + (Number(fn(win)) || 0), 0);
+      // Owner, 2026-12-22: the crew's pay the owner typed for a service measured by windows («Монтажникам за услугу»).
+      const windowsTypedPay = typeof projectWindowsManualInstallerPay === 'function' ? projectWindowsManualInstallerPay(o, group.id) : null;
       return {
         ...base,
         kind: 'windows',
@@ -32895,7 +32908,8 @@ function projectLines(o) {
         qty: projectAreaSqftTotal(group.windows.map(win => windowActualAreaSqft(win))),
         price: sum(win => windowRetailPrice(win, complexity, o.priceOverridePerSqft)),
         materialCost: sum(win => windowFilmCost(win)),
-        installerPay: sum(win => windowInstallerPayout(win) * (typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1))),
+        installerPay: windowsTypedPay != null ? windowsTypedPay : sum(win => windowInstallerPayout(win) * (typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1))),
+        installerPayTyped: windowsTypedPay != null,
       };
     }
     const line = group.lines[0] || {};
@@ -32920,6 +32934,7 @@ function projectLines(o) {
     if (manualInstallerPay != null) installerPay = manualInstallerPay;
     return {
       ...base,
+      installerPayTyped: manualInstallerPay != null,
       kind,
       offeringId: line.offeringId || '',
       includedBy: line.includedBy || '',

@@ -395,6 +395,17 @@ function filmBelongsToServiceDirection(film: Row, direction: unknown): boolean {
 const DIRECTION_BY_SERVICE_TYPE: Row = { solar_film: 'solar', smart_film: 'smart', protective_film: 'protective', decorative_film: 'decorative', privacy_film: 'privacy', general_works: 'general' };
 
 /** Managers receive customer prices; the owner alone maintains solution definitions. */
+/** The owner's typed crew pay per service measured by windows: { serviceId: dollars ≥ 0 }, anything else dropped. */
+export function cleanWindowsInstallerPay(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, amount] of Object.entries(object(value))) {
+    if (!/^(offering|direction):/.test(id)) continue;
+    const n = typeof amount === 'number' ? amount : Number.NaN;
+    if (Number.isFinite(n) && n >= 0 && n <= 1_000_000) out[id] = Math.round(n * 100) / 100;
+  }
+  return out;
+}
+
 export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInstallerIds: readonly string[] = [], ownIds: readonly string[] = ownInstallerIds): Row {
   if (owner) return payload;
   const copy = structuredClone(payload);
@@ -416,6 +427,15 @@ export function serviceSolutionsForViewer(payload: Row, owner: boolean, ownInsta
   for (const order of rows(copy.orders)) {
     for (const stage of rows(order.productionStages)) delete stage.payroll;
     const windows = rows(object(order.measurements).rooms).flatMap(room => rows(room.windows));
+    // A typed crew pay for a service measured by windows: an installer sees it for his own services only.
+    if (order.windowsInstallerPayManual !== undefined) {
+      const schedules = rows(order.serviceSchedules);
+      const visible = Object.fromEntries(Object.entries(cleanWindowsInstallerPay(order.windowsInstallerPayManual)).filter(([id]) => {
+        const crew = schedules.length ? schedules.find(plan => plan.id === id)?.installerIds : order.installerIds;
+        return Array.isArray(crew) && crew.some(person => ownInstallerIds.includes(person));
+      }));
+      if (Object.keys(visible).length) order.windowsInstallerPayManual = visible; else delete order.windowsInstallerPayManual;
+    }
     for (const item of scope(order)) {
       const id = windows.includes(item)
         ? item.offeringId ? `offering:${item.offeringId}` : `direction:${item.measureScope || order.serviceType || 'solar_film'}`
@@ -592,6 +612,12 @@ export function prepareServiceSolutions(current: Row, next: Row, owner: boolean,
     // manager's save cannot write that grant itself.
     if (!owner) {
       if (savedOrder.editAccess === undefined) delete order.editAccess; else order.editAccess = savedOrder.editAccess;
+      // Owner, 2026-12-22: «Монтажникам за услугу» on a service measured by windows — only the owner sets it.
+      if (savedOrder.windowsInstallerPayManual === undefined) delete order.windowsInstallerPayManual;
+      else order.windowsInstallerPayManual = structuredClone(savedOrder.windowsInstallerPayManual);
+    } else if (order.windowsInstallerPayManual !== undefined) {
+      const typed = cleanWindowsInstallerPay(order.windowsInstallerPayManual);
+      if (Object.keys(typed).length) order.windowsInstallerPayManual = typed; else delete order.windowsInstallerPayManual;
     }
     const moves = directionMoveAllowed(savedOrder, owner, managerIds)
       ? projectDirectionMoves(savedOrder, order) : new Map<string, string>();

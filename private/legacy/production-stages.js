@@ -387,20 +387,29 @@ function orderInstallerPayoutForUser(o, userId) {
   if (pc.type !== 'per_sqft') return 0;
   const piece = typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
   const k = piece ? 1 : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1);
+  // Owner, 2026-12-22: a service measured by windows whose crew pay the owner typed («Монтажникам за услугу»)
+  // pays that sum, split equally between its crew, without the complexity factor or the senior bonus on top.
+  const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
+  const typedWindows = new Set(typed.flatMap(item => item.group.windows));
   const detailedPayout = measureAllWindows(o).reduce((sum, { win }) => {
+    if (typedWindows.has(win)) return sum;
     const crew = projectServiceCrew(o, win);
     if (!crew.includes(userId)) return sum;
     const factor = typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : k;
     return sum + windowActualAreaSqft(win) * installerRateForWindow(user, win) * factor / Math.max(1, crew.length);
   }, 0);
+  const typedPayout = typed.reduce((sum, { group, amount }) => {
+    const crew = projectServiceAssignment(o, group).installerIds || [];
+    return crew.includes(userId) ? sum + amount / Math.max(1, new Set(crew).size) : sum;
+  }, 0);
   const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user) * k;
   let base = filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length);
   // A stage is a share of its service budget; the visit minimum and the road
   // are paid once, on the project (Owner, 2026-10-30).
-  if (o._stageScope) return base * installerSeniorFactor(user);
+  if (o._stageScope) return base * installerSeniorFactor(user) + typedPayout;
   const extra = typeof installerVisitExtras === 'function' ? installerVisitExtras(o) : { topUp: 0, travel: { perPerson: 0 } };
   base += extra.topUp / installerIds.length;
-  return base * installerSeniorFactor(user) + extra.travel.perPerson;
+  return base * installerSeniorFactor(user) + typedPayout + extra.travel.perPerson;
 }
 
 /** Owner, 2026-12-21: the crew's pay for one service typed by the owner («Монтажникам за услугу, $»);
@@ -410,6 +419,21 @@ function projectLineManualInstallerPay(line) {
   if (value === undefined || value === null || value === '') return null;
   const amount = Number(value);
   return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+/** Owner, 2026-12-22: the same typed sum for a service measured by windows. It is kept per service
+ *  (the windows of one service together) in o.windowsInstallerPayManual, keyed by the service's id. */
+function projectWindowsManualInstallerPay(o, groupId) {
+  const map = o?.windowsInstallerPayManual;
+  if (!map || typeof map !== 'object' || Array.isArray(map) || !groupId) return null;
+  return projectLineManualInstallerPay({ installerPayManual: map[groupId] });
+}
+/** The services measured by windows that have a typed crew pay, with that sum. */
+function projectWindowsTypedPayGroups(o) {
+  if (!o?.windowsInstallerPayManual || typeof projectServiceGroups !== 'function') return [];
+  return projectServiceGroups(o)
+    .filter(group => group.windows.length)
+    .map(group => ({ group, amount: projectWindowsManualInstallerPay(o, group.id) }))
+    .filter(item => item.amount != null);
 }
 /** Owner, 2026-12-20: «если я пишу услуги, за что платим, то они должны отображаться» — a project entered
  *  on the history card pays every service on its own work date, also before the project is closed. */
@@ -474,7 +498,9 @@ function historicalProjectInstallerAccruals(o, user, payrollNow) {
   const seniorFactor = installerSeniorFactor(user);
   const accruals = userLines.map(({ line, date }) => {
     const crewCount = Math.max(1, new Set(line.installerIds || []).size);
-    const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount * seniorFactor;
+    // A sum the owner typed for the service («Монтажникам за услугу») is what the crew gets: split equally,
+    // no senior bonus on top (Owner, 2026-12-22: the typed sum is split equally).
+    const amount = Math.max(0, Number(line.installerPay) || 0) / crewCount * (line.installerPayTyped ? 1 : seniorFactor);
     return {
       kind: pc.type,
       orderId: o.id,
@@ -2735,12 +2761,15 @@ function orderInstallerPayoutBreakdown(o) {
   const installerIds = [...new Set((o?.installerIds || []).filter(Boolean))];
   if (!installerIds.length) {
     const windows = measureAllWindows(o);
-    const total = (windows.reduce((sum, { win }) => sum + windowInstallerPayout(win), 0)
+    const typed = typeof projectWindowsTypedPayGroups === 'function' ? projectWindowsTypedPayGroups(o) : [];
+    const typedWindows = new Set(typed.flatMap(item => item.group.windows));
+    const total = (windows.reduce((sum, { win }) => sum + (typedWindows.has(win) ? 0 : windowInstallerPayout(win)), 0)
       + projectActiveQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => {
         return sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line);
       }, 0)) * installerComplexityFactor(o);
     const work = orderAdditionalWorkPayoutForUser(o, null, 1);
-    return { total: total + work, byInstaller: [], source: 'REFERENCE_DEFAULT' };
+    const typedTotal = typed.reduce((sum, item) => sum + item.amount, 0);
+    return { total: total + work + typedTotal, byInstaller: [], source: 'REFERENCE_DEFAULT' };
   }
   const byInstaller = installerIds.map(userId => {
     const user = getUser(userId);
@@ -7649,6 +7678,31 @@ function historyInstallerPayFieldHtml(o, row, dis) {
   try { byRate = historyLineRatePay(o, line); } catch { byRate = 0; }
   return `<div class="hist-g2" data-hist-installer-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetLineInstallerPay('${o.id}','${row.id}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small></div>`;
 }
+/** The same field for a service measured by windows; the rate sum is the windows' pay × complexity. */
+function historyWindowsInstallerPayFieldHtml(o, row, dis) {
+  if (typeof projectWindowsManualInstallerPay !== 'function') return '';
+  let line = null;
+  try { line = projectLines(o).find(item => item.key === row.key && item.kind === 'windows'); } catch { line = null; }
+  if (!line) return '';
+  const manual = projectWindowsManualInstallerPay(o, row.key);
+  let byRate = 0;
+  try { byRate = (line.windows || []).reduce((sum, win) => sum + (Number(windowInstallerPayout(win)) || 0), 0) * installerComplexityFactor(o); } catch { byRate = 0; }
+  return `<div class="hist-g2" data-hist-installer-pay data-hist-windows-pay><label class="hist-f">Монтажникам за услугу, $<input ${dis} type="number" min="0" step="1" value="${manual == null ? '' : manual}" placeholder="по ставке ${fmtMoney(byRate)}" onchange="historySetWindowsInstallerPay('${o.id}','${jsQuote(row.key)}',this.value)"></label><small class="hist-muted">${manual == null ? `По ставке: ${fmtMoney(byRate)} на всех, кто делал. Впишите сумму — в «Зарплату» пойдёт она, поровну.` : `В «Зарплату» идёт ${fmtMoney(manual)} на всех, кто делал, поровну, по ставке было бы ${fmtMoney(byRate)}. Сотрите — снова по ставке.`}</small></div>`;
+}
+function historySetWindowsInstallerPay(oid, groupKey, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o) || currentUser()?.role !== 'owner') return;
+  if (!projectServiceGroups(o).some(group => group.id === groupKey && group.windows.length)) return;
+  const text = String(value ?? '').trim();
+  const amount = Number(text);
+  const map = o.windowsInstallerPayManual && typeof o.windowsInstallerPayManual === 'object' && !Array.isArray(o.windowsInstallerPayManual) ? { ...o.windowsInstallerPayManual } : {};
+  if (!text) delete map[groupKey];
+  else if (Number.isFinite(amount) && amount >= 0) map[groupKey] = Math.round(amount * 100) / 100;
+  else return;
+  if (Object.keys(map).length) o.windowsInstallerPayManual = map; else delete o.windowsInstallerPayManual;
+  projectEstimateMarkChanged(o, text ? `Монтажникам за услугу: ${fmtMoney(map[groupKey])}` : 'Оплата монтажникам за услугу — снова по ставке');
+  save(); historyRefresh(oid);
+}
 function historySetLineInstallerPay(oid, lineId, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o) || currentUser()?.role !== 'owner') return;
@@ -8644,6 +8698,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
         ${dateField(row)}
       </div>
+      ${owner && typeof historyWindowsInstallerPayFieldHtml === 'function' ? historyWindowsInstallerPayFieldHtml(o, row, dis) : ''}
       ${crew(row)}
       ${useLine(row)}
       ${historyRateNoteHtml(row)}
