@@ -60,7 +60,7 @@ async function sendMessenger(phone: string, event: string, form = false) {
   return (await res.json()).data;
 }
 
-async function sendCloud(phone: string, event: string, paid: boolean) {
+async function sendCloud(phone: string, event: string, paid: boolean, expectedStatus = 200) {
   const body = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "111", changes: [{
     field: "messages", value: { messaging_product: "whatsapp", metadata: { phone_number_id: "222" },
       messages: [{ from: phone.slice(1), id: "wamid." + prefix + event, type: "text", text: { body: "Test" },
@@ -71,8 +71,24 @@ async function sendCloud(phone: string, event: string, paid: boolean) {
   const res = await cloud(new Request(base + "/api/webhooks/whatsapp", {
     method: "POST", body, headers: { "x-hub-signature-256": signature },
   }));
-  assert.equal(res.status, 200);
+  assert.equal(res.status, expectedStatus);
 }
+
+test("a failed Cloud intake emits a safe diagnostic, rolls back and accepts a retry", async t => {
+  const log = t.mock.method(console, "error", () => {});
+  const phone = "+12025550189";
+  const actor = process.env.FACEBOOK_MESSENGER_ACTOR_EMAIL;
+  delete process.env.FACEBOOK_MESSENGER_ACTOR_EMAIL;
+  try {
+    await sendCloud(phone, "retry", false, 503);
+  } finally {
+    process.env.FACEBOOK_MESSENGER_ACTOR_EMAIL = actor;
+  }
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [["whatsapp_cloud_ingest_failed"]]);
+  assert.equal(await prisma.lead.count({ where: { phone } }), 0);
+  await sendCloud(phone, "retry", false);
+  ids.push((await prisma.lead.findFirstOrThrow({ where: { phone } })).lead_id);
+});
 
 test("signed retries, later messages and explicitly linked active/archived projects count once", async t => {
   const network = t.mock.method(globalThis, "fetch", async () => { throw new Error("offline"); });
@@ -91,12 +107,18 @@ test("signed retries, later messages and explicitly linked active/archived proje
   assert.equal(rows.find(row => row.lead_id === replies[0].lead_id)?.captured_at.toISOString(), at.toISOString());
   assert.equal(await prisma.consentSnapshot.count({ where: { lead_id: { in: ids }, audience_marketing_eligible: false } }), 2);
   const order = { id: prefix, canonicalLeadId: replies[0].lead_id };
-  const payload = { orders: [order, { id: "phone-only", phone: wa }], archivedOrders: [order] };
+  const payload = { orders: [order, { id: "phone-only", phone: wa }, { id: "linked-by-deal" }], archivedOrders: [order] };
   await assert.rejects(prisma.$transaction(async tx => {
     await tx.legacyWorkspace.upsert({ where: { workspace_id: "primary" }, create: { payload }, update: { payload } });
+    const client = await tx.client.create({ data: { name: "Offline" } });
+    const status = await tx.projectStatus.findFirstOrThrow();
+    const deal = await tx.deal.create({ data: { title: "Offline", lead_id: contact.lead_id,
+      pipeline_status_id: contact.pipeline_status_id, legacy_order_id: "linked-by-deal" } });
+    await tx.project.create({ data: { title: "Offline", deal_id: deal.deal_id,
+      client_id: client.client_id, project_status_id: status.project_status_id } });
     const report = await tx.$queryRawUnsafe<Array<{ channel: string; direct_leads: number; linked_projects: number }>>(
       readFileSync("analytics/messaging-attribution.sql", "utf8"));
-    assert.deepEqual(report.map(r => [r.channel, r.direct_leads, r.linked_projects]), [["messenger", 1, 1], ["whatsapp", 1, 0]]);
+    assert.deepEqual(report.map(r => [r.channel, r.direct_leads, r.linked_projects]), [["messenger", 1, 1], ["whatsapp", 1, 1]]);
     throw new Error("rollback test projects");
   }), /rollback test projects/);
   assert.equal(network.mock.callCount(), 0);

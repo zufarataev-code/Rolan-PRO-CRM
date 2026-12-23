@@ -24,6 +24,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: true });
   } catch {
     // Meta retries the entire batch. Committed message IDs are safe to replay.
+    console.error("whatsapp_cloud_ingest_failed");
     return new Response(null, { status: 503 });
   }
 }

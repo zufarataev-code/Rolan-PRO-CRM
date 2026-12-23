@@ -288,6 +288,7 @@ export function facebookMessengerPayloadHash(
 
 export function buildFacebookMessengerLeadNotes(payload: FacebookMessengerLeadPayload) {
   const referral = messengerReferral(payload);
+  const context = [payload.ad_title, payload.ad_ref, payload.ad_id].filter(Boolean).join(" / ").replace(/[\r\n]+/g, " ");
   return [
     "Facebook Messenger inquiry",
     `Messenger identity: ${facebookMessengerIdentityHash(payload)}`,
@@ -298,7 +299,7 @@ export function buildFacebookMessengerLeadNotes(payload: FacebookMessengerLeadPa
     payload.message ? `Message: ${payload.message}` : null,
     payload.callback_time ? `Preferred callback time: ${payload.callback_time}` : null,
     referral ? `Ad: ${payload.ad_title || referral.ad_id}${payload.ad_title ? " (ad " + referral.ad_id + ")" : ""}`
-      : payload.ad_id && /^[1-9]\d{0,31}$/.test(payload.ad_id) ? `Referral ID (unattributed): ${payload.ad_id}` : null,
+      : context ? `Referral (unattributed): ${context}` : null,
   ]
     .filter(Boolean)
     .join("\n");

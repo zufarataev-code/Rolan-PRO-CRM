@@ -28,6 +28,7 @@ WITH direct AS (
   CROSS JOIN LATERAL jsonb_array_elements(
     coalesce(w.payload->'orders', '[]') || coalesce(w.payload->'archivedOrders', '[]')
   ) WITH ORDINALITY AS orders(item, position)
+  JOIN leads l ON l.lead_id::text = item->>'canonicalLeadId'
   WHERE w.workspace_id = 'primary' AND item->>'id' <> ''
   ORDER BY item->>'id', position DESC
 ), linked AS (

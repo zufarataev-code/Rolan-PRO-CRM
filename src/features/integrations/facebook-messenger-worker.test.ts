@@ -509,3 +509,21 @@ test("a form summary opened from an ad stays a form across a retry", async () =>
   assert.equal(result.crm.length, 1);
   assert.equal(result.crm[0].form_summary, true);
 });
+
+test("typed contact details keep paid first touch, later ads never replace an organic start", async () => {
+  const sender = { id: "1" }, timestamp = Date.now() - 1000;
+  const organic = { sender, timestamp, message: { mid: "first", text: "Hello", quick_reply: { payload: "Hi" } } };
+  const ad = { sender, timestamp: timestamp + 100, referral: { source: "ADS", ad_id: "12345" } };
+  const contact = { sender, timestamp: timestamp + 200,
+    message: { mid: "contact", text: "Name: Test Person\nPhone: 2025550101", quick_reply: { payload: "Contact" } } };
+  const reply = () => ({ reply: "Hello", stage: "qualifying" });
+  const paid = await runWorker([[ad], [contact]], reply, 20);
+  assert.equal(paid.crm[0].ad_source, "ADS");
+  assert.equal(paid.crm[0].form_summary, undefined);
+  const later = await runWorker([[organic], [ad], [contact]], reply, 20);
+  assert.equal(later.crm.length, 1);
+  assert.equal(later.crm[0].ad_source, undefined);
+  const burst = await runWorker([[{ ...organic, message: { mid: "first", text: "Hello" } }], [ad],
+    [{ ...ad, message: { mid: "later", text: contact.message.text } }]], reply, 20);
+  assert.equal(burst.crm[0].ad_source, undefined);
+});

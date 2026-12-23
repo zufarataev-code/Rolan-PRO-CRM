@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { messengerReferral, messagingReferral } from "./messaging-referral";
 import { whatsappMessages } from "./whatsapp-cloud";
-import { parseFacebookMessengerBookingPayload } from "./facebook-messenger-core";
+import { buildFacebookMessengerLeadNotes, parseFacebookMessengerBookingPayload } from "./facebook-messenger-core";
 import { GET, POST } from "../../../app/api/webhooks/whatsapp/route";
 
 const at = new Date("2026-12-09T19:00:00.000Z");
@@ -19,6 +19,9 @@ test("a booking carries the original paid ad but a form, tag or missing proof ge
   assert.equal(first?.adset_id, "120255792089100230");
   assert.equal(first?.campaign_id, "120255792069620230");
   assert.equal(first?.observed_at, at.toISOString());
+  const notes = buildFacebookMessengerLeadNotes({ ...booking, ad_source: undefined, ad_title: "Smart Film", ad_ref: "tag" });
+  assert.match(notes, /Referral \(unattributed\): Smart Film \/ tag \/ 120255924957540230/);
+  assert.doesNotMatch(notes, /^Ad:/m);
   for (const change of [{ form_summary: true }, { ad_source: "SHORTLINK" }, { ad_id: undefined, ad_title: "Smart Film" },
     { ad_id: "not-a-number" }, { ad_observed_at: undefined }, { ad_observed_at: "bad" }, { ad_source: undefined }]) {
     assert.equal(messengerReferral({ ...booking, ...change }), null);

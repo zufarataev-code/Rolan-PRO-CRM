@@ -594,14 +594,17 @@ async function handleEvent(env: Env, event: MessengerEvent) {
     stage: "new",
     escalated: false,
   };
+  let firstTouch = false;
   try {
-    state = (await env.CHAT.get(key, { type: "json" })) || state;
+    const saved = await env.CHAT.get(key, { type: "json" });
+    firstTouch = !saved;
+    if (saved) state = saved;
   } catch (error) {
     console.error("kv_read", error);
   }
   if (state.lastEventId === event.eventId) return;
   state.lastEventId = event.eventId;
-  state.lead = normalizeLeadData(applyAdReferral(state.lead || {}, event.ad));
+  state.lead = normalizeLeadData(applyAdReferral(state.lead || {}, firstTouch ? event.ad : undefined));
   if (!event.text) {
     // Only «opened from an ad»: remember the ad for the first real message, say nothing yet.
     await persistState(env, key, state);
@@ -611,7 +614,11 @@ async function handleEvent(env: Env, event: MessengerEvent) {
   const formLead = parseLeadFormMessage(event.text);
   if (Object.keys(formLead).length) {
     state.lead = normalizeLeadData(mergeLead(state.lead, formLead));
-    state.lead.formSummary = true;
+    // Meta sends a plain-text summary. A typed "Name:" and "Phone:" reply is also useful contact data.
+    if (/\bI (?:filled out|submitted) your form\b/i.test(event.text) ||
+        (/^\s*full name\s*:/im.test(event.text) && /^\s*phone number\s*:/im.test(event.text))) {
+      state.lead.formSummary = true;
+    }
     console.log(JSON.stringify({ event: "lead_form_parsed", key, fields: Object.keys(formLead) }));
   }
   if (state.stage === "booked" && startsNewBooking(event.text)) {
@@ -760,7 +767,6 @@ export function groupEventsBySender(events: MessengerEvent[]) {
     if (current) {
       current.text = [current.text, event.text].filter(Boolean).join("\n");
       current.eventId = event.eventId;
-      current.ad = current.ad || event.ad;
     } else {
       const copy = { ...event };
       grouped.set(key, copy);
@@ -778,7 +784,7 @@ function sleep(ms: number) {
 
 /** Debounce separate webhook deliveries that arrive within a couple of seconds. */
 async function handleIncoming(env: Env, event: MessengerEvent) {
-  if (event.quickReplyPayload || !event.text) return handleEvent(env, event);
+  if (event.quickReplyPayload) return handleEvent(env, event);
   const bufferKey = `burst:${event.platform}:${event.senderId}`;
   const read = async (): Promise<BurstItem[]> => {
     try {
@@ -791,6 +797,8 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   };
   try {
     const buffer = await read();
+    // A standalone ad open must not jump ahead of an earlier message awaiting debounce.
+    if (!event.text) return buffer.length ? undefined : handleEvent(env, event);
     if (buffer.some(item => item.id === event.eventId)) return;
     buffer.push({ id: event.eventId, text: event.text, at: Date.now(), ...(event.ad ? { ad: event.ad } : {}) });
     await env.CHAT.put(bufferKey, JSON.stringify(buffer), { expirationTtl: 60 });
@@ -808,8 +816,8 @@ async function handleIncoming(env: Env, event: MessengerEvent) {
   } catch (error) {
     console.error("burst_clear", error);
   }
-  // The ad arrives with the first message only; a later message in the same burst must not lose it.
-  const ad = latest.map((item) => item.ad).find(Boolean) || event.ad;
+  // Keep the first message's attribution even when that message was organic.
+  const ad = latest.length ? latest[0].ad : event.ad;
   return handleEvent(env, { ...event, ad, text: [...new Set(texts)].join("\n") });
 }
 
