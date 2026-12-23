@@ -8561,7 +8561,8 @@ function historyAddSiliconeService(oid) {
 }
 function historyContractorPayoutHtml(o, row, dis) {
   if (!row?.groupId) return '';
-  const plan = historySchedule(o, row.groupId);
+  // Drawing the card must not seed service dates: a closed project cannot save that change.
+  const plan = (o.serviceSchedules || []).find(item => item.id === row.groupId);
   const hired = (plan?.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean);
   if (!hired.length) return '';
   const payout = Math.max(0, Number(plan.contractorPayout) || 0);

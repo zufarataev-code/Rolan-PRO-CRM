@@ -51,10 +51,12 @@ test("finished, imported and after-the-fact projects are history; a live one is 
 });
 
 test("the card shows direction, film, sq ft from sizes, price, crew, expenses and payment — no stages", () => {
-  const { ctx } = sandbox(order());
-  const card = ctx.renderHistoryEntryCard(order());
+  const shown = order();
+  const { ctx } = sandbox(shown);
+  const card = ctx.renderHistoryEntryCard(shown);
   for (const part of ["Magnetron", "Солнцезащитная", "493.56", "по размерам", "historySetWindowsFilm", "historySetPrice", "+ Услуга", "Кто делал эту услугу", "historySetServiceDate", "Ринат", "Объект и сроки", "Начало проекта", "Конец проекта", "historySetAddress", "Плёнка уйдёт: <b>562 sq ft</b> — по раскрою", "+ Добавить расход", "Оплачено клиентом", "historySetTotal"]) assert.ok(card.includes(part), part);
   assert.doesNotMatch(card, /Замер назначен|Сформировать КП|Подготовка производства/);
+  assert.equal(shown.serviceSchedules, undefined, "opening the card does not invent service dates");
 });
 
 test("edits on a closed project go through: price with history flag, total forced, crew on the project", () => {
