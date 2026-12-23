@@ -25849,29 +25849,18 @@ function teamRoleCheckboxes(selected) {
  * запуск CRM для всех. 200×200 и качество 0.7 дают 10–20 КБ на
  * человека — этого достаточно для кружка в списке и в меню.
  */
-function compressTeamPhoto(file, size = 200) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Это не похоже на изображение'));
-      img.onload = () => {
-        // Берём квадрат по центру, чтобы лицо не съезжало в кружке.
-        const side = Math.min(img.width, img.height);
-        const sx = (img.width - side) / 2;
-        const sy = (img.height - side) / 2;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-        resolve(canvas.toDataURL('image/jpeg', 0.7));
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
+async function compressTeamPhoto(file) {
+  // iPhone отдаёт HEIC, а браузер часто не умеет его открыть. Сервер сам
+  // переводит снимок в маленький JPEG и обрезает квадрат.
+  const body = new FormData();
+  body.append('photo', file, file.name || 'photo.jpg');
+  const response = await fetch('/api/v1/legacy-crm/staff-photo', { method: 'POST', body, credentials: 'same-origin' });
+  const payload = await response.json().catch(() => null);
+  const photo = payload?.data?.photo;
+  if (!response.ok || typeof photo !== 'string' || !photo.startsWith('data:image/jpeg')) {
+    throw new Error(payload?.errors?.[0]?.message || 'Не удалось загрузить фотографию');
+  }
+  return photo;
 }
 
 /**
@@ -25920,9 +25909,14 @@ function teamAvatarHtml(user, px = 48) {
 function teamPhotoPickerClick(userId, previewSize = 64) {
   const inp = document.createElement('input');
   inp.type = 'file';
-  inp.accept = 'image/*';
+  inp.accept = 'image/*,.heic,.heif';
+  inp.setAttribute('aria-hidden', 'true');
+  inp.style.cssText = 'position:fixed;left:-1000px;width:1px;height:1px;opacity:0;';
+  // iPhone открывает камеру только у поля, которое уже стоит на странице.
+  document.body.appendChild(inp);
   inp.onchange = async () => {
     const file = (inp.files || [])[0];
+    inp.remove();
     if (!file) return;
     try {
       const dataUrl = await compressTeamPhoto(file);
@@ -25972,7 +25966,7 @@ function openTeamMemberPhoto(userId) {
           <button class="btn-primary text-sm" onclick="teamPhotoPickerClick('${u.id}',144)">📷 ${u.photo ? 'Заменить фото' : 'Загрузить фото'}</button>
           ${u.photo ? `<button class="btn-ghost text-sm text-red-600" onclick="teamPhotoRemove(144)">Убрать фото</button>` : ''}
         </div>
-        <div class="text-xs text-gray-400 mt-3">Подойдут JPG, PNG, WebP и фото с телефона. CRM сама обрежет изображение до квадрата и уменьшит размер.</div>
+        <div class="text-xs text-gray-400 mt-3">Подойдут JPG, PNG, WebP и фото с iPhone, включая HEIC. CRM сама обрежет изображение до квадрата и уменьшит размер.</div>
       </div>
 
       <div id="tm-photo-error" class="text-sm text-red-600 mt-3 hidden"></div>
