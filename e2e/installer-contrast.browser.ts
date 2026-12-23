@@ -97,7 +97,7 @@ async function main() {
     assert.deepEqual(result.bad, [], `${label}: text is under 4.5:1`);
   }
   await page.evaluate('selectAppView("academy")');
-  await page.getByRole('button', {name: /Подготовка к выезду/}).click();
+  await page.getByRole('button', {name: /Приезд на объект/}).click();
   await page.waitForTimeout(300);
   const moduleResult = await page.evaluate(contrastScript) as {bad: unknown[]; under: boolean};
   assert.deepEqual(moduleResult.bad, [], 'academy module text is under 4.5:1');
