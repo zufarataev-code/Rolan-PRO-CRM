@@ -52,6 +52,7 @@ const MUTABLE_ORDER_FIELDS = new Set([
   "signature",
   "serviceProgress",
   "productionStages",
+  "installerWindowChecks",
   "updatedAt",
 ]);
 
@@ -312,7 +313,7 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.
-    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct"] : []),
+    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors"] : []),
   ];
   return Object.fromEntries(
     allowed
@@ -630,6 +631,16 @@ export function mergeFieldWorkspace(
       }
       if (key === "serviceProgress") {
         next.serviceProgress = mergeFieldServiceProgress(currentOrder, submitted.serviceProgress, identityIds, serviceEvents);
+        continue;
+      }
+      if (key === "installerWindowChecks") {
+        const currentChecks = isObject(currentOrder.installerWindowChecks) ? currentOrder.installerWindowChecks : {};
+        const submittedChecks = isObject(submitted.installerWindowChecks) ? submitted.installerWindowChecks : {};
+        const mergedChecks: JsonObject = { ...clone(currentChecks) };
+        for (const id of identityIds) {
+          if (isObject(submittedChecks[id])) mergedChecks[id] = clone(submittedChecks[id]);
+        }
+        next.installerWindowChecks = mergedChecks;
         continue;
       }
       if (key === "timeline") {

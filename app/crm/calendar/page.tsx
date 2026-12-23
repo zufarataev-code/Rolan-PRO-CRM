@@ -197,7 +197,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
       map.set(event.day, [...(map.get(event.day) ?? []), event]);
     }
     return map;
-  }, [data, kind]);
+  }, [data, kind, mineOnly, role]);
   const total = [...byDay.values()].reduce((sum, list) => sum + list.length, 0);
   const kindCount = (id: string) => (data?.events ?? []).filter((event) => id === "all" || event.kind === id).length;
   const selectedDay = days.includes(selected) ? selected : days.includes(today) ? today : days[0];
@@ -276,7 +276,9 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
       {role === "installer" ? (
         <div className="mb-2 flex flex-wrap gap-2">
           <button type="button" aria-pressed={mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(true)}>Мои монтажи</button>
-          <button type="button" aria-pressed={!mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", !mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(false)}>Все монтажи команды</button>
+          {(data?.events ?? []).some((event) => event.mine === false) ? (
+            <button type="button" aria-pressed={!mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", !mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(false)}>Все монтажи команды</button>
+          ) : null}
         </div>
       ) : null}
 

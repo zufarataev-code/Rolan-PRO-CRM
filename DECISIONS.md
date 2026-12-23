@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-23 — Installer phone cabinet is Сегодня, Работы, Неделя, Календарь, Ещё (Owner)
+
+- Owner, 2026-12-23. The installer phone menu is those five items. «Рабочий день» opens Сегодня. «Аналитика» is the weekly statement. The calendar is the same `/crm/calendar` as the office, with «Мои монтажи» on. A team-wide calendar switch appears only when the installer can actually see a teammate's install. Client money and phones stay hidden.
+
 ## 2026-12-23 — Team shows staff and outside workers from the existing contractor directory (Owner)
 
 - Owner, 2026-12-23. «Команда» has two tabs: «Штатные» and «Внештатные». Outside workers are the same contractor records as «Подрядчики», not a second list. «Подрядчики» stays in the menu.

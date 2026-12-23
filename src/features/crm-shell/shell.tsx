@@ -159,7 +159,7 @@ function UserChip({ name, role }: { name: string; role: Role }) {
   const [soundOn, setSoundOn] = useState(true);
   const [lang, setLang] = useState("ru");
   const holidayOn = useHolidayLogoEnabled();
-  const roleLabel = role === "owner" ? "Владелец" : "Менеджер";
+  const roleLabel = role === "owner" ? "Владелец" : role === "installer" ? "Специалист по установке" : "Менеджер";
   useEffect(() => {
     const read = () => {
       const next = readWorkingCrm<StaffWindow, { photo: string; sound: boolean; lang: string } | null>((win) => {
@@ -386,7 +386,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <SheetTitle>
               <LivingLogo season={logoSeason} variant="on-dark" enabled={holidayOn} />
             </SheetTitle>
-            <SheetDescription>{userName ? `${userName} · ` : ""}{role === "owner" ? "Владелец" : "Менеджер"}</SheetDescription>
+            <SheetDescription>{userName ? `${userName} · ` : ""}{role === "owner" ? "Владелец" : role === "installer" ? "Специалист по установке" : "Менеджер"}</SheetDescription>
           </SheetHeader>
           <div className="rp-side-scroll flex-1 overflow-y-auto px-3 py-4">
             <NavGroups role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />

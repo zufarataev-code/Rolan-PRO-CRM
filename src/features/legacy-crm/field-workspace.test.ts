@@ -522,3 +522,19 @@ test("an installer's save cannot change a project's frozen approved amounts", ()
   const merged = mergeFieldWorkspace(workspace, submitted, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
   assert.deepEqual(merged.orders[0].serviceApprovedAmounts, frozen);
 });
+
+test("an installer receives the after-photo and geofence switches, and a window check stays on that installer", () => {
+  const payload = {
+    users: [{ id: "install", role: "installer", name: "Installer" }, { id: "other", role: "installer", name: "Other" }],
+    orders: [{ id: "o1", installerIds: ["install", "other"], installerWindowChecks: { other: { w2: true } } }],
+    settings: { installerAfterPhotosRequired: false, installerGeofenceEnabled: false, installerGeofenceRadiusMiles: 1, pricePerM2: 9 },
+  };
+  const field = createFieldWorkspace(payload, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  assert.equal(field.settings.installerAfterPhotosRequired, false);
+  assert.equal(field.settings.installerGeofenceEnabled, false);
+  assert.equal("pricePerM2" in field.settings, false);
+  const submitted = structuredClone(field);
+  submitted.orders[0].installerWindowChecks = { install: { w1: true }, other: { w2: false } };
+  const merged = mergeFieldWorkspace(payload, submitted, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  assert.deepEqual(merged.orders[0].installerWindowChecks, { other: { w2: true }, install: { w1: true } });
+});
