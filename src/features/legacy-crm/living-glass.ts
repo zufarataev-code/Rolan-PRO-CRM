@@ -1055,6 +1055,13 @@ ${THEME} .rpc .project-total-edit label {
   color: #E8F5EF !important;
   -webkit-text-fill-color: #E8F5EF !important;
 }
+/* The light theme gives fields a mint ground: on these cards that hid the light sum in the field. */
+${THEME} .rpc ${FORM_FIELD} {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .45) !important;
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
 ${THEME} .rpc .project-total-edit .rp-price-reset {
   color: #8fd0b4 !important;
   -webkit-text-fill-color: #8fd0b4 !important;

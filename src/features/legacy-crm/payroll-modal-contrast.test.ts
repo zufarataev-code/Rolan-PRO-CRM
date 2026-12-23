@@ -30,5 +30,6 @@ test("the pay terms window names its fields in light ink in the dark theme", () 
 test("the project total on the dark overview cards: amber marks keep dark ink, the label and the link are light", () => {
   assert.match(LIVING_GLASS_CSS, /\.rpc \.project-total-edit :is\(\.tag, \.rp-price-manual\) \{\s*background: #FEF3C7 !important;\s*color: #78350F !important;\s*-webkit-text-fill-color: #78350F !important;/);
   assert.match(LIVING_GLASS_CSS, /\.rpc \.project-total-edit label \{\s*color: #E8F5EF !important;/);
+  assert.match(LIVING_GLASS_CSS, /\.rpc :is\(input:not\([^{]*\{\s*background: #0d2821 !important;[^}]*-webkit-text-fill-color: #E8F5EF !important;/, "the sum in the field is light on a dark ground");
   assert.match(LIVING_GLASS_CSS, /\.rpc \.project-total-edit \.rp-price-reset \{\s*color: #8fd0b4 !important;/);
 });
