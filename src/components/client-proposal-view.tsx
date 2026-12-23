@@ -67,8 +67,6 @@ function formatDate(value: string | null | undefined, language: "en" | "ru" = "e
     month: "long",
     day: "numeric",
     year: "numeric",
-    // The page is drawn on the server (UTC) and again in the client's browser; one zone keeps both on the same day.
-    timeZone: "America/Los_Angeles",
   }).format(date);
 }
 
