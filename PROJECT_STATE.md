@@ -86,6 +86,11 @@
 - Список `/crm/materials` «Ожидают материал»: ETA и дни опоздания. Полоска этапа есть на карточке канбана. На телефоне ссылка стоит под фильтром периода, чтобы страница не уезжала вбок.
 - Проверки: `material-readiness.test.ts` и `film-order-procurement.test.ts`. Следующий шаг: зелёный CI, затем слияние.
 
+## 2026-12-22 — Замер: плёнка в два шага, направление и бренд (Cursor)
+
+- Ветка `cursor/film-picker-chips-452f`. Пункт 15. «Плёнка на весь проект» на карточке проекта, материал окна и плёнка строки расчёта КП выбираются в два шага: категория, затем бренд, с поиском и остатком. Тот же порядок в окне замера. Последняя выбранная плёнка категории поднимается первой.
+- Проверки: `measurement-ui.test.ts`. Миграций нет. Сливать после выкладки #877.
+
 ## 2026-12-22 — TintWiz historical archive import (codex/tintwiz-history-import)
 - Owner approved retaining historical status and source document figures as reference only, with no new payments or edits to existing projects. The bulk legacy importer must not be used for this migration: its PO+code equality misses identifier changes and its historical financial synthesis is unsuitable.
 - New owner-only server preview uses confirmed TintWiz ID pairs, active/archived identifiers, PO and contact collision holds, then writes only paid-in-full source records into a dedicated owner history workspace. History never changes the primary workspace, scheduling or reporting collections; a revision-bound preview and serializable transaction protect the write. Owner history has a separate JSON export. Numeric document values are text reference metadata, not approved revenue or payment fields. Live projects are intentionally left for a separate verified workflow. The archived details display the original status and values without presenting them as collected amounts.
