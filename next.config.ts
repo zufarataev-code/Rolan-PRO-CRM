@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Employee photos from an iPhone are often HEIC and larger than 5 MB.
+  serverExternalPackages: ["sharp", "heic-convert"],
+  middlewareClientMaxBodySize: "20mb",
   // Types are checked once, by CI (`npm run typecheck`), before any deploy.
   // The production server builds with a 1 GB Node heap on purpose
   // (deploy/watch-production.sh) so a build never starves the running CRM;
