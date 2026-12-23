@@ -5211,10 +5211,11 @@ function installDraftSet(field, value) {
   if (!d) return;
   if (field === 'note') { d.note = String(value || '').slice(0, 300); return; }
   if (d._parts) { delete d._parts[field === 'installationAt' ? 'start' : 'end']; if (field === 'installationAt') delete d._parts.end; }
-  const at = value ? new Date(value) : null;
+  const wall = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(String(value || ''));
+  const at = wall && typeof officeWallIso === 'function' ? officeWallIso(wall[1], wall[2]) : (value ? new Date(value).toISOString() : '');
   // Owner, 2026-12-17: moving the start keeps how long the work takes, so a 3-day job stays 3 days.
   const lasted = Date.parse(d.endsAt || '') - Date.parse(d.installationAt || '');
-  d[field] = at && !Number.isNaN(at.getTime()) ? at.toISOString() : '';
+  d[field] = at && !Number.isNaN(Date.parse(at)) ? at : '';
   if (field === 'installationAt' && d.installationAt && lasted > 0) d.endsAt = new Date(Date.parse(d.installationAt) + lasted).toISOString();
   if (field === 'installationAt' && d.installationAt && (!d.endsAt || Date.parse(d.endsAt) <= Date.parse(d.installationAt))) d.endsAt = new Date(Date.parse(d.installationAt) + 8 * 3600 * 1000).toISOString();
   installRerender();
@@ -5511,11 +5512,28 @@ function renderRatesCosts() {
 // «Когда назначается монтаж или консультация, обязательно нужно указать время.»
 // Date and time are two separate fields plus quick time chips; nothing is
 // saved, and no time is guessed, until both are chosen.
-function scheduleLocalParts(iso) {
+/** Office clock. A typed 11:00 is 11:00 in Los Angeles, even when the device itself is on UTC. */
+function officeWallParts(iso) {
   const at = iso ? new Date(iso) : null;
   if (!at || Number.isNaN(at.getTime())) return { date: '', time: '' };
-  const pad = n => String(n).padStart(2, '0');
-  return { date: `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`, time: `${pad(at.getHours())}:${pad(at.getMinutes())}` };
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at);
+  const get = type => parts.find(part => part.type === type)?.value || '';
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
+}
+function officeWallIso(date, time) {
+  const clock = `${date}T${time}`;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(clock)) return '';
+  const asUtc = Date.parse(`${clock}:00Z`);
+  if (Number.isNaN(asUtc)) return '';
+  let guess = asUtc;
+  for (let pass = 0; pass < 2; pass++) {
+    const shown = officeWallParts(new Date(guess).toISOString());
+    guess += asUtc - Date.parse(`${shown.date}T${shown.time}:00Z`);
+  }
+  return new Date(guess).toISOString();
+}
+function scheduleLocalParts(iso) {
+  return officeWallParts(iso);
 }
 function scheduleTimeChips() { return ['08:00', '09:00', '10:00', '12:00', '14:00', '16:00']; }
 /** Date + time fields for a schedule modal; read them back with scheduleReadDateTime(id, what). */
@@ -5544,8 +5562,8 @@ function scheduleClearError(id) {
 function scheduleReadDateTime(id, what = '') {
   const date = document.getElementById(id + '-date')?.value || '';
   const time = document.getElementById(id + '-time')?.value || '';
-  const at = date && time ? new Date(`${date}T${time}`) : null;
-  if (at && !Number.isNaN(at.getTime())) return at.toISOString();
+  const iso = date && time ? officeWallIso(date, time) : '';
+  if (iso) return iso;
   const missing = !date && !time ? 'дату и время' : !date ? 'дату' : 'время';
   const box = document.getElementById(id + '-error');
   if (box) { box.textContent = `Укажите ${missing}${what ? ' ' + what : ''}.`; box.hidden = false; }
@@ -10970,7 +10988,7 @@ function measureWindow(o) {
   return { start, end, exact: end === start };
 }
 function measureClockText(ms) {
-  return new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Los_Angeles' });
 }
 /** «08:00–09:00» for a window, «08:00» for an exact time. */
 function measureWindowTimeText(o) {
@@ -11166,8 +11184,8 @@ function measureReadWindowEnd(id, startIso) {
   const until = document.getElementById(id + '-until')?.value || '';
   if (!until) return '';
   const date = scheduleLocalParts(startIso).date;
-  const end = date ? new Date(`${date}T${until}`) : null;
-  if (end && !Number.isNaN(end.getTime()) && end.getTime() > Date.parse(startIso)) return end.toISOString();
+  const endIso = date && typeof officeWallIso === 'function' ? officeWallIso(date, until) : '';
+  if (endIso && Date.parse(endIso) > Date.parse(startIso)) return endIso;
   const box = document.getElementById(id + '-until-error');
   const text = 'Окно должно заканчиваться позже начала. Для точного времени нажмите «Точно ко времени».';
   if (box) { box.textContent = text; box.hidden = false; } else if (typeof alert === 'function') alert(text);
