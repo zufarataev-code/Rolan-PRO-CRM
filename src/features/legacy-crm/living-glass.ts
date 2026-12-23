@@ -969,6 +969,36 @@ ${EMERALD} .modal-content .emp-tile :is(small, span) {
   color: #B9D3C8 !important;
   -webkit-text-fill-color: #B9D3C8 !important;
 }
+/* Owner, 2026-12-23: the after-the-fact project card was pale mint on the photo. It uses the same dark emerald cards as /crm. */
+${EMERALD} .hist-card,
+${EMERALD} .hist-page {
+  color: #E8F5EF;
+}
+${EMERALD} .hist-card :is(.hist-sec, .hist-hero, .hist-svc, .hist-todo, .project-command-hero) {
+  background: #12352c !important;
+  color: #E8F5EF !important;
+  border-color: rgb(185 211 200 / .45) !important;
+  box-shadow: none !important;
+}
+${EMERALD} .hist-card :is(h1, h4, b, strong, label, .hist-f, .hist-muted, .project-command-kicker, .project-command-meta) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${EMERALD} .hist-card :is(input, select, textarea) {
+  background: #0d2821 !important;
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+  border: 1px solid rgb(185 211 200 / .55) !important;
+}
+${EMERALD} .hist-card .hist-chip {
+  background: #0d2821 !important;
+  color: #E8F5EF !important;
+  border-color: rgb(185 211 200 / .45) !important;
+}
+@media (max-width: 720px) {
+  ${EMERALD} .hist-card .hist-g2 { grid-template-columns: 1fr; }
+}
+
 /* Light payroll cards keep dark muted labels. Tailwind gray-500 on the mint card is under 4.5:1. */
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .card :is(.text-gray-500, .text-slate-500) {
   color: #405f65 !important;
