@@ -122,7 +122,7 @@ export const CRM_NAV: CrmNavGroup[] = [
   {
     title: "Компания",
     items: [
-      section("Команда", "team", UsersRoundIcon, true),
+      { title: "Команда", href: "/crm/team", icon: UsersRoundIcon, ownerOnly: true },
       section("Академия", "academy", GraduationCapIcon),
       section("Рефералы", "referrals", GiftIcon),
       section("Отзывы", "reviews", StarIcon),
@@ -202,4 +202,11 @@ export function crmNavigateTarget(data: unknown): string | null {
 export const CRM_AGENT_PATH = "/crm/agent";
 export function crmAgentFrame(pathname: string) {
   return /^\/crm\/agent\/?$/.test(pathname) ? { title: "Агент Rolan PRO", src: "/legacy-crm#/ai" } : null;
+}
+
+/** «Штатные» on /crm/team is the working CRM team section, shown in the one frame of the visit. */
+export function crmTeamFrame(pathname: string, role: "owner" | "manager", offstaff: boolean) {
+  if (role !== "owner" || offstaff) return null;
+  if (!/^\/crm\/team\/?$/.test(pathname)) return null;
+  return { title: "Команда", src: "/legacy-crm#/section/team" };
 }
