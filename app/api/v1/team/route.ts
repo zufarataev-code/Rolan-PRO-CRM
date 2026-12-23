@@ -33,8 +33,8 @@ export async function POST(request: NextRequest) {
     legacyUserId?: string;
   } | null;
 
-  if (!body?.email || !body.fullName || !body.roles?.length || !body.password) {
-    return apiError(400, "invalid_input", "Нужны почта, имя, роли и пароль.");
+  if (!body?.fullName || !body.roles?.length || !body.password) {
+    return apiError(400, "invalid_input", "Нужны имя, роль и пароль. Почта необязательна.");
   }
 
   try {
