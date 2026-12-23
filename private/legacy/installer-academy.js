@@ -350,41 +350,217 @@ function installerAcademyFinishQuiz(moduleId) {
   render();
 }
 
+function installerAcademyEditor() {
+  if (!state.installerAcademyEditor || typeof state.installerAcademyEditor !== 'object') {
+    state.installerAcademyEditor = { module: null, step: null, advanced: false, preview: null };
+  }
+  return state.installerAcademyEditor;
+}
+
+function installerAcademyEditorCss() {
+  return `<style id="installer-course-editor-style">
+    html[data-rp-embed="1"] body:has(.installer-course-editor),
+    html body:has(.installer-course-editor) { background: #002024 !important; }
+    .installer-course-editor { max-width: 720px; margin: 0 auto; padding: 12px 12px 28px; color: #F7FFFB; font-family: "Wix Madefor Display", Inter, sans-serif; scroll-padding-top: 12px; }
+    .installer-course-editor h2, .installer-course-editor h3 { margin: 0; color: #F7FFFB !important; -webkit-text-fill-color: #F7FFFB !important; font-family: Unbounded, "Wix Madefor Display", sans-serif; font-weight: 500; }
+    .installer-course-editor h2 { font-size: 22px; }
+    .installer-course-editor h3 { font-size: 18px; }
+    .installer-course-editor p, .installer-course-editor label, .installer-course-editor small { color: #F7FFFB !important; -webkit-text-fill-color: #F7FFFB !important; }
+    .installer-course-editor .installer-course-back { display: inline-flex; align-items: center; min-height: 44px; margin: 0 0 8px; padding: 0 10px; border: 0; border-radius: 10px; background: #0d3a32; color: #F7FFFB !important; -webkit-text-fill-color: #F7FFFB !important; font: inherit; }
+    .installer-course-card, .installer-course-step, .installer-course-editor .installer-course-panel { background: #145a4c !important; color: #F7FFFB !important; border: 1px solid #8FD0B4 !important; border-radius: 14px; }
+    .installer-course-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; width: 100%; margin: 8px 0 0; padding: 12px; text-align: left; }
+    .installer-course-card small { display: block; margin-top: 4px; color: #B8FFE0 !important; -webkit-text-fill-color: #B8FFE0 !important; }
+    .installer-course-editor label { display: block; margin: 10px 0 4px; font-size: 14px; }
+    html[data-rp-embed="1"] .installer-course-editor input,
+    html[data-rp-embed="1"] .installer-course-editor textarea,
+    html[data-rp-embed="1"] .installer-course-editor select,
+    .installer-course-editor input, .installer-course-editor textarea, .installer-course-editor select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid #8FD0B4 !important; border-radius: 10px; background: #0d3a32 !important; color: #F7FFFB !important; -webkit-text-fill-color: #F7FFFB !important; font: inherit; }
+    .installer-course-editor textarea { min-height: 88px; }
+    .installer-course-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .installer-course-editor button.installer-course-btn { min-height: 44px; padding: 0 12px; border: 1px solid #8FD0B4; border-radius: 10px; background: #0d3a32; color: #F7FFFB !important; -webkit-text-fill-color: #F7FFFB !important; font: inherit; }
+    .installer-course-editor button.installer-course-primary { background: #8FD0B4; color: #04241c !important; -webkit-text-fill-color: #04241c !important; border-color: #8FD0B4; }
+    .installer-course-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .installer-course-thumb { position: relative; width: 96px; height: 96px; padding: 0; border: 1px solid #8FD0B4; border-radius: 10px; overflow: hidden; background: #0d3a32; }
+    .installer-course-thumb img, .installer-course-thumb video { width: 96px; height: 96px; object-fit: cover; display: block; }
+    .installer-course-play { display: grid; place-items: center; width: 96px; height: 96px; color: #F7FFFB; font-size: 28px; }
+    .installer-course-thumb .installer-course-remove { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; min-height: 28px; padding: 0; border: 0; border-radius: 50%; background: #0d3a32; color: #F7FFFB !important; -webkit-text-fill-color: #F7FFFB !important; }
+    .installer-course-preview { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgb(0 16 18 / .86); }
+    .installer-course-preview img, .installer-course-preview video { max-width: 100%; max-height: 80vh; }
+    .installer-course-step { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; margin-top: 8px; padding: 8px; text-align: left; }
+    .installer-course-step img, .installer-course-step .installer-course-step-fallback { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; background: #0d3a32; }
+    .installer-course-advanced { margin-top: 12px; }
+  </style>`;
+}
+
+function installerAcademyIllustrationSrc(step) {
+  if (step && step.image) return step.image;
+  return installerAcademyManifestImage(step || {}) || '';
+}
+
+function installerAcademyThumb(src, kind, removeCall, previewCall) {
+  if (!src && kind !== 'video') return '';
+  const poster = previewCall.poster || '';
+  const media = kind === 'video'
+    ? (poster ? `<img src="${academyEsc(poster)}" alt="">` : '<span class="installer-course-play">▶</span>')
+    : `<img src="${academyEsc(src)}" alt="">`;
+  return `<div class="installer-course-thumb"><button type="button" class="installer-course-thumb" style="border:0;width:96px;height:96px" onclick="${previewCall.open}">${media}</button><button type="button" class="installer-course-remove" aria-label="Убрать" onclick="event.stopPropagation();${removeCall}">✕</button></div>`;
+}
+
+function installerAcademyPreviewHtml() {
+  const preview = installerAcademyEditor().preview;
+  if (!preview || !preview.url) return '';
+  const body = preview.kind === 'video'
+    ? `<video src="${academyEsc(preview.url)}" poster="${academyEsc(preview.poster || '')}" controls playsinline></video>`
+    : `<img src="${academyEsc(preview.url)}" alt="">`;
+  return `<div class="installer-course-preview" onclick="installerAcademyClosePreview()">${body}</div>`;
+}
+
+function installerAcademyOpenPreview(kind, url, poster) {
+  installerAcademyEditor().preview = { kind, url, poster: poster || '' };
+  render();
+}
+
+function installerAcademyClosePreview() {
+  installerAcademyEditor().preview = null;
+  render();
+}
+
 function renderInstallerAcademySettings() {
+  installerAcademyEnsureManifest();
   const course = installerAcademyCourse();
-  return `<div class="max-w-2xl space-y-4 settings-detail">
-    <div class="settings-detail-header">
-      <button type="button" class="settings-detail-back" onclick="closeSettingsSection()">← Все настройки</button>
-      <div class="settings-detail-title"><span class="settings-hub-icon" aria-hidden="true">🎓</span><div><h2>Курс монтажа</h2><p>Модули, шаги, фото и видео курса для специалистов по установке. Архив не удаляет модуль.</p></div></div>
-    </div>
-    ${course.modules.map((module, moduleIndex) => `<section class="card settings-section-panel">
-      <label>Название модуля</label>
-      <input value="${academyEsc(module.title)}" onchange="installerAcademyEditModule(${moduleIndex}, 'title', this.value)">
-      <label>Коротко</label>
-      <input value="${academyEsc(module.summary || '')}" onchange="installerAcademyEditModule(${moduleIndex}, 'summary', this.value)">
-      <label><input type="checkbox" ${module.archived ? 'checked' : ''} onchange="installerAcademyEditModule(${moduleIndex}, 'archived', this.checked)"> В архиве, монтажнику не показывать</label>
-      ${(module.steps || []).map((step, stepIndex) => `<div class="mt-3">
-        <label>Шаг ${stepIndex + 1}</label>
-        <input value="${academyEsc(step.title)}" onchange="installerAcademyEditStep(${moduleIndex}, ${stepIndex}, 'title', this.value)">
-        <textarea rows="3" onchange="installerAcademyEditStep(${moduleIndex}, ${stepIndex}, 'text', this.value)">${academyEsc(step.text)}</textarea>
-        <label>Картинка: ссылка или оставьте пустой для схемы</label>
-        <input value="${academyEsc(step.image || '')}" onchange="installerAcademyEditStep(${moduleIndex}, ${stepIndex}, 'image', this.value)">
-        <label>Фото шага с телефона</label>
-        <button type="button" class="btn-ghost" onclick="this.nextElementSibling.click()">Выбрать фото</button>
-        <input type="file" accept="image/*,.heic,.heif" multiple hidden onchange="installerAcademyUploadMedia(${moduleIndex}, ${stepIndex}, 'photo', this.files)">
-        ${(step.photos || []).map(photo => `<img class="installer-academy-photo" src="${academyEsc(photo.url || photo)}" alt="">`).join('')}
-        <label>Видео шага, MP4 или MOV</label>
-        <button type="button" class="btn-ghost" onclick="this.nextElementSibling.click()">Выбрать видео</button>
-        <input type="file" accept="video/mp4,video/quicktime,.mp4,.mov" hidden onchange="installerAcademyUploadMedia(${moduleIndex}, ${stepIndex}, 'video', this.files)">
-        ${step.video && step.video.url ? `<video class="installer-academy-video" controls playsinline preload="metadata" poster="${academyEsc(step.video.poster || '')}" src="${academyEsc(step.video.url)}"></video>` : ''}
-      </div>`).join('')}
+  const ui = installerAcademyEditor();
+  const moduleIndex = Number.isInteger(ui.module) ? ui.module : null;
+  const stepIndex = Number.isInteger(ui.step) ? ui.step : null;
+  const module = moduleIndex == null ? null : course.modules[moduleIndex];
+  const step = module && stepIndex != null ? module.steps[stepIndex] : null;
+  let body = '';
+  if (module && step) {
+    const illustration = installerAcademyIllustrationSrc(step);
+    const photos = Array.isArray(step.photos) ? step.photos : [];
+    body = `<button type="button" class="installer-course-back" onclick="installerAcademyEditorBack()">← Шаги</button>
+      <h2>${academyEsc(step.title || 'Шаг')}</h2>
+      <div class="installer-course-panel" style="padding:12px;margin-top:10px">
+        <label>Название</label>
+        <input value="${academyEsc(step.title || '')}" onchange="installerAcademyEditStep(${moduleIndex}, ${stepIndex}, 'title', this.value)">
+        <label>Текст</label>
+        <textarea onchange="installerAcademyEditStep(${moduleIndex}, ${stepIndex}, 'text', this.value)">${academyEsc(step.text || '')}</textarea>
+        <label>Иллюстрация</label>
+        <div class="installer-course-thumbs">
+          ${illustration ? installerAcademyThumb(illustration, 'image', `installerAcademyClearIllustration(${moduleIndex},${stepIndex})`, { open: `installerAcademyOpenPreview('image','${academyEsc(illustration)}','')` }) : '<div class="installer-course-thumb"></div>'}
+        </div>
+        <div class="installer-course-actions">
+          <button type="button" class="installer-course-btn" onclick="this.nextElementSibling.click()">Заменить</button>
+          <input type="file" accept="image/*,.heic,.heif" hidden onchange="installerAcademyReplaceIllustration(${moduleIndex}, ${stepIndex}, this.files)">
+          <button type="button" class="installer-course-btn" onclick="this.nextElementSibling.click()">+ Фото</button>
+          <input type="file" accept="image/*,.heic,.heif" multiple hidden onchange="installerAcademyUploadMedia(${moduleIndex}, ${stepIndex}, 'photo', this.files)">
+          <button type="button" class="installer-course-btn" onclick="this.nextElementSibling.click()">+ Видео</button>
+          <input type="file" accept="video/mp4,video/quicktime,.mp4,.mov" hidden onchange="installerAcademyUploadMedia(${moduleIndex}, ${stepIndex}, 'video', this.files)">
+        </div>
+        <div class="installer-course-thumbs">
+          ${photos.map((photo, photoIndex) => installerAcademyThumb(photo.url || photo, 'image', `installerAcademyRemovePhoto(${moduleIndex},${stepIndex},${photoIndex})`, { open: `installerAcademyOpenPreview('image','${academyEsc(photo.url || photo)}','')` })).join('')}
+          ${step.video && step.video.url ? installerAcademyThumb(step.video.url, 'video', `installerAcademyRemoveVideo(${moduleIndex},${stepIndex})`, { open: `installerAcademyOpenPreview('video','${academyEsc(step.video.url)}','${academyEsc(step.video.poster || '')}')`, poster: step.video.poster || '' }) : ''}
+        </div>
+        <button type="button" class="installer-course-back installer-course-advanced" onclick="installerAcademyToggleAdvanced()">${ui.advanced ? 'Скрыть' : 'Для продвинутых'}</button>
+        ${ui.advanced ? `<label>Ссылка на картинку</label><input value="${academyEsc(step.image || '')}" onchange="installerAcademyEditStep(${moduleIndex}, ${stepIndex}, 'image', this.value)">` : ''}
+      </div>`;
+  } else if (module) {
+    body = `<button type="button" class="installer-course-back" onclick="installerAcademyEditorBack()">← Модули</button>
+      <h2>${academyEsc(module.title || 'Модуль')}</h2>
+      <div class="installer-course-panel" style="padding:12px;margin-top:10px">
+        <label>Название модуля</label>
+        <input value="${academyEsc(module.title || '')}" onchange="installerAcademyEditModule(${moduleIndex}, 'title', this.value)">
+        <label>Коротко</label>
+        <input value="${academyEsc(module.summary || '')}" onchange="installerAcademyEditModule(${moduleIndex}, 'summary', this.value)">
+        <label><input type="checkbox" style="width:24px;min-height:24px" ${module.archived ? 'checked' : ''} onchange="installerAcademyEditModule(${moduleIndex}, 'archived', this.checked)"> В архиве, монтажнику не показывать</label>
+      </div>
+      ${(module.steps || []).map((item, index) => {
+        const src = installerAcademyIllustrationSrc(item);
+        return `<button type="button" class="installer-course-step" onclick="installerAcademyOpenEditorStep(${index})">${src ? `<img src="${academyEsc(src)}" alt="">` : '<span class="installer-course-step-fallback"></span>'}<span><b>${academyEsc(item.title || 'Шаг')}</b><small>${academyEsc(item.text || '')}</small></span></button>`;
+      }).join('')}
       ${installerAcademyPendingHtml(module.id)}
-      <label class="mt-3">Чеклист, по строке</label>
-      <textarea rows="4" onchange="installerAcademyEditChecklist(${moduleIndex}, this.value)">${academyEsc((module.checklist || []).join('\n'))}</textarea>
-      ${(module.quiz || []).map((item, quizIndex) => `<div class="mt-3"><label>Вопрос ${quizIndex + 1}</label><input value="${academyEsc(item.q)}" onchange="installerAcademyEditQuiz(${moduleIndex}, ${quizIndex}, this.value)"></div>`).join('')}
-    </section>`).join('')}
-    <button type="button" class="btn-primary" onclick="installerAcademyAddModule()">Добавить модуль</button>
-  </div>`;
+      <div class="installer-course-panel" style="padding:12px;margin-top:10px">
+        <label>Чеклист, по строке</label>
+        <textarea onchange="installerAcademyEditChecklist(${moduleIndex}, this.value)">${academyEsc((module.checklist || []).join('\n'))}</textarea>
+        ${(module.quiz || []).map((item, quizIndex) => `<label>Вопрос ${quizIndex + 1}</label><input value="${academyEsc(item.q)}" onchange="installerAcademyEditQuiz(${moduleIndex}, ${quizIndex}, 'q', this.value)">${(item.options || []).map((option, optionIndex) => `<label>Ответ ${optionIndex + 1}</label><input value="${academyEsc(option)}" onchange="installerAcademyEditQuiz(${moduleIndex}, ${quizIndex}, 'option', this.value, ${optionIndex})">`).join('')}<label>Верный ответ</label><select onchange="installerAcademyEditQuiz(${moduleIndex}, ${quizIndex}, 'correct', this.value)">${(item.options || []).map((option, optionIndex) => `<option value="${optionIndex}" ${Number(item.correct) === optionIndex ? 'selected' : ''}>${academyEsc(option)}</option>`).join('')}</select>`).join('')}
+      </div>`;
+  } else {
+    body = `<button type="button" class="installer-course-back" onclick="closeSettingsSection()">← Все настройки</button>
+      <h2>Курс монтажа</h2>
+      <p>Модуль, затем шаг. Фото и видео добавляются в шаге.</p>
+      ${course.modules.map((item, index) => `<button type="button" class="installer-course-card" onclick="installerAcademyOpenEditorModule(${index})"><span><b>${academyEsc(item.title || 'Модуль')}</b><small>${academyEsc(item.summary || '')}${item.archived ? ' · в архиве' : ''}</small></span><span>${(item.steps || []).length}</span></button>`).join('')}
+      <div class="installer-course-actions"><button type="button" class="installer-course-btn installer-course-primary" onclick="installerAcademyAddModule()">Добавить модуль</button></div>`;
+  }
+  return `${installerAcademyEditorCss()}<div class="installer-course-editor settings-detail">${body}</div>${installerAcademyPreviewHtml()}`;
+}
+
+function installerAcademyOpenEditorModule(index) {
+  const ui = installerAcademyEditor();
+  ui.module = index;
+  ui.step = null;
+  ui.advanced = false;
+  render();
+}
+
+function installerAcademyOpenEditorStep(index) {
+  installerAcademyEditor().step = index;
+  installerAcademyEditor().advanced = false;
+  render();
+}
+
+function installerAcademyEditorBack() {
+  const ui = installerAcademyEditor();
+  if (ui.step != null) ui.step = null;
+  else ui.module = null;
+  ui.advanced = false;
+  render();
+}
+
+function installerAcademyToggleAdvanced() {
+  installerAcademyEditor().advanced = !installerAcademyEditor().advanced;
+  render();
+}
+
+function installerAcademyClearIllustration(moduleIndex, stepIndex) {
+  const step = installerAcademyCourse().modules[moduleIndex]?.steps?.[stepIndex];
+  if (!step) return;
+  step.image = '';
+  save();
+  render();
+}
+
+function installerAcademyRemovePhoto(moduleIndex, stepIndex, photoIndex) {
+  const step = installerAcademyCourse().modules[moduleIndex]?.steps?.[stepIndex];
+  if (!step || !Array.isArray(step.photos)) return;
+  step.photos.splice(photoIndex, 1);
+  save();
+  render();
+}
+
+function installerAcademyRemoveVideo(moduleIndex, stepIndex) {
+  const step = installerAcademyCourse().modules[moduleIndex]?.steps?.[stepIndex];
+  if (!step) return;
+  step.video = null;
+  save();
+  render();
+}
+
+async function installerAcademyReplaceIllustration(moduleIndex, stepIndex, files) {
+  const step = installerAcademyCourse().modules[moduleIndex]?.steps?.[stepIndex];
+  const file = files && files[0];
+  if (!step || !file) return;
+  const body = new FormData();
+  body.append('file', file, file.name || 'step.jpg');
+  body.append('kind', 'photo');
+  const response = await fetch('/api/v1/legacy-crm/academy-media', { method: 'POST', body, credentials: 'same-origin' });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    alert(payload?.errors?.[0]?.message || 'Не удалось заменить иллюстрацию');
+    return;
+  }
+  step.image = payload.data.url;
+  save();
+  render();
+>>>>>>> bbe52c36 (Rebuild the owner course editor for the phone screen)
 }
 
 function installerAcademyEditModule(index, key, value) {

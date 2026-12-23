@@ -49,4 +49,12 @@ test("installer academy defaults include a checklist and three quiz questions in
   assert.equal(manifest.slugs['meet-client-door'], '/academy/installer/meet-client-door.webp');
   assert.match(source, /installerAcademyManifestImage/);
   assert.match(source, /manifest\.slugs/);
+  assert.match(source, /Ответьте на все вопросы/);
+  assert.match(source, /done: score === quiz\.length/);
+  assert.match(source, /Верный ответ/);
+  assert.match(source, /\+ Фото/);
+  assert.match(source, /\+ Видео/);
+  assert.match(source, /Заменить/);
+  assert.match(source, /Для продвинутых/);
+  assert.match(source, /installer-course-thumb/);
 });
