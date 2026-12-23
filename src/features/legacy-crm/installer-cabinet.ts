@@ -436,6 +436,14 @@ html body .modal-content:has(.tech-sheet) .measure-head *,
 html body .modal-content:has(.cut-sheet) .measure-head * {
   color: #F4FFF9 !important;
 }
+html body .installer-room,
+html body .installer-take,
+html body .installer-room-photos,
+html body .installer-pay-breakdown {
+  margin-top: 8px;
+}
+html body .installer-room summary { cursor: pointer; font-weight: 800; }
+html body .installer-pay-breakdown { margin-top: 6px; font-size: 13px; }
 html body .modal-content .cut-sheet-help {
   background: #0d3a32 !important;
   color: #F4FFF9 !important;

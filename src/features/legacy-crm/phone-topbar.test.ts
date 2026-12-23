@@ -22,4 +22,6 @@ test("the phone top bar is one 56px row for every role, with a photo slot", () =
   assert.match(readFileSync("app/legacy-crm/route.ts", "utf8"), /PHONE_TOPBAR_HTML/);
   assert.match(readFileSync("src/features/crm-shell/shell.tsx", "utf8"), /Добавить фото/);
   assert.match(readFileSync("app/crm/release-ocean.css", "utf8"), /grid-template-areas: "logo search end"/);
+  assert.match(readFileSync("app/crm/release-ocean.css", "utf8"), /align-items: center !important/);
+  assert.match(readFileSync("app/crm/overview-glass.css", "utf8"), /flex-wrap: nowrap/);
 });

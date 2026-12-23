@@ -66,7 +66,7 @@ export function UnreadBell({ className }: { className?: string }) {
     });
   };
 
-  const button = "rp-crm-surface text-foreground hover:bg-accent relative inline-flex size-11 items-center justify-center rounded-lg border transition-colors";
+  const button = "rp-crm-surface rp-topbar-icon text-foreground hover:bg-accent relative inline-flex size-11 items-center justify-center border transition-colors";
   return (
     <div className={cn("flex items-center gap-2", className)} data-crm-unread>
       <span>

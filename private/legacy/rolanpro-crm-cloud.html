@@ -15786,6 +15786,25 @@ function workOrderPrintCss() {
   `;
 }
 
+function installerTechnicalRoomTotalsHtml(order) {
+  const rooms = order?.measurements?.rooms || [];
+  const viewer = typeof currentUser === 'function' ? currentUser() : null;
+  const manager = viewer && viewer.role !== 'installer';
+  const windowArea = rooms.reduce((sum, room) => sum + (room.windows || []).reduce((roomSum, win) => roomSum + windowActualAreaSqft(win), 0), 0);
+  const serviceQty = (typeof projectLines === 'function' ? projectLines(order) : []).filter(line => (line.windows || []).length).reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
+  const mismatch = Math.abs(windowArea - serviceQty) > 0.05;
+  const roomHtml = rooms.map(room => {
+    const films = {};
+    (room.windows || []).forEach(win => {
+      const cat = windowCatalog(win);
+      const name = cat ? `${cat.brand} ${cat.model}` : (win.filmType || 'Плёнка');
+      films[name] = (films[name] || 0) + windowActualAreaSqft(win);
+    });
+    return `<div class="tech-room-total"><b>${academyEsc(room.name || 'Комната')}</b>${Object.entries(films).map(([name, qty]) => `<div>${academyEsc(name)} · ${qty.toFixed(2)} sq ft</div>`).join('')}</div>`;
+  }).join('');
+  const flag = mismatch && manager ? `<p class="tech-mismatch">Площадь окон ${windowArea.toFixed(2)} sq ft не совпадает с услугой ${serviceQty.toFixed(2)} sq ft.</p>` : '';
+  return `<div class="tech-room-totals">${roomHtml}${flag}</div>`;
+}
 function renderTechnicalSheetHtml(order, printMode = false) {
   const client = getClient(order.clientId) || {};
   const rows = measureAllWindows(order);
@@ -15805,12 +15824,13 @@ function renderTechnicalSheetHtml(order, printMode = false) {
       <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-5 text-sm">
         <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Окон</div><div class="font-black text-lg">${rows.reduce((s,x)=>s+(Number(x.win.qty)||1),0)}</div></div>
         <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Площадь</div><div class="font-black text-lg">${orderPlannedAreaSqft(order).toFixed(2)} sqft</div></div>
-        <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Smart load</div><div class="font-black text-lg">${smart.windows ? Math.round(smart.totalW) + 'W' : '—'}</div></div>
+        ${smart.windows ? `<div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Smart load</div><div class="font-black text-lg">${Math.round(smart.totalW)}W</div></div>
         <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Smart блоки</div><div class="font-black text-lg">${smart.blocks || '—'}</div></div>
-        ${smart.windows ? `<div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Repeater zones</div><div class="font-black text-lg">${smart.repeaters || '—'}</div></div>` : ''}
+        <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Repeater zones</div><div class="font-black text-lg">${smart.repeaters || '—'}</div></div>` : ''}
       </div>
       ${projectLines(order).length ? `<div class="mb-5"><h3 class="font-black mb-2">Услуги проекта</h3><div class="grid gap-2">${projectLineScopeRows(order)}</div></div>` : ''}
       ${renderSmartRoomInstallationPlans(order)}
+      ${installerTechnicalRoomTotalsHtml(order)}
       ${rows.length ? rows.map(({ room, win }, idx) => {
         const cat = windowCatalog(win);
         const scope = measureScopeInfo(win.measureScope || measureScopeByCatalog(cat));
@@ -29313,7 +29333,9 @@ function installerWeekPay(user, shift = 0) {
 }
 function installerAfterPhotoMissing(order) {
   if (db.settings?.installerAfterPhotosRequired === false) return false;
-  return !(order?.photos || []).some(photo => photo.category === 'after');
+  const rooms = order?.measurements?.rooms || [];
+  if (!rooms.length) return !(order?.photos || []).some(photo => photo.category === 'after');
+  return rooms.some(room => !(order?.photos || []).some(photo => photo.category === 'after' && (!photo.roomId || photo.roomId === room.id)));
 }
 function installerTodayActionLabel(order) {
   if (!installerShiftOn()) return 'Начать смену';
@@ -29365,6 +29387,17 @@ async function installerTodayPrimary(orderId) {
     projectMarkMyServicesDone(current.id);
   }
 }
+function installerMarkRoom(orderId, roomKey) {
+  const order = getOrder(orderId);
+  const user = currentUser();
+  if (!order || !user) return;
+  const room = (order.measurements?.rooms || []).find(item => item.id === roomKey || item.name === roomKey);
+  order.installerWindowChecks = order.installerWindowChecks || {};
+  const mine = { ...(order.installerWindowChecks[user.id] || {}) };
+  (room?.windows || []).forEach(win => { mine[win.id] = true; });
+  order.installerWindowChecks[user.id] = mine;
+  save(); render();
+}
 function installerToggleWindow(orderId, windowId) {
   const order = getOrder(orderId);
   const user = currentUser();
@@ -29385,6 +29418,47 @@ function installerServiceLines(order, userId) {
   });
   return kept;
 }
+function installerPayBreakdownHtml(order, userId) {
+  const lines = typeof installerServiceShareLines === 'function' ? installerServiceShareLines(order, userId) : [];
+  if (!lines.length) return '';
+  return `<details class="installer-pay-breakdown"><summary>Из чего сумма</summary>${lines.map(line => `<div>${academyEsc(line.name)}: ${line.qty} × $${Number(line.rate).toFixed(2)} × ${line.coef} ÷ ${line.crew} чел = ${fmtMoney(line.amount)}</div>`).join('')}</details>`;
+}
+function installerPayCardHtml(order, userId) {
+  const status = typeof installerPayStatus === 'function' ? installerPayStatus(order, userId) : { label: fmtMoney(orderInstallerPayoutPerPerson(order, userId)) };
+  return `<div class="card installer-payout"><b>Ваша выплата:</b> <span class="installer-payout-value">${academyEsc(status.label)}</span>${installerPayBreakdownHtml(order, userId)}</div>`;
+}
+function installerTakeListHtml(order) {
+  const films = {};
+  (order.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(win => {
+    const cat = windowCatalog(win);
+    const name = cat ? `${cat.brand} ${cat.model}` : (win.filmType || 'Плёнка');
+    films[name] = (films[name] || 0) + windowActualAreaSqft(win);
+  }));
+  const windowOfferings = new Set((typeof projectLines === 'function' ? projectLines(order) : []).filter(line => (line.windows || []).length && line.offeringId).map(line => line.offeringId));
+  const materials = (typeof projectLines === 'function' ? projectLines(order) : []).filter(line => !(line.windows || []).length && !(line.offeringId && windowOfferings.has(line.offeringId))).map(line => `${line.name || 'Материал'} · ${Number(line.qty) || 0} ${line.unitShort || line.unit || ''}`);
+  const rows = [...Object.entries(films).map(([name, qty]) => `${name} · ${qty.toFixed(1)} sq ft`), ...materials];
+  return `<div class="card installer-take"><h3>Что взять</h3>${rows.length ? rows.map(row => `<div>${academyEsc(row)}</div>`).join('') : '<p>Список пуст — данные объекта ещё не заполнены.</p>'}</div>`;
+}
+function installerRoomPhotosHtml(order) {
+  const rooms = order.measurements?.rooms || [];
+  if (!rooms.length) return '';
+  return `<div class="card installer-room-photos"><h3>Фото по комнатам</h3>${rooms.map(room => {
+    const before = (order.photos || []).filter(photo => photo.category === 'before' && photo.roomId === room.id).length;
+    const after = (order.photos || []).filter(photo => photo.category === 'after' && photo.roomId === room.id).length;
+    return `<div class="installer-room-photo-row"><b>${academyEsc(room.name || 'Комната')}</b><span>до ${before} · после ${after}</span><button type="button" class="btn-ghost" onclick="installerAddRoomPhoto('${order.id}','${room.id}','before')">Фото до</button><button type="button" class="btn-ghost" onclick="installerAddRoomPhoto('${order.id}','${room.id}','after')">Фото после</button></div>`;
+  }).join('')}</div>`;
+}
+function installerAddRoomPhoto(orderId, roomId, category) {
+  state.photoCategory = category;
+  state.photoRoomId = roomId;
+  addOrderPhoto(orderId);
+}
+function installerManagerCallHtml(order) {
+  const manager = getUser(order?.managerId);
+  const phone = String(manager?.phone || '').trim();
+  if (!phone) return `<span class="installer-action-note">Телефон менеджера не указан</span>`;
+  return `<a class="btn-ghost" href="tel:${academyEsc(phone)}">Позвонить менеджеру</a>`;
+}
 function installerServiceRingsHtml(order, userId) {
   const lines = installerServiceLines(order, userId);
   if (!lines.length) return '';
@@ -29395,15 +29469,20 @@ function installerServiceRingsHtml(order, userId) {
     const done = typeof projectServiceProgress === 'function' && projectServiceProgress(order, line.key).status === 'done';
     const unit = line.unitShort || line.unit || 'sq ft';
     const windowList = line.windows || [];
-    const checkedCount = windowList.filter(win => checks[win.id]).length;
-    const shown = done ? qty : (windowList.length ? qty * checkedCount / windowList.length : 0);
+    const checkedArea = windowList.filter(win => checks[win.id]).reduce((sum, win) => sum + (typeof windowActualAreaSqft === 'function' ? windowActualAreaSqft(win) : 0), 0);
+    const shown = done ? qty : (windowList.length ? checkedArea : 0);
     const pct = qty > 0 ? Math.round(shown / qty * 100) : 0;
     const length = 2 * Math.PI * 27;
     const color = typeof projectCabinetWorkColor === 'function' ? projectCabinetWorkColor(line) : '#8FD0B4';
-    const windows = windowList.map(win => {
+    const byRoom = [];
+    windowList.forEach(win => {
       const room = rooms.find(item => item.win?.id === win.id)?.room;
-      return `<label class="installer-window-check"><input type="checkbox" ${checks[win.id] ? 'checked' : ''} onchange="installerToggleWindow('${order.id}','${win.id}')"><span>${academyEsc(room?.name || 'Объект')} · ${academyEsc(win.name || 'Окно')}</span></label>`;
-    }).join('');
+      const key = room?.id || room?.name || 'room';
+      let group = byRoom.find(item => item.key === key);
+      if (!group) { group = { key, name: room?.name || 'Объект', roomId: room?.id || '', windows: [] }; byRoom.push(group); }
+      group.windows.push(win);
+    });
+    const windows = byRoom.map(group => `<details class="installer-room" open><summary>${academyEsc(group.name)}</summary><button type="button" class="btn-ghost" onclick="installerMarkRoom('${order.id}','${group.roomId || group.key}')">Отметить всю комнату</button>${group.windows.map(win => `<label class="installer-window-check"><input type="checkbox" ${checks[win.id] ? 'checked' : ''} onchange="installerToggleWindow('${order.id}','${win.id}')"><span>${academyEsc(win.name || 'Окно')} · ${(typeof windowActualAreaSqft === 'function' ? windowActualAreaSqft(win) : 0).toFixed(1)} sq ft</span></label>`).join('')}</details>`).join('');
     return `<div class="installer-service-ring"><div class="installer-service-ring-main"><div class="installer-service-ring-dial"><svg width="66" height="66" viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="27" fill="none" stroke="rgba(232,245,239,.22)" stroke-width="6"/><circle cx="33" cy="33" r="27" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${length}" stroke-dashoffset="${length * (1 - pct / 100)}" transform="rotate(-90 33 33)"/></svg><i>${pct}%</i></div><div><b>${academyEsc(line.name || 'Услуга')}</b><span>${shown.toFixed(1)} из ${qty.toFixed(1)} ${academyEsc(unit)}</span></div></div>${windows}</div>`;
   }).join('')}</div>`;
 }
@@ -29443,15 +29522,18 @@ function renderInstallerDashboard() {
       </article>`}
     ${overdue.length ? `<p class="installer-overdue">Просрочено: ${overdue.length} — отметьте выполнение или сообщите менеджеру</p>` : ''}
     <button type="button" class="btn-primary installer-primary-action" onclick="installerTodayPrimary('${nextTask ? nextTask.id : ''}')">${academyEsc(action)}</button>
-    ${installerShiftOn() ? `<button type="button" class="btn-ghost installer-shift-stop" onclick="stopCanonicalInstallerShift()">Завершить смену</button>` : ''}
-    <p class="installer-action-note">${geofenceOn ? '«Начать работу» только в радиусе 1 мили от объекта.' : 'Геозона выключена — «Начать работу» можно без проверки расстояния.'}</p>
+    ${installerShiftOn() && !nextTask ? `<button type="button" class="btn-ghost installer-shift-stop" onclick="stopCanonicalInstallerShift()">Завершить смену</button>` : ''}
+    ${u.role !== 'installer' ? `<p class="installer-action-note">${geofenceOn ? '«Начать работу» только в радиусе 1 мили от объекта.' : 'Геозона выключена — «Начать работу» можно без проверки расстояния.'}</p>` : ''}
     ${next ? `<span hidden>${academyEsc(next.title)}</span>` : ''}
+    ${nextTask ? installerPayCardHtml(nextTask, u.id) : ''}
+    ${nextTask ? installerTakeListHtml(nextTask) : ''}
     ${nextTask ? installerServiceRingsHtml(nextTask, u.id) : ''}
+    ${nextTask ? installerRoomPhotosHtml(nextTask) : ''}
     ${nextTask ? `<div class="installer-doc-actions">
       <button type="button" class="btn-ghost" onclick="openTechnicalSheet('${nextTask.id}')">ТЗ</button>
       <button type="button" class="btn-ghost" onclick="openCutSheet('${nextTask.id}')">Раскрой</button>
-      <button type="button" class="btn-ghost" onclick="setPhotoCategory('before'); addOrderPhoto('${nextTask.id}')">Фото до</button>
-      <button type="button" class="btn-ghost" onclick="setPhotoCategory('after'); addOrderPhoto('${nextTask.id}')">Фото после</button>
+      ${installerManagerCallHtml(nextTask)}
+      <button type="button" class="btn-ghost" onclick="installerOpenProblem()">Проблема на объекте</button>
     </div>` : ''}
     ${later.length ? `<h3>Дальше сегодня</h3>${later.filter(o => o.installationAt && localDateKey(o.installationAt) === todayKey).map(o => {
       const c = getClient(o.clientId);
@@ -29778,7 +29860,7 @@ function renderInstallerAnalytics() {
     const order = item.orderId ? getOrder(item.orderId) : null;
     if (!order) return;
     if (!objects.has(order.id)) objects.set(order.id, order);
-    const lines = typeof payrollStatementServices === 'function' ? payrollStatementServices(u, order) : [];
+    const lines = !order.actSignedAt ? [] : (typeof installerServiceShareLines === 'function' ? installerServiceShareLines(order, u.id) : (typeof payrollStatementServices === 'function' ? payrollStatementServices(u, order) : []));
     if (lines.length) lines.forEach(line => {
       const key = line.name || 'Услуга';
       const prev = services[key] || { name: key, qty: 0, unit: line.unit || '', amount: 0, seen: [] };
@@ -29805,7 +29887,7 @@ function renderInstallerAnalytics() {
     if (items.length) return items.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
     return rows.filter(row => row.order.id === orderId).reduce((sum, row) => sum + (Number(row.earned) || 0), 0);
   };
-  const closedPay = [...objects.values()].filter(order => order.actSignedAt).reduce((sum, order) => sum + earnedFor(order.id), 0);
+  const closedPay = [...objects.values()].filter(order => order.actSignedAt).reduce((sum, order) => sum + (typeof installerServiceShare === 'function' ? installerServiceShare(order, u.id) : earnedFor(order.id)), 0);
   const hours = week.hours;
   return `
   <div class="installer-week">
@@ -29827,7 +29909,7 @@ function renderInstallerAnalytics() {
     ${[...objects.values()].map(order => {
       const client = getClient(order.clientId);
       const item = breakdown.find(row => row.orderId === order.id);
-      const amount = earnedFor(order.id);
+      const amount = typeof installerServiceShare === 'function' ? installerServiceShare(order, u.id) : earnedFor(order.id);
       const closed = Boolean(order.actSignedAt);
       const objectHours = Number(order.laborHours?.[u.id]) || 0;
       return `<button type="button" class="card w-full text-left" onclick="openOrder('${order.id}')">
@@ -29975,6 +30057,7 @@ function renderInstallerMore() {
       <div class="topbar-avatar">${u.photo ? `<img src="${academyEsc(u.photo)}" alt="">` : academyEsc((u.name || '?').trim()[0] || '?')}</div>
       <div><b>${academyEsc(u.name || '')}</b><div>Специалист по установке</div></div>
     </div>
+    ${installerShiftOn() ? `<button type="button" class="card installer-more-row" onclick="stopCanonicalInstallerShift()">Завершить смену</button>` : ''}
     <button type="button" class="card installer-more-row" onclick="selectAppView('installerProfile')">Профиль</button>
     <button type="button" class="card installer-more-row" onclick="selectAppView('academy')">Академия</button>
     <button type="button" class="card installer-more-row" onclick="installerOpenProblem()">Сообщить о проблеме</button>
@@ -29999,9 +30082,11 @@ function installerSendProblem() {
   const managerId = order?.managerId || (db.users || []).find(person => person.role === 'manager' || person.role === 'owner')?.id;
   db.tasks = db.tasks || [];
   db.tasks.push({ id: 't_' + uid(), title: 'Проблема от специалиста по установке', notes: text, status: 'open', createdAt: new Date().toISOString(), createdBy: user.id, responsibleId: managerId || null, teamIds: managerId ? [managerId] : [], orderId: order?.id || null, doneAt: null });
+  const owner = (db.users || []).find(person => person.role === 'owner');
   if (managerId) pushInAppNotification(managerId, 'Проблема на объекте', `${user.name}: ${text}`, order ? `#/order/${order.id}` : '#/tasks');
+  if (owner && owner.id !== managerId) pushInAppNotification(owner.id, 'Проблема на объекте', `${user.name}: ${text}`, order ? `#/order/${order.id}` : '#/tasks');
   save(); closeModal();
-  alert('Сообщение ушло менеджеру в CRM.');
+  alert('Сообщение ушло менеджеру и владельцу в CRM.');
 }
 
 function renderInstallerTasks() {
@@ -30048,7 +30133,7 @@ function renderInstallerList(tasks) {
     ${tasks.map(o => {
       const c = getClient(o.clientId);
       // Show only personal payout (not order revenue)
-      const myPayout = orderInstallerPayoutPerPerson(o, u.id);
+      const myPayout = typeof installerPayStatus === 'function' ? installerPayStatus(o, u.id) : { amount: orderInstallerPayoutPerPerson(o, u.id), label: fmtMoney(orderInstallerPayoutPerPerson(o, u.id)) };
       // Films summary (no prices)
       const films = {};
       (o.measurements?.rooms||[]).forEach(r => (r.windows||[]).forEach(w => {
@@ -30076,7 +30161,7 @@ function renderInstallerList(tasks) {
           <div class="text-gray-500">Комнат: <b class="text-slate-800">${(o.measurements?.rooms||[]).length}</b></div>
           ${filmsList ? `<div class="text-gray-500 mt-1">Плёнки: ${filmsList}</div>` : ''}
           ${typeof projectFilmMaterialBadgeHtml === 'function' ? projectFilmMaterialBadgeHtml(o) : ''}
-          <div class="installer-payout mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> <span class="installer-payout-value">${fmtMoney(myPayout)}</span></div>
+          <div class="installer-payout mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> <span class="installer-payout-value">${academyEsc(myPayout.label)}</span>${installerPayBreakdownHtml(o, u.id)}</div>
         </div>
         ${(() => { const next = installerOrderPrimaryAction(o); return `<div class="installer-card-actions mt-3" data-rp-keep-layout>
           <button class="btn-primary installer-card-next" onclick="${next.onclick.startsWith('openTechnicalSheet') ? `openOrder('${o.id}')` : next.onclick}">${next.icon} ${academyEsc(next.title)}</button>
@@ -41608,7 +41693,7 @@ function addOrderPhoto(oid) {
     o.photos = o.photos || [];
     if (await crmStorageReady()) {
       const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
-        id: uid(), name: file.name, category: cat, ...media,
+        id: uid(), name: file.name, category: cat, roomId: state.photoRoomId || '', ...media,
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
       }));
       o.photos.push(...added);
@@ -41616,7 +41701,7 @@ function addOrderPhoto(oid) {
       return;
     }
     o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
-      id: uid(), name: f.name, category: cat,
+      id: uid(), name: f.name, category: cat, roomId: state.photoRoomId || '',
       dataUrl, uploadedAt: new Date().toISOString(),
       uploadedBy: state.currentUserId,
     })));
