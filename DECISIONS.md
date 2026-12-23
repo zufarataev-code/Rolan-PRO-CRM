@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-22 — Voice and photo measurement stays a draft until confirmed
+
+- Owner, 2026-12-22. Dictation, typed notes, or a photo can propose measurement rows. Those rows stay a draft until a person confirms them. Existing windows are not overwritten. The switch ships off. The AI connector can create the same draft and cannot confirm it.
+
 ## 2026-12-22 — Installer geofence stays off until the owner turns it on
 
 - Owner, 2026-12-22. Start and finish on a job are allowed only within the configured radius, default 1 mile, and the server repeats the check. The switch ships off. A manager or the owner can close a session outside the radius with a required reason. Hours are start to finish. Pay still waits until the act is signed.
@@ -29,6 +33,12 @@ This file records durable decisions. Current activity, blockers, and next steps 
 ## 2026-12-22 — The calendar week shows each event as one dense row
 
 - Owner, 2026-12-22. A week event is one row of about 28–32px: a colour stripe for the type, the time, a short type label, and the client name. Crew appears only as initials. The address, full crew names and the type are in the hover tooltip. A tap opens the project and returns to the calendar. An empty day shows no placeholder. The filter tiles stay as they are.
+
+## 2026-12-22 — KP automatic costs stay behind an off switch
+
+- Owner, 2026-12-22. Film, installation payroll and small consumables can be shown as read-only lines on the КП, with one-off costs added by «+ Расход». The switch `settings.automations.kpCostAllocation` stays off, so the current cost boxes remain until the owner turns it on.
+- The small-consumables rate is purchases of the last 3 months divided by sq ft installed in those 3 months. Silicone stays a material of its service. Under 50 installed sq ft the manual rate is used. These purchases are not written off on each project.
+- The internal margin is price minus direct costs, minus 25% tax on a positive remainder. Under 20% is shown in red. The client never sees this block. Blocking a send stays with the separate margin switch.
 
 ## 2026-12-22 — A staff preview of a КП cannot approve, sign or pay for the client
 

@@ -153,14 +153,16 @@ export type EngineViewer = {
 };
 
 export type EngineRequest =
-  | { model: "overview" }
+  | { model: "overview"; period?: string; shift?: number }
   | { model: "projects" }
   | { model: "leadLinks" }
   | { model: "clients" }
   | { model: "tasks" }
   | { model: "inventory" }
+  | { model: "materials" }
   | { model: "calendar"; from: string; to: string }
-  | { model: "project"; projectId: string };
+  | { model: "project"; projectId: string }
+  | { model: "margin"; projectId: string };
 
 /**
  * Pictures and files kept inside the workspace (photo previews, signatures, team photos, film pictures) are

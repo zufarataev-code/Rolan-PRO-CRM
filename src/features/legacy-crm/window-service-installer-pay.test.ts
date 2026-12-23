@@ -110,7 +110,7 @@ test("the composed page pays the typed sum on a project that is not a history pr
 });
 
 test("the project lines and the history card carry the field for a window service", () => {
-  assert.match(fn(html, "projectLines"), /installerPay: windowsTypedPay != null \? windowsTypedPay : sum\(win => windowInstallerPayout\(win\)\)/);
+  assert.match(fn(html, "projectLines"), /installerPay: windowsTypedPay != null \? windowsTypedPay : sum\(win => windowInstallerPayout\(win\) \* \(typeof installerWindowPayFactor/);
   assert.match(fn(html, "projectLines"), /installerPayTyped: windowsTypedPay != null/);
   assert.match(fn(html, "projectLines"), /installerPayTyped: manualInstallerPay != null/);
   assert.match(fn(stages, "renderHistoryEntryCard"), /owner && typeof historyWindowsInstallerPayFieldHtml === 'function' \? historyWindowsInstallerPayFieldHtml\(o, row, dis\) : ''/);

@@ -242,5 +242,6 @@ test('a service without linked films takes any film of its direction; linked fil
   assert.deepEqual([...offering.filmIds], ['f1', 'f2'], 'the owner links one more film after a confirm');
 
   const picker = slice('function projectWindowSolutionHtml(o, room, win, inMeasurement = false)', 'function projectWindowLinkableFilms(');
-  assert.match(picker, /Другие плёнки направления — привяжутся к услуге/);
+  assert.match(picker, /projectWindowLinkableFilms\(o, win, films\)/);
+  assert.match(picker, /filmBrandPickerHtml\(filmChoices/);
 });
