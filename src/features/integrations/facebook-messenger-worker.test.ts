@@ -352,10 +352,11 @@ async function runWorker(
   deliveries: unknown[][],
   assistant: (call: number) => Record<string, unknown>,
   gapMs = 0,
-  options: { kvWritesFail?: boolean } = {},
+  options: { kvWritesFail?: boolean; initialState?: Record<string, unknown> } = {},
 ) {
   const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
   const kv = new Map<string, string>();
+  if (options.initialState) kv.set("messenger:1", JSON.stringify(options.initialState));
   let kvWrites = 0;
   const env = {
     ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v",
@@ -544,4 +545,62 @@ test("Gene's playbook closes to a free measurement without pushing for a phone o
   for (const filler of ["Great question", "Absolutely!", "I understand your concern"]) {
     assert.ok(SALES_PLAYBOOK.includes(`"${filler}"`), `${filler} is listed only as a banned phrase`);
   }
+});
+
+// Owner, 2026-12-23, live conversations: «stop» got «Hey, what's up? How can I help?».
+test("«stop» gets one fixed polite answer from the code, without the model", async () => {
+  for (const text of ["Stop", "STOP messaging me", "please stop.", "Unsubscribe"]) {
+    const result = await runWorker([[{ sender: { id: "1" }, message: { mid: "m1", text } }]], () => ({ reply: "Hey, what's up?", stage: "qualifying", lead: {} }));
+    assert.equal(result.assistantCalls, 0, text);
+    assert.deepEqual(result.sent, ["Got it, I won't message you again. If you ever need us, just write here."], text);
+    assert.equal(result.state.stage, "closed");
+  }
+  const notStop = await runWorker([[{ sender: { id: "1" }, message: { mid: "m1", text: "Will the film stop the heat?" } }]], () => ({ reply: "Yes, a ceramic film blocks most of it.", stage: "qualifying", lead: {} }));
+  assert.equal(notStop.assistantCalls, 1, "a question that mentions «stop» is a normal question");
+  const russian = await runWorker([[{ sender: { id: "1" }, message: { mid: "m1", text: "Стоп" } }]], () => ({ reply: "", stage: "qualifying", lead: {} }), 0, { initialState: { history: [], lead: { language: "ru" }, stage: "qualifying", escalated: false } });
+  assert.match(russian.sent[0], /больше не будем вам писать/);
+});
+
+// Owner, 2026-12-23: after the callback was arranged, «In pane» and «One pane» each got the same canned
+// «Of course, Everette! Our colleague will call you… What time works best…» instead of an answer.
+test("once a callback is arranged, a new message gets a real answer, not the callback text again", async () => {
+  const arranged = { history: [], lead: { name: "Everette Diaz", phone: "8185550100" }, stage: "callback_requested", escalated: false };
+  const answer = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "One pane" } }]],
+    () => ({ reply: "Got it, single pane. Our specialist will bring the right samples.", stage: "qualifying", wantsCall: true, lead: {} }),
+    0,
+    { initialState: arranged },
+  );
+  assert.deepEqual(answer.sent, ["Got it, single pane. Our specialist will bring the right samples."]);
+
+  const askedAgain = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Can you just call me?" } }]],
+    () => ({ reply: "", stage: "qualifying", wantsCall: true, lead: {} }),
+    0,
+    { initialState: arranged },
+  );
+  assert.match(askedAgain.sent[0], /^Of course, Everette! Our colleague will call you/, "asking for the call again still gets «yes»");
+});
+
+// Owner, 2026-12-23: Rose wrote «✅» and «after the holidays, I will get back to you», got «What time works best
+// for a quick call…», and answered «Will you please read my above message».
+test("a message that needs no answer gets a short «noted», not the call question", async () => {
+  const known = { history: [], lead: { name: "Rose", phone: "8185550100" }, stage: "qualifying", escalated: false, leadCapturedEventId: "e1" };
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "✅ after the holidays, I will get back to you" } }]],
+    () => ({ reply: "", stage: "qualifying", lead: {} }),
+    0,
+    { initialState: known },
+  );
+  assert.equal(result.sent.length, 1);
+  assert.match(result.sent[0], /^Thank you, Rose, noted/);
+  assert.doesNotMatch(result.sent[0], /What time works best|call/);
+});
+
+test("Gene's playbook answers «I never messaged you» kindly and never repeats the callback text", () => {
+  const source = workerSource();
+  assert.match(source, /never messaged us, didn't ask for help/);
+  assert.match(source, /Never answer "This chat is for window film questions"/);
+  assert.match(source, /Never repeat "our colleague will call you"/);
+  assert.match(source, /latest message asks for a phone call/);
 });

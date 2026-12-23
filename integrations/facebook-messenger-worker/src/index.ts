@@ -102,7 +102,7 @@ Collect these fields one at a time and return them in lead: name, phone, service
 Detect the language of the customer's latest message and store it in lead.language as a BCP-47 language tag such as en, es, ru, de, fr, ar, zh, or the appropriate tag for any other language. Always reply naturally in that language. If the customer switches languages, switch with them and update lead.language. Never transliterate when the customer's writing system is supported.
 Use stage "qualifying" until those details are collected. Do not say that an appointment is booked; only the application may confirm that after PostgreSQL accepts the booking.
 Consult before collecting: if the customer asks about a product, benefits, warranty, film choice, heat, glare, UV, privacy, or glass compatibility, answer that question first using the verified knowledge. Then ask only one relevant diagnostic or booking question. Never reply with a vague status such as "checking CRM"; the application itself will show real slots when ready.
-When the customer asks for a phone call, a callback, or to talk to a person, set wantsCall to true; if they also name a time for the call, put it into lead.callbackTime in their own words (for example "tomorrow at 10 AM"). Otherwise wantsCall is false.
+When the customer's latest message asks for a phone call, a callback, or to talk to a person, set wantsCall to true; an earlier request in the conversation does not count, and once a callback is arranged answer the new message itself; if they also name a time for the call, put it into lead.callbackTime in their own words (for example "tomorrow at 10 AM"). Otherwise wantsCall is false.
 Return only JSON with reply, stage, escalate, escalateReason, wantsCall, and lead. Use an empty string for unknown lead fields and never infer customer facts.`;
 
 
@@ -360,6 +360,35 @@ function callbackQuestion(lead: LeadData, customerAsked = false) {
   return `${greeting} ${hours} What time works best for a quick call to ${lead.phone.trim()}?`;
 }
 
+const STOP_PATTERN =
+  /^\s*(?:please\s+)?(?:stop(?:\s+(?:messaging|texting|writing|contacting|sending)(?:\s+(?:me|messages))?)?|unsubscribe|remove me|para|parar|basta|стоп|хватит|отпишите(?:\s+меня)?|не\s+пишите(?:\s+мне)?)\s*[.!]*\s*$/iu;
+
+/** Owner, 2026-12-23: «stop» gets one fixed, polite answer from the code, never a model guess. */
+export function isStopRequest(text: string) {
+  return STOP_PATTERN.test(text);
+}
+
+export function stopReply(language?: string) {
+  const normalized = normalizeLanguage(language);
+  if (normalized === "ru") return "Поняла, больше не будем вам писать. Если понадобимся, просто напишите сюда.";
+  if (normalized === "es") return "Entendido, no le escribiremos más. Si alguna vez nos necesita, escríbanos aquí.";
+  return "Got it, I won't message you again. If you ever need us, just write here.";
+}
+
+const CALL_REQUEST_PATTERN =
+  /\b(?:call|calling|phone|ring|callback|talk to|speak (?:to|with))\b|позвон|звонок|созвон|llam(?:ar|en|eme|ada)/iu;
+
+/** Whether this very message asks for a call, as opposed to the conversation having asked for one earlier. */
+export function asksForCall(text: string) {
+  return CALL_REQUEST_PATTERN.test(text);
+}
+
+/** A short «noted» for a message the assistant had nothing to say to (an emoji, «thanks», «I'll get back to you»). */
+export function acknowledgement(lead: LeadData) {
+  const name = firstName(lead);
+  return `${name ? `Thank you, ${name}` : "Thank you"}, noted. If anything comes up, just write here.`;
+}
+
 function callbackConfirmed(lead: LeadData) {
   const name = firstName(lead);
   return `${name ? `Got it, ${name}` : "Got it"} — our manager will call you ${lead.callbackTime?.trim() || "soon"}. If anything changes, just message us here.`;
@@ -611,6 +640,22 @@ async function handleEvent(env: Env, event: MessengerEvent) {
     state.lead = normalizeLeadData(mergeLead(state.lead, formLead));
     console.log(JSON.stringify({ event: "lead_form_parsed", key, fields: Object.keys(formLead) }));
   }
+  if (isStopRequest(event.text)) {
+    // Owner, 2026-12-23: a live «stop» got «Hey, what's up?». The answer is fixed and nothing else is asked.
+    state.history.push({ role: "user", content: event.text });
+    const stopLanguage = normalizeLanguage(state.lead.language);
+    const text = stopLanguage === "ru" || stopLanguage === "es"
+      ? stopReply(stopLanguage)
+      : await localizeOperationalMessage(env, stopReply(), state.lead.language, true);
+    state.history.push({ role: "assistant", content: JSON.stringify({ reply: text, stage: "closed" }) });
+    if (state.history.length > HISTORY_LIMIT) state.history = state.history.slice(-HISTORY_LIMIT);
+    state.stage = "closed";
+    state.escalated = false;
+    await persistState(env, key, state);
+    await sendMessage(env, event, text);
+    console.log(JSON.stringify({ event: "stop_requested", key }));
+    return;
+  }
   if (state.stage === "booked" && startsNewBooking(event.text)) {
     state = {
       history: [],
@@ -687,7 +732,10 @@ async function handleEvent(env: Env, event: MessengerEvent) {
 
   // Owner, 2026-11-26: the customer asks for a call — the answer is always «yes, our colleague will call you
   // in business hours»; the bot asks for the number and a convenient time and hands it to the manager.
-  if (output.wantsCall) {
+  // Owner, 2026-12-23: once the callback is arranged, an answer like «One pane» kept getting the same canned
+  // «Of course! Our colleague will call you…». Repeat it only when this very message asks for a call again.
+  const callAlreadyArranged = callbackMode && !asksForCall(event.text) && !output.lead?.callbackTime?.trim();
+  if (output.wantsCall && !callAlreadyArranged) {
     const namedTime = output.lead?.callbackTime?.trim();
     // Confirm only a callback the manager will actually see: the CRM takes a lead with a name and a number.
     // Otherwise keep the time and ask for what is missing; the time reaches the CRM with the complete lead.
@@ -731,7 +779,9 @@ async function handleEvent(env: Env, event: MessengerEvent) {
     ? await localizeOperationalMessage(env, missingFieldPrompt, state.lead.language)
     : output.reply || await localizeOperationalMessage(
         env,
-        callbackQuestion(state.lead),
+        // An empty answer is usually a message that needs none («✅», «after the holidays I'll get back to you»).
+        // A customer who already left a number or has a callback/booking gets a short «noted», not the call question.
+        state.lead.phone?.trim() || callbackMode || alreadyBooked ? acknowledgement(state.lead) : callbackQuestion(state.lead),
         state.lead.language,
         true,
       );
