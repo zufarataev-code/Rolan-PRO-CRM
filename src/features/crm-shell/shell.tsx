@@ -20,7 +20,7 @@ import { UnreadBell } from "@/features/crm-shell/unread-bell";
 import { OfficeBar } from "@/features/crm-shell/office-bar";
 import { CrmThemeToggle } from "@/features/crm-shell/theme-toggle";
 
-type Role = "owner" | "manager";
+type Role = "owner" | "manager" | "installer";
 
 const RoleContext = createContext<Role>("manager");
 /** The signed-in office role, for screens that differ between the owner and a manager. */
@@ -289,6 +289,10 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
     return () => window.removeEventListener("rp-crm-team-tab", sync);
   }, [pathname]);
 
+  useEffect(() => {
+    if (role === "installer" && !pathname.startsWith("/crm/calendar")) window.location.replace("/legacy-crm");
+  }, [role, pathname]);
+
   // Owner, 2026-12-18: no light text on a light field anywhere in the CRM, frames included.
   useEffect(() => guardFieldContrast(document), []);
 
@@ -322,7 +326,12 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
   const embedKey = sectionKey === "newProject" ? "" : sectionKey;
   const section = embedKey ? crmSectionSrc(embedKey, role) : (crmProjectFrame(pathname) ?? crmAgentFrame(pathname) ?? crmTeamFrame(pathname, role, teamOffstaff));
 
-  const dock = [
+  const dock = role === "installer" ? [
+    { title: "Сегодня", href: "/legacy-crm#/dashboard", icon: LayoutDashboardIcon },
+    { title: "Работы", href: "/legacy-crm#/installations", icon: KanbanSquareIcon },
+    { title: "Неделя", href: "/legacy-crm#/analytics", icon: InboxIcon },
+    { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+  ] : [
     { title: "Главная", href: "/crm", icon: LayoutDashboardIcon },
     { title: "Новые лиды", label: "Лиды", href: "/crm/leads", icon: InboxIcon },
     { title: "Проекты", href: "/crm/projects", icon: KanbanSquareIcon },
@@ -335,6 +344,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
     <div
       ref={setRoot}
       className="rp-crm min-h-dvh font-sans text-sm antialiased"
+      data-rp-crm-role={role}
       data-holiday={holidayOn ? logoSeason : "off"}
     >
       <aside className="rp-side-brand fixed inset-y-0 left-0 z-30 hidden flex-col lg:flex">
@@ -441,9 +451,9 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             </Link>
           );
         })}
-        <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => setMenuOpen(true)}>
+        <button type="button" className="text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium" onClick={() => role === "installer" ? window.location.assign("/legacy-crm#/more") : setMenuOpen(true)}>
           <MenuIcon className="size-5" />
-          Меню
+          {role === "installer" ? "Ещё" : "Меню"}
         </button>
       </nav>
     </div>

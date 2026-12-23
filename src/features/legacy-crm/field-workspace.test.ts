@@ -87,6 +87,23 @@ test("surveyor receives only assigned work and no customer or company money", ()
   assert.deepEqual((field.tasks as Array<Record<string, unknown>>).map((task) => task.id), ["task-a"]);
 });
 
+test("installer sees masked payout details and a save keeps the full value only on the server card", () => {
+  const field = createFieldWorkspace({
+    ...workspace,
+    users: workspace.users.map((user) => user.id === "install" ? { ...user, payoutDetails: { method: "Zelle", zelle: "pay@example.com", account: "123456789" } } : user),
+  }, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  const installer = field.users.find((user: { id: string }) => user.id === "install");
+  assert.equal(installer.payoutPublic.zelle, "••••@example.com");
+  assert.equal("payoutDetails" in installer, false);
+  const merged = mergeFieldWorkspace(workspace, {
+    ...field,
+    users: field.users.map((user: { id: string }) => user.id === "install" ? { ...user, payoutDetails: { method: "Банк", account: "99887766", routing: "111000025" } } : user),
+  }, [ROLE_CODES.INSTALLER], ["install"]) as Record<string, any>;
+  const saved = merged.users.find((user: { id: string }) => user.id === "install");
+  assert.equal(saved.payoutDetails.account, "99887766");
+  assert.equal(saved.payoutHistory.at(-1).masked, "••••7766");
+});
+
 test("installer receives only their own compensation configuration", () => {
   const field = createFieldWorkspace(workspace, [ROLE_CODES.INSTALLER], ["install"]);
   const users = field.users as Array<Record<string, unknown>>;
@@ -225,7 +242,7 @@ test("field roles never read «estimate approved» or «accepted by payment»; a
 
 test("installer workday stays inside the actual legacy CRM after duplicate shell removal", () => {
   const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
-  assert.match(html, /\['workday', 'Рабочий день', '⏱'\]/);
+  assert.match(html, /key === 'workday' && user\?\.role === 'installer'/);
   assert.match(html, /function renderCanonicalInstallerWorkday\(\)/);
   assert.match(html, /\/api\/v1\/installer-work-sessions/);
   assert.match(html, /Рабочая геолокация/);
