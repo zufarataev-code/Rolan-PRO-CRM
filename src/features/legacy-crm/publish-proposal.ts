@@ -1,4 +1,5 @@
 import { findAcquisitionTouchpoint } from "@/features/google-ads/attribution";
+import { foldBundleKpItems } from "@/features/legacy-crm/service-bundle";
 import { Prisma } from "@prisma/client";
 
 import { calculatePercentDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
@@ -67,6 +68,7 @@ export type LegacyProposalSnapshot = {
     address?: string;
   };
   items?: LegacyProposalLine[];
+  kp_show_bundle_breakdown?: boolean;
 };
 
 function cleanText(value: unknown, maxLength: number) {
@@ -114,7 +116,7 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     throw new Error("Client email is invalid.");
   }
 
-  const items = (Array.isArray(input.items) ? input.items : []).slice(0, 500).map((item, index) => ({
+  const items = foldBundleKpItems(Array.isArray(input.items) ? input.items : [], input.kp_show_bundle_breakdown === true).slice(0, 500).map((item, index) => ({
     serviceCode: cleanText(item.service_code, 50) || "SOLAR_FILM",
     roomName: cleanText(item.room_name, 160) || null,
     windowId: cleanText(item.window_id, 80) || null,

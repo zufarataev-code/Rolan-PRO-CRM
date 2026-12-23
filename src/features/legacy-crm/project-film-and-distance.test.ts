@@ -84,6 +84,9 @@ test("new windows and lines take the project film; a film picked by hand is mark
   assert.match(fn(stages, "historySetWindowsFilm"), /win\.filmFrom = film \? 'manual' : ''/);
   assert.match(fn(html, "renderManagerMeasureModal"), /projectFilmBarHtml\(o, activeScopeKey/);
   assert.match(fn(stages, "renderHistoryEntryCard"), /projectFilmBarHtml\(o, projectFilmScopes\(o\)/);
+  assert.match(fn(html, "projectFilmBarHtml"), /filmBrandPickerHtml/);
+  assert.match(fn(html, "filmBrandPickerHtml"), /data-film-picker-steps="2"/);
+  assert.match(fn(html, "filmBrandPickerHtml"), /2 · Бренд/);
 });
 
 test("a failed map lookup no longer passes as found, and the distance is counted when a project opens", async () => {

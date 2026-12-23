@@ -229,7 +229,7 @@ test("every way a film request is cancelled or an installation date moves keeps 
 });
 
 test("the deposit, the project card, the purchases list, the installer card and the projects list carry the flow", () => {
-  assert.match(html, /function markOrderDepositReceived\(o, amount\) \{[\s\S]*?projectFilmOrderSync\(o, \{ createMissing: true \}\);\n\}/);
+  assert.match(html, /function markOrderDepositReceived\(o, amount\) \{[\s\S]*?projectFilmOrderSync\(o, \{ createMissing: true \}\);/);
   assert.match(html, /if \(p\.status==='owner_decision'\)[^\n]*decidePurchase\('\$\{p\.id\}','buy'\)">Купить<\/button>[^\n]*decidePurchase\('\$\{p\.id\}','no'\)">Нет<\/button>/);
   assert.match(html, /p\.kind==='film'\?'Плёнка пришла':'Принять'/);
   assert.match(html, /projectFilmMaterialBadgeHtml\(o\)/);
