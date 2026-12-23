@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { CALENDAR_KINDS, CALENDAR_KIND_COLORS, addDays, calendarDays, calendarKindColor, rangeLabel, shiftAnchor, weekStart } from "./calendar";
+import { CALENDAR_KINDS, CALENDAR_KIND_COLORS, CALENDAR_WORK_LEGEND, addDays, calendarDays, calendarEventColor, calendarKindColor, rangeLabel, shiftAnchor, weekStart } from "./calendar";
 
 test("a week starts on Monday and has seven days", () => {
   assert.equal(weekStart("2026-11-18"), "2026-11-16");
@@ -41,6 +41,15 @@ test("each kind of event has its own colour, the same in the working CRM", () =>
     assert.match(palette, new RegExp(`${kind}: \\{[^}]*color: '${color}'`), `calendar palette: ${kind}`);
     assert.match(info, new RegExp(`chip: '${kind}',\\s*color: '${color}'`), `event info: ${kind}`);
   }
+});
+
+test("a service card uses its work colour, and the legend names electric, finish and film", () => {
+  assert.equal(calendarEventColor({ kind: "install", workKind: "electric", color: "#38bdf8" }), "#38bdf8");
+  assert.equal(calendarEventColor({ kind: "measure", color: "#000000" }), CALENDAR_KIND_COLORS.measure);
+  assert.deepEqual(CALENDAR_WORK_LEGEND.map((item) => item.id), ["electric", "finish", "film"]);
+  const stages = readFileSync("private/legacy/production-stages.js", "utf8");
+  assert.match(stages, /\$\{service\}/);
+  assert.match(stages, /hiredNames: assignment\.hiredNames/);
 });
 
 test("the day view is one day and moves a day at a time", () => {

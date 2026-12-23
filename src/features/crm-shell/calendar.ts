@@ -96,3 +96,24 @@ export const CALENDAR_KINDS = [
 export function calendarKindColor(kind: string, fallback = "#64748b") {
   return (CALENDAR_KIND_COLORS as Record<string, string>)[kind] ?? fallback;
 }
+
+/** Default colours for one service card. Settings may replace any of them. */
+export const CALENDAR_WORK_COLORS = {
+  film: "#22c55e",
+  electric: "#38bdf8",
+  finish: "#c084fc",
+  silicone: "#94a3b8",
+  other: "#f59e0b",
+} as const;
+
+export const CALENDAR_WORK_LEGEND = [
+  { id: "electric", title: "Электрика", color: CALENDAR_WORK_COLORS.electric },
+  { id: "finish", title: "Стройка", color: CALENDAR_WORK_COLORS.finish },
+  { id: "film", title: "Плёнка", color: CALENDAR_WORK_COLORS.film },
+] as const;
+
+/** A service card uses its work colour. Other events keep the kind colour. */
+export function calendarEventColor(event: { kind: string; color?: string; workKind?: string }) {
+  if (event.kind === "install" && event.color) return event.color;
+  return calendarKindColor(event.kind, event.color);
+}

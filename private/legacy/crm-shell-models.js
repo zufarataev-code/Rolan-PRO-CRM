@@ -527,11 +527,18 @@ function crmShellCalendar(user, from, to) {
     const o = ev.o || {};
     const client = calendarClientForOrder(o) || {};
     const palette = calendarEventPalette(ev.kind);
+    const workKind = ev.service?.kind || '';
+    const savedColors = (db.settings && db.settings.calendarColors) || {};
+    const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
+    const workColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : '';
+    const kindColor = savedColors[ev.kind] || palette.color;
     return {
       id: String(ev.id),
       kind: ev.kind,
+      workKind,
+      service: ev.service?.name || '',
       title: (ev.info && ev.info.title) || '',
-      color: palette.color,
+      color: workColor || kindColor,
       at: ev.dt.toISOString(),
       day: key(ev.dt),
       time: calendarTimeLabel(ev.dt),
