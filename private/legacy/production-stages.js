@@ -14041,12 +14041,14 @@ function installerServiceShareLines(order, userId) {
     if (!crewIds.includes(userId)) return [];
     const crew = Math.max(1, crewIds.length);
     const qty = typed ? lines.filter(other => typedOf(other) === typed).reduce((sum, other) => sum + (Number(other.qty) || 0), 0) : Number(line.qty) || 0;
-    const manual = typed ? typed.amount : null;
+    // Owner, 2026-12-21: the sum typed in «Монтажникам за услугу» is the whole crew's pay for this
+    // service, instead of quantity × rate × coefficient — in payroll, the cabinet and the project's profit.
+    const manual = typed ? typed.amount : (typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay((line.sources || [])[0] || line) : null);
     const coef = manual != null ? 1 : installerLineCoefficient(order, line);
     const rate = manual != null ? (qty > 0 ? Math.round((manual / qty) * 100) / 100 : manual) : installerLineRate(line);
     const total = manual != null ? Math.round(manual * 100) / 100 : Math.round(qty * rate * coef * 100) / 100;
     const amount = Math.round((total / crew) * 100) / 100;
-    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, ...(typed ? { manual: true, typed: true } : {}) }];
+    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, manual: manual != null, ...(typed ? { typed: true } : {}) }];
   });
 }
 /** The part of the share the owner typed for a service measured by windows: it takes no senior bonus. */
