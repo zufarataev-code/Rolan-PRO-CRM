@@ -36,7 +36,9 @@ function context(extra: Record<string, unknown> = {}) {
     orderQuickInstallerPayoutForUser: () => 0,
     orderAdditionalWorkPayoutForUser: () => 0,
     installerSeniorFactor: (user: any) => (user?.installerLevel === "senior" ? 1.1 : 1),
-    getUser: (id: string) => ({ id, installerLevel: id === "senior" ? "senior" : "", payConfig: { type: "per_sqft" } }),
+    getUser: (id: string) => ({ id, role: "installer", installerLevel: id === "senior" ? "senior" : "", payConfig: { type: "per_sqft" } }),
+    // Since #928 the installer is paid a share of every project line: the windows of one service are one line.
+    projectLines: (o: any) => [{ name: "Защитная плёнка", offeringId: "safety", windows: [winA, winB], qty: 240, unit: "sqft", unitShort: "sq ft", installerIds: o.installerIds || [] }],
     projectHistoricalEntryLines: () => [{ id: "q" }],
     projectQuickLines: () => [],
     projectQuickDateValue: (value: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || "")) ? String(value) : ""),
@@ -57,6 +59,8 @@ function context(extra: Record<string, unknown> = {}) {
     fn(stages, "projectWindowsTypedPayGroups"),
     fn(stages, "historyPayrollProject"),
     fn(stages, "historicalProjectInstallerAccruals"),
+    ...["payrollLineKind", "installerStaffCrew", "installerLineContractorOnly", "installerLineCoefficient", "installerLineRate",
+      "installerServiceShareLines", "installerServiceShare", "installerTypedServiceShare"].map(name => fn(composed, name)),
     fn(composed, "orderInstallerPayoutForUser"),
     fn(composed, "orderInstallerPayoutBreakdown"),
   ].join("\n"), ctx);
@@ -97,14 +101,15 @@ test("the project's installer cost takes the typed sum in place of the windows' 
 
 test("the composed page pays the typed sum on a project that is not a history project, also with complexity", () => {
   // Codex review on #910: the module replaces the legacy payout functions, so the typed sum must live there.
-  assert.match(fn(composed, "orderInstallerPayoutForUser"), /projectWindowsTypedPayGroups/);
+  assert.match(fn(composed, "orderInstallerPayoutForUser"), /installerTypedServiceShare\(o, userId\)/);
+  assert.match(fn(composed, "installerServiceShareLines"), /projectWindowsTypedPayGroups/);
   assert.match(fn(composed, "orderInstallerPayoutBreakdown"), /projectWindowsTypedPayGroups/);
   const ctx = context({ installerComplexityFactor: () => 1.2, projectHistoricalEntryLines: () => [] });
-  const typed = { installerIds: ["senior", "junior"], windowsInstallerPayManual: { "offering:safety": 500 } };
+  const typed = { installerIds: ["senior", "junior"], complexity: "ladder", windowsInstallerPayManual: { "offering:safety": 500 } };
   assert.equal(ctx.orderInstallerPayoutForUser(typed, "senior"), 250, "split equally, no senior bonus, no factor on the typed sum");
   assert.equal(ctx.orderInstallerPayoutForUser(typed, "junior"), 250);
   assert.equal(ctx.orderInstallerPayoutBreakdown(typed).total, 500);
-  const byRate = { installerIds: ["senior", "junior"] };
+  const byRate = { installerIds: ["senior", "junior"], complexity: "ladder" };
   assert.equal(Math.round(ctx.orderInstallerPayoutForUser(byRate, "junior") * 100) / 100, 432, "by the rate: 240 sq ft × 3 × 1.2 / 2");
   assert.equal(ctx.orderInstallerPayoutBreakdown({ windowsInstallerPayManual: { "offering:safety": 500 } }).total, 500, "no crew yet: the typed sum is the reference");
 });

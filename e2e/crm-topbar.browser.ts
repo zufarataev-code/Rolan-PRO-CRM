@@ -72,12 +72,12 @@ async function check(page: any, label: string) {
       firstText: first?.text ?? null,
       meter: Boolean(document.querySelector('.rp-office-meter')),
       windowScroll: window.scrollY,
-      words: Array.from(bar.querySelectorAll('.rp-menu-btn, .rp-office-weather, .rp-office time, .rp-office-left'))
+      words: Array.from(bar.querySelectorAll('.rp-menu-btn, .rp-office-weather, .rp-office time, .rp-office-left, .rp-search-toggle, .rp-user-photo'))
         .filter((node) => node.getBoundingClientRect().width > 0)
         .map((node) => {
           const style = getComputedStyle(node);
           const own = style.backgroundColor;
-          return {name: String(node.className || node.tagName), ink: node.matches('.rp-menu-btn') ? style.color : style.webkitTextFillColor, back: /, 0\)$/.test(own) ? bg : own};
+          return {name: String(node.className || node.tagName), ink: node.matches('.rp-menu-btn, .rp-search-toggle, .rp-user-photo') ? style.color : style.webkitTextFillColor, back: /, 0\)$/.test(own) ? bg : own};
         }),
     };
   });

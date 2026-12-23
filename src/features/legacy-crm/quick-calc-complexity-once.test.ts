@@ -4,7 +4,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 // A project priced with the quick sq ft calculation pays the crew quantity × rate × complexity,
-// with the complexity coefficient applied once, the same as the crew total in the project card.
+// with the complexity coefficient applied once. Since #928 every service is paid through the
+// installer's service share (quantity × rate × the line's coefficient ÷ its crew).
 const html = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
 const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
 const fn = (src: string, name: string) => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
@@ -30,14 +31,16 @@ function load(order: Row, settings: Row = {}) {
     projectServiceGroups: (o: Row) => [{ id: 'quick', windows: [], lines: o.quickLines }],
     projectServiceAssignment: (o: Row) => ({ installationAt: o.installationAt }),
     projectQuickLines: (o: Row) => o.quickLines,
+    projectLines: (o: Row) => o.quickLines.map((line: Row) => ({ ...line, name: 'Плёнка', windows: [], sources: [line], unitShort: 'sq ft' })),
     installerRateForQuickLine: (_u: Row, line: Row) => line.rate,
     orderRevenue: () => 0,
   });
   vm.runInContext(['installerPayRules', 'installerComplexityFactor', 'payrollPieceRateOn', 'installerFrenchFactor', 'installerWindowPayFactor', 'installPlanEnd', 'installPlanDayKeys', 'installServiceDays', 'installTripCount',
     'installerWorkLinePay', 'orderAdditionalWorkPayoutForUser', 'orderQuickInstallerPayoutForUser', 'orderInstallerBrigadeBase', 'installerTravel',
-    'installerVisitExtras', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n') + fn(html, 'installerSeniorFactor'), ctx);
+    'installerVisitExtras', 'payrollLineKind', 'installerStaffCrew', 'installerLineContractorOnly', 'installerLineCoefficient', 'installerLineRate',
+    'installerServiceShareLines', 'installerServiceShare', 'installerTypedServiceShare', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n') + fn(html, 'installerSeniorFactor'), ctx);
   const round = (n: number) => Math.round(n * 100) / 100;
-  return { pay: (id: string) => round(ctx.orderInstallerPayoutForUser(order, id)), crew: () => round(ctx.orderInstallerBrigadeBase(order)) };
+  return { pay: (id: string) => round(ctx.orderInstallerPayoutForUser(order, id)), lines: (id: string) => ctx.installerServiceShareLines(order, id) };
 }
 
 const quickOrder = (installerIds: string[], complexity: string) => ({
@@ -45,16 +48,17 @@ const quickOrder = (installerIds: string[], complexity: string) => ({
   quickLines: [{ id: 'q1', quickProjectLine: true, unit: 'sqft', qty: 200, rate: 2.5, installerIds }],
 });
 
-test('quick sq ft line on scaffold: 200 sq ft × $2.50 × 1.35 is paid once, not twice', () => {
-  const { pay, crew } = load(quickOrder(['a'], 'scaffold'));
-  assert.equal(pay('a'), 675);
-  assert.equal(crew(), 675, 'the installer is paid what the crew total in the card shows');
+test('quick sq ft line on scaffold: 200 sq ft × $2.50 × the coefficient is paid once, not twice', () => {
+  const { pay, lines } = load(quickOrder(['a'], 'scaffold'));
+  // The service share takes the complexity once: 200 × 2.5 × 1.2 = 600 (twice would be 720).
+  assert.equal(pay('a'), 600);
+  assert.deepEqual(lines('a').map((line: Row) => [line.qty, line.rate, line.coef, line.total]), [[200, 2.5, 1.2, 600]]);
 });
 
 test('quick sq ft line split between two installers keeps the single coefficient', () => {
   const { pay } = load(quickOrder(['a', 'b'], 'scaffold'));
-  assert.equal(pay('a'), 337.5);
-  assert.equal(pay('b'), 337.5);
+  assert.equal(pay('a'), 300);
+  assert.equal(pay('b'), 300);
 });
 
 test('a standard quick project is unchanged', () => {
