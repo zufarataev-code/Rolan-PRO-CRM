@@ -793,7 +793,8 @@ function managerPaySettings() {
   const number = (value, fallback) => (value === undefined || value === null || value === '' || !Number.isFinite(Number(value)) ? fallback : Math.max(0, Number(value)));
   return {
     discountPct: number(saved.discountPct, 5),
-    marginPct: number(saved.marginPct, 20),
+    // One margin threshold for the whole CRM: «Обязательные поля и правила» (PR #882) holds it.
+    marginPct: number(db?.settings?.businessRules?.marginThresholdPercent, 20),
     holdWithoutCosts: saved.holdWithoutCosts !== false,
     faultOwnerOnly: saved.faultOwnerOnly !== false,
   };
@@ -12821,8 +12822,15 @@ function managerPaySetSetting(key, value) {
   const flag = typeof value === 'boolean';
   const number = parseFloat(String(value).replace(',', '.'));
   if (!flag && !Number.isFinite(number)) return render();
-  db.settings.managerPay = { ...(db.settings.managerPay || {}), [key]: flag ? value : Math.min(100, Math.max(0, number)) };
-  save();
+  const next = flag ? value : Math.min(100, Math.max(0, number));
+  if (key === 'marginPct' && typeof setBusinessRuleValue === 'function') {
+    // The same field as in the settings screen, with its change log; it saves by itself.
+    setBusinessRuleValue('marginThresholdPercent', next);
+  } else {
+    if (key === 'marginPct') db.settings.businessRules = { ...(db.settings.businessRules || {}), marginThresholdPercent: next };
+    else db.settings.managerPay = { ...(db.settings.managerPay || {}), [key]: next };
+    save();
+  }
   if (typeof preservePositionForNextRender === 'function') preservePositionForNextRender();
   render();
 }

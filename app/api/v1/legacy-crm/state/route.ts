@@ -40,7 +40,7 @@ import { restoreWorkspaceThumbs, stubWorkspaceThumbs, thumbIndex } from "@/featu
 import { applyWorkspacePatch } from "@/features/legacy-crm/workspace-patch";
 import { projectScopedWorkspace } from "@/features/legacy-crm/project-scope";
 
-import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
+import { businessRules, contactFieldRules, requiredFieldRules, rulesAudit } from "@/features/crm-shell/contact-field-rules";
 
 const WORKSPACE_ID = "primary";
 
@@ -292,6 +292,15 @@ export async function PUT(request: NextRequest) {
     if (!isOwner && currentSettings.contactFieldRules === undefined) delete nextSettings.contactFieldRules;
     else if (!isOwner) nextSettings.contactFieldRules = currentSettings.contactFieldRules;
     else if (nextSettings.contactFieldRules !== undefined) nextSettings.contactFieldRules = contactFieldRules(nextSettings.contactFieldRules);
+    for (const key of ["requiredFieldRules", "businessRules", "rulesAudit"] as const) {
+      if (!isOwner && currentSettings[key] === undefined) delete nextSettings[key];
+      else if (!isOwner) nextSettings[key] = currentSettings[key];
+    }
+    if (isOwner && nextSettings.requiredFieldRules !== undefined) {
+      nextSettings.requiredFieldRules = requiredFieldRules({ requiredFieldRules: nextSettings.requiredFieldRules, contactFieldRules: nextSettings.contactFieldRules });
+    }
+    if (isOwner && nextSettings.businessRules !== undefined) nextSettings.businessRules = businessRules(nextSettings.businessRules);
+    if (isOwner && nextSettings.rulesAudit !== undefined) nextSettings.rulesAudit = rulesAudit(nextSettings.rulesAudit);
   }
   // Owner, 2026-12-03: the bonus «сверх сделки» is the owner's own decision. A save from anyone
   // else keeps the bonuses as they are on the server.

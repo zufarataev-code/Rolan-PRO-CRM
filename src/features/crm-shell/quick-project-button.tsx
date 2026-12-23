@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { AddressFields, AddressInput } from "@/features/crm-shell/address-input";
 import { EMPTY_ADDRESS_PARTS, joinAddress, type AddressParts } from "@/features/crm-shell/address-suggest";
 import { CHANNELS, COMPANY_TYPES, QUICK_SOURCES, intakeFieldErrors, type ClientHit } from "@/features/crm-shell/quick-project";
-import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
+import { contactFieldRules, requiredFieldRules, type StageFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
 type Hit = ClientHit;
@@ -28,6 +28,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [contactRules, setContactRules] = useState(() => contactFieldRules(null));
+  const [stageRules, setStageRules] = useState<StageFieldRules>(() => requiredFieldRules(null).projectCreate);
   const [addressParts, setAddressParts] = useState<AddressParts>(EMPTY_ADDRESS_PARTS);
   const address = joinAddress(addressParts);
   const [legalAddress, setLegalAddress] = useState("");
@@ -77,10 +78,15 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
   useEffect(() => {
     if (!open) return;
     setContactRules(contactFieldRules(null));
+    setStageRules(requiredFieldRules(null).projectCreate);
     const controller = new AbortController();
     void fetch("/api/v1/crm-ui/contact-field-rules", { cache: "no-store", signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
-      .then((body) => { if (body?.data && !controller.signal.aborted) setContactRules(contactFieldRules(body.data)); })
+      .then((body) => {
+        if (!body?.data || controller.signal.aborted) return;
+        setContactRules(contactFieldRules(body.data));
+        setStageRules(requiredFieldRules({ requiredFieldRules: body.data.stages, contactFieldRules: body.data }).projectCreate);
+      })
       .catch(() => undefined);
     return () => controller.abort();
   }, [open]);
@@ -141,6 +147,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
       companyName,
       emailOptional: fromTintwiz || retroactive,
       contactRules,
+      stageRules,
     });
     setFieldErrors(problems);
     if (Object.keys(problems).length) {
@@ -345,10 +352,10 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
                 <label>День рождения<input name="birthday" type="date" /></label>
                 <label>Пожелания<textarea name="notes" rows={2} /></label>
               </details>
-              <label className="rp-intake-check"><input type="checkbox" checked={fromTintwiz} onChange={(event) => { setFromTintwiz(event.target.checked); if (event.target.checked) setFieldErrors(({ email: _email, ...rest }) => rest); }} /> Перенос из TintWiz — проект уже идёт, в истории будет пометка «Перенесён из TintWiz».{contactRules.email ? " Email клиента можно не вписывать." : ""}</label>
+              <label className="rp-intake-check"><input type="checkbox" checked={fromTintwiz} onChange={(event) => { setFromTintwiz(event.target.checked); if (event.target.checked) setFieldErrors(({ email: _email, ...rest }) => rest); }} /> Перенос из TintWiz — проект уже идёт, в истории будет пометка «Перенесён из TintWiz».{stageRules.email ? " Email клиента можно не вписывать." : ""}</label>
               <label className="rp-intake-check"><input type="checkbox" checked={retroactive} onChange={(event) => setRetroactive(event.target.checked)} /> Проект задним числом — уже выполненная работа. Размеры можно не вносить.</label>
               {/* Owner, 2026-12-22: a skipped email is a mark, not a block. The manager sees it before saving. */}
-              {!(email || picked?.email || "").trim() && !fieldErrors.email ? <p className="rp-intake-step" data-intake-soft-gaps>Почта не указана. Проект создастся, а в карточке будет отметка «Не заполнено: почта».</p> : null}
+              {!(email || picked?.email || "").trim() && !fieldErrors.email && (picked || fromTintwiz || retroactive || !stageRules.email) ? <p className="rp-intake-step" data-intake-soft-gaps>Почта не указана. Проект создастся, а в карточке будет отметка «Не заполнено: почта».</p> : null}
               {error ? <p role="alert">{error}</p> : null}
               {saved ? (
                 <div className="rp-intake-link" role="status">

@@ -129,3 +129,19 @@ test("the coefficient of a КП option lowers the film only, so services do not 
   assert.deepEqual(plain(orders.map((o) => ctx.projectDiscountInfo(o).pct)), [10, 5, 15]);
   assert.deepEqual(plain(orders.map((o) => ctx.projectDiscountMark(o)?.pct ?? null)), [10, null, 15]);
 });
+
+test("the margin threshold is the one from the settings screen, not a second number", () => {
+  const orders = [project("a", 1000), project("b", 1000)];
+  const ctx = world(orders, { a: 750, b: 650 });
+  assert.deepEqual(plain(ctx.projectLowMarginRows(orders).low.map((row: any) => row.o.id)), []);
+  ctx.db.settings.businessRules = { marginThresholdPercent: 30, taxPercent: 25 };
+  assert.deepEqual(plain(ctx.projectLowMarginRows(orders).low.map((row: any) => row.o.id)), ["a"]);
+  ctx.managerPaySetSetting("marginPct", "40");
+  assert.deepEqual(plain(ctx.db.settings.businessRules), { marginThresholdPercent: 40, taxPercent: 25 });
+  assert.equal(ctx.db.settings.managerPay, undefined);
+  // With the settings screen loaded the change goes through it, so it lands in its log.
+  const calls: any[] = [];
+  ctx.setBusinessRuleValue = (key: string, value: number) => calls.push([key, value]);
+  ctx.managerPaySetSetting("marginPct", "15");
+  assert.deepEqual(plain(calls), [["marginThresholdPercent", 15]]);
+});
