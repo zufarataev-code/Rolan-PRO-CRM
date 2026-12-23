@@ -42,7 +42,8 @@ export async function crmShellResponse(request: NextRequest, model: EngineReques
         legacyUserIds: auth.session.user.legacy_user_ids ?? [],
         role: auth.session.roles.includes(ROLE_CODES.OWNER) ? "owner" : "manager",
         // The owner pulse week is the payroll week: Monday–Sunday in Los Angeles.
-        timeZone: model.model === "overview" ? "America/Los_Angeles" : (request.nextUrl.searchParams.get("tz") ?? undefined),
+        // The office calendar and the owner pulse stay on Los Angeles time, even if the phone is set to UTC.
+        timeZone: model.model === "overview" || model.model === "calendar" ? "America/Los_Angeles" : (request.nextUrl.searchParams.get("tz") ?? undefined),
       },
       model,
       undefined,

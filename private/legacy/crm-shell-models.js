@@ -394,10 +394,12 @@ function crmShellOverview(user, request) {
 
 /** Projects funnel: the CRM kanban's own columns and statuses. */
 function crmShellProjects(user) {
-  const orders = crmShellOrders(user);
+  // A draft stays off the board until it has a visit. A scheduled visit is a real project and must be on the kanban.
+  const orders = visibleOrdersForUser(user).filter(order => !order?.quickEntryDraft || order?.quickProjectImportedCompleted === true || order.consultationAt || order.measurementAt || order.installationAt);
   const recent = order => new Date(order.paidAt || order.actSignedAt || order.installationAt || order.createdAt || 0).getTime() || 0;
+  const known = new Set(ORDER_KANBAN_FUNNEL.flatMap(stage => stage.statuses));
   const columns = ORDER_KANBAN_FUNNEL.map(stage => {
-    const items = orders.filter(order => stage.statuses.includes(order.status));
+    const items = orders.filter(order => stage.statuses.includes(order.status) || (stage.id === 'lead' && !known.has(order.status) && (order.consultationAt || order.measurementAt || order.installationAt)));
     const closed = stage.id === 'done';
     const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : items;
     return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
@@ -508,7 +510,11 @@ function crmShellCalendar(user, from, to) {
   // One screen never asks for more than two months.
   if (end < start || end - start > 62 * 864e5) end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
   end = new Date(end.getFullYear(), end.getMonth(), end.getDate(), 23, 59, 59, 999);
-  const key = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const key = date => {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+    const get = type => parts.find(part => part.type === type)?.value || '';
+    return `${get('year')}-${get('month')}-${get('day')}`;
+  };
   const visible = new Set(visibleOrdersForUser(user).map(order => order.id));
   const events = calItemsInRange(start, end).map(ev => {
     const o = ev.o || {};
@@ -528,8 +534,10 @@ function crmShellCalendar(user, from, to) {
       ...crmShellGeo(crmShellAddress(o, client)),
       note: ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || ''),
       number: o.number || '',
-      // A consultation booked from a lead has no project yet.
-      projectId: o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id,
+      // A consultation booked from a lead has no project yet. The calendar marks it as a lead and opens that lead.
+      projectId: o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : (o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id),
+      leadId: o._canonicalLeadId || '',
+      lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
     };
   });
   return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
