@@ -5,8 +5,9 @@ import test from "node:test";
 const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 
-test("miles are counted from the Westlake office and a manual distance is kept", () => {
-  assert.match(html, /Westlake Village, CA 91361/);
+test("miles are counted from the Agoura Hills office and a manual distance is kept", () => {
+  assert.match(html, /5320 Derry Ave Ste N, Agoura Hills, CA 91301/);
+  assert.doesNotMatch(html, /615 Hampshire Road/);
   assert.match(html, /officeAddressChanged/);
   assert.match(stages, /DistanceMatrixService/);
   assert.match(stages, /projectGeodesicMiles/);
