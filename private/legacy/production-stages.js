@@ -8767,9 +8767,12 @@ function projectTravelCompensation(o, userId) {
 }
 /** The day the road is paid for: the day the installation was done (or the act, for an older project). */
 function projectTravelCompensationDate(o) {
-  const at = o?.installationDoneAt || o?.actSignedAt || '';
-  const time = at ? new Date(at).getTime() : NaN;
-  return Number.isFinite(time) ? new Date(time) : null;
+  // The first real date: a broken legacy value such as «T12:00:00.000Z» must not hide the act date.
+  for (const at of [o?.installationDoneAt, o?.actSignedAt]) {
+    const time = at ? new Date(at).getTime() : NaN;
+    if (Number.isFinite(time)) return new Date(time);
+  }
+  return null;
 }
 function projectTravelCompensationCounts(o) {
   if (!o || o.status === 'cancelled' || o.deletedAt) return false;

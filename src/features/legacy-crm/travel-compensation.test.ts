@@ -89,3 +89,28 @@ test("payroll, the cabinet and the project profit show the road compensation", (
   assert.match(load("historyEconomics"), /gross - managerPay - road/);
   assert.match(load("installTravelHtml"), /data-travel-compensation-line/);
 });
+
+test("a broken installation date falls back to the act date", () => {
+  // Codex review on #914: a legacy «T12:00:00.000Z» must not hide the road payment from every week.
+  const orders = [{ id: "o1", number: "R-1", installationDoneAt: "T12:00:00.000Z", actSignedAt: "2026-12-15T20:00:00Z", travelCompensation: { a: 100 } }];
+  const items = sandbox(orders).projectTravelCompensationItems({ id: "a" }, new Date("2026-12-14T08:00:00Z"), new Date("2026-12-21T07:59:59Z"));
+  assert.equal(items.length, 1);
+  assert.equal(items[0].amount, 100);
+});
+
+test("the project's cost and margin everywhere include the road compensation", () => {
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  const start = html.indexOf("function orderPSS(");
+  const source = html.slice(start, html.indexOf("\n}\n", start) + 3);
+  const context = vm.createContext({
+    db: { settings: { pricingDefaults: {} } },
+    orderRevenue: () => 1000, orderFilmCost: () => 100, orderInstallerPayout: () => 200, orderGasExpense: () => 0,
+    getUser: () => null, orderConsumablesExpense: () => 0, orderRentExpense: () => 0, orderExtraServicesCost: () => 0,
+    orderManualExpensesTotal: () => 0, orderAdAllocation: () => 0,
+  });
+  vm.runInContext([source, load("projectTravelCompensationMap"), load("projectTravelCompensation")].join("\n"), context);
+  const pss = context.orderPSS({ travelCompensation: { a: 100, b: 120 } });
+  assert.equal(pss.travelCompensation, 220);
+  assert.equal(pss.total, 520);
+  assert.equal(context.orderPSS({}).total, 300, "no road compensation, no change");
+});
