@@ -22,7 +22,7 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
     <>
       <div className="flex items-baseline justify-between gap-2">
         <b className="crm-cal-event-kind min-w-0 truncate text-xs">
-          {event.title}
+          {event.lead ? "Лид · " : ""}{event.title}
         </b>
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
       </div>
@@ -47,7 +47,8 @@ function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: bool
   // Owner, 2026-12-17: each kind its own colour, as the square glowing tiles of the main screen.
   const className = "bg-card crm-cal-event";
   const style = kindStyle(calendarKindColor(event.kind, event.color));
-  // A consultation booked from a lead has no project to open yet.
+  // A consultation booked from a lead opens that lead. The kanban shows projects only.
+  if (!event.projectId && event.leadId) return <Link href={`/crm/leads#show=${encodeURIComponent(event.leadId)}`} className={className} style={style}>{body}</Link>;
   if (!event.projectId) return <div className={className} style={style}>{body}</div>;
   return (
     <Link href={crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search)} className={className} style={style}>
@@ -99,7 +100,7 @@ function WeekEventRow({ event }: { event: CrmCalendarEvent }) {
     <>
       <span className="crm-cal-row-time">{event.time}</span>
       <span className="crm-cal-row-kind crm-cal-row-kind-short">{WEEK_KIND_LETTER[event.kind] ?? "•"}</span>
-      <span className="crm-cal-row-kind crm-cal-row-kind-long">{WEEK_KIND_SHORT[event.kind] ?? event.title}</span>
+      <span className="crm-cal-row-kind crm-cal-row-kind-long">{event.lead ? "Лид" : (WEEK_KIND_SHORT[event.kind] ?? event.title)}</span>
       <span className="crm-cal-row-client">{event.client}</span>
       {people.length ? (
         <span className="crm-cal-row-crew" aria-hidden="true">
@@ -112,6 +113,7 @@ function WeekEventRow({ event }: { event: CrmCalendarEvent }) {
   );
   const className = "crm-cal-row";
   const style = kindStyle(calendarKindColor(event.kind, event.color));
+  if (!event.projectId && event.leadId) return <Link href={`/crm/leads#show=${encodeURIComponent(event.leadId)}`} className={className} style={style} title={tip}>{body}</Link>;
   if (!event.projectId) return <div className={className} style={style} title={tip}>{body}</div>;
   return (
     <Link
