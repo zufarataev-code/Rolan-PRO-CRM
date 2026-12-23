@@ -25636,7 +25636,7 @@ function renderTeam() {
 const TEAM_ROLE_OPTIONS = [
   { code: 'MANAGER', legacyRole: 'manager', name: 'Менеджер', label: 'Менеджер — продажи, заказы, клиенты' },
   { code: 'CONSULTANT', legacyRole: 'measurer', name: 'Замерщик', label: 'Замерщик — выезды и замеры, без финансов' },
-  { code: 'INSTALLER', legacyRole: 'installer', name: 'Специалист по установке', label: 'Специалист по установке — свои работы и фотоотчёт' },
+  { code: 'INSTALLER', legacyRole: 'installer', name: 'Специалист по установке', label: 'Монтажник — свои работы и фотоотчёт' },
   { code: 'OWNER', legacyRole: 'owner', name: 'Владелец', label: 'Владелец — полный доступ, включая деньги' },
 ];
 
@@ -25832,7 +25832,7 @@ function openTeamMemberEdit(userId) {
   }
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal p-6">
+    <div class="modal-content workspace-modal team-member-modal p-6">
       <h3 class="font-semibold text-lg mb-1">${academyEsc(u.name)}</h3>
       <p class="text-xs text-gray-500 mb-4">Личные данные сотрудника. Владелец может изменить почту и роль прямо здесь.</p>
 
@@ -26085,15 +26085,18 @@ function openTeamMemberForm(quickOrderId = '', quickLineId = '') {
   state.quickTeamReturn = null;
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal p-6">
+    <div class="modal-content workspace-modal team-member-modal p-6">
       <h3 class="font-semibold text-lg mb-1">Новый сотрудник</h3>
       <p class="text-xs text-gray-500 mb-4">Передайте пароль лично. При первом входе система попросит сменить его.</p>
 
       <label>Имя и фамилия</label>
       <input id="tm-name" placeholder="Данил Петров">
 
-      <label class="mt-3">Почта для входа</label>
-      <input id="tm-email" type="email" placeholder="danil@rolan-pro.com">
+      <label class="mt-3">Почта для входа <span class="text-xs text-gray-500">необязательно</span></label>
+      <input id="tm-email" type="email" placeholder="можно оставить пустым">
+
+      <label class="mt-3">Телефон <span class="text-xs text-gray-500">необязательно</span></label>
+      <input id="tm-phone" placeholder="+1 818...">
 
       <label class="mt-3">Временный пароль</label>
       <div class="flex gap-2">
@@ -26103,8 +26106,8 @@ function openTeamMemberForm(quickOrderId = '', quickLineId = '') {
 
       <label class="mt-3">Роль</label>
       ${quickInstaller
-        ? '<input type="checkbox" class="tm-role" value="INSTALLER" checked hidden><div class="p-3 rounded-lg border bg-slate-50 text-sm font-semibold">Специалист по установке · исполнитель услуги</div>'
-        : `<div class="grid grid-cols-1 gap-2">${teamRoleCheckboxes(['MANAGER'])}</div>`}
+        ? '<input type="checkbox" class="tm-role" value="INSTALLER" checked hidden><div class="p-3 rounded-lg border bg-slate-50 text-sm font-semibold">Монтажник · исполнитель услуги</div>'
+        : `<div class="grid grid-cols-1 gap-2">${teamRoleCheckboxes(['INSTALLER'])}</div>`}
 
       <div id="tm-error" class="text-sm text-red-600 mt-3 hidden"></div>
 
@@ -26151,12 +26154,13 @@ function setTeamSubmitBusy(busy) {
 async function submitTeamMember(quickOrderId = '', quickLineId = '') {
   const fullName = document.getElementById('tm-name')?.value.trim();
   const email = document.getElementById('tm-email')?.value.trim().toLowerCase();
+  const phone = document.getElementById('tm-phone')?.value.trim() || '';
   const password = document.getElementById('tm-password')?.value.trim();
   const roles = collectTeamRoles();
   const legacyUserId = 'u_' + uid();
 
-  if (!fullName || !email) return showTeamError('Укажите имя и почту.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showTeamError('Укажите корректную почту для входа, например name@rolan-pro.com.');
+  if (!fullName) return showTeamError('Укажите имя.');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showTeamError('Укажите корректную почту для входа, например name@rolan-pro.com.');
   if (!roles.length) return showTeamError('Выберите хотя бы одну роль.');
   if (!password || password.length < 12) return showTeamError('Пароль должен быть не короче 12 символов.');
 
@@ -26175,8 +26179,11 @@ async function submitTeamMember(quickOrderId = '', quickLineId = '') {
       return;
     }
 
+    const created = data?.data || {};
+    const loginEmail = String(created.email || email || '').toLowerCase();
+    const cardId = (Array.isArray(created.legacyUserIds) && created.legacyUserIds[0]) || legacyUserId;
     const legacyRole = teamLegacyRoleFromServer(roles) || 'installer';
-    db.users.push({ id: legacyUserId, name: fullName, email: email.toLowerCase(), phone: '', role: legacyRole, active: true, ...(legacyRole === 'installer' && collectTeamSenior() ? { installerLevel: 'senior' } : {}), payConfig: legacyRole === 'installer' ? { type: 'per_sqft', ratePerSqft: 0, ratesByCategory: {}, ratesByWorkType: {} } : {} });
+    db.users.push({ id: cardId, name: fullName, email: loginEmail, phone, role: legacyRole, active: true, ...(legacyRole === 'installer' && collectTeamSenior() ? { installerLevel: 'senior' } : {}), payConfig: legacyRole === 'installer' ? { type: 'per_sqft', ratePerSqft: 0, ratesByCategory: {}, ratesByWorkType: {} } : {} });
     if (quickOrderId && quickLineId && legacyRole === 'installer') {
       const order = getOrder(quickOrderId);
       const line = projectQuickLines(order).find(item => item.id === quickLineId);
@@ -26188,7 +26195,7 @@ async function submitTeamMember(quickOrderId = '', quickLineId = '') {
       state.quickTeamReturn = { orderId: quickOrderId, lineId: quickLineId, userId: legacyUserId };
     }
     save();
-    showTeamPasswordResult('Сотрудник создан', fullName, email, password);
+    showTeamPasswordResult('Сотрудник создан', fullName, loginEmail, password);
   } catch (error) {
     showTeamError('Сервер не ответил. Сотрудник не создан — попробуйте ещё раз.');
     setTeamSubmitBusy(false);
@@ -26202,7 +26209,7 @@ async function submitTeamMember(quickOrderId = '', quickLineId = '') {
 function showTeamPasswordResult(title, name, email, password) {
   state.modal = `
   <div class="modal-backdrop">
-    <div class="modal-content workspace-modal p-6">
+    <div class="modal-content workspace-modal team-member-modal p-6">
       <h3 class="font-semibold text-lg mb-1">${academyEsc(title)}</h3>
       <p class="text-xs text-gray-500 mb-4">Запишите пароль сейчас — позже посмотреть его будет нельзя.</p>
 
