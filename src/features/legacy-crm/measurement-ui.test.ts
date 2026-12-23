@@ -39,9 +39,11 @@ test("measurement material picker is scoped to the selected service category", (
   assert.match(legacyCrm, /catalogMatchesCategory\(c, category\) \|\| c\.id === selectedId/);
   assert.match(legacyCrm, /function catalogHasWarehouseStock\(catalogId\)/);
   assert.match(legacyCrm, /filter\(c => c\.id === selectedId \|\| catalogHasWarehouseStock\(c\.id\)\)/);
-  assert.match(legacyCrm, /Категория \/ серия/);
-  assert.match(legacyCrm, /Выберите бренд/);
-  assert.match(legacyCrm, /Выберите модель/);
+  assert.match(legacyCrm, /data-film-picker-steps="2"/);
+  assert.match(legacyCrm, /1 · Направление/);
+  assert.match(legacyCrm, /2 · Бренд/);
+  assert.match(legacyCrm, /Поиск плёнки/);
+  assert.match(legacyCrm, /lastFilmByCategory/);
   assert.match(legacyCrm, /Показаны только модели с остатком на складе/);
   assert.match(legacyCrm, /function openManagerFilmReceiptForm/);
   assert.match(legacyCrm, /function saveManagerFilmReceipt/);

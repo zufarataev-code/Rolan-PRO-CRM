@@ -220,16 +220,23 @@ export function intakeFieldErrors(input: {
   /** A project moved from TintWiz or typed in afterwards: the client may have no email. */
   emailOptional?: boolean;
   contactRules?: { email?: boolean; lastName?: boolean };
+  /** Owner settings for this stage. Omitted means today's defaults. */
+  stageRules?: { firstName?: boolean; lastName?: boolean; phone?: boolean; email?: boolean; address?: boolean };
 }) {
   const errors: Record<string, string> = {};
+  const needFirst = input.stageRules?.firstName !== false;
+  const needLast = input.stageRules ? input.stageRules.lastName === true : input.contactRules?.lastName === true;
+  const needPhone = input.stageRules?.phone !== false;
+  const needEmail = input.stageRules ? input.stageRules.email === true : input.contactRules?.email === true;
+  const needAddress = input.stageRules?.address !== false;
   if (!text(input.clientId)) {
-    if (text(input.firstName).length < 1) errors.firstName = "Укажите имя";
-    if (input.contactRules?.lastName && !text(input.lastName)) errors.lastName = "Укажите фамилию";
-    if (digits(text(input.phone)).length < 10) errors.phone = "Укажите телефон";
+    if (needFirst && text(input.firstName).length < 1) errors.firstName = "Укажите имя";
+    if (needLast && !text(input.lastName)) errors.lastName = "Укажите фамилию";
+    if (needPhone && digits(text(input.phone)).length < 10) errors.phone = "Укажите телефон";
   }
   const typedEmail = text(input.email).toLowerCase();
-  if (typedEmail ? !EMAIL.test(typedEmail) : !text(input.clientId) && input.contactRules?.email && !input.emailOptional) errors.email = typedEmail ? "Проверьте email" : "Укажите email";
-  if (text(input.address).length < 3) errors.address = "Укажите адрес проекта";
+  if (typedEmail ? !EMAIL.test(typedEmail) : !text(input.clientId) && needEmail && !input.emailOptional) errors.email = typedEmail ? "Проверьте email" : "Укажите email";
+  if (needAddress && text(input.address).length < 3) errors.address = "Укажите адрес проекта";
   if (input.accountType !== "b2b" && input.accountType !== "b2c") errors.accountType = "Выберите тип клиента: B2B или B2C";
   if (input.accountType === "b2b" && input.relationship !== "regular" && input.relationship !== "one_time") {
     errors.relationship = "Укажите, постоянный это клиент или разовый";
