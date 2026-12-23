@@ -376,7 +376,7 @@ function orderInstallerPayoutForUser(o, userId) {
   const historicalUser = getUser(userId);
   if ((typeof historyPayrollProject === 'function' ? historyPayrollProject(o) : o?.quickProjectImportedCompleted === true) && typeof historicalProjectInstallerAccruals === 'function') {
     const historical = historicalProjectInstallerAccruals(o, historicalUser);
-    if (historical.length) return historical.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    if (historical.length && !(typeof installerServiceShareLines === 'function' && installerServiceShareLines(o, userId).length)) return historical.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
   }
   const installerIds = [...new Set((o?.installerIds || []).filter(Boolean))];
   if (!installerIds.includes(userId)) return 0;
@@ -385,16 +385,7 @@ function orderInstallerPayoutForUser(o, userId) {
   if (pc.type === 'fixed_per_job') return Math.max(0, Number(pc.fixedPerJob) || 0);
   if (pc.type === 'commission') return (typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, user) : orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100) / installerIds.length;
   if (pc.type !== 'per_sqft') return 0;
-  const piece = typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
-  const k = piece ? 1 : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1);
-  const detailedPayout = measureAllWindows(o).reduce((sum, { win }) => {
-    const crew = projectServiceCrew(o, win);
-    if (!crew.includes(userId)) return sum;
-    const factor = typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : k;
-    return sum + windowActualAreaSqft(win) * installerRateForWindow(user, win) * factor / Math.max(1, crew.length);
-  }, 0);
-  const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user) * k;
-  let base = filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length);
+  let base = typeof installerServiceShare === 'function' ? installerServiceShare(o, userId) : 0;
   // A stage is a share of its service budget; the visit minimum and the road
   // are paid once, on the project (Owner, 2026-10-30).
   if (o._stageScope) return base * installerSeniorFactor(user);
@@ -13133,16 +13124,67 @@ function payrollLineKind(line) {
   if (/снят|removal|old film/i.test(name) || line?.sources?.[0]?.autoWindowRemoval) return 'removal';
   return 'service';
 }
-function payrollStatementServices(user, order) {
-  if (!order || typeof projectLines !== 'function') return [];
-  return projectLines(order).filter(line => (line.installerIds || []).includes(user.id) || (!(line.installerIds || []).length && (order.installerIds || []).includes(user.id))).map(line => {
-    const crew = Math.max(1, new Set((line.installerIds || []).length ? line.installerIds : (order.installerIds || [])).size);
+function installerStaffCrew(ids) {
+  return [...new Set((ids || []).filter(id => getUser(id)?.role === 'installer'))];
+}
+function installerLineContractorOnly(line) {
+  const hired = (line?.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean);
+  const staff = installerStaffCrew(line?.installerIds);
+  return Number(line?.contractorPayout) > 0 || (hired.length > 0 && staff.length === 0);
+}
+function installerLineCoefficient(order, line) {
+  const french = (line?.windows || []).some(win => typeof installerFrenchFactor === 'function' && installerFrenchFactor(win) > 1);
+  const complex = Boolean(order?.complexity && order.complexity !== 'standard');
+  return french || complex ? 1.2 : 1;
+}
+function installerLineRate(line) {
+  if ((line?.windows || []).length && typeof installerRateForWindow === 'function') {
+    const windowRate = Number(installerRateForWindow(null, line.windows[0])) || 0;
+    if (windowRate > 0) return windowRate;
+  }
+  if (typeof installerRateForQuickLine === 'function') {
+    const quickRate = Number(installerRateForQuickLine(null, line)) || 0;
+    if (quickRate > 0) return quickRate;
+  }
+  if (line?.offeringId && typeof serviceOfferingInstallerRate === 'function') {
+    const offeringRate = Number(serviceOfferingInstallerRate(line)) || 0;
+    if (offeringRate > 0) return offeringRate;
+  }
+  const sourceRate = Number(line?.sources?.[0]?.offeringInstallerRate);
+  return sourceRate > 0 ? sourceRate : 0;
+}
+/** One installer share: qty × rate × k ÷ staff on that service. Contractor work pays the installer nothing. */
+function installerServiceShareLines(order, userId) {
+  if (!order || !userId || typeof projectLines !== 'function') return [];
+  const lines = projectLines(order);
+  const windowOfferings = new Set(lines.filter(line => (line.windows || []).length && line.offeringId).map(line => line.offeringId));
+  return lines.flatMap(line => {
+    if (installerLineContractorOnly(line)) return [];
+    if (!(line.windows || []).length && line.offeringId && windowOfferings.has(line.offeringId)) return [];
+    const crewIds = installerStaffCrew((line.installerIds || []).length ? line.installerIds : order.installerIds);
+    if (!crewIds.includes(userId)) return [];
+    const crew = Math.max(1, crewIds.length);
     const qty = Number(line.qty) || 0;
-    const coef = typeof installerComplexityFactor === 'function' ? installerComplexityFactor(order) : 1;
-    const amount = Number(line.installerPay) > 0 ? Number(line.installerPay) / crew : 0;
-    const rate = qty > 0 && amount > 0 ? amount * crew / (qty * coef) : 0;
-    return { name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount };
+    const rate = installerLineRate(line);
+    const coef = installerLineCoefficient(order, line);
+    const total = Math.round(qty * rate * coef * 100) / 100;
+    const amount = Math.round((total / crew) * 100) / 100;
+    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total }];
   });
+}
+function installerServiceShare(order, userId) {
+  return Math.round(installerServiceShareLines(order, userId).reduce((sum, line) => sum + (Number(line.amount) || 0), 0) * 100) / 100;
+}
+function installerPayStatus(order, userId) {
+  const amount = typeof orderInstallerPayoutForUser === 'function' ? orderInstallerPayoutForUser(order, userId) : installerServiceShare(order, userId);
+  if (!order?.actSignedAt) return { amount, label: `${fmtMoney(amount)} — к выплате после закрытия` };
+  const paid = typeof payrollWeekPaid === 'function' && order.installationDoneAt
+    ? payrollWeekPaid(userId, new Date(order.installationDoneAt), new Date(order.installationDoneAt), '') > 0
+    : Boolean(order.installerPaidAt || order.paidAt);
+  return { amount, label: `${fmtMoney(amount)} — ${paid ? 'выплачено' : 'начислено'}` };
+}
+function payrollStatementServices(user, order) {
+  return installerServiceShareLines(order, user?.id);
 }
 function payrollWeekStatementHtml(user, breakdown, start, end) {
   const rows = Array.isArray(breakdown) ? breakdown : [];
