@@ -38,7 +38,18 @@ async function overflowOf(page: any, scope?: string) {
 /** The visible screen, or one block of it when a locator is given. */
 async function shot(page: any, name: string, block?: any) {
   const path = `${OUT}/${name}.jpg`;
-  await (block || page).screenshot({path, type: 'jpeg', quality: 60});
+  // The CRM redraws a block when a background sync arrives, so its node can go away mid-capture
+  // («Element is not attached to the DOM»). The locator is lazy: wait for it and take it again.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      if (block) await block.waitFor({state: 'visible', timeout: 10_000});
+      await (block || page).screenshot({path, type: 'jpeg', quality: 60});
+      break;
+    } catch (error) {
+      if (attempt >= 4 || !/not attached|detached|not stable|not visible/i.test(String(error))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
+    }
+  }
   if (process.env.E2E_PRINT_SCREENSHOTS === '1') {
     const data = (await readFile(path)).toString('base64');
     console.log(`@@SHOT ${name} ${data.length}`);
