@@ -11057,7 +11057,7 @@ function migrateSchema() {
   if (!s.defaultMapCenter) {
     s.defaultMapCenter = { lat: 34.0522, lon: -118.2437, zoom: 11 }; // Los Angeles
   }
-  if (s.officeAddress == null || s.officeAddress === '' || s.officeAddress === 'Los Angeles, CA') s.officeAddress = 'Westlake Village, CA 91361';
+  if (s.officeAddress == null || s.officeAddress === '' || s.officeAddress === 'Los Angeles, CA') s.officeAddress = '5320 Derry Ave Ste N, Agoura Hills, CA 91301';
   if (s.installerGeofenceEnabled == null) s.installerGeofenceEnabled = false;
   if (s.measurementCaptureEnabled == null) s.measurementCaptureEnabled = false;
   if (!(Number(s.installerGeofenceRadiusMiles) > 0)) s.installerGeofenceRadiusMiles = 1;
@@ -28459,7 +28459,7 @@ function renderSettings() {
       <h3 class="font-semibold mb-3">🏢 Офис и карта</h3>
       <p class="text-sm text-gray-600 mb-3">Адрес офиса и центр карты в графике монтажей. Точка отмечается на карте.</p>
       <label>Адрес офиса</label>
-      <input value="${s.officeAddress||''}" placeholder="Westlake Village, CA 91361" onchange="officeAddressChanged(this.value)">
+      <input value="${typeof officeOriginAddress === 'function' ? officeOriginAddress() : (s.officeAddress || '')}" placeholder="5320 Derry Ave Ste N, Agoura Hills, CA 91301" onchange="officeAddressChanged(this.value)">
       <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.installerGeofenceEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceEnabled=this.checked; save(); render();}"><span>Геозона монтажника<br><span class="text-xs text-gray-500">Выключена, пока владелец не включит. «Начать работу» и «Закончить» только рядом с объектом.</span></span></label>
       <label class="mt-2">Радиус, мили<input type="number" min="0.1" step="0.1" value="${Number(s.installerGeofenceRadiusMiles) || 1}" onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceRadiusMiles=Math.max(0.1, Number(this.value)||1); save();}"></label>
       <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.measurementCaptureEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.measurementCaptureEnabled=this.checked; save(); render();}"><span>Замер голосом и фото<br><span class="text-xs text-gray-500">Выключено, пока владелец не включит. Черновик размеров подтверждается вручную.</span></span></label>
@@ -34107,7 +34107,7 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
 function refreshProjectQuickLineEditor(oid) {
   const o = getOrder(oid);
   if (!o) return;
-  if (o.quickEntry || document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) { refreshQuickProjectEntry(oid); return; }
+  if (o.quickEntry || document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"], .hist-card')) { if (typeof historyRefresh === 'function') historyRefresh(oid); else refreshQuickProjectEntry(oid); return; }
   if (state._directionWindow?.oid === oid) {
     openProjectDirectionWindow(oid, state._directionWindow.key, state._directionWindow.step || 'services');
     return;

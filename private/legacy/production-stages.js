@@ -7337,7 +7337,7 @@ async function historyComputeDistance(oid) {
   const o = getOrder(oid);
   if (!o || o.distanceSource === 'manual') return;
   const address = orderAddress(o, getClient(o.clientId));
-  const office = db.settings.officeAddress;
+  const office = officeOriginAddress();
   if (!address || !office || !historyAddressReadyForDistance(o, address)) return;
   try {
     const googleMiles = await projectGoogleMiles(office, address);
@@ -7350,14 +7350,22 @@ async function historyComputeDistance(oid) {
     save(); projectDistanceRefresh(oid);
   } catch (error) { console.warn('[distance]', error); }
 }
+/** The forbidden Hampshire street is never shown or used as the office origin. */
+function officeOriginAddress() {
+  const fallback = '5320 Derry Ave Ste N, Agoura Hills, CA 91301';
+  const raw = String(db.settings?.officeAddress || '').trim();
+  if (!raw || /hampshire/i.test(raw)) return fallback;
+  return raw;
+}
 function officeAddressChanged(value) {
-  db.settings.officeAddress = String(value || '').trim() || 'Westlake Village, CA 91361';
+  const next = String(value || '').trim();
+  db.settings.officeAddress = !next || /hampshire/i.test(next) ? '5320 Derry Ave Ste N, Agoura Hills, CA 91301' : next;
   save();
   projectDistanceBackfill(true);
 }
 function projectDistanceBackfill(forceOffice = false) {
   if (!['owner', 'manager'].includes(currentUser()?.role)) return;
-  const office = db.settings?.officeAddress || '';
+  const office = officeOriginAddress();
   if (!office || typeof setTimeout !== 'function') return;
   state._distanceQueue = state._distanceQueue || [];
   (db.orders || []).forEach(o => {
@@ -7409,7 +7417,7 @@ function projectEnsureDistance(o) {
   if (!o || !['owner', 'manager'].includes(currentUser()?.role)) return;
   const address = orderAddress(o, getClient(o.clientId));
   if (!address || !historyAddressReadyForDistance(o, address)) return;
-  const office = db.settings?.officeAddress || '';
+  const office = officeOriginAddress();
   if (o.distanceFor === address && (!o.distanceOffice || o.distanceOffice === office) && ['auto', 'not_found', 'manual'].includes(o.distanceSource)) return;
   if (Number(o.distanceKm) > 0 && !o.distanceFor) return;
   state._distanceTried = state._distanceTried || {};
@@ -8034,7 +8042,7 @@ function renderHistoryEntryCard(o) {
   if (editable) { projectEnsureDistance(o); historyLoadContractors(); globalThis.__histOpenId = o.id; }
   const distanceLine = address && !distanceReady ? '<span class="hist-warn">Выберите адрес из подсказок или впишите его с ZIP — тогда расстояние от офиса посчитается само.</span>'
     : o.distanceSource === 'not_found' ? '<span class="hist-warn">Адрес не найден на карте — проверьте написание.</span>'
-    : miles > 0 && (!o.distanceFor || o.distanceFor === address) ? `<span class="hist-ok">от офиса ${academyEsc(db.settings.officeAddress || '')}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
+    : miles > 0 && (!o.distanceFor || o.distanceFor === address) ? `<span class="hist-ok">от офиса ${academyEsc(officeOriginAddress())}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
     : address ? `<button type="button" class="hist-link" onclick="historyComputeDistance('${o.id}')">Посчитать расстояние от офиса</button>` : '';
   const directionTitle = type => { const info = primaryServiceInfo(type); return info ? info.title : '—'; };
   const crew = row => {
@@ -8070,6 +8078,7 @@ function renderHistoryEntryCard(o) {
         ${dateField(row)}
       </div>
       ${crew(row)}
+      ${historyContractorPayoutHtml(o, row, dis)}
       ${useLine(row)}
       ${historyRateNoteHtml(row)}
       <button type="button" class="hist-link" onclick="openManagerMeasureModal('${o.id}', { historyEntry: true })">Изменить размеры</button>
@@ -8096,6 +8105,7 @@ function renderHistoryEntryCard(o) {
       </div>
       ${owner && typeof historyInstallerPayFieldHtml === 'function' ? historyInstallerPayFieldHtml(o, row, dis) : ''}
       ${crew(row)}
+      ${historyContractorPayoutHtml(o, row, dis)}
       ${useLine(row)}
       ${historyRateNoteHtml(row)}
       <div class="hist-svc-foot"><span></span>${editable ? `<button type="button" class="hist-link hist-danger" onclick="historyRemoveLine('${o.id}','quick','${row.id}')">✕ Убрать услугу</button>` : ''}</div>
@@ -8107,7 +8117,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Количество<input disabled value="${Number(row.qty || 0).toLocaleString('ru-RU')} ${academyEsc(row.unit)}"></label>
         <label class="hist-f">Цена, $<input ${dis} type="number" min="0" step="1" value="${Math.round(Number(row.price || 0) * 100) / 100}" onchange="historySetPrice('${o.id}','${jsQuote(row.key)}',this.value)"></label>
       </div>
-      ${row.groupId ? `<div class="hist-g2">${dateField(row)}<span></span></div>${crew(row)}` : ''}
+      ${row.groupId ? `<div class="hist-g2">${dateField(row)}<span></span></div>${crew(row)}${historyContractorPayoutHtml(o, row, dis)}` : ''}
       ${editable && row.id && !row.auto ? `<div class="hist-svc-foot"><span></span><button type="button" class="hist-link hist-danger" onclick="historyRemoveLine('${o.id}','other','${row.id}')">✕ Убрать</button></div>` : ''}
     </div>`;
   };
@@ -8143,6 +8153,14 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Начало проекта<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${startDate}" onchange="if(historyDateOk(this))historySetProjectDate('${o.id}','start',this.value)"></label>
         <label class="hist-f">Конец проекта<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${endDate}" onchange="if(historyDateOk(this))historySetProjectDate('${o.id}','end',this.value)"></label>
       </div>
+      <div class="hist-g2">
+        <label class="hist-f">Плёнка заказана<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.filmOrderedAt)}" onchange="if(historyDateOk(this))historySetMilestone('${o.id}','filmOrderedAt',this.value)"></label>
+        <label class="hist-f">Плёнка приходит<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.filmArrivesAt)}" onchange="if(historyDateOk(this))historySetMilestone('${o.id}','filmArrivesAt',this.value)"></label>
+      </div>
+      <div class="hist-g2">
+        <label class="hist-f">Монтаж<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.installationAt)}" onchange="if(historyDateOk(this))historySetMilestone('${o.id}','installationAt',this.value)"></label>
+        <label class="hist-f"><input ${dis} type="checkbox" style="width:auto" ${o.installationTentative ? 'checked' : ''} onchange="historySetMilestone('${o.id}','installationTentative',this.checked)"> Монтаж предварительно</label>
+      </div>
     </section>
 
     <section class="hist-sec">
@@ -8150,7 +8168,7 @@ function renderHistoryEntryCard(o) {
       ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
       ${projectCrew}
       ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
-      ${editable ? `<div class="hist-add-row" data-hist-add-measures><button type="button" class="hist-add hist-add-measures" onclick="historyAddMeasuredService('${o.id}')">📐 Добавить замеры</button><button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button></div>
+      ${editable ? `<div class="hist-add-row" data-hist-add-measures><button type="button" class="hist-add hist-add-measures" onclick="historyAddMeasuredService('${o.id}')">📐 Добавить замеры</button><button type="button" class="hist-add" onclick="projectEstimateAddQuickLine('${o.id}')">+ Услуга</button><button type="button" class="hist-add" onclick="historyAddSiliconeService('${o.id}')">+ Силикон</button></div>
       <div class="hist-muted">Есть замеры — «Добавить замеры»: ширина и высота каждого окна, квадратура посчитается сама, плёнка спишется точно. Замеров нет — «+ Услуга» и впишите общую квадратуру.</div>` : ''}
     </section>
 
@@ -8551,6 +8569,68 @@ function historyPickContractor(oid, name) {
   const already = historyHiredOnProject(o).find(item => String(item.name || '').trim().toLowerCase() === clean.toLowerCase());
   if (already) return historyFocusExpense(already.id);
   historyAddHired(oid, clean);
+}
+function historySetMilestone(oid, field, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o)) return;
+  if (field === 'installationTentative') o.installationTentative = value === true;
+  else if (historyDateInRange(value)) o[field] = value || '';
+  else return;
+  if (field === 'installationAt' && value) {
+    o.installationAt = `${value}T09:00:00`;
+    if (!['installation_scheduled', 'installation_accepted', 'installation_en_route', 'installation_in_progress', 'installation_done', 'act_signed', 'payment_received', 'completed', 'review_received'].includes(o.status)) o.status = 'installation_scheduled';
+  }
+  projectEstimateMarkChanged(o, 'Срок проекта изменён');
+  save(); historyRefresh(oid);
+}
+function historyAddSiliconeService(oid) {
+  const offering = (typeof serviceOfferingsAll === 'function' ? serviceOfferingsAll() : []).find(item => /силикон|silicon/i.test(String(item?.name || '')));
+  projectEstimateAddQuickLine(oid, offering ? '' : 'protective_film', offering?.id || '');
+}
+function historyContractorPayoutHtml(o, row, dis) {
+  if (!row?.groupId) return '';
+  // Drawing the card must not seed service dates: a closed project cannot save that change.
+  const plan = (o.serviceSchedules || []).find(item => item.id === row.groupId);
+  const hired = (plan?.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean);
+  if (!hired.length) return '';
+  const payout = Math.max(0, Number(plan.contractorPayout) || 0);
+  const price = Math.max(0, Number(row.price) || 0);
+  const margin = Math.round((price - payout) * 100) / 100;
+  return `<div class="hist-g2" data-hist-contractor-pay>
+    <label class="hist-f">Выплата подрядчику, $<input ${dis} type="number" min="0" step="1" value="${payout || ''}" onchange="historySetContractorPayout('${o.id}','${jsQuote(row.groupId)}',this.value)"></label>
+    <div class="hist-f">Маржа услуги<b>${fmtMoney(margin)}</b><small class="hist-muted">${academyEsc(hired.join(', '))} · цена ${fmtMoney(price)} − выплата ${fmtMoney(payout)}</small></div>
+  </div>`;
+}
+function historySetContractorPayout(oid, groupId, value) {
+  const o = getOrder(oid);
+  if (!historyCardEditable(o) || !groupId) return;
+  const amount = Math.round(Math.max(0, Number(value) || 0) * 100) / 100;
+  const plan = historySchedule(o, groupId);
+  if (!plan) return;
+  plan.contractorPayout = amount;
+  historyLinkContractorPayout(o, groupId, amount);
+  projectEstimateMarkChanged(o, `Выплата подрядчику: ${fmtMoney(amount)}`);
+  save(); historyRefresh(oid);
+}
+function historyLinkContractorPayout(o, groupId, amount) {
+  const plan = historySchedule(o, groupId);
+  const name = String((plan?.hiredNames || [])[0] || '').trim();
+  o.extraExpenses = o.extraExpenses || [];
+  const linked = o.extraExpenses.find(expense => expense.contractorPayoutFor === groupId || expense.lineId === groupId || expense.serviceId === groupId);
+  const apply = expense => {
+    expense.contractorPayoutFor = groupId;
+    expense.lineId = groupId;
+    expense.serviceId = groupId;
+    expense.amount = amount;
+    expense.laborRate = amount;
+    expense.projectDirect = true;
+    if (name) { expense.performerKind = 'freelance'; expense.performerName = name; }
+  };
+  if (linked) { apply(linked); return; }
+  const loose = o.extraExpenses.find(expense => !expense.contractorPayoutFor && Math.abs((Number(expense.amount) || 0) - amount) < 0.009 && (expense.type === 'labor' || expense.type === 'subcontractor'));
+  if (loose && amount > 0) { apply(loose); return; }
+  if (!(amount > 0) || !name) return;
+  o.extraExpenses.push({ id: uid(), type: 'labor', label: `Работа: ${name}`, amount, projectDirect: true, performerKind: 'freelance', performerName: name, laborUnit: 'fixed', laborRate: amount, laborQty: 1, lineId: groupId, serviceId: groupId, contractorPayoutFor: groupId });
 }
 function historyEnsureHiredCost(o, name, serviceId = '') {
   const clean = String(name || '').trim();
@@ -9064,7 +9144,7 @@ async function projectTravelRefresh(oid, force = false) {
     if (state._installWindow?.oid === oid && !state._installWindow?.key) installRerender();
   };
   try {
-    const from = await geocodeAddress(db.settings?.officeAddress || '');
+    const from = await geocodeAddress(officeOriginAddress());
     const to = await geocodeAddress(address);
     if (!from || from.notFound || !to || to.notFound) return done({ failed: true });
     const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`);
