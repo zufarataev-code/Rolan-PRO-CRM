@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+
+// A project priced with the quick sq ft calculation pays the crew quantity × rate × complexity,
+// with the complexity coefficient applied once, the same as the crew total in the project card.
+const html = readFileSync('private/legacy/rolanpro-crm-cloud.html', 'utf8');
+const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
+const fn = (src: string, name: string) => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf('\n}\n', a) + 3); };
+
+type Row = Record<string, any>;
+
+function load(order: Row, settings: Row = {}) {
+  const users: Row[] = [
+    { id: 'a', role: 'installer', payConfig: { type: 'per_sqft' } },
+    { id: 'b', role: 'installer', payConfig: { type: 'per_sqft' } },
+  ];
+  const ctx: any = vm.createContext({
+    db: { settings: { seniorInstallerBonusPct: 10, complexityCoefs: { standard: 1, scaffold: 1.35 }, ...settings } },
+    getUser: (id: string) => users.find(u => u.id === id),
+    projectStages: () => [],
+    measureAllWindows: () => [],
+    projectServiceCrew: (o: Row) => o.installerIds,
+    windowActualAreaSqft: () => 0,
+    installerRateForWindow: () => 0,
+    serviceOffering: () => null,
+    serviceOfferingInstallerRate: () => 0,
+    installerAdditionalWorkRate: () => 0,
+    projectServiceGroups: (o: Row) => [{ id: 'quick', windows: [], lines: o.quickLines }],
+    projectServiceAssignment: (o: Row) => ({ installationAt: o.installationAt }),
+    projectQuickLines: (o: Row) => o.quickLines,
+    installerRateForQuickLine: (_u: Row, line: Row) => line.rate,
+    orderRevenue: () => 0,
+  });
+  vm.runInContext(['installerPayRules', 'installerComplexityFactor', 'payrollPieceRateOn', 'installerFrenchFactor', 'installerWindowPayFactor', 'installPlanEnd', 'installPlanDayKeys', 'installServiceDays', 'installTripCount',
+    'installerWorkLinePay', 'orderAdditionalWorkPayoutForUser', 'orderQuickInstallerPayoutForUser', 'orderInstallerBrigadeBase', 'installerTravel',
+    'installerVisitExtras', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n') + fn(html, 'installerSeniorFactor'), ctx);
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return { pay: (id: string) => round(ctx.orderInstallerPayoutForUser(order, id)), crew: () => round(ctx.orderInstallerBrigadeBase(order)) };
+}
+
+const quickOrder = (installerIds: string[], complexity: string) => ({
+  installerIds, complexity, installationAt: '2026-12-18T09:00', extraServices: [], travel: { miles: 5, minutes: 10 },
+  quickLines: [{ id: 'q1', quickProjectLine: true, unit: 'sqft', qty: 200, rate: 2.5, installerIds }],
+});
+
+test('quick sq ft line on scaffold: 200 sq ft × $2.50 × 1.35 is paid once, not twice', () => {
+  const { pay, crew } = load(quickOrder(['a'], 'scaffold'));
+  assert.equal(pay('a'), 675);
+  assert.equal(crew(), 675, 'the installer is paid what the crew total in the card shows');
+});
+
+test('quick sq ft line split between two installers keeps the single coefficient', () => {
+  const { pay } = load(quickOrder(['a', 'b'], 'scaffold'));
+  assert.equal(pay('a'), 337.5);
+  assert.equal(pay('b'), 337.5);
+});
+
+test('a standard quick project is unchanged', () => {
+  const { pay } = load(quickOrder(['a'], 'standard'));
+  assert.equal(pay('a'), 500);
+});
