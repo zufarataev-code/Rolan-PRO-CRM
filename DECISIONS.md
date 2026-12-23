@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-23 — A calendar visit is a large card; only services of one project share a compact card
+
+- Owner, 2026-12-23. In the day, the week and the list under the month a visit is a large card: time, type, the whole client name, the people and the address. When one project has several services on the same day, they stand together in one frame with the project, a compact row for each. Different projects of the day are never joined. A month cell keeps its short lines. This replaces «The calendar week shows each event as one dense row» (2026-12-22).
+
 ## 2026-12-23 — Direct paid messaging attribution (#936)
 
 Count a paid messaging lead once, only when the signed provider evidence belongs to its creation receipt. Reused contacts retain their original attribution and consent. Count projects through explicit lead links. A form summary, a later phone match and a conversation metric cannot establish another direct lead. The advertised WhatsApp Business App and the Twilio bot have separate inbound routes. Only the existing Twilio route can answer through that bot.

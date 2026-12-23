@@ -1,11 +1,19 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-23 — Календарь: снова крупные карточки, компактно только услуги одного проекта (Claude)
+
+- Ветка `claude/calendar-large-cards` от `main` после #930. Владелец, 23.12: «в календаре карточки нужно вернуть как было большие, но в рамках проекта; если делают в один день несколько услуг, то оставлять такие компактные». Не сливать без владельца.
+- Карточки сжал #899 (`648953e`), #920 (`8154cc2`) оставил строку. Крупная карточка до #899 возвращена, имя клиента и адрес больше не обрезаются. Несколько услуг одного проекта в один день стоят в одной рамке проекта компактными строками. Клетка месяца прежняя.
+- Пересекается с открытым #932 (Cursor): там компактная карточка для всех проектов. Нужно выбрать один из двух PR.
+- Проверки: `tsc --noEmit` чисто, `next build` прошла, `npm test` 2666 из 2669. Три упавших теста скриптов деплоя (`watch-production-*`) так же падают на Mac и на чистом `main`. На локальной тестовой базе неделя проверена на 1920, 1440, 1180 и 390 px, день и месяц тоже; нажатие на карточку и на строку открывает проект. Не слито.
+- Миграций и изменений API нет.
+
 ## 2026-12-23 — Messenger and WhatsApp ad attribution (#936, PR #937)
 
 - Codex, `codex/meta-messaging-attribution` from `c9d9eb6c`. Signed and scoped Worker, CRM leads and bookings, inbound-only WhatsApp Cloud and existing Twilio receipts. [Read-only report](analytics/messaging-attribution.sql) joins explicit lead and project IDs. Cross-channel receipts preserve the original source. No migration or historical updates.
 - [Provider findings and release checks](docs/MESSAGING_ATTRIBUTION.md). The active Messenger app has messages and postbacks enabled, referrals disabled. Page-specific fields are unconfirmed. Business App and Twilio have different numbers. The two reviewed historical matches remain manual evidence.
-- Local verification on Node 24 with GNU coreutils passed all 2,672 tests, TypeScript, production build, Worker dry run and all 36 lifecycle tests against disposable PostgreSQL 17. Includes concurrent retries, a booking as first capture, form overlap, organic first messages, assists, archived orders, canonical projects and failed intake followed by retry. Unconfigured Cloud returned 503 through local HTTP.
-- Addressed Claude reviews of `1300fee6` and `db37d8d1`, including overlapping deliveries during an assistant reply and separate assist evidence on receipts. See PR #937 for the final review and GitHub checks. No live changes. Owner approval required before release. Before a separate Worker deploy bind its Messenger app secret. Verify the Page and WABA subscriptions, coexistence, IDs and real delivery independently. Keep Cloud intake disabled until authorized. Roll back CRM by numbered release and Worker independently.
+- Local verification on Node 24 with GNU coreutils passed 2,676 tests, TypeScript and production build after integrating calendar PR #933 at `5bcc2e29`. The same messaging code at `a93e2214` passed Worker dry run and 36 lifecycle tests against disposable PostgreSQL 17. Includes concurrent retries, a booking as first capture, form overlap, organic first messages, assists, archived orders, canonical projects and failed intake followed by retry. Unconfigured Cloud returned 503 through local HTTP.
+- Claude review passed at `a93e2214` after fixes for overlapping deliveries, assist evidence, Instagram context and larger WhatsApp batches. Calendar integration kept the messaging diff unchanged. See PR #937 for the final review and GitHub checks. No live changes. Owner approval required before release. Before a separate Worker deploy bind its Messenger app secret. Verify the Page and WABA subscriptions, coexistence, IDs and real delivery independently. Keep Cloud intake disabled until authorized. Roll back CRM by numbered release and Worker independently.
 
 ## 2026-12-23 — Фото сотрудника с iPhone снова загружается (Cursor)
 
