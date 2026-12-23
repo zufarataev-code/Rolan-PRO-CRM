@@ -13056,11 +13056,14 @@ function installerServiceShareLines(order, userId) {
     if (!crewIds.includes(userId)) return [];
     const crew = Math.max(1, crewIds.length);
     const qty = Number(line.qty) || 0;
-    const rate = installerLineRate(line);
-    const coef = installerLineCoefficient(order, line);
-    const total = Math.round(qty * rate * coef * 100) / 100;
+    // Owner, 2026-12-21: the sum typed in «Монтажникам за услугу» is the whole crew's pay for this
+    // service, instead of quantity × rate × coefficient — in payroll, the cabinet and the project's profit.
+    const manual = typeof projectLineManualInstallerPay === 'function' ? projectLineManualInstallerPay((line.sources || [])[0] || line) : null;
+    const coef = manual != null ? 1 : installerLineCoefficient(order, line);
+    const rate = manual != null ? (qty > 0 ? Math.round((manual / qty) * 100) / 100 : manual) : installerLineRate(line);
+    const total = manual != null ? Math.round(manual * 100) / 100 : Math.round(qty * rate * coef * 100) / 100;
     const amount = Math.round((total / crew) * 100) / 100;
-    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total }];
+    return [{ name: line.name || 'Услуга', direction: line.direction || '', kind: payrollLineKind(line), qty, unit: line.unitShort || line.unit || '', rate, coef, crew, amount, total, manual: manual != null }];
   });
 }
 function installerServiceShare(order, userId) {
