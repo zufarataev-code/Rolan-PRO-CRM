@@ -38,6 +38,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return apiError(409, "client_contact_missing", "Укажите телефон или email клиента, чтобы отправить КП.");
   }
 
+  if (proposal === "missing_required_fields") {
+    return apiError(409, "client_required_fields", "Заполните обязательные поля клиента перед отправкой КП.");
+  }
+
   return apiSuccess({
     proposal,
   });

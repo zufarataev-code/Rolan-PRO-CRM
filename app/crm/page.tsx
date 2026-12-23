@@ -81,12 +81,12 @@ function initials(name: string) {
 }
 
 const OWNER_LINKS: Array<{ href: string; label: string; note: string; value: (data: CrmOverview) => string }> = [
-  { href: "/crm/projects", label: "Выручка в работе", note: "вся компания", value: (data) => money(data.activeRevenue) },
-  { href: "/crm/section/accounting", label: "Деньги", note: "оплачено в работе", value: (data) => money(data.activePaid) },
+  { href: "/crm/projects", label: "Выручка", note: "за выбранный период", value: (data) => money(data.periodPulse?.totals.revenue ?? data.activeRevenue) },
+  { href: "/crm/section/accounting", label: "Деньги", note: "получено за период", value: (data) => money(data.periodPulse?.totals.received ?? data.activePaid) },
   { href: "/crm/section/paymentsdue", label: "Ждём оплату", note: "после монтажа", value: (data) => money(data.awaiting) },
-  { href: "/crm/section/ratesCosts", label: "Маржа", note: "если экономика её считает", value: (data) => (data.ownerDesk?.marginPct == null ? "—" : `${data.ownerDesk.marginPct}%`) },
+  { href: "/crm/section/ratesCosts", label: "Маржа", note: "за выбранный период", value: (data) => (data.periodPulse ? `${data.periodPulse.totals.marginPct}%` : data.ownerDesk?.marginPct == null ? "—" : `${data.ownerDesk.marginPct}%`) },
   { href: "/crm/inventory", label: "Склад", note: "стоимость остатков", value: (data) => (data.ownerDesk?.stockValue == null ? "—" : money(data.ownerDesk.stockValue)) },
-  { href: "/crm/section/payroll", label: "Зарплата", note: "начисления команды", value: () => "Открыть" },
+  { href: "/crm/section/payroll", label: "Зарплата", note: "к выплате за период", value: (data) => (data.periodPulse ? money(data.periodPulse.totals.payrollToPay) : "Открыть") },
   { href: "/crm/section/team", label: "Команда", note: "сотрудники", value: (data) => (data.ownerDesk?.team == null ? "—" : String(data.ownerDesk.team)) },
   { href: "/crm/control-center", label: "Центр управления", note: "сервисы и агенты", value: () => "Открыть" },
   { href: "/crm/bank", label: "Счета и карты", note: "BMO, Chase", value: () => "Открыть" },
@@ -94,12 +94,20 @@ const OWNER_LINKS: Array<{ href: string; label: string; note: string; value: (da
 ];
 
 /** The owner's home is the company desk. The manager's home below it is unchanged, and nothing of it is removed. */
-function OwnerPulse({ data }: { data: CrmOverview }) {
+function OwnerPulse({ data, period, shift, onPeriod, onShift }: { data: CrmOverview; period: string; shift: number; onPeriod: (period: "week" | "month" | "quarter" | "year") => void; onShift: (shift: number) => void }) {
+  const pulse = data.periodPulse;
   return (
     <section className="crm-owner-pulse" aria-label="Пульт владельца">
       <div className="crm-overview-heading">
         <h2>Пульт владельца</h2>
-        <span className="crm-overview-meta">Деньги, маржа, склад, зарплата и команда — по всей компании</span>
+        <span className="crm-overview-meta">{period === "month" ? "Месяц" : period === "quarter" ? "Квартал" : period === "year" ? "Год" : "Неделя с понедельника"}, Лос-Анджелес · {pulse ? `${pulse.start} — ${pulse.end}` : "период"}</span>
+      </div>
+      <div className="crm-owner-period" role="group" aria-label="Период">
+        <button type="button" onClick={() => onShift(shift - 1)} aria-label="Предыдущий период">‹</button>
+        {([["week", "Неделя"], ["month", "Месяц"], ["quarter", "Квартал"], ["year", "Год"]] as const).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={period === id} onClick={() => onPeriod(id)}>{label}</button>
+        ))}
+        <button type="button" onClick={() => onShift(shift + 1)} aria-label="Следующий период">›</button>
       </div>
       <div className="crm-owner-tiles">
         {OWNER_LINKS.map((item) => (
@@ -110,6 +118,68 @@ function OwnerPulse({ data }: { data: CrmOverview }) {
           </Link>
         ))}
       </div>
+      {pulse ? (
+        <div className="crm-owner-period-table" data-owner-period-table>
+          <table>
+            <thead>
+              <tr><th>День</th><th>Выручка</th><th>Получено</th><th>Монтажи</th><th>Зарплата</th><th>Расходы</th><th>Маржа</th></tr>
+            </thead>
+            <tbody>
+              {pulse.rows.map((row) => (
+                <tr key={row.key}>
+                  <td>{row.label}</td>
+                  <td>{money(row.revenue)}</td>
+                  <td>{money(row.received)}</td>
+                  <td>{row.installs}</td>
+                  <td>{money(row.payroll)}</td>
+                  <td>{money(row.costs)}</td>
+                  <td>{row.marginPct}%</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>Итого</td>
+                <td>{money(pulse.totals.revenue)}</td>
+                <td>{money(pulse.totals.received)}</td>
+                <td>{pulse.totals.installs}</td>
+                <td>{money(pulse.totals.payrollToPay)}</td>
+                <td>{money(pulse.totals.costs)}</td>
+                <td>{pulse.totals.marginPct}%</td>
+              </tr>
+            </tfoot>
+          </table>
+          <ul className="crm-owner-period-cards">
+            {pulse.rows.map((row) => (
+              <li key={row.key}>
+                <b>{row.label}</b>
+                <span>Выручка {money(row.revenue)}</span>
+                <span>Получено {money(row.received)}</span>
+                <span>Монтажи {row.installs}</span>
+                <span>Зарплата {money(row.payroll)}</span>
+                <span>Расходы {money(row.costs)}</span>
+                <span>Маржа {row.marginPct}%</span>
+              </li>
+            ))}
+            <li className="crm-owner-period-total">
+              <b>Итого</b>
+              <span>Выручка {money(pulse.totals.revenue)}</span>
+              <span>Получено {money(pulse.totals.received)}</span>
+              <span>Монтажи {pulse.totals.installs}</span>
+              <span>Зарплата {money(pulse.totals.payrollToPay)}</span>
+              <span>Расходы {money(pulse.totals.costs)}</span>
+              <span>Маржа {pulse.totals.marginPct}%</span>
+            </li>
+          </ul>
+        </div>
+      ) : null}
+      {data.fixedPulse ? (
+        <div className="crm-owner-breakeven" data-break-even>
+          <div className="crm-paybar crm-paybar-stage"><span style={{ width: `${data.fixedPulse.pct}%` }} /></div>
+          <p>{data.fixedPulse.reached ? `Постоянные расходы закрыты. Всё что выше — прибыль: ${money(data.fixedPulse.above)}` : `Постоянные расходы закрыты ${money(data.fixedPulse.covered)} из ${money(data.fixedPulse.monthly)} в этом месяце`}</p>
+          <p className="crm-overview-meta">Вклад {money(data.fixedPulse.contribution)} − постоянные {money(data.fixedPulse.monthly)} = до налога {money(data.fixedPulse.beforeTax)}; налог {money(data.fixedPulse.tax)}; чистыми {money(data.fixedPulse.net)}.</p>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -324,7 +394,9 @@ function WeekInstalls({ rows, today }: { rows: Install[]; today: string }) {
 }
 
 export default function CrmOverviewPage() {
-  const { data, error, loading, reload } = useCrmData<CrmOverview>("/api/v1/crm-ui/overview");
+  const [period, setPeriod] = useState<"week" | "month" | "quarter" | "year">("week");
+  const [shift, setShift] = useState(0);
+  const { data, error, loading, reload } = useCrmData<CrmOverview>(`/api/v1/crm-ui/overview?period=${period}&shift=${shift}`);
   const today = useViewerToday();
   const [filter, setFilter] = useState<FilterId>("all");
   const showMargin = Boolean(data?.user.role === "owner" && data.attention.some((card) => typeof card.marginPct === "number"));
@@ -357,7 +429,7 @@ export default function CrmOverviewPage() {
       {!data && loading ? <LoadingBlock /> : null}
       {data ? (
         <div className="crm-overview-body">
-          {data.user.role === "owner" ? <OwnerPulse data={data} /> : null}
+          {data.user.role === "owner" ? <OwnerPulse data={data} period={period} shift={shift} onPeriod={(next) => { setPeriod(next); setShift(0); }} onShift={setShift} /> : null}
           <section className="crm-overview-metrics" aria-label="Показатели активных проектов">
             <Metric pct={data.paidPct} title={money(data.activePaid)} sub={`оплачено из ${money(data.activeRevenue)} в работе`} color="#1f9a6a" />
             <Metric pct={data.reachedPct} title={`${data.reachedCount} из ${data.activeCount}`} sub="проектов дошли до монтажа" color="#2f7de1" />
@@ -446,11 +518,13 @@ export default function CrmOverviewPage() {
             <Card className="crm-overview-panel gap-3 p-[var(--crm-overview-inset)]">
               <CardHeader className="crm-overview-heading gap-1 p-0">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2>Деньги за месяц</h2>
-                  <b className="rp-display text-2xl tabular-nums">{money(data.month.revenue)}</b>
+                  <h2>{data.periodPulse ? "Деньги за период" : "Деньги за месяц"}</h2>
+                  <b className="rp-display text-2xl tabular-nums">{money(data.periodPulse?.totals.revenue ?? data.month.revenue)}</b>
                 </div>
                 <span className="crm-overview-meta">
-                  {data.month.paid} {plural(data.month.paid, "проект оплачен", "проекта оплачено", "проектов оплачено")} · {data.month.created} {plural(data.month.created, "новый", "новых", "новых")}
+                  {data.periodPulse
+                    ? `${data.periodPulse.start} — ${data.periodPulse.end} · получено ${money(data.periodPulse.totals.received)} · монтажей ${data.periodPulse.totals.installs}`
+                    : `${data.month.paid} ${plural(data.month.paid, "проект оплачен", "проекта оплачено", "проектов оплачено")} · ${data.month.created} ${plural(data.month.created, "новый", "новых", "новых")}`}
                 </span>
               </CardHeader>
               <CardContent className="border-t p-0 pt-3">
