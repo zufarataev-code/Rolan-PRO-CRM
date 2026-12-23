@@ -92,6 +92,27 @@ async function check(page: any, label: string) {
     const ratio = contrast(word.ink, word.back);
     assert.ok(ratio >= 3, `${label}: "${word.name}" is ${word.ink} on ${word.back}, contrast ${ratio.toFixed(2)}`);
   }
+  // The owner's period table is dark glass in both themes: its words must stay light on it, also under the cursor.
+  const row = page.locator('.crm-owner-period-table tbody tr').first();
+  if (await row.isVisible()) await row.hover();
+  const desk = await page.evaluate(() => {
+    const table = document.querySelector('.crm-owner-period-table');
+    if (!table) return [];
+    const plain = getComputedStyle(table).backgroundColor;
+    return Array.from(table.querySelectorAll('tbody tr:first-child td:first-child, tfoot td:first-child, .crm-owner-period-cards b'))
+      .filter((node) => node.getBoundingClientRect().width > 0)
+      .map((node) => {
+        const fill = getComputedStyle(node.closest('tr, li') || node).backgroundColor;
+        const alpha = Number((fill.match(/[\d.]+/g) || [])[3] ?? 1);
+        return {name: (node.textContent || '').trim(), ink: getComputedStyle(node).webkitTextFillColor, back: alpha < 0.5 ? plain : fill};
+      });
+  });
+  if (label.startsWith('light')) await shot(page, `desk-${label.replace(' ', '-')}`);
+  assert.ok(desk.length > 0, `${label}: the owner's period table has no words`);
+  for (const word of desk) {
+    const ratio = contrast(word.ink, word.back);
+    assert.ok(ratio >= 3, `${label}: "${word.name}" is ${word.ink} on ${word.back}, contrast ${ratio.toFixed(2)}`);
+  }
   assert.equal(result.windowScroll, 0, `${label}: the window scrolled instead of the page under the bar`);
 }
 

@@ -2,6 +2,11 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-23 — Calendar visits use the Los Angeles clock, and a lead visit is not a kanban project
+
+- Owner, 2026-12-23. The kanban shows projects only. A consultation or measurement that still belongs to a lead stays off the kanban, is marked as a lead on the calendar, and opens that lead. A real project with a scheduled visit stays on the kanban.
+- Visit times are the office clock in America/Los_Angeles. The calendar does not follow a phone set to UTC. Rewriting times already stored is a separate data repair and needs the owner's yes.
+
 ## 2026-12-22 — A manager is paid from the gross profit of closed projects, with a higher percent for a met sales plan (Owner)
 
 - Owner, 2026-12-22. From January 1, 2027: a base salary independent of projects, a percent of gross profit, and a higher percent of the whole month's gross profit when the month's sales plan is met. Sales are counted over the same closed projects as the percent («Вот эту формулу и фиксируем»). This replaces the plan in gross profit named earlier the same day. The figures are in the terms form and the employee cards.
