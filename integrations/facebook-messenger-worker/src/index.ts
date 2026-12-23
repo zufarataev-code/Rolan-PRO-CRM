@@ -43,6 +43,8 @@ type Env = CrmEnv & {
   PAGE_ID: string;
   IG_ID?: string;
   VERIFY_TOKEN: string;
+  /** Upper limit of the «typing…» pause before a reply, in ms; "0" turns it off (tests). Default 6000. */
+  HUMAN_PAUSE_MS?: string;
   SYS_PROMPT?: string;
   CHAT: KvNamespace;
 };
@@ -389,6 +391,17 @@ export function acknowledgement(lead: LeadData) {
   return `${name ? `Thank you, ${name}` : "Thank you"}, noted. If anything comes up, just write here.`;
 }
 
+/**
+ * Owner, 2026-12-23: «чтобы нельзя было отличить от человека». A person needs a moment to type: the reply waits
+ * about as long as typing it would take (1 s plus 35 ms a character, up to the limit), counted from when the
+ * «typing…» dots appeared, so the time spent thinking is not added twice.
+ */
+export function humanPauseMs(reply: string, elapsedMs: number, limitMs = 6000) {
+  if (limitMs <= 0) return 0;
+  const typing = Math.min(limitMs, 1000 + reply.length * 35);
+  return Math.max(0, typing - elapsedMs);
+}
+
 function callbackConfirmed(lead: LeadData) {
   const name = firstName(lead);
   return `${name ? `Got it, ${name}` : "Got it"} — our manager will call you ${lead.callbackTime?.trim() || "soon"}. If anything changes, just message us here.`;
@@ -703,6 +716,7 @@ async function handleEvent(env: Env, event: MessengerEvent) {
   if (state.history.length > HISTORY_LIMIT) state.history = state.history.slice(-HISTORY_LIMIT);
   await graphPost(env, endpoint, { recipient: { id: event.senderId }, sender_action: "mark_seen" });
   await graphPost(env, endpoint, { recipient: { id: event.senderId }, sender_action: "typing_on" });
+  const typingStartedAt = Date.now();
 
   let output: AssistantOutput;
   try {
@@ -785,6 +799,8 @@ async function handleEvent(env: Env, event: MessengerEvent) {
         state.lead.language,
         true,
       );
+  const pause = humanPauseMs(reply, Date.now() - typingStartedAt, Number(env.HUMAN_PAUSE_MS ?? 6000) || 0);
+  if (pause) await sleep(pause);
   await sendMessage(env, event, reply);
   console.log(JSON.stringify({ key, stage: state.stage, leadCaptured: Boolean(state.leadCapturedEventId) }));
 }

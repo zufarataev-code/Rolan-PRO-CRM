@@ -359,7 +359,7 @@ async function runWorker(
   if (options.initialState) kv.set("messenger:1", JSON.stringify(options.initialState));
   let kvWrites = 0;
   const env = {
-    ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v",
+    ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v", HUMAN_PAUSE_MS: "0",
     ROLANPRO_CRM_URL: "https://crm.test", ROLANPRO_CRM_SHARED_SECRET: "01234567890123456789012345678901",
     CHAT: {
       async get(key: string, options?: { type: "json" }) {
@@ -536,12 +536,15 @@ test("Gene's playbook closes to a free measurement without pushing for a phone o
   const { SALES_PLAYBOOK } = await import("../../../integrations/facebook-messenger-worker/src/knowledge");
   assert.match(SALES_PLAYBOOK, /booked free on-site measurement\. Do this even when the lead form gave no phone/);
   assert.match(SALES_PLAYBOOK, /never insist on a phone number/);
-  assert.match(SALES_PLAYBOOK, /Never give a final price, a per-foot rate, a discount, a promo or a sale/);
+  assert.match(SALES_PLAYBOOK, /Never name any price, amount, range, ballpark, minimum, per-foot rate, discount, promo or sale, not even when the customer insists/);
   assert.match(SALES_PLAYBOOK, /Never lower the price yourself/);
-  assert.match(SALES_PLAYBOOK, /The minimum for a window-film project is \$500/);
   assert.match(SALES_PLAYBOOK, /"stop"/);
   assert.match(SALES_PLAYBOOK, /never promise dimming/);
-  assert.doesNotMatch(SALES_PLAYBOOK, /\$\d+\s*(?:\/|per)\s*(?:sq|square|ft|foot)/i, "no per-foot prices");
+  assert.doesNotMatch(SALES_PLAYBOOK, /\$\s?\d/, "owner, Dec 23: Gene names no price at all, not even a range");
+  assert.doesNotMatch(SALES_PLAYBOOK, /most (?:home )?projects (?:come out|land) around/i, "no ballpark ranges");
+  assert.match(SALES_PLAYBOOK, /we need to clarify a few details[^.]*\), then ask when it's convenient for us to call them/);
+  assert.match(SALES_PLAYBOOK, /If the customer insists on a number: stay warm[^.]*\. Do not invent a number/);
+  assert.match(SALES_PLAYBOOK, /If a callback is already arranged, do not ask for the call time again/);
   for (const filler of ["Great question", "Absolutely!", "I understand your concern"]) {
     assert.ok(SALES_PLAYBOOK.includes(`"${filler}"`), `${filler} is listed only as a banned phrase`);
   }
@@ -603,4 +606,30 @@ test("Gene's playbook answers «I never messaged you» kindly and never repeats 
   assert.match(source, /Never answer "This chat is for window film questions"/);
   assert.match(source, /Never repeat "our colleague will call you"/);
   assert.match(source, /latest message asks for a phone call/);
+});
+
+// Owner, 2026-12-23: «чтобы нельзя было отличить от человека» — but Gene never claims to be a person.
+test("Gene sounds like a person yet answers honestly when asked if it is a bot", async () => {
+  const { SALES_PLAYBOOK, CONVERSATION_RULES } = await import("../../../integrations/facebook-messenger-worker/src/knowledge");
+  assert.match(SALES_PLAYBOOK, /Never send the same sentence twice in a conversation/);
+  assert.match(SALES_PLAYBOOK, /Never invent personal experiences, a life story/);
+  assert.match(SALES_PLAYBOOK, /sincerely asks whether they are talking to a bot, AI or a real person, say in one short sentence that you are Gene, RolanPRO's virtual assistant, and offer a call or a message from Danil/);
+  assert.match(SALES_PLAYBOOK, /Never say or hint that you are a human/);
+  assert.match(CONVERSATION_RULES, /Never claim to be a human/);
+  assert.doesNotMatch(SALES_PLAYBOOK, /(?:pretend|say|claim) (?:that )?you are (?:a )?(?:human|real person)/i, "the playbook wins over the rules, so it must never tell Gene to pass as a person");
+
+  const asked = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "Wait, am I talking to a bot?" } }]],
+    () => ({ reply: "I'm Gene, RolanPRO's virtual assistant. Danil from our team can call you if you'd like.", stage: "qualifying", lead: {} }),
+  );
+  assert.deepEqual(asked.sent, ["I'm Gene, RolanPRO's virtual assistant. Danil from our team can call you if you'd like."]);
+  assert.equal(asked.state.stage, "qualifying", "an honest answer is not a call request or a hand-off by itself");
+});
+
+test("the reply waits about as long as typing it would take, counted from the typing dots", async () => {
+  const { humanPauseMs } = await import("../../../integrations/facebook-messenger-worker/src/index");
+  assert.equal(humanPauseMs("Got it.", 0), 1000 + 7 * 35);
+  assert.equal(humanPauseMs("x".repeat(500), 0), 6000, "never longer than the limit");
+  assert.equal(humanPauseMs("Got it.", 5000), 0, "thinking time already covered the pause");
+  assert.equal(humanPauseMs("Got it.", 0, 0), 0, "turned off");
 });
