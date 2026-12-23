@@ -1,5 +1,10 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-23 — Messenger and WhatsApp ad attribution (#936)
+
+- Codex owns `codex/meta-messaging-attribution` from `c9d9eb6c`. Scope covers verified first touch, later lead and booking capture, WhatsApp intake and reporting by explicit project links.
+- Worker deployment is independent. The advertised WhatsApp Business inbox and the CRM Twilio sender use different numbers. Page subscriptions and genuine end-to-end delivery remain unverified. No changes to provider settings, consent, historical records or production.
+
 ## 2026-12-23 — Фото сотрудника с iPhone снова загружается (Cursor)
 
 - Ветка `cursor/employee-photo-upload-452f` от `main` после #928. Владелец, 23.12, iPhone: «Фотки не грузится там где фото сотрудника». Не сливать.
