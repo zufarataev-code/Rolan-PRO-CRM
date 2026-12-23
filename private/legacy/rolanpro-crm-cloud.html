@@ -20003,9 +20003,32 @@ function syncOrderPaid(o) {
 function paymentLocalDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
+/**
+ * A project marked paid before the payment list existed keeps its amount only in `o.paid`. Before the
+ * first payment is recorded, that amount becomes its own line, so the new payment adds to it instead of
+ * replacing it (Dec 2026: a new payment wiped what had already been paid).
+ */
+function keepLegacyOrderPaid(o) {
+  if (!o) return;
+  const payments = orderPayments(o);
+  const legacyPaid = Math.round((Number(o.paid) || 0) * 100) / 100;
+  if (payments.length || legacyPaid <= 0) return;
+  payments.push({
+    id: 'pay_' + uid(),
+    amount: legacyPaid,
+    date: String(o.paidAt || '').slice(0, 10) || paymentLocalDate(),
+    method: o.paymentMethod || '',
+    note: 'Оплачено до списка платежей',
+    accountId: null,
+    recordedBy: state.currentUserId || null,
+    recordedAt: new Date().toISOString(),
+    legacyPaid: true,
+  });
+}
 function addOrderPayment(orderId, data) {
   const o = getOrder(orderId);
   if (!o) return;
+  if (typeof keepLegacyOrderPaid === 'function') keepLegacyOrderPaid(o);
   orderPayments(o).push({
     id: 'pay_' + uid(),
     amount: Number(data.amount) || 0,
