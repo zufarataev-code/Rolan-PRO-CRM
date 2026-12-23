@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { NextRequest } from "next/server";
 
-import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
+import { contactFieldRules, requiredFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { buildQuickProject, fastOrderPriceError, intakeFieldErrors, staffCardId, type FastOrderLine } from "@/features/crm-shell/quick-project";
 import { CRM_SHELL_ROLES, crmShellResponse } from "@/features/crm-shell/server";
@@ -45,6 +45,7 @@ export async function POST(request: NextRequest) {
       serviceId: String(body.serviceId ?? ""),
       companyName: String(body.companyName ?? ""),
       contactRules: contactFieldRules(payload.settings?.contactFieldRules),
+      stageRules: requiredFieldRules(payload.settings).projectCreate,
       emailOptional: body.fromTintwiz === true || body.retroactive === true,
     });
     if (Object.keys(fieldErrors).length) return apiError(400, "invalid_payload", "Проверьте отмеченные поля", { fields: fieldErrors });

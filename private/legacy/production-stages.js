@@ -385,11 +385,13 @@ function orderInstallerPayoutForUser(o, userId) {
   if (pc.type === 'fixed_per_job') return Math.max(0, Number(pc.fixedPerJob) || 0);
   if (pc.type === 'commission') return (typeof managerCommissionAmount === 'function' ? managerCommissionAmount(o, user) : orderRevenue(o) * Math.max(0, Number(pc.commissionPct) || 0) / 100) / installerIds.length;
   if (pc.type !== 'per_sqft') return 0;
-  const k = typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1;
+  const piece = typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
+  const k = piece ? 1 : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1);
   const detailedPayout = measureAllWindows(o).reduce((sum, { win }) => {
     const crew = projectServiceCrew(o, win);
     if (!crew.includes(userId)) return sum;
-    return sum + windowActualAreaSqft(win) * installerRateForWindow(user, win) * k / Math.max(1, crew.length);
+    const factor = typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : k;
+    return sum + windowActualAreaSqft(win) * installerRateForWindow(user, win) * factor / Math.max(1, crew.length);
   }, 0);
   const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user) * k;
   let base = filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length);
@@ -2643,7 +2645,7 @@ function projectServiceMeasurementModeHtml(o, offering, directionKey, edit) {
   const catalog = line ? projectQuickLineFilms(line) : [];
   const selected = line?.catalogId ? getCatalogItem(line.catalogId) : getCatalogItem(projectOfferingCatalogId(o, offering.id));
   const quickEditor = mode === 'quick' && line ? `<div class="rp-service-quick-grid">
-      <label>Плёнка<select aria-label="Плёнка для быстрого расчёта" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId',this.value)"><option value="">Выберите плёнку</option>${catalog.map(item => `<option value="${academyEsc(item.id)}" ${line.catalogId===item.id?'selected':''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select></label>
+      <label>Плёнка${typeof filmBrandPickerHtml === 'function' ? filmBrandPickerHtml(catalog, line.catalogId || '', projectFilmDraft(o.id, 'line:' + line.id, line.catalogId ? getCatalogItem(line.catalogId) : null), { category: `projectSetFilmDraft('${o.id}','line:${line.id}','category'`, brand: `projectSetFilmDraft('${o.id}','line:${line.id}','brand'`, query: `projectSetFilmDraft('${o.id}','line:${line.id}','query',this.value)`, pick: `projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId'` }) : `<select aria-label="Плёнка для быстрого расчёта" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId',this.value)"><option value="">Выберите плёнку</option>${catalog.map(item => `<option value="${academyEsc(item.id)}" ${line.catalogId===item.id?'selected':''}>${academyEsc(catalogLabel(item))}</option>`).join('')}</select>`}</label>
       <label>Общая площадь, sq ft<input aria-label="Общая площадь услуги" type="number" min="0" step="0.01" value="${Number(line.qty)||0}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','qty',this.value)"></label>
       <label>Цена / sq ft<input aria-label="Цена за квадратный фут" type="number" min="0" step="0.01" value="${Number(line.unitPrice)||0}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','unitPrice',this.value)"></label>
       <label>Итого клиенту<input aria-label="Итого по услуге" type="number" min="0" step="0.01" value="${Number(line.price)||0}" onchange="projectEstimateUpdateQuickLine('${o.id}','${line.id}','price',this.value)"></label>
@@ -3027,7 +3029,7 @@ function proposalWizardHtml(o, step) {
       ${prop.canonicalProposalId ? proposalWizardSizesToggle(o, prop) : ''}
       ${proposalWizardPreviewHtml(url)}
       <a class="btn-ghost w-full mt-2 text-center" href="${academyEsc(url)}" target="_blank" rel="noopener">Открыть как клиент ↗</a>`;
-    foot = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="openProposalWizard('${o.id}','send')">Всё верно — к отправке →</button>`;
+    foot = `<button type="button" class="btn-primary rp-dirwin-next" onclick="proposalWizardSendNow('${o.id}')">Отправить КП клиенту</button>`;
   } else if (step === 'send' && ready) {
     // Owner, 2026-12-12: «нажимаю кнопку и не понимаю, ушло оно или нет … просто кнопка „Отправить“ после
     // проверки и пусть написано „Отправлено“ … „Клиент согласен“ убери, эта логика устарела». One button: the
@@ -5201,6 +5203,7 @@ function installSaveService(oid, key) {
   const d = state._installWindow?.draft;
   if (!o || !d) return;
   if (!projectCardCanPlan(o)) return alert('План монтажа можно сохранять после принятия КП. До этого завершите расчёт и согласование с клиентом.');
+  if (typeof marginGuardBlocks === 'function' && marginGuardBlocks(o)) return alert('Чистая маржа ниже порога. Монтаж можно назначить после утверждения владельца.');
   if (!d.installerIds.length && !(d.hiredNames || []).length) return alert('Выберите хотя бы одного исполнителя.');
   if (!d.installationAt) return alert('Укажите дату и время начала — без времени монтаж не назначается.');
   // Owner, 2026-12-18: the film's delivery date plus a day is the earliest installation.
@@ -7002,7 +7005,14 @@ function historyDateBlur(oid, input) {
 function historyLineFilmOptions(o, line, serviceType, catalogId, offeringId) {
   const films = projectQuickLineFilms({ serviceType, catalogId, offeringId, unit: 'sqft' }, { allowOutOfStock: true });
   const list = films.some(film => film.id === catalogId) || !catalogId ? films : [getCatalogItem(catalogId), ...films].filter(Boolean);
-  return `<option value="">— плёнка не указана —</option>${list.map(film => `<option value="${film.id}" ${film.id === catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('')}`;
+  if (typeof filmBrandPickerHtml !== 'function') return `<option value="">— плёнка не указана —</option>${list.map(film => `<option value="${film.id}" ${film.id === catalogId ? 'selected' : ''}>${academyEsc(catalogLabel(film))}</option>`).join('')}`;
+  const key = line?.id || line?.key || serviceType || 'film';
+  return filmBrandPickerHtml(list, catalogId || '', projectFilmDraft(o.id, 'hist:' + key, catalogId ? getCatalogItem(catalogId) : null), {
+    category: `projectSetFilmDraft('${o.id}','hist:${key}','category'`,
+    brand: `projectSetFilmDraft('${o.id}','hist:${key}','brand'`,
+    query: `projectSetFilmDraft('${o.id}','hist:${key}','query',this.value)`,
+    pick: line?.type === 'windows' || !line?.id ? `historySetWindowsFilm('${o.id}','${jsQuote(key)}'` : `projectEstimateUpdateQuickLine('${o.id}','${line.id}','catalogId'`,
+  });
 }
 function historyGroupFor(o, predicate) {
   return projectServiceGroups(o).find(predicate) || null;
@@ -8014,10 +8024,7 @@ function renderHistoryEntryCard(o) {
     : miles > 0 && (!o.distanceFor || o.distanceFor === address) ? `<span class="hist-ok">от офиса ${academyEsc(db.settings.officeAddress || '')}: ${miles.toFixed(0)} миль · ~${Math.max(5, Math.round(miles / 40 * 60))} мин${o.distanceSource === 'auto' ? ' — посчитано само' : ''}</span>`
     : address ? `<button type="button" class="hist-link" onclick="historyComputeDistance('${o.id}')">Посчитать расстояние от офиса</button>` : '';
   const directionTitle = type => { const info = primaryServiceInfo(type); return info ? info.title : '—'; };
-  const crewNames = ids => (ids || []).map(id => getUser(id)?.name).filter(Boolean).join(', ');
   const crew = row => {
-    const key = jsQuote(historyRowCrewKey(row));
-    if (!historyRowOwnCrew(o, row)) return `<div class="hist-f hist-crew-same" data-hist-crew-same>Кто делал<div class="hist-crew-line"><span>${academyEsc(crewNames(row.installerIds) || 'никто не отмечен')} · <small>как у проекта</small></span>${editable ? `<button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',true)">Другой исполнитель</button>` : ''}</div></div>`;
     const plan = (o.serviceSchedules || []).find(item => item.id === row.groupId);
     const hired = plan?.hiredNames || [];
     const trade = state.contractorTradeFilter || 'all';
@@ -8028,16 +8035,12 @@ function renderHistoryEntryCard(o) {
     }).join('') : '<small>Монтажников нет в «Сотрудниках».</small>'}${contractors.map(person => {
       const on = hired.some(name => name.toLowerCase() === person.name.toLowerCase());
       return `<label class="hist-chip hist-chip-hired ${on ? 'on' : ''}"><input ${dis} type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleServiceHired('${o.id}','${jsQuote(row.groupId)}','${jsQuote(person.name)}',this.checked)"> ${academyEsc(person.name)} · наёмный</label>`;
-    }).join('')}</div><label class="hist-f">Специальность<select ${dis} onchange="historyContractorTrade(this.value)"><option value="all" ${trade === 'all' ? 'selected' : ''}>Все специальности</option>${historyContractorTrades().map(([code, label]) => `<option value="${code}" ${code === trade ? 'selected' : ''}>${label}</option>`).join('')}</select></label><small class="hist-muted">Штатные и наёмные из справочника — в одном списке, не больше двух. Оплата наёмного идёт в расходы услуги, не в зарплату.${editable ? ` <button type="button" class="hist-link" onclick="historySetRowCrewOwn('${o.id}','${key}',false)">↺ Как у проекта</button>` : ''}</small></div>`;
+    }).join('')}</div><label class="hist-f">Специальность<select ${dis} onchange="historyContractorTrade(this.value)"><option value="all" ${trade === 'all' ? 'selected' : ''}>Все специальности</option>${historyContractorTrades().map(([code, label]) => `<option value="${code}" ${code === trade ? 'selected' : ''}>${label}</option>`).join('')}</select></label><small class="hist-muted">Штатные и наёмные из справочника — в одном списке, не больше двух. Оплата наёмного идёт в расходы услуги, не в зарплату.</small></div>`;
   };
   const dateField = row => `<label class="hist-f">Дата работ<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${row.date || ''}" onchange="if(historyDateOk(this))historySetServiceDate('${o.id}','${jsQuote(row.groupId)}','${row.type === 'quick' ? row.id : ''}',this.value)"></label>`;
   const useLine = row => filmUse[row.key] ? `<div class="hist-use">Плёнка уйдёт: <b>${filmUse[row.key].sqft.toFixed(0)} sq ft</b> — ${academyEsc(filmUse[row.key].how)}</div>${historyStockLineHtml(row, filmUse[row.key])}` : '';
-  // «Монтажники на весь проект»: an installer ticked here is on every service; per-service chips stay below.
-  const projectCrewIds = historyProjectCrew(o);
-  const projectCrew = rows.length && editable ? `<div class="hist-f hist-project-crew" data-hist-project-crew>Исполнители проекта<div class="hist-chips">${installers.map(user => {
-      const on = projectCrewIds.includes(user.id);
-      return `<label class="hist-chip ${on ? 'on' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="historyToggleProjectInstaller('${o.id}','${user.id}',this.checked)"> ${academyEsc(user.name)}</label>`;
-    }).join('')}${historyHiredChipsHtml(o)}${historyContractorPickHtml(o)}<button type="button" class="hist-chip hist-chip-add" data-hist-add-hired onclick="historyAddHired('${o.id}')">+ Наёмный</button></div><small class="hist-muted">Штатные — отметкой, встают на все услуги; одну услугу делал другой — «Другой исполнитель» у этой услуги. Наёмный из списка поставщиков услуг — карточкой, или «+ Наёмный». Оплата идёт в расходы проекта, не в зарплату.</small></div>` : '';
+  // Item 14: each service carries its own executors. The shared project row is gone.
+  const projectCrew = '';
   const serviceBlock = (row, index) => {
     if (row.type === 'windows') return `<div class="hist-svc" data-hist-row="${academyEsc(row.key)}">
       <div class="hist-svc-head"><b>Услуга ${index + 1}</b><span class="hist-pill ok">по размерам · ${row.count} ${row.count === 1 ? 'окно' : 'окон'}</span></div>
@@ -8046,7 +8049,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Услуга<input disabled value="${academyEsc(row.name)}"></label>
       </div>
       <div class="hist-g2">
-        <label class="hist-f">Плёнка${row.mixedFilm ? '<input disabled value="разные по окнам">' : `<select ${dis} onchange="historySetWindowsFilm('${o.id}','${jsQuote(row.key)}',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>`}</label>
+        <div class="hist-f">Плёнка${row.mixedFilm ? '<input disabled value="разные по окнам">' : typeof filmBrandPickerHtml === 'function' ? historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId) : `<select ${dis} onchange="historySetWindowsFilm('${o.id}','${jsQuote(row.key)}',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>`}</div>
         <label class="hist-f">Метраж, sq ft<input disabled value="${Number(row.qty || 0).toFixed(2)}"></label>
       </div>
       <div class="hist-g2">
@@ -8068,7 +8071,7 @@ function renderHistoryEntryCard(o) {
         <label class="hist-f">Услуга<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','offeringId',this.value)"><option value="">${row.serviceType ? '— выберите —' : 'сначала направление'}</option>${offerings.map(offering => `<option value="${offering.id}" ${offering.id === row.offeringId ? 'selected' : ''}>${academyEsc(offering.name)}</option>`).join('')}</select></label>
       </div>
       <div class="hist-g2">
-        ${!row.serviceType ? '<label class="hist-f">Плёнка<input disabled value="сначала выберите направление"></label>' : row.usesFilm ? `<label class="hist-f">Плёнка<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select></label>` : '<label class="hist-f">Плёнка<input disabled value="не нужна · закупка — в «Расходах» внизу"></label>'}
+        ${!row.serviceType ? '<label class="hist-f">Плёнка<input disabled value="сначала выберите направление"></label>' : row.usesFilm ? `<div class="hist-f">Плёнка${typeof filmBrandPickerHtml === 'function' ? historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId) : `<select ${dis} onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','catalogId',this.value)">${historyLineFilmOptions(o, row, row.serviceType, row.catalogId, row.offeringId)}</select>`}</div>` : '<label class="hist-f">Плёнка<input disabled value="не нужна · закупка — в «Расходах» внизу"></label>'}
         ${row.measures.length
           ? `<label class="hist-f">Метраж по замерам, ${academyEsc(row.unit)}<input disabled value="${Number(row.qty || 0).toFixed(2)}" title="Считается из замеров ниже"></label>`
           : `<label class="hist-f">${row.usesFilm ? 'Квадратура (замеров нет)' : 'Метраж вручную'}, ${academyEsc(row.unit)}<input ${dis} type="number" min="0" step="0.01" value="${row.qty}" onchange="projectEstimateUpdateQuickLine('${o.id}','${row.id}','qty',this.value)"></label>`}
@@ -8856,6 +8859,79 @@ function installerComplexityFactor(o) {
   const k = Number(db.settings?.complexityCoefs?.[o?.complexity || 'standard']);
   return Number.isFinite(k) && k > 0 ? k : 1;
 }
+/** Item 10 stays off until the owner turns it on. Existing «includes» packages stay free add-ons. */
+function bundleServicesOn() {
+  return db.settings?.automations?.bundleServices === true;
+}
+function expandBundleLine(o, line) {
+  if (!bundleServicesOn() || !o || !line) return;
+  const offering = typeof serviceOffering === 'function' ? serviceOffering(line.offeringId) : null;
+  if (!offering?.bundle || !Array.isArray(offering.bundleComponents) || !offering.bundleComponents.length) return;
+  o.extraServices = o.extraServices || [];
+  if (o.extraServices.some(item => item.bundleParentId === line.id)) return;
+  const catalog = db.settings?.serviceOfferings || [];
+  offering.bundleComponents.forEach(row => {
+    const child = catalog.find(item => item && item.id === row.offeringId);
+    if (!child || child.id === offering.id) return;
+    const qty = Math.max(0, Number(line.qty) || 0);
+    o.extraServices.push({
+      id: uid(), quickProjectLine: true, bundleParentId: line.id, bundleComponent: true,
+      serviceType: line.serviceType || '', offeringId: child.id, offeringName: child.name || child.id,
+      label: child.name || child.id, qty, unit: child.unit || 'sqft', unitPrice: 0, price: 0,
+      installerIds: [], startDate: line.startDate || '', endDate: line.endDate || '',
+      offeringInstallerRate: Number(child.installerRatePerSqft) || 0,
+    });
+  });
+}
+/** Item 5 stays off until the owner turns it on. Off keeps the current ladder coefficients. */
+function payrollPieceRateOn() {
+  return db.settings?.automations?.payrollPieceRate === true;
+}
+function installerFrenchFactor(win) {
+  const type = String(win?.winType || win?.type || '');
+  return ['french_window', 'french_door_single', 'french_door_double', 'french_door'].includes(type) ? 1.2 : 1;
+}
+function installerWindowPayFactor(o, win) {
+  return payrollPieceRateOn() ? installerFrenchFactor(win) : installerComplexityFactor(o);
+}
+/** Item 11 stays off until the owner turns it on. */
+function marginGuardEnabled() {
+  return db.settings?.automations?.marginFlag === true;
+}
+function marginGuardSettings() {
+  const rules = db.settings?.businessRules || {};
+  const taxPct = Number(rules.taxPercent);
+  const floorPct = Number(rules.marginThresholdPercent);
+  return {
+    enabled: marginGuardEnabled(),
+    taxPct: Number.isFinite(taxPct) && taxPct >= 0 ? taxPct : 25,
+    floorPct: Number.isFinite(floorPct) && floorPct >= 0 ? floorPct : 20,
+  };
+}
+function projectNetMargin(o) {
+  const price = Math.max(0, Number(typeof orderRevenue === 'function' ? orderRevenue(o) : 0) || 0);
+  let costs = { film: 0, consumables: 0, installers: 0, manager: 0, measurer: 0, manual: 0, gas: 0 };
+  try { if (typeof orderPSS === 'function') costs = { ...costs, ...orderPSS(o) }; } catch (error) { /* keep zeros */ }
+  const directCosts = Math.round(((Number(costs.film) || 0) + (Number(costs.consumables) || 0) + (Number(costs.installers) || 0) + (Number(costs.manager) || 0) + (Number(costs.measurer) || 0) + (Number(costs.manual) || 0) + (Number(costs.gas) || 0)) * 100) / 100;
+  const rules = marginGuardSettings();
+  const preTax = Math.round((price - directCosts) * 100) / 100;
+  const tax = preTax > 0 ? Math.round(preTax * rules.taxPct) / 100 : 0;
+  const net = Math.round((preTax - tax) * 100) / 100;
+  const marginPct = price > 0 ? Math.round((net / price) * 1000) / 10 : 0;
+  return { price, directCosts, preTax, tax, net, marginPct, floorPct: rules.floorPct, taxPct: rules.taxPct, redFlag: price > 0 && marginPct < rules.floorPct };
+}
+function marginGuardBlocks(o) {
+  if (!marginGuardEnabled() || !o) return false;
+  if (o.marginApproval?.status === 'approved') return false;
+  try { return projectNetMargin(o).redFlag; } catch (error) { return false; }
+}
+function marginApprove(oid) {
+  const o = getOrder(oid);
+  if (!o || currentUser()?.role !== 'owner') return;
+  o.marginApproval = { status: 'approved', at: new Date().toISOString(), by: currentUser()?.id || '' };
+  save();
+  if (typeof render === 'function') render();
+}
 function installPlanDayKeys(plan) {
   const start = new Date(plan?.installationAt || '');
   if (Number.isNaN(start.getTime())) return [];
@@ -8909,9 +8985,10 @@ function orderQuickInstallerPayoutForUser(o, user) {
 }
 /** The crew's pay for the work, before the senior bonus and the road. */
 function orderInstallerBrigadeBase(o) {
-  const k = installerComplexityFactor(o);
+  const piece = typeof payrollPieceRateOn === 'function' && payrollPieceRateOn();
+  const k = piece ? 1 : installerComplexityFactor(o);
   const film = measureAllWindows(o).length
-    ? measureAllWindows(o).reduce((sum, { win }) => sum + windowActualAreaSqft(win) * installerRateForWindow(null, win), 0)
+    ? measureAllWindows(o).reduce((sum, { win }) => sum + windowActualAreaSqft(win) * installerRateForWindow(null, win) * (piece && typeof installerFrenchFactor === 'function' ? installerFrenchFactor(win) : 1), 0)
     : projectQuickLines(o).filter(line => line.unit === 'sqft').reduce((sum, line) => sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line), 0);
   return film * k + orderAdditionalWorkPayoutForUser(o, null, 1);
 }
@@ -9352,7 +9429,7 @@ function quickEntryLineCalc(line, complexity = quickEntryState().form.complexity
   const installers = [...new Set(line.installerIds || line.installers || [])].filter(Boolean);
   const ref = { offeringId, catalogId, serviceType: line.serviceType || line.dir, unit: sized ? 'sqft' : serviceOfferingUnit(offering) };
   const rate = sized ? installerRateForQuickLine(null, ref) : (Number(offering?.installerRatePerSqft) || 0);
-  const complexityFactor = sized ? (Number(db.settings?.complexityCoefs?.[complexity || 'standard']) || 1) : 1;
+  const complexityFactor = sized ? (typeof payrollPieceRateOn === 'function' && payrollPieceRateOn() ? 1 : (Number(db.settings?.complexityCoefs?.[complexity || 'standard']) || 1)) : 1;
   const n = Math.max(1, installers.length);
   let payout = 0;
   installers.forEach(id => { const u = getUser(id); if (u?.payConfig?.type === 'per_sqft') payout += qty * rate * complexityFactor / n * installerSeniorFactor(u); });
@@ -9684,6 +9761,7 @@ async function quickEntryCommit({ closeProject = true } = {}) {
   prepared.forEach(p => {
     const line = quickEntryBuildLine(p);
     o.extraServices.push(line);
+    if (typeof expandBundleLine === 'function') expandBundleLine(o, line);
     // Наёмный специалист (электрик, подрядчик) — прямой расход проекта, как в карточке.
     if (p.hired > 0) {
       const expense = { id: uid(), type: 'subcontractor', label: `${String(p.line.hiredName || '').trim() || 'Наёмный специалист'} · ${line.label}`, amount: p.hired, projectDirect: true, date: p.date, createdAt: now, lineId: line.id };
@@ -9817,6 +9895,7 @@ function quickEntryPreviewOrder(f = quickEntryState().form) {
   prepared.forEach(item => {
     const built = quickEntryBuildLine(item);
     order.extraServices.push(built);
+    if (typeof expandBundleLine === 'function') expandBundleLine(order, built);
     if (item.hired > 0) order.extraExpenses.push({
       id: 'preview_' + uid(), type: 'subcontractor',
       label: `${String(item.line.hiredName || '').trim() || 'Наёмный специалист'} · ${built.label}`,
@@ -13492,4 +13571,34 @@ function crmShellMaterialsWait(user) {
     };
   }).sort((a, b) => b.daysLate - a.daysLate || String(a.eta).localeCompare(String(b.eta)));
   return { user: typeof crmShellUser === 'function' ? crmShellUser(user) : user, enabled: materialReadinessSettings().enabled, rows };
+}
+
+/** Item 18 stays off until the owner turns it on. A return is a new movement, never a deleted write-off. */
+function warehouseReturnOn() {
+  return db.settings?.automations?.warehouseReturn === true;
+}
+function warehouseReturnProjectFilm(o, reason) {
+  if (!warehouseReturnOn() || !o || o._inventoryReturnedAt) return null;
+  const log = Array.isArray(o._inventoryLog) ? o._inventoryLog : [];
+  if (!log.length) return null;
+  const at = new Date().toISOString();
+  log.forEach(entry => {
+    const roll = (db.inventory || []).find(item => item.id === entry.rollId);
+    if (!roll || !(Number(entry.lengthM) > 0)) return;
+    roll.remainingLengthM = Number((Number(roll.remainingLengthM) + Number(entry.lengthM)).toFixed(6));
+    if (typeof recordInventoryMovement === 'function') {
+      recordInventoryMovement({ at, kind: 'film', itemId: roll.id, itemName: entry.catId || roll.id, direction: 'receipt', qty: entry.lengthM, unit: 'м', orderId: o.id, materialCost: entry.materialCost, reason });
+    }
+  });
+  o._inventoryReturnedAt = at;
+  o.timeline = o.timeline || [];
+  o.timeline.push({ at, key: 'inventory_returned', by: state.currentUserId || null, note: reason });
+  return log;
+}
+function warehouseReissueProjectFilm(o) {
+  if (!warehouseReturnOn() || !o?._inventoryReturnedAt) return null;
+  delete o._inventoryReturnedAt;
+  o._inventoryDeducted = false;
+  delete o._historyFilmIssuedAt;
+  return typeof historyIssueFilm === 'function' ? historyIssueFilm(o, o.installationDoneAt || o.installationAt || '') : null;
 }

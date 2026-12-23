@@ -289,6 +289,41 @@ function crmShellPeriodPulse(user, period, shift) {
   };
 }
 
+function crmShellFixedPulse(user) {
+  if (user.role !== 'owner' || db.settings?.automations?.fixedCosts !== true) return null;
+  const monthly = typeof companyFixedMonthlyBurn === 'function' ? Math.max(0, Number(companyFixedMonthlyBurn()) || 0) : 0;
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  let contribution = 0;
+  let revenue = 0;
+  crmShellOrders(user).forEach(order => {
+    const at = new Date(order.installationDoneAt || order.installationAt || order.paidAt || 0);
+    if (!(at >= start && at < end)) return;
+    const price = Number(typeof orderRevenue === 'function' ? orderRevenue(order) : 0) || 0;
+    let costs = 0;
+    try { costs = Number(typeof orderPSS === 'function' ? orderPSS(order).total : 0) || 0; } catch (error) { costs = 0; }
+    revenue += price;
+    contribution += price - costs;
+  });
+  const covered = Math.max(0, contribution);
+  const pct = monthly > 0 ? Math.min(100, Math.round((covered / monthly) * 1000) / 10) : 100;
+  const beforeTax = contribution - monthly;
+  const tax = beforeTax > 0 ? beforeTax * 0.25 : 0;
+  return {
+    monthly: Math.round(monthly * 100) / 100,
+    contribution: Math.round(contribution * 100) / 100,
+    revenue: Math.round(revenue * 100) / 100,
+    covered: Math.round(covered * 100) / 100,
+    pct,
+    reached: monthly <= 0 || covered >= monthly,
+    above: Math.round(Math.max(0, covered - monthly) * 100) / 100,
+    beforeTax: Math.round(beforeTax * 100) / 100,
+    tax: Math.round(tax * 100) / 100,
+    net: Math.round((beforeTax - tax) * 100) / 100,
+  };
+}
+
 /** Main screen: the owner board's own model plus what needs attention first. */
 function crmShellOverview(user, request) {
   const board = ownerBoardModel(user);
@@ -359,6 +394,7 @@ function crmShellOverview(user, request) {
       bars: board.month.bars.map(bar => ({ label: bar.label, value: bar.value })) },
     attention, installs,
     periodPulse: user.role === 'owner' ? crmShellPeriodPulse(user, request?.period, request?.shift) : null,
+    fixedPulse: crmShellFixedPulse(user),
   };
 }
 
@@ -733,6 +769,17 @@ function crmShellRun(input) {
   if (request.model === 'overview') return JSON.stringify(crmShellOverview(user, request));
   if (request.model === 'projects') return JSON.stringify(crmShellProjects(user));
   if (request.model === 'project') return JSON.stringify(crmShellProject(user, String(request.projectId || '')));
+  if (request.model === 'margin') {
+    const order = getOrder(String(request.projectId || ''));
+    if (!order) return JSON.stringify({ error: 'not_found' });
+    const margin = typeof projectNetMargin === 'function' ? projectNetMargin(order) : null;
+    return JSON.stringify({
+      enabled: typeof marginGuardEnabled === 'function' && marginGuardEnabled(),
+      blocked: typeof marginGuardBlocks === 'function' && marginGuardBlocks(order),
+      approval: order.marginApproval?.status || '',
+      margin,
+    });
+  }
   if (request.model === 'leadLinks') return JSON.stringify(crmShellLeadLinks(user));
   if (request.model === 'calendar') return JSON.stringify(crmShellCalendar(user, request.from, request.to));
   if (request.model === 'clients') return JSON.stringify(crmShellClients(user));

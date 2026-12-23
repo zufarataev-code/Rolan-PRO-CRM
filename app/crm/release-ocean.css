@@ -170,14 +170,14 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 }
 
 .rp-crm .rp-crm-topbar {
-  background: rgb(247 248 249 / .92) !important;
+  background: #f7f8f9 !important;
   border-color: rgb(0 46 50 / .08);
   box-shadow: none;
 }
 
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar,
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-dock {
-  background: rgb(0 32 36 / .9);
+  background: #002024 !important;
   color: #f7f8f9;
 }
 
@@ -589,11 +589,11 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   .rp-crm .rp-user-text { display: none; }
   .rp-crm .rp-crm-topbar {
     padding-top: env(safe-area-inset-top);
-    background: rgb(0 32 36 / .9) !important;
+    background: #002024 !important;
     color: #f4fff9 !important;
     -webkit-text-fill-color: #f4fff9;
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   .rp-crm header.rp-crm-topbar > .rp-crm-topbar-inner {
     display: grid !important;
@@ -753,8 +753,10 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   .rp-crm [data-crm-ai-launcher] { display: none !important; }
   .rp-crm .rp-main-brand {
     max-height: none;
+    min-height: 0;
+    flex: 1 1 auto;
     overflow-x: hidden;
-    overflow-y: visible;
+    overflow-y: auto;
     padding-bottom: calc(var(--crm-dock-height, 4.5rem) + 5.25rem);
   }
   .rp-crm::after {
@@ -1205,4 +1207,19 @@ html:not([data-rp-crm-theme="emerald"]) .rp-crm header.rp-crm-topbar .rp-logo-li
   padding: 4px 8px;
   border-radius: 8px;
   background: #f4f8f6;
+}
+
+/* Owner, 2026-12-23: the top bar stays solid, and page content scrolls only below it. */
+.rp-crm .rp-crm-topbar {
+  background: #f7f8f9 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
+  background: #002024 !important;
+  color: #f7f8f9 !important;
+}
+.rp-crm .rp-main-brand {
+  min-height: 0;
+  overflow-y: auto;
 }

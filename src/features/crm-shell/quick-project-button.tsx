@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { AddressFields, AddressInput } from "@/features/crm-shell/address-input";
 import { EMPTY_ADDRESS_PARTS, joinAddress, type AddressParts } from "@/features/crm-shell/address-suggest";
 import { CHANNELS, COMPANY_TYPES, QUICK_SOURCES, intakeFieldErrors, type ClientHit } from "@/features/crm-shell/quick-project";
-import { contactFieldRules } from "@/features/crm-shell/contact-field-rules";
+import { contactFieldRules, requiredFieldRules, type StageFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { refreshWorkingCrm } from "@/features/crm-shell/working-frame";
 
 type Hit = ClientHit;
@@ -28,6 +28,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [contactRules, setContactRules] = useState(() => contactFieldRules(null));
+  const [stageRules, setStageRules] = useState<StageFieldRules>(() => requiredFieldRules(null).projectCreate);
   const [addressParts, setAddressParts] = useState<AddressParts>(EMPTY_ADDRESS_PARTS);
   const address = joinAddress(addressParts);
   const [legalAddress, setLegalAddress] = useState("");
@@ -77,10 +78,15 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
   useEffect(() => {
     if (!open) return;
     setContactRules(contactFieldRules(null));
+    setStageRules(requiredFieldRules(null).projectCreate);
     const controller = new AbortController();
     void fetch("/api/v1/crm-ui/contact-field-rules", { cache: "no-store", signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
-      .then((body) => { if (body?.data && !controller.signal.aborted) setContactRules(contactFieldRules(body.data)); })
+      .then((body) => {
+        if (!body?.data || controller.signal.aborted) return;
+        setContactRules(contactFieldRules(body.data));
+        setStageRules(requiredFieldRules({ requiredFieldRules: body.data.stages, contactFieldRules: body.data }).projectCreate);
+      })
       .catch(() => undefined);
     return () => controller.abort();
   }, [open]);
@@ -141,6 +147,7 @@ export function QuickProjectButton({ children, className, initialOpen = false, c
       companyName,
       emailOptional: fromTintwiz || retroactive,
       contactRules,
+      stageRules,
     });
     setFieldErrors(problems);
     if (Object.keys(problems).length) {
