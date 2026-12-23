@@ -228,6 +228,7 @@ jobs:
 
       - name: Top bar stays opaque and content stays below it
         env:
+          E2E_PRINT_SCREENSHOTS: '1'
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
         run: node --import tsx e2e/crm-topbar.browser.ts
 
