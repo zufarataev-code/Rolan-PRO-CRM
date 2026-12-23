@@ -555,13 +555,36 @@ test("«stop» gets one fixed polite answer from the code, without the model", a
   for (const text of ["Stop", "STOP messaging me", "please stop.", "Unsubscribe"]) {
     const result = await runWorker([[{ sender: { id: "1" }, message: { mid: "m1", text } }]], () => ({ reply: "Hey, what's up?", stage: "qualifying", lead: {} }));
     assert.equal(result.assistantCalls, 0, text);
-    assert.deepEqual(result.sent, ["Got it, I won't message you again. If you ever need us, just write here."], text);
+    assert.deepEqual(result.sent, ["Sorry for the trouble. We won't message you again. If you ever need us, just write here."], text);
     assert.equal(result.state.stage, "closed");
+    assert.equal(result.state.optedOut, true);
+    assert.equal(result.crm.length, 0, "no name and number, so there is no CRM lead to mark");
   }
   const notStop = await runWorker([[{ sender: { id: "1" }, message: { mid: "m1", text: "Will the film stop the heat?" } }]], () => ({ reply: "Yes, a ceramic film blocks most of it.", stage: "qualifying", lead: {} }));
   assert.equal(notStop.assistantCalls, 1, "a question that mentions «stop» is a normal question");
   const russian = await runWorker([[{ sender: { id: "1" }, message: { mid: "m1", text: "Стоп" } }]], () => ({ reply: "", stage: "qualifying", lead: {} }), 0, { initialState: { history: [], lead: { language: "ru" }, stage: "qualifying", escalated: false } });
-  assert.match(russian.sent[0], /больше не будем вам писать/);
+  assert.match(russian.sent[0], /^Извините за беспокойство\. Больше не будем вам писать/);
+});
+
+// Owner, 2026-12-23: «если пишут стоп, то извиняюсь и дальше не пишем». The mark reaches the CRM lead, and
+// the customer who writes again later is answered again.
+test("«stop» marks the CRM lead, and a later message from the customer is answered again", async () => {
+  const known = { history: [], lead: { name: "Rose Lee", phone: "8185550100" }, stage: "qualifying", escalated: false, leadCapturedEventId: "e1" };
+  const stopped = await runWorker([[{ sender: { id: "1" }, message: { mid: "m9", text: "STOP" } }]], () => ({ reply: "x", stage: "qualifying", lead: {} }), 0, { initialState: known });
+  assert.equal(stopped.assistantCalls, 0);
+  assert.equal(stopped.crm.length, 1, "the mark goes to the same CRM lead");
+  assert.equal(stopped.crm[0].external_contact_id, "1");
+  assert.equal(stopped.crm[0].callback_time, undefined, "a stop never books a callback");
+  assert.match(String(stopped.crm[0].message), /^STOP: the customer asked in Messenger not to be messaged/);
+
+  const back = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m10", text: "Hi again, do you do frosted film for a bathroom?" } }]],
+    () => ({ reply: "We do, frosted film works well for bathrooms. Is it one window?", stage: "qualifying", lead: {} }),
+    0,
+    { initialState: stopped.state },
+  );
+  assert.deepEqual(back.sent, ["We do, frosted film works well for bathrooms. Is it one window?"]);
+  assert.equal(back.state.optedOut, false);
 });
 
 // Owner, 2026-12-23: after the callback was arranged, «In pane» and «One pane» each got the same canned
@@ -632,4 +655,22 @@ test("the reply waits about as long as typing it would take, counted from the ty
   assert.equal(humanPauseMs("x".repeat(500), 0), 6000, "never longer than the limit");
   assert.equal(humanPauseMs("Got it.", 5000), 0, "thinking time already covered the pause");
   assert.equal(humanPauseMs("Got it.", 0, 0), 0, "turned off");
+});
+
+// Owner, 2026-12-23: «кто оставил контакты, тот наш клиент… в США люди любят переписываться».
+test("a customer with contacts keeps getting real answers in the chat after giving the number", async () => {
+  const { SALES_PLAYBOOK } = await import("../../../integrations/facebook-messenger-worker/src/knowledge");
+  assert.match(SALES_PLAYBOOK, /A customer who left a phone number or other contacts is our customer: keep the conversation going here all the way to the call and the free measurement/);
+  assert.match(SALES_PLAYBOOK, /Never end with only "our manager will contact you"/);
+
+  const withContacts = { history: [], lead: { name: "Mike Stone", phone: "8185550100" }, stage: "qualifying", escalated: false, leadCapturedEventId: "e1" };
+  const result = await runWorker(
+    [[{ sender: { id: "1" }, message: { mid: "m1", text: "How much for 4 windows?" } }]],
+    () => ({ reply: "To give you an exact price we need a few details, like the glass and the sizes. When is a good time for a quick call to 818-555-0100?", stage: "qualifying", lead: {} }),
+    0,
+    { initialState: withContacts },
+  );
+  assert.equal(result.sent.length, 1);
+  assert.doesNotMatch(result.sent[0], /\$\s?\d/, "no price");
+  assert.match(result.sent[0], /When is a good time for a quick call/);
 });

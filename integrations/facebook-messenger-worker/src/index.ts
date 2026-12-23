@@ -73,6 +73,8 @@ type ConversationState = {
   leadCapturedEventId?: string;
   offeredSlots?: CrmSlot[];
   updated?: string;
+  /** The customer wrote «stop»: nobody writes to them first in any channel. Cleared when they write again. */
+  optedOut?: boolean;
 };
 
 type AssistantOutput = {
@@ -372,9 +374,17 @@ export function isStopRequest(text: string) {
 
 export function stopReply(language?: string) {
   const normalized = normalizeLanguage(language);
-  if (normalized === "ru") return "Поняла, больше не будем вам писать. Если понадобимся, просто напишите сюда.";
-  if (normalized === "es") return "Entendido, no le escribiremos más. Si alguna vez nos necesita, escríbanos aquí.";
-  return "Got it, I won't message you again. If you ever need us, just write here.";
+  if (normalized === "ru") return "Извините за беспокойство. Больше не будем вам писать. Если понадобимся, просто напишите сюда.";
+  if (normalized === "es") return "Disculpe la molestia. No le escribiremos más. Si alguna vez nos necesita, escríbanos aquí.";
+  return "Sorry for the trouble. We won't message you again. If you ever need us, just write here.";
+}
+
+export const STOP_CRM_NOTE =
+  "STOP: the customer asked in Messenger not to be messaged. Do not text, call or message them first; answer only if they write again.";
+
+/** The «stop» mark for the CRM lead: the same lead (same contact), a new event, no callback time. */
+export function stopCrmPayload(lead: LeadData, event: { eventId: string; senderId: string }, pageId: string) {
+  return { ...crmLeadPayload(lead, `${event.eventId}:stop`, event.senderId, pageId), callback_time: undefined, message: STOP_CRM_NOTE };
 }
 
 const CALL_REQUEST_PATTERN =
@@ -664,10 +674,25 @@ async function handleEvent(env: Env, event: MessengerEvent) {
     if (state.history.length > HISTORY_LIMIT) state.history = state.history.slice(-HISTORY_LIMIT);
     state.stage = "closed";
     state.escalated = false;
+    state.optedOut = true;
     await persistState(env, key, state);
     await sendMessage(env, event, text);
+    // Owner, 2026-12-23: «если пишут стоп, то извиняюсь и дальше не пишем». The mark goes to the lead in the
+    // CRM too, so SMS, calls and managers see it. Without a name and a number there is no CRM lead to mark.
+    if (leadReadyForCrm(state.lead)) {
+      try {
+        await postToCrm(env, "/api/integrations/facebook-messenger/leads", stopCrmPayload(state.lead, event, env.PAGE_ID));
+      } catch (error) {
+        console.error("crm_stop_mark", error);
+      }
+    }
     console.log(JSON.stringify({ event: "stop_requested", key }));
     return;
+  }
+  if (state.optedOut) {
+    // They wrote again themselves, so answering is welcome again.
+    state.optedOut = false;
+    console.log(JSON.stringify({ event: "opt_out_cleared", key }));
   }
   if (state.stage === "booked" && startsNewBooking(event.text)) {
     state = {
