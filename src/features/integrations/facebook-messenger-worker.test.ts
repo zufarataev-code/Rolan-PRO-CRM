@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 // The Worker prompt is split between index.ts and the shared knowledge module.
@@ -352,7 +353,7 @@ async function runWorker(deliveries: unknown[][], assistant: (call: number) => R
   const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
   const kv = new Map<string, string>();
   const env = {
-    ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v",
+    ANTHROPIC_API_KEY: "k", PAGE_TOKEN: "t", PAGE_ID: "page", VERIFY_TOKEN: "v", MESSENGER_APP_SECRET: "offline",
     ROLANPRO_CRM_URL: "https://crm.test", ROLANPRO_CRM_SHARED_SECRET: "01234567890123456789012345678901",
     CHAT: {
       async get(key: string, options?: { type: "json" }) {
@@ -382,11 +383,15 @@ async function runWorker(deliveries: unknown[][], assistant: (call: number) => R
   try {
     const pending: Promise<unknown>[] = [];
     for (const messaging of deliveries) {
-      await worker.fetch(
-        new Request("https://bot.test/", { method: "POST", body: JSON.stringify({ object: "page", entry: [{ messaging }] }) }),
+      const events = messaging.map(event => ({ recipient: { id: "page" }, ...event as object }));
+      const body = JSON.stringify({ object: "page", entry: [{ id: "page", messaging: events }] });
+      const signature = "sha256=" + createHmac("sha256", env.MESSENGER_APP_SECRET).update(body).digest("hex");
+      const response = await worker.fetch(
+        new Request("https://bot.test/", { method: "POST", body, headers: { "x-hub-signature-256": signature } }),
         env as never,
         { waitUntil: (promise: Promise<unknown>) => { pending.push(promise); } },
       );
+      assert.equal(response.status, 200);
       if (gapMs) await new Promise((resolve) => setTimeout(resolve, gapMs));
     }
     await Promise.all(pending);
@@ -461,4 +466,46 @@ test("Worker keeps the smart-glass ad product when the customer only says privac
     normalizeLeadData({ adTitle: "Switchable privacy glass" }, "actually I need frosted film").serviceType,
     "Decorative Film",
   );
+});
+
+test("signed ad-only delivery survives later contact, conflicting ad and assistant output", async () => {
+  const sender = { id: "1" }, timestamp = Date.now() - 86_400_000;
+  const result = await runWorker([
+    [{ sender, timestamp, referral: { source: "ADS", ad_id: "12345" } }],
+    [{ sender, timestamp: timestamp + 5000, message: { mid: "later", text: "Call me tomorrow at 10",
+      referral: { source: "ADS", ad_id: "999" } } }],
+  ], () => ({ reply: "", stage: "qualifying", wantsCall: true, lead: {
+    name: "Test", phone: "2025550101", adId: "999", adObservedAt: "forged", formSummary: "yes",
+  } }), 20);
+  assert.equal(result.assistantCalls, 1);
+  assert.equal(result.crm.length, 1);
+  assert.equal(result.crm[0].ad_id, "12345");
+  assert.equal(result.crm[0].ad_source, "ADS");
+  assert.equal(result.crm[0].ad_observed_at, new Date(timestamp).toISOString());
+  assert.equal(result.crm[0].form_summary, undefined);
+});
+
+test("the Worker rejects tampering and ignores other recipients, echoes and unsafe ad IDs", async () => {
+  const worker = (await import("../../../integrations/facebook-messenger-worker/src/index")).default;
+  const request = new Request("https://bot.test", { method: "POST", body: "{}",
+    headers: { "x-hub-signature-256": "sha256=" + "a".repeat(64) } });
+  assert.equal((await worker.fetch(request, { MESSENGER_APP_SECRET: "offline", PAGE_ID: "page" } as never, {} as never)).status, 403);
+  const sender = { id: "1" };
+  const result = await runWorker([[{ sender, recipient: { id: "other" }, message: { text: "Hi" } },
+    { sender, message: { text: "Hi", is_echo: true } }]], () => ({}));
+  assert.equal(result.assistantCalls, 0);
+  assert.equal(result.crm.length, 0);
+  assert.equal(readAdReferral({ referral: { source: "ADS", ad_id: Number.MAX_SAFE_INTEGER + 1 } }), null);
+  assert.equal(readAdReferral({ timestamp: Date.now(), postback: { referral: { source: "ADS", ad_id: "456" } } })?.adId, "456");
+  assert.equal(readAdReferral({ timestamp: Date.now(), referral: { source: "SHORTLINK", ad_id: "456" } })?.observedAt, undefined);
+});
+
+test("a form summary opened from an ad stays a form across a retry", async () => {
+  const event = { sender: { id: "1" }, timestamp: Date.now() - 1000,
+    message: { mid: "form", text: "Full name: Test Person\nPhone number: 2025550101\nCall me tomorrow at 10",
+      referral: { source: "ADS", ad_id: "12345" } } };
+  const result = await runWorker([[event], [event]],
+    () => ({ reply: "", stage: "qualifying", wantsCall: true, lead: { callbackTime: "tomorrow at 10" } }), 30);
+  assert.equal(result.crm.length, 1);
+  assert.equal(result.crm[0].form_summary, true);
 });

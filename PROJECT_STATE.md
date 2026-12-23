@@ -1,9 +1,11 @@
 # ROLANPRO CRM — Current Project State
 
-## 2026-12-23 — Messenger and WhatsApp ad attribution (#936)
+## 2026-12-23 — Messenger and WhatsApp ad attribution (#936, PR #937)
 
-- Codex owns `codex/meta-messaging-attribution` from `c9d9eb6c`. Scope covers verified first touch, later lead and booking capture, WhatsApp intake and reporting by explicit project links.
-- Worker deployment is independent. The advertised WhatsApp Business inbox and the CRM Twilio sender use different numbers. Page subscriptions and genuine end-to-end delivery remain unverified. No changes to provider settings, consent, historical records or production.
+- Codex, `codex/meta-messaging-attribution` from `c9d9eb6c`. Signed and scoped Worker, CRM leads and bookings, inbound-only WhatsApp Cloud and existing Twilio receipts. [Read-only report](analytics/messaging-attribution.sql) joins explicit lead and project IDs. Cross-channel receipts preserve the original source. No migration or historical updates.
+- [Provider findings and release checks](docs/MESSAGING_ATTRIBUTION.md). The active Messenger app has messages and postbacks enabled, referrals disabled. Page-specific fields are unconfirmed. Business App and Twilio have different numbers. The two reviewed historical matches remain manual evidence.
+- Local verification on Node 24 with GNU coreutils passed all 2,671 tests, TypeScript, production build, Worker dry run and all 35 lifecycle tests against disposable PostgreSQL 17. This includes concurrent retries, a booking as first capture, form overlap, assists, archive linkage and no external messaging in fixtures.
+- Pending GitHub checks, independent review and owner release approval. No live changes. Before a separate Worker deploy bind its Messenger app secret. Verify the Page and WABA subscriptions, coexistence, IDs and real delivery independently. Keep Cloud intake disabled until authorized. Roll back CRM by numbered release and Worker independently.
 
 ## 2026-12-23 — Фото сотрудника с iPhone снова загружается (Cursor)
 

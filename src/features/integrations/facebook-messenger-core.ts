@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { messengerReferral } from "./messaging-referral";
 
 export const FACEBOOK_MESSENGER_PROVIDER = "facebook_messenger";
 export const FACEBOOK_MESSENGER_LEAD_ACTION = "integration.facebook_messenger.lead";
@@ -26,6 +27,9 @@ export type FacebookMessengerLeadPayload = {
   ad_id?: string;
   ad_title?: string;
   ad_ref?: string;
+  ad_source?: string;
+  ad_observed_at?: string;
+  form_summary?: boolean;
 };
 
 export type FacebookMessengerBookingPayload = FacebookMessengerLeadPayload & {
@@ -138,6 +142,9 @@ export function parseFacebookMessengerLeadPayload(value: unknown): FacebookMesse
     ad_id: optionalString(value, "ad_id", 64),
     ad_title: optionalString(value, "ad_title", 200),
     ad_ref: optionalString(value, "ad_ref", 200),
+    ad_source: optionalString(value, "ad_source", 32),
+    ad_observed_at: optionalString(value, "ad_observed_at", 40),
+    form_summary: value.form_summary === true,
   };
 }
 
@@ -269,6 +276,8 @@ export function facebookMessengerPayloadHash(
         city: payload.city ?? null,
         address: payload.address ?? null,
         message: payload.message ?? null,
+        ...(payload.ad_source && { ad_source: payload.ad_source, ad_id: payload.ad_id, ad_observed_at: payload.ad_observed_at }),
+        ...(payload.form_summary && { form_summary: true }),
         title: "title" in payload ? payload.title ?? null : null,
         scheduled_start_at: "scheduled_start_at" in payload ? payload.scheduled_start_at : null,
         scheduled_end_at: "scheduled_end_at" in payload ? payload.scheduled_end_at : null,
@@ -278,6 +287,7 @@ export function facebookMessengerPayloadHash(
 }
 
 export function buildFacebookMessengerLeadNotes(payload: FacebookMessengerLeadPayload) {
+  const referral = messengerReferral(payload);
   return [
     "Facebook Messenger inquiry",
     `Messenger identity: ${facebookMessengerIdentityHash(payload)}`,
@@ -287,8 +297,8 @@ export function buildFacebookMessengerLeadNotes(payload: FacebookMessengerLeadPa
     payload.address ? `Address: ${payload.address}` : null,
     payload.message ? `Message: ${payload.message}` : null,
     payload.callback_time ? `Preferred callback time: ${payload.callback_time}` : null,
-    // The same «Ad:» line as a Meta instant-form lead has, so a manager reads both the same way.
-    payload.ad_title || payload.ad_id || payload.ad_ref ? `Ad: ${payload.ad_title || payload.ad_ref || payload.ad_id}${payload.ad_title && payload.ad_id ? ` (ad ${payload.ad_id})` : ""}` : null,
+    referral ? `Ad: ${payload.ad_title || referral.ad_id}${payload.ad_title ? " (ad " + referral.ad_id + ")" : ""}`
+      : payload.ad_id && /^[1-9]\d{0,31}$/.test(payload.ad_id) ? `Referral ID (unattributed): ${payload.ad_id}` : null,
   ]
     .filter(Boolean)
     .join("\n");
