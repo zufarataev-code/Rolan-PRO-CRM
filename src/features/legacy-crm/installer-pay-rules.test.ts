@@ -43,7 +43,7 @@ function load(order: Row, settings: Row = {}) {
     installerRateForQuickLine: () => 0,
     orderRevenue: () => 0,
   });
-  vm.runInContext(['installerPayRules', 'installerComplexityFactor', 'installPlanEnd', 'installPlanDayKeys', 'installServiceDays', 'installTripCount',
+  vm.runInContext(['installerPayRules', 'installerComplexityFactor', 'payrollPieceRateOn', 'installerFrenchFactor', 'installerWindowPayFactor', 'installPlanEnd', 'installPlanDayKeys', 'installServiceDays', 'installTripCount',
     'installerWorkLinePay', 'orderAdditionalWorkPayoutForUser', 'orderQuickInstallerPayoutForUser', 'orderInstallerBrigadeBase', 'installerTravel',
     'installerVisitExtras', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n') + fn(html, 'installerSeniorFactor'), ctx);
   return (id: string) => Math.round(ctx.orderInstallerPayoutForUser(order, id) * 100) / 100;
@@ -59,6 +59,19 @@ test('the owner\'s example: 300 sq ft solar on a ladder, 60 ft silicone, 1.5 h o
   // film 300 × 2.5 × 1.35 = 1012.50; silicone max(90, 200) = 200; crew 1212.50 → 606.25 each
   assert.equal(pay('jr'), 606.25 + 30);
   assert.equal(pay('sr'), Math.round((606.25 * 1.1 + 30) * 100) / 100);
+});
+
+test('with the piece-rate flag on, a French window pays 1.2 and a plain window pays 1.0', () => {
+  const french = load({
+    installerIds: ['jr'], installationAt: '2026-11-02T09:00', complexity: 'ladder',
+    windows: [{ offeringId: 'solar', sqft: 100, winType: 'french_window' }], extraServices: [], travel: { miles: 10, minutes: 10 },
+  }, { automations: { payrollPieceRate: true } });
+  assert.equal(french('jr'), 300, '100 × $2.5 × 1.2, ladder coefficient ignored');
+  const plain = load({
+    installerIds: ['jr'], installationAt: '2026-11-02T09:00', complexity: 'ladder',
+    windows: [{ offeringId: 'solar', sqft: 100, winType: 'single_hung' }], extraServices: [], travel: { miles: 10, minutes: 10 },
+  }, { automations: { payrollPieceRate: true } });
+  assert.equal(plain('jr'), 250, '100 × $2.5 × 1.0');
 });
 
 test('a small job pays the crew minimum, split equally', () => {
