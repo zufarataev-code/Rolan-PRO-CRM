@@ -816,18 +816,29 @@ html:has(.rp-crm-working-section.is-shown) body {
   outline-offset: 2px;
 }
 
-/* Owner, 2026-12-22: the week board is one dense row per event, so a day can show ten visits. */
-.rp-crm .crm-cal-week-list {
+/*
+ * Owner, 2026-12-23: a visit is a large card again. Only several services of one project on one day stay
+ * compact: one frame with the project and a dense row for each service. The frame is neutral, each row keeps
+ * the colour of its own work.
+ */
+:root .rp-crm .crm-cal-group {
+  --crm-cal: #8fd0b4;
+  padding: 0.5rem 0.4rem;
+}
+.rp-crm .crm-cal-group::after { content: none; }
+.rp-crm .crm-cal-group-rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
+  margin-top: 0.35rem;
+  container-type: inline-size;
 }
 .rp-crm .crm-cal-row {
   display: flex;
   align-items: center;
   gap: 0.28rem;
   min-height: 28px;
-  max-height: 32px;
-  padding: 0 0.3rem 0 0.4rem;
+  padding: 0.2rem 0.3rem 0.2rem 0.4rem;
   border-left: 3px solid var(--crm-cal);
   border-radius: 3px;
   background: color-mix(in srgb, var(--crm-cal) 18%, rgb(4 28 32));
@@ -847,31 +858,25 @@ html:has(.rp-crm-working-section.is-shown) body {
   color: #e7f6ef;
 }
 .rp-crm .crm-cal-row-kind {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 10px;
+  overflow-wrap: break-word;
+  line-height: 1.15;
+  font-size: 11px;
   font-weight: 700;
   color: var(--crm-cal);
   -webkit-text-fill-color: var(--crm-cal);
-}
-.rp-crm .crm-cal-row-kind-long { display: none; }
-.rp-crm .crm-cal-row-client {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 650;
-  color: #e7f6ef;
 }
 .rp-crm .crm-cal-row-crew {
   display: flex;
   flex: 0 0 auto;
   gap: 1px;
+}
+/* In a narrow day column the service name takes its own line under the time, so a word is not torn apart. */
+@container (max-width: 150px) {
+  .rp-crm .crm-cal-row { flex-wrap: wrap; row-gap: 0.1rem; }
+  .rp-crm .crm-cal-row-kind { order: 1; flex-basis: 100%; }
+  .rp-crm .crm-cal-row-crew { margin-left: auto; }
 }
 .rp-crm .crm-cal-legend {
   display: flex;
@@ -893,23 +898,6 @@ html:has(.rp-crm-working-section.is-shown) body {
   width: 0.7rem;
   height: 0.7rem;
   border-radius: 2px;
-}
-@media (min-width: 768px) {
-  .rp-crm .crm-cal-row-kind-short { display: none; }
-  .rp-crm .crm-cal-row-kind-long { display: inline; }
-}
-@media (max-width: 767px) {
-  .rp-crm .crm-cal-row {
-    flex-wrap: wrap;
-    max-height: none;
-    min-height: 36px;
-    padding-block: 0.2rem;
-  }
-  .rp-crm .crm-cal-row-kind-short { display: none; }
-  .rp-crm .crm-cal-row-kind-long { display: inline; max-width: 100%; }
-}
-@media (min-width: 1600px) {
-  .rp-crm .crm-cal-row-crew { display: flex; }
 }
 .rp-crm .crm-cal-row-crew i {
   display: inline-flex;

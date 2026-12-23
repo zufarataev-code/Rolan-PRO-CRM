@@ -2,6 +2,10 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-23 — A calendar visit is a large card; only services of one project share a compact card
+
+- Owner, 2026-12-23. In the day, the week and the list under the month a visit is a large card: time, type, the whole client name, the people and the address. When one project has several services on the same day, they stand together in one frame with the project, a compact row for each. Different projects of the day are never joined. A month cell keeps its short lines. This replaces «The calendar week shows each event as one dense row» (2026-12-22).
+
 ## 2026-12-23 — Installer pay is quantity times the service rate times 1.0 or 1.2, split among staff on that service (Owner)
 
 - Owner, 2026-12-23. Works, Today, Week, payroll, and the weekly statement use one share: quantity × the service piece rate × 1.0, or 1.2 when the order is complex or the windows are French, divided by the staff installers on that service. A service done only by a hired contractor is not installer pay. The same film is not paid once from the windows and again from a matching service line. «К выплате» waits until the act is signed.
