@@ -196,6 +196,9 @@ export type CrmCalendarEvent = {
   note: string;
   number: string;
   projectId: string;
+  /** Set when the event is a lead consultation that is not a project yet. */
+  leadId?: string;
+  lead?: boolean;
 };
 
 export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string };
