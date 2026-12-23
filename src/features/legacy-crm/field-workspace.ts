@@ -264,6 +264,9 @@ function safeUser(user: JsonObject, own: boolean, roles: readonly string[]) {
     active: user.active,
     photo: user.photo,
   };
+  if (own && user.installerAcademyProgress && typeof user.installerAcademyProgress === "object") {
+    result.installerAcademyProgress = clone(user.installerAcademyProgress);
+  }
 
   // An installer may see their own configured work rates, never another
   // employee's compensation settings.
@@ -313,7 +316,7 @@ function safeSettings(settings: JsonObject, roles: readonly string[]) {
     // Installer work rates (service and additional-work rates the owner sets in
     // «Услуги и цены») — the installer's own pay basis, not client prices.
     // Without them the installer's earnings and analytics fell back to defaults.
-    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors"] : []),
+    ...(roles.includes(ROLE_CODES.INSTALLER) ? ["installerRates", "installerPayRules", "seniorInstallerBonusPct", "installerGeofenceEnabled", "installerGeofenceRadiusMiles", "installerAfterPhotosRequired", "calendarColors", "installerAcademy"] : []),
   ];
   return Object.fromEntries(
     allowed
@@ -790,6 +793,9 @@ export function mergeFieldWorkspace(
     if (!submitted) return user;
     const next = clone(user);
     if (typeof submitted.photo === "string") next.photo = submitted.photo;
+    if (roles.includes(ROLE_CODES.INSTALLER) && submitted.installerAcademyProgress && typeof submitted.installerAcademyProgress === "object") {
+      next.installerAcademyProgress = clone(submitted.installerAcademyProgress);
+    }
     if (roles.includes(ROLE_CODES.INSTALLER) && isObject(submitted.payoutDetails)) {
       const payout = submitted.payoutDetails;
       const method = String(payout.method || "");

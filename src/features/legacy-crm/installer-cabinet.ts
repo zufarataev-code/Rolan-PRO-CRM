@@ -605,6 +605,76 @@ html body .modal-content .cut-roll-run-controls button.active {
     -webkit-text-fill-color: #0f172a !important;
   }
 }
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.ops-card, .ops-lane, .ops-hero, .modal-content, .installer-academy-card, .installer-academy-panel, .installer-academy-hero) {
+  background: #145a4c !important;
+  background-image: none !important;
+  color: #F7FFFB !important;
+  border: 1px solid #8FD0B4 !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.ops-card, .ops-lane, .ops-hero, .modal-content, .installer-academy) :is(h1, h2, h3, p, span, small, b, strong, label, li, legend) {
+  color: #F7FFFB !important;
+  -webkit-text-fill-color: #F7FFFB !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.ops-chip, .ops-tab) {
+  background: #0d3a32 !important;
+  color: #F7FFFB !important;
+  -webkit-text-fill-color: #F7FFFB !important;
+  border: 1px solid #8FD0B4 !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer :is(.ops-chip, .ops-tab).active {
+  background: #8FD0B4 !important;
+  color: #04241c !important;
+  -webkit-text-fill-color: #04241c !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .modal-content :is(input, select, textarea) {
+  background: #0d2821 !important;
+  color: #F4FFF9 !important;
+  -webkit-text-fill-color: #F4FFF9 !important;
+  border: 1px solid #8FD0B4 !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .app-content { scroll-padding-top: 72px; }
+html body:has(#app > .app-shell.role-installer) .installer-academy { display: grid; gap: 12px; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-panel { scroll-margin-top: 72px; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-hero { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-gena { width: 64px; height: 64px; flex: none; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-list { display: grid; gap: 8px; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-card {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 14px;
+}
+html body:has(#app > .app-shell.role-installer) .installer-academy-card small { display: block; margin-top: 2px; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-index {
+  width: 36px; height: 36px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #0d3a32; color: #F7FFFB;
+}
+html body:has(#app > .app-shell.role-installer) .installer-academy-panel { padding: 12px; border-radius: 14px; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-art,
+html body:has(#app > .app-shell.role-installer) .installer-academy-photo { width: 100%; max-height: 180px; object-fit: contain; margin: 8px 0; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-nav { display: flex; gap: 8px; margin-top: 12px; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-nav button { flex: 1; min-height: 48px; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-check,
+html body:has(#app > .app-shell.role-installer) .installer-academy-quiz label { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+html body:has(#app > .app-shell.role-installer) .installer-academy-todo { color: #B8FFE0 !important; -webkit-text-fill-color: #B8FFE0 !important; }
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .nav-icon {
+  color: #04241c !important;
+  -webkit-text-fill-color: #04241c !important;
+  background: #8FD0B4 !important;
+}
+html body:has(#app > .app-shell.role-installer) #app > .app-shell.role-installer .installer-week b {
+  color: #F7FFFB !important;
+  -webkit-text-fill-color: #F7FFFB !important;
+  background: #0d3a32 !important;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
 #rolanpro-cloud-status {
   background: #0d2821 !important;
   color: #F4FFF9 !important;

@@ -10484,6 +10484,7 @@ function migrateSchema() {
   if (!s.academyProgress) s.academyProgress = {};
   if (!s.academyVideoLinks) s.academyVideoLinks = {};
   if (!s.academyExamResults) s.academyExamResults = {};
+  if ((!s.installerAcademy || !Array.isArray(s.installerAcademy.modules)) && typeof installerAcademyDefaults === 'function') s.installerAcademy = installerAcademyDefaults();
 
   // ---- CATALOG migration: filmTypes (strings) → catalog (structured) ----
   if (!s.catalog) {
@@ -28065,6 +28066,7 @@ function settingsSections() {
     { key: 'email', icon: '📧', title: 'Почта и переписка', description: 'Google Workspace, рассылки и шаблоны писем' },
     { key: 'backup', icon: '🗄', title: T('backupRestore'), description: 'Экспорт, импорт и резервные копии данных' },
     { key: 'reset', icon: '⚠️', title: T('resetDemo'), description: 'Сброс демонстрационных данных CRM' },
+    { key: 'installer-academy', icon: '🎓', title: 'Академия монтажа', description: 'Курс для специалистов по установке: модули, шаги, картинки и архив' },
   ];
 }
 
@@ -28244,6 +28246,7 @@ function renderCompanyFixedExpenseSettings() {
 }
 
 function renderSettings() {
+  if (state.settingsSection === 'installer-academy' && typeof renderInstallerAcademySettings === 'function') return renderInstallerAcademySettings();
   if (state.settingsSection === 'ai') setTimeout(() => { if (typeof aiAssistantLoad === 'function') aiAssistantLoad(); }, 0);
   const s = db.settings;
   const comm = communicationSettings();
@@ -42958,6 +42961,7 @@ function academySubmitStageExam(stageId) {
 }
 
 function renderAcademy() {
+  if (currentUser()?.role === 'installer' && typeof renderInstallerAcademy === 'function') return renderInstallerAcademy();
   const tab = state.academyTab || 'map';
   const dir = state.academyDirection || 'all';
   const role = state.academyRole || 'all';
