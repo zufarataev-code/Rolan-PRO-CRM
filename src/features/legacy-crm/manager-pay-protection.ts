@@ -12,6 +12,8 @@ function keep(target: Row, source: Row | undefined, field: string) {
 
 /** The numbers of a person's pay card; how he is paid (the type, an installer's rates) is not among them. */
 const PAY_FIELDS = ["profitTerms", "baseSalary", "salesPlan", "monthlySalary", "weeklySalary", "commissionPct", "commissionBase"] as const;
+/** Where an employee is paid and his papers: the owner's and the employee's own, never a colleague's. */
+const STAFF_RECORD_FIELDS = ["payoutDetails", "payoutHistory", "staffDocuments", "staffContracts"] as const;
 const isSalaryPlan = (plan: Row) => plan.autoFrom === "team" || /^opx_(salary_|owner_salary$|measurer_salary$)/.test(String(plan.id));
 const payoutEvents = (order: Row | undefined) => rows(order?.timeline).filter((event) => event.key === "payout_paid");
 
@@ -25,6 +27,7 @@ export function hideOtherPeoplesPay(copy: Row, ownIds: readonly string[]): void 
   for (const user of rows(copy.users)) {
     if (own(user.id)) continue;
     delete user.commissionPct;
+    for (const field of STAFF_RECORD_FIELDS) delete user[field];
     if (user.payConfig && typeof user.payConfig === "object") for (const field of PAY_FIELDS) delete user.payConfig[field];
   }
   for (const plan of rows(copy.opex)) if (isSalaryPlan(plan) && !own(plan.userId)) delete plan.amount;
@@ -82,6 +85,20 @@ export function protectManagerPay(current: Row, next: Row, owner: boolean, manag
       if (stored) keep(expense, stored.get(String(expense.id)), "fault");
       if (expense.fault !== undefined && !EXPENSE_FAULTS.includes(expense.fault)) delete expense.fault;
     }
+  }
+}
+
+/**
+ * The office save of anyone but the owner carries other people's cards without their staff records
+ * (hideOtherPeoplesPay): the server's own come back. An employee's own record is his to change.
+ * An installer's save does not pass here: field-workspace.ts merges only his own card.
+ */
+export function protectStaffRecords(current: Row, next: Row, ownIds: readonly string[]): void {
+  const people = new Map(rows(current.users).map((user) => [String(user.id), user]));
+  for (const user of rows(next.users)) {
+    const person = people.get(String(user.id));
+    const own = ownIds.includes(String(user.id));
+    for (const field of STAFF_RECORD_FIELDS) if (!own || user[field] === undefined) keep(user, person, field);
   }
 }
 

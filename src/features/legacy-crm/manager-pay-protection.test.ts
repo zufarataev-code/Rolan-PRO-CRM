@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hideOtherPeoplesPay, managerPaySettingsForViewer, protectManagerPay } from "./manager-pay-protection";
+import { hideOtherPeoplesPay, managerPaySettingsForViewer, protectManagerPay, protectStaffRecords } from "./manager-pay-protection";
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 const january = { since: "2027-01", baseSalary: 1500, pct: 5, metPct: 7, plan: 50000 };
@@ -135,4 +135,22 @@ test("his ordinary save keeps everything he was not shown, and changes nobody's 
   const { payrollBonuses: _stored, orders: before, ...unchanged } = current;
   assert.deepEqual(rest, unchanged);
   assert.deepEqual(orders, [{ ...before[0], address: "1 Test St", timeline: [...before[0].timeline, { at: "2027-02-01", key: "comment", note: "позвонил" }] }]);
+});
+
+test("where an installer is paid and his papers stay with the owner, and a manager's save keeps them", () => {
+  const records = { payoutDetails: { method: "Zelle", zelle: "fictional-payee@example.com" }, payoutHistory: [{ method: "Zelle" }], staffDocuments: [{ id: "d1" }], staffContracts: [{ id: "k1" }] };
+  const current: any = { users: [{ id: "m1", ...copy(records) }, { id: "i1", name: "Монтажник", ...copy(records) }, { id: "i2" }], orders: [] };
+  const next = copy(current);
+  hideOtherPeoplesPay(next, ["m1"]);
+  assert.deepEqual(next.users, [current.users[0], { id: "i1", name: "Монтажник" }, { id: "i2" }]);
+  next.users[1].phone = "555-0100";
+  next.users[1].payoutDetails = { method: "Zelle", zelle: "other-payee@example.com" };
+  next.users[2].staffContracts = [{ id: "forged" }];
+  next.users[0].payoutDetails.zelle = "own-change@example.com";
+  delete next.users[0].staffDocuments;
+  protectStaffRecords(current, next, ["m1"]);
+  assert.deepEqual(next.users[1], { ...current.users[1], phone: "555-0100" });
+  assert.deepEqual(next.users[2], { id: "i2" });
+  assert.equal(next.users[0].payoutDetails.zelle, "own-change@example.com");
+  assert.deepEqual(next.users[0].staffDocuments, records.staffDocuments);
 });
