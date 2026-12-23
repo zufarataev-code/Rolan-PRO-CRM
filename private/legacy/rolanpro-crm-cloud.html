@@ -49369,7 +49369,8 @@ function renderPayroll() {
           <div>
             <div class="font-semibold">${p.user.name}</div>
             <div class="text-xs text-gray-500">${T(p.user.role)} • ${p.breakdown.length} начислений</div>
-            ${p.server && !p.counted ? '' : `<div class="text-xs text-gray-500">К выплате ${fmtMoney(p.accrued)} · Выплачено ${fmtMoney(p.paid)} · с прошлых недель ${fmtMoney(p.carry)}</div>`}
+            ${p.server && !p.counted ? '' : `<div class="text-xs text-gray-500">К выплате ${fmtMoney(p.accrued)} · Выплачено ${fmtMoney(p.paid)} · ${p.carry < 0 ? `переплата с прошлых недель ${fmtMoney(-p.carry)}` : `с прошлых недель ${fmtMoney(p.carry)}`}</div>`}
+            ${typeof payrollCarryNoteHtml === 'function' ? payrollCarryNoteHtml(p.user.id, start, bounds.week ? bounds.startYmd : '') : ''}
           </div>
         </div>
         <div class="flex items-center gap-3">
@@ -49377,7 +49378,7 @@ function renderPayroll() {
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-employee-card-open onclick="openEmployeeCard('${p.user.id}','payroll',0)">📊 Карточка</button>` : ''}
           ${viewer?.role === 'owner' ? `<button class="btn-ghost text-sm" data-payroll-bonus-open onclick="openPayrollBonus('${p.user.id}')">🎁 Бонус</button>` : ''}
           ${viewer?.role === 'owner' && bounds.week && typeof payrollActiveWeekMark === 'function' && payrollActiveWeekMark(p.user.id, bounds.startYmd) ? `<button class="btn-ghost text-sm" onclick="payrollUndoWeekPaid('${p.user.id}','${bounds.startYmd}')">Снять отметку</button>` : ''}
-          ${viewer?.role === 'owner' && bounds.week && p.total > 0 ? `<button class="btn-primary text-sm" onclick="payrollMarkWeekPaid('${p.user.id}','${bounds.startYmd}')">Отметить выплачено за неделю</button>` : ''}
+          ${viewer?.role === 'owner' && bounds.week && p.total > 0 && !(typeof payrollLaterWeekMark === 'function' && payrollLaterWeekMark(p.user.id, bounds.startYmd)) ? `<button class="btn-primary text-sm" onclick="payrollMarkWeekPaid('${p.user.id}','${bounds.startYmd}')">Отметить выплачено за неделю</button>` : ''}
         </div>
       </div>
       ${viewer?.role === 'owner' && typeof payrollUndatedWorkHtml === 'function' ? payrollUndatedWorkHtml(p.user.id) : ''}

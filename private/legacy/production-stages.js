@@ -13728,10 +13728,20 @@ function payrollPeriodBounds(mode = 'week', shift = 0, customStart = '', customE
 function payrollActiveWeekMark(userId, weekStart) {
   return (db.payrollWeekMarks || []).find(mark => mark.userId === userId && mark.weekStart === weekStart && !mark.undoneAt) || null;
 }
+/** Active week marks of one person whose week starts between two days (YYYY-MM-DD, both included). */
+function payrollWeekMarksBetween(userId, fromYmd, toYmd) {
+  return (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt
+    && (!fromYmd || mark.weekStart >= fromYmd) && (!toYmd || mark.weekStart <= toYmd));
+}
+/** Paid in a period: payments plus the weeks marked paid. A week shows its own mark; a month or a custom
+ *  period counts every week marked inside it, by the week's Monday (Dec 2026: «Выплачено» in «Месяц» and
+ *  «Свой период» did not see the weeks marked paid). */
 function payrollWeekPaid(userId, start, end, weekStart) {
   const recorded = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, start, end)) || 0 : 0;
-  const mark = weekStart ? payrollActiveWeekMark(userId, weekStart) : null;
-  return Number((recorded + (mark ? Number(mark.amount) || 0 : 0)).toFixed(2));
+  const marks = weekStart
+    ? [payrollActiveWeekMark(userId, weekStart)].filter(Boolean)
+    : payrollWeekMarksBetween(userId, payrollLaYmd(start), payrollLaYmd(end));
+  return Number((recorded + marks.reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0)).toFixed(2));
 }
 function payrollCarryStart() {
   const times = (db.orders || []).flatMap(order => [order.createdAt, order.installationDoneAt, order.actSignedAt, order.paidAt])
@@ -13744,14 +13754,39 @@ function payrollCarryStart() {
   if (!times.length) return payrollLaWall(payrollAddDays(payrollLaYmd(new Date()), -366), 0, 0, 0, 0);
   return new Date(Math.min(...times));
 }
-function payrollCarryBefore(userId, start) {
+/** What «с прошлых недель» is made of: everything earned from the first day the CRM knows, minus payments
+ *  and week marks before the period. Nothing is cleared or hidden; the parts are shown to the owner. */
+function payrollCarryParts(userId, start) {
   const before = new Date(start.getTime() - 1);
   const from = payrollCarryStart();
-  if (before < from) return 0;
+  if (before < from) return { from, earned: 0, paid: 0, marked: 0, carry: 0 };
   const earned = Number(calcUserPayoutForPeriod(userId, from, before).total) || 0;
   const paid = typeof payrollPaidForPeriod === 'function' ? Number(payrollPaidForPeriod(userId, from, before)) || 0 : 0;
   const marked = (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart < payrollLaYmd(start)).reduce((sum, mark) => sum + (Number(mark.amount) || 0), 0);
-  return Number(Math.max(0, earned - paid - marked).toFixed(2));
+  // A negative carry is an overpayment: work moved to a later week after its week was marked paid
+  // stays paid there and does not come back as owed (Dec 2026: risk of paying twice).
+  return { from, earned, paid, marked, carry: Number((earned - paid - marked).toFixed(2)) };
+}
+function payrollCarryBefore(userId, start) {
+  return payrollCarryParts(userId, start).carry;
+}
+/** The first week after this one that is already marked paid for the person, if any. */
+function payrollLaterWeekMark(userId, weekStart) {
+  return (db.payrollWeekMarks || []).filter(mark => mark.userId === userId && !mark.undoneAt && mark.weekStart > weekStart)
+    .sort((a, b) => String(a.weekStart).localeCompare(String(b.weekStart)))[0] || null;
+}
+/** The owner's line under a person's pay: where «с прошлых недель» comes from, and a warning on a week
+ *  whose later week is already marked paid. */
+function payrollCarryNoteHtml(userId, start, weekStart) {
+  if (currentUser()?.role !== 'owner') return '';
+  const parts = payrollCarryParts(userId, start);
+  const lines = [];
+  if (parts.earned || parts.paid || parts.marked) {
+    lines.push(`С прошлых недель считается с ${fmtDate(parts.from.toISOString())}: начислено ${fmtMoney(parts.earned)}, выплачено ${fmtMoney(parts.paid)}, отмечено по неделям ${fmtMoney(parts.marked)}${parts.carry < 0 ? `, переплата ${fmtMoney(-parts.carry)}` : ''}.`);
+  }
+  const later = weekStart ? payrollLaterWeekMark(userId, weekStart) : null;
+  if (later) lines.push(`Неделя с ${later.weekStart} уже отмечена выплаченной: то, что здесь к выплате, могло уйти в ту выплату. Смотрите сумму в самой поздней неделе.`);
+  return lines.length ? `<div class="text-xs text-gray-500" data-payroll-carry-note>${lines.join('<br>')}</div>` : '';
 }
 /** What one person is due for a period, the same way the payroll page shows it to the owner. */
 function payrollPeriodDue(userId, start, end, total) {
@@ -13767,6 +13802,10 @@ function payrollMarkWeekPaid(userId, weekStart) {
   const bounds = payrollPeriodBounds('week', 0, '', '', payrollLaWall(weekStart, 12, 0, 0, 0));
   if (bounds.startYmd !== weekStart) return alert('Отметка ставится только на неделю с понедельника.');
   if (payrollActiveWeekMark(userId, weekStart)) return alert('Эта неделя уже отмечена.');
+  // A week before an already marked week: that later mark paid everything owed up to it, so marking
+  // this one would pay the same work twice.
+  const later = payrollLaterWeekMark(userId, weekStart);
+  if (later) return alert(`Неделя с ${later.weekStart} уже отмечена выплаченной, и в ту выплату вошло всё, что было к выплате до неё. Чтобы отметить эту неделю, сначала снимите отметку с более поздней.`);
   const accrued = Number(calcUserPayoutForPeriod(userId, bounds.start, bounds.end).total) || 0;
   const paid = payrollWeekPaid(userId, bounds.start, bounds.end, weekStart);
   const carry = payrollCarryBefore(userId, bounds.start);
