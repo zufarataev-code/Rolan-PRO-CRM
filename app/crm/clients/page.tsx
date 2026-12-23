@@ -105,6 +105,17 @@ function ClientCard({ client, onOpen }: { client: CrmClientRow; onOpen: (client:
       <Button asChild className="w-full" data-new-project-for-client>
         <Link href={`/crm/new-project/${encodeURIComponent(client.id)}`}>＋ Новый проект</Link>
       </Button>
+      <Button type="button" variant="outline" className="w-full" data-ask-client-details onClick={(event) => {
+        event.stopPropagation();
+        void fetch("/api/v1/crm-ui/contact-fill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clientId: client.id }) })
+          .then((response) => response.json())
+          .then((body) => {
+            const url = body?.data?.url;
+            if (!url) return;
+            void navigator.clipboard?.writeText(url);
+            window.prompt("Скопируйте ссылку и отправьте её сами. CRM не отправляет SMS и email.", url);
+          });
+      }}>Запросить данные у клиента</Button>
 
       {client.recent.length ? (
         <div className={styles.projects}>
