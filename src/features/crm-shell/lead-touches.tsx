@@ -87,11 +87,20 @@ export function LeadTouchTracker({ leadId, refreshKey }: { leadId: string; refre
     if (seen) void load();
   }, [seen, refreshKey, load]);
 
+  return (
+    <div ref={ref}>
+      <LeadTouchesView summary={summary} error={error} />
+    </div>
+  );
+}
+
+/** The «Касания» block itself, drawn from one summary (also used for the owner's screenshot and tests). */
+export function LeadTouchesView({ summary, error = "" }: { summary: LeadTouchSummary | null; error?: string }) {
   const reached = summary?.state.reached ?? 0;
   const total = summary?.state.total ?? 15;
   const stopped = summary?.state.status === "stopped";
   return (
-    <div ref={ref} className="mt-2 text-xs" data-testid="lead-touches">
+    <div className="mt-2 text-xs" data-testid="lead-touches">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-semibold">Касания</span>
         <span className="text-muted-foreground">{summary ? `${summary.touches} · шаг ${reached} из ${total}` : error || "…"}</span>
