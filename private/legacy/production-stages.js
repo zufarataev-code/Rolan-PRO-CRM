@@ -9209,7 +9209,12 @@ function historyLinkContractorPayout(o, groupId, amount) {
   const plan = historySchedule(o, groupId);
   const name = String((plan?.hiredNames || [])[0] || '').trim();
   o.extraExpenses = o.extraExpenses || [];
-  const linked = o.extraExpenses.find(expense => expense.contractorPayoutFor === groupId || expense.lineId === groupId || expense.serviceId === groupId);
+  // Only the hired person's own pay is this payout: a material or a rework tied to the same service keeps its sum.
+  const ownPay = expense => (expense.type === 'labor' || expense.type === 'subcontractor') && !expense.fault && (expense.lineId === groupId || expense.serviceId === groupId);
+  const sameName = expense => name && String(expense.performerName || '').trim().toLowerCase() === name.toLowerCase();
+  const linked = o.extraExpenses.find(expense => expense.contractorPayoutFor === groupId)
+    || o.extraExpenses.find(expense => ownPay(expense) && sameName(expense))
+    || o.extraExpenses.find(expense => ownPay(expense) && !String(expense.performerName || '').trim() && (!expense.performerKind || expense.performerKind === 'freelance'));
   const apply = expense => {
     expense.contractorPayoutFor = groupId;
     expense.lineId = groupId;
@@ -9220,7 +9225,7 @@ function historyLinkContractorPayout(o, groupId, amount) {
     if (name) { expense.performerKind = 'freelance'; expense.performerName = name; }
   };
   if (linked) { apply(linked); return; }
-  const loose = o.extraExpenses.find(expense => !expense.contractorPayoutFor && Math.abs((Number(expense.amount) || 0) - amount) < 0.009 && (expense.type === 'labor' || expense.type === 'subcontractor'));
+  const loose = o.extraExpenses.find(expense => !expense.contractorPayoutFor && !expense.fault && !expense.lineId && !expense.serviceId && Math.abs((Number(expense.amount) || 0) - amount) < 0.009 && (expense.type === 'labor' || expense.type === 'subcontractor'));
   if (loose && amount > 0) { apply(loose); return; }
   if (!(amount > 0) || !name) return;
   o.extraExpenses.push({ id: uid(), type: 'labor', label: `Работа: ${name}`, amount, projectDirect: true, performerKind: 'freelance', performerName: name, laborUnit: 'fixed', laborRate: amount, laborQty: 1, lineId: groupId, serviceId: groupId, contractorPayoutFor: groupId });

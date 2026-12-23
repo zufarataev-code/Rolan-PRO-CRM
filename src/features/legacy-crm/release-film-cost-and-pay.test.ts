@@ -159,3 +159,27 @@ test("a manager's lines in the weekly statement: percent formula, no crew detail
   assert.match(crew, /ожидает закрытия/);
   assert.match(crew, /Силикон/);
 });
+
+test("a hired person's payout changes only their own pay row, and the manager's percent stops waiting for it", () => {
+  // The payout field of the entry card (#922) took the first cost tied to the service, whatever it was.
+  const key = "direction:solar_film";
+  const order = project([solarWindow], {
+    serviceSchedules: [{ id: key, hiredNames: ["Test Helper"], installerIds: [] }],
+    extraExpenses: [
+      { id: "m", type: "material_purchase", label: "Silicone", amount: 300, serviceId: key },
+      { id: "r", type: "labor", label: "Redo", amount: 120, serviceId: key, fault: "installer" },
+      { id: "h", type: "labor", label: "Работа: Test Helper", amount: 0, performerKind: "freelance", performerName: "Test Helper", lineId: key },
+      { id: "x", type: "labor", label: "Another service", amount: 200, serviceId: "line:other" },
+    ],
+  });
+  const ctx = world(order);
+  vm.runInContext([fn(stages, "historySchedule"), fn(stages, "historyLinkContractorPayout"), "let next = 0; function uid() { next += 1; return `new${next}`; }"].join("\n"), ctx);
+  assert.equal(ctx.managerOrderHold(order), true, "the hired person's pay is not entered yet");
+  ctx.historyLinkContractorPayout(order, key, 200);
+  assert.deepEqual(plain(order.extraExpenses.map((item: any) => [item.id, item.amount])), [["m", 300], ["r", 120], ["h", 200], ["x", 200]]);
+  assert.equal(ctx.managerOrderHold(order), false);
+  // Without a row of their own the payout is added, and a cost of another service with the same sum stays there.
+  order.extraExpenses = order.extraExpenses.filter((item: any) => item.id !== "h");
+  ctx.historyLinkContractorPayout(order, key, 200);
+  assert.deepEqual(plain(order.extraExpenses.map((item: any) => [item.id, item.amount, item.serviceId])), [["m", 300, key], ["r", 120, key], ["x", 200, "line:other"], ["new1", 200, key]]);
+});
