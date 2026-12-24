@@ -130,8 +130,8 @@ ${EMERALD} ${WORKSPACE} {
   --lg-panel: var(--lg-reflection), rgb(23 65 52 / .92);
   --lg-chrome: var(--lg-reflection), rgb(18 54 43 / .96);
   --lg-shadow: 0 14px 34px rgb(0 20 12 / .28), inset 0 1px 0 rgb(229 255 242 / .15);
-  --lg-action: linear-gradient(145deg, #c1fadf, #81d7b7);
-  --lg-action-text: #122e24;
+  --lg-action: #0f3d30;
+  --lg-action-text: #f7fffb;
   --lg-logo: url("/brand/rolanpro-logo-on-dark.svg");
   --lg-canvas: linear-gradient(180deg, rgb(14 49 41 / .54), rgb(12 39 31 / .73)),
     url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
@@ -1064,6 +1064,63 @@ ${EMERALD} .modal-content.team-member-modal label:has(.tm-role) {
   border-color: rgb(143 208 180 / .55) !important;
 }
 
+/* Owner, 2026-12-23: a selected film chip was light mint with light letters.
+   Selected and idle chips are dark emerald, light text, mint edge. The parent
+   field must not repaint the button letters. */
+${EMERALD} .film-brand-picker .btn-primary,
+${EMERALD} .film-brand-picker .btn-ghost,
+${EMERALD} .hist-chip,
+${EMERALD} .hist-pill {
+  background: #145a4c !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+  box-shadow: none !important;
+}
+${EMERALD} .film-brand-picker .btn-primary,
+${EMERALD} .hist-chip.on {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+  box-shadow: 0 0 0 1px #8fd0b4, 0 0 12px rgb(143 208 180 / .45) !important;
+}
+${EMERALD} .film-brand-picker .btn-primary::before,
+${EMERALD} .hist-chip.on::before {
+  content: "✓ ";
+  color: #8fd0b4;
+  -webkit-text-fill-color: #8fd0b4;
+  font-weight: 800;
+}
+${EMERALD} .hist-card .hist-f .film-brand-picker :is(button, .text-xs, .text-gray-500) {
+  -webkit-text-fill-color: currentColor;
+}
+${EMERALD} .hist-card .film-brand-picker .text-xs,
+${EMERALD} .hist-card .film-brand-picker .text-gray-500,
+${EMERALD} .hist-pill.man {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} .hist-pill.man {
+  background: #0f3d30 !important;
+  border: 1px solid #8fd0b4 !important;
+}
+${EMERALD} .hist-card .btn-ghost,
+${EMERALD} .order-clean-topbar .btn-ghost,
+${EMERALD} .project-entry-bar .btn-ghost {
+  background: #145a4c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+}
+${EMERALD} .btn-primary {
+  background: #0f3d30 !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+}
 `;
 
 export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;

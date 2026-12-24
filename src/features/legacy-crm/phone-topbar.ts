@@ -6,6 +6,7 @@
 export const PHONE_TOPBAR_CSS = `
 @media (max-width: 767px) {
   html body .pulse-mobile-header { display: none !important; }
+  html[data-rp-embed="1"] body .app-shell .app-topbar { display: none !important; }
   html body .app-shell .app-topbar {
     position: sticky !important;
     top: 0 !important;
@@ -262,6 +263,10 @@ html body .installer-today-hello .staff-hello-photo {
     font-size: .82rem;
     font-weight: 800;
   }
+  /* Inside /crm the shell already draws the phone bar. The working CRM bar would cover the section. */
+  html[data-rp-embed="1"] body .app-shell .app-topbar,
+  html[data-rp-embed="1"] body .pulse-mobile-header { display: none !important; }
+}
 @media (min-width: 768px) {
   html body .app-shell .phone-search-toggle,
   html body .phone-search-toggle,
