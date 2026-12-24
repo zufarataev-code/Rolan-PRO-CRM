@@ -19,8 +19,8 @@ const route = readFileSync("app/legacy-crm/route.ts", "utf8");
 
 test("the cached page includes the current CRM modules and bootstrap adaptations", async () => {
   const read = (file: string) => readFileSync(path.join(legacyDir, file), "utf8");
-  const unstyled = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(composeProductionHtml(composeProductionHtml(composeProductionHtml(composeProductionHtml(
-    read("rolanpro-crm-cloud.html"), read("production-stages.js")), read("project-cabinet.js")), read("owner-board.js")), read("installer-academy.js")))));
+  const unstyled = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(composeProductionHtml(composeProductionHtml(composeProductionHtml(
+    read("rolanpro-crm-cloud.html"), read("production-stages.js")), read("project-cabinet.js")), read("owner-board.js")))));
   const configured = withContactFieldRules(unstyled);
   const cloudHtml = directCrmWorkspaceEnabled() ? directWorkspacePresentation(configured) : configured;
   if (directCrmWorkspaceEnabled()) assert.equal((cloudHtml.match(/class="crm-topbar-portrait"/g) ?? []).length, 1);
