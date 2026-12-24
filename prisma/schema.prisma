@@ -1169,6 +1169,13 @@ model Proposal {
   // years and an English note for the client. Null — the usual warranty text of the direction.
   warranty_years               Int?           @db.SmallInt
   warranty_note                String?        @db.VarChar(200)
+  // Owner, 2026-12-24: «на 8 мил и на 14 мил… базовая цена… если она сейчас закажет… 3 дня». Each КП of the
+  // project may carry its own offer: base and promo price per sq ft, the dollars off while the promo runs,
+  // its end (N days from sending or a date), what is included, a video. features/proposals/promo-offer.ts.
+  promo_offer                  Json?          @db.JsonB
+  // When the client approved inside the promo: the promo price stays his after it ends.
+  promo_accepted_at            DateTime?      @db.Timestamptz(6)
+  valid_until                  DateTime?      @db.Timestamptz(6)
 
   // Выбранный клиентом уровень пакета: essential | signature | prime
   selected_tier                String?        @db.VarChar(30)
