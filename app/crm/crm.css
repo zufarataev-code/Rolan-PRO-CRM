@@ -1061,8 +1061,7 @@ html:has(.rp-crm-working-section.is-shown) body {
     background: transparent !important;
     background-color: transparent !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button,
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"],
+  /* Owner, 2026-12-24 «сделай такой же»: the installer's day headers are the owner's, no dark bars of his own. */
   html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] {
     background: #0f3d30 !important;
     background-color: #0f3d30 !important;
@@ -1070,14 +1069,12 @@ html:has(.rp-crm-working-section.is-shown) body {
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button span,
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"] span {
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] span {
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
     background: transparent !important;
     background-color: transparent !important;
   }
-  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"],
   html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] {
     outline: 2px solid #8fd0b4 !important;
     outline-offset: 1px !important;

@@ -119,6 +119,7 @@ test("the shared calendar has no colours of its own for field roles; the measure
   const tokens = readFileSync("app/crm/contrast-tokens.css", "utf8");
   assert.doesNotMatch(tokens, /:not\(\[data-rp-crm-role="installer"\]\)/);
   assert.doesNotMatch(tokens, /^\.rp-crm\[data-rp-crm-role="installer"\]/m);
+  assert.doesNotMatch(readFileSync("app/crm/crm.css", "utf8"), /\.rp-crm\[data-rp-crm-role="installer"\] \.crm-cal-day/);
   const shell = readFileSync("src/features/crm-shell/shell.tsx", "utf8");
   assert.match(shell, /whitespace-nowrap", role === "measurer" \? "text-\[10px\]"/);
   assert.match(shell, /role === "measurer" \? \[/);
