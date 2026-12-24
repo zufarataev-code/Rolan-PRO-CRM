@@ -1,5 +1,33 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-23 — Загрузка CRM: пять причин медленного открытия после входа (Claude)
+
+- PR #598, ветка `claude/legacy-load-speed`, подтянут `main` `b8dbd063`. Прежнее содержание #598 (страница собирается один раз на релиз) уже в `main` через #648 и из PR убрано. Владелец, 23.12: «CRM долго грузится». Сливать только по его слову; миграций нет, откат безопасен.
+- Причина 1, самая заметная: `order-intake-cleanup.ts` при изменениях страницы читал текст каждого элемента `body`, а внутри `body` лежит код самой CRM (4 МБ). Если данные приходили раньше, чем страница дочиталась, открытие занимало 10–14 с вместо 1–2 с. Теперь код и стили не читаются.
+- Причина 2: сборка страницы и сборка движка после каждого релиза искали каждую функцию отдельной регуляркой: два раза по ~4,7 с сервер никому не отвечал. `composeProductionHtml` делает это за один проход, текст тот же (тест сверяет).
+- Причина 3: страница ждала скрипты с трёх чужих CDN. Те же версии лежат в `public/vendor`, Google Fonts показ не держат.
+- Причина 4: вся база заново читалась и разбиралась на каждый запрос. `workspace-read.ts` держит разобранную копию, пока строка в PostgreSQL та же (`xmin`+`ctid`). Копия только для чтения; сохранение читает свою.
+- Причина 5: «Главная» считала себестоимость всех проектов, хотя показывает один период. Считаются только проекты периода.
+- Проверка: 16 ответов сервера старой и новой версии на одной базе (360 вымышленных проектов) совпали байт в байт, включая деньги за неделю, месяц, квартал и год. Замеры локальные, на рабочей CRM после входа не мерилось.
+- Осталось: HTML рабочей страницы 4,5 МБ (1,1 МБ сжато); первый расчёт экрана после изменения данных ~0,8–1,1 с; #668 (повторный показ экранов) отдельно, там открыто замечание Codex.
+
+## 2026-12-23 — На SMS клиента можно ответить из CRM, даже если проекта ещё нет (Claude)
+
+- Ветка `claude/project-thread-vrv37l` от `main`. Владелец, 23.12: сообщение от клиента видно, а продолжить диалог из CRM нельзя. Не сливать без владельца.
+- Причина: в «Сообщениях клиентов» ответ по SMS открывался только у сообщения с проектом. SMS лида без проекта можно было только прочитать, хотя сервер умел отправить ответ на номер.
+- Любое SMS с обычного номера теперь открывает переписку с полем ответа: окно WhatsApp для номера без проекта работает и для SMS. В шапке имя лида или клиента и кнопка «Открыть лида» или «Открыть проект». Диалог проекта показывает и то, что клиент писал до появления проекта. Ответ уходит на номер отправителя, а не клиенту чужого проекта. На короткий служебный номер ответить нельзя, об этом сказано в списке.
+- Окно говорит, что произошло: «Отправлено», «Пока не отправлено. Сейчас нерабочее время…» с временем отправки или «Не отправлено» с причиной. Отложенное сообщение видно в переписке отдельным цветом, пока не уйдёт (`GET /api/v1/integrations/twilio/messages` отдаёт офису `scheduled` из очереди).
+- `POST` того же адреса раньше не проверял STOP. Теперь SMS клиенту, который отписался, не отправляется и не ставится в очередь; ответ 409 с причиной на русском. Служебных сообщений команде это не касается.
+- Рядом открыты #736 (тот же route) и #866 (тот же экран «Коммуникации»): кто сливается вторым, проверяет пересечение.
+- Проверки: `sms-reply.test.ts`, `core.test.ts`, новый браузерный тест `e2e/sms-reply.browser.ts` (1440 и 390 px, вымышленные данные, запрос на отправку подменён). Полный прогон в CI этого PR. Настоящие SMS не отправлялись. Миграций нет.
+
+## 2026-12-23 — CI: проверка банковского секрета больше не пропускает подмену из‑за base64 (Cursor)
+
+- Ветка `cursor/bank-tamper-test-452f` от `main` (`5bcc2e29`, #933). После слияния #933 CI на `main` упал (run 2026-12-23T20:12:47Z, job «Test, typecheck, and build»): `src/features/bank/bank-feeds.test.ts`, тест «bank secrets are encrypted and cannot be read after tampering», `AssertionError: Missing expected exception`. Deploy production из‑за этого не запускался, календарь #933 на сервер не вышел. Три теста `watch-production-*` в этом прогоне прошли.
+- Причина в тесте, не в календаре и не в шифровании. Секрет кодируется в base64url без выравнивания. У строки длины 26 последние биты последнего символа не входят в байты. Тест менял два последних символа на `AA`/`BB`; иногда декодированные байты оставались теми же, AES-GCM принимал строку, и `decryptBankSecret` не бросал ошибку. На 20 000 шифрований так вышло 75 раз.
+- Тест теперь переворачивает один бит метки подлинности GCM и проверяет, что строка изменилась и расшифровка падает. Само шифрование не менялось. Данных на сервере правка не касается.
+- Проверки: `npm test` 2669/2669, `npx tsc --noEmit` чисто, `npm run build` прошёл. Следующий шаг: зелёный CI и squash в `main`, чтобы вышел релиз с календарём #933.
+
 ## 2026-12-23 — Календарь: снова крупные карточки, компактно только услуги одного проекта (Claude)
 
 - Ветка `claude/calendar-large-cards` от `main` после #930. Владелец, 23.12: «в календаре карточки нужно вернуть как было большие, но в рамках проекта; если делают в один день несколько услуг, то оставлять такие компактные». Не сливать без владельца.
@@ -7,6 +35,13 @@
 - Пересекается с открытым #932 (Cursor): там компактная карточка для всех проектов. Нужно выбрать один из двух PR.
 - Проверки: `tsc --noEmit` чисто, `next build` прошла, `npm test` 2666 из 2669. Три упавших теста скриптов деплоя (`watch-production-*`) так же падают на Mac и на чистом `main`. На локальной тестовой базе неделя проверена на 1920, 1440, 1180 и 390 px, день и месяц тоже; нажатие на карточку и на строку открывает проект. Не слито.
 - Миграций и изменений API нет.
+
+## 2026-12-23 — Messenger and WhatsApp ad attribution (#936, PR #937)
+
+- Codex, `codex/meta-messaging-attribution` from `c9d9eb6c`. Signed and scoped Worker, CRM leads and bookings, inbound-only WhatsApp Cloud and existing Twilio receipts. [Read-only report](analytics/messaging-attribution.sql) joins explicit lead and project IDs. Cross-channel receipts preserve the original source. No migration or historical updates.
+- [Provider findings and release checks](docs/MESSAGING_ATTRIBUTION.md). The active Messenger app has messages and postbacks enabled, referrals disabled. Page-specific fields are unconfirmed. Business App and Twilio have different numbers. The two reviewed historical matches remain manual evidence.
+- Local verification on Node 24 with GNU coreutils passed 2,676 tests, TypeScript and production build after integrating calendar PR #933 at `5bcc2e29`. The same messaging code at `a93e2214` passed Worker dry run and 36 lifecycle tests against disposable PostgreSQL 17. Includes concurrent retries, a booking as first capture, form overlap, organic first messages, assists, archived orders, canonical projects and failed intake followed by retry. Unconfigured Cloud returned 503 through local HTTP.
+- Claude review passed at `a93e2214` after fixes for overlapping deliveries, assist evidence, Instagram context and larger WhatsApp batches. Calendar integration kept the messaging diff unchanged. See PR #937 for the final review and GitHub checks. No live changes. Owner approval required before release. Before a separate Worker deploy bind its Messenger app secret. Verify the Page and WABA subscriptions, coexistence, IDs and real delivery independently. Keep Cloud intake disabled until authorized. Roll back CRM by numbered release and Worker independently.
 
 ## 2026-12-23 — Фото сотрудника с iPhone снова загружается (Cursor)
 

@@ -88,3 +88,32 @@ test("the address search answers from California, nearest to the office first, a
   assert.match(legacy, /locationBias: \{ center: \{ lat: addressSearchCenter\(\)\.lat, lng: addressSearchCenter\(\)\.lon \}, radius: ADDRESS_SEARCH_RADIUS_M \}/);
   assert.match(legacy, /renderAddressSuggestBox\(input, suggestions\);\s*\}, 160\);/);
 });
+
+// Owner, 2026-12-23: «умный поиск адреса… "Нету такого адреса". Это очень сильно раздражает, и ухудшает работу».
+test("the address search has no dead end: an unknown address is one tap away, a glued «CA» is not searched", () => {
+  const pick = (name: string) => { const a = legacy.indexOf(`function ${name}(`); return legacy.slice(a, legacy.indexOf("\n}\n", a) + 3); };
+  assert.doesNotMatch(legacy, /Адрес не найден\. Можно ввести вручную/);
+  assert.doesNotMatch(legacy, /Точный адрес не найден в карте/);
+  const filled: unknown[] = [];
+  const elements: Record<string, any> = {
+    a: { id: "a", value: "CA1450 Ocean Ave", dataset: { full: "a-full" } },
+    "a-full": { value: "" },
+    "a-suggest": { innerHTML: "", classList: { added: [] as string[], add(c: string) { this.added.push(c); }, remove() {}, toggle(c: string, on: boolean) { if (on) this.added.push(c); } } },
+  };
+  const context = vm.createContext({
+    document: { getElementById: (id: string) => elements[id] || null }, state: {}, jsQuote: (v: string) => v, academyEsc: (v: unknown) => String(v ?? ""),
+    fillAddressTargets: (_input: unknown, parts: unknown) => filled.push(parts),
+    parseAddressPartsFromFreeText: (text: string) => ({ street: text }), Date,
+  });
+  vm.runInContext(pick("addressCleanQuery") + pick("addressKeepTyped") + pick("renderAddressSuggestBox"), context);
+  assert.equal(vm.runInContext("addressCleanQuery('CA1450 Ocean Ave')", context), "1450 Ocean Ave");
+  assert.equal(vm.runInContext("addressCleanQuery('Camino Real 5')", context), "Camino Real 5");
+  vm.runInContext("renderAddressSuggestBox(document.getElementById('a'), [])", context);
+  assert.match(elements["a-suggest"].innerHTML, /Оставить как написано: 1450 Ocean Ave/);
+  assert.match(elements["a-suggest"].innerHTML, /addressKeepTyped\('a'\)/);
+  vm.runInContext("addressKeepTyped('a')", context);
+  assert.equal(elements.a.value, "1450 Ocean Ave");
+  assert.match(elements.a.dataset.suggestToken, /^picked_/);
+  assert.deepEqual(filled, [{ street: "1450 Ocean Ave" }]);
+  assert.equal(elements["a-full"].value, "1450 Ocean Ave");
+});
