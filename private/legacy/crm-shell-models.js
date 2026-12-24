@@ -15,7 +15,7 @@ function crmShellViewer(viewer) {
   if (!card) return null;
   // One card whose role lags behind the server role: the server role wins, in memory only.
   if (card.role !== viewer.role) card.role = viewer.role;
-  return ['owner', 'manager'].includes(card.role) ? card : null;
+  return ['owner', 'manager', 'installer'].includes(card.role) ? card : null;
 }
 
 function crmShellPct(part, whole) {
@@ -127,7 +127,7 @@ function crmShellWithoutMeasure(o) {
 }
 
 function crmShellUser(user) {
-  return { id: user.id, name: user.name || '', role: user.role, roleLabel: user.role === 'owner' ? 'Владелец' : 'Менеджер' };
+  return { id: user.id, name: user.name || '', role: user.role, roleLabel: user.role === 'owner' ? 'Владелец' : user.role === 'installer' ? 'Специалист по установке' : 'Менеджер' };
 }
 
 function crmShellDayKey(value) {
@@ -214,13 +214,15 @@ function crmShellPeriodPulse(user, period, shift) {
       cursor.setMonth(cursor.getMonth() + 1);
     }
   }
+  // The cost of a project (film plan, crew pay) is the dear part of this screen: it is counted only for
+  // projects with a payment or an installation in the period, not for every project the company ever had.
   orders.forEach(order => {
-    const row = econ(order);
     const paidAt = order.paidAt ? new Date(order.paidAt) : null;
-    if (paidAt && paidAt >= start && paidAt < end) ensure(bucketKey(paidAt)).received += row.received;
+    if (paidAt && paidAt >= start && paidAt < end) ensure(bucketKey(paidAt)).received += econ(order).received;
     const doneAt = order.installationDoneAt || order.installationAt;
     const done = doneAt ? new Date(doneAt) : null;
     if (done && done >= start && done < end) {
+      const row = econ(order);
       const bucket = ensure(bucketKey(done));
       bucket.installs += order.installationDoneAt ? 1 : 0;
       bucket.revenue += row.revenue;
@@ -400,10 +402,12 @@ function crmShellOverview(user, request) {
 
 /** Projects funnel: the CRM kanban's own columns and statuses. */
 function crmShellProjects(user) {
-  const orders = crmShellOrders(user);
+  // A draft stays off the board until it has a visit. A scheduled visit is a real project and must be on the kanban.
+  const orders = visibleOrdersForUser(user).filter(order => !order?.quickEntryDraft || order?.quickProjectImportedCompleted === true || order.consultationAt || order.measurementAt || order.installationAt);
   const recent = order => new Date(order.paidAt || order.actSignedAt || order.installationAt || order.createdAt || 0).getTime() || 0;
+  const known = new Set(ORDER_KANBAN_FUNNEL.flatMap(stage => stage.statuses));
   const columns = ORDER_KANBAN_FUNNEL.map(stage => {
-    const items = orders.filter(order => stage.statuses.includes(order.status));
+    const items = orders.filter(order => stage.statuses.includes(order.status) || (stage.id === 'lead' && !known.has(order.status) && (order.consultationAt || order.measurementAt || order.installationAt)));
     const closed = stage.id === 'done';
     const shown = closed ? [...items].sort((a, b) => recent(b) - recent(a)) : items;
     return { id: stage.id, title: stage.title, color: stage.color, count: items.length,
@@ -515,17 +519,28 @@ function crmShellCalendar(user, from, to) {
   // One screen never asks for more than two months.
   if (end < start || end - start > 62 * 864e5) end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
   end = new Date(end.getFullYear(), end.getMonth(), end.getDate(), 23, 59, 59, 999);
-  const key = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const key = date => {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+    const get = type => parts.find(part => part.type === type)?.value || '';
+    return `${get('year')}-${get('month')}-${get('day')}`;
+  };
   const visible = new Set(visibleOrdersForUser(user).map(order => order.id));
   const events = calItemsInRange(start, end).map(ev => {
     const o = ev.o || {};
     const client = calendarClientForOrder(o) || {};
     const palette = calendarEventPalette(ev.kind);
+    const workKind = ev.service?.kind || '';
+    const savedColors = (db.settings && db.settings.calendarColors) || {};
+    const workDefaults = { film: '#22c55e', electric: '#38bdf8', finish: '#c084fc', silicone: '#94a3b8', other: '#f59e0b' };
+    const workColor = workKind ? (savedColors[workKind] || workDefaults[workKind] || '') : '';
+    const kindColor = savedColors[ev.kind] || palette.color;
     return {
       id: String(ev.id),
       kind: ev.kind,
+      workKind,
+      service: ev.service?.name || '',
       title: (ev.info && ev.info.title) || '',
-      color: palette.color,
+      color: workColor || kindColor,
       at: ev.dt.toISOString(),
       day: key(ev.dt),
       time: calendarTimeLabel(ev.dt),
@@ -535,10 +550,13 @@ function crmShellCalendar(user, from, to) {
       ...crmShellGeo(crmShellAddress(o, client)),
       note: ev.service ? `${ev.service.name}${ev.service.days > 1 ? ` · день ${ev.service.day} из ${ev.service.days}` : ''}` : String(ev.note || ''),
       number: o.number || '',
-      // A consultation booked from a lead has no project yet.
-      projectId: o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id,
+      // A consultation booked from a lead has no project yet. The calendar marks it as a lead and opens that lead.
+      projectId: o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : (o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id),
+      leadId: o._canonicalLeadId || '',
+      lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
+      mine: user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
     };
-  });
+  }).filter(event => user.role !== 'installer' || event.kind === 'install' || event.kind === 'complaint');
   return { user: crmShellUser(user), from: key(start), to: key(end), today: key(new Date()), events, map: crmShellMapCenter() };
 }
 
@@ -764,6 +782,9 @@ function crmShellRun(input) {
   if (!user) return JSON.stringify({ error: 'no_card' });
   state.currentUserId = user.id;
   state.lang = 'ru';
+  // Nothing changes a project from here on, so its film plan is worked out once per answer,
+  // the same way the working CRM does it for one screen (renderNow).
+  __filmPlanRenderCache = new WeakMap();
   // Consultations booked from leads live in the database, not in the workspace.
   if (Array.isArray(consultations)) canonicalConsultations = consultations;
   if (request.model === 'overview') return JSON.stringify(crmShellOverview(user, request));

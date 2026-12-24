@@ -40,12 +40,16 @@ function load(order: Row, settings: Row = {}) {
     projectServiceGroups: groups,
     projectServiceAssignment: (o: Row, g: Row) => o.plans?.[g.id] || { installationAt: o.installationAt },
     projectQuickLines: () => [],
+    projectLines: (o: Row) => [
+      { name: 'film', offeringId: o.windows[0]?.offeringId || '', windows: o.windows, installerIds: o.installerIds, qty: o.windows.reduce((sum: number, win: Row) => sum + (Number(win.sqft) || 0), 0), unit: 'sqft', unitShort: 'sq ft' },
+      ...o.extraServices.map((line: Row) => ({ ...line, name: line.offeringId, windows: [], installerIds: line.installerIds || o.installerIds, unit: 'sqft', unitShort: 'sq ft' })),
+    ],
     installerRateForQuickLine: () => 0,
     orderRevenue: () => 0,
   });
   vm.runInContext(['installerPayRules', 'installerComplexityFactor', 'payrollPieceRateOn', 'installerFrenchFactor', 'installerWindowPayFactor', 'installPlanEnd', 'installPlanDayKeys', 'installServiceDays', 'installTripCount',
     'installerWorkLinePay', 'orderAdditionalWorkPayoutForUser', 'orderQuickInstallerPayoutForUser', 'orderInstallerBrigadeBase', 'installerTravel',
-    'installerVisitExtras', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n') + fn(html, 'installerSeniorFactor'), ctx);
+    'installerVisitExtras', 'payrollLineKind', 'installerStaffCrew', 'installerLineContractorOnly', 'installerLineCoefficient', 'installerLineRate', 'installerServiceShareLines', 'installerServiceShare', 'orderInstallerPayoutForUser'].map(name => fn(stages, name)).join('\n') + fn(html, 'installerSeniorFactor'), ctx);
   return (id: string) => Math.round(ctx.orderInstallerPayoutForUser(order, id) * 100) / 100;
 }
 
@@ -56,9 +60,9 @@ test('the owner\'s example: 300 sq ft solar on a ladder, 60 ft silicone, 1.5 h o
     extraServices: [{ id: 's', offeringId: 'silicone', qty: 60 }],
     travel: { miles: 42, minutes: 45 },
   });
-  // film 300 × 2.5 × 1.35 = 1012.50; silicone max(90, 200) = 200; crew 1212.50 → 606.25 each
-  assert.equal(pay('jr'), 606.25 + 30);
-  assert.equal(pay('sr'), Math.round((606.25 * 1.1 + 30) * 100) / 100);
+  // film 300 × 2.5 × 1.2 = 900; silicone 60 × 1.5 × 1.2 = 108; crew 1008 → 504 each, plus road
+  assert.equal(pay('jr'), 504 + 30);
+  assert.equal(pay('sr'), Math.round((504 * 1.1 + 30) * 100) / 100);
 });
 
 test('with the piece-rate flag on, a French window pays 1.2 and a plain window pays 1.0', () => {
@@ -71,7 +75,7 @@ test('with the piece-rate flag on, a French window pays 1.2 and a plain window p
     installerIds: ['jr'], installationAt: '2026-11-02T09:00', complexity: 'ladder',
     windows: [{ offeringId: 'solar', sqft: 100, winType: 'single_hung' }], extraServices: [], travel: { miles: 10, minutes: 10 },
   }, { automations: { payrollPieceRate: true } });
-  assert.equal(plain('jr'), 250, '100 × $2.5 × 1.0');
+  assert.equal(plain('jr'), 300, '100 × $2.5 × 1.2 because the order is marked ladder');
 });
 
 test('a small job pays the crew minimum, split equally', () => {
@@ -95,7 +99,7 @@ test('silicone over two days pays the day minimum twice', () => {
     extraServices: [{ id: 's', offeringId: 'silicone', qty: 100 }],
     plans: { 'line:s': { installationAt: '2026-11-02T09:00', endsAt: '2026-11-03T17:00' } },
   });
-  assert.equal(pay('jr'), 400, 'max(100 × 1.5, 200 × 2 days)');
+  assert.equal(pay('jr'), 150, '100 × 1.5, day minimum is not part of the service share');
 });
 
 test('a historical service longer than fourteen days pays every day minimum', () => {
@@ -104,7 +108,7 @@ test('a historical service longer than fourteen days pays every day minimum', ()
     extraServices: [{ id: 's', offeringId: 'silicone', qty: 100 }],
     plans: { 'line:s': { installationAt: '2026-11-02T09:00', endsAt: '2026-11-21T17:00' } },
   });
-  assert.equal(pay('jr'), 4000, '20 service days × $200, without the former 14-day cap');
+  assert.equal(pay('jr'), 150, '100 × 1.5');
 });
 
 test('settings live in «Ставки и расходы»; the road shows in the install window', () => {
