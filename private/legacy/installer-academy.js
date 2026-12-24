@@ -366,7 +366,10 @@ function installerAcademyEditorCss() {
   return `<style id="installer-course-editor-style">
     html[data-rp-embed="1"] body:has(.installer-course-editor),
     html body:has(.installer-course-editor) { background: #002024 !important; }
-    .installer-course-editor { max-width: 720px; margin: 0 auto; padding: 12px 12px 28px; color: #F7FFFB; font-family: "Wix Madefor Display", Inter, sans-serif; scroll-padding-top: 12px; }
+    .installer-course-editor { max-width: 720px; margin: 0 auto; padding: 12px 12px 28px; color: #F7FFFB; font-family: "Wix Madefor Display", Inter, sans-serif; scroll-padding-top: 12px; background: #002024 !important; }
+    .installer-course-editor .installer-course-head { margin: 8px 0 4px; padding: 12px; border-radius: 14px; background: #0d3a32 !important; color: #F7FFFB !important; }
+    .installer-course-editor .installer-course-head h2, .installer-course-editor .installer-course-head p { color: #F7FFFB !important; -webkit-text-fill-color: #F7FFFB !important; }
+    .installer-course-editor .installer-course-head p { margin: 6px 0 0; }
     .installer-course-editor h2, .installer-course-editor h3 { margin: 0; color: #F7FFFB !important; -webkit-text-fill-color: #F7FFFB !important; font-family: Unbounded, "Wix Madefor Display", sans-serif; font-weight: 500; }
     .installer-course-editor h2 { font-size: 22px; }
     .installer-course-editor h3 { font-size: 18px; }
@@ -490,8 +493,8 @@ function renderInstallerAcademySettings() {
       </div>`;
   } else {
     body = `<button type="button" class="installer-course-back" onclick="closeSettingsSection()">← Все настройки</button>
-      <h2>Курс монтажа</h2>
-      <p>Модуль, затем шаг. Фото и видео добавляются в шаге.</p>
+      <div class="installer-course-head"><h2>Курс монтажа</h2>
+      <p>Модуль, затем шаг. Фото и видео добавляются в шаге.</p></div>
       ${course.modules.map((item, index) => `<button type="button" class="installer-course-card" onclick="installerAcademyOpenEditorModule(${index})"><span><b>${academyEsc(item.title || 'Модуль')}</b><small>${academyEsc(item.summary || '')}${item.archived ? ' · в архиве' : ''}</small></span><span>${(item.steps || []).length}</span></button>`).join('')}
       <div class="installer-course-actions"><button type="button" class="installer-course-btn installer-course-primary" onclick="installerAcademyAddModule()">Добавить модуль</button></div>`;
   }

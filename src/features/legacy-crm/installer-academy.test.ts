@@ -57,4 +57,6 @@ test("installer academy defaults include a checklist and three quiz questions in
   assert.match(source, /Заменить/);
   assert.match(source, /Для продвинутых/);
   assert.match(source, /installer-course-thumb/);
+  assert.match(source, /installer-course-head/);
+  assert.match(source, /\.installer-course-editor \.installer-course-head \{[^}]*background: #0d3a32 !important/);
 });
