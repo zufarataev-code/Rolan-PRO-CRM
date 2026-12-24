@@ -14,7 +14,7 @@ import { sourceView } from "@/features/leads/source-tag";
 const BOARD_ORDER = ["lead", "consult", "measure", "proposal", "install", "payment", "done"];
 const boardIndex = (stage: string | undefined) => (stage ? BOARD_ORDER.indexOf(stage) : -1);
 
-export type LeadAnalyticsRow = Pick<LeadRow, "id" | "sourceTag" | "sourceDetail" | "receivedAt" | "contactTag" | "stageCode" | "stageClosed" | "converted">;
+export type LeadAnalyticsRow = Pick<LeadRow, "id" | "sourceTag" | "sourceDetail" | "receivedAt" | "contactTag" | "stageCode" | "stageClosed" | "converted" | "outcomeStage">;
 
 /** What became of one lead, step by step. */
 export function leadOutcome(row: LeadAnalyticsRow, given?: CrmLeadLink) {
@@ -26,6 +26,9 @@ export function leadOutcome(row: LeadAnalyticsRow, given?: CrmLeadLink) {
   const ordered = !!link && (link.ordered || paid);
   return {
     reached: row.contactTag === "REACHED" || leadScaleStep(row) >= 2 || project,
+    // Keep the operational funnel separate from explicitly marked calls and sales evidence.
+    reachedTagged: row.contactTag === "REACHED",
+    verifiedWon: !given?.archived && row.outcomeStage === "CLOSED_WON",
     project,
     measure: ordered || step >= boardIndex("measure"),
     proposal: ordered || step >= boardIndex("proposal"),
@@ -38,23 +41,25 @@ export function leadOutcome(row: LeadAnalyticsRow, given?: CrmLeadLink) {
 
 export const LEAD_FUNNEL_STEPS = [
   { key: "leads", title: "Лиды" },
-  { key: "reached", title: "Дозвонились" },
+  { key: "reached", title: "Контакт / проект" },
   { key: "project", title: "Проект" },
   { key: "measure", title: "Замер" },
   { key: "proposal", title: "КП" },
-  { key: "ordered", title: "Заказали" },
+  { key: "ordered", title: "Заказы по этапу" },
   { key: "paid", title: "Оплатили" },
 ] as const;
 
 export type LeadFunnelStep = { key: (typeof LEAD_FUNNEL_STEPS)[number]["key"]; title: string; count: number; pctOfLeads: number };
 
-type Totals = { leads: number; reached: number; project: number; measure: number; proposal: number; ordered: number; paid: number; sum: number; paidSum: number };
+type Totals = { leads: number; reached: number; reachedTagged: number; verifiedWon: number; project: number; measure: number; proposal: number; ordered: number; paid: number; sum: number; paidSum: number };
 
-const emptyTotals = (): Totals => ({ leads: 0, reached: 0, project: 0, measure: 0, proposal: 0, ordered: 0, paid: 0, sum: 0, paidSum: 0 });
+const emptyTotals = (): Totals => ({ leads: 0, reached: 0, reachedTagged: 0, verifiedWon: 0, project: 0, measure: 0, proposal: 0, ordered: 0, paid: 0, sum: 0, paidSum: 0 });
 
 function add(totals: Totals, outcome: ReturnType<typeof leadOutcome>) {
   totals.leads += 1;
   if (outcome.reached) totals.reached += 1;
+  if (outcome.reachedTagged) totals.reachedTagged += 1;
+  if (outcome.verifiedWon) totals.verifiedWon += 1;
   if (outcome.project) totals.project += 1;
   if (outcome.measure) totals.measure += 1;
   if (outcome.proposal) totals.proposal += 1;
@@ -67,11 +72,11 @@ function add(totals: Totals, outcome: ReturnType<typeof leadOutcome>) {
 /** Whole percent of a part; 0 when there is nothing to divide by. */
 export const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
-export type LeadSourceAnalytics = Totals & { key: string; label: string; color: string; conversion: number };
-export type LeadDynamicsBucket = { key: string; title: string; leads: number; ordered: number; sum: number };
+export type LeadSourceAnalytics = Totals & { key: string; label: string; color: string; conversion: number; verifiedConversion: number };
+export type LeadDynamicsBucket = { key: string; title: string; leads: number; ordered: number; verifiedWon: number; sum: number };
 
 export type LeadAnalytics = {
-  totals: Totals & { conversion: number; averageOrder: number };
+  totals: Totals & { conversion: number; verifiedConversion: number; averageOrder: number };
   funnel: LeadFunnelStep[];
   sources: LeadSourceAnalytics[];
   /** By day for up to five weeks of leads, by week (from Monday) for longer. */
@@ -116,7 +121,7 @@ export function leadAnalytics(rows: LeadAnalyticsRow[], links: Record<string, Cr
   const funnel = LEAD_FUNNEL_STEPS.map((step) => ({ key: step.key, title: step.title, count: totals[step.key], pctOfLeads: pct(totals[step.key], totals.leads) }));
 
   const sources = [...bySource.entries()]
-    .map(([key, value]) => ({ key, ...value, conversion: pct(value.ordered, value.leads) }))
+    .map(([key, value]) => ({ key, ...value, conversion: pct(value.ordered, value.leads), verifiedConversion: pct(value.verifiedWon, value.leads) }))
     .sort((a, b) => b.leads - a.leads || b.ordered - a.ordered || a.label.localeCompare(b.label, "ru"));
 
   const days = dated.map((item) => item.key).sort();
@@ -127,9 +132,10 @@ export function leadAnalytics(rows: LeadAnalyticsRow[], links: Record<string, Cr
   const buckets = new Map<string, LeadDynamicsBucket>();
   for (const item of dated) {
     const key = unit === "day" ? item.key : mondayKey(item.key);
-    const bucket = buckets.get(key) ?? { key, title: bucketTitle(key, unit), leads: 0, ordered: 0, sum: 0 };
+    const bucket = buckets.get(key) ?? { key, title: bucketTitle(key, unit), leads: 0, ordered: 0, verifiedWon: 0, sum: 0 };
     bucket.leads += 1;
     if (item.outcome.ordered) bucket.ordered += 1;
+    if (item.outcome.verifiedWon) bucket.verifiedWon += 1;
     bucket.sum += item.outcome.sum;
     buckets.set(key, bucket);
   }
@@ -140,12 +146,12 @@ export function leadAnalytics(rows: LeadAnalyticsRow[], links: Record<string, Cr
     const start = unit === "day" ? first : periodDate(mondayKey(days[0])) ?? first;
     for (let at = start; at.getTime() <= last.getTime(); at = new Date(at.getFullYear(), at.getMonth(), at.getDate() + step)) {
       const key = periodDayKey(at);
-      if (!buckets.has(key)) buckets.set(key, { key, title: bucketTitle(key, unit), leads: 0, ordered: 0, sum: 0 });
+      if (!buckets.has(key)) buckets.set(key, { key, title: bucketTitle(key, unit), leads: 0, ordered: 0, verifiedWon: 0, sum: 0 });
     }
   }
 
   return {
-    totals: { ...totals, conversion: pct(totals.ordered, totals.leads), averageOrder: totals.ordered ? Math.round(totals.sum / totals.ordered) : 0 },
+    totals: { ...totals, conversion: pct(totals.ordered, totals.leads), verifiedConversion: pct(totals.verifiedWon, totals.leads), averageOrder: totals.ordered ? Math.round(totals.sum / totals.ordered) : 0 },
     funnel,
     sources,
     dynamics: { unit, buckets: [...buckets.values()].sort((a, b) => a.key.localeCompare(b.key)) },
