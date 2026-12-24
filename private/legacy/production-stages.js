@@ -1844,6 +1844,95 @@ function projectSignedProposalAmounts(o, items) {
   return Object.keys(amounts).length ? amounts : null;
 }
 /**
+ * The promo of a КП (#953): its lines stay at the regular price, and the promo dollars are only in the
+ * selected total the client approves. The project's money is what the client approved, so the promo comes
+ * off the signed lines: the measured film first, then other film, then the rest.
+ */
+function projectPromoDiscountOf(server) {
+  const total = server?.selected_total_amount;
+  if (!Array.isArray(server?.items) || total == null || total === '' || !Number.isFinite(Number(total))) return 0;
+  const selected = server.items.reduce((sum, item) => sum + (item?.client_selected === true ? Number(item.line_price) || 0 : 0), 0);
+  return Math.max(0, Math.round((selected - Number(total)) * 100) / 100);
+}
+function projectPromoPricedItems(items, discount) {
+  if (!Array.isArray(items) || !(discount > 0)) return items;
+  const priced = items.map(item => ({ ...item }));
+  const selected = priced.filter(item => item.client_selected === true && Number(item.line_price) > 0);
+  const film = selected.filter(item => item.item_kind === 'film');
+  const measured = film.filter(item => !String(item.dynamic_fields?.project_line_key || '').startsWith('line:'));
+  let left = Math.round(discount * 100);
+  [measured, film.filter(item => !measured.includes(item)), selected.filter(item => !film.includes(item))].forEach(part => {
+    const cents = part.map(item => Math.round(Number(item.line_price) * 100));
+    const sum = cents.reduce((a, b) => a + b, 0);
+    const take = Math.min(left, sum);
+    if (!(take > 0)) return;
+    let rest = take;
+    part.forEach((item, index) => {
+      const off = index === part.length - 1 ? rest : Math.min(rest, Math.round(take * cents[index] / sum));
+      rest -= off;
+      item.line_price = (cents[index] - off) / 100;
+    });
+    left -= take;
+  });
+  return priced;
+}
+/** Whether the promo of the CRM's copy of the КП still runs: the server's rules (promo-offer.ts, promoActive). */
+function projectPromoRuns(prop, now = new Date()) {
+  const offer = typeof premiumOfferClean === 'function' ? premiumOfferClean(prop?.offer) : null;
+  if (!offer?.promoPerSqft) return false;
+  if (offer.until) return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now) <= offer.until;
+  const start = Date.parse(prop.sentAt || prop.viewedAt || '');
+  return !offer.days || !Number.isFinite(start) || now.getTime() <= start + offer.days * 86400000;
+}
+/** The promo amounts of the project's film services by its current КП, or null: what a manager's «КП принято» freezes. */
+function projectPromoFilmAmounts(o) {
+  if (typeof getPremiumProposalByOrder !== 'function' || typeof premiumProposalCalc !== 'function' || typeof premiumOfferClean !== 'function') return null;
+  const prop = getPremiumProposalByOrder(o.id);
+  const promo = premiumOfferClean(prop?.offer)?.promoPerSqft;
+  if (!promo) return null;
+  const byWindow = premiumProposalCalc(prop)?.byWindow || {};
+  const amounts = {};
+  projectServiceGroups(o).forEach(group => {
+    const windows = (group.windows || []).map(win => byWindow[win.id]).filter(w => w?.included && w.area > 0);
+    if (!windows.some(w => w.perSqft > promo)) return;
+    amounts[group.id] = Math.round(windows.reduce((sum, w) => sum + (w.perSqft > promo ? w.price * promo / w.perSqft : w.price), 0) * 100) / 100;
+  });
+  return Object.keys(amounts).length ? amounts : null;
+}
+/**
+ * The server's answer about an accepted КП is the last word on its promo. A project accepted at the regular
+ * price (or by the CRM's clock at the promo price when the server counts it over) gets the amount the client
+ * approved. Only the owner's browser corrects it: the server keeps frozen amounts from everybody else.
+ * An amount agreed later differs from both prices and is never touched.
+ */
+function projectPromoNeedsCheck(o) {
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner' || !o?.serviceApprovedAmounts) return false;
+  return Object.entries(projectPromoFilmAmounts(o) || {}).some(([key, amount]) => {
+    const frozen = o.serviceApprovedAmounts[key];
+    return !!frozen && frozen.correctedFrom === undefined && ['accepted_proposal', 'signed_proposal'].includes(frozen.source) && Math.abs(Number(frozen.amount) - amount) >= 0.015;
+  });
+}
+function projectCorrectPromoAmounts(o, server, regularItems) {
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner' || !o?.serviceApprovedAmounts) return false;
+  const local = projectPromoFilmAmounts(o);
+  if (!(projectPromoDiscountOf({ ...server, items: regularItems }) > 0) && !local) return false;
+  const regular = projectSignedProposalAmounts(o, regularItems);
+  const agreed = projectSignedProposalAmounts(o, server.items);
+  if (!regular || !agreed) return false;
+  const same = (a, b) => a !== undefined && b !== undefined && Math.abs(Number(a) - Number(b)) < 0.015;
+  let changed = false;
+  Object.entries(agreed).forEach(([key, amount]) => {
+    const frozen = o.serviceApprovedAmounts[key];
+    if (!frozen || !['accepted_proposal', 'signed_proposal'].includes(frozen.source) || same(frozen.amount, amount)) return;
+    if (frozen.correctedFrom !== undefined) return;
+    if (projectFrozenApprovedAmount(o, key) === null) return;
+    if (!same(frozen.amount, regular[key]) && !same(frozen.amount, local?.[key])) return;
+    o.serviceApprovedAmounts[key] = { ...frozen, amount, correctedFrom: frozen.amount, source: 'signed_proposal', at: new Date().toISOString() };
+    changed = true;
+  });
+  return changed;
+}
+/**
  * «КП принято» (by the manager, the client's link, the portal or the offline agreement): the
  * server approves every service at its current volume; the browser freezes the same services'
  * current amounts beside it. Earlier frozen amounts are replaced: the accepted proposal is the new base.
@@ -1854,13 +1943,17 @@ function projectFreezeAcceptedAmounts(o, signedItems = null) {
   if (!o) return false;
   const at = new Date().toISOString();
   const signed = projectSignedProposalAmounts(o, signedItems);
+  // Accepted by the manager while the promo of the КП runs: its film is agreed at the promo price.
+  const promo = !signed && typeof projectPromoRuns === 'function' && typeof getPremiumProposalByOrder === 'function'
+    && projectPromoRuns(getPremiumProposalByOrder(o.id)) ? projectPromoFilmAmounts(o) : null;
   // Owner, 2026-12-21: a service the signed second КП left out is $0 of the project, not its old price.
   const leftOut = signed && Array.isArray(o.kpVariantLinesOff) ? new Set(o.kpVariantLinesOff) : null;
   o.serviceApprovedAmounts = Object.fromEntries(projectServiceGroups(o).map(group => {
     const identity = projectServiceIdentity(o, group.id);
-    const fromKp = signed && Object.prototype.hasOwnProperty.call(signed, group.id);
+    const agreed = signed || promo;
+    const fromKp = agreed && Object.prototype.hasOwnProperty.call(agreed, group.id);
     const off = !fromKp && !!leftOut?.has(group.id);
-    return [group.id, { amount: fromKp ? signed[group.id] : off ? 0 : projectServiceGroupAmount(o, group), scope: projectServiceScope(o, group), name: String(group.name || '').slice(0, 160), at, source: fromKp || off ? 'signed_proposal' : 'accepted_proposal', ...(identity ? { identity } : {}) }];
+    return [group.id, { amount: fromKp ? agreed[group.id] : off ? 0 : projectServiceGroupAmount(o, group), scope: projectServiceScope(o, group), name: String(group.name || '').slice(0, 160), at, source: fromKp || off ? 'signed_proposal' : 'accepted_proposal', ...(identity ? { identity } : {}) }];
   }));
   return true;
 }
@@ -2781,6 +2874,68 @@ function proposalWizardActive(oid) {
   if (!w || w.oid !== oid) return false;
   return !!w.pending || String(state.modal || '').includes('data-proposal-wizard');
 }
+// Coordinator, 2026-12-24 (Jan's КП in the live CRM): every field change rebuilt the КП window, which jumped
+// to the top (the «Отправить клиенту» button landed under the cursor), and the field the manager was moving
+// to, or the save button he was pressing, was swapped for a new one, so the next value or the click was
+// lost («дней после отправки» and «что входит» came back empty). The window now keeps its scroll, and a
+// field change waits to rebuild it until the press ends and the manager has left the fields.
+function proposalWizardScrollSnapshot() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
+  const seen = {};
+  const spots = [];
+  document.querySelectorAll('.modal-backdrop, .modal-backdrop *').forEach(el => {
+    const key = `${el.tagName}.${typeof el.className === 'string' ? el.className : ''}`;
+    const index = (seen[key] = (seen[key] ?? -1) + 1);
+    if (el.scrollTop > 0 || el.scrollLeft > 0) spots.push({ key, index, top: el.scrollTop, left: el.scrollLeft });
+  });
+  const win = typeof window !== 'undefined' ? window : null;
+  return { spots, x: win?.scrollX || 0, y: win?.scrollY || 0 };
+}
+function proposalWizardScrollRestore(snapshot) {
+  if (!snapshot || typeof document === 'undefined') return;
+  if (snapshot.spots.length) {
+    const seen = {};
+    const wanted = new Map(snapshot.spots.map(spot => [`${spot.key}#${spot.index}`, spot]));
+    document.querySelectorAll('.modal-backdrop, .modal-backdrop *').forEach(el => {
+      const key = `${el.tagName}.${typeof el.className === 'string' ? el.className : ''}`;
+      const index = (seen[key] = (seen[key] ?? -1) + 1);
+      const spot = wanted.get(`${key}#${index}`);
+      if (spot) { el.scrollTop = spot.top; el.scrollLeft = spot.left; }
+    });
+  }
+  if ((snapshot.y || snapshot.x) && typeof window !== 'undefined' && window.scrollTo) window.scrollTo(snapshot.x, snapshot.y);
+}
+// The page takes only this file's functions, so the listeners are set up by the first field change.
+function proposalWizardWatchPointer() {
+  if (typeof document === 'undefined' || !document.addEventListener || document.__rpKpWizardWatch) return;
+  document.__rpKpWizardWatch = true;
+  document.addEventListener('pointerdown', () => { document.__rpKpPointerDown = true; }, true);
+  // pointerup runs before the click: the timer below fires after the click has reached its button.
+  const release = () => { document.__rpKpPointerDown = false; if (state._proposalWizardRefresh) setTimeout(proposalWizardRefreshRun, 0); };
+  document.addEventListener('pointerup', release, true);
+  document.addEventListener('pointercancel', release, true);
+  document.addEventListener('focusout', () => { if (state._proposalWizardRefresh) setTimeout(proposalWizardRefreshRun, 0); }, true);
+}
+function proposalWizardFieldFocused() {
+  if (typeof document === 'undefined') return false;
+  const active = document.activeElement;
+  if (!active || !active.closest || !active.closest('.modal-backdrop')) return false;
+  // A select is picked, not typed in: its change (days → date) must show the fields it brings at once.
+  return /^(INPUT|TEXTAREA)$/.test(active.tagName) && !['checkbox', 'radio', 'button', 'submit'].includes(String(active.type || '').toLowerCase());
+}
+function proposalWizardRefreshRun() {
+  const queued = state._proposalWizardRefresh;
+  if (!queued || (typeof document !== 'undefined' && document.__rpKpPointerDown) || proposalWizardFieldFocused()) return;
+  state._proposalWizardRefresh = null;
+  if (state._proposalWizard && state._proposalWizard.oid === queued.oid) openProposalWizard(queued.oid, queued.step);
+}
+/** A field of the КП window changed: rebuild the window once the press is over and no field is being typed in. */
+function proposalWizardRefresh(oid, step = 'send') {
+  if (typeof document === 'undefined' || !document.addEventListener || typeof setTimeout !== 'function') return openProposalWizard(oid, step);
+  proposalWizardWatchPointer();
+  state._proposalWizardRefresh = { oid, step };
+  setTimeout(proposalWizardRefreshRun, 0);
+}
 function openProposalWizard(oid, step = 'compose') {
   const o = getOrder(oid);
   if (!o || (step === 'send' && state._proposalWizardDepositSaves?.has(oid))) return;
@@ -2792,11 +2947,63 @@ function openProposalWizard(oid, step = 'compose') {
   // cost lines hidden behind it. While anything is missing the window stays on «Состав», where it shows.
   const current = ready && !proposalWizardIssues(o).length ? step : 'compose';
   if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
+  const refresh = state._proposalWizard && state._proposalWizard.oid === oid && state._proposalWizard.step === current;
+  const scroll = refresh ? proposalWizardScrollSnapshot() : null;
   state._proposalWizard = { oid, step: current, pending: false };
   state.modal = proposalWizardHtml(o, current);
   render();
+  proposalWizardScrollRestore(scroll);
 }
 // One send, with the answer shown in the window (Owner, 2026-12-12).
+// Dec 24 (Jan's КП: the window said «email + WhatsApp», and Twilio then reported the WhatsApp undelivered, 63016):
+// the window shows what Twilio really reported for the КП's WhatsApp and SMS, and the SMS that replaced it.
+function proposalPhoneDeliveryFetch(oid, proposalId, force = false) {
+  if (!proposalId || typeof fetch !== 'function') return;
+  state._kpPhoneDelivery = state._kpPhoneDelivery || {};
+  const cached = state._kpPhoneDelivery[proposalId];
+  if (!force && cached && Date.now() - cached.at < 30000) return;
+  state._kpPhoneDelivery[proposalId] = { at: Date.now(), rows: cached?.rows || null };
+  fetch(`/api/v1/proposals/${encodeURIComponent(proposalId)}`, { credentials: 'include' })
+    .then(response => (response.ok ? response.json() : null))
+    .then(payload => {
+      const rows = payload?.data?.proposal?.phone_delivery;
+      if (!Array.isArray(rows)) return;
+      const before = JSON.stringify(state._kpPhoneDelivery[proposalId]?.rows || null);
+      state._kpPhoneDelivery[proposalId] = { at: Date.now(), rows };
+      const open = state._proposalWizard && state._proposalWizard.oid === oid && state._proposalWizard.step === 'send';
+      if (open && before !== JSON.stringify(rows)) proposalWizardRefresh(oid, 'send');
+    })
+    .catch(() => {});
+}
+/** After a send: Twilio reports delivery within seconds to minutes, so the window asks a few times. */
+function proposalPhoneDeliveryWatch(oid, proposalId) {
+  if (!proposalId || typeof setTimeout !== 'function') return;
+  [4000, 15000, 45000, 120000].forEach(ms => setTimeout(() => proposalPhoneDeliveryFetch(oid, proposalId, true), ms));
+}
+function proposalPhoneDeliveryStatusRu(row) {
+  const status = String(row?.status || '').toLowerCase();
+  if (status === 'read') return { text: 'прочитано', tone: 'ok' };
+  if (status === 'delivered') return { text: 'доставлено', tone: 'ok' };
+  if (status === 'undelivered' || status === 'failed') return { text: 'не доставлено', tone: 'bad' };
+  if (status === 'sent') return { text: 'передано оператору, ждём подтверждения доставки', tone: 'wait' };
+  return { text: 'отправляется', tone: 'wait' };
+}
+function proposalPhoneDeliveryHtml(proposalId) {
+  const rows = state._kpPhoneDelivery?.[proposalId]?.rows;
+  if (!Array.isArray(rows) || !rows.length) return '';
+  const when = iso => { try { return new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } };
+  const colors = { ok: '#15803d', bad: '#b42318', wait: '#92400e' };
+  const items = rows.slice(0, 4).map(row => {
+    const info = proposalPhoneDeliveryStatusRu(row);
+    const channel = row.channel === 'whatsapp' ? 'WhatsApp' : row.fallback_of ? 'SMS вместо WhatsApp' : 'SMS';
+    const why = info.tone === 'bad' && row.detail ? ` — ${academyEsc(String(row.detail).replace(/^Не доставлено:\s*/i, ''))}` : '';
+    const fallback = row.channel === 'whatsapp' && info.tone === 'bad'
+      ? (row.sms_fallback === 'sent' ? ' · ушло SMS' : row.sms_fallback === 'failed' ? ' · SMS тоже не ушло' : row.sms_fallback === 'sending' ? ' · отправляем SMS' : '')
+      : '';
+    return `<li data-kp-phone-delivery="${academyEsc(row.channel || '')}"><b>${channel}</b> ${academyEsc(row.to || '')}: <span style="color:${colors[info.tone]};font-weight:700">${info.text}</span>${why}${fallback}<small style="color:#6b7280"> · ${academyEsc(when(row.at))}</small></li>`;
+  }).join('');
+  return `<div class="rp-kpwin-to" data-kp-phone-delivery-list><b>Доставка по телефону</b><ul style="margin:.3rem 0 0;padding-left:1rem;list-style:disc">${items}</ul></div>`;
+}
 async function proposalWizardSendNow(oid) {
   const prop = getPremiumProposalByOrder(oid);
   if (!prop || (state._proposalSend && state._proposalSend.oid === oid && state._proposalSend.sending)) return;
@@ -2807,6 +3014,7 @@ async function proposalWizardSendNow(oid) {
   catch (error) { result = { ok: false, text: 'Не отправлено: ' + (error?.message || error) }; }
   // A changed estimate goes out as a new version, which reports by itself; then the КП status below is the answer.
   state._proposalSend = { oid, sending: false, result: result ? { ...result, at: new Date().toISOString() } : null };
+  if (result?.ok && typeof proposalPhoneDeliveryWatch === 'function') proposalPhoneDeliveryWatch(oid, getPremiumProposalByOrder(oid)?.canonicalProposalId || prop.canonicalProposalId);
   if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
 }
 async function proposalWizardCopyLink(oid) {
@@ -2983,7 +3191,7 @@ function proposalVariantDraftOffer(oid, key, value) {
   const draft = state._proposalVariantDraft;
   if (!draft || draft.oid !== oid) return;
   draft.offer = proposalOfferApply(draft.offer, key, value);
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalOfferEditStart(oid, token) {
   const prop = getPremiumProposalByToken(token);
@@ -2996,7 +3204,7 @@ function proposalOfferEditSet(oid, key, value) {
   const edit = state._proposalOfferEdit;
   if (!edit || edit.oid !== oid || edit.saving) return;
   edit.offer = proposalOfferApply(edit.offer, key, value);
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalOfferEditorHtml(o, prop, calc) {
   const edit = state._proposalOfferEdit;
@@ -3054,7 +3262,7 @@ function proposalVariantDraftRoom(oid, roomId, on) {
   const draft = state._proposalVariantDraft;
   if (!draft || draft.oid !== oid) return;
   draft.rooms[roomId] = !!on;
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalVariantDraftSet(oid, key, value) {
   const draft = state._proposalVariantDraft;
@@ -3065,14 +3273,14 @@ function proposalVariantDraftSet(oid, key, value) {
   if (key === 'filmPrice') draft.filmPrice = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
   if (key === 'warrantyYears') { const years = Math.round(Number(value)); draft.warrantyYears = years >= 1 && years <= 25 ? years : null; }
   if (key === 'warrantyNote') draft.warrantyNote = String(value || '').slice(0, 200);
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalVariantDraftLine(oid, keys, on) {
   const draft = state._proposalVariantDraft;
   if (!draft || draft.oid !== oid) return;
   draft.lines = draft.lines || {};
   String(keys || '').split('|').filter(Boolean).forEach(key => { if (on) delete draft.lines[key]; else draft.lines[key] = false; });
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalVariantDraftCancel(oid) {
   state._proposalVariantDraft = null;
@@ -3247,6 +3455,7 @@ function proposalWizardHtml(o, step) {
         ? `<div class="rp-kpwin-sent" role="status">✓ ${academyEsc(premiumStatusLabelRu(prop.status, prop))}${prop.sentAt ? '<small>отправлено ' + when(prop.sentAt) + '</small>' : ''}</div>`
         : '<p class="rp-dirwin-hint">КП ещё не отправлено. Нажмите «Отправить клиенту» — здесь появится «Отправлено».</p>';
     const copied = run?.copiedAt ? `<div class="rp-kpwin-sent" role="status">✓ Ссылка скопирована${sent ? '' : ' · КП отмечено отправленным'}</div>` : '';
+    if (prop.canonicalProposalId && (sent || run?.result?.ok)) proposalPhoneDeliveryFetch(o.id, prop.canonicalProposalId);
     const to = `<div class="rp-kpwin-to"><b>Кому</b>${academyEsc(client.name || 'Клиент')}${contacts ? ' · ' + contacts : ' · <span style="color:#b42318">нет телефона и email</span>'}</div>`;
     const done = `<button type="button" class="btn-primary rp-dirwin-next" style="background:var(--dir-color) !important;border-color:var(--dir-color) !important;color:#fff !important" onclick="closeProposalWizard()">✓ Готово — к проекту</button>`;
     // Owner, 2026-12-20: «у нас 10 кнопок, который путает… отправить — зачем этот повторять». The step
@@ -3259,7 +3468,7 @@ function proposalWizardHtml(o, step) {
       foot = done;
     } else {
       const sendLabel = run?.sending ? 'Отправляем…' : sent || run?.result?.ok ? 'Отправить ещё раз' : 'Отправить клиенту';
-      body = `${status}${copied}
+      body = `${status}${copied}${prop.canonicalProposalId ? proposalPhoneDeliveryHtml(prop.canonicalProposalId) : ''}
       ${to}
       <button type="button" class="rp-kpwin-send${sent || run?.result?.ok ? ' again' : ''}" ${run?.sending ? 'disabled' : ''} onclick="proposalWizardSendNow('${o.id}')">${sendLabel}</button>
       <div class="rp-kpwin-more">
@@ -3694,7 +3903,7 @@ function premiumSyncClientProposal(oid) {
   const o = getOrder(oid);
   const prop = o && typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(oid) : null;
   if (!prop?.canonicalProposalId || typeof fetch !== 'function' || !orderUserCanSeeMoney(o, currentUser())) return;
-  if (o.depositReceived && o.kpOnline?.depositStatus === 'paid') return;
+  if (o.depositReceived && o.kpOnline?.depositStatus === 'paid' && !(typeof projectPromoNeedsCheck === 'function' && projectPromoNeedsCheck(o))) return;
   state._kpSyncAt = state._kpSyncAt || {};
   if (Date.now() - (state._kpSyncAt[oid] || 0) < 60000) return;
   state._kpSyncAt[oid] = Date.now();
@@ -3743,6 +3952,9 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
   const answeredId = String(server.proposal_id || requestedId || '');
   if (requestedId && answeredId && answeredId !== requestedId) return false;
   if ((requestedId || server.proposal_id) && prop.canonicalProposalId !== answeredId) return false;
+  // The promo price the client approved is in the total only: put it into the lines before they are frozen.
+  const regularItems = server.items;
+  if (typeof projectPromoDiscountOf === 'function' && projectPromoDiscountOf(server) > 0) server = { ...server, items: projectPromoPricedItems(server.items, projectPromoDiscountOf(server)) };
   const dep = server.deposit || null;
   const agreement = server.agreement || null;
   const kp = {
@@ -3778,6 +3990,7 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
     prop.serverApproval = { status: 'confirmed', serverStatus: serverStatus || 'agreement_signed', at: new Date().toISOString() };
     changed = true;
   }
+  if (serverAccepted && typeof projectCorrectPromoAmounts === 'function' && projectCorrectPromoAmounts(o, server, regularItems)) changed = true;
   // A deposit marked in the CRM before the server could take it is sent again — only
   // once the server has the KP approved or signed (otherwise /pay answers 409 again).
   if (serverAccepted && o.depositReceived && dep?.deposit_id && dep.status !== 'paid' && typeof syncServerDepositPaid === 'function') setTimeout(() => syncServerDepositPaid(o), 0);

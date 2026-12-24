@@ -27,6 +27,13 @@ function localInputValue(iso: string) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
+/** The visit's time has come (the server's «started»), or its start is already past. */
+export function visitTimePassed(visit: { at: string; locked?: string | null }, now = Date.now()) {
+  if (visit.locked === "started") return true;
+  const at = Date.parse(visit.at);
+  return Number.isFinite(at) && at <= now;
+}
+
 // Owner, 2026-11-01: the client sees the next visit on the proposal page and
 // asks to move or cancel it here; the manager confirms in the CRM.
 export function PublicVisitCard({ accessToken, language, apiPath, standalone = false, viewOnly = false }: { accessToken: string; language: "ru" | "en"; apiPath?: string; standalone?: boolean; viewOnly?: boolean }) {
@@ -54,6 +61,10 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
     if (!standalone || !loaded) return null;
     return <section className="proposal-section"><h2 style={{ margin: 0 }}>{ru ? "Сейчас визитов не запланировано" : "No visit is scheduled right now"}</h2><p style={{ opacity: 0.75 }}>{ru ? "Менеджер RolanPRO свяжется с вами." : "Your RolanPRO manager will contact you."}</p></section>;
   }
+  // Coordinator, 2026-12-24 (Jan's КП): the proposal page showed «The visit time has already come» above the
+  // offer for the measurement that had already taken place. On a КП a visit whose time has passed is not shown;
+  // the visit page itself (standalone) still shows it with the manager's phone.
+  if (!standalone && visitTimePassed(visit)) return null;
   const title = TITLES[visit.type][language];
   const start = new Date(visit.at).toLocaleString(ru ? "ru-RU" : "en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
   // A measurement booked as a window (8–9) shows the same window the manager chose.
