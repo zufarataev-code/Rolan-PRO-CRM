@@ -10,7 +10,9 @@ const fn = (src: string, name: string) => { const a = src.indexOf(`function ${na
 test("the «Выполненные проекты» section shows the approved entry card, not the old long form", () => {
   assert.match(html, /case 'quickEntry': return renderQuickEntry\(\);/);
   const page = fn(stages, "renderQuickEntry");
-  assert.match(page, /historyCreateProject\(\)">\+ Новый выполненный проект/);
+  // Owner, 2026-12-23: «вести новый проект задним числом… на случай если забыли» — and one search over CRM and TintWiz.
+  assert.match(page, /historyCreateProject\(\)">\+ Новый проект задним числом/);
+  assert.match(page, /historySearchPanelHtml\(\)/);
   assert.match(page, /renderHistoryEntryCard\(open\)/);
   assert.match(page, /data-workspace="quick-project"/, "card edits refresh in place");
   assert.doesNotMatch(page, /Как вводим сумму клиенту|qe-form/);

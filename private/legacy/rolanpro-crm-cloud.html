@@ -17953,12 +17953,19 @@ function renderAddressSuggestBox(input, suggestions, message = '') {
     box.classList.remove('hidden');
     return;
   }
+  const inputId = jsQuote(input.id);
+  // Owner, 2026-12-23: «умный поиск адреса… "Нету такого адреса". Это очень сильно раздражает». A dead end is
+  // gone: when the map knows no such address, the typed text is one tap away and the typing goes on.
   if (!suggestions?.length) {
-    box.innerHTML = `<div class="p-3 text-sm text-gray-500">Адрес не найден. Можно ввести вручную, но лучше выбрать адрес из подсказок.</div>`;
-    box.classList.remove('hidden');
+    const typed = addressCleanQuery(input.value);
+    box.innerHTML = typed ? `
+    <button type="button" class="addr-suggest-item" data-addr-keep-typed onmousedown="event.preventDefault(); addressKeepTyped('${inputId}')">
+      <div class="addr-suggest-main">Оставить как написано: ${academyEsc(typed)}</div>
+      <div class="addr-suggest-sub">Карта пока не нашла — допишите улицу или город, или оставьте так</div>
+    </button>` : '';
+    box.classList.toggle('hidden', !typed);
     return;
   }
-  const inputId = jsQuote(input.id);
   box.innerHTML = suggestions.map((s, idx) => `
     <button type="button" class="addr-suggest-item" onmousedown="event.preventDefault(); applyAddressSuggestion('${inputId}', ${idx})">
       <div class="addr-suggest-main">${academyEsc(s.main || s.address)}</div>
@@ -17973,9 +17980,25 @@ function addressSuggestHideLater(inputId) {
     document.getElementById(inputId + '-suggest')?.classList.add('hidden');
   }, 180);
 }
+/** «CA1450 Ocean…»: a state code glued to the house number (an old prefilled «CA») is not part of the query. */
+function addressCleanQuery(text) {
+  return String(text || '').trim().replace(/^[A-Za-z]{2}(?=\d)/, '').trim();
+}
+function addressKeepTyped(inputId) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const typed = addressCleanQuery(input.value);
+  if (!typed) return;
+  input.value = typed;
+  input.dataset.suggestToken = 'picked_typed_' + Date.now();
+  fillAddressTargets(input, parseAddressPartsFromFreeText(typed));
+  const full = input.dataset.full ? document.getElementById(input.dataset.full) : null;
+  if (full && !full.value) full.value = typed;
+  document.getElementById(inputId + '-suggest')?.classList.add('hidden');
+}
 function addressSuggestSearch(input) {
   if (!input?.id) return;
-  const query = input.value.trim();
+  const query = addressCleanQuery(input.value);
   state._addressSuggestTimers = state._addressSuggestTimers || {};
   clearTimeout(state._addressSuggestTimers[input.id]);
   if (query.length < 3) {
@@ -18001,7 +18024,7 @@ function addressSuggestSearch(input) {
 async function addressQuickPick(inputId) {
   const input = document.getElementById(inputId);
   if (!input) return;
-  const query = input.value.trim();
+  const query = addressCleanQuery(input.value);
   if (query.length < 3) {
     alert('Начните вводить адрес: улица, город или ZIP.');
     input.focus();
@@ -18026,9 +18049,7 @@ async function addressQuickPick(inputId) {
     await applyAddressSuggestion(inputId, 0);
     return;
   }
-  fillAddressTargets(input, parseAddressPartsFromFreeText(query));
-  document.getElementById(inputId + '-suggest')?.classList.add('hidden');
-  alert('Точный адрес не найден в карте. Я разложил введённый текст по полям, проверьте улицу, город, штат и ZIP.');
+  addressKeepTyped(inputId);
 }
 function fillAddressTargets(input, parts = {}) {
   const setVal = (key, val) => {
