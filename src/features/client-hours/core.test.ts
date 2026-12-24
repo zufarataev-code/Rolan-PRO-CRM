@@ -12,6 +12,7 @@ import {
   nextClientSendAt,
   normalizeClientHoursSettings,
   orderWeekendAgreed,
+  queuedChatMessage,
   staffContactsFromWorkspace,
 } from "./core";
 
@@ -145,4 +146,21 @@ test("clients in the CRM are told apart from suppliers in the company mailbox", 
   assert.equal(isStaffRecipient({ email: "ANNA@example.com" }, clients), true);
   assert.equal(isStaffRecipient({ phone: "+18185550100" }, clients), true);
   assert.equal(isStaffRecipient({ email: "sales@film-supplier.com" }, clients), false);
+});
+
+test("a queued text goes to the CRM dialog as «not sent yet», with the time it will go", () => {
+  const row = {
+    client_message_queue_id: "q1", channel: "sms", to_address: "+12135550111", body: "Test text", status: "queued",
+    send_after: la("2026-12-18T08:00:00"), last_error: null, legacy_order_id: null, legacy_client_id: null,
+    actor_user_id: "u1", created_at: la("2026-12-17T19:30:00"),
+  };
+  const now = la("2026-12-17T19:31:00");
+  const waits = queuedChatMessage(row, now);
+  assert.equal(waits.status, "scheduled");
+  assert.equal(waits.direction, "out");
+  assert.equal(waits.sendAtLabel, clientSendAtLabel(row.send_after, now));
+  assert.deepEqual(waits.meta, { to: "+12135550111" });
+  assert.equal(queuedChatMessage({ ...row, status: "sending" }, now).status, "scheduled");
+  const failed = queuedChatMessage({ ...row, status: "failed", last_error: "Twilio: no route" }, now);
+  assert.deepEqual([failed.status, failed.detail, failed.sendAtLabel], ["failed", "Twilio: no route", null]);
 });
