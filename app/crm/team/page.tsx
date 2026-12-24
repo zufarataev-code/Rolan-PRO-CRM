@@ -77,7 +77,7 @@ function StaffTab() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-muted-foreground text-sm">{data ? `${data.total} в команде` : "Сотрудники компании"}</span>
+        <span className="bg-card text-muted-foreground rounded-md border px-2 py-1 text-sm">{data ? `${data.total} в команде` : "Сотрудники компании"}</span>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => void reload()} disabled={loading}>
             Обновить
@@ -113,7 +113,7 @@ function StaffTab() {
           </div>
 
           <div className="flex justify-center">
-            <Button asChild variant="ghost" size="sm" className="h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal">
+            <Button asChild variant="outline" size="sm" className="h-auto min-h-8 max-w-full py-1.5 text-center whitespace-normal">
               <Link href={LEGACY_TEAM}>Прежний экран: изменить, фото, зарплата, доступ, удаление</Link>
             </Button>
           </div>
