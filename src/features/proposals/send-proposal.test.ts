@@ -181,3 +181,60 @@ test("a КП sent at night waits for 8:00 on every channel and is not sent now",
   ]);
   assert.match(result.delivery.summary, /email \(client@example\.com\) — уйдёт .* в 8:00/);
 });
+
+// Dec 24, Jan's КП: Twilio accepted the WhatsApp and reported it undelivered minutes later (63016, the client had
+// not written to us in WhatsApp within 24 hours), while the window said «email + WhatsApp».
+test("outside the client's 24-hour WhatsApp window the КП link goes by SMS and WhatsApp is not tried", async () => {
+  const world = fakeWorld("draft");
+  world.row.client.phone = "+1 818 555 0100";
+  let whatsappCalls = 0;
+  const smsPayloads: any[] = [];
+  const delivery: any = {
+    ...world.delivery,
+    getTwilioConfig: () => ({ ready: true, whatsappReady: true }),
+    whatsappSessionOpen: async () => false,
+    sendWhatsApp: async () => { whatsappCalls += 1; return { sid: "wa-1" }; },
+    sendSms: async (input: any) => { smsPayloads.push(input.rawPayload); return { sid: "sms-1" }; },
+  };
+  const service = await loadService(world.client);
+  const result: any = await service.sendProposal(owner, "p1", delivery);
+  assert.equal(whatsappCalls, 0);
+  assert.deepEqual(result.delivery.delivered.map((d: any) => d.channel), ["email", "sms"]);
+  assert.deepEqual(smsPayloads, [{ proposal_id: "p1" }]);
+});
+
+test("inside the window WhatsApp goes first and carries its SMS fallback for an «undelivered» report", async () => {
+  const world = fakeWorld("draft");
+  world.row.client.phone = "+1 818 555 0100";
+  const whatsappPayloads: any[] = [];
+  let smsCalls = 0;
+  const delivery: any = {
+    ...world.delivery,
+    getTwilioConfig: () => ({ ready: true, whatsappReady: true }),
+    whatsappSessionOpen: async () => true,
+    sendWhatsApp: async (input: any) => { whatsappPayloads.push(input.rawPayload); return { sid: "wa-1" }; },
+    sendSms: async () => { smsCalls += 1; return { sid: "sms-1" }; },
+  };
+  const service = await loadService(world.client);
+  const result: any = await service.sendProposal(owner, "p1", delivery);
+  assert.deepEqual(whatsappPayloads, [{ proposal_id: "p1", sms_fallback: true }]);
+  assert.equal(smsCalls, 0);
+  assert.deepEqual(result.delivery.delivered.map((d: any) => d.channel), ["email", "whatsapp"]);
+});
+
+test("with no SMS number and the window closed, WhatsApp is reported as not sent instead of «sent»", async () => {
+  const world = fakeWorld("draft");
+  world.row.client.phone = "+1 818 555 0100";
+  let whatsappCalls = 0;
+  const delivery: any = {
+    ...world.delivery,
+    getTwilioConfig: () => ({ ready: false, whatsappReady: true }),
+    whatsappSessionOpen: async () => false,
+    sendWhatsApp: async () => { whatsappCalls += 1; return { sid: "wa-1" }; },
+  };
+  const service = await loadService(world.client);
+  const result: any = await service.sendProposal(owner, "p1", delivery);
+  assert.equal(whatsappCalls, 0);
+  assert.deepEqual(result.delivery.failed, ["whatsapp"]);
+  assert.match(result.delivery.summary, /^email \(client@example\.com\) \(не ушло: WhatsApp\)$/);
+});

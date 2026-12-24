@@ -632,6 +632,9 @@ async function findManagedLegacyProposal(session: SessionLike, token: string) {
   return proposal;
 }
 
+const OFFER_LOCKED_STATUSES = ["agreement_signed", "approved", "finalized", "expired", "superseded"] as const;
+const OFFER_LOCKED_MESSAGE = "Клиент уже принял решение по этому КП — акцию менять нельзя.";
+
 /**
  * Owner, 2026-12-24: «гибкая система» — the manager sets or changes a КП's offer (base and promo price per
  * sq ft, promo end, what is included, video) from the КП window, also after sending. The lines stay as
@@ -642,15 +645,16 @@ export async function setLegacyProposalOffer(session: SessionLike, input: { toke
   const token = cleanText(input.token, 120);
   if (!/^pp_[a-z0-9]+$/i.test(token)) throw new Error("Не указано КП.");
   const proposal = await findManagedLegacyProposal(session, token);
-  if (["agreement_signed", "approved", "finalized", "expired", "superseded"].includes(proposal.status)) {
-    throw new Error("Клиент уже принял решение по этому КП — акцию менять нельзя.");
-  }
+  if ((OFFER_LOCKED_STATUSES as readonly string[]).includes(proposal.status)) throw new Error(OFFER_LOCKED_MESSAGE);
   const offer: PromoOffer | null = normalizePromoOffer(input.offer);
   return prisma.$transaction(async (tx) => {
-    await tx.proposal.update({
-      where: { proposal_id: proposal.proposal_id },
+    // Codex review of PR 953: the client may sign between the check above and this write. The write itself
+    // carries the status check, so an offer change never reprices a КП the client has already accepted.
+    const changed = await tx.proposal.updateMany({
+      where: { proposal_id: proposal.proposal_id, status: { notIn: [...OFFER_LOCKED_STATUSES] }, promo_accepted_at: null },
       data: { promo_offer: offer ? (offer as unknown as Prisma.InputJsonValue) : Prisma.DbNull },
     });
+    if (changed.count !== 1) throw new Error(OFFER_LOCKED_MESSAGE);
     const totals = await recalculateProposalTotalsWithPromo(tx, proposal.proposal_id);
     await syncUnpaidDepositToTotal(tx, proposal, Number(totals.selected_total_amount));
     return { offer, selected_total_amount: Number(totals.selected_total_amount) };
