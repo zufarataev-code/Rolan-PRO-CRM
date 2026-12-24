@@ -209,7 +209,9 @@
 
 .cc-col h3 b,
 .cc-agent h3 span:last-child {
-  color: #d7f3e8;
+  color: #f7fffb;
+  -webkit-text-fill-color: #f7fffb;
+  background: #0f3d30;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }

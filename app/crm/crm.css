@@ -1070,6 +1070,12 @@ html:has(.rp-crm-working-section.is-shown) body {
 .rp-crm iframe[title="Центр управления"] {
   height: calc(100dvh - var(--crm-header-offset, 3.75rem) - var(--crm-dock-height, 0px) - 2rem) !important;
 }
+@media (max-width: 1023px) {
+  .rp-crm iframe[title="Центр управления"] {
+    height: calc(100dvh - var(--crm-header-offset, 3.75rem) - var(--crm-dock-height, 4.5rem) - 1.75rem) !important;
+    max-height: calc(100dvh - var(--crm-header-offset, 3.75rem) - var(--crm-dock-height, 4.5rem) - 1.75rem) !important;
+  }
+}
 
 @import "./contrast-tokens.css";
 

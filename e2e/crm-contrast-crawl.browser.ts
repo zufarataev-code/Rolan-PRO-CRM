@@ -131,7 +131,7 @@ async function audit(page: {
   frames: () => Array<{
     evaluate: (script: string) => Promise<unknown>;
     addStyleTag?: (opts: {content: string}) => Promise<unknown>;
-    frameElement: () => Promise<{boundingBox: () => Promise<{x: number; y: number} | null>}>;
+    frameElement: () => Promise<{boundingBox: () => Promise<{x: number; y: number; width: number; height: number} | null>}>;
     url: () => string;
     getByRole: (role: string, opts: {name: RegExp}) => {count: () => Promise<number>; first: () => {click: () => Promise<unknown>}};
   }>;
@@ -212,7 +212,25 @@ async function audit(page: {
         return text.includes(${JSON.stringify(String(node.text || '').slice(0, 24))});
       })()`).catch(() => false);
       if (!stillThere) continue;
-      const points = rawPoints.map(([x, y]) => pixel(Number(x) + ox, Number(y) + oy));
+      const pagePoints: Array<[number, number]> = [];
+      for (const [x, y] of rawPoints) {
+        const px = Number(x) + ox;
+        const py = Number(y) + oy;
+        // The phone dock can cover the bottom of the control-center frame. A sample
+        // there reads the dock, not the tile behind the number.
+        if (group.frame !== main) {
+          const box = await group.frame.frameElement().then((handle) => handle.boundingBox()).catch(() => null);
+          if (!box || px < box.x || py < box.y || px > box.x + box.width || py > box.y + box.height) continue;
+          const covered = await page.evaluate(`(() => {
+            const hit = document.elementFromPoint(${Math.round(px)}, ${Math.round(py)});
+            return !hit || hit.tagName !== 'IFRAME';
+          })()`).catch(() => true);
+          if (covered) continue;
+        }
+        pagePoints.push([px, py]);
+      }
+      if (!pagePoints.length) continue;
+      const points = pagePoints.map(([x, y]) => pixel(x, y));
       const painted = (bg: {r: number; g: number; b: number}) => ({
         r: fg.r * fg.a + bg.r * (1 - fg.a),
         g: fg.g * fg.a + bg.g * (1 - fg.a),
