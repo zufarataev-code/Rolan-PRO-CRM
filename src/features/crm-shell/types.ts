@@ -121,6 +121,16 @@ export type CrmProjectsBoard = {
   user: CrmShellUser;
   columns: { id: string; title: string; color: string; count: number; sum: number; hidden: number; cards: CrmProjectCard[] }[];
   tagList?: CrmProjectTag[];
+  /** Counts and the range label of the shared projects filter, when the request asked for one. */
+  filter?: {
+    unit: string;
+    offset: number;
+    label: string;
+    periodCounts: Record<string, number>;
+    stageCounts: Record<string, number>;
+    tagCounts: Record<string, number>;
+    withoutMeasureCount: number;
+  };
 };
 
 /** `open`: the working card has a window for this stage that this person may open (schedule, sizes, proposal…). */
@@ -195,6 +205,10 @@ export type CrmCalendarEvent = {
   note: string;
   number: string;
   projectId: string;
+  /** Funnel column of the project: measure, proposal, install… Empty for a lead visit. */
+  stage?: string;
+  tagIds?: string[];
+  withoutMeasure?: boolean;
   /** Set when the event is a lead consultation that is not a project yet. */
   leadId?: string;
   lead?: boolean;

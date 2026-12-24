@@ -7,8 +7,11 @@ import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } fro
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
 import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, rangeLabel, serviceCountLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { ProjectFilterBar } from "@/features/crm-shell/project-filter-bar";
+import { calendarAnchorForFilter, calendarModeForUnit, calendarStageNote } from "@/features/crm-shell/project-filter";
+import { useProjectFilter } from "@/features/crm-shell/use-project-filter";
 import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
-import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
+import type { CrmCalendar, CrmCalendarEvent, CrmProjectsBoard } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
 import { useCrmRole } from "@/features/crm-shell/shell";
@@ -160,6 +163,7 @@ export default function CrmCalendarPage() {
 }
 
 function CalendarScreen({ initialToday }: { initialToday: string }) {
+  const { filter, setFilter, query: filterQuery, ready } = useProjectFilter();
   const [mode, setMode] = useState<CalendarMode>("week");
   const [anchor, setAnchor] = useState(initialToday);
   const [selected, setSelected] = useState(initialToday);
@@ -168,8 +172,11 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const [mineOnly, setMineOnly] = useState(role === "installer");
   const [showMap, setShowMap] = useState(readShowMap);
   const [mapScope, setMapScope] = useState<"period" | "day">("period");
+  const followShared = filter.unit !== "all";
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
-  const { data, error, loading, reload } = useCrmData<CrmCalendar>(`/api/v1/crm-ui/calendar?from=${days[0]}&to=${days[days.length - 1]}`);
+  const calendarQuery = `from=${days[0]}&to=${days[days.length - 1]}${filterQuery ? `&${filterQuery}` : ""}`;
+  const { data, error, loading, reload } = useCrmData<CrmCalendar>(`/api/v1/crm-ui/calendar?${calendarQuery}`, { enabled: ready });
+  const projects = useCrmData<CrmProjectsBoard>(`/api/v1/crm-ui/projects${filterQuery ? `?${filterQuery}` : ""}`, { enabled: ready });
   const today = data?.today ?? todayKey();
 
   const byDay = useMemo(() => {
@@ -223,12 +230,29 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     setSelected(todayKey());
   };
 
+  // List, kanban and calendar share one period. Day / week / month follow that unit;
+  // year and «всё время» keep the month on the screen.
+  useEffect(() => {
+    if (!ready || !followShared) return;
+    const nextMode = calendarModeForUnit(filter.unit);
+    const nextAnchor = calendarAnchorForFilter(filter);
+    setMode(nextMode);
+    setAnchor(nextAnchor);
+    setSelected(filter.unit === "day" ? nextAnchor : nextAnchor);
+  }, [ready, followShared, filter]);
+
+  const stageNote = calendarStageNote(filter.stages);
+
   return (
-    <>
+    <div className="crm-projects-skin">
       {/* The map button lives once, over the map, on every screen: the top bar is not shown on a phone. */}
       <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()} />
 
-      {/* On a phone the arrows, «Сегодня» and the period fit in one row (Owner, 2026-12-21: «всё большое»). */}
+      <ProjectFilterBar filter={filter} onChange={setFilter} counts={projects.data?.filter} tags={projects.data?.tagList} />
+      {stageNote ? <p className="crm-cal-stage-note" data-calendar-stage-note>{stageNote}</p> : null}
+
+      {/* When the shared period is «Всё время», the calendar keeps its own day / week / month. */}
+      {!followShared ? (
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon-sm" className="sm:size-9" aria-label="Назад" onClick={() => move(-1)}>
@@ -255,6 +279,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           ))}
         </div>
       </div>
+      ) : null}
 
       {role === "installer" ? (
         <div className="mb-2 flex flex-wrap gap-2">
@@ -295,7 +320,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
       <div className="flex flex-col">
       {data ? (
         <div className="order-last lg:order-none">
-          <div className="mb-1 flex flex-wrap items-center gap-2">
+          <div className="crm-cal-map-bar mb-1 flex flex-wrap items-center gap-2">
           {showMap ? (
           <div className={cn("bg-muted inline-flex rounded-lg p-1", mode === "day" && "hidden")} role="group" aria-label="Что показать на карте">
             {(["period", "day"] as const).map((value) => (
@@ -312,7 +337,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           </div>
           ) : null}
             {/* The map's own switch, on every screen: the one in the top bar is not shown on a phone. */}
-            <Button variant="outline" size="sm" className="ml-auto" aria-pressed={showMap} onClick={toggleMap}>
+            <Button variant="outline" size="sm" className="ml-auto hidden lg:inline-flex" aria-pressed={showMap} onClick={toggleMap}>
               <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
             </Button>
           </div>
@@ -324,6 +349,13 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
               routeEvents={dayEvents}
             />
           ) : null}
+        </div>
+      ) : null}
+      {data ? (
+        <div className="crm-cal-map-bar mb-2 flex justify-end lg:hidden">
+          <Button variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}>
+            <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
+          </Button>
         </div>
       ) : null}
       {data ? (
@@ -428,6 +460,6 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       ) : null}
       </div>
-    </>
+    </div>
   );
 }

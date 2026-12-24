@@ -1,6 +1,17 @@
 # ROLANPRO CRM — Decision Log
 
+
+## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
+
+- Историческая сверка из старой CRM и телефонии является доказательной записью, а не ручным изменением этапа. Импорт только владельцем после точного сопоставления и предпросмотра; сохранение отдельным историческим ActivityLog. Не вызываются функции отправок, начисления платежей и рекламной конверсии.
+- Фактический рабочий этап и подтверждение продажи остаются каноническими. Любое несовпадение контакта/объекта и непроверенный результат звонка остаются явной неопределённостью. Следующий шаг из истории — рекомендация, не новая задача или запланированная отправка.
+
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
+
+## 2026-12-24 — Projects list, kanban and calendar share one period and stage filter
+
+- Owner, 2026-12-24. `/crm/projects` no longer uses the fixed chips «Сегодня / Вчера / Эта неделя…». The period is День / Неделя / Месяц / Год / Всё время, with arrows that step by that unit and a «Сегодня» reset. A project still counts on the day it was made, measured or installed.
+- The same period and the stage chips КП / Замер / Монтаж / Завершение stay when the person switches Список, Доска and `/crm/calendar`. The choice lives in the URL and in this browser. «Закрыт без замера» and the existing project tags remain filters.
 
 ## 2026-12-23 — Installer crew pay is equal unless the owner turns the senior percent on (Owner)
 
