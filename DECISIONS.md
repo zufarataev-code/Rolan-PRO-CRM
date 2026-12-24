@@ -8,6 +8,11 @@
 
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
 
+## 2026-12-24 — Projects list, kanban and calendar share one period and stage filter
+
+- Owner, 2026-12-24. `/crm/projects` no longer uses the fixed chips «Сегодня / Вчера / Эта неделя…». The period is День / Неделя / Месяц / Год / Всё время, with arrows that step by that unit and a «Сегодня» reset. A project still counts on the day it was made, measured or installed.
+- The same period and the stage chips КП / Замер / Монтаж / Завершение stay when the person switches Список, Доска and `/crm/calendar`. The choice lives in the URL and in this browser. «Закрыт без замера» and the existing project tags remain filters.
+
 ## 2026-12-23 — Installer crew pay is equal unless the owner turns the senior percent on (Owner)
 
 - Owner, 2026-12-23. A service is split equally among the staff on it. The old senior percent stays in settings and stays off until the owner turns it on. The owner can add a named extra payment on the project card; cash already handed over is marked paid so the weekly payroll does not pay it again.
