@@ -87,7 +87,7 @@ test('each direction service owns installer pay; personal and duplicate rate fie
   assert.doesNotMatch(html, /updateCatalogItem\('\$\{c\.id\}','installerRatePerSqft'/, 'no rate per film in the warehouse');
 });
 
-test('senior installer: equal split, the senior gets +10% of his half (1000 → 500 and 550)', () => {
+test('senior installer: the crew splits equally until the owner turns the senior percent on', () => {
   const users: Row[] = [
     { id: 'jr', role: 'installer', payConfig: { type: 'per_sqft' } },
     { id: 'sr', role: 'installer', installerLevel: 'senior', payConfig: { type: 'per_sqft' } },
@@ -107,6 +107,8 @@ test('senior installer: equal split, the senior gets +10% of his half (1000 → 
   });
   vm.runInContext(slice('function orderInstallerPayoutForUser(o, userId)', 'function orderInstallerPayoutBreakdown(o)'), c);
   assert.equal(c.orderInstallerPayoutForUser(order, 'jr'), 500);
+  assert.equal(c.orderInstallerPayoutForUser(order, 'sr'), 500);
+  c.db.settings.seniorInstallerBonusEnabled = true;
   assert.equal(c.orderInstallerPayoutForUser(order, 'sr'), 550);
   const stages = readFileSync('private/legacy/production-stages.js', 'utf8');
   assert.match(stages, /\* installerSeniorFactor\(getUser\(userId\)\) \+ orderInstallerPayoutForUser\(projectStageUnstagedOrder\(o\),userId\)/);
@@ -114,4 +116,5 @@ test('senior installer: equal split, the senior gets +10% of his half (1000 → 
   assert.match(stages, /return base \* installerSeniorFactor\(user\) \+ extra\.travel\.perPerson;/, 'the senior bonus is on the work, not on the road');
   assert.match(html, /Надбавка старшему в бригаде, %/);
   assert.match(html, /if \(s\.seniorInstallerBonusPct == null\) s\.seniorInstallerBonusPct = 10;/);
+  assert.match(html, /if \(s\.seniorInstallerBonusEnabled == null\) s\.seniorInstallerBonusEnabled = false;/);
 });
