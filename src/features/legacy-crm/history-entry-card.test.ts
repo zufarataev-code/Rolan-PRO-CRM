@@ -217,7 +217,8 @@ test("the entry card ends with «Добавить проект» for the owner a
   assert.ok(manager.includes("✓ Добавить проект"));
   assert.ok(!manager.includes("Черновик · закроет владелец"));
   assert.match(manager, /historySetTotal[^>]*/);
-  assert.ok(/Итог проекта, \$<input disabled/.test(manager), "the manual total is the owner's (the server refuses it)");
+  // Owner, 2026-12-23: «строка "Итог проекта" не пишется, она заблокирована» — the manager types it too.
+  assert.ok(!/Итог проекта, \$<input disabled/.test(manager), "the manager types the total");
 });
 
 test("a manager's «Добавить проект» hands the filled draft to the owner", async () => {
@@ -546,4 +547,203 @@ test("the entry card wears the stage card's header, panels and square fields", (
 
   const glass = readFileSync("src/features/legacy-crm/living-glass.ts", "utf8");
   assert.match(glass, /\.hist-card \$\{FORM_FIELD\}\$\{NON_DOCUMENT\} \{\n  border-radius: 4px !important;/, "the layer's rounded fields stop at this card");
+});
+
+// ---------- Owner, 2026-12-23: the quick-entry card as on the approved visual ----------
+// «очень запутанно… через строку поиска найти данный контакт… "Итог проекта" не пишется… умный поиск адреса…
+// "Нету такого адреса"… пленка заказана или пленка приходит. Эта графа не нужна… способ оплаты… Zelle,
+// банковский перевод… дополнительные расходы буду добавлять я… подтвердить оплату… компактный».
+test("the card: no film ordered/arrives, sections object → people → services → payment, payment method for the manager", () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o, "manager");
+  const card = ctx.renderHistoryEntryCard(o);
+  assert.doesNotMatch(card, /Плёнка заказана|Плёнка приходит/);
+  const at = (text: string) => { const i = card.indexOf(text); assert.ok(i >= 0, text); return i; };
+  assert.ok(at("Объект и сроки</h4>") < at("Кто вёл</h4>") && at("Кто вёл</h4>") < at("Услуги</h4>") && at("Услуги</h4>") < at("Оплата</h4>"));
+  assert.ok(card.includes("historySetPaymentMethod('o900','zelle')") && card.includes("historySetPaymentMethod('o900','wire')"));
+  assert.ok(card.includes("Подтверждаю оплату"));
+  assert.doesNotMatch(card, /hist-close-account-/, "where the money came to is the owner's");
+  const owner = draftSandbox(draftWithPowerSupply()).ctx.renderHistoryEntryCard(draftWithPowerSupply());
+  assert.ok(owner.includes("Подтверждаю оплату"));
+});
+
+test("a bare state code is no address: the field opens empty and a new client gets no «CA»", () => {
+  const { ctx } = draftSandbox(draftWithPowerSupply());
+  for (const empty of ["", "CA", " ca ", ", CA", "CA,"]) assert.equal(ctx.historyCleanAddress(empty), "", JSON.stringify(empty));
+  assert.equal(ctx.historyCleanAddress("615 Hampshire Rd, Westlake Village, CA 91361"), "615 Hampshire Rd, Westlake Village, CA 91361");
+  ctx.orderAddress = () => "CA";
+  const o = draftWithPowerSupply();
+  const card = ctx.renderHistoryEntryCard(o);
+  assert.doesNotMatch(card, /value="CA"/);
+  const create = stages.slice(stages.indexOf("function historyCreateProject("), stages.indexOf("function historySectionOpen("));
+  assert.match(create, /addressState: ''/);
+  assert.doesNotMatch(create, /addressState: 'CA'/);
+});
+
+test("the manager's total moves every service price by one share; the owner's stays the manual total", () => {
+  const o = draftWithPowerSupply();
+  const { ctx, saved } = draftSandbox(o, "manager");
+  const lines = [{ kind: "quick", key: "q1", price: 4100 }, { kind: "quick", key: "q2", price: 900 }];
+  ctx.projectTotalAdjustableLines = () => lines;
+  ctx.projectSetLinePrice = (_id: string, key: string, value: number, opts: any) => { lines.find(l => l.key === key)!.price = value; saved.push(`price:${key}:${value}:${opts.history}`); return true; };
+  ctx.historySetTotal("o900", 6000);
+  assert.equal(lines.reduce((s, l) => s + l.price, 0), 6000);
+  assert.deepEqual(lines.map(l => l.price), [4920, 1080]);
+  assert.ok(!saved.some(line => line.startsWith("total:")), "no manual project total from a manager");
+  const owner = draftSandbox(draftWithPowerSupply());
+  owner.ctx.historySetTotal("o900", 6000);
+  assert.ok(owner.saved.includes("total:true"));
+});
+
+test("a total typed while the card re-renders is set once: the browser's second «change» from inside the render is ignored", () => {
+  const o = draftWithPowerSupply();
+  const { ctx, saved } = draftSandbox(o, "manager");
+  const lines = [{ kind: "quick", key: "q1", price: 1000 }];
+  ctx.projectTotalAdjustableLines = () => lines;
+  let nested = 0;
+  ctx.projectSetLinePrice = (_id: string, key: string, value: number) => {
+    lines.find(l => l.key === key)!.price = value;
+    if (!nested++) ctx.historySetTotal("o900", 9999);
+    saved.push(`price:${key}:${value}`);
+    return true;
+  };
+  ctx.historySetTotal("o900", 2000);
+  assert.deepEqual(lines.map(l => l.price), [2000]);
+  ctx.historySetTotal("o900", 3000);
+  assert.deepEqual(lines.map(l => l.price), [3000], "the guard is released after each total");
+});
+
+test("payment: the manager picks the method and confirms; the close reads the picked method", () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o, "manager");
+  ctx.historySetPaymentMethod("o900", "wire");
+  assert.equal(o.historyPaymentMethod, "wire");
+  ctx.historySetPaymentMethod("o900", "bitcoin");
+  assert.equal(o.historyPaymentMethod, "wire", "only a known method");
+  assert.equal(ctx.historyPaymentMethodOf(o, "o900"), "wire");
+  ctx.historyConfirmPayment("o900", true);
+  assert.equal(o.historyPaymentConfirmedBy, "m1");
+  assert.ok(o.historyPaymentConfirmedAt);
+  assert.ok(ctx.renderHistoryEntryCard(o).includes("Миша"), "the card shows who confirmed");
+  ctx.historyConfirmPayment("o900", false);
+  assert.equal(o.historyPaymentConfirmedAt, null);
+  assert.equal(ctx.historyPaymentMethodOf({}, "o900"), "zelle");
+});
+
+test("confirming a payment of $0 or with no date shows a visible note, and the box stays free", () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o, "manager");
+  o.historyPaid = 0;
+  o.historyPaidDate = "";
+  assert.ok(!ctx.historyPaymentHtml(o, true).includes("data-hist-pay-warn"), "no note before the box is ticked");
+  ctx.historyConfirmPayment("o900", true);
+  const zero = ctx.historyPaymentHtml(o, true);
+  assert.ok(zero.includes("data-hist-pay-warn"), "a ticked box over $0 gets a note");
+  assert.ok(zero.includes("$0") && zero.includes("нет даты оплаты"), zero);
+  assert.ok(/data-hist-pay-confirm><input type="checkbox" checked\s+onchange/.test(zero), "the box is not locked");
+  o.historyPaid = 6000;
+  const noDate = ctx.historyPaymentHtml(o, true);
+  assert.ok(noDate.includes("нет даты оплаты") && !noDate.includes("$0"), noDate);
+  o.historyPaidDate = "2026-10-05";
+  assert.ok(!ctx.historyPaymentHtml(o, true).includes("data-hist-pay-warn"), "paid and dated: no note");
+});
+
+test("the card stays readable over the photo: heading panel, archive hint panel, field padding, normal checkboxes", () => {
+  const o: any = draftWithPowerSupply();
+  o.historyArchive = { number: "PO-QA-1", area: 214, note: "Solar film (test data)" };
+  const { ctx } = draftSandbox(o, "manager");
+  const card = ctx.renderHistoryEntryCard(o);
+  assert.ok(card.includes('<label class="hist-check"><input') && card.includes("Монтаж предварительно"), "the tentative box sits in a hist-check label");
+  assert.ok(!/class="hist-f"><input[^>]*type="checkbox"/.test(card), "no checkbox inside a grid field");
+  assert.ok(card.includes('class="hist-note" data-hist-archive-notice'));
+  for (const rule of [
+    ".hist-section .qe-top > div:first-child { padding: 10px 14px",
+    ".hist-note { margin: 0; padding: 10px 12px",
+    '.hist-card input:not([type="checkbox"]):not([type="radio"]), .hist-search .addr-search-input { padding: 6px 10px',
+    '.hist-check input[type="checkbox"], .hist-confirm input[type="checkbox"] { width: 18px; height: 18px; min-height: 0',
+    ".hist-pay-warn {",
+  ]) assert.ok(html.includes(rule), `cloud.html keeps ${rule}`);
+});
+
+test("a TintWiz archive row starts the draft with its contacts, address, date, sq ft and sum, and asks for the direction", () => {
+  const o: any = { id: "o900", number: "R-1", status: "new", quickEntry: true, quickEntryDraft: true, extraServices: [], extraExpenses: [] };
+  const { ctx } = draftSandbox(o, "manager");
+  ctx.projectEstimateAddQuickLine = (oid: string) => { o.extraServices.push({ id: "n1", quickProjectLine: true, qty: 0, price: 0 }); return oid; };
+  ctx.projectEstimateUpdateQuickLine = (_oid: string, id: string, field: string, value: any) => { o.extraServices.find((l: any) => l.id === id)[field] = Number(value); };
+  const entry = { archiveId: "wiz-1", shareCode: "AB12", number: "PO-77", name: "James Wilson", phone: "(310) 555-0101", email: "james@example.com", address: "1450 Ocean Ave, Santa Monica, CA 90401", sourceInstallAt: "2026-10-05", sourceAreaSqft: 214, invoiceReference: "INV-77 · $5,000.00", sourceNote: "Solar film" };
+  const client: any = { name: "Новый клиент", type: "residential" };
+  ctx.historyArchiveFillClient(client, entry);
+  assert.equal(client.name, "James Wilson");
+  assert.equal(client.phone, "(310) 555-0101");
+  ctx.historyArchiveFillOrder(o, entry);
+  assert.equal(o.address, "1450 Ocean Ave, Santa Monica, CA 90401");
+  assert.equal(String(o.projectStartedAt).slice(0, 10), "2026-10-05");
+  assert.equal(o.extraServices[0].qty, 214);
+  assert.equal(o.extraServices[0].price, 5000);
+  assert.equal(o.historyArchive.shareCode, "AB12");
+  assert.equal(o.installationAt, undefined, "no funnel field on a new draft (the server refuses them)");
+  assert.equal(o.paidAt, undefined);
+  assert.match(ctx.historyArchiveNoticeHtml(o), /нет размеров окон и направления/);
+});
+
+test("an archive sum written plainly by the CSV importer loads too, and choosing the service keeps the paid sum", () => {
+  const o: any = { id: "o900", number: "R-1", status: "new", quickEntry: true, quickEntryDraft: true, extraServices: [], extraExpenses: [] };
+  const { ctx } = draftSandbox(o, "manager");
+  assert.equal(ctx.historyArchiveSum({ invoiceReference: "600.00", quoteReference: "700.00" }), 600);
+  assert.equal(ctx.historyArchiveSum({ invoiceReference: "", quoteReference: "700.00" }), 700);
+  assert.equal(ctx.historyArchiveSum({ invoiceReference: "INV-77 · $5,000.00" }), 5000);
+  assert.equal(ctx.historyArchiveSum({ invoiceReference: "INV-77" }), 0, "a bare reference number is not a sum");
+  ctx.projectEstimateAddQuickLine = (oid: string) => { o.extraServices.push({ id: "n1", quickProjectLine: true, qty: 0, price: 0 }); return oid; };
+  ctx.projectEstimateUpdateQuickLine = (_oid: string, id: string, field: string, value: any) => { o.extraServices.find((l: any) => l.id === id)[field] = Number(value); };
+  ctx.historyArchiveFillOrder(o, { archiveId: "wiz-2", sourceAreaSqft: 214, invoiceReference: "5000.00" });
+  const line = o.extraServices[0];
+  assert.equal(line.price, 5000);
+  assert.equal(o.historyArchive.total, 5000);
+  // Choosing a $10/sq ft service set today's rate (214 × 10 = 2140); the archive sum comes back.
+  line.price = 2140; line.unitPrice = 10; line.pricingMode = "unit";
+  ctx.historyArchiveKeepTotal(o, line, "offeringId");
+  assert.equal(line.price, 5000);
+  assert.equal(line.pricingMode, "total");
+  // A price the manager types is the new sum: the archive no longer overrides it.
+  ctx.historyArchiveKeepTotal(o, line, "price");
+  line.price = 4500;
+  ctx.historyArchiveKeepTotal(o, line, "offeringId");
+  assert.equal(line.price, 4500);
+});
+
+test("the quick line updater runs the archive-sum keeper before it syncs the row", () => {
+  const updater = html.match(/function projectEstimateUpdateQuickLine\(oid, lineId, field, value\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.ok(updater.indexOf("historyArchiveKeepTotal(o, line, field)") > 0);
+  assert.ok(updater.indexOf("historyArchiveKeepTotal(o, line, field)") < updater.indexOf("projectEstimateSyncQuickLine(line, field)"));
+  const setter = stages.match(/function projectSetLinePrice\(oid, key, value, opts = \{\}\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(setter, /delete o\.historyArchive\.lineId/);
+});
+
+test("one search: CRM projects open, CRM clients start a project, archive rows load in and are marked when taken", () => {
+  const o: any = { id: "o900", clientId: "c1", number: "R-261001-1", status: "completed", quickEntry: true, extraServices: [], extraExpenses: [], historyArchive: { shareCode: "AB12" } };
+  const { ctx } = draftSandbox(o);
+  ctx.db.orders = [o];
+  ctx.db.clients = [{ id: "c1", name: "James Wilson", phone: "3105550101" }, { id: "c2", name: "Jamie Stone", phone: "8185550123" }];
+  ctx.getClient = (id: string) => ctx.db.clients.find((c: any) => c.id === id);
+  const crm = ctx.historySearchCrm("jam");
+  assert.deepEqual(crm.orders.map((x: any) => x.id), ["o900"]);
+  assert.deepEqual(crm.clients.map((x: any) => x.id), ["c2"], "a client with a finished project shows as that project");
+  assert.deepEqual(ctx.historySearchCrm("555-0123").clients.map((x: any) => x.id), ["c2"], "by phone digits");
+  const st = ctx.historySearchState();
+  st.q = "jam";
+  st.archive = { q: "jam", total: 2, size: 900, entries: [{ shareCode: "AB12", name: "James Wilson", number: "PO-77" }, { shareCode: "ZZ9", name: "Jamal Brown", number: "PO-78", sourceAreaSqft: 120 }] };
+  const html = ctx.historySearchResultsHtml();
+  assert.ok(html.includes("historySectionOpen('o900')"));
+  assert.ok(html.includes("historyCreateProject({ clientId: 'c2' })"));
+  assert.ok(html.includes("historyArchivePick(1)") && html.includes("уже в CRM") && html.includes("TintWiz"));
+  st.archive = { q: "jam", total: 0, size: 0, entries: [] };
+  assert.match(ctx.historySearchResultsHtml(), /Архив TintWiz пуст/);
+  assert.match(ctx.historySearchPanelHtml(), /placeholder="Имя, телефон или адрес"/);
+  assert.match(ctx.historySearchPanelHtml(), /class="btn-primary"[^>]*>Найти</, "«Найти» in the CRM's green button, not the blue address one");
+  const seenDays: string[] = [];
+  ctx.fmtDate = (v: string) => { seenDays.push(v); return v; };
+  st.archive = { q: "jam", total: 1, size: 900, entries: [{ shareCode: "ZZ9", name: "Jamal Brown", sourceInstallAt: "2026-10-05" }] };
+  ctx.historySearchResultsHtml();
+  assert.ok(seenDays.includes("2026-10-05T12:00:00"), "a bare day is read at local noon, so Los Angeles does not show the day before");
+  assert.match(readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8"), /\.hist-search \.hist-list-row \.hist-list-tag \{ display: inline-block/, "the search keeps its source tag on the phone");
 });

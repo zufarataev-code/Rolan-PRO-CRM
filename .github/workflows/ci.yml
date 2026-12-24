@@ -226,6 +226,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Quick entry card of finished projects, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/history-quick-entry.browser.ts
+
+      - name: Quick entry card screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: history-quick-entry-screenshots
+          path: test-results/history-quick-entry/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: New /crm interface is the landing page (#578)
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

@@ -8288,6 +8288,8 @@
   .hist-list-tag { font-size: .72rem; text-align: center; padding: 3px 8px; border-radius: 6px; background: var(--rp-input, #F3F8F5); color: #0E6B3E; }
   .hist-list-tag.draft { background: #fff4e0; color: #9a5b00; }
   @media (max-width: 720px) { .hist-list-row { grid-template-columns: 1fr auto; } .hist-list-when, .hist-list-tag { display: none; } }
+  /* The one search shows where a row comes from on the phone too: «в CRM», «TintWiz», «уже в CRM». */
+  @media (max-width: 720px) { .hist-search .hist-list-row .hist-list-tag { display: inline-block; grid-column: 1 / -1; justify-self: start; } }
   .hist-card { display: grid; gap: 12px; }
   .hist-hero { display: grid; gap: .2rem; }
   .hist-hero .project-command-title { overflow-wrap: anywhere; }
@@ -8344,6 +8346,22 @@
   .project-film-help { flex-basis: 100%; font-size: 11px; color: #475569; }
   .hist-ok { color: var(--rp-blue, #178A52); }
   .hist-warn { color: #b45309; }
+  /* Owner review of PR 942, 2026-12-24: the section's heading, the archive hint and the fields stay readable over the photo.
+     The heading and its grey line sit on the same light panel as the card's sections (it lay straight on the photo). */
+  .hist-section .qe-top > div:first-child { padding: 10px 14px; border: 1px solid var(--lg-line, #D9DEE6); border-radius: 6px; background: var(--lg-panel, #fff); box-shadow: var(--lg-shadow, none); color: var(--text, #11261B); }
+  .hist-section .qe-top .qe-kicker, .hist-section .qe-top .qe-muted { color: var(--text-muted, #5F7468); }
+  .hist-section .qe-top .qe-muted { margin-top: 4px; font-size: 13px; line-height: 1.4; }
+  /* «Из архива TintWiz…»: the same amber hint as «Проект из TintWiz: проверьте направление», small type, not bare text. */
+  .hist-note { margin: 0; padding: 10px 12px; border: 1px solid #F3D19C; border-left: 4px solid #D97706; border-radius: 6px; background: #FFFBEB; color: #11261B; font-size: 13px; line-height: 1.45; }
+  .hist-note .text-xs { font-size: 12px; color: #5A6577; }
+  /* Text in a field keeps an inner margin from its border (the page-wide reset leaves inputs with none). Only this card. */
+  .hist-card input:not([type="checkbox"]):not([type="radio"]), .hist-search .addr-search-input { padding: 6px 10px; box-sizing: border-box; }
+  .hist-card .hist-fact.hist-total input { padding: 2px 8px; }
+  /* A checkbox is a normal box right next to its words: «Монтаж предварительно», «Подтверждаю оплату». */
+  .hist-check { display: flex; align-items: center; gap: 8px; align-self: end; min-height: 38px; font-size: 13px; color: var(--text, #11261B); cursor: pointer; }
+  .hist-check input[type="checkbox"], .hist-confirm input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; flex: 0 0 auto; accent-color: var(--lg-action, #004d4f); }
+  .hist-confirm { flex-wrap: wrap; font-size: 13px; color: var(--text, #11261B); cursor: pointer; }
+  .hist-pay-warn { padding: 8px 10px; border: 1px solid #F3D19C; border-left: 4px solid #D97706; border-radius: 6px; background: #FFFBEB; color: #92400e; font-size: 13px; }
   /* Owner, 2026-12-17: «выбрать дату — не открывается календарь». A click anywhere in a date or
      time field opens its picker (see openNativeDatePicker), and the calendar icon stays visible. */
   /* Owner, same day: «по всей CRM, где нужно вносить дату, она работает криво». Same rules as
@@ -17955,12 +17973,19 @@ function renderAddressSuggestBox(input, suggestions, message = '') {
     box.classList.remove('hidden');
     return;
   }
+  const inputId = jsQuote(input.id);
+  // Owner, 2026-12-23: «умный поиск адреса… "Нету такого адреса". Это очень сильно раздражает». A dead end is
+  // gone: when the map knows no such address, the typed text is one tap away and the typing goes on.
   if (!suggestions?.length) {
-    box.innerHTML = `<div class="p-3 text-sm text-gray-500">Адрес не найден. Можно ввести вручную, но лучше выбрать адрес из подсказок.</div>`;
-    box.classList.remove('hidden');
+    const typed = addressCleanQuery(input.value);
+    box.innerHTML = typed ? `
+    <button type="button" class="addr-suggest-item" data-addr-keep-typed onmousedown="event.preventDefault(); addressKeepTyped('${inputId}')">
+      <div class="addr-suggest-main">Оставить как написано: ${academyEsc(typed)}</div>
+      <div class="addr-suggest-sub">Карта пока не нашла — допишите улицу или город, или оставьте так</div>
+    </button>` : '';
+    box.classList.toggle('hidden', !typed);
     return;
   }
-  const inputId = jsQuote(input.id);
   box.innerHTML = suggestions.map((s, idx) => `
     <button type="button" class="addr-suggest-item" onmousedown="event.preventDefault(); applyAddressSuggestion('${inputId}', ${idx})">
       <div class="addr-suggest-main">${academyEsc(s.main || s.address)}</div>
@@ -17975,9 +18000,25 @@ function addressSuggestHideLater(inputId) {
     document.getElementById(inputId + '-suggest')?.classList.add('hidden');
   }, 180);
 }
+/** «CA1450 Ocean…»: a state code glued to the house number (an old prefilled «CA») is not part of the query. */
+function addressCleanQuery(text) {
+  return String(text || '').trim().replace(/^[A-Za-z]{2}(?=\d)/, '').trim();
+}
+function addressKeepTyped(inputId) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const typed = addressCleanQuery(input.value);
+  if (!typed) return;
+  input.value = typed;
+  input.dataset.suggestToken = 'picked_typed_' + Date.now();
+  fillAddressTargets(input, parseAddressPartsFromFreeText(typed));
+  const full = input.dataset.full ? document.getElementById(input.dataset.full) : null;
+  if (full && !full.value) full.value = typed;
+  document.getElementById(inputId + '-suggest')?.classList.add('hidden');
+}
 function addressSuggestSearch(input) {
   if (!input?.id) return;
-  const query = input.value.trim();
+  const query = addressCleanQuery(input.value);
   state._addressSuggestTimers = state._addressSuggestTimers || {};
   clearTimeout(state._addressSuggestTimers[input.id]);
   if (query.length < 3) {
@@ -18003,7 +18044,7 @@ function addressSuggestSearch(input) {
 async function addressQuickPick(inputId) {
   const input = document.getElementById(inputId);
   if (!input) return;
-  const query = input.value.trim();
+  const query = addressCleanQuery(input.value);
   if (query.length < 3) {
     alert('Начните вводить адрес: улица, город или ZIP.');
     input.focus();
@@ -18028,9 +18069,7 @@ async function addressQuickPick(inputId) {
     await applyAddressSuggestion(inputId, 0);
     return;
   }
-  fillAddressTargets(input, parseAddressPartsFromFreeText(query));
-  document.getElementById(inputId + '-suggest')?.classList.add('hidden');
-  alert('Точный адрес не найден в карте. Я разложил введённый текст по полям, проверьте улицу, город, штат и ZIP.');
+  addressKeepTyped(inputId);
 }
 function fillAddressTargets(input, parts = {}) {
   const setVal = (key, val) => {
@@ -34696,6 +34735,8 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
   } else if (field === 'label') {
     line.label = String(value || '').trim();
   }
+  // A TintWiz archive row keeps its paid sum when its service is chosen (production-stages.js).
+  if (typeof historyArchiveKeepTotal === 'function') historyArchiveKeepTotal(o, line, field);
   if (line.quickProjectLine) {
     projectEstimateSyncQuickLine(line, field);
   } else {
