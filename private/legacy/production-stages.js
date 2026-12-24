@@ -934,7 +934,8 @@ function managerWeekMarkProjects(userId, end) {
 /** Smart film is in the project and its cost is unknown: no purchase by the owner and no old write-off. */
 function projectSmartPurchaseMissing(o) {
   if (typeof orderSmartFilmPurchaseMissing !== 'function') return false;
-  const included = typeof projectIncludedDirectionOrder === 'function' ? projectIncludedDirectionOrder(o) : o;
+  let included = typeof projectIncludedDirectionOrder === 'function' ? projectIncludedDirectionOrder(o) : o;
+  if (included?.kpVariantLinesOff?.length) included = { ...included, extraServices: (included.extraServices || []).filter(line => !projectLineLeftOutBySignedKp(o, line)) };
   return orderSmartFilmPurchaseMissing(included) && !(orderSmartFilmWriteOffCost(included) > 0);
 }
 /** What a project's cost still lacks: a closed project without costs would pay a percent of the whole price. */
@@ -2414,6 +2415,97 @@ function projectSignedProposalAmounts(o, items) {
   return Object.keys(amounts).length ? amounts : null;
 }
 /**
+ * The promo of a КП (#953): its lines stay at the regular price, and the promo dollars are only in the
+ * selected total the client approves. The project's money is what the client approved, so the promo comes
+ * off the signed lines: the measured film first, then other film, then the rest.
+ */
+function projectPromoDiscountOf(server) {
+  const total = server?.selected_total_amount;
+  if (!Array.isArray(server?.items) || total == null || total === '' || !Number.isFinite(Number(total))) return 0;
+  const selected = server.items.reduce((sum, item) => sum + (item?.client_selected === true ? Number(item.line_price) || 0 : 0), 0);
+  return Math.max(0, Math.round((selected - Number(total)) * 100) / 100);
+}
+function projectPromoPricedItems(items, discount) {
+  if (!Array.isArray(items) || !(discount > 0)) return items;
+  const priced = items.map(item => ({ ...item }));
+  const selected = priced.filter(item => item.client_selected === true && Number(item.line_price) > 0);
+  const film = selected.filter(item => item.item_kind === 'film');
+  const measured = film.filter(item => !String(item.dynamic_fields?.project_line_key || '').startsWith('line:'));
+  let left = Math.round(discount * 100);
+  [measured, film.filter(item => !measured.includes(item)), selected.filter(item => !film.includes(item))].forEach(part => {
+    const cents = part.map(item => Math.round(Number(item.line_price) * 100));
+    const sum = cents.reduce((a, b) => a + b, 0);
+    const take = Math.min(left, sum);
+    if (!(take > 0)) return;
+    let rest = take;
+    part.forEach((item, index) => {
+      const off = index === part.length - 1 ? rest : Math.min(rest, Math.round(take * cents[index] / sum));
+      rest -= off;
+      item.line_price = (cents[index] - off) / 100;
+    });
+    left -= take;
+  });
+  return priced;
+}
+/** Whether the promo of the CRM's copy of the КП still runs: the server's rules (promo-offer.ts, promoActive). */
+function projectPromoRuns(prop, now = new Date()) {
+  const offer = typeof premiumOfferClean === 'function' ? premiumOfferClean(prop?.offer) : null;
+  if (!offer?.promoPerSqft) return false;
+  if (offer.until) return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now) <= offer.until;
+  const start = Date.parse(prop.sentAt || prop.viewedAt || '');
+  return !offer.days || !Number.isFinite(start) || now.getTime() <= start + offer.days * 86400000;
+}
+/** The promo amounts of the project's film services by its current КП, or null: what a manager's «КП принято» freezes. */
+function projectPromoFilmAmounts(o) {
+  if (typeof getPremiumProposalByOrder !== 'function' || typeof premiumProposalCalc !== 'function' || typeof premiumOfferClean !== 'function') return null;
+  const prop = getPremiumProposalByOrder(o.id);
+  const promo = premiumOfferClean(prop?.offer)?.promoPerSqft;
+  if (!promo) return null;
+  const byWindow = premiumProposalCalc(prop)?.byWindow || {};
+  const amounts = {};
+  projectServiceGroups(o).forEach(group => {
+    const windows = (group.windows || []).map(win => byWindow[win.id]).filter(w => w?.included && w.area > 0);
+    if (!windows.some(w => w.perSqft > promo)) return;
+    amounts[group.id] = Math.round(windows.reduce((sum, w) => sum + (w.perSqft > promo ? w.price * promo / w.perSqft : w.price), 0) * 100) / 100;
+  });
+  return Object.keys(amounts).length ? amounts : null;
+}
+/**
+ * The server's answer about an accepted КП is the last word on its promo. A project accepted at the regular
+ * price (or by the CRM's clock at the promo price when the server counts it over) gets the amount the client
+ * approved. Only the owner's browser corrects it: the server keeps frozen amounts from everybody else.
+ * An amount agreed later differs from both prices and is never touched. One correction per service: the amount
+ * it had stays in `correctedFrom`, so the correction can be listed and undone, and an undone one is not repeated.
+ */
+function projectCorrectPromoAmounts(o, server, regularItems) {
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner' || !o?.serviceApprovedAmounts) return false;
+  const local = projectPromoFilmAmounts(o);
+  if (!(projectPromoDiscountOf({ ...server, items: regularItems }) > 0) && !local) return false;
+  const regular = projectSignedProposalAmounts(o, regularItems);
+  const agreed = projectSignedProposalAmounts(o, server.items);
+  if (!regular || !agreed) return false;
+  const same = (a, b) => a !== undefined && b !== undefined && Math.abs(Number(a) - Number(b)) < 0.015;
+  let changed = false;
+  Object.entries(agreed).forEach(([key, amount]) => {
+    const frozen = o.serviceApprovedAmounts[key];
+    if (!frozen || !['accepted_proposal', 'signed_proposal'].includes(frozen.source) || same(frozen.amount, amount)) return;
+    if (frozen.correctedFrom !== undefined) return;
+    if (projectFrozenApprovedAmount(o, key) === null) return;
+    if (!same(frozen.amount, regular[key]) && !same(frozen.amount, local?.[key])) return;
+    o.serviceApprovedAmounts[key] = { ...frozen, amount, correctedFrom: frozen.amount, source: 'signed_proposal', at: new Date().toISOString() };
+    changed = true;
+  });
+  return changed;
+}
+/** The owner opens an accepted КП with a promo whose film is not at the promo price: the server is asked once more, a paid deposit too. */
+function projectPromoNeedsCheck(o) {
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner' || !o?.serviceApprovedAmounts) return false;
+  return Object.entries(projectPromoFilmAmounts(o) || {}).some(([key, amount]) => {
+    const frozen = o.serviceApprovedAmounts[key];
+    return !!frozen && frozen.correctedFrom === undefined && ['accepted_proposal', 'signed_proposal'].includes(frozen.source) && Math.abs(Number(frozen.amount) - amount) >= 0.015;
+  });
+}
+/**
  * «КП принято» (by the manager, the client's link, the portal or the offline agreement): the
  * server approves every service at its current volume; the browser freezes the same services'
  * current amounts beside it. Earlier frozen amounts are replaced: the accepted proposal is the new base.
@@ -2424,10 +2516,17 @@ function projectFreezeAcceptedAmounts(o, signedItems = null) {
   if (!o) return false;
   const at = new Date().toISOString();
   const signed = projectSignedProposalAmounts(o, signedItems);
+  // Accepted by the manager while the promo of the КП runs: its film is agreed at the promo price.
+  const promo = !signed && typeof projectPromoRuns === 'function' && typeof getPremiumProposalByOrder === 'function'
+    && projectPromoRuns(getPremiumProposalByOrder(o.id)) ? projectPromoFilmAmounts(o) : null;
+  // Owner, 2026-12-21: a service the signed second КП left out is $0 of the project, not its old price.
+  const leftOut = signed && Array.isArray(o.kpVariantLinesOff) ? new Set(o.kpVariantLinesOff) : null;
   o.serviceApprovedAmounts = Object.fromEntries(projectServiceGroups(o).map(group => {
     const identity = projectServiceIdentity(o, group.id);
-    const fromKp = signed && Object.prototype.hasOwnProperty.call(signed, group.id);
-    return [group.id, { amount: fromKp ? signed[group.id] : projectServiceGroupAmount(o, group), scope: projectServiceScope(o, group), name: String(group.name || '').slice(0, 160), at, source: fromKp ? 'signed_proposal' : 'accepted_proposal', ...(identity ? { identity } : {}) }];
+    const agreed = signed || promo;
+    const fromKp = agreed && Object.prototype.hasOwnProperty.call(agreed, group.id);
+    const off = !fromKp && !!leftOut?.has(group.id);
+    return [group.id, { amount: fromKp ? agreed[group.id] : off ? 0 : projectServiceGroupAmount(o, group), scope: projectServiceScope(o, group), name: String(group.name || '').slice(0, 160), at, source: fromKp || off ? 'signed_proposal' : 'accepted_proposal', ...(identity ? { identity } : {}) }];
   }));
   return true;
 }
@@ -2457,6 +2556,14 @@ function projectFrozenApprovedAmount(o, serviceId) {
   if (!entry || !frozen || typeof frozen !== 'object' || frozen.scope !== entry.scope) return null;
   const amount = Number(frozen.amount);
   return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) / 100 : null;
+}
+/**
+ * A quick line the signed second КП left out (premiumApplyChosenVariant), while its signed $0 is the
+ * project's money: no film is bought for it. If its volume is agreed again, its price and film count again.
+ */
+function projectLineLeftOutBySignedKp(o, line) {
+  const key = `line:${line?.id}`;
+  return Array.isArray(o?.kpVariantLinesOff) && o.kpVariantLinesOff.includes(key) && projectSignedFrozenAmount(o, key) === 0;
 }
 /** The volume of the service's latest approval (sq ft of its windows, or its lines' quantity); null when it cannot be told. */
 function projectScopeApprovedQty(o, group) {
@@ -3422,7 +3529,36 @@ function proposalVariantDraftCalc(o, draft) {
   const selections = JSON.parse(JSON.stringify(main.selections || {}));
   selections.rooms = selections.rooms || {};
   (o.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = draft.rooms[r.id] !== false; });
-  return premiumProposalCalc({ orderId: o.id, selections, priceCoef: draft.coef, discount: 0, taxPct: main.taxPct || 0 });
+  // Owner, 2026-12-21: the second КП's own film and services count in its price as the manager picks them.
+  const film = draft.filmId ? getCatalogItem(draft.filmId) : null;
+  selections.products = selections.products || {};
+  if (film) premiumVariantFilmWindows(o, film).forEach(win => { selections.products[win.id] = film.id; });
+  selections.lines = { ...(draft.lines || {}) };
+  return premiumProposalCalc({ orderId: o.id, variantOf: main.id, selections, priceCoef: draft.coef, discount: 0, taxPct: main.taxPct || 0, filmId: film ? film.id : null, filmPricePerSqft: film ? draft.filmPrice : null });
+}
+// Owner, 2026-12-21: «второе коммерческое предложение с выбором другой плёнки, другое наполнение»;
+// «сними эти ограничения … зачем ты усложняешь». Film, services and warranty of the second КП are free
+// choices; every field may stay as it is («как в основном КП»).
+/** The project's services as the client reads them (the Smart block and wiring are one «Электромонтаж»). */
+function proposalVariantServiceLines(o) {
+  const allowedQuick = new Set(typeof projectEstimateQuickLinesForBasis === 'function' ? projectEstimateQuickLinesForBasis(o) : []);
+  const lines = projectLines(o).filter(line => line.kind !== 'windows' && !line.excluded
+    && (line.kind !== 'quick' || (line.sources || []).some(source => allowedQuick.has(source))));
+  return (typeof smartKpFoldLines === 'function' ? smartKpFoldLines(lines) : lines).map(line => ({
+    name: line.name || 'Услуга',
+    price: Number(line.price) || 0,
+    keys: line.smartMerged ? (line.parts || []).map(part => part.key) : [line.key],
+  }));
+}
+function proposalVariantFilmOptions(selectedId) {
+  const films = (db.settings?.catalog || []).filter(c => c && c.id && c.active !== false && !c.archived)
+    .slice().sort((a, b) => (catLabel(a.category) + catalogLabel(a)).localeCompare(catLabel(b.category) + catalogLabel(b)));
+  const groups = {};
+  films.forEach(c => { (groups[c.category || 'other'] = groups[c.category || 'other'] || []).push(c); });
+  return `<option value="">Как в основном КП</option>` + Object.entries(groups).map(([cat, items]) => `<optgroup label="${academyEsc(catLabel(cat))}">${items.map(c => {
+    const rate = Number(c.retailPerSqft);
+    return `<option value="${academyEsc(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${academyEsc(catalogLabel(c))}${rate > 0 ? ` — $${rate}/sq ft` : ''}</option>`;
+  }).join('')}</optgroup>`).join('');
 }
 function proposalVariantStatusRu(prop, group) {
   if (prop.variantChosen || (premiumProposalLocked(prop) && prop.status !== 'Superseded')) return '✓ клиент выбрал';
@@ -3440,10 +3576,15 @@ function proposalWizardVariantsHtml(o, prop) {
     const calc = premiumProposalCalc(p);
     const coef = premiumIsVariant(p) ? ` · ×${premiumVariantCoef(p)}` : '';
     const live = !closed && p.canonicalProposalId && p.status !== 'Superseded';
+    const offer = typeof premiumOfferCalc === 'function' ? premiumOfferCalc(p, calc) : null;
+    const promoTotal = offer?.discount > 0 ? Math.max(0, calc.total - offer.discount) : null;
+    const editing = live && state._proposalOfferEdit?.oid === o.id && state._proposalOfferEdit.token === p.token;
     return `<div class="rp-kpwin-variant" data-kp-variant="${academyEsc(p.token)}">
       <div><b>${academyEsc(premiumVariantLabel(p, index))}</b><small>${Math.round(calc.area)} sq ft${coef} · ${academyEsc(proposalVariantStatusRu(p, group))}</small></div>
-      <strong>${fmtMoney(calc.total)}</strong>
-      ${premiumIsVariant(p) && live ? `<span class="rp-kpwin-variant-actions"><button type="button" onclick="proposalVariantCopyLink('${o.id}','${jsQuote(p.token)}')">Ссылка</button><button type="button" onclick="proposalVariantSend('${o.id}','${jsQuote(p.token)}')">Отправить</button></span>` : ''}
+      <strong>${promoTotal != null ? `<s class="rp-kpwin-offer-was">${fmtMoney(calc.total)}</s> ${fmtMoney(promoTotal)}` : fmtMoney(calc.total)}</strong>
+      ${offer ? `<div class="rp-kpwin-offer-line" data-kp-offer-summary>${academyEsc(proposalOfferSummaryRu(offer))}</div>` : ''}
+      ${live ? `<span class="rp-kpwin-variant-actions">${premiumIsVariant(p) ? `<button type="button" onclick="proposalVariantCopyLink('${o.id}','${jsQuote(p.token)}')">Ссылка</button><button type="button" onclick="proposalVariantSend('${o.id}','${jsQuote(p.token)}')">Отправить</button>` : ''}<button type="button" data-kp-offer-open onclick="proposalOfferEditStart('${o.id}','${jsQuote(p.token)}')">${offer?.promo_per_sqft ? 'Акция и цена' : '+ Акция и цена'}</button></span>` : ''}
+      ${editing ? proposalOfferEditorHtml(o, p, calc) : ''}
     </div>`;
   }).join('');
   let editor = '';
@@ -3453,11 +3594,25 @@ function proposalWizardVariantsHtml(o, prop) {
       const area = (r.windows || []).reduce((sum, w) => sum + (Number(windowActualAreaSqft(w)) || 0), 0);
       return `<label class="rp-kpwin-variant-room"><input type="checkbox" ${draft.rooms[r.id] !== false ? 'checked' : ''} onchange="proposalVariantDraftRoom('${o.id}','${jsQuote(r.id)}',this.checked)"> ${academyEsc(r.name || 'Комната')} <small>${Math.round(area)} sq ft</small></label>`;
     }).join('');
+    const film = draft.filmId ? getCatalogItem(draft.filmId) : null;
+    const draftPromo = calc && typeof premiumOfferCalc === 'function' ? premiumOfferCalc({ orderId: o.id, filmId: film ? film.id : null, offer: draft.offer }, calc) : null;
+    const services = proposalVariantServiceLines(o).map(line => {
+      const on = line.keys.every(key => (draft.lines || {})[key] !== false);
+      return `<label class="rp-kpwin-variant-room" data-kp-variant-service><input type="checkbox" ${on ? 'checked' : ''} onchange="proposalVariantDraftLine('${o.id}','${jsQuote(line.keys.join('|'))}',this.checked)"> ${academyEsc(line.name)} <small>${fmtMoney(line.price)}</small></label>`;
+    }).join('');
     editor = `<div class="rp-kpwin-variant-editor" data-kp-variant-editor>
-      <label class="rp-kpwin-variant-field"><span>Название для клиента (по-английски)</span><input type="text" maxlength="80" value="${academyEsc(draft.label)}" placeholder="Without the facade" onchange="proposalVariantDraftSet('${o.id}','label',this.value)"></label>
-      <div class="rp-kpwin-variant-rooms"><span>Что входит — снимите галочку с комнаты, которую убираем</span>${rooms || '<small>В замере нет комнат.</small>'}</div>
-      <label class="rp-kpwin-variant-field"><span>Коэффициент цены плёнки: меньше 1 — скидка (весь дом), больше 1 — наценка (маленький метраж)</span><input type="number" min="0.5" max="2" step="0.05" value="${draft.coef}" onchange="proposalVariantDraftSet('${o.id}','coef',this.value)"></label>
-      <div class="rp-kpwin-total"><div><span>Метраж варианта</span><b>${Math.round(calc?.area || 0)} sq ft</b></div><div><span>Цена варианта</span><b>${fmtMoneyCents(calc?.total || 0)}</b></div></div>
+      <label class="rp-kpwin-variant-field"><span>Название для клиента (по-английски)</span><input type="text" maxlength="80" value="${academyEsc(draft.label)}" placeholder="Option 2 — another film" onchange="proposalVariantDraftSet('${o.id}','label',this.value)"></label>
+      <label class="rp-kpwin-variant-field" data-kp-variant-film><span>Плёнка этого КП</span><select onchange="proposalVariantDraftSet('${o.id}','filmId',this.value)">${proposalVariantFilmOptions(draft.filmId)}</select></label>
+      ${film ? `<label class="rp-kpwin-variant-field" data-kp-variant-film-price><span>Цена за sq ft для клиента (пусто — по каталогу${Number(film.retailPerSqft) > 0 ? `, $${Number(film.retailPerSqft)}` : ''})</span><input type="number" min="0" step="0.5" value="${draft.filmPrice ?? ''}" placeholder="${Number(film.retailPerSqft) > 0 ? Number(film.retailPerSqft) : ''}" onchange="proposalVariantDraftSet('${o.id}','filmPrice',this.value)"></label>` : ''}
+      <div class="rp-kpwin-variant-rooms"><span>Комнаты — снимите галочку с комнаты, которую убираем</span>${rooms || '<small>В замере нет комнат.</small>'}</div>
+      <div class="rp-kpwin-variant-rooms" data-kp-variant-services><span>Услуги — снимите галочку с того, чего нет в этом КП</span>${services || '<small>Кроме плёнки, услуг в проекте нет.</small>'}</div>
+      <div class="rp-kpwin-variant-pair">
+        <label class="rp-kpwin-variant-field" data-kp-variant-warranty><span>Гарантия, лет (пусто — как в основном КП)</span><input type="number" min="1" max="25" step="1" value="${draft.warrantyYears ?? ''}" placeholder="5" onchange="proposalVariantDraftSet('${o.id}','warrantyYears',this.value)"></label>
+        <label class="rp-kpwin-variant-field"><span>Пояснение к гарантии для клиента (по-английски)</span><input type="text" maxlength="200" value="${academyEsc(draft.warrantyNote || '')}" placeholder="Covers the film and the installation" onchange="proposalVariantDraftSet('${o.id}','warrantyNote',this.value)"></label>
+      </div>
+      ${proposalOfferFieldsHtml(o.id, draft.offer || {}, 'proposalVariantDraftOffer', film)}
+      <label class="rp-kpwin-variant-field"><span>Коэффициент цены плёнки (1 — без изменений; меньше 1 — скидка, больше 1 — наценка)</span><input type="number" min="0.5" max="2" step="0.05" value="${draft.coef}" onchange="proposalVariantDraftSet('${o.id}','coef',this.value)"></label>
+      <div class="rp-kpwin-total"><div><span>Метраж варианта</span><b>${Math.round(calc?.area || 0)} sq ft</b></div><div><span>Цена варианта</span><b>${fmtMoneyCents(calc?.total || 0)}</b></div>${draftPromo ? `<div data-kp-offer-total><span>По акции</span><b>${fmtMoneyCents(Math.max(0, (calc?.total || 0) - draftPromo.discount))}</b></div>` : ''}</div>
       <button type="button" class="rp-kpwin-send" ${draft.saving ? 'disabled' : ''} onclick="proposalVariantCreate('${o.id}')">${draft.saving ? 'Публикуем…' : 'Создать КП и получить ссылку'}</button>
       <div class="rp-kpwin-more"><button type="button" onclick="proposalVariantDraftCancel('${o.id}')">Отмена</button></div>
     </div>`;
@@ -3465,19 +3620,134 @@ function proposalWizardVariantsHtml(o, prop) {
   const add = !closed && !draft ? `<button type="button" class="rp-kpwin-variant-add" onclick="proposalVariantDraftStart('${o.id}')">+ Ещё КП по проекту</button>` : '';
   const hint = group.length > 1
     ? (closed ? 'Клиент одобрил одно КП — остальные закрыты.' : 'Каждое КП — полноценное, со своей ссылкой и отправкой; клиент видит только то, что ему отправили. Когда клиент одобрит одно, остальные КП проекта закроются: по проекту один договор.')
-    : 'Нужно второе полноценное КП по этому проекту (например, без фасада)? Уберите комнаты и задайте коэффициент — получите отдельное КП со своей ссылкой.';
+    : 'Нужно второе полноценное КП по этому проекту? Выберите другую плёнку, уберите комнаты или услуги, задайте гарантию — получите отдельное КП со своей ссылкой.';
   return `<section class="rp-kpwin-variants" data-kp-variants>
       <div class="rp-kpwin-variants-head"><b>КП по проекту</b><small>${academyEsc(hint)}</small></div>
-      ${group.length > 1 ? rows : ''}
+      ${rows}
       ${editor}${add}
     </section>`;
+}
+// Owner, 2026-12-24: «на 8 мил и на 14 мил… базовая цена… если она сейчас закажет… 3 дня… если заезжать до НГ…
+// и видео отправь как вор проникает… наше КП в СРМ должна иметь такую гибкую систему». Each КП of the project
+// (the main one too) gets its promo here without code: the client's film name, the promo price per sq ft, how
+// long it holds (days from sending, or a date), what is included and the video. The lines keep the regular
+// price; the client sees the regular price struck and the promo total until the promo ends.
+function proposalOfferSummaryRu(offer) {
+  if (!offer) return '';
+  const parts = [];
+  if (offer.film) parts.push(offer.film);
+  if (offer.promo_per_sqft && offer.base_per_sqft) parts.push(`акция $${offer.promo_per_sqft}/sq ft вместо $${offer.base_per_sqft}`);
+  else if (offer.base_per_sqft) parts.push(`$${offer.base_per_sqft}/sq ft, без акции`);
+  if (offer.discount > 0) parts.push(`скидка ${fmtMoney(offer.discount)}`);
+  if (offer.promo_per_sqft) parts.push(offer.until ? `до ${offer.until.split('-').reverse().join('.')}` : offer.days ? `${offer.days} дн. после отправки` : 'без срока');
+  if (offer.includes) parts.push(`входит: ${offer.includes}`);
+  if (offer.video) parts.push('видео: взлом против плёнки');
+  return parts.join(' · ');
+}
+/** The promo fields, shared by the editor of a published КП and the draft of a new one. */
+function proposalOfferFieldsHtml(oid, offer, setter, film) {
+  const mode = offer.until ? 'until' : 'days';
+  const set = (key) => `${setter}('${jsQuote(oid)}','${key}',this.value)`;
+  const filmHint = film ? [catalogFilmName(film), catalogFilmModel(film)].filter(Boolean).join(' ') : '';
+  return `<div class="rp-kpwin-offer" data-kp-offer-fields>
+      <div class="rp-kpwin-offer-head"><b>Акция и цена для клиента</b><small>Строки КП остаются по обычной цене. Пока акция идёт, клиент видит зачёркнутую обычную сумму и сумму по акции; после срока — обычную цену. Одобрил в срок — цена по акции за ним.</small></div>
+      <label class="rp-kpwin-variant-field" data-kp-offer-film><span>Плёнка для клиента (по-английски, например «Security film 14 mil»)</span><input type="text" maxlength="80" value="${academyEsc(offer.film || '')}" placeholder="${academyEsc(filmHint || 'Security film 14 mil')}" onchange="${set('film')}"></label>
+      <div class="rp-kpwin-variant-pair">
+        <label class="rp-kpwin-variant-field" data-kp-offer-promo><span>Цена по акции за sq ft (пусто — без акции)</span><input type="number" min="0" step="0.5" inputmode="decimal" value="${offer.promoPerSqft ?? ''}" placeholder="19" onchange="${set('promoPerSqft')}"></label>
+        <label class="rp-kpwin-variant-field" data-kp-offer-mode><span>Срок акции</span><select onchange="${set('mode')}"><option value="days" ${mode === 'days' ? 'selected' : ''}>дней после отправки КП</option><option value="until" ${mode === 'until' ? 'selected' : ''}>до даты включительно</option></select></label>
+      </div>
+      ${mode === 'until'
+        ? `<label class="rp-kpwin-variant-field" data-kp-offer-until><span>Последний день акции (по времени Лос-Анджелеса)</span><input type="date" value="${academyEsc(offer.until || '')}" onchange="${set('until')}"></label>`
+        : `<label class="rp-kpwin-variant-field" data-kp-offer-days><span>Сколько дней действует после отправки</span><input type="number" min="1" max="60" step="1" value="${offer.days ?? ''}" placeholder="3" onchange="${set('days')}"></label>`}
+      <label class="rp-kpwin-variant-field" data-kp-offer-includes><span>Что входит (по-английски, например «Structural silicone on every glass»)</span><input type="text" maxlength="160" value="${academyEsc(offer.includes || '')}" placeholder="Structural silicone on every glass" onchange="${set('includes')}"></label>
+      <label class="rp-kpwin-variant-field" data-kp-offer-video><span>Видео для клиента</span><select onchange="${set('video')}">
+        <option value="" ${!offer.video ? 'selected' : ''}>По типу плёнки (защитная — ролик со взломом)</option>
+        <option value="security-break-in" ${offer.video === 'security-break-in' ? 'selected' : ''}>${academyEsc(PREMIUM_OFFER_VIDEOS['security-break-in'])}</option>
+        <option value="none" ${offer.video === 'none' ? 'selected' : ''}>Без видео</option>
+      </select></label>
+    </div>`;
+}
+/** One field of a promo being edited; days and a date are two ways of one deadline. */
+function proposalOfferApply(offer, key, value) {
+  const next = { ...(offer || {}) };
+  if (key === 'film') next.film = String(value || '').slice(0, 80);
+  if (key === 'includes') next.includes = String(value || '').slice(0, 160);
+  if (key === 'promoPerSqft') next.promoPerSqft = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
+  if (key === 'days') { const days = Math.round(Number(value)); next.days = days >= 1 && days <= 60 ? days : null; next.until = null; }
+  if (key === 'until') { next.until = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null; if (next.until) next.days = null; }
+  if (key === 'mode') { if (value === 'until') { next.until = next.until || new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10); next.days = null; } else { next.until = null; next.days = next.days || 3; } }
+  if (key === 'video') next.video = value === 'none' || PREMIUM_OFFER_VIDEOS[value] ? value : '';
+  return next;
+}
+function proposalVariantDraftOffer(oid, key, value) {
+  const draft = state._proposalVariantDraft;
+  if (!draft || draft.oid !== oid) return;
+  draft.offer = proposalOfferApply(draft.offer, key, value);
+  openProposalWizard(oid, 'send');
+}
+function proposalOfferEditStart(oid, token) {
+  const prop = getPremiumProposalByToken(token);
+  if (!prop || prop.orderId !== oid) return;
+  const cur = state._proposalOfferEdit;
+  state._proposalOfferEdit = cur && cur.token === token ? null : { oid, token, offer: { ...(premiumOfferClean(prop.offer) || {}) }, saving: false };
+  openProposalWizard(oid, 'send');
+}
+function proposalOfferEditSet(oid, key, value) {
+  const edit = state._proposalOfferEdit;
+  if (!edit || edit.oid !== oid || edit.saving) return;
+  edit.offer = proposalOfferApply(edit.offer, key, value);
+  openProposalWizard(oid, 'send');
+}
+function proposalOfferEditorHtml(o, prop, calc) {
+  const edit = state._proposalOfferEdit;
+  const preview = premiumOfferCalc({ ...prop, offer: edit.offer }, calc);
+  const film = prop.filmId ? getCatalogItem(prop.filmId) : null;
+  return `<div class="rp-kpwin-variant-editor rp-kpwin-offer-editor" data-kp-offer-editor>
+      ${proposalOfferFieldsHtml(o.id, edit.offer, 'proposalOfferEditSet', film)}
+      <div class="rp-kpwin-total"><div><span>Обычная цена</span><b>${fmtMoneyCents(calc.total)}${preview?.base_per_sqft ? ` · $${preview.base_per_sqft}/sq ft` : ''}</b></div><div data-kp-offer-total><span>По акции</span><b>${preview?.discount > 0 ? fmtMoneyCents(Math.max(0, calc.total - preview.discount)) : '—'}</b></div></div>
+      ${edit.error ? `<div class="rp-kpwin-offer-error" role="alert">${academyEsc(edit.error)}</div>` : ''}
+      <button type="button" class="rp-kpwin-send" ${edit.saving ? 'disabled' : ''} onclick="proposalOfferSave('${o.id}')">${edit.saving ? 'Сохраняем…' : 'Сохранить для клиента'}</button>
+      <div class="rp-kpwin-more"><button type="button" onclick="proposalOfferEditStart('${o.id}','${jsQuote(prop.token)}')">Закрыть</button></div>
+    </div>`;
+}
+/** Saves the promo to the client's page (the server recounts the total and the unpaid deposit). */
+async function proposalOfferSave(oid) {
+  const edit = state._proposalOfferEdit;
+  if (!edit || edit.oid !== oid || edit.saving) return;
+  const prop = getPremiumProposalByToken(edit.token);
+  if (!prop) return;
+  const clean = premiumOfferClean(edit.offer);
+  const offer = premiumOfferCalc({ ...prop, offer: clean });
+  edit.saving = true;
+  edit.error = '';
+  openProposalWizard(oid, 'send');
+  try {
+    const response = await fetch('/api/v1/legacy-crm/proposals/offer', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: prop.token, offer }),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Сервер не сохранил акцию.');
+    prop.offer = clean;
+    const order = getOrder(oid);
+    if (order) {
+      order.timeline = order.timeline || [];
+      order.timeline.push({ at: new Date().toISOString(), key: 'premium_proposal_offer', by: state.currentUserId, note: `Акция в КП «${premiumVariantLabel(prop)}»: ${proposalOfferSummaryRu(offer) || 'снята'}` });
+    }
+    save();
+    state._proposalOfferEdit = null;
+    if (typeof cloudStatus === 'function') cloudStatus('Акция сохранена — клиент видит её по своей ссылке', 'green');
+  } catch (error) {
+    edit.saving = false;
+    edit.error = 'Не сохранено: ' + (error?.message || error);
+  }
+  if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
 }
 function proposalVariantDraftStart(oid) {
   const o = getOrder(oid);
   if (!o) return;
   const rooms = {};
   (o.measurements?.rooms || []).forEach(r => { rooms[r.id] = true; });
-  state._proposalVariantDraft = { oid, label: '', rooms, coef: 1, saving: false };
+  state._proposalVariantDraft = { oid, label: '', rooms, coef: 1, filmId: '', filmPrice: null, lines: {}, warrantyYears: null, warrantyNote: '', offer: {}, saving: false };
   openProposalWizard(oid, 'send');
 }
 function proposalVariantDraftRoom(oid, roomId, on) {
@@ -3491,6 +3761,17 @@ function proposalVariantDraftSet(oid, key, value) {
   if (!draft || draft.oid !== oid) return;
   if (key === 'label') draft.label = String(value || '').slice(0, 80);
   if (key === 'coef') draft.coef = premiumVariantCoef({ priceCoef: Number(value) });
+  if (key === 'filmId') { draft.filmId = getCatalogItem(value) ? value : ''; draft.filmPrice = null; }
+  if (key === 'filmPrice') draft.filmPrice = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
+  if (key === 'warrantyYears') { const years = Math.round(Number(value)); draft.warrantyYears = years >= 1 && years <= 25 ? years : null; }
+  if (key === 'warrantyNote') draft.warrantyNote = String(value || '').slice(0, 200);
+  openProposalWizard(oid, 'send');
+}
+function proposalVariantDraftLine(oid, keys, on) {
+  const draft = state._proposalVariantDraft;
+  if (!draft || draft.oid !== oid) return;
+  draft.lines = draft.lines || {};
+  String(keys || '').split('|').filter(Boolean).forEach(key => { if (on) delete draft.lines[key]; else draft.lines[key] = false; });
   openProposalWizard(oid, 'send');
 }
 function proposalVariantDraftCancel(oid) {
@@ -3502,7 +3783,7 @@ async function proposalVariantCreate(oid) {
   if (!draft || draft.oid !== oid || draft.saving) return;
   draft.saving = true;
   openProposalWizard(oid, 'send');
-  const variant = await createPremiumProposalVariant(oid, { label: draft.label, rooms: draft.rooms, priceCoef: draft.coef });
+  const variant = await createPremiumProposalVariant(oid, { label: draft.label, rooms: draft.rooms, priceCoef: draft.coef, filmId: draft.filmId, filmPricePerSqft: draft.filmPrice, lines: draft.lines, warrantyYears: draft.warrantyYears, warrantyNote: draft.warrantyNote, offer: draft.offer });
   state._proposalVariantDraft = variant ? null : { ...draft, saving: false };
   if (variant && typeof cloudStatus === 'function') cloudStatus(`Вариант «${premiumVariantLabel(variant)}» готов — у него своя ссылка`, 'green');
   if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
@@ -3525,6 +3806,7 @@ async function proposalVariantSend(oid, token) {
 }
 function closeProposalWizard() {
   state._proposalVariantDraft = null;
+  state._proposalOfferEdit = null;
   state._proposalSend = null;
   if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
   state._proposalWizard = null;
@@ -4090,7 +4372,7 @@ function premiumSyncClientProposal(oid) {
   const o = getOrder(oid);
   const prop = o && typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(oid) : null;
   if (!prop?.canonicalProposalId || typeof fetch !== 'function' || !orderUserCanSeeMoney(o, currentUser())) return;
-  if (o.depositReceived && o.kpOnline?.depositStatus === 'paid') return;
+  if (o.depositReceived && o.kpOnline?.depositStatus === 'paid' && !(typeof projectPromoNeedsCheck === 'function' && projectPromoNeedsCheck(o))) return;
   state._kpSyncAt = state._kpSyncAt || {};
   if (Date.now() - (state._kpSyncAt[oid] || 0) < 60000) return;
   state._kpSyncAt[oid] = Date.now();
@@ -4139,6 +4421,9 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
   const answeredId = String(server.proposal_id || requestedId || '');
   if (requestedId && answeredId && answeredId !== requestedId) return false;
   if ((requestedId || server.proposal_id) && prop.canonicalProposalId !== answeredId) return false;
+  // The promo price the client approved is in the total only: put it into the lines before they are frozen.
+  const regularItems = server.items;
+  if (typeof projectPromoDiscountOf === 'function' && projectPromoDiscountOf(server) > 0) server = { ...server, items: projectPromoPricedItems(server.items, projectPromoDiscountOf(server)) };
   const dep = server.deposit || null;
   const agreement = server.agreement || null;
   const kp = {
@@ -4174,6 +4459,7 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
     prop.serverApproval = { status: 'confirmed', serverStatus: serverStatus || 'agreement_signed', at: new Date().toISOString() };
     changed = true;
   }
+  if (serverAccepted && typeof projectCorrectPromoAmounts === 'function' && projectCorrectPromoAmounts(o, server, regularItems)) changed = true;
   // A deposit marked in the CRM before the server could take it is sent again — only
   // once the server has the KP approved or signed (otherwise /pay answers 409 again).
   if (serverAccepted && o.depositReceived && dep?.deposit_id && dep.status !== 'paid' && typeof syncServerDepositPaid === 'function') setTimeout(() => syncServerDepositPaid(o), 0);
@@ -13360,6 +13646,14 @@ function projectDiscountInfo(o) {
       const calc = premiumProposalCalc(proposal);
       const full = proposal.variantOf ? Number(premiumProposalCalc({ ...proposal, priceCoef: 1 }).subtotal) || 0 : calc.subtotal;
       kept = full > 0 ? (calc.subtotal - calc.discount) / full : 1;
+    }
+    // The promo price of the КП is a discount too, while it is the project's price (or still runs).
+    const promo = proposal && typeof projectPromoFilmAmounts === 'function' ? projectPromoFilmAmounts(o) : null;
+    if (promo && (Object.entries(promo).some(([key, amount]) => o.serviceApprovedAmounts?.[key]?.source === 'signed_proposal' && Math.abs(Number(o.serviceApprovedAmounts[key].amount) - amount) < 0.015)
+      || (!o.serviceApprovedAmounts && projectPromoRuns(proposal)))) {
+      const calc = premiumProposalCalc(proposal);
+      const before = calc.subtotal - calc.discount;
+      if (before > 0) kept *= Math.max(0, before - (Number(premiumOfferCalc(proposal, calc)?.discount) || 0)) / before;
     }
   } catch (error) { kept = 1; }
   if (!(list > 0) && kept === 1) return null;

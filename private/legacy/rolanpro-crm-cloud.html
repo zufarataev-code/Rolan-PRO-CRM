@@ -2666,10 +2666,20 @@
   .rp-kpwin-variant-add { justify-self: start; padding: .55rem .9rem; border: 1px dashed #2563eb; border-radius: .75rem; background: #eef4ff; color: #1d4ed8; font-weight: 800; cursor: pointer; }
   .rp-kpwin-variant-editor { display: grid; gap: .75rem; padding: .85rem; border: 1px solid #bfd3f5; border-radius: .9rem; background: #f6f9ff; color: #0f172a; }
   .rp-kpwin-variant-field { display: grid; gap: .3rem; font-size: .85rem; color: #334155; }
-  .rp-kpwin-variant-field input { padding: .5rem .65rem; border: 1px solid #cbd5e1; border-radius: .6rem; font-size: 1rem; }
+  .rp-kpwin-variant-field input, .rp-kpwin-variant-field select { padding: .5rem .65rem; border: 1px solid #cbd5e1; border-radius: .6rem; font-size: 1rem; background: #fff; color: #0f172a; }
+  .rp-kpwin-variant-pair { display: grid; grid-template-columns: minmax(0, 12rem) 1fr; gap: .6rem; }
+  @media (max-width: 640px) { .rp-kpwin-variant-pair { grid-template-columns: 1fr; } }
   .rp-kpwin-variant-rooms { display: grid; gap: .35rem; font-size: .85rem; color: #334155; }
   .rp-kpwin-variant-room { display: flex; align-items: center; gap: .5rem; font-size: .95rem; }
   .rp-kpwin-variant-room small { color: #64748b; margin-left: auto; }
+  /* Owner, 2026-12-24: the КП's promo (price per sq ft until a deadline, what is included, the video). */
+  .rp-kpwin-offer-line { grid-column: 1 / -1; font-size: .85rem; color: #334155; }
+  .rp-kpwin-offer-was { color: #64748b; font-weight: 600; margin-right: .25rem; }
+  .rp-kpwin-offer-editor { grid-column: 1 / -1; margin-top: .4rem; }
+  .rp-kpwin-offer { display: grid; gap: .6rem; padding: .75rem; border: 1px solid #cfe3da; border-radius: .75rem; background: #f2f8f5; color: #0f172a; }
+  .rp-kpwin-offer-head { display: grid; gap: .15rem; }
+  .rp-kpwin-offer-head small { color: #475569; }
+  .rp-kpwin-offer-error { color: #991b1b; font-weight: 700; }
   @media (max-width: 640px) {
     .order-workspace-backdrop { padding:.5rem; }
     .rp-dirwin { width:calc(100vw - 1rem) !important;max-width:calc(100vw - 1rem) !important;box-sizing:border-box;overflow-x:hidden !important; }
@@ -34926,7 +34936,9 @@ function projectQuickLineCatalog(serviceType, selectedCatalogId = '', offeringId
 }
 
 function orderQuickLineMaterialCost(o) {
-  return projectActiveQuickLines(o).filter(line => line.unit === 'sqft' && line.catalogId && !(typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(line.catalogId))).reduce((sum, line) => {
+  // A line the signed second КП left out is $0 of the project: its film is not bought either.
+  const leftOut = line => typeof projectLineLeftOutBySignedKp === 'function' && projectLineLeftOutBySignedKp(o, line);
+  return projectActiveQuickLines(o).filter(line => !leftOut(line) && line.unit === 'sqft' && line.catalogId && !(typeof catalogIsSmartFilm === 'function' && catalogIsSmartFilm(line.catalogId))).reduce((sum, line) => {
     const catalog = getCatalogItem(line.catalogId);
     const sqftWithWaste = (Number(line.qty) || 0) * quickLineFilmFactor(line);
     // Owner's full test run, 2026-12-18: an unpriced roll in stock made the film $0 and the margin
@@ -43911,6 +43923,122 @@ function premiumVariantLabel(prop, index = 0) {
   if (prop?.variantLabel) return prop.variantLabel;
   return premiumIsVariant(prop) ? `Option ${index + 1}` : 'Full scope';
 }
+// Owner, 2026-12-21: «второе коммерческое предложение с выбором другой плёнки, другое наполнение».
+// An option of the project's КП carries its own film (filmId, optional filmPricePerSqft), its own set of the
+// project's services (selections.lines: key → false leaves a service out) and its own warranty. The main
+// КП and the project's lines stay as they are.
+/** The option's own price per sq ft for its film, or null (the catalog / project price). */
+function premiumVariantFilmRate(prop) {
+  if (!premiumIsVariant(prop) || !prop?.filmId) return null;
+  const rate = Number(prop.filmPricePerSqft);
+  return Number.isFinite(rate) && rate > 0 ? Math.round(rate * 100) / 100 : null;
+}
+/** A project service the option leaves out. Windows are switched by rooms, not here. */
+function premiumVariantLineOff(prop, key) {
+  return premiumIsVariant(prop) && !!key && prop?.selections?.lines?.[key] === false;
+}
+/** The client price of the project's services this option leaves out. */
+function premiumVariantServicesOff(prop, order) {
+  if (!premiumIsVariant(prop) || !prop?.selections?.lines || typeof projectLines !== 'function') return 0;
+  return projectLines(order)
+    .filter(line => line.kind !== 'windows' && premiumVariantLineOff(prop, line.key))
+    .reduce((sum, line) => sum + (Number(line.price) || 0), 0);
+}
+/**
+ * Windows that take the option's own film. A window of a Price Book service gets it too when the service
+ * lays film and works in the film's direction (a smart window takes another smart film); a labour-only
+ * service keeps no film. If no window of the film's direction exists, every window that lays film takes it:
+ * the manager picked this film for the whole КП.
+ */
+function premiumVariantFilmWindows(order, film) {
+  if (!film || typeof measureAllWindows !== 'function') return [];
+  const takesFilm = win => {
+    const offering = win.offeringId && typeof serviceOffering === 'function' ? serviceOffering(win.offeringId) : null;
+    return !(offering && typeof serviceOfferingNoFilm === 'function' && serviceOfferingNoFilm(offering));
+  };
+  const direction = win => {
+    const offering = win.offeringId && typeof serviceOffering === 'function' ? serviceOffering(win.offeringId) : null;
+    return offering?.direction || win.measureScope || order?.serviceType || '';
+  };
+  const filmWins = measureAllWindows(order).map(({ win }) => win).filter(takesFilm);
+  const sameDirection = filmWins.filter(win => typeof serviceDirectionAllowsFilm !== 'function' || serviceDirectionAllowsFilm(direction(win), film));
+  return sameDirection.length ? sameDirection : filmWins;
+}
+/** The option's warranty for the client page: whole years 1–25 and an English note, or null (the usual text). */
+function premiumVariantWarranty(prop) {
+  if (!premiumIsVariant(prop)) return null;
+  const years = Number(prop?.warrantyYears);
+  const note = String(prop?.warrantyNote || '').trim().slice(0, 200);
+  const cleanYears = Number.isInteger(years) && years >= 1 && years <= 25 ? years : null;
+  return cleanYears || note ? { years: cleanYears, note: note || null } : null;
+}
+// Owner, 2026-12-24: «на 8 мил и на 14 мил… базовая цена… если она сейчас закажет… и видео отправь как вор
+// проникает». Every КП of the project (the main one too) may carry a promo: the lines keep the regular price,
+// the promo price per sq ft holds for N days from sending or until a date, then the regular price comes back.
+// prop.offer = { film, promoPerSqft, days, until, includes, video } — all optional; '' video = by film type.
+// Owner's rule «КП действует 5 дней» (was 14). КП made before keep their own date.
+const PREMIUM_PROPOSAL_VALID_DAYS = 5;
+const PREMIUM_OFFER_VIDEOS = { 'security-break-in': 'Взлом против защитной плёнки (ролик RolanPRO)' };
+function premiumOfferClean(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const promo = Number(raw.promoPerSqft);
+  const days = Number(raw.days);
+  const until = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.until || '')) ? String(raw.until) : null;
+  const clean = {
+    film: String(raw.film || '').trim().slice(0, 80) || null,
+    promoPerSqft: Number.isFinite(promo) && promo > 0 ? Math.round(promo * 100) / 100 : null,
+    days: !until && Number.isInteger(days) && days >= 1 && days <= 60 ? days : null,
+    until,
+    includes: String(raw.includes || '').trim().slice(0, 160) || null,
+    video: raw.video === 'none' || PREMIUM_OFFER_VIDEOS[raw.video] ? raw.video : '',
+  };
+  return clean.film || clean.promoPerSqft || clean.includes || clean.video ? clean : null;
+}
+/** The film the client reads for this КП: the manager's English name, else the catalog brand and model. */
+function premiumOfferFilmName(prop, order) {
+  const offer = premiumOfferClean(prop?.offer);
+  if (offer?.film) return offer.film;
+  const film = prop?.filmId ? getCatalogItem(prop.filmId) : null;
+  const win = film ? null : measureAllWindows(order || getOrder(prop?.orderId)).map(({ win }) => win).find(w => w.catalogId);
+  const cat = film || (win ? getCatalogItem(win.catalogId) : null);
+  return cat ? [catalogFilmName(cat), catalogFilmModel(cat)].filter(Boolean).join(' ') || null : null;
+}
+/** Safety / security film gets the break-in video unless the manager turned it off. */
+function premiumOfferVideo(prop, order) {
+  const offer = premiumOfferClean(prop?.offer);
+  if (offer?.video === 'none') return null;
+  if (offer?.video) return offer.video;
+  const film = prop?.filmId ? getCatalogItem(prop.filmId) : null;
+  const text = [film ? catalogLabel(film) : '', ...(film?.tags || [])].join(' ').toLowerCase();
+  const safety = /safety|security|защит|антивандал/.test(text) || (!film && orderMeasureScope(order) === 'protective_film');
+  return safety ? 'security-break-in' : null;
+}
+/** The promo's money: the regular price per sq ft (area-weighted), the discount on the included windows. */
+function premiumOfferCalc(prop, calc = premiumProposalCalc(prop)) {
+  const offer = premiumOfferClean(prop?.offer);
+  const order = calc.order;
+  const video = order ? premiumOfferVideo(prop, order) : null;
+  if (!offer && !video) return null;
+  let area = 0, rateArea = 0, discount = 0;
+  Object.values(calc.byWindow || {}).forEach(w => {
+    if (!w.included || !(w.area > 0)) return;
+    area += w.area;
+    rateArea += w.area * w.perSqft;
+    if (offer?.promoPerSqft && w.perSqft > offer.promoPerSqft) discount += w.price * (1 - offer.promoPerSqft / w.perSqft);
+  });
+  const basePerSqft = area > 0 ? Math.round(rateArea / area * 100) / 100 : null;
+  return {
+    film: order ? premiumOfferFilmName(prop, order) : null,
+    area_sqft: Math.round(area * 100) / 100,
+    base_per_sqft: basePerSqft,
+    promo_per_sqft: offer?.promoPerSqft && basePerSqft && offer.promoPerSqft < basePerSqft ? offer.promoPerSqft : null,
+    discount: Math.round(Math.min(discount, calc.total) * 100) / 100,
+    days: offer?.days || null,
+    until: offer?.until || null,
+    includes: offer?.includes || null,
+    video,
+  };
+}
 /** «Ещё вариант КП»: a copy of the project's published КП with its own rooms and coefficient. */
 async function createPremiumProposalVariant(orderId, opts = {}) {
   const order = getOrder(orderId);
@@ -43922,6 +44050,15 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
   if (!(order.measurements?.rooms || []).some(r => rooms[r.id] !== false)) { alert('Оставьте в варианте хотя бы одну комнату.'); return null; }
   const selections = JSON.parse(JSON.stringify(main.selections || premiumDefaultSelections(order)));
   (order.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = rooms[r.id] !== false; });
+  // Owner, 2026-12-21: the option's own film on its windows (premiumVariantFilmWindows), and the
+  // project's services this option leaves out. Nothing here is required: empty means «as in the main КП».
+  const film = opts.filmId ? getCatalogItem(opts.filmId) : null;
+  if (film) {
+    selections.products = selections.products || {};
+    premiumVariantFilmWindows(order, film).forEach(win => { selections.products[win.id] = film.id; });
+  }
+  selections.lines = {};
+  Object.entries(opts.lines || {}).forEach(([key, on]) => { if (on === false) selections.lines[key] = false; });
   selections.agreements = { scope: false, payment: false, warranty: false, installation: false };
   selections.signature = '';
   selections.drawnSignature = '';
@@ -43936,10 +44073,15 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
     priceCoef: premiumVariantCoef({ priceCoef: opts.priceCoef }),
     status: 'Draft',
     createdAt: now,
-    expiresAt: main.expiresAt || new Date(Date.now() + 14 * 86400000).toISOString(),
+    expiresAt: main.expiresAt || new Date(Date.now() + PREMIUM_PROPOSAL_VALID_DAYS * 86400000).toISOString(),
     taxPct: main.taxPct || 0,
     // The main КП's $ discount was counted for its own scope; the option's price comes from its coefficient.
     discount: 0,
+    filmId: film ? film.id : null,
+    filmPricePerSqft: film && Number(opts.filmPricePerSqft) > 0 ? Math.round(Number(opts.filmPricePerSqft) * 100) / 100 : null,
+    warrantyYears: Number.isInteger(Number(opts.warrantyYears)) && Number(opts.warrantyYears) >= 1 && Number(opts.warrantyYears) <= 25 ? Number(opts.warrantyYears) : null,
+    warrantyNote: String(opts.warrantyNote || '').trim().slice(0, 200) || null,
+    offer: premiumOfferClean(opts.offer),
     selections,
   };
   db.proposals = db.proposals || [];
@@ -43956,7 +44098,13 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
   variant.publishedAt = now;
   order.timeline = order.timeline || [];
   const calc = premiumProposalCalc(variant);
-  order.timeline.push({ at: now, key: 'premium_proposal_variant', by: state.currentUserId, note: `Вариант КП «${premiumVariantLabel(variant)}»: ${Math.round(calc.area)} sq ft, ${fmtMoney(calc.total)} (коэф. ×${variant.priceCoef})` });
+  const offNames = projectLines(order).filter(line => line.kind !== 'windows' && premiumVariantLineOff(variant, line.key)).map(line => line.name).filter(Boolean);
+  const extras = [
+    film ? `плёнка ${catalogLabel(film)}${variant.filmPricePerSqft ? ` по $${variant.filmPricePerSqft}/sq ft` : ''}` : '',
+    offNames.length ? `без: ${offNames.join(', ')}` : '',
+    variant.warrantyYears ? `гарантия ${variant.warrantyYears} г.` : '',
+  ].filter(Boolean).join(' · ');
+  order.timeline.push({ at: now, key: 'premium_proposal_variant', by: state.currentUserId, note: `Вариант КП «${premiumVariantLabel(variant)}»: ${Math.round(calc.area)} sq ft, ${fmtMoney(calc.total)} (коэф. ×${variant.priceCoef})${extras ? ' · ' + extras : ''}` });
   save();
   return variant;
 }
@@ -43974,8 +44122,24 @@ function premiumApplyChosenVariant(orderId, chosen) {
   chosen.variantChosenAt = new Date().toISOString();
   group.forEach(p => { if (p !== chosen && !premiumProposalLocked(p)) { p.status = 'Superseded'; p.supersededAt = chosen.variantChosenAt; } });
   const offRooms = (order.measurements?.rooms || []).filter(r => !premiumRoomIncluded(chosen, r.id)).map(r => r.name).filter(Boolean);
+  // Owner, 2026-12-21: the chosen КП's own film goes onto the project's windows, so the crew and the
+  // warehouse take the film the client approved (the same way as the client's film choice in the КП).
+  const film = chosen.filmId ? getCatalogItem(chosen.filmId) : null;
+  if (film) {
+    const rate = premiumVariantFilmRate(chosen);
+    measureAllWindows(order).forEach(({ win }) => {
+      if (chosen.selections?.products?.[win.id] !== film.id) return;
+      win.catalogId = film.id;
+      win.filmType = catalogLabel(film);
+      if (rate != null) win.pricePerSqft = rate;
+    });
+  }
+  const offLines = projectLines(order).filter(line => line.kind !== 'windows' && premiumVariantLineOff(chosen, line.key));
+  const offServices = offLines.map(line => line.name).filter(Boolean);
+  // Read by projectFreezeAcceptedAmounts: these services are $0 in the signed project.
+  order.kpVariantLinesOff = offLines.map(line => line.key);
   order.timeline = order.timeline || [];
-  order.timeline.push({ at: chosen.variantChosenAt, key: 'premium_proposal_variant_chosen', by: null, note: `Клиент выбрал вариант КП «${premiumVariantLabel(chosen)}»${offRooms.length ? ' · не входят: ' + offRooms.join(', ') : ''}` });
+  order.timeline.push({ at: chosen.variantChosenAt, key: 'premium_proposal_variant_chosen', by: null, note: `Клиент выбрал вариант КП «${premiumVariantLabel(chosen)}»${offRooms.length ? ' · не входят: ' + offRooms.join(', ') : ''}${film ? ' · плёнка: ' + catalogLabel(film) : ''}${offServices.length ? ' · без услуг: ' + offServices.join(', ') : ''}` });
   return true;
 }
 function getPremiumProposalByOrder(orderId) {
@@ -44041,7 +44205,7 @@ function ensurePremiumProposal(orderId, opts = {}) {
       previousProposalId: previous?.id || null,
       status: 'Draft',
       createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(),
+      expiresAt: new Date(Date.now() + PREMIUM_PROPOSAL_VALID_DAYS * 86400000).toISOString(),
       taxPct: 0,
       discount: 0,
       selections: premiumDefaultSelections(order),
@@ -44085,6 +44249,11 @@ function premiumWindowPrice(prop, order, window) {
   // UI stage 1 review r2 (b1): a saved $0 rate is a price, not a gap — the project bills $0, so the
   // KP does too. The catalog rate fills in only a missing value (same rule as windowRetailPrice).
   if (perSqft == null || perSqft === '' || !Number.isFinite(Number(perSqft))) perSqft = selectedCat?.retailPerSqft || 10;
+  // Owner, 2026-12-21: a second КП of the project may carry its own film at its own price per sq ft.
+  const ownRate = typeof premiumVariantFilmRate === 'function' ? premiumVariantFilmRate(prop) : null;
+  if (ownRate != null && selectedId && selectedId === prop.filmId) perSqft = ownRate;
+  // A service window keeps its service price when the option sets no price of its own for the film.
+  else if (ownRate == null && typeof premiumIsVariant === 'function' && premiumIsVariant(prop) && prop.filmId && selectedId === prop.filmId && window.offeringId && window.pricePerSqft != null && window.pricePerSqft !== '') perSqft = premiumNum(window.pricePerSqft);
   const area = windowActualAreaSqft(window);
   const coef = db.settings.complexityCoefs?.[order.complexity || 'standard'] ?? 1;
   const price = area * perSqft * coef;
@@ -44148,7 +44317,7 @@ function premiumProposalCalc(prop) {
     });
     result.byRoom[r.id] = room;
   });
-  result.legacyServices = orderExtraServicesRevenue(order);
+  result.legacyServices = Math.max(0, orderExtraServicesRevenue(order) - (typeof premiumVariantServicesOff === 'function' ? premiumVariantServicesOff(prop, order) : 0));
   const flatAndArea = LEGACY_PROPOSAL_EXTRAS
     .filter(s => prop.selections.services?.[s.id] && s.unit !== 'percent')
     .map(s => ({ ...s, amount: premiumServiceAmount(s, { ...result, percentBase: 0 }) }));
@@ -45238,6 +45407,7 @@ function projectProposalItemsFromEstimate(order, prop, calc) {
   const items = [];
   projectLines(order).forEach(line => {
     if (line.kind === 'quick' && !(line.sources || []).some(source => allowedQuickLines.has(source))) return;
+    if (line.kind !== 'windows' && typeof premiumVariantLineOff === 'function' && premiumVariantLineOff(prop, line.key)) return;
     if (line.kind === 'windows') {
       const includedWindows = (line.windows || []).filter(win => {
         const room = (order.measurements?.rooms || []).find(candidate => (candidate.windows || []).includes(win));
@@ -45395,9 +45565,14 @@ function premiumCanonicalSnapshot(prop) {
   // Options the client ticks himself (2026-10-24): after the total is fixed, unticked.
   if (typeof projectProposalOptionItems === 'function') items.push(...projectProposalOptionItems(order));
   // Owner, 2026-11-12: 2–3 film variants become one client choice in the KP.
-  if (typeof projectFilmVariantsApply === 'function') projectFilmVariantsApply(order, items, calc, prop);
+  // An option with its own film offers that film only, not the project's film choice.
+  if (typeof projectFilmVariantsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectFilmVariantsApply(order, items, calc, prop);
+  const warranty = typeof premiumVariantWarranty === 'function' ? premiumVariantWarranty(prop) : null;
+  const offer = typeof premiumOfferCalc === 'function' ? premiumOfferCalc(prop, calc) : null;
   return {
     token: prop.token,
+    // Owner, 2026-12-24: the КП's promo (regular price on the lines, the promo with its end, the video).
+    ...(offer ? { offer } : {}),
     legacy_order_id: order.id,
     canonical_lead_id: order.canonicalLeadId || null,
     order_number: order.number,
@@ -45412,6 +45587,7 @@ function premiumCanonicalSnapshot(prop) {
     ...(premiumIsVariant(prop) ? {
       variant_of_token: (db.proposals || []).find(p => p.id === prop.variantOf)?.token || null,
       variant_label: premiumVariantLabel(prop),
+      ...(warranty ? { warranty_years: warranty.years, warranty_note: warranty.note } : {}),
     } : {}),
     title: `ROLANPRO Proposal ${order.number || ''}`.trim(),
     client: {

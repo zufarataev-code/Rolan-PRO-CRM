@@ -38,10 +38,11 @@ function world(order: any, settings: any = {}) {
     catalogLabel: (item: any) => `${item.brand} ${item.model}`, projectDirectionExcluded: (o: any, key: string) => (o.excludedProjectDirections || []).includes(key),
     projectDirectionKeyFromScope: (scope: string) => scope, serviceOffering: () => null, offeringServiceType: () => "",
     orderRevenue: () => 5000, orderInstallerPayout: (o: any) => (o.crewPay ?? 1000) + (o.installerAdjustments || []).reduce((sum: number, item: any) => sum + item.amount, 0), orderGasExpense: () => 0, orderConsumablesExpense: () => 0,
+    projectLatestScopeApproval: (o: any, key: string) => o.scopes?.[key] ? { scope: o.scopes[key] } : null,
     orderExtraServicesCost: () => 0, orderManualExpensesTotal: (o: any) => (o.extraExpenses || []).reduce((sum: number, item: any) => sum + item.amount, 0),
   });
   const legacy = ["canonicalCatalogCategory", "windowFilmCost", "orderFilmCutMaterialCost", "filmInventoryMaterialCost", "orderQuickLineMaterialCost", "orderFilmPriceGaps"];
-  const pay = ["installerAdjustmentRows", "installerAdjustmentTotal", "projectIncludedDirectionOrder", "orderFilmCost", "orderGrossProfitForCommission", "managerPaySettings", "projectSmartPurchaseMissing", "projectMissingCosts", "managerOrderHold"];
+  const pay = ["installerAdjustmentRows", "installerAdjustmentTotal", "projectIncludedDirectionOrder", "orderFilmCost", "orderGrossProfitForCommission", "managerPaySettings", "projectFrozenApprovedAmount", "projectSignedFrozenAmount", "projectLineLeftOutBySignedKp", "projectSmartPurchaseMissing", "projectMissingCosts", "managerOrderHold"];
   vm.runInContext([smartBlock, ...legacy.map((name) => fn(html, name)), ...pay.map((name) => fn(stages, name))].join("\n"), ctx);
   return ctx;
 }
@@ -197,4 +198,21 @@ test("the owner's extra payment to an installer lowers the profit, but does not 
   assert.equal(world(paid).managerOrderHold(paid), false);
   const unpaid = project([solarWindow], { installerAdjustments, crewPay: 0 });
   assert.equal(world(unpaid).managerOrderHold(unpaid), true, "only the extra payment is entered, the crew's work is not");
+});
+
+test("a quick line the signed second КП left out adds no film cost and asks for no smart purchase, until its volume is agreed again", () => {
+  const smartLine = { id: "l4", quickProjectLine: true, unit: "sqft", qty: 40, catalogId: "smart", serviceType: "smart_film" };
+  const zero = (key: string) => ({ [key]: { amount: 0, scope: "v1", source: "signed_proposal" } });
+  const signed = project([solarWindow], {
+    extraServices: [solarLine, smartLine], kpVariantLinesOff: ["line:l1", "line:l4"], scopes: { "line:l1": "v1", "line:l4": "v1" },
+    serviceApprovedAmounts: { ...zero("line:l1"), ...zero("line:l4") },
+  });
+  const ctx = world(signed);
+  assert.equal(ctx.orderFilmCost(signed), 50 * 2, "only the measured windows");
+  assert.deepEqual(plain(ctx.projectMissingCosts(signed)), []);
+  const again = { ...signed, scopes: { "line:l1": "v2", "line:l4": "v2" } };
+  assert.equal(ctx.orderFilmCost(again), 50 * 2 + 30 * 2);
+  assert.deepEqual(plain(ctx.projectMissingCosts(again)), ["закупка смарт-плёнки"]);
+  const bought = { ...signed, smartFilmPurchase: { amount: 750 } };
+  assert.equal(ctx.orderFilmCost(bought), 50 * 2 + 750, "film the owner has already paid for stays a cost");
 });
