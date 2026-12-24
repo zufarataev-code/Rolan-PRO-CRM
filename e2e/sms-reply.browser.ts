@@ -5,6 +5,7 @@ import {PrismaClient} from '@prisma/client';
 import {randomUUID} from 'node:crypto';
 import {hashPassword} from '../src/lib/auth/password';
 import {ROLE_CODES} from '../src/lib/auth/constants';
+import {clientSendAtLabel, isClientSendWindow, nextClientSendAt} from '../src/features/client-hours/core';
 import {assertServerUsesTestDatabase} from './guard';
 
 // Owner, 2026-12-23: a client's SMS could be read in the CRM, but the dialog could not be continued.
@@ -17,7 +18,6 @@ const LEAD_PHONE = '+13105550141';
 const CLIENT_PHONE = '+13105550142';
 const STOP_PHONE = '+13105550143';
 const LEAD = 'Olivia Carter (test)';
-const LATER = 'завтра в 8:00';
 
 async function shot(page: any, name: string) {
   const path = `${OUT}/${name}.jpg`;
@@ -96,6 +96,7 @@ async function main() {
       page.on('dialog', (dialog: any) => dialog.accept());
       const posts: any[] = [];
       let outcome: 'sent' | 'scheduled' = 'sent';
+      let later = '';
       await page.route('**/api/v1/integrations/twilio/messages', async (route: any) => {
         if (route.request().method() !== 'POST') return route.continue();
         const body = route.request().postDataJSON();
@@ -105,9 +106,12 @@ async function main() {
           const row = await message('out', body.to, body.body, 0, body.orderId);
           return route.fulfill({json: {data: {sid: row.message_sid, status: 'queued', to: body.to}}});
         }
-        const sendAfter = new Date(Date.now() + 12 * 3_600_000);
+        // The next 8:00 of client hours, whatever the time of the run.
+        const at = new Date();
+        const sendAfter = nextClientSendAt(isClientSendWindow(at) ? new Date(at.getTime() + 10 * 3_600_000) : at);
+        later = clientSendAtLabel(sendAfter, at);
         const row = await prisma.clientMessageQueue.create({data: {dedupe_key: `e2e-sms-${run}-${++count}`, channel: 'sms', to_address: body.to, body: body.body, kind: 'manual_sms', legacy_order_id: body.orderId, send_after: sendAfter}});
-        return route.fulfill({json: {data: {scheduled: true, queue_id: row.client_message_queue_id, send_at: sendAfter.toISOString(), send_at_label: LATER, to: body.to}}});
+        return route.fulfill({json: {data: {scheduled: true, queue_id: row.client_message_queue_id, send_at: sendAfter.toISOString(), send_at_label: later, to: body.to}}});
       });
       const check = (ok: boolean, text: string) => { report.push(`${ok ? 'ok' : 'FAIL'} ${label}: ${text}`); if (!ok) failures.push(`${label}: ${text}`); };
       const sideways = async (name: string) => {
@@ -164,9 +168,9 @@ async function main() {
       // 4. After hours: «not sent yet» in the notice and on the message itself.
       outcome = 'scheduled';
       const waits = await say('Our measurer will call you in the morning. (test)');
-      check(/^Пока не отправлено\./.test(waits) && waits.includes(LATER), `the window says «${waits}»`);
+      check(/^Пока не отправлено\./.test(waits) && later !== '' && waits.includes(later), `the window says «${waits}»`);
       const bubble = await page.locator('#whatsapp-phone-thread .bg-amber-50').last().textContent().catch(() => '') || '';
-      check(/ещё не отправлено, уйдёт/.test(bubble) && /in the morning/.test(bubble), `the waiting text is marked: ${bubble.replace(/\s+/g, ' ')}`);
+      check(bubble.includes(`ещё не отправлено, уйдёт ${later}`) && /in the morning/.test(bubble), `the waiting text is marked: ${bubble.replace(/\s+/g, ' ')}`);
       await sideways('waiting text');
       await shot(page, `4-scheduled-${label}`);
 
