@@ -129,6 +129,8 @@ async function main() {
       await page.locator('.rp-dirwin-move').scrollIntoViewIfNeeded();
       await check('move-window', '.modal-content');
       await shot(page, `move-window-${label}`);
+      // The CRM saves 700 ms after an edit; wait for that save before the next page load drops it.
+      const persisted = page.waitForResponse((r: any) => r.url().includes('/api/v1/legacy-crm/state') && r.request().method() === 'PUT' && r.ok(), {timeout: 15_000});
       await page.locator('.rp-dirwin-pick', {hasText: 'Приватная'}).first().click();
       await page.waitForTimeout(400);
       const after = await money(IDS[0]);
@@ -138,6 +140,7 @@ async function main() {
       if (!after.note.some((note: string) => /Солнцезащитная плёнка → Приватная плёнка/.test(note))) failures.push(`card-move@${label}: no history entry`);
       await page.evaluate(() => (window as any).closeProjectDirectionWindow());
       await page.waitForTimeout(200);
+      await persisted;
       const noticeGone = await page.locator('[data-wiz-direction-notice]').count();
       if (noticeGone) failures.push(`card-move@${label}: the notice stays after the change`);
       await shot(page, `card-after-${label}`);
