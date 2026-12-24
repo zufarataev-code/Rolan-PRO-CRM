@@ -90,6 +90,8 @@ export type SmartStoryProps = {
   approval: ReactNode;
   /** Owner, 2026-12-24: the options side by side, the promo with its end, what is included, the video. */
   offer?: ReactNode;
+  /** Owner, 2026-12-24: the PDF shows the promo too (struck regular total, promo rate, deadline). */
+  printPromo?: { was: string; note: string } | null;
   /** Owner, 2026-12-18: no signature for now — the steps read «Approve → Pay». */
   signatureRequired?: boolean;
   /** Owner, 2026-12-21: a second КП of the project with its own warranty; null keeps the usual 5 years. */
@@ -589,7 +591,7 @@ export function SmartProposalStory(props: SmartStoryProps) {
 /* в PDF, там должна быть презентация, чёткая и красивая, больше фото»).  */
 /* ---------------------------------------------------------------------- */
 
-type DeckProps = Pick<SmartStoryProps, "overview" | "language" | "items" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "filmColor" | "signatureRequired" | "warranty">;
+type DeckProps = Pick<SmartStoryProps, "overview" | "language" | "items" | "lines" | "clientName" | "address" | "code" | "preparedOn" | "validThrough" | "facts" | "total" | "printPromo" | "filmColor" | "signatureRequired" | "warranty">;
 
 function DeckFooter({ code, page }: { code: string; page: number }) {
   return (
@@ -600,7 +602,7 @@ function DeckFooter({ code, page }: { code: string; page: number }) {
   );
 }
 
-export function SmartPrintDeck({ language, items, lines, clientName, address, code, preparedOn, validThrough, facts, total, filmColor, signatureRequired, overview, warranty }: DeckProps) {
+export function SmartPrintDeck({ language, items, lines, clientName, address, code, preparedOn, validThrough, facts, total, printPromo = null, filmColor, signatureRequired, overview, warranty }: DeckProps) {
   const t = (text: { en: string; ru: string }) => storyText(text, language);
   const ru = language === "ru";
   const selected = lines.filter((line) => line.selected);
@@ -722,7 +724,8 @@ export function SmartPrintDeck({ language, items, lines, clientName, address, co
             {last ? (
               <>
                 <div className="spd-total">
-                  <div><span>{t(SMART_CLOSE_TEXT.title)}</span><strong>{total}</strong></div>
+                  <div><span>{t(SMART_CLOSE_TEXT.title)}</span><span className="spd-total-sum">{printPromo ? <s className="spd-was">{printPromo.was}</s> : null}<strong>{total}</strong></span></div>
+                  {printPromo ? <p className="spd-promo">{printPromo.note}</p> : null}
                   <div className="spd-steps">
                     {visibleCloseSteps(SMART_CLOSE_TEXT.steps, Boolean(signatureRequired)).map((step) => (
                       <div key={step.title.en}><b>{t(step.title)}</b><span>{t(step.text)}</span></div>

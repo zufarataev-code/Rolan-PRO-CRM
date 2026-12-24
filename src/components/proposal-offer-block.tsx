@@ -58,6 +58,24 @@ function untilText(endsAt: string | null, daysFromSend: number | null) {
   return time === "11:59 PM" ? `through ${day}` : `until ${day}, ${time} PT`;
 }
 
+/** «Security film 14 mil · 339.21 sq ft»: the client sees the total area even while the window sizes are hidden. */
+function filmLine(film: string | null, area: number | null) {
+  const sqft = area && area > 0 ? `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(area)} sq ft` : "";
+  return [film, sqft].filter(Boolean).join(" · ");
+}
+
+/**
+ * The same promo for the printed proposal (PDF): the struck regular total and one line with the promo
+ * rate and its deadline, so the price lines at the regular rate add up to what the client pays.
+ */
+export function offerPrintNote(offer: ClientOffer | null, baseTotal: number): { was: string; note: string } | null {
+  if (!offer?.active || !(offer.discount > 0)) return null;
+  const until = untilText(offer.ends_at, offer.days_from_send);
+  const rates = offer.promo_per_sqft && offer.base_per_sqft ? `${rate(offer.promo_per_sqft)} instead of ${rate(offer.base_per_sqft)}` : "";
+  const parts = [`Promo price${rates ? ` ${rates}` : ""}${until ? ` ${until}` : ""}`, `You save ${usd(offer.discount)}`];
+  return { was: usd(baseTotal), note: `${parts.join(". ")}.` };
+}
+
 function OptionCard({ option }: { option: ClientOption }) {
   const until = option.promo_active ? untilText(option.ends_at, option.days_from_send) : "";
   return (
@@ -66,7 +84,7 @@ function OptionCard({ option }: { option: ClientOption }) {
         <b>{option.label}</b>
         {option.current ? <span className="pob-badge">Viewing</span> : null}
       </div>
-      {option.film ? <p className="pob-film">{option.film}</p> : null}
+      {option.film || option.area_sqft ? <p className="pob-film">{filmLine(option.film, option.area_sqft)}</p> : null}
       {option.base_per_sqft ? (
         <p className="pob-rate">
           {option.promo_active && option.promo_per_sqft ? (
@@ -111,7 +129,7 @@ export function ProposalOfferBlock({ offer, options }: { offer: ClientOffer | nu
         </>
       ) : offer ? (
         <div className="pob-single">
-          {offer.film ? <p className="pob-film">{offer.film}</p> : null}
+          {offer.film || offer.area_sqft ? <p className="pob-film">{filmLine(offer.film, offer.area_sqft)}</p> : null}
           {offer.base_per_sqft ? (
             <p className="pob-rate">
               {offer.active && offer.promo_per_sqft ? (

@@ -7,7 +7,7 @@ import type { HolidayDecor } from "@/features/holidays/holiday-calendar";
 
 import { filmSpecChips, itemIncludedLabel, itemSpecChips } from "./proposal-item-display";
 import { ProposalCover, ProposalServiceShowcase, proposalDirectionSteps } from "./proposal-service-showcase";
-import { ProposalOfferBlock } from "./proposal-offer-block";
+import { ProposalOfferBlock, offerPrintNote } from "./proposal-offer-block";
 import { SmartPrintDeck, SmartProposalStory, type SmartStoryLine } from "./smart-proposal-story";
 import { smartBaseLines } from "@/features/proposals/smart-base";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
@@ -589,7 +589,10 @@ export function ClientProposalView({
   const offerBlock = <ProposalOfferBlock offer={clientOffer} options={clientOptions} />;
   const printableItems = proposal.items.filter((item: any) => item.client_selected);
   const selectedCount = printableItems.length;
-  const projectSummary = getProjectSummary(proposal.items);
+  // Owner's rule: before approval the window sizes stay hidden, but the client sees the total sq ft;
+  // a line without a measured total falls back to the area the manager set with the promo.
+  const measuredSummary = getProjectSummary(proposal.items);
+  const projectSummary = { ...measuredSummary, area: measuredSummary.area || Math.max(0, Number(clientOffer?.area_sqft) || 0) };
   const roomGroups = groupItemsByRoom(proposal.items);
 
   async function saveSelection() {
@@ -887,6 +890,7 @@ export function ClientProposalView({
       validThrough: formatDate(proposal.expires_at, language),
       facts: storyFacts,
       total: formatCurrency(effectiveTotal),
+      printPromo: offerPrintNote(clientOffer, localSelectedTotal),
       filmColor: smartPassportLinks(proposal.items).color,
       overview: isSmartStory ? proposal.smart_overview ?? null : null,
       signatureRequired,

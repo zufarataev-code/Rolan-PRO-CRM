@@ -126,3 +126,35 @@ test("days and a date are one deadline: picking one clears the other", () => {
   assert.equal(offer.days, 3);
   assert.equal(ctx.proposalOfferApply({}, "video", "javascript:alert(1)").video, "");
 });
+
+// Coordinator review, 2026-12-24: the printed proposal (PDF) of a security-film КП.
+test('PDF: the security-film cover names security film, not sun control film', () => {
+  const deck = readFileSync('src/components/solar-proposal-story.tsx', 'utf8');
+  assert.match(deck, /safety: \{ en: "Security film", ru: "Защитная плёнка" \}/);
+  assert.match(deck, /<div className="spd-eyebrow">\{deckEyebrow\(story\.direction, ru\)\}<\/div>/);
+  assert.doesNotMatch(deck, /spd-eyebrow">\{ru \? "Солнцезащитная/);
+});
+
+test('PDF: struck regular total, promo rate and deadline under the total', async () => {
+  const { offerPrintNote } = await import('../../components/proposal-offer-block');
+  const offer = { film: 'Security film 14 mil', area_sqft: 339.21, base_per_sqft: 35, promo_per_sqft: 19, base_total: 11872.35, total: 6444.99, discount: 5427.36, active: true, expired: false, ends_at: null, days_from_send: 3, includes: null, video: null };
+  assert.deepEqual(offerPrintNote(offer as any, 11872.35), {
+    was: '$11,872.35',
+    note: 'Promo price $19/sq ft instead of $35/sq ft for 3 days from today. You save $5,427.36.',
+  });
+  assert.equal(offerPrintNote({ ...offer, active: false } as any, 11872.35), null);
+  for (const file of ['src/components/solar-proposal-story.tsx', 'src/components/smart-proposal-story.tsx']) {
+    const deck = readFileSync(file, 'utf8');
+    assert.match(deck, /printPromo \? <s className="spd-was">\{printPromo\.was\}<\/s> : null\}<strong>\{total\}<\/strong>/);
+    assert.match(deck, /printPromo \? <p className="spd-promo">\{printPromo\.note\}<\/p> : null/);
+  }
+  const view = readFileSync('src/components/client-proposal-view.tsx', 'utf8');
+  assert.match(view, /printPromo: offerPrintNote\(clientOffer, localSelectedTotal\)/);
+});
+
+test('the client sees the total sq ft while the sizes are hidden (falls back to the promo area)', () => {
+  const view = readFileSync('src/components/client-proposal-view.tsx', 'utf8');
+  assert.match(view, /area: measuredSummary\.area \|\| Math\.max\(0, Number\(clientOffer\?\.area_sqft\) \|\| 0\)/);
+  const block = readFileSync('src/components/proposal-offer-block.tsx', 'utf8');
+  assert.match(block, /filmLine\(option\.film, option\.area_sqft\)/);
+});

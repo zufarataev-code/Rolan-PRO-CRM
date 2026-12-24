@@ -721,6 +721,9 @@
   .spd-total > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: .2in; }
   .spd-total span { color: #8FD0B4; font-size: 9pt; letter-spacing: .12em; text-transform: uppercase; }
   .spd-total strong { font: 500 26pt Unbounded, Arial, sans-serif; color: #fff; }
+  .spd-total .spd-total-sum { display: flex; align-items: baseline; gap: .14in; color: inherit; font-size: inherit; letter-spacing: 0; text-transform: none; }
+  .spd-total .spd-was { color: #8FD0B4; font: 400 13pt Unbounded, Arial, sans-serif; }
+  .spd-total .spd-promo { margin: .08in 0 0; color: #F7F8F9; font-size: 9.5pt; line-height: 1.35; }
   .spd-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: .1in; margin-top: .16in; }
   .spd-steps > div { padding: .1in .12in; border-radius: 10px; background: #ffffff14; }
   .spd-steps b { display: block; color: #fff; }
