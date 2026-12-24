@@ -26,8 +26,6 @@
 }
 
 .cc h1 {
-  background: #0f3d30;
-  color: #f7fffb;
   margin: 0;
   font-size: clamp(1.625rem, 4vw, 2.5rem);
   line-height: 1.15;
@@ -40,23 +38,6 @@
   font-size: clamp(1rem, 2vw, 1.125rem);
   font-weight: 650;
   letter-spacing: -0.015em;
-  color: #f7fffb;
-}
-
-/* Phone control center: stage names were light letters on a pale column. */
-.cc-col,
-.cc-panel,
-.cc-card,
-.cc-pc {
-  background: #0f3d30;
-  color: #f7fffb;
-}
-.cc-col h3,
-.cc-col h3 span,
-.cc-col h3 b,
-.cc h3 {
-  color: #f7fffb;
-  -webkit-text-fill-color: #f7fffb;
 }
 
 .cc .cc-back {
@@ -144,13 +125,6 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
-  color: #f7fffb;
-  background: #0f3d30;
-}
-.cc-sum > div,
-.cc-money > div {
-  background: #0f3d30;
-  color: #f7fffb;
 }
 
 .cc-sum span,
@@ -186,8 +160,7 @@
   padding: 0.625rem;
   border: 1px solid var(--lg-line);
   border-radius: 0.75rem;
-  background: #0f3d30;
-  color: #f7fffb;
+  background: var(--lg-input);
 }
 
 .cc h3,
@@ -209,9 +182,7 @@
 
 .cc-col h3 b,
 .cc-agent h3 span:last-child {
-  color: #f7fffb;
-  -webkit-text-fill-color: #f7fffb;
-  background: #0f3d30;
+  color: var(--lg-muted);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
@@ -382,4 +353,26 @@
   .cc-board {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
+}
+
+/* Dark theme: the tiles and the stage columns are dark emerald with light letters and numbers. */
+html[data-rp-crm-theme="emerald"] .cc :is(h1, h2, h3) {
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .cc :is(.cc-panel, .cc-card, .cc-col, .cc-pc),
+html[data-rp-crm-theme="emerald"] :is(.cc-sum, .cc-money) > div {
+  background: #0f3d30;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] :is(.cc-col h3 b, .cc-agent h3 span:last-child) {
+  color: #f7fffb;
+}
+
+/* Light theme: headings and notes stood straight on the photo. */
+html:not([data-rp-crm-theme="emerald"]) .cc { --lg-muted: #2c4a48; }
+html:not([data-rp-crm-theme="emerald"]) .cc :is(h2, .cc-note, .cc-more) {
+  width: fit-content;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  background: rgb(232 246 240 / .96);
 }

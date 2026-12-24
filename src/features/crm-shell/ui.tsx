@@ -98,14 +98,7 @@ export function RingCard({ pct, title, sub, color = "var(--primary)" }: { pct: n
 }
 
 export function Pill({ tone = "muted", children }: { tone?: "muted" | "ok" | "warn" | "info" | "danger"; children: ReactNode }) {
-  const tones = {
-    muted: "bg-[#0f3d30] text-[#f7fffb]",
-    ok: "bg-[#0f3d30] text-[#f7fffb]",
-    warn: "bg-[#0f3d30] text-[#f7fffb]",
-    info: "bg-[#0f3d30] text-[#f7fffb]",
-    danger: "bg-[#0f3d30] text-[#f7fffb]",
-  } as const;
-  return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", tones[tone])}>{children}</span>;
+  return <span className={cn("crm-pill inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", `crm-pill-${tone}`)}>{children}</span>;
 }
 
 /** «Ближайший монтаж» is a reminder, the rest (overdue, debt) is a problem. */

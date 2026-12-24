@@ -9,6 +9,7 @@
 @import "../../styles/living-glass.css";
 @import "./living-logo.css";
 @import "./release-ocean.css";
+
 @theme inline {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --radius-sm: calc(var(--radius) * 0.6);
@@ -186,8 +187,8 @@ html:has(.rp-crm-working-section.is-shown) body {
   z-index: 2;
   display: grid;
   place-items: center;
-  background: #0f3d30;
-  color: #f7fffb;
+  background: rgb(214 236 226 / .98);
+  color: #071f1b;
   font-weight: 700;
 }
 
@@ -1085,16 +1086,16 @@ html:has(.rp-crm-working-section.is-shown) body {
  * that layer so a selected chip and a chosen calendar day keep a dark fill.
  */
 @layer utilities {
-  .rp-crm button.bg-primary\/10,
-  .rp-crm button.inline-flex.min-h-9.rounded-full {
+  html[data-rp-crm-theme="emerald"] .rp-crm button.bg-primary\/10,
+  html[data-rp-crm-theme="emerald"] .rp-crm button.inline-flex.min-h-9.rounded-full {
     background: #0f3d30 !important;
     background-color: #0f3d30 !important;
     background-image: none !important;
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
   }
-  .rp-crm button.bg-primary\/10 span,
-  .rp-crm button.inline-flex.min-h-9.rounded-full span {
+  html[data-rp-crm-theme="emerald"] .rp-crm button.bg-primary\/10 span,
+  html[data-rp-crm-theme="emerald"] .rp-crm button.inline-flex.min-h-9.rounded-full span {
     color: #f7fffb !important;
     -webkit-text-fill-color: #f7fffb !important;
     background: transparent !important;
