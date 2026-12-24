@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { INK_CSS } from "./ink";
 import { LIVING_GLASS_CSS } from "./living-glass";
 
 test("dark modal tables and payroll tiles use light ink", () => {
@@ -32,4 +34,20 @@ test("the project total on the dark overview cards: amber marks keep dark ink, t
   assert.match(LIVING_GLASS_CSS, /\.rpc \.project-total-edit label \{\s*color: #E8F5EF !important;/);
   assert.match(LIVING_GLASS_CSS, /\.rpc :is\(input:not\([^{]*\{\s*background: #0d2821 !important;[^}]*-webkit-text-fill-color: #E8F5EF !important;/, "the sum in the field is light on a dark ground");
   assert.match(LIVING_GLASS_CSS, /\.rpc \.project-total-edit \.rp-price-reset \{\s*color: #8fd0b4 !important;/);
+});
+
+// The ink layer (ink.ts) is the last word on letters: it has to know the boxes of this release too.
+test("the ink layer knows the pale sheet of the workspace windows and the dark fields of the overview", () => {
+  const box = (selector: string) => INK_CSS.split("}").find((rule) => rule.includes(selector) && rule.includes("--ink:")) ?? "";
+  assert.match(box(".order-workspace-modal-body:not(.hist-page)"), /--ink: #10312b;/, "dark letters on the pale sheet in both themes");
+  const fields = INK_CSS.indexOf(":where(.rpc) :where(:is(input");
+  assert.ok(fields > INK_CSS.indexOf("/* 2. Fields"), "after the general rule for fields, which has the same weight");
+  assert.match(INK_CSS.slice(fields, fields + 400), /--ink: #f7fffb;/, "light letters in the dark fields");
+});
+
+test("the manager's pay block takes the ink of its card", () => {
+  const html = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  assert.match(html, /\.mgr-pay-terms \{[^}]*color:var\(--lg-accent/);
+  assert.match(html, /\.mgr-plan-foot \{[^}]*color:var\(--text-muted/);
+  assert.match(html, /\.mgr-link \{[^}]*color:var\(--lg-accent/);
 });
