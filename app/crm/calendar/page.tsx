@@ -330,7 +330,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         <div className="mb-4">
           {/* Days: a strip on a phone and in the month view; the week on a computer is seven columns. */}
           {mode === "month" ? (
-            <div className="text-muted-foreground mb-1 hidden grid-cols-7 gap-1 px-1.5 text-[11px] font-semibold uppercase lg:grid">
+            <div className="crm-cal-weekdays text-muted-foreground mb-1 hidden grid-cols-7 gap-1 px-1.5 text-[11px] font-semibold uppercase lg:grid">
               {days.slice(0, 7).map((day) => (
                 <span key={day}>{dayParts(day).weekday}</span>
               ))}
@@ -352,7 +352,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   className={cn(
                     "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg border text-center lg:min-h-20 lg:items-stretch lg:justify-start lg:p-1.5 lg:text-left",
                     day === selectedDay ? "border-primary bg-accent" : "bg-card",
-                    outside && "opacity-45",
+                    outside && "crm-cal-outside",
                   )}
                 >
                   <span className="text-muted-foreground text-[10px] uppercase lg:hidden">{parts.weekday}</span>
