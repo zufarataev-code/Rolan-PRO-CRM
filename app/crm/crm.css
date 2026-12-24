@@ -152,6 +152,15 @@
   /* --crm-header-offset is the measured bar (it wraps on a phone). The fallback is the one-row height. */
   inset: var(--crm-header-offset, var(--crm-header-height)) 0 var(--crm-dock-height) var(--crm-sidebar-width);
 }
+/* Tailwind marks inline-flex !important, so the phone rule that hides this button lost and the button sat under the bar. */
+@media (max-width: 767px) {
+  .rp-crm header.rp-crm-topbar .rp-menu-btn {
+    display: none !important;
+  }
+  .rp-crm .rp-crm-working-section.is-shown {
+    bottom: calc(var(--crm-dock-height, 4.5rem) + 0.5rem) !important;
+  }
+}
 
 /* Owner, 2026-12-17: on iPhone the working CRM «ran around» like a screen inside the screen — a swipe
    that reached the end of the frame scrolled the page under it and dragged the frame along.

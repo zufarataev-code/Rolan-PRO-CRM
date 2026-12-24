@@ -420,7 +420,7 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
 
       <header className="rp-crm-topbar sticky top-0 z-30 border-b">
         <div className="rp-crm-topbar-inner min-w-0 items-center gap-2 sm:gap-3">
-          <Button variant="ghost" size="icon" className="rp-menu-btn lg:hidden" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
+          <Button variant="ghost" size="icon" className="rp-menu-btn max-md:hidden lg:hidden" aria-label="Открыть меню" onClick={() => setMenuOpen(true)}>
             <MenuIcon className="size-5" />
           </Button>
           <Link href="/crm" className="rp-logo-link inline-flex min-w-0 items-center lg:hidden" aria-label="На главную">
