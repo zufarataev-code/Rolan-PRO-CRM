@@ -19,12 +19,13 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
   return (
     <details open className="rp-crm-surface mb-4 rounded-xl border px-3 py-2 text-sm">
       <summary className="cursor-pointer font-semibold">
-        Аналитика лидов · {periodTitle.toLowerCase()} · {totals.leads} лид. → {totals.ordered} заказ.
+        Аналитика лидов · {periodTitle.toLowerCase()} · {totals.leads} лид. → {totals.verifiedWon} подтвержд. продаж
       </summary>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Figure title="Лидов" value={String(totals.leads)} note={`дозвонились ${totals.reached}`} />
-        <Figure title="Заказали" value={String(totals.ordered)} note={`конверсия ${totals.conversion}%`} />
+      <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-5">
+        <Figure title="Лидов" value={String(totals.leads)} note={`отметка «Дозвонились»: ${totals.reachedTagged}`} />
+        <Figure title="Заказы по этапу" value={String(totals.ordered)} note="операционный показатель" />
+        <Figure title="Продажи подтверждены" value={String(totals.verifiedWon)} note={`подтвержд. конверсия ${totals.verifiedConversion}%`} />
         <Figure title="Сумма заказов" value={moneyShort(totals.sum)} note={totals.ordered ? `средний ${moneyShort(totals.averageOrder)}` : "заказов нет"} />
         <Figure title="Оплачено" value={moneyShort(totals.paidSum)} note={`оплатили ${totals.paid}`} />
       </div>
@@ -55,10 +56,11 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
           <li key={item.key} className="border-t pt-2">
             <div className="flex items-baseline justify-between gap-2">
               <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold"><Dot color={item.color} />{item.label}</span>
-              <span className="shrink-0 tabular-nums">{item.leads} лид. → {item.ordered} заказ. ({item.conversion}%)</span>
+              <span className="shrink-0 tabular-nums">{item.leads} лид. → {item.verifiedWon} подтвержд. ({item.verifiedConversion}%)</span>
             </div>
             <div className="text-muted-foreground mt-0.5 flex flex-wrap gap-x-3">
-              <span>Дозвон: <b className="text-foreground tabular-nums">{item.reached}</b></span>
+              <span>Отметка дозвона: <b className="text-foreground tabular-nums">{item.reachedTagged}</b></span>
+              <span>Заказы по этапу: <b className="text-foreground tabular-nums">{item.ordered}</b></span>
               <span>Проект: <b className="text-foreground tabular-nums">{item.project}</b></span>
               <span>Сумма: <b className="text-foreground tabular-nums">{money(item.sum)}</b></span>
             </div>
@@ -66,15 +68,16 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
         ))}
       </ul>
       <div className="mt-1 overflow-x-auto max-md:hidden">
-        <table className="w-full min-w-[620px] text-xs">
+        <table className="w-full min-w-[820px] text-xs">
           <thead className="text-muted-foreground">
             <tr className="text-left">
               <th className="py-1 font-medium">Источник</th>
               <th className="py-1 text-right font-medium">Лидов</th>
-              <th className="py-1 text-right font-medium">Дозвонились</th>
+              <th className="py-1 text-right font-medium">Отметка дозвона</th>
               <th className="py-1 text-right font-medium">Проект</th>
-              <th className="py-1 text-right font-medium">Заказали</th>
-              <th className="py-1 text-right font-medium">Конверсия</th>
+              <th className="py-1 text-right font-medium">Заказы по этапу</th>
+              <th className="py-1 text-right font-medium">Подтв. продажи</th>
+              <th className="py-1 text-right font-medium">Подтв. конверсия</th>
               <th className="py-1 text-right font-medium">Сумма заказов</th>
               <th className="py-1 text-right font-medium">Оплачено</th>
             </tr>
@@ -84,10 +87,11 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
               <tr key={item.key} className="border-t">
                 <td className="py-1 font-medium"><span className="inline-flex items-center gap-1.5"><Dot color={item.color} />{item.label}</span></td>
                 <td className="py-1 text-right tabular-nums">{item.leads}</td>
-                <td className="py-1 text-right tabular-nums">{item.reached}</td>
+                <td className="py-1 text-right tabular-nums">{item.reachedTagged}</td>
                 <td className="py-1 text-right tabular-nums">{item.project}</td>
                 <td className="py-1 text-right tabular-nums">{item.ordered}</td>
-                <td className="py-1 text-right tabular-nums">{item.conversion}%</td>
+                <td className="py-1 text-right tabular-nums">{item.verifiedWon}</td>
+                <td className="py-1 text-right tabular-nums">{item.verifiedConversion}%</td>
                 <td className="py-1 text-right tabular-nums">{item.sum ? money(item.sum) : "—"}</td>
                 <td className="py-1 text-right tabular-nums">{item.paidSum ? money(item.paidSum) : "—"}</td>
               </tr>
@@ -99,19 +103,19 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
       {dynamics.buckets.length > 1 ? (
         <>
           <h3 className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {dynamics.unit === "day" ? "По дням" : "По неделям"} · лиды и <span className="text-primary">заказы</span>
+            {dynamics.unit === "day" ? "По дням" : "По неделям"} · лиды и <span className="text-primary">подтверждённые продажи</span>
           </h3>
           <div className="no-scrollbar mt-1 overflow-x-auto pb-1">
             <ol className="flex min-w-max items-end gap-1" aria-label={dynamics.unit === "day" ? "Лиды по дням" : "Лиды по неделям"}>
               {dynamics.buckets.map((bucket) => (
-                <li key={bucket.key} className="flex w-11 flex-col items-center gap-0.5 text-[10px]" title={`${bucket.title}: ${bucket.leads} лид., ${bucket.ordered} заказ.${bucket.sum ? `, ${money(bucket.sum)}` : ""}`}>
+                <li key={bucket.key} className="flex w-11 flex-col items-center gap-0.5 text-[10px]" title={`${bucket.title}: ${bucket.leads} лид., ${bucket.verifiedWon} подтвержд. продаж`}>
                   <b className="tabular-nums">{bucket.leads || ""}</b>
                   <span className="relative flex h-20 w-6 items-end overflow-hidden rounded-md bg-muted" aria-hidden="true">
                     <span className="absolute inset-x-0 bottom-0 rounded-md bg-primary/35" style={{ height: `${(bucket.leads / peak) * 100}%` }} />
-                    <span className="absolute inset-x-0 bottom-0 rounded-md bg-primary" style={{ height: `${(bucket.ordered / peak) * 100}%` }} />
+                    <span className="absolute inset-x-0 bottom-0 rounded-md bg-primary" style={{ height: `${(bucket.verifiedWon / peak) * 100}%` }} />
                   </span>
                   <span className="text-muted-foreground whitespace-nowrap">{bucket.title}</span>
-                  <span className="tabular-nums text-primary">{bucket.ordered || ""}</span>
+                  <span className="tabular-nums text-primary">{bucket.verifiedWon || ""}</span>
                 </li>
               ))}
             </ol>
@@ -120,7 +124,7 @@ export function LeadAnalyticsPanel({ rows, links, periodTitle }: { rows: LeadAna
       ) : null}
 
       <p className="text-muted-foreground mt-3 text-xs">
-        «Заказали» — клиент принял КП, проект ушёл в монтаж или пришла оплата. Суммы берутся из проектов, созданных из этих лидов.
+        «Заказы по этапу» — клиент принял КП, проект ушёл в монтаж или пришла оплата. «Продажи подтверждены» — есть действующий подтверждённый результат продажи, который не был отменён; монтажный статус сам по себе не считается продажей. Ноль подтверждений не означает, что продаж не было: старые сделки без связанной истории требуют сверки. Суммы заказов и оплат берутся из проектов; они не равны подтверждённой выручке. Отметки дозвона вводятся менеджерами, отсутствие отметки не доказывает отсутствие звонка.
       </p>
     </details>
   );

@@ -114,9 +114,9 @@ test("a late distance or list of hired people does not wipe the bill the owner i
   let redraws = 0;
   const ctx: any = vm.createContext({
     document: { activeElement: bill, querySelector: () => null }, setTimeout: (callback: () => void) => timers.push(callback),
-    historyRefresh: () => { redraws += 1; },
+    state: { openOrderId: "o1" }, historyRefresh: () => { redraws += 1; },
   });
-  vm.runInContext(["projectFieldBeingTyped", "projectRefreshWhenTyped", "projectDistanceRefresh", "projectDistanceRefreshNow"].map((name) => fn(stages, name)).join("\n"), ctx);
+  vm.runInContext(["projectOpenWorkspaceId", "projectFieldBeingTyped", "projectRefreshWhenTyped", "projectDistanceRefresh", "projectDistanceRefreshNow"].map((name) => fn(stages, name)).join("\n"), ctx);
   ctx.projectDistanceRefresh("o1");
   assert.equal(redraws, 0, "the typed 750 is not saved yet");
   bill.defaultValue = "750";
@@ -126,6 +126,11 @@ test("a late distance or list of hired people does not wipe the bill the owner i
   // The chosen address stays in its field: the distance for it must show at once.
   ctx.document.activeElement = { ...bill, defaultValue: "", classList: { contains: (name: string) => name === "addr-search-input" } };
   ctx.projectDistanceRefresh("o1");
+  assert.equal(redraws, 2);
+
+  // Another project's distance neither waits for the field nor redraws the open project afterwards.
+  ctx.document.activeElement = null;
+  ctx.projectDistanceRefresh("o2");
   assert.equal(redraws, 2);
   assert.match(fn(stages, "historyLoadContractors"), /projectRefreshWhenTyped\(/);
 });

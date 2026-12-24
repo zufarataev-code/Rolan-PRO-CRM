@@ -464,7 +464,8 @@ export const MCP_TOOLS: McpTool[] = [
     write: true,
     description:
       "Put a film from the CRM catalog on a project's windows: the whole project (it also becomes the project's film), one room, or listed windows. " +
-      "Only films in the catalog that are not archived; the price comes from the catalog as in the CRM. dry_run: true shows what would change. Refused once the proposal is accepted.",
+      "Only films in the catalog that are not archived. As in the CRM card, a film of another direction moves the windows to that direction, under its service that sells the film and at that service's price per sq ft; " +
+      "with no such service the call is refused and nothing changes. dry_run: true shows what would change. Refused once the proposal is accepted.",
     inputSchema: {
       type: "object",
       properties: {
