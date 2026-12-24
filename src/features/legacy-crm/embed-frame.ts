@@ -37,6 +37,7 @@ ${ON} .app-topbar,
 ${ON} .topbar-title,
 ${ON} .topbar-eyebrow,
 ${ON} .topbar-subtitle { display: none !important; }
+${ON} body .app-shell .app-topbar { display: none !important; }
 ${ON} body:has(.erp-intake-modal) .app-shell { display: none !important; }
 ${ON} .erp-intake-head,
 ${ON} #proposal-registry-search,
