@@ -2863,6 +2863,67 @@ function proposalWizardActive(oid) {
   if (!w || w.oid !== oid) return false;
   return !!w.pending || String(state.modal || '').includes('data-proposal-wizard');
 }
+// Coordinator, 2026-12-24 (Jan's КП in the live CRM): every field change rebuilt the КП window, which jumped
+// to the top (the «Отправить клиенту» button landed under the cursor), and the field the manager was moving
+// to, or the save button he was pressing, was swapped for a new one, so the next value or the click was
+// lost («дней после отправки» and «что входит» came back empty). The window now keeps its scroll, and a
+// field change waits to rebuild it until the press ends and the manager has left the fields.
+function proposalWizardScrollSnapshot() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
+  const seen = {};
+  const spots = [];
+  document.querySelectorAll('.modal-backdrop, .modal-backdrop *').forEach(el => {
+    const key = `${el.tagName}.${typeof el.className === 'string' ? el.className : ''}`;
+    const index = (seen[key] = (seen[key] ?? -1) + 1);
+    if (el.scrollTop > 0 || el.scrollLeft > 0) spots.push({ key, index, top: el.scrollTop, left: el.scrollLeft });
+  });
+  const win = typeof window !== 'undefined' ? window : null;
+  return { spots, x: win?.scrollX || 0, y: win?.scrollY || 0 };
+}
+function proposalWizardScrollRestore(snapshot) {
+  if (!snapshot || typeof document === 'undefined') return;
+  if (snapshot.spots.length) {
+    const seen = {};
+    const wanted = new Map(snapshot.spots.map(spot => [`${spot.key}#${spot.index}`, spot]));
+    document.querySelectorAll('.modal-backdrop, .modal-backdrop *').forEach(el => {
+      const key = `${el.tagName}.${typeof el.className === 'string' ? el.className : ''}`;
+      const index = (seen[key] = (seen[key] ?? -1) + 1);
+      const spot = wanted.get(`${key}#${index}`);
+      if (spot) { el.scrollTop = spot.top; el.scrollLeft = spot.left; }
+    });
+  }
+  if ((snapshot.y || snapshot.x) && typeof window !== 'undefined' && window.scrollTo) window.scrollTo(snapshot.x, snapshot.y);
+}
+// The page takes only this file's functions, so the listeners are set up by the first field change.
+function proposalWizardWatchPointer() {
+  if (typeof document === 'undefined' || !document.addEventListener || document.__rpKpWizardWatch) return;
+  document.__rpKpWizardWatch = true;
+  document.addEventListener('pointerdown', () => { document.__rpKpPointerDown = true; }, true);
+  // pointerup runs before the click: the timer below fires after the click has reached its button.
+  const release = () => { document.__rpKpPointerDown = false; if (state._proposalWizardRefresh) setTimeout(proposalWizardRefreshRun, 0); };
+  document.addEventListener('pointerup', release, true);
+  document.addEventListener('pointercancel', release, true);
+  document.addEventListener('focusout', () => { if (state._proposalWizardRefresh) setTimeout(proposalWizardRefreshRun, 0); }, true);
+}
+function proposalWizardFieldFocused() {
+  if (typeof document === 'undefined') return false;
+  const active = document.activeElement;
+  if (!active || !active.closest || !active.closest('.modal-backdrop')) return false;
+  return /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && !['checkbox', 'radio', 'button', 'submit'].includes(String(active.type || '').toLowerCase());
+}
+function proposalWizardRefreshRun() {
+  const queued = state._proposalWizardRefresh;
+  if (!queued || (typeof document !== 'undefined' && document.__rpKpPointerDown) || proposalWizardFieldFocused()) return;
+  state._proposalWizardRefresh = null;
+  if (state._proposalWizard && state._proposalWizard.oid === queued.oid) openProposalWizard(queued.oid, queued.step);
+}
+/** A field of the КП window changed: rebuild the window once the press is over and no field is being typed in. */
+function proposalWizardRefresh(oid, step = 'send') {
+  if (typeof document === 'undefined' || !document.addEventListener || typeof setTimeout !== 'function') return openProposalWizard(oid, step);
+  proposalWizardWatchPointer();
+  state._proposalWizardRefresh = { oid, step };
+  setTimeout(proposalWizardRefreshRun, 0);
+}
 function openProposalWizard(oid, step = 'compose') {
   const o = getOrder(oid);
   if (!o || (step === 'send' && state._proposalWizardDepositSaves?.has(oid))) return;
@@ -2874,9 +2935,12 @@ function openProposalWizard(oid, step = 'compose') {
   // cost lines hidden behind it. While anything is missing the window stays on «Состав», where it shows.
   const current = ready && !proposalWizardIssues(o).length ? step : 'compose';
   if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
+  const refresh = state._proposalWizard && state._proposalWizard.oid === oid && state._proposalWizard.step === current;
+  const scroll = refresh ? proposalWizardScrollSnapshot() : null;
   state._proposalWizard = { oid, step: current, pending: false };
   state.modal = proposalWizardHtml(o, current);
   render();
+  proposalWizardScrollRestore(scroll);
 }
 // One send, with the answer shown in the window (Owner, 2026-12-12).
 async function proposalWizardSendNow(oid) {
@@ -3077,7 +3141,7 @@ function proposalVariantDraftOffer(oid, key, value) {
   const draft = state._proposalVariantDraft;
   if (!draft || draft.oid !== oid) return;
   draft.offer = proposalOfferApply(draft.offer, key, value);
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalOfferEditStart(oid, token) {
   const prop = getPremiumProposalByToken(token);
@@ -3090,7 +3154,7 @@ function proposalOfferEditSet(oid, key, value) {
   const edit = state._proposalOfferEdit;
   if (!edit || edit.oid !== oid || edit.saving) return;
   edit.offer = proposalOfferApply(edit.offer, key, value);
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalOfferEditorHtml(o, prop, calc) {
   const edit = state._proposalOfferEdit;
@@ -3148,7 +3212,7 @@ function proposalVariantDraftRoom(oid, roomId, on) {
   const draft = state._proposalVariantDraft;
   if (!draft || draft.oid !== oid) return;
   draft.rooms[roomId] = !!on;
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalVariantDraftSet(oid, key, value) {
   const draft = state._proposalVariantDraft;
@@ -3159,14 +3223,14 @@ function proposalVariantDraftSet(oid, key, value) {
   if (key === 'filmPrice') draft.filmPrice = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
   if (key === 'warrantyYears') { const years = Math.round(Number(value)); draft.warrantyYears = years >= 1 && years <= 25 ? years : null; }
   if (key === 'warrantyNote') draft.warrantyNote = String(value || '').slice(0, 200);
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalVariantDraftLine(oid, keys, on) {
   const draft = state._proposalVariantDraft;
   if (!draft || draft.oid !== oid) return;
   draft.lines = draft.lines || {};
   String(keys || '').split('|').filter(Boolean).forEach(key => { if (on) delete draft.lines[key]; else draft.lines[key] = false; });
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalVariantDraftCancel(oid) {
   state._proposalVariantDraft = null;
