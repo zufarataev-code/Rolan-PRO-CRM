@@ -1457,6 +1457,20 @@ html:has(.rp-crm-working-section.is-shown) body {
     display: none !important;
   }
 }
+/* Light-theme cards are forced pale in contrast-tokens, inside @layer utilities. This override stays in that layer and is more specific, so the projects skin keeps a dark ground under its light letters. */
+@layer utilities {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin :is([data-project-list], .bg-card, .rp-crm-surface, .rp-kanban-col, .rp-kanban-card, .crm-cal-event, .crm-cal-day, li, tr, td, th) {
+    background-color: #042024 !important;
+    background-image: none !important;
+    color: #e7f6ef !important;
+    -webkit-text-fill-color: #e7f6ef !important;
+  }
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm .rp-main-brand .crm-projects-skin :is(b, strong, a, .text-sm, .text-xs, .text-muted-foreground) {
+    color: #e7f6ef !important;
+    -webkit-text-fill-color: #e7f6ef !important;
+  }
+}
+
 @media (max-width: 767px) {
   .rp-crm:has(.crm-projects-skin) header.rp-crm-topbar .rp-menu-btn {
     display: none !important;
