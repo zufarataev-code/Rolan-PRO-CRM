@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { applyVisitChange, nextVisit, publicVisitFromPayload, visitContact } from "./client-visit-core";
+import { applyVisitChange, nextVisit, publicVisitFromPayload, visitPageFromPayload } from "./client-visit-core";
 
 // Owner, 2026-11-01: the client's link led into the staff CRM; the client could
 // neither pay nor move a visit. The proposal page now shows the visit and takes
@@ -79,12 +79,12 @@ test("once the crew or the measurer left, the client cannot change the visit and
   assert.equal(publicVisitFromPayload(measure, "o1", now)?.locked, null);
 });
 
-test("the visit time has come: no self-service change either; the visit page falls back to the owner's phone", () => {
+test("the visit time has come: no self-service change either; the visit page shows the company's phone", () => {
   const data: any = payload();
   data.users = [{ id: "u_owner", role: "owner", name: "Zufar Ataev", phone: "+1 805 000 0000" }, { id: "u_m", role: "manager", name: "Misha" }];
   const late = new Date("2026-11-05T16:30:00Z");
   assert.equal(publicVisitFromPayload(data, "o1", late)?.locked, "started");
-  assert.deepEqual(visitContact(data, data.orders[0]), { name: "Zufar", phone: "+1 805 000 0000" });
+  assert.deepEqual(visitPageFromPayload(data, "o1", late)?.contact, { name: "RolanPRO", phone: "(424) 325-0512" });
   assert.equal(applyVisitChange(data, "o1", { action: "cancel", reason: "ok ok" }, late), "en_route");
 });
 
@@ -120,11 +120,25 @@ test("the proposal page never gets an employee's name or phone, in any visit sta
   clean(applyVisitChange(world(states[3]), "o1", { action: "cancel", reason: "передумали" }, now), "POST cancel");
   clean(applyVisitChange(world(states[1]), "o1", { action: "reschedule", requestedAt: "2026-11-07T17:00:00Z", reason: "не будем дома" }, now), "POST reschedule");
 
-  // Staff contacts are read only for the /visit page, never for the proposal link.
+  // Who is coming is read only for the /visit page, never for the proposal link.
   const service = readFileSync("src/features/proposals/client-visit.ts", "utf8");
   const proposalPart = service.slice(service.indexOf("export async function getPublicVisit("), service.indexOf("export async function getVisitForOrder("));
   assert.ok(proposalPart.length > 100);
-  assert.doesNotMatch(proposalPart, /visitContact|visitCrewFromPayload/);
+  assert.doesNotMatch(proposalPart, /visitPageFromPayload|visitCrewFromPayload/);
+
+  // Owner, 2026-12-21, about the visit page: «Да, номер компании». Names and
+  // photos of who is coming stay, every phone there is the company's.
+  for (const state of states) {
+    const page = visitPageFromPayload(world(state), "o1", now);
+    const text = JSON.stringify(page);
+    assert.ok(page?.crew?.length, JSON.stringify(state));
+    for (const person of staff) assert.ok(!text.includes(person.phone), `/visit ${JSON.stringify(state)}: ${person.role} phone`);
+    assert.ok(page.crew.every(member => !("phone" in member)));
+    assert.deepEqual(page.contact, { name: "RolanPRO", phone: "(424) 325-0512" });
+  }
+  // The card builds its phone links only from that contact.
+  const card = readFileSync("src/components/public-visit-card.tsx", "utf8");
+  assert.deepEqual([...new Set([...card.matchAll(/telHref\(([^)]*)\)/g)].map(match => match[1]))].filter(arg => !arg.includes(":")), ["visit.contact.phone"]);
 });
 
 test("every phone link written into the client's proposal is the company number", () => {

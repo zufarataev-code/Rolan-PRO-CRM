@@ -7,7 +7,7 @@ type Visit = {
   at: string;
   until?: string | null;
   address: string;
-  crew?: Array<{ name: string; role: string; photo: string | null; phone?: string | null }>;
+  crew?: Array<{ name: string; role: string; photo: string | null }>;
   locked?: "en_route" | "started" | null;
   contact?: { name: string; phone: string | null } | null;
   pending: { type: "reschedule" | "cancel"; requested_at: string | null; created_at: string } | null;
@@ -73,7 +73,7 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok && payload?.errors?.[0]?.code === "en_route") {
-        // The crew left while the page was open: show the manager's phone instead.
+        // The crew left while the page was open: show the company's phone instead.
         setVisit(current => (current ? { ...current, locked: "en_route" } : current));
         setMode("");
       } else if (!response.ok) {
@@ -108,10 +108,11 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 800, fontSize: 17 }}>{person.name}</div>
                 <div style={{ opacity: 0.7 }}>{ru ? person.role : ({ "Замерщик": "Measurement specialist", "Специалист по установке": "Installation specialist", "Менеджер": "Manager", "Руководитель": "Owner" } as Record<string, string>)[person.role] || person.role}</div>
-                {person.phone ? <a href={telHref(person.phone)} data-crew-phone style={{ display: "inline-block", marginTop: 4, fontWeight: 700, color: "var(--visit-accent, #166534)", textDecoration: "none" }}>📞 {person.phone}</a> : null}
               </div>
             </div>
           ))}
+          {/* One company number for the whole crew; when the visit is locked the button below shows it. */}
+          {visit.contact?.phone && (!visit.locked || visit.pending) ? <a href={telHref(visit.contact.phone)} data-company-phone style={{ justifySelf: "start", fontWeight: 700, color: "var(--visit-accent, #166534)", textDecoration: "none" }}>📞 {visit.contact.name} · {visit.contact.phone}</a> : null}
         </div>
       ) : null}
       {visit.pending ? (
@@ -131,7 +132,7 @@ export function PublicVisitCard({ accessToken, language, apiPath, standalone = f
             {" "}{ru ? "Перенести или отменить визит теперь можно только через менеджера." : "To reschedule or cancel now, please contact your manager."}
           </div>
           {visit.contact?.phone ? (
-            <a href={telHref(visit.contact.phone)} data-manager-phone style={{ ...button, display: "inline-block", textAlign: "center", textDecoration: "none", background: "var(--visit-primary, #166534)", color: "white", border: "1px solid var(--visit-primary, #166534)" }}>
+            <a href={telHref(visit.contact.phone)} data-company-phone style={{ ...button, display: "inline-block", textAlign: "center", textDecoration: "none", background: "var(--visit-primary, #166534)", color: "white", border: "1px solid var(--visit-primary, #166534)" }}>
               📞 {ru ? "Позвонить" : "Call"} {visit.contact.name} · {visit.contact.phone}
             </a>
           ) : (
