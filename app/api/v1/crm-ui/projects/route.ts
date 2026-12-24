@@ -6,16 +6,36 @@ import type { NextRequest } from "next/server";
 import { contactFieldRules, requiredFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { withQuickProject } from "@/features/crm-shell/quick-project-save";
 import { buildQuickProject, fastOrderPriceError, intakeFieldErrors, staffCardId, type FastOrderLine } from "@/features/crm-shell/quick-project";
+import { applyProjectBoardFilter, parseProjectFilter } from "@/features/crm-shell/project-filter";
 import { CRM_SHELL_ROLES, crmShellResponse } from "@/features/crm-shell/server";
+import type { CrmProjectsBoard } from "@/features/crm-shell/types";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
+import { resolveTimeZone } from "@/features/crm-shell/engine";
 
 export const dynamic = "force-dynamic";
 
-export function GET(request: NextRequest) {
-  return crmShellResponse(request, { model: "projects" });
+function withViewerZone<T>(timeZone: string, run: () => T): T {
+  const previous = process.env.TZ;
+  process.env.TZ = timeZone;
+  try {
+    return run();
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+}
+
+export async function GET(request: NextRequest) {
+  const response = await crmShellResponse(request, { model: "projects" });
+  if (!response.ok) return response;
+  const body = (await response.json()) as { data?: CrmProjectsBoard };
+  if (!body.data) return apiError(500, "calculation_failed", "Не удалось посчитать данные.");
+  const timeZone = resolveTimeZone(request.nextUrl.searchParams.get("tz"));
+  const filtered = withViewerZone(timeZone, () => applyProjectBoardFilter(body.data!, parseProjectFilter(request.nextUrl.searchParams)));
+  return apiSuccess(filtered);
 }
 
 /** The short form in the shell. One new project is added; the rest of the workspace is left as it is. */
