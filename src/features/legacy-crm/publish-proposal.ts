@@ -57,6 +57,9 @@ export type LegacyProposalSnapshot = {
   variant_of_token?: string | null;
   /** The option's English name the client sees (e.g. "Without the facade"). */
   variant_label?: string | null;
+  /** Owner, 2026-12-21: the option's own warranty — whole years (1–25) and an English note for the client. */
+  warranty_years?: number | null;
+  warranty_note?: string | null;
   title?: string;
   client?: {
     legacy_client_id?: string;
@@ -106,6 +109,9 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
   const paymentMode = cleanText(input.payment_mode, 40) || null;
   const variantOfToken = cleanText(input.variant_of_token, 120) || null;
   const variantLabel = cleanText(input.variant_label, 80) || null;
+  const warrantyYearsRaw = Number(input.warranty_years);
+  const warrantyYears = Number.isInteger(warrantyYearsRaw) && warrantyYearsRaw >= 1 && warrantyYearsRaw <= 25 ? warrantyYearsRaw : null;
+  const warrantyNote = cleanText(input.warranty_note, 200) || null;
   if (variantOfToken && (!/^pp_[a-z0-9]+$/i.test(variantOfToken) || variantOfToken === token)) {
     throw new Error("The main proposal of this option is invalid.");
   }
@@ -179,6 +185,8 @@ function normalizeSnapshot(input: LegacyProposalSnapshot) {
     hideSizes: typeof input.hide_sizes === "boolean" ? input.hide_sizes : null,
     variantOfToken,
     variantLabel,
+    warrantyYears,
+    warrantyNote,
     items,
   };
 }
@@ -420,7 +428,7 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             recipient_name: snapshot.clientName,
             job_address: snapshot.address || null,
             ...(snapshot.hideSizes === null ? {} : { hide_sizes: snapshot.hideSizes }),
-            ...(variantGroup ? { variant_group: variantGroup, variant_label: snapshot.variantLabel } : {}),
+            ...(variantGroup ? { variant_group: variantGroup, variant_label: snapshot.variantLabel, warranty_years: snapshot.warrantyYears, warranty_note: snapshot.warrantyNote } : {}),
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
@@ -444,6 +452,8 @@ export async function publishLegacyProposal(session: SessionLike, input: LegacyP
             hide_sizes: snapshot.hideSizes !== false,
             variant_group: variantGroup,
             variant_label: variantGroup ? snapshot.variantLabel : null,
+            warranty_years: variantGroup ? snapshot.warrantyYears : null,
+            warranty_note: variantGroup ? snapshot.warrantyNote : null,
             client_message: "Review the saved project scope below, approve the proposal, and continue to payment when ready.",
             notes: `Canonical copy of legacy order ${snapshot.legacyOrderId}.`,
           },
