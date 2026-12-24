@@ -1,7 +1,7 @@
 export const BOOKING_PAYLOAD_PREFIX = "ROLANPRO_BOOK|";
 export const CRM_TIME_ZONE = "America/Los_Angeles";
 
-export type LeadData = {
+type ContactFields = {
   name?: string;
   language?: string;
   serviceType?: string;
@@ -15,13 +15,19 @@ export type LeadData = {
   windows?: string;
   zip?: string;
   callbackTime?: string;
+};
+
+export type LeadData = ContactFields & {
   /** The advertisement the customer came from (Messenger hands it over with the first message). */
   adId?: string;
   adTitle?: string;
   adRef?: string;
+  adObservedAt?: string;
+  adAssist?: boolean;
+  formSummary?: boolean;
 };
 
-export type AdReferral = { adId?: string; adTitle?: string; ref?: string };
+export type AdReferral = { adId?: string; adTitle?: string; ref?: string; observedAt?: string };
 
 /**
  * The ad behind a Messenger event. Meta attaches `referral` to the event itself (the customer opened an
@@ -35,10 +41,18 @@ export function readAdReferral(raw: unknown): AdReferral | null {
   if (!referral) return null;
   const text = (value: unknown, max: number) => (typeof value === "string" || typeof value === "number" ? String(value).trim().slice(0, max) : "");
   const ad: AdReferral = {};
-  const adId = text(referral.ad_id, 64);
+  const id = referral.ad_id;
+  const adId = typeof id === "string" || Number.isSafeInteger(id) ? String(id) : "";
   const adTitle = text(pick(referral.ads_context_data)?.ad_title, 200);
   const ref = text(referral.ref, 200);
-  if (adId) ad.adId = adId;
+  if (/^[1-9]\d{0,31}$/.test(adId)) {
+    ad.adId = adId;
+    const at = event.timestamp;
+    if (referral.source === "ADS" && typeof at === "number" && Number.isSafeInteger(at) &&
+        at >= 1e12 && at <= Date.now() + 300_000) {
+      ad.observedAt = new Date(at).toISOString();
+    }
+  }
   if (adTitle) ad.adTitle = adTitle;
   if (ref) ad.ref = ref;
   return Object.keys(ad).length ? ad : null;
@@ -50,11 +64,13 @@ export function readAdReferral(raw: unknown): AdReferral | null {
  * named is never overwritten by an ad.
  */
 export function applyAdReferral(lead: LeadData, ad: AdReferral | null | undefined): LeadData {
-  if (!ad) return lead;
+  // A second referral must never supply the missing fields of another ad.
+  if (!ad || lead.adId || lead.adTitle || lead.adRef) return lead;
   const next = { ...lead };
-  if (ad.adId && !next.adId) next.adId = ad.adId;
-  if (ad.adTitle && !next.adTitle) next.adTitle = ad.adTitle;
-  if (ad.ref && !next.adRef) next.adRef = ad.ref;
+  if (ad.adId) next.adId = ad.adId;
+  if (ad.observedAt) next.adObservedAt = ad.observedAt;
+  if (ad.adTitle) next.adTitle = ad.adTitle;
+  if (ad.ref) next.adRef = ad.ref;
   if (!next.serviceType?.trim()) {
     const service = detectServiceType(`${next.adTitle || ""} ${(next.adRef || "").replace(/[_\-+.]+/g, " ")}`);
     if (service) next.serviceType = service;
@@ -62,7 +78,7 @@ export function applyAdReferral(lead: LeadData, ad: AdReferral | null | undefine
   return next;
 }
 
-const FORM_FIELD_ALIASES: Array<[RegExp, keyof LeadData]> = [
+const FORM_FIELD_ALIASES: Array<[RegExp, keyof ContactFields]> = [
   [/^(?:full\s*name|name|first\s*name|имя|nombre(?:\s+completo)?)$/i, "name"],
   [/^(?:phone(?:\s*number)?|mobile|telephone|телефон|tel[eé]fono)$/i, "phone"],
   [/^(?:e-?mail|почта|correo(?:\s+electr[oó]nico)?)$/i, "email"],
@@ -100,7 +116,7 @@ export function parseLeadFormMessage(text: string): LeadData {
   return Object.keys(lead).length >= 2 ? lead : {};
 }
 
-const LEAD_FACT_LABELS: Array<[keyof LeadData, string]> = [
+const LEAD_FACT_LABELS: Array<[keyof ContactFields, string]> = [
   ["name", "Name"],
   ["phone", "Phone"],
   ["email", "Email"],
@@ -411,6 +427,9 @@ export function crmLeadPayload(
     ad_id: lead.adId?.trim() || undefined,
     ad_title: lead.adTitle?.trim() || undefined,
     ad_ref: lead.adRef?.trim() || undefined,
+    ...(lead.adObservedAt && { ad_source: "ADS", ad_observed_at: lead.adObservedAt }),
+    ...(lead.adAssist && { ad_assist: true }),
+    ...(lead.formSummary && { form_summary: true }),
     callback_time: lead.callbackTime?.trim() || undefined,
     message: [
       lead.goal,

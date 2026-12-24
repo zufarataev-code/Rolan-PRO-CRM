@@ -16,13 +16,15 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" href="/rolanpro-app-icon.svg" type="image/svg+xml">
 <script src="/pwa-install.js" defer></script>
-<script src="https://cdn.tailwindcss.com"></script>
+<!-- The page used to wait for five scripts from three outside CDNs before it could show anything; one slow CDN
+     held the whole CRM. The same files, same versions, now come from this server (public/vendor). -->
+<script src="/vendor/tailwindcss-3.4.17/tailwind.js"></script>
 <script id="rp-tailwind-config">if (window.tailwind) tailwind.config = { theme: { extend: { borderRadius: { DEFAULT: "4px", sm: "3px", md: "4px", lg: "4px", xl: "6px", "2xl": "6px", "3xl": "6px" } } } };</script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="/vendor/bootstrap-icons-1.11.3/bootstrap-icons.min.css">
+<link rel="stylesheet" href="/vendor/leaflet-1.9.4/leaflet.css">
+<script src="/vendor/leaflet-1.9.4/leaflet.js"></script>
+<script src="/vendor/emailjs-browser-4.4.1/email.min.js" defer></script>
+<script src="/vendor/xlsx-0.18.5/xlsx.full.min.js" async></script>
 <script src="/push-client.js" defer></script>
 <style>
   :root {
@@ -2659,7 +2661,9 @@
   .rp-kpwin-variant-add { justify-self: start; padding: .55rem .9rem; border: 1px dashed #2563eb; border-radius: .75rem; background: #eef4ff; color: #1d4ed8; font-weight: 800; cursor: pointer; }
   .rp-kpwin-variant-editor { display: grid; gap: .75rem; padding: .85rem; border: 1px solid #bfd3f5; border-radius: .9rem; background: #f6f9ff; color: #0f172a; }
   .rp-kpwin-variant-field { display: grid; gap: .3rem; font-size: .85rem; color: #334155; }
-  .rp-kpwin-variant-field input { padding: .5rem .65rem; border: 1px solid #cbd5e1; border-radius: .6rem; font-size: 1rem; }
+  .rp-kpwin-variant-field input, .rp-kpwin-variant-field select { padding: .5rem .65rem; border: 1px solid #cbd5e1; border-radius: .6rem; font-size: 1rem; background: #fff; color: #0f172a; }
+  .rp-kpwin-variant-pair { display: grid; grid-template-columns: minmax(0, 12rem) 1fr; gap: .6rem; }
+  @media (max-width: 640px) { .rp-kpwin-variant-pair { grid-template-columns: 1fr; } }
   .rp-kpwin-variant-rooms { display: grid; gap: .35rem; font-size: .85rem; color: #334155; }
   .rp-kpwin-variant-room { display: flex; align-items: center; gap: .5rem; font-size: .95rem; }
   .rp-kpwin-variant-room small { color: #64748b; margin-left: auto; }
@@ -8202,10 +8206,32 @@
     }
     .measure-sticky-actions .flex { display:grid; grid-template-columns:minmax(0,1fr); }
   }
+    .installer-adjust { margin: 0.75rem 0; padding: 0.85rem; border-radius: 0.9rem; background: #0f3d30 !important; color: #f7fffb !important; }
+    .installer-adjust-head { display: flex; justify-content: space-between; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+    .installer-adjust, .installer-adjust :is(b, span, div, label) { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
+    .installer-adjust-row { display: flex; flex-wrap: wrap; gap: 0.4rem 0.55rem; align-items: center; margin-top: 0.45rem; }
+    .installer-adjust-person { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.45rem; }
+    .installer-adjust-person[hidden] { display: none !important; }
+    .installer-adjust-preview { margin: 0.15rem 0 0.45rem; color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; font-size: 0.92rem; }
+    .installer-adjust .btn-primary, .installer-adjust-modal .btn-primary { background: #0f3d30 !important; color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; border: 1px solid #8fd0b4 !important; }
+    .installer-adjust .btn-primary:disabled, .installer-adjust-modal .btn-primary:disabled { opacity: 1 !important; background: #0a2c24 !important; color: #d7f3e8 !important; -webkit-text-fill-color: #d7f3e8 !important; border-color: #8fd0b4 !important; }
+    @media (max-width: 720px) {
+      .installer-adjust-row { display: grid; grid-template-columns: 1fr 1fr; }
+      .installer-adjust-row b, .installer-adjust-row span { grid-column: 1 / -1; }
+    }
+    .installer-adjust-person input[type="checkbox"] { order: -1; width: 1.25rem !important; height: 1.25rem !important; min-width: 1.25rem; max-width: 1.25rem; padding: 0 !important; flex: 0 0 auto; }
+    .installer-adjust-modal { background: #0f3d30 !important; color: #f7fffb !important; max-height: calc(100dvh - 5.5rem); overflow: auto; }
+    .installer-adjust-modal h3 { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
+    .installer-adjust-modal label:not(.installer-adjust-person) { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; display: block; margin-top: 0.45rem; }
+    .installer-adjust-modal label.installer-adjust-person { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; width: 100%; }
+    .installer-adjust-modal input[type="number"], .installer-adjust-modal input[type="date"], .installer-adjust-modal input[type="text"], .installer-adjust-modal input[type="search"] { width: 100%; margin: 0.25rem 0 0.6rem; background: #0a2c24 !important; color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; border: 1px solid #8fd0b4 !important; border-radius: 0.5rem; padding: 0.45rem 0.6rem; }
+    .installer-adjust .btn-ghost, .installer-adjust-modal .btn-ghost { color: #f7fffb !important; }
+    .installer-pay-breakdown { margin-top: 0.4rem; padding: 0.45rem 0.55rem; border-radius: 0.6rem; background: #0f3d30; color: #f7fffb; }
+    .installer-pay-breakdown, .installer-pay-breakdown * { color: #f7fffb !important; -webkit-text-fill-color: #f7fffb !important; }
 
 </style>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500&amp;family=Wix+Madefor+Display:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500&amp;family=Wix+Madefor+Display:wght@400;500;600;700&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
   /* БРЕНДБУК ROLAN PRO 2026 (Owner, 2026-11-28: «вот гайдлайн… довести нашу CRM»).
      Палитра и шрифты — из гайдлайна; экраны переводятся на них по одному. */
@@ -8288,6 +8314,8 @@
   .hist-list-tag { font-size: .72rem; text-align: center; padding: 3px 8px; border-radius: 6px; background: var(--rp-input, #F3F8F5); color: #0E6B3E; }
   .hist-list-tag.draft { background: #fff4e0; color: #9a5b00; }
   @media (max-width: 720px) { .hist-list-row { grid-template-columns: 1fr auto; } .hist-list-when, .hist-list-tag { display: none; } }
+  /* The one search shows where a row comes from on the phone too: «в CRM», «TintWiz», «уже в CRM». */
+  @media (max-width: 720px) { .hist-search .hist-list-row .hist-list-tag { display: inline-block; grid-column: 1 / -1; justify-self: start; } }
   .hist-card { display: grid; gap: 12px; }
   .hist-hero { display: grid; gap: .2rem; }
   .hist-hero .project-command-title { overflow-wrap: anywhere; }
@@ -8344,6 +8372,22 @@
   .project-film-help { flex-basis: 100%; font-size: 11px; color: #475569; }
   .hist-ok { color: var(--rp-blue, #178A52); }
   .hist-warn { color: #b45309; }
+  /* Owner review of PR 942, 2026-12-24: the section's heading, the archive hint and the fields stay readable over the photo.
+     The heading and its grey line sit on the same light panel as the card's sections (it lay straight on the photo). */
+  .hist-section .qe-top > div:first-child { padding: 10px 14px; border: 1px solid var(--lg-line, #D9DEE6); border-radius: 6px; background: var(--lg-panel, #fff); box-shadow: var(--lg-shadow, none); color: var(--text, #11261B); }
+  .hist-section .qe-top .qe-kicker, .hist-section .qe-top .qe-muted { color: var(--text-muted, #5F7468); }
+  .hist-section .qe-top .qe-muted { margin-top: 4px; font-size: 13px; line-height: 1.4; }
+  /* «Из архива TintWiz…»: the same amber hint as «Проект из TintWiz: проверьте направление», small type, not bare text. */
+  .hist-note { margin: 0; padding: 10px 12px; border: 1px solid #F3D19C; border-left: 4px solid #D97706; border-radius: 6px; background: #FFFBEB; color: #11261B; font-size: 13px; line-height: 1.45; }
+  .hist-note .text-xs { font-size: 12px; color: #5A6577; }
+  /* Text in a field keeps an inner margin from its border (the page-wide reset leaves inputs with none). Only this card. */
+  .hist-card input:not([type="checkbox"]):not([type="radio"]), .hist-search .addr-search-input { padding: 6px 10px; box-sizing: border-box; }
+  .hist-card .hist-fact.hist-total input { padding: 2px 8px; }
+  /* A checkbox is a normal box right next to its words: «Монтаж предварительно», «Подтверждаю оплату». */
+  .hist-check { display: flex; align-items: center; gap: 8px; align-self: end; min-height: 38px; font-size: 13px; color: var(--text, #11261B); cursor: pointer; }
+  .hist-check input[type="checkbox"], .hist-confirm input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; flex: 0 0 auto; accent-color: var(--lg-action, #004d4f); }
+  .hist-confirm { flex-wrap: wrap; font-size: 13px; color: var(--text, #11261B); cursor: pointer; }
+  .hist-pay-warn { padding: 8px 10px; border: 1px solid #F3D19C; border-left: 4px solid #D97706; border-radius: 6px; background: #FFFBEB; color: #92400e; font-size: 13px; }
   /* Owner, 2026-12-17: «выбрать дату — не открывается календарь». A click anywhere in a date or
      time field opens its picker (see openNativeDatePicker), and the calendar icon stays visible. */
   /* Owner, same day: «по всей CRM, где нужно вносить дату, она работает криво». Same rules as
@@ -11057,8 +11101,9 @@ function migrateSchema() {
   if (!s.defaultMapCenter) {
     s.defaultMapCenter = { lat: 34.0522, lon: -118.2437, zoom: 11 }; // Los Angeles
   }
-  if (s.officeAddress == null || s.officeAddress === '' || s.officeAddress === 'Los Angeles, CA') s.officeAddress = 'Westlake Village, CA 91361';
+  if (s.officeAddress == null || s.officeAddress === '' || s.officeAddress === 'Los Angeles, CA') s.officeAddress = '5320 Derry Ave Ste N, Agoura Hills, CA 91301';
   if (s.installerGeofenceEnabled == null) s.installerGeofenceEnabled = false;
+  if (s.installerAfterPhotosRequired == null) s.installerAfterPhotosRequired = true;
   if (s.measurementCaptureEnabled == null) s.measurementCaptureEnabled = false;
   if (!(Number(s.installerGeofenceRadiusMiles) > 0)) s.installerGeofenceRadiusMiles = 1;
   // ---- GOOGLE REVIEW LINK (для авто-запроса отзывов после монтажа) ----
@@ -11087,6 +11132,7 @@ function migrateSchema() {
   }
   if (s.depositCapUsd == null) s.depositCapUsd = 1000;
   if (s.seniorInstallerBonusPct == null) s.seniorInstallerBonusPct = 10;
+  if (s.seniorInstallerBonusEnabled == null) s.seniorInstallerBonusEnabled = false;
   // One commission number per manager: payConfig.commissionPct is what payroll uses;
   // the old top-level copy (10% for Danil while payroll paid 5%) follows it.
   if (s.stripe && s.stripe.secretKey) delete s.stripe.secretKey; // the key lives on the server now
@@ -15456,7 +15502,7 @@ function renderSmartWorkOrderKit(order) {
     ${smart.electricianRequired ? `<div class="wo-work-row mt-2" style="border-left:4px solid #f97316"><div class="wo-work-name">Электрические работы Smart</div><div class="wo-work-meta">Подготовить питание, установить указанные блоки, подключить зоны по схемам ниже и проверить управление.</div></div>` : ''}
   </div>`;
 }
-function renderSmartTechnicalAssignment(win) {
+function renderSmartTechnicalAssignment(win, printMode = false) {
   const smart = win.smart || {};
   const tpl = smartConnectionTemplateInfo(smart.connectionTemplate);
   const connectionSide = smart.connectionPointSide || smart.busbarSide || 'top';
@@ -15478,7 +15524,7 @@ function renderSmartTechnicalAssignment(win) {
         <span class="tag" style="background:${repeater ? '#fef3c7' : '#dbeafe'};color:${repeater ? '#92400e' : '#1d4ed8'}">${repeater ? 'Repeater / bridge' : 'Signal OK'}</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1 mt-2">
-        <div><b>Нагрузка:</b> ${academyEsc(smart.voltageVac || 48)}V AC · ${Math.round(smart.calculatedW || measureSmartLoad(win))}W · блоков ${academyEsc(smart.blocks || 1)}</div>
+        <div><b>Нагрузка:</b> ${printMode ? '' : `${academyEsc(smart.voltageVac || 48)}V AC · `}${Math.round(smart.calculatedW || measureSmartLoad(win))}W · блоков ${academyEsc(smart.blocks || 1)}</div>
         <div><b>Server/LV:</b> ${academyEsc(smart.serverRoom || '—')}</div>
         <div><b>Conduit:</b> ${academyEsc(smart.conduit || tpl.conduit || '—')} · <b>wire:</b> ${smart.wireLengthFt || '—'} ft</div>
         <div><b>Distance:</b> ${smart.blockDistanceFt || '—'} ft · <b>signal:</b> ${academyEsc(smartSignalPlanLabel(smart.signalPlan || tpl.signalPlan))}</div>
@@ -15785,6 +15831,25 @@ function workOrderPrintCss() {
   `;
 }
 
+function installerTechnicalRoomTotalsHtml(order) {
+  const rooms = order?.measurements?.rooms || [];
+  const viewer = typeof currentUser === 'function' ? currentUser() : null;
+  const manager = viewer && viewer.role !== 'installer';
+  const windowArea = rooms.reduce((sum, room) => sum + (room.windows || []).reduce((roomSum, win) => roomSum + windowActualAreaSqft(win), 0), 0);
+  const serviceQty = (typeof projectLines === 'function' ? projectLines(order) : []).filter(line => (line.windows || []).length).reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
+  const mismatch = Math.abs(windowArea - serviceQty) > 0.05;
+  const roomHtml = rooms.map(room => {
+    const films = {};
+    (room.windows || []).forEach(win => {
+      const cat = windowCatalog(win);
+      const name = cat ? `${cat.brand} ${cat.model}` : (win.filmType || 'Плёнка');
+      films[name] = (films[name] || 0) + windowActualAreaSqft(win);
+    });
+    return `<div class="tech-room-total"><b>${academyEsc(room.name || 'Комната')}</b>${Object.entries(films).map(([name, qty]) => `<div>${academyEsc(name)} · ${qty.toFixed(2)} sq ft</div>`).join('')}</div>`;
+  }).join('');
+  const flag = mismatch && manager ? `<p class="tech-mismatch">Площадь окон ${windowArea.toFixed(2)} sq ft не совпадает с услугой ${serviceQty.toFixed(2)} sq ft.</p>` : '';
+  return `<div class="tech-room-totals">${roomHtml}${flag}</div>`;
+}
 function renderTechnicalSheetHtml(order, printMode = false) {
   const client = getClient(order.clientId) || {};
   const rows = measureAllWindows(order);
@@ -15793,7 +15858,6 @@ function renderTechnicalSheetHtml(order, printMode = false) {
     <div class="tech-sheet pdf-document ${printMode ? '' : 'p-5'}">
       <div class="flex items-start justify-between gap-4 mb-5">
         <div>
-          <div class="text-xs font-bold text-blue-700">ROLANPRO TECHNICAL SHEET</div>
           <h1 class="text-2xl font-black">${academyEsc(order.number)} · ${academyEsc(client.name || '')}</h1>
           <div class="text-sm text-gray-600 mt-1">${academyEsc(orderAddress(order, client) || '')}</div>
         </div>
@@ -15805,12 +15869,13 @@ function renderTechnicalSheetHtml(order, printMode = false) {
       <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-5 text-sm">
         <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Окон</div><div class="font-black text-lg">${rows.reduce((s,x)=>s+(Number(x.win.qty)||1),0)}</div></div>
         <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Площадь</div><div class="font-black text-lg">${orderPlannedAreaSqft(order).toFixed(2)} sqft</div></div>
-        <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Smart load</div><div class="font-black text-lg">${smart.windows ? Math.round(smart.totalW) + 'W' : '—'}</div></div>
+        ${smart.windows ? `<div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Smart load</div><div class="font-black text-lg">${Math.round(smart.totalW)}W</div></div>
         <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Smart блоки</div><div class="font-black text-lg">${smart.blocks || '—'}</div></div>
-        ${smart.windows ? `<div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Repeater zones</div><div class="font-black text-lg">${smart.repeaters || '—'}</div></div>` : ''}
+        <div class="p-3 rounded-lg bg-slate-50 border"><div class="text-gray-500">Repeater zones</div><div class="font-black text-lg">${smart.repeaters || '—'}</div></div>` : ''}
       </div>
       ${projectLines(order).length ? `<div class="mb-5"><h3 class="font-black mb-2">Услуги проекта</h3><div class="grid gap-2">${projectLineScopeRows(order)}</div></div>` : ''}
       ${renderSmartRoomInstallationPlans(order)}
+      ${installerTechnicalRoomTotalsHtml(order)}
       ${rows.length ? rows.map(({ room, win }, idx) => {
         const cat = windowCatalog(win);
         const scope = measureScopeInfo(win.measureScope || measureScopeByCatalog(cat));
@@ -15835,7 +15900,7 @@ function renderTechnicalSheetHtml(order, printMode = false) {
               </div>
               ${renderTechPanelChips(win)}
               ${renderTechScopeDetails({ ...win, measureScope: scope.key })}
-              ${scope.key === 'smart_film' ? renderSmartTechnicalAssignment(win) : ''}
+              ${scope.key === 'smart_film' ? renderSmartTechnicalAssignment(win, printMode) : ''}
               ${win.technicalNotes ? `<div class="text-sm mt-2"><b>Заметки:</b> ${academyEsc(win.technicalNotes)}</div>` : ''}
             </div>
           </div>
@@ -16018,7 +16083,6 @@ function openCutSheet(orderId) {
       <div class="modal-content workspace-modal p-0" style="max-width: 76rem; width: 96vw;">
         <div class="measure-head">
           <div>
-            <div class="text-xs font-bold text-blue-700">Cut sheet</div>
             <h3 class="text-xl font-black">🎞 Лист раскроя для специалистов по установке</h3>
           </div>
           <div class="flex gap-2 flex-wrap justify-end">
@@ -16042,7 +16106,7 @@ function printCutSheet(orderId) {
   const order = getOrder(orderId);
   if (!order) return;
   const printCss = `body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;padding:24px;color:#0f172a}.tag{display:inline-flex;padding:3px 9px;border-radius:6px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:700}.cut-sheet-help{border:1px solid #bae6fd;border-radius:6px;background:#f0f9ff;padding:12px;font-size:13px;margin-bottom:14px}.cut-sheet-strip{border:1px solid #dbeafe;border-radius:6px;background:#fff;padding:12px;margin-top:10px;break-inside:avoid}.cut-map-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}.cut-map-roll{position:relative;width:100%;min-height:132px;border:2px solid #2563eb;border-radius:6px;overflow:hidden;background:repeating-linear-gradient(90deg,rgba(37,99,235,.09) 0,rgba(37,99,235,.09) 18px,rgba(255,255,255,.86) 18px,rgba(255,255,255,.86) 36px),repeating-linear-gradient(0deg,rgba(148,163,184,.22) 0,rgba(148,163,184,.22) 1px,transparent 1px,transparent 22px)}.cut-map-scale{position:absolute;left:0;right:0;top:0;height:24px;display:flex;justify-content:space-between;align-items:center;padding:0 8px;color:#1d4ed8;background:rgba(239,246,255,.92);border-bottom:1px solid #bfdbfe;font-size:11px;font-weight:900}.cut-map-piece{position:absolute;top:32px;bottom:10px;border:1px solid rgba(30,64,175,.42);border-radius:4px;background:#dbeafe;color:#0f172a;padding:7px;display:flex;flex-direction:column;justify-content:center;gap:2px;font-size:11px;line-height:1.12;overflow:hidden}.cut-map-piece:nth-of-type(odd){background:#e0e7ff}.cut-map-piece b,.cut-map-piece span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cut-map-waste{position:absolute;top:32px;bottom:10px;border-left:1px dashed #94a3b8;background:#f1f5f9;color:#64748b;display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;font-weight:800;padding:5px}.cut-step-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}.cut-step{border:1px solid #e2e8f0;border-radius:4px;background:#f8fafc;padding:8px;font-size:11px;color:#334155}.cut-step b{display:block;color:#0f172a;font-size:12px;margin-bottom:2px}.cut-piece-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}.cut-piece-card{border:1px solid #e2e8f0;border-radius:4px;background:#fff;padding:8px;font-size:11px}.cut-piece-name{font-weight:900;color:#0f172a;overflow-wrap:anywhere}.cut-piece-meta{margin-top:4px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;color:#475569}.film-cut-variant-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.film-cut-variant-card{border:1px solid #dbe4ef;border-radius:4px;background:#fff;padding:10px}.film-cut-variant-card.ok{border-color:#86efac;background:#f0fdf4}.film-cut-variant-card.warn{border-color:#fcd34d;background:#fffbeb}.film-cut-variant-card.bad{border-color:#fecaca;background:#fef2f2}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #e2e8f0;padding:6px;text-align:left}@media print{button{display:none}.cut-sheet-strip{break-inside:avoid}.cut-map-roll{min-height:120px}}`;
-  rpOpenPrintableDocument(`Раскрой ${order.number}`, `<!doctype html><html><head><meta charset="utf-8"><title>${academyEsc(order.number)} Cut Sheet</title><script src="https://cdn.tailwindcss.com"><\/script><style>${printCss}</style><style>${cutSheetVerticalPrintCss()}</style><style>${cutSheetContinuousPrintCss()}</style></head><body>${renderCutSheetHtml(order, true)}</body></html>`);
+  rpOpenPrintableDocument(`Раскрой ${order.number}`, `<!doctype html><html><head><meta charset="utf-8"><title>${academyEsc(order.number)} Лист раскроя</title><script src="https://cdn.tailwindcss.com"><\/script><style>${printCss}</style><style>${cutSheetVerticalPrintCss()}</style><style>${cutSheetContinuousPrintCss()}</style></head><body>${renderCutSheetHtml(order, true)}</body></html>`);
 }
 function openTechnicalSheet(orderId) {
   const order = getOrder(orderId);
@@ -16055,7 +16119,6 @@ function openTechnicalSheet(orderId) {
       <div class="modal-content workspace-modal p-0" style="max-width: 72rem; width: 94vw;">
         <div class="measure-head">
           <div>
-            <div class="text-xs font-bold text-blue-700">Technical sheet</div>
             <h3 class="text-xl font-black">ТЗ-лист монтажа</h3>
           </div>
           <div class="flex gap-2 flex-wrap justify-end">
@@ -16105,7 +16168,7 @@ function printTechnicalSheet(orderId) {
   const order = getOrder(orderId);
   if (!order) return;
   if (!orderUserCanAccess(order)) { alert('Нет доступа к ТЗ-листу этого заказа'); return; }
-  rpOpenPrintableDocument(`ТЗ-лист ${order.number}`, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${academyEsc(order.number)} Technical Sheet</title><script src="https://cdn.tailwindcss.com"><\/script><style>${rolanDocumentPrintCss()}</style><style>${cutSheetVerticalPrintCss()}</style><style>${cutSheetContinuousPrintCss()}</style></head><body>${renderTechnicalSheetHtml(order, true)}</body></html>`);
+  rpOpenPrintableDocument(`ТЗ-лист ${order.number}`, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${academyEsc(order.number)} ТЗ-лист</title><script src="https://cdn.tailwindcss.com"><\/script><style>${rolanDocumentPrintCss()}</style><style>${cutSheetVerticalPrintCss()}</style><style>${cutSheetContinuousPrintCss()}</style></head><body>${renderTechnicalSheetHtml(order, true)}</body></html>`);
 }
 
 // ---------- MEASURER SKETCH MODULE (finger-draw → professional drawing) ----------
@@ -16601,45 +16664,105 @@ function inboundMessageVisibleToUser(message, user = currentUser()) {
 function whatsappThreadPhone(message) {
   return String((message?.direction === 'in' ? message?.meta?.from : message?.meta?.to) || '').trim();
 }
-function whatsappPhoneThreadMessages(phone) {
-  const digits = String(phone || '').replace(/\D/g, '').slice(-10);
+// Owner, 2026-12-23: a lead with no project wrote an SMS and it could not be answered from the CRM.
+// The person is found by the number: a client card first, then a lead.
+function clientChannelPhone(client, channel) { return channel === 'whatsapp' ? (client?.whatsappPhone || client?.phone || '') : (client?.phone || ''); }
+function phoneContact(phone, channel = 'sms') {
+  const key = zadarmaPhoneKey(phone);
+  if (key.length < 10) return { name: '', order: null, lead: null };
+  const clients = visibleClientsForUser().filter(c => zadarmaPhoneKey(clientChannelPhone(c, channel)) === key);
+  const order = visibleOrdersForUser()
+    .filter(o => clients.some(c => c.id === o.clientId))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0] || null;
+  const lead = canonicalLeads.find(l => zadarmaPhoneKey(l.phone) === key) || null;
+  const client = getClient(order?.clientId) || clients[0];
+  return { name: client?.name || lead?.name || '', order, lead };
+}
+// The project whose dialog can answer this message: its client must have the number the message came from,
+// otherwise the answer would go to another person. No such project: the thread of the number is opened.
+function inboundMessageOrder(message, contact = null) {
+  const channel = message.channel === 'whatsapp' ? 'whatsapp' : 'sms';
+  const linked = getOrder(message.orderId);
+  if (linked && zadarmaPhoneKey(clientChannelPhone(getClient(linked.clientId), channel)) === zadarmaPhoneKey(message.meta?.from)) return linked;
+  return (contact || phoneContact(message.meta?.from, channel)).order;
+}
+let phoneThreadLeadsAskedAt = 0;
+// A lead that has just written is not in the list loaded at sign-in yet: its name comes a moment later.
+function refreshPhoneThreadLeads(onChange) {
+  if (Date.now() - Math.max(canonicalLeadsRefreshedAt, phoneThreadLeadsAskedAt) < 60000) return;
+  phoneThreadLeadsAskedAt = Date.now();
+  const names = () => canonicalLeads.map(l => `${l.phone}:${l.name}`).join('|');
+  const before = names();
+  fetchCanonicalLeads().then(() => { if (names() !== before) onChange(); });
+}
+function whatsappPhoneThreadMessages(phone, channel = state.phoneThreadChannel || 'whatsapp') {
+  const digits = zadarmaPhoneKey(phone);
   if (digits.length < 10) return [];
-  return twilioRemoteMessages
-    .filter(x => x.channel === 'whatsapp')
-    .filter(x => String(x.direction === 'in' ? x.meta?.from : x.meta?.to).replace(/\D/g, '').slice(-10) === digits)
+  return [...twilioRemoteMessages, ...twilioScheduledMessages]
+    .filter(x => (x.channel || 'sms') === channel)
+    .filter(x => zadarmaPhoneKey(x.direction === 'in' ? x.meta?.from : x.meta?.to) === digits)
+    .filter(x => { const order = getOrder(x.orderId); return !order || orderUserCanAccess(order); })
     .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+// What happened to our message, in words: a text that waits for 8:00 must not look like a sent one.
+function clientMessageStateLabel(x) {
+  if (x.status === 'scheduled') return `ещё не отправлено, уйдёт ${x.sendAtLabel || 'в рабочее время'}`;
+  if (x.status === 'failed' || x.status === 'undelivered') return `не ${x.status === 'failed' ? 'отправлено' : 'доставлено'}${x.detail ? ': ' + x.detail : ''}`;
+  return communicationStatusLabel(x.status);
 }
 function renderWhatsAppPhoneThread(phone) {
   const items = whatsappPhoneThreadMessages(phone);
   if (!items.length) return '<div class="text-center text-sm text-slate-500">Сообщений пока нет.</div>';
   return items.map(x => {
     const mine = x.direction !== 'in';
+    const waits = x.status === 'scheduled';
     const who = !mine ? 'Клиент' : x.kind === 'whatsapp_bot' ? '🤖 Бот' : (getUser(x.by)?.name || 'Менеджер');
-    return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${mine ? 'bg-emerald-600 text-white' : 'bg-white text-slate-800 border'}">${academyEsc(x.body || '')}${messageMediaHtml(x, mine)}<div class="text-[10px] mt-1 ${mine ? 'text-emerald-100' : 'text-slate-400'}">${academyEsc(who)} · ${fmtDateTime(x.at)}${x.status === 'failed' || x.status === 'undelivered' ? ' · не доставлено' : ''}</div></div></div>`;
+    return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${waits ? 'bg-amber-50 text-amber-800 border border-amber-200' : mine ? 'bg-emerald-600 text-white' : 'bg-white text-slate-800 border'}">${academyEsc(x.body || '')}${messageMediaHtml(x, mine)}<div class="text-[10px] mt-1 ${waits ? 'text-amber-800' : mine ? 'text-emerald-100' : 'text-slate-400'}">${academyEsc(who)} · ${fmtDateTime(x.at)}${mine ? ' · ' + academyEsc(clientMessageStateLabel(x)) : ''}</div></div></div>`;
   }).join('');
 }
-function openWhatsAppPhoneThread(phone) {
+function openWhatsAppPhoneThread(phone) { openPhoneThread(phone, 'whatsapp'); }
+// The project this number belongs to. A project met in the messages counts only when its client has this number.
+function phoneThreadOrder(phone, channel) {
+  const key = zadarmaPhoneKey(phone);
+  return whatsappPhoneThreadMessages(phone, channel).map(x => getOrder(x.orderId))
+    .filter(o => o && zadarmaPhoneKey(clientChannelPhone(getClient(o.clientId), channel)) === key).pop() || phoneContact(phone, channel).order;
+}
+function phoneThreadHeaderHtml(phone, channel) {
+  const contact = phoneContact(phone, channel);
+  const linked = phoneThreadOrder(phone, channel);
+  const lead = linked ? null : contact.lead;
+  return `<div class="text-xs font-black text-emerald-700 uppercase">${channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} · ${linked ? 'проект ' + academyEsc(linked.number || '') : lead ? 'лид без проекта' : contact.name ? 'клиент без проекта' : 'новый клиент'}</div>
+    <h3 class="text-xl font-black truncate">${academyEsc(contact.name || phone)}</h3>
+    <div class="text-xs text-slate-500 mt-1">${contact.name ? academyEsc(phone) : ''}${channel === 'whatsapp' ? `${contact.name ? ' · ' : ''}После вашего ответа бот молчит 12 часов` : ''}</div>
+    ${linked ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="closeWhatsAppPhoneThread();openOrder('${academyEsc(jsQuote(linked.id))}')">📁 Открыть проект</button>` : lead ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="(window.top||window).location.assign('/crm/leads#show=${encodeURIComponent(lead.lead_id)}')">⚡ Открыть лида</button>` : ''}`;
+}
+// One window for a number without a project, SMS or WhatsApp.
+function openPhoneThread(phone, channel) {
   state.whatsappThreadPhone = phone;
+  state.phoneThreadChannel = channel;
+  const whatsapp = channel === 'whatsapp';
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeWhatsAppPhoneThread()">
-      <div class="modal-content workspace-modal overflow-hidden p-0" style="max-width:44rem;height:min(760px,92vh);display:flex;flex-direction:column;">
+      <div class="modal-content workspace-modal overflow-hidden p-0" data-phone-thread="${channel}" style="max-width:44rem;height:min(760px,92vh);display:flex;flex-direction:column;">
         <div class="flex items-start justify-between gap-3 px-5 py-4 border-b bg-white">
-          <div class="min-w-0"><div class="text-xs font-black text-emerald-700 uppercase">WhatsApp · новый клиент</div><h3 class="text-xl font-black truncate">${academyEsc(phone)}</h3><div class="text-xs text-slate-500 mt-1">После вашего ответа бот молчит 12 часов</div></div>
+          <div id="whatsapp-phone-thread-header" class="min-w-0">${phoneThreadHeaderHtml(phone, channel)}</div>
           <button class="btn-ghost" onclick="closeWhatsAppPhoneThread()">✕</button>
         </div>
         <div id="whatsapp-phone-thread" class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-2">${renderWhatsAppPhoneThread(phone)}</div>
         <div class="border-t bg-white p-4">
           <div id="whatsapp-phone-thread-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
-          <textarea id="whatsapp-phone-thread-text" rows="3" class="w-full" placeholder="Ответ клиенту в WhatsApp…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendWhatsAppPhoneThreadMessage();}"></textarea>
-          <div class="flex items-center gap-2 mt-3"><span class="text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка</span><div class="flex-1"></div><label class="btn-ghost text-sm cursor-pointer" title="Фото, видео или PDF">📎 Файл<input type="file" accept="image/*,video/*,application/pdf" multiple class="hidden" onchange="whatsappThreadSendFiles(this)"></label><button id="whatsapp-phone-thread-send" class="btn-primary" onclick="sendWhatsAppPhoneThreadMessage()">Отправить в WhatsApp</button></div>
+          <textarea id="whatsapp-phone-thread-text" rows="3" class="w-full" placeholder="Ответ клиенту ${whatsapp ? 'в WhatsApp' : 'по SMS'}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendWhatsAppPhoneThreadMessage();}"></textarea>
+          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка</span><div class="flex-1"></div>${whatsapp ? `<label class="btn-ghost text-sm cursor-pointer" title="Фото, видео или PDF">📎 Файл<input type="file" accept="image/*,video/*,application/pdf" multiple class="hidden" onchange="whatsappThreadSendFiles(this)"></label>` : ''}<button id="whatsapp-phone-thread-send" class="btn-primary" onclick="sendWhatsAppPhoneThreadMessage()">${whatsapp ? 'Отправить в WhatsApp' : 'Отправить SMS'}</button></div>
         </div>
       </div>
     </div>`;
   render();
   setTimeout(() => { const el = document.getElementById('whatsapp-phone-thread'); if (el) el.scrollTop = el.scrollHeight; }, 30);
+  refreshPhoneThreadLeads(refreshWhatsAppPhoneThread);
 }
 function closeWhatsAppPhoneThread() {
   state.whatsappThreadPhone = null;
+  state.phoneThreadChannel = null;
   closeModal();
 }
 function refreshWhatsAppPhoneThread() {
@@ -16647,27 +16770,40 @@ function refreshWhatsAppPhoneThread() {
   if (!el || !state.whatsappThreadPhone) return;
   el.innerHTML = renderWhatsAppPhoneThread(state.whatsappThreadPhone);
   el.scrollTop = el.scrollHeight;
+  const header = document.getElementById('whatsapp-phone-thread-header');
+  if (header) header.innerHTML = phoneThreadHeaderHtml(state.whatsappThreadPhone, state.phoneThreadChannel || 'whatsapp');
 }
 async function sendWhatsAppPhoneThreadMessage() {
   const phone = state.whatsappThreadPhone;
+  const whatsapp = state.phoneThreadChannel !== 'sms';
   const input = document.getElementById('whatsapp-phone-thread-text');
   const button = document.getElementById('whatsapp-phone-thread-send');
-  const notice = document.getElementById('whatsapp-phone-thread-notice');
   const body = input?.value.trim() || '';
-  if (!phone || !body) return;
-  if (button) { button.disabled = true; button.textContent = 'Отправляю…'; }
+  // Enter pressed twice must not send the text twice.
+  if (!phone || !body || button?.disabled) return;
+  // The window may be drawn again while the text goes, so the notice line is found when it is needed.
+  const say = (look, text) => {
+    const notice = document.getElementById('whatsapp-phone-thread-notice');
+    if (notice) { notice.className = `mb-2 rounded-lg p-2 text-sm ${look}`; notice.textContent = text; }
+  };
+  if (button) { button.disabled = true; button.textContent = 'Отправляем…'; }
   try {
-    const result = await sendWhatsAppViaTwilio(phone, body, {});
+    let result;
+    if (whatsapp) result = await sendWhatsAppViaTwilio(phone, body, {});
+    else {
+      const order = phoneThreadOrder(phone, 'sms');
+      result = await sendSmsViaTwilio(phone, body, { orderId: order?.id, clientId: order?.clientId });
+    }
     if (input) input.value = '';
     await syncTwilioMessages();
     refreshWhatsAppPhoneThread();
     const later = clientHoursScheduledLabel(result);
-    const after = document.getElementById('whatsapp-phone-thread-notice');
-    if (later && after) { after.className = 'mb-2 rounded-lg p-2 text-sm bg-amber-50 text-amber-800'; after.textContent = `Сейчас нерабочее время: сообщение уйдёт ${later}.`; }
+    if (later) say('bg-amber-50 text-amber-800', `Пока не отправлено. Сейчас нерабочее время: сообщение уйдёт клиенту ${later}.`);
+    else say('bg-emerald-50 text-emerald-700', 'Отправлено');
   } catch (e) {
-    if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = 'Не отправилось: ' + e.message; }
+    say('bg-rose-50 text-rose-700', 'Не отправлено: ' + (e.message || e));
   } finally {
-    if (button) { button.disabled = false; button.textContent = 'Отправить в WhatsApp'; }
+    if (button) { button.disabled = false; button.textContent = whatsapp ? 'Отправить в WhatsApp' : 'Отправить SMS'; }
   }
 }
 function visibleInboundClientMessages() {
@@ -16688,7 +16824,7 @@ function unreadInboundClientMessages() {
 function unreadInboundSmsMessages() { return unreadInboundClientMessages(); }
 function markInboundSmsReadForOrder(orderId) {
   const read = new Set(inboundMessageReadIds());
-  twilioRemoteMessages.filter(x => x.direction === 'in' && x.orderId === orderId).forEach(x => read.add(x.id));
+  clientConversationMessages(orderId).filter(x => x.direction === 'in').forEach(x => read.add(x.id));
   communicationSettings().inboundMessageReadIdsByUser[state.currentUserId] = [...read].slice(-500);
   save();
 }
@@ -16702,6 +16838,12 @@ function openInboundMessagesInbox() {
   messages.forEach(message => read.add(message.id));
   communicationSettings().inboundMessageReadIdsByUser[state.currentUserId] = [...read].slice(-500);
   save();
+  const contacts = new Map();
+  const contactOf = (phone, channel) => {
+    const key = channel + zadarmaPhoneKey(phone);
+    if (!contacts.has(key)) contacts.set(key, phoneContact(phone, channel));
+    return contacts.get(key);
+  };
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
       <div class="modal-content workspace-modal overflow-hidden p-0" data-inbound-inbox style="max-width:50rem;height:min(760px,92vh);display:flex;flex-direction:column;">
@@ -16711,23 +16853,29 @@ function openInboundMessagesInbox() {
         </div>
         <div class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-3">
           ${messages.length ? messages.map(message => {
-            const order = getOrder(message.orderId);
-            const client = getClient(message.clientId || order?.clientId);
-            const channel = message.channel === 'whatsapp' ? 'WhatsApp' : 'SMS';
-            const sender = client?.name || message.meta?.from || 'Неизвестный номер';
+            const channelKey = message.channel === 'whatsapp' ? 'whatsapp' : 'sms';
+            const contact = contactOf(message.meta?.from, channelKey);
+            const order = inboundMessageOrder(message, contact);
+            const linked = order || getOrder(message.orderId);
+            const client = getClient(order?.clientId || message.clientId || linked?.clientId);
+            const channel = channelKey === 'whatsapp' ? 'WhatsApp' : 'SMS';
+            const phone = whatsappThreadPhone(message);
+            const canAnswer = zadarmaPhoneKey(phone).length === 10;
+            const sender = client?.name || contact.name || message.meta?.from || 'Неизвестный номер';
             return `<div class="card">
               <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0"><div class="font-black text-slate-900">${message.channel === 'whatsapp' ? '💬' : '📱'} ${academyEsc(sender)}</div><div class="text-xs text-slate-500 mt-1">${channel}${order ? ` · ${academyEsc(order.number || '')}` : ' · заказ из прежней базы или без привязки'}</div></div>
+                <div class="min-w-0"><div class="font-black text-slate-900">${message.channel === 'whatsapp' ? '💬' : '📱'} ${academyEsc(sender)}</div><div class="text-xs text-slate-500 mt-1">${channel}${linked ? ` · ${academyEsc(linked.number || '')}` : contact.lead ? ' · лид, проекта ещё нет' : ' · заказ из прежней базы или без привязки'}</div></div>
                 <div class="text-xs text-slate-400 whitespace-nowrap">${fmtDateTime(message.at)}</div>
               </div>
               <div class="mt-3 text-sm whitespace-pre-wrap break-words text-slate-800">${academyEsc(message.body || '')}</div>${messageMediaHtml(message)}
-              ${order ? `<button class="btn-primary text-sm mt-3" onclick="openClientConversation('${order.id}','${message.channel === 'whatsapp' ? 'whatsapp' : 'sms'}')">Открыть весь диалог</button>` : message.channel === 'whatsapp' && whatsappThreadPhone(message) ? `<button class="btn-primary text-sm mt-3" onclick="openWhatsAppPhoneThread('${academyEsc(whatsappThreadPhone(message))}')">💬 Открыть переписку и ответить</button>` : `<div class="text-xs text-amber-700 mt-3">Сообщение можно прочитать здесь, но ответ привязать нельзя: исходного заказа уже нет в текущей базе.</div>`}
+              ${order ? `<button class="btn-primary text-sm mt-3" onclick="openClientConversation('${order.id}','${channelKey}')">Открыть весь диалог</button>` : canAnswer ? `<button class="btn-primary text-sm mt-3" onclick="openPhoneThread('${academyEsc(jsQuote(phone))}','${channelKey}')">💬 Открыть переписку и ответить</button>` : `<div class="text-xs text-amber-700 mt-3">Сообщение можно прочитать здесь, но ответить нельзя: оно пришло с короткого служебного номера.</div>`}
             </div>`;
           }).join('') : `<div class="card text-center text-gray-500">Входящих сообщений по вашим заказам пока нет.</div>`}
         </div>
       </div>
     </div>`;
   render();
+  refreshPhoneThreadLeads(() => { if (typeof state.modal === 'string' && state.modal.includes('data-inbound-inbox')) openInboundMessagesInbox(); });
 }
 // Owner, 2026-11-22: «обмениваться файлами по WhatsApp в CRM». Photos show inline,
 // PDFs and videos as a link; the 📎 button uploads to storage and sends in WhatsApp.
@@ -16777,9 +16925,14 @@ function clientConversationSendFiles(inputEl) {
 function whatsappThreadSendFiles(inputEl) {
   sendWhatsAppFiles(inputEl, state.whatsappThreadPhone, { captionEl: document.getElementById('whatsapp-phone-thread-text'), statusEl: document.getElementById('whatsapp-phone-thread-notice') }, refreshWhatsAppPhoneThread);
 }
+// The project's messages plus what the same number wrote before there was a project (the message has no order,
+// or an order that is gone), and our texts that still wait in the queue.
 function clientConversationMessages(orderId) {
-  return twilioRemoteMessages
-    .filter(x => x.orderId === orderId && ['sms','whatsapp'].includes(x.channel || 'sms'))
+  const client = getClient(getOrder(orderId)?.clientId);
+  const phones = new Set([client?.phone, client?.whatsappPhone].map(zadarmaPhoneKey).filter(key => key.length === 10));
+  return [...twilioRemoteMessages, ...twilioScheduledMessages]
+    .filter(x => x.orderId === orderId || (!getOrder(x.orderId) && phones.has(zadarmaPhoneKey(x.direction === 'in' ? x.meta?.from : x.meta?.to))))
+    .filter(x => ['sms','whatsapp'].includes(x.channel || 'sms'))
     .sort((a,b) => String(a.at).localeCompare(String(b.at)));
 }
 function renderClientConversationMessages(orderId) {
@@ -16788,11 +16941,12 @@ function renderClientConversationMessages(orderId) {
   return messages.map(x => {
     const incoming = x.direction === 'in';
     const channel = x.channel === 'whatsapp' ? 'WhatsApp' : 'SMS';
+    const waits = x.status === 'scheduled';
     return `<div class="flex ${incoming ? 'justify-start' : 'justify-end'} mb-3">
-      <div class="max-w-[82%] rounded-2xl px-4 py-3 ${incoming ? 'bg-white border border-slate-200 rounded-bl-md' : 'bg-blue-600 text-white rounded-br-md'} shadow-sm">
-        <div class="text-[11px] font-bold ${incoming ? 'text-emerald-700' : 'text-blue-100'} mb-1">${x.channel === 'whatsapp' ? '💬' : '📱'} ${channel} · ${incoming ? 'клиент' : 'ROLANPRO'}</div>
+      <div class="max-w-[82%] rounded-2xl px-4 py-3 ${incoming ? 'bg-white border border-slate-200 rounded-bl-md' : waits ? 'bg-amber-50 text-amber-800 border border-amber-200 rounded-br-md' : 'bg-blue-600 text-white rounded-br-md'} shadow-sm">
+        <div class="text-[11px] font-bold ${incoming ? 'text-emerald-700' : waits ? 'text-amber-800' : 'text-blue-100'} mb-1">${x.channel === 'whatsapp' ? '💬' : '📱'} ${channel} · ${incoming ? 'клиент' : 'ROLANPRO'}</div>
         <div class="text-sm whitespace-pre-wrap break-words">${academyEsc(x.body || '')}</div>${messageMediaHtml(x, !incoming)}
-        <div class="text-[10px] mt-2 ${incoming ? 'text-slate-400' : 'text-blue-100'}">${fmtDateTime(x.at)}${incoming ? '' : ' · ' + communicationStatusLabel(x.status)}</div>
+        <div class="text-[10px] mt-2 ${incoming ? 'text-slate-400' : waits ? 'text-amber-800' : 'text-blue-100'}">${fmtDateTime(x.at)}${incoming ? '' : ' · ' + academyEsc(clientMessageStateLabel(x))}</div>
       </div>
     </div>`;
   }).join('');
@@ -16857,9 +17011,13 @@ async function sendClientConversationMessage() {
   const input = document.getElementById('client-conversation-text');
   const body = input?.value.trim() || '';
   const phone = channel === 'whatsapp' ? (c?.whatsappPhone || c?.phone) : c?.phone;
-  if (!o || !c || !phone || !body) return;
   const button = document.getElementById('client-conversation-send');
   const notice = document.getElementById('client-conversation-notice');
+  if (!o || !c || !body || button?.disabled) return;
+  if (!phone) {
+    if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = 'Не отправлено: в карточке клиента нет телефона.'; }
+    return;
+  }
   if (button) { button.disabled = true; button.textContent = 'Отправляем…'; }
   try {
     const result = channel === 'whatsapp'
@@ -16871,9 +17029,9 @@ async function sendClientConversationMessage() {
     if (input) input.value = '';
     await syncTwilioMessages();
     refreshClientConversationDialog();
-    if (notice) { notice.className = later ? 'mb-2 rounded-lg p-2 text-sm bg-amber-50 text-amber-800' : 'mb-2 rounded-lg p-2 text-sm bg-emerald-50 text-emerald-700'; notice.textContent = later ? `Сейчас нерабочее время: сообщение уйдёт клиенту ${later}.` : 'Сообщение принято Twilio.'; }
+    if (notice) { notice.className = later ? 'mb-2 rounded-lg p-2 text-sm bg-amber-50 text-amber-800' : 'mb-2 rounded-lg p-2 text-sm bg-emerald-50 text-emerald-700'; notice.textContent = later ? `Пока не отправлено. Сейчас нерабочее время: сообщение уйдёт клиенту ${later}.` : 'Отправлено'; }
   } catch (e) {
-    if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = e.message || String(e); }
+    if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = 'Не отправлено: ' + (e.message || e); }
   } finally {
     if (button) { button.disabled = false; button.textContent = `Отправить ${channel === 'whatsapp' ? 'в WhatsApp' : 'SMS'}`; }
   }
@@ -17935,12 +18093,19 @@ function renderAddressSuggestBox(input, suggestions, message = '') {
     box.classList.remove('hidden');
     return;
   }
+  const inputId = jsQuote(input.id);
+  // Owner, 2026-12-23: «умный поиск адреса… "Нету такого адреса". Это очень сильно раздражает». A dead end is
+  // gone: when the map knows no such address, the typed text is one tap away and the typing goes on.
   if (!suggestions?.length) {
-    box.innerHTML = `<div class="p-3 text-sm text-gray-500">Адрес не найден. Можно ввести вручную, но лучше выбрать адрес из подсказок.</div>`;
-    box.classList.remove('hidden');
+    const typed = addressCleanQuery(input.value);
+    box.innerHTML = typed ? `
+    <button type="button" class="addr-suggest-item" data-addr-keep-typed onmousedown="event.preventDefault(); addressKeepTyped('${inputId}')">
+      <div class="addr-suggest-main">Оставить как написано: ${academyEsc(typed)}</div>
+      <div class="addr-suggest-sub">Карта пока не нашла — допишите улицу или город, или оставьте так</div>
+    </button>` : '';
+    box.classList.toggle('hidden', !typed);
     return;
   }
-  const inputId = jsQuote(input.id);
   box.innerHTML = suggestions.map((s, idx) => `
     <button type="button" class="addr-suggest-item" onmousedown="event.preventDefault(); applyAddressSuggestion('${inputId}', ${idx})">
       <div class="addr-suggest-main">${academyEsc(s.main || s.address)}</div>
@@ -17955,9 +18120,25 @@ function addressSuggestHideLater(inputId) {
     document.getElementById(inputId + '-suggest')?.classList.add('hidden');
   }, 180);
 }
+/** «CA1450 Ocean…»: a state code glued to the house number (an old prefilled «CA») is not part of the query. */
+function addressCleanQuery(text) {
+  return String(text || '').trim().replace(/^[A-Za-z]{2}(?=\d)/, '').trim();
+}
+function addressKeepTyped(inputId) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const typed = addressCleanQuery(input.value);
+  if (!typed) return;
+  input.value = typed;
+  input.dataset.suggestToken = 'picked_typed_' + Date.now();
+  fillAddressTargets(input, parseAddressPartsFromFreeText(typed));
+  const full = input.dataset.full ? document.getElementById(input.dataset.full) : null;
+  if (full && !full.value) full.value = typed;
+  document.getElementById(inputId + '-suggest')?.classList.add('hidden');
+}
 function addressSuggestSearch(input) {
   if (!input?.id) return;
-  const query = input.value.trim();
+  const query = addressCleanQuery(input.value);
   state._addressSuggestTimers = state._addressSuggestTimers || {};
   clearTimeout(state._addressSuggestTimers[input.id]);
   if (query.length < 3) {
@@ -17983,7 +18164,7 @@ function addressSuggestSearch(input) {
 async function addressQuickPick(inputId) {
   const input = document.getElementById(inputId);
   if (!input) return;
-  const query = input.value.trim();
+  const query = addressCleanQuery(input.value);
   if (query.length < 3) {
     alert('Начните вводить адрес: улица, город или ZIP.');
     input.focus();
@@ -18008,9 +18189,7 @@ async function addressQuickPick(inputId) {
     await applyAddressSuggestion(inputId, 0);
     return;
   }
-  fillAddressTargets(input, parseAddressPartsFromFreeText(query));
-  document.getElementById(inputId + '-suggest')?.classList.add('hidden');
-  alert('Точный адрес не найден в карте. Я разложил введённый текст по полям, проверьте улицу, город, штат и ZIP.');
+  addressKeepTyped(inputId);
 }
 function fillAddressTargets(input, parts = {}) {
   const setVal = (key, val) => {
@@ -19377,10 +19556,13 @@ function orderInstallerPayoutForUser(o, userId) {
   const filmPayout = detailedPayout + orderQuickInstallerPayoutForUser(o, user);
   return (filmPayout + orderAdditionalWorkPayoutForUser(o, user, installerIds.length)) * installerSeniorFactor(user);
 }
-/** Senior installer (Owner, 2026-10-24): the crew splits the job equally, and the
- * senior gets his half plus seniorInstallerBonusPct of it — 1000 → 500 + 550. */
+/** Senior installer: the crew splits the job equally. The old +10% stays off
+ * until the owner turns seniorInstallerBonusEnabled on. */
 function installerSeniorFactor(user) {
+  // Owner, 2026-12-23: the crew splits a service equally. The senior percent stays
+  // off until the owner turns it on. A stored 10% from the old default does not apply.
   if (!user || user.installerLevel !== 'senior') return 1;
+  if (db.settings?.seniorInstallerBonusEnabled !== true) return 1;
   const pct = Number(db.settings?.seniorInstallerBonusPct);
   return 1 + (Number.isFinite(pct) && pct > 0 ? pct : 0) / 100;
 }
@@ -19393,13 +19575,15 @@ function orderInstallerPayoutBreakdown(o) {
         return sum + (Number(line.qty) || 0) * installerRateForQuickLine(null, line);
       }, 0);
     const work = orderAdditionalWorkPayoutForUser(o, null, 1);
-    return { total: total + work, byInstaller: [], source: 'REFERENCE_DEFAULT' };
+    const adjustments = typeof installerAdjustmentTotal === 'function' ? installerAdjustmentTotal(o) : 0;
+    return { total: total + work + adjustments, byInstaller: [], source: 'REFERENCE_DEFAULT' };
   }
   const byInstaller = installerIds.map(userId => {
     const user = getUser(userId);
     return { userId, name: user?.name || 'Исполнитель', amount: orderInstallerPayoutForUser(o, userId) };
   });
-  return { total: byInstaller.reduce((sum, row) => sum + row.amount, 0), byInstaller, source: 'EMPLOYEE_REFERENCE' };
+  const adjustments = typeof installerAdjustmentTotal === 'function' ? installerAdjustmentTotal(o) : 0;
+  return { total: byInstaller.reduce((sum, row) => sum + row.amount, 0) + adjustments, byInstaller, source: 'EMPLOYEE_REFERENCE' };
 }
 
 // Per-order aggregates
@@ -20725,6 +20909,7 @@ const ORDER_FINANCIAL_TIMELINE_KEYS = new Set([
   'project_estimate_reopened',
   // UI stage 1 review r2 (a4/b1): «расчёт подтверждён» (total, margin) and «принят оплатой» (paid sum).
   'project_estimate_approved', 'accepted_by_payment',
+  'installer_adjustment_added', 'installer_adjustment_edited', 'installer_adjustment_archived',
 ]);
 function orderTimelineForUser(order, user = currentUser()) {
   const items = order?.timeline || [];
@@ -21940,6 +22125,9 @@ function parseHash() {
   if (/^#\/service-pricing\/?$/.test(h)) { state.view = 'servicePricing'; }
   if (/^#\/installer-operations\/?$/.test(h)) { state.view = 'installerOps'; }
   if (/^#\/installations\/?$/.test(h)) { state.view = 'installations'; state.openOrderId = null; }
+  if (/^#\/more\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'installerMore'; state.openOrderId = null; }
+  if (/^#\/analytics\/?$/.test(h) && currentUser()?.role === 'installer') { state.view = 'analytics'; state.openOrderId = null; }
+  if (/^#\/dashboard\/?$/.test(h)) { state.view = 'dashboard'; state.openOrderId = null; }
   // The new interface (/crm) has one menu for every section; a section it has
   // not redrawn yet opens here by its address: #/section/<key>.
   // The agent panel of the new interface (/crm): the same agent, open, alone on the page.
@@ -21968,7 +22156,7 @@ function crmSectionOpenAllowed(key) {
   const role = currentUser()?.role;
   if (!['owner', 'manager'].includes(role)) return false;
   if (['ratesCosts', 'paymentsdue', 'accounting', 'settings', 'team'].includes(key)) return role === 'owner';
-  return ['leads', 'coldcalls', 'orders', 'quickEntry', 'proposals', 'calendar', 'tasks', 'academy', 'clients', 'inventory', 'payroll', 'reports', 'team', 'referrals', 'reviews'].includes(key);
+  return ['leads', 'coldcalls', 'orders', 'quickEntry', 'proposals', 'calendar', 'tasks', 'academy', 'clients', 'inventory', 'payroll', 'reports', 'team', 'referrals', 'reviews', 'claims'].includes(key);
 }
 window.addEventListener('hashchange', () => { parseHash(); render(); });
 
@@ -22319,6 +22507,9 @@ function closeMobileSidebar() {
 
 function selectAppView(key) {
   const user = currentUser();
+  // Owner, 2026-12-23: one calendar for everyone. The installer tab opens the unified CRM calendar.
+  if (key === 'calendar' && user?.role === 'installer') { location.assign('/crm/calendar'); return; }
+  if (key === 'workday' && user?.role === 'installer') { state.view = 'dashboard'; location.hash = '#/dashboard'; render(); return; }
   if (key === 'roleTesting' && user?.role === 'owner') { window.openRoleTesting?.(); return; }
   if (key === 'installerOps' && (user?.role === 'owner' || user?.role === 'manager')) {
     location.hash = '#/installer-operations';
@@ -22503,6 +22694,7 @@ function renderAppShell() {
     ['servicePricing', 'Услуги и цены', '💲'],
     ...(role === 'owner' ? [['ratesCosts', 'Ставки и расходы', '🧾']] : []),
     ['calendar', T('calendar'), '📅'],
+    ['claims', 'Рекламации', '⚠️'],
     ['installerOps', 'Специалисты по установке сейчас', '📍'],
     ['tasks', 'Задачи', '✅'],
     ['academy', 'Академия', '🧭'],
@@ -22527,10 +22719,11 @@ function renderAppShell() {
     ['tasks', 'Мои задачи', '✅'],
   ] : (role === 'installer') ? [
     ['dashboard', 'Сегодня', '🏠'],
-    ['workday', 'Рабочий день', '⏱'],
     ['installations', 'Работы', '🔧'],
-    ['analytics', 'Аналитика', '📈'],
+    ['analytics', 'Неделя', '📈'],
     ['calendar', T('calendar'), '📅'],
+    ['installerMore', 'Ещё', '•••'],
+    ['academy', 'Академия', '🎓'],
     ['tasks', 'Мои задачи', '✅'],
   ] : [];
 
@@ -22541,7 +22734,7 @@ function renderAppShell() {
   ] : (role === 'measurer') ? [
     ['dashboard', '⌂'], ['calendar', '□'], ['analytics', '▥'], ['payroll', '$'], ['tasks', '✓'],
   ] : (role === 'installer') ? [
-    ['dashboard', '⌂'], ['installations', '▣'], ['workday', '◷'], ['calendar', '□'],
+    ['dashboard', '⌂'], ['installations', '▣'], ['analytics', '▥'], ['calendar', '□'],
   ] : [];
   const mobileNavItems = mobileNavShortcuts
     .map(([key, icon]) => [key, navItems.find(([navKey]) => navKey === key)?.[1], icon])
@@ -22550,7 +22743,8 @@ function renderAppShell() {
   const compactViewport = isCompactViewport();
   const mobileOpen = compactViewport && !!state.mobileSidebarOpen;
   const collapsed = compactViewport ? !mobileOpen : !!state.sidebarCollapsed;
-  const canSearch = role === 'manager' || role === 'owner';
+  const canSearch = role === 'manager' || role === 'owner' || role === 'installer';
+  const canCreateProject = role === 'manager' || role === 'owner';
 
   return `
   <div class="app-shell role-${academyEsc(role)} view-${academyEsc(state.view)} ${collapsed ? 'sidebar-collapsed' : ''} ${mobileOpen ? 'mobile-sidebar-open' : ''}" data-view="${academyEsc(state.view)}" data-role="${academyEsc(role)}">
@@ -22617,9 +22811,9 @@ function renderAppShell() {
         </div>` : `<div></div>`}
         <div class="topbar-actions">
           ${role === 'owner' ? `<button class="btn-ghost text-sm" onclick="openRoleTesting()">Проверка ролей</button>` : ''}
-          ${canSearch ? `<button class="btn-primary text-sm" onclick="openOrderModal()" title="Создать новый проект">+ Проект</button>` : ''}
+          ${canCreateProject ? `<button class="btn-primary text-sm" onclick="openOrderModal()" title="Создать новый проект">+ Проект</button>` : ''}
           ${pwaInstallButtonHtml()}
-          <div class="topbar-user-pill" title="${academyEsc(u.name)}"><span class="topbar-avatar">${u.photo ? `<img class="crm-topbar-portrait" src="${academyEsc(u.photo)}" alt="">` : academyEsc((u.name || '?').trim()[0] || '?')}</span><span class="topbar-user-lines"><b>${academyEsc(u.name)}</b><small>${T(u.role)}</small></span></div>
+          <div class="topbar-user-pill" title="${academyEsc(u.name)}"><span class="topbar-avatar">${staffTopbarPhotoHtml(u)}</span><span class="topbar-user-lines"><b>${academyEsc(u.name)}</b><small>${T(u.role)}</small></span></div>
           <button class="btn-ghost text-sm" onclick="logout()">Сменить</button>
           <button class="topbar-icon-btn relative ${unreadInboundClientMessages().length ? 'bg-rose-50 text-rose-700 border border-rose-200' : ''}" onclick="openInboundMessagesInbox()" title="Открыть входящие SMS и WhatsApp" aria-label="Входящие сообщения${unreadInboundClientMessages().length ? ': ' + unreadInboundClientMessages().length + ' новых' : ''}"><img class="topbar-3d-icon" src="/brand/menu/messages.webp" alt="" aria-hidden="true" width="24" height="24">${unreadInboundClientMessages().length ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full min-w-5 h-5 px-1 flex items-center justify-center font-black">${unreadInboundClientMessages().length}</span>` : ''}</button>
           <button class="topbar-icon-btn relative" onclick="state.view='notifications'; markAllRead();" title="Уведомления" aria-label="Уведомления${unreadCount() > 0 ? ': ' + unreadCount() + ' новых' : ''}">
@@ -22649,7 +22843,10 @@ function renderAppShell() {
           <span>${academyEsc(label)}</span>
         </button>
       `).join('')}
-      ${mobileNavItems.length < 5 || role === 'measurer' ? `<button type="button" class="${mobileOpen?'active':''}" onclick="toggleSidebar()" aria-label="Открыть все разделы">
+      ${role === 'installer' ? `<button type="button" class="${state.view==='installerMore'?'active':''}" onclick="selectAppView('installerMore')" aria-label="Ещё">
+        <span class="mobile-primary-nav-icon">${navIconSvg('more', '•••')}</span>
+        <span>Ещё</span>
+      </button>` : mobileNavItems.length < 5 || role === 'measurer' ? `<button type="button" class="${mobileOpen?'active':''}" onclick="toggleSidebar()" aria-label="Открыть все разделы">
         <span class="mobile-primary-nav-icon">${navIconSvg('more', '•••')}</span>
         <span>Ещё</span>
       </button>` : ''}
@@ -22741,6 +22938,7 @@ function renderView() {
       case 'ratesCosts': return u.role === 'owner' ? renderRatesCosts() : `<div class="card">Доступ только владельцу</div>`;
       case 'installerOps': return renderCanonicalInstallerOperations();
       case 'calendar': return renderCalendar();
+      case 'claims': return typeof renderClaims === 'function' ? renderClaims() : `<div class="card">Рекламации</div>`;
       case 'academy': return renderAcademy();
       case 'clients': return renderClients();
       case 'inventory': return renderInventory();
@@ -22770,10 +22968,13 @@ function renderView() {
   } else if (u.role === 'installer') {
     switch (state.view) {
       case 'dashboard': return renderInstallerDashboard();
-      case 'workday': return renderCanonicalInstallerWorkday();
+      case 'workday': return renderInstallerDashboard();
       case 'installations': return renderInstallerTasks();
       case 'analytics': return renderInstallerAnalytics();
       case 'calendar': return renderCalendar();
+      case 'installerMore': return renderInstallerMore();
+      case 'installerProfile': return renderInstallerProfile();
+      case 'academy': return renderAcademy();
       case 'tasks': return renderTasksView();
     }
   }
@@ -23485,7 +23686,8 @@ function companyRatesBlockHtml(owner) {
       ${field('Налог California с прибыли, %', num(Number.isFinite(tax) ? tax : '', "db.settings.projectProfitTax=Object.assign({}, db.settings.projectProfitTax||{}, {ratePct: Math.max(0, Number(this.value)||0)}); save(); render();", 0.1), 'C-Corp 8,84 %, минимум $800 в год')}
       ${field('Федеральный налог с прибыли, %', num(Number(s.projectProfitTax?.federalRatePct ?? (s.projectProfitTax?.entityType === 'S_CORP' ? 0 : 21)), "db.settings.projectProfitTax=Object.assign({}, db.settings.projectProfitTax||{}, {federalRatePct: Math.max(0, Number(this.value)||0)}); save(); render();", 0.1), 'C-Corp 21 %; резерв = прибыль до налога × (CA + федеральный)')}
       ${managers.map(u => field(`Комиссия: ${academyEsc(u.name)}, %`, num(Number(u.payConfig?.commissionPct) || 0, `companyRatesSetCommission('${u.id}', this.value)`, 0.5), 'от валовой выручки оплаченного проекта')).join('')}
-      ${field('Надбавка старшему в бригаде, %', num(s.seniorInstallerBonusPct ?? 10, "db.settings.seniorInstallerBonusPct=Math.max(0, Number(this.value)||0); save(); render();", 1), 'к его равной доле: 1000 на двоих → 500 и 550')}
+      ${field('Надбавка старшему', owner ? `<label><input type="checkbox" ${s.seniorInstallerBonusEnabled === true ? 'checked' : ''} onchange="db.settings.seniorInstallerBonusEnabled=this.checked; save(); render();"> включена</label>` : (s.seniorInstallerBonusEnabled === true ? 'включена' : 'выключена'), 'по умолчанию выключена: бригада делит сумму поровну')}
+      ${field('Надбавка старшему в бригаде, %', num(s.seniorInstallerBonusPct ?? 10, "db.settings.seniorInstallerBonusPct=Math.max(0, Number(this.value)||0); save(); render();", 1), 'действует только когда надбавка включена')}
     </div>
     ${installers.length ? `<div class="mt-2 flex flex-wrap gap-2 items-center"><span class="text-xs font-bold text-slate-600">Старшие в бригаде:</span>${installers.map(u => `<label class="tag" style="display:inline-flex;gap:6px;align-items:center"><input style="width:auto" type="checkbox" ${u.installerLevel === 'senior' ? 'checked' : ''} ${owner ? '' : 'disabled'} onchange="companyRatesSetSenior('${u.id}', this.checked)"> ${academyEsc(u.name)}</label>`).join('')}</div>` : ''}
   </div>`;
@@ -24283,6 +24485,7 @@ function renderPulseBusinessDashboard() {
       ${data.paid ? '' : '<div class="pulse-empty">За этот период оплаченных проектов нет.</div>'}
       <div class="pulse-footnote">Стоимость проектов с датой оплаты. Поступления и расходы — в финансовых отчётах.</div>
     </article><div class="pulse-metrics">${rows.map(row => `<button type="button" class="pulse-metric" onclick="selectAppView('${row.view}')"><span class="pulse-metric-icon ${row.color}">${navIconSvg(row.icon)}</span><span class="pulse-metric-copy"><b>${row.label}</b><small>${row.note}</small></span><strong>${row.value}</strong><span class="pulse-arrow">›</span></button>`).join('')}
+      ${typeof claimPulseHtml === 'function' ? claimPulseHtml() : ''}
       <button type="button" class="pulse-report-link" onclick="selectAppView('reports')">Разобрать показатели ${navIconSvg('reports')}</button></div></div>
     ${user.role !== 'owner' && user.payConfig?.type === 'commission' && typeof managerPayStatementHtml === 'function' ? `<div class="pulse-my-pay"><div class="pulse-caption">Моя зарплата и план · этот месяц</div>${managerPayStatementHtml(user, new Date(new Date().getFullYear(), new Date().getMonth(), 1), new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0, 23, 59, 59, 999))}<button type="button" class="pulse-report-link" onclick="selectAppView('payroll')">Подробно по проектам</button></div>` : ''}
     <details class="pulse-operations"><summary>Операционный центр · действия и монтажи</summary>${renderPrecisionManagerDashboard()}</details>
@@ -24961,6 +25164,7 @@ function archiveProject(oid) {
   o.timeline = o.timeline || [];
   o.timeline.push({ at: now, key: 'project_archived', by: state.currentUserId, note: reason ? `Удалён в архив: ${reason}` : 'Удалён в архив' });
   o.archive = { at: now, by: state.currentUserId, reason, cancelledRequestIds };
+  if (typeof warehouseReturnProjectFilm === 'function') warehouseReturnProjectFilm(o, `возврат на склад — проект ${o.number || o.id} архивирован`);
   db.orders = db.orders.filter(order => order.id !== o.id);
   archivedOrders().unshift(o);
   state.modal = null;
@@ -24990,6 +25194,7 @@ function restoreProject(oid) {
   // Restored film drafts get their «order film» task back.
   if (typeof projectFilmOrderSync === 'function') projectFilmOrderSync(o);
   state.modal = null;
+  if (typeof warehouseReissueProjectFilm === 'function') warehouseReissueProjectFilm(o);
   save();
   openOrder(o.id);
   if (typeof cloudStatus === 'function') cloudStatus(`Проект ${o.number || ''} восстановлен`, 'green');
@@ -25528,7 +25733,7 @@ function renderTeam() {
 const TEAM_ROLE_OPTIONS = [
   { code: 'MANAGER', legacyRole: 'manager', name: 'Менеджер', label: 'Менеджер — продажи, заказы, клиенты' },
   { code: 'CONSULTANT', legacyRole: 'measurer', name: 'Замерщик', label: 'Замерщик — выезды и замеры, без финансов' },
-  { code: 'INSTALLER', legacyRole: 'installer', name: 'Специалист по установке', label: 'Специалист по установке — свои работы и фотоотчёт' },
+  { code: 'INSTALLER', legacyRole: 'installer', name: 'Специалист по установке', label: 'Монтажник — свои работы и фотоотчёт' },
   { code: 'OWNER', legacyRole: 'owner', name: 'Владелец', label: 'Владелец — полный доступ, включая деньги' },
 ];
 
@@ -25569,7 +25774,7 @@ function teamRoleCheckboxes(selected) {
   rows.splice(3, 0, `
     <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-50">
       <input type="checkbox" class="tm-role mt-1" value="INSTALLER_SENIOR" ${selected.includes('INSTALLER_SENIOR') ? 'checked' : ''}>
-      <span class="text-sm">Старший монтажник — ведёт бригаду, приём и сдача объекта, +${Number(db.settings?.seniorInstallerBonusPct ?? 10)} % к своей доле</span>
+      <span class="text-sm">Старший монтажник — ведёт бригаду, приём и сдача объекта${db.settings?.seniorInstallerBonusEnabled === true ? `, +${Number(db.settings?.seniorInstallerBonusPct ?? 10)} % к своей доле` : ''}</span>
     </label>`);
   return rows.join('');
 }
@@ -25583,34 +25788,53 @@ function teamRoleCheckboxes(selected) {
  * запуск CRM для всех. 200×200 и качество 0.7 дают 10–20 КБ на
  * человека — этого достаточно для кружка в списке и в меню.
  */
-function compressTeamPhoto(file, size = 200) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Это не похоже на изображение'));
-      img.onload = () => {
-        // Берём квадрат по центру, чтобы лицо не съезжало в кружке.
-        const side = Math.min(img.width, img.height);
-        const sx = (img.width - side) / 2;
-        const sy = (img.height - side) / 2;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-        resolve(canvas.toDataURL('image/jpeg', 0.7));
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
+async function compressTeamPhoto(file) {
+  // iPhone отдаёт HEIC, а браузер часто не умеет его открыть. Сервер сам
+  // переводит снимок в маленький JPEG и обрезает квадрат.
+  const body = new FormData();
+  body.append('photo', file, file.name || 'photo.jpg');
+  const response = await fetch('/api/v1/legacy-crm/staff-photo', { method: 'POST', body, credentials: 'same-origin' });
+  const payload = await response.json().catch(() => null);
+  const photo = payload?.data?.photo;
+  if (!response.ok || typeof photo !== 'string' || !photo.startsWith('data:image/jpeg')) {
+    throw new Error(payload?.errors?.[0]?.message || 'Не удалось загрузить фотографию');
+  }
+  return photo;
 }
 
 /**
  * Кружок сотрудника: фотография, если загружена, иначе первая буква имени.
  */
+function staffPhotoEmptyHtml() {
+  return `<span class="staff-photo-empty" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#8FD0B4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.2"></circle></svg><span>Добавить фото</span></span>`;
+}
+function staffTopbarPhotoHtml(user) {
+  if (user?.photo) return `<img class="crm-topbar-portrait" src="${academyEsc(user.photo)}" alt="">`;
+  return staffPhotoEmptyHtml();
+}
+function crmPickOwnPhoto() {
+  const u = currentUser();
+  if (u) openTeamMemberPhoto(u.id);
+}
+function crmSaveOwnPhoto(dataUrl) {
+  const u = currentUser();
+  if (!u || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return false;
+  u.photo = dataUrl;
+  save();
+  render();
+  return true;
+}
+function installerHelloHtml(u) {
+  const parts = String(u?.name || '').trim().split(/\s+/).filter(Boolean);
+  const first = academyEsc(parts.find((part) => !/^(rolanpro|rolan|pro)$/i.test(part)) || parts[0] || 'коллега');
+  const photo = u?.photo
+    ? `<img src="${academyEsc(u.photo)}" alt="">`
+    : staffPhotoEmptyHtml();
+  return `<header class="installer-today-hello">
+    <button type="button" class="staff-hello-photo" onclick="${u?.photo ? `selectAppView('installerProfile')` : 'crmPickOwnPhoto()'}" aria-label="${u?.photo ? 'Профиль' : 'Добавить фото'}">${photo}</button>
+    <div><h1>Привет, ${first}</h1><span class="installer-role-chip">Специалист по установке</span></div>
+  </header>`;
+}
 function teamAvatarHtml(user, px = 48) {
   const initial = academyEsc((user?.name || '?')[0]);
   if (user?.photo) {
@@ -25624,9 +25848,14 @@ function teamAvatarHtml(user, px = 48) {
 function teamPhotoPickerClick(userId, previewSize = 64) {
   const inp = document.createElement('input');
   inp.type = 'file';
-  inp.accept = 'image/*';
+  inp.accept = 'image/*,.heic,.heif';
+  inp.setAttribute('aria-hidden', 'true');
+  inp.style.cssText = 'position:fixed;left:-1000px;width:1px;height:1px;opacity:0;';
+  // iPhone открывает камеру только у поля, которое уже стоит на странице.
+  document.body.appendChild(inp);
   inp.onchange = async () => {
     const file = (inp.files || [])[0];
+    inp.remove();
     if (!file) return;
     try {
       const dataUrl = await compressTeamPhoto(file);
@@ -25676,7 +25905,7 @@ function openTeamMemberPhoto(userId) {
           <button class="btn-primary text-sm" onclick="teamPhotoPickerClick('${u.id}',144)">📷 ${u.photo ? 'Заменить фото' : 'Загрузить фото'}</button>
           ${u.photo ? `<button class="btn-ghost text-sm text-red-600" onclick="teamPhotoRemove(144)">Убрать фото</button>` : ''}
         </div>
-        <div class="text-xs text-gray-400 mt-3">Подойдут JPG, PNG, WebP и фото с телефона. CRM сама обрежет изображение до квадрата и уменьшит размер.</div>
+        <div class="text-xs text-gray-400 mt-3">Подойдут JPG, PNG, WebP и фото с iPhone, включая HEIC. CRM сама обрежет изображение до квадрата и уменьшит размер.</div>
       </div>
 
       <div id="tm-photo-error" class="text-sm text-red-600 mt-3 hidden"></div>
@@ -25724,7 +25953,7 @@ function openTeamMemberEdit(userId) {
   }
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal p-6">
+    <div class="modal-content workspace-modal team-member-modal p-6">
       <h3 class="font-semibold text-lg mb-1">${academyEsc(u.name)}</h3>
       <p class="text-xs text-gray-500 mb-4">Личные данные сотрудника. Владелец может изменить почту и роль прямо здесь.</p>
 
@@ -25757,7 +25986,7 @@ function openTeamMemberEdit(userId) {
       <label class="mt-3">Роль</label>
       ${isOwner && u.id !== viewer?.id
         ? `<select id="tm-edit-role">
-            ${TEAM_ROLE_OPTIONS.map(option => `<option value="${option.legacyRole}" ${u.role === option.legacyRole && !teamIsSeniorInstaller(u) ? 'selected' : ''}>${academyEsc(option.name)}</option>${option.legacyRole === 'installer' ? `<option value="installer_senior" ${teamIsSeniorInstaller(u) ? 'selected' : ''}>Старший монтажник · +${Number(db.settings?.seniorInstallerBonusPct ?? 10)} % к доле</option>` : ''}`).join('')}
+            ${TEAM_ROLE_OPTIONS.map(option => `<option value="${option.legacyRole}" ${u.role === option.legacyRole && !teamIsSeniorInstaller(u) ? 'selected' : ''}>${academyEsc(option.name)}</option>${option.legacyRole === 'installer' ? `<option value="installer_senior" ${teamIsSeniorInstaller(u) ? 'selected' : ''}>Старший монтажник${db.settings?.seniorInstallerBonusEnabled === true ? ` · +${Number(db.settings?.seniorInstallerBonusPct ?? 10)} % к доле` : ''}</option>` : ''}`).join('')}
           </select>
           <div class="text-xs text-gray-400 mt-1">Роль определяет разделы и данные, которые сотрудник увидит после сохранения.</div>`
         : `<input id="tm-edit-role" value="${academyEsc(T(u.role) || u.role || '—')}" disabled
@@ -25771,6 +26000,7 @@ function openTeamMemberEdit(userId) {
         <div class="text-xs text-gray-400 mt-1">Сотрудник появится в выборе замерщика или монтажника и сможет вести свои замеры и монтажи. Разделы и доступ остаются по основной роли.</div>` : ''}
 
       ${isOwner ? `<button class="btn-ghost text-sm w-full mt-2" onclick="openTeamMemberAccess('${u.id}')">🔑 Изменить пароль и доступ</button>` : ''}
+      ${isOwner ? staffOwnerRecordsHtml(u) : ''}
 
       <div id="tm-edit-error" class="text-sm text-red-600 mt-3 hidden"></div>
 
@@ -25977,15 +26207,18 @@ function openTeamMemberForm(quickOrderId = '', quickLineId = '') {
   state.quickTeamReturn = null;
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-content workspace-modal p-6">
+    <div class="modal-content workspace-modal team-member-modal p-6">
       <h3 class="font-semibold text-lg mb-1">Новый сотрудник</h3>
       <p class="text-xs text-gray-500 mb-4">Передайте пароль лично. При первом входе система попросит сменить его.</p>
 
       <label>Имя и фамилия</label>
       <input id="tm-name" placeholder="Данил Петров">
 
-      <label class="mt-3">Почта для входа</label>
-      <input id="tm-email" type="email" placeholder="danil@rolan-pro.com">
+      <label class="mt-3">Почта для входа <span class="text-xs text-gray-500">необязательно</span></label>
+      <input id="tm-email" type="email" placeholder="можно оставить пустым">
+
+      <label class="mt-3">Телефон <span class="text-xs text-gray-500">необязательно</span></label>
+      <input id="tm-phone" placeholder="+1 818...">
 
       <label class="mt-3">Временный пароль</label>
       <div class="flex gap-2">
@@ -25995,8 +26228,8 @@ function openTeamMemberForm(quickOrderId = '', quickLineId = '') {
 
       <label class="mt-3">Роль</label>
       ${quickInstaller
-        ? '<input type="checkbox" class="tm-role" value="INSTALLER" checked hidden><div class="p-3 rounded-lg border bg-slate-50 text-sm font-semibold">Специалист по установке · исполнитель услуги</div>'
-        : `<div class="grid grid-cols-1 gap-2">${teamRoleCheckboxes(['MANAGER'])}</div>`}
+        ? '<input type="checkbox" class="tm-role" value="INSTALLER" checked hidden><div class="p-3 rounded-lg border bg-slate-50 text-sm font-semibold">Монтажник · исполнитель услуги</div>'
+        : `<div class="grid grid-cols-1 gap-2">${teamRoleCheckboxes(['INSTALLER'])}</div>`}
 
       <div id="tm-error" class="text-sm text-red-600 mt-3 hidden"></div>
 
@@ -26043,12 +26276,13 @@ function setTeamSubmitBusy(busy) {
 async function submitTeamMember(quickOrderId = '', quickLineId = '') {
   const fullName = document.getElementById('tm-name')?.value.trim();
   const email = document.getElementById('tm-email')?.value.trim().toLowerCase();
+  const phone = document.getElementById('tm-phone')?.value.trim() || '';
   const password = document.getElementById('tm-password')?.value.trim();
   const roles = collectTeamRoles();
   const legacyUserId = 'u_' + uid();
 
-  if (!fullName || !email) return showTeamError('Укажите имя и почту.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showTeamError('Укажите корректную почту для входа, например name@rolan-pro.com.');
+  if (!fullName) return showTeamError('Укажите имя.');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showTeamError('Укажите корректную почту для входа, например name@rolan-pro.com.');
   if (!roles.length) return showTeamError('Выберите хотя бы одну роль.');
   if (!password || password.length < 12) return showTeamError('Пароль должен быть не короче 12 символов.');
 
@@ -26067,8 +26301,11 @@ async function submitTeamMember(quickOrderId = '', quickLineId = '') {
       return;
     }
 
+    const created = data?.data || {};
+    const loginEmail = String(created.email || email || '').toLowerCase();
+    const cardId = (Array.isArray(created.legacyUserIds) && created.legacyUserIds[0]) || legacyUserId;
     const legacyRole = teamLegacyRoleFromServer(roles) || 'installer';
-    db.users.push({ id: legacyUserId, name: fullName, email: email.toLowerCase(), phone: '', role: legacyRole, active: true, ...(legacyRole === 'installer' && collectTeamSenior() ? { installerLevel: 'senior' } : {}), payConfig: legacyRole === 'installer' ? { type: 'per_sqft', ratePerSqft: 0, ratesByCategory: {}, ratesByWorkType: {} } : {} });
+    db.users.push({ id: cardId, name: fullName, email: loginEmail, phone, role: legacyRole, active: true, ...(legacyRole === 'installer' && collectTeamSenior() ? { installerLevel: 'senior' } : {}), payConfig: legacyRole === 'installer' ? { type: 'per_sqft', ratePerSqft: 0, ratesByCategory: {}, ratesByWorkType: {} } : {} });
     if (quickOrderId && quickLineId && legacyRole === 'installer') {
       const order = getOrder(quickOrderId);
       const line = projectQuickLines(order).find(item => item.id === quickLineId);
@@ -26080,7 +26317,7 @@ async function submitTeamMember(quickOrderId = '', quickLineId = '') {
       state.quickTeamReturn = { orderId: quickOrderId, lineId: quickLineId, userId: legacyUserId };
     }
     save();
-    showTeamPasswordResult('Сотрудник создан', fullName, email, password);
+    showTeamPasswordResult('Сотрудник создан', fullName, loginEmail, password);
   } catch (error) {
     showTeamError('Сервер не ответил. Сотрудник не создан — попробуйте ещё раз.');
     setTeamSubmitBusy(false);
@@ -26094,7 +26331,7 @@ async function submitTeamMember(quickOrderId = '', quickLineId = '') {
 function showTeamPasswordResult(title, name, email, password) {
   state.modal = `
   <div class="modal-backdrop">
-    <div class="modal-content workspace-modal p-6">
+    <div class="modal-content workspace-modal team-member-modal p-6">
       <h3 class="font-semibold text-lg mb-1">${academyEsc(title)}</h3>
       <p class="text-xs text-gray-500 mb-4">Запишите пароль сейчас — позже посмотреть его будет нельзя.</p>
 
@@ -27907,6 +28144,7 @@ function renderSettingsHub() {
           </button>
         `).join('')}
       </div>
+      ${typeof claimSettingsHtml === 'function' ? claimSettingsHtml() : ''}
     </div>`;
 }
 
@@ -28440,8 +28678,9 @@ function renderSettings() {
       <h3 class="font-semibold mb-3">🏢 Офис и карта</h3>
       <p class="text-sm text-gray-600 mb-3">Адрес офиса и центр карты в графике монтажей. Точка отмечается на карте.</p>
       <label>Адрес офиса</label>
-      <input value="${s.officeAddress||''}" placeholder="Westlake Village, CA 91361" onchange="officeAddressChanged(this.value)">
+      <input value="${typeof officeOriginAddress === 'function' ? officeOriginAddress() : (s.officeAddress || '')}" placeholder="5320 Derry Ave Ste N, Agoura Hills, CA 91301" onchange="officeAddressChanged(this.value)">
       <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.installerGeofenceEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceEnabled=this.checked; save(); render();}"><span>Геозона монтажника<br><span class="text-xs text-gray-500">Выключена, пока владелец не включит. «Начать работу» и «Закончить» только рядом с объектом.</span></span></label>
+      <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.installerAfterPhotosRequired !== false ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.installerAfterPhotosRequired=this.checked; save(); render();}"><span>Фото после работы обязательно<br><span class="text-xs text-gray-500">Включено по умолчанию. «Закончить» просит фото после монтажа.</span></span></label>
       <label class="mt-2">Радиус, мили<input type="number" min="0.1" step="0.1" value="${Number(s.installerGeofenceRadiusMiles) || 1}" onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceRadiusMiles=Math.max(0.1, Number(this.value)||1); save();}"></label>
       <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.measurementCaptureEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.measurementCaptureEnabled=this.checked; save(); render();}"><span>Замер голосом и фото<br><span class="text-xs text-gray-500">Выключено, пока владелец не включит. Черновик размеров подтверждается вручную.</span></span></label>
       <label class="mt-3">⭐ Ссылка на отзыв Google</label>
@@ -29181,16 +29420,32 @@ async function installerGeofenceAct(orderId, action) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload?.errors?.[0]?.message || 'Не удалось отметить работу');
     if (message) message.textContent = action === 'start' ? 'Работа начата.' : 'Работа закончена.';
+    const order = getOrder(orderId);
+    const userId = currentUser()?.id;
+    if (order && userId) {
+      order.siteSessions = order.siteSessions || {};
+      if (action === 'start') order.siteSessions[userId] = { startedAt: new Date().toISOString() };
+      if (action === 'finish') {
+        const started = order.siteSessions[userId]?.startedAt;
+        const hours = started ? Math.max(0, (Date.now() - Date.parse(started)) / 3600000) : 0;
+        order.siteSessions[userId] = { ...(order.siteSessions[userId] || {}), finishedAt: new Date().toISOString(), hours };
+        order.laborHours = order.laborHours || {};
+        order.laborHours[userId] = Math.round(hours * 100) / 100;
+      }
+    }
+    return true;
   };
   try {
-    if (!enabled) return await send(null);
+    if (!enabled) { await send(null); return true; }
     if (!navigator.geolocation) throw new Error('Геолокация недоступна');
     const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 15000 }));
     await send({ lat: position.coords.latitude, lon: position.coords.longitude });
+    return true;
   } catch (error) {
     const text = error?.message || 'Вы дальше 1 мили от объекта';
     if (message) message.textContent = text;
     document.querySelectorAll('[data-geofence-start],[data-geofence-finish]').forEach(button => { button.disabled = true; });
+    return false;
   }
 }
 async function installerGeofenceOverride(orderId) {
@@ -29205,8 +29460,204 @@ async function installerGeofenceOverride(orderId) {
     alert('Работа закрыта. Причина записана.');
   } catch (error) { alert(error?.message || 'Не удалось закрыть'); }
 }
+
+function installerFirstName(client) {
+  return String(client?.name || 'Клиент').trim().split(/\s+/)[0] || 'Клиент';
+}
+function installerShiftOn() {
+  return Boolean(state.installerWorkdayData && state.installerWorkdayData.active_session);
+}
+function installerWeekBounds(shift = 0) {
+  if (typeof payrollPeriodBounds === 'function') return payrollPeriodBounds('week', shift);
+  const now = new Date();
+  const day = (now.getDay() + 6) % 7;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day + shift * 7);
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6, 23, 59, 59, 999);
+  return { start, end, startYmd: start.toISOString().slice(0, 10), endYmd: end.toISOString().slice(0, 10) };
+}
+function installerWeekHours(userId, start, end) {
+  return installerVisibleOrders(userId).reduce((sum, order) => {
+    const session = order.siteSessions?.[userId] || {};
+    const finished = session.finishedAt ? new Date(session.finishedAt) : null;
+    const hours = Number(session.hours || order.laborHours?.[userId]) || 0;
+    if (finished && finished >= start && finished <= end) return sum + hours;
+    return sum;
+  }, 0);
+}
+function installerWeekPay(user, shift = 0) {
+  const bounds = installerWeekBounds(shift);
+  if (typeof calcUserPayoutForPeriod === 'function') {
+    const calc = calcUserPayoutForPeriod(user.id, bounds.start, bounds.end);
+    const closed = (calc.breakdown || []).filter(item => {
+      const order = item.orderId ? getOrder(item.orderId) : null;
+      return !order || order.actSignedAt;
+    }).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    return { bounds, hours: installerWeekHours(user.id, bounds.start, bounds.end), pay: closed, calc };
+  }
+  const pay = installerVisibleOrders(user.id).filter(order => order.actSignedAt).reduce((sum, order) => sum + orderInstallerPayoutPerPerson(order, user.id), 0);
+  return { bounds, hours: installerWeekHours(user.id, bounds.start, bounds.end), pay, calc: { breakdown: [] } };
+}
+function installerAfterPhotoMissing(order) {
+  if (db.settings?.installerAfterPhotosRequired === false) return false;
+  const rooms = order?.measurements?.rooms || [];
+  if (!rooms.length) return !(order?.photos || []).some(photo => photo.category === 'after');
+  return rooms.some(room => !(order?.photos || []).some(photo => photo.category === 'after' && (!photo.roomId || photo.roomId === room.id)));
+}
+function installerTodayActionLabel(order) {
+  if (!installerShiftOn()) return 'Начать смену';
+  if (!order) return 'Смена идёт';
+  if (order.status === 'installation_scheduled' || order.status === 'installation_accepted') return 'В пути';
+  if (order.status === 'installation_en_route') return 'Начать работу';
+  if (order.status === 'installation_in_progress') return 'Закончить';
+  return installerOrderPrimaryAction(order).title;
+}
+async function installerTodayPrimary(orderId) {
+  if (!state.installerWorkdayData && !state.installerWorkdayLoading) {
+    try { await loadCanonicalInstallerWorkday(true); } catch (error) { /* the button stays on the shift step */ }
+  }
+  if (!installerShiftOn()) {
+    try {
+      await installerWorkdayRequest('/api/v1/installer-work-sessions', { action: 'start', tracking_enabled: true });
+      state.installerWorkdayData = null;
+      await loadCanonicalInstallerWorkday(true);
+    } catch (error) {
+      alert(error?.message || 'Не удалось начать смену');
+    }
+    return;
+  }
+  const order = orderId ? getOrder(orderId) : null;
+  if (!order) return;
+  if (order.status === 'installation_scheduled') changeStatus(order.id, 'installation_accepted');
+  const current = getOrder(order.id) || order;
+  if (current.status === 'installation_accepted' || current.status === 'installation_scheduled') {
+    changeStatus(current.id, 'installation_en_route');
+    return;
+  }
+  if (current.status === 'installation_en_route') {
+    const started = await installerGeofenceAct(current.id, 'start');
+    if (started && getOrder(current.id)?.status === 'installation_en_route') changeStatus(current.id, 'installation_in_progress');
+    return;
+  }
+  if (current.status === 'installation_in_progress') {
+    if (installerAfterPhotoMissing(current)) {
+      alert('Сначала загрузите фото после работы');
+      setPhotoCategory('after');
+      addOrderPhoto(current.id);
+      return;
+    }
+    const finished = await installerGeofenceAct(current.id, 'finish');
+    if (!finished) {
+      alert('Не удалось закончить работу на объекте');
+      return;
+    }
+    projectMarkMyServicesDone(current.id);
+  }
+}
+function installerMarkRoom(orderId, roomKey) {
+  const order = getOrder(orderId);
+  const user = currentUser();
+  if (!order || !user) return;
+  const room = (order.measurements?.rooms || []).find(item => item.id === roomKey || item.name === roomKey);
+  order.installerWindowChecks = order.installerWindowChecks || {};
+  const mine = { ...(order.installerWindowChecks[user.id] || {}) };
+  (room?.windows || []).forEach(win => { mine[win.id] = true; });
+  order.installerWindowChecks[user.id] = mine;
+  save(); render();
+}
+function installerToggleWindow(orderId, windowId) {
+  const order = getOrder(orderId);
+  const user = currentUser();
+  if (!order || !user) return;
+  order.installerWindowChecks = order.installerWindowChecks || {};
+  const mine = { ...(order.installerWindowChecks[user.id] || {}) };
+  mine[windowId] = !mine[windowId];
+  order.installerWindowChecks[user.id] = mine;
+  save(); render();
+}
+function installerServiceLines(order, userId) {
+  const lines = typeof projectLines === 'function' ? projectLines(order).filter(line => (line.installerIds || []).includes(userId) || (!(line.installerIds || []).length && (order.installerIds || []).includes(userId))) : [];
+  const kept = [];
+  lines.forEach(line => {
+    const twin = kept.find(item => (item.name || '') === (line.name || '') && Math.abs((Number(item.qty) || 0) - (Number(line.qty) || 0)) < 0.05);
+    if (!twin) { kept.push(line); return; }
+    if ((line.windows || []).length && !(twin.windows || []).length) kept[kept.indexOf(twin)] = line;
+  });
+  return kept;
+}
+function installerPayBreakdownHtml(order, userId) {
+  const lines = typeof installerServiceShareLines === 'function' ? installerServiceShareLines(order, userId) : [];
+  const extras = typeof installerAdjustmentRows === 'function' ? installerAdjustmentRows(order).filter(item => item.userId === userId) : [];
+  if (!lines.length && !extras.length) return '';
+  const serviceRows = lines.map(line => `<div>${academyEsc(line.name)}: ${line.qty} × $${Number(line.rate).toFixed(2)} × ${line.coef} ÷ ${line.crew} чел = ${fmtMoney(line.amount)}</div>`).join('');
+  const extraRows = extras.map(item => `<div>Доплата: ${academyEsc(item.reason || '')} · ${fmtMoney(item.amount)}${item.alreadyPaid ? ' · уже выдано' : ''}</div>`).join('');
+  return `<details class="installer-pay-breakdown"><summary>Из чего сумма</summary>${serviceRows}${extraRows}</details>`;
+}
+function installerPayCardHtml(order, userId) {
+  const status = typeof installerPayStatus === 'function' ? installerPayStatus(order, userId) : { label: fmtMoney(orderInstallerPayoutPerPerson(order, userId)) };
+  return `<div class="card installer-payout"><b>Ваша выплата:</b> <span class="installer-payout-value">${academyEsc(status.label)}</span>${installerPayBreakdownHtml(order, userId)}</div>`;
+}
+function installerTakeListHtml(order) {
+  const films = {};
+  (order.measurements?.rooms || []).forEach(room => (room.windows || []).forEach(win => {
+    const cat = windowCatalog(win);
+    const name = cat ? `${cat.brand} ${cat.model}` : (win.filmType || 'Плёнка');
+    films[name] = (films[name] || 0) + windowActualAreaSqft(win);
+  }));
+  const windowOfferings = new Set((typeof projectLines === 'function' ? projectLines(order) : []).filter(line => (line.windows || []).length && line.offeringId).map(line => line.offeringId));
+  const materials = (typeof projectLines === 'function' ? projectLines(order) : []).filter(line => !(line.windows || []).length && !(line.offeringId && windowOfferings.has(line.offeringId))).map(line => `${line.name || 'Материал'} · ${Number(line.qty) || 0} ${line.unitShort || line.unit || ''}`);
+  const rows = [...Object.entries(films).map(([name, qty]) => `${name} · ${qty.toFixed(1)} sq ft`), ...materials];
+  return `<div class="card installer-take"><h3>Что взять</h3>${rows.length ? rows.map(row => `<div>${academyEsc(row)}</div>`).join('') : '<p>Список пуст — данные объекта ещё не заполнены.</p>'}</div>`;
+}
+function installerRoomPhotosHtml(order) {
+  const rooms = order.measurements?.rooms || [];
+  if (!rooms.length) return '';
+  return `<div class="card installer-room-photos"><h3>Фото по комнатам</h3>${rooms.map(room => {
+    const before = (order.photos || []).filter(photo => photo.category === 'before' && photo.roomId === room.id).length;
+    const after = (order.photos || []).filter(photo => photo.category === 'after' && photo.roomId === room.id).length;
+    return `<div class="installer-room-photo-row"><b>${academyEsc(room.name || 'Комната')}</b><span>до ${before} · после ${after}</span><button type="button" class="btn-ghost" onclick="installerAddRoomPhoto('${order.id}','${room.id}','before')">Фото до</button><button type="button" class="btn-ghost" onclick="installerAddRoomPhoto('${order.id}','${room.id}','after')">Фото после</button></div>`;
+  }).join('')}</div>`;
+}
+function installerAddRoomPhoto(orderId, roomId, category) {
+  state.photoCategory = category;
+  state.photoRoomId = roomId;
+  addOrderPhoto(orderId);
+}
+function installerManagerCallHtml(order) {
+  const manager = getUser(order?.managerId);
+  const phone = String(manager?.phone || '').trim();
+  if (!phone) return `<span class="installer-action-note">Телефон менеджера не указан</span>`;
+  return `<a class="btn-ghost" href="tel:${academyEsc(phone)}">Позвонить менеджеру</a>`;
+}
+function installerServiceRingsHtml(order, userId) {
+  const lines = installerServiceLines(order, userId);
+  if (!lines.length) return '';
+  const checks = order.installerWindowChecks?.[userId] || {};
+  const rooms = typeof measureAllWindows === 'function' ? measureAllWindows(order) : [];
+  return `<div class="installer-service-rings">${lines.map(line => {
+    const qty = Number(line.qty) || 0;
+    const done = typeof projectServiceProgress === 'function' && projectServiceProgress(order, line.key).status === 'done';
+    const unit = line.unitShort || line.unit || 'sq ft';
+    const windowList = line.windows || [];
+    const checkedArea = windowList.filter(win => checks[win.id]).reduce((sum, win) => sum + (typeof windowActualAreaSqft === 'function' ? windowActualAreaSqft(win) : 0), 0);
+    const shown = done ? qty : (windowList.length ? checkedArea : 0);
+    const pct = qty > 0 ? Math.round(shown / qty * 100) : 0;
+    const length = 2 * Math.PI * 27;
+    const color = typeof projectCabinetWorkColor === 'function' ? projectCabinetWorkColor(line) : '#8FD0B4';
+    const byRoom = [];
+    windowList.forEach(win => {
+      const room = rooms.find(item => item.win?.id === win.id)?.room;
+      const key = room?.id || room?.name || 'room';
+      let group = byRoom.find(item => item.key === key);
+      if (!group) { group = { key, name: room?.name || 'Объект', roomId: room?.id || '', windows: [] }; byRoom.push(group); }
+      group.windows.push(win);
+    });
+    const windows = byRoom.map(group => `<details class="installer-room" open><summary>${academyEsc(group.name)}</summary><button type="button" class="btn-ghost" onclick="installerMarkRoom('${order.id}','${group.roomId || group.key}')">Отметить всю комнату</button>${group.windows.map(win => `<label class="installer-window-check"><input type="checkbox" ${checks[win.id] ? 'checked' : ''} onchange="installerToggleWindow('${order.id}','${win.id}')"><span>${academyEsc(win.name || 'Окно')} · ${(typeof windowActualAreaSqft === 'function' ? windowActualAreaSqft(win) : 0).toFixed(1)} sq ft</span></label>`).join('')}</details>`).join('');
+    return `<div class="installer-service-ring"><div class="installer-service-ring-main"><div class="installer-service-ring-dial"><svg width="66" height="66" viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="27" fill="none" stroke="rgba(232,245,239,.22)" stroke-width="6"/><circle cx="33" cy="33" r="27" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${length}" stroke-dashoffset="${length * (1 - pct / 100)}" transform="rotate(-90 33 33)"/></svg><i>${pct}%</i></div><div><b>${academyEsc(line.name || 'Услуга')}</b><span>${shown.toFixed(1)} из ${qty.toFixed(1)} ${academyEsc(unit)}</span></div></div>${windows}</div>`;
+  }).join('')}</div>`;
+}
 function renderInstallerDashboard() {
   const u = currentUser();
+  if (!state.installerWorkdayData && !state.installerWorkdayLoading && !state.installerWorkdayError) setTimeout(() => loadCanonicalInstallerWorkday(), 0);
   const mine = installerVisibleOrders(u.id);
   const myTasks = mine.filter(o => !['completed','review_received'].includes(o.status));
   const open = myTasks.filter(o => INSTALLER_OPEN_STATUSES.includes(o.status)).sort((a,b) => (a.installationAt||'9999').localeCompare(b.installationAt||'9999'));
@@ -29216,53 +29667,59 @@ function renderInstallerDashboard() {
   const nextTask = open.find(o => o.status === 'installation_in_progress' || o.status === 'installation_done') || overdue[0] || open.find(o => o.installationAt && localDateKey(o.installationAt) >= todayKey) || open[0] || null;
   const nextClient = nextTask ? getClient(nextTask.clientId) : null;
   const next = nextTask ? installerOrderPrimaryAction(nextTask) : null;
-  const todayPayout = todayTasks.reduce((s, o) => s + orderInstallerPayoutPerPerson(o, u.id), 0);
-  const now = new Date();
-  const monthDone = mine.filter(o => o.installationDoneAt && new Date(o.installationDoneAt).getMonth() === now.getMonth() && new Date(o.installationDoneAt).getFullYear() === now.getFullYear());
-  const monthPay = monthDone.reduce((s, o) => s + orderInstallerPayoutPerPerson(o, u.id), 0);
-  const title = todayTasks.length ? `Сегодня ${todayTasks.length} ${todayTasks.length === 1 ? 'монтаж' : 'монтажа'}` : nextTask ? `Ближайший монтаж — ${fieldDayLabel(nextTask.installationAt)}` : 'Монтажей пока нет';
+  const address = nextTask ? (orderAddress(nextTask, nextClient) || '') : '';
+  const maps = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : '';
+  const week = installerWeekPay(u, 0);
+  const geofenceOn = db.settings?.installerGeofenceEnabled === true;
+  const later = open.filter(o => o !== nextTask);
+  const nextDate = open.find(o => o.installationAt)?.installationAt;
   setTimeout(() => renderInstallerMap('installer-map', myTasks), 100);
+  const action = installerTodayActionLabel(nextTask);
   return `
-  <section class="field-day-hero" aria-label="Рабочий день специалиста по установке">
-    <div class="field-day-overline">${academyEsc(u.name)} · специалист по установке</div>
-    <h2>${title}</h2>
-    <p>${overdue.length ? `Просрочено: ${overdue.length} — отметьте выполнение или сообщите менеджеру` : todayTasks.length ? `К выплате за сегодня: ${fmtMoney(todayPayout)}` : 'Новые назначения появятся здесь автоматически'}</p>
+  <section class="installer-today" aria-label="Сегодня">
+    ${typeof claimInstallerTodayHtml === 'function' ? claimInstallerTodayHtml(u) : ''}
+    ${installerHelloHtml(u)}
     ${nextTask ? `
-      <div class="field-day-next">
-        <div class="field-day-time">${nextTask.installationAt ? new Date(nextTask.installationAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}) : '—'}<small style="display:block;font-size:11px;font-weight:600;opacity:.8">${academyEsc(fieldDayLabel(nextTask.installationAt))}</small></div>
-        <div>
-          <strong>${academyEsc(nextClient?.name || nextTask.number)}</strong>
-          <span>${academyEsc(orderAddress(nextTask, nextClient) || 'Адрес не указан')} · ваша выплата ${fmtMoney(orderInstallerPayoutPerPerson(nextTask, u.id))}</span>
-        </div>
-        <button type="button" onclick="${next.onclick.startsWith('openTechnicalSheet') ? `openOrder('${nextTask.id}')` : next.onclick}">${academyEsc(next.title)}</button>
-      </div>` : `
-      <div class="field-day-next">
-        <div class="field-day-time">✓</div>
-        <div><strong>Свободно</strong><span>Посмотрите календарь на неделю</span></div>
-        <button type="button" onclick="selectAppView('calendar')">Открыть календарь</button>
-      </div>`}
+      <article class="card installer-object-card">
+        <div class="installer-object-kicker">${academyEsc(nextTask.number || '')}</div>
+        <h2>${academyEsc(installerFirstName(nextClient))}</h2>
+        <p>${academyEsc(address || 'Адрес не указан')}</p>
+        ${maps ? `<a class="btn-ghost installer-route" href="${maps}" target="_blank" rel="noopener">Маршрут</a>` : ''}
+      </article>` : `
+      <article class="card installer-object-card">
+        <h2>Свободно</h2>
+        <p>${nextDate ? `Следующий монтаж: ${academyEsc(fieldDayLabel(nextDate))}` : 'Новых монтажей пока нет'}</p>
+      </article>`}
+    ${overdue.length ? `<p class="installer-overdue">Просрочено: ${overdue.length} — отметьте выполнение или сообщите менеджеру</p>` : ''}
+    <button type="button" class="btn-primary installer-primary-action" onclick="installerTodayPrimary('${nextTask ? nextTask.id : ''}')">${academyEsc(action)}</button>
+    ${installerShiftOn() && !nextTask ? `<button type="button" class="btn-ghost installer-shift-stop" onclick="stopCanonicalInstallerShift()">Завершить смену</button>` : ''}
+    ${u.role !== 'installer' ? `<p class="installer-action-note">${geofenceOn ? '«Начать работу» только в радиусе 1 мили от объекта.' : 'Геозона выключена — «Начать работу» можно без проверки расстояния.'}</p>` : ''}
+    ${next ? `<span hidden>${academyEsc(next.title)}</span>` : ''}
+    ${nextTask ? installerPayCardHtml(nextTask, u.id) : ''}
+    ${nextTask ? installerTakeListHtml(nextTask) : ''}
+    ${nextTask ? installerServiceRingsHtml(nextTask, u.id) : ''}
+    ${nextTask ? installerRoomPhotosHtml(nextTask) : ''}
+    ${nextTask ? `<div class="installer-doc-actions">
+      <button type="button" class="btn-ghost" onclick="openTechnicalSheet('${nextTask.id}')">ТЗ</button>
+      <button type="button" class="btn-ghost" onclick="openCutSheet('${nextTask.id}')">Раскрой</button>
+      ${installerManagerCallHtml(nextTask)}
+      <button type="button" class="btn-ghost" onclick="installerOpenProblem()">Проблема на объекте</button>
+    </div>` : ''}
+    ${later.length ? `<h3>Дальше сегодня</h3>${later.filter(o => o.installationAt && localDateKey(o.installationAt) === todayKey).map(o => {
+      const c = getClient(o.clientId);
+      return `<button type="button" class="card installer-next-object" onclick="openOrder('${o.id}')"><b>${academyEsc(installerFirstName(c))}</b><span>${academyEsc(orderAddress(o, c) || '')}</span></button>`;
+    }).join('')}` : ''}
+    ${typeof installerBonusThisMonth === 'function' && installerBonusThisMonth(u) > 0 ? `<div class="card"><small>Бонус сверх сделки</small><strong>${fmtMoney(installerBonusThisMonth(u))}</strong></div>` : ''}
+    <div class="installer-week-strip">Неделя: ${week.hours.toFixed(1)} ч · ${fmtMoney(week.pay)}</div>
   </section>
-
-  <div class="field-metric-strip" aria-label="Сводка специалиста по установке">
-    <div><small>Сегодня</small><strong>${todayTasks.length}</strong></div>
-    <div><small>Впереди</small><strong>${open.length}</strong></div>
-    <div><small>Заработано за месяц</small><strong>${fmtMoney(monthPay)}</strong></div>
-    ${typeof installerBonusThisMonth === 'function' && installerBonusThisMonth(u) > 0 ? `<div><small>Бонус сверх сделки</small><strong>${fmtMoney(installerBonusThisMonth(u))}</strong></div>` : ''}
-  </div>
-
-  ${nextTask ? installerGeofenceHtml(nextTask) : ''}
-  <div class="field-section-head"><h3>${T('myTasks')}</h3><button type="button" onclick="selectAppView('analytics')">Аналитика →</button></div>
-  ${renderInstallerList(open.length ? open : myTasks)}
-
   <details class="card mt-4 p-0 overflow-hidden installer-map-fold" ontoggle="if(this.open){ try { _map && _map.invalidateSize(); } catch(e){} }">
     <summary class="px-4 py-3 font-semibold cursor-pointer">🗺 Карта объектов и маршрут</summary>
-    <div class="px-4 py-2 bg-gray-50 border-y flex items-center gap-3 flex-wrap">
-      <span class="text-xs text-gray-500">Нажмите на точку — откроется навигация</span>
-      <div class="flex-1"></div>
+    <div class="px-4 py-2 flex items-center gap-3 flex-wrap">
+      <span class="text-xs">Нажмите на точку — откроется навигация</span>
       <button class="btn-primary text-sm" onclick="buildInstallerRoute()">🧭 Маршрут на сегодня</button>
     </div>
-    <div id="installer-map" style="width: 100%; height: 320px; background: #f3f4f6;">
-      <div class="flex items-center justify-center h-full text-sm text-gray-400">Загрузка карты…</div>
+    <div id="installer-map" style="width: 100%; height: 320px;">
+      <div class="flex items-center justify-center h-full text-sm">Загрузка карты…</div>
     </div>
   </details>
   `;
@@ -29554,95 +30011,267 @@ function installerAnalyticsRange(period) {
 
 function renderInstallerAnalytics() {
   const u = currentUser();
-  const period = state.installerAnalyticsPeriod || 'month';
-  const [from, to] = installerAnalyticsRange(period);
-  const inPeriod = row => {
-    if (!row.date) return period === 'all';
-    const date = new Date(row.date);
-    return (!from || date >= from) && (!to || date < to);
+  const shift = Number(state.installerWeekShift) || 0;
+  const week = installerWeekPay(u, shift);
+  const bounds = week.bounds;
+  const inWeek = value => {
+    const date = new Date(value);
+    return !Number.isNaN(date.getTime()) && date >= bounds.start && date <= bounds.end;
   };
   const mine = installerVisibleOrders(u.id);
   const rows = mine.flatMap(o => {
     const historical = installerHistoricalAnalyticsRows(o, u.id);
     return historical.length ? historical : [installerObjectAnalytics(o, u.id)];
-  })
-    .filter(row => row.done && inPeriod(row))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const pending = mine.filter(o => !o.installationDoneAt && !['installation_done', 'completed', 'review_received'].includes(o.status));
-  const earned = rows.reduce((sum, row) => sum + row.earned, 0);
-  const mySqft = rows.reduce((sum, row) => sum + row.mySqft, 0);
-  const completedObjects = new Set(rows.map(row => row.order.id)).size;
-  const pendingEarned = pending.reduce((sum, o) => sum + orderInstallerPayoutPerPerson(o, u.id), 0);
-  const categories = {};
-  rows.forEach(row => Object.entries(row.byCategory).forEach(([key, sqft]) => {
-    categories[key] = (categories[key] || 0) + sqft;
-  }));
-  const fmtSqft = value => `${(Number(value) || 0).toFixed(1)} sq ft`;
-  const tile = (label, value, sub = '') => `
-    <div class="card">
-      <div class="text-xs text-gray-500">${label}</div>
-      <div class="text-2xl font-bold mt-1">${value}</div>
-      ${sub ? `<div class="text-xs text-gray-500 mt-1">${sub}</div>` : ''}
-    </div>`;
-  const periods = [['month', 'Этот месяц'], ['prev', 'Прошлый месяц'], ['quarter', '3 месяца'], ['all', 'Всё время']];
-
+  }).filter(row => row.date && inWeek(row.date));
+  const breakdown = (week.calc && week.calc.breakdown) || [];
+  const services = {};
+  const objects = new Map();
+  (breakdown.length ? breakdown : rows.map(row => ({ orderId: row.order.id, amount: row.earned, date: row.date }))).forEach(item => {
+    const order = item.orderId ? getOrder(item.orderId) : null;
+    if (!order) return;
+    if (!objects.has(order.id)) objects.set(order.id, order);
+    const lines = !order.actSignedAt ? [] : (typeof installerServiceShareLines === 'function' ? installerServiceShareLines(order, u.id) : (typeof payrollStatementServices === 'function' ? payrollStatementServices(u, order) : []));
+    if (lines.length) lines.forEach(line => {
+      const key = line.name || 'Услуга';
+      const prev = services[key] || { name: key, qty: 0, unit: line.unit || '', amount: 0, seen: [] };
+      const qty = Number(line.qty) || 0;
+      if (prev.seen.some(item => Math.abs(item - qty) < 0.05)) return;
+      prev.seen.push(qty);
+      prev.qty += qty;
+      prev.amount += Number(line.amount) || 0;
+      prev.unit = line.unit || prev.unit;
+      services[key] = prev;
+    });
+    else if (order.actSignedAt) {
+      const row = rows.find(itemRow => itemRow.order.id === order.id);
+      Object.entries(row?.byCategory || {}).forEach(([key, qty]) => {
+        const name = (typeof INSTALLER_CATEGORY_LABELS !== 'undefined' && INSTALLER_CATEGORY_LABELS[key]) || key;
+        const prev = services[name] || { name, qty: 0, unit: 'sq ft', amount: 0 };
+        prev.qty += Number(qty) || 0;
+        services[name] = prev;
+      });
+    }
+  });
+  const earnedFor = orderId => {
+    const items = breakdown.filter(row => row.orderId === orderId);
+    if (items.length) return items.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+    return rows.filter(row => row.order.id === orderId).reduce((sum, row) => sum + (Number(row.earned) || 0), 0);
+  };
+  const closedPay = [...objects.values()].filter(order => order.actSignedAt).reduce((sum, order) => sum + (typeof installerServiceShare === 'function' ? installerServiceShare(order, u.id) : earnedFor(order.id)), 0);
+  const hours = week.hours;
   return `
-  <div class="flex gap-2 flex-wrap mb-4">
-    ${periods.map(([key, label]) => `<button type="button" class="${key === period ? 'btn-primary' : 'btn-ghost'} text-sm" onclick="state.installerAnalyticsPeriod='${key}'; render()">${label}</button>`).join('')}
-  </div>
-
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-    ${tile('Объектов сдано', completedObjects)}
-    ${tile('Установлено мной', fmtSqft(mySqft))}
-    ${tile('Заработано', fmtMoney(earned), completedObjects ? `в среднем ${fmtMoney(earned / completedObjects)} за объект` : '')}
-    ${tile('Ожидает сдачи', fmtMoney(pendingEarned), `${pending.length} в работе`)}
-  </div>
-
-  ${Object.keys(categories).length ? `
-  <div class="card mb-4">
-    <h3 class="font-semibold mb-3">По типам плёнки</h3>
-    <div class="space-y-2">
-      ${Object.entries(categories).sort((a, b) => b[1] - a[1]).map(([key, sqft]) => `
-        <div class="flex items-center justify-between gap-3 text-sm">
-          <span>${INSTALLER_CATEGORY_LABELS[key]}</span>
-          <span class="font-semibold">${fmtSqft(sqft)} · ${mySqft ? Math.round(sqft / mySqft * 100) : 0}%</span>
-        </div>`).join('')}
+  <div class="installer-week">
+    <div class="installer-week-switch">
+      <button type="button" class="btn-ghost" onclick="state.installerWeekShift=${shift - 1}; render()">Назад</button>
+      <b>${shift === 0 ? 'Эта неделя' : shift === -1 ? 'Прошлая неделя' : `Неделя ${bounds.startYmd}`}</b>
+      <button type="button" class="btn-ghost" onclick="state.installerWeekShift=${Math.min(0, shift + 1)}; render()" ${shift >= 0 ? 'disabled' : ''}>Вперёд</button>
     </div>
-  </div>` : ''}
+    <div class="field-metric-strip">
+      <div><small>Часы на объектах</small><strong>${hours.toFixed(1)}</strong></div>
+      <div><small>Объектов</small><strong>${objects.size}</strong></div>
+      <div><small>Заработано</small><strong>${fmtMoney(closedPay)}</strong></div>
+    </div>
+    <div class="card">
+      <h3>Услуги за неделю</h3>
+      ${Object.values(services).length ? Object.values(services).map(line => `<div class="installer-week-line installer-week-service"><span>${academyEsc(line.name)}</span><b>${line.qty.toFixed(1)} ${academyEsc(line.unit || '')} · ${fmtMoney(line.amount)}</b></div>`).join('') : '<p>За эту неделю услуг нет.</p>'}
+    </div>
+    <h3>По объектам</h3>
+    ${[...objects.values()].map(order => {
+      const client = getClient(order.clientId);
+      const item = breakdown.find(row => row.orderId === order.id);
+      const amount = typeof installerServiceShare === 'function' ? installerServiceShare(order, u.id) : earnedFor(order.id);
+      const closed = Boolean(order.actSignedAt);
+      const objectHours = Number(order.laborHours?.[u.id]) || 0;
+      return `<button type="button" class="card w-full text-left" onclick="openOrder('${order.id}')">
+        <b>${academyEsc(order.number || '')} · ${academyEsc(installerFirstName(client))}</b>
+        <div>${objectHours ? `${objectHours} ч · ` : ''}${closed ? fmtMoney(amount) : 'ожидает закрытия'}</div>
+      </button>`;
+    }).join('') || '<div class="card">За эту неделю объектов нет.</div>'}
+  </div>`;
+}
 
-  <h3 class="font-semibold mb-3">По объектам</h3>
-  ${rows.length ? `<div class="space-y-2">${rows.map(row => {
-    const o = row.order;
-    const c = getClient(o.clientId);
-    const films = Object.keys(row.byCategory).map(key => INSTALLER_CATEGORY_LABELS[key]).join(', ');
-    return `
-    <button type="button" class="card w-full text-left block" onclick="openOrder('${o.id}')">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <div class="font-semibold">${academyEsc(o.number || '')} · ${academyEsc(c?.name || 'Клиент')}</div>
-          <div class="text-xs text-gray-500 truncate">${academyEsc(orderAddress(o, c) || '—')}</div>
-        </div>
-        <div class="text-right shrink-0">
-          <div class="font-bold text-emerald-700">${fmtMoney(row.earned)}</div>
-          <div class="text-xs text-gray-500">${fmtDate(row.date)}</div>
-        </div>
-      </div>
-      <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-gray-600">
-        <span>${fmtSqft(row.mySqft)}${row.sqft - row.mySqft > 0.05 ? ` из ${fmtSqft(row.sqft)}` : ''}</span>
-        ${films ? `<span>${academyEsc(films)}</span>` : ''}
-        <span>${INSTALLER_COMPLEXITY_LABELS[o.complexity || 'standard'] || INSTALLER_COMPLEXITY_LABELS.standard}</span>
-        ${row.mySqft ? `<span>${fmtMoney(row.earned / row.mySqft)} / sq ft</span>` : ''}
-      </div>
-    </button>`;
-  }).join('')}</div>` : `<div class="card text-center text-gray-500">За выбранный период сданных объектов нет</div>`}
-  `;
+function maskStaffSecret(value) {
+  const text = String(value || '').replace(/\s+/g, '');
+  if (!text) return 'не указано';
+  if (text.includes('@')) return `••••@${text.split('@').pop()}`;
+  return `••••${text.slice(-4)}`;
+}
+function staffPayoutPublic(user) {
+  if (user?.payoutPublic) return user.payoutPublic;
+  const payout = user?.payoutDetails || {};
+  return {
+    method: payout.method || '',
+    zelle: payout.zelle ? maskStaffSecret(payout.zelle) : '',
+    account: payout.account ? maskStaffSecret(payout.account) : '',
+    routing: payout.routing ? maskStaffSecret(payout.routing) : '',
+    bankName: payout.bankName || '',
+  };
+}
+function staffOwnerRecordsHtml(user) {
+  const payout = staffPayoutPublic(user);
+  const history = Array.isArray(user.payoutHistory) ? user.payoutHistory : [];
+  const docs = Array.isArray(user.staffDocuments) ? user.staffDocuments : [];
+  const contracts = Array.isArray(user.staffContracts) ? user.staffContracts : [];
+  return `<section class="mt-4" data-staff-records>
+    <h4 class="font-semibold">Реквизиты</h4>
+    <p class="text-sm">${payout.method ? academyEsc(payout.method) : 'не указаны'} ${payout.zelle || payout.account || ''}</p>
+    <h4 class="font-semibold mt-3">История реквизитов</h4>
+    ${history.length ? history.slice().reverse().map(item => `<div class="text-xs">${academyEsc(fmtDateTime(item.at))} · ${academyEsc(item.method || '')} · ${academyEsc(item.masked || '')}</div>`).join('') : '<div class="text-xs text-gray-500">Изменений пока нет.</div>'}
+    <h4 class="font-semibold mt-3">Документы сотрудника</h4>
+    ${docs.length ? docs.map(doc => `<div class="text-sm">${academyEsc(doc.type)} · ${academyEsc(doc.name || '')}${doc.expiresAt ? ` · до ${academyEsc(doc.expiresAt)}` : ''} ${doc.url ? `<a href="${academyEsc(doc.url)}" target="_blank" rel="noopener">открыть</a>` : ''}</div>`).join('') : '<div class="text-xs text-gray-500">Документов нет.</div>'}
+    <h4 class="font-semibold mt-3">Договоры</h4>
+    ${contracts.length ? contracts.map(doc => `<div class="text-sm">${academyEsc(doc.name || 'Договор')} ${doc.url ? `<a href="${academyEsc(doc.url)}" target="_blank" rel="noopener">скачать</a>` : ''}</div>`).join('') : '<div class="text-xs text-gray-500">Договоров нет.</div>'}
+    <label class="mt-2">Загрузить договор<input type="file" accept="image/*,application/pdf" onchange="staffOwnerUploadContract('${user.id}', this.files && this.files[0])"></label>
+  </section>`;
+}
+async function staffOwnerUploadContract(userId, file) {
+  const user = getUser(userId);
+  if (!user || currentUser()?.role !== 'owner' || !file) return;
+  user.staffContracts = user.staffContracts || [];
+  if (await crmStorageReady()) {
+    const added = await crmAddMediaFiles([file], 'staff-' + userId, (item, media) => ({ id: uid(), name: item.name, url: media.url || media.dataUrl, uploadedAt: new Date().toISOString() }));
+    user.staffContracts.push(...added);
+  } else {
+    user.staffContracts.push({ id: uid(), name: file.name, url: '', uploadedAt: new Date().toISOString() });
+  }
+  save();
+  openTeamMemberEdit(userId);
+}
+function renderInstallerProfile() {
+  const u = currentUser();
+  const payout = staffPayoutPublic(u);
+  const pc = u.payConfig || {};
+  const rates = pc.ratesByCategory || {};
+  const coefs = db.settings?.complexityCoefs || {};
+  const docs = Array.isArray(u.staffDocuments) ? u.staffDocuments : [];
+  const contracts = Array.isArray(u.staffContracts) ? u.staffContracts : [];
+  const labels = { protective: 'Защитная', smart: 'Smart', solar: 'Солнцезащитная', decorative: 'Декоративная', privacy: 'Приватность', other: 'Другое' };
+  return `<section class="installer-profile-screen">
+    <div class="card installer-profile">
+      <div class="topbar-avatar">${u.photo ? `<img src="${academyEsc(u.photo)}" alt="">` : academyEsc((u.name || '?').trim()[0] || '?')}</div>
+      <div><b>${academyEsc(u.name || '')}</b><div>Специалист по установке</div></div>
+    </div>
+    <div class="card">
+      <h3>Фото</h3>
+      <button type="button" class="btn-primary" onclick="openTeamMemberPhoto('${u.id}')">Камера или галерея</button>
+    </div>
+    <div class="card">
+      <h3>Реквизиты</h3>
+      <p>${payout.method ? `${academyEsc(payout.method)} · ${academyEsc(payout.zelle || payout.account || 'сохранено')}` : 'Реквизиты ещё не указаны'}</p>
+      <label>Способ<select id="staff-payout-method"><option value="Zelle">Zelle</option><option value="Банк">Банковский счёт</option></select></label>
+      <label>Zelle<input id="staff-payout-zelle" autocomplete="off" placeholder="почта или телефон"></label>
+      <label>Банк<input id="staff-payout-bank" placeholder="название банка"></label>
+      <label>Счёт<input id="staff-payout-account" inputmode="numeric" autocomplete="off" placeholder="номер счёта"></label>
+      <label>Routing<input id="staff-payout-routing" inputmode="numeric" autocomplete="off" placeholder="routing"></label>
+      <button type="button" class="btn-primary" onclick="installerSavePayout()">Сохранить реквизиты</button>
+    </div>
+    <div class="card">
+      <h3>Документы</h3>
+      <label>Тип<select id="staff-doc-type"><option>ID</option><option>W-9</option><option>Страховка</option><option>Сертификат</option><option>Справка</option></select></label>
+      <label>Срок действия<input id="staff-doc-expiry" type="date"></label>
+      <input id="staff-doc-file" type="file" accept="image/*,application/pdf">
+      <button type="button" class="btn-primary" onclick="installerUploadDocument()">Загрузить документ</button>
+      ${docs.map(doc => `<div class="installer-week-line"><span>${academyEsc(doc.type)} · ${academyEsc(doc.name || '')}</span><b>${doc.expiresAt ? academyEsc(doc.expiresAt) : 'без срока'}</b></div>`).join('')}
+    </div>
+    <div class="card">
+      <h3>Мои условия</h3>
+      <p>Выплата раз в неделю, понедельник–воскресенье, Лос-Анджелес.</p>
+      ${Object.keys(labels).map(key => `<div class="installer-week-line"><span>${labels[key]}</span><b>$${Number(rates[key] || pc.ratePerSqft || 0).toFixed(2)} / sq ft</b></div>`).join('')}
+      ${Object.entries(INSTALLER_COMPLEXITY_LABELS).map(([key, label]) => `<div class="installer-week-line"><span>${academyEsc(label)}</span><b>×${Number(coefs[key] || 1)}</b></div>`).join('')}
+      <h3>Договоры</h3>
+      ${contracts.length ? contracts.map(doc => `<a class="btn-ghost" href="${academyEsc(doc.url || '#')}" target="_blank" rel="noopener">${academyEsc(doc.name || 'Договор')}</a>`).join('') : '<p>Подписанных договоров пока нет.</p>'}
+    </div>
+  </section>`;
+}
+function installerSavePayout() {
+  const u = currentUser();
+  if (!u || u.role !== 'installer') return;
+  const method = document.getElementById('staff-payout-method')?.value || 'Zelle';
+  const zelle = document.getElementById('staff-payout-zelle')?.value?.trim() || '';
+  const bankName = document.getElementById('staff-payout-bank')?.value?.trim() || '';
+  const account = document.getElementById('staff-payout-account')?.value?.trim() || '';
+  const routing = document.getElementById('staff-payout-routing')?.value?.trim() || '';
+  if (method === 'Zelle' && !zelle) return alert('Укажите Zelle.');
+  if (method === 'Банк' && (!account || !routing)) return alert('Укажите счёт и routing.');
+  u.payoutDetails = { method, zelle, bankName, account, routing, updatedAt: new Date().toISOString() };
+  u.payoutHistory = Array.isArray(u.payoutHistory) ? u.payoutHistory : [];
+  u.payoutHistory.push({ at: u.payoutDetails.updatedAt, method, masked: maskStaffSecret(method === 'Zelle' ? zelle : account) });
+  const owner = (db.users || []).find(person => person.role === 'owner');
+  if (owner) pushInAppNotification(owner.id, 'Реквизиты обновлены', `${u.name} обновил реквизиты: ${method} · ${maskStaffSecret(method === 'Zelle' ? zelle : account)}`, '#/section/team');
+  save();
+  render();
+}
+async function installerUploadDocument() {
+  const u = currentUser();
+  const file = document.getElementById('staff-doc-file')?.files?.[0];
+  if (!u || !file) return alert('Выберите фото или PDF.');
+  const type = document.getElementById('staff-doc-type')?.value || 'Справка';
+  const expiresAt = document.getElementById('staff-doc-expiry')?.value || '';
+  u.staffDocuments = u.staffDocuments || [];
+  if (await crmStorageReady()) {
+    const added = await crmAddMediaFiles([file], 'staff-' + u.id, (item, media) => ({ id: uid(), type, name: item.name, expiresAt, url: media.url || media.dataUrl, uploadedAt: new Date().toISOString() }));
+    u.staffDocuments.push(...added);
+  } else {
+    u.staffDocuments.push({ id: uid(), type, name: file.name, expiresAt, url: '', uploadedAt: new Date().toISOString() });
+  }
+  save();
+  render();
+}
+
+function renderInstallerMore() {
+  const u = currentUser();
+  const order = installerVisibleOrders(u.id)[0];
+  return `
+  <section class="installer-more">
+    <div class="card installer-profile">
+      <div class="topbar-avatar">${u.photo ? `<img src="${academyEsc(u.photo)}" alt="">` : academyEsc((u.name || '?').trim()[0] || '?')}</div>
+      <div><b>${academyEsc(u.name || '')}</b><div>Специалист по установке</div></div>
+    </div>
+    ${installerShiftOn() ? `<button type="button" class="card installer-more-row" onclick="stopCanonicalInstallerShift()">Завершить смену</button>` : ''}
+    <button type="button" class="card installer-more-row" onclick="selectAppView('installerProfile')">Профиль</button>
+    <button type="button" class="card installer-more-row" onclick="selectAppView('academy')">Академия</button>
+    <button type="button" class="card installer-more-row" onclick="installerOpenProblem()">Сообщить о проблеме</button>
+    <button type="button" class="card installer-more-row" onclick="${order ? `openTechnicalSheet('${order.id}')` : `alert('Документов пока нет')`}">Документы</button>
+    <button type="button" class="card installer-more-row" onclick="logout()">Выйти</button>
+  </section>`;
+}
+function installerOpenProblem() {
+  state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content p-4" role="dialog" aria-label="Сообщить о проблеме">
+    <h3>Сообщить о проблеме</h3>
+    <textarea id="installer-problem-text" rows="4" placeholder="Что случилось"></textarea>
+    <input id="installer-problem-photo" type="file" accept="image/*">
+    <div class="flex gap-2 mt-3"><button class="btn-primary" onclick="installerSendProblem()">Отправить менеджеру</button><button class="btn-ghost" onclick="closeModal()">Закрыть</button></div>
+  </div></div>`;
+  render();
+}
+function installerSendProblem() {
+  const user = currentUser();
+  const text = document.getElementById('installer-problem-text')?.value?.trim() || '';
+  if (!text) return alert('Напишите, что случилось.');
+  const order = installerVisibleOrders(user.id).find(item => !['completed','review_received'].includes(item.status)) || installerVisibleOrders(user.id)[0];
+  const managerId = order?.managerId || (db.users || []).find(person => person.role === 'manager' || person.role === 'owner')?.id;
+  db.tasks = db.tasks || [];
+  db.tasks.push({ id: 't_' + uid(), title: 'Проблема от специалиста по установке', notes: text, status: 'open', createdAt: new Date().toISOString(), createdBy: user.id, responsibleId: managerId || null, teamIds: managerId ? [managerId] : [], orderId: order?.id || null, doneAt: null });
+  const owner = (db.users || []).find(person => person.role === 'owner');
+  if (managerId) pushInAppNotification(managerId, 'Проблема на объекте', `${user.name}: ${text}`, order ? `#/order/${order.id}` : '#/tasks');
+  if (owner && owner.id !== managerId) pushInAppNotification(owner.id, 'Проблема на объекте', `${user.name}: ${text}`, order ? `#/order/${order.id}` : '#/tasks');
+  save(); closeModal();
+  alert('Сообщение ушло менеджеру и владельцу в CRM.');
 }
 
 function renderInstallerTasks() {
   const u = currentUser();
-  const tasks = installerVisibleOrders(u.id)
-                .sort((a,b) => (b.createdAt).localeCompare(a.createdAt));
-  return buildDayRouteBar(u) + renderInstallerList(tasks);
+  const todayKey = localDateKey();
+  const tasks = installerVisibleOrders(u.id);
+  const closed = o => ['completed','review_received'].includes(o.status) || Boolean(o.actSignedAt);
+  const waiting = o => !closed(o) && (o.status === 'installation_done' || Boolean(o.installationDoneAt));
+  const groups = [
+    ['Сегодня', tasks.filter(o => !closed(o) && !waiting(o) && o.installationAt && localDateKey(o.installationAt) === todayKey)],
+    ['Впереди', tasks.filter(o => !closed(o) && !waiting(o) && (!o.installationAt || localDateKey(o.installationAt) !== todayKey))],
+    ['Ждут закрытия', tasks.filter(waiting)],
+    ['Закрыты', tasks.filter(closed)],
+  ];
+  return groups.map(([title, list]) => `<section class="installer-work-group"><h3>${title}</h3>${list.length ? renderInstallerList(list) : '<div class="card">Пусто</div>'}</section>`).join('');
 }
 // ---------- DAY ROUTE (маршрут дня в Google Maps по сегодняшним монтажам) ----------
 function buildDayRouteBar(u) {
@@ -29674,7 +30303,7 @@ function renderInstallerList(tasks) {
     ${tasks.map(o => {
       const c = getClient(o.clientId);
       // Show only personal payout (not order revenue)
-      const myPayout = orderInstallerPayoutPerPerson(o, u.id);
+      const myPayout = typeof installerPayStatus === 'function' ? installerPayStatus(o, u.id) : { amount: orderInstallerPayoutPerPerson(o, u.id), label: fmtMoney(orderInstallerPayoutPerPerson(o, u.id)) };
       // Films summary (no prices)
       const films = {};
       (o.measurements?.rooms||[]).forEach(r => (r.windows||[]).forEach(w => {
@@ -29688,26 +30317,26 @@ function renderInstallerList(tasks) {
         <div class="flex items-start justify-between">
           <div>
             <div class="text-xs text-gray-500">${o.number}</div>
-            <div class="font-semibold mt-1">${c.name}</div>
+            <div class="font-semibold mt-1">${u.role === 'installer' ? academyEsc(installerFirstName(c)) : academyEsc(c.name)}</div>
             <div class="text-sm text-gray-600 mt-1">${addressAnchor(orderAddress(o, c))}</div>
-            <div class="text-sm text-gray-600">📞 ${c.phone}</div>
+            ${u.role === 'installer' ? '' : `<div class="text-sm text-gray-600">📞 ${c.phone}</div>`}
           </div>
           <span class="status-badge ${getOrderStatus(o).color}">${T(o.status)}</span>${typeof orderFilmChoiceBadge === 'function' ? orderFilmChoiceBadge(o) : ''}
         </div>
-        <div class="mt-3 text-sm bg-purple-50 border-l-4 border-purple-500 p-2 rounded flex justify-between gap-2">
-          <span>📅 ${fmtInstallSpan(o)}</span><b>${academyEsc(fieldDayLabel(o.installationAt))}</b>
+        <div class="installer-when mt-3 text-sm bg-purple-50 border-l-4 border-purple-500 p-2 rounded flex justify-between gap-2">
+          <span>📅 ${fmtInstallSpan(o)}</span><b class="installer-day-label">${academyEsc(fieldDayLabel(o.installationAt))}</b>
         </div>
         <div class="mt-3 text-sm">
           <div class="text-gray-500 mb-1">Площадь: <b class="text-slate-800">${orderActualAreaSqft(o).toFixed(2)} sqft</b></div>
           <div class="text-gray-500">Комнат: <b class="text-slate-800">${(o.measurements?.rooms||[]).length}</b></div>
           ${filmsList ? `<div class="text-gray-500 mt-1">Плёнки: ${filmsList}</div>` : ''}
           ${typeof projectFilmMaterialBadgeHtml === 'function' ? projectFilmMaterialBadgeHtml(o) : ''}
-          <div class="mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> ${fmtMoney(myPayout)}</div>
+          <div class="installer-payout mt-2 p-2 bg-emerald-50 rounded text-emerald-800"><b>💰 Ваша выплата:</b> <span class="installer-payout-value">${academyEsc(myPayout.label)}</span>${installerPayBreakdownHtml(o, u.id)}</div>
         </div>
         ${(() => { const next = installerOrderPrimaryAction(o); return `<div class="installer-card-actions mt-3" data-rp-keep-layout>
           <button class="btn-primary installer-card-next" onclick="${next.onclick.startsWith('openTechnicalSheet') ? `openOrder('${o.id}')` : next.onclick}">${next.icon} ${academyEsc(next.title)}</button>
           <button class="btn-ghost" onclick="openOrder('${o.id}')">ТЗ-лист</button>
-          <button class="btn-ghost" aria-label="Позвонить клиенту" onclick="startCall('${c.phone}','${c.id}','${o.id}')">📞</button>
+          ${u.role === 'installer' ? '' : `<button class="btn-ghost" aria-label="Позвонить клиенту" onclick="startCall('${c.phone}','${c.id}','${o.id}')">📞</button>`}
         </div>`; })()}
       </div>`;
     }).join('')}
@@ -30158,6 +30787,7 @@ function openClientContactProfile(clientId, orderId = '') {
         <div><div class="text-xs font-black text-blue-600 uppercase tracking-wide">Паспорт клиента</div><h3 class="text-xl font-black mt-1">Контакты и каналы связи</h3><p class="text-sm text-gray-500 mt-1">Телефон, почта и мессенджеры клиента в одном месте.</p></div>
         <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
       </div>
+      ${typeof claimClientBarHtml === 'function' ? claimClientBarHtml(clientId) : ''}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">
         <div class="md:col-span-2 space-y-2">${clientIdentityFieldsHtml('client-contact', c)}</div>
         <div><label>Телефон</label><input id="client-contact-phone" type="tel" value="${academyEsc(formatClientPhoneDisplay(c.phone || ''))}" placeholder="+1 (818) 416-6773"></div>
@@ -32661,7 +33291,7 @@ function projectLines(o) {
         qty: projectAreaSqftTotal(group.windows.map(win => windowActualAreaSqft(win))),
         price: sum(win => windowRetailPrice(win, complexity, o.priceOverridePerSqft)),
         materialCost: sum(win => windowFilmCost(win)),
-        installerPay: sum(win => windowInstallerPayout(win)) * (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1),
+        installerPay: sum(win => windowInstallerPayout(win) * (typeof installerWindowPayFactor === 'function' ? installerWindowPayFactor(o, win) : (typeof installerComplexityFactor === 'function' ? installerComplexityFactor(o) : 1))),
       };
     }
     const line = group.lines[0] || {};
@@ -32870,6 +33500,10 @@ const CLOSED_PROJECT_STATUSES = ['installation_done','act_signed','payment_recei
 // got «PROJECT_EDIT_LOCKED_STATUSES is not defined», the card did not open, and every press on «Создать
 // проект» added one more empty project behind a screen that did not change. They are declared here.
 const PROJECT_EDIT_LOCKED_STATUSES = ['act_signed', 'payment_received', 'completed', 'review_received'];
+const CLAIM_STATUSES = [['new', 'Новая'], ['scheduled', 'Назначен выезд'], ['in_progress', 'В работе'], ['resolved', 'Устранена'], ['rejected', 'Отклонена']];
+const CLAIM_CAUSES = [['bubbles', 'Пузыри'], ['peeling', 'Отслоение'], ['dust', 'Пыль'], ['chip', 'Скол'], ['smart_off', 'Smart не включается'], ['other', 'Другое']];
+const CLAIM_SOURCES = [['client_call', 'Звонок клиента'], ['inspection', 'Осмотр']];
+const CLAIM_CHECKLIST = [['arrived', 'Приехал на объект'], ['inspected', 'Осмотрел дефект и сделал фото до'], ['fixed', 'Устранил'], ['cleaned', 'Убрал за собой и фото после']];
 const PROJECT_EDIT_GRANT_HOURS = 24;
 
 let projectCardEditing = false;
@@ -34085,7 +34719,7 @@ function projectEstimateAddQuickLine(oid, requestedServiceType = '', requestedOf
 function refreshProjectQuickLineEditor(oid) {
   const o = getOrder(oid);
   if (!o) return;
-  if (o.quickEntry || document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) { refreshQuickProjectEntry(oid); return; }
+  if (o.quickEntry || document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"], .hist-card')) { if (typeof historyRefresh === 'function') historyRefresh(oid); else refreshQuickProjectEntry(oid); return; }
   if (state._directionWindow?.oid === oid) {
     openProjectDirectionWindow(oid, state._directionWindow.key, state._directionWindow.step || 'services');
     return;
@@ -34217,6 +34851,8 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
   } else if (field === 'label') {
     line.label = String(value || '').trim();
   }
+  // A TintWiz archive row keeps its paid sum when its service is chosen (production-stages.js).
+  if (typeof historyArchiveKeepTotal === 'function') historyArchiveKeepTotal(o, line, field);
   if (line.quickProjectLine) {
     projectEstimateSyncQuickLine(line, field);
   } else {
@@ -35096,6 +35732,10 @@ function renderQuickProjectEntry(o) {
 function refreshProjectWorkspaceBody(oid, workspace, renderer, fallback) {
   const o = getOrder(oid);
   const body = document.querySelector(`.order-workspace-modal-body[data-workspace="${workspace}"]`);
+  // 2026-12-24: the open card belongs to one project; a refresh asked for another project never draws that
+  // other project into it (the background distance count showed Zakaz #820 and #564 in R-261223-502's card).
+  const openId = body && typeof body.getAttribute === 'function' ? body.getAttribute('data-oid') : '';
+  if (body && openId && openId !== oid) return;
   if (!o || !body) { fallback(oid); return; }
   const top = body.scrollTop;
   const horizontal = [...body.querySelectorAll('.project-estimate-table-wrap')].map(item => item.scrollLeft);
@@ -35113,6 +35753,7 @@ function refreshQuickProjectEntry(oid) {
 }
 
 function refreshProjectEstimateWorkspace(oid) {
+  if (typeof projectOpenWorkspaceId === 'function' && ![null, '', oid].includes(projectOpenWorkspaceId('project-estimate'))) return;
   projectSyncServicesFromWindows(oid);
   // An edit made on the project card stays on the card.
   if (projectCardEditing) { preservePositionForNextRender(); render(); return; }
@@ -35131,7 +35772,7 @@ function openQuickProjectEntry(oid, legacyForm = false) {
           <div class="order-workspace-modal-heading"><span class="order-workspace-modal-icon">⚡</span><div><div class="order-workspace-modal-kicker">${academyEsc(o.number)}</div><h3>Выполненный проект</h3></div></div>
           <button type="button" class="order-workspace-close" onclick="closeModal()" aria-label="Закрыть перенос проекта">×</button>
         </header>
-        <div class="order-workspace-modal-body" data-workspace="quick-project">${renderQuickProjectEntry(o)}</div>
+        <div class="order-workspace-modal-body" data-workspace="quick-project" data-oid="${academyEsc(o.id)}">${renderQuickProjectEntry(o)}</div>
       </div>
     </div>`;
   render();
@@ -35350,7 +35991,7 @@ function openProjectEstimateWorkspace(oid) {
           <button type="button" class="workspace-back" onclick="closeModal()">← К проекту</button><div class="order-workspace-modal-heading"><span class="order-workspace-modal-icon">🧮</span><div><div class="order-workspace-modal-kicker">${academyEsc(o.number)}</div><h3>Расчёт проекта перед КП</h3></div></div>
           <button type="button" class="order-workspace-close" onclick="closeModal()" aria-label="Закрыть расчёт проекта">×</button>
         </header>
-        <div class="order-workspace-modal-body" data-workspace="project-estimate">${renderProjectEstimateWorkspace(o)}</div>
+        <div class="order-workspace-modal-body" data-workspace="project-estimate" data-oid="${academyEsc(o.id)}">${renderProjectEstimateWorkspace(o)}</div>
       </div>
     </div>`;
   render();
@@ -35426,6 +36067,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderClientChannelDock(o, c, canManage)}
       ${renderProjectClientNotificationControl(o, canManage)}
       ${renderProjectWeekendControl(o, canManage)}
+      ${typeof claimClientBarHtml === 'function' ? claimClientBarHtml(c?.id) : ''}
     </div>`;
 
   const siteBody = `
@@ -35559,11 +36201,13 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
     </div>
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
+    ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
     ${typeof projectDimensionGapsHtml === 'function' ? projectDimensionGapsHtml(o) : ''}
     ${typeof orderClosedWithoutMeasureHtml === 'function' ? orderClosedWithoutMeasureHtml(o) : ''}
     <div class="order-clean-shell">
       ${renderProjectCommandHeader(o, c, primary, { money: canSeeMoney, pendingRequests, nextEvent })}
       ${projectFeedHtml(o, c, u, { canManage, canSeeMoney, canSeeInternalEconomics, primary, measureAction, recentTimeline })}
+      ${typeof installerAdjustmentPanelHtml === 'function' ? installerAdjustmentPanelHtml(o) : ''}
       <!-- next step lives at the top of the feed (2026-10-24) -->
       <div class="order-workspace-grid project-workspace-templates" aria-hidden="true">
         ${pendingRequests.length ? renderOrderWorkspaceTile({ orderId: o.id, key: 'request', icon: '⚠️', title: 'Запрос клиента', summary: 'Перенос или отмена события', badge: `${pendingRequests.length}`, body: renderOrderClientRequests(o), color: '#dc2626', soft: '#fef2f2' }) : ''}
@@ -35587,13 +36231,14 @@ function renderInstallerTechnicalWorkspace(o, c, u) {
   return `
     <div class="order-clean-topbar">
       <button class="btn-ghost" onclick="state.view='installations'; location.hash=''; render();">← Работы</button>
-      <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${fmtMoney(orderInstallerPayoutPerPerson(o, u?.id))}</b></span>
+      <span class="tag bg-emerald-50 text-emerald-800">Ваша выплата: <b>&nbsp;${fmtMoney((typeof installerPayStatus === 'function' ? installerPayStatus(o, u?.id).amount : orderInstallerPayoutPerPerson(o, u?.id)))}</b></span>
+      ${typeof installerPayBreakdownHtml === 'function' ? installerPayBreakdownHtml(o, u?.id) : ''}
     </div>
     <div class="order-clean-shell">
       <section class="order-clean-stage">
         <div class="order-clean-stage-head">
           <div>
-            <div class="text-xs font-bold text-blue-700">ROLANPRO TECHNICAL SHEET</div>
+            <div class="text-xs font-bold">ТЗ-лист монтажа</div>
             <div class="order-clean-stage-title">ТЗ-лист · ${academyEsc(o.number)}</div>
             <div class="order-clean-stage-sub">${academyEsc(projectAddress || 'Адрес ещё не указан')} · ${fmtInstallSpan(o)}</div>
           </div>
@@ -35652,7 +36297,7 @@ function renderOrderDetails(id) {
   const plainEditOpen = !!state.plainEditOrderId && state.plainEditOrderId === o.id;
   if (typeof projectIsHistory === 'function' && (projectIsHistory(o) || plainEditOpen) && historyCardEditable(o) && !state.historyFullCard?.[o.id]) {
     try {
-      return `<div class="order-workspace-modal-body hist-page" data-workspace="quick-project">${renderQuickProjectEntry(o)}</div>`;
+      return `<div class="order-workspace-modal-body hist-page" data-workspace="quick-project" data-oid="${academyEsc(o.id)}">${renderQuickProjectEntry(o)}</div>`;
     } catch (error) {
       console.error('[history card]', error); // the full card still opens
     }
@@ -39319,7 +39964,7 @@ function renderNotifications() {
     ${renderPushCard()}
     ${notes.length === 0 ? `<div class="card text-center text-gray-500">${T('empty')}</div>` :
       notes.map(n => `
-        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.kind === 'material_stage' && typeof materialReadinessOpenNotice === 'function' ? `materialReadinessOpenNotice('${n.id}')` : (n.link ? `location.hash='${n.link}';` : '')}">
+        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.kind === 'material_stage' && typeof materialReadinessOpenNotice === 'function' ? `materialReadinessOpenNotice('${n.id}')` : (n.link || String(n.id).startsWith('client_message_notice_') ? `location.hash='${n.link || '#/inbox'}';` : '')}">
           <div class="font-medium">${n.title}</div>
           <div class="text-sm text-gray-600 mt-1">${n.body}</div>
           <div class="text-xs text-gray-400 mt-2">${fmtDateTime(n.createdAt)}</div>
@@ -41234,7 +41879,7 @@ function addOrderPhoto(oid) {
     o.photos = o.photos || [];
     if (await crmStorageReady()) {
       const added = await crmAddMediaFiles(inp.files, 'order-' + oid, (file, media) => ({
-        id: uid(), name: file.name, category: cat, ...media,
+        id: uid(), name: file.name, category: cat, roomId: state.photoRoomId || '', ...media,
         uploadedAt: new Date().toISOString(), uploadedBy: state.currentUserId,
       }));
       o.photos.push(...added);
@@ -41242,7 +41887,7 @@ function addOrderPhoto(oid) {
       return;
     }
     o.photos.push(...await crmPhotoEntriesWithoutStorage(inp.files, (f, dataUrl) => ({
-      id: uid(), name: f.name, category: cat,
+      id: uid(), name: f.name, category: cat, roomId: state.photoRoomId || '',
       dataUrl, uploadedAt: new Date().toISOString(),
       uploadedBy: state.currentUserId,
     })));
@@ -42931,6 +43576,55 @@ function premiumVariantLabel(prop, index = 0) {
   if (prop?.variantLabel) return prop.variantLabel;
   return premiumIsVariant(prop) ? `Option ${index + 1}` : 'Full scope';
 }
+// Owner, 2026-12-21: «второе коммерческое предложение с выбором другой плёнки, другое наполнение».
+// An option of the project's КП carries its own film (filmId, optional filmPricePerSqft), its own set of the
+// project's services (selections.lines: key → false leaves a service out) and its own warranty. The main
+// КП and the project's lines stay as they are.
+/** The option's own price per sq ft for its film, or null (the catalog / project price). */
+function premiumVariantFilmRate(prop) {
+  if (!premiumIsVariant(prop) || !prop?.filmId) return null;
+  const rate = Number(prop.filmPricePerSqft);
+  return Number.isFinite(rate) && rate > 0 ? Math.round(rate * 100) / 100 : null;
+}
+/** A project service the option leaves out. Windows are switched by rooms, not here. */
+function premiumVariantLineOff(prop, key) {
+  return premiumIsVariant(prop) && !!key && prop?.selections?.lines?.[key] === false;
+}
+/** The client price of the project's services this option leaves out. */
+function premiumVariantServicesOff(prop, order) {
+  if (!premiumIsVariant(prop) || !prop?.selections?.lines || typeof projectLines !== 'function') return 0;
+  return projectLines(order)
+    .filter(line => line.kind !== 'windows' && premiumVariantLineOff(prop, line.key))
+    .reduce((sum, line) => sum + (Number(line.price) || 0), 0);
+}
+/**
+ * Windows that take the option's own film. A window of a Price Book service gets it too when the service
+ * lays film and works in the film's direction (a smart window takes another smart film); a labour-only
+ * service keeps no film. If no window of the film's direction exists, every window that lays film takes it:
+ * the manager picked this film for the whole КП.
+ */
+function premiumVariantFilmWindows(order, film) {
+  if (!film || typeof measureAllWindows !== 'function') return [];
+  const takesFilm = win => {
+    const offering = win.offeringId && typeof serviceOffering === 'function' ? serviceOffering(win.offeringId) : null;
+    return !(offering && typeof serviceOfferingNoFilm === 'function' && serviceOfferingNoFilm(offering));
+  };
+  const direction = win => {
+    const offering = win.offeringId && typeof serviceOffering === 'function' ? serviceOffering(win.offeringId) : null;
+    return offering?.direction || win.measureScope || order?.serviceType || '';
+  };
+  const filmWins = measureAllWindows(order).map(({ win }) => win).filter(takesFilm);
+  const sameDirection = filmWins.filter(win => typeof serviceDirectionAllowsFilm !== 'function' || serviceDirectionAllowsFilm(direction(win), film));
+  return sameDirection.length ? sameDirection : filmWins;
+}
+/** The option's warranty for the client page: whole years 1–25 and an English note, or null (the usual text). */
+function premiumVariantWarranty(prop) {
+  if (!premiumIsVariant(prop)) return null;
+  const years = Number(prop?.warrantyYears);
+  const note = String(prop?.warrantyNote || '').trim().slice(0, 200);
+  const cleanYears = Number.isInteger(years) && years >= 1 && years <= 25 ? years : null;
+  return cleanYears || note ? { years: cleanYears, note: note || null } : null;
+}
 /** «Ещё вариант КП»: a copy of the project's published КП with its own rooms and coefficient. */
 async function createPremiumProposalVariant(orderId, opts = {}) {
   const order = getOrder(orderId);
@@ -42942,6 +43636,15 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
   if (!(order.measurements?.rooms || []).some(r => rooms[r.id] !== false)) { alert('Оставьте в варианте хотя бы одну комнату.'); return null; }
   const selections = JSON.parse(JSON.stringify(main.selections || premiumDefaultSelections(order)));
   (order.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = rooms[r.id] !== false; });
+  // Owner, 2026-12-21: the option's own film on its windows (premiumVariantFilmWindows), and the
+  // project's services this option leaves out. Nothing here is required: empty means «as in the main КП».
+  const film = opts.filmId ? getCatalogItem(opts.filmId) : null;
+  if (film) {
+    selections.products = selections.products || {};
+    premiumVariantFilmWindows(order, film).forEach(win => { selections.products[win.id] = film.id; });
+  }
+  selections.lines = {};
+  Object.entries(opts.lines || {}).forEach(([key, on]) => { if (on === false) selections.lines[key] = false; });
   selections.agreements = { scope: false, payment: false, warranty: false, installation: false };
   selections.signature = '';
   selections.drawnSignature = '';
@@ -42960,6 +43663,10 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
     taxPct: main.taxPct || 0,
     // The main КП's $ discount was counted for its own scope; the option's price comes from its coefficient.
     discount: 0,
+    filmId: film ? film.id : null,
+    filmPricePerSqft: film && Number(opts.filmPricePerSqft) > 0 ? Math.round(Number(opts.filmPricePerSqft) * 100) / 100 : null,
+    warrantyYears: Number.isInteger(Number(opts.warrantyYears)) && Number(opts.warrantyYears) >= 1 && Number(opts.warrantyYears) <= 25 ? Number(opts.warrantyYears) : null,
+    warrantyNote: String(opts.warrantyNote || '').trim().slice(0, 200) || null,
     selections,
   };
   db.proposals = db.proposals || [];
@@ -42976,7 +43683,13 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
   variant.publishedAt = now;
   order.timeline = order.timeline || [];
   const calc = premiumProposalCalc(variant);
-  order.timeline.push({ at: now, key: 'premium_proposal_variant', by: state.currentUserId, note: `Вариант КП «${premiumVariantLabel(variant)}»: ${Math.round(calc.area)} sq ft, ${fmtMoney(calc.total)} (коэф. ×${variant.priceCoef})` });
+  const offNames = projectLines(order).filter(line => line.kind !== 'windows' && premiumVariantLineOff(variant, line.key)).map(line => line.name).filter(Boolean);
+  const extras = [
+    film ? `плёнка ${catalogLabel(film)}${variant.filmPricePerSqft ? ` по $${variant.filmPricePerSqft}/sq ft` : ''}` : '',
+    offNames.length ? `без: ${offNames.join(', ')}` : '',
+    variant.warrantyYears ? `гарантия ${variant.warrantyYears} г.` : '',
+  ].filter(Boolean).join(' · ');
+  order.timeline.push({ at: now, key: 'premium_proposal_variant', by: state.currentUserId, note: `Вариант КП «${premiumVariantLabel(variant)}»: ${Math.round(calc.area)} sq ft, ${fmtMoney(calc.total)} (коэф. ×${variant.priceCoef})${extras ? ' · ' + extras : ''}` });
   save();
   return variant;
 }
@@ -42994,8 +43707,24 @@ function premiumApplyChosenVariant(orderId, chosen) {
   chosen.variantChosenAt = new Date().toISOString();
   group.forEach(p => { if (p !== chosen && !premiumProposalLocked(p)) { p.status = 'Superseded'; p.supersededAt = chosen.variantChosenAt; } });
   const offRooms = (order.measurements?.rooms || []).filter(r => !premiumRoomIncluded(chosen, r.id)).map(r => r.name).filter(Boolean);
+  // Owner, 2026-12-21: the chosen КП's own film goes onto the project's windows, so the crew and the
+  // warehouse take the film the client approved (the same way as the client's film choice in the КП).
+  const film = chosen.filmId ? getCatalogItem(chosen.filmId) : null;
+  if (film) {
+    const rate = premiumVariantFilmRate(chosen);
+    measureAllWindows(order).forEach(({ win }) => {
+      if (chosen.selections?.products?.[win.id] !== film.id) return;
+      win.catalogId = film.id;
+      win.filmType = catalogLabel(film);
+      if (rate != null) win.pricePerSqft = rate;
+    });
+  }
+  const offLines = projectLines(order).filter(line => line.kind !== 'windows' && premiumVariantLineOff(chosen, line.key));
+  const offServices = offLines.map(line => line.name).filter(Boolean);
+  // Read by projectFreezeAcceptedAmounts: these services are $0 in the signed project.
+  order.kpVariantLinesOff = offLines.map(line => line.key);
   order.timeline = order.timeline || [];
-  order.timeline.push({ at: chosen.variantChosenAt, key: 'premium_proposal_variant_chosen', by: null, note: `Клиент выбрал вариант КП «${premiumVariantLabel(chosen)}»${offRooms.length ? ' · не входят: ' + offRooms.join(', ') : ''}` });
+  order.timeline.push({ at: chosen.variantChosenAt, key: 'premium_proposal_variant_chosen', by: null, note: `Клиент выбрал вариант КП «${premiumVariantLabel(chosen)}»${offRooms.length ? ' · не входят: ' + offRooms.join(', ') : ''}${film ? ' · плёнка: ' + catalogLabel(film) : ''}${offServices.length ? ' · без услуг: ' + offServices.join(', ') : ''}` });
   return true;
 }
 function getPremiumProposalByOrder(orderId) {
@@ -43105,6 +43834,11 @@ function premiumWindowPrice(prop, order, window) {
   // UI stage 1 review r2 (b1): a saved $0 rate is a price, not a gap — the project bills $0, so the
   // KP does too. The catalog rate fills in only a missing value (same rule as windowRetailPrice).
   if (perSqft == null || perSqft === '' || !Number.isFinite(Number(perSqft))) perSqft = selectedCat?.retailPerSqft || 10;
+  // Owner, 2026-12-21: a second КП of the project may carry its own film at its own price per sq ft.
+  const ownRate = typeof premiumVariantFilmRate === 'function' ? premiumVariantFilmRate(prop) : null;
+  if (ownRate != null && selectedId && selectedId === prop.filmId) perSqft = ownRate;
+  // A service window keeps its service price when the option sets no price of its own for the film.
+  else if (ownRate == null && typeof premiumIsVariant === 'function' && premiumIsVariant(prop) && prop.filmId && selectedId === prop.filmId && window.offeringId && window.pricePerSqft != null && window.pricePerSqft !== '') perSqft = premiumNum(window.pricePerSqft);
   const area = windowActualAreaSqft(window);
   const coef = db.settings.complexityCoefs?.[order.complexity || 'standard'] ?? 1;
   const price = area * perSqft * coef;
@@ -43168,7 +43902,7 @@ function premiumProposalCalc(prop) {
     });
     result.byRoom[r.id] = room;
   });
-  result.legacyServices = orderExtraServicesRevenue(order);
+  result.legacyServices = Math.max(0, orderExtraServicesRevenue(order) - (typeof premiumVariantServicesOff === 'function' ? premiumVariantServicesOff(prop, order) : 0));
   const flatAndArea = LEGACY_PROPOSAL_EXTRAS
     .filter(s => prop.selections.services?.[s.id] && s.unit !== 'percent')
     .map(s => ({ ...s, amount: premiumServiceAmount(s, { ...result, percentBase: 0 }) }));
@@ -44258,6 +44992,7 @@ function projectProposalItemsFromEstimate(order, prop, calc) {
   const items = [];
   projectLines(order).forEach(line => {
     if (line.kind === 'quick' && !(line.sources || []).some(source => allowedQuickLines.has(source))) return;
+    if (line.kind !== 'windows' && typeof premiumVariantLineOff === 'function' && premiumVariantLineOff(prop, line.key)) return;
     if (line.kind === 'windows') {
       const includedWindows = (line.windows || []).filter(win => {
         const room = (order.measurements?.rooms || []).find(candidate => (candidate.windows || []).includes(win));
@@ -44415,7 +45150,9 @@ function premiumCanonicalSnapshot(prop) {
   // Options the client ticks himself (2026-10-24): after the total is fixed, unticked.
   if (typeof projectProposalOptionItems === 'function') items.push(...projectProposalOptionItems(order));
   // Owner, 2026-11-12: 2–3 film variants become one client choice in the KP.
-  if (typeof projectFilmVariantsApply === 'function') projectFilmVariantsApply(order, items, calc, prop);
+  // An option with its own film offers that film only, not the project's film choice.
+  if (typeof projectFilmVariantsApply === 'function' && !(premiumIsVariant(prop) && prop.filmId)) projectFilmVariantsApply(order, items, calc, prop);
+  const warranty = typeof premiumVariantWarranty === 'function' ? premiumVariantWarranty(prop) : null;
   return {
     token: prop.token,
     legacy_order_id: order.id,
@@ -44432,6 +45169,7 @@ function premiumCanonicalSnapshot(prop) {
     ...(premiumIsVariant(prop) ? {
       variant_of_token: (db.proposals || []).find(p => p.id === prop.variantOf)?.token || null,
       variant_label: premiumVariantLabel(prop),
+      ...(warranty ? { warranty_years: warranty.years, warranty_note: warranty.note } : {}),
     } : {}),
     title: `ROLANPRO Proposal ${order.number || ''}`.trim(),
     client: {
@@ -45720,6 +46458,7 @@ function renderReports() {
 
   return `
   ${typeof renderReportsEarningsPeriod === 'function' ? renderReportsEarningsPeriod() : ''}
+  ${typeof claimAnalyticsHtml === 'function' ? claimAnalyticsHtml() : ''}
   <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
     <div class="card"><div class="text-sm text-gray-500">${T('revenue')} (${T('allTime')})</div><div class="text-2xl font-bold text-emerald-600">${fmtMoney(totalRevenue)}</div></div>
     <div class="card"><div class="text-sm text-gray-500">${T('avgOrderValue')}</div><div class="text-2xl font-bold text-slate-800">${fmtMoney(aov)}</div></div>
@@ -47226,6 +47965,8 @@ function getSmsTemplate(statusKey) {
 }
 let twilioServerStatus = null;
 let twilioRemoteMessages = [];
+// Texts to clients that wait for client hours, or did not go when their time came.
+let twilioScheduledMessages = [];
 let gmailServerStatus = null;
 let marketingEmailStatus = null;
 let zadarmaServerStatus = null;
@@ -47344,9 +48085,11 @@ async function syncTwilioMessages() {
   try {
     const result = await twilioApi('/messages');
     const next = Array.isArray(result?.messages) ? result.messages : [];
-    const before = twilioRemoteMessages.map(x => `${x.id}:${x.status}`).join('|');
-    const after = next.map(x => `${x.id}:${x.status}`).join('|');
+    const nextScheduled = Array.isArray(result?.scheduled) ? result.scheduled : [];
+    const before = [...twilioRemoteMessages, ...twilioScheduledMessages].map(x => `${x.id}:${x.status}`).join('|');
+    const after = [...next, ...nextScheduled].map(x => `${x.id}:${x.status}`).join('|');
     twilioRemoteMessages = next;
+    twilioScheduledMessages = nextScheduled;
     const comm = communicationSettings();
     const processed = new Set(comm.processedInboundSmsIds || []);
     const recentCutoff = Date.now() - 7 * 86400000;
@@ -47357,6 +48100,7 @@ async function syncTwilioMessages() {
       for (const message of newInbound) {
         const o = getOrder(message.orderId);
         const c = getClient(message.clientId || o?.clientId);
+        const lead = c ? null : canonicalLeads.find(l => l.phone && zadarmaPhoneKey(l.phone) === zadarmaPhoneKey(message.meta?.from));
         const recipients = new Set([
           o?.managerId,
           ...(db.users || []).filter(u => u.role === 'owner').map(u => u.id),
@@ -47366,9 +48110,9 @@ async function syncTwilioMessages() {
         recipients.forEach(userId => db.notifications.push({
           id: 'client_message_notice_' + message.id + '_' + userId,
           userId,
-          title: `${message.channel === 'whatsapp' ? '💬 Новый WhatsApp' : '📩 Новое SMS'} от ${c?.name || message.meta?.from || 'клиента'}`,
+          title: `${message.channel === 'whatsapp' ? '💬 Новый WhatsApp' : '📩 Новое SMS'} от ${c?.name || lead?.name || message.meta?.from || 'клиента'}`,
           body: `${o?.number ? o.number + ' · ' : ''}${String(message.body || '').slice(0, 180)}`,
-          link: message.orderId ? `#/order/${message.orderId}` : null,
+          link: o ? `#/order/${o.id}` : '#/inbox',
           readAt: null,
           createdAt: message.at || new Date().toISOString(),
         }));
@@ -48220,7 +48964,7 @@ function calMoveMonth(delta) {
 }
 function calToday() { state.calendarAnchor = null; render(); }
 function calendarTimeLabel(dt) {
-  return new Date(dt).toLocaleTimeString(state.lang==='ru'?'ru-RU':'en-US',{hour:'2-digit',minute:'2-digit'});
+  return new Date(dt).toLocaleTimeString(state.lang==='ru'?'ru-RU':'en-US',{hour:'2-digit',minute:'2-digit',timeZone:'America/Los_Angeles'});
 }
 function calendarDateShort(dt) {
   return new Date(dt).toLocaleDateString(state.lang==='ru'?'ru-RU':'en-US',{day:'2-digit',month:'2-digit'});
@@ -48255,6 +48999,8 @@ function canonicalConsultationOrder(item) {
     measurerId: canonicalConsultationLegacyUserId(item.assigned_consultant?.full_name, 'measurer'),
     installerIds: [],
     _canonicalConsultationId: item.consultation_id,
+    _canonicalLeadId: item.lead?.lead_id || '',
+    _canonicalProjectId: item.project_id || '',
     _canonicalClient: { name: item.client?.name || item.lead?.name || 'Без клиента' },
     _canonicalConsultantName: item.assigned_consultant?.full_name || '',
     _canonicalManagerName: item.assigned_manager?.full_name || '',
@@ -48280,7 +49026,11 @@ function calendarEventPeople(ev) {
   const o = ev.o;
   if (o._canonicalConsultationId) return o._canonicalConsultantName || o._canonicalManagerName || 'Ответственный не назначен';
   if (ev.kind === 'measure') return getUser(o.measurerId)?.name || 'Замерщик не назначен';
-  if (ev.kind === 'install') return (o.installerIds || []).map(id => getUser(id)?.name).filter(Boolean).join(', ') || 'Специалисты по установке не назначены';
+  if (ev.kind === 'install') {
+    const staff = (o.installerIds || []).map(id => getUser(id)?.name).filter(Boolean);
+    const hired = (o.hiredNames || []).map(name => String(name || '').trim()).filter(Boolean);
+    return [...staff, ...hired].join(', ') || 'Специалисты по установке не назначены';
+  }
   if (ev.kind === 'complaint') return getUser(o.complaintOwnerId || o.managerId)?.name || 'Ответственный не назначен';
   return getUser(o.managerId)?.name || 'Менеджер не назначен';
 }

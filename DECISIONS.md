@@ -1,6 +1,53 @@
 # ROLANPRO CRM — Decision Log
 
+
+## 2026-12-24 — История касаний отделена от запуска продаж и рекламных событий
+
+- Историческая сверка из старой CRM и телефонии является доказательной записью, а не ручным изменением этапа. Импорт только владельцем после точного сопоставления и предпросмотра; сохранение отдельным историческим ActivityLog. Не вызываются функции отправок, начисления платежей и рекламной конверсии.
+- Фактический рабочий этап и подтверждение продажи остаются каноническими. Любое несовпадение контакта/объекта и непроверенный результат звонка остаются явной неопределённостью. Следующий шаг из истории — рекомендация, не новая задача или запланированная отправка.
+
 This file records durable decisions. Current activity, blockers, and next steps belong in `PROJECT_STATE.md`.
+
+## 2026-12-23 — Installer crew pay is equal unless the owner turns the senior percent on (Owner)
+
+- Owner, 2026-12-23. A service is split equally among the staff on it. The old senior percent stays in settings and stays off until the owner turns it on. The owner can add a named extra payment on the project card; cash already handed over is marked paid so the weekly payroll does not pay it again.
+
+## 2026-12-23 — A calendar visit is a large card; only services of one project share a compact card
+
+- Owner, 2026-12-23. In the day, the week and the list under the month a visit is a large card: time, type, the whole client name, the people and the address. When one project has several services on the same day, they stand together in one frame with the project, a compact row for each. Different projects of the day are never joined. A month cell keeps its short lines. This replaces «The calendar week shows each event as one dense row» (2026-12-22).
+
+## 2026-12-23 — Direct paid messaging attribution (#936)
+
+Count a paid messaging lead once, only when the signed provider evidence belongs to its creation receipt. Reused contacts retain their original attribution and consent. Count projects through explicit lead links. A form summary, a later phone match and a conversation metric cannot establish another direct lead. The advertised WhatsApp Business App and the Twilio bot have separate inbound routes. Only the existing Twilio route can answer through that bot.
+
+## 2026-12-23 — Installer pay is quantity times the service rate times 1.0 or 1.2, split among staff on that service (Owner)
+
+- Owner, 2026-12-23. Works, Today, Week, payroll, and the weekly statement use one share: quantity × the service piece rate × 1.0, or 1.2 when the order is complex or the windows are French, divided by the staff installers on that service. A service done only by a hired contractor is not installer pay. The same film is not paid once from the windows and again from a matching service line. «К выплате» waits until the act is signed.
+
+## 2026-12-23 — Installer phone cabinet is Сегодня, Работы, Неделя, Календарь, Ещё (Owner)
+
+- Owner, 2026-12-23. The installer phone menu is those five items. «Рабочий день» opens Сегодня. «Аналитика» is the weekly statement. The calendar is the same `/crm/calendar` as the office, with «Мои монтажи» on. A team-wide calendar switch appears only when the installer can actually see a teammate's install. Client money and phones stay hidden.
+
+## 2026-12-23 — Team shows staff and outside workers from the existing contractor directory (Owner)
+
+- Owner, 2026-12-23. «Команда» has two tabs: «Штатные» and «Внештатные». Outside workers are the same contractor records as «Подрядчики», not a second list. «Подрядчики» stays in the menu.
+
+## 2026-12-23 — A new employee can be added without an email, and the create form starts on installer (Owner)
+
+- Owner, 2026-12-23: he needs to add installers and the CRM would not let him. Email on a new employee is optional. If it is left blank, the login is `staff-…@rolanpro.internal`. The create form starts with the installer role checked. The role on that form is labelled «Монтажник».
+
+## 2026-12-23 — Project overview rings count each service
+
+- Owner, 2026-12-23. The project overview keeps the stage ring and the payment ring. Each service has its own ring: done quantity against the planned quantity, in that service's unit. The ring colour is the calendar work colour. Incomplete window sizes are a hint on the service card, not a separate ring.
+
+## 2026-12-23 — Office origin is the Agoura Hills office, and the Hampshire street is not used
+
+- Owner, 2026-12-23. The office origin is `5320 Derry Ave Ste N, Agoura Hills, CA 91301`, editable in Settings. `615 Hampshire Road Westlake Village CA 91361` must not be shown or used for distance. If no precise office is configured, the fallback is that Agoura Hills office.
+
+## 2026-12-23 — Calendar visits use the Los Angeles clock, and a lead visit is not a kanban project
+
+- Owner, 2026-12-23. The kanban shows projects only. A consultation or measurement that still belongs to a lead stays off the kanban, is marked as a lead on the calendar, and opens that lead. A real project with a scheduled visit stays on the kanban.
+- Visit times are the office clock in America/Los_Angeles. The calendar does not follow a phone set to UTC. Rewriting times already stored is a separate data repair and needs the owner's yes.
 
 ## 2026-12-22 — Voice and photo measurement stays a draft until confirmed
 

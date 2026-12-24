@@ -96,3 +96,51 @@ export const CALENDAR_KINDS = [
 export function calendarKindColor(kind: string, fallback = "#64748b") {
   return (CALENDAR_KIND_COLORS as Record<string, string>)[kind] ?? fallback;
 }
+
+/** Default colours for one service card. Settings may replace any of them. */
+export const CALENDAR_WORK_COLORS = {
+  film: "#22c55e",
+  electric: "#38bdf8",
+  finish: "#c084fc",
+  silicone: "#94a3b8",
+  other: "#f59e0b",
+} as const;
+
+export const CALENDAR_WORK_LEGEND = [
+  { id: "electric", title: "Электрика", color: CALENDAR_WORK_COLORS.electric },
+  { id: "finish", title: "Стройка", color: CALENDAR_WORK_COLORS.finish },
+  { id: "film", title: "Плёнка", color: CALENDAR_WORK_COLORS.film },
+] as const;
+
+/** A service card uses its work colour. Other events keep the kind colour. */
+export function calendarEventColor(event: { kind: string; color?: string; workKind?: string }) {
+  if (event.kind === "install" && event.color) return event.color;
+  return calendarKindColor(event.kind, event.color);
+}
+
+/**
+ * The cards of one day. Owner, 2026-12-23: a visit is a large card; only when one project has several
+ * services on the same day do they stay compact, together inside that project. A group stands where the
+ * project's first visit is, and events without a project are never joined.
+ */
+export function groupCalendarDay<T extends { projectId: string }>(events: T[]): T[][] {
+  const groups: T[][] = [];
+  const byProject = new Map<string, T[]>();
+  for (const event of events) {
+    const known = event.projectId ? byProject.get(event.projectId) : undefined;
+    if (known) {
+      known.push(event);
+      continue;
+    }
+    const group = [event];
+    groups.push(group);
+    if (event.projectId) byProject.set(event.projectId, group);
+  }
+  return groups;
+}
+
+/** «2 услуги», «5 услуг» — the count on a project's group. */
+export function serviceCountLabel(count: number) {
+  const rule = new Intl.PluralRules("ru").select(count);
+  return `${count} ${rule === "one" ? "услуга" : rule === "few" ? "услуги" : "услуг"}`;
+}

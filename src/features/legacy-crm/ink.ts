@@ -1,0 +1,165 @@
+import { LIGHT_BOXES } from "./living-glass";
+
+/**
+ * Ink of the working CRM inside /crm.
+ *
+ * Owner, 2026-12-23: «во многих местах на светлом фоне светлые буквы». The same trouble came back several times
+ * because each fix painted the TEXT («every .text-gray-500 is light now») while the boxes under it are of both
+ * kinds, so every fix broke the boxes of the other kind.
+ *
+ * Here the BOX decides. A box names its ink once (dark letters or light letters), and any text inside takes the
+ * ink of the nearest box. A new light box goes to LIGHT_BOXES (living-glass.ts), a new dark one to DARK_BOXES.
+ * Do not add colours to text classes. e2e/crm-contrast-crawl.browser.ts measures the result in CI.
+ */
+
+/** `:not(#_#_)` only adds weight: this layer is the last word on ink over the older per-screen rules. */
+const FRAME = 'html[data-rp-embed="1"]:not(#_#_)';
+const BODY = "body:has(> #app > .app-shell:is(.role-owner, .role-manager))";
+const ANY = `${FRAME} ${BODY}`;
+const EMERALD = `${FRAME}[data-rp-crm-theme="emerald"] ${BODY}`;
+const LIGHT = `${FRAME}:not([data-rp-crm-theme="emerald"]) ${BODY}`;
+/** Client documents keep their own colours. */
+const NOT_DOCUMENT = ":not(.pdf-document, .pdf-document *, .gm-style, .gm-style *)";
+
+const DARK_INK = `--ink: #10312b; --ink-muted: #35544e; --ink-accent: #0b5a4a; --ink-info: #1d4e7e; --ink-ok: #17583f;
+  --ink-warn: #74400a; --ink-danger: #8f2027; --ink-violet: #5b21b6;`;
+const LIGHT_INK = `--ink: #f7fffb; --ink-muted: #d7f3e8; --ink-accent: #a0ecd0; --ink-info: #acd9ff; --ink-ok: #9ff0c6;
+  --ink-warn: #ffdc9f; --ink-danger: #ffc2c6; --ink-violet: #dccbff;`;
+/** The older layers read these names. */
+const ALIASES = `--text: var(--ink); --text-muted: var(--ink-muted); --lg-text: var(--ink); --lg-muted: var(--ink-muted);
+  --lg-accent: var(--ink-accent); --lg-info-text: var(--ink-info); --lg-success-text: var(--ink-ok);
+  --lg-warning-text: var(--ink-warn); --lg-danger-text: var(--ink-danger); color: var(--ink) !important;`;
+
+/** Cards and controls that are dark emerald in the dark theme. */
+export const DARK_BOXES = [
+  ".card", ".bg-white", ".bg-slate-50", ".bg-slate-100", ".bg-slate-200", ".bg-gray-50", ".bg-gray-100",
+  ".erp-intake-card", ".erp-intake-footer", ".field-task-card", ".field-metric-strip", ".field-metric-strip > div", ".field-task-compose",
+  ".rates-tile", ".service-direction-card", ".service-direction-intro", ".service-editor-panel", ".ops-tab",
+  ".hist-stat", ".settings-hub-item", ".settings-hub-icon", ".empty-state", ".btn-ghost", ".btn-primary", ".tag",
+  ".project-film-pick", ".order-clean-topbar", ".project-feed-deposit",
+] as const;
+
+/** Pale in both themes, but known here only: they are painted by a parent, an inline style or a script. */
+const MORE_LIGHT_BOXES = [
+  ".rp-dirwin-body", ".rp-cashier-crumb:not(.current)", ".rp-kpwin-costs", ".install-travel", ".manager-room-tab", ".catalog-roll-widths label", ".rpe-measure",
+  '.modal-content [style*="background:#EEF2F8" i]', '.modal-content [style*="background: #EEF2F8" i]',
+];
+
+/** Dark in both themes: their own rules paint them so. */
+const ALWAYS_DARK = [
+  ".rates-hero", ".ops-hero", ".rp-cashier-crumb.current",
+  ".rpc", ".hist-num", ".modal-content.workspace-modal:has(#client-contact-phone)",
+  ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
+  ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
+  ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
+  ".claim-card", ".claim-dialog",
+];
+
+/** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
+const PLATES = [
+  ".app-content h1", ".app-content > div > h2", ".settings-hub > p", ".rates-note", ".hist-foot", ".service-direction-page > p", ".settings-hub > div > p", ".service-direction-intro", ".app-content [data-hist-live-edit]", ".app-content .project-feed-deposit",
+  ".app-content h3.font-bold.text-slate-900.mb-3",
+  ".app-content .hist-link", ".app-content .hist-page > .hist-muted",
+];
+
+const FIELD = ':is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]), select, textarea)';
+const HUES = (names: string, shades: string) => names.split(" ").flatMap((hue) => shades.split(" ").map((shade) => `.text-${hue}-${shade}`)).join(", ");
+const NEUTRAL = "slate gray";
+
+export const INK_CSS = `
+/* 1. The boxes. */
+${ANY} { ${DARK_INK} ${ALIASES} }
+${EMERALD} { ${LIGHT_INK} ${ALIASES} }
+${EMERALD} :where(.modal-content, .modal-content .emp-tile, .hist-card, .hist-sec, .hist-svc, .hist-chip, .hist-pill) { ${LIGHT_INK} ${ALIASES} }
+${ANY} :where(${LIGHT_BOXES.map((name) => `.${name}`).join(", ")}, ${MORE_LIGHT_BOXES.join(", ")},
+  ${["amber", "blue", "cyan", "emerald", "green", "indigo", "orange", "purple", "red", "rose", "teal", "violet", "yellow", "sky"].flatMap((hue) => [`.bg-${hue}-50`, `.bg-${hue}-100`]).join(", ")})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
+${EMERALD} :where(${DARK_BOXES.join(", ")})${NOT_DOCUMENT} {
+  ${LIGHT_INK} ${ALIASES}
+  background: #0f3d30 !important;
+  border-color: #8fd0b4 !important;
+}
+${EMERALD} :where(.btn-ghost, .tag) { background: #145a4c !important; }
+${ANY} :where(${ALWAYS_DARK.join(", ")}) { ${LIGHT_INK} ${ALIASES} }
+${ANY} :where(${PLATES.join(", ")}) {
+  ${DARK_INK} ${ALIASES}
+  background: rgb(232 246 240 / .96) !important;
+  border-radius: 4px;
+  padding: 2px 8px;
+}
+${EMERALD} :where(${PLATES.join(", ")}) { ${LIGHT_INK} ${ALIASES} background: #0f3d30 !important; }
+
+/* A table shows the box it stands in; the phone layer paints its rows white. Tinted rows keep their tint. */
+${EMERALD} :where(.card, .modal-content) :where(table, tbody, thead, tr, td, th):not([class*="bg-"]) { background: transparent !important; }
+
+/* 2. Fields: a field is a box too. */
+${LIGHT} :where(${FIELD})${NOT_DOCUMENT} { ${DARK_INK} ${ALIASES} }
+${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
+  ${LIGHT_INK} ${ALIASES}
+  background-color: #0f3d30 !important;
+  border-color: #8fd0b4 !important;
+}
+${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
+${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
+  color: var(--ink-muted) !important;
+  -webkit-text-fill-color: var(--ink-muted) !important;
+  opacity: 1 !important;
+}
+
+/* 3. The text takes the ink of its box. The fill colour follows the colour, it never sets its own. */
+${ANY} *${NOT_DOCUMENT} { -webkit-text-fill-color: currentcolor !important; }
+${ANY} :where(h1, h2, h3, h4, td, .kpi-value, .rates-tile-title, .erp-intake-card-title, .order-clean-heading, .project-command-title,
+  .project-command-fact strong, .project-command-metric strong, .manager-measure-title, .rp-dirwin-sum, .rp-kpwin-options-head,
+  .hist-stat b, .rates-tile b, .rpe b, .project-command-hero b, .modal-content [style*="color:#0F2440" i],
+  ${HUES(NEUTRAL, "950 900 800")})${NOT_DOCUMENT} { color: var(--ink) !important; }
+${ANY} :where(label:not([class*="chip"], [class*="card"], [class*="option"]), th, .hist-muted, .hist-use, .hist-list-when, .rates-note, .qe-muted, .qe-kicker,
+  .settings-hub-description, .rp-dirwin-hint, .rp-dirwin-sub, .rp-dirwin-step.locked, .project-feed-deposit-label, .project-service-meta,
+  .project-feed-doc.muted, .project-feed-gate-cnt, .manager-room-tab-meta, .order-workspace-modal-kicker, .order-clean-progress-summary-step, .rpe small, .rpe h4,
+  .rpe-field, .rpe-field > span, .project-command-meta, .project-command-fact span, .rp-kpwin-price small, .rp-kpwin-sizes small,
+  .rp-dirwin-pick span, .rp-dirwin-who span, .hist-list-row small, small, .hist-stat span, .service-direction-card p, .settings-hub p, .project-command-hero span:not([class]),
+  .rp-dirwin-toggle, .catalog-roll-widths label, .install-travel-edit,
+  ${HUES(NEUTRAL, "700 600 500 400")})${NOT_DOCUMENT} { color: var(--ink-muted) !important; }
+${ANY} :where(${HUES("blue sky cyan indigo", "500 600 700 800 900")}, .rp-cashier-kicker, .rpe-measure)${NOT_DOCUMENT} { color: var(--ink-info) !important; }
+${ANY} :where(${HUES("emerald green teal", "500 600 700 800 900")}, .hist-ok, .hist-sec-sum, .hist-left, .hist-pill.ok, .rpe-link)${NOT_DOCUMENT} { color: var(--ink-ok) !important; }
+${ANY} :where(${HUES("amber orange yellow", "500 600 700 800 900")}, .hist-warn, .hist-left.due, .hist-pill.man, .project-feed-next-kicker)${NOT_DOCUMENT} { color: var(--ink-warn) !important; }
+${ANY} :where(${HUES("red rose", "500 600 700 800 900")}, .hist-danger)${NOT_DOCUMENT} { color: var(--ink-danger) !important; }
+${ANY} :where(${HUES("purple violet", "500 600 700 800 900")})${NOT_DOCUMENT} { color: var(--ink-violet) !important; }
+
+${ANY} :where(.btn-ghost[style*="#b91c1c"], .btn-ghost[style*="#dc2626"]) { color: var(--ink-danger) !important; }
+${ANY} :where(.card svg text) { fill: var(--ink) !important; }
+
+/* Faded controls and rows: less pale, so the letters stay readable. */
+${ANY} :where(button:disabled, .opacity-50, .rp-dirwin-step.locked) { opacity: .8 !important; }
+
+/* The funnel bar in the reports lies under its own label. */
+${LIGHT} :where(.bg-gray-100.rounded-full > .bg-purple-600) { background: #d9c2fb !important; }
+${LIGHT} :where(.bg-gray-100.rounded-full > .bg-blue-500) { background: #a9cdf8 !important; }
+${EMERALD} :where(.bg-gray-100.rounded-full > .bg-blue-500) { background: #1c4a80 !important; }
+
+${ANY} :where(.rp-cashier-crumb, .rp-cashier-crumb-n) { color: var(--ink) !important; opacity: 1 !important; }
+${ANY} :where(.rp-cashier-crumb-n) { background: transparent !important; }
+
+/* The film chips are wider than half a phone: the next field used to lie over the chosen film. */
+@media (max-width: 767px) { ${ANY} .hist-f:has(.film-brand-picker) { grid-column: 1 / -1; } }
+
+/* 4. Filled controls: the letters belong to the fill. */
+${LIGHT} :where(.btn-primary)${NOT_DOCUMENT} { background: #0b6b4e !important; color: #f7fffb !important; }
+${ANY} :where(.order-clean-stage-btn.current) { background: color-mix(in srgb, var(--stage) 55%, #06231d) !important; }
+${ANY} :where(.order-clean-stage-btn.current, .order-clean-stage-btn.current *) { color: #fff !important; }
+/* Work types and client tags keep their hue on the frame; the letters are mixed towards the ink. */
+${ANY} :where(.work-type-chip) { color: var(--ink) !important; }
+${ANY} :where(.project-tag:not(.is-on)) { color: color-mix(in srgb, var(--tag) 40%, #06120f) !important; }
+${EMERALD} :where(.project-tag:not(.is-on)) { color: color-mix(in srgb, var(--tag) 30%, #fff) !important; }
+${ANY} :where(button.project-tag.is-on) { background: color-mix(in srgb, var(--tag) 60%, #06120f) !important; color: #fff !important; }
+
+/* 5. The installer's cabinet is dark on the bright photo: its loose headings get the plate of its own cards. */
+html:not(#_#_) body:has(> #app > .app-shell.role-installer) .app-content :is(h1, h2, h3):not(.card *, .field-task-card *, [class*="card"] *) {
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: currentcolor !important;
+}
+`;
+
+export const INK_HTML = `<style id="rolanpro-ink" media="screen">${INK_CSS}</style>`;

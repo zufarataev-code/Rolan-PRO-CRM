@@ -50,6 +50,7 @@ const section = (title: string, key: string, icon: LucideIcon, ownerOnly = false
 
 /** Menu title → colour icon file in /brand/menu. */
 const NAV_IMAGES: Record<string, string> = {
+  "Рекламации": "claims",
   "Главная": "home", "Проекты": "projects", "Центр управления": "control", "Звонки команды": "calls", "Новые лиды": "leads", "Холодные звонки": "coldcalls",
   "КП": "proposals", "Клиенты": "clients", "Почта": "mail", "Выполненные проекты": "done", "Календарь": "calendar", "Задачи": "tasks",
   "Монтажники сейчас": "installers", "Склад": "inventory", "Подрядчики": "contractors", "Услуги и цены": "pricing", "Ставки и расходы": "rates",
@@ -58,7 +59,11 @@ const NAV_IMAGES: Record<string, string> = {
 };
 
 /** The colour icon of a menu item, or null when it has none (the line glyph is drawn then). */
+const INSTALLER_DOCK_IMAGES: Record<string, string> = { "Сегодня": "home", "Работы": "installers", "Неделя": "reports", "Календарь": "calendar" };
+
 export function crmNavImage(item: Pick<CrmNavItem, "title" | "image">) {
+  const installer = INSTALLER_DOCK_IMAGES[item.title];
+  if (installer) return `/brand/menu/${installer}.webp`;
   const name = item.image ?? NAV_IMAGES[item.title];
   return name ? `/brand/menu/${name}.webp` : null;
 }
@@ -100,6 +105,7 @@ export const CRM_NAV: CrmNavGroup[] = [
     title: "Работа",
     items: [
       { title: "Календарь", href: "/crm/calendar", icon: CalendarDaysIcon },
+      section("Рекламации", "claims", CheckSquareIcon),
       { title: "Задачи", href: "/crm/tasks", icon: CheckSquareIcon },
       section("Монтажники сейчас", "installerOps", MapPinIcon),
       { title: "Склад", href: "/crm/inventory", icon: BoxesIcon },
@@ -122,7 +128,7 @@ export const CRM_NAV: CrmNavGroup[] = [
   {
     title: "Компания",
     items: [
-      section("Команда", "team", UsersRoundIcon, true),
+      { title: "Команда", href: "/crm/team", icon: UsersRoundIcon, ownerOnly: true },
       section("Академия", "academy", GraduationCapIcon),
       section("Рефералы", "referrals", GiftIcon),
       section("Отзывы", "reviews", StarIcon),
@@ -142,13 +148,15 @@ export const CRM_LEGACY_SECTIONS = [...ALL_ITEMS.filter((item) => item.section),
   .map((item) => ({ key: item.section ?? "", ownerOnly: Boolean(item.ownerOnly) }));
 
 /** The working CRM address for a section; null when there is no such section or this role may not open it. */
-export function crmSectionSrc(key: string, role: "owner" | "manager") {
+export function crmSectionSrc(key: string, role: "owner" | "manager" | "installer") {
+  if (role === "installer") return null;
   const item = KEPT[key] ? { title: KEPT[key], ownerOnly: false } : ALL_ITEMS.find((entry) => entry.section === key);
   if (!item || (item.ownerOnly && role !== "owner")) return null;
   return { title: item.title, src: `/legacy-crm${OWN_ADDRESS[key] ?? `#/section/${key}`}` };
 }
 
-export function crmNavFor(role: "owner" | "manager" | undefined): CrmNavGroup[] {
+export function crmNavFor(role: "owner" | "manager" | "installer" | undefined): CrmNavGroup[] {
+  if (role === "installer") return [];
   return CRM_NAV.map((group) => ({ ...group, items: group.items.filter((item) => !item.ownerOnly || role === "owner") })).filter(
     (group) => group.items.length,
   );
@@ -202,4 +210,11 @@ export function crmNavigateTarget(data: unknown): string | null {
 export const CRM_AGENT_PATH = "/crm/agent";
 export function crmAgentFrame(pathname: string) {
   return /^\/crm\/agent\/?$/.test(pathname) ? { title: "Агент Rolan PRO", src: "/legacy-crm#/ai" } : null;
+}
+
+/** «Штатные» on /crm/team is the working CRM team section, shown in the one frame of the visit. */
+export function crmTeamFrame(pathname: string, role: "owner" | "manager" | "installer", offstaff: boolean) {
+  if (role !== "owner" || offstaff) return null;
+  if (!/^\/crm\/team\/?$/.test(pathname)) return null;
+  return { title: "Команда", src: "/legacy-crm#/section/team" };
 }

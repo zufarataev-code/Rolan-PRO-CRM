@@ -11,8 +11,18 @@ const stages = readFileSync("private/legacy/production-stages.js", "utf8");
 const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
 const fn = (src: string, name: string) => { const a = src.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return src.slice(a, src.indexOf("\n}\n", a) + 3); };
 
-const at = (h: number, m = 0) => new Date(2026, 11, 18, h, m).getTime();
-const iso = (h: number, m = 0) => new Date(at(h, m)).toISOString();
+const iso = (h: number, m = 0) => {
+  const clock = `2026-12-18T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  const asUtc = Date.parse(`${clock}:00Z`);
+  let guess = asUtc;
+  for (let pass = 0; pass < 2; pass++) {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(guess));
+    const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
+    guess += asUtc - Date.parse(`${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:00Z`);
+  }
+  return new Date(guess).toISOString();
+};
+const at = (h: number, m = 0) => Date.parse(iso(h, m));
 
 function context(user: any, orders: any[], users: any[] = []) {
   const saves: number[] = [];
@@ -186,7 +196,7 @@ test("«Выехал» opens the route for the measurer, not on the office compu
 function readEnd(values: Record<string, string>, start: string) {
   const box: any = { hidden: true, textContent: "" };
   const ctx: any = vm.createContext({ document: { getElementById: (id: string) => (id.endsWith("-error") ? box : id in values ? { value: values[id], focus: () => {} } : null) }, alert: () => {} });
-  vm.runInContext(fn(stages, "scheduleLocalParts") + fn(stages, "measureReadWindowEnd"), ctx);
+  vm.runInContext(fn(stages, "officeWallParts") + fn(stages, "officeWallIso") + fn(stages, "scheduleLocalParts") + fn(stages, "measureReadWindowEnd"), ctx);
   ctx.start = start;
   return { end: vm.runInContext("measureReadWindowEnd('msch', start)", ctx), box };
 }

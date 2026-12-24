@@ -37,6 +37,7 @@ ${ON} .app-topbar,
 ${ON} .topbar-title,
 ${ON} .topbar-eyebrow,
 ${ON} .topbar-subtitle { display: none !important; }
+${ON} body .app-shell .app-topbar { display: none !important; }
 ${ON} body:has(.erp-intake-modal) .app-shell { display: none !important; }
 ${ON} .erp-intake-head,
 ${ON} #proposal-registry-search,
@@ -133,6 +134,31 @@ html[data-rp-embed="1"] .paybar > span {
 }
 html[data-rp-embed="1"] .app-main {
   padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+html[data-rp-embed="1"] .order-clean-topbar .order-clean-heading,
+html[data-rp-embed="1"] .order-clean-heading[data-rp-contrast],
+html[data-rp-embed="1"] .project-command-hero .project-command-title,
+html[data-rp-embed="1"] .hist-hero .project-command-title {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html[data-rp-embed="1"][data-rp-crm-theme="emerald"] .project-command-hero .project-command-client {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+html[data-rp-embed="1"]:not([data-rp-crm-theme="emerald"]) .project-command-hero .project-command-client {
+  color: #10312b !important;
+  -webkit-text-fill-color: #10312b !important;
+}
+html[data-rp-embed="1"] .claim-card,
+html[data-rp-embed="1"] .claim-dialog {
+  background: #0f3d30 !important;
+  background-color: #0f3d30 !important;
+  color: #f7fffb !important;
+}
+html[data-rp-embed="1"] .claim-card :is(b, label, p, .claim-muted, .claim-check) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
 }
 @media (max-width: 767px) {
   html[data-rp-embed="1"] body,

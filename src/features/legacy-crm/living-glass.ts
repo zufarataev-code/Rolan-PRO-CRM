@@ -130,8 +130,8 @@ ${EMERALD} ${WORKSPACE} {
   --lg-panel: var(--lg-reflection), rgb(23 65 52 / .92);
   --lg-chrome: var(--lg-reflection), rgb(18 54 43 / .96);
   --lg-shadow: 0 14px 34px rgb(0 20 12 / .28), inset 0 1px 0 rgb(229 255 242 / .15);
-  --lg-action: linear-gradient(145deg, #c1fadf, #81d7b7);
-  --lg-action-text: #122e24;
+  --lg-action: #0f3d30;
+  --lg-action-text: #f7fffb;
   --lg-logo: url("/brand/rolanpro-logo-on-dark.svg");
   --lg-canvas: linear-gradient(180deg, rgb(14 49 41 / .54), rgb(12 39 31 / .73)),
     url("/brand/crm-coastal-glass.webp") center 34% / cover no-repeat;
@@ -439,7 +439,16 @@ ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) :is(.btn-primary, .pu
 ${SHELL} :is(.pulse-period, .orders-view-toggle, .orders-period-toggle, .calendar-mode-switch) button.active {
   background: var(--lg-action) !important;
   color: var(--lg-action-text) !important;
+  -webkit-text-fill-color: var(--lg-action-text) !important;
+  border: 1px solid #8fd0b4 !important;
   box-shadow: inset 0 1px rgba(255,255,255,.4), 0 6px 18px rgba(4, 24, 17, .19);
+}
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-primary:disabled {
+  opacity: 1 !important;
+  background: #0a2c24 !important;
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+  border-color: #8fd0b4 !important;
 }
 
 ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost {
@@ -969,12 +978,201 @@ ${EMERALD} .modal-content .emp-tile :is(small, span) {
   color: #B9D3C8 !important;
   -webkit-text-fill-color: #B9D3C8 !important;
 }
+/* Owner, 2026-12-23: the after-the-fact project card was pale mint on the photo. It uses the same dark emerald cards as /crm. */
+${EMERALD} .hist-card,
+${EMERALD} .hist-page {
+  color: #E8F5EF;
+}
+${EMERALD} .hist-card :is(.hist-sec, .hist-hero, .hist-svc, .hist-todo, .project-command-hero, .installer-adjust) {
+  background: #12352c !important;
+  color: #E8F5EF !important;
+  border-color: rgb(185 211 200 / .45) !important;
+  box-shadow: none !important;
+}
+${EMERALD} .hist-card :is(h1, h4, b, strong, label, .hist-f, .hist-muted, .project-command-kicker, .project-command-meta) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${EMERALD} .hist-card :is(input, select, textarea) {
+  background: #0d2821 !important;
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+  border: 1px solid rgb(185 211 200 / .55) !important;
+}
+${EMERALD} .hist-card .hist-chip {
+  background: #0d2821 !important;
+  color: #E8F5EF !important;
+  border-color: rgb(185 211 200 / .45) !important;
+}
+@media (max-width: 720px) {
+  ${EMERALD} .hist-card .hist-g2 { grid-template-columns: 1fr; }
+}
+/* Owner extra installer pay sits on the same dark card as the rest of the project. */
+${EMERALD} .installer-adjust,
+${EMERALD} .modal-content.installer-adjust-modal,
+${EMERALD} .installer-pay-breakdown {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} .installer-adjust :is(b, span, div, label),
+${EMERALD} .modal-content.installer-adjust-modal :is(h3, label, span),
+${EMERALD} .installer-pay-breakdown :is(summary, div) {
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+}
+${EMERALD} .installer-adjust .btn-primary,
+${EMERALD} .modal-content.installer-adjust-modal .btn-primary {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+}
+${EMERALD} .installer-adjust .btn-primary:disabled,
+${EMERALD} .modal-content.installer-adjust-modal .btn-primary:disabled {
+  opacity: 1 !important;
+  background: #0a2c24 !important;
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} .installer-adjust-person input[type="checkbox"],
+${EMERALD} .modal-content.installer-adjust-modal input[type="checkbox"] {
+  width: 1.25rem !important;
+  height: 1.25rem !important;
+  min-width: 1.25rem !important;
+  max-width: 1.25rem !important;
+  padding: 0 !important;
+  flex: 0 0 auto;
+}
+${EMERALD} .modal-content.installer-adjust-modal :is(input[type="number"], input[type="date"], input[type="text"], input[type="search"]) {
+  background: #0a2c24 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+}
+
+/* Owner, 2026-12-23: the project overview uses the same dark emerald cards. Light ink stays on those cards. */
+${THEME} .rpc,
+${THEME} .rpc-card {
+  color: #E8F5EF !important;
+}
+${THEME} .rpc :is(h1, h2, b, span, small, p, .rpc-note, .rpc-chip) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current) {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .45) !important;
+  color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current),
+${THEME} .rpc .order-clean-stage-btn:not(.current) :is(span) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+${THEME} .rpc .order-clean-stage-btn:not(.current) .order-clean-stage-btn-hint {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+}
+${THEME} .rpc .project-tag-edit {
+  background: #0d2821 !important;
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4 !important;
+  border-color: #8fd0b4 !important;
+}
+${THEME} .rpc .order-clean-stage-btn.current,
+${THEME} .rpc .order-clean-stage-btn.current :is(span) {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
 /* Light payroll cards keep dark muted labels. Tailwind gray-500 on the mint card is under 4.5:1. */
 ${EMERALD}[data-rp-embed="1"] ${WORKSPACE} .card :is(.text-gray-500, .text-slate-500) {
   color: #405f65 !important;
   -webkit-text-fill-color: #405f65 !important;
 }
 
+/* Owner, 2026-12-23: the new-employee window is dark emerald, but the form labels
+   and role names stayed slate #475569. The owner could not read «Монтажник». */
+${EMERALD} .modal-content.team-member-modal {
+  background: #12362b !important;
+  color: #E8F5EF !important;
+}
+${EMERALD} .modal-content.team-member-modal :is(h3, label, p, span, .text-sm, .text-xs) {
+  color: #E8F5EF !important;
+  -webkit-text-fill-color: #E8F5EF !important;
+}
+@media (max-width: 640px) {
+  ${EMERALD} .modal-content.team-member-modal {
+    padding-bottom: 96px !important;
+  }
+}
+${EMERALD} .modal-content.team-member-modal :is(.text-gray-500, .text-gray-400) {
+  color: #B9D3C8 !important;
+  -webkit-text-fill-color: #B9D3C8 !important;
+}
+${EMERALD} .modal-content.team-member-modal label:has(.tm-role) {
+  background: #0d2821 !important;
+  border-color: rgb(143 208 180 / .55) !important;
+}
+
+/* Owner, 2026-12-23: a selected film chip was light mint with light letters.
+   Selected and idle chips are dark emerald, light text, mint edge. The parent
+   field must not repaint the button letters. */
+${EMERALD} .film-brand-picker .btn-primary,
+${EMERALD} .film-brand-picker .btn-ghost,
+${EMERALD} .hist-chip,
+${EMERALD} .hist-pill {
+  background: #145a4c !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+  box-shadow: none !important;
+}
+${EMERALD} .film-brand-picker .btn-primary,
+${EMERALD} .hist-chip.on {
+  background: #0f3d30 !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+  box-shadow: 0 0 0 1px #8fd0b4, 0 0 12px rgb(143 208 180 / .45) !important;
+}
+${EMERALD} .film-brand-picker .btn-primary::before,
+${EMERALD} .hist-chip.on::before {
+  content: "✓ ";
+  color: #8fd0b4;
+  -webkit-text-fill-color: #8fd0b4;
+  font-weight: 800;
+}
+${EMERALD} .hist-card .hist-f .film-brand-picker :is(button, .text-xs, .text-gray-500) {
+  -webkit-text-fill-color: currentColor;
+}
+${EMERALD} .hist-card .film-brand-picker .text-xs,
+${EMERALD} .hist-card .film-brand-picker .text-gray-500,
+${EMERALD} .hist-pill.man {
+  color: #d7f3e8 !important;
+  -webkit-text-fill-color: #d7f3e8 !important;
+}
+${EMERALD} .hist-pill.man {
+  background: #0f3d30 !important;
+  border: 1px solid #8fd0b4 !important;
+}
+${EMERALD} .hist-card .btn-ghost,
+${EMERALD} .order-clean-topbar .btn-ghost,
+${EMERALD} .project-entry-bar .btn-ghost {
+  background: #145a4c !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border-color: #8fd0b4 !important;
+}
+${EMERALD} .btn-primary {
+  background: #0f3d30 !important;
+  background-image: none !important;
+  color: #f7fffb !important;
+  -webkit-text-fill-color: #f7fffb !important;
+  border: 1px solid #8fd0b4 !important;
+}
 `;
 
 export const LIVING_GLASS_HTML = `<style id="rolanpro-living-glass" media="screen">${LIVING_GLASS_CSS}</style>`;

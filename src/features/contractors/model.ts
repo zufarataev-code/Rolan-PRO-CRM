@@ -50,11 +50,15 @@ export type ContractorRow = {
   notes: string;
   /** Someone on the team called and confirmed the contact. Starter lists come in unchecked. */
   verified: boolean;
+  /** False when the owner archived the outside worker. The row stays in the same directory. */
+  active: boolean;
+  /** Latest project payout for this name, or null when no work is recorded. Not a stored rate. */
+  lastRate: number | null;
   createdAt: string;
   updatedAt: string;
 };
 
-export type ContractorInput = Omit<ContractorRow, "id" | "createdAt" | "updatedAt">;
+export type ContractorInput = Omit<ContractorRow, "id" | "createdAt" | "updatedAt" | "lastRate">;
 
 const LIMITS = { name: 160, company: 160, phone: 40, email: 160, area: 160, source: 500, notes: 4000 } as const;
 
@@ -76,6 +80,7 @@ export function normalizeContractorInput(body: unknown): { ok: true; value: Cont
   const trades = Array.isArray(raw.trades) ? [...new Set(raw.trades.filter((code): code is string => typeof code === "string" && TRADE_CODES.has(code)))] : [];
   const email = text(raw.email, LIMITS.email);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, message: "Почта указана с ошибкой." };
+  const active = raw.active === undefined ? true : raw.active !== false;
   return {
     ok: true,
     value: {
@@ -88,6 +93,7 @@ export function normalizeContractorInput(body: unknown): { ok: true; value: Cont
       source: text(raw.source, LIMITS.source),
       notes: longText(raw.notes, LIMITS.notes),
       verified: raw.verified === true,
+      active,
     },
   };
 }

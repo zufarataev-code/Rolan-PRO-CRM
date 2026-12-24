@@ -1165,6 +1165,10 @@ model Proposal {
   // (status «superseded»). variant_label is the option's English name for the client.
   variant_group                String?        @db.Uuid
   variant_label                String?        @db.VarChar(80)
+  // Owner, 2026-12-21: a second КП of the project may carry its own warranty («другое наполнение»): whole
+  // years and an English note for the client. Null — the usual warranty text of the direction.
+  warranty_years               Int?           @db.SmallInt
+  warranty_note                String?        @db.VarChar(200)
 
   // Выбранный клиентом уровень пакета: essential | signature | prime
   selected_tier                String?        @db.VarChar(30)
@@ -1944,6 +1948,7 @@ model Contractor {
   source        String   @default("") @db.VarChar(500)
   notes         String   @default("") @db.Text
   verified      Boolean  @default(false)
+  active        Boolean  @default(true)
   created_by    String?  @db.Uuid
   created_at    DateTime @default(now()) @db.Timestamptz(6)
   updated_at    DateTime @default(now()) @updatedAt @db.Timestamptz(6)
