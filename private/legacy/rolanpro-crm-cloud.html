@@ -16638,45 +16638,105 @@ function inboundMessageVisibleToUser(message, user = currentUser()) {
 function whatsappThreadPhone(message) {
   return String((message?.direction === 'in' ? message?.meta?.from : message?.meta?.to) || '').trim();
 }
-function whatsappPhoneThreadMessages(phone) {
-  const digits = String(phone || '').replace(/\D/g, '').slice(-10);
+// Owner, 2026-12-23: a lead with no project wrote an SMS and it could not be answered from the CRM.
+// The person is found by the number: a client card first, then a lead.
+function clientChannelPhone(client, channel) { return channel === 'whatsapp' ? (client?.whatsappPhone || client?.phone || '') : (client?.phone || ''); }
+function phoneContact(phone, channel = 'sms') {
+  const key = zadarmaPhoneKey(phone);
+  if (key.length < 10) return { name: '', order: null, lead: null };
+  const clients = visibleClientsForUser().filter(c => zadarmaPhoneKey(clientChannelPhone(c, channel)) === key);
+  const order = visibleOrdersForUser()
+    .filter(o => clients.some(c => c.id === o.clientId))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0] || null;
+  const lead = canonicalLeads.find(l => zadarmaPhoneKey(l.phone) === key) || null;
+  const client = getClient(order?.clientId) || clients[0];
+  return { name: client?.name || lead?.name || '', order, lead };
+}
+// The project whose dialog can answer this message: its client must have the number the message came from,
+// otherwise the answer would go to another person. No such project: the thread of the number is opened.
+function inboundMessageOrder(message, contact = null) {
+  const channel = message.channel === 'whatsapp' ? 'whatsapp' : 'sms';
+  const linked = getOrder(message.orderId);
+  if (linked && zadarmaPhoneKey(clientChannelPhone(getClient(linked.clientId), channel)) === zadarmaPhoneKey(message.meta?.from)) return linked;
+  return (contact || phoneContact(message.meta?.from, channel)).order;
+}
+let phoneThreadLeadsAskedAt = 0;
+// A lead that has just written is not in the list loaded at sign-in yet: its name comes a moment later.
+function refreshPhoneThreadLeads(onChange) {
+  if (Date.now() - Math.max(canonicalLeadsRefreshedAt, phoneThreadLeadsAskedAt) < 60000) return;
+  phoneThreadLeadsAskedAt = Date.now();
+  const names = () => canonicalLeads.map(l => `${l.phone}:${l.name}`).join('|');
+  const before = names();
+  fetchCanonicalLeads().then(() => { if (names() !== before) onChange(); });
+}
+function whatsappPhoneThreadMessages(phone, channel = state.phoneThreadChannel || 'whatsapp') {
+  const digits = zadarmaPhoneKey(phone);
   if (digits.length < 10) return [];
-  return twilioRemoteMessages
-    .filter(x => x.channel === 'whatsapp')
-    .filter(x => String(x.direction === 'in' ? x.meta?.from : x.meta?.to).replace(/\D/g, '').slice(-10) === digits)
+  return [...twilioRemoteMessages, ...twilioScheduledMessages]
+    .filter(x => (x.channel || 'sms') === channel)
+    .filter(x => zadarmaPhoneKey(x.direction === 'in' ? x.meta?.from : x.meta?.to) === digits)
+    .filter(x => { const order = getOrder(x.orderId); return !order || orderUserCanAccess(order); })
     .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+// What happened to our message, in words: a text that waits for 8:00 must not look like a sent one.
+function clientMessageStateLabel(x) {
+  if (x.status === 'scheduled') return `ещё не отправлено, уйдёт ${x.sendAtLabel || 'в рабочее время'}`;
+  if (x.status === 'failed' || x.status === 'undelivered') return `не ${x.status === 'failed' ? 'отправлено' : 'доставлено'}${x.detail ? ': ' + x.detail : ''}`;
+  return communicationStatusLabel(x.status);
 }
 function renderWhatsAppPhoneThread(phone) {
   const items = whatsappPhoneThreadMessages(phone);
   if (!items.length) return '<div class="text-center text-sm text-slate-500">Сообщений пока нет.</div>';
   return items.map(x => {
     const mine = x.direction !== 'in';
+    const waits = x.status === 'scheduled';
     const who = !mine ? 'Клиент' : x.kind === 'whatsapp_bot' ? '🤖 Бот' : (getUser(x.by)?.name || 'Менеджер');
-    return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${mine ? 'bg-emerald-600 text-white' : 'bg-white text-slate-800 border'}">${academyEsc(x.body || '')}${messageMediaHtml(x, mine)}<div class="text-[10px] mt-1 ${mine ? 'text-emerald-100' : 'text-slate-400'}">${academyEsc(who)} · ${fmtDateTime(x.at)}${x.status === 'failed' || x.status === 'undelivered' ? ' · не доставлено' : ''}</div></div></div>`;
+    return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${waits ? 'bg-amber-50 text-amber-800 border border-amber-200' : mine ? 'bg-emerald-600 text-white' : 'bg-white text-slate-800 border'}">${academyEsc(x.body || '')}${messageMediaHtml(x, mine)}<div class="text-[10px] mt-1 ${waits ? 'text-amber-800' : mine ? 'text-emerald-100' : 'text-slate-400'}">${academyEsc(who)} · ${fmtDateTime(x.at)}${mine ? ' · ' + academyEsc(clientMessageStateLabel(x)) : ''}</div></div></div>`;
   }).join('');
 }
-function openWhatsAppPhoneThread(phone) {
+function openWhatsAppPhoneThread(phone) { openPhoneThread(phone, 'whatsapp'); }
+// The project this number belongs to. A project met in the messages counts only when its client has this number.
+function phoneThreadOrder(phone, channel) {
+  const key = zadarmaPhoneKey(phone);
+  return whatsappPhoneThreadMessages(phone, channel).map(x => getOrder(x.orderId))
+    .filter(o => o && zadarmaPhoneKey(clientChannelPhone(getClient(o.clientId), channel)) === key).pop() || phoneContact(phone, channel).order;
+}
+function phoneThreadHeaderHtml(phone, channel) {
+  const contact = phoneContact(phone, channel);
+  const linked = phoneThreadOrder(phone, channel);
+  const lead = linked ? null : contact.lead;
+  return `<div class="text-xs font-black text-emerald-700 uppercase">${channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} · ${linked ? 'проект ' + academyEsc(linked.number || '') : lead ? 'лид без проекта' : contact.name ? 'клиент без проекта' : 'новый клиент'}</div>
+    <h3 class="text-xl font-black truncate">${academyEsc(contact.name || phone)}</h3>
+    <div class="text-xs text-slate-500 mt-1">${contact.name ? academyEsc(phone) : ''}${channel === 'whatsapp' ? `${contact.name ? ' · ' : ''}После вашего ответа бот молчит 12 часов` : ''}</div>
+    ${linked ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="closeWhatsAppPhoneThread();openOrder('${academyEsc(jsQuote(linked.id))}')">📁 Открыть проект</button>` : lead ? `<button type="button" class="btn-ghost text-sm mt-2" onclick="(window.top||window).location.assign('/crm/leads#show=${encodeURIComponent(lead.lead_id)}')">⚡ Открыть лида</button>` : ''}`;
+}
+// One window for a number without a project, SMS or WhatsApp.
+function openPhoneThread(phone, channel) {
   state.whatsappThreadPhone = phone;
+  state.phoneThreadChannel = channel;
+  const whatsapp = channel === 'whatsapp';
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeWhatsAppPhoneThread()">
-      <div class="modal-content workspace-modal overflow-hidden p-0" style="max-width:44rem;height:min(760px,92vh);display:flex;flex-direction:column;">
+      <div class="modal-content workspace-modal overflow-hidden p-0" data-phone-thread="${channel}" style="max-width:44rem;height:min(760px,92vh);display:flex;flex-direction:column;">
         <div class="flex items-start justify-between gap-3 px-5 py-4 border-b bg-white">
-          <div class="min-w-0"><div class="text-xs font-black text-emerald-700 uppercase">WhatsApp · новый клиент</div><h3 class="text-xl font-black truncate">${academyEsc(phone)}</h3><div class="text-xs text-slate-500 mt-1">После вашего ответа бот молчит 12 часов</div></div>
+          <div id="whatsapp-phone-thread-header" class="min-w-0">${phoneThreadHeaderHtml(phone, channel)}</div>
           <button class="btn-ghost" onclick="closeWhatsAppPhoneThread()">✕</button>
         </div>
         <div id="whatsapp-phone-thread" class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-2">${renderWhatsAppPhoneThread(phone)}</div>
         <div class="border-t bg-white p-4">
           <div id="whatsapp-phone-thread-notice" class="hidden mb-2 rounded-lg p-2 text-sm"></div>
-          <textarea id="whatsapp-phone-thread-text" rows="3" class="w-full" placeholder="Ответ клиенту в WhatsApp…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendWhatsAppPhoneThreadMessage();}"></textarea>
-          <div class="flex items-center gap-2 mt-3"><span class="text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка</span><div class="flex-1"></div><label class="btn-ghost text-sm cursor-pointer" title="Фото, видео или PDF">📎 Файл<input type="file" accept="image/*,video/*,application/pdf" multiple class="hidden" onchange="whatsappThreadSendFiles(this)"></label><button id="whatsapp-phone-thread-send" class="btn-primary" onclick="sendWhatsAppPhoneThreadMessage()">Отправить в WhatsApp</button></div>
+          <textarea id="whatsapp-phone-thread-text" rows="3" class="w-full" placeholder="Ответ клиенту ${whatsapp ? 'в WhatsApp' : 'по SMS'}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendWhatsAppPhoneThreadMessage();}"></textarea>
+          <div class="flex flex-wrap items-center gap-2 mt-3"><span class="text-xs text-slate-400">Enter — отправить · Shift+Enter — новая строка</span><div class="flex-1"></div>${whatsapp ? `<label class="btn-ghost text-sm cursor-pointer" title="Фото, видео или PDF">📎 Файл<input type="file" accept="image/*,video/*,application/pdf" multiple class="hidden" onchange="whatsappThreadSendFiles(this)"></label>` : ''}<button id="whatsapp-phone-thread-send" class="btn-primary" onclick="sendWhatsAppPhoneThreadMessage()">${whatsapp ? 'Отправить в WhatsApp' : 'Отправить SMS'}</button></div>
         </div>
       </div>
     </div>`;
   render();
   setTimeout(() => { const el = document.getElementById('whatsapp-phone-thread'); if (el) el.scrollTop = el.scrollHeight; }, 30);
+  refreshPhoneThreadLeads(refreshWhatsAppPhoneThread);
 }
 function closeWhatsAppPhoneThread() {
   state.whatsappThreadPhone = null;
+  state.phoneThreadChannel = null;
   closeModal();
 }
 function refreshWhatsAppPhoneThread() {
@@ -16684,27 +16744,40 @@ function refreshWhatsAppPhoneThread() {
   if (!el || !state.whatsappThreadPhone) return;
   el.innerHTML = renderWhatsAppPhoneThread(state.whatsappThreadPhone);
   el.scrollTop = el.scrollHeight;
+  const header = document.getElementById('whatsapp-phone-thread-header');
+  if (header) header.innerHTML = phoneThreadHeaderHtml(state.whatsappThreadPhone, state.phoneThreadChannel || 'whatsapp');
 }
 async function sendWhatsAppPhoneThreadMessage() {
   const phone = state.whatsappThreadPhone;
+  const whatsapp = state.phoneThreadChannel !== 'sms';
   const input = document.getElementById('whatsapp-phone-thread-text');
   const button = document.getElementById('whatsapp-phone-thread-send');
-  const notice = document.getElementById('whatsapp-phone-thread-notice');
   const body = input?.value.trim() || '';
-  if (!phone || !body) return;
-  if (button) { button.disabled = true; button.textContent = 'Отправляю…'; }
+  // Enter pressed twice must not send the text twice.
+  if (!phone || !body || button?.disabled) return;
+  // The window may be drawn again while the text goes, so the notice line is found when it is needed.
+  const say = (look, text) => {
+    const notice = document.getElementById('whatsapp-phone-thread-notice');
+    if (notice) { notice.className = `mb-2 rounded-lg p-2 text-sm ${look}`; notice.textContent = text; }
+  };
+  if (button) { button.disabled = true; button.textContent = 'Отправляем…'; }
   try {
-    const result = await sendWhatsAppViaTwilio(phone, body, {});
+    let result;
+    if (whatsapp) result = await sendWhatsAppViaTwilio(phone, body, {});
+    else {
+      const order = phoneThreadOrder(phone, 'sms');
+      result = await sendSmsViaTwilio(phone, body, { orderId: order?.id, clientId: order?.clientId });
+    }
     if (input) input.value = '';
     await syncTwilioMessages();
     refreshWhatsAppPhoneThread();
     const later = clientHoursScheduledLabel(result);
-    const after = document.getElementById('whatsapp-phone-thread-notice');
-    if (later && after) { after.className = 'mb-2 rounded-lg p-2 text-sm bg-amber-50 text-amber-800'; after.textContent = `Сейчас нерабочее время: сообщение уйдёт ${later}.`; }
+    if (later) say('bg-amber-50 text-amber-800', `Пока не отправлено. Сейчас нерабочее время: сообщение уйдёт клиенту ${later}.`);
+    else say('bg-emerald-50 text-emerald-700', 'Отправлено');
   } catch (e) {
-    if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = 'Не отправилось: ' + e.message; }
+    say('bg-rose-50 text-rose-700', 'Не отправлено: ' + (e.message || e));
   } finally {
-    if (button) { button.disabled = false; button.textContent = 'Отправить в WhatsApp'; }
+    if (button) { button.disabled = false; button.textContent = whatsapp ? 'Отправить в WhatsApp' : 'Отправить SMS'; }
   }
 }
 function visibleInboundClientMessages() {
@@ -16725,7 +16798,7 @@ function unreadInboundClientMessages() {
 function unreadInboundSmsMessages() { return unreadInboundClientMessages(); }
 function markInboundSmsReadForOrder(orderId) {
   const read = new Set(inboundMessageReadIds());
-  twilioRemoteMessages.filter(x => x.direction === 'in' && x.orderId === orderId).forEach(x => read.add(x.id));
+  clientConversationMessages(orderId).filter(x => x.direction === 'in').forEach(x => read.add(x.id));
   communicationSettings().inboundMessageReadIdsByUser[state.currentUserId] = [...read].slice(-500);
   save();
 }
@@ -16739,6 +16812,12 @@ function openInboundMessagesInbox() {
   messages.forEach(message => read.add(message.id));
   communicationSettings().inboundMessageReadIdsByUser[state.currentUserId] = [...read].slice(-500);
   save();
+  const contacts = new Map();
+  const contactOf = (phone, channel) => {
+    const key = channel + zadarmaPhoneKey(phone);
+    if (!contacts.has(key)) contacts.set(key, phoneContact(phone, channel));
+    return contacts.get(key);
+  };
   state.modal = `
     <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
       <div class="modal-content workspace-modal overflow-hidden p-0" data-inbound-inbox style="max-width:50rem;height:min(760px,92vh);display:flex;flex-direction:column;">
@@ -16748,23 +16827,29 @@ function openInboundMessagesInbox() {
         </div>
         <div class="flex-1 overflow-y-auto bg-slate-100 p-4 space-y-3">
           ${messages.length ? messages.map(message => {
-            const order = getOrder(message.orderId);
-            const client = getClient(message.clientId || order?.clientId);
-            const channel = message.channel === 'whatsapp' ? 'WhatsApp' : 'SMS';
-            const sender = client?.name || message.meta?.from || 'Неизвестный номер';
+            const channelKey = message.channel === 'whatsapp' ? 'whatsapp' : 'sms';
+            const contact = contactOf(message.meta?.from, channelKey);
+            const order = inboundMessageOrder(message, contact);
+            const linked = order || getOrder(message.orderId);
+            const client = getClient(order?.clientId || message.clientId || linked?.clientId);
+            const channel = channelKey === 'whatsapp' ? 'WhatsApp' : 'SMS';
+            const phone = whatsappThreadPhone(message);
+            const canAnswer = zadarmaPhoneKey(phone).length === 10;
+            const sender = client?.name || contact.name || message.meta?.from || 'Неизвестный номер';
             return `<div class="card">
               <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0"><div class="font-black text-slate-900">${message.channel === 'whatsapp' ? '💬' : '📱'} ${academyEsc(sender)}</div><div class="text-xs text-slate-500 mt-1">${channel}${order ? ` · ${academyEsc(order.number || '')}` : ' · заказ из прежней базы или без привязки'}</div></div>
+                <div class="min-w-0"><div class="font-black text-slate-900">${message.channel === 'whatsapp' ? '💬' : '📱'} ${academyEsc(sender)}</div><div class="text-xs text-slate-500 mt-1">${channel}${linked ? ` · ${academyEsc(linked.number || '')}` : contact.lead ? ' · лид, проекта ещё нет' : ' · заказ из прежней базы или без привязки'}</div></div>
                 <div class="text-xs text-slate-400 whitespace-nowrap">${fmtDateTime(message.at)}</div>
               </div>
               <div class="mt-3 text-sm whitespace-pre-wrap break-words text-slate-800">${academyEsc(message.body || '')}</div>${messageMediaHtml(message)}
-              ${order ? `<button class="btn-primary text-sm mt-3" onclick="openClientConversation('${order.id}','${message.channel === 'whatsapp' ? 'whatsapp' : 'sms'}')">Открыть весь диалог</button>` : message.channel === 'whatsapp' && whatsappThreadPhone(message) ? `<button class="btn-primary text-sm mt-3" onclick="openWhatsAppPhoneThread('${academyEsc(whatsappThreadPhone(message))}')">💬 Открыть переписку и ответить</button>` : `<div class="text-xs text-amber-700 mt-3">Сообщение можно прочитать здесь, но ответ привязать нельзя: исходного заказа уже нет в текущей базе.</div>`}
+              ${order ? `<button class="btn-primary text-sm mt-3" onclick="openClientConversation('${order.id}','${channelKey}')">Открыть весь диалог</button>` : canAnswer ? `<button class="btn-primary text-sm mt-3" onclick="openPhoneThread('${academyEsc(jsQuote(phone))}','${channelKey}')">💬 Открыть переписку и ответить</button>` : `<div class="text-xs text-amber-700 mt-3">Сообщение можно прочитать здесь, но ответить нельзя: оно пришло с короткого служебного номера.</div>`}
             </div>`;
           }).join('') : `<div class="card text-center text-gray-500">Входящих сообщений по вашим заказам пока нет.</div>`}
         </div>
       </div>
     </div>`;
   render();
+  refreshPhoneThreadLeads(() => { if (typeof state.modal === 'string' && state.modal.includes('data-inbound-inbox')) openInboundMessagesInbox(); });
 }
 // Owner, 2026-11-22: «обмениваться файлами по WhatsApp в CRM». Photos show inline,
 // PDFs and videos as a link; the 📎 button uploads to storage and sends in WhatsApp.
@@ -16814,9 +16899,14 @@ function clientConversationSendFiles(inputEl) {
 function whatsappThreadSendFiles(inputEl) {
   sendWhatsAppFiles(inputEl, state.whatsappThreadPhone, { captionEl: document.getElementById('whatsapp-phone-thread-text'), statusEl: document.getElementById('whatsapp-phone-thread-notice') }, refreshWhatsAppPhoneThread);
 }
+// The project's messages plus what the same number wrote before there was a project (the message has no order,
+// or an order that is gone), and our texts that still wait in the queue.
 function clientConversationMessages(orderId) {
-  return twilioRemoteMessages
-    .filter(x => x.orderId === orderId && ['sms','whatsapp'].includes(x.channel || 'sms'))
+  const client = getClient(getOrder(orderId)?.clientId);
+  const phones = new Set([client?.phone, client?.whatsappPhone].map(zadarmaPhoneKey).filter(key => key.length === 10));
+  return [...twilioRemoteMessages, ...twilioScheduledMessages]
+    .filter(x => x.orderId === orderId || (!getOrder(x.orderId) && phones.has(zadarmaPhoneKey(x.direction === 'in' ? x.meta?.from : x.meta?.to))))
+    .filter(x => ['sms','whatsapp'].includes(x.channel || 'sms'))
     .sort((a,b) => String(a.at).localeCompare(String(b.at)));
 }
 function renderClientConversationMessages(orderId) {
@@ -16825,11 +16915,12 @@ function renderClientConversationMessages(orderId) {
   return messages.map(x => {
     const incoming = x.direction === 'in';
     const channel = x.channel === 'whatsapp' ? 'WhatsApp' : 'SMS';
+    const waits = x.status === 'scheduled';
     return `<div class="flex ${incoming ? 'justify-start' : 'justify-end'} mb-3">
-      <div class="max-w-[82%] rounded-2xl px-4 py-3 ${incoming ? 'bg-white border border-slate-200 rounded-bl-md' : 'bg-blue-600 text-white rounded-br-md'} shadow-sm">
-        <div class="text-[11px] font-bold ${incoming ? 'text-emerald-700' : 'text-blue-100'} mb-1">${x.channel === 'whatsapp' ? '💬' : '📱'} ${channel} · ${incoming ? 'клиент' : 'ROLANPRO'}</div>
+      <div class="max-w-[82%] rounded-2xl px-4 py-3 ${incoming ? 'bg-white border border-slate-200 rounded-bl-md' : waits ? 'bg-amber-50 text-amber-800 border border-amber-200 rounded-br-md' : 'bg-blue-600 text-white rounded-br-md'} shadow-sm">
+        <div class="text-[11px] font-bold ${incoming ? 'text-emerald-700' : waits ? 'text-amber-800' : 'text-blue-100'} mb-1">${x.channel === 'whatsapp' ? '💬' : '📱'} ${channel} · ${incoming ? 'клиент' : 'ROLANPRO'}</div>
         <div class="text-sm whitespace-pre-wrap break-words">${academyEsc(x.body || '')}</div>${messageMediaHtml(x, !incoming)}
-        <div class="text-[10px] mt-2 ${incoming ? 'text-slate-400' : 'text-blue-100'}">${fmtDateTime(x.at)}${incoming ? '' : ' · ' + communicationStatusLabel(x.status)}</div>
+        <div class="text-[10px] mt-2 ${incoming ? 'text-slate-400' : waits ? 'text-amber-800' : 'text-blue-100'}">${fmtDateTime(x.at)}${incoming ? '' : ' · ' + academyEsc(clientMessageStateLabel(x))}</div>
       </div>
     </div>`;
   }).join('');
@@ -16894,9 +16985,13 @@ async function sendClientConversationMessage() {
   const input = document.getElementById('client-conversation-text');
   const body = input?.value.trim() || '';
   const phone = channel === 'whatsapp' ? (c?.whatsappPhone || c?.phone) : c?.phone;
-  if (!o || !c || !phone || !body) return;
   const button = document.getElementById('client-conversation-send');
   const notice = document.getElementById('client-conversation-notice');
+  if (!o || !c || !body || button?.disabled) return;
+  if (!phone) {
+    if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = 'Не отправлено: в карточке клиента нет телефона.'; }
+    return;
+  }
   if (button) { button.disabled = true; button.textContent = 'Отправляем…'; }
   try {
     const result = channel === 'whatsapp'
@@ -16908,9 +17003,9 @@ async function sendClientConversationMessage() {
     if (input) input.value = '';
     await syncTwilioMessages();
     refreshClientConversationDialog();
-    if (notice) { notice.className = later ? 'mb-2 rounded-lg p-2 text-sm bg-amber-50 text-amber-800' : 'mb-2 rounded-lg p-2 text-sm bg-emerald-50 text-emerald-700'; notice.textContent = later ? `Сейчас нерабочее время: сообщение уйдёт клиенту ${later}.` : 'Сообщение принято Twilio.'; }
+    if (notice) { notice.className = later ? 'mb-2 rounded-lg p-2 text-sm bg-amber-50 text-amber-800' : 'mb-2 rounded-lg p-2 text-sm bg-emerald-50 text-emerald-700'; notice.textContent = later ? `Пока не отправлено. Сейчас нерабочее время: сообщение уйдёт клиенту ${later}.` : 'Отправлено'; }
   } catch (e) {
-    if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = e.message || String(e); }
+    if (notice) { notice.className = 'mb-2 rounded-lg p-2 text-sm bg-rose-50 text-rose-700'; notice.textContent = 'Не отправлено: ' + (e.message || e); }
   } finally {
     if (button) { button.disabled = false; button.textContent = `Отправить ${channel === 'whatsapp' ? 'в WhatsApp' : 'SMS'}`; }
   }
@@ -39924,7 +40019,7 @@ function renderNotifications() {
     ${renderPushCard()}
     ${notes.length === 0 ? `<div class="card text-center text-gray-500">${T('empty')}</div>` :
       notes.map(n => `
-        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.kind === 'material_stage' && typeof materialReadinessOpenNotice === 'function' ? `materialReadinessOpenNotice('${n.id}')` : (n.link ? `location.hash='${n.link}';` : '')}">
+        <div class="card ${n.readAt?'opacity-70':''}" onclick="${n.kind === 'material_stage' && typeof materialReadinessOpenNotice === 'function' ? `materialReadinessOpenNotice('${n.id}')` : (n.link || String(n.id).startsWith('client_message_notice_') ? `location.hash='${n.link || '#/inbox'}';` : '')}">
           <div class="font-medium">${n.title}</div>
           <div class="text-sm text-gray-600 mt-1">${n.body}</div>
           <div class="text-xs text-gray-400 mt-2">${fmtDateTime(n.createdAt)}</div>
@@ -47831,6 +47926,8 @@ function getSmsTemplate(statusKey) {
 }
 let twilioServerStatus = null;
 let twilioRemoteMessages = [];
+// Texts to clients that wait for client hours, or did not go when their time came.
+let twilioScheduledMessages = [];
 let gmailServerStatus = null;
 let marketingEmailStatus = null;
 let zadarmaServerStatus = null;
@@ -47949,9 +48046,11 @@ async function syncTwilioMessages() {
   try {
     const result = await twilioApi('/messages');
     const next = Array.isArray(result?.messages) ? result.messages : [];
-    const before = twilioRemoteMessages.map(x => `${x.id}:${x.status}`).join('|');
-    const after = next.map(x => `${x.id}:${x.status}`).join('|');
+    const nextScheduled = Array.isArray(result?.scheduled) ? result.scheduled : [];
+    const before = [...twilioRemoteMessages, ...twilioScheduledMessages].map(x => `${x.id}:${x.status}`).join('|');
+    const after = [...next, ...nextScheduled].map(x => `${x.id}:${x.status}`).join('|');
     twilioRemoteMessages = next;
+    twilioScheduledMessages = nextScheduled;
     const comm = communicationSettings();
     const processed = new Set(comm.processedInboundSmsIds || []);
     const recentCutoff = Date.now() - 7 * 86400000;
@@ -47962,6 +48061,7 @@ async function syncTwilioMessages() {
       for (const message of newInbound) {
         const o = getOrder(message.orderId);
         const c = getClient(message.clientId || o?.clientId);
+        const lead = c ? null : canonicalLeads.find(l => l.phone && zadarmaPhoneKey(l.phone) === zadarmaPhoneKey(message.meta?.from));
         const recipients = new Set([
           o?.managerId,
           ...(db.users || []).filter(u => u.role === 'owner').map(u => u.id),
@@ -47971,9 +48071,9 @@ async function syncTwilioMessages() {
         recipients.forEach(userId => db.notifications.push({
           id: 'client_message_notice_' + message.id + '_' + userId,
           userId,
-          title: `${message.channel === 'whatsapp' ? '💬 Новый WhatsApp' : '📩 Новое SMS'} от ${c?.name || message.meta?.from || 'клиента'}`,
+          title: `${message.channel === 'whatsapp' ? '💬 Новый WhatsApp' : '📩 Новое SMS'} от ${c?.name || lead?.name || message.meta?.from || 'клиента'}`,
           body: `${o?.number ? o.number + ' · ' : ''}${String(message.body || '').slice(0, 180)}`,
-          link: message.orderId ? `#/order/${message.orderId}` : null,
+          link: o ? `#/order/${o.id}` : '#/inbox',
           readAt: null,
           createdAt: message.at || new Date().toISOString(),
         }));
