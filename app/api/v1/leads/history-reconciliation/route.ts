@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { requireRequestSession } from "@/lib/auth/server";
 import { ROLE_CODES } from "@/lib/auth/constants";
 import { prisma } from "@/lib/db";
+import { getEnv } from "@/lib/env";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
 import { LEAD_RECONCILIATION_ACTION, normalizeHistoryInput, normalizeSnapshot, type HistoryInput, type LeadHistorySnapshot } from "@/features/sales/lead-reconciliation-core";
 import { historyActivityId, planHistoryImport } from "@/features/sales/lead-reconciliation-plan";
@@ -10,8 +11,13 @@ import { historyActivityId, planHistoryImport } from "@/features/sales/lead-reco
 export async function POST(request: NextRequest) {
   const auth = await requireRequestSession(request, [ROLE_CODES.OWNER]);
   if (!auth.ok) return apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Импорт истории доступен владельцу.");
+  // Next can normalize a local/behind-proxy request URL to localhost. The
+  // configured application origin is also an explicit trusted origin; never
+  // accept arbitrary cross-origin requests or a missing browser Origin.
+  const origin = request.headers.get("origin");
+  const trusted = new Set([request.nextUrl.origin, new URL(getEnv().appUrl).origin]);
   if (auth.session.preview || ("viaApiKey" in auth.session && auth.session.viaApiKey) ||
-      request.headers.get("origin") !== request.nextUrl.origin) {
+      !origin || !trusted.has(origin)) {
     return apiError(403, "forbidden", "Откройте импорт из рабочего окна CRM владельца.");
   }
   // Bound request bytes even when Content-Length isn't supplied.

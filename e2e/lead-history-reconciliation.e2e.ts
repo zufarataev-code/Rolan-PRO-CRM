@@ -56,9 +56,9 @@ test("owner preview/apply is exact, revision bound, idempotent and does not chan
   assert.equal((await call(manager,"POST",path,input)).status,403);
   assert.equal((await call(owner,"POST",path,input,"https://untrusted.example")).status,403);
   const wrong=await call(owner,"POST",path,{action:"preview",rows:[{...entry,identity:{...entry.identity,phone:"2025550101"}}]});
-  assert.equal(wrong.status,200);assert.equal(wrong.json.data.counts.unmatched,1);
+  assert.equal(wrong.status,200, JSON.stringify(wrong.json));assert.equal(wrong.json.data.counts.unmatched,1);
   const preview=await call(owner,"POST",path,input);
-  assert.equal(preview.status,200);assert.equal(preview.json.data.counts.ready,1);
+  assert.equal(preview.status,200,JSON.stringify(preview.json));assert.equal(preview.json.data.counts.ready,1);
   assert.equal(preview.json.data.rows[0].lead_id,leadId);
   assert.equal(await db.activityLog.count({where:{entity_id:leadId}}),0,"preview must write nothing");
   await db.lead.update({where:{lead_id:leadId},data:{notes:"New manager note"}});
