@@ -76,3 +76,31 @@ test("server applies to a private workspace with an owner gate and checks both r
   assert.doesNotMatch(route, /(?:updateMany|update|create)\([\s\S]{0,150}workspace_id: "primary"/);
   assert.doesNotMatch(html.slice(html.indexOf("function openWizHistoryCsv"), html.indexOf("function viewWizHistory")), /\bsave\s*\(/);
 });
+
+// Owner, 2026-12-23: «из раздела "Выполненные проекты" через строку поиска найти данный контакт, чтобы он подгрузился».
+test("the archive search finds by name, address, number or phone digits and returns what the draft needs", () => {
+  const entries = [
+    { order: { id: "wiz-1", number: "PO-77", address: "1450 Ocean Ave, Santa Monica", _tintWizHistory: { shareCode: "AB12", sourceAreaSqft: 214, invoiceReference: "INV-77 · $5,000.00" } }, client: { name: "James Wilson", phone: "(310) 555-0101", email: "james@example.invalid", type: "residential" } },
+    { order: { id: "wiz-2", number: "PO-78", address: "9 Main St, Burbank", _tintWizHistory: { shareCode: "ZZ9" } }, client: { name: "Ann Lee", phone: "(818) 555-0199" } },
+  ];
+  const byName = ctx.searchWizHistory(entries, "james", 0);
+  assert.equal(byName.total, 1);
+  assert.equal(byName.size, 2);
+  assert.deepEqual({ ...byName.entries[0] }, { shareCode: "AB12", sourceAreaSqft: 214, invoiceReference: "INV-77 · $5,000.00", archiveId: "wiz-1", number: "PO-77", address: "1450 Ocean Ave, Santa Monica", name: "James Wilson", company: undefined, phone: "(310) 555-0101", email: "james@example.invalid", clientType: "residential" });
+  assert.equal(ctx.searchWizHistory(entries, "burbank").entries[0].archiveId, "wiz-2");
+  assert.equal(ctx.searchWizHistory(entries, "818-555").entries[0].archiveId, "wiz-2");
+  assert.equal(ctx.searchWizHistory(entries, "PO-77").total, 1);
+  assert.equal(ctx.searchWizHistory(entries, "").total, 2);
+});
+
+test("a manager searches the archive from «Выполненные проекты»; the import and the whole-file export stay the owner's", async () => {
+  const { readFileSync } = await import("node:fs");
+  const route = readFileSync("app/api/v1/legacy-crm/tintwiz-history-import/route.ts", "utf8");
+  const get = route.slice(route.indexOf("async function getReader("), route.indexOf("export async function POST("));
+  assert.match(get, /requireRequestSession\(request, \[ROLE_CODES\.OWNER, ROLE_CODES\.MANAGER\]\)/);
+  assert.match(get, /auth\.session\.preview/);
+  assert.match(get, /exportAll && !reader\.owner\) return apiError\(403/);
+  assert.match(get, /searchWizHistory\(/);
+  const post = route.slice(route.indexOf("export async function POST("));
+  assert.match(post, /getOwner\(request\)/);
+});

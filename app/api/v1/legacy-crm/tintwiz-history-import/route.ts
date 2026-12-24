@@ -5,7 +5,7 @@ import { ROLE_CODES } from "@/lib/auth/constants";
 import { requireRequestSession } from "@/lib/auth/server";
 import { prisma } from "@/lib/db";
 import { apiError, apiSuccess } from "@/lib/http/api-response";
-import { buildWizHistoryEntries, planWizHistoryCsv } from "@/features/legacy-crm/wiz-history-import";
+import { buildWizHistoryEntries, planWizHistoryCsv, searchWizHistory } from "@/features/legacy-crm/wiz-history-import";
 
 type Row = Record<string, unknown>;
 const HISTORY_ID = "tintwiz-history";
@@ -25,25 +25,32 @@ async function getOwner(request: NextRequest) {
   return { userId: auth.session.user.user_id };
 }
 
+/** Owner, 2026-12-23: «из раздела "Выполненные проекты" через строку поиска найти данный контакт, чтобы он
+ *  подгрузился». A manager reads the archive only through this search (25 rows at a time); the whole-file
+ *  export and the import stay the owner's. */
+async function getReader(request: NextRequest) {
+  const auth = await requireRequestSession(request, [ROLE_CODES.OWNER, ROLE_CODES.MANAGER]);
+  if (!auth.ok) return { error: apiError(auth.reason === "forbidden" ? 403 : 401, auth.reason, "Требуется доступ владельца или менеджера.") };
+  if (auth.session.preview || ("viaApiKey" in auth.session && auth.session.viaApiKey)) return { error: apiError(403, "forbidden", "История доступна только через рабочее окно CRM.") };
+  return { owner: auth.session.roles.includes(ROLE_CODES.OWNER) };
+}
+
 export async function GET(request: NextRequest) {
-  const owner = await getOwner(request);
-  if (owner.error) return owner.error;
+  const reader = await getReader(request);
+  if (reader.error) return reader.error;
+  const exportAll = request.nextUrl.searchParams.get("format") === "json";
+  if (exportAll && !reader.owner) return apiError(403, "forbidden", "Выгрузка всей истории доступна только владельцу.");
   const history = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: HISTORY_ID } });
-  if (request.nextUrl.searchParams.get("format") === "json") {
+  if (exportAll) {
     return new Response(JSON.stringify(history?.payload ?? { entries: [] }), { headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Content-Disposition": 'attachment; filename="ROLANPRO-TintWiz-History.json"',
       "Cache-Control": "private, no-store",
     } });
   }
-  const q = (request.nextUrl.searchParams.get("q") ?? "").trim().toLowerCase().slice(0, 130);
+  const q = request.nextUrl.searchParams.get("q") ?? "";
   const offset = Math.max(0, Number.parseInt(request.nextUrl.searchParams.get("offset") ?? "0", 10) || 0);
-  const entries = ownRows((history?.payload as Row | undefined)?.entries).map(({ order, client }) => {
-    const o = order as Row; const c = client as Row;
-    const h = (o._tintWizHistory ?? {}) as Row;
-    return { ...h, number: o.number, name: c.name, address: o.address };
-  }).filter(e => !q || [e.number, e.name, e.address, (e as Row).shareCode].some(v => String(v ?? "").toLowerCase().includes(q)));
-  const response = apiSuccess({ entries: entries.slice(offset, offset + 25), total: entries.length });
+  const response = apiSuccess(searchWizHistory(ownRows((history?.payload as Row | undefined)?.entries), q, offset));
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
