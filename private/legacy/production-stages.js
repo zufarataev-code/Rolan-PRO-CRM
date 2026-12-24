@@ -6977,9 +6977,21 @@ function historyCardEditable(o) {
   const u = currentUser();
   return !!o && !!u && ['owner', 'manager'].includes(u.role) && orderUserCanSeeMoney(o, u);
 }
+/** Which project the open card (or estimate) on the screen belongs to: its id, '' when the open body carries
+ *  none, or null when nothing of that kind is open. */
+function projectOpenWorkspaceId(workspace) {
+  const body = typeof document !== 'undefined' && document?.querySelector ? document.querySelector(`.order-workspace-modal-body[data-workspace="${workspace}"]`) : null;
+  if (!body) return null;
+  return String((typeof body.getAttribute === 'function' ? body.getAttribute('data-oid') : body.dataset?.oid) || '');
+}
+// Owner's card, 2026-12-24 10:34: «Редактировать проект» of R-261223-502 showed the cards of Zakaz #820 and
+// Zakaz #564 one after another. The distance counter walks other projects in the background and asked to
+// refresh each of them: the open card was redrawn with that other project. A change to another project
+// never redraws the card that is open; only that project's own changes do.
 function historyRefresh(oid) {
-  if (document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) refreshQuickProjectEntry(oid);
-  else { preservePositionForNextRender(); render(); }
+  const open = projectOpenWorkspaceId('quick-project');
+  if (open !== null) { if (!open || open === oid) refreshQuickProjectEntry(oid); return; }
+  preservePositionForNextRender(); render();
 }
 function historyDateValue(value) {
   return value ? String(value).slice(0, 10) : '';
@@ -7404,10 +7416,15 @@ async function projectGeocode(address) {
   } catch (error) { console.warn('[distance] photon', error); }
   return null;
 }
+/** A distance was counted for this project: only a screen that shows this project is redrawn. The background
+ *  count of other projects (projectDistanceBackfill) leaves an open card, estimate or page as it is. */
 function projectDistanceRefresh(oid) {
-  if (document.querySelector('.order-workspace-modal-body[data-workspace="quick-project"]')) return refreshQuickProjectEntry(oid);
+  const quick = projectOpenWorkspaceId('quick-project');
+  if (quick !== null) { if (quick === oid) refreshQuickProjectEntry(oid); return; }
   if (document.querySelector('.manager-measure-modal')) return;
-  if (typeof refreshProjectEstimateWorkspace === 'function' && document.querySelector('[data-workspace="project-estimate"]')) return refreshProjectEstimateWorkspace(oid);
+  const estimate = projectOpenWorkspaceId('project-estimate');
+  if (estimate !== null) { if (estimate === oid && typeof refreshProjectEstimateWorkspace === 'function') refreshProjectEstimateWorkspace(oid); return; }
+  if (typeof state === 'undefined' || state?.openOrderId !== oid) return;
   historyRefresh(oid);
 }
 /** Counts the distance once per address when a project is opened (new projects from the short form included):
@@ -8031,7 +8048,7 @@ function renderQuickEntry() {
     </div>
     ${historySearchPanelHtml()}
     ${s.notice && !open ? `<div class="qe-notice" data-hist-notice>✓ ${academyEsc(s.notice)}</div>` : ''}
-    ${open ? `<div class="order-workspace-modal-body hist-page hist-inline" data-workspace="quick-project">${renderHistoryEntryCard(open)}</div>` : ''}
+    ${open ? `<div class="order-workspace-modal-body hist-page hist-inline" data-workspace="quick-project" data-oid="${academyEsc(open.id)}">${renderHistoryEntryCard(open)}</div>` : ''}
     ${historyStatsHtml(s.month, allDrafts)}
     ${submitted.length ? `<section class="card hist-list hist-costs-list" data-hist-costs-list><div class="hist-list-head"><b>${isOwner ? 'Внести расходы' : 'Переданы владельцу'} · ${submitted.length}</b><span class="qe-muted">${isOwner ? 'менеджер заполнил проект — впишите расходы и нажмите «Добавить проект»' : 'владелец впишет расходы и добавит проект в учёт'}</span></div>${submitted.map(o => row(o, true)).join('')}</section>` : ''}
     ${drafts.length ? `<section class="card hist-list"><div class="hist-list-head"><b>Черновики · ${drafts.length}</b><span class="qe-muted">в зарплату и отчёты не входят, пока не нажато «Добавить проект»</span></div>${drafts.map(o => row(o, true)).join('')}</section>` : ''}
