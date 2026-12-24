@@ -1140,6 +1140,10 @@ html:has(.rp-crm-working-section.is-shown) body {
   display: grid;
   gap: 0.55rem;
   margin: 0 0 0.85rem;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
   font-family: "Wix Madefor Display", Inter, system-ui, sans-serif;
 }
 
@@ -1151,7 +1155,8 @@ html:has(.rp-crm-working-section.is-shown) body {
 }
 
 .rp-crm .crm-project-filter-label {
-  color: var(--muted-foreground);
+  color: var(--foreground) !important;
+  -webkit-text-fill-color: var(--foreground) !important;
   font-size: 0.78rem;
   font-weight: 600;
 }
