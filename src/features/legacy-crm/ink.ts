@@ -52,6 +52,7 @@ const ALWAYS_DARK = [
   ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
+  ".claim-card", ".claim-dialog",
 ];
 
 /** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
