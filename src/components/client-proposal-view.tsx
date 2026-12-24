@@ -60,6 +60,12 @@ function formatDate(value: string | null | undefined, language: "en" | "ru" = "e
   return formatProposalDate(value, language);
 }
 
+/** Owner's rule «КП действует 5 дней»: the date the server worked out; "" when there is none (no line then). */
+function validThroughText(proposal: any, language: "en" | "ru" = "en") {
+  const value = proposal?.valid_through ?? null;
+  return value ? formatProposalDate(value, language) : "";
+}
+
 async function parseProposal(response: Response) {
   const payload = (await response.json().catch(() => null)) as
     | {
@@ -887,7 +893,7 @@ export function ClientProposalView({
       address: proposal.client?.service_address || "",
       code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
       preparedOn: formatDate(proposal.created_at, language),
-      validThrough: formatDate(proposal.expires_at, language),
+      validThrough: validThroughText(proposal, language),
       facts: storyFacts,
       total: formatCurrency(effectiveTotal),
       printPromo: offerPrintNote(clientOffer, localSelectedTotal),
@@ -969,7 +975,7 @@ export function ClientProposalView({
           <div className="proposal-print-meta">
             <strong>{proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Proposal")}</strong>
             <span>{ru ? "Подготовлено" : "Prepared"} {formatDate(proposal.created_at, language)}</span>
-            <span>{ru ? "Действительно до" : "Valid through"} {formatDate(proposal.expires_at, language)}</span>
+            {validThroughText(proposal, language) ? <span>{ru ? "Действительно до" : "Valid through"} {validThroughText(proposal, language)}</span> : null}
           </div>
         </header>
 
@@ -1099,7 +1105,7 @@ export function ClientProposalView({
         holiday={holiday}
         meta={{
           code: proposal.proposal_code ?? (ru ? "Коммерческое предложение" : "Project proposal"),
-          validThrough: formatDate(proposal.expires_at, language),
+          validThrough: validThroughText(proposal, language),
           clientName: proposal.client?.name ?? proposal.title,
           address: proposal.client?.service_address || (ru ? "Южная Калифорния" : "Southern California"),
           actions: (

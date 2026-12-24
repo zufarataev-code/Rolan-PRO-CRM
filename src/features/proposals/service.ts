@@ -36,7 +36,7 @@ import { proposalRecipientName } from "@/features/proposals/recipient";
 import { protectedPaymentInstructions } from "@/features/payments/public-options";
 import { depositPercentFromMode, legacyNoDepositUpfront, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
 import { clientEnglish } from "@/features/proposals/client-english";
-import { clientPromoOffer, promoActive, proposalPromoOffer } from "@/features/proposals/promo-offer";
+import { clientPromoOffer, promoActive, proposalPromoOffer, publicValidThrough } from "@/features/proposals/promo-offer";
 import { recalculateProposalTotalsWithPromo, syncUnpaidDepositToTotal } from "@/features/proposals/promo-totals";
 
 type SessionLike = {
@@ -1629,6 +1629,8 @@ export async function sendProposal(
         data: {
           status: PROPOSAL_STATUSES.SENT,
           sent_at: proposal.sent_at ?? new Date(),
+          // Owner's rule «КП действует 5 дней»: counted from the first send; a resend keeps the date.
+          ...(proposal.sent_at ? {} : { valid_until: proposalValidUntil(new Date()) }),
         },
       })
       : { count: 0 };
@@ -2077,6 +2079,7 @@ export async function getPublicProposal(accessToken: string, options: { countAsC
   return {
     ...serializePublicProposal(proposal),
     variant_label: proposal.variant_label ?? null,
+    valid_through: publicValidThrough(proposal),
     offer: publicProposalOffer(proposal),
     options: await publicProposalOptions(proposal),
   };

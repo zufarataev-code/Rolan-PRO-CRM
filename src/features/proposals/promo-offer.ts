@@ -189,3 +189,24 @@ export function clientPromoOffer(
     video: video ? { src: video.src, poster: video.poster, title: video.title } : null,
   };
 }
+
+/**
+ * Owner's rule «КП действует 5 дней»: the date the client sees under «Valid through».
+ * - after approval `expires_at` holds the deposit due date and is shown as it is;
+ * - otherwise `valid_until` (5 days from the first send; КП sent before it existed have none);
+ * - a running promo that ends later (8 mil «until Dec 31») keeps the КП valid until the promo ends,
+ *   so the page never says the КП expires while its promo price still holds.
+ * No date, no line: null.
+ */
+export function publicValidThrough(
+  proposal: OfferDates & { expires_at?: Date | string | null; valid_until?: Date | string | null; promo_offer?: unknown; promo_accepted_at?: Date | string | null },
+  now = new Date(),
+) {
+  const approvedDue = asDate(proposal.expires_at);
+  if (approvedDue) return approvedDue.toISOString();
+  const valid = asDate(proposal.valid_until);
+  if (!valid) return null;
+  const offer = normalizePromoOffer(proposal.promo_offer);
+  const promoEnd = promoActive(offer, proposal, now) ? promoEndsAt(offer, proposal) : null;
+  return (promoEnd && promoEnd.getTime() > valid.getTime() ? promoEnd : valid).toISOString();
+}

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -116,4 +117,38 @@ test("the client sees the struck base total, the promo total and when it ends", 
   const unsent = clientPromoOffer(mil14, {}, 11872.35, new Date("2026-12-25T12:00:00Z"));
   assert.equal(unsent?.ends_at, null);
   assert.equal(unsent?.days_from_send, 3);
+});
+
+// Owner's rule «КП действует 5 дней» (coordinator note, 2026-12-24).
+test('valid through: 5 days from the first send, a later promo end wins, no date before the rule', async () => {
+  const { publicValidThrough } = await import("./promo-offer");
+  const sent = new Date("2026-12-24T20:00:00Z");
+  const valid = new Date(sent.getTime() + 5 * 86_400_000);
+  const now = new Date("2026-12-24T21:00:00Z");
+  // 14 mil: promo 3 days from sending, inside the 5 days → Dec 29.
+  assert.equal(publicValidThrough({ sent_at: sent, valid_until: valid, promo_offer: { promo_per_sqft: 19, base_per_sqft: 35, discount: 5427.36, days: 3 } }, now), valid.toISOString());
+  // 8 mil: promo «until Dec 31» runs past the 5 days → the КП stays valid until the promo ends.
+  assert.equal(publicValidThrough({ sent_at: sent, valid_until: valid, promo_offer: { promo_per_sqft: 12, base_per_sqft: 20, discount: 2713.68, until: "2026-12-31" } }, now), "2027-01-01T07:59:59.000Z");
+  // A КП sent before the rule has no date: the page shows no line.
+  assert.equal(publicValidThrough({ sent_at: sent, valid_until: null }, now), null);
+  // After approval expires_at holds the deposit due date and is shown as it is.
+  assert.equal(publicValidThrough({ sent_at: sent, valid_until: valid, expires_at: "2026-12-30T00:00:00.000Z" }, now), "2026-12-30T00:00:00.000Z");
+  // An ended promo does not stretch the date.
+  assert.equal(publicValidThrough({ sent_at: sent, valid_until: valid, promo_offer: { promo_per_sqft: 12, base_per_sqft: 20, discount: 1, until: "2026-12-31" } }, new Date("2027-01-02T00:00:00Z")), valid.toISOString());
+});
+
+test('valid_until is written once, on the first send; the page hides «Valid through» without a date', () => {
+  const service = readFileSync("src/features/proposals/service.ts", "utf8");
+  assert.match(service, /sent_at: proposal\.sent_at \?\? new Date\(\),\s*\/\/[^\n]*\n\s*\.\.\.\(proposal\.sent_at \? \{\} : \{ valid_until: proposalValidUntil\(new Date\(\)\) \}\),/);
+  assert.match(service, /valid_through: publicValidThrough\(proposal\),/);
+  const view = readFileSync("src/components/client-proposal-view.tsx", "utf8");
+  assert.doesNotMatch(view, /formatDate\(proposal\.expires_at/);
+  for (const file of ["src/components/solar-proposal-story.tsx", "src/components/smart-proposal-story.tsx"]) {
+    assert.match(readFileSync(file, "utf8"), /\{validThrough \? <> · \{ru \? "до" : "valid through"\} \{validThrough\}<\/> : null\}/);
+  }
+  const legacy = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+  assert.match(legacy, /const PREMIUM_PROPOSAL_VALID_DAYS = 5;/);
+  assert.doesNotMatch(legacy, /expiresAt:[^\n]*14 \* 86400000/);
+  const migration = readFileSync("prisma/migrations/20261224200000_proposal_promo_offer/migration.sql", "utf8");
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS "valid_until" TIMESTAMPTZ\(6\)/);
 });

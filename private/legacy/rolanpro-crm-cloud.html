@@ -43632,6 +43632,8 @@ function premiumVariantWarranty(prop) {
 // проникает». Every КП of the project (the main one too) may carry a promo: the lines keep the regular price,
 // the promo price per sq ft holds for N days from sending or until a date, then the regular price comes back.
 // prop.offer = { film, promoPerSqft, days, until, includes, video } — all optional; '' video = by film type.
+// Owner's rule «КП действует 5 дней» (was 14). КП made before keep their own date.
+const PREMIUM_PROPOSAL_VALID_DAYS = 5;
 const PREMIUM_OFFER_VIDEOS = { 'security-break-in': 'Взлом против защитной плёнки (ролик RolanPRO)' };
 function premiumOfferClean(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -43727,7 +43729,7 @@ async function createPremiumProposalVariant(orderId, opts = {}) {
     priceCoef: premiumVariantCoef({ priceCoef: opts.priceCoef }),
     status: 'Draft',
     createdAt: now,
-    expiresAt: main.expiresAt || new Date(Date.now() + 14 * 86400000).toISOString(),
+    expiresAt: main.expiresAt || new Date(Date.now() + PREMIUM_PROPOSAL_VALID_DAYS * 86400000).toISOString(),
     taxPct: main.taxPct || 0,
     // The main КП's $ discount was counted for its own scope; the option's price comes from its coefficient.
     discount: 0,
@@ -43859,7 +43861,7 @@ function ensurePremiumProposal(orderId, opts = {}) {
       previousProposalId: previous?.id || null,
       status: 'Draft',
       createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 14 * 86400000).toISOString(),
+      expiresAt: new Date(Date.now() + PREMIUM_PROPOSAL_VALID_DAYS * 86400000).toISOString(),
       taxPct: 0,
       discount: 0,
       selections: premiumDefaultSelections(order),

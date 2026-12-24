@@ -637,7 +637,7 @@ export function SolarPrintDeck({ language, lines, clientName, address, code, pre
           <p className="spd-tagline">{t(story.demoText.promise)}</p>
           <div className="spd-cover-meta">
             <div><span>{ru ? "Для" : "Prepared for"}</span><b>{clientName}</b>{address ? <small>{address}</small> : null}</div>
-            <div><span>{ru ? "Предложение" : "Proposal"}</span><b>{code}</b><small>{ru ? "от" : "issued"} {preparedOn} · {ru ? "до" : "valid through"} {validThrough}</small></div>
+            <div><span>{ru ? "Предложение" : "Proposal"}</span><b>{code}</b><small>{ru ? "от" : "issued"} {preparedOn}{validThrough ? <> · {ru ? "до" : "valid through"} {validThrough}</> : null}</small></div>
           </div>
         </div>
       </section>
