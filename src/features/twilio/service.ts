@@ -356,7 +356,8 @@ export async function recordIncomingSms(params: Record<string, string>) {
     ...(optOutType ? { optOutType } : {}),
     ...(params.MessagingServiceSid ? { messagingServiceSid: params.MessagingServiceSid } : {}),
   };
-  await prisma.twilioMessage.upsert({
+  return prisma.twilioMessage.upsert({
+    select: { sent_at: true },
     where: { message_sid: sid },
     create: {
       message_sid: sid,

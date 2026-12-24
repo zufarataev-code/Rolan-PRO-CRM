@@ -1,5 +1,12 @@
 # ROLANPRO CRM — Current Project State
 
+## 2026-12-23 — CI: проверка банковского секрета больше не пропускает подмену из‑за base64 (Cursor)
+
+- Ветка `cursor/bank-tamper-test-452f` от `main` (`5bcc2e29`, #933). После слияния #933 CI на `main` упал (run 2026-12-23T20:12:47Z, job «Test, typecheck, and build»): `src/features/bank/bank-feeds.test.ts`, тест «bank secrets are encrypted and cannot be read after tampering», `AssertionError: Missing expected exception`. Deploy production из‑за этого не запускался, календарь #933 на сервер не вышел. Три теста `watch-production-*` в этом прогоне прошли.
+- Причина в тесте, не в календаре и не в шифровании. Секрет кодируется в base64url без выравнивания. У строки длины 26 последние биты последнего символа не входят в байты. Тест менял два последних символа на `AA`/`BB`; иногда декодированные байты оставались теми же, AES-GCM принимал строку, и `decryptBankSecret` не бросал ошибку. На 20 000 шифрований так вышло 75 раз.
+- Тест теперь переворачивает один бит метки подлинности GCM и проверяет, что строка изменилась и расшифровка падает. Само шифрование не менялось. Данных на сервере правка не касается.
+- Проверки: `npm test` 2669/2669, `npx tsc --noEmit` чисто, `npm run build` прошёл. Следующий шаг: зелёный CI и squash в `main`, чтобы вышел релиз с календарём #933.
+
 ## 2026-12-23 — Календарь: снова крупные карточки, компактно только услуги одного проекта (Claude)
 
 - Ветка `claude/calendar-large-cards` от `main` после #930. Владелец, 23.12: «в календаре карточки нужно вернуть как было большие, но в рамках проекта; если делают в один день несколько услуг, то оставлять такие компактные». Не сливать без владельца.
@@ -7,6 +14,13 @@
 - Пересекается с открытым #932 (Cursor): там компактная карточка для всех проектов. Нужно выбрать один из двух PR.
 - Проверки: `tsc --noEmit` чисто, `next build` прошла, `npm test` 2666 из 2669. Три упавших теста скриптов деплоя (`watch-production-*`) так же падают на Mac и на чистом `main`. На локальной тестовой базе неделя проверена на 1920, 1440, 1180 и 390 px, день и месяц тоже; нажатие на карточку и на строку открывает проект. Не слито.
 - Миграций и изменений API нет.
+
+## 2026-12-23 — Messenger and WhatsApp ad attribution (#936, PR #937)
+
+- Codex, `codex/meta-messaging-attribution` from `c9d9eb6c`. Signed and scoped Worker, CRM leads and bookings, inbound-only WhatsApp Cloud and existing Twilio receipts. [Read-only report](analytics/messaging-attribution.sql) joins explicit lead and project IDs. Cross-channel receipts preserve the original source. No migration or historical updates.
+- [Provider findings and release checks](docs/MESSAGING_ATTRIBUTION.md). The active Messenger app has messages and postbacks enabled, referrals disabled. Page-specific fields are unconfirmed. Business App and Twilio have different numbers. The two reviewed historical matches remain manual evidence.
+- Local verification on Node 24 with GNU coreutils passed 2,676 tests, TypeScript and production build after integrating calendar PR #933 at `5bcc2e29`. The same messaging code at `a93e2214` passed Worker dry run and 36 lifecycle tests against disposable PostgreSQL 17. Includes concurrent retries, a booking as first capture, form overlap, organic first messages, assists, archived orders, canonical projects and failed intake followed by retry. Unconfigured Cloud returned 503 through local HTTP.
+- Claude review passed at `a93e2214` after fixes for overlapping deliveries, assist evidence, Instagram context and larger WhatsApp batches. Calendar integration kept the messaging diff unchanged. See PR #937 for the final review and GitHub checks. No live changes. Owner approval required before release. Before a separate Worker deploy bind its Messenger app secret. Verify the Page and WABA subscriptions, coexistence, IDs and real delivery independently. Keep Cloud intake disabled until authorized. Roll back CRM by numbered release and Worker independently.
 
 ## 2026-12-23 — Фото сотрудника с iPhone снова загружается (Cursor)
 
