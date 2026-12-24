@@ -520,7 +520,8 @@ html:has(.rp-crm-working-section.is-shown) body {
 
 .rp-crm .crm-lead-scale button[data-state="now"] {
   border-color: var(--crm-step);
-  background: var(--crm-step);
+  /* White letters: the stage colour is deepened, an amber or a mid green was under 4.5:1. */
+  background: color-mix(in srgb, var(--crm-step) 68%, #06231d);
   color: #fff;
   box-shadow: 0 0 14px color-mix(in srgb, var(--crm-step) 60%, transparent);
 }

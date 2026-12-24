@@ -390,7 +390,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     // The window is made tall enough to hold the whole screen: what is below the first view counts too.
     const need = await Promise.all((await visibleFrames(page)).map(({frame, y}) => frame.evaluate(`(() => {
       let h = document.documentElement.scrollHeight;
-      for (const el of document.querySelectorAll('main, .app-main, .app-content, .modal-content, .modal-content *')) if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) h = Math.max(h, el.scrollHeight + 260);
+      for (const el of document.querySelectorAll('body *')) if (el.scrollHeight > el.clientHeight + 4 && el.clientHeight > 60 && el.clientWidth > innerWidth / 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) h = Math.max(h, el.scrollHeight + Math.max(0, el.getBoundingClientRect().top) + 160);
       return h;
     })()`).then((h: number) => h + y).catch(() => 0)));
     const tall = Math.min(MAX_HEIGHT, Math.ceil(Math.max(...need)) + 160);

@@ -428,6 +428,15 @@ html[data-rp-crm-theme="emerald"] .rp-crm span.crm-pill.crm-pill-danger { color:
   }
   html[data-rp-crm-theme="emerald"] .rp-crm .crm-owner-pulse .crm-overview-heading h2,
   .rp-crm .crm-cal-legend { width: fit-content; }
+  /* Words in the accent colour: deep green on the pale card, mint on the dark one. */
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm:not([data-rp-crm-role="installer"]) .rp-main-brand :is(.text-primary, .crm-overview-link, .crm-next-btn) {
+    color: #0a5242 !important;
+    -webkit-text-fill-color: currentcolor !important;
+  }
+  html[data-rp-crm-theme="emerald"] .rp-crm .rp-main-brand :is(.text-primary, .crm-overview-link) {
+    color: #a0ecd0 !important;
+    -webkit-text-fill-color: currentcolor !important;
+  }
   /* The week table of the owner is dark glass in both themes. */
   .rp-crm .rp-main-brand .crm-owner-period-table :is(td, b, strong) {
     color: #f7fffb !important;
