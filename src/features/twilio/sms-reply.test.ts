@@ -32,6 +32,7 @@ function crm(data: { clients?: unknown[]; orders?: unknown[]; hiddenOrders?: unk
     function orderUserCanAccess(order) { return orders.includes(order); }
     ${cut("function zadarmaPhoneKey(phone)", "\n")}
     ${cut("function clientChannelPhone(", "function renderWhatsAppPhoneThread(")}
+    ${cut("function phoneThreadOrder(", "function phoneThreadHeaderHtml(")}
     ${cut("function clientConversationMessages(", "function renderClientConversationMessages(")}
   `, context);
   return context;
@@ -59,6 +60,10 @@ test("a client with a project is found by the number even when the message has n
 test("a message linked to a project of another number is answered to its sender, not to that project's client", () => {
   const app = crm({ clients: [{ id: "c1", name: "Test Client", phone: "213-555-0112" }], orders: [{ id: "o1", clientId: "c1" }] });
   assert.equal(app.inboundMessageOrder(inbound("a", "+12135550999", { orderId: "o1" })), null);
+  // The answer is not saved under that project either, or the wrong link would stay for the next messages.
+  app.twilioRemoteMessages = [inbound("a", "+12135550999", { orderId: "o1" })];
+  assert.equal(app.phoneThreadOrder("+12135550999", "sms"), null);
+  assert.equal(app.phoneThreadOrder("+12135550112", "sms").id, "o1");
 });
 
 test("the thread keeps one number and one channel, adds texts that wait, and hides a project the person may not open", () => {
@@ -94,6 +99,7 @@ test("a text that waits for client hours is never called sent", () => {
 test("the reply window says what happened and does not send twice", () => {
   const send = cut("async function sendWhatsAppPhoneThreadMessage()", "\nfunction visibleInboundClientMessages");
   assert.match(send, /button\?\.disabled\) return;/);
+  assert.match(send, /const order = phoneThreadOrder\(phone, 'sms'\);/);
   assert.match(send, /await sendSmsViaTwilio\(phone, body/);
   assert.match(send, /Пока не отправлено\. Сейчас нерабочее время: сообщение уйдёт клиенту \$\{later\}/);
   assert.match(send, /'Отправлено'/);

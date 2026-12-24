@@ -16694,9 +16694,15 @@ function renderWhatsAppPhoneThread(phone) {
   }).join('');
 }
 function openWhatsAppPhoneThread(phone) { openPhoneThread(phone, 'whatsapp'); }
+// The project this number belongs to. A project met in the messages counts only when its client has this number.
+function phoneThreadOrder(phone, channel) {
+  const key = zadarmaPhoneKey(phone);
+  return whatsappPhoneThreadMessages(phone, channel).map(x => getOrder(x.orderId))
+    .filter(o => o && zadarmaPhoneKey(clientChannelPhone(getClient(o.clientId), channel)) === key).pop() || phoneContact(phone, channel).order;
+}
 function phoneThreadHeaderHtml(phone, channel) {
   const contact = phoneContact(phone, channel);
-  const linked = whatsappPhoneThreadMessages(phone, channel).map(x => getOrder(x.orderId)).filter(Boolean).pop() || contact.order;
+  const linked = phoneThreadOrder(phone, channel);
   const lead = linked ? null : contact.lead;
   return `<div class="text-xs font-black text-emerald-700 uppercase">${channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} · ${linked ? 'проект ' + academyEsc(linked.number || '') : lead ? 'лид без проекта' : contact.name ? 'клиент без проекта' : 'новый клиент'}</div>
     <h3 class="text-xl font-black truncate">${academyEsc(contact.name || phone)}</h3>
@@ -16758,7 +16764,7 @@ async function sendWhatsAppPhoneThreadMessage() {
     let result;
     if (whatsapp) result = await sendWhatsAppViaTwilio(phone, body, {});
     else {
-      const order = whatsappPhoneThreadMessages(phone, 'sms').map(x => getOrder(x.orderId)).filter(Boolean).pop();
+      const order = phoneThreadOrder(phone, 'sms');
       result = await sendSmsViaTwilio(phone, body, { orderId: order?.id, clientId: order?.clientId });
     }
     if (input) input.value = '';
