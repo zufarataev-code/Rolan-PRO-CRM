@@ -111,6 +111,10 @@ test("projects and calendar read the same query on the server", () => {
   const css = readFileSync("app/crm/crm.css", "utf8");
   assert.match(css, /@layer utilities \{[\s\S]*\.rp-crm:has\(\.crm-projects-skin\) header\.rp-crm-topbar \.rp-reload-desk \{\s*display: none !important;/);
   assert.match(css, /@layer utilities \{[\s\S]*\.rp-crm:has\(\.crm-projects-skin\) header\.rp-crm-topbar \.rp-menu-btn \{\s*display: none !important;/);
+  assert.match(css, /header\.rp-crm-topbar \.rp-logo-link \{\s*padding: 0 !important;\s*border-radius: 0 !important;\s*background: transparent !important;/);
+  assert.match(css, /main\.rp-crm-content \{\s*padding-bottom: calc\(var\(--crm-dock-height, 3\.5rem\) \+ 6\.5rem\) !important;/);
+  assert.match(cal, /crm-cal-map-bar mb-2 flex justify-end lg:hidden/);
+  assert.match(css, /\.crm-cal-map-bar button \{/);
   assert.doesNotMatch(page, /CrmPeriodFilter/);
   const hook = readFileSync("src/features/crm-shell/use-crm-data.ts", "utf8");
   assert.match(hook, /ticket !== seq\.current/);

@@ -1429,7 +1429,8 @@ html:has(.rp-crm-working-section.is-shown) body {
   -webkit-text-fill-color: #d5f3e6 !important;
   border-color: rgb(143 208 180 / .55) !important;
 }
-.rp-crm .crm-projects-skin button.ml-auto {
+.rp-crm .crm-projects-skin button.ml-auto,
+.rp-crm .crm-projects-skin .crm-cal-map-bar button {
   background: rgb(4 28 32 / .92) !important;
   color: #e7f6ef !important;
   -webkit-text-fill-color: #e7f6ef !important;
@@ -1459,6 +1460,20 @@ html:has(.rp-crm-working-section.is-shown) body {
 @media (max-width: 767px) {
   .rp-crm:has(.crm-projects-skin) header.rp-crm-topbar .rp-menu-btn {
     display: none !important;
+  }
+}
+/* The phone bar is dark in the default theme. The on-dark logo stays on that bar, without the light cell. */
+@media (max-width: 1023px) {
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm:has(.crm-projects-skin) header.rp-crm-topbar .rp-logo-link {
+    padding: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+}
+/* The phone dock covers the bottom of the calendar. Extra padding lets the last card scroll clear of the menu. */
+@media (max-width: 1023px) {
+  .rp-crm:has(.crm-projects-skin) main.rp-crm-content {
+    padding-bottom: calc(var(--crm-dock-height, 3.5rem) + 6.5rem) !important;
   }
 }
 }

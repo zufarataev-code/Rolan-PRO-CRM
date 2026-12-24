@@ -320,7 +320,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
       <div className="flex flex-col">
       {data ? (
         <div className="order-last lg:order-none">
-          <div className="mb-1 flex flex-wrap items-center gap-2">
+          <div className="crm-cal-map-bar mb-1 flex flex-wrap items-center gap-2">
           {showMap ? (
           <div className={cn("bg-muted inline-flex rounded-lg p-1", mode === "day" && "hidden")} role="group" aria-label="Что показать на карте">
             {(["period", "day"] as const).map((value) => (
@@ -337,7 +337,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           </div>
           ) : null}
             {/* The map's own switch, on every screen: the one in the top bar is not shown on a phone. */}
-            <Button variant="outline" size="sm" className="ml-auto" aria-pressed={showMap} onClick={toggleMap}>
+            <Button variant="outline" size="sm" className="ml-auto hidden lg:inline-flex" aria-pressed={showMap} onClick={toggleMap}>
               <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
             </Button>
           </div>
@@ -349,6 +349,13 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
               routeEvents={dayEvents}
             />
           ) : null}
+        </div>
+      ) : null}
+      {data ? (
+        <div className="crm-cal-map-bar mb-2 flex justify-end lg:hidden">
+          <Button variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}>
+            <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
+          </Button>
         </div>
       ) : null}
       {data ? (
