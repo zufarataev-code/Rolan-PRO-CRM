@@ -1,0 +1,215 @@
+{
+  "note": "Installer academy illustrations. steps: keyed by step id (may change if course content is edited); slugs: keyed by descriptive slug, stable. Steps handover-2 and handover-4 have no dedicated illustration yet.",
+  "steps": {
+    "prep-1": {
+      "file": "/academy/installer/prep-1.webp",
+      "slug": "prep-tools-and-supplies",
+      "source": "raw/prep-1.jpg"
+    },
+    "prep-2": {
+      "file": "/academy/installer/prep-2.webp",
+      "slug": "prep-inspect-windows",
+      "source": "raw/prep-2.jpg"
+    },
+    "prep-3": {
+      "file": "/academy/installer/prep-3.webp",
+      "slug": "prep-photo-before",
+      "source": "raw/prep-3.jpg"
+    },
+    "prep-4": {
+      "file": "/academy/installer/prep-4.webp",
+      "slug": "prep-cover-floor",
+      "source": "raw/prep-4.jpg"
+    },
+    "wash-1": {
+      "file": "/academy/installer/wash-1.webp",
+      "slug": "wash-apply-solution",
+      "source": "raw/wash-1.jpg"
+    },
+    "wash-2": {
+      "file": "/academy/installer/wash-2.webp",
+      "slug": "wash-scraper",
+      "source": "raw/wash-2.jpg"
+    },
+    "wash-3": {
+      "file": "/academy/installer/wash-3.webp",
+      "slug": "wash-corners-and-edges",
+      "source": "raw/wash-3.jpg"
+    },
+    "wash-4": {
+      "file": "/academy/installer/wash-4.webp",
+      "slug": "wash-gaskets",
+      "source": "raw/wash-4.jpg"
+    },
+    "cut-1": {
+      "file": "/academy/installer/cut-1.webp",
+      "slug": "cut-check-size",
+      "source": "raw/cut-1.jpg"
+    },
+    "cut-2": {
+      "file": "/academy/installer/cut-2.webp",
+      "slug": "cut-gap-from-frame",
+      "source": "raw/cut-2.jpg"
+    },
+    "cut-3": {
+      "file": "/academy/installer/cut-3.webp",
+      "slug": "cut-roll-direction",
+      "source": "raw/cut-3.jpg"
+    },
+    "cut-4": {
+      "file": "/academy/installer/cut-4.webp",
+      "slug": "cut-minimize-waste",
+      "source": "raw/cut-4.jpg"
+    },
+    "safety-1": {
+      "file": "/academy/installer/safety-1.webp",
+      "slug": "safety-verify-film",
+      "source": "raw/safety-1.jpg"
+    },
+    "safety-2": {
+      "file": "/academy/installer/safety-2.webp",
+      "slug": "safety-place-film-wet",
+      "source": "raw/safety-2.jpg"
+    },
+    "safety-3": {
+      "file": "/academy/installer/safety-3.webp",
+      "slug": "safety-squeegee",
+      "source": "raw/safety-3.jpg"
+    },
+    "safety-4": {
+      "file": "/academy/installer/safety-4.webp",
+      "slug": "safety-check-edge",
+      "source": "raw/safety-4.jpg"
+    },
+    "solar-1": {
+      "file": "/academy/installer/solar-1.webp",
+      "slug": "solar-verify-film-and-glass",
+      "source": "new/solar-1.jpg"
+    },
+    "solar-2": {
+      "file": "/academy/installer/solar-2.webp",
+      "slug": "solar-thermal-stress",
+      "source": "new/solar-2.jpg"
+    },
+    "solar-3": {
+      "file": "/academy/installer/solar-3.webp",
+      "slug": "solar-install-and-squeegee",
+      "source": "raw/safety-3.jpg"
+    },
+    "solar-4": {
+      "file": "/academy/installer/solar-4.webp",
+      "slug": "solar-inspect-against-light",
+      "source": "new/solar-4.jpg"
+    },
+    "smart-1": {
+      "file": "/academy/installer/smart-1.webp",
+      "slug": "smart-installer-film-only",
+      "source": "new/smart-1.jpg"
+    },
+    "smart-2": {
+      "file": "/academy/installer/smart-2.webp",
+      "slug": "smart-edge-and-busbar",
+      "source": "new/smart-2b.jpg"
+    },
+    "smart-3": {
+      "file": "/academy/installer/smart-3.webp",
+      "slug": "smart-electrician-connects-power",
+      "source": "new/smart-3.jpg"
+    },
+    "smart-4": {
+      "file": "/academy/installer/smart-4.webp",
+      "slug": "smart-check-switching",
+      "source": "new/smart-4.jpg"
+    },
+    "finish-1": {
+      "file": "/academy/installer/finish-1.webp",
+      "slug": "finish-find-bubbles-specks",
+      "source": "new/finish-1.jpg"
+    },
+    "finish-2": {
+      "file": "/academy/installer/finish-2.webp",
+      "slug": "finish-check-edges",
+      "source": "raw/safety-4.jpg"
+    },
+    "finish-3": {
+      "file": "/academy/installer/finish-3.webp",
+      "slug": "finish-silicone-if-assigned",
+      "source": "new/finish-3.jpg"
+    },
+    "finish-4": {
+      "file": "/academy/installer/finish-4.webp",
+      "slug": "finish-clean-site",
+      "source": "new/finish-4.jpg"
+    },
+    "handover-1": {
+      "file": "/academy/installer/handover-1.webp",
+      "slug": "handover-photo-after",
+      "source": "raw/prep-3.jpg"
+    },
+    "handover-3": {
+      "file": "/academy/installer/handover-3.webp",
+      "slug": "handover-sign-act-tablet",
+      "source": "new/handover-3.jpg"
+    },
+    "mistakes-1": {
+      "file": "/academy/installer/mistakes-1.webp",
+      "slug": "mistakes-clean-edge",
+      "source": "new/mistakes-1.jpg"
+    },
+    "mistakes-2": {
+      "file": "/academy/installer/mistakes-2.webp",
+      "slug": "mistakes-knife-away",
+      "source": "new/mistakes-2.jpg"
+    },
+    "mistakes-3": {
+      "file": "/academy/installer/mistakes-3.webp",
+      "slug": "mistakes-stable-ladder",
+      "source": "new/mistakes-3.jpg"
+    },
+    "mistakes-4": {
+      "file": "/academy/installer/mistakes-4.webp",
+      "slug": "mistakes-do-not-touch-electrical",
+      "source": "new/smart-3.jpg"
+    }
+  },
+  "slugs": {
+    "prep-tools-and-supplies": "/academy/installer/prep-1.webp",
+    "prep-inspect-windows": "/academy/installer/prep-2.webp",
+    "prep-photo-before": "/academy/installer/prep-3.webp",
+    "prep-cover-floor": "/academy/installer/prep-4.webp",
+    "wash-apply-solution": "/academy/installer/wash-1.webp",
+    "wash-scraper": "/academy/installer/wash-2.webp",
+    "wash-corners-and-edges": "/academy/installer/wash-3.webp",
+    "wash-gaskets": "/academy/installer/wash-4.webp",
+    "cut-check-size": "/academy/installer/cut-1.webp",
+    "cut-gap-from-frame": "/academy/installer/cut-2.webp",
+    "cut-roll-direction": "/academy/installer/cut-3.webp",
+    "cut-minimize-waste": "/academy/installer/cut-4.webp",
+    "safety-verify-film": "/academy/installer/safety-1.webp",
+    "safety-place-film-wet": "/academy/installer/safety-2.webp",
+    "safety-squeegee": "/academy/installer/safety-3.webp",
+    "safety-check-edge": "/academy/installer/safety-4.webp",
+    "solar-verify-film-and-glass": "/academy/installer/solar-1.webp",
+    "solar-thermal-stress": "/academy/installer/solar-2.webp",
+    "solar-install-and-squeegee": "/academy/installer/solar-3.webp",
+    "solar-inspect-against-light": "/academy/installer/solar-4.webp",
+    "smart-installer-film-only": "/academy/installer/smart-1.webp",
+    "smart-edge-and-busbar": "/academy/installer/smart-2.webp",
+    "smart-electrician-connects-power": "/academy/installer/smart-3.webp",
+    "smart-check-switching": "/academy/installer/smart-4.webp",
+    "finish-find-bubbles-specks": "/academy/installer/finish-1.webp",
+    "finish-check-edges": "/academy/installer/finish-2.webp",
+    "finish-silicone-if-assigned": "/academy/installer/finish-3.webp",
+    "finish-clean-site": "/academy/installer/finish-4.webp",
+    "handover-photo-after": "/academy/installer/handover-1.webp",
+    "handover-sign-act-tablet": "/academy/installer/handover-3.webp",
+    "mistakes-clean-edge": "/academy/installer/mistakes-1.webp",
+    "mistakes-knife-away": "/academy/installer/mistakes-2.webp",
+    "mistakes-stable-ladder": "/academy/installer/mistakes-3.webp",
+    "mistakes-do-not-touch-electrical": "/academy/installer/mistakes-4.webp",
+    "meet-client-door": "/academy/installer/meet-client-door.webp",
+    "walk-inspect-with-client": "/academy/installer/walk-inspect-with-client.webp",
+    "cover-floor-and-furniture": "/academy/installer/cover-floor-and-furniture.webp",
+    "final-cleanup-and-handover": "/academy/installer/final-cleanup-and-handover.webp"
+  }
+}

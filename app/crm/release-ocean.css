@@ -126,7 +126,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 .rp-crm .rp-crm-nav-link[aria-current="page"] {
   border-radius: 4px;
   border-color: #b8ffe6 !important;
-  background: linear-gradient(110deg, rgb(80 230 180 / .38), rgb(12 80 68 / .2)) !important;
+  background: #0f3d30 !important;
   box-shadow: 0 0 16px rgb(110 255 200 / .65), inset 0 0 0 1px rgb(180 255 220 / .7) !important;
   color: #f3fff9 !important;
 }
@@ -833,7 +833,11 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
     padding: 8px 10px !important;
     column-gap: 10px !important;
   }
-  .rp-crm header.rp-crm-topbar .rp-menu-btn { display: none !important; }
+  /* Tailwind utilities are imported as !important inside a cascade layer, so this hide has to live in that layer. */
+  @layer utilities {
+    .rp-crm header.rp-crm-topbar .rp-menu-btn { display: none !important; }
+    .rp-crm header.rp-crm-topbar .rp-reload-desk { display: none !important; }
+  }
   .rp-crm header.rp-crm-topbar .rp-office { display: none !important; }
   .rp-crm header.rp-crm-topbar .rp-logo-link {
     grid-area: logo;
@@ -1337,15 +1341,15 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
    so the light bar above would put white on white. */
 @media (max-width: 1023px) {
   .rp-crm .rp-crm-topbar { background: #002024 !important; }
-  /* The dark logo is never recoloured: on the dark bar it gets its own off-white cell. */
-  html:not([data-rp-crm-theme="emerald"]) .rp-crm header.rp-crm-topbar .rp-logo-link {
-    padding: 4px 8px;
-    border-radius: 8px;
-    background: #f4f8f6;
-  }
+  /* The living logo is light, so it stands on the dark bar itself: an off-white cell made it white on white. */
 }
 
 @media (max-width: 767px) {
+  /* Phone bar is dark and the mark is the light logo, so the off-white cell would hide it. */
+  html:not([data-rp-crm-theme="emerald"]) .rp-crm header.rp-crm-topbar .rp-logo-link {
+    padding: 0;
+    background: transparent;
+  }
   .rp-crm header.rp-crm-topbar a.rp-topbar-icon,
   .rp-crm header.rp-crm-topbar button.rp-search-toggle {
     border-radius: 12px !important;
