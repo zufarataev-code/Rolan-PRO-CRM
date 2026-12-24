@@ -34,7 +34,8 @@ function projectCabinetEntryBar(o, u) {
   const fresh = o.clientId ? `<button type="button" class="btn-ghost text-sm" data-new-project-for-client onclick="projectNewForClient('${jsQuote(o.clientId)}')">＋ Новый проект для этого клиента</button>` : '';
   if (u.role === 'manager') return (typeof orderUserCanSeeMoney !== 'function' || orderUserCanSeeMoney(o, u)) ? `<div class="project-entry-bar">${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>` : '';
   if (u.role !== 'owner') return '';
-  return `<div class="project-entry-bar"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта</button>${fresh}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
+  const claim = typeof claimCanManage === 'function' && claimCanManage() ? `<button type="button" class="btn-ghost text-sm" onclick="claimOpenCreate('${jsQuote(o.id)}')">+ Рекламация</button>` : '';
+  return `<div class="project-entry-bar"><button type="button" class="btn-ghost text-sm" onclick="projectCabinetToggle(true)">Обзор проекта</button>${fresh}${claim}<button type="button" class="btn-primary text-sm" onclick="projectEditStart('${jsQuote(o.id)}')">✏️ Редактировать проект</button></div>`;
 }
 /** The short new-project form of /crm, with this client already chosen (no second client card). */
 function projectNewForClient(clientId) {
