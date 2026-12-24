@@ -788,6 +788,8 @@ const ORDER_INTAKE_CLEANUP_PATCH = `
 
     const enhanceOrderParametersAction = () => {
       if (typeof state === 'undefined' || !state.openOrderId) return;
+      // A saved copy of the card is on screen before the data arrives. The render that follows the data runs this again.
+      if (typeof db === 'undefined' || !db) return;
       const order = typeof getOrder === 'function' ? getOrder(state.openOrderId) : null;
       if (!order) return;
       const material = catalogList().find((item) => item.id === selectedMaterialFromOrder(order)) || null;

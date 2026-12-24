@@ -45,3 +45,39 @@ test("the window itself is still found: the smallest element with all the words"
   assert.equal(find(body, ["Новый проект", "Выберите контакт"]), inner);
   assert.equal(find(inner, ["Новый проект", "Выберите контакт"]), inner);
 });
+
+test("the card's «Параметры» button waits for the data instead of failing on a saved copy of the card", () => {
+  const page = injectOrderIntakeCleanup("<html><head></head><body></body></html>");
+  const start = page.indexOf("const enhanceOrderParametersAction =");
+  const code = page.slice(start, page.indexOf("let queued = false", start));
+  const sub = { textContent: "" };
+  const attributes: Record<string, string> = {};
+  const button = {
+    onclick: null as unknown,
+    querySelector: (selector: string) => (selector === ".order-action-title" ? { textContent: "Параметры" } : sub),
+    getAttribute: (name: string) => attributes[name] ?? null,
+    setAttribute: (name: string, value: string) => { attributes[name] = value; },
+    removeAttribute: () => {},
+  };
+  const context = vm.createContext({
+    window: {},
+    document: { querySelectorAll: () => [button] },
+    state: { openOrderId: "o5" },
+    normalize: (value: string) => value,
+    catalogList: () => [],
+    selectedMaterialFromOrder: () => "",
+    complexityKeys: ["standard"],
+    complexityCoef: () => 1,
+    materialLabel: () => "",
+  });
+  // The same declarations as in the CRM itself: the data is null until the server has answered.
+  vm.runInContext(`let db = null; function getOrder(id) { return db.orders.find(o => o.id === id); }
+    var load = (value) => { db = value; }; var enhance = (() => { ${code}; return enhanceOrderParametersAction; })();`, context);
+
+  assert.doesNotThrow(() => vm.runInContext("enhance()", context));
+  assert.equal(button.onclick, null);
+  vm.runInContext("load({ orders: [{ id: 'o5' }] }); enhance()", context);
+  assert.equal(attributes["data-rolanpro-order-parameters"], "o5");
+  assert.equal(typeof button.onclick, "function");
+  assert.equal(sub.textContent, "плёнка не выбрана · ×1.00");
+});
