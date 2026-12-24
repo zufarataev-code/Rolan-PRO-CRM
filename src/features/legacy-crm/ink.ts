@@ -101,8 +101,9 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
   background-color: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
-/* The project overview and the window of an extra payment are dark in both themes, and so are their fields. */
-${LIGHT} :where(.rpc, .installer-adjust-modal) :where(${FIELD}) { ${LIGHT_INK} ${ALIASES} }
+/* The project overview and the window of an extra payment are dark in both themes, and so are their fields.
+   The document exception stays here too: it adds weight, without it the general rule above wins. */
+${LIGHT} :where(.rpc, .installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
 ${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
 ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
   color: var(--ink-muted) !important;
