@@ -46,7 +46,7 @@ function world(offer: Row, { role = "owner", sentAt = new Date().toISOString() }
     ...["PROJECT_SCOPE_WINDOW_FIELDS", "PROJECT_SCOPE_LINE_FIELDS", "PREMIUM_OFFER_VIDEOS"].map(line),
     ...["measureAllWindows", "windowRetailPrice", "orderFilmRevenue", "orderExtraServicesRevenue", "projectQuickLineIsActive", "projectServiceGroups", "premiumNum", "premiumClamp", "premiumRoomIncluded", "premiumWindowIncluded", "premiumSelectedProductId", "premiumWindowPrice", "premiumServiceAmount", "premiumProposalCalc", "premiumDepositFor", "proposalDepositPercents", "premiumPickedDepositPercent", "premiumPercentDepositFor", "premiumPaymentDue", "premiumIsVariant", "premiumVariantCoef", "premiumVariantFilmRate", "premiumVariantLineOff", "premiumVariantServicesOff", "premiumOfferClean", "premiumOfferFilmName", "premiumOfferVideo", "premiumOfferCalc"].map((name) => fnOf(html, name)),
     ...["projectIncludedDirectionOrder", "projectScopeApprovalsGateMoney", "projectScopeApproved", "projectServiceScope", "projectServicesOnlyOrder", "projectServiceGroupAmount", "projectLatestScopeApproval", "projectFreezeApprovedAmount", "projectFreezeAcceptedAmounts", "projectFrozenApprovedAmount", "projectScopeApprovedQty", "projectScopeApprovedAmount", "projectScopeRemovedServices", "orderRevenue", "projectServiceIdentity", "projectSignedProposalAmounts", "projectLegacyRemovedAmount", "projectScopeReplacement", "projectFrozenOverride", "projectScopeStaleBySibling", "projectSignedFrozenAmount",
-      "projectPromoDiscountOf", "projectPromoPricedItems", "projectPromoRuns", "projectPromoFilmAmounts", "projectCorrectPromoAmounts", "premiumApplyServerProposalState"].map((name) => fnOf(stages, name)),
+      "projectPromoDiscountOf", "projectPromoPricedItems", "projectPromoRuns", "projectPromoFilmAmounts", "projectCorrectPromoAmounts", "projectPromoNeedsCheck", "premiumSyncClientProposal", "premiumApplyServerProposalState"].map((name) => fnOf(stages, name)),
   ].join("\n"), ctx);
   const groups = () => vm.runInContext("projectServiceGroups(order)", ctx) as Row[];
   const accept = (signedItems: Row[] | null) => {
@@ -121,6 +121,36 @@ test("a project accepted at the regular price is corrected by the owner's browse
   manager.accept(manager.server(REGULAR + 400).items);
   manager.ctx.premiumApplyServerProposalState("o", manager.server(PROMO + 400));
   assert.equal(manager.revenue(), 12272.35);
+});
+
+test("the corrected sum keeps the one it replaced, and an undone correction is not repeated", () => {
+  const { ctx, order, server, revenue, accept, windowsKey } = world(offer3days);
+  accept(server(REGULAR + 400).items);
+  ctx.premiumApplyServerProposalState("o", server(PROMO + 400));
+  const entry = order.serviceApprovedAmounts[windowsKey];
+  assert.equal(entry.amount, PROMO);
+  assert.equal(entry.correctedFrom, REGULAR);
+  entry.amount = entry.correctedFrom;
+  ctx.premiumApplyServerProposalState("o", server(PROMO + 400));
+  assert.equal(revenue(), 12272.35);
+});
+
+test("a project with a paid deposit is read from the server again only while its promo is not checked", () => {
+  const asked = (role: string, correct: boolean, offer: Row = offer3days) => {
+    const { ctx, order, server, accept } = world(offer, { role });
+    accept(server(REGULAR + 400).items);
+    if (correct) ctx.premiumApplyServerProposalState("o", server(PROMO + 400));
+    order.depositReceived = true;
+    order.kpOnline = { depositStatus: "paid" };
+    let calls = 0;
+    Object.assign(ctx, { state: {}, orderUserCanSeeMoney: () => true, premiumSyncClientVariants: () => {}, fetch: () => { calls += 1; return new Promise(() => {}); } });
+    ctx.premiumSyncClientProposal("o");
+    return calls;
+  };
+  assert.equal(asked("owner", false), 1);
+  assert.equal(asked("owner", true), 0);
+  assert.equal(asked("manager", false), 0);
+  assert.equal(asked("owner", false, {}), 0);
 });
 
 test("the server says the promo was over: the promo price frozen by the CRM's clock goes back to the regular one", () => {

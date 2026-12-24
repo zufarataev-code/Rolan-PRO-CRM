@@ -2444,7 +2444,8 @@ function projectPromoFilmAmounts(o) {
  * The server's answer about an accepted КП is the last word on its promo. A project accepted at the regular
  * price (or by the CRM's clock at the promo price when the server counts it over) gets the amount the client
  * approved. Only the owner's browser corrects it: the server keeps frozen amounts from everybody else.
- * An amount agreed later differs from both prices and is never touched.
+ * An amount agreed later differs from both prices and is never touched. One correction per service: the amount
+ * it had stays in `correctedFrom`, so the correction can be listed and undone, and an undone one is not repeated.
  */
 function projectCorrectPromoAmounts(o, server, regularItems) {
   if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner' || !o?.serviceApprovedAmounts) return false;
@@ -2458,12 +2459,21 @@ function projectCorrectPromoAmounts(o, server, regularItems) {
   Object.entries(agreed).forEach(([key, amount]) => {
     const frozen = o.serviceApprovedAmounts[key];
     if (!frozen || !['accepted_proposal', 'signed_proposal'].includes(frozen.source) || same(frozen.amount, amount)) return;
+    if (frozen.correctedFrom !== undefined) return;
     if (projectFrozenApprovedAmount(o, key) === null) return;
     if (!same(frozen.amount, regular[key]) && !same(frozen.amount, local?.[key])) return;
-    o.serviceApprovedAmounts[key] = { ...frozen, amount, source: 'signed_proposal', at: new Date().toISOString() };
+    o.serviceApprovedAmounts[key] = { ...frozen, amount, correctedFrom: frozen.amount, source: 'signed_proposal', at: new Date().toISOString() };
     changed = true;
   });
   return changed;
+}
+/** The owner opens an accepted КП with a promo whose film is not at the promo price: the server is asked once more, a paid deposit too. */
+function projectPromoNeedsCheck(o) {
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner' || !o?.serviceApprovedAmounts) return false;
+  return Object.entries(projectPromoFilmAmounts(o) || {}).some(([key, amount]) => {
+    const frozen = o.serviceApprovedAmounts[key];
+    return !!frozen && frozen.correctedFrom === undefined && ['accepted_proposal', 'signed_proposal'].includes(frozen.source) && Math.abs(Number(frozen.amount) - amount) >= 0.015;
+  });
 }
 /**
  * «КП принято» (by the manager, the client's link, the portal or the offline agreement): the
@@ -4329,7 +4339,7 @@ function premiumSyncClientProposal(oid) {
   const o = getOrder(oid);
   const prop = o && typeof getPremiumProposalByOrder === 'function' ? getPremiumProposalByOrder(oid) : null;
   if (!prop?.canonicalProposalId || typeof fetch !== 'function' || !orderUserCanSeeMoney(o, currentUser())) return;
-  if (o.depositReceived && o.kpOnline?.depositStatus === 'paid') return;
+  if (o.depositReceived && o.kpOnline?.depositStatus === 'paid' && !(typeof projectPromoNeedsCheck === 'function' && projectPromoNeedsCheck(o))) return;
   state._kpSyncAt = state._kpSyncAt || {};
   if (Date.now() - (state._kpSyncAt[oid] || 0) < 60000) return;
   state._kpSyncAt[oid] = Date.now();
