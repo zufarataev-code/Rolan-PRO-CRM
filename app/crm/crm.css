@@ -1134,3 +1134,127 @@ html:has(.rp-crm-working-section.is-shown) body {
     box-shadow: 0 0 0 1px #8fd0b4 !important;
   }
 }
+
+/* Shared period and stage filter of /crm/projects and /crm/calendar. Mint is the accent; text on mint is dark. */
+.rp-crm .crm-project-filter {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0 0 0.85rem;
+  font-family: "Wix Madefor Display", Inter, system-ui, sans-serif;
+}
+
+.rp-crm .crm-project-filter-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.6rem;
+}
+
+.rp-crm .crm-project-filter-label {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.rp-crm .crm-project-filter-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.25rem;
+  border-radius: 6px;
+  background: var(--card);
+}
+
+.rp-crm .crm-project-filter-arrow,
+.rp-crm .crm-project-filter-today {
+  min-height: 2.4rem;
+  min-width: 2.4rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+.rp-crm .crm-project-filter-today {
+  padding: 0 0.7rem;
+}
+
+.rp-crm .crm-project-filter-arrow:disabled {
+  opacity: 0.4;
+}
+
+.rp-crm .crm-project-filter-range {
+  min-width: 8.5rem;
+  padding: 0 0.35rem;
+  color: var(--foreground) !important;
+  -webkit-text-fill-color: var(--foreground) !important;
+  font-family: Unbounded, "Wix Madefor Display", sans-serif;
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+.rp-crm .crm-project-filter-units,
+.rp-crm .crm-project-filter-stages,
+.rp-crm .crm-project-filter-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.rp-crm .crm-project-filter-units button,
+.rp-crm .crm-project-filter-stages button,
+.rp-crm .crm-project-filter-tags button {
+  display: inline-flex;
+  min-height: 2.4rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rp-crm .crm-project-filter-units i,
+.rp-crm .crm-project-filter-stages i,
+.rp-crm .crm-project-filter-tags i {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.rp-crm .crm-project-filter-units button[aria-pressed="true"],
+.rp-crm .crm-project-filter-stages button[aria-pressed="true"] {
+  background: #8fd0b4;
+  border-color: #8fd0b4;
+  color: #0c362f;
+}
+
+.rp-crm .crm-project-filter-units button[aria-pressed="true"] i,
+.rp-crm .crm-project-filter-stages button[aria-pressed="true"] i {
+  opacity: 0.9;
+}
+
+@media (max-width: 430px) {
+  .rp-crm .crm-project-filter-range {
+    min-width: 0;
+    flex: 1 1 7rem;
+    font-size: 0.82rem;
+  }
+  .rp-crm .crm-project-filter-units,
+  .rp-crm .crm-project-filter-stages,
+  .rp-crm .crm-project-filter-tags {
+    flex-wrap: wrap;
+  }
+  .rp-crm .crm-project-filter-step {
+    width: 100%;
+  }
+  .rp-crm .crm-project-filter-range {
+    flex: 1 1 auto;
+  }
+}

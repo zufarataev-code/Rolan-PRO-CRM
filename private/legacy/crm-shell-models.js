@@ -545,6 +545,10 @@ function crmShellCalendar(user, from, to) {
       number: o.number || '',
       // A consultation booked from a lead has no project yet. The calendar marks it as a lead and opens that lead.
       projectId: o._canonicalProjectId && visible.has(o._canonicalProjectId) ? o._canonicalProjectId : (o._canonicalConsultationId || !visible.has(o.id) ? '' : o.id),
+      // Shared projects filter: the same stage, tags and «без замера» as the list and the kanban.
+      stage: (() => { try { return (ORDER_KANBAN_FUNNEL.find(column => column.statuses.includes(o.status)) || {}).id || ''; } catch (error) { return ''; } })(),
+      tagIds: (Array.isArray(o.statusTags) ? o.statusTags : []).map(String),
+      withoutMeasure: crmShellWithoutMeasure(o),
       leadId: o._canonicalLeadId || '',
       lead: Boolean(o._canonicalConsultationId && !(o._canonicalProjectId && visible.has(o._canonicalProjectId))),
       mine: user.role !== 'installer' || (o.installerIds || []).includes(user.id) || (ev.service?.installerIds || []).includes(user.id),
