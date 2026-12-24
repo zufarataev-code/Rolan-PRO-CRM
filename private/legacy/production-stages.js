@@ -7427,6 +7427,13 @@ function historySetPrice(oid, key, value) {
   historyRefresh(oid);
 }
 function historySetTotal(oid, value) {
+  // The card re-renders while the total field still has focus: the browser then fires its pending «change»
+  // again from inside that render, and a second render breaks the first. One total at a time.
+  if (globalThis.__histSettingTotal) return;
+  globalThis.__histSettingTotal = true;
+  try { historySetTotalNow(oid, value); } finally { globalThis.__histSettingTotal = false; }
+}
+function historySetTotalNow(oid, value) {
   const o = getOrder(oid);
   if (!historyCardEditable(o)) return;
   // Owner, 2026-12-18: «пишу сумму проекта — система сама распределяет цену за квадратный фут».

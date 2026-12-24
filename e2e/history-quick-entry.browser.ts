@@ -21,10 +21,11 @@ async function overflowOf(page: any) {
 
 async function shot(page: any, name: string) {
   const path = `${OUT}/${name}.jpg`;
-  await page.screenshot({path, type: 'jpeg', quality: 70});
+  await page.screenshot({path, type: 'jpeg', quality: 60});
   if (process.env.E2E_PRINT_SCREENSHOTS === '1') {
     const data = (await readFile(path)).toString('base64');
     console.log(`@@SHOT ${name} ${data.length}`);
+    for (let index = 0; index * 8000 < data.length; index += 1) console.log(`@@B64 ${name} ${index} ${data.slice(index * 8000, (index + 1) * 8000)}`);
   }
 }
 
@@ -85,7 +86,10 @@ async function main() {
       await page.goto(`${base}/legacy-crm?workspace=project&check=1#/section/quickEntry`, {waitUntil: 'networkidle'});
       await page.reload({waitUntil: 'networkidle'});
       await page.locator('[data-hist-search]').waitFor({state: 'visible', timeout: 15_000});
-      if (!(await page.getByRole('button', {name: '+ Новый проект задним числом'}).count())) failures.push(`section@${label}: no «+ Новый проект задним числом»`);
+      await page.getByRole('button', {name: '+ Новый проект задним числом'}).first().waitFor({state: 'visible', timeout: 10_000}).catch(async () => {
+        const seen = await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => /Новый проект задним числом/.test(b.textContent || '')).map(b => ({display: getComputedStyle(b).display, hidden: !!b.closest('[aria-hidden="true"],[inert]'), rect: b.getBoundingClientRect().width})));
+        failures.push(`section@${label}: no «+ Новый проект задним числом» ${JSON.stringify(seen)}`);
+      });
       await sideways('section');
       await shot(page, `1-section-${label}`);
 

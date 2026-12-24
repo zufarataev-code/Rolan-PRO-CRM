@@ -595,6 +595,24 @@ test("the manager's total moves every service price by one share; the owner's st
   assert.ok(owner.saved.includes("total:true"));
 });
 
+test("a total typed while the card re-renders is set once: the browser's second «change» from inside the render is ignored", () => {
+  const o = draftWithPowerSupply();
+  const { ctx, saved } = draftSandbox(o, "manager");
+  const lines = [{ kind: "quick", key: "q1", price: 1000 }];
+  ctx.projectTotalAdjustableLines = () => lines;
+  let nested = 0;
+  ctx.projectSetLinePrice = (_id: string, key: string, value: number) => {
+    lines.find(l => l.key === key)!.price = value;
+    if (!nested++) ctx.historySetTotal("o900", 9999);
+    saved.push(`price:${key}:${value}`);
+    return true;
+  };
+  ctx.historySetTotal("o900", 2000);
+  assert.deepEqual(lines.map(l => l.price), [2000]);
+  ctx.historySetTotal("o900", 3000);
+  assert.deepEqual(lines.map(l => l.price), [3000], "the guard is released after each total");
+});
+
 test("payment: the manager picks the method and confirms; the close reads the picked method", () => {
   const o = draftWithPowerSupply();
   const { ctx } = draftSandbox(o, "manager");
