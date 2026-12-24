@@ -91,3 +91,25 @@ export function buildWizHistoryEntries(ready: Candidate[], now: string, ownerId:
   });
 }
 
+
+/** Search of the isolated TintWiz archive (owner and manager, «Выполненные проекты»). Each row carries what the
+ *  entry card needs to start a draft: the client's contacts, the job's address, dates, area, sums and note. */
+export function searchWizHistory(entries: Row[], q: string, offset = 0) {
+  const query = String(q ?? '').trim().toLowerCase().slice(0, 130);
+  const digits = query.replace(/\D/g, '');
+  const text = (v: unknown) => String(v ?? '').toLowerCase();
+  const all = entries.map(entry => {
+    const o = (entry.order ?? {}) as Row;
+    const c = (entry.client ?? {}) as Row;
+    const h = (o._tintWizHistory ?? {}) as Row;
+    return {
+      ...h, archiveId: o.id, number: o.number, address: o.address,
+      name: c.name, company: c.company, phone: c.phone, email: c.email, clientType: c.type,
+    };
+  });
+  const rows = all.filter(e => !query
+    || [e.number, e.name, e.company, e.address, e.email, (e as Row).shareCode, (e as Row).po].some(v => text(v).includes(query))
+    || (digits.length >= 4 && String(e.phone ?? '').replace(/\D/g, '').includes(digits)));
+  const start = Math.max(0, Math.floor(Number(offset) || 0));
+  return { entries: rows.slice(start, start + 25), total: rows.length, size: entries.length };
+}
