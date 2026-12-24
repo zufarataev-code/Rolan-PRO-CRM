@@ -32,6 +32,9 @@ test("the КП window keeps its scroll and field changes wait for the press and 
   const run = body("proposalWizardRefreshRun");
   assert.match(run, /__rpKpPointerDown\) \|\| proposalWizardFieldFocused\(\)/);
   assert.match(body("proposalWizardRefresh"), /proposalWizardWatchPointer\(\)/);
+  // Codex on PR 954: days → date must show the date field while the select still has focus.
+  assert.match(body("proposalWizardFieldFocused"), /\^\(INPUT\|TEXTAREA\)\$/);
+  assert.doesNotMatch(body("proposalWizardFieldFocused"), /SELECT/);
 });
 
 const page = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
