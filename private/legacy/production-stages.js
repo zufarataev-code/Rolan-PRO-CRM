@@ -7647,9 +7647,16 @@ function historyPaymentHtml(o, editable) {
   const current = o.historyPaymentMethod || '';
   const by = o.historyPaymentConfirmedBy ? getUser(o.historyPaymentConfirmedBy) : null;
   const confirmed = !!o.historyPaymentConfirmedAt;
+  // Owner review of PR 942, 2026-12-24: «Подтверждаю оплату» could stand ticked over $0 and no payment date.
+  // His rule is marks, not blocks: the box stays free, a visible note says what is missing.
+  const draft = typeof historyIsDraft === 'function' && historyIsDraft(o);
+  const paid = draft ? historyDraftPaid(o) : (Number(o.paid) || 0);
+  const paidDate = draft ? historyDraftPaidDate(o) : historyDateValue(o.paidAt);
+  const missing = confirmed ? [!(paid > 0) ? 'сумма «Оплачено клиентом» — $0' : '', !paidDate ? 'нет даты оплаты' : ''].filter(Boolean) : [];
+  const warn = missing.length ? `<div class="hist-pay-warn mt-2" data-hist-pay-warn>⚠ Оплата подтверждена, но ${missing.join(' и ')}. Проверьте, пришли ли деньги.</div>` : '';
   const chips = historyPaymentMethods().map(({ id, label }) => `<button type="button" class="hist-chip${current === id ? ' on' : ''}" ${editable ? '' : 'disabled'} aria-pressed="${current === id}" onclick="historySetPaymentMethod('${o.id}','${id}')">${academyEsc(label)}</button>`).join('');
   return `<div class="hist-field" data-hist-pay-method><span>Способ оплаты</span><div class="flex flex-wrap gap-2">${chips}</div></div>
-    <label class="hist-confirm flex items-center gap-2 mt-2" data-hist-pay-confirm><input type="checkbox" ${confirmed ? 'checked' : ''} ${editable ? '' : 'disabled'} onchange="historyConfirmPayment('${o.id}',this.checked)"> <b>Подтверждаю оплату</b>${confirmed ? `<span class="text-xs muted">— ${academyEsc(by?.name || 'менеджер')}, ${academyEsc(String(o.historyPaymentConfirmedAt).slice(0, 10))}</span>` : ''}</label>`;
+    <label class="hist-confirm flex items-center gap-2 mt-2" data-hist-pay-confirm><input type="checkbox" ${confirmed ? 'checked' : ''} ${editable ? '' : 'disabled'} onchange="historyConfirmPayment('${o.id}',this.checked)"> <b>Подтверждаю оплату</b>${confirmed ? `<span class="text-xs muted">— ${academyEsc(by?.name || 'менеджер')}, ${academyEsc(String(o.historyPaymentConfirmedAt).slice(0, 10))}</span>` : ''}</label>${warn}`;
 }
 /** A TintWiz archive row (route tintwiz-history-import, search) as the new draft's client and job. The archive has
  *  no window sizes and no direction: the card asks to pick the direction, the sq ft and the sum come in. */
@@ -8415,7 +8422,7 @@ function renderHistoryEntryCard(o) {
       </div>
       <div class="hist-g2">
         <label class="hist-f">Монтаж<input ${dis} type="date" ${historyDateAttrs(o.id)} value="${historyDateValue(o.installationAt)}" onchange="if(historyDateOk(this))historySetMilestone('${o.id}','installationAt',this.value)"></label>
-        <label class="hist-f"><input ${dis} type="checkbox" style="width:auto" ${o.installationTentative ? 'checked' : ''} onchange="historySetMilestone('${o.id}','installationTentative',this.checked)"> Монтаж предварительно</label>
+        <label class="hist-check"><input ${dis} type="checkbox" ${o.installationTentative ? 'checked' : ''} onchange="historySetMilestone('${o.id}','installationTentative',this.checked)"> Монтаж предварительно</label>
       </div>
     </section>
 

@@ -136,6 +136,19 @@ async function main() {
       const paid = await page.evaluate(() => { const w = window as any; const o = w.getOrder(w.quickEntryState().openId); return {method: o.historyPaymentMethod, confirmed: !!o.historyPaymentConfirmedAt}; });
       report.push(`payment@${label}: ${JSON.stringify(paid)}`);
       if (paid.method !== 'zelle' || !paid.confirmed) failures.push(`payment@${label}: ${JSON.stringify(paid)}`);
+      // A confirmation over $0 and no date gets a visible note, and the box stays free (marks, not blocks).
+      const zeroNote = await card.locator('[data-hist-pay-warn]').count();
+      report.push(`zero-payment-note@${label}: ${zeroNote}`);
+      if (!zeroNote) failures.push(`payment@${label}: no note for a confirmed $0 payment`);
+      await card.locator('label.hist-f', {hasText: 'Оплачено клиентом'}).locator('input').fill('6000');
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(300);
+      await card.locator('label.hist-f', {hasText: 'Дата оплаты'}).locator('input').fill('2026-10-05');
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(300);
+      const after = await page.evaluate(() => { const w = window as any; const o = w.getOrder(w.quickEntryState().openId); return {paid: w.historyDraftPaid(o), date: w.historyDraftPaidDate(o), note: !!document.querySelector('[data-hist-pay-warn]')}; });
+      report.push(`paid@${label}: ${JSON.stringify(after)}`);
+      if (after.paid !== 6000 || after.date !== '2026-10-05' || after.note) failures.push(`paid@${label}: ${JSON.stringify(after)}`);
       await card.locator('[data-hist-pay-method]').scrollIntoViewIfNeeded();
       await sideways('payment');
       await shot(page, `4-card-payment-${label}`);

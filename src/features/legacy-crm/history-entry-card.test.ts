@@ -630,6 +630,41 @@ test("payment: the manager picks the method and confirms; the close reads the pi
   assert.equal(ctx.historyPaymentMethodOf({}, "o900"), "zelle");
 });
 
+test("confirming a payment of $0 or with no date shows a visible note, and the box stays free", () => {
+  const o = draftWithPowerSupply();
+  const { ctx } = draftSandbox(o, "manager");
+  o.historyPaid = 0;
+  o.historyPaidDate = "";
+  assert.ok(!ctx.historyPaymentHtml(o, true).includes("data-hist-pay-warn"), "no note before the box is ticked");
+  ctx.historyConfirmPayment("o900", true);
+  const zero = ctx.historyPaymentHtml(o, true);
+  assert.ok(zero.includes("data-hist-pay-warn"), "a ticked box over $0 gets a note");
+  assert.ok(zero.includes("$0") && zero.includes("нет даты оплаты"), zero);
+  assert.ok(/data-hist-pay-confirm><input type="checkbox" checked\s+onchange/.test(zero), "the box is not locked");
+  o.historyPaid = 6000;
+  const noDate = ctx.historyPaymentHtml(o, true);
+  assert.ok(noDate.includes("нет даты оплаты") && !noDate.includes("$0"), noDate);
+  o.historyPaidDate = "2026-10-05";
+  assert.ok(!ctx.historyPaymentHtml(o, true).includes("data-hist-pay-warn"), "paid and dated: no note");
+});
+
+test("the card stays readable over the photo: heading panel, archive hint panel, field padding, normal checkboxes", () => {
+  const o: any = draftWithPowerSupply();
+  o.historyArchive = { number: "PO-QA-1", area: 214, note: "Solar film (test data)" };
+  const { ctx } = draftSandbox(o, "manager");
+  const card = ctx.renderHistoryEntryCard(o);
+  assert.ok(card.includes('<label class="hist-check"><input') && card.includes("Монтаж предварительно"), "the tentative box sits in a hist-check label");
+  assert.ok(!/class="hist-f"><input[^>]*type="checkbox"/.test(card), "no checkbox inside a grid field");
+  assert.ok(card.includes('class="hist-note" data-hist-archive-notice'));
+  for (const rule of [
+    ".hist-section .qe-top > div:first-child { padding: 10px 14px",
+    ".hist-note { margin: 0; padding: 10px 12px",
+    '.hist-card input:not([type="checkbox"]):not([type="radio"]), .hist-search .addr-search-input { padding: 6px 10px',
+    '.hist-check input[type="checkbox"], .hist-confirm input[type="checkbox"] { width: 18px; height: 18px; min-height: 0',
+    ".hist-pay-warn {",
+  ]) assert.ok(html.includes(rule), `cloud.html keeps ${rule}`);
+});
+
 test("a TintWiz archive row starts the draft with its contacts, address, date, sq ft and sum, and asks for the direction", () => {
   const o: any = { id: "o900", number: "R-1", status: "new", quickEntry: true, quickEntryDraft: true, extraServices: [], extraExpenses: [] };
   const { ctx } = draftSandbox(o, "manager");
