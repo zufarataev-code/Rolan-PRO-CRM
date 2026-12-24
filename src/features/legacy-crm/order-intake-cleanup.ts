@@ -219,19 +219,29 @@ const ORDER_INTAKE_CLEANUP_PATCH = `
       return needles.every((needle) => text.includes(needle));
     };
 
+    // The CRM's own code (4 MB of text) is a script inside <body>, and the words looked for here are in that
+    // code too. It was read, cleaned and compared whenever the page changed: while the CRM was still loading
+    // that alone could hold the screen for 5-8 seconds. Code and styles are never a part of a window.
+    const isCode = (element) => ['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'LINK'].includes(element.tagName);
+
     const findSmallestContaining = (root, needles) => {
       if (!root) return null;
+      if (root === document.body) {
+        for (const child of Array.from(root.children)) {
+          const found = isCode(child) ? null : findSmallestContaining(child, needles);
+          if (found) return found;
+        }
+        return null;
+      }
+      // What the whole does not contain, no part of it does.
+      if (!(root instanceof HTMLElement) || !containsAll(root, needles)) return null;
 
-      const candidates = [root, ...Array.from(root.querySelectorAll('*'))]
-        .filter((element) => element instanceof HTMLElement && containsAll(element, needles));
-
-      if (!candidates.length) return null;
-
-      return candidates.sort((left, right) => {
-        const textDelta = textOf(left).length - textOf(right).length;
-        if (textDelta !== 0) return textDelta;
-        return left.querySelectorAll('*').length - right.querySelectorAll('*').length;
-      })[0];
+      return [root, ...Array.from(root.querySelectorAll('*'))]
+        .filter((element) => element instanceof HTMLElement && !isCode(element))
+        .map((element) => ({ element, text: textOf(element) }))
+        .filter(({ text }) => needles.every((needle) => text.includes(needle)))
+        .sort((left, right) => left.text.length - right.text.length ||
+          left.element.querySelectorAll('*').length - right.element.querySelectorAll('*').length)[0]?.element || null;
     };
 
     const lowestCommonAncestor = (left, right) => {
@@ -778,6 +788,8 @@ const ORDER_INTAKE_CLEANUP_PATCH = `
 
     const enhanceOrderParametersAction = () => {
       if (typeof state === 'undefined' || !state.openOrderId) return;
+      // A saved copy of the card is on screen before the data arrives. The render that follows the data runs this again.
+      if (typeof db === 'undefined' || !db) return;
       const order = typeof getOrder === 'function' ? getOrder(state.openOrderId) : null;
       if (!order) return;
       const material = catalogList().find((item) => item.id === selectedMaterialFromOrder(order)) || null;
