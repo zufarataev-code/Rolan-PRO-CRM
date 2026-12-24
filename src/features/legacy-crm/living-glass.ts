@@ -483,6 +483,15 @@ ${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) .btn-ghost:hover {
   border-color: rgba(32, 133, 117, .42);
 }
 
+/* The project's document buttons («КП и документы», «Invoice», «Заказ-наряд», «ТЗ-лист») sit straight on the
+   project photo, where the see-through ghost surface left the light theme's dark ink on a grey photo (3.3–4.4:1
+   in the contrast crawl). They stand on the theme's solid field surface instead. */
+${OFFICE} :is(.app-shell, .modal-content, .ai-agent-panel) :is(.btn-ghost.project-feed-btn, .btn-ghost.project-feed-btn:hover) {
+  background: var(--lg-input);
+  border-color: var(--lg-line);
+  color: var(--text);
+}
+
 /* Owner, 2026-12-20: «текст на белом фоне — это не допустимо». On the phone the measurer's and the installer's
    screens lie on a dark photo in every theme, so a see-through ghost button («← Замеры», «Документы») showed the
    light theme's dark ink on dark. There a ghost button stands on the theme's own solid field surface, the same

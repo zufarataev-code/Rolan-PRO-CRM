@@ -74,3 +74,9 @@ test("a workspace window's title and kicker follow the theme's ink on its head",
   assert.match(LIVING_GLASS_CSS, /\.order-workspace-modal-head, \.rp-cashier-foot[\s\S]*?background: var\(--lg-input\);/,
     "the head itself still takes the theme's field colour");
 });
+
+test("the project's document buttons stand on a solid surface, not see-through over the project photo", () => {
+  const rule = /:is\(\.btn-ghost\.project-feed-btn, \.btn-ghost\.project-feed-btn:hover\)\s*\{([^}]*)\}/.exec(LIVING_GLASS_CSS)?.[1] ?? "";
+  assert.match(rule, /background:\s*var\(--lg-input\)/);
+  assert.match(rule, /color:\s*var\(--text\)/);
+});
