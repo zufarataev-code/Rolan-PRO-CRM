@@ -520,7 +520,8 @@ html:has(.rp-crm-working-section.is-shown) body {
 
 .rp-crm .crm-lead-scale button[data-state="now"] {
   border-color: var(--crm-step);
-  background: var(--crm-step);
+  /* White letters: the stage colour is deepened, an amber or a mid green was under 4.5:1. */
+  background: color-mix(in srgb, var(--crm-step) 68%, #06231d);
   color: #fff;
   box-shadow: 0 0 14px color-mix(in srgb, var(--crm-step) 60%, transparent);
 }
@@ -1023,5 +1024,63 @@ html:has(.rp-crm-working-section.is-shown) body {
       -webkit-text-fill-color: #8fd0b4 !important;
       max-width: 7.2rem;
     }
+  }
+}
+
+/* The control-center frame must end above the phone dock, or stage titles sit under it. */
+.rp-crm iframe[title="Центр управления"] {
+  height: calc(100dvh - var(--crm-header-offset, 3.75rem) - var(--crm-dock-height, 0px) - 2rem) !important;
+}
+@media (max-width: 1023px) {
+  .rp-crm iframe[title="Центр управления"] {
+    height: calc(100dvh - var(--crm-header-offset, 3.75rem) - var(--crm-dock-height, 4.5rem) - 1.75rem) !important;
+    max-height: calc(100dvh - var(--crm-header-offset, 3.75rem) - var(--crm-dock-height, 4.5rem) - 1.75rem) !important;
+  }
+}
+
+@import "./contrast-tokens.css";
+
+/*
+ * Tailwind utilities are !important inside @layer utilities, and an important
+ * utility beats an important rule outside every layer. These overrides stay in
+ * that layer so a selected chip and a chosen calendar day keep a dark fill.
+ */
+@layer utilities {
+  html[data-rp-crm-theme="emerald"] .rp-crm button.bg-primary\/10,
+  html[data-rp-crm-theme="emerald"] .rp-crm button.inline-flex.min-h-9.rounded-full {
+    background: #0f3d30 !important;
+    background-color: #0f3d30 !important;
+    background-image: none !important;
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+  }
+  html[data-rp-crm-theme="emerald"] .rp-crm button.bg-primary\/10 span,
+  html[data-rp-crm-theme="emerald"] .rp-crm button.inline-flex.min-h-9.rounded-full span {
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"],
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] {
+    background: #0f3d30 !important;
+    background-color: #0f3d30 !important;
+    background-image: none !important;
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button span,
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"] span {
+    color: #f7fffb !important;
+    -webkit-text-fill-color: #f7fffb !important;
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  .rp-crm[data-rp-crm-role="installer"] .crm-cal-day button[aria-pressed="true"],
+  html[data-rp-crm-theme="emerald"] .rp-crm .crm-cal-day button[aria-pressed="true"] {
+    outline: 2px solid #8fd0b4 !important;
+    outline-offset: 1px !important;
+    box-shadow: 0 0 0 1px #8fd0b4 !important;
   }
 }
