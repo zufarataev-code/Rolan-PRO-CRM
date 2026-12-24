@@ -16,13 +16,15 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" href="/rolanpro-app-icon.svg" type="image/svg+xml">
 <script src="/pwa-install.js" defer></script>
-<script src="https://cdn.tailwindcss.com"></script>
+<!-- The page used to wait for five scripts from three outside CDNs before it could show anything; one slow CDN
+     held the whole CRM. The same files, same versions, now come from this server (public/vendor). -->
+<script src="/vendor/tailwindcss-3.4.17/tailwind.js"></script>
 <script id="rp-tailwind-config">if (window.tailwind) tailwind.config = { theme: { extend: { borderRadius: { DEFAULT: "4px", sm: "3px", md: "4px", lg: "4px", xl: "6px", "2xl": "6px", "3xl": "6px" } } } };</script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="/vendor/bootstrap-icons-1.11.3/bootstrap-icons.min.css">
+<link rel="stylesheet" href="/vendor/leaflet-1.9.4/leaflet.css">
+<script src="/vendor/leaflet-1.9.4/leaflet.js"></script>
+<script src="/vendor/emailjs-browser-4.4.1/email.min.js" defer></script>
+<script src="/vendor/xlsx-0.18.5/xlsx.full.min.js" async></script>
 <script src="/push-client.js" defer></script>
 <style>
   :root {
@@ -8206,8 +8208,8 @@
   }
 
 </style>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500&amp;family=Wix+Madefor+Display:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500&amp;family=Wix+Madefor+Display:wght@400;500;600;700&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
   /* БРЕНДБУК ROLAN PRO 2026 (Owner, 2026-11-28: «вот гайдлайн… довести нашу CRM»).
      Палитра и шрифты — из гайдлайна; экраны переводятся на них по одному. */
