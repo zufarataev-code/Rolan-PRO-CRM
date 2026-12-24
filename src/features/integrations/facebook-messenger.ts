@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { onConsultationScheduled } from "@/features/core/events";
-import { persistLeadAttribution } from "@/features/google-ads/attribution";
+import { messengerReferral } from "./messaging-referral";
 import { sendSms } from "@/features/twilio/service";
 import { notifyLeadCallbackRequest, sendLeadFirstTouch } from "@/features/sales/lead-first-touch";
 import { stopLeadTouchChain } from "@/features/sales/lead-touch-chain";
@@ -223,17 +223,6 @@ export async function captureFacebookMessengerLead(
       actor,
       manager,
     );
-    // The ad the chat was opened from goes to the lead's source the same way a Meta instant-form lead's does,
-    // so «с какой рекламы пришёл» reads the same for both (owner, 2026-12-10).
-    if (created && (payload.ad_id || payload.ad_title || payload.ad_ref)) {
-      await persistLeadAttribution(tx, lead.lead_id, {
-        utmSource: "facebook", utmMedium: "paid_social",
-        utmCampaign: payload.ad_title || payload.ad_ref || payload.ad_id, utmContent: payload.ad_id || payload.ad_ref,
-        sessionAttributes: { ad_id: payload.ad_id ?? null, ad_title: payload.ad_title ?? null, ad_ref: payload.ad_ref ?? null, channel: "messenger" },
-        capturedAt: new Date(),
-        consent: { adUserData: "UNKNOWN", adPersonalization: "UNKNOWN", audienceMarketingEligible: false, source: "facebook_messenger" },
-      });
-    }
     const result: FacebookMessengerLeadResult = {
       lead_id: lead.lead_id,
       created,
@@ -252,6 +241,7 @@ export async function captureFacebookMessengerLead(
       externalEventId: payload.external_event_id,
       externalContactId: payload.external_contact_id,
       pageId: payload.page_id,
+      referral: messengerReferral(payload),
       result: result as Prisma.InputJsonValue,
     });
     return result;
@@ -413,6 +403,7 @@ export async function bookFacebookMessengerConsultation(
         externalEventId: payload.external_event_id,
         externalContactId: payload.external_contact_id,
         pageId: payload.page_id,
+        referral: messengerReferral(payload),
         result: result as Prisma.InputJsonValue,
       });
       return result;
@@ -536,6 +527,7 @@ export async function bookFacebookMessengerConsultation(
       externalEventId: payload.external_event_id,
       externalContactId: payload.external_contact_id,
       pageId: payload.page_id,
+      referral: messengerReferral(payload),
       result: result as Prisma.InputJsonValue,
     });
     return result;
