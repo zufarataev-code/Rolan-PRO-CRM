@@ -995,20 +995,6 @@ html:has(.rp-crm-working-section.is-shown) body {
       display: none !important;
     }
   }
-  /* On a phone the round «Обновить» button fell out of the top bar onto the period switch and hid «Месяц»
-     for every role (seen at 390px, 2026-12-24): Tailwind's !important utilities beat the unlayered rules in
-     release-ocean.css. «Обновить» stays in the menu. */
-  @media (max-width: 1023px) {
-    .rp-crm header.rp-crm-topbar .rp-reload-desk {
-      display: none !important;
-    }
-  }
-  /* The round menu button fell out the same way and covered «Месяц»; on a phone the menu is in the dock. */
-  @media (max-width: 767px) {
-    .rp-crm header.rp-crm-topbar .rp-menu-btn {
-      display: none !important;
-    }
-  }
   @media (max-width: 1023px) and (min-width: 768px) {
     .rp-crm:is([data-rp-crm-role="installer"], [data-rp-crm-role="measurer"]) .rp-user-text {
       display: flex !important;

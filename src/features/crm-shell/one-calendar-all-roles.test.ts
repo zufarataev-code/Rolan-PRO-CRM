@@ -107,9 +107,9 @@ test("the shared calendar has no colours of its own for field roles; the measure
   const css = readFileSync("app/crm/crm.css", "utf8");
   assert.doesNotMatch(css, /data-rp-crm-role="installer"\] \.crm-cal-event/);
   assert.doesNotMatch(css, /data-rp-crm-role="installer"\] \.bg-card/);
-  // «Месяц» stays visible on a phone: the reload button no longer falls onto the period switch.
-  assert.match(css, /@media \(max-width: 1023px\) \{\n\s*\.rp-crm header\.rp-crm-topbar \.rp-reload-desk \{\n\s*display: none !important;/);
-  assert.match(css, /@media \(max-width: 767px\) \{\n\s*\.rp-crm header\.rp-crm-topbar \.rp-menu-btn \{\n\s*display: none !important;/);
+  // Owner, 2026-12-24 «не надо ломать существующий календарь»: the office top bar is main's, nothing hidden for every role.
+  assert.doesNotMatch(css, /\.rp-crm header\.rp-crm-topbar \.rp-reload-desk/);
+  assert.doesNotMatch(css, /\.rp-crm header\.rp-crm-topbar \.rp-menu-btn/);
   // The installer's «Мои монтажи» switch sits on light cards like the period switch, never dark text on dark.
   const page = readFileSync("app/crm/calendar/page.tsx", "utf8");
   assert.match(page, /aria-label="Чьи монтажи"/);
