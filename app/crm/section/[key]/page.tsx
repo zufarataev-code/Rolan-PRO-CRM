@@ -1,6 +1,7 @@
 "use client";
 
-import { use } from "react";
+import { use, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 import { crmSectionSrc } from "@/features/crm-shell/nav";
 import { QuickProjectButton } from "@/features/crm-shell/quick-project-button";
@@ -14,6 +15,11 @@ import { PageHeader } from "@/features/crm-shell/ui";
  */
 export default function CrmSectionPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = use(params);
+  const router = useRouter();
+  useEffect(() => {
+    if (key === "team") router.replace("/crm/team");
+  }, [key, router]);
+  if (key === "team") return <PageHeader title="Команда" />;
   if (key === "newProject") {
     return (
       <>

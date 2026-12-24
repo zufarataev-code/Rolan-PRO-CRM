@@ -1,6 +1,6 @@
 /** Read models of the new interface. They are produced by the CRM's own code (private/legacy/crm-shell-models.js). */
 
-export type CrmShellUser = { id: string; name: string; role: "owner" | "manager"; roleLabel: string };
+export type CrmShellUser = { id: string; name: string; role: "owner" | "manager" | "installer"; roleLabel: string };
 
 export type CrmProjectCard = {
   id: string;
@@ -177,6 +177,9 @@ export type CrmLeadLinks = { user: CrmShellUser; links: Record<string, CrmLeadLi
 export type CrmCalendarEvent = {
   id: string;
   kind: "consultation" | "measure" | "install" | "complaint";
+  /** Work type of one service card: film, electric, finish, silicone, other. */
+  workKind?: string;
+  service?: string;
   title: string;
   color: string;
   at: string;
@@ -192,6 +195,11 @@ export type CrmCalendarEvent = {
   note: string;
   number: string;
   projectId: string;
+  /** Set when the event is a lead consultation that is not a project yet. */
+  leadId?: string;
+  lead?: boolean;
+  /** False when an installer is looking at a teammate's install. */
+  mine?: boolean;
 };
 
 export type CrmCalendarMap = { lat: number; lon: number; zoom: number; office: string; key: string };
