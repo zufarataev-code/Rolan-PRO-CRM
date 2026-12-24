@@ -16,6 +16,8 @@ const PAY_FIELDS = ["profitTerms", "baseSalary", "salesPlan", "monthlySalary", "
 const STAFF_RECORD_FIELDS = ["payoutDetails", "payoutHistory", "staffDocuments", "staffContracts"] as const;
 const isSalaryPlan = (plan: Row) => plan.autoFrom === "team" || /^opx_(salary_|owner_salary$|measurer_salary$)/.test(String(plan.id));
 const payoutEvents = (order: Row | undefined) => rows(order?.timeline).filter((event) => event.key === "payout_paid");
+/** The owner's extra payments to installers (#940): the event's note is the reason of the payment. */
+const adjustmentEvents = (order: Row | undefined) => rows(order?.timeline).filter((event) => String(event.key).startsWith("installer_adjustment_"));
 
 /**
  * Owner, 2026-12-22: every manager has his own terms and sees only his own. What the others are paid
@@ -35,6 +37,8 @@ export function hideOtherPeoplesPay(copy: Row, ownIds: readonly string[]): void 
   const ownNames = rows(copy.users).filter((user) => own(user.id)).map((user) => String(user.name ?? ""));
   for (const order of rows(copy.orders)) {
     for (const payout of rows(order.payouts)) if (!own(payout.userId)) { delete payout.amount; delete payout.label; }
+    if (Array.isArray(order.installerAdjustments)) order.installerAdjustments = order.installerAdjustments.filter((item: Row) => own(item?.userId));
+    for (const event of adjustmentEvents(order)) if (event.note !== undefined) event.note = "";
     for (const event of payoutEvents(order)) {
       const name = String(event.note ?? "").match(/^Выплачено (.*?): /)?.[1];
       if (event.note !== undefined && !(name && ownNames.includes(name))) event.note = name ? `Выплачено ${name}` : "";
@@ -74,8 +78,11 @@ export function protectManagerPay(current: Row, next: Row, owner: boolean, manag
       keep(order, previous, "costsReviewed");
       const paid = new Map(rows(previous?.payouts).map((item) => [String(item.id), item]));
       for (const payout of rows(order.payouts)) for (const field of ["amount", "label"]) if (paid.has(String(payout.id))) keep(payout, paid.get(String(payout.id)), field);
-      const events = payoutEvents(previous);
-      payoutEvents(order).forEach((event, index) => { if (events[index] && same(events[index].at, event.at)) keep(event, events[index], "note"); });
+      keep(order, previous, "installerAdjustments");
+      for (const kind of [payoutEvents, adjustmentEvents]) {
+        const events = kind(previous);
+        kind(order).forEach((event, index) => { if (events[index] && same(events[index].at, event.at)) keep(event, events[index], "note"); });
+      }
     }
     const mayMark = owner || (!ownerOnlyFault && managerIds.includes(String(previous?.managerId ?? order.managerId)));
     const costs = rows(order.extraExpenses);

@@ -40,9 +40,10 @@ test("the project total on the dark overview cards: amber marks keep dark ink, t
 test("the ink layer knows the pale sheet of the workspace windows and the dark fields of the overview", () => {
   const box = (selector: string) => INK_CSS.split("}").find((rule) => rule.includes(selector) && rule.includes("--ink:")) ?? "";
   assert.match(box(".order-workspace-modal-body:not(.hist-page)"), /--ink: #10312b;/, "dark letters on the pale sheet in both themes");
-  const fields = INK_CSS.indexOf(":where(.rpc) :where(:is(input");
+  const fields = INK_CSS.indexOf(":where(.rpc, .installer-adjust-modal) :where(:is(input");
   assert.ok(fields > INK_CSS.indexOf("/* 2. Fields"), "after the general rule for fields, which has the same weight");
   assert.match(INK_CSS.slice(fields, fields + 400), /--ink: #f7fffb;/, "light letters in the dark fields");
+  for (const name of [".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown"]) assert.match(box(`${name},`) || box(`${name})`), /--ink: #f7fffb;/, `${name} is dark in both themes`);
 });
 
 test("the manager's pay block takes the ink of its card", () => {

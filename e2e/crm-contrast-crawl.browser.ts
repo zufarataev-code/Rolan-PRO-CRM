@@ -83,6 +83,7 @@ const WINDOWS: Array<[string, string]> = [
   ['employee card', `openEmployeeCard(db.users.find((user) => user.role !== 'owner').id, 'year', 0)`],
   ['cold company', 'openColdProspectModal()'],
   ['service price', `openServiceOfferingEditor('smart')`],
+  ['extra payment', `openInstallerAdjustment('${HISTORY}', 'contrast-adjustment')`],
 ];
 
 type Bad = {text: string; ratio: number; need: number; color: string; bg: string; tag: string; box: string};
@@ -345,7 +346,8 @@ function withFixtures(payload: any) {
     order('contrast-visit-2', 'QA-CONTRAST-3', 'installation_scheduled', {installationAt: day(2), installerIds: crew, serviceTypes: ['smart_film']}),
     order('contrast-measure', 'QA-CONTRAST-4', 'measurement_scheduled', {measurementAt: day(1, 20), measurements: {rooms: []}}),
     order('contrast-new', 'QA-CONTRAST-5', 'new', {measurements: {rooms: []}}),
-    order(HISTORY, 'QA-CONTRAST-6', 'completed', {quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), installerIds: crew})];
+    order(HISTORY, 'QA-CONTRAST-6', 'completed', {quickEntryDraft: true, installationAt: day(-20), installationDoneAt: day(-20), installerIds: crew,
+      installerAdjustments: installer ? [{id: 'contrast-adjustment', userId: installer, amount: 40, date: day(-20).slice(0, 10), reason: 'Первый день, демонтаж', alreadyPaid: true}] : []})];
   return payload;
 }
 

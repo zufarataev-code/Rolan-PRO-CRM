@@ -95,11 +95,13 @@ const team = (): any => ({
   payrollAudit: [{ userId: "m2", action: "week_paid", weekStart: "2027-01-04", amount: 777 }],
   orders: [{
     id: "a", managerId: "m1",
+    installerAdjustments: [{ id: "d1", userId: "i1", amount: 654, date: "2027-01-05", reason: "первый день" }, { id: "d2", userId: "m1", amount: 15, date: "2027-01-05", reason: "помощь" }],
     payouts: [{ id: "x1", userId: "m2", amount: 777, label: "7% от $11100" }, { id: "x2", userId: "m1", amount: 10, label: "5%" }],
     timeline: [
       { at: "2027-01-01", key: "created" },
       { at: "2027-01-31", key: "payout_paid", note: "Выплачено Второй: $777 (7% от $11100)" },
       { at: "2027-01-31", key: "payout_paid", note: "Выплачено Первый: $10 (5%)" },
+      { at: "2027-01-05", key: "installer_adjustment_added", note: "Доплата монтажнику: Монтажник $654, первый день" },
     ],
   }],
 });
@@ -114,8 +116,9 @@ test("a manager receives his own pay only, and the server's record is unchanged"
   assert.deepEqual([view.payrollPayments.map((item: any) => item.id), view.payrollBonuses], [["p1"], []]);
   assert.deepEqual([view.payrollWeekMarks.map((item: any) => item.id), view.payrollAudit], [["w1"], []]);
   assert.deepEqual(view.orders[0].payouts, [{ id: "x1", userId: "m2" }, current.orders[0].payouts[1]]);
-  assert.deepEqual(view.orders[0].timeline.map((event: any) => event.note), [undefined, "Выплачено Второй", "Выплачено Первый: $10 (5%)"]);
-  for (const secret of ["777", "30000", "4000", "11100"]) assert.ok(!JSON.stringify(view).includes(secret), secret);
+  assert.deepEqual(view.orders[0].timeline.map((event: any) => event.note), [undefined, "Выплачено Второй", "Выплачено Первый: $10 (5%)", ""]);
+  assert.deepEqual(view.orders[0].installerAdjustments, [current.orders[0].installerAdjustments[1]]);
+  for (const secret of ["654", "777", "30000", "4000", "11100"]) assert.ok(!JSON.stringify(view).includes(secret), secret);
 });
 
 test("his ordinary save keeps everything he was not shown, and changes nobody's pay", () => {
@@ -128,6 +131,7 @@ test("his ordinary save keeps everything he was not shown, and changes nobody's 
   next.users[0].payConfig.type = "salary";
   next.payrollPayments = [];
   next.payrollWeekMarks = [];
+  next.orders[0].installerAdjustments = [{ id: "own", userId: "m1", amount: 999 }];
   next.orders[0].address = "1 Test St";
   next.orders[0].timeline.push({ at: "2027-02-01", key: "comment", note: "позвонил" });
   protectManagerPay(current, next, false, ["m1"]);
