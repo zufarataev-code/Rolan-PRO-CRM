@@ -271,6 +271,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: An SMS from a client or a lead is answered in the CRM, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/sms-reply.browser.ts
+
+      - name: SMS reply screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sms-reply-screenshots
+          path: test-results/sms-reply/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: New /crm interface is the landing page (#578)
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright

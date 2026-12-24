@@ -15,11 +15,12 @@ import {
   normalizeClientHoursSettings,
   orderWeekendAgreed,
   phoneKey,
+  queuedChatMessage,
   staffContactsFromWorkspace,
   LIVE_CONVERSATION_MINUTES,
   type ClientHoursSettings,
 } from "./core";
-import { clientMessageDedupeKey, runClientQueueCycle, type ClientMessageDraft, type QueueRow, type QueueStore } from "./worker";
+import { QUEUE_UNRECORDED_ERROR, clientMessageDedupeKey, runClientQueueCycle, type ClientMessageDraft, type QueueRow, type QueueStore } from "./worker";
 
 const WORKSPACE_ID = "primary";
 type Row = Record<string, unknown>;
@@ -138,6 +139,23 @@ export async function holdForClientHours(
   const decision = decideClientSend({ now, settings, staff, weekendAgreed, lastInboundAt: staff ? null : await lastInboundAt(to, now) });
   if (decision.send === "now") return null;
   return queueClientMessage({ ...draft, weekendAgreed }, decision.sendAt, now);
+}
+
+/** SMS and WhatsApp that wait for client hours, and those that did not go in the last 7 days. */
+export async function listScheduledChatMessages(now = new Date()) {
+  const rows = await prisma.clientMessageQueue.findMany({
+    where: {
+      channel: { in: ["sms", "whatsapp"] },
+      OR: [
+        { status: { in: ["queued", "sending"] } },
+        // «Went, but not marked as sent» is in the Twilio messages already, as a sent one.
+        { status: "failed", last_error: { not: QUEUE_UNRECORDED_ERROR }, send_after: { gte: new Date(now.getTime() - 7 * 86_400_000) } },
+      ],
+    },
+    orderBy: { created_at: "desc" },
+    take: 200,
+  });
+  return rows.map((row) => queuedChatMessage(row, now));
 }
 
 /** For marketing broadcasts: when a broadcast started now may go out (null = now). */
