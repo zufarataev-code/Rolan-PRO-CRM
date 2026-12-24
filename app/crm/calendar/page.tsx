@@ -175,8 +175,8 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
   const followShared = filter.unit !== "all";
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
   const calendarQuery = `from=${days[0]}&to=${days[days.length - 1]}${filterQuery ? `&${filterQuery}` : ""}`;
-  const { data, error, loading, reload } = useCrmData<CrmCalendar>(`/api/v1/crm-ui/calendar?${calendarQuery}`);
-  const projects = useCrmData<CrmProjectsBoard>(`/api/v1/crm-ui/projects${filterQuery ? `?${filterQuery}` : ""}`);
+  const { data, error, loading, reload } = useCrmData<CrmCalendar>(`/api/v1/crm-ui/calendar?${calendarQuery}`, { enabled: ready });
+  const projects = useCrmData<CrmProjectsBoard>(`/api/v1/crm-ui/projects${filterQuery ? `?${filterQuery}` : ""}`, { enabled: ready });
   const today = data?.today ?? todayKey();
 
   const byDay = useMemo(() => {

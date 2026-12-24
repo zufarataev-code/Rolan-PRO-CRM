@@ -91,7 +91,11 @@ test("projects and calendar read the same query on the server", () => {
   assert.match(calendar, /applyCalendarFilter/);
   assert.match(page, /ProjectFilterBar/);
   assert.match(page, /useProjectFilter/);
+  assert.match(page, /enabled: ready/);
   assert.match(cal, /ProjectFilterBar/);
   assert.match(cal, /useProjectFilter/);
+  assert.match(cal, /enabled: ready/);
   assert.doesNotMatch(page, /CrmPeriodFilter/);
+  const hook = readFileSync("src/features/crm-shell/use-crm-data.ts", "utf8");
+  assert.match(hook, /ticket !== seq\.current/);
 });

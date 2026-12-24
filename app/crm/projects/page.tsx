@@ -296,7 +296,7 @@ function ProjectList({ columns, canArchive, onArchive, tags }: { columns: Column
 
 export default function CrmProjectsPage() {
   const { filter, setFilter, query: filterQuery, ready } = useProjectFilter();
-  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>(`/api/v1/crm-ui/projects${filterQuery ? `?${filterQuery}` : ""}`);
+  const { data, error, loading, reload } = useCrmData<CrmProjectsBoard>(`/api/v1/crm-ui/projects${filterQuery ? `?${filterQuery}` : ""}`, { enabled: ready });
   const [query] = useCrmSearchQuery();
   const [stage, setStage] = useState("");
   // Owner, 2026-11-27: a list beside the board, with «удалить проект» on each row.
