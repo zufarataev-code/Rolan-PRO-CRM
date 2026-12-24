@@ -10484,7 +10484,6 @@ function migrateSchema() {
   if (!s.academyProgress) s.academyProgress = {};
   if (!s.academyVideoLinks) s.academyVideoLinks = {};
   if (!s.academyExamResults) s.academyExamResults = {};
-  if ((!s.installerAcademy || !Array.isArray(s.installerAcademy.modules)) && typeof installerAcademyDefaults === 'function') s.installerAcademy = installerAcademyDefaults();
 
   // ---- CATALOG migration: filmTypes (strings) → catalog (structured) ----
   if (!s.catalog) {
@@ -11081,7 +11080,6 @@ function migrateSchema() {
   if (s.officeAddress == null || s.officeAddress === '' || s.officeAddress === 'Los Angeles, CA') s.officeAddress = '5320 Derry Ave Ste N, Agoura Hills, CA 91301';
   if (s.installerGeofenceEnabled == null) s.installerGeofenceEnabled = false;
   if (s.installerAfterPhotosRequired == null) s.installerAfterPhotosRequired = true;
-  if (s.installerSiteChecklistsEnabled == null) s.installerSiteChecklistsEnabled = true;
   if (s.measurementCaptureEnabled == null) s.measurementCaptureEnabled = false;
   if (!(Number(s.installerGeofenceRadiusMiles) > 0)) s.installerGeofenceRadiusMiles = 1;
   // ---- GOOGLE REVIEW LINK (для авто-запроса отзывов после монтажа) ----
@@ -28075,7 +28073,6 @@ function settingsSections() {
     { key: 'email', icon: '📧', title: 'Почта и переписка', description: 'Google Workspace, рассылки и шаблоны писем' },
     { key: 'backup', icon: '🗄', title: T('backupRestore'), description: 'Экспорт, импорт и резервные копии данных' },
     { key: 'reset', icon: '⚠️', title: T('resetDemo'), description: 'Сброс демонстрационных данных CRM' },
-    { key: 'installer-academy', icon: '🎓', title: 'Курс монтажа', description: 'Модули, шаги, фото, видео и архив курса для специалистов по установке' },
   ];
 }
 
@@ -28255,7 +28252,6 @@ function renderCompanyFixedExpenseSettings() {
 }
 
 function renderSettings() {
-  if (state.settingsSection === 'installer-academy' && typeof renderInstallerAcademySettings === 'function') return renderInstallerAcademySettings();
   if (state.settingsSection === 'ai') setTimeout(() => { if (typeof aiAssistantLoad === 'function') aiAssistantLoad(); }, 0);
   const s = db.settings;
   const comm = communicationSettings();
@@ -28657,7 +28653,6 @@ function renderSettings() {
       <input value="${typeof officeOriginAddress === 'function' ? officeOriginAddress() : (s.officeAddress || '')}" placeholder="5320 Derry Ave Ste N, Agoura Hills, CA 91301" onchange="officeAddressChanged(this.value)">
       <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.installerGeofenceEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceEnabled=this.checked; save(); render();}"><span>Геозона монтажника<br><span class="text-xs text-gray-500">Выключена, пока владелец не включит. «Начать работу» и «Закончить» только рядом с объектом.</span></span></label>
       <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.installerAfterPhotosRequired !== false ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.installerAfterPhotosRequired=this.checked; save(); render();}"><span>Фото после работы обязательно<br><span class="text-xs text-gray-500">Включено по умолчанию. «Закончить» просит фото после монтажа.</span></span></label>
-      <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.installerSiteChecklistsEnabled !== false ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.installerSiteChecklistsEnabled=this.checked; save(); render();}"><span>Чеклисты приезда и сдачи<br><span class="text-xs text-gray-500">Включено по умолчанию. Показывает список на «Сегодня» и не меняет оплату.</span></span></label>
       <label class="mt-2">Радиус, мили<input type="number" min="0.1" step="0.1" value="${Number(s.installerGeofenceRadiusMiles) || 1}" onchange="if(currentUser()?.role==='owner'){db.settings.installerGeofenceRadiusMiles=Math.max(0.1, Number(this.value)||1); save();}"></label>
       <label class="mt-3 flex items-start gap-2"><input type="checkbox" style="width:auto;margin-top:3px" ${s.measurementCaptureEnabled ? 'checked' : ''} onchange="if(currentUser()?.role==='owner'){db.settings.measurementCaptureEnabled=this.checked; save(); render();}"><span>Замер голосом и фото<br><span class="text-xs text-gray-500">Выключено, пока владелец не включит. Черновик размеров подтверждается вручную.</span></span></label>
       <label class="mt-3">⭐ Ссылка на отзыв Google</label>
@@ -29665,8 +29660,6 @@ function renderInstallerDashboard() {
       </article>`}
     ${overdue.length ? `<p class="installer-overdue">Просрочено: ${overdue.length} — отметьте выполнение или сообщите менеджеру</p>` : ''}
     <button type="button" class="btn-primary installer-primary-action" onclick="installerTodayPrimary('${nextTask ? nextTask.id : ''}')">${academyEsc(action)}</button>
-    ${nextTask && typeof installerSiteChecklistHtml === 'function' ? installerSiteChecklistHtml(nextTask, 'arrival') : ''}
-    ${nextTask && action === 'Закончить' && typeof installerSiteChecklistHtml === 'function' ? installerSiteChecklistHtml(nextTask, 'handover') : ''}
     ${installerShiftOn() && !nextTask ? `<button type="button" class="btn-ghost installer-shift-stop" onclick="stopCanonicalInstallerShift()">Завершить смену</button>` : ''}
     ${u.role !== 'installer' ? `<p class="installer-action-note">${geofenceOn ? '«Начать работу» только в радиусе 1 мили от объекта.' : 'Геозона выключена — «Начать работу» можно без проверки расстояния.'}</p>` : ''}
     ${next ? `<span hidden>${academyEsc(next.title)}</span>` : ''}
@@ -42976,7 +42969,6 @@ function academySubmitStageExam(stageId) {
 }
 
 function renderAcademy() {
-  if (currentUser()?.role === 'installer' && typeof renderInstallerAcademy === 'function') return renderInstallerAcademy();
   const tab = state.academyTab || 'map';
   const dir = state.academyDirection || 'all';
   const role = state.academyRole || 'all';
