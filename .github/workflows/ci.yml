@@ -5,12 +5,18 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Every push to main used to share one group with cancel-in-progress.
+  # Re-running CI for an older main commit (the #878 re-run on 22 Dec)
+  # cancelled the e2e job of the commit that was actually on main, and
+  # production never deployed. Main runs are keyed by commit. A pull request
+  # still cancels its own previous run.
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-main-{0}', github.sha) }}
   cancel-in-progress: true
 
 jobs:
@@ -53,7 +59,10 @@ jobs:
   clean-build-e2e:
     name: Clean database build and end-to-end gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # The browser suite itself takes about 20 minutes. A slow Ubuntu mirror
+    # during `playwright install --with-deps` can add another 20, so 30 minutes
+    # cancels a run that is still healthy.
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:17
@@ -131,9 +140,17 @@ jobs:
       - name: End-to-end lifecycle tests
         run: npm run test:e2e
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.56.1-${{ runner.os }}-chromium-webkit
+
       - name: Install solution browser tooling
         run: |
           npm install --prefix /tmp/rolanpro-browser --no-audit --no-fund playwright@1.56.1
+          # A stalled Ubuntu mirror must retry instead of sitting until the job timeout.
+          echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null
           node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
 
       - name: Smart film general scheme for the client
@@ -209,11 +226,52 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Quick entry card of finished projects, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/history-quick-entry.browser.ts
+
+      - name: Quick entry card screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: history-quick-entry-screenshots
+          path: test-results/history-quick-entry/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: An SMS from a client or a lead is answered in the CRM, phone and desktop
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          E2E_PRINT_SCREENSHOTS: '1'
+        run: node --import tsx e2e/sms-reply.browser.ts
+
+      - name: SMS reply screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sms-reply-screenshots
+          path: test-results/sms-reply/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: New /crm interface is the landing page (#578)
         env:
           E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
           E2E_PRINT_SCREENSHOTS: '1'
         run: node --import tsx e2e/crm-shell.browser.ts
+
+      - name: Payroll modal contrast
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/crm-contrast.browser.ts
+
+      - name: Top bar stays opaque and content stays below it
+        env:
+          E2E_PRINT_SCREENSHOTS: '1'
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+        run: node --import tsx e2e/crm-topbar.browser.ts
 
       - name: New interface screenshots
         if: always()
@@ -239,6 +297,113 @@ jobs:
           path: test-results/crm-iphone/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Application log on failure
+        if: failure()
+        run: tail -200 next.log || true
+
+  # Fails the build when light text lies on a light surface, or dark on dark, anywhere in /crm.
+  # Its own job: it opens every screen and window in both themes, and the browser gate above is near its time limit.
+  crm-contrast:
+    name: CRM text contrast, both themes, phone and desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rolanpro_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/rolanpro_ci
+      AUTH_SECRET: ci-only-auth-secret-that-is-longer-than-thirty-two-characters
+      ENABLE_DEMO_LOGIN: "false"
+      WEBSITE_LEAD_INGEST_SECRET: ci-only-website-ingest-secret-not-for-production
+      CALLRAIL_WEBHOOK_SIGNING_KEY: ci-only-callrail-signing-key-not-for-production
+      CALLRAIL_COMPANY_ID: "900000001"
+      GOOGLE_ADS_AUTO_SYNC: "off"
+      APP_URL: http://127.0.0.1:3000
+      E2E_BASE_URL: http://127.0.0.1:3000
+      # Disposable CI database only; the E2E guard refuses anything non-local.
+      E2E_ALLOW_WRITES: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      # An empty database must build from migrations alone. If this fails,
+      # a backup restore or a new server would fail the same way.
+      - name: Build empty database from migrations
+        run: node scripts/db-bootstrap-empty.mjs
+
+      # Marks this database as disposable. The E2E gate refuses to write to any
+      # database without this marker, even a local one or one reached through
+      # a tunnel. Production never has it.
+      - name: Mark database as disposable test data
+        run: PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d rolanpro_ci -c "CREATE TABLE e2e_disposable_marker (created_at timestamptz NOT NULL DEFAULT now()); INSERT INTO e2e_disposable_marker DEFAULT VALUES;"
+
+      - name: Seed reference and demo data
+        run: npm run db:seed
+
+      - name: Build production application
+        run: npm run build
+
+      - name: Start application
+        run: |
+          nohup npx next start -H 127.0.0.1 -p 3000 > next.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://127.0.0.1:3000/login && exit 0
+            sleep 1
+          done
+          cat next.log
+          exit 1
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.56.1-${{ runner.os }}-chromium-webkit
+
+      - name: Install solution browser tooling
+        run: |
+          npm install --prefix /tmp/rolanpro-browser --no-audit --no-fund playwright@1.56.1
+          # A stalled Ubuntu mirror must retry instead of sitting until the job timeout.
+          echo 'Acquire::Retries "5"; Acquire::http::Timeout "20"; Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80-playwright-retries >/dev/null
+          node /tmp/rolanpro-browser/node_modules/playwright/cli.js install --with-deps chromium
+
+      - name: Every screen, window and chip is readable
+        env:
+          E2E_PLAYWRIGHT_MODULE: /tmp/rolanpro-browser/node_modules/playwright
+          CONTRAST_SHOTS: '1'
+        run: node --import tsx e2e/crm-contrast-crawl.browser.ts
+
+      - name: Screenshots and the list of unreadable texts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-contrast
+          path: test-results/crm-contrast-crawl/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Application log on failure
         if: failure()

@@ -16,7 +16,7 @@ import { composeProductionHtml } from "@/features/legacy-crm/production-ui";
 
 const LEGACY_DIR = path.join(process.cwd(), "private", "legacy");
 // The modules the working CRM is composed from, plus the read models of the new interface.
-const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "crm-shell-models.js"];
+const MODULES = ["production-stages.js", "project-cabinet.js", "owner-board.js", "project-claims.js", "crm-shell-models.js"];
 export const DEFAULT_TIME_ZONE = "America/Los_Angeles";
 
 let compiled: vm.Script | null = null;
@@ -148,19 +148,21 @@ export type EngineViewer = {
   /** CRM cards this employee may act as (from the employee directory). */
   legacyUserIds: string[];
   /** The CRM role the session is signed in with: "owner" or "manager". */
-  role: "owner" | "manager";
+  role: "owner" | "manager" | "installer";
   timeZone?: string;
 };
 
 export type EngineRequest =
-  | { model: "overview" }
+  | { model: "overview"; period?: string; shift?: number }
   | { model: "projects" }
   | { model: "leadLinks" }
   | { model: "clients" }
   | { model: "tasks" }
   | { model: "inventory" }
+  | { model: "materials" }
   | { model: "calendar"; from: string; to: string }
-  | { model: "project"; projectId: string };
+  | { model: "project"; projectId: string }
+  | { model: "margin"; projectId: string };
 
 /**
  * Pictures and files kept inside the workspace (photo previews, signatures, team photos, film pictures) are

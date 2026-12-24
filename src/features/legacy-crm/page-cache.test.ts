@@ -19,8 +19,8 @@ const route = readFileSync("app/legacy-crm/route.ts", "utf8");
 
 test("the cached page includes the current CRM modules and bootstrap adaptations", async () => {
   const read = (file: string) => readFileSync(path.join(legacyDir, file), "utf8");
-  const unstyled = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(composeProductionHtml(composeProductionHtml(composeProductionHtml(
-    read("rolanpro-crm-cloud.html"), read("production-stages.js")), read("project-cabinet.js")), read("owner-board.js")))));
+  const unstyled = workingLeadIntakeHtml(withOptionalDeviceWorkspace(replaceLegacyBootstrapLogin(composeProductionHtml(composeProductionHtml(composeProductionHtml(composeProductionHtml(
+    read("rolanpro-crm-cloud.html"), read("production-stages.js")), read("project-cabinet.js")), read("owner-board.js")), read("project-claims.js")))));
   const configured = withContactFieldRules(unstyled);
   const cloudHtml = directCrmWorkspaceEnabled() ? directWorkspacePresentation(configured) : configured;
   if (directCrmWorkspaceEnabled()) assert.equal((cloudHtml.match(/class="crm-topbar-portrait"/g) ?? []).length, 1);
@@ -90,5 +90,6 @@ test("the route checks sign-in before it may answer «not modified», and the pa
   assert.match(route, /"Cache-Control": "private, no-cache"/);
   assert.match(route, /status: 304/);
   assert.doesNotMatch(route, /readFile\(/);
-  assert.match(route, /\$\{BACK_FORWARD_RELOAD_HTML\}\$\{INTERFACE_LAYER_HTML\}`;/);
+  assert.match(route, /\$\{BACK_FORWARD_RELOAD_HTML\}\$\{INTERFACE_LAYER_HTML\}/);
+  assert.ok(route.indexOf("${INTERFACE_LAYER_HTML}") < route.indexOf("${INSTALLER_CABINET_HTML}"));
 });

@@ -19,7 +19,7 @@ function fn(src: string, name: string) {
 }
 
 const FROM_STAGES = ["payrollGuaranteedWeekly", "payrollWeekMonday", "payrollDayKey", "payrollIsExtraAccrual", "payrollPaidForAccrual",
-  "payrollWeeklyMinimumItems", "payrollBonusItems", "payrollAddExtras", "calcUserPayoutForPeriod", "markPayoutPaid", "installerPayExtras"];
+  "payrollWeeklyMinimumItems", "payrollBonusItems", "installerAdjustmentRows", "installerAdjustmentTotal", "payrollAdjustmentItems", "payrollAddExtras", "calcUserPayoutForPeriod", "markPayoutPaid", "installerPayExtras"];
 const FROM_HTML = ["payrollPeriodAllocatedAmount", "payrollPaidForPeriod", "payrollSalaryAccruals"];
 
 function world(users: Record<string, any>, orders: any[], bonuses: any[] = []) {
@@ -68,7 +68,7 @@ test("a week below the minimum is topped up, a week above it pays the piece rate
   assert.equal(tops.map((b: any) => `${b.week}:${b.amount}`).join(","), "2025-11-10:753.85,2025-11-17:1153.85,2025-11-24:753.85");
   const bonus = pay.breakdown.find((b: any) => b.kind === "bonus");
   assert.equal(bonus.amount, 250);
-  assert.match(bonus.label, /^Бонус сверх сделки: Malibu/);
+  assert.match(bonus.label, /^Бонус: Malibu/);
   assert.equal(pay.total, 2400 + 753.85 + 1153.85 + 753.85 + 250);
   // A count for one project (or a copy of the list) has no company extras in it.
   assert.equal(c.calcUserPayoutForPeriod("renat", ...november, [orders()[0]]).total, 400);
@@ -148,6 +148,7 @@ test("the owner sets the minimum and adds bonuses; nobody else can change them",
   assert.match(fn(stages, "openPayrollBonus"), /currentUser\(\)\?\.role !== 'owner'\) return alert/);
   assert.match(fn(stages, "payrollRemoveBonus"), /уже выплачен/);
   assert.match(route, /!isOwner && JSON\.stringify\(\(nextPayload as Record<string, any>\)\.payrollBonuses/);
-  // A week is Monday to Sunday also on a Sunday.
-  assert.match(fn(html, "renderPayroll"), /start\.getDate\(\) - \(\(start\.getDay\(\) \+ 6\) % 7\)\)/);
+  // A week is Monday to Sunday in Los Angeles.
+  assert.match(fn(html, "renderPayroll"), /payrollPeriodBounds/);
+  assert.match(stages, /America\/Los_Angeles/);
 });

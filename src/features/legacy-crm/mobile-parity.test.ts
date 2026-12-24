@@ -57,7 +57,8 @@ test("mobile shortcuts preserve role-specific consultant and installer work", ()
   assert.match(legacy, /\['measurements', 'Замеры'/);
   assert.match(legacy, /role === 'installer'/);
   assert.match(legacy, /\['installations', 'Работы'/);
-  assert.match(legacy, /\['workday', 'Рабочий день'/);
+  assert.match(legacy, /\['analytics', 'Неделя'/);
+  assert.match(legacy, /key === 'workday' && user\?\.role === 'installer'/);
 });
 
 test("mobile dock keeps iPhone safe areas and accessible touch targets", () => {

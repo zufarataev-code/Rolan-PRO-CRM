@@ -1,3 +1,4 @@
+import { missingRequiredFields, requiredFieldRules } from "@/features/crm-shell/contact-field-rules";
 import { calculatePercentDeposit, calculateSuggestedDeposit, customDepositLimit, residentialDepositLegalCapOn } from "@/features/payments/policy";
 import { Prisma } from "@prisma/client";
 
@@ -25,6 +26,8 @@ import { holdForClientHours } from "@/features/client-hours/queue";
 import type { ClientMessageDraft } from "@/features/client-hours/worker";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
 import { getEnv } from "@/lib/env";
+import { runCrmEngine } from "@/features/crm-shell/engine";
+import { readWorkspace } from "@/lib/operations-agent/legacy-workspace";
 import { activeUsersWithRole, kickPushCycle } from "@/features/push/dispatcher";
 import { notifyStaffByTelegramAndEmail } from "@/features/proposals/staff-notice";
 import { addProposalViewedToWorkspace, proposalViewedMessage, proposalViewedNotifications, type ViewedProposal } from "@/features/proposals/viewed-notice";
@@ -32,6 +35,9 @@ import type { CalculatorCard } from "@/features/calculator/types";
 import { proposalRecipientName } from "@/features/proposals/recipient";
 import { protectedPaymentInstructions } from "@/features/payments/public-options";
 import { depositPercentFromMode, legacyNoDepositUpfront, proposalSignatureRequired, proposalValidUntil } from "@/features/proposals/approval-policy";
+import { clientEnglish } from "@/features/proposals/client-english";
+import { clientPromoOffer, promoActive, proposalPromoOffer, publicValidThrough } from "@/features/proposals/promo-offer";
+import { recalculateProposalTotalsWithPromo, syncUnpaidDepositToTotal } from "@/features/proposals/promo-totals";
 
 type SessionLike = {
   user: {
@@ -405,31 +411,8 @@ async function enforceProposalChoiceGroups(
 }
 
 async function recalculateProposalTotals(tx: ProposalDbClient, proposalId: string) {
-  const items = await tx.proposalItem.findMany({
-    where: {
-      proposal_id: proposalId,
-    },
-    select: {
-      line_price: true,
-      client_selected: true,
-    },
-  });
-
-  const subtotal = items.reduce((sum, item) => sum + toNumber(item.line_price), 0);
-  const selectedTotal = items.reduce(
-    (sum, item) => sum + (item.client_selected ? toNumber(item.line_price) : 0),
-    0,
-  );
-
-  return tx.proposal.update({
-    where: {
-      proposal_id: proposalId,
-    },
-    data: {
-      subtotal_amount: subtotal,
-      selected_total_amount: selectedTotal,
-    },
-  });
+  // Owner, 2026-12-24: a running promo comes off the selected total; after it ends the base price applies.
+  return recalculateProposalTotalsWithPromo(tx as Prisma.TransactionClient, proposalId);
 }
 
 function buildProposalItemTitle(
@@ -1461,6 +1444,27 @@ export async function updateProposalItem(
 /** Delivery channels used by sendProposal; tests pass stand-ins (no Gmail/Twilio calls). */
 const defaultProposalDelivery = { sendPrimaryGmail, sendWhatsApp, sendSms, getTwilioConfig, holdForClientHours };
 
+async function marginGuardBlocksProposal(orderId?: string | null) {
+  if (!orderId) return false;
+  const workspace = await readWorkspace().catch(() => null);
+  if (!workspace) return false;
+  const settings = workspace.payload.settings as { automations?: { marginFlag?: boolean } } | undefined;
+  if (settings?.automations?.marginFlag !== true) return false;
+  const users = Array.isArray(workspace.payload.users) ? workspace.payload.users as Array<{ id?: string; role?: string }> : [];
+  const owner = users.find((user) => user.role === "owner" && user.id);
+  if (!owner?.id) return true;
+  try {
+    const result = runCrmEngine<{ blocked?: boolean; error?: string }>(
+      workspace.payload,
+      { legacyUserIds: [owner.id], role: "owner" },
+      { model: "margin", projectId: orderId },
+    );
+    return result.blocked === true || Boolean(result.error);
+  } catch {
+    return true;
+  }
+}
+
 export async function sendProposal(
   session: SessionLike,
   proposalId: string,
@@ -1486,8 +1490,11 @@ export async function sendProposal(
         select: {
           client_id: true,
           name: true,
+          first_name: true,
+          last_name: true,
           email: true,
           phone: true,
+          service_address: true,
         },
       },
     },
@@ -1512,6 +1519,24 @@ export async function sendProposal(
   const phone = normalizePhoneE164(proposal.client.phone) ?? "";
   if (!emailOk && !phone) {
     return "missing_contact" as const;
+  }
+
+  const workspace = await prisma.legacyWorkspace.findUnique({ where: { workspace_id: "primary" }, select: { payload: true } });
+  const settings = workspace?.payload && typeof workspace.payload === "object"
+    ? (workspace.payload as { settings?: unknown }).settings
+    : undefined;
+  const missing = missingRequiredFields(requiredFieldRules(settings).proposalSend, {
+    firstName: proposal.client.first_name || proposal.client.name,
+    lastName: proposal.client.last_name || "",
+    phone: proposal.client.phone || "",
+    email: proposal.client.email || "",
+    address: proposal.client.service_address || "",
+  });
+  if (missing.length) return "missing_required_fields" as const;
+
+  // Item 11 stays off until the owner turns the margin flag on.
+  if (await marginGuardBlocksProposal(proposal.deal?.legacy_order_id)) {
+    return "margin_blocked" as const;
   }
 
   const publicUrl = `${getEnv().appUrl.replace(/\/$/, "")}/proposal/${proposal.access_token}`;
@@ -1604,6 +1629,8 @@ export async function sendProposal(
         data: {
           status: PROPOSAL_STATUSES.SENT,
           sent_at: proposal.sent_at ?? new Date(),
+          // Owner's rule «КП действует 5 дней»: counted from the first send; a resend keeps the date.
+          ...(proposal.sent_at ? {} : { valid_until: proposalValidUntil(new Date()) }),
         },
       })
       : { count: 0 };
@@ -1702,6 +1729,10 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
       title: true,
       status: true,
       selected_total_amount: true,
+      promo_offer: true,
+      promo_accepted_at: true,
+      sent_at: true,
+      client_viewed_at: true,
       deal: {
         select: {
           lead_id: true,
@@ -1764,6 +1795,13 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
         : ("unchanged" as const);
     }
 
+    // Owner, 2026-12-24: «КП принято» inside the promo keeps the promo price; after it, the base price.
+    if (proposalPromoOffer(proposal)?.discount) {
+      if (!proposal.promo_accepted_at && promoActive(proposalPromoOffer(proposal), proposal)) {
+        await tx.proposal.updateMany({ where: { proposal_id: proposalId, promo_accepted_at: null }, data: { promo_accepted_at: new Date() } });
+      }
+      await recalculateProposalTotals(tx, proposalId);
+    }
     await supersedeOtherVariants(tx, variants.group, proposalId);
     await onProposalApproved(tx, {
       actorUserId: session.user.user_id,
@@ -2013,7 +2051,7 @@ export async function getPublicProposal(accessToken: string, options: { countAsC
   if (options.countAsClientView === true) {
     await recordPublicProposalView(accessToken);
   }
-  const proposal = await prisma.proposal.findUnique({
+  let proposal = await prisma.proposal.findUnique({
     where: {
       access_token: accessToken,
     },
@@ -2021,10 +2059,91 @@ export async function getPublicProposal(accessToken: string, options: { countAsC
   });
   if (!proposal) return null;
 
+  // Owner, 2026-12-24: when the promo has ended since the total was last saved, the page, the approval and
+  // the deposit go back to the base price. An approved КП keeps what the client approved.
+  const offer = proposalPromoOffer(proposal);
+  if (offer?.discount && !isProposalPublicLocked(proposal.status) && !isProposalSuperseded(proposal.status)) {
+    const stale = await prisma.$transaction(async (tx) => {
+      const before = Number(proposal!.selected_total_amount);
+      const totals = await recalculateProposalTotals(tx, proposal!.proposal_id);
+      if (Number(totals.selected_total_amount) === before) return false;
+      await syncUnpaidDepositToTotal(tx, proposal!, Number(totals.selected_total_amount));
+      return true;
+    });
+    if (stale) {
+      proposal = await prisma.proposal.findUnique({ where: { access_token: accessToken }, include: proposalInclude });
+      if (!proposal) return null;
+    }
+  }
+
   return {
     ...serializePublicProposal(proposal),
     variant_label: proposal.variant_label ?? null,
+    valid_through: publicValidThrough(proposal),
+    offer: publicProposalOffer(proposal),
+    options: await publicProposalOptions(proposal),
   };
+}
+
+/** The base total of the lines the client has selected (the promo is not taken off here). */
+function selectedBaseTotal(proposal: { proposal_items?: Array<{ line_price: unknown; client_selected: boolean }> }) {
+  return (proposal.proposal_items ?? []).reduce((sum, item) => sum + (item.client_selected ? toNumber(item.line_price as any) : 0), 0);
+}
+
+function publicProposalOffer(proposal: any) {
+  return clientPromoOffer(proposalPromoOffer(proposal), proposal, selectedBaseTotal(proposal));
+}
+
+/**
+ * Owner, 2026-12-24: «гибкая система» — the client sees the project's options side by side (film, price per
+ * sq ft, promo and its end, total) and opens the one he wants to approve. Closed options are left out.
+ */
+async function publicProposalOptions(proposal: { proposal_id: string; variant_group: string | null }) {
+  const group = proposal.variant_group;
+  if (!group) return [];
+  const members = await prisma.proposal.findMany({
+    where: {
+      OR: [{ variant_group: group }, { proposal_id: group }],
+      status: { notIn: [PROPOSAL_STATUSES.SUPERSEDED, PROPOSAL_STATUSES.EXPIRED, "cancelled"] },
+    },
+    orderBy: { created_at: "asc" },
+    select: {
+      proposal_id: true,
+      access_token: true,
+      variant_label: true,
+      status: true,
+      promo_offer: true,
+      promo_accepted_at: true,
+      sent_at: true,
+      client_viewed_at: true,
+      selected_total_amount: true,
+      proposal_items: { select: { line_price: true, client_selected: true } },
+    },
+  });
+  if (members.length < 2) return [];
+  return members.map((member, index) => {
+    const offer = clientPromoOffer(proposalPromoOffer(member), member, selectedBaseTotal(member));
+    return {
+      token: member.access_token,
+      current: member.proposal_id === proposal.proposal_id,
+      label: clientEnglishLabel(member.variant_label, index),
+      film: offer?.film ?? null,
+      area_sqft: offer?.area_sqft ?? null,
+      base_per_sqft: offer?.base_per_sqft ?? null,
+      promo_per_sqft: offer?.active ? offer.promo_per_sqft : null,
+      base_total: offer?.base_total ?? toNumber(member.selected_total_amount),
+      total: offer?.total ?? toNumber(member.selected_total_amount),
+      promo_active: Boolean(offer?.active && offer.discount),
+      ends_at: offer?.active ? offer.ends_at : null,
+      days_from_send: offer?.active ? offer.days_from_send : null,
+      includes: offer?.includes ?? null,
+    };
+  });
+}
+
+function clientEnglishLabel(label: string | null, index: number) {
+  const text = clientEnglish(label ?? "", "");
+  return text || (index === 0 ? "Option 1" : `Option ${index + 1}`);
 }
 
 /**
@@ -2375,6 +2494,8 @@ export async function signPublicAgreement(
       },
     });
 
+    // Owner, 2026-12-24: approved inside the promo — the promo price stays the client's after it ends.
+    const promoWon = promoActive(proposalPromoOffer(proposal), proposal, approvedAt);
     await tx.proposal.update({
       where: {
         proposal_id: proposal.proposal_id,
@@ -2383,10 +2504,14 @@ export async function signPublicAgreement(
         status: PROPOSAL_STATUSES.AGREEMENT_SIGNED,
         client_updated_at: approvedAt,
         ...(depositDueBy ? { expires_at: depositDueBy } : {}),
+        ...(promoWon && !proposal.promo_accepted_at ? { promo_accepted_at: approvedAt } : {}),
       },
     });
 
-    await recalculateProposalTotals(tx, proposal.proposal_id);
+    const totals = await recalculateProposalTotals(tx, proposal.proposal_id);
+    if (proposalPromoOffer(proposal)?.discount) {
+      await syncUnpaidDepositToTotal(tx, proposal, Number(totals.selected_total_amount));
+    }
     await supersedeOtherVariants(tx, variants.group, proposal.proposal_id);
     await createProposalEvent(tx, {
       proposalId: proposal.proposal_id,

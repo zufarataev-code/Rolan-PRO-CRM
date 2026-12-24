@@ -6,58 +6,123 @@ import { ChevronLeftIcon, ChevronRightIcon, MapIcon, MapPinIcon, UsersIcon } fro
 
 import { Button } from "@/components/ui/button";
 import { CalendarMap } from "@/features/crm-shell/calendar-map";
-import { CALENDAR_KINDS, calendarDays, calendarKindColor, dayParts, rangeLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
-import type { CrmCalendar, CrmCalendarEvent } from "@/features/crm-shell/types";
+import { CALENDAR_KINDS, CALENDAR_WORK_LEGEND, calendarDays, calendarEventColor, dayParts, groupCalendarDay, rangeLabel, serviceCountLabel, shiftAnchor, todayKey, type CalendarMode } from "@/features/crm-shell/calendar";
+import { ProjectFilterBar } from "@/features/crm-shell/project-filter-bar";
+import { calendarAnchorForFilter, calendarModeForUnit, calendarStageNote } from "@/features/crm-shell/project-filter";
+import { useProjectFilter } from "@/features/crm-shell/use-project-filter";
+import { crmProjectOpenHref } from "@/features/crm-shell/return-to";
+import type { CrmCalendar, CrmCalendarEvent, CrmProjectsBoard } from "@/features/crm-shell/types";
 import { LoadError, LoadingBlock, PageHeader } from "@/features/crm-shell/ui";
 import { useCrmData } from "@/features/crm-shell/use-crm-data";
+import { useCrmRole } from "@/features/crm-shell/shell";
 import { useViewerToday } from "@/features/crm-shell/use-viewer-today";
 import { cn } from "@/lib/utils";
 
 /** The kind's colour as the tile's variable: the glow, frame, dot and bar of the event all take it. */
 const kindStyle = (color: string) => ({ "--crm-cal": color }) as CSSProperties;
 
-function EventCard({ event, compact }: { event: CrmCalendarEvent; compact?: boolean }) {
+const eventPeople = (event: CrmCalendarEvent) => (event.people ? event.people.split(/,\s*/).filter(Boolean) : []);
+
+/** Where a tap leads. A consultation booked from a lead opens that lead; the kanban shows projects only. */
+function eventHref(event: CrmCalendarEvent) {
+  if (!event.projectId) return event.leadId ? `/crm/leads#show=${encodeURIComponent(event.leadId)}` : "";
+  const installer = typeof document !== "undefined" && document.querySelector(".rp-crm")?.getAttribute("data-rp-crm-role") === "installer";
+  return installer ? `/legacy-crm#/order/${encodeURIComponent(event.projectId)}` : crmProjectOpenHref(event.projectId, typeof window === "undefined" ? "/crm/calendar" : window.location.pathname + window.location.search);
+}
+
+/** The large card of one visit: time, type, the whole client name, the people and the address. Nothing is cut. */
+function EventCard({ event }: { event: CrmCalendarEvent }) {
   const body = (
     <>
-      <div className="flex items-baseline justify-between gap-2">
-        <b className="crm-cal-event-kind min-w-0 truncate text-xs">
-          {event.title}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <b className="crm-cal-event-kind min-w-0 text-xs">
+          {event.lead ? "Лид · " : ""}{event.title || event.service}
         </b>
         <span className="shrink-0 text-xs font-semibold tabular-nums">{event.time}</span>
       </div>
-      <div className="mt-0.5 truncate text-sm font-semibold">{event.client}</div>
-      {event.note ? <div className="text-muted-foreground truncate text-xs">{event.note}</div> : null}
-      <div className="text-muted-foreground mt-1 flex items-start gap-1 text-xs">
-        <UsersIcon className="mt-0.5 size-3 shrink-0" />
-        <span className={cn(compact && "line-clamp-2")}>{event.people}</span>
+      <div className="mt-0.5 text-sm font-semibold wrap-anywhere">{event.client}</div>
+      {event.note ? <div className="text-muted-foreground text-xs wrap-anywhere">{event.note}</div> : null}
+      <div className="mt-1 flex flex-wrap gap-1">
+        {eventPeople(event).map((person) => (
+          <span key={person} className="crm-cal-chip inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-semibold">
+            <UsersIcon className="size-3 shrink-0" />
+            <span className="min-w-0 wrap-anywhere">{person}</span>
+          </span>
+        ))}
+        {event.address ? (
+          <span className="crm-cal-chip inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px]">
+            <MapPinIcon className="size-3 shrink-0" />
+            <span className="min-w-0 wrap-anywhere">{event.address}</span>
+          </span>
+        ) : null}
       </div>
-      {event.address ? (
-        <div className="text-muted-foreground mt-0.5 flex items-start gap-1 text-xs">
-          <MapPinIcon className="mt-0.5 size-3 shrink-0" />
-          <span className={cn(compact && "line-clamp-2")}>{event.address}</span>
-        </div>
-      ) : null}
     </>
   );
   // Owner, 2026-12-17: each kind its own colour, as the square glowing tiles of the main screen.
   const className = "bg-card crm-cal-event";
-  const style = kindStyle(calendarKindColor(event.kind, event.color));
-  // A consultation booked from a lead has no project to open yet.
-  if (!event.projectId) return <div className={className} style={style}>{body}</div>;
+  const style = kindStyle(calendarEventColor(event));
+  const href = eventHref(event);
+  return href ? <Link href={href} className={className} style={style}>{body}</Link> : <div className={className} style={style}>{body}</div>;
+}
+
+function crewInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "";
+  if (parts.length === 1) return parts[0].slice(0, 2);
+  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`;
+}
+
+/** One service inside its project's group: a compact row. The client stands once, in the head of the group. */
+function ServiceRow({ event }: { event: CrmCalendarEvent }) {
+  const people = eventPeople(event);
+  // A production stage has no service name: its own title comes in the note.
+  const name = event.service || (event.kind === "install" && event.note) || event.title;
+  const tip = [event.time, name, event.note === name ? "" : event.note, event.client, event.people, event.address].filter(Boolean).join(" · ");
   return (
-    <Link href={`/crm/projects/${encodeURIComponent(event.projectId)}`} className={className} style={style}>
-      {body}
+    <Link href={eventHref(event)} className="crm-cal-row" style={kindStyle(calendarEventColor(event))} title={tip}>
+      <span className="crm-cal-row-time">{event.time}</span>
+      <span className="crm-cal-row-kind">{name}</span>
+      {people.length ? (
+        <span className="crm-cal-row-crew" aria-hidden="true">
+          {people.slice(0, 3).map((person) => (
+            <i key={person}>{crewInitials(person)}</i>
+          ))}
+        </span>
+      ) : null}
     </Link>
   );
 }
 
-function DayList({ events, empty }: { events: CrmCalendarEvent[]; empty: string }) {
-  if (!events.length) return <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">{empty}</p>;
+/** Several services of one project on one day: one frame with the project, a compact row for each service. */
+function ProjectGroup({ events }: { events: CrmCalendarEvent[] }) {
+  const { client, address } = events[0];
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-      {events.map((event) => (
-        <EventCard key={event.id} event={event} compact />
-      ))}
+    <section className="bg-card crm-cal-event crm-cal-group" aria-label={`${client}, ${serviceCountLabel(events.length)}`}>
+      <div className="text-sm font-semibold wrap-anywhere">{client}</div>
+      <div className="text-muted-foreground text-xs">{serviceCountLabel(events.length)}</div>
+      <div className="crm-cal-group-rows">
+        {events.map((event) => (
+          <ServiceRow key={event.id} event={event} />
+        ))}
+      </div>
+      {address ? (
+        <div className="mt-1.5 flex items-center gap-1 text-[11px]">
+          <MapPinIcon className="size-3 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{address}</span>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** The cards of a day, the same in the day, the week and under the month. */
+function DayCards({ events, className }: { events: CrmCalendarEvent[]; className?: string }) {
+  if (!events.length) return null;
+  return (
+    <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-2", className)}>
+      {groupCalendarDay(events).map((group) =>
+        group.length > 1 ? <ProjectGroup key={group[0].id} events={group} /> : <EventCard key={group[0].id} event={group[0]} />,
+      )}
     </div>
   );
 }
@@ -98,24 +163,31 @@ export default function CrmCalendarPage() {
 }
 
 function CalendarScreen({ initialToday }: { initialToday: string }) {
+  const { filter, setFilter, query: filterQuery, ready } = useProjectFilter();
   const [mode, setMode] = useState<CalendarMode>("week");
   const [anchor, setAnchor] = useState(initialToday);
   const [selected, setSelected] = useState(initialToday);
+  const role = useCrmRole();
   const [kind, setKind] = useState("all");
+  const [mineOnly, setMineOnly] = useState(role === "installer");
   const [showMap, setShowMap] = useState(readShowMap);
   const [mapScope, setMapScope] = useState<"period" | "day">("period");
+  const followShared = filter.unit !== "all";
   const days = useMemo(() => calendarDays(anchor, mode), [anchor, mode]);
-  const { data, error, loading, reload } = useCrmData<CrmCalendar>(`/api/v1/crm-ui/calendar?from=${days[0]}&to=${days[days.length - 1]}`);
+  const calendarQuery = `from=${days[0]}&to=${days[days.length - 1]}${filterQuery ? `&${filterQuery}` : ""}`;
+  const { data, error, loading, reload } = useCrmData<CrmCalendar>(`/api/v1/crm-ui/calendar?${calendarQuery}`, { enabled: ready });
+  const projects = useCrmData<CrmProjectsBoard>(`/api/v1/crm-ui/projects${filterQuery ? `?${filterQuery}` : ""}`, { enabled: ready });
   const today = data?.today ?? todayKey();
 
   const byDay = useMemo(() => {
     const map = new Map<string, CrmCalendarEvent[]>();
     for (const event of data?.events ?? []) {
       if (kind !== "all" && event.kind !== kind) continue;
+      if (role === "installer" && mineOnly && event.mine === false) continue;
       map.set(event.day, [...(map.get(event.day) ?? []), event]);
     }
     return map;
-  }, [data, kind]);
+  }, [data, kind, mineOnly, role]);
   const total = [...byDay.values()].reduce((sum, list) => sum + list.length, 0);
   const kindCount = (id: string) => (data?.events ?? []).filter((event) => id === "all" || event.kind === id).length;
   const selectedDay = days.includes(selected) ? selected : days.includes(today) ? today : days[0];
@@ -158,13 +230,30 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
     setSelected(todayKey());
   };
 
+  // List, kanban and calendar share one period. Day / week / month follow that unit;
+  // year and «всё время» keep the month on the screen.
+  useEffect(() => {
+    if (!ready || !followShared) return;
+    const nextMode = calendarModeForUnit(filter.unit);
+    const nextAnchor = calendarAnchorForFilter(filter);
+    setMode(nextMode);
+    setAnchor(nextAnchor);
+    setSelected(filter.unit === "day" ? nextAnchor : nextAnchor);
+  }, [ready, followShared, filter]);
+
+  const stageNote = calendarStageNote(filter.stages);
+
   return (
-    <>
+    <div className="crm-projects-skin">
       {/* The map button lives once, over the map, on every screen: the top bar is not shown on a phone. */}
       <PageHeader title="Календарь" sub={`${rangeLabel(days, anchor, mode)} · событий: ${total}`} loading={loading} onReload={() => void reload()} />
 
-      {/* On a phone the arrows, «Сегодня» and the period fit in one row (Owner, 2026-12-21: «всё большое»). */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <ProjectFilterBar filter={filter} onChange={setFilter} counts={projects.data?.filter} tags={projects.data?.tagList} />
+      {stageNote ? <p className="crm-cal-stage-note" data-calendar-stage-note>{stageNote}</p> : null}
+
+      {/* When the shared period is «Всё время», the calendar keeps its own day / week / month. */}
+      {!followShared ? (
+      <div className="mb-2 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon-sm" className="sm:size-9" aria-label="Назад" onClick={() => move(-1)}>
             <ChevronLeftIcon />
@@ -190,6 +279,22 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           ))}
         </div>
       </div>
+      ) : null}
+
+      {role === "installer" ? (
+        <div className="mb-2 flex flex-wrap gap-2">
+          <button type="button" aria-pressed={mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(true)}>Мои монтажи</button>
+          {(data?.events ?? []).some((event) => event.mine === false) ? (
+            <button type="button" aria-pressed={!mineOnly} className={cn("min-h-9 rounded-lg border px-3 text-sm font-semibold", !mineOnly ? "border-primary bg-primary/15" : "")} onClick={() => setMineOnly(false)}>Все монтажи команды</button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ol className="crm-cal-legend" aria-label="Цвет работы">
+        {CALENDAR_WORK_LEGEND.map((item) => (
+          <li key={item.id}><i style={{ background: item.color }} />{item.title}</li>
+        ))}
+      </ol>
 
       {/* The kinds are the legend and the filter at once: a square tile in the kind's colour, as the funnel. */}
       <ol className="crm-source-stages crm-cal-kinds" aria-label="Тип события">
@@ -215,7 +320,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
       <div className="flex flex-col">
       {data ? (
         <div className="order-last lg:order-none">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
+          <div className="crm-cal-map-bar mb-1 flex flex-wrap items-center gap-2">
           {showMap ? (
           <div className={cn("bg-muted inline-flex rounded-lg p-1", mode === "day" && "hidden")} role="group" aria-label="Что показать на карте">
             {(["period", "day"] as const).map((value) => (
@@ -232,7 +337,7 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
           </div>
           ) : null}
             {/* The map's own switch, on every screen: the one in the top bar is not shown on a phone. */}
-            <Button variant="outline" size="sm" className="ml-auto" aria-pressed={showMap} onClick={toggleMap}>
+            <Button variant="outline" size="sm" className="ml-auto hidden lg:inline-flex" aria-pressed={showMap} onClick={toggleMap}>
               <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
             </Button>
           </div>
@@ -247,10 +352,17 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       ) : null}
       {data ? (
+        <div className="crm-cal-map-bar mb-2 flex justify-end lg:hidden">
+          <Button variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}>
+            <MapIcon /> {showMap ? "Скрыть карту" : "Показать карту"}
+          </Button>
+        </div>
+      ) : null}
+      {data ? (
         <div className="mb-4">
           {/* Days: a strip on a phone and in the month view; the week on a computer is seven columns. */}
           {mode === "month" ? (
-            <div className="text-muted-foreground mb-1 hidden grid-cols-7 gap-1 px-1.5 text-[11px] font-semibold uppercase lg:grid">
+            <div className="crm-cal-weekdays text-muted-foreground mb-1 hidden grid-cols-7 gap-1 px-1.5 text-[11px] font-semibold uppercase lg:grid">
               {days.slice(0, 7).map((day) => (
                 <span key={day}>{dayParts(day).weekday}</span>
               ))}
@@ -272,20 +384,20 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                   className={cn(
                     "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg border text-center lg:min-h-20 lg:items-stretch lg:justify-start lg:p-1.5 lg:text-left",
                     day === selectedDay ? "border-primary bg-accent" : "bg-card",
-                    outside && "opacity-45",
+                    outside && "crm-cal-outside",
                   )}
                 >
                   <span className="text-muted-foreground text-[10px] uppercase lg:hidden">{parts.weekday}</span>
                   <span className={cn("text-sm font-bold tabular-nums", day === today && "bg-primary text-primary-foreground rounded-full px-1.5")}>{parts.day}</span>
                   <span className="flex h-1.5 items-center justify-center gap-0.5 lg:hidden">
                     {events.slice(0, 4).map((event) => (
-                      <i key={event.id} className="size-1.5 rounded-full" style={{ background: calendarKindColor(event.kind, event.color), boxShadow: `0 0 4px ${calendarKindColor(event.kind, event.color)}` }} />
+                      <i key={event.id} className="size-1.5 rounded-full" style={{ background: calendarEventColor(event), boxShadow: `0 0 4px ${calendarEventColor(event)}` }} />
                     ))}
                   </span>
                   <span className="hidden gap-0.5 lg:grid">
                     {events.slice(0, 3).map((event) => (
-                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarKindColor(event.kind, event.color))}>
-                        {event.time} {event.client}
+                      <span key={event.id} className="crm-cal-mini truncate px-1 text-[11px] font-medium" style={kindStyle(calendarEventColor(event))}>
+                        {event.time} {event.service || event.client}
                       </span>
                     ))}
                     {events.length > 3 ? <span className="text-muted-foreground text-[11px]">ещё {events.length - 3}</span> : null}
@@ -302,21 +414,17 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                 {dayParts(selectedDay).long}
                 <span className="text-muted-foreground ml-2 font-semibold tabular-nums">{dayEvents.length}</span>
               </h2>
-              {mode === "day" && dayEvents.length ? (
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {dayEvents.map((event) => (
-                    <EventCard key={event.id} event={event} />
-                  ))}
-                </div>
+              {dayEvents.length ? (
+                <DayCards events={dayEvents} className={mode === "day" ? "sm:grid-cols-2 lg:grid-cols-3" : undefined} />
               ) : (
-                <DayList events={dayEvents} empty="На этот день ничего не назначено." />
+                <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">На этот день ничего не назначено.</p>
               )}
             </section>
           ) : null}
 
           {mode === "week" ? (
             // Seven day columns on every screen; on a phone they scroll sideways, a column at a time.
-            <div ref={boardRef} className="crm-cal-board flex snap-x snap-mandatory items-start gap-2 overflow-x-auto pb-3 [scrollbar-width:thin] lg:grid lg:grid-cols-7 lg:items-stretch lg:overflow-visible lg:pb-0" aria-label="Неделя по дням">
+            <div ref={boardRef} className="crm-cal-board flex snap-x snap-mandatory items-start gap-1 overflow-x-auto pb-2 [scrollbar-width:thin] lg:grid lg:grid-cols-7 lg:items-start lg:overflow-visible lg:pb-0" aria-label="Неделя по дням">
               {days.map((day) => {
                 const parts = dayParts(day);
                 const events = byDay.get(day) ?? [];
@@ -325,25 +433,25 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
                     key={day}
                     data-day={day}
                     className={cn(
-                      "bg-muted/60 w-[78%] max-w-[300px] min-w-0 shrink-0 snap-start rounded-xl p-2 sm:w-[44%] lg:w-auto lg:max-w-none",
+                      "crm-cal-day bg-muted/60 w-[78%] max-w-[300px] min-w-0 shrink-0 snap-start rounded-md p-1 sm:w-[44%] lg:w-auto lg:max-w-none",
                       day === today && "ring-primary ring-2 ring-inset",
                     )}
                   >
-                    <h2 className="mb-2 px-1">
+                    <h2 className="mb-1 px-0.5">
                       {/* Picking a day here chooses the day for the map and «Маршрут». */}
                       <button
                         type="button"
                         aria-pressed={day === selectedDay}
                         aria-label={`${parts.long}, событий: ${events.length}`}
                         onClick={() => setSelected(day)}
-                        className={cn("flex w-full items-baseline gap-1.5 rounded-md px-1", day === selectedDay && showMap && "bg-accent")}
+                        className={cn("flex w-full items-baseline gap-1 whitespace-nowrap rounded-md px-1", day === selectedDay && showMap && "bg-accent")}
                       >
-                        <span className="text-lg font-bold tabular-nums">{parts.day}</span>
-                        <span className="text-muted-foreground text-xs uppercase">{parts.weekday}</span>
-                        <span className="bg-card text-muted-foreground ml-auto rounded-full px-1.5 text-xs font-semibold tabular-nums">{events.length}</span>
+                        <span className="text-sm font-bold tabular-nums">{parts.day}</span>
+                        <span className="text-muted-foreground text-[11px] uppercase">{parts.weekday}</span>
+                        <span className="bg-card text-muted-foreground ml-auto rounded-full px-1.5 text-[11px] font-semibold tabular-nums">{events.length}</span>
                       </button>
                     </h2>
-                    <DayList events={events} empty="—" />
+                    <DayCards events={events} />
                   </section>
                 );
               })}
@@ -352,6 +460,6 @@ function CalendarScreen({ initialToday }: { initialToday: string }) {
         </div>
       ) : null}
       </div>
-    </>
+    </div>
   );
 }

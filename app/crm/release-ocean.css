@@ -126,7 +126,7 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 .rp-crm .rp-crm-nav-link[aria-current="page"] {
   border-radius: 4px;
   border-color: #b8ffe6 !important;
-  background: linear-gradient(110deg, rgb(80 230 180 / .38), rgb(12 80 68 / .2)) !important;
+  background: #0f3d30 !important;
   box-shadow: 0 0 16px rgb(110 255 200 / .65), inset 0 0 0 1px rgb(180 255 220 / .7) !important;
   color: #f3fff9 !important;
 }
@@ -170,14 +170,14 @@ html[data-rp-crm-theme="emerald"] .rp-crm {
 }
 
 .rp-crm .rp-crm-topbar {
-  background: rgb(247 248 249 / .92) !important;
+  background: #f7f8f9 !important;
   border-color: rgb(0 46 50 / .08);
   box-shadow: none;
 }
 
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar,
 html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-dock {
-  background: rgb(0 32 36 / .9);
+  background: #002024 !important;
   color: #f7f8f9;
 }
 
@@ -589,11 +589,11 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   .rp-crm .rp-user-text { display: none; }
   .rp-crm .rp-crm-topbar {
     padding-top: env(safe-area-inset-top);
-    background: rgb(0 32 36 / .9) !important;
+    background: #002024 !important;
     color: #f4fff9 !important;
     -webkit-text-fill-color: #f4fff9;
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   .rp-crm header.rp-crm-topbar > .rp-crm-topbar-inner {
     display: grid !important;
@@ -753,8 +753,10 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   .rp-crm [data-crm-ai-launcher] { display: none !important; }
   .rp-crm .rp-main-brand {
     max-height: none;
+    min-height: 0;
+    flex: 1 1 auto;
     overflow-x: hidden;
-    overflow-y: visible;
+    overflow-y: auto;
     padding-bottom: calc(var(--crm-dock-height, 4.5rem) + 5.25rem);
   }
   .rp-crm::after {
@@ -806,6 +808,139 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
 
 .rp-search-toggle { display: none; }
 .rp-phone-view { display: none; }
+.rp-user-photo-add { display: none; }
+.rp-user-menu-phone { display: none; }
+.rp-user-photo-empty {
+  padding: 0;
+  border: 1px solid #8fd0b4;
+  background: #0d3a32;
+  color: #8fd0b4;
+  box-shadow: 0 0 12px rgb(143 208 180 / .55);
+}
+
+/* Owner, 2026-12-23: phone bar is one 56px row for every role. */
+@media (max-width: 767px) {
+  .rp-crm header.rp-crm-topbar {
+    background: #002024 !important;
+    border-bottom: 1px solid rgb(143 208 180 / .55) !important;
+  }
+  .rp-crm header.rp-crm-topbar > .rp-crm-topbar-inner {
+    grid-template-columns: minmax(7.6rem, 1fr) 40px auto !important;
+    grid-template-areas: "logo search end" !important;
+    align-items: center !important;
+    min-height: 56px !important;
+    height: 56px;
+    padding: 8px 10px !important;
+    column-gap: 10px !important;
+  }
+  /* Tailwind utilities are imported as !important inside a cascade layer, so this hide has to live in that layer. */
+  @layer utilities {
+    .rp-crm header.rp-crm-topbar .rp-menu-btn { display: none !important; }
+    .rp-crm header.rp-crm-topbar .rp-reload-desk { display: none !important; }
+  }
+  .rp-crm header.rp-crm-topbar .rp-office { display: none !important; }
+  .rp-crm header.rp-crm-topbar .rp-logo-link {
+    grid-area: logo;
+    align-self: center !important;
+    overflow: visible !important;
+    width: auto !important;
+    min-width: 7.6rem !important;
+    max-width: 10.2rem !important;
+    height: 32px !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-living-logo__decoration { display: block !important; }
+  .rp-crm header.rp-crm-topbar .rp-living-logo__snow {
+    inset: 0 !important;
+    overflow: hidden !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
+    animation: none !important;
+    transform: translateY(6px) !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-living-logo__flake {
+    width: 3px !important;
+    height: 3px !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo,
+  .rp-crm header.rp-crm-topbar .rp-logo-link img {
+    height: 28px !important;
+    max-height: 28px !important;
+    width: auto !important;
+    max-width: none !important;
+    object-fit: contain !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-search {
+    grid-area: search;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    align-self: center !important;
+    width: 40px !important;
+    height: 40px !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-bar-end {
+    grid-area: end;
+    gap: 10px !important;
+  }
+  .rp-crm header.rp-crm-topbar .rp-search-toggle,
+  .rp-crm header.rp-crm-topbar .rp-topbar-icon,
+  .rp-crm header.rp-crm-topbar [data-crm-unread] a.rp-topbar-icon {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    max-width: 40px !important;
+    max-height: 40px !important;
+    border-radius: 12px !important;
+    border: 1px solid #8fd0b4 !important;
+    background: #0d3a32 !important;
+    box-shadow: 0 0 12px rgb(143 208 180 / .42) !important;
+    color: #8fd0b4 !important;
+    border-color: #8fd0b4 !important;
+  }
+  .rp-crm .rp-search-toggle svg {
+    width: 22px !important;
+    height: 22px !important;
+    stroke: #8fd0b4;
+  }
+  .rp-crm header.rp-crm-topbar .rp-bar-end,
+  .rp-crm header.rp-crm-topbar [data-crm-unread] {
+    align-items: center !important;
+    align-self: center !important;
+    height: 40px !important;
+    gap: 10px !important;
+  }
+  .rp-crm header.rp-crm-topbar [data-crm-unread] img {
+    width: 22px !important;
+    height: 22px !important;
+  }
+  .rp-crm .rp-user-text { display: none !important; }
+  .rp-crm .rp-user-summary {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+  .rp-crm .rp-user-photo,
+  .rp-crm button.rp-user-photo {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    border-radius: 50% !important;
+    border: 1px solid #8fd0b4 !important;
+    background: #0d3a32 !important;
+    color: #8fd0b4 !important;
+    box-shadow: 0 0 12px rgb(143 208 180 / .55) !important;
+    overflow: hidden !important;
+  }
+  .rp-crm .rp-user-menu-phone { display: block; }
+  .rp-crm .rp-search.is-open .rp-search-field {
+    top: calc(env(safe-area-inset-top) + 64px);
+  }
+}
 
 @media (min-width: 768px) {
   .rp-crm .rp-search-field { display: flex; }
@@ -841,6 +976,55 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
 .rp-crm .rp-kanban-col > div:first-child b {
   color: #0d3f36;
   text-shadow: 0 0 10px color-mix(in srgb, var(--col, #8fd0b4) 80%, white);
+}
+
+/* Stage colour on every kanban card: neon outline and a tinted inside. */
+.rp-crm .rp-kanban-card {
+  border-color: color-mix(in srgb, var(--stage, #8fd0b4) 70%, transparent) !important;
+  background-image: linear-gradient(165deg, color-mix(in srgb, var(--stage, #8fd0b4) 16%, #ffffff), #f7fffb) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--stage, #8fd0b4) 55%, transparent),
+    0 0 14px color-mix(in srgb, var(--stage, #8fd0b4) 35%, transparent) !important;
+  color: #10261f !important;
+}
+.rp-crm .rp-kanban-card .text-muted-foreground,
+.rp-crm .rp-kanban-card .text-primary {
+  color: #1a4038 !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-col {
+  background-color: rgb(6 28 32 / .88) !important;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--col, #8fd0b4) 18%, rgb(6 28 32)), rgb(4 22 26 / .92)) !important;
+  border-color: color-mix(in srgb, var(--col, #8fd0b4) 55%, transparent) !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-col > div:first-child b {
+  color: #f4fff9;
+  text-shadow: 0 0 10px color-mix(in srgb, var(--col, #8fd0b4) 70%, transparent);
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card {
+  background-color: rgb(8 32 36 / .96) !important;
+  background-image: linear-gradient(165deg, color-mix(in srgb, var(--stage, #8fd0b4) 28%, rgb(8 32 36)), rgb(4 22 26 / .94)) !important;
+  color: #f4fff9 !important;
+  border-color: var(--stage, #8fd0b4) !important;
+  box-shadow:
+    0 0 0 1px var(--stage, #8fd0b4),
+    0 0 16px color-mix(in srgb, var(--stage, #8fd0b4) 70%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--stage, #8fd0b4) 18%, transparent) !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card :is(b, strong, .text-sm, .text-xs) {
+  color: #f4fff9 !important;
+  -webkit-text-fill-color: #f4fff9;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-muted-foreground {
+  color: #d5f3e6 !important;
+  -webkit-text-fill-color: #d5f3e6;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-kanban-card .text-primary {
+  color: #8fd0b4 !important;
+  -webkit-text-fill-color: #8fd0b4;
+}
+.rp-crm .crm-paybar-stage > span {
+  background: linear-gradient(90deg, var(--stage, #12c98a), color-mix(in srgb, var(--stage, #8fd0b4) 40%, white));
+  box-shadow: 0 0 10px var(--stage, #5dffc3);
 }
 
 .rp-crm .crm-week {
@@ -1137,3 +1321,35 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-office-mark {
   }
   .rp-intake-actions button { min-height: 48px; flex: 1; }
 }
+
+/* Owner, 2026-12-23: the top bar stays solid, and page content scrolls only below it. */
+.rp-crm .rp-crm-topbar {
+  background: #f7f8f9 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
+  background: #002024 !important;
+  color: #f7f8f9 !important;
+}
+.rp-crm .rp-main-brand {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Phone and tablet keep the dark bar in both themes: its words and icons there are light,
+   so the light bar above would put white on white. */
+@media (max-width: 1023px) {
+  .rp-crm .rp-crm-topbar { background: #002024 !important; }
+  /* The living logo is light, so it stands on the dark bar itself: an off-white cell made it white on white. */
+}
+
+@media (max-width: 767px) {
+  .rp-crm header.rp-crm-topbar a.rp-topbar-icon,
+  .rp-crm header.rp-crm-topbar button.rp-search-toggle {
+    border-radius: 12px !important;
+    width: 40px !important;
+    height: 40px !important;
+  }
+}
+
