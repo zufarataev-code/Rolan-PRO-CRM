@@ -131,7 +131,7 @@ test("the КП dates are Los Angeles dates, also when the server is already on t
   try {
     const markup = renderToStaticMarkup(React.createElement(ClientProposalView as any, { initialProposal: {
       status: "sent", items: [{ proposal_item_id: "a", client_selected: true, title_en: "Solar Window Film", line_price: 630, quantity: 42, unit_label: "sq ft" }],
-      created_at: "2026-12-22T00:12:00.000Z", expires_at: "2027-01-21T00:12:00.000Z",
+      created_at: "2026-12-22T00:12:00.000Z", valid_through: "2027-01-21T00:12:00.000Z",
     } }));
     assert.match(markup, /December 21, 2026/);
     assert.match(markup, /January 20, 2027/);
