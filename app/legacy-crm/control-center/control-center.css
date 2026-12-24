@@ -354,3 +354,25 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
+
+/* Dark theme: the tiles and the stage columns are dark emerald with light letters and numbers. */
+html[data-rp-crm-theme="emerald"] .cc :is(h1, h2, h3) {
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] .cc :is(.cc-panel, .cc-card, .cc-col, .cc-pc),
+html[data-rp-crm-theme="emerald"] :is(.cc-sum, .cc-money) > div {
+  background: #0f3d30;
+  color: #f7fffb;
+}
+html[data-rp-crm-theme="emerald"] :is(.cc-col h3 b, .cc-agent h3 span:last-child) {
+  color: #f7fffb;
+}
+
+/* Light theme: headings and notes stood straight on the photo. */
+html:not([data-rp-crm-theme="emerald"]) .cc { --lg-muted: #2c4a48; --ok: #17583f; --warn: #6b3a06; --down: #8a1c24; }
+html:not([data-rp-crm-theme="emerald"]) .cc :is(h2, .cc-note, .cc-more) {
+  width: fit-content;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  background: rgb(232 246 240 / .96);
+}
