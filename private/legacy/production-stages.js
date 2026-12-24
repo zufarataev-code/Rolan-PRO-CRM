@@ -8522,6 +8522,7 @@ function renderHistoryEntryCard(o) {
 
     <section class="hist-sec">
       <h4><span class="hist-num">3</span>Услуги</h4>
+      ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
       ${typeof projectFilmBarHtml === 'function' ? projectFilmBarHtml(o, projectFilmScopes(o), editable) : ''}
       ${projectCrew}
       ${rows.length ? rows.map(serviceBlock).join('') : '<div class="hist-empty">Услуг нет — добавьте услугу ниже или внесите размеры.</div>'}
