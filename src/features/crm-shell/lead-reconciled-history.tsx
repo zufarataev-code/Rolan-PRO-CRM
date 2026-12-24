@@ -27,7 +27,7 @@ function fmt(t: HistoricalTouch | null) {
 export function LeadReconciledHistory({ snapshot }: { snapshot: LeadHistorySnapshot }) {
   const info = summarizeHistoricalTouches(snapshot);
   return (
-    <section className="mt-2 rounded-lg border p-2.5 text-xs" aria-label="Историческая сверка касаний">
+    <section className="rp-crm-surface mt-2 rounded-lg border p-2.5 text-xs" aria-label="Историческая сверка касаний">
       <div className="flex flex-wrap items-baseline justify-between gap-1">
         <b>Сверка истории · {DECISION[snapshot.decision]}</b>
         <span className="text-muted-foreground">На {dateTime(snapshot.checked_at)}</span>
@@ -96,7 +96,7 @@ export function LeadHistoryImport({ onSaved }: { onSaved: () => void }) {
     finally { setBusy(false); }
   }
   return (
-    <details className="mb-3 rounded-xl border px-3 py-2 text-sm">
+    <details className="rp-crm-surface mb-3 rounded-xl border px-3 py-2 text-sm">
       <summary className="cursor-pointer font-semibold">Восстановить историю касаний · только владелец</summary>
       <p className="text-muted-foreground mt-2 text-xs">Импортирует подтверждённые исторические факты. Не меняет этапы, не создаёт проекты, не запускает звонки, SMS или рекламные события.</p>
       <label className="mt-2 block text-xs font-medium">Файл сверки (JSON, до 200 строк)
