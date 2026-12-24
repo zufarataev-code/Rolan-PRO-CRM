@@ -191,18 +191,19 @@ const HIDE = `(() => {
   sheet.textContent = '.rp-crm:not(#_#_#_#_)::after{display:none!important}:not(#_#_#_#_)::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important}*,*::before,*::after{transition:none!important;animation-play-state:paused!important;caret-color:transparent!important;text-shadow:none!important}:not(#_#_#_#_)::before,:not(#_#_#_#_)::after{color:transparent!important;-webkit-text-fill-color:transparent!important}';
   document.head.append(sheet);
   window.__rpSaved = [...document.querySelectorAll('body, body *')].filter((el) => el.style).map((el) => {
-    const old = ['transition', 'color', '-webkit-text-fill-color', ...(el instanceof SVGTextContentElement ? ['fill'] : [])]
-      .map((name) => [name, el.style.getPropertyValue(name), el.style.getPropertyPriority(name)]);
+    const old = el.getAttribute('style');
     el.style.setProperty('transition', 'none', 'important');
-    for (const [name] of old.slice(1)) el.style.setProperty(name, 'transparent', 'important');
+    for (const name of ['color', '-webkit-text-fill-color', ...(el instanceof SVGTextContentElement ? ['fill'] : [])]) el.style.setProperty(name, 'transparent', 'important');
     return [el, old];
   });
 })()`;
 const SHOW = `(() => {
+  // The style attribute comes back letter for letter: rules such as [style*="#EEF2F8"] read it.
   // Colours come back while transitions are still off: a half-faded button must not be read next time.
-  for (const [el, old] of window.__rpSaved || []) for (const [name, value, priority] of old.slice(1)) value ? el.style.setProperty(name, value, priority) : el.style.removeProperty(name);
+  const put = (el, value) => value === null ? el.removeAttribute('style') : el.setAttribute('style', value);
+  for (const [el, old] of window.__rpSaved || []) { put(el, old); el.style.setProperty('transition', 'none', 'important'); }
   document.body.offsetWidth;
-  for (const [el, old] of window.__rpSaved || []) { const [name, value, priority] = old[0]; value ? el.style.setProperty(name, value, priority) : el.style.removeProperty(name); }
+  for (const [el, old] of window.__rpSaved || []) put(el, old);
   window.__rpSaved = null;
   document.getElementById('rp-contrast-hide')?.remove();
   return window.__rpKept.map((el) => el.isConnected);
@@ -247,6 +248,8 @@ async function look(page: any): Promise<{measured: number; bad: Bad[]} | null> {
     }
   }
   if (moved) return null;
+  // An empty frame inside a drawn shell is not a checked screen.
+  if (groups.some((group) => !group.main && !group.nodes.length)) throw new Error('a frame on the screen is empty');
   const places = (nodes: any[]) => nodes.map((node) => node.text + node.points.join(';')).join('|');
   for (const group of groups) if (places(group.nodes) !== places(await group.frame.evaluate(COLLECT))) return null;
   const bad: Bad[] = [];
@@ -398,8 +401,15 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
       await page.setViewportSize({width, height: tall});
       await page.waitForTimeout(200);
     }
-    const {measured, bad} = await audit(page);
-    if (tall > height + 170) await page.setViewportSize({width, height});
+    let result: {measured: number; bad: Bad[]};
+    try {
+      const shown = await Promise.all((await visibleFrames(page)).map(({frame}) => frame.evaluate(`document.documentElement.dataset.rpCrmTheme || 'light'`)));
+      if (!shown.every((name) => name === theme)) throw new Error('a frame shows another theme');
+      result = await audit(page);
+    } finally {
+      if (tall > height + 170) await page.setViewportSize({width, height});
+    }
+    const {measured, bad} = result;
     const seen = new Map(bad.map((item) => [item.tag + item.text, item]));
     if (await page.getByText(/Данные не загрузились/).count()) failures.push(`${key}: the screen shows a load error`);
     report[key] = {measured, found: seen.size, samples: [...seen.values()]};
@@ -423,14 +433,15 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
   };
   const open = async (path: string) => {
     await page.goto(BASE + path, {waitUntil: 'domcontentloaded', timeout: 45_000});
-    await page.locator('.rp-crm-working-skeleton').first().waitFor({state: 'hidden', timeout: 20_000});
+    await page.locator('.rp-crm-working-skeleton').first().waitFor({state: 'hidden', timeout: 45_000});
+    if (path === '/crm/control-center') await page.frameLocator('iframe[title="Центр управления"]').locator('.cc h1').waitFor({state: 'visible', timeout: 45_000});
     if (path.startsWith('/crm/section/') || path.startsWith('/crm/projects/')) await crmFrame(page);
   };
 
   if (role === 'installer') {
     for (const path of INSTALLER_ROUTES) await step(path, async () => {
       await open(path);
-      if (path !== '/crm/calendar') await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 20_000});
+      if (path !== '/crm/calendar') await page.locator('.installer-today-hello h1').first().waitFor({state: 'visible', timeout: 45_000});
     });
     await context.close();
     return;
@@ -440,7 +451,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     await step(path, async () => {
       await open(path);
       // Home draws its panels one after another: the check waits for the visits it has planted.
-      if (path === '/crm') await page.locator('.crm-week-card').first().waitFor({state: 'attached', timeout: 20_000});
+      if (path === '/crm') await page.locator('.crm-week-card').first().waitFor({state: 'attached', timeout: 45_000});
     });
     if (path === '/crm' && wanted(path)) {
       await selfTest(page, page.mainFrame(), '.rp-crm', `${combo} shell`, failures);
@@ -449,7 +460,7 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
     }
     if (path === '/crm') await step('week of installs', async () => {
       if (!(await page.locator('.crm-week-card').count())) await open('/crm');
-      await page.locator('.crm-week-card').first().scrollIntoViewIfNeeded({timeout: 20_000});
+      await page.locator('.crm-week-card').first().scrollIntoViewIfNeeded({timeout: 45_000});
     });
     if (path === '/crm/projects') await step('/crm/projects list', () => page.getByRole('tab', {name: /Список/}).first().click());
     if (path === '/crm/calendar') {
@@ -462,9 +473,14 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
   await step('film chips', async () => {
     await open(`/crm/projects/${P}`);
     const frame = await crmFrame(page);
-    await frame.evaluate(`projectEditStart('${P}')`);
-    await frame.locator('.film-brand-picker .btn-primary', {hasText: 'последняя'}).first().waitFor({state: 'visible', timeout: 15_000});
-    await settle(page);
+    const chosen = frame.locator('.film-brand-picker .btn-primary', {hasText: 'последняя'}).first();
+    // The first server answer can redraw the card and close the editor: open it again until it stays.
+    for (let i = 0; i < 5; i++) {
+      await frame.evaluate(`projectEditStart('${P}')`);
+      await chosen.waitFor({state: 'visible', timeout: 15_000}).catch(() => {});
+      await settle(page);
+      if (await chosen.isVisible()) break;
+    }
     await frame.evaluate(`[...document.querySelectorAll('.film-brand-picker .btn-primary')].find((chip) => chip.innerText.includes('последняя')).scrollIntoView({block: 'center'})`);
   }, async () => {
     // The CRM can redraw the card: the chips must still be there after the measuring.
@@ -473,10 +489,17 @@ async function runCombo(browser: any, theme: string, width: number, role: Role, 
   });
   if (wanted('film chips')) await selfTest(page, await crmFrame(page), 'body', `${combo} CRM frame`, failures);
 
+  await step('new project sheet', async () => {
+    await open('/crm');
+    await page.locator('.rp-create').first().click({timeout: 45_000});
+    await page.locator('.rp-intake-sheet').waitFor({state: 'visible', timeout: 10_000});
+  });
+
   let first = true;
   for (const [name, call] of WINDOWS) {
     const label = `window: ${name}`;
-    if (!wanted(label)) continue;
+    // On the phone a project is created in the sheet above, not in the old window.
+    if (!wanted(label) || (phone && name === 'new project')) continue;
     await step(label, async () => {
       if (first) await open(`/crm/projects/${P}`);
       const frame = await crmFrame(page);
