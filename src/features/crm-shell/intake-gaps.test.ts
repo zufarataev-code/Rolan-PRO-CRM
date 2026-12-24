@@ -87,6 +87,7 @@ test("review of the PR 809 screenshots: readable date filter, whole «← Про
   assert.match(ocean, /\.rp-crm \.crm-lead-period,\s*\.rp-crm \.crm-lead-days \{[^}]*background: rgb\(214 236 226 \/ \.92\)/);
   // The real logo is never recoloured; on the dark phone bar it sits in its own light cell.
   assert.match(ocean, /\.rp-crm header\.rp-crm-topbar \.rp-logo-link \{[^}]*background: #f4f8f6/);
+  assert.doesNotMatch(ocean, /\.rp-logo-link \{[^}]*background: transparent/);
   const form = readFileSync("src/features/crm-shell/quick-project-button.tsx", "utf8");
   assert.match(form, /Перенос из TintWiz — проект уже идёт[^<]*\{stageRules\.email \? " Email клиента можно не вписывать\." : ""\}/);
 });

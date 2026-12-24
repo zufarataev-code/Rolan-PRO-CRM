@@ -54,7 +54,7 @@ function world(payConfig: any, orders: any[], costs: Record<string, number>, set
   };
   vm.createContext(ctx);
   vm.runInContext([fn(html, "payrollPeriodAllocatedAmount"), fn(html, "payrollSalaryAccruals"), fn(html, "payrollPaidForPeriod"),
-    ...["payrollIsExtraAccrual", "payrollPaidForAccrual", "payrollDayKey", "payrollWeekMonday", "payrollGuaranteedWeekly", "payrollBonusItems", "payrollWeeklyMinimumItems", "payrollAddExtras"].map((name) => fn(stages, name)),
+    ...["payrollIsExtraAccrual", "payrollPaidForAccrual", "payrollDayKey", "payrollWeekMonday", "payrollGuaranteedWeekly", "payrollBonusItems", "payrollWeeklyMinimumItems", "installerAdjustmentRows", "installerAdjustmentTotal", "installerAdjustmentWhen", "payrollAdjustmentItems", "payrollAddExtras"].map((name) => fn(stages, name)),
     managerBlock, fn(stages, "calcUserPayoutForPeriod"), fn(stages, "markPayoutPaid")].join("\n"), ctx);
   return { ctx, manager, db, alerts };
 }

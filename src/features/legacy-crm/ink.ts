@@ -54,6 +54,8 @@ const ALWAYS_DARK = [
   ".modal-content.workspace-modal:has(#client-contact-phone) :is(input, select, textarea)",
   ".order-workspace-modal:has(.client-passport) .order-workspace-modal-head",
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
+  // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
+  ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
 ];
 
 /** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
@@ -99,8 +101,9 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
   background-color: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
-/* The project overview is dark in both themes, and so are its fields (living-glass.ts paints their ground). */
-${LIGHT} :where(.rpc) :where(${FIELD}) { ${LIGHT_INK} ${ALIASES} }
+/* The project overview and the window of an extra payment are dark in both themes, and so are their fields.
+   The document exception stays here too: it adds weight, without it the general rule above wins. */
+${LIGHT} :where(.rpc, .installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
 ${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
 ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
   color: var(--ink-muted) !important;

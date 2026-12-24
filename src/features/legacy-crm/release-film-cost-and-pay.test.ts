@@ -37,11 +37,11 @@ function world(order: any, settings: any = {}) {
     projectActiveQuickLines: (o: any) => (o.extraServices || []).filter((line: any) => line.quickProjectLine), quickLineFilmFactor: () => 1,
     catalogLabel: (item: any) => `${item.brand} ${item.model}`, projectDirectionExcluded: (o: any, key: string) => (o.excludedProjectDirections || []).includes(key),
     projectDirectionKeyFromScope: (scope: string) => scope, serviceOffering: () => null, offeringServiceType: () => "",
-    orderRevenue: () => 5000, orderInstallerPayout: () => 1000, orderGasExpense: () => 0, orderConsumablesExpense: () => 0,
+    orderRevenue: () => 5000, orderInstallerPayout: (o: any) => (o.crewPay ?? 1000) + (o.installerAdjustments || []).reduce((sum: number, item: any) => sum + item.amount, 0), orderGasExpense: () => 0, orderConsumablesExpense: () => 0,
     orderExtraServicesCost: () => 0, orderManualExpensesTotal: (o: any) => (o.extraExpenses || []).reduce((sum: number, item: any) => sum + item.amount, 0),
   });
   const legacy = ["canonicalCatalogCategory", "windowFilmCost", "orderFilmCutMaterialCost", "filmInventoryMaterialCost", "orderQuickLineMaterialCost", "orderFilmPriceGaps"];
-  const pay = ["projectIncludedDirectionOrder", "orderFilmCost", "orderGrossProfitForCommission", "managerPaySettings", "projectSmartPurchaseMissing", "projectMissingCosts", "managerOrderHold"];
+  const pay = ["installerAdjustmentRows", "installerAdjustmentTotal", "projectIncludedDirectionOrder", "orderFilmCost", "orderGrossProfitForCommission", "managerPaySettings", "projectSmartPurchaseMissing", "projectMissingCosts", "managerOrderHold"];
   vm.runInContext([smartBlock, ...legacy.map((name) => fn(html, name)), ...pay.map((name) => fn(stages, name))].join("\n"), ctx);
   return ctx;
 }
@@ -183,4 +183,13 @@ test("a hired person's payout changes only their own pay row, and the manager's 
   order.extraExpenses = order.extraExpenses.filter((item: any) => item.id !== "h");
   ctx.historyLinkContractorPayout(order, key, 200);
   assert.deepEqual(plain(order.extraExpenses.map((item: any) => [item.id, item.amount, item.serviceId])), [["m", 300, key], ["r", 120, key], ["x", 200, "line:other"], ["new1", 200, key]]);
+});
+
+test("the owner's extra payment to an installer lowers the profit, but does not stand in for the missing crew pay", () => {
+  const installerAdjustments = [{ id: "d1", userId: "i1", amount: 40 }];
+  const paid = project([solarWindow], { installerAdjustments });
+  assert.equal(world(paid).orderGrossProfitForCommission(paid), 5000 - 1040 - 100);
+  assert.equal(world(paid).managerOrderHold(paid), false);
+  const unpaid = project([solarWindow], { installerAdjustments, crewPay: 0 });
+  assert.equal(world(unpaid).managerOrderHold(unpaid), true, "only the extra payment is entered, the crew's work is not");
 });
