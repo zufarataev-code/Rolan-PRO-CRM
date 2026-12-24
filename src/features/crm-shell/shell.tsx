@@ -432,7 +432,8 @@ export function CrmShell({ role, userName, children }: { role: Role; userName: s
             <MenuIcon className="size-5" />
           </Button>
           <Link href="/crm" className="rp-logo-link inline-flex min-w-0 items-center lg:hidden" aria-label="На главную">
-            <LivingLogo season={logoSeason} variant="on-dark" enabled={holidayOn} />
+            {/* The phone bar puts the logo in an off-white cell, so it is the real dark logo, never the white recolour. */}
+            <LivingLogo season={logoSeason} variant="on-light" enabled={holidayOn} />
           </Link>
           <ToolsSlot />
           <GlobalSearch />
