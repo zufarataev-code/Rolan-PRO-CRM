@@ -20,6 +20,7 @@ import { directCrmWorkspaceEnabled } from "@/features/legacy-crm/working-ui-addr
  * saved earlier on a device is cleared.
  */
 import { BEFORE_PAINT_SCRIPT } from "./before-paint";
+import { INK_HTML } from "./ink";
 import { LIVING_GLASS_HTML } from "./living-glass";
 import { LEGACY_THEME_CONTROLS_HTML } from "./theme-controls";
 
@@ -326,4 +327,4 @@ html:not([data-rp-style="classic"]) .app-shell :is(a,button):focus-visible { out
 }
 </style>`;
 
-export const INTERFACE_LAYER_HTML = `${FONTS}<style id="rolanpro-interface-layer">${INTERFACE_LAYER_CSS}</style>${LIVING_GLASS_HTML}${INTERFACE_LAYER_SCRIPT}${LEGACY_THEME_CONTROLS_HTML}${directCrmWorkspaceEnabled() ? DIRECT_WORKSPACE_HTML : ""}`;
+export const INTERFACE_LAYER_HTML = `${FONTS}<style id="rolanpro-interface-layer">${INTERFACE_LAYER_CSS}</style>${LIVING_GLASS_HTML}${INK_HTML}${INTERFACE_LAYER_SCRIPT}${LEGACY_THEME_CONTROLS_HTML}${directCrmWorkspaceEnabled() ? DIRECT_WORKSPACE_HTML : ""}`;
