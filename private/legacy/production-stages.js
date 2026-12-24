@@ -2943,6 +2943,55 @@ function openProposalWizard(oid, step = 'compose') {
   proposalWizardScrollRestore(scroll);
 }
 // One send, with the answer shown in the window (Owner, 2026-12-12).
+// Dec 24 (Jan's КП: the window said «email + WhatsApp», and Twilio then reported the WhatsApp undelivered, 63016):
+// the window shows what Twilio really reported for the КП's WhatsApp and SMS, and the SMS that replaced it.
+function proposalPhoneDeliveryFetch(oid, proposalId, force = false) {
+  if (!proposalId || typeof fetch !== 'function') return;
+  state._kpPhoneDelivery = state._kpPhoneDelivery || {};
+  const cached = state._kpPhoneDelivery[proposalId];
+  if (!force && cached && Date.now() - cached.at < 30000) return;
+  state._kpPhoneDelivery[proposalId] = { at: Date.now(), rows: cached?.rows || null };
+  fetch(`/api/v1/proposals/${encodeURIComponent(proposalId)}`, { credentials: 'include' })
+    .then(response => (response.ok ? response.json() : null))
+    .then(payload => {
+      const rows = payload?.data?.proposal?.phone_delivery;
+      if (!Array.isArray(rows)) return;
+      const before = JSON.stringify(state._kpPhoneDelivery[proposalId]?.rows || null);
+      state._kpPhoneDelivery[proposalId] = { at: Date.now(), rows };
+      const open = state._proposalWizard && state._proposalWizard.oid === oid && state._proposalWizard.step === 'send';
+      if (open && before !== JSON.stringify(rows)) proposalWizardRefresh(oid, 'send');
+    })
+    .catch(() => {});
+}
+/** After a send: Twilio reports delivery within seconds to minutes, so the window asks a few times. */
+function proposalPhoneDeliveryWatch(oid, proposalId) {
+  if (!proposalId || typeof setTimeout !== 'function') return;
+  [4000, 15000, 45000, 120000].forEach(ms => setTimeout(() => proposalPhoneDeliveryFetch(oid, proposalId, true), ms));
+}
+function proposalPhoneDeliveryStatusRu(row) {
+  const status = String(row?.status || '').toLowerCase();
+  if (status === 'read') return { text: 'прочитано', tone: 'ok' };
+  if (status === 'delivered') return { text: 'доставлено', tone: 'ok' };
+  if (status === 'undelivered' || status === 'failed') return { text: 'не доставлено', tone: 'bad' };
+  if (status === 'sent') return { text: 'передано оператору, ждём подтверждения доставки', tone: 'wait' };
+  return { text: 'отправляется', tone: 'wait' };
+}
+function proposalPhoneDeliveryHtml(proposalId) {
+  const rows = state._kpPhoneDelivery?.[proposalId]?.rows;
+  if (!Array.isArray(rows) || !rows.length) return '';
+  const when = iso => { try { return new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } };
+  const colors = { ok: '#15803d', bad: '#b42318', wait: '#92400e' };
+  const items = rows.slice(0, 4).map(row => {
+    const info = proposalPhoneDeliveryStatusRu(row);
+    const channel = row.channel === 'whatsapp' ? 'WhatsApp' : row.fallback_of ? 'SMS вместо WhatsApp' : 'SMS';
+    const why = info.tone === 'bad' && row.detail ? ` — ${academyEsc(String(row.detail).replace(/^Не доставлено:\s*/i, ''))}` : '';
+    const fallback = row.channel === 'whatsapp' && info.tone === 'bad'
+      ? (row.sms_fallback === 'sent' ? ' · ушло SMS' : row.sms_fallback === 'failed' ? ' · SMS тоже не ушло' : row.sms_fallback === 'sending' ? ' · отправляем SMS' : '')
+      : '';
+    return `<li data-kp-phone-delivery="${academyEsc(row.channel || '')}"><b>${channel}</b> ${academyEsc(row.to || '')}: <span style="color:${colors[info.tone]};font-weight:700">${info.text}</span>${why}${fallback}<small style="color:#6b7280"> · ${academyEsc(when(row.at))}</small></li>`;
+  }).join('');
+  return `<div class="rp-kpwin-to" data-kp-phone-delivery-list><b>Доставка по телефону</b><ul style="margin:.3rem 0 0;padding-left:1rem;list-style:disc">${items}</ul></div>`;
+}
 async function proposalWizardSendNow(oid) {
   const prop = getPremiumProposalByOrder(oid);
   if (!prop || (state._proposalSend && state._proposalSend.oid === oid && state._proposalSend.sending)) return;
@@ -2959,6 +3008,7 @@ async function proposalWizardSendNow(oid) {
   catch (error) { result = { ok: false, text: 'Не отправлено: ' + (error?.message || error) }; }
   // A changed estimate goes out as a new version, which reports by itself; then the КП status below is the answer.
   state._proposalSend = { oid, sending: false, result: result ? { ...result, at: new Date().toISOString() } : null };
+  if (result?.ok && typeof proposalPhoneDeliveryWatch === 'function') proposalPhoneDeliveryWatch(oid, getPremiumProposalByOrder(oid)?.canonicalProposalId || prop.canonicalProposalId);
   if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
 }
 async function proposalWizardCopyLink(oid) {
@@ -3396,7 +3446,8 @@ function proposalWizardHtml(o, step) {
         ? `<div class="rp-kpwin-sent" role="status">✓ ${academyEsc(premiumStatusLabelRu(prop.status, prop))}${prop.sentAt ? '<small>отправлено ' + when(prop.sentAt) + '</small>' : ''}</div>`
         : '<p class="rp-dirwin-hint">КП ещё не отправлено. Нажмите «Отправить клиенту» — здесь появится «Отправлено».</p>';
     const copied = run?.copiedAt ? `<div class="rp-kpwin-sent" role="status">✓ Ссылка скопирована${sent ? '' : ' · КП отмечено отправленным'}</div>` : '';
-    body = `${status}${copied}
+    if (prop.canonicalProposalId && (sent || run?.result?.ok)) proposalPhoneDeliveryFetch(o.id, prop.canonicalProposalId);
+    body = `${status}${copied}${prop.canonicalProposalId ? proposalPhoneDeliveryHtml(prop.canonicalProposalId) : ''}
       <div class="rp-kpwin-to"><b>Кому</b>${academyEsc(client.name || 'Клиент')}${contacts ? ' · ' + contacts : ' · <span style="color:#b42318">нет телефона и email</span>'}</div>
       <button type="button" class="rp-kpwin-send" ${run?.sending ? 'disabled' : ''} onclick="proposalWizardSendNow('${o.id}')">${run?.sending ? 'Отправляем…' : sent || run?.result?.ok ? 'Отправить ещё раз' : 'Отправить клиенту'}</button>
       <div class="rp-kpwin-more">

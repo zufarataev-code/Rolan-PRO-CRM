@@ -21,7 +21,7 @@ import {
   type ProposalSendChannel,
 } from "@/features/proposals/send-outcome";
 import { sendPrimaryGmail } from "@/features/gmail/service";
-import { getTwilioConfig, sendSms, sendWhatsApp } from "@/features/twilio/service";
+import { getTwilioConfig, sendSms, sendWhatsApp, twilioErrorDetail, WHATSAPP_WINDOW_CLOSED, whatsappSessionOpen } from "@/features/twilio/service";
 import { holdForClientHours } from "@/features/client-hours/queue";
 import type { ClientMessageDraft } from "@/features/client-hours/worker";
 import { normalizePhoneE164 } from "@/features/google-ads/normalization";
@@ -758,7 +758,41 @@ export async function getProposalById(session: SessionLike, proposalId: string) 
     include: proposalInclude,
   });
 
-  return proposal ? serializeProposalDetail(proposal) : null;
+  return proposal ? { ...serializeProposalDetail(proposal), phone_delivery: await proposalPhoneDelivery(proposal.proposal_id) } : null;
+}
+
+/**
+ * Dec 24 (Jan's КП went out as «email + WhatsApp» and the WhatsApp came back undelivered): the КП window shows
+ * what Twilio really reported for the КП's WhatsApp and SMS messages, newest first, with the SMS fallback.
+ */
+export async function proposalPhoneDelivery(proposalId: string) {
+  let rows: Array<{ message_sid: string; status: string; error_code: string | null; to_number: string; sent_at: Date; raw_payload: unknown }> = [];
+  try {
+    rows = await prisma.twilioMessage.findMany({
+      where: { direction: "out", raw_payload: { path: ["proposal_id"], equals: proposalId } },
+      orderBy: { sent_at: "desc" },
+      take: 6,
+      select: { message_sid: true, status: true, error_code: true, to_number: true, sent_at: true, raw_payload: true },
+    });
+  } catch {
+    rows = [];
+  }
+  return rows.map((row) => {
+    const payload = row.raw_payload && typeof row.raw_payload === "object" && !Array.isArray(row.raw_payload)
+      ? (row.raw_payload as Record<string, unknown>)
+      : {};
+    return {
+      channel: payload.channel === "whatsapp" ? ("whatsapp" as const) : ("sms" as const),
+      status: row.status,
+      error_code: row.error_code,
+      detail: row.error_code ? twilioErrorDetail(row.status, row.error_code) : null,
+      to: row.to_number,
+      at: row.sent_at.toISOString(),
+      fallback_of: typeof payload.fallback_of === "string" ? payload.fallback_of : null,
+      sms_fallback: typeof payload.sms_fallback === "string" ? payload.sms_fallback : null,
+      sid: row.message_sid,
+    };
+  });
 }
 
 export async function createProposalFromSurvey(
@@ -1442,7 +1476,7 @@ export async function updateProposalItem(
 }
 
 /** Delivery channels used by sendProposal; tests pass stand-ins (no Gmail/Twilio calls). */
-const defaultProposalDelivery = { sendPrimaryGmail, sendWhatsApp, sendSms, getTwilioConfig, holdForClientHours };
+const defaultProposalDelivery = { sendPrimaryGmail, sendWhatsApp, sendSms, getTwilioConfig, holdForClientHours, whatsappSessionOpen };
 
 async function marginGuardBlocksProposal(orderId?: string | null) {
   if (!orderId) return false;
@@ -1472,6 +1506,8 @@ export async function sendProposal(
     getTwilioConfig: () => { ready: boolean; whatsappReady: boolean };
     /** Owner, 2026-12-17: outside client hours the КП link waits for 8:00. Tests may leave it out. */
     holdForClientHours?: (draft: ClientMessageDraft) => Promise<{ send_at: string } | null>;
+    /** Twilio 63016: whether the client wrote to us in WhatsApp within 24 hours. Tests may leave it out (open). */
+    whatsappSessionOpen?: (phone: string) => Promise<boolean>;
   } = defaultProposalDelivery,
 ) {
   const proposal = await prisma.proposal.findFirst({
@@ -1578,9 +1614,15 @@ export async function sendProposal(
   }
   if (phone) {
     const twilio = delivery.getTwilioConfig();
-    // WhatsApp first; outside the 24-hour window Twilio rejects free text
-    // (needs a template), so SMS is the fallback and the link still arrives.
-    const attempts: Array<"whatsapp" | "sms"> = [...(twilio.whatsappReady ? ["whatsapp" as const] : []), ...(twilio.ready ? ["sms" as const] : [])];
+    // WhatsApp first, inside the client's 24-hour WhatsApp window. Outside it Twilio accepts free text and
+    // reports it undelivered minutes later (63016, Jan's КП on Dec 24), so the link goes by SMS instead.
+    const windowOpen = twilio.whatsappReady
+      ? (delivery.whatsappSessionOpen ? await delivery.whatsappSessionOpen(phone).catch(() => false) : true)
+      : false;
+    const attempts: Array<"whatsapp" | "sms"> = [...(windowOpen ? ["whatsapp" as const] : []), ...(twilio.ready ? ["sms" as const] : [])];
+    if (twilio.whatsappReady && !windowOpen && !twilio.ready) {
+      channels.push({ channel: "whatsapp", to: phone, ok: false, error: WHATSAPP_WINDOW_CLOSED });
+    }
     let phoneHeld = false;
     if (attempts.length && delivery.holdForClientHours) {
       const first = attempts[0];
@@ -1601,9 +1643,13 @@ export async function sendProposal(
     }
     for (const phoneChannel of phoneHeld ? [] : attempts) {
       try {
+        // The WhatsApp message carries its SMS fallback: Twilio's «undelivered» callback sends the same text by SMS.
         const sent = phoneChannel === "whatsapp"
-          ? await delivery.sendWhatsApp({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id })
-          : await delivery.sendSms({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id });
+          ? await delivery.sendWhatsApp({
+            to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id,
+            rawPayload: { proposal_id: proposal.proposal_id, ...(attempts.includes("sms") ? { sms_fallback: true } : {}) },
+          })
+          : await delivery.sendSms({ to: phone, body: sms, clientId: proposal.client.client_id, actorUserId: session.user.user_id, rawPayload: { proposal_id: proposal.proposal_id } });
         channels.push({ channel: phoneChannel, to: phone, ok: true, id: sent.sid ?? null });
         break;
       } catch (error) {

@@ -33,3 +33,45 @@ test("the КП window keeps its scroll and field changes wait for the press and 
   assert.match(run, /__rpKpPointerDown\) \|\| proposalWizardFieldFocused\(\)/);
   assert.match(body("proposalWizardRefresh"), /proposalWizardWatchPointer\(\)/);
 });
+
+const page = readFileSync("private/legacy/rolanpro-crm-cloud.html", "utf8");
+
+function pageBody(name: string) {
+  const start = page.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, name);
+  return page.slice(start, page.indexOf("\n}\n", start) + 2);
+}
+
+test("the SMS window opens on the template of the project's stage, never on «Project … is complete»", () => {
+  const pick = new Function(`${pageBody("smsComposerTemplateKey")}; return smsComposerTemplateKey;`)();
+  const templates = { completed: "ROLANPRO: Project {orderNo} is complete.", proposal_sent: "ROLANPRO: Proposal {orderNo} is ready: {portalUrl}" };
+  assert.equal(pick({ status: "proposal_sent" }, templates), "proposal_sent");
+  assert.equal(pick({ status: "measurement_done" }, templates), "");
+  assert.equal(pick({ status: "completed" }, templates), "completed");
+  const composer = pageBody("openSmsComposer");
+  assert.doesNotMatch(composer, /templates\[keys\[0\]\]/);
+  assert.match(composer, /Без шаблона/);
+});
+
+test("the КП window shows what Twilio reported for the WhatsApp and the SMS that replaced it", () => {
+  const html = new Function("state", "academyEsc", `${body("proposalPhoneDeliveryStatusRu")}\n}\n${body("proposalPhoneDeliveryHtml")}\n}\nreturn proposalPhoneDeliveryHtml;`)(
+    {
+      _kpPhoneDelivery: {
+        p1: {
+          at: 0,
+          rows: [
+            { channel: "sms", status: "delivered", to: "+18185550100", at: "2026-12-24T21:10:30Z", fallback_of: "WA1" },
+            { channel: "whatsapp", status: "undelivered", error_code: "63016", detail: "Не доставлено: клиент не писал нам в WhatsApp последние 24 часа (Twilio 63016)", to: "+18185550100", at: "2026-12-24T21:09:00Z", sms_fallback: "sent" },
+          ],
+        },
+      },
+    },
+    (value: unknown) => String(value ?? ""),
+  );
+  const out = html("p1");
+  assert.match(out, /SMS вместо WhatsApp<\/b> \+18185550100: <span[^>]*>доставлено/);
+  assert.match(out, /WhatsApp<\/b> \+18185550100: <span[^>]*>не доставлено<\/span> — клиент не писал нам в WhatsApp последние 24 часа \(Twilio 63016\) · ушло SMS/);
+  assert.equal(html("nothing"), "");
+  const send = body("proposalWizardSendNow");
+  assert.match(send, /proposalPhoneDeliveryWatch\(oid,/);
+});
