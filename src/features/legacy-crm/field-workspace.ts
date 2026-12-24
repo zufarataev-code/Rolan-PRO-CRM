@@ -56,6 +56,7 @@ const MUTABLE_ORDER_FIELDS = new Set([
   "serviceProgress",
   "productionStages",
   "installerWindowChecks",
+  "complaints",
   "updatedAt",
 ]);
 
@@ -231,6 +232,30 @@ function fieldIdentityIds(payload: JsonObject, roles: readonly string[], legacyU
   );
 }
 
+/** An installer may update only the visit fields of a claim assigned to them. */
+function mergeFieldClaims(currentOrder: JsonObject, submitted: unknown, identityIds: Set<string>) {
+  const current = (Array.isArray(currentOrder.complaints) ? currentOrder.complaints : []).filter(isObject);
+  const incoming = new Map(
+    (Array.isArray(submitted) ? submitted : []).filter(isObject).map((claim) => [String(claim.id || ""), claim]),
+  );
+  return current.map((claim) => {
+    if (!identityIds.has(String(claim.assigneeId || ""))) return claim;
+    const next = incoming.get(String(claim.id || ""));
+    if (!next) return claim;
+    const status = String(next.status || claim.status || "");
+    const allowed = new Set(["scheduled", "in_progress", "resolved"]);
+    return {
+      ...claim,
+      status: allowed.has(status) ? status : claim.status,
+      checklist: isObject(next.checklist) ? next.checklist : claim.checklist,
+      photos: Array.isArray(next.photos) ? next.photos : claim.photos,
+      videos: Array.isArray(next.videos) ? next.videos : claim.videos,
+      actSignature: isObject(next.actSignature) ? next.actSignature : claim.actSignature,
+      actSignedAt: typeof next.actSignedAt === "string" ? next.actSignedAt : claim.actSignedAt,
+    };
+  });
+}
+
 function orderAssignedTo(order: JsonObject, identityIds: Set<string>, roles: readonly string[]) {
   if (
     roles.includes(ROLE_CODES.CONSULTANT) &&
@@ -238,9 +263,17 @@ function orderAssignedTo(order: JsonObject, identityIds: Set<string>, roles: rea
   ) {
     return true;
   }
-  return roles.includes(ROLE_CODES.INSTALLER) && Array.isArray(order.installerIds)
-    ? order.installerIds.some((id) => identityIds.has(String(id)))
-    : false;
+  if (roles.includes(ROLE_CODES.INSTALLER) && Array.isArray(order.installerIds)
+    && order.installerIds.some((id) => identityIds.has(String(id)))) {
+    return true;
+  }
+  const claims = Array.isArray(order.complaints) ? order.complaints : [];
+  return roles.includes(ROLE_CODES.INSTALLER) && claims.some((claim) => {
+    if (!claim || typeof claim !== "object") return false;
+    const row = claim as JsonObject;
+    if (row.archived) return false;
+    return identityIds.has(String(row.assigneeId || ""));
+  });
 }
 
 function effectiveLegacyRole(roles: readonly string[]) {
@@ -581,6 +614,10 @@ export function mergeFieldWorkspace(
       }
       if (key === "serviceProgress") {
         next.serviceProgress = mergeFieldServiceProgress(currentOrder, submitted.serviceProgress, identityIds, serviceEvents);
+        continue;
+      }
+      if (key === "complaints") {
+        next.complaints = mergeFieldClaims(currentOrder, submitted.complaints, identityIds);
         continue;
       }
       if (key === "installerWindowChecks") {
