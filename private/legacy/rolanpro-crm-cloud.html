@@ -48963,22 +48963,31 @@ async function validateTextBeltSettings(to) {
     alert('TextBelt недоступен:\n' + sanitizeSmsProviderError(e.message));
   }
 }
+/** The SMS template of the project's own stage (the template keys are the stage keys), or '' when it has none. */
+function smsComposerTemplateKey(order, templates) {
+  const key = String(order?.status || '');
+  return key && typeof templates?.[key] === 'string' && templates[key].trim() ? key : '';
+}
 function openSmsComposer(orderId, initialBody = '') {
   const o = getOrder(orderId);
   const c = getClient(o.clientId);
   if (!c?.phone) { alert('У клиента нет телефона'); return; }
   const templates = db.settings.sms?.templates || {};
   const keys = Object.keys(templates);
-  const defaultBody = initialBody || fillTemplate(templates[keys[0]] || '', smsVars(o));
+  // Dec 24: the window used to open on the first template in the list, so a project at the КП stage got
+  // «Project … is complete». It opens on the template of the project's own stage, or on none.
+  const stageKey = smsComposerTemplateKey(o, templates);
+  const defaultBody = initialBody || (stageKey ? fillTemplate(templates[stageKey], smsVars(o)) : '');
   state.modal = `
   <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal-content workspace-modal p-6" style="max-width: 32rem;">
       <h3 class="font-semibold text-lg mb-3">📱 SMS клиенту → ${c.phone}</h3>
       <label>Шаблон</label>
       <select id="sms-tpl" onchange="document.getElementById('sms-text').value=document.getElementById('sms-tpl').selectedOptions[0].dataset.body;">
+        <option value="" data-body="" ${stageKey || initialBody ? '' : 'selected'}>Без шаблона</option>
         ${keys.map(k => {
           const v = smsVars(o);
-          return `<option value="${k}" data-body="${fillTemplate(templates[k], v).replace(/"/g,'&quot;')}">${T(k)}</option>`;
+          return `<option value="${k}" data-body="${fillTemplate(templates[k], v).replace(/"/g,'&quot;')}" ${!initialBody && k === stageKey ? 'selected' : ''}>${T(k)}</option>`;
         }).join('')}
       </select>
       <label class="mt-3">Текст SMS <span class="text-xs text-gray-500" id="sms-len">0/160</span></label>

@@ -2444,9 +2444,15 @@ function projectPromoFilmAmounts(o) {
  * The server's answer about an accepted КП is the last word on its promo. A project accepted at the regular
  * price (or by the CRM's clock at the promo price when the server counts it over) gets the amount the client
  * approved. Only the owner's browser corrects it: the server keeps frozen amounts from everybody else.
- * An amount agreed later differs from both prices and is never touched. One correction per service: the amount
- * it had stays in `correctedFrom`, so the correction can be listed and undone, and an undone one is not repeated.
+ * An amount agreed later differs from both prices and is never touched.
  */
+function projectPromoNeedsCheck(o) {
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner' || !o?.serviceApprovedAmounts) return false;
+  return Object.entries(projectPromoFilmAmounts(o) || {}).some(([key, amount]) => {
+    const frozen = o.serviceApprovedAmounts[key];
+    return !!frozen && frozen.correctedFrom === undefined && ['accepted_proposal', 'signed_proposal'].includes(frozen.source) && Math.abs(Number(frozen.amount) - amount) >= 0.015;
+  });
+}
 function projectCorrectPromoAmounts(o, server, regularItems) {
   if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner' || !o?.serviceApprovedAmounts) return false;
   const local = projectPromoFilmAmounts(o);
@@ -2466,14 +2472,6 @@ function projectCorrectPromoAmounts(o, server, regularItems) {
     changed = true;
   });
   return changed;
-}
-/** The owner opens an accepted КП with a promo whose film is not at the promo price: the server is asked once more, a paid deposit too. */
-function projectPromoNeedsCheck(o) {
-  if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner' || !o?.serviceApprovedAmounts) return false;
-  return Object.entries(projectPromoFilmAmounts(o) || {}).some(([key, amount]) => {
-    const frozen = o.serviceApprovedAmounts[key];
-    return !!frozen && frozen.correctedFrom === undefined && ['accepted_proposal', 'signed_proposal'].includes(frozen.source) && Math.abs(Number(frozen.amount) - amount) >= 0.015;
-  });
 }
 /**
  * «КП принято» (by the manager, the client's link, the portal or the offline agreement): the
@@ -3436,6 +3434,68 @@ function proposalWizardActive(oid) {
   if (!w || w.oid !== oid) return false;
   return !!w.pending || String(state.modal || '').includes('data-proposal-wizard');
 }
+// Coordinator, 2026-12-24 (Jan's КП in the live CRM): every field change rebuilt the КП window, which jumped
+// to the top (the «Отправить клиенту» button landed under the cursor), and the field the manager was moving
+// to, or the save button he was pressing, was swapped for a new one, so the next value or the click was
+// lost («дней после отправки» and «что входит» came back empty). The window now keeps its scroll, and a
+// field change waits to rebuild it until the press ends and the manager has left the fields.
+function proposalWizardScrollSnapshot() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
+  const seen = {};
+  const spots = [];
+  document.querySelectorAll('.modal-backdrop, .modal-backdrop *').forEach(el => {
+    const key = `${el.tagName}.${typeof el.className === 'string' ? el.className : ''}`;
+    const index = (seen[key] = (seen[key] ?? -1) + 1);
+    if (el.scrollTop > 0 || el.scrollLeft > 0) spots.push({ key, index, top: el.scrollTop, left: el.scrollLeft });
+  });
+  const win = typeof window !== 'undefined' ? window : null;
+  return { spots, x: win?.scrollX || 0, y: win?.scrollY || 0 };
+}
+function proposalWizardScrollRestore(snapshot) {
+  if (!snapshot || typeof document === 'undefined') return;
+  if (snapshot.spots.length) {
+    const seen = {};
+    const wanted = new Map(snapshot.spots.map(spot => [`${spot.key}#${spot.index}`, spot]));
+    document.querySelectorAll('.modal-backdrop, .modal-backdrop *').forEach(el => {
+      const key = `${el.tagName}.${typeof el.className === 'string' ? el.className : ''}`;
+      const index = (seen[key] = (seen[key] ?? -1) + 1);
+      const spot = wanted.get(`${key}#${index}`);
+      if (spot) { el.scrollTop = spot.top; el.scrollLeft = spot.left; }
+    });
+  }
+  if ((snapshot.y || snapshot.x) && typeof window !== 'undefined' && window.scrollTo) window.scrollTo(snapshot.x, snapshot.y);
+}
+// The page takes only this file's functions, so the listeners are set up by the first field change.
+function proposalWizardWatchPointer() {
+  if (typeof document === 'undefined' || !document.addEventListener || document.__rpKpWizardWatch) return;
+  document.__rpKpWizardWatch = true;
+  document.addEventListener('pointerdown', () => { document.__rpKpPointerDown = true; }, true);
+  // pointerup runs before the click: the timer below fires after the click has reached its button.
+  const release = () => { document.__rpKpPointerDown = false; if (state._proposalWizardRefresh) setTimeout(proposalWizardRefreshRun, 0); };
+  document.addEventListener('pointerup', release, true);
+  document.addEventListener('pointercancel', release, true);
+  document.addEventListener('focusout', () => { if (state._proposalWizardRefresh) setTimeout(proposalWizardRefreshRun, 0); }, true);
+}
+function proposalWizardFieldFocused() {
+  if (typeof document === 'undefined') return false;
+  const active = document.activeElement;
+  if (!active || !active.closest || !active.closest('.modal-backdrop')) return false;
+  // A select is picked, not typed in: its change (days → date) must show the fields it brings at once.
+  return /^(INPUT|TEXTAREA)$/.test(active.tagName) && !['checkbox', 'radio', 'button', 'submit'].includes(String(active.type || '').toLowerCase());
+}
+function proposalWizardRefreshRun() {
+  const queued = state._proposalWizardRefresh;
+  if (!queued || (typeof document !== 'undefined' && document.__rpKpPointerDown) || proposalWizardFieldFocused()) return;
+  state._proposalWizardRefresh = null;
+  if (state._proposalWizard && state._proposalWizard.oid === queued.oid) openProposalWizard(queued.oid, queued.step);
+}
+/** A field of the КП window changed: rebuild the window once the press is over and no field is being typed in. */
+function proposalWizardRefresh(oid, step = 'send') {
+  if (typeof document === 'undefined' || !document.addEventListener || typeof setTimeout !== 'function') return openProposalWizard(oid, step);
+  proposalWizardWatchPointer();
+  state._proposalWizardRefresh = { oid, step };
+  setTimeout(proposalWizardRefreshRun, 0);
+}
 function openProposalWizard(oid, step = 'compose') {
   const o = getOrder(oid);
   if (!o || (step === 'send' && state._proposalWizardDepositSaves?.has(oid))) return;
@@ -3447,11 +3507,63 @@ function openProposalWizard(oid, step = 'compose') {
   // cost lines hidden behind it. While anything is missing the window stays on «Состав», where it shows.
   const current = ready && !proposalWizardIssues(o).length ? step : 'compose';
   if (typeof document !== 'undefined') document.body.classList.remove('rp-kpwin-full-open');
+  const refresh = state._proposalWizard && state._proposalWizard.oid === oid && state._proposalWizard.step === current;
+  const scroll = refresh ? proposalWizardScrollSnapshot() : null;
   state._proposalWizard = { oid, step: current, pending: false };
   state.modal = proposalWizardHtml(o, current);
   render();
+  proposalWizardScrollRestore(scroll);
 }
 // One send, with the answer shown in the window (Owner, 2026-12-12).
+// Dec 24 (Jan's КП: the window said «email + WhatsApp», and Twilio then reported the WhatsApp undelivered, 63016):
+// the window shows what Twilio really reported for the КП's WhatsApp and SMS, and the SMS that replaced it.
+function proposalPhoneDeliveryFetch(oid, proposalId, force = false) {
+  if (!proposalId || typeof fetch !== 'function') return;
+  state._kpPhoneDelivery = state._kpPhoneDelivery || {};
+  const cached = state._kpPhoneDelivery[proposalId];
+  if (!force && cached && Date.now() - cached.at < 30000) return;
+  state._kpPhoneDelivery[proposalId] = { at: Date.now(), rows: cached?.rows || null };
+  fetch(`/api/v1/proposals/${encodeURIComponent(proposalId)}`, { credentials: 'include' })
+    .then(response => (response.ok ? response.json() : null))
+    .then(payload => {
+      const rows = payload?.data?.proposal?.phone_delivery;
+      if (!Array.isArray(rows)) return;
+      const before = JSON.stringify(state._kpPhoneDelivery[proposalId]?.rows || null);
+      state._kpPhoneDelivery[proposalId] = { at: Date.now(), rows };
+      const open = state._proposalWizard && state._proposalWizard.oid === oid && state._proposalWizard.step === 'send';
+      if (open && before !== JSON.stringify(rows)) proposalWizardRefresh(oid, 'send');
+    })
+    .catch(() => {});
+}
+/** After a send: Twilio reports delivery within seconds to minutes, so the window asks a few times. */
+function proposalPhoneDeliveryWatch(oid, proposalId) {
+  if (!proposalId || typeof setTimeout !== 'function') return;
+  [4000, 15000, 45000, 120000].forEach(ms => setTimeout(() => proposalPhoneDeliveryFetch(oid, proposalId, true), ms));
+}
+function proposalPhoneDeliveryStatusRu(row) {
+  const status = String(row?.status || '').toLowerCase();
+  if (status === 'read') return { text: 'прочитано', tone: 'ok' };
+  if (status === 'delivered') return { text: 'доставлено', tone: 'ok' };
+  if (status === 'undelivered' || status === 'failed') return { text: 'не доставлено', tone: 'bad' };
+  if (status === 'sent') return { text: 'передано оператору, ждём подтверждения доставки', tone: 'wait' };
+  return { text: 'отправляется', tone: 'wait' };
+}
+function proposalPhoneDeliveryHtml(proposalId) {
+  const rows = state._kpPhoneDelivery?.[proposalId]?.rows;
+  if (!Array.isArray(rows) || !rows.length) return '';
+  const when = iso => { try { return new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } };
+  const colors = { ok: '#15803d', bad: '#b42318', wait: '#92400e' };
+  const items = rows.slice(0, 4).map(row => {
+    const info = proposalPhoneDeliveryStatusRu(row);
+    const channel = row.channel === 'whatsapp' ? 'WhatsApp' : row.fallback_of ? 'SMS вместо WhatsApp' : 'SMS';
+    const why = info.tone === 'bad' && row.detail ? ` — ${academyEsc(String(row.detail).replace(/^Не доставлено:\s*/i, ''))}` : '';
+    const fallback = row.channel === 'whatsapp' && info.tone === 'bad'
+      ? (row.sms_fallback === 'sent' ? ' · ушло SMS' : row.sms_fallback === 'failed' ? ' · SMS тоже не ушло' : row.sms_fallback === 'sending' ? ' · отправляем SMS' : '')
+      : '';
+    return `<li data-kp-phone-delivery="${academyEsc(row.channel || '')}"><b>${channel}</b> ${academyEsc(row.to || '')}: <span style="color:${colors[info.tone]};font-weight:700">${info.text}</span>${why}${fallback}<small style="color:#6b7280"> · ${academyEsc(when(row.at))}</small></li>`;
+  }).join('');
+  return `<div class="rp-kpwin-to" data-kp-phone-delivery-list><b>Доставка по телефону</b><ul style="margin:.3rem 0 0;padding-left:1rem;list-style:disc">${items}</ul></div>`;
+}
 async function proposalWizardSendNow(oid) {
   const prop = getPremiumProposalByOrder(oid);
   if (!prop || (state._proposalSend && state._proposalSend.oid === oid && state._proposalSend.sending)) return;
@@ -3468,6 +3580,7 @@ async function proposalWizardSendNow(oid) {
   catch (error) { result = { ok: false, text: 'Не отправлено: ' + (error?.message || error) }; }
   // A changed estimate goes out as a new version, which reports by itself; then the КП status below is the answer.
   state._proposalSend = { oid, sending: false, result: result ? { ...result, at: new Date().toISOString() } : null };
+  if (result?.ok && typeof proposalPhoneDeliveryWatch === 'function') proposalPhoneDeliveryWatch(oid, getPremiumProposalByOrder(oid)?.canonicalProposalId || prop.canonicalProposalId);
   if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
 }
 async function proposalWizardCopyLink(oid) {
@@ -3650,7 +3763,7 @@ function proposalVariantDraftOffer(oid, key, value) {
   const draft = state._proposalVariantDraft;
   if (!draft || draft.oid !== oid) return;
   draft.offer = proposalOfferApply(draft.offer, key, value);
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalOfferEditStart(oid, token) {
   const prop = getPremiumProposalByToken(token);
@@ -3663,7 +3776,7 @@ function proposalOfferEditSet(oid, key, value) {
   const edit = state._proposalOfferEdit;
   if (!edit || edit.oid !== oid || edit.saving) return;
   edit.offer = proposalOfferApply(edit.offer, key, value);
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalOfferEditorHtml(o, prop, calc) {
   const edit = state._proposalOfferEdit;
@@ -3721,7 +3834,7 @@ function proposalVariantDraftRoom(oid, roomId, on) {
   const draft = state._proposalVariantDraft;
   if (!draft || draft.oid !== oid) return;
   draft.rooms[roomId] = !!on;
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalVariantDraftSet(oid, key, value) {
   const draft = state._proposalVariantDraft;
@@ -3732,14 +3845,14 @@ function proposalVariantDraftSet(oid, key, value) {
   if (key === 'filmPrice') draft.filmPrice = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
   if (key === 'warrantyYears') { const years = Math.round(Number(value)); draft.warrantyYears = years >= 1 && years <= 25 ? years : null; }
   if (key === 'warrantyNote') draft.warrantyNote = String(value || '').slice(0, 200);
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalVariantDraftLine(oid, keys, on) {
   const draft = state._proposalVariantDraft;
   if (!draft || draft.oid !== oid) return;
   draft.lines = draft.lines || {};
   String(keys || '').split('|').filter(Boolean).forEach(key => { if (on) delete draft.lines[key]; else draft.lines[key] = false; });
-  openProposalWizard(oid, 'send');
+  proposalWizardRefresh(oid, 'send');
 }
 function proposalVariantDraftCancel(oid) {
   state._proposalVariantDraft = null;
@@ -3905,7 +4018,8 @@ function proposalWizardHtml(o, step) {
         ? `<div class="rp-kpwin-sent" role="status">✓ ${academyEsc(premiumStatusLabelRu(prop.status, prop))}${prop.sentAt ? '<small>отправлено ' + when(prop.sentAt) + '</small>' : ''}</div>`
         : '<p class="rp-dirwin-hint">КП ещё не отправлено. Нажмите «Отправить клиенту» — здесь появится «Отправлено».</p>';
     const copied = run?.copiedAt ? `<div class="rp-kpwin-sent" role="status">✓ Ссылка скопирована${sent ? '' : ' · КП отмечено отправленным'}</div>` : '';
-    body = `${status}${copied}
+    if (prop.canonicalProposalId && (sent || run?.result?.ok)) proposalPhoneDeliveryFetch(o.id, prop.canonicalProposalId);
+    body = `${status}${copied}${prop.canonicalProposalId ? proposalPhoneDeliveryHtml(prop.canonicalProposalId) : ''}
       <div class="rp-kpwin-to"><b>Кому</b>${academyEsc(client.name || 'Клиент')}${contacts ? ' · ' + contacts : ' · <span style="color:#b42318">нет телефона и email</span>'}</div>
       <button type="button" class="rp-kpwin-send" ${run?.sending ? 'disabled' : ''} onclick="proposalWizardSendNow('${o.id}')">${run?.sending ? 'Отправляем…' : sent || run?.result?.ok ? 'Отправить ещё раз' : 'Отправить клиенту'}</button>
       <div class="rp-kpwin-more">
