@@ -1347,10 +1347,9 @@ html[data-rp-crm-theme="emerald"] .rp-crm .rp-crm-topbar {
   .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo img {
     content: url("/brand/rolan-pro-logo-dark.svg") !important;
   }
-  /* Holiday snow on the light cell: small brand-teal dots, not white rings over the letters. */
-  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__flake {
-    background: #8eb8c6 !important;
-    box-shadow: none !important;
+  /* The logo itself is never changed: no holiday snow falls over its letters on the cell. */
+  .rp-crm header.rp-crm-topbar .rp-logo-link .rp-living-logo__snow {
+    display: none !important;
   }
 }
 
