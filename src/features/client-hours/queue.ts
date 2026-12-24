@@ -3,7 +3,7 @@
 import { Prisma } from "@prisma/client";
 
 import { sendPrimaryGmail } from "@/features/gmail/service";
-import { sendSms, sendWhatsApp } from "@/features/twilio/service";
+import { sendSms, sendWhatsApp, WHATSAPP_WINDOW_CLOSED, whatsappSessionOpen } from "@/features/twilio/service";
 import { prisma } from "@/lib/db";
 
 import {
@@ -234,17 +234,27 @@ function metaString(row: QueueRow, key: string) {
 
 const senders = {
   async sms(row: QueueRow) {
+    const proposalId = metaString(row, "proposalId");
     const sent = await sendSms({
       to: row.to, body: row.body, orderId: row.legacyOrderId, clientId: row.legacyClientId, actorUserId: row.actorUserId,
-      rawPayload: { client_hours_queue_id: row.id },
+      rawPayload: { client_hours_queue_id: row.id, ...(proposalId ? { proposal_id: proposalId } : {}) },
     });
     return sent.sid;
   },
   async whatsapp(row: QueueRow) {
     const media = Array.isArray(row.meta?.media) ? (row.meta?.media as Array<{ key: string; contentType: string }>) : [];
+    // Twilio 63016: outside the client's 24-hour WhatsApp window the message would only come back undelivered,
+    // so a message with an SMS fallback goes as an SMS straight away (the worker catches this and sends it).
+    if (row.fallbackChannel === "sms" && !(await whatsappSessionOpen(row.to))) throw new Error(WHATSAPP_WINDOW_CLOSED);
+    const proposalId = metaString(row, "proposalId");
     const sent = await sendWhatsApp({
       to: row.to, body: row.body, orderId: row.legacyOrderId, clientId: row.legacyClientId, actorUserId: row.actorUserId,
-      rawPayload: { client_hours_queue_id: row.id }, media,
+      rawPayload: {
+        client_hours_queue_id: row.id,
+        ...(row.fallbackChannel === "sms" && !media.length ? { sms_fallback: true } : {}),
+        ...(proposalId ? { proposal_id: proposalId } : {}),
+      },
+      media,
     });
     return sent.sid;
   },
