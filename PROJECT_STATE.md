@@ -50,6 +50,12 @@
 - Рядом открыты #736 (тот же route) и #866 (тот же экран «Коммуникации»): кто сливается вторым, проверяет пересечение.
 - Проверки: `sms-reply.test.ts`, `core.test.ts`, новый браузерный тест `e2e/sms-reply.browser.ts` (1440 и 390 px, вымышленные данные, запрос на отправку подменён). Полный прогон в CI этого PR. Настоящие SMS не отправлялись. Миграций нет.
 
+## 2026-12-24 — Курс монтажа перебазирован на main (Cursor)
+
+- Ветка `cursor/installer-academy-course-452f`, PR #931, перебазирована на `main` (`88d25144`). Конфликт был в `DECISIONS.md`, `PROJECT_STATE.md` и `next.config.ts`. Лимит тела запроса оставлен 110 МБ, чтобы проходило видео шага до 100 МБ. Не сливать.
+- При перебазировании пропущенный merge-коммит снова требует ответить на все вопросы, и модуль засчитывается только при всех верных ответах.
+- Проверки: `installer-academy.test.ts` и `academy-media.test.ts` прошли, `tsc --noEmit` чисто, `npm run build` прошёл. Полный `npm test`: 2695 из 2696, упал `watch-production-supervision`. CI после пуша ещё не записан. Не слито.
+
 ## 2026-12-23 — CI: проверка банковского секрета больше не пропускает подмену из‑за base64 (Cursor)
 
 - Ветка `cursor/bank-tamper-test-452f` от `main` (`5bcc2e29`, #933). После слияния #933 CI на `main` упал (run 2026-12-23T20:12:47Z, job «Test, typecheck, and build»): `src/features/bank/bank-feeds.test.ts`, тест «bank secrets are encrypted and cannot be read after tampering», `AssertionError: Missing expected exception`. Deploy production из‑за этого не запускался, календарь #933 на сервер не вышел. Три теста `watch-production-*` в этом прогоне прошли.

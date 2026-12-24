@@ -344,8 +344,13 @@ function installerAcademyFinishQuiz(moduleId) {
   const row = installerAcademyModuleState(moduleId);
   const quiz = (module.quiz || []).slice(0, 3);
   const answers = (row.quiz && row.quiz.answers) || {};
+  const answered = quiz.every((item, index) => answers[index] !== undefined && answers[index] !== null && answers[index] !== '');
+  if (!answered) {
+    alert('Ответьте на все вопросы');
+    return;
+  }
   const score = quiz.reduce((sum, item, index) => sum + (Number(answers[index]) === Number(item.correct) ? 1 : 0), 0);
-  row.quiz = { answers, score, done: true };
+  row.quiz = { answers, score, done: score === quiz.length };
   save();
   render();
 }
@@ -560,7 +565,6 @@ async function installerAcademyReplaceIllustration(moduleIndex, stepIndex, files
   step.image = payload.data.url;
   save();
   render();
->>>>>>> bbe52c36 (Rebuild the owner course editor for the phone screen)
 }
 
 function installerAcademyEditModule(index, key, value) {
