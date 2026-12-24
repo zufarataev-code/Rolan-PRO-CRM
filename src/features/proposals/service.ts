@@ -1730,6 +1730,7 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
       status: true,
       selected_total_amount: true,
       promo_offer: true,
+      property_type: true,
       promo_accepted_at: true,
       sent_at: true,
       client_viewed_at: true,
@@ -1800,7 +1801,10 @@ export async function approveProposal(session: SessionLike, proposalId: string) 
       if (!proposal.promo_accepted_at && promoActive(proposalPromoOffer(proposal), proposal)) {
         await tx.proposal.updateMany({ where: { proposal_id: proposalId, promo_accepted_at: null }, data: { promo_accepted_at: new Date() } });
       }
-      await recalculateProposalTotals(tx, proposalId);
+      const totals = await recalculateProposalTotals(tx, proposalId);
+      // Codex review of PR 953: approved after the promo ended, the total goes back to the base price, and an
+      // unpaid percentage deposit follows it here, as on the client's signature (a locked КP is not synced later).
+      await syncUnpaidDepositToTotal(tx, { proposal_id: proposalId, property_type: proposal.property_type }, Number(totals.selected_total_amount));
     }
     await supersedeOtherVariants(tx, variants.group, proposalId);
     await onProposalApproved(tx, {

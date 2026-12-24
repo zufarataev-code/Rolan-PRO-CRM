@@ -1844,6 +1844,87 @@ function projectSignedProposalAmounts(o, items) {
   return Object.keys(amounts).length ? amounts : null;
 }
 /**
+ * The promo of a КП (#953): its lines stay at the regular price, and the promo dollars are only in the
+ * selected total the client approves. The project's money is what the client approved, so the promo comes
+ * off the signed lines: the measured film first, then other film, then the rest.
+ */
+function projectPromoDiscountOf(server) {
+  const total = server?.selected_total_amount;
+  if (!Array.isArray(server?.items) || total == null || total === '' || !Number.isFinite(Number(total))) return 0;
+  const selected = server.items.reduce((sum, item) => sum + (item?.client_selected === true ? Number(item.line_price) || 0 : 0), 0);
+  return Math.max(0, Math.round((selected - Number(total)) * 100) / 100);
+}
+function projectPromoPricedItems(items, discount) {
+  if (!Array.isArray(items) || !(discount > 0)) return items;
+  const priced = items.map(item => ({ ...item }));
+  const selected = priced.filter(item => item.client_selected === true && Number(item.line_price) > 0);
+  const film = selected.filter(item => item.item_kind === 'film');
+  const measured = film.filter(item => !String(item.dynamic_fields?.project_line_key || '').startsWith('line:'));
+  let left = Math.round(discount * 100);
+  [measured, film.filter(item => !measured.includes(item)), selected.filter(item => !film.includes(item))].forEach(part => {
+    const cents = part.map(item => Math.round(Number(item.line_price) * 100));
+    const sum = cents.reduce((a, b) => a + b, 0);
+    const take = Math.min(left, sum);
+    if (!(take > 0)) return;
+    let rest = take;
+    part.forEach((item, index) => {
+      const off = index === part.length - 1 ? rest : Math.min(rest, Math.round(take * cents[index] / sum));
+      rest -= off;
+      item.line_price = (cents[index] - off) / 100;
+    });
+    left -= take;
+  });
+  return priced;
+}
+/** Whether the promo of the CRM's copy of the КП still runs: the server's rules (promo-offer.ts, promoActive). */
+function projectPromoRuns(prop, now = new Date()) {
+  const offer = typeof premiumOfferClean === 'function' ? premiumOfferClean(prop?.offer) : null;
+  if (!offer?.promoPerSqft) return false;
+  if (offer.until) return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now) <= offer.until;
+  const start = Date.parse(prop.sentAt || prop.viewedAt || '');
+  return !offer.days || !Number.isFinite(start) || now.getTime() <= start + offer.days * 86400000;
+}
+/** The promo amounts of the project's film services by its current КП, or null: what a manager's «КП принято» freezes. */
+function projectPromoFilmAmounts(o) {
+  if (typeof getPremiumProposalByOrder !== 'function' || typeof premiumProposalCalc !== 'function' || typeof premiumOfferClean !== 'function') return null;
+  const prop = getPremiumProposalByOrder(o.id);
+  const promo = premiumOfferClean(prop?.offer)?.promoPerSqft;
+  if (!promo) return null;
+  const byWindow = premiumProposalCalc(prop)?.byWindow || {};
+  const amounts = {};
+  projectServiceGroups(o).forEach(group => {
+    const windows = (group.windows || []).map(win => byWindow[win.id]).filter(w => w?.included && w.area > 0);
+    if (!windows.some(w => w.perSqft > promo)) return;
+    amounts[group.id] = Math.round(windows.reduce((sum, w) => sum + (w.perSqft > promo ? w.price * promo / w.perSqft : w.price), 0) * 100) / 100;
+  });
+  return Object.keys(amounts).length ? amounts : null;
+}
+/**
+ * The server's answer about an accepted КП is the last word on its promo. A project accepted at the regular
+ * price (or by the CRM's clock at the promo price when the server counts it over) gets the amount the client
+ * approved. Only the owner's browser corrects it: the server keeps frozen amounts from everybody else.
+ * An amount agreed later differs from both prices and is never touched.
+ */
+function projectCorrectPromoAmounts(o, server, regularItems) {
+  if (typeof currentUser !== 'function' || currentUser()?.role !== 'owner' || !o?.serviceApprovedAmounts) return false;
+  const local = projectPromoFilmAmounts(o);
+  if (!(projectPromoDiscountOf({ ...server, items: regularItems }) > 0) && !local) return false;
+  const regular = projectSignedProposalAmounts(o, regularItems);
+  const agreed = projectSignedProposalAmounts(o, server.items);
+  if (!regular || !agreed) return false;
+  const same = (a, b) => a !== undefined && b !== undefined && Math.abs(Number(a) - Number(b)) < 0.015;
+  let changed = false;
+  Object.entries(agreed).forEach(([key, amount]) => {
+    const frozen = o.serviceApprovedAmounts[key];
+    if (!frozen || !['accepted_proposal', 'signed_proposal'].includes(frozen.source) || same(frozen.amount, amount)) return;
+    if (projectFrozenApprovedAmount(o, key) === null) return;
+    if (!same(frozen.amount, regular[key]) && !same(frozen.amount, local?.[key])) return;
+    o.serviceApprovedAmounts[key] = { ...frozen, amount, source: 'signed_proposal', at: new Date().toISOString() };
+    changed = true;
+  });
+  return changed;
+}
+/**
  * «КП принято» (by the manager, the client's link, the portal or the offline agreement): the
  * server approves every service at its current volume; the browser freezes the same services'
  * current amounts beside it. Earlier frozen amounts are replaced: the accepted proposal is the new base.
@@ -1854,13 +1935,17 @@ function projectFreezeAcceptedAmounts(o, signedItems = null) {
   if (!o) return false;
   const at = new Date().toISOString();
   const signed = projectSignedProposalAmounts(o, signedItems);
+  // Accepted by the manager while the promo of the КП runs: its film is agreed at the promo price.
+  const promo = !signed && typeof projectPromoRuns === 'function' && typeof getPremiumProposalByOrder === 'function'
+    && projectPromoRuns(getPremiumProposalByOrder(o.id)) ? projectPromoFilmAmounts(o) : null;
   // Owner, 2026-12-21: a service the signed second КП left out is $0 of the project, not its old price.
   const leftOut = signed && Array.isArray(o.kpVariantLinesOff) ? new Set(o.kpVariantLinesOff) : null;
   o.serviceApprovedAmounts = Object.fromEntries(projectServiceGroups(o).map(group => {
     const identity = projectServiceIdentity(o, group.id);
-    const fromKp = signed && Object.prototype.hasOwnProperty.call(signed, group.id);
+    const agreed = signed || promo;
+    const fromKp = agreed && Object.prototype.hasOwnProperty.call(agreed, group.id);
     const off = !fromKp && !!leftOut?.has(group.id);
-    return [group.id, { amount: fromKp ? signed[group.id] : off ? 0 : projectServiceGroupAmount(o, group), scope: projectServiceScope(o, group), name: String(group.name || '').slice(0, 160), at, source: fromKp || off ? 'signed_proposal' : 'accepted_proposal', ...(identity ? { identity } : {}) }];
+    return [group.id, { amount: fromKp ? agreed[group.id] : off ? 0 : projectServiceGroupAmount(o, group), scope: projectServiceScope(o, group), name: String(group.name || '').slice(0, 160), at, source: fromKp || off ? 'signed_proposal' : 'accepted_proposal', ...(identity ? { identity } : {}) }];
   }));
   return true;
 }
@@ -3730,6 +3815,9 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
   const answeredId = String(server.proposal_id || requestedId || '');
   if (requestedId && answeredId && answeredId !== requestedId) return false;
   if ((requestedId || server.proposal_id) && prop.canonicalProposalId !== answeredId) return false;
+  // The promo price the client approved is in the total only: put it into the lines before they are frozen.
+  const regularItems = server.items;
+  if (typeof projectPromoDiscountOf === 'function' && projectPromoDiscountOf(server) > 0) server = { ...server, items: projectPromoPricedItems(server.items, projectPromoDiscountOf(server)) };
   const dep = server.deposit || null;
   const agreement = server.agreement || null;
   const kp = {
@@ -3765,6 +3853,7 @@ function premiumApplyServerProposalState(oid, server, requestedId = '') {
     prop.serverApproval = { status: 'confirmed', serverStatus: serverStatus || 'agreement_signed', at: new Date().toISOString() };
     changed = true;
   }
+  if (serverAccepted && typeof projectCorrectPromoAmounts === 'function' && projectCorrectPromoAmounts(o, server, regularItems)) changed = true;
   // A deposit marked in the CRM before the server could take it is sent again — only
   // once the server has the KP approved or signed (otherwise /pay answers 409 again).
   if (serverAccepted && o.depositReceived && dep?.deposit_id && dep.status !== 'paid' && typeof syncServerDepositPaid === 'function') setTimeout(() => syncServerDepositPaid(o), 0);
