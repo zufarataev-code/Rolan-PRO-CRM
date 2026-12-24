@@ -83,6 +83,7 @@ function claimEnsureCss() {
     .claim-check { display:flex; gap:8px; align-items:center; min-height:44px; color:#F7FFFB !important; -webkit-text-fill-color:#F7FFFB; }
     .claim-check input[type="checkbox"] { width:20px !important; height:20px !important; min-height:20px !important; flex:0 0 20px; accent-color:#8FD0B4; }
     .claim-list { display:grid; gap:10px; }
+    .claim-sign-pad { width:100%; height:180px; border:2px dashed #8FD0B4; border-radius:4px; background:#fff !important; background-color:#fff !important; touch-action:none; display:block; }
   `;
   document.head.appendChild(style);
 }
@@ -339,6 +340,33 @@ async function claimAddWorkPhoto(orderId, claimId, kind, input) {
   claim.photos = [...(claim.photos || []), ...media.photos.map(photo => ({ ...photo, kind }))];
   save(); claimOpenWork(orderId, claimId);
 }
+// The claim act's own signature field. The project's act is signed only by the client's
+// link (Owner, 2026-12-20), so the CRM page has no pad of its own any more.
+function claimPadInit() {
+  const canvas = document.getElementById('claim-sign-pad');
+  if (!canvas || canvas.dataset.ready) return;
+  canvas.dataset.ready = '1';
+  canvas.dataset.strokes = '0';
+  const ctx = canvas.getContext('2d');
+  ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0f172a';
+  let drawing = false;
+  const point = event => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: (event.clientX - rect.left) * canvas.width / rect.width, y: (event.clientY - rect.top) * canvas.height / rect.height };
+  };
+  canvas.addEventListener('pointerdown', event => { drawing = true; canvas.setPointerCapture?.(event.pointerId); const p = point(event); ctx.beginPath(); ctx.moveTo(p.x, p.y); event.preventDefault(); });
+  canvas.addEventListener('pointermove', event => { if (!drawing) return; const p = point(event); ctx.lineTo(p.x, p.y); ctx.stroke(); canvas.dataset.strokes = String(Number(canvas.dataset.strokes || 0) + 1); event.preventDefault(); });
+  const stop = () => { drawing = false; };
+  canvas.addEventListener('pointerup', stop);
+  canvas.addEventListener('pointercancel', stop);
+  canvas.addEventListener('pointerleave', stop);
+}
+function claimPadClear() {
+  const canvas = document.getElementById('claim-sign-pad');
+  if (!canvas) return;
+  canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+  canvas.dataset.strokes = '0';
+}
 function claimOpenAct(orderId, claimId) {
   const { order, claim } = claimFind(orderId, claimId);
   if (!order || !claim) return;
@@ -349,33 +377,34 @@ function claimOpenAct(orderId, claimId) {
   }
   const client = getClient(order.clientId) || {};
   state.claimAct = { orderId, claimId };
-  state.modal = `<div class="modal-backdrop"><div class="modal-content workspace-modal p-5 act-signature-modal" style="max-width:34rem">
+  claimEnsureCss();
+  state.modal = `<div class="modal-backdrop"><div class="modal-content claim-dialog" style="max-width:34rem" data-claim-act="${academyEsc(claim.id)}">
     <div class="text-xs font-semibold">Акт по рекламации</div>
     <h3 class="font-black text-xl mt-1">${academyEsc(order.number || '')} · ${academyEsc(client.name || '')}</h3>
     <p class="text-sm">${academyEsc(claim.description || '')}</p>
     <label class="mt-3">Имя клиента</label>
-    <input id="act-sign-name" value="${academyEsc(client.name || '')}">
+    <input id="claim-sign-name" value="${academyEsc(client.name || '')}">
     <label class="mt-3">Подпись</label>
-    <canvas id="act-sign-pad" class="act-signature-pad" width="600" height="220" aria-label="Подпись клиента"></canvas>
-    <label class="act-signature-accept mt-3"><input id="act-sign-accept" type="checkbox"><span>Работы по рекламации выполнены и приняты.</span></label>
+    <canvas id="claim-sign-pad" class="claim-sign-pad" width="600" height="220" aria-label="Подпись клиента"></canvas>
+    <label class="claim-check mt-3"><input id="claim-sign-accept" type="checkbox"><span>Работы по рекламации выполнены и приняты.</span></label>
     <div class="flex gap-2 mt-4 flex-wrap">
       <button class="btn-primary flex-1" onclick="claimConfirmAct()">Подписать</button>
-      <button class="btn-ghost" onclick="actSignaturePadClear()">Стереть</button>
+      <button class="btn-ghost" onclick="claimPadClear()">Стереть</button>
       <button class="btn-ghost" onclick="closeModal()">Отмена</button>
     </div>
   </div></div>`;
   render();
-  setTimeout(() => { if (typeof actSignaturePadInit === 'function') actSignaturePadInit(); }, 0);
+  setTimeout(claimPadInit, 0);
 }
 function claimConfirmAct() {
   const pending = state.claimAct;
   if (!pending) return;
   const { order, claim } = claimFind(pending.orderId, pending.claimId);
   if (!order || !claim) return;
-  const name = String(document.getElementById('act-sign-name')?.value || '').trim();
-  const accepted = document.getElementById('act-sign-accept')?.checked;
-  const canvas = document.getElementById('act-sign-pad');
-  if (!name || !accepted || !canvas) return alert('Нужны имя, подпись и подтверждение.');
+  const name = String(document.getElementById('claim-sign-name')?.value || '').trim();
+  const accepted = document.getElementById('claim-sign-accept')?.checked;
+  const canvas = document.getElementById('claim-sign-pad');
+  if (!name || !accepted || !canvas || Number(canvas.dataset.strokes || 0) < 3) return alert('Нужны имя, подпись и подтверждение.');
   claim.actSignature = { name, image: canvas.toDataURL('image/png'), signedAt: new Date().toISOString() };
   claim.actSignedAt = claim.actSignature.signedAt;
   claim.status = 'resolved';

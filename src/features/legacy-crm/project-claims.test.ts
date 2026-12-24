@@ -89,3 +89,17 @@ test("a visit keeps the office clock and the client passport can open a claim", 
   assert.match(claims, /calendarEventPeople/);
   assert.doesNotMatch(claims, /scheduledAt = new Date\(local\)\.toISOString/);
 });
+
+// The project's act is signed only by the client's link (Owner, 2026-12-20), so the CRM page
+// has no signature pad of its own; the claim act draws its own and keeps working.
+test("the claim act brings its own signature field", () => {
+  assert.match(claims, /function claimPadInit\(\)/);
+  assert.match(claims, /function claimPadClear\(\)/);
+  assert.match(claims, /<canvas id="claim-sign-pad" class="claim-sign-pad"/);
+  assert.match(claims, /\.claim-sign-pad \{[^}]*background:#fff !important;/);
+  assert.match(claims, /setTimeout\(claimPadInit, 0\)/);
+  assert.doesNotMatch(claims, /actSignaturePad|act-sign-pad|act-signature-pad/);
+  const act = claims.slice(claims.indexOf("function claimOpenAct("), claims.indexOf("function claimMakeInvoice("));
+  assert.match(act, /class="modal-content claim-dialog"/, "the dark claim window, light text");
+  assert.match(act, /Number\(canvas\.dataset\.strokes \|\| 0\) < 3/, "an empty field is not a signature");
+});
