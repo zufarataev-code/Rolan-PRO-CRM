@@ -64,6 +64,21 @@ test("client notifications stay off until the owner turns them on", () => {
   assert.match(claims, /Уведомлять клиента/);
 });
 
+test("the claim card offers the next status, and the create form is titled in Russian", () => {
+  const { context, order } = load();
+  order.complaints.push({ id: "claim_new", status: "new", createdAt: new Date().toISOString(), description: "Пузыри" });
+  order.complaints.push({ id: "claim_visit", status: "scheduled", createdAt: new Date().toISOString(), description: "Выезд" });
+  order.complaints.push({ id: "claim_work", status: "in_progress", createdAt: new Date().toISOString(), description: "Работа" });
+  const htmlBar = context.claimProjectBarHtml(order);
+  assert.match(htmlBar, /Назначить выезд/);
+  assert.match(htmlBar, /В работу/);
+  assert.match(htmlBar, /Устранена \(акт\)/);
+  context.claimOpenCreate("o1");
+  assert.match(String(context.state.modal), /Новая рекламация/);
+  assert.match(String(context.state.modal), /Добавить фото\/видео/);
+  assert.doesNotMatch(String(context.state.modal), /Choose Files/);
+});
+
 test("a visit keeps the office clock and the client passport can open a claim", () => {
   const { context } = load();
   assert.equal(context.claimWallClock("2026-12-28T10:00"), "2026-12-28T10:00:00");

@@ -61,9 +61,14 @@ function claimEnsureCss() {
   const style = document.createElement('style');
   style.id = 'claim-css';
   style.textContent = `
-    .claim-card, .claim-dialog { background:#12362b !important; color:#F7FFFB !important; border:1px solid #8FD0B4; border-radius:8px; padding:12px; }
-    .claim-dialog { max-height:min(86vh, 760px); overflow:auto; animation:none !important; opacity:1 !important; }
+    .claim-card, .claim-dialog { background:#0f3d30 !important; background-color:#0f3d30 !important; background-image:none !important; color:#F7FFFB !important; border:1px solid #8FD0B4; border-radius:8px; padding:12px; }
+    .modal-backdrop:has(.claim-dialog) { align-items:flex-start; padding:12px; overflow:hidden; }
+    .modal-content.claim-dialog { background:#0f3d30 !important; background-color:#0f3d30 !important; background-image:none !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; max-height:calc(100% - 8px); overflow:auto; animation:none !important; opacity:1 !important; }
+    .claim-dialog h3 { margin:0 0 8px; }
     .claim-card h3, .claim-dialog h3, .claim-card b, .claim-dialog label, .claim-dialog p { color:#F7FFFB !important; -webkit-text-fill-color:#F7FFFB; }
+    .claim-file-input { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
+    .claim-file-btn { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 14px; border-radius:8px; border:1px solid #8FD0B4; background:#0f3d30; color:#F7FFFB !important; -webkit-text-fill-color:#F7FFFB; font-weight:700; cursor:pointer; }
+    .claim-file-name { display:block; margin-top:6px; color:#D7F3E8 !important; -webkit-text-fill-color:#D7F3E8; font-size:13px; }
     .claim-muted { color:#D7F3E8 !important; -webkit-text-fill-color:#D7F3E8; font-size:13px; }
     .claim-sla { color:#F7FFFB; font-weight:700; }
     .claim-sla.overdue { color:#FFD0D4; }
@@ -122,6 +127,8 @@ function claimCardHtml(order, claim) {
     <div class="claim-photos">${(claim.photos || []).map(photo => `<img src="${academyEsc(photo.url || '')}" alt="${academyEsc(photo.kind || 'фото')}">`).join('')}${(claim.videos || []).map(video => `<video src="${academyEsc(video.url || '')}" controls></video>`).join('')}</div>
     <div class="claim-actions">
       ${claimCanManage() && claim.status === 'new' ? `<button type="button" class="btn-primary text-sm" onclick="claimOpenAssign('${order.id}','${claim.id}')">Назначить выезд</button>` : ''}
+      ${claimCanManage() && claim.status === 'scheduled' ? `<button type="button" class="btn-primary text-sm" onclick="claimOpenWork('${order.id}','${claim.id}')">В работу</button>` : ''}
+      ${claimCanManage() && claim.status === 'in_progress' ? `<button type="button" class="btn-primary text-sm" onclick="claimOpenAct('${order.id}','${claim.id}')">Устранена (акт)</button>` : ''}
       ${claimCanManage() && !['resolved', 'rejected'].includes(claim.status) ? `<button type="button" class="btn-ghost text-sm" onclick="claimReject('${order.id}','${claim.id}')">Отклонить</button>` : ''}
       ${claimCanManage() && claim.type === 'paid' ? `<button type="button" class="btn-ghost text-sm" onclick="claimMakeInvoice('${order.id}','${claim.id}')">Счёт по рекламации</button>` : ''}
       ${claimCanManage() ? `<button type="button" class="btn-ghost text-sm" onclick="claimArchive('${order.id}','${claim.id}')">В архив</button>` : ''}
@@ -135,6 +142,11 @@ function claimServiceChoices(order) {
   const windows = typeof measureAllWindows === 'function' ? measureAllWindows(order) : [];
   return { lines, windows };
 }
+function claimShowFileNames(input) {
+  const names = [...(input?.files || [])].map(file => file.name).filter(Boolean);
+  const label = document.getElementById('claim-file-name');
+  if (label) label.textContent = names.length ? names.join(', ') : 'Файлы не выбраны';
+}
 function claimOpenCreate(orderId) {
   if (!claimCanManage()) return alert('Рекламацию открывает владелец или менеджер.');
   const order = getOrder(orderId);
@@ -143,8 +155,8 @@ function claimOpenCreate(orderId) {
   const { lines, windows } = claimServiceChoices(order);
   const crew = [...new Set([...(order.installerIds || []), ...lines.flatMap(line => line.installerIds || [])])];
   state.modal = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal-content claim-dialog" style="max-width:36rem" data-claim-create="${academyEsc(orderId)}">
-    <h3>+ Рекламация · ${academyEsc(order.number || '')}</h3>
-    <p class="claim-muted">Клиенту ничего не уходит: уведомления выключены, пока владелец не скажет «да».</p>
+    <h3>Новая рекламация</h3>
+    <p class="claim-muted">${academyEsc(order.number || '')}. Клиенту ничего не уходит: уведомления выключены, пока владелец не скажет «да».</p>
     <label>Что случилось<textarea id="claim-description" placeholder="Опишите дефект"></textarea></label>
     <label>Тип<select id="claim-type"><option value="warranty">Гарантия</option><option value="paid">Платно</option></select></label>
     <label>Источник<select id="claim-source">${CLAIM_SOURCES.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
@@ -155,7 +167,7 @@ function claimOpenCreate(orderId) {
     ${windows.map(({ win }) => `<label class="claim-check"><input type="checkbox" name="claim-window" value="${academyEsc(win.id)}"><span>${academyEsc(win.name || 'Окно')}</span></label>`).join('') || '<div class="claim-muted">Окон нет.</div>'}
     <div class="claim-muted">Кто делал исходную работу</div>
     ${crew.map(id => `<label class="claim-check"><input type="checkbox" name="claim-crew" value="${academyEsc(id)}" checked><span>${academyEsc(getUser(id)?.name || id)}</span></label>`).join('') || '<div class="claim-muted">Исполнители не указаны.</div>'}
-    <label>Фото или видео<input id="claim-files" type="file" accept="image/*,.heic,.heif,video/mp4,video/quicktime" multiple></label>
+    <div class="claim-file"><div class="claim-muted">Фото или видео</div><input id="claim-files" class="claim-file-input" type="file" accept="image/*,.heic,.heif,video/mp4,video/quicktime" multiple onchange="claimShowFileNames(this)"><label class="claim-file-btn" for="claim-files">Добавить фото/видео</label><span class="claim-file-name" id="claim-file-name">Файлы не выбраны</span></div>
     <div class="claim-actions"><button type="button" class="btn-primary" onclick="claimSaveCreate('${orderId}')">Сохранить</button><button type="button" class="btn-ghost" onclick="closeModal()">Отмена</button></div>
   </div></div>`;
   render();
