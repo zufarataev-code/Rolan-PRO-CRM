@@ -12,6 +12,7 @@ import { smartBaseLines } from "@/features/proposals/smart-base";
 import { SolarPrintDeck, SolarProposalStory } from "./solar-proposal-story";
 import { DECORATIVE_STORY } from "@/features/proposals/decorative-story";
 import type { FilmStory } from "@/features/proposals/film-story";
+import { warrantyLine, type ProposalWarranty } from "@/features/proposals/warranty";
 import { SAFETY_STORY } from "@/features/proposals/safety-story";
 import { SOLAR_STORY } from "@/features/proposals/solar-story";
 import { formatProposalDate } from "@/features/proposals/proposal-date";
@@ -698,7 +699,12 @@ export function ClientProposalView({
   const isSolarStory = proposalDirections(proposal.items)[0] === "solar";
   // Декоративная и защитная плёнка: та же схема, свои тексты и фото
   // (Owner, 2026-12-17: «по этой логике по всем услугам и внедри в срм»).
-  const filmStory = FILM_STORIES[proposalDirections(proposal.items)[0] ?? ""] ?? null;
+  const directionStory = FILM_STORIES[proposalDirections(proposal.items)[0] ?? ""] ?? null;
+  // Owner, 2026-12-21: a second КП of the project may carry its own warranty (e.g. 2 years).
+  const ownWarranty = warrantyLine((proposal.warranty ?? null) as ProposalWarranty | null);
+  const filmStory = directionStory && ownWarranty
+    ? { ...directionStory, closeText: { ...directionStory.closeText, warranty: ownWarranty } }
+    : directionStory;
   const isFilmStory = isSolarStory || Boolean(filmStory);
 
   function pickChoice(itemId: string) {
@@ -892,6 +898,8 @@ export function ClientProposalView({
       filmColor: smartPassportLinks(proposal.items).color,
       overview: isSmartStory ? proposal.smart_overview ?? null : null,
       signatureRequired,
+      // Owner, 2026-12-21: a second КП of the project may carry its own warranty.
+      warranty: (proposal.warranty ?? null) as ProposalWarranty | null,
     };
 
     if (isFilmStory && filmStory) {

@@ -1854,10 +1854,13 @@ function projectFreezeAcceptedAmounts(o, signedItems = null) {
   if (!o) return false;
   const at = new Date().toISOString();
   const signed = projectSignedProposalAmounts(o, signedItems);
+  // Owner, 2026-12-21: a service the signed second КП left out is $0 of the project, not its old price.
+  const leftOut = signed && Array.isArray(o.kpVariantLinesOff) ? new Set(o.kpVariantLinesOff) : null;
   o.serviceApprovedAmounts = Object.fromEntries(projectServiceGroups(o).map(group => {
     const identity = projectServiceIdentity(o, group.id);
     const fromKp = signed && Object.prototype.hasOwnProperty.call(signed, group.id);
-    return [group.id, { amount: fromKp ? signed[group.id] : projectServiceGroupAmount(o, group), scope: projectServiceScope(o, group), name: String(group.name || '').slice(0, 160), at, source: fromKp ? 'signed_proposal' : 'accepted_proposal', ...(identity ? { identity } : {}) }];
+    const off = !fromKp && !!leftOut?.has(group.id);
+    return [group.id, { amount: fromKp ? signed[group.id] : off ? 0 : projectServiceGroupAmount(o, group), scope: projectServiceScope(o, group), name: String(group.name || '').slice(0, 160), at, source: fromKp || off ? 'signed_proposal' : 'accepted_proposal', ...(identity ? { identity } : {}) }];
   }));
   return true;
 }
@@ -2826,7 +2829,36 @@ function proposalVariantDraftCalc(o, draft) {
   const selections = JSON.parse(JSON.stringify(main.selections || {}));
   selections.rooms = selections.rooms || {};
   (o.measurements?.rooms || []).forEach(r => { selections.rooms[r.id] = draft.rooms[r.id] !== false; });
-  return premiumProposalCalc({ orderId: o.id, selections, priceCoef: draft.coef, discount: 0, taxPct: main.taxPct || 0 });
+  // Owner, 2026-12-21: the second КП's own film and services count in its price as the manager picks them.
+  const film = draft.filmId ? getCatalogItem(draft.filmId) : null;
+  selections.products = selections.products || {};
+  if (film) premiumVariantFilmWindows(o, film).forEach(win => { selections.products[win.id] = film.id; });
+  selections.lines = { ...(draft.lines || {}) };
+  return premiumProposalCalc({ orderId: o.id, variantOf: main.id, selections, priceCoef: draft.coef, discount: 0, taxPct: main.taxPct || 0, filmId: film ? film.id : null, filmPricePerSqft: film ? draft.filmPrice : null });
+}
+// Owner, 2026-12-21: «второе коммерческое предложение с выбором другой плёнки, другое наполнение»;
+// «сними эти ограничения … зачем ты усложняешь». Film, services and warranty of the second КП are free
+// choices; every field may stay as it is («как в основном КП»).
+/** The project's services as the client reads them (the Smart block and wiring are one «Электромонтаж»). */
+function proposalVariantServiceLines(o) {
+  const allowedQuick = new Set(typeof projectEstimateQuickLinesForBasis === 'function' ? projectEstimateQuickLinesForBasis(o) : []);
+  const lines = projectLines(o).filter(line => line.kind !== 'windows' && !line.excluded
+    && (line.kind !== 'quick' || (line.sources || []).some(source => allowedQuick.has(source))));
+  return (typeof smartKpFoldLines === 'function' ? smartKpFoldLines(lines) : lines).map(line => ({
+    name: line.name || 'Услуга',
+    price: Number(line.price) || 0,
+    keys: line.smartMerged ? (line.parts || []).map(part => part.key) : [line.key],
+  }));
+}
+function proposalVariantFilmOptions(selectedId) {
+  const films = (db.settings?.catalog || []).filter(c => c && c.id && c.active !== false && !c.archived)
+    .slice().sort((a, b) => (catLabel(a.category) + catalogLabel(a)).localeCompare(catLabel(b.category) + catalogLabel(b)));
+  const groups = {};
+  films.forEach(c => { (groups[c.category || 'other'] = groups[c.category || 'other'] || []).push(c); });
+  return `<option value="">Как в основном КП</option>` + Object.entries(groups).map(([cat, items]) => `<optgroup label="${academyEsc(catLabel(cat))}">${items.map(c => {
+    const rate = Number(c.retailPerSqft);
+    return `<option value="${academyEsc(c.id)}" ${c.id === selectedId ? 'selected' : ''}>${academyEsc(catalogLabel(c))}${rate > 0 ? ` — $${rate}/sq ft` : ''}</option>`;
+  }).join('')}</optgroup>`).join('');
 }
 function proposalVariantStatusRu(prop, group) {
   if (prop.variantChosen || (premiumProposalLocked(prop) && prop.status !== 'Superseded')) return '✓ клиент выбрал';
@@ -2857,10 +2889,22 @@ function proposalWizardVariantsHtml(o, prop) {
       const area = (r.windows || []).reduce((sum, w) => sum + (Number(windowActualAreaSqft(w)) || 0), 0);
       return `<label class="rp-kpwin-variant-room"><input type="checkbox" ${draft.rooms[r.id] !== false ? 'checked' : ''} onchange="proposalVariantDraftRoom('${o.id}','${jsQuote(r.id)}',this.checked)"> ${academyEsc(r.name || 'Комната')} <small>${Math.round(area)} sq ft</small></label>`;
     }).join('');
+    const film = draft.filmId ? getCatalogItem(draft.filmId) : null;
+    const services = proposalVariantServiceLines(o).map(line => {
+      const on = line.keys.every(key => (draft.lines || {})[key] !== false);
+      return `<label class="rp-kpwin-variant-room" data-kp-variant-service><input type="checkbox" ${on ? 'checked' : ''} onchange="proposalVariantDraftLine('${o.id}','${jsQuote(line.keys.join('|'))}',this.checked)"> ${academyEsc(line.name)} <small>${fmtMoney(line.price)}</small></label>`;
+    }).join('');
     editor = `<div class="rp-kpwin-variant-editor" data-kp-variant-editor>
-      <label class="rp-kpwin-variant-field"><span>Название для клиента (по-английски)</span><input type="text" maxlength="80" value="${academyEsc(draft.label)}" placeholder="Without the facade" onchange="proposalVariantDraftSet('${o.id}','label',this.value)"></label>
-      <div class="rp-kpwin-variant-rooms"><span>Что входит — снимите галочку с комнаты, которую убираем</span>${rooms || '<small>В замере нет комнат.</small>'}</div>
-      <label class="rp-kpwin-variant-field"><span>Коэффициент цены плёнки: меньше 1 — скидка (весь дом), больше 1 — наценка (маленький метраж)</span><input type="number" min="0.5" max="2" step="0.05" value="${draft.coef}" onchange="proposalVariantDraftSet('${o.id}','coef',this.value)"></label>
+      <label class="rp-kpwin-variant-field"><span>Название для клиента (по-английски)</span><input type="text" maxlength="80" value="${academyEsc(draft.label)}" placeholder="Option 2 — another film" onchange="proposalVariantDraftSet('${o.id}','label',this.value)"></label>
+      <label class="rp-kpwin-variant-field" data-kp-variant-film><span>Плёнка этого КП</span><select onchange="proposalVariantDraftSet('${o.id}','filmId',this.value)">${proposalVariantFilmOptions(draft.filmId)}</select></label>
+      ${film ? `<label class="rp-kpwin-variant-field" data-kp-variant-film-price><span>Цена за sq ft для клиента (пусто — по каталогу${Number(film.retailPerSqft) > 0 ? `, $${Number(film.retailPerSqft)}` : ''})</span><input type="number" min="0" step="0.5" value="${draft.filmPrice ?? ''}" placeholder="${Number(film.retailPerSqft) > 0 ? Number(film.retailPerSqft) : ''}" onchange="proposalVariantDraftSet('${o.id}','filmPrice',this.value)"></label>` : ''}
+      <div class="rp-kpwin-variant-rooms"><span>Комнаты — снимите галочку с комнаты, которую убираем</span>${rooms || '<small>В замере нет комнат.</small>'}</div>
+      <div class="rp-kpwin-variant-rooms" data-kp-variant-services><span>Услуги — снимите галочку с того, чего нет в этом КП</span>${services || '<small>Кроме плёнки, услуг в проекте нет.</small>'}</div>
+      <div class="rp-kpwin-variant-pair">
+        <label class="rp-kpwin-variant-field" data-kp-variant-warranty><span>Гарантия, лет (пусто — как в основном КП)</span><input type="number" min="1" max="25" step="1" value="${draft.warrantyYears ?? ''}" placeholder="5" onchange="proposalVariantDraftSet('${o.id}','warrantyYears',this.value)"></label>
+        <label class="rp-kpwin-variant-field"><span>Пояснение к гарантии для клиента (по-английски)</span><input type="text" maxlength="200" value="${academyEsc(draft.warrantyNote || '')}" placeholder="Covers the film and the installation" onchange="proposalVariantDraftSet('${o.id}','warrantyNote',this.value)"></label>
+      </div>
+      <label class="rp-kpwin-variant-field"><span>Коэффициент цены плёнки (1 — без изменений; меньше 1 — скидка, больше 1 — наценка)</span><input type="number" min="0.5" max="2" step="0.05" value="${draft.coef}" onchange="proposalVariantDraftSet('${o.id}','coef',this.value)"></label>
       <div class="rp-kpwin-total"><div><span>Метраж варианта</span><b>${Math.round(calc?.area || 0)} sq ft</b></div><div><span>Цена варианта</span><b>${fmtMoneyCents(calc?.total || 0)}</b></div></div>
       <button type="button" class="rp-kpwin-send" ${draft.saving ? 'disabled' : ''} onclick="proposalVariantCreate('${o.id}')">${draft.saving ? 'Публикуем…' : 'Создать КП и получить ссылку'}</button>
       <div class="rp-kpwin-more"><button type="button" onclick="proposalVariantDraftCancel('${o.id}')">Отмена</button></div>
@@ -2869,7 +2913,7 @@ function proposalWizardVariantsHtml(o, prop) {
   const add = !closed && !draft ? `<button type="button" class="rp-kpwin-variant-add" onclick="proposalVariantDraftStart('${o.id}')">+ Ещё КП по проекту</button>` : '';
   const hint = group.length > 1
     ? (closed ? 'Клиент одобрил одно КП — остальные закрыты.' : 'Каждое КП — полноценное, со своей ссылкой и отправкой; клиент видит только то, что ему отправили. Когда клиент одобрит одно, остальные КП проекта закроются: по проекту один договор.')
-    : 'Нужно второе полноценное КП по этому проекту (например, без фасада)? Уберите комнаты и задайте коэффициент — получите отдельное КП со своей ссылкой.';
+    : 'Нужно второе полноценное КП по этому проекту? Выберите другую плёнку, уберите комнаты или услуги, задайте гарантию — получите отдельное КП со своей ссылкой.';
   return `<section class="rp-kpwin-variants" data-kp-variants>
       <div class="rp-kpwin-variants-head"><b>КП по проекту</b><small>${academyEsc(hint)}</small></div>
       ${group.length > 1 ? rows : ''}
@@ -2881,7 +2925,7 @@ function proposalVariantDraftStart(oid) {
   if (!o) return;
   const rooms = {};
   (o.measurements?.rooms || []).forEach(r => { rooms[r.id] = true; });
-  state._proposalVariantDraft = { oid, label: '', rooms, coef: 1, saving: false };
+  state._proposalVariantDraft = { oid, label: '', rooms, coef: 1, filmId: '', filmPrice: null, lines: {}, warrantyYears: null, warrantyNote: '', saving: false };
   openProposalWizard(oid, 'send');
 }
 function proposalVariantDraftRoom(oid, roomId, on) {
@@ -2895,6 +2939,17 @@ function proposalVariantDraftSet(oid, key, value) {
   if (!draft || draft.oid !== oid) return;
   if (key === 'label') draft.label = String(value || '').slice(0, 80);
   if (key === 'coef') draft.coef = premiumVariantCoef({ priceCoef: Number(value) });
+  if (key === 'filmId') { draft.filmId = getCatalogItem(value) ? value : ''; draft.filmPrice = null; }
+  if (key === 'filmPrice') draft.filmPrice = Number(value) > 0 ? Math.round(Number(value) * 100) / 100 : null;
+  if (key === 'warrantyYears') { const years = Math.round(Number(value)); draft.warrantyYears = years >= 1 && years <= 25 ? years : null; }
+  if (key === 'warrantyNote') draft.warrantyNote = String(value || '').slice(0, 200);
+  openProposalWizard(oid, 'send');
+}
+function proposalVariantDraftLine(oid, keys, on) {
+  const draft = state._proposalVariantDraft;
+  if (!draft || draft.oid !== oid) return;
+  draft.lines = draft.lines || {};
+  String(keys || '').split('|').filter(Boolean).forEach(key => { if (on) delete draft.lines[key]; else draft.lines[key] = false; });
   openProposalWizard(oid, 'send');
 }
 function proposalVariantDraftCancel(oid) {
@@ -2906,7 +2961,7 @@ async function proposalVariantCreate(oid) {
   if (!draft || draft.oid !== oid || draft.saving) return;
   draft.saving = true;
   openProposalWizard(oid, 'send');
-  const variant = await createPremiumProposalVariant(oid, { label: draft.label, rooms: draft.rooms, priceCoef: draft.coef });
+  const variant = await createPremiumProposalVariant(oid, { label: draft.label, rooms: draft.rooms, priceCoef: draft.coef, filmId: draft.filmId, filmPricePerSqft: draft.filmPrice, lines: draft.lines, warrantyYears: draft.warrantyYears, warrantyNote: draft.warrantyNote });
   state._proposalVariantDraft = variant ? null : { ...draft, saving: false };
   if (variant && typeof cloudStatus === 'function') cloudStatus(`Вариант «${premiumVariantLabel(variant)}» готов — у него своя ссылка`, 'green');
   if (state._proposalWizard && state._proposalWizard.oid === oid) openProposalWizard(oid, 'send');
