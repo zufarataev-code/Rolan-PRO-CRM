@@ -209,13 +209,15 @@ function crmShellPeriodPulse(user, period, shift) {
       cursor.setMonth(cursor.getMonth() + 1);
     }
   }
+  // The cost of a project (film plan, crew pay) is the dear part of this screen: it is counted only for
+  // projects with a payment or an installation in the period, not for every project the company ever had.
   orders.forEach(order => {
-    const row = econ(order);
     const paidAt = order.paidAt ? new Date(order.paidAt) : null;
-    if (paidAt && paidAt >= start && paidAt < end) ensure(bucketKey(paidAt)).received += row.received;
+    if (paidAt && paidAt >= start && paidAt < end) ensure(bucketKey(paidAt)).received += econ(order).received;
     const doneAt = order.installationDoneAt || order.installationAt;
     const done = doneAt ? new Date(doneAt) : null;
     if (done && done >= start && done < end) {
+      const row = econ(order);
       const bucket = ensure(bucketKey(done));
       bucket.installs += order.installationDoneAt ? 1 : 0;
       bucket.revenue += row.revenue;
@@ -811,6 +813,9 @@ function crmShellRun(input) {
   if (!user) return JSON.stringify({ error: 'no_card' });
   state.currentUserId = user.id;
   state.lang = 'ru';
+  // Nothing changes a project from here on, so its film plan is worked out once per answer,
+  // the same way the working CRM does it for one screen (renderNow).
+  __filmPlanRenderCache = new WeakMap();
   // Consultations booked from leads live in the database, not in the workspace.
   if (Array.isArray(consultations)) canonicalConsultations = consultations;
   if (request.model === 'overview') return JSON.stringify(crmShellOverview(user, request));
