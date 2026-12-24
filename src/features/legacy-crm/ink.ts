@@ -56,6 +56,7 @@ const ALWAYS_DARK = [
   ".card:has(> div > [data-client-projects]) > .flex:first-child", ".orders-command-head",
   // Extra payments to installers: the panel, its window and the «Из чего сумма» list.
   ".installer-adjust", ".installer-adjust-modal", ".installer-pay-breakdown",
+  ".claim-card", ".claim-dialog",
 ];
 
 /** Text that stood straight on the photo: it gets a plate, light or dark with the theme. */
@@ -101,9 +102,9 @@ ${EMERALD} :where(${FIELD})${NOT_DOCUMENT} {
   background-color: #0f3d30 !important;
   border-color: #8fd0b4 !important;
 }
-/* The project overview and the window of an extra payment are dark in both themes, and so are their fields.
+/* The project overview, the window of an extra payment and the warranty claim windows are dark in both themes, and so are their fields.
    The document exception stays here too: it adds weight, without it the general rule above wins. */
-${LIGHT} :where(.rpc, .installer-adjust-modal) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
+${LIGHT} :where(.rpc, .installer-adjust-modal, .claim-dialog) :where(${FIELD})${NOT_DOCUMENT} { ${LIGHT_INK} ${ALIASES} }
 ${EMERALD} :where(.addr-search-input) { background: #0f3d30 !important; }
 ${ANY} :where(input, textarea)${NOT_DOCUMENT}::placeholder {
   color: var(--ink-muted) !important;
