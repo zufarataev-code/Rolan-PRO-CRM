@@ -19,6 +19,7 @@
     "class-variance-authority": "^0.7.1",
     "heic-convert": "^2.1.0",
     "clsx": "^2.1.1",
+    "heic-convert": "^2.1.0",
     "lucide-react": "^0.468.0",
     "next": "^15.2.0",
     "radix-ui": "^1.8.1",
