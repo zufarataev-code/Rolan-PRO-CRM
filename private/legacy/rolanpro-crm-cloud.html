@@ -34691,6 +34691,8 @@ function projectEstimateUpdateQuickLine(oid, lineId, field, value) {
   } else if (field === 'label') {
     line.label = String(value || '').trim();
   }
+  // A TintWiz archive row keeps its paid sum when its service is chosen (production-stages.js).
+  if (typeof historyArchiveKeepTotal === 'function') historyArchiveKeepTotal(o, line, field);
   if (line.quickProjectLine) {
     projectEstimateSyncQuickLine(line, field);
   } else {

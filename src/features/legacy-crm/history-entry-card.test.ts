@@ -633,6 +633,39 @@ test("a TintWiz archive row starts the draft with its contacts, address, date, s
   assert.match(ctx.historyArchiveNoticeHtml(o), /нет размеров окон и направления/);
 });
 
+test("an archive sum written plainly by the CSV importer loads too, and choosing the service keeps the paid sum", () => {
+  const o: any = { id: "o900", number: "R-1", status: "new", quickEntry: true, quickEntryDraft: true, extraServices: [], extraExpenses: [] };
+  const { ctx } = draftSandbox(o, "manager");
+  assert.equal(ctx.historyArchiveSum({ invoiceReference: "600.00", quoteReference: "700.00" }), 600);
+  assert.equal(ctx.historyArchiveSum({ invoiceReference: "", quoteReference: "700.00" }), 700);
+  assert.equal(ctx.historyArchiveSum({ invoiceReference: "INV-77 · $5,000.00" }), 5000);
+  assert.equal(ctx.historyArchiveSum({ invoiceReference: "INV-77" }), 0, "a bare reference number is not a sum");
+  ctx.projectEstimateAddQuickLine = (oid: string) => { o.extraServices.push({ id: "n1", quickProjectLine: true, qty: 0, price: 0 }); return oid; };
+  ctx.projectEstimateUpdateQuickLine = (_oid: string, id: string, field: string, value: any) => { o.extraServices.find((l: any) => l.id === id)[field] = Number(value); };
+  ctx.historyArchiveFillOrder(o, { archiveId: "wiz-2", sourceAreaSqft: 214, invoiceReference: "5000.00" });
+  const line = o.extraServices[0];
+  assert.equal(line.price, 5000);
+  assert.equal(o.historyArchive.total, 5000);
+  // Choosing a $10/sq ft service set today's rate (214 × 10 = 2140); the archive sum comes back.
+  line.price = 2140; line.unitPrice = 10; line.pricingMode = "unit";
+  ctx.historyArchiveKeepTotal(o, line, "offeringId");
+  assert.equal(line.price, 5000);
+  assert.equal(line.pricingMode, "total");
+  // A price the manager types is the new sum: the archive no longer overrides it.
+  ctx.historyArchiveKeepTotal(o, line, "price");
+  line.price = 4500;
+  ctx.historyArchiveKeepTotal(o, line, "offeringId");
+  assert.equal(line.price, 4500);
+});
+
+test("the quick line updater runs the archive-sum keeper before it syncs the row", () => {
+  const updater = html.match(/function projectEstimateUpdateQuickLine\(oid, lineId, field, value\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.ok(updater.indexOf("historyArchiveKeepTotal(o, line, field)") > 0);
+  assert.ok(updater.indexOf("historyArchiveKeepTotal(o, line, field)") < updater.indexOf("projectEstimateSyncQuickLine(line, field)"));
+  const setter = stages.match(/function projectSetLinePrice\(oid, key, value, opts = \{\}\) \{[\s\S]*?\n\}/)?.[0] || "";
+  assert.match(setter, /delete o\.historyArchive\.lineId/);
+});
+
 test("one search: CRM projects open, CRM clients start a project, archive rows load in and are marked when taken", () => {
   const o: any = { id: "o900", clientId: "c1", number: "R-261001-1", status: "completed", quickEntry: true, extraServices: [], extraExpenses: [], historyArchive: { shareCode: "AB12" } };
   const { ctx } = draftSandbox(o);

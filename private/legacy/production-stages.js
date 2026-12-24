@@ -5639,6 +5639,8 @@ function projectSetLinePrice(oid, key, value, opts = {}) {
   const rate = line.kind === 'quick' ? (Number(line.qty) > 0 ? price / Number(line.qty) : null) : price;
   const belowMin = range && rate != null && range.min > 0 && rate < range.min - 0.005;
   if (!projectApplyLineUnitPrice(line, price)) return refuse(`Цена «${line.name}» не сохранена: у услуги нет строки для цены. Откройте услугу и проверьте её.`);
+  // A price typed on a TintWiz archive row replaces the archive's sum (see historyArchiveKeepTotal).
+  if (o.historyArchive?.lineId && (line.sources || []).some(source => source?.id === o.historyArchive.lineId)) delete o.historyArchive.lineId;
   // Review r1 (b1): no amount in the history line — field roles read the project's history.
   projectEstimateMarkChanged(o, `Изменена цена «${line.name}»`);
   save();
@@ -7658,8 +7660,10 @@ function historyArchiveFillClient(client, a) {
   client.source = 'tintwiz';
 }
 function historyArchiveSum(a) {
+  // The CSV importer keeps TintWiz's plain «600.00»; a reference with text carries «$5,000.00».
   const amount = text => {
-    const match = String(text || '').replace(/,/g, '').match(/\$\s*([0-9]+(?:\.[0-9]+)?)/);
+    const clean = String(text || '').replace(/,/g, '').trim();
+    const match = clean.match(/\$\s*([0-9]+(?:\.[0-9]+)?)/) || clean.match(/^([0-9]+(?:\.[0-9]+)?)$/);
     return match ? Number(match[1]) : 0;
   };
   return amount(a.invoiceReference) || amount(a.quoteReference);
@@ -7684,8 +7688,21 @@ function historyArchiveFillOrder(o, a) {
       line.startDate = install; line.endDate = install;
       if (sqft) projectEstimateUpdateQuickLine(o.id, line.id, 'qty', sqft);
       if (sum) projectEstimateUpdateQuickLine(o.id, line.id, 'price', sum);
+      if (sum) { o.historyArchive.total = sum; o.historyArchive.lineId = line.id; }
     }
   }
+}
+/** The archive row's paid sum stays when its service is chosen: choosing a service sets today's catalog
+ *  rate, and a finished job is not repriced (Codex review, PR 942). A price typed on the row ends this. */
+function historyArchiveKeepTotal(o, line, field) {
+  const archive = o?.quickEntry ? o.historyArchive : null;
+  if (!archive || !line || !archive.lineId || archive.lineId !== line.id || !(Number(archive.total) > 0)) return;
+  if (field === 'price' || field === 'unitPrice') { delete archive.lineId; return; }
+  if (field !== 'offeringId') return;
+  const total = Math.round(Number(archive.total) * 100) / 100;
+  line.price = total;
+  if (line.quickProjectLine) line.pricingMode = 'total';
+  else line.unitPrice = Number(line.qty) > 0 ? total / Number(line.qty) : total;
 }
 function historyArchiveNoticeHtml(o) {
   const a = o?.historyArchive;
