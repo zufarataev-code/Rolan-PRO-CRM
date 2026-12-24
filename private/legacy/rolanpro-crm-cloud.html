@@ -22195,7 +22195,7 @@ function crmSectionOpenAllowed(key) {
   const role = currentUser()?.role;
   if (!['owner', 'manager'].includes(role)) return false;
   if (['ratesCosts', 'paymentsdue', 'accounting', 'settings', 'team'].includes(key)) return role === 'owner';
-  return ['leads', 'coldcalls', 'orders', 'quickEntry', 'proposals', 'calendar', 'tasks', 'academy', 'clients', 'inventory', 'payroll', 'reports', 'team', 'referrals', 'reviews'].includes(key);
+  return ['leads', 'coldcalls', 'orders', 'quickEntry', 'proposals', 'calendar', 'tasks', 'academy', 'clients', 'inventory', 'payroll', 'reports', 'team', 'referrals', 'reviews', 'claims'].includes(key);
 }
 window.addEventListener('hashchange', () => { parseHash(); render(); });
 
@@ -22733,6 +22733,7 @@ function renderAppShell() {
     ['servicePricing', 'Услуги и цены', '💲'],
     ...(role === 'owner' ? [['ratesCosts', 'Ставки и расходы', '🧾']] : []),
     ['calendar', T('calendar'), '📅'],
+    ['claims', 'Рекламации', '⚠️'],
     ['installerOps', 'Специалисты по установке сейчас', '📍'],
     ['tasks', 'Задачи', '✅'],
     ['academy', 'Академия', '🧭'],
@@ -22976,6 +22977,7 @@ function renderView() {
       case 'ratesCosts': return u.role === 'owner' ? renderRatesCosts() : `<div class="card">Доступ только владельцу</div>`;
       case 'installerOps': return renderCanonicalInstallerOperations();
       case 'calendar': return renderCalendar();
+      case 'claims': return typeof renderClaims === 'function' ? renderClaims() : `<div class="card">Рекламации</div>`;
       case 'academy': return renderAcademy();
       case 'clients': return renderClients();
       case 'inventory': return renderInventory();
@@ -24522,6 +24524,7 @@ function renderPulseBusinessDashboard() {
       ${data.paid ? '' : '<div class="pulse-empty">За этот период оплаченных проектов нет.</div>'}
       <div class="pulse-footnote">Стоимость проектов с датой оплаты. Поступления и расходы — в финансовых отчётах.</div>
     </article><div class="pulse-metrics">${rows.map(row => `<button type="button" class="pulse-metric" onclick="selectAppView('${row.view}')"><span class="pulse-metric-icon ${row.color}">${navIconSvg(row.icon)}</span><span class="pulse-metric-copy"><b>${row.label}</b><small>${row.note}</small></span><strong>${row.value}</strong><span class="pulse-arrow">›</span></button>`).join('')}
+      ${typeof claimPulseHtml === 'function' ? claimPulseHtml() : ''}
       <button type="button" class="pulse-report-link" onclick="selectAppView('reports')">Разобрать показатели ${navIconSvg('reports')}</button></div></div>
     ${user.role !== 'owner' && user.payConfig?.type === 'commission' && typeof managerPayStatementHtml === 'function' ? `<div class="pulse-my-pay"><div class="pulse-caption">Моя зарплата и план · этот месяц</div>${managerPayStatementHtml(user, new Date(new Date().getFullYear(), new Date().getMonth(), 1), new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0, 23, 59, 59, 999))}<button type="button" class="pulse-report-link" onclick="selectAppView('payroll')">Подробно по проектам</button></div>` : ''}
     <details class="pulse-operations"><summary>Операционный центр · действия и монтажи</summary>${renderPrecisionManagerDashboard()}</details>
@@ -28180,6 +28183,7 @@ function renderSettingsHub() {
           </button>
         `).join('')}
       </div>
+      ${typeof claimSettingsHtml === 'function' ? claimSettingsHtml() : ''}
     </div>`;
 }
 
@@ -29712,6 +29716,7 @@ function renderInstallerDashboard() {
   const action = installerTodayActionLabel(nextTask);
   return `
   <section class="installer-today" aria-label="Сегодня">
+    ${typeof claimInstallerTodayHtml === 'function' ? claimInstallerTodayHtml(u) : ''}
     ${installerHelloHtml(u)}
     ${nextTask ? `
       <article class="card installer-object-card">
@@ -30821,6 +30826,7 @@ function openClientContactProfile(clientId, orderId = '') {
         <div><div class="text-xs font-black text-blue-600 uppercase tracking-wide">Паспорт клиента</div><h3 class="text-xl font-black mt-1">Контакты и каналы связи</h3><p class="text-sm text-gray-500 mt-1">Телефон, почта и мессенджеры клиента в одном месте.</p></div>
         <button class="btn-ghost" onclick="closeModal()">Закрыть</button>
       </div>
+      ${typeof claimClientBarHtml === 'function' ? claimClientBarHtml(clientId) : ''}
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">
         <div class="md:col-span-2 space-y-2">${clientIdentityFieldsHtml('client-contact', c)}</div>
         <div><label>Телефон</label><input id="client-contact-phone" type="tel" value="${academyEsc(formatClientPhoneDisplay(c.phone || ''))}" placeholder="+1 (818) 416-6773"></div>
@@ -33533,6 +33539,10 @@ const CLOSED_PROJECT_STATUSES = ['installation_done','act_signed','payment_recei
 // got «PROJECT_EDIT_LOCKED_STATUSES is not defined», the card did not open, and every press on «Создать
 // проект» added one more empty project behind a screen that did not change. They are declared here.
 const PROJECT_EDIT_LOCKED_STATUSES = ['act_signed', 'payment_received', 'completed', 'review_received'];
+const CLAIM_STATUSES = [['new', 'Новая'], ['scheduled', 'Назначен выезд'], ['in_progress', 'В работе'], ['resolved', 'Устранена'], ['rejected', 'Отклонена']];
+const CLAIM_CAUSES = [['bubbles', 'Пузыри'], ['peeling', 'Отслоение'], ['dust', 'Пыль'], ['chip', 'Скол'], ['smart_off', 'Smart не включается'], ['other', 'Другое']];
+const CLAIM_SOURCES = [['client_call', 'Звонок клиента'], ['inspection', 'Осмотр']];
+const CLAIM_CHECKLIST = [['arrived', 'Приехал на объект'], ['inspected', 'Осмотрел дефект и сделал фото до'], ['fixed', 'Устранил'], ['cleaned', 'Убрал за собой и фото после']];
 const PROJECT_EDIT_GRANT_HOURS = 24;
 
 let projectCardEditing = false;
@@ -36109,6 +36119,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${renderClientChannelDock(o, c, canManage)}
       ${renderProjectClientNotificationControl(o, canManage)}
       ${renderProjectWeekendControl(o, canManage)}
+      ${typeof claimClientBarHtml === 'function' ? claimClientBarHtml(c?.id) : ''}
     </div>`;
 
   const siteBody = `
@@ -36242,6 +36253,7 @@ function renderOrderCleanDetails(o, c, u, opts = {}) {
       ${u?.role === 'owner' ? `<details class="project-more-menu"><summary class="btn-ghost text-sm" aria-label="Ещё действия">⋯</summary><div class="project-more-menu-body"><button class="btn-ghost text-sm" onclick="state.orderClassicMode=true; render();">Все поля (старая форма)</button><button class="btn-ghost text-sm text-red-600" onclick="openArchiveProjectModal('${o.id}')">🗑 Удалить в архив</button><button class="btn-ghost text-sm" data-out-of-funnel onclick="historyTakeOutOfFunnel('${o.id}')" title="Проект уже сделан: открыть одной карточкой ввода, без этапов">⚡ Уже выполнен — без воронки</button></div></details>` : ''}
     </div>
     ${typeof projectCabinetEntryBar === 'function' ? projectCabinetEntryBar(o, u) : ''}
+    ${typeof claimProjectBarHtml === 'function' ? claimProjectBarHtml(o) : ''}
     ${typeof projectDimensionGapsHtml === 'function' ? projectDimensionGapsHtml(o) : ''}
     ${typeof orderClosedWithoutMeasureHtml === 'function' ? orderClosedWithoutMeasureHtml(o) : ''}
     <div class="order-clean-shell">
@@ -46398,6 +46410,7 @@ function renderReports() {
 
   return `
   ${typeof renderReportsEarningsPeriod === 'function' ? renderReportsEarningsPeriod() : ''}
+  ${typeof claimAnalyticsHtml === 'function' ? claimAnalyticsHtml() : ''}
   <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
     <div class="card"><div class="text-sm text-gray-500">${T('revenue')} (${T('allTime')})</div><div class="text-2xl font-bold text-emerald-600">${fmtMoney(totalRevenue)}</div></div>
     <div class="card"><div class="text-sm text-gray-500">${T('avgOrderValue')}</div><div class="text-2xl font-bold text-slate-800">${fmtMoney(aov)}</div></div>
